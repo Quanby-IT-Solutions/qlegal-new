@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 
-import { ContentContainer, PageHeader } from "@/core/components/page-header"
+import { VerifyCertificateContent } from "@/features/certificate-verification/components/verify-certificate-content"
 
 export const metadata: Metadata = {
 	title: "Verify Certificate",
@@ -14,14 +14,8 @@ export default async function VerifyCertificatePage({
 	const { certificateId } = await params
 
 	return (
-		<ContentContainer className="py-10">
-			<PageHeader
-				title="Verify Certificate"
-				description="Confirm the authenticity of a notarized document."
-			/>
-			<div className="text-muted-foreground mt-8 rounded-lg border border-dashed p-12 text-center text-sm">
-				Certificate verification for <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs">{certificateId}</code> coming soon.
-			</div>
-		</ContentContainer>
+		<div className="flex min-h-[60vh] flex-col items-center justify-center px-4 py-12">
+			<VerifyCertificateContent initialId={certificateId} />
+		</div>
 	)
 }
