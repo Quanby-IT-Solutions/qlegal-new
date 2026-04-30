@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 
 import { ContentContainer, PageHeader } from "@/core/components/page-header"
+import { NotaryDirectoryContent } from "@/features/notary-directory/components/notary-directory-content"
 
 export const metadata: Metadata = {
 	title: "Find a Notary",
@@ -13,8 +14,8 @@ export default function FindNotaryPage() {
 				title="Find a Notary"
 				description="Search for electronic notary publics near you or available for remote sessions."
 			/>
-			<div className="text-muted-foreground mt-8 rounded-lg border border-dashed p-12 text-center text-sm">
-				Notary search coming soon.
+			<div className="mt-8 space-y-4">
+				<NotaryDirectoryContent />
 			</div>
 		</ContentContainer>
 	)
