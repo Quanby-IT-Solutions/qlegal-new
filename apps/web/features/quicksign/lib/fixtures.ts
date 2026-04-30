@@ -1,0 +1,109 @@
+"use client"
+
+export type NotarizationType =
+	| "acknowledgment"
+	| "jurat"
+	| "oath_affirmation"
+	| "copy_certification"
+	| "signature_witnessing"
+
+export const NOTARIZATION_TYPE_OPTIONS: { value: NotarizationType; label: string }[] = [
+	{ value: "acknowledgment", label: "Acknowledgment" },
+	{ value: "jurat", label: "Jurat" },
+	{ value: "oath_affirmation", label: "Oath / Affirmation" },
+	{ value: "copy_certification", label: "Copy Certification" },
+	{ value: "signature_witnessing", label: "Signature Witnessing" },
+]
+
+export type WizardStep = "upload" | "add_signer" | "plot_fields" | "create_meeting"
+
+export const WIZARD_STEPS: { key: WizardStep; label: string; number: number }[] = [
+	{ key: "upload", label: "Upload Document", number: 1 },
+	{ key: "add_signer", label: "Add Signer", number: 2 },
+	{ key: "plot_fields", label: "Plot Fields", number: 3 },
+	{ key: "create_meeting", label: "Create Meeting", number: 4 },
+]
+
+export interface UploadPayload {
+	file: File | null
+	fileName: string
+	notarizationType: NotarizationType
+}
+
+export interface SignerPayload {
+	email: string
+	firstName: string
+	lastName: string
+}
+
+export interface PlotFieldsState {
+	plotterOpened: boolean
+	confirmed: boolean
+}
+
+export interface MeetingPayload {
+	date: string
+	time: string
+	notes: string
+}
+
+export type FixtureFailure =
+	| "none"
+	| "project_creation"
+	| "add_signer"
+	| "plotter_blocked"
+	| "project_expired"
+
+export const FIXTURE_FAILURE_OPTIONS: { value: FixtureFailure; label: string }[] = [
+	{ value: "none", label: "No failure" },
+	{ value: "project_creation", label: "Project creation fails" },
+	{ value: "add_signer", label: "Add signer fails" },
+	{ value: "plotter_blocked", label: "Plotter blocked" },
+	{ value: "project_expired", label: "Project expired" },
+]
+
+export interface QuickSignState {
+	step: WizardStep
+	upload: UploadPayload
+	projectRef: string | null
+	signer: SignerPayload
+	signerAdded: boolean
+	plotFields: PlotFieldsState
+	meetingCreated: boolean
+	meeting: MeetingPayload
+	clientJoinLink: string
+	fixtureFailure: FixtureFailure
+	isLoading: boolean
+	error: string | null
+}
+
+export function createInitialQuickSignState(): QuickSignState {
+	return {
+		step: "upload",
+		upload: {
+			file: null,
+			fileName: "",
+			notarizationType: "acknowledgment",
+		},
+		projectRef: null,
+		signer: { email: "", firstName: "", lastName: "" },
+		signerAdded: false,
+		plotFields: { plotterOpened: false, confirmed: false },
+		meetingCreated: false,
+		meeting: { date: "", time: "", notes: "" },
+		clientJoinLink: "",
+		fixtureFailure: "none",
+		isLoading: false,
+		error: null,
+	}
+}
+
+let refCounter = 1000
+export function generateProjectRef(): string {
+	refCounter++
+	return `QS-${refCounter}`
+}
+
+export function generateJoinLink(ref: string): string {
+	return `https://qlegal.ph/join/${ref}?token=mock-${Date.now()}`
+}
