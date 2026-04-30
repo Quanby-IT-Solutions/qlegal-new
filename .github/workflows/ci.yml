@@ -2,6 +2,7 @@ name: CI
 
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     branches:
       - dev
@@ -16,7 +17,7 @@ on:
       - dev
       - staging
       - production
-    types: [opened, synchronize, reopened]
+    types: [ opened, synchronize, reopened ]
     paths-ignore:
       - "**.md"
       - ".vscode/**"
@@ -129,7 +130,8 @@ jobs:
           echo "contracts=$([ -f packages/contracts/coverage/coverage-summary.json ] && echo 'true' || echo 'false')" >> $GITHUB_OUTPUT
 
       - name: Report web app coverage
-        if: github.event_name == 'pull_request' && always() && steps.check-coverage.outputs.web == 'true'
+        if: github.event_name == 'pull_request' && always() &&
+          steps.check-coverage.outputs.web == 'true'
         uses: davelosert/vitest-coverage-report-action@v2
         with:
           name: Web App
@@ -137,7 +139,8 @@ jobs:
           json-final-path: apps/web/coverage/coverage-final.json
 
       - name: Report contracts coverage
-        if: github.event_name == 'pull_request' && always() && steps.check-coverage.outputs.contracts == 'true'
+        if: github.event_name == 'pull_request' && always() &&
+          steps.check-coverage.outputs.contracts == 'true'
         uses: davelosert/vitest-coverage-report-action@v2
         with:
           name: Contracts
