@@ -23,8 +23,11 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-	title: "Turbo Template",
-	description: "Turborepo monorepo template with Next.js, NestJS, and Flutter",
+	title: {
+		default: "qLegal",
+		template: "%s | qLegal",
+	},
+	description: "Legal services platform — notarization, e-signatures, and document management.",
 }
 
 export default function RootLayout({

@@ -1,9 +1,9 @@
-import { RegisterForm } from "@/features/auth/register/components/register-form"
+import { GoogleSignInCard } from "@/features/auth/components/google-sign-in-card"
 
 export default function RegisterPage() {
 	return (
 		<section className="flex flex-1 flex-col items-center justify-center">
-			<RegisterForm className="w-full" />
+			<GoogleSignInCard mode="register" />
 		</section>
 	)
 }

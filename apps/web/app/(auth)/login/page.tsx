@@ -1,9 +1,9 @@
-import { LoginForm } from "@/features/auth/login/components/login-form"
+import { GoogleSignInCard } from "@/features/auth/components/google-sign-in-card"
 
 export default function LoginPage() {
 	return (
 		<section className="flex flex-1 flex-col items-center justify-center">
-			<LoginForm className="w-full" />
+			<GoogleSignInCard />
 		</section>
 	)
 }
