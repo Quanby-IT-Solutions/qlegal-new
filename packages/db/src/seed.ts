@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 import "dotenv/config"
 
 import { inArray, or } from "drizzle-orm"
@@ -139,13 +140,17 @@ async function seedDatabase() {
 
 			await tx
 				.delete(tickets)
-				.where(or(inArray(tickets.email, seededTicketEmails), inArray(tickets.authorId, seededUserIds)))
+				.where(
+					or(inArray(tickets.email, seededTicketEmails), inArray(tickets.authorId, seededUserIds))
+				)
 
 			await tx.insert(todos).values(seedTodos)
 			await tx.insert(tickets).values(seedTickets)
 		})
 
-		console.log(`Seeded ${seedUsers.length} users, ${seedTodos.length} todos, and ${seedTickets.length} tickets.`)
+		console.log(
+			`Seeded ${seedUsers.length} users, ${seedTodos.length} todos, and ${seedTickets.length} tickets.`
+		)
 	} finally {
 		await pool.end()
 	}
