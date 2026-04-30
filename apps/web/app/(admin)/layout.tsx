@@ -2,6 +2,7 @@ import { redirect } from "next/navigation"
 
 import { getSession } from "@/services/better-auth/auth-server"
 import { AdminSidebar } from "@/features/navigation/components/admin-sidebar"
+import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 
 export default async function AdminLayout({
 	children,
@@ -12,6 +13,13 @@ export default async function AdminLayout({
 
 	if (!session) {
 		redirect("/")
+	}
+
+	const rawRole =
+		"role" in session.user ? (session.user.role as string | undefined) : undefined
+
+	if (rawRole !== "admin") {
+		return <AdminForbidden />
 	}
 
 	return (
