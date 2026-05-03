@@ -5,6 +5,7 @@ import {
 	BulkScSyncInputSchema,
 	BulkScSyncResultSchema,
 	CreateRegistryActSchema,
+	FinalizeSessionDraftInputSchema,
 	RegistryActIdSchema,
 	RegistryActSchema,
 } from "./registry.schema.js"
@@ -37,6 +38,16 @@ export const registryContract = {
 			tags: ["Registry"],
 		})
 		.input(CreateRegistryActSchema)
+		.output(RegistryActSchema),
+
+	finalizeSessionDraft: oc
+		.route({
+			method: "POST",
+			path: "/registry/finalize-session-draft",
+			summary: "Persist a finalized session notarial act into the registry",
+			tags: ["Registry"],
+		})
+		.input(FinalizeSessionDraftInputSchema)
 		.output(RegistryActSchema),
 
 	bulkScSync: oc

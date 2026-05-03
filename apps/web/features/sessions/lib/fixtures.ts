@@ -51,6 +51,8 @@ export interface DraftNotarialAct {
 export interface SessionState {
 	phase: SessionPhase
 	lobbyState: LobbyState
+	/** Populated after a successful registry finalize-session-draft call */
+	registryActId: string | null
 	appointmentId: string
 	notaryName: string
 	clientName: string
@@ -155,6 +157,7 @@ export function createInitialSessionState(): SessionState {
 	return {
 		phase: "lobby",
 		lobbyState: "preparing",
+		registryActId: null,
 		appointmentId: "appt-003",
 		notaryName: "Maria Cruz",
 		clientName: "Juan Dela Cruz",

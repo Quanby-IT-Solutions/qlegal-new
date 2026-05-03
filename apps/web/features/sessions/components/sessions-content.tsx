@@ -2,6 +2,8 @@
 
 import * as React from "react"
 
+import { useMutation } from "@tanstack/react-query"
+
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
@@ -12,6 +14,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import { orpcClient } from "@/services/orpc/client"
 
 import type { DraftNotarialAct, LobbyState, SessionPhase, SidePanelTab } from "../lib/fixtures"
 import { createInitialSessionState } from "../lib/fixtures"
@@ -29,8 +32,49 @@ const PHASES: { value: SessionPhase; label: string }[] = [
 export function SessionsContent() {
 	const [state, setState] = React.useState(createInitialSessionState)
 
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- OpenAPI client vs contract inference gap
+	const client = orpcClient as any
+
+	const finalizeDraft = useMutation({
+		mutationFn: async (input: {
+			appointmentId?: string
+			draft: {
+				documentTitle: string
+				notarizationType: string
+				parties: string
+				pageNo: string
+				bookNo: string
+				fee: string
+				description: string
+			}
+		}) => client.registry.finalizeSessionDraft(input) as Promise<{ id: string }>,
+	})
+	const bulkScSync = useMutation({
+		mutationFn: async (input: { actIds: string[] }) => client.registry.bulkScSync(input),
+	})
+
 	function patch(updates: Partial<typeof state>) {
 		setState((prev) => ({ ...prev, ...updates }))
+	}
+
+	async function persistDraftToRegistry() {
+		const act = await finalizeDraft.mutateAsync({
+			appointmentId: state.appointmentId,
+			draft: {
+				documentTitle: state.draftAct.documentTitle,
+				notarizationType: state.draftAct.notarizationType,
+				parties: state.draftAct.parties,
+				pageNo: state.draftAct.pageNo,
+				bookNo: state.draftAct.bookNo,
+				fee: state.draftAct.fee,
+				description: state.draftAct.description,
+			},
+		})
+		patch({ registryActId: act.id, phase: "finalized" })
+	}
+
+	async function syncRegistryToSc(actId: string) {
+		await bulkScSync.mutateAsync({ actIds: [actId] })
 	}
 
 	function handleJoinSession() {
@@ -43,7 +87,7 @@ export function SessionsContent() {
 	}
 
 	function handleEndSession() {
-		patch({ phase: "draft_act" })
+		patch({ phase: "draft_act", registryActId: null })
 	}
 
 	function handleLeave() {
@@ -73,9 +117,7 @@ export function SessionsContent() {
 		}))
 	}
 
-	function handleFinalize() {
-		patch({ phase: "finalized" })
-	}
+	const showDraftAct = state.phase === "draft_act" || state.phase === "finalized"
 
 	return (
 		<div className="space-y-4">
@@ -147,19 +189,13 @@ export function SessionsContent() {
 				/>
 			)}
 
-			{state.phase === "draft_act" && (
+			{showDraftAct && (
 				<DraftActForm
 					draft={state.draftAct}
 					onUpdate={handleUpdateDraft}
-					onFinalize={handleFinalize}
-				/>
-			)}
-
-			{state.phase === "finalized" && (
-				<DraftActForm
-					draft={state.draftAct}
-					onUpdate={() => {}}
-					onFinalize={() => {}}
+					registryActId={state.registryActId}
+					onFinalizeToRegistry={persistDraftToRegistry}
+					onScSync={syncRegistryToSc}
 				/>
 			)}
 		</div>

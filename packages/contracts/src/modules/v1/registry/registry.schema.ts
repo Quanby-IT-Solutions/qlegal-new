@@ -16,7 +16,28 @@ export const RegistryActSchema = z.object({
 	scSubmittedAt: z.string().nullable(),
 	scSyncedAt: z.string().nullable(),
 	scRejectionReason: z.string().nullable(),
+	scExternalRef: z.string().nullable(),
+	appointmentId: z.string().nullable(),
+	bookNo: z.string().nullable(),
+	pageNo: z.string().nullable(),
+	feePhp: z.number().int().nullable(),
 	...TimestampFields,
+})
+
+export const SessionDraftInputSchema = z.object({
+	documentTitle: z.string().min(1),
+	notarizationType: z.string().min(1),
+	parties: z.string().min(1),
+	pageNo: z.string().min(1),
+	bookNo: z.string().min(1),
+	fee: z.string().min(1),
+	description: z.string().optional(),
+})
+
+export const FinalizeSessionDraftInputSchema = z.object({
+	/** When set, links the act to an appointment owned by the same ENP (ignored if the id is unknown). */
+	appointmentId: z.string().min(1).optional(),
+	draft: SessionDraftInputSchema,
 })
 
 export const CreateRegistryActSchema = z.object({
@@ -50,3 +71,4 @@ export const BulkScSyncResultSchema = z.object({
 export type RegistryAct = z.infer<typeof RegistryActSchema>
 export type CreateRegistryAct = z.infer<typeof CreateRegistryActSchema>
 export type BulkScSyncResult = z.infer<typeof BulkScSyncResultSchema>
+export type FinalizeSessionDraftInput = z.infer<typeof FinalizeSessionDraftInputSchema>

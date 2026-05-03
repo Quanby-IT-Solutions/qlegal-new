@@ -14,6 +14,7 @@ import { ORPCCommonModule } from "./common/orpc/orpc.module"
 import { SessionModule } from "./common/session/session.module"
 import { env } from "./config/env.config"
 import { DoconchainModule } from "./services/doconchain/doconchain.module"
+import { ScRegistryModule } from "./services/sc-registry/sc-registry.module"
 import { RoleGuard } from "./shared/guards/role.guard"
 import { TenancyGuard } from "./shared/guards/tenancy.guard"
 import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
@@ -31,6 +32,7 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 		AuthModule.forRoot({ auth: getAuth(), disableControllers: true }),
 		SessionModule,
 		DoconchainModule,
+		ScRegistryModule,
 		// oRPC setup
 		ORPCCommonModule,
 		// Versioned modules

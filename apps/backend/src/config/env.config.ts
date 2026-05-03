@@ -64,6 +64,10 @@ export const env = createEnv({
 		DOCONCHAIN_ORG_EMAIL: z.string().email().optional(),
 		/** Static bearer override (staging / local). */
 		DOCONCHAIN_API_TOKEN: z.string().optional(),
+
+		/** Supreme Court / partner registry HTTP API (E7). Optional: sync uses mock external refs only. */
+		SC_REGISTRY_API_URL: z.string().url().optional(),
+		SC_REGISTRY_API_KEY: z.string().optional(),
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",

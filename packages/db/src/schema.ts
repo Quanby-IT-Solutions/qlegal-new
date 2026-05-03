@@ -565,6 +565,72 @@ export const quicksignSigners = createTable(
 	]
 )
 
+// ============================================================================
+// REGISTRY + SUPREME COURT SYNC (E7)
+// ============================================================================
+
+export const registryActs = createTable(
+	"registry_acts",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		appointmentId: t.text("appointment_id").references(() => appointments.id, { onDelete: "set null" }),
+		actNumber: t.text("act_number").notNull(),
+		actType: t
+			.text("act_type")
+			.notNull()
+			.$type<
+				| "deed_of_sale"
+				| "affidavit"
+				| "special_power_of_attorney"
+				| "general_power_of_attorney"
+				| "acknowledgment"
+				| "jurat"
+				| "oath"
+				| "certification"
+				| "protest"
+				| "deposition"
+				| "other"
+			>(),
+		title: t.text("title").notNull(),
+		parties: t.jsonb("parties").notNull().$type<{ name: string; role: string }[]>(),
+		executedAt: t.timestamp("executed_at").notNull(),
+		documentUrl: t.text("document_url"),
+		bookNo: t.text("book_no"),
+		pageNo: t.text("page_no"),
+		feePhp: t.integer("fee_php"),
+		description: t.text("description"),
+		scStatus: t
+			.text("sc_status")
+			.notNull()
+			.default("draft")
+			.$type<
+				| "draft"
+				| "pending_upload"
+				| "uploaded"
+				| "pending_review"
+				| "approved"
+				| "rejected"
+				| "synced"
+				| "sync_failed"
+			>(),
+		scSubmittedAt: t.timestamp("sc_submitted_at"),
+		scSyncedAt: t.timestamp("sc_synced_at"),
+		scRejectionReason: t.text("sc_rejection_reason"),
+		scExternalRef: t.text("sc_external_ref"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("registry_acts_enp_user_id_idx").on(t.enpUserId),
+		index("registry_acts_appointment_id_idx").on(t.appointmentId),
+		index("registry_acts_sc_status_idx").on(t.scStatus),
+	]
+)
+
 export const appointmentDocuments = createTable(
 	"appointment_documents",
 	t => ({
@@ -701,12 +767,17 @@ export const relations = defineRelations(
 		sessionRooms,
 		sessionMessages,
 		sessionRoomGuests,
+		registryActs,
 	},
 	r => ({
 		users: {
 			sessions: r.many.sessions(),
 			accounts: r.many.accounts(),
 			ownedSubOrgs: r.many.subOrgs(),
+			registryActsAsEnp: r.many.registryActs({
+				from: r.users.id,
+				to: r.registryActs.enpUserId,
+			}),
 			clientProfile: r.one.clientProfiles({
 				from: r.users.id,
 				to: r.clientProfiles.userId,
@@ -894,6 +965,10 @@ export const relations = defineRelations(
 				from: r.appointments.id,
 				to: r.quicksignProjects.appointmentId,
 			}),
+			registryActs: r.many.registryActs({
+				from: r.appointments.id,
+				to: r.registryActs.appointmentId,
+			}),
 		},
 		quicksignProjects: {
 			enp: r.one.users({
@@ -954,6 +1029,16 @@ export const relations = defineRelations(
 				to: r.users.id,
 			}),
 		},
+		registryActs: {
+			enp: r.one.users({
+				from: r.registryActs.enpUserId,
+				to: r.users.id,
+			}),
+			appointment: r.one.appointments({
+				from: r.registryActs.appointmentId,
+				to: r.appointments.id,
+			}),
+		},
 	})
 )
 
@@ -987,6 +1072,7 @@ export const schema = Object.assign(
 		sessionRooms,
 		sessionMessages,
 		sessionRoomGuests,
+		registryActs,
 	},
 	relations
 )

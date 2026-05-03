@@ -30,3 +30,9 @@ export type {
 	QuicksignErrorCode,
 	QuicksignProject,
 } from "./modules/v1/quicksign/quicksign.schema.js"
+export type {
+	BulkScSyncResult,
+	CreateRegistryAct,
+	FinalizeSessionDraftInput,
+	RegistryAct,
+} from "./modules/v1/registry/registry.schema.js"
