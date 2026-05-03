@@ -40,6 +40,12 @@ export const env = createEnv({
 		HYPERVERGE_WEBHOOK_SECRET: z.string().optional(),
 		/** HTTP header carrying hex HMAC-SHA256(rawBody) using HYPERVERGE_WEBHOOK_SECRET */
 		HYPERVERGE_WEBHOOK_SIGNATURE_HEADER: z.string().optional(),
+
+		/** HMAC-SHA256 hex of raw body; payment gateway webhook must match */
+		PAYMENT_WEBHOOK_SECRET: z.string().optional(),
+		/** Optional Resend transactional email */
+		RESEND_API_KEY: z.string().optional(),
+		RESEND_FROM_EMAIL: z.string().min(3).optional(),
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",

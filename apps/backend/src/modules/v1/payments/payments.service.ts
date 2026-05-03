@@ -1,37 +1,99 @@
 import { Injectable, NotFoundException } from "@nestjs/common"
+import { ORPCError } from "@orpc/server"
+import { and, desc, eq } from "drizzle-orm"
 
-import { mockPaymentIntents } from "../mock-data/payments.fixtures"
+import { paymentIntents } from "@repo/db/schema"
+
+import { db } from "@/common/database/database.client"
+import type { V1Inputs, V1Outputs } from "@/config/contract-types"
+
+type PaymentRow = typeof paymentIntents.$inferSelect
+type PaymentDto = V1Outputs["payment"]["list"][number]
+type CreateInput = V1Inputs["payment"]["create"]
 
 @Injectable()
 export class PaymentsService {
-	private payments = [...mockPaymentIntents]
-
-	findAll() {
-		return this.payments
-	}
-
-	findOne(id: string) {
-		const payment = this.payments.find(p => p.id === id)
-		if (!payment) throw new NotFoundException(`Payment ${id} not found`)
-		return payment
-	}
-
-	create(data: { amount: number; currency?: string; description: string }) {
-		const now = new Date().toISOString()
-		const payment = {
-			id: `pay_${Date.now()}`,
-			userId: "usr_client_001",
-			amount: data.amount,
-			currency: data.currency ?? "PHP",
-			status: "pending" as const,
-			description: data.description,
-			referenceNumber: null,
-			paymentMethod: null,
-			paidAt: null,
-			createdAt: now,
-			updatedAt: now,
+	private rowToDto(row: PaymentRow): PaymentDto {
+		const meta = (row.metadata ?? {}) as { paymentMethod?: string }
+		return {
+			id: row.id,
+			userId: row.userId,
+			amount: row.amount,
+			currency: row.currency,
+			status: row.status,
+			description: row.description,
+			purpose: row.purpose,
+			provider: row.provider,
+			referenceNumber: row.externalId,
+			paymentMethod: meta.paymentMethod ?? null,
+			paidAt: row.paidAt?.toISOString() ?? null,
+			paidViaAdminOverride: row.paidViaAdminOverride,
+			consumedAt: row.consumedAt?.toISOString() ?? null,
+			createdAt: row.createdAt,
+			updatedAt: row.updatedAt,
 		}
-		this.payments.push(payment)
-		return payment
+	}
+
+	async findAllForUser(userId: string): Promise<PaymentDto[]> {
+		const rows = await db
+			.select()
+			.from(paymentIntents)
+			.where(eq(paymentIntents.userId, userId))
+			.orderBy(desc(paymentIntents.createdAt))
+		return rows.map(r => this.rowToDto(r))
+	}
+
+	async findOneForUser(userId: string, id: string): Promise<PaymentDto> {
+		const [row] = await db
+			.select()
+			.from(paymentIntents)
+			.where(and(eq(paymentIntents.id, id), eq(paymentIntents.userId, userId)))
+			.limit(1)
+		if (!row) throw new NotFoundException(`Payment ${id} not found`)
+		return this.rowToDto(row)
+	}
+
+	async create(userId: string, data: CreateInput): Promise<PaymentDto> {
+		const now = new Date()
+		const [row] = await db
+			.insert(paymentIntents)
+			.values({
+				userId,
+				amount: data.amount,
+				currency: data.currency ?? "PHP",
+				status: "pending",
+				description: data.description,
+				purpose: data.purpose ?? "other",
+				provider: "stub",
+				externalId: `stub_${now.getTime()}`,
+				metadata: { checkoutHint: "Use webhook to mark succeeded in development" },
+			})
+			.returning()
+		if (!row) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to create payment" })
+		return this.rowToDto(row)
+	}
+
+	/** Admin override: creates a succeeded retake intent (audited separately by caller). */
+	async createAdminRetakeGrant(targetUserId: string, adminActorId: string): Promise<{ id: string }> {
+		const now = new Date()
+		const [row] = await db
+			.insert(paymentIntents)
+			.values({
+				userId: targetUserId,
+				amount: 0,
+				currency: "PHP",
+				status: "succeeded",
+				description: "Exam retake — admin override",
+				purpose: "exam_retake",
+				provider: "stub",
+				externalId: `admin_override_${now.getTime()}`,
+				paidAt: now,
+				paidViaAdminOverride: true,
+				adminActorId,
+				metadata: {},
+			})
+			.returning()
+		if (!row) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to grant retake" })
+		return { id: row.id }
 	}
 }

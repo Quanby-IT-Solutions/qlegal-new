@@ -1,5 +1,5 @@
 import { defineRelations, sql } from "drizzle-orm"
-import { index, primaryKey } from "drizzle-orm/pg-core"
+import { index, primaryKey, uniqueIndex } from "drizzle-orm/pg-core"
 
 import { createTable } from "./utils/table.js"
 
@@ -293,6 +293,150 @@ export const auditEvents = createTable(
 )
 
 // ============================================================================
+// CERT EXAM + PAYMENTS (E3)
+// ============================================================================
+
+export const paymentIntents = createTable(
+	"payment_intents",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		amount: t.integer("amount").notNull(),
+		currency: t.text("currency").notNull().default("PHP"),
+		status: t
+			.text("status")
+			.notNull()
+			.default("pending")
+			.$type<"pending" | "processing" | "succeeded" | "failed" | "refunded" | "cancelled">(),
+		description: t.text("description").notNull(),
+		purpose: t.text("purpose").notNull().$type<"exam_retake" | "other">(),
+		provider: t.text("provider").notNull().default("stub").$type<"stub" | "paymongo">(),
+		externalId: t.text("external_id"),
+		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
+		paidAt: t.timestamp("paid_at"),
+		paidViaAdminOverride: t.boolean("paid_via_admin_override").notNull().default(false),
+		adminActorId: t.text("admin_actor_id").references(() => users.id, { onDelete: "set null" }),
+		consumedAt: t.timestamp("consumed_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("payment_intents_user_id_idx").on(t.userId),
+		index("payment_intents_status_idx").on(t.status),
+		index("payment_intents_purpose_idx").on(t.purpose),
+	]
+)
+
+export const examVersions = createTable(
+	"exam_versions",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		title: t.text("title").notNull(),
+		durationMinutes: t.integer("duration_minutes").notNull().default(60),
+		passingScorePct: t.integer("passing_score_pct").notNull().default(70),
+		sectionCount: t.integer("section_count").notNull().default(5),
+		questionsPerSection: t.integer("questions_per_section").notNull().default(10),
+		isActive: t.boolean("is_active").notNull().default(true),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [index("exam_versions_is_active_idx").on(t.isActive)]
+)
+
+export const examQuestions = createTable(
+	"exam_questions",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		examVersionId: t
+			.text("exam_version_id")
+			.notNull()
+			.references(() => examVersions.id, { onDelete: "cascade" }),
+		legacyStableId: t.text("legacy_stable_id").notNull(),
+		sectionIndex: t.integer("section_index").notNull(),
+		displayOrder: t.integer("display_order").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("exam_questions_version_idx").on(t.examVersionId),
+		uniqueIndex("exam_questions_version_stable_uidx").on(t.examVersionId, t.legacyStableId),
+	]
+)
+
+export const examQuestionRevisions = createTable(
+	"exam_question_revisions",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		questionId: t
+			.text("question_id")
+			.notNull()
+			.references(() => examQuestions.id, { onDelete: "cascade" }),
+		promptText: t.text("prompt_text").notNull(),
+		choicesJson: t.jsonb("choices_json").notNull().$type<[string, string, string, string]>(),
+		correctChoiceIndex: t.integer("correct_choice_index").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [index("exam_question_revisions_question_idx").on(t.questionId)]
+)
+
+export const examAttempts = createTable(
+	"exam_attempts",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		examVersionId: t
+			.text("exam_version_id")
+			.notNull()
+			.references(() => examVersions.id, { onDelete: "restrict" }),
+		status: t
+			.text("status")
+			.notNull()
+			.default("in_progress")
+			.$type<"in_progress" | "submitted" | "expired" | "abandoned">(),
+		startedAt: t.timestamp("started_at").notNull().defaultNow(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		resumeTokenHash: t.text("resume_token_hash"),
+		resumeUsed: t.boolean("resume_used").notNull().default(false),
+		sectionsCompleted: t.integer("sections_completed").notNull().default(0),
+		score: t.integer("score"),
+		passed: t.boolean("passed"),
+		paymentIntentId: t.text("payment_intent_id").references(() => paymentIntents.id, { onDelete: "set null" }),
+		completedAt: t.timestamp("completed_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("exam_attempts_user_id_idx").on(t.userId),
+		index("exam_attempts_version_idx").on(t.examVersionId),
+		index("exam_attempts_status_idx").on(t.status),
+	]
+)
+
+export const examAttemptAnswers = createTable(
+	"exam_attempt_answers",
+	t => ({
+		attemptId: t
+			.text("attempt_id")
+			.notNull()
+			.references(() => examAttempts.id, { onDelete: "cascade" }),
+		questionId: t
+			.text("question_id")
+			.notNull()
+			.references(() => examQuestions.id, { onDelete: "restrict" }),
+		choiceKey: t.text("choice_key").notNull(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.attemptId, t.questionId] }),
+		index("exam_attempt_answers_attempt_idx").on(t.attemptId),
+	]
+)
+
+// ============================================================================
 // RELATIONS
 // ============================================================================
 export const relations = defineRelations(
@@ -309,6 +453,12 @@ export const relations = defineRelations(
 		clientProfiles,
 		enpProfiles,
 		auditEvents,
+		paymentIntents,
+		examVersions,
+		examQuestions,
+		examQuestionRevisions,
+		examAttempts,
+		examAttemptAnswers,
 	},
 	r => ({
 		users: {
@@ -412,6 +562,58 @@ export const relations = defineRelations(
 				to: r.subOrgs.id,
 			}),
 		},
+		paymentIntents: {
+			user: r.one.users({
+				from: r.paymentIntents.userId,
+				to: r.users.id,
+			}),
+			adminActor: r.one.users({
+				from: r.paymentIntents.adminActorId,
+				to: r.users.id,
+			}),
+		},
+		examVersions: {
+			questions: r.many.examQuestions(),
+			attempts: r.many.examAttempts(),
+		},
+		examQuestions: {
+			version: r.one.examVersions({
+				from: r.examQuestions.examVersionId,
+				to: r.examVersions.id,
+			}),
+			revisions: r.many.examQuestionRevisions(),
+		},
+		examQuestionRevisions: {
+			question: r.one.examQuestions({
+				from: r.examQuestionRevisions.questionId,
+				to: r.examQuestions.id,
+			}),
+		},
+		examAttempts: {
+			user: r.one.users({
+				from: r.examAttempts.userId,
+				to: r.users.id,
+			}),
+			version: r.one.examVersions({
+				from: r.examAttempts.examVersionId,
+				to: r.examVersions.id,
+			}),
+			paymentIntent: r.one.paymentIntents({
+				from: r.examAttempts.paymentIntentId,
+				to: r.paymentIntents.id,
+			}),
+			answers: r.many.examAttemptAnswers(),
+		},
+		examAttemptAnswers: {
+			attempt: r.one.examAttempts({
+				from: r.examAttemptAnswers.attemptId,
+				to: r.examAttempts.id,
+			}),
+			question: r.one.examQuestions({
+				from: r.examAttemptAnswers.questionId,
+				to: r.examQuestions.id,
+			}),
+		},
 	})
 )
 
@@ -432,6 +634,12 @@ export const schema = Object.assign(
 		clientProfiles,
 		enpProfiles,
 		auditEvents,
+		paymentIntents,
+		examVersions,
+		examQuestions,
+		examQuestionRevisions,
+		examAttempts,
+		examAttemptAnswers,
 	},
 	relations
 )

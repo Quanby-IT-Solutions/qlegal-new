@@ -1,10 +1,9 @@
-import { Controller, Req } from "@nestjs/common"
+import { Controller } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
-import { implement } from "@orpc/server"
+import { implement, ORPCError } from "@orpc/server"
+import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 
 import { v1 } from "@/config/api-versions.config"
-
-import { applyCommonScenario, applyDelay, getMockScenario } from "../mock-data/mock-scenario.util"
 
 import { CertExamService } from "./cert-exam.service"
 
@@ -13,58 +12,54 @@ export class CertExamController {
 	constructor(private readonly service: CertExamService) {}
 
 	@Implement(v1.certExam.listExams)
-	async listExams(@Req() req: any) {
+	async listExams() {
 		return implement(v1.certExam.listExams).handler(async () => {
-			const scenario = getMockScenario(req)
-			applyCommonScenario(scenario, "Exams")
 			return this.service.listExams()
 		})
 	}
 
 	@Implement(v1.certExam.getAttempts)
-	async getAttempts(@Req() req: any) {
+	async getAttempts(@Session() session: UserSession) {
 		return implement(v1.certExam.getAttempts).handler(async () => {
-			const scenario = getMockScenario(req)
-			if (scenario === "empty") return []
-			applyCommonScenario(scenario, "Exam Attempts")
-			return this.service.getAttempts()
+			const userId = session.user?.id
+			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.getAttempts(userId)
 		})
 	}
 
 	@Implement(v1.certExam.startExam)
-	async startExam(@Req() req: any) {
+	async startExam(@Session() session: UserSession) {
 		return implement(v1.certExam.startExam).handler(async ({ input }) => {
-			const scenario = getMockScenario(req)
-			applyCommonScenario(scenario, "Exam")
-			if (scenario === "exam_expired") {
-				return {
-					attempt: {
-						id: "attempt_expired",
-						examId: input.examId,
-						userId: "usr_enp_001",
-						status: "expired" as const,
-						score: null,
-						startedAt: new Date().toISOString(),
-						completedAt: null,
-						expiresAt: new Date().toISOString(),
-						answers: null,
-						createdAt: new Date().toISOString(),
-						updatedAt: new Date().toISOString(),
-					},
-					questions: [],
-				}
-			}
-			await applyDelay(scenario)
-			return this.service.startExam(input.examId)
+			const userId = session.user?.id
+			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.startExam(userId, input.examId)
+		})
+	}
+
+	@Implement(v1.certExam.submitSection)
+	async submitSection(@Session() session: UserSession) {
+		return implement(v1.certExam.submitSection).handler(async ({ input }) => {
+			const userId = session.user?.id
+			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.submitSection(userId, input.attemptId, input.sectionIndex, input.answers)
+		})
+	}
+
+	@Implement(v1.certExam.resumeExam)
+	async resumeExam(@Session() session: UserSession) {
+		return implement(v1.certExam.resumeExam).handler(async ({ input }) => {
+			const userId = session.user?.id
+			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.resumeExam(userId, input.attemptId, input.resumeToken)
 		})
 	}
 
 	@Implement(v1.certExam.submitExam)
-	async submitExam(@Req() req: any) {
+	async submitExam(@Session() session: UserSession) {
 		return implement(v1.certExam.submitExam).handler(async ({ input }) => {
-			const scenario = getMockScenario(req)
-			applyCommonScenario(scenario, "Exam Submission")
-			return this.service.submitExam(input.attemptId, input.answers)
+			const userId = session.user?.id
+			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.submitExamLegacy(userId, input.attemptId, input.answers)
 		})
 	}
 }

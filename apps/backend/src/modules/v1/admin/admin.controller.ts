@@ -1,6 +1,7 @@
 import { Controller, Req } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
-import { implement } from "@orpc/server"
+import { implement, ORPCError } from "@orpc/server"
+import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 
 import { v1 } from "@/config/api-versions.config"
 
@@ -66,6 +67,15 @@ export class AdminController {
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "SC Sync Status")
 			return this.service.getScSyncStatuses()
+		})
+	}
+
+	@Implement(v1.admin.grantExamRetake)
+	async grantExamRetake(@Session() session: UserSession) {
+		return implement(v1.admin.grantExamRetake).handler(async ({ input }) => {
+			const adminId = session.user?.id
+			if (!adminId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.grantExamRetake(input.userId, adminId)
 		})
 	}
 }

@@ -1,0 +1,44 @@
+import { Injectable, Logger } from "@nestjs/common"
+
+import { env } from "@/config/env.config"
+
+import type { EmailAdapter, TransactionalEmailTemplate } from "./email-adapter"
+
+const SUBJECTS: Record<TransactionalEmailTemplate, string> = {
+	welcome: "Welcome to qLegal",
+	exam_pass: "Congratulations — you passed the certification exam",
+	exam_fail: "Certification exam results",
+	certificate_issued: "Your ENP certificate is ready",
+	exam_retake_instructions: "Exam retake payment confirmed",
+}
+
+@Injectable()
+export class ResendEmailAdapter implements EmailAdapter {
+	private readonly log = new Logger(ResendEmailAdapter.name)
+
+	async sendTransactional(to: string, template: TransactionalEmailTemplate, vars: Record<string, string>) {
+		const key = env.RESEND_API_KEY
+		if (!key) {
+			this.log.warn("RESEND_API_KEY missing; skipping transactional email")
+			return
+		}
+		const from = env.RESEND_FROM_EMAIL ?? "onboarding@resend.dev"
+		const body = `${template}\n\n${Object.entries(vars)
+			.map(([k, v]) => `${k}: ${v}`)
+			.join("\n")}`
+		const res = await fetch("https://api.resend.com/emails", {
+			method: "POST",
+			headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				from,
+				to: [to],
+				subject: SUBJECTS[template],
+				text: body,
+			}),
+		})
+		if (!res.ok) {
+			const t = await res.text()
+			this.log.error(`Resend error ${res.status}: ${t}`)
+		}
+	}
+}

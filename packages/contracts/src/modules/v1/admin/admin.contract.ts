@@ -3,6 +3,8 @@ import { z } from "zod"
 
 import {
 	AdminDashboardStatsSchema,
+	AdminGrantExamRetakeResultSchema,
+	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
 	AdminReviewIdentitySchema,
 	AdminScSyncStatusSchema,
@@ -66,4 +68,14 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminScSyncStatusSchema)),
+
+	grantExamRetake: oc
+		.route({
+			method: "POST",
+			path: "/admin/exam-retake-grant",
+			summary: "Grant a paid exam retake via admin override (audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminGrantExamRetakeSchema)
+		.output(AdminGrantExamRetakeResultSchema),
 }

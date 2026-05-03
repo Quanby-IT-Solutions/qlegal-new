@@ -1,10 +1,9 @@
-import { Controller, Req } from "@nestjs/common"
+import { Controller } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
-import { implement } from "@orpc/server"
+import { implement, ORPCError } from "@orpc/server"
+import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 
 import { v1 } from "@/config/api-versions.config"
-
-import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
 
 import { PaymentsService } from "./payments.service"
 
@@ -13,36 +12,29 @@ export class PaymentsController {
 	constructor(private readonly service: PaymentsService) {}
 
 	@Implement(v1.payment.list)
-	async list(@Req() req: any) {
+	async list(@Session() session: UserSession) {
 		return implement(v1.payment.list).handler(async () => {
-			const scenario = getMockScenario(req)
-			if (scenario === "empty") return []
-			applyCommonScenario(scenario, "Payments")
-			return this.service.findAll()
+			const userId = session.user?.id
+			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.findAllForUser(userId)
 		})
 	}
 
 	@Implement(v1.payment.get)
-	async get(@Req() req: any) {
+	async get(@Session() session: UserSession) {
 		return implement(v1.payment.get).handler(async ({ input }) => {
-			const scenario = getMockScenario(req)
-			applyCommonScenario(scenario, "Payment")
-			if (scenario === "payment_failed") {
-				return {
-					...this.service.findOne(input.id),
-					status: "failed" as const,
-				}
-			}
-			return this.service.findOne(input.id)
+			const userId = session.user?.id
+			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.findOneForUser(userId, input.id)
 		})
 	}
 
 	@Implement(v1.payment.create)
-	async create(@Req() req: any) {
+	async create(@Session() session: UserSession) {
 		return implement(v1.payment.create).handler(async ({ input }) => {
-			const scenario = getMockScenario(req)
-			applyCommonScenario(scenario, "Payment")
-			return this.service.create(input)
+			const userId = session.user?.id
+			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.create(userId, input)
 		})
 	}
 }

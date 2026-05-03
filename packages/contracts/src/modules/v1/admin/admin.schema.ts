@@ -61,6 +61,14 @@ export const AdminReviewIdentitySchema = z.object({
 	notes: z.string().optional(),
 })
 
+export const AdminGrantExamRetakeSchema = z.object({
+	userId: z.string(),
+})
+
+export const AdminGrantExamRetakeResultSchema = z.object({
+	paymentIntentId: z.string(),
+})
+
 export type AdminUser = z.infer<typeof AdminUserSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>

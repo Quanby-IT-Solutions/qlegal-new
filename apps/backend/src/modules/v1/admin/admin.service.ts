@@ -1,12 +1,19 @@
 import { Injectable, NotFoundException } from "@nestjs/common"
 
+import { auditEvents } from "@repo/db/schema"
+
+import { db } from "@/common/database/database.client"
+
 import { mockPaymentIntents } from "../mock-data/payments.fixtures"
 import { mockRegistryActs } from "../mock-data/registry.fixtures"
 import { mockSubOrgs } from "../mock-data/sub-orgs.fixtures"
 import { mockHypervergeTransactions, mockUsers } from "../mock-data/users.fixtures"
 
+import { PaymentsService } from "../payments/payments.service"
+
 @Injectable()
 export class AdminService {
+	constructor(private readonly payments: PaymentsService) {}
 	getDashboardStats() {
 		const users = mockUsers
 		return {
@@ -82,6 +89,19 @@ export class AdminService {
 			reviewedAt: new Date().toISOString(),
 			reviewerNotes: notes ?? null,
 		}
+	}
+
+	async grantExamRetake(targetUserId: string, adminActorId: string) {
+		const { id } = await this.payments.createAdminRetakeGrant(targetUserId, adminActorId)
+		await db.insert(auditEvents).values({
+			actorUserId: adminActorId,
+			subOrgId: null,
+			eventType: "admin_exam_retake_granted",
+			targetTable: "payment_intents",
+			targetId: id,
+			payload: { targetUserId },
+		})
+		return { paymentIntentId: id }
 	}
 
 	getScSyncStatuses() {
