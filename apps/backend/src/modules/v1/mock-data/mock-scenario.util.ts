@@ -1,4 +1,5 @@
 import { BadRequestException, InternalServerErrorException, NotFoundException } from "@nestjs/common"
+import { ORPCError } from "@orpc/server"
 
 /**
  * Extracts the mock scenario from X-Mock-Scenario header or ?scenario query param.
@@ -42,11 +43,13 @@ export async function applyDelay(scenario: string | null, ms = 3000): Promise<vo
 	}
 }
 
-/** QuickSign / DOCONCHAIN UI recovery demos */
-export function applyQuicksignScenario(scenario: string | null): void {
+/** QuickSign / DOCONCHAIN — simulate plotter popup blocked (typed error for UI recovery). */
+export function applyQuicksignPlotScenario(scenario: string | null): void {
 	if (scenario === "dc_popup_blocked") {
-		throw new BadRequestException(
-			"DOCONCHAIN plotter popup was blocked (mock scenario dc_popup_blocked). Allow popups and retry."
-		)
+		throw new ORPCError("BAD_REQUEST", {
+			message:
+				"DOCONCHAIN plotter popup was blocked (mock scenario dc_popup_blocked). Use Open again or confirm plotting when done.",
+			data: { quicksign: { code: "DC_POPUP_BLOCKED" } },
+		} as never)
 	}
 }

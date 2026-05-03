@@ -10,6 +10,7 @@ import { FilesService } from "./files.service"
 
 @Module({
 	controllers: [FilesController],
+	exports: [FilesService],
 	providers: [
 		FilesService,
 		FileObjectTenancyGuard,

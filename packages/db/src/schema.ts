@@ -461,6 +461,11 @@ export const appointments = createTable(
 		location: t.text("location"),
 		meetingUrl: t.text("meeting_url"),
 		notes: t.text("notes"),
+		kind: t
+			.text("kind")
+			.notNull()
+			.default("standard")
+			.$type<"standard" | "quicksign">(),
 		notarizationType: t
 			.text("notarization_type")
 			.notNull()
@@ -487,6 +492,76 @@ export const appointments = createTable(
 		index("appointments_enp_user_id_idx").on(t.enpUserId),
 		index("appointments_status_idx").on(t.status),
 		index("appointments_scheduled_at_idx").on(t.scheduledAt),
+		index("appointments_kind_idx").on(t.kind),
+	]
+)
+
+// ============================================================================
+// QUICKSIGN + DOCONCHAIN (E6)
+// ============================================================================
+
+export const quicksignProjects = createTable(
+	"quicksign_projects",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		documentFileObjectId: t
+			.text("document_file_object_id")
+			.notNull()
+			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		title: t.text("title").notNull(),
+		description: t.text("description"),
+		status: t
+			.text("status")
+			.notNull()
+			.default("draft")
+			.$type<
+				| "draft"
+				| "pending_signatures"
+				| "partially_signed"
+				| "completed"
+				| "expired"
+				| "cancelled"
+			>(),
+		doconchainProjectUuid: t.text("doconchain_project_uuid"),
+		plotCompletedAt: t.timestamp("plot_completed_at"),
+		appointmentId: t
+			.text("appointment_id")
+			.unique()
+			.references(() => appointments.id, { onDelete: "set null" }),
+		expiresAt: t.timestamp("expires_at"),
+		completedAt: t.timestamp("completed_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("quicksign_projects_enp_user_id_idx").on(t.enpUserId),
+		index("quicksign_projects_doconchain_uuid_idx").on(t.doconchainProjectUuid),
+	]
+)
+
+export const quicksignSigners = createTable(
+	"quicksign_signers",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		projectId: t
+			.text("project_id")
+			.notNull()
+			.references(() => quicksignProjects.id, { onDelete: "cascade" }),
+		firstName: t.text("first_name").notNull(),
+		lastName: t.text("last_name").notNull(),
+		email: t.text("email").notNull(),
+		sequenceOrder: t.integer("sequence_order").notNull().default(1),
+		signedAt: t.timestamp("signed_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("quicksign_signers_project_id_idx").on(t.projectId),
+		index("quicksign_signers_email_idx").on(t.email),
 	]
 )
 
@@ -621,6 +696,8 @@ export const relations = defineRelations(
 		examAttemptAnswers,
 		appointments,
 		appointmentDocuments,
+		quicksignProjects,
+		quicksignSigners,
 		sessionRooms,
 		sessionMessages,
 		sessionRoomGuests,
@@ -645,6 +722,10 @@ export const relations = defineRelations(
 			appointmentsAsEnp: r.many.appointments({
 				from: r.users.id,
 				to: r.appointments.enpUserId,
+			}),
+			quicksignProjectsAsEnp: r.many.quicksignProjects({
+				from: r.users.id,
+				to: r.quicksignProjects.enpUserId,
 			}),
 		},
 		sessions: {
@@ -689,6 +770,10 @@ export const relations = defineRelations(
 			appointmentDocumentLinks: r.many.appointmentDocuments({
 				from: r.fileObjects.id,
 				to: r.appointmentDocuments.fileObjectId,
+			}),
+			quicksignOriginalDocuments: r.many.quicksignProjects({
+				from: r.fileObjects.id,
+				to: r.quicksignProjects.documentFileObjectId,
 			}),
 		},
 		hypervergeTransactions: {
@@ -805,6 +890,31 @@ export const relations = defineRelations(
 				from: r.appointments.id,
 				to: r.sessionRooms.appointmentId,
 			}),
+			quicksignProject: r.one.quicksignProjects({
+				from: r.appointments.id,
+				to: r.quicksignProjects.appointmentId,
+			}),
+		},
+		quicksignProjects: {
+			enp: r.one.users({
+				from: r.quicksignProjects.enpUserId,
+				to: r.users.id,
+			}),
+			documentFile: r.one.fileObjects({
+				from: r.quicksignProjects.documentFileObjectId,
+				to: r.fileObjects.id,
+			}),
+			appointment: r.one.appointments({
+				from: r.quicksignProjects.appointmentId,
+				to: r.appointments.id,
+			}),
+			signers: r.many.quicksignSigners(),
+		},
+		quicksignSigners: {
+			project: r.one.quicksignProjects({
+				from: r.quicksignSigners.projectId,
+				to: r.quicksignProjects.id,
+			}),
 		},
 		appointmentDocuments: {
 			appointment: r.one.appointments({
@@ -872,6 +982,8 @@ export const schema = Object.assign(
 		examAttemptAnswers,
 		appointments,
 		appointmentDocuments,
+		quicksignProjects,
+		quicksignSigners,
 		sessionRooms,
 		sessionMessages,
 		sessionRoomGuests,

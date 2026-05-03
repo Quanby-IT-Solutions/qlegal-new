@@ -26,3 +26,7 @@ export type {
 	SessionChatMessage,
 	SessionStatus,
 } from "./modules/v1/sessions/sessions.schema.js"
+export type {
+	QuicksignErrorCode,
+	QuicksignProject,
+} from "./modules/v1/quicksign/quicksign.schema.js"

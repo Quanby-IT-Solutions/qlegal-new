@@ -13,6 +13,7 @@ import { V1Module } from "@/modules/v1/v1.module"
 import { ORPCCommonModule } from "./common/orpc/orpc.module"
 import { SessionModule } from "./common/session/session.module"
 import { env } from "./config/env.config"
+import { DoconchainModule } from "./services/doconchain/doconchain.module"
 import { RoleGuard } from "./shared/guards/role.guard"
 import { TenancyGuard } from "./shared/guards/tenancy.guard"
 import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
@@ -29,6 +30,7 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 		// Authentication (controllers disabled - we register versioned routes in setupBetterAuth)
 		AuthModule.forRoot({ auth: getAuth(), disableControllers: true }),
 		SessionModule,
+		DoconchainModule,
 		// oRPC setup
 		ORPCCommonModule,
 		// Versioned modules

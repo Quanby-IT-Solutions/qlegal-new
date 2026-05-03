@@ -12,6 +12,7 @@ const SUBJECTS: Record<TransactionalEmailTemplate, string> = {
 	exam_retake_instructions: "Exam retake payment confirmed",
 	appointment_confirmed: "Your appointment was confirmed",
 	appointment_declined: "Your appointment request was declined",
+	quicksign_session_invite: "QuickSign — your notarization session is scheduled",
 }
 
 @Injectable()

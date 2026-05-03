@@ -54,6 +54,16 @@ export const env = createEnv({
 		LIVEKIT_URL: z.string().url().optional(),
 		LIVEKIT_API_KEY: z.string().optional(),
 		LIVEKIT_API_SECRET: z.string().optional(),
+
+		/** DOCONCHAIN (E6). Optional: QuickSign uses mock DC UUIDs and skips HTTP when unset. */
+		DOCONCHAIN_API_URL: z.string().url().optional(),
+		DOCONCHAIN_APP_URL: z.string().url().optional(),
+		DOCONCHAIN_CLIENT_KEY: z.string().optional(),
+		DOCONCHAIN_CLIENT_SECRET: z.string().optional(),
+		/** Fallback org email when ENP email is not registered in DC (matches legacy). */
+		DOCONCHAIN_ORG_EMAIL: z.string().email().optional(),
+		/** Static bearer override (staging / local). */
+		DOCONCHAIN_API_TOKEN: z.string().optional(),
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",
