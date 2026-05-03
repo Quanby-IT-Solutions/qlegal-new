@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { format } from "date-fns"
+import { useQueryClient } from "@tanstack/react-query"
 
 import { Avatar, AvatarFallback } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -12,13 +13,15 @@ import { Separator } from "@/core/components/ui/separator"
 import { cn, getInitials } from "@/core/lib/utils"
 import {
 	getPeerName,
-	MESSAGES_CURRENT_USER_ID,
 	useConversationMessagesQuery,
 	useConversationsQuery,
+	useMarkConversationReadMutation,
 	useSendMessageMutation,
 	type Conversation,
 	type Message,
 } from "@/features/messages/api/messages.hooks"
+import { authClient } from "@/services/better-auth/auth-client"
+import { emitQlegalClientEvent, subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 function formatThreadTime(iso: string | Date | null): string {
 	if (!iso) return ""
@@ -31,19 +34,50 @@ function formatThreadTime(iso: string | Date | null): string {
 }
 
 export function MessagesContent() {
+	const queryClient = useQueryClient()
+	const { data: session } = authClient.useSession()
+	const userId = session?.user?.id ?? ""
+
 	const listQuery = useConversationsQuery()
 	const conversations: Conversation[] = (listQuery.data as Conversation[] | undefined) ?? []
 	const [selectedId, setSelectedId] = React.useState<string>("")
 	const [draft, setDraft] = React.useState("")
 	const scrollRef = React.useRef<HTMLDivElement>(null)
 
+	const messagesQuery = useConversationMessagesQuery(selectedId || null)
+	const thread: Message[] = (messagesQuery.data as Message[] | undefined) ?? []
+	const send = useSendMessageMutation()
+	const markRead = useMarkConversationReadMutation()
+
 	React.useEffect(() => {
 		if (!selectedId && conversations[0]) setSelectedId(conversations[0].id)
 	}, [conversations, selectedId])
 
-	const messagesQuery = useConversationMessagesQuery(selectedId || null)
-	const thread: Message[] = (messagesQuery.data as Message[] | undefined) ?? []
-	const send = useSendMessageMutation()
+	React.useEffect(() => {
+		const off1 = subscribeQlegalEvent("dm:message", () => {
+			void queryClient.invalidateQueries()
+		})
+		const off2 = subscribeQlegalEvent("dm:conversation-updated", () => {
+			void queryClient.invalidateQueries()
+		})
+		const off3 = subscribeQlegalEvent("dm:read", () => {
+			void queryClient.invalidateQueries()
+		})
+		return () => {
+			off1()
+			off2()
+			off3()
+		}
+	}, [queryClient])
+
+	React.useEffect(() => {
+		if (!selectedId || !userId) return
+		emitQlegalClientEvent("join-dm", { conversationId: selectedId })
+		markRead.mutate(selectedId)
+		return () => {
+			emitQlegalClientEvent("leave-dm", { conversationId: selectedId })
+		}
+	}, [selectedId, userId])
 
 	React.useEffect(() => {
 		scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })
@@ -76,6 +110,7 @@ export function MessagesContent() {
 							<ConversationRow
 								key={conv.id}
 								conversation={conv}
+								currentUserId={userId}
 								isActive={conv.id === selectedId}
 								onClick={() => setSelectedId(conv.id)}
 							/>
@@ -84,16 +119,16 @@ export function MessagesContent() {
 				</div>
 			</div>
 
-			{selected ? (
+			{selected && userId ? (
 				<div className="flex flex-1 flex-col">
 					<div className="flex items-center gap-3 border-b px-4 py-3">
 						<Avatar size="sm">
 							<AvatarFallback>
-								{getInitials(getPeerName(selected, MESSAGES_CURRENT_USER_ID))}
+								{getInitials(getPeerName(selected, userId))}
 							</AvatarFallback>
 						</Avatar>
 						<div className="flex-1">
-							<p className="text-sm font-medium">{getPeerName(selected, MESSAGES_CURRENT_USER_ID)}</p>
+							<p className="text-sm font-medium">{getPeerName(selected, userId)}</p>
 							<p className="text-muted-foreground text-xs">Direct message</p>
 						</div>
 					</div>
@@ -104,7 +139,7 @@ export function MessagesContent() {
 						) : (
 							<div className="space-y-4">
 								{thread.map(msg => (
-									<MessageBubble key={msg.id} message={msg} />
+									<MessageBubble key={msg.id} message={msg} currentUserId={userId} />
 								))}
 							</div>
 						)}
@@ -130,8 +165,12 @@ export function MessagesContent() {
 					</form>
 				</div>
 			) : (
-				<div className="text-muted-foreground flex flex-1 items-center justify-center text-sm">
-					Select a conversation to start messaging.
+				<div className="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-sm">
+					{!userId ? (
+						<p>Sign in to view your direct messages.</p>
+					) : (
+						<p>Select a conversation to start messaging.</p>
+					)}
 				</div>
 			)}
 		</Card>
@@ -140,14 +179,16 @@ export function MessagesContent() {
 
 function ConversationRow({
 	conversation,
+	currentUserId,
 	isActive,
 	onClick,
 }: {
 	conversation: Conversation
+	currentUserId: string
 	isActive: boolean
 	onClick: () => void
 }) {
-	const peer = getPeerName(conversation, MESSAGES_CURRENT_USER_ID)
+	const peer = currentUserId ? getPeerName(conversation, currentUserId) : "…"
 	return (
 		<button
 			type="button"
@@ -180,8 +221,8 @@ function ConversationRow({
 	)
 }
 
-function MessageBubble({ message }: { message: Message }) {
-	const isMe = message.senderId === MESSAGES_CURRENT_USER_ID
+function MessageBubble({ message, currentUserId }: { message: Message; currentUserId: string }) {
+	const isMe = message.senderId === currentUserId
 
 	return (
 		<div className={cn("flex", isMe ? "justify-end" : "justify-start")}>

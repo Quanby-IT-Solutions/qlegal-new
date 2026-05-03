@@ -1,4 +1,4 @@
-export type QlegalRole = "enp" | "client" | "none"
+export type QlegalRole = "enp" | "client" | "none" | "admin" | "sub_org_admin"
 
 export interface QlegalSessionContext {
 	userId: string

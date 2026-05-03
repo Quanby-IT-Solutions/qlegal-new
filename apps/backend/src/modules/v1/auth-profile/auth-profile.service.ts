@@ -63,6 +63,8 @@ function deriveOnboardingStep(
 }
 
 function apiRoleFromSession(role: QlegalRole, hasEnp: boolean, hasClient: boolean): UserRoleApi {
+	if (role === "admin") return "admin"
+	if (role === "sub_org_admin") return "sub_org_admin"
 	if (hasEnp) return "enp"
 	if (hasClient) return "client"
 	if (role === "enp") return "enp"
@@ -220,7 +222,13 @@ export class AuthProfileService {
 
 		const [enpAfter] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		const [clientAfter] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
-		const qRole: QlegalRole = enpAfter ? "enp" : clientAfter ? "client" : "none"
+		const [uAfter] = await db.select({ platformRole: users.platformRole }).from(users).where(eq(users.id, userId)).limit(1)
+		let qRole: QlegalRole = enpAfter ? "enp" : clientAfter ? "client" : "none"
+		if (uAfter?.platformRole === "admin") {
+			qRole = "admin"
+		} else if (uAfter?.platformRole === "sub_org_admin") {
+			qRole = "sub_org_admin"
+		}
 
 		return this.getProfile(userId, qRole)
 	}

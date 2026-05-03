@@ -16,7 +16,7 @@ import { getAuth } from "@repo/auth"
 import { env } from "@/config/env.config"
 import { db } from "@/common/database/database.client"
 
-import { appointments, sessionRoomGuests, sessionRooms } from "@repo/db/schema"
+import { appointments, dmConversations, sessionRoomGuests, sessionRooms } from "@repo/db/schema"
 import { and, eq } from "drizzle-orm"
 
 import { EventsService } from "./events.service"
@@ -28,7 +28,7 @@ const joinRoomSchema = z.object({
 })
 
 const joinDmSchema = z.object({
-	conversationId: z.string().uuid(),
+	conversationId: z.string().min(1),
 })
 
 export type QlegalSocketData = {
@@ -134,7 +134,23 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 	async handleJoinDm(client: Socket, raw: unknown): Promise<void> {
 		const parsed = joinDmSchema.safeParse(raw)
 		if (!parsed.success) {
-			client.emit("ws:error", { code: "invalid_payload", message: "join-dm expects { conversationId: uuid }" })
+			client.emit("ws:error", {
+				code: "invalid_payload",
+				message: "join-dm expects { conversationId: string }",
+			})
+			return
+		}
+		const userId = client.data.userId
+		if (!userId) {
+			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
+			return
+		}
+		const allowed = await verifyDmMembership(userId, parsed.data.conversationId)
+		if (!allowed) {
+			client.emit("ws:error", {
+				code: "dm_forbidden",
+				message: "You are not allowed to join this DM room",
+			})
 			return
 		}
 		await client.join(dmRoom(parsed.data.conversationId))
@@ -178,4 +194,14 @@ async function verifySessionRoomMembership(userId: string, roomId: string): Prom
 		.limit(1)
 
 	return !!guest
+}
+
+async function verifyDmMembership(userId: string, conversationId: string): Promise<boolean> {
+	const [row] = await db
+		.select({ low: dmConversations.lowUserId, high: dmConversations.highUserId })
+		.from(dmConversations)
+		.where(eq(dmConversations.id, conversationId))
+		.limit(1)
+	if (!row) return false
+	return row.low === userId || row.high === userId
 }

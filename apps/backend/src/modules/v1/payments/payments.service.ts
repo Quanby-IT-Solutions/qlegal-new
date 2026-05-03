@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq } from "drizzle-orm"
+import { and, desc, eq, inArray } from "drizzle-orm"
 
 import { paymentIntents } from "@repo/db/schema"
 
@@ -95,5 +95,40 @@ export class PaymentsService {
 			.returning()
 		if (!row) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to grant retake" })
 		return { id: row.id }
+	}
+
+	/** Admin override: mark an existing intent as paid (caller writes audit_events). */
+	async markSucceededByAdmin(paymentIntentId: string, adminActorId: string): Promise<PaymentDto> {
+		const now = new Date()
+		const [row] = await db
+			.update(paymentIntents)
+			.set({
+				status: "succeeded",
+				paidAt: now,
+				paidViaAdminOverride: true,
+				adminActorId,
+				updatedAt: now,
+			})
+			.where(
+				and(eq(paymentIntents.id, paymentIntentId), inArray(paymentIntents.status, ["pending", "processing"]))
+			)
+			.returning()
+		if (!row) {
+			const [existing] = await db
+				.select()
+				.from(paymentIntents)
+				.where(eq(paymentIntents.id, paymentIntentId))
+				.limit(1)
+			if (!existing) throw new NotFoundException(`Payment ${paymentIntentId} not found`)
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only pending payment intents can be marked paid by admin",
+			})
+		}
+		return this.rowToDto(row)
+	}
+
+	async findAllForAdmin(): Promise<PaymentDto[]> {
+		const rows = await db.select().from(paymentIntents).orderBy(desc(paymentIntents.createdAt))
+		return rows.map(r => this.rowToDto(r))
 	}
 }

@@ -13,6 +13,12 @@ export const users = createTable("users", t => ({
 	email: t.text("email").notNull().unique(),
 	emailVerified: t.boolean("email_verified").default(false).notNull(),
 	image: t.text("image"),
+	/** Platform operators; ENP/client roles still come from profiles */
+	platformRole: t
+		.text("platform_role")
+		.notNull()
+		.default("none")
+		.$type<"none" | "admin" | "sub_org_admin">(),
 	deletedAt: t.timestamp("deleted_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -698,6 +704,61 @@ export const sessionMessages = createTable(
 	]
 )
 
+// ============================================================================
+// DIRECT MESSAGES (E8)
+// ============================================================================
+
+export const dmConversations = createTable(
+	"dm_conversations",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		/** `min(userA,userB) + ':' + max(userA,userB)` (lexicographic on user ids) */
+		convKey: t.text("conv_key").notNull().unique(),
+		lowUserId: t
+			.text("low_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		highUserId: t
+			.text("high_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		lastMessagePreview: t.text("last_message_preview"),
+		lastMessageAt: t.timestamp("last_message_at"),
+		lowUserLastReadAt: t.timestamp("low_user_last_read_at"),
+		highUserLastReadAt: t.timestamp("high_user_last_read_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("dm_conversations_low_user_id_idx").on(t.lowUserId),
+		index("dm_conversations_high_user_id_idx").on(t.highUserId),
+	]
+)
+
+export const dmMessages = createTable(
+	"dm_messages",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		conversationId: t
+			.text("conversation_id")
+			.notNull()
+			.references(() => dmConversations.id, { onDelete: "cascade" }),
+		senderUserId: t
+			.text("sender_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		type: t
+			.text("type")
+			.notNull()
+			.default("text")
+			.$type<"text" | "file" | "system" | "notification">(),
+		content: t.text("content").notNull(),
+		fileUrl: t.text("file_url"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt)]
+)
+
 export const sessionRoomGuests = createTable(
 	"session_room_guests",
 	t => ({
@@ -768,6 +829,8 @@ export const relations = defineRelations(
 		sessionMessages,
 		sessionRoomGuests,
 		registryActs,
+		dmConversations,
+		dmMessages,
 	},
 	r => ({
 		users: {
@@ -1039,6 +1102,27 @@ export const relations = defineRelations(
 				to: r.appointments.id,
 			}),
 		},
+		dmConversations: {
+			lowUser: r.one.users({
+				from: r.dmConversations.lowUserId,
+				to: r.users.id,
+			}),
+			highUser: r.one.users({
+				from: r.dmConversations.highUserId,
+				to: r.users.id,
+			}),
+			messages: r.many.dmMessages(),
+		},
+		dmMessages: {
+			conversation: r.one.dmConversations({
+				from: r.dmMessages.conversationId,
+				to: r.dmConversations.id,
+			}),
+			sender: r.one.users({
+				from: r.dmMessages.senderUserId,
+				to: r.users.id,
+			}),
+		},
 	})
 )
 
@@ -1073,6 +1157,8 @@ export const schema = Object.assign(
 		sessionMessages,
 		sessionRoomGuests,
 		registryActs,
+		dmConversations,
+		dmMessages,
 	},
 	relations
 )

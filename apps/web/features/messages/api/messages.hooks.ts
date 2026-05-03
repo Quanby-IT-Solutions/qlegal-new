@@ -4,9 +4,6 @@ import type { Conversation, Message } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 
-/** Default ENP used by the mock backend for “current user” in messages. */
-export const MESSAGES_CURRENT_USER_ID = "usr_enp_001"
-
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
 
@@ -34,6 +31,27 @@ export function useSendMessageMutation() {
 				...input,
 				type: input.type ?? "text",
 			}),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useMarkConversationReadMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (conversationId: string) =>
+			(orpcClient as any).message.markRead({ id: conversationId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useOpenDmConversationMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (peerUserId: string) => (orpcClient as any).message.openConversation({ peerUserId }),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()
 		},

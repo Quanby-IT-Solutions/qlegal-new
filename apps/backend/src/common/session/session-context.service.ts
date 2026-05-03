@@ -41,7 +41,7 @@ export class SessionContextService {
 		}
 
 		const [userRow] = await db
-			.select({ deletedAt: users.deletedAt })
+			.select({ deletedAt: users.deletedAt, platformRole: users.platformRole })
 			.from(users)
 			.where(eq(users.id, userId))
 			.limit(1)
@@ -72,7 +72,12 @@ export class SessionContextService {
 			subOrgIdSet.add(clientRow.subOrgId)
 		}
 
-		const role: QlegalRole = enpRow ? "enp" : clientRow ? "client" : "none"
+		let role: QlegalRole = enpRow ? "enp" : clientRow ? "client" : "none"
+		if (userRow.platformRole === "admin") {
+			role = "admin"
+		} else if (userRow.platformRole === "sub_org_admin") {
+			role = "sub_org_admin"
+		}
 
 		return {
 			userId,

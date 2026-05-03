@@ -5,6 +5,7 @@ import {
 	ConversationIdSchema,
 	ConversationSchema,
 	MessageSchema,
+	OpenDmConversationSchema,
 	SendMessageSchema,
 } from "./messages.schema.js"
 
@@ -37,4 +38,24 @@ export const messagesContract = {
 		})
 		.input(SendMessageSchema)
 		.output(MessageSchema),
+
+	openConversation: oc
+		.route({
+			method: "POST",
+			path: "/messages/conversations/open",
+			summary: "Get or create a DM conversation with another user",
+			tags: ["Messages"],
+		})
+		.input(OpenDmConversationSchema)
+		.output(ConversationSchema),
+
+	markRead: oc
+		.route({
+			method: "POST",
+			path: "/messages/conversations/{id}/read",
+			summary: "Mark a DM conversation as read for the current user",
+			tags: ["Messages"],
+		})
+		.input(ConversationIdSchema)
+		.output(z.object({ ok: z.literal(true) })),
 }

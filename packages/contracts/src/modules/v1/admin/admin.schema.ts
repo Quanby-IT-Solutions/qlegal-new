@@ -69,6 +69,42 @@ export const AdminGrantExamRetakeResultSchema = z.object({
 	paymentIntentId: z.string(),
 })
 
+export const AdminUserIdParamSchema = z.object({
+	userId: z.string().min(1),
+})
+
+export const AdminAuditEventSchema = z.object({
+	id: z.string(),
+	actorUserId: z.string().nullable(),
+	eventType: z.string(),
+	targetTable: z.string().nullable(),
+	targetId: z.string().nullable(),
+	occurredAt: z.string(),
+	payload: z.record(z.string(), z.unknown()).nullable().optional(),
+})
+
+export const AdminMarkPaymentPaidSchema = z.object({
+	paymentIntentId: z.string().min(1),
+})
+
+export const AdminSubOrgCreateSchema = z.object({
+	ownerUserId: z.string().min(1),
+	name: z.string().min(1).max(255),
+	kind: z.enum(["personal", "firm"]),
+})
+
+export const AdminSubOrgUpdateSchema = z.object({
+	id: z.string().min(1),
+	name: z.string().min(1).max(255).optional(),
+})
+
+export const AdminRegistryOversightEntrySchema = z.object({
+	enpUserId: z.string(),
+	enpName: z.string(),
+	totalActs: z.number().int(),
+	pendingScActs: z.number().int(),
+})
+
 export type AdminUser = z.infer<typeof AdminUserSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>

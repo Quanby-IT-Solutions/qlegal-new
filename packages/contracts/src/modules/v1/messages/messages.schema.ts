@@ -36,6 +36,10 @@ export const ConversationIdSchema = z.object({
 	id: z.coerce.string(),
 })
 
+export const OpenDmConversationSchema = z.object({
+	peerUserId: z.string().min(1),
+})
+
 export type Conversation = z.infer<typeof ConversationSchema>
 export type Message = z.infer<typeof MessageSchema>
 export type SendMessage = z.infer<typeof SendMessageSchema>

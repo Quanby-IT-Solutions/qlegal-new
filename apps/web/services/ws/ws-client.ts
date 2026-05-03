@@ -20,6 +20,14 @@ export type QlegalServerToClientEvents = {
 	"appointments:pending": (payload: { appointmentId: string; clientId: string }) => void
 	/** Client: confirm / decline / other updates */
 	"appointments:updated": (payload: { appointmentId: string; status: string }) => void
+	/** DM thread: new message (payload matches {@link Message} from contracts) */
+	"dm:message": (payload: Record<string, unknown>) => void
+	"dm:conversation-updated": (payload: {
+		conversationId: string
+		lastMessagePreview: string
+		lastMessageAt: string
+	}) => void
+	"dm:read": (payload: { conversationId: string; readerUserId: string; readAt: string }) => void
 }
 
 let socket: Socket | null = null
