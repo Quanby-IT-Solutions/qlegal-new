@@ -49,6 +49,11 @@ export const env = createEnv({
 
 		/** Minutes before scheduled_at when a confirmed appointment becomes joinable (E4) */
 		APPOINTMENT_SESSION_LEAD_MINUTES: z.coerce.number().int().min(0).max(24 * 60).default(15),
+
+		/** LiveKit (E5). Optional in CI/local; join-token returns SERVICE_UNAVAILABLE when unset. */
+		LIVEKIT_URL: z.string().url().optional(),
+		LIVEKIT_API_KEY: z.string().optional(),
+		LIVEKIT_API_SECRET: z.string().optional(),
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",

@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 
-import { Inject, Injectable } from "@nestjs/common"
+import { Inject, Injectable, forwardRef } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, count, desc, eq, ilike, inArray, isNull, lte, sql } from "drizzle-orm"
 
@@ -25,6 +25,7 @@ import { env } from "@/config/env.config"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 
 import { EventsService } from "../events/events.service"
+import { SessionsService } from "../sessions/sessions.service"
 
 function sha256Hex(value: string): string {
 	return createHash("sha256").update(value, "utf8").digest("hex")
@@ -62,7 +63,9 @@ function computeCanRejoin(status: (typeof appointments.$inferSelect)["status"]):
 export class AppointmentsService {
 	constructor(
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
-		private readonly events: EventsService
+		private readonly events: EventsService,
+		@Inject(forwardRef(() => SessionsService))
+		private readonly sessions: SessionsService
 	) {}
 
 	async searchDirectory(input: DirectorySearchInput): Promise<NotaryDirectoryEntry[]> {
@@ -374,6 +377,13 @@ export class AppointmentsService {
 			.returning()
 
 		if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
+
+		if (status === "in_session") {
+			await this.sessions.ensureRoomForAppointment(id)
+		}
+		if (status === "ended") {
+			await this.sessions.endRoomForAppointment(id)
+		}
 
 		const shaped = (await this.shapeMany([updated]))[0]!
 

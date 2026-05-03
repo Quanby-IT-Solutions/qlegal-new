@@ -509,6 +509,73 @@ export const appointmentDocuments = createTable(
 	]
 )
 
+// ============================================================================
+// NOTARIAL VIDEO SESSIONS + IN-SESSION CHAT (E5)
+// ============================================================================
+
+export const sessionRooms = createTable(
+	"session_rooms",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		livekitRoomName: t.text("livekit_room_name").notNull().unique(),
+		guestInviteTokenHash: t.text("guest_invite_token_hash"),
+		guestInviteExpiresAt: t.timestamp("guest_invite_expires_at"),
+		startedAt: t.timestamp("started_at").notNull().defaultNow(),
+		endedAt: t.timestamp("ended_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("session_rooms_appointment_id_uidx").on(t.appointmentId),
+		index("session_rooms_livekit_room_name_idx").on(t.livekitRoomName),
+	]
+)
+
+/** In-session chat (E5). DM channels use a separate flow in E8. */
+export const sessionMessages = createTable(
+	"messages",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		sessionRoomId: t
+			.text("session_room_id")
+			.notNull()
+			.references(() => sessionRooms.id, { onDelete: "cascade" }),
+		senderUserId: t
+			.text("sender_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		body: t.text("body").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("messages_session_room_id_created_at_idx").on(t.sessionRoomId, t.createdAt),
+		index("messages_sender_user_id_idx").on(t.senderUserId),
+	]
+)
+
+export const sessionRoomGuests = createTable(
+	"session_room_guests",
+	t => ({
+		sessionRoomId: t
+			.text("session_room_id")
+			.notNull()
+			.references(() => sessionRooms.id, { onDelete: "cascade" }),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.sessionRoomId, t.userId] }),
+		index("session_room_guests_user_id_idx").on(t.userId),
+	]
+)
+
 export const examAttemptAnswers = createTable(
 	"exam_attempt_answers",
 	t => ({
@@ -554,6 +621,9 @@ export const relations = defineRelations(
 		examAttemptAnswers,
 		appointments,
 		appointmentDocuments,
+		sessionRooms,
+		sessionMessages,
+		sessionRoomGuests,
 	},
 	r => ({
 		users: {
@@ -731,6 +801,10 @@ export const relations = defineRelations(
 				to: r.users.id,
 			}),
 			documents: r.many.appointmentDocuments(),
+			sessionRoom: r.one.sessionRooms({
+				from: r.appointments.id,
+				to: r.sessionRooms.appointmentId,
+			}),
 		},
 		appointmentDocuments: {
 			appointment: r.one.appointments({
@@ -740,6 +814,34 @@ export const relations = defineRelations(
 			fileObject: r.one.fileObjects({
 				from: r.appointmentDocuments.fileObjectId,
 				to: r.fileObjects.id,
+			}),
+		},
+		sessionRooms: {
+			appointment: r.one.appointments({
+				from: r.sessionRooms.appointmentId,
+				to: r.appointments.id,
+			}),
+			chatMessages: r.many.sessionMessages(),
+			guests: r.many.sessionRoomGuests(),
+		},
+		sessionMessages: {
+			sessionRoom: r.one.sessionRooms({
+				from: r.sessionMessages.sessionRoomId,
+				to: r.sessionRooms.id,
+			}),
+			sender: r.one.users({
+				from: r.sessionMessages.senderUserId,
+				to: r.users.id,
+			}),
+		},
+		sessionRoomGuests: {
+			sessionRoom: r.one.sessionRooms({
+				from: r.sessionRoomGuests.sessionRoomId,
+				to: r.sessionRooms.id,
+			}),
+			user: r.one.users({
+				from: r.sessionRoomGuests.userId,
+				to: r.users.id,
 			}),
 		},
 	})
@@ -770,6 +872,9 @@ export const schema = Object.assign(
 		examAttemptAnswers,
 		appointments,
 		appointmentDocuments,
+		sessionRooms,
+		sessionMessages,
+		sessionRoomGuests,
 	},
 	relations
 )

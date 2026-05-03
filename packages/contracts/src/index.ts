@@ -19,3 +19,10 @@ export type {
 } from "./modules/v1/appointments/appointments.schema.js"
 export { DirectorySearchSchema } from "./modules/v1/appointments/appointments.schema.js"
 export type { Conversation, Message, SendMessage } from "./modules/v1/messages/messages.schema.js"
+export type {
+	JoinTokenPayload,
+	LobbyCheckResult,
+	NotarialSession,
+	SessionChatMessage,
+	SessionStatus,
+} from "./modules/v1/sessions/sessions.schema.js"

@@ -14,6 +14,10 @@ import { z } from "zod"
 import { getAuth } from "@repo/auth"
 
 import { env } from "@/config/env.config"
+import { db } from "@/common/database/database.client"
+
+import { appointments, sessionRoomGuests, sessionRooms } from "@repo/db/schema"
+import { and, eq } from "drizzle-orm"
 
 import { EventsService } from "./events.service"
 import { EventsWsMetricsService } from "./events-ws.metrics"
@@ -100,7 +104,19 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			client.emit("ws:error", { code: "invalid_payload", message: "join-session expects { roomId: uuid }" })
 			return
 		}
-		// E5 will verify membership in session_rooms; authenticated users only for now.
+		const userId = client.data.userId
+		if (!userId) {
+			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
+			return
+		}
+		const allowed = await verifySessionRoomMembership(userId, parsed.data.roomId)
+		if (!allowed) {
+			client.emit("ws:error", {
+				code: "session_forbidden",
+				message: "You are not allowed to join this session room",
+			})
+			return
+		}
 		await client.join(sessionRoom(parsed.data.roomId))
 		client.emit("ws:joined", { kind: "session", roomId: parsed.data.roomId })
 	}
@@ -133,4 +149,33 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		}
 		await client.leave(dmRoom(parsed.data.conversationId))
 	}
+}
+
+async function verifySessionRoomMembership(userId: string, roomId: string): Promise<boolean> {
+	const [row] = await db
+		.select({
+			clientId: appointments.clientUserId,
+			enpId: appointments.enpUserId,
+			endedAt: sessionRooms.endedAt,
+			aptStatus: appointments.status,
+		})
+		.from(sessionRooms)
+		.innerJoin(appointments, eq(appointments.id, sessionRooms.appointmentId))
+		.where(eq(sessionRooms.id, roomId))
+		.limit(1)
+
+	if (!row || row.endedAt || row.aptStatus !== "in_session") {
+		return false
+	}
+	if (row.clientId === userId || row.enpId === userId) {
+		return true
+	}
+
+	const [guest] = await db
+		.select({ userId: sessionRoomGuests.userId })
+		.from(sessionRoomGuests)
+		.where(and(eq(sessionRoomGuests.sessionRoomId, roomId), eq(sessionRoomGuests.userId, userId)))
+		.limit(1)
+
+	return !!guest
 }

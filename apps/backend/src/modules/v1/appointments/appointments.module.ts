@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common"
+import { Module, forwardRef } from "@nestjs/common"
 
 import { env } from "@/config/env.config"
 import { EMAIL_ADAPTER } from "@/services/email/email-adapter"
@@ -6,13 +6,14 @@ import { ConsoleEmailAdapter } from "@/services/email/console-email.adapter"
 import { ResendEmailAdapter } from "@/services/email/resend-email.adapter"
 
 import { EventsModule } from "../events/events.module"
+import { SessionsModule } from "../sessions/sessions.module"
 
 import { AppointmentsCanStartCron } from "./appointments-can-start.cron"
 import { AppointmentsController } from "./appointments.controller"
 import { AppointmentsService } from "./appointments.service"
 
 @Module({
-	imports: [EventsModule],
+	imports: [EventsModule, forwardRef(() => SessionsModule)],
 	controllers: [AppointmentsController],
 	providers: [
 		AppointmentsService,
@@ -22,5 +23,6 @@ import { AppointmentsService } from "./appointments.service"
 			useClass: env.RESEND_API_KEY ? ResendEmailAdapter : ConsoleEmailAdapter,
 		},
 	],
+	exports: [AppointmentsService],
 })
 export class AppointmentsModule {}
