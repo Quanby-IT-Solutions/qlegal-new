@@ -30,6 +30,16 @@ export const env = createEnv({
 		S3_ACCESS_KEY_ID: z.string().optional(),
 		S3_SECRET_ACCESS_KEY: z.string().optional(),
 		S3_FORCE_PATH_STYLE: z.enum(["true", "false"]).optional(),
+
+		// Hyperverge (identity / KYC). Optional: without app id+key the start endpoint still creates DB rows but returns a null sdkToken for local-only flows.
+		HYPERVERGE_APP_ID: z.string().optional(),
+		HYPERVERGE_APP_KEY: z.string().optional(),
+		HYPERVERGE_AUTH_BASE_URL: z.string().url().optional(),
+		HYPERVERGE_WORKFLOW_ID: z.string().optional(),
+		HYPERVERGE_WEB_SDK_VERSION: z.string().optional(),
+		HYPERVERGE_WEBHOOK_SECRET: z.string().optional(),
+		/** HTTP header carrying hex HMAC-SHA256(rawBody) using HYPERVERGE_WEBHOOK_SECRET */
+		HYPERVERGE_WEBHOOK_SIGNATURE_HEADER: z.string().optional(),
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",

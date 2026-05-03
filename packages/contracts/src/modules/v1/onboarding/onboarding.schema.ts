@@ -20,6 +20,16 @@ export const OnboardingStepResultSchema = z.object({
 	message: z.string().optional(),
 })
 
+/** Server mints SDK credentials; `sdkToken` is null when Hyperverge API credentials are not configured (local dev). */
+export const StartHypervergeAttemptResponseSchema = z.object({
+	transactionId: z.string().min(1),
+	sdkToken: z.string().nullable(),
+	appId: z.string().nullable(),
+	workflowId: z.string(),
+	sdkVersion: z.string(),
+})
+
 export type OnboardingProgress = z.infer<typeof OnboardingProgressSchema>
 export type SubmitOnboardingStep = z.infer<typeof SubmitOnboardingStepSchema>
 export type OnboardingStepResult = z.infer<typeof OnboardingStepResultSchema>
+export type StartHypervergeAttemptResponse = z.infer<typeof StartHypervergeAttemptResponseSchema>
