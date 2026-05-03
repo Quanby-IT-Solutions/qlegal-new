@@ -1,0 +1,67 @@
+import { z } from "zod"
+
+import {
+	CertificateStatusEnum,
+	HypervergeStatusEnum,
+	IdentityStatusEnum,
+	ScStatusEnum,
+	UserRoleEnum,
+} from "../shared/enums.js"
+
+export const AdminUserSchema = z.object({
+	id: z.string(),
+	email: z.string(),
+	name: z.string(),
+	role: UserRoleEnum,
+	identityStatus: IdentityStatusEnum,
+	certificateStatus: CertificateStatusEnum,
+	isActive: z.boolean(),
+	createdAt: z.string(),
+})
+
+export const AdminDashboardStatsSchema = z.object({
+	totalUsers: z.number(),
+	totalEnps: z.number(),
+	totalClients: z.number(),
+	pendingVerifications: z.number(),
+	activeSubOrgs: z.number(),
+	totalPayments: z.number(),
+	revenueThisMonth: z.number(),
+})
+
+export const AdminIdentityAuditSchema = z.object({
+	id: z.string(),
+	userId: z.string(),
+	userName: z.string(),
+	userEmail: z.string(),
+	status: HypervergeStatusEnum,
+	documentType: z.string(),
+	submittedAt: z.string(),
+	reviewedAt: z.string().nullable(),
+	reviewerNotes: z.string().nullable(),
+})
+
+export const AdminScSyncStatusSchema = z.object({
+	id: z.string(),
+	actNumber: z.string(),
+	enpName: z.string(),
+	scStatus: ScStatusEnum,
+	lastAttemptAt: z.string().nullable(),
+	errorMessage: z.string().nullable(),
+})
+
+export const AdminUpdateUserRoleSchema = z.object({
+	userId: z.string(),
+	role: UserRoleEnum,
+})
+
+export const AdminReviewIdentitySchema = z.object({
+	auditId: z.string(),
+	decision: z.enum(["approve", "reject"]),
+	notes: z.string().optional(),
+})
+
+export type AdminUser = z.infer<typeof AdminUserSchema>
+export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
+export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
+export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>

@@ -1,0 +1,51 @@
+import { oc } from "@orpc/contract"
+import { z } from "zod"
+
+import {
+	BulkScSyncInputSchema,
+	BulkScSyncResultSchema,
+	CreateRegistryActSchema,
+	RegistryActIdSchema,
+	RegistryActSchema,
+} from "./registry.schema.js"
+
+export const registryContract = {
+	list: oc
+		.route({
+			method: "GET",
+			path: "/registry",
+			summary: "List registry acts",
+			tags: ["Registry"],
+		})
+		.output(z.array(RegistryActSchema)),
+
+	get: oc
+		.route({
+			method: "GET",
+			path: "/registry/{id}",
+			summary: "Get registry act by ID",
+			tags: ["Registry"],
+		})
+		.input(RegistryActIdSchema)
+		.output(RegistryActSchema),
+
+	create: oc
+		.route({
+			method: "POST",
+			path: "/registry",
+			summary: "Create registry act",
+			tags: ["Registry"],
+		})
+		.input(CreateRegistryActSchema)
+		.output(RegistryActSchema),
+
+	bulkScSync: oc
+		.route({
+			method: "POST",
+			path: "/registry/sc-sync",
+			summary: "Bulk submit acts for SC sync",
+			tags: ["Registry"],
+		})
+		.input(BulkScSyncInputSchema)
+		.output(BulkScSyncResultSchema),
+}

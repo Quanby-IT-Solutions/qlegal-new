@@ -8,3 +8,7 @@ export * from "./contracts.js"
 
 // Re-export useful types from @orpc packages for convenience
 export type { ContractRouter } from "@orpc/contract"
+
+// Commonly used inferred DTOs for web + services
+export type { Appointment, CreateAppointment } from "./modules/v1/appointments/appointments.schema.js"
+export type { Conversation, Message, SendMessage } from "./modules/v1/messages/messages.schema.js"

@@ -4,11 +4,18 @@ import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 
-import type { Appointment, AppointmentStatus } from "../lib/fixtures"
-import { MODE_LABELS, NOTARIZATION_TYPE_LABELS } from "../lib/fixtures"
+import type { AppointmentRowModel } from "./appointments-content"
+import {
+	NOTARIZATION_TYPE_LABELS,
+	SESSION_MODE_LABELS,
+	STATUS_LABELS,
+	type AppointmentStatus,
+} from "../lib/labels"
+
+type RowMode = AppointmentRowModel["mode"]
 
 interface AppointmentRowProps {
-	appointment: Appointment
+	appointment: AppointmentRowModel
 	onConfirm: (id: string) => void
 	onDecline: (id: string) => void
 	onStartSession: (id: string) => void
@@ -21,14 +28,13 @@ const STATUS_VARIANT: Record<AppointmentStatus, "default" | "secondary" | "outli
 	in_session: "secondary",
 	ended: "outline",
 	declined: "destructive",
+	cancelled: "outline",
 }
 
-const STATUS_LABEL: Record<AppointmentStatus, string> = {
-	pending: "Pending",
-	confirmed: "Confirmed",
-	in_session: "In Session",
-	ended: "Ended",
-	declined: "Declined",
+const MODE_LABELS_ROW: Record<RowMode, string> = {
+	remote: SESSION_MODE_LABELS.remote,
+	"in-person": SESSION_MODE_LABELS.in_person,
+	hybrid: SESSION_MODE_LABELS.hybrid,
 }
 
 export function AppointmentRow({
@@ -45,11 +51,11 @@ export function AppointmentRow({
 					<div className="flex flex-wrap items-center gap-2">
 						<span className="truncate text-sm font-medium">{a.notaryName}</span>
 						<Badge variant={STATUS_VARIANT[a.status]} className="text-[10px]">
-							{STATUS_LABEL[a.status]}
+							{STATUS_LABELS[a.status]}
 						</Badge>
 					</div>
 					<p className="text-muted-foreground text-xs">
-						{NOTARIZATION_TYPE_LABELS[a.notarizationType]} · {MODE_LABELS[a.mode]} ·{" "}
+						{NOTARIZATION_TYPE_LABELS[a.notarizationType]} · {MODE_LABELS_ROW[a.mode]} ·{" "}
 						{a.scheduledDate} at {a.scheduledTime}
 					</p>
 					<p className="text-muted-foreground line-clamp-1 text-xs">{a.purpose}</p>

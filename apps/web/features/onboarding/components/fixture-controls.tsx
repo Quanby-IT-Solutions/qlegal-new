@@ -1,5 +1,8 @@
 "use client"
 
+import * as React from "react"
+import { useQueryClient } from "@tanstack/react-query"
+
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -12,6 +15,11 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Separator } from "@/core/components/ui/separator"
+import {
+	getMockScenarioHeader,
+	MOCK_SCENARIO_OPTIONS,
+	setMockScenarioHeader,
+} from "@/core/lib/mock-scenario-header"
 
 import type {
 	ExamStatus,
@@ -27,6 +35,14 @@ interface FixtureControlsProps {
 }
 
 export function FixtureControls({ state, onUpdate }: FixtureControlsProps) {
+	const queryClient = useQueryClient()
+	const [mockScenario, setMockScenario] = React.useState("")
+
+	React.useEffect(() => {
+		const h = getMockScenarioHeader()
+		setMockScenario(typeof h === "string" ? h : "")
+	}, [])
+
 	return (
 		<Card className="border-dashed border-amber-500/40 bg-amber-50/30 dark:bg-amber-950/10">
 			<CardHeader className="pb-2">
@@ -100,6 +116,33 @@ export function FixtureControls({ state, onUpdate }: FixtureControlsProps) {
 							</div>
 						</>
 					)}
+
+					<Separator orientation="vertical" className="h-8" />
+
+					<div className="space-y-1.5">
+						<Label className="text-xs">API mock (`X-Mock-Scenario`)</Label>
+						<Select
+							value={mockScenario || "__none__"}
+							onValueChange={v => {
+								const next: string = v === "__none__" || !v ? "" : v
+								setMockScenario(next)
+								setMockScenarioHeader(next.length > 0 ? next : null)
+								void queryClient.invalidateQueries()
+							}}
+						>
+							<SelectTrigger className="w-52">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="__none__">None</SelectItem>
+								{MOCK_SCENARIO_OPTIONS.filter(o => o.value.length > 0).map(o => (
+									<SelectItem key={o.value} value={o.value}>
+										{o.label}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
 
 					<Separator orientation="vertical" className="h-8" />
 

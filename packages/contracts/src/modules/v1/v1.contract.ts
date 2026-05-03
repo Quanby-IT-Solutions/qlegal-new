@@ -1,11 +1,24 @@
 import { oc } from "@orpc/contract"
 
+import { adminContract } from "./admin/admin.contract.js"
+import { appointmentsContract } from "./appointments/appointments.contract.js"
+import { authProfileContract } from "./auth-profile/auth-profile.contract.js"
+import { certExamContract } from "./cert-exam/cert-exam.contract.js"
+import { contractAiContract } from "./contract-ai/contract-ai.contract.js"
 import { v1Example } from "./examples/v1.example.js"
 import { healthContract } from "./health/health.contract.js"
+import { messagesContract } from "./messages/messages.contract.js"
+import { onboardingContract } from "./onboarding/onboarding.contract.js"
+import { paymentsContract } from "./payments/payments.contract.js"
+import { quicksignContract } from "./quicksign/quicksign.contract.js"
+import { registryContract } from "./registry/registry.contract.js"
+import { sessionsContract } from "./sessions/sessions.contract.js"
+import { subOrgsContract } from "./sub-orgs/sub-orgs.contract.js"
 import { ticketContract } from "./tickets/tickets.contract.js"
+import { verifyContract } from "./verify/verify.contract.js"
 
 /**
- * V1 contract router (versioned paths: /v1/todos, /v1/health, /v1/tickets)
+ * V1 contract router (versioned paths: /v1/*)
  * Assembles all v1 feature contracts and applies the /v1 prefix
  */
 export const v1Contract = oc.prefix("/v1").router(
@@ -13,6 +26,19 @@ export const v1Contract = oc.prefix("/v1").router(
 		health: healthContract,
 		example: v1Example,
 		ticket: ticketContract,
+		authProfile: authProfileContract,
+		onboarding: onboardingContract,
+		certExam: certExamContract,
+		payment: paymentsContract,
+		subOrg: subOrgsContract,
+		appointment: appointmentsContract,
+		session: sessionsContract,
+		quicksign: quicksignContract,
+		registry: registryContract,
+		message: messagesContract,
+		contractAi: contractAiContract,
+		admin: adminContract,
+		verify: verifyContract,
 	})
 )
 

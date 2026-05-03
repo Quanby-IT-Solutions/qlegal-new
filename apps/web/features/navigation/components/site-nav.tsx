@@ -26,7 +26,10 @@ import { Logo } from "@/core/components/logo"
 import { useIsMobile } from "@/core/hooks/use-mobile"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
-import { getTotalUnreadCount } from "@/features/messages/lib/fixtures"
+import {
+	type Conversation,
+	useConversationsQuery,
+} from "@/features/messages/api/messages.hooks"
 import { filterNavByRole, type SiteRole, siteNavItems } from "@/features/navigation/nav-config"
 
 interface SiteNavProps {
@@ -40,7 +43,9 @@ export function SiteNav({ user, role }: SiteNavProps) {
 	const [drawerOpen, setDrawerOpen] = React.useState(false)
 	const signOut = useSignOutMutation()
 	const visibleNavItems = filterNavByRole(siteNavItems, role)
-	const unreadCount = getTotalUnreadCount()
+	const conversationsQuery = useConversationsQuery()
+	const convs = conversationsQuery.data as Conversation[] | undefined
+	const unreadCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
 
 	const navLinks = visibleNavItems.map(item => (
 		<Link

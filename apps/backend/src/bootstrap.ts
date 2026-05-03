@@ -1,5 +1,6 @@
 import { Logger, VersioningType, type INestApplication } from "@nestjs/common"
 import { NestFactory } from "@nestjs/core"
+import { IoAdapter } from "@nestjs/platform-socket.io"
 
 import { AppModule } from "@/app.module"
 import { configureApp } from "@/config/app.config"
@@ -24,6 +25,7 @@ function setupVersioning(app: INestApplication): void {
 async function createApplication(): Promise<INestApplication> {
 	logger.log("Creating NestJS application...")
 	const app = await NestFactory.create(AppModule, { bodyParser: false })
+	app.useWebSocketAdapter(new IoAdapter(app))
 
 	// IMPORTANT: Better Auth must be registered BEFORE express.json() body parser.
 	// Better Auth's toNodeHandler reads the raw request stream for body parsing.

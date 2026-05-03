@@ -1,10 +1,42 @@
 import { Module } from "@nestjs/common"
 
+import { AdminModule } from "./admin/admin.module"
+import { AppointmentsModule } from "./appointments/appointments.module"
+import { AuthProfileModule } from "./auth-profile/auth-profile.module"
+import { CertExamModule } from "./cert-exam/cert-exam.module"
+import { ContractAiModule } from "./contract-ai/contract-ai.module"
+import { EventsModule } from "./events/events.module"
 import { ExamplesModule } from "./examples/examples.module"
 import { HealthModule } from "./health/health.module"
+import { MessagesModule } from "./messages/messages.module"
+import { OnboardingModule } from "./onboarding/onboarding.module"
+import { PaymentsModule } from "./payments/payments.module"
+import { QuicksignModule } from "./quicksign/quicksign.module"
+import { RegistryModule } from "./registry/registry.module"
+import { SessionsModule } from "./sessions/sessions.module"
+import { SubOrgsModule } from "./sub-orgs/sub-orgs.module"
 import { TicketsModule } from "./tickets/tickets.module"
+import { VerifyModule } from "./verify/verify.module"
 
 @Module({
-	imports: [ExamplesModule, HealthModule, TicketsModule],
+	imports: [
+		ExamplesModule,
+		HealthModule,
+		TicketsModule,
+		AuthProfileModule,
+		OnboardingModule,
+		CertExamModule,
+		PaymentsModule,
+		SubOrgsModule,
+		AppointmentsModule,
+		SessionsModule,
+		QuicksignModule,
+		RegistryModule,
+		MessagesModule,
+		ContractAiModule,
+		AdminModule,
+		VerifyModule,
+		EventsModule,
+	],
 })
 export class V1Module {}

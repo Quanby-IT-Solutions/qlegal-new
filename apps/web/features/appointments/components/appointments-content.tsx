@@ -1,27 +1,61 @@
 "use client"
 
 import * as React from "react"
+import { format, parseISO } from "date-fns"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import {
+	useAppointmentStatusMutation,
+	useAppointmentsQuery,
+	type Appointment,
+} from "@/features/appointments/api/appointments.hooks"
 
-import type { Appointment, AppointmentStatus } from "../lib/fixtures"
-import { FIXTURE_APPOINTMENTS } from "../lib/fixtures"
 import { AppointmentRow } from "./appointment-row"
 import { DeclineDialog } from "./decline-dialog"
 
-type TabKey = AppointmentStatus | "all"
+type TabKey = Appointment["status"] | "all"
 
 const TAB_ORDER: { key: TabKey; label: string }[] = [
 	{ key: "pending", label: "Pending" },
 	{ key: "confirmed", label: "Confirmed" },
 	{ key: "in_session", label: "In Session" },
 	{ key: "ended", label: "Ended" },
+	{ key: "declined", label: "Declined" },
+	{ key: "cancelled", label: "Cancelled" },
 	{ key: "all", label: "All" },
 ]
 
+function scheduledParts(scheduledAt: string): { date: string; time: string } {
+	try {
+		const d = parseISO(scheduledAt)
+		return { date: format(d, "yyyy-MM-dd"), time: format(d, "HH:mm") }
+	} catch {
+		return { date: "", time: "" }
+	}
+}
+
+/** Map API appointment to row view model used by `AppointmentRow`. */
+function toRowAppointment(a: Appointment) {
+	const { date, time } = scheduledParts(a.scheduledAt)
+	return {
+		...a,
+		notaryName: a.enpName,
+		notaryId: a.enpId,
+		scheduledDate: date,
+		scheduledTime: time,
+		purpose: a.description ?? a.title,
+		mode: a.sessionMode === "in_person" ? ("in-person" as const) : a.sessionMode,
+	}
+}
+
+export type AppointmentRowModel = ReturnType<typeof toRowAppointment>
+
 export function AppointmentsContent() {
-	const [appointments, setAppointments] = React.useState<Appointment[]>(FIXTURE_APPOINTMENTS)
+	const listQuery = useAppointmentsQuery()
+	const appointments: Appointment[] = (listQuery.data as Appointment[] | undefined) ?? []
+	const updateStatus = useAppointmentStatusMutation()
+
 	const [activeTab, setActiveTab] = React.useState<TabKey>("pending")
 	const [declineTarget, setDeclineTarget] = React.useState<string | null>(null)
 
@@ -32,6 +66,7 @@ export function AppointmentsContent() {
 			in_session: 0,
 			ended: 0,
 			declined: 0,
+			cancelled: 0,
 			all: appointments.length,
 		}
 		for (const a of appointments) c[a.status]++
@@ -39,32 +74,22 @@ export function AppointmentsContent() {
 	}, [appointments])
 
 	const filtered = React.useMemo(
-		() => (activeTab === "all" ? appointments : appointments.filter((a) => a.status === activeTab)),
+		() => (activeTab === "all" ? appointments : appointments.filter(a => a.status === activeTab)),
 		[appointments, activeTab]
 	)
 
 	function handleConfirm(id: string) {
-		setAppointments((prev) =>
-			prev.map((a) => (a.id === id ? { ...a, status: "confirmed" as const, canStart: true } : a))
-		)
+		updateStatus.mutate({ id, status: "confirmed" })
 	}
 
 	function handleDeclineConfirm(reason: string) {
 		if (!declineTarget) return
-		setAppointments((prev) =>
-			prev.map((a) =>
-				a.id === declineTarget ? { ...a, status: "declined" as const, declineReason: reason } : a
-			)
-		)
+		updateStatus.mutate({ id: declineTarget, status: "declined", declineReason: reason })
 		setDeclineTarget(null)
 	}
 
 	function handleStartSession(id: string) {
-		setAppointments((prev) =>
-			prev.map((a) =>
-				a.id === id ? { ...a, status: "in_session" as const, canStart: false, canRejoin: true } : a
-			)
-		)
+		updateStatus.mutate({ id, status: "in_session" })
 	}
 
 	function handleRejoin(id: string) {
@@ -73,12 +98,14 @@ export function AppointmentsContent() {
 
 	return (
 		<>
-			<Tabs
-				value={activeTab}
-				onValueChange={(v) => setActiveTab(v as TabKey)}
-			>
+			{listQuery.isError && (
+				<p className="text-destructive mb-2 text-sm">
+					Could not load appointments. Is the API running at {process.env.NEXT_PUBLIC_API_BASE_URL ?? ""}?
+				</p>
+			)}
+			<Tabs value={activeTab} onValueChange={v => setActiveTab(v as TabKey)}>
 				<TabsList>
-					{TAB_ORDER.map((t) => (
+					{TAB_ORDER.map(t => (
 						<TabsTrigger key={t.key} value={t.key}>
 							{t.label}
 							<Badge variant="secondary" className="ml-1.5 text-[10px]">
@@ -88,19 +115,21 @@ export function AppointmentsContent() {
 					))}
 				</TabsList>
 
-				{TAB_ORDER.map((t) => (
+				{TAB_ORDER.map(t => (
 					<TabsContent key={t.key} value={t.key} className="space-y-2 pt-2">
-						{filtered.length === 0 ? (
+						{listQuery.isLoading ? (
+							<div className="text-muted-foreground text-sm">Loading…</div>
+						) : filtered.length === 0 ? (
 							<div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
 								No {t.label.toLowerCase()} appointments.
 							</div>
 						) : (
-							filtered.map((a) => (
+							filtered.map(a => (
 								<AppointmentRow
 									key={a.id}
-									appointment={a}
+									appointment={toRowAppointment(a)}
 									onConfirm={handleConfirm}
-									onDecline={(id) => setDeclineTarget(id)}
+									onDecline={setDeclineTarget}
 									onStartSession={handleStartSession}
 									onRejoin={handleRejoin}
 								/>
@@ -112,7 +141,7 @@ export function AppointmentsContent() {
 
 			<DeclineDialog
 				open={declineTarget !== null}
-				onOpenChange={(open) => {
+				onOpenChange={open => {
 					if (!open) setDeclineTarget(null)
 				}}
 				appointmentId={declineTarget ?? ""}
