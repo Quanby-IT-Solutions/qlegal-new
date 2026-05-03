@@ -49,6 +49,10 @@ export const AUTH_BASE_PATH = "/auth"
 export function createAuth(): ReturnType<typeof betterAuth> {
 	const db = createDBClient()
 
+	const googleClientId = authEnv.GOOGLE_CLIENT_ID
+	const googleClientSecret = authEnv.GOOGLE_CLIENT_SECRET
+	const googleOAuthEnabled = Boolean(googleClientId && googleClientSecret)
+
 	return betterAuth({
 		database: drizzleAdapter(db, {
 			provider: "pg",
@@ -66,13 +70,15 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			enabled: true,
 			requireEmailVerification: false,
 		},
-		socialProviders: {
-			google: {
-				prompt: "select_account",
-				clientId: authEnv.GOOGLE_CLIENT_ID as string,
-				clientSecret: authEnv.GOOGLE_CLIENT_SECRET as string,
+		...(googleOAuthEnabled && {
+			socialProviders: {
+				google: {
+					prompt: "select_account",
+					clientId: googleClientId!,
+					clientSecret: googleClientSecret!,
+				},
 			},
-		},
+		}),
 		trustedOrigins: authEnv.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? [],
 		advanced: {
 			...(authEnv.BETTER_AUTH_COOKIE_DOMAIN && {

@@ -10,7 +10,11 @@ import { HttpExceptionFilter } from "@/common/filters/http-exception.filter"
 import { V1Module } from "@/modules/v1/v1.module"
 
 import { ORPCCommonModule } from "./common/orpc/orpc.module"
+import { SessionModule } from "./common/session/session.module"
 import { env } from "./config/env.config"
+import { TenancyGuard } from "./shared/guards/tenancy.guard"
+import { RoleGuard } from "./shared/guards/role.guard"
+import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 
 @Module({
 	imports: [
@@ -22,12 +26,15 @@ import { env } from "./config/env.config"
 		}),
 		// Authentication (controllers disabled - we register versioned routes in setupBetterAuth)
 		AuthModule.forRoot({ auth: getAuth(), disableControllers: true }),
+		SessionModule,
 		// oRPC setup
 		ORPCCommonModule,
 		// Versioned modules
 		V1Module,
 	],
 	providers: [
+		TenancyGuard,
+		RoleGuard,
 		// Global providers
 		{
 			provide: APP_PIPE,
@@ -36,6 +43,10 @@ import { env } from "./config/env.config"
 		{
 			provide: APP_INTERCEPTOR,
 			useClass: ZodSerializerInterceptor,
+		},
+		{
+			provide: APP_INTERCEPTOR,
+			useClass: AuditInterceptor,
 		},
 		{
 			provide: APP_FILTER,

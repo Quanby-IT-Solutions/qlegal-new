@@ -1,4 +1,4 @@
-import { defineRelations } from "drizzle-orm"
+import { defineRelations, sql } from "drizzle-orm"
 import { index, primaryKey } from "drizzle-orm/pg-core"
 
 import { createTable } from "./utils/table.js"
@@ -13,6 +13,7 @@ export const users = createTable("users", t => ({
 	email: t.text("email").notNull().unique(),
 	emailVerified: t.boolean("email_verified").default(false).notNull(),
 	image: t.text("image"),
+	deletedAt: t.timestamp("deleted_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
@@ -116,38 +117,303 @@ export const tickets = createTable("tickets", t => ({
 }))
 
 // ============================================================================
+// PHASE 0 — Foundations (D1)
+// ============================================================================
+
+export const subOrgs = createTable(
+	"sub_orgs",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		ownerId: t
+			.text("owner_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		name: t.text("name").notNull(),
+		kind: t.text("kind").notNull().$type<"personal" | "firm">(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+		deletedAt: t.timestamp("deleted_at"),
+	}),
+	t => [index("sub_orgs_owner_id_idx").on(t.ownerId), index("sub_orgs_kind_idx").on(t.kind)]
+)
+
+export const fileObjects = createTable(
+	"file_objects",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "restrict" }),
+		ownerUserId: t
+			.text("owner_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		bucket: t
+			.text("bucket")
+			.notNull()
+			.$type<"qlegal-kyc" | "qlegal-documents" | "qlegal-sessions">(),
+		s3Key: t.text("s3_key").notNull().unique(),
+		mime: t.text("mime").notNull(),
+		sizeBytes: t.bigint("size_bytes", { mode: "number" }).notNull(),
+		sha256: t.text("sha256").notNull(),
+		purpose: t
+			.text("purpose")
+			.notNull()
+			.$type<
+				| "kyc_id"
+				| "kyc_liveness"
+				| "kyc_national_id"
+				| "qs_original"
+				| "qs_signed"
+				| "ai_analysis"
+				| "session_recording"
+				| "generated_certificate"
+				| "registry_pdf"
+			>(),
+		virusScanStatus: t
+			.text("virus_scan_status")
+			.notNull()
+			.default("pending")
+			.$type<"pending" | "clean" | "infected" | "skipped">(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		deletedAt: t.timestamp("deleted_at"),
+	}),
+	t => [
+		index("file_objects_sub_org_id_idx").on(t.subOrgId),
+		index("file_objects_owner_user_id_idx").on(t.ownerUserId),
+	]
+)
+
+export const hypervergeTransactions = createTable(
+	"hyperverge_transactions",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		hvTransactionId: t.text("hv_transaction_id").unique(),
+		status: t
+			.text("status")
+			.notNull()
+			.$type<"started" | "success" | "fail" | "needs_review">(),
+		sdkCallbackAt: t.timestamp("sdk_callback_at"),
+		webhookReceivedAt: t.timestamp("webhook_received_at"),
+		rawResponseJson: t.jsonb("raw_response_json"),
+		selfieFileId: t.text("selfie_file_id").references(() => fileObjects.id, { onDelete: "set null" }),
+		idImageFileId: t.text("id_image_file_id").references(() => fileObjects.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+		deletedAt: t.timestamp("deleted_at"),
+	}),
+	t => [index("hyperverge_transactions_user_id_idx").on(t.userId)]
+)
+
+export const clientProfiles = createTable("client_profiles", t => ({
+	userId: t
+		.text("user_id")
+		.primaryKey()
+		.references(() => users.id, { onDelete: "restrict" }),
+	subOrgId: t.text("sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
+	firstName: t.text("first_name").notNull(),
+	lastName: t.text("last_name").notNull(),
+	phoneE164: t.text("phone_e164"),
+	organization: t.text("organization"),
+	position: t.text("position"),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+export const enpProfiles = createTable("enp_profiles", t => ({
+	userId: t
+		.text("user_id")
+		.primaryKey()
+		.references(() => users.id, { onDelete: "restrict" }),
+	subOrgId: t
+		.text("sub_org_id")
+		.notNull()
+		.references(() => subOrgs.id, { onDelete: "restrict" }),
+	prefix: t.text("prefix"),
+	firstName: t.text("first_name").notNull(),
+	lastName: t.text("last_name").notNull(),
+	suffix: t.text("suffix"),
+	phoneE164: t.text("phone_e164"),
+	rollNo: t.text("roll_no"),
+	npnCommissionNo: t.text("npn_commission_no"),
+	commissionValidUntil: t.timestamp("commission_valid_until"),
+	ptrNo: t.text("ptr_no"),
+	ptrLocation: t.text("ptr_location"),
+	ptrDate: t.timestamp("ptr_date"),
+	ibpNo: t.text("ibp_no"),
+	ibpDate: t.timestamp("ibp_date"),
+	mcleNo: t.text("mcle_no"),
+	mclePeriod: t.text("mcle_period"),
+	mcleDate: t.timestamp("mcle_date"),
+	notaryAddress: t.text("notary_address"),
+	homeStreet: t.text("home_street"),
+	barangay: t.text("barangay"),
+	cityProvince: t.text("city_province"),
+	identityStatus: t
+		.text("identity_status")
+		.notNull()
+		.default("pending")
+		.$type<"pending" | "verified" | "failed">(),
+	latestHypervergeTxnId: t
+		.text("latest_hyperverge_txn_id")
+		.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
+	certificateStatus: t
+		.text("certificate_status")
+		.notNull()
+		.default("none")
+		.$type<"none" | "certified" | "revoked">(),
+	certificateId: t.text("certificate_id").unique(),
+	retakeCount: t.integer("retake_count").notNull().default(0),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+export const auditEvents = createTable(
+	"audit_events",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+		subOrgId: t.text("sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
+		eventType: t.text("event_type").notNull(),
+		targetTable: t.text("target_table"),
+		targetId: t.text("target_id"),
+		payload: t.jsonb("payload"),
+		occurredAt: t.timestamp("occurred_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("audit_events_actor_user_id_idx").on(t.actorUserId),
+		index("audit_events_sub_org_id_idx").on(t.subOrgId),
+		index("audit_events_event_type_idx").on(t.eventType),
+	]
+)
+
+// ============================================================================
 // RELATIONS
 // ============================================================================
-export const relations = defineRelations({ users, sessions, accounts, todos, tickets }, r => ({
-	users: {
-		sessions: r.many.sessions(),
-		accounts: r.many.accounts(),
+export const relations = defineRelations(
+	{
+		users,
+		sessions,
+		accounts,
+		verifications,
+		todos,
+		tickets,
+		subOrgs,
+		fileObjects,
+		hypervergeTransactions,
+		clientProfiles,
+		enpProfiles,
+		auditEvents,
 	},
-	sessions: {
-		user: r.one.users({
-			from: r.sessions.userId,
-			to: r.users.id,
-		}),
-	},
-	accounts: {
-		user: r.one.users({
-			from: r.accounts.userId,
-			to: r.users.id,
-		}),
-	},
-	todos: {
-		author: r.one.users({
-			from: r.todos.authorId,
-			to: r.users.id,
-		}),
-	},
-	tickets: {
-		author: r.one.users({
-			from: r.tickets.authorId,
-			to: r.users.id,
-		}),
-	},
-}))
+	r => ({
+		users: {
+			sessions: r.many.sessions(),
+			accounts: r.many.accounts(),
+			ownedSubOrgs: r.many.subOrgs(),
+			clientProfile: r.one.clientProfiles({
+				from: r.users.id,
+				to: r.clientProfiles.userId,
+			}),
+			enpProfile: r.one.enpProfiles({
+				from: r.users.id,
+				to: r.enpProfiles.userId,
+			}),
+		},
+		sessions: {
+			user: r.one.users({
+				from: r.sessions.userId,
+				to: r.users.id,
+			}),
+		},
+		accounts: {
+			user: r.one.users({
+				from: r.accounts.userId,
+				to: r.users.id,
+			}),
+		},
+		todos: {
+			author: r.one.users({
+				from: r.todos.authorId,
+				to: r.users.id,
+			}),
+		},
+		tickets: {
+			author: r.one.users({
+				from: r.tickets.authorId,
+				to: r.users.id,
+			}),
+		},
+		subOrgs: {
+			owner: r.one.users({
+				from: r.subOrgs.ownerId,
+				to: r.users.id,
+			}),
+		},
+		fileObjects: {
+			subOrg: r.one.subOrgs({
+				from: r.fileObjects.subOrgId,
+				to: r.subOrgs.id,
+			}),
+			owner: r.one.users({
+				from: r.fileObjects.ownerUserId,
+				to: r.users.id,
+			}),
+		},
+		hypervergeTransactions: {
+			user: r.one.users({
+				from: r.hypervergeTransactions.userId,
+				to: r.users.id,
+			}),
+			selfieFile: r.one.fileObjects({
+				from: r.hypervergeTransactions.selfieFileId,
+				to: r.fileObjects.id,
+			}),
+			idImageFile: r.one.fileObjects({
+				from: r.hypervergeTransactions.idImageFileId,
+				to: r.fileObjects.id,
+			}),
+		},
+		clientProfiles: {
+			user: r.one.users({
+				from: r.clientProfiles.userId,
+				to: r.users.id,
+			}),
+			subOrg: r.one.subOrgs({
+				from: r.clientProfiles.subOrgId,
+				to: r.subOrgs.id,
+			}),
+		},
+		enpProfiles: {
+			user: r.one.users({
+				from: r.enpProfiles.userId,
+				to: r.users.id,
+			}),
+			subOrg: r.one.subOrgs({
+				from: r.enpProfiles.subOrgId,
+				to: r.subOrgs.id,
+			}),
+			latestHypervergeTxn: r.one.hypervergeTransactions({
+				from: r.enpProfiles.latestHypervergeTxnId,
+				to: r.hypervergeTransactions.id,
+			}),
+		},
+		auditEvents: {
+			actor: r.one.users({
+				from: r.auditEvents.actorUserId,
+				to: r.users.id,
+			}),
+			subOrg: r.one.subOrgs({
+				from: r.auditEvents.subOrgId,
+				to: r.subOrgs.id,
+			}),
+		},
+	})
+)
 
 // ============================================================================
 // SCHEMA
@@ -160,6 +426,12 @@ export const schema = Object.assign(
 		verifications,
 		todos,
 		tickets,
+		subOrgs,
+		fileObjects,
+		hypervergeTransactions,
+		clientProfiles,
+		enpProfiles,
+		auditEvents,
 	},
 	relations
 )

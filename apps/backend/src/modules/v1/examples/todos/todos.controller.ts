@@ -1,9 +1,10 @@
 import { Controller } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
-import { implement } from "@orpc/server"
+import { implement, ORPCError } from "@orpc/server"
 import { AllowAnonymous, Session, type UserSession } from "@thallesp/nestjs-better-auth"
 
 import { v1 } from "@/config/api-versions.config"
+import type { QlegalSessionContext } from "../../../../common/session/qlegal-session.types"
 
 import { TodosService } from "./todos.service"
 
@@ -32,7 +33,13 @@ export class TodosController {
 		@Session()
 		session: UserSession
 	) {
-		return implement(v1.example.todo.create).handler(async ({ input }) => {
+		return implement(v1.example.todo.create).handler(async ({ input, context }) => {
+			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+			if (qlegal && qlegal.userId !== session.user.id) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", {
+					message: "Session context does not match authenticated user",
+				})
+			}
 			return this.todosService.create({ payload: input, authorId: session.user.id })
 		})
 	}

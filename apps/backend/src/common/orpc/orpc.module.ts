@@ -1,23 +1,21 @@
 import { Module } from "@nestjs/common"
 import { ORPCModule } from "@orpc/nest"
-import { type Request, type Response } from "express"
+import type { Request, Response } from "express"
 
-declare module "@orpc/nest" {
-	interface ORPCGlobalContext {
-		request: Request
-		response: Response
-	}
-}
+import { SessionContextService } from "../session/session-context.service"
 
 @Module({
 	imports: [
 		ORPCModule.forRootAsync({
-			useFactory: () => ({
-				context: (clientContext: object) => {
+			inject: [SessionContextService],
+			useFactory: (sessionContext: SessionContextService) => ({
+				context: async (clientContext: object) => {
 					const ctx = clientContext as { req: Request; res: Response }
+					const qlegal = await sessionContext.resolveForRequest(ctx.req)
 					return {
 						request: ctx.req,
 						response: ctx.res,
+						qlegal,
 					}
 				},
 			}),
