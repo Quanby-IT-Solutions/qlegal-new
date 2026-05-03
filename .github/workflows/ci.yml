@@ -72,6 +72,11 @@ jobs:
       - name: Format Check
         run: pnpm format
 
+      - name: Check Python Contract AI service syntax
+        run: |
+          python -m pip install -q -r apps/ai-service/requirements.txt
+          python -m compileall -q apps/ai-service/app
+
   test:
     name: Unit Tests
     timeout-minutes: 15

@@ -1,0 +1,14 @@
+{
+	"name": "@repo/ai-service",
+	"version": "0.0.0",
+	"private": true,
+	"scripts": {
+		"build": "node -e \"console.log('ai-service: no build')\"",
+		"dev": "uvicorn app.main:app --reload --host 0.0.0.0 --port 8010",
+		"start": "uvicorn app.main:app --host 0.0.0.0 --port 8010",
+		"lint": "node -e \"console.log('ai-service: python — use ruff locally if needed')\"",
+		"typecheck": "node -e \"console.log('ai-service: no tsc')\"",
+		"format": "node -e \"console.log('ai-service: use black/ruff locally')\"",
+		"clean": "node -e \"console.log('ai-service: nothing to clean')\""
+	}
+}

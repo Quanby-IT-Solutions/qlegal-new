@@ -68,6 +68,18 @@ export const env = createEnv({
 		/** Supreme Court / partner registry HTTP API (E7). Optional: sync uses mock external refs only. */
 		SC_REGISTRY_API_URL: z.string().url().optional(),
 		SC_REGISTRY_API_KEY: z.string().optional(),
+
+		/** Python Contract AI (E9). When unset, Contract AI uses in-process fixtures (C1-style mocks). */
+		AI_SERVICE_BASE_URL: z.string().url().optional(),
+		/** Shared secret: Nest → Python `X-Internal-Token`, and Python → Nest resolve callback. */
+		CONTRACT_AI_INTERNAL_TOKEN: z.string().optional(),
+		/**
+		 * Base URL the AI container uses to reach this API for `resolve-download` (e.g. http://host.docker.internal:3000).
+		 * Defaults to http://127.0.0.1:{PORT} when unset.
+		 */
+		INTERNAL_API_BASE_URL: z.string().url().optional(),
+		/** TTL for presigned GET URLs returned to the AI service (seconds). */
+		CONTRACT_AI_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(30).max(900).default(120),
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",

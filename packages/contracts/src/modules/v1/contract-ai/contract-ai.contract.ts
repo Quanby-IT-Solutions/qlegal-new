@@ -1,6 +1,8 @@
 import { oc } from "@orpc/contract"
 
 import {
+	AgenticSummarizeInputSchema,
+	AgenticSummarizeResultSchema,
 	AiAnalysisResultSchema,
 	AiAnalyzeInputSchema,
 	AiChatInputSchema,
@@ -39,4 +41,14 @@ export const contractAiContract = {
 		})
 		.input(AiChatInputSchema)
 		.output(AiChatResponseSchema),
+
+	agenticSummarize: oc
+		.route({
+			method: "POST",
+			path: "/contract-ai/agentic-summarize",
+			summary: "Post-notarization agentic summary (ENP session data)",
+			tags: ["Contract AI"],
+		})
+		.input(AgenticSummarizeInputSchema)
+		.output(AgenticSummarizeResultSchema),
 }

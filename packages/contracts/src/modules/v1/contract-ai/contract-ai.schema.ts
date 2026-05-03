@@ -17,13 +17,14 @@ export const AiGenerateResultSchema = z.object({
 })
 
 export const AiAnalyzeInputSchema = z.object({
-	documentUrl: z.string().url(),
+	/** Stored file row id; Nest resolves to bytes via private signed URL (no public document URL). */
+	fileObjectId: z.string().min(1),
 	analysisType: z.enum(["compliance", "summary", "risk", "full"]),
 })
 
 export const AiAnalysisResultSchema = z.object({
 	id: z.string(),
-	documentUrl: z.string(),
+	fileObjectId: z.string(),
 	analysisType: z.string(),
 	summary: z.string(),
 	findings: z.array(
@@ -47,7 +48,10 @@ export const AiChatMessageSchema = z.object({
 export const AiChatInputSchema = z.object({
 	message: z.string().min(1),
 	conversationId: z.string().optional(),
+	/** Inline excerpt when no uploaded file is bound to the thread. */
 	context: z.string().optional(),
+	/** When set, Nest + AI service pull contract text from storage (same flow as analyze). */
+	fileObjectId: z.string().min(1).optional(),
 })
 
 export const AiChatResponseSchema = z.object({
@@ -56,6 +60,18 @@ export const AiChatResponseSchema = z.object({
 	messages: z.array(AiChatMessageSchema),
 })
 
+export const AgenticSummarizeInputSchema = z.object({
+	appointment: z.record(z.string(), z.unknown()),
+	enpUser: z.record(z.string(), z.unknown()),
+})
+
+export const AgenticSummarizeResultSchema = z.object({
+	success: z.boolean(),
+	summary: z.record(z.string(), z.unknown()).optional(),
+	error: z.string().optional(),
+})
+
 export type AiGenerateResult = z.infer<typeof AiGenerateResultSchema>
 export type AiAnalysisResult = z.infer<typeof AiAnalysisResultSchema>
 export type AiChatResponse = z.infer<typeof AiChatResponseSchema>
+export type AgenticSummarizeResult = z.infer<typeof AgenticSummarizeResultSchema>

@@ -11,7 +11,7 @@ export const mockAiGenerateResult = {
 
 export const mockAiAnalysisResult = {
 	id: "ai_analysis_001",
-	documentUrl: "https://storage.qlegal.ph/docs/sample.pdf",
+	fileObjectId: "00000000-0000-4000-8000-000000000001",
 	analysisType: "compliance",
 	summary: "The document is largely compliant with notarial requirements. Two minor issues were identified regarding seal placement and witness acknowledgment.",
 	findings: [
