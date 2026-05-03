@@ -1,0 +1,104 @@
+"use client"
+
+import { io, type Socket } from "socket.io-client"
+
+import { env } from "@/env"
+
+/**
+ * Known server → client events on the `/events` namespace.
+ * Extend this map as features add real-time payloads.
+ */
+export type QlegalServerToClientEvents = {
+	pong: (payload: { timestamp: string }) => void
+	"ws:error": (payload: { code: string; message: string }) => void
+	"ws:joined": (payload: {
+		kind: "session" | "dm"
+		roomId?: string
+		conversationId?: string
+	}) => void
+}
+
+let socket: Socket | null = null
+
+function logWsLifecycle(message: string, detail: unknown): void {
+	if (process.env.NODE_ENV !== "development") {
+		return
+	}
+	const c = globalThis.console
+	if (typeof c?.info === "function") {
+		c.info(`[qlegal-ws] ${message}`, detail)
+	}
+}
+
+function backendOrigin(): string {
+	const base = (env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3000/api").replace(/\/$/, "")
+	return base.replace(/\/api\/?$/, "")
+}
+
+/**
+ * Lazily creates the tab-scoped Socket.IO client (namespace `/events`, cookies/credentials).
+ * Call {@link ensureQlegalSocketConnected} after the user is authenticated.
+ */
+export function getQlegalSocket(): Socket {
+	if (socket) {
+		return socket
+	}
+
+	const instance = io(`${backendOrigin()}/events`, {
+		path: "/socket.io",
+		autoConnect: false,
+		withCredentials: true,
+		reconnection: true,
+		reconnectionAttempts: Number.POSITIVE_INFINITY,
+		reconnectionDelay: 1000,
+		reconnectionDelayMax: 30_000,
+		transports: ["websocket", "polling"],
+	})
+
+	instance.on("reconnect", attempt => {
+		logWsLifecycle("reconnect", { attempt })
+	})
+
+	instance.io.on("reconnect_attempt", attempt => {
+		logWsLifecycle("reconnect_attempt", { attempt })
+	})
+
+	socket = instance
+	return instance
+}
+
+export function ensureQlegalSocketConnected(): void {
+	const client = getQlegalSocket()
+	if (!client.connected) {
+		client.connect()
+	}
+}
+
+export function destroyQlegalSocket(): void {
+	if (!socket) {
+		return
+	}
+	socket.removeAllListeners()
+	socket.disconnect()
+	socket = null
+}
+
+export function subscribeQlegalEvent<K extends keyof QlegalServerToClientEvents>(
+	event: K,
+	handler: QlegalServerToClientEvents[K]
+): () => void {
+	const client = getQlegalSocket()
+	const listener = handler as (payload: unknown) => void
+	client.on(event as never, listener as never)
+	return () => {
+		client.off(event as never, listener as never)
+	}
+}
+
+export function emitQlegalClientEvent(
+	event: "ping" | "join-session" | "leave-session" | "join-dm" | "leave-dm",
+	payload?: unknown
+): void {
+	const client = getQlegalSocket()
+	client.emit(event, payload)
+}

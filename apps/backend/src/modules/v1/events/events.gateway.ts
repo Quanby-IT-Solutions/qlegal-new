@@ -7,18 +7,44 @@ import {
 	WebSocketGateway,
 	WebSocketServer,
 } from "@nestjs/websockets"
+import { fromNodeHeaders } from "better-auth/node"
 import { Server, Socket } from "socket.io"
+import { z } from "zod"
+
+import { getAuth } from "@repo/auth"
+
+import { env } from "@/config/env.config"
+
+import { EventsService } from "./events.service"
+import { EventsWsMetricsService } from "./events-ws.metrics"
+import { dmRoom, sessionRoom, userRoom } from "./events-ws.rooms"
+
+const joinRoomSchema = z.object({
+	roomId: z.string().uuid(),
+})
+
+const joinDmSchema = z.object({
+	conversationId: z.string().uuid(),
+})
+
+export type QlegalSocketData = {
+	userId?: string
+}
+
+declare module "socket.io" {
+	interface SocketData extends QlegalSocketData {}
+}
+
+const wsCorsOrigins = env.CORS_ORIGINS.split(",").map(origin => origin.trim())
 
 /**
- * WebSocket gateway stub for real-time events.
- * Emits scripted events for:
- *  - bulk SC sync progress
- *  - exam timer warnings
- *  - appointment inbox updates
+ * Authenticated Socket.IO gateway (namespace `/events`).
+ *
+ * Rooms: `user:<userId>` (auto), `session:<roomId>`, `dm:<conversationId>`.
  */
 @WebSocketGateway({
 	namespace: "/events",
-	cors: { origin: "*" },
+	cors: { origin: wsCorsOrigins, credentials: true },
 })
 export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
 	@WebSocketServer()
@@ -26,87 +52,85 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 
 	private readonly logger = new Logger(EventsGateway.name)
 
-	afterInit() {
-		this.logger.log("Events WebSocket gateway initialized")
+	constructor(
+		private readonly eventsService: EventsService,
+		private readonly metrics: EventsWsMetricsService
+	) {}
+
+	afterInit(): void {
+		this.eventsService.attachServer(this.server)
+		this.logger.log("Events WebSocket gateway initialized (/events)")
 	}
 
-	handleConnection(client: Socket) {
-		this.logger.log(`Client connected: ${client.id}`)
+	async handleConnection(client: Socket): Promise<void> {
+		let session: { user?: { id?: string | null } | null } | null = null
+		try {
+			session = await getAuth().api.getSession({
+				headers: fromNodeHeaders(client.handshake.headers),
+			})
+		} catch (error) {
+			this.logger.error("WebSocket session resolution failed", error)
+		}
+
+		const userId = session?.user?.id
+		if (!userId) {
+			this.metrics.onAuthRejected(client.id, "no_session")
+			client.disconnect(true)
+			return
+		}
+
+		client.data.userId = userId
+		await client.join(userRoom(userId))
+		this.metrics.onConnect(userId, client.id)
 	}
 
-	handleDisconnect(client: Socket) {
-		this.logger.log(`Client disconnected: ${client.id}`)
+	handleDisconnect(client: Socket): void {
+		this.metrics.onDisconnect(client.data.userId, client.id, "closed")
 	}
 
 	@SubscribeMessage("ping")
-	handlePing(client: Socket) {
+	handlePing(client: Socket): void {
 		client.emit("pong", { timestamp: new Date().toISOString() })
 	}
 
-	/**
-	 * Trigger scripted SC sync progress updates.
-	 * Client sends: { actIds: string[] }
-	 * Server emits: "sc-sync-progress" events with progress updates.
-	 */
-	@SubscribeMessage("trigger-sc-sync")
-	async handleScSync(client: Socket, payload: { actIds: string[] }) {
-		const total = payload.actIds.length
-		for (let i = 0; i < total; i++) {
-			await this.delay(500)
-			client.emit("sc-sync-progress", {
-				actId: payload.actIds[i],
-				current: i + 1,
-				total,
-				status: i === total - 1 ? "complete" : "syncing",
-				message: `Syncing act ${i + 1} of ${total}...`,
-			})
+	@SubscribeMessage("join-session")
+	async handleJoinSession(client: Socket, raw: unknown): Promise<void> {
+		const parsed = joinRoomSchema.safeParse(raw)
+		if (!parsed.success) {
+			client.emit("ws:error", { code: "invalid_payload", message: "join-session expects { roomId: uuid }" })
+			return
 		}
-		client.emit("sc-sync-complete", {
-			total,
-			succeeded: total,
-			failed: 0,
-		})
+		// E5 will verify membership in session_rooms; authenticated users only for now.
+		await client.join(sessionRoom(parsed.data.roomId))
+		client.emit("ws:joined", { kind: "session", roomId: parsed.data.roomId })
 	}
 
-	/**
-	 * Trigger exam timer warning.
-	 * Client sends: { attemptId: string, minutesRemaining: number }
-	 * Server emits: "exam-timer-warning" events.
-	 */
-	@SubscribeMessage("trigger-exam-timer")
-	async handleExamTimer(client: Socket, payload: { attemptId: string; minutesRemaining: number }) {
-		const warnings = [10, 5, 1]
-		for (const minutes of warnings) {
-			if (payload.minutesRemaining >= minutes) {
-				await this.delay(1000)
-				client.emit("exam-timer-warning", {
-					attemptId: payload.attemptId,
-					minutesRemaining: minutes,
-					severity: minutes <= 1 ? "critical" : minutes <= 5 ? "warning" : "info",
-				})
-			}
+	@SubscribeMessage("leave-session")
+	async handleLeaveSession(client: Socket, raw: unknown): Promise<void> {
+		const parsed = joinRoomSchema.safeParse(raw)
+		if (!parsed.success) {
+			return
 		}
+		await client.leave(sessionRoom(parsed.data.roomId))
 	}
 
-	/**
-	 * Trigger appointment inbox update.
-	 * Client sends: (empty or {})
-	 * Server emits: "appointment-update" with a mock new appointment notification.
-	 */
-	@SubscribeMessage("trigger-appointment-update")
-	async handleAppointmentUpdate(client: Socket) {
-		await this.delay(300)
-		client.emit("appointment-update", {
-			type: "new_request",
-			appointmentId: `apt_ws_${Date.now()}`,
-			clientName: "New Client via WS",
-			title: "Urgent Notarization Request",
-			scheduledAt: new Date(Date.now() + 3600000).toISOString(),
-			timestamp: new Date().toISOString(),
-		})
+	@SubscribeMessage("join-dm")
+	async handleJoinDm(client: Socket, raw: unknown): Promise<void> {
+		const parsed = joinDmSchema.safeParse(raw)
+		if (!parsed.success) {
+			client.emit("ws:error", { code: "invalid_payload", message: "join-dm expects { conversationId: uuid }" })
+			return
+		}
+		await client.join(dmRoom(parsed.data.conversationId))
+		client.emit("ws:joined", { kind: "dm", conversationId: parsed.data.conversationId })
 	}
 
-	private delay(ms: number): Promise<void> {
-		return new Promise(resolve => setTimeout(resolve, ms))
+	@SubscribeMessage("leave-dm")
+	async handleLeaveDm(client: Socket, raw: unknown): Promise<void> {
+		const parsed = joinDmSchema.safeParse(raw)
+		if (!parsed.success) {
+			return
+		}
+		await client.leave(dmRoom(parsed.data.conversationId))
 	}
 }

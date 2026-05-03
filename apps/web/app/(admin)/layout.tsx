@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation"
 
-import { getSession } from "@/services/better-auth/auth-server"
 import { AdminSidebar } from "@/features/navigation/components/admin-sidebar"
+import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
+import { getSession } from "@/services/better-auth/auth-server"
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 
 export default async function AdminLayout({
@@ -25,6 +26,7 @@ export default async function AdminLayout({
 	return (
 		<div className="flex min-h-screen">
 			<AdminSidebar />
+			<SiteRealtimeClient />
 			<div className="flex flex-1 flex-col">
 				<header className="bg-background flex h-12 items-center border-b px-6">
 					<span className="text-muted-foreground text-sm">
