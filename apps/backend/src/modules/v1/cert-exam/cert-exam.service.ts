@@ -1,8 +1,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 
-import { Inject, Injectable } from "@nestjs/common"
+import { Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm"
 import { PDFDocument, StandardFonts } from "pdf-lib"
 
 import {
@@ -46,6 +46,8 @@ function choiceKeyToIndexSafe(key: string): number {
 
 @Injectable()
 export class CertExamService {
+	private readonly log = new Logger(CertExamService.name)
+
 	constructor(@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter) {}
 
 	async listExams(): Promise<ExamDto[]> {
@@ -520,6 +522,107 @@ export class CertExamService {
 		page.drawText(opts.name, { x: 50, y: 680, size: 14, font })
 		page.drawText(`Certificate ID: ${opts.certificateId}`, { x: 50, y: 650, size: 12, font })
 		return doc.save()
+	}
+
+	/** G1: close attempts past `expires_at` (cron, ~every minute). */
+	async sweepExpiredExamAttempts(): Promise<void> {
+		const now = new Date()
+		const expiredInProgress = await db
+			.select()
+			.from(examAttempts)
+			.where(and(eq(examAttempts.status, "in_progress"), lt(examAttempts.expiresAt, now)))
+
+		for (const attempt of expiredInProgress) {
+			try {
+				await this.sweepOneExpiredInProgress(attempt)
+			} catch (err) {
+				this.log.warn(`exam_in_progress_sweep_failed attemptId=${attempt.id} err=${String(err)}`)
+			}
+		}
+
+		const staleAbandoned = await db
+			.select()
+			.from(examAttempts)
+			.where(
+				and(
+					eq(examAttempts.status, "abandoned"),
+					eq(examAttempts.resumeUsed, false),
+					lt(examAttempts.expiresAt, now)
+				)
+			)
+
+		for (const attempt of staleAbandoned) {
+			try {
+				await this.finalizeAbandonedAsFailed(attempt, new Date())
+			} catch (err) {
+				this.log.warn(`exam_abandoned_sweep_failed attemptId=${attempt.id} err=${String(err)}`)
+			}
+		}
+	}
+
+	private async answerCountForAttempt(attemptId: string): Promise<number> {
+		const [row] = await db
+			.select({ n: sql<number>`count(*)::int` })
+			.from(examAttemptAnswers)
+			.where(eq(examAttemptAnswers.attemptId, attemptId))
+		return Number(row?.n ?? 0)
+	}
+
+	private async sweepOneExpiredInProgress(attempt: typeof examAttempts.$inferSelect) {
+		const n = await this.answerCountForAttempt(attempt.id)
+		const now = new Date()
+		if (n === 0) {
+			await db
+				.update(examAttempts)
+				.set({ status: "expired", updatedAt: now })
+				.where(eq(examAttempts.id, attempt.id))
+
+			const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, attempt.userId)).limit(1)
+			await db.insert(auditEvents).values({
+				id: randomUUID(),
+				actorUserId: attempt.userId,
+				subOrgId: enp?.subOrgId ?? null,
+				eventType: "exam_attempt_expired_by_sweeper",
+				targetTable: "exam_attempts",
+				targetId: attempt.id,
+				payload: { sectionsCompleted: attempt.sectionsCompleted },
+			})
+			return
+		}
+
+		const version = await this.loadVersion(attempt.examVersionId)
+		await this.finalizeAttempt(attempt.userId, attempt.id, version)
+	}
+
+	private async finalizeAbandonedAsFailed(attempt: typeof examAttempts.$inferSelect, now: Date) {
+		await db
+			.update(examAttempts)
+			.set({
+				status: "submitted",
+				score: 0,
+				passed: false,
+				completedAt: now,
+				updatedAt: now,
+			})
+			.where(eq(examAttempts.id, attempt.id))
+
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, attempt.userId)).limit(1)
+		if (enp) {
+			await db
+				.update(enpProfiles)
+				.set({ retakeCount: enp.retakeCount + 1, updatedAt: now })
+				.where(eq(enpProfiles.userId, attempt.userId))
+		}
+
+		await db.insert(auditEvents).values({
+			id: randomUUID(),
+			actorUserId: attempt.userId,
+			subOrgId: enp?.subOrgId ?? null,
+			eventType: "exam_abandoned_finalized_by_sweeper",
+			targetTable: "exam_attempts",
+			targetId: attempt.id,
+			payload: {},
+		})
 	}
 
 	async submitExamLegacy(userId: string, attemptId: string, answers: Record<string, string>) {

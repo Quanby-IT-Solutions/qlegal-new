@@ -80,6 +80,24 @@ export const env = createEnv({
 		INTERNAL_API_BASE_URL: z.string().url().optional(),
 		/** TTL for presigned GET URLs returned to the AI service (seconds). */
 		CONTRACT_AI_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(30).max(900).default(120),
+
+		/** G1: Contract AI — max calls per user per window (in-process). */
+		CONTRACT_AI_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
+		CONTRACT_AI_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(60_000).max(24 * 60 * 60_000).default(60 * 60_000),
+
+		/** G1: POST /verify/document — max requests per client IP per minute. */
+		VERIFY_DOCUMENT_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).max(1000).default(20),
+
+		/** G1: Registry bulk SC sync — max requests per ENP per window. */
+		REGISTRY_SC_SYNC_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
+		REGISTRY_SC_SYNC_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(60_000).max(24 * 60 * 60_000).default(60 * 60_000),
+
+		/** G1: Multipart file uploads — max per authenticated user per window. */
+		FILE_UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
+		FILE_UPLOAD_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(60_000).max(24 * 60 * 60_000).default(60 * 60_000),
+
+		/** G1: Cancel payment_intents stuck in pending longer than this (cron, minutes). */
+		PAYMENT_INTENT_PENDING_MAX_AGE_MINUTES: z.coerce.number().int().min(5).max(30 * 24 * 60).default(24 * 60),
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",

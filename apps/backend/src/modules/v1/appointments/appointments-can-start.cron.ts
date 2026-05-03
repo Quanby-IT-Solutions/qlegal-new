@@ -5,7 +5,10 @@ import { sql } from "drizzle-orm"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
-/** Persists `appointments.can_start` periodically (see appointments service for the same window rule). */
+/**
+ * G1 / E4: persists `appointments.can_start` every minute (same window rule as session start validation).
+ * In-process `@nestjs/schedule` — see `docs/g1-hardening-runbook.md` for multi-instance limits.
+ */
 @Injectable()
 export class AppointmentsCanStartCron {
 	private readonly log = new Logger(AppointmentsCanStartCron.name)

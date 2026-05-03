@@ -85,6 +85,13 @@ export class ScRegistryAdapterService {
 				(typeof data.id === "string" && data.id) ||
 				(typeof data.submission_id === "string" && data.submission_id) ||
 				`sc_${payload.externalActId}`
+			this.log.log(
+				JSON.stringify({
+					event: "sc_registry_submit_ok",
+					externalActId: payload.externalActId,
+					externalReference,
+				})
+			)
 			return { ok: true, externalReference }
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err)

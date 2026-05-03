@@ -8,6 +8,7 @@ import { ZodSerializerInterceptor, ZodValidationPipe } from "nestjs-zod"
 import { getAuth } from "@repo/auth"
 
 import { HttpExceptionFilter } from "@/common/filters/http-exception.filter"
+import { RateLimitModule } from "@/common/rate-limit/rate-limit.module"
 import { V1Module } from "@/modules/v1/v1.module"
 
 import { ORPCCommonModule } from "./common/orpc/orpc.module"
@@ -22,6 +23,7 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 @Module({
 	imports: [
 		ScheduleModule.forRoot(),
+		RateLimitModule,
 		// Core configuration
 		ConfigModule.forRoot({
 			isGlobal: true,

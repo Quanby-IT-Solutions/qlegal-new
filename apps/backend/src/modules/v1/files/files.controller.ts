@@ -19,10 +19,13 @@ import { FileInterceptor } from "@nestjs/platform-express"
 import type { Express, Request, Response } from "express"
 import { diskStorage } from "multer"
 
+import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { SessionContextInterceptor } from "@/common/session/session-context.interceptor"
+import { env } from "@/config/env.config"
 import { Roles } from "@/shared/decorators/roles.decorator"
 import { TenantSubOrgFromInput } from "@/shared/decorators/tenant-sub-org.decorator"
 import { FileObjectTenancyGuard } from "@/shared/guards/file-object-tenancy.guard"
+import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { RoleGuard } from "@/shared/guards/role.guard"
 import { TenancyGuard } from "@/shared/guards/tenancy.guard"
@@ -47,7 +50,10 @@ const multerOptions = {
 @Controller({ path: "files", version: "1" })
 @UseGuards(QlegalSessionGuard)
 export class FilesController {
-	constructor(private readonly filesService: FilesService) {}
+	constructor(
+		private readonly filesService: FilesService,
+		private readonly rateLimit: SlidingWindowRateLimitService
+	) {}
 
 	@Post()
 	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
@@ -65,6 +71,11 @@ export class FilesController {
 		if (!q) {
 			throw new BadRequestException("Missing session")
 		}
+		this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
 		const subOrgId = String(req.query["sub_org_id"] ?? "")
 		const body = req.body as Record<string, unknown>
 		return this.filesService.uploadMultipart({
@@ -107,6 +118,7 @@ export class FilesController {
 	@HttpCode(204)
 	@UseInterceptors(SessionContextInterceptor)
 	@UseGuards(FileObjectTenancyGuard)
+	@AuditEvent({ eventType: "files.soft_deleted", targetTable: "file_objects" })
 	async remove(@Param("id") id: string, @Req() req: Request): Promise<void> {
 		const q = req.qlegalSessionContext!
 		await this.filesService.softDelete(id, q.subOrgIds)

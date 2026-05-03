@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, inArray } from "drizzle-orm"
+import { and, desc, eq, inArray, lt } from "drizzle-orm"
 
 import { paymentIntents } from "@repo/db/schema"
 
@@ -130,5 +130,17 @@ export class PaymentsService {
 	async findAllForAdmin(): Promise<PaymentDto[]> {
 		const rows = await db.select().from(paymentIntents).orderBy(desc(paymentIntents.createdAt))
 		return rows.map(r => this.rowToDto(r))
+	}
+
+	/** G1: expire stale checkout intents (in-process cron). */
+	async expireStalePendingIntents(maxAgeMinutes: number): Promise<number> {
+		const cutoff = new Date(Date.now() - maxAgeMinutes * 60_000)
+		const now = new Date()
+		const updated = await db
+			.update(paymentIntents)
+			.set({ status: "cancelled", updatedAt: now })
+			.where(and(eq(paymentIntents.status, "pending"), lt(paymentIntents.createdAt, cutoff)))
+			.returning({ id: paymentIntents.id })
+		return updated.length
 	}
 }

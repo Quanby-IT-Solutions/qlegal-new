@@ -4,6 +4,7 @@ import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 
 import { v1 } from "@/config/api-versions.config"
+import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
 
 import { PaymentsService } from "./payments.service"
 
@@ -30,6 +31,7 @@ export class PaymentsController {
 	}
 
 	@Implement(v1.payment.create)
+	@AuditEvent({ eventType: "payment.intent_created", targetTable: "payment_intents" })
 	async create(@Session() session: UserSession) {
 		return implement(v1.payment.create).handler(async ({ input }) => {
 			const userId = session.user?.id

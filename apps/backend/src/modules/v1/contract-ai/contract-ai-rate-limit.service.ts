@@ -1,22 +1,17 @@
 import { Injectable } from "@nestjs/common"
-import { ORPCError } from "@orpc/server"
 
-const WINDOW_MS = 60 * 60 * 1000
-const MAX_REQUESTS = 60
+import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
+import { env } from "@/config/env.config"
 
 @Injectable()
 export class ContractAiRateLimitService {
-	private readonly hits = new Map<string, number[]>()
+	constructor(private readonly sliding: SlidingWindowRateLimitService) {}
 
 	check(userId: string): void {
-		const now = Date.now()
-		const arr = (this.hits.get(userId) ?? []).filter(t => now - t < WINDOW_MS)
-		if (arr.length >= MAX_REQUESTS) {
-			throw new ORPCError("TOO_MANY_REQUESTS", {
-				message: "Contract AI rate limit exceeded. Try again later.",
-			})
-		}
-		arr.push(now)
-		this.hits.set(userId, arr)
+		this.sliding.check(`contract-ai:${userId}`, {
+			limit: env.CONTRACT_AI_RATE_LIMIT_MAX,
+			windowMs: env.CONTRACT_AI_RATE_LIMIT_WINDOW_MS,
+			message: "Contract AI rate limit exceeded. Try again later.",
+		})
 	}
 }
