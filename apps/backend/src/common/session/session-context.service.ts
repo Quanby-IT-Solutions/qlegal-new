@@ -46,7 +46,7 @@ export class SessionContextService {
 			.where(eq(users.id, userId))
 			.limit(1)
 
-		if (!userRow || userRow.deletedAt != null) {
+		if (!userRow || (userRow.deletedAt !== null && userRow.deletedAt !== undefined)) {
 			return null
 		}
 

@@ -1,0 +1,114 @@
+import { randomUUID } from "node:crypto"
+import * as os from "node:os"
+import * as path from "node:path"
+import {
+	BadRequestException,
+	Controller,
+	Delete,
+	Get,
+	HttpCode,
+	Param,
+	Post,
+	Req,
+	Res,
+	UploadedFile,
+	UseGuards,
+	UseInterceptors,
+} from "@nestjs/common"
+import { FileInterceptor } from "@nestjs/platform-express"
+import type { Express, Request, Response } from "express"
+import { diskStorage } from "multer"
+
+import { SessionContextInterceptor } from "@/common/session/session-context.interceptor"
+import { Roles } from "@/shared/decorators/roles.decorator"
+import { TenantSubOrgFromInput } from "@/shared/decorators/tenant-sub-org.decorator"
+import { FileObjectTenancyGuard } from "@/shared/guards/file-object-tenancy.guard"
+import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
+import { RoleGuard } from "@/shared/guards/role.guard"
+import { TenancyGuard } from "@/shared/guards/tenancy.guard"
+
+import { FilesService } from "./files.service"
+
+const uploadLimitsBytes = 2 * 1024 * 1024 * 1024
+
+const multerOptions = {
+	storage: diskStorage({
+		destination: (_req, _file, cb) => {
+			cb(null, os.tmpdir())
+		},
+		filename: (_req, file, cb) => {
+			const ext = path.extname(file.originalname) || ".bin"
+			cb(null, `${randomUUID()}${ext}`)
+		},
+	}),
+	limits: { fileSize: uploadLimitsBytes },
+}
+
+@Controller({ path: "files", version: "1" })
+@UseGuards(QlegalSessionGuard)
+export class FilesController {
+	constructor(private readonly filesService: FilesService) {}
+
+	@Post()
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	@TenantSubOrgFromInput("sub_org_id")
+	@UseGuards(TenancyGuard, RoleGuard)
+	@Roles("enp")
+	async upload(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q) {
+			throw new BadRequestException("Missing session")
+		}
+		const subOrgId = String(req.query["sub_org_id"] ?? "")
+		const body = req.body as Record<string, unknown>
+		return this.filesService.uploadMultipart({
+			subOrgId,
+			userId: q.userId,
+			file,
+			rawBucket: body["bucket"],
+			rawPurpose: body["purpose"],
+			bodySubOrgId: body["sub_org_id"],
+		})
+	}
+
+	@Get(":id")
+	@UseInterceptors(SessionContextInterceptor)
+	@UseGuards(FileObjectTenancyGuard)
+	async download(
+		@Param("id") id: string,
+		@Req() req: Request,
+		@Res() res: Response
+	): Promise<void> {
+		const variant = typeof req.query["variant"] === "string" ? req.query["variant"] : undefined
+		const q = req.qlegalSessionContext!
+		if (variant === "signed") {
+			const payload = await this.filesService.getSignedDownloadUrl(id, q.subOrgIds, 3600)
+			res.status(200).json(payload)
+			return
+		}
+		const { stream, contentType, contentLength } = await this.filesService.openDownloadStream(
+			id,
+			q.subOrgIds
+		)
+		res.setHeader("Content-Type", contentType)
+		if (contentLength > 0) {
+			res.setHeader("Content-Length", String(contentLength))
+		}
+		stream.pipe(res)
+	}
+
+	@Delete(":id")
+	@HttpCode(204)
+	@UseInterceptors(SessionContextInterceptor)
+	@UseGuards(FileObjectTenancyGuard)
+	async remove(@Param("id") id: string, @Req() req: Request): Promise<void> {
+		const q = req.qlegalSessionContext!
+		await this.filesService.softDelete(id, q.subOrgIds)
+	}
+}

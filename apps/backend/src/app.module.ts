@@ -12,8 +12,8 @@ import { V1Module } from "@/modules/v1/v1.module"
 import { ORPCCommonModule } from "./common/orpc/orpc.module"
 import { SessionModule } from "./common/session/session.module"
 import { env } from "./config/env.config"
-import { TenancyGuard } from "./shared/guards/tenancy.guard"
 import { RoleGuard } from "./shared/guards/role.guard"
+import { TenancyGuard } from "./shared/guards/tenancy.guard"
 import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 
 @Module({

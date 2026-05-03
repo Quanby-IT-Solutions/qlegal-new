@@ -13,7 +13,7 @@ function valueAtPath(obj: unknown, dotPath: string): unknown {
 	const parts = dotPath.split(".").filter(Boolean)
 	let cur: unknown = obj
 	for (const p of parts) {
-		if (cur == null || typeof cur !== "object") {
+		if (cur === null || cur === undefined || typeof cur !== "object") {
 			return undefined
 		}
 		cur = (cur as Record<string, unknown>)[p]
@@ -23,6 +23,20 @@ function valueAtPath(obj: unknown, dotPath: string): unknown {
 
 function readSubOrgIdFromBody(body: unknown, dotPath: string): unknown {
 	return valueAtPath(body, dotPath) ?? valueAtPath(body, `json.${dotPath}`)
+}
+
+function readSubOrgIdFromQuery(query: unknown, dotPath: string): unknown {
+	if (query === null || query === undefined || typeof query !== "object") {
+		return undefined
+	}
+	const raw = valueAtPath(query, dotPath)
+	if (raw === null || raw === undefined) {
+		return undefined
+	}
+	if (Array.isArray(raw)) {
+		return raw[0]
+	}
+	return raw
 }
 
 @Injectable()
@@ -44,8 +58,11 @@ export class TenancyGuard implements CanActivate {
 			throw new ForbiddenException("Missing tenancy context")
 		}
 
-		const raw = readSubOrgIdFromBody(req.body, path) ?? valueAtPath(req.params, path)
-		if (raw == null || raw === "") {
+		const raw =
+			readSubOrgIdFromBody(req.body, path) ??
+			valueAtPath(req.params, path) ??
+			readSubOrgIdFromQuery(req.query, path)
+		if (raw === null || raw === undefined || raw === "") {
 			throw new ForbiddenException("Missing sub_org_id for tenancy check")
 		}
 		const subOrgId = String(raw)

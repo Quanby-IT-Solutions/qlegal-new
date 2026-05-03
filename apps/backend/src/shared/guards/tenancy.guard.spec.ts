@@ -1,12 +1,17 @@
 import { ForbiddenException } from "@nestjs/common"
-import { Reflector } from "@nestjs/core"
+import { type Reflector } from "@nestjs/core"
 
 import { TENANT_SUB_ORG_INPUT_PATH_KEY } from "../decorators/tenant-sub-org.decorator"
 
 import { TenancyGuard } from "./tenancy.guard"
 
 describe("TenancyGuard", () => {
-	const makeGuard = (path: string | undefined, body: unknown, params: Record<string, string>) => {
+	const makeGuard = (
+		path: string | undefined,
+		body: unknown,
+		params: Record<string, string>,
+		query: Record<string, unknown> = {}
+	) => {
 		const reflector = {
 			getAllAndOverride: jest.fn((key: string) => (key === TENANT_SUB_ORG_INPUT_PATH_KEY ? path : undefined)),
 		} as unknown as Reflector
@@ -16,6 +21,7 @@ describe("TenancyGuard", () => {
 				getRequest: () => ({
 					body,
 					params,
+					query,
 					qlegalSessionContext: { userId: "u1", role: "client" as const, subOrgIds: ["org-a"] },
 				}),
 			}),
@@ -45,6 +51,11 @@ describe("TenancyGuard", () => {
 		expect(guard.canActivate(context)).toBe(true)
 	})
 
+	it("reads sub_org_id from query string (multipart-friendly)", () => {
+		const { guard, context } = makeGuard("sub_org_id", {}, {}, { sub_org_id: "org-a" })
+		expect(guard.canActivate(context)).toBe(true)
+	})
+
 	it("reads sub-org id from route params", () => {
 		const reflector = {
 			getAllAndOverride: jest.fn((key: string) => (key === TENANT_SUB_ORG_INPUT_PATH_KEY ? "id" : undefined)),
@@ -55,6 +66,7 @@ describe("TenancyGuard", () => {
 				getRequest: () => ({
 					body: {},
 					params: { id: "org-a" },
+					query: {},
 					qlegalSessionContext: { userId: "u1", role: "enp" as const, subOrgIds: ["org-a"] },
 				}),
 			}),

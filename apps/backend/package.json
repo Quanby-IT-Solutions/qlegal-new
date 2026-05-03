@@ -19,6 +19,9 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
+		"@aws-sdk/client-s3": "^3.1041.0",
+		"@aws-sdk/lib-storage": "^3.1041.0",
+		"@aws-sdk/s3-request-presigner": "^3.1041.0",
 		"@nestjs/common": "catalog:",
 		"@nestjs/config": "^4.0.2",
 		"@nestjs/core": "catalog:",
@@ -45,6 +48,7 @@
 		"dotenv": "catalog:",
 		"drizzle-orm": "catalog:",
 		"express": "^5.2.1",
+		"multer": "^2.1.1",
 		"nestjs-zod": "^5.1.1",
 		"pg": "catalog:",
 		"reflect-metadata": "^0.2.2",
@@ -63,6 +67,7 @@
 		"@swc/core": "^1.11.0",
 		"@types/express": "^5.0.6",
 		"@types/jest": "^30.0.0",
+		"@types/multer": "^2.1.0",
 		"@types/node": "catalog:",
 		"@types/pg": "catalog:",
 		"@types/supertest": "^6.0.3",
