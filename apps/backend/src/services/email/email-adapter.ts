@@ -6,6 +6,8 @@ export type TransactionalEmailTemplate =
 	| "exam_fail"
 	| "certificate_issued"
 	| "exam_retake_instructions"
+	| "appointment_confirmed"
+	| "appointment_declined"
 
 export interface EmailAdapter {
 	sendTransactional(to: string, template: TransactionalEmailTemplate, vars: Record<string, string>): Promise<void>

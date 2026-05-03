@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common"
 import { ConfigModule } from "@nestjs/config"
 import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from "@nestjs/core"
+import { ScheduleModule } from "@nestjs/schedule"
 import { AuthModule } from "@thallesp/nestjs-better-auth"
 import { ZodSerializerInterceptor, ZodValidationPipe } from "nestjs-zod"
 
@@ -18,6 +19,7 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 
 @Module({
 	imports: [
+		ScheduleModule.forRoot(),
 		// Core configuration
 		ConfigModule.forRoot({
 			isGlobal: true,

@@ -14,10 +14,18 @@ export type QlegalFilePurpose =
 	| "session_recording"
 	| "generated_certificate"
 	| "registry_pdf"
+	| "appointment_attachment"
 
 const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = {
 	"qlegal-kyc": ["kyc_id", "kyc_liveness", "kyc_national_id"],
-	"qlegal-documents": ["qs_original", "qs_signed", "ai_analysis", "generated_certificate", "registry_pdf"],
+	"qlegal-documents": [
+		"qs_original",
+		"qs_signed",
+		"ai_analysis",
+		"generated_certificate",
+		"registry_pdf",
+		"appointment_attachment",
+	],
 	"qlegal-sessions": ["session_recording"],
 }
 

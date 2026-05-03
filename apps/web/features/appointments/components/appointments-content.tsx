@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -10,6 +11,8 @@ import {
 	useAppointmentsQuery,
 	type Appointment,
 } from "@/features/appointments/api/appointments.hooks"
+
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 import { AppointmentRow } from "./appointment-row"
 import { DeclineDialog } from "./decline-dialog"
@@ -52,12 +55,26 @@ function toRowAppointment(a: Appointment) {
 export type AppointmentRowModel = ReturnType<typeof toRowAppointment>
 
 export function AppointmentsContent() {
+	const queryClient = useQueryClient()
 	const listQuery = useAppointmentsQuery()
 	const appointments: Appointment[] = (listQuery.data as Appointment[] | undefined) ?? []
 	const updateStatus = useAppointmentStatusMutation()
 
 	const [activeTab, setActiveTab] = React.useState<TabKey>("pending")
 	const [declineTarget, setDeclineTarget] = React.useState<string | null>(null)
+
+	React.useEffect(() => {
+		const offPending = subscribeQlegalEvent("appointments:pending", () => {
+			void queryClient.invalidateQueries()
+		})
+		const offUpdated = subscribeQlegalEvent("appointments:updated", () => {
+			void queryClient.invalidateQueries()
+		})
+		return () => {
+			offPending()
+			offUpdated()
+		}
+	}, [queryClient])
 
 	const counts = React.useMemo(() => {
 		const c: Record<TabKey, number> = {

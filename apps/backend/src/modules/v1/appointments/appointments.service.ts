@@ -1,85 +1,560 @@
-import { Injectable, NotFoundException } from "@nestjs/common"
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 
-import type { Appointment } from "@repo/contracts"
+import { Inject, Injectable } from "@nestjs/common"
+import { ORPCError } from "@orpc/server"
+import { and, count, desc, eq, ilike, inArray, isNull, lte, sql } from "drizzle-orm"
 
-import { mockAppointments } from "../mock-data/appointments.fixtures"
+import type {
+	Appointment,
+	CreateAppointment,
+	DirectorySearchInput,
+	NotaryDirectoryEntry,
+	ResolvedBookingInvite,
+} from "@repo/contracts"
+import {
+	appointmentDocuments,
+	appointments,
+	clientProfiles,
+	enpProfiles,
+	fileObjects,
+	users,
+} from "@repo/db/schema"
+import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { env } from "@/config/env.config"
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 
-function withParsedDates<T extends { createdAt: string; updatedAt: string }>(row: T): T & { createdAt: Date; updatedAt: Date } {
-	return {
-		...row,
-		createdAt: new Date(row.createdAt),
-		updatedAt: new Date(row.updatedAt),
-	}
+import { EventsService } from "../events/events.service"
+
+function sha256Hex(value: string): string {
+	return createHash("sha256").update(value, "utf8").digest("hex")
+}
+
+function formatEnpName(row: {
+	prefix: string | null
+	firstName: string
+	lastName: string
+	suffix: string | null
+}): string {
+	const parts = [row.prefix, row.firstName, row.lastName, row.suffix].filter(Boolean)
+	return parts.join(" ").trim() || "ENP"
+}
+
+function computeCanStart(args: {
+	status: (typeof appointments.$inferSelect)["status"]
+	scheduledAt: Date
+	durationMinutes: number
+	now: Date
+	leadMinutes: number
+}): boolean {
+	if (args.status !== "confirmed") return false
+	const startMs = args.scheduledAt.getTime() - args.leadMinutes * 60_000
+	const endMs = args.scheduledAt.getTime() + args.durationMinutes * 60_000
+	const t = args.now.getTime()
+	return t >= startMs && t < endMs
+}
+
+function computeCanRejoin(status: (typeof appointments.$inferSelect)["status"]): boolean {
+	return status === "in_session"
 }
 
 @Injectable()
 export class AppointmentsService {
-	private appointments: Appointment[] = mockAppointments.map(a => withParsedDates(a) as Appointment)
+	constructor(
+		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
+		private readonly events: EventsService
+	) {}
 
-	findAll() {
-		return this.appointments
+	async searchDirectory(input: DirectorySearchInput): Promise<NotaryDirectoryEntry[]> {
+		const conditions = [
+			eq(enpProfiles.certificateStatus, "certified"),
+			isNull(users.deletedAt),
+		] as const
+
+		const extra: ReturnType<typeof and>[] = []
+		if (input.city?.trim()) {
+			extra.push(ilike(enpProfiles.cityProvince, `%${input.city.trim()}%`))
+		}
+		if (input.maxBaseFee !== undefined) {
+			extra.push(lte(enpProfiles.directoryBaseFeePhp, input.maxBaseFee))
+		}
+		if (input.notarizationType) {
+			const t = input.notarizationType.replace(/'/g, "''")
+			extra.push(
+				sql.raw(
+					`(cardinality(enp_profiles.directory_specializations) = 0 OR enp_profiles.directory_specializations @> ARRAY['${t}']::text[])`
+				)
+			)
+		}
+		if (input.sessionMode) {
+			const m = input.sessionMode.replace(/'/g, "''")
+			extra.push(
+				sql.raw(`(enp_profiles.directory_offered_modes @> ARRAY['${m}']::text[])`)
+			)
+		}
+
+		const whereClause = extra.length ? and(...conditions, ...extra) : and(...conditions)
+
+		const rows = await db
+			.select({
+				userId: enpProfiles.userId,
+				firstName: enpProfiles.firstName,
+				lastName: enpProfiles.lastName,
+				email: users.email,
+				cityProvince: enpProfiles.cityProvince,
+				specializations: enpProfiles.directorySpecializations,
+				baseFee: enpProfiles.directoryBaseFeePhp,
+				modes: enpProfiles.directoryOfferedModes,
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(whereClause)
+
+		return rows.map(r => {
+			const [city, province = ""] = splitCityProvince(r.cityProvince)
+			return {
+				id: r.userId,
+				firstName: r.firstName,
+				lastName: r.lastName,
+				email: r.email,
+				city,
+				province,
+				specializations: (r.specializations ?? []) as NotaryDirectoryEntry["specializations"],
+				baseFee: r.baseFee,
+				availableModes: (r.modes ?? []) as NotaryDirectoryEntry["availableModes"],
+				rating: 4.9,
+				reviewCount: 0,
+			}
+		})
 	}
 
-	findOne(id: string) {
-		const apt = this.appointments.find(a => a.id === id)
-		if (!apt) throw new NotFoundException(`Appointment ${id} not found`)
-		return apt
+	async resolveBookingInvite(token: string): Promise<ResolvedBookingInvite> {
+		const hash = sha256Hex(token)
+		const [row] = await db
+			.select({
+				userId: enpProfiles.userId,
+				firstName: enpProfiles.firstName,
+				lastName: enpProfiles.lastName,
+				email: users.email,
+				cityProvince: enpProfiles.cityProvince,
+				expiresAt: enpProfiles.bookingInviteExpiresAt,
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(
+				and(
+					eq(enpProfiles.bookingInviteTokenHash, hash),
+					eq(enpProfiles.certificateStatus, "certified"),
+					isNull(users.deletedAt)
+				)
+			)
+			.limit(1)
+
+		if (!row?.expiresAt || row.expiresAt.getTime() < Date.now()) {
+			throw new ORPCError("NOT_FOUND", { message: "Invalid or expired invite" })
+		}
+
+		const [city, province = ""] = splitCityProvince(row.cityProvince)
+		return {
+			enpId: row.userId,
+			firstName: row.firstName,
+			lastName: row.lastName,
+			email: row.email,
+			city,
+			province,
+		}
 	}
 
-	create(data: {
-		clientId: string
-		title: string
-		description?: string
-		scheduledAt: string
-		durationMinutes?: number
-		location?: string
-		isVirtual?: boolean
-		meetingUrl?: string
-	}) {
+	async rotateBookingInvite(ctx: QlegalSessionContext): Promise<{ token: string; expiresAt: string }> {
+		if (ctx.role !== "enp") {
+			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can create booking invite links" })
+		}
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, ctx.userId)).limit(1)
+		if (!enp) throw new ORPCError("FORBIDDEN", { message: "ENP profile required" })
+
+		const token = randomBytes(24).toString("base64url")
+		const hash = sha256Hex(token)
+		const expiresAt = new Date(Date.now() + 7 * 86400_000)
+
+		await db
+			.update(enpProfiles)
+			.set({
+				bookingInviteTokenHash: hash,
+				bookingInviteExpiresAt: expiresAt,
+				updatedAt: new Date(),
+			})
+			.where(eq(enpProfiles.userId, ctx.userId))
+
+		return { token, expiresAt: expiresAt.toISOString() }
+	}
+
+	async list(ctx: QlegalSessionContext | null): Promise<Appointment[]> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const rows =
+			ctx.role === "enp"
+				? await db
+						.select()
+						.from(appointments)
+						.where(eq(appointments.enpUserId, ctx.userId))
+						.orderBy(desc(appointments.createdAt))
+				: ctx.role === "client"
+					? await db
+							.select()
+							.from(appointments)
+							.where(eq(appointments.clientUserId, ctx.userId))
+							.orderBy(desc(appointments.createdAt))
+					: []
+
+		return this.shapeMany(rows)
+	}
+
+	async getOne(ctx: QlegalSessionContext | null, id: string): Promise<Appointment> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db.select().from(appointments).where(eq(appointments.id, id)).limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${id} not found` })
+
+		this.assertAppointmentAccess(ctx, row)
+		return (await this.shapeMany([row]))[0]!
+	}
+
+	async create(ctx: QlegalSessionContext | null, input: CreateAppointment): Promise<Appointment> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		if (ctx.role !== "client") {
+			throw new ORPCError("FORBIDDEN", { message: "Only clients can request appointments" })
+		}
+
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, input.enpId)).limit(1)
+		if (!enp || enp.certificateStatus !== "certified") {
+			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
+		}
+
+		if (input.bookingInviteToken) {
+			await this.assertValidBookingInvite(input.enpId, input.bookingInviteToken)
+		}
+
+		const fileIds = input.documentFileIds ?? []
+		if (fileIds.length) {
+			await this.assertAppointmentFiles(ctx.userId, fileIds)
+		}
+
 		const now = new Date()
-		const isVirtual = data.isVirtual ?? false
-		const apt: Appointment = {
-			id: `apt_${Date.now()}`,
-			clientId: data.clientId,
-			clientName: "New Client",
-			enpId: "usr_enp_001",
-			enpName: "Atty. Maria Santos",
-			title: data.title,
-			description: data.description ?? null,
-			status: "pending",
-			scheduledAt: data.scheduledAt,
-			durationMinutes: data.durationMinutes ?? 60,
-			location: data.location ?? null,
-			isVirtual,
-			meetingUrl: data.meetingUrl ?? null,
-			notes: null,
-			notarizationType: "acknowledgment",
-			sessionMode: isVirtual ? "remote" : "in_person",
-			declineReason: null,
-			documentsCount: 0,
-			canStart: false,
-			canRejoin: false,
-			createdAt: now,
-			updatedAt: now,
+		const [inserted] = await db
+			.insert(appointments)
+			.values({
+				clientUserId: ctx.userId,
+				enpUserId: input.enpId,
+				title: input.title,
+				description: input.description ?? null,
+				status: "pending",
+				scheduledAt: new Date(input.scheduledAt),
+				durationMinutes: input.durationMinutes,
+				location: input.location ?? null,
+				meetingUrl: input.meetingUrl ?? null,
+				notes: input.notes ?? null,
+				notarizationType: input.notarizationType,
+				sessionMode: input.sessionMode,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+
+		if (!inserted) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
+
+		if (fileIds.length) {
+			await db.insert(appointmentDocuments).values(
+				fileIds.map((fid: string) => ({
+					appointmentId: inserted.id,
+					fileObjectId: fid,
+					createdAt: now,
+				}))
+			)
 		}
-		this.appointments.push(apt)
-		return apt
+
+		const shaped = (await this.shapeMany([inserted]))[0]!
+
+		this.events.emitToUser(input.enpId, "appointments:pending", {
+			appointmentId: inserted.id,
+			clientId: ctx.userId,
+		})
+
+		return shaped
 	}
 
-	updateStatus(id: string, status: Appointment["status"], declineReason?: string) {
-		const apt = this.appointments.find(a => a.id === id)
-		if (!apt) throw new NotFoundException(`Appointment ${id} not found`)
-		apt.status = status
-		if (status === "confirmed") {
-			apt.canStart = true
-			apt.canRejoin = false
+	async updateStatus(
+		ctx: QlegalSessionContext | null,
+		id: string,
+		status: Appointment["status"],
+		declineReason?: string
+	): Promise<Appointment> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db.select().from(appointments).where(eq(appointments.id, id)).limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${id} not found` })
+
+		this.assertAppointmentAccess(ctx, row)
+
+		if (status === "confirmed" || status === "declined") {
+			if (ctx.role !== "enp" || ctx.userId !== row.enpUserId) {
+				throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can confirm or decline" })
+			}
+			if (row.status !== "pending") {
+				throw new ORPCError("BAD_REQUEST", { message: "Only pending appointments can be confirmed or declined" })
+			}
+			if (status === "declined" && !declineReason?.trim()) {
+				throw new ORPCError("BAD_REQUEST", { message: "declineReason is required when declining" })
+			}
+		} else if (status === "cancelled") {
+			if (ctx.role !== "client" || ctx.userId !== row.clientUserId) {
+				throw new ORPCError("FORBIDDEN", { message: "Only the client can cancel their appointment" })
+			}
+			if (row.status !== "pending") {
+				throw new ORPCError("BAD_REQUEST", { message: "Only pending appointments can be cancelled" })
+			}
 		} else if (status === "in_session") {
-			apt.canStart = false
-			apt.canRejoin = true
-		} else if (status === "declined") {
-			apt.declineReason = declineReason ?? apt.declineReason ?? "Declined"
+			if (ctx.role !== "enp" || ctx.userId !== row.enpUserId) {
+				throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can start the session" })
+			}
+			if (row.status !== "confirmed") {
+				throw new ORPCError("BAD_REQUEST", { message: "Only confirmed appointments can move to in session" })
+			}
+			const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
+			const now = new Date()
+			if (
+				!computeCanStart({
+					status: "confirmed",
+					scheduledAt: row.scheduledAt,
+					durationMinutes: row.durationMinutes,
+					now,
+					leadMinutes: lead,
+				})
+			) {
+				throw new ORPCError("BAD_REQUEST", { message: "Start session is only available in the configured window before the scheduled time" })
+			}
+		} else if (status === "ended") {
+			if (ctx.role !== "enp" || ctx.userId !== row.enpUserId) {
+				throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can end the session" })
+			}
+			if (row.status !== "in_session") {
+				throw new ORPCError("BAD_REQUEST", { message: "Only an in-session appointment can be ended" })
+			}
+		} else {
+			throw new ORPCError("BAD_REQUEST", { message: "Unsupported status transition via this endpoint" })
 		}
-		apt.updatedAt = new Date()
-		return apt
+
+		const now = new Date()
+		const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
+
+		let nextCanStart = false
+		let nextCanRejoin = false
+		if (status === "confirmed") {
+			nextCanStart = computeCanStart({
+				status: "confirmed",
+				scheduledAt: row.scheduledAt,
+				durationMinutes: row.durationMinutes,
+				now,
+				leadMinutes: lead,
+			})
+		} else if (status === "in_session") {
+			nextCanRejoin = true
+		}
+
+		const [updated] = await db
+			.update(appointments)
+			.set({
+				status,
+				declineReason: status === "declined" ? (declineReason ?? null) : null,
+				confirmedAt: status === "confirmed" ? now : row.confirmedAt,
+				canStart: nextCanStart,
+				canRejoin: nextCanRejoin,
+				updatedAt: now,
+			})
+			.where(eq(appointments.id, id))
+			.returning()
+
+		if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
+
+		const shaped = (await this.shapeMany([updated]))[0]!
+
+		if (status === "confirmed" || status === "declined" || status === "in_session" || status === "ended") {
+			this.events.emitToUser(row.clientUserId, "appointments:updated", {
+				appointmentId: id,
+				status,
+			})
+		}
+
+		if (status === "confirmed" || status === "declined") {
+			const [clientUser] = await db.select({ email: users.email }).from(users).where(eq(users.id, row.clientUserId)).limit(1)
+			if (clientUser?.email) {
+				const template = status === "confirmed" ? "appointment_confirmed" : "appointment_declined"
+				await this.email.sendTransactional(clientUser.email, template, {
+					appointmentTitle: row.title,
+					scheduledAt: row.scheduledAt.toISOString(),
+					enpName: shaped.enpName,
+					declineReason: status === "declined" ? (declineReason ?? "") : "",
+				})
+			}
+		}
+
+		return shaped
 	}
+
+	private assertAppointmentAccess(ctx: QlegalSessionContext, row: typeof appointments.$inferSelect) {
+		const ok =
+			(ctx.role === "enp" && ctx.userId === row.enpUserId) ||
+			(ctx.role === "client" && ctx.userId === row.clientUserId)
+		if (!ok) {
+			throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
+		}
+	}
+
+	private async assertValidBookingInvite(enpUserId: string, plaintext: string) {
+		const hash = sha256Hex(plaintext)
+		const [row] = await db
+			.select({
+				hash: enpProfiles.bookingInviteTokenHash,
+				expiresAt: enpProfiles.bookingInviteExpiresAt,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+
+		const stored = row?.hash
+		const exp = row?.expiresAt
+		if (!stored || !exp || exp.getTime() < Date.now()) {
+			throw new ORPCError("BAD_REQUEST", { message: "This ENP does not have an active booking invite" })
+		}
+		const a = Buffer.from(stored, "hex")
+		const b = Buffer.from(hash, "hex")
+		if (a.length !== b.length || !timingSafeEqual(a, b)) {
+			throw new ORPCError("BAD_REQUEST", { message: "Invalid booking invite token" })
+		}
+	}
+
+	private async assertAppointmentFiles(clientUserId: string, fileIds: string[]) {
+		const rows = await db
+			.select({ id: fileObjects.id })
+			.from(fileObjects)
+			.where(
+				and(
+					inArray(fileObjects.id, fileIds),
+					eq(fileObjects.ownerUserId, clientUserId),
+					eq(fileObjects.purpose, "appointment_attachment"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+		if (rows.length !== fileIds.length) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "One or more files are missing, not owned by you, or not marked as appointment attachments",
+			})
+		}
+	}
+
+	private async shapeMany(rows: (typeof appointments.$inferSelect)[]): Promise<Appointment[]> {
+		if (!rows.length) return []
+
+		const userIds = [...new Set(rows.flatMap(r => [r.clientUserId, r.enpUserId]))]
+		const names = await this.loadDisplayNames(userIds)
+
+		const ids = rows.map(r => r.id)
+		const counts =
+			ids.length === 0
+				? []
+				: await db
+						.select({
+							appointmentId: appointmentDocuments.appointmentId,
+							n: count(appointmentDocuments.fileObjectId),
+						})
+						.from(appointmentDocuments)
+						.where(inArray(appointmentDocuments.appointmentId, ids))
+						.groupBy(appointmentDocuments.appointmentId)
+
+		const countMap = new Map(counts.map(c => [c.appointmentId, c.n]))
+
+		const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
+		const now = new Date()
+
+		return rows.map(row => {
+			const clientName = names.get(row.clientUserId) ?? "Client"
+			const enpName = names.get(row.enpUserId) ?? "ENP"
+			const canStart = computeCanStart({
+				status: row.status,
+				scheduledAt: row.scheduledAt,
+				durationMinutes: row.durationMinutes,
+				now,
+				leadMinutes: lead,
+			})
+			return {
+				id: row.id,
+				clientId: row.clientUserId,
+				clientName,
+				enpId: row.enpUserId,
+				enpName,
+				title: row.title,
+				description: row.description,
+				status: row.status,
+				scheduledAt: row.scheduledAt.toISOString(),
+				durationMinutes: row.durationMinutes,
+				location: row.location,
+				isVirtual: row.sessionMode === "remote",
+				meetingUrl: row.meetingUrl,
+				notes: row.notes,
+				notarizationType: row.notarizationType,
+				sessionMode: row.sessionMode,
+				declineReason: row.declineReason,
+				documentsCount: countMap.get(row.id) ?? 0,
+				canStart,
+				canRejoin: computeCanRejoin(row.status),
+				createdAt: row.createdAt,
+				updatedAt: row.updatedAt,
+			}
+		})
+	}
+
+	private async loadDisplayNames(userIds: string[]): Promise<Map<string, string>> {
+		const map = new Map<string, string>()
+		const [cRows, eRows, uRows] = await Promise.all([
+			db
+				.select({
+					userId: clientProfiles.userId,
+					firstName: clientProfiles.firstName,
+					lastName: clientProfiles.lastName,
+				})
+				.from(clientProfiles)
+				.where(inArray(clientProfiles.userId, userIds)),
+			db
+				.select({
+					userId: enpProfiles.userId,
+					prefix: enpProfiles.prefix,
+					firstName: enpProfiles.firstName,
+					lastName: enpProfiles.lastName,
+					suffix: enpProfiles.suffix,
+				})
+				.from(enpProfiles)
+				.where(inArray(enpProfiles.userId, userIds)),
+			db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds)),
+		])
+
+		for (const c of cRows) {
+			map.set(c.userId, `${c.firstName} ${c.lastName}`.trim())
+		}
+		for (const e of eRows) {
+			map.set(e.userId, formatEnpName(e))
+		}
+		for (const u of uRows) {
+			if (!map.has(u.id) && u.name) map.set(u.id, u.name)
+		}
+		for (const id of userIds) {
+			if (!map.has(id)) map.set(id, "User")
+		}
+		return map
+	}
+}
+
+function splitCityProvince(raw: string | null | undefined): [string, string] {
+	if (!raw) return ["", ""]
+	const parts = raw.split(",").map(s => s.trim())
+	if (parts.length >= 2) return [parts[0]!, parts.slice(1).join(", ")]
+	return [raw.trim(), ""]
 }

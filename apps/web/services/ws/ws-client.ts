@@ -16,6 +16,10 @@ export type QlegalServerToClientEvents = {
 		roomId?: string
 		conversationId?: string
 	}) => void
+	/** ENP inbox: new pending appointment (payload from backend `EventsService`) */
+	"appointments:pending": (payload: { appointmentId: string; clientId: string }) => void
+	/** Client: confirm / decline / other updates */
+	"appointments:updated": (payload: { appointmentId: string; status: string }) => void
 }
 
 let socket: Socket | null = null

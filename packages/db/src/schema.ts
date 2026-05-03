@@ -170,6 +170,7 @@ export const fileObjects = createTable(
 				| "session_recording"
 				| "generated_certificate"
 				| "registry_pdf"
+				| "appointment_attachment"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")
@@ -269,6 +270,22 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 		.$type<"none" | "certified" | "revoked">(),
 	certificateId: t.text("certificate_id").unique(),
 	retakeCount: t.integer("retake_count").notNull().default(0),
+	/** Public directory: base fee in PHP for “find a notary” filters */
+	directoryBaseFeePhp: t.integer("directory_base_fee_php").notNull().default(500),
+	/** Notarization types this ENP offers (matches API enums, snake_case) */
+	directorySpecializations: t
+		.text("directory_specializations")
+		.array()
+		.notNull()
+		.default(sql`ARRAY[]::text[]`),
+	directoryOfferedModes: t
+		.text("directory_offered_modes")
+		.array()
+		.notNull()
+		.default(sql`ARRAY['remote','in_person']::text[]`),
+	/** SHA-256 hex of the active booking invite token (nullable = no invite) */
+	bookingInviteTokenHash: t.text("booking_invite_token_hash").unique(),
+	bookingInviteExpiresAt: t.timestamp("booking_invite_expires_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
@@ -416,6 +433,82 @@ export const examAttempts = createTable(
 	]
 )
 
+// ============================================================================
+// APPOINTMENTS (E4)
+// ============================================================================
+
+export const appointments = createTable(
+	"appointments",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		clientUserId: t
+			.text("client_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		title: t.text("title").notNull(),
+		description: t.text("description"),
+		status: t
+			.text("status")
+			.notNull()
+			.default("pending")
+			.$type<"pending" | "confirmed" | "in_session" | "ended" | "declined" | "cancelled">(),
+		scheduledAt: t.timestamp("scheduled_at").notNull(),
+		durationMinutes: t.integer("duration_minutes").notNull().default(60),
+		location: t.text("location"),
+		meetingUrl: t.text("meeting_url"),
+		notes: t.text("notes"),
+		notarizationType: t
+			.text("notarization_type")
+			.notNull()
+			.$type<
+				| "acknowledgment"
+				| "jurat"
+				| "oath_affirmation"
+				| "copy_certification"
+				| "signature_witnessing"
+			>(),
+		sessionMode: t
+			.text("session_mode")
+			.notNull()
+			.$type<"remote" | "in_person" | "hybrid">(),
+		declineReason: t.text("decline_reason"),
+		confirmedAt: t.timestamp("confirmed_at"),
+		canStart: t.boolean("can_start").notNull().default(false),
+		canRejoin: t.boolean("can_rejoin").notNull().default(false),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("appointments_client_user_id_idx").on(t.clientUserId),
+		index("appointments_enp_user_id_idx").on(t.enpUserId),
+		index("appointments_status_idx").on(t.status),
+		index("appointments_scheduled_at_idx").on(t.scheduledAt),
+	]
+)
+
+export const appointmentDocuments = createTable(
+	"appointment_documents",
+	t => ({
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		fileObjectId: t
+			.text("file_object_id")
+			.notNull()
+			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.appointmentId, t.fileObjectId] }),
+		index("appointment_documents_file_object_id_idx").on(t.fileObjectId),
+	]
+)
+
 export const examAttemptAnswers = createTable(
 	"exam_attempt_answers",
 	t => ({
@@ -459,6 +552,8 @@ export const relations = defineRelations(
 		examQuestionRevisions,
 		examAttempts,
 		examAttemptAnswers,
+		appointments,
+		appointmentDocuments,
 	},
 	r => ({
 		users: {
@@ -472,6 +567,14 @@ export const relations = defineRelations(
 			enpProfile: r.one.enpProfiles({
 				from: r.users.id,
 				to: r.enpProfiles.userId,
+			}),
+			appointmentsAsClient: r.many.appointments({
+				from: r.users.id,
+				to: r.appointments.clientUserId,
+			}),
+			appointmentsAsEnp: r.many.appointments({
+				from: r.users.id,
+				to: r.appointments.enpUserId,
 			}),
 		},
 		sessions: {
@@ -512,6 +615,10 @@ export const relations = defineRelations(
 			owner: r.one.users({
 				from: r.fileObjects.ownerUserId,
 				to: r.users.id,
+			}),
+			appointmentDocumentLinks: r.many.appointmentDocuments({
+				from: r.fileObjects.id,
+				to: r.appointmentDocuments.fileObjectId,
 			}),
 		},
 		hypervergeTransactions: {
@@ -614,6 +721,27 @@ export const relations = defineRelations(
 				to: r.examQuestions.id,
 			}),
 		},
+		appointments: {
+			client: r.one.users({
+				from: r.appointments.clientUserId,
+				to: r.users.id,
+			}),
+			enp: r.one.users({
+				from: r.appointments.enpUserId,
+				to: r.users.id,
+			}),
+			documents: r.many.appointmentDocuments(),
+		},
+		appointmentDocuments: {
+			appointment: r.one.appointments({
+				from: r.appointmentDocuments.appointmentId,
+				to: r.appointments.id,
+			}),
+			fileObject: r.one.fileObjects({
+				from: r.appointmentDocuments.fileObjectId,
+				to: r.fileObjects.id,
+			}),
+		},
 	})
 )
 
@@ -640,6 +768,8 @@ export const schema = Object.assign(
 		examQuestionRevisions,
 		examAttempts,
 		examAttemptAnswers,
+		appointments,
+		appointmentDocuments,
 	},
 	relations
 )

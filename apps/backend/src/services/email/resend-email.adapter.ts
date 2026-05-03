@@ -10,6 +10,8 @@ const SUBJECTS: Record<TransactionalEmailTemplate, string> = {
 	exam_fail: "Certification exam results",
 	certificate_issued: "Your ENP certificate is ready",
 	exam_retake_instructions: "Exam retake payment confirmed",
+	appointment_confirmed: "Your appointment was confirmed",
+	appointment_declined: "Your appointment request was declined",
 }
 
 @Injectable()

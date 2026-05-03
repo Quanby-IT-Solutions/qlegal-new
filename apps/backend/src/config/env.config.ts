@@ -46,6 +46,9 @@ export const env = createEnv({
 		/** Optional Resend transactional email */
 		RESEND_API_KEY: z.string().optional(),
 		RESEND_FROM_EMAIL: z.string().min(3).optional(),
+
+		/** Minutes before scheduled_at when a confirmed appointment becomes joinable (E4) */
+		APPOINTMENT_SESSION_LEAD_MINUTES: z.coerce.number().int().min(0).max(24 * 60).default(15),
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",
