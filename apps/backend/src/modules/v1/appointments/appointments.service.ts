@@ -25,7 +25,13 @@ import { env } from "@/config/env.config"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 
 import { EventsService } from "../events/events.service"
-import { SessionsService } from "../sessions/sessions.service"
+import type { SessionsService } from "../sessions/sessions.service"
+// Lazy require to break the circular value dependency between
+// AppointmentsService and SessionsService at module evaluation time.
+// The forwardRef closure runs at DI-resolution time, after both
+// modules have finished loading.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const getSessionsService = () => require("../sessions/sessions.service").SessionsService as typeof SessionsService
 
 function sha256Hex(value: string): string {
 	return createHash("sha256").update(value, "utf8").digest("hex")
@@ -64,7 +70,7 @@ export class AppointmentsService {
 	constructor(
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		private readonly events: EventsService,
-		@Inject(forwardRef(() => SessionsService))
+		@Inject(forwardRef(() => getSessionsService()))
 		private readonly sessions: SessionsService
 	) {}
 
