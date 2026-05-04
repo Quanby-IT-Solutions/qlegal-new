@@ -26,6 +26,10 @@ import { Logo } from "@/core/components/logo"
 import { useIsMobile } from "@/core/hooks/use-mobile"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
+import {
+	type Conversation,
+	useConversationsQuery,
+} from "@/features/messages/api/messages.hooks"
 import { filterNavByRole, type SiteRole, siteNavItems } from "@/features/navigation/nav-config"
 
 interface SiteNavProps {
@@ -39,13 +43,16 @@ export function SiteNav({ user, role }: SiteNavProps) {
 	const [drawerOpen, setDrawerOpen] = React.useState(false)
 	const signOut = useSignOutMutation()
 	const visibleNavItems = filterNavByRole(siteNavItems, role)
+	const conversationsQuery = useConversationsQuery()
+	const convs = conversationsQuery.data as Conversation[] | undefined
+	const unreadCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
 
 	const navLinks = visibleNavItems.map(item => (
 		<Link
 			key={item.href}
 			href={item.href as Route}
 			className={cn(
-				"text-sm font-medium transition-colors hover:text-foreground",
+				"relative text-sm font-medium transition-colors hover:text-foreground",
 			pathname === item.href || pathname.startsWith(`${item.href}/`)
 				? "text-foreground"
 				: "text-muted-foreground"
@@ -53,6 +60,11 @@ export function SiteNav({ user, role }: SiteNavProps) {
 		onClick={() => setDrawerOpen(false)}
 		>
 			{item.label}
+			{item.href === "/messages" && unreadCount > 0 && (
+				<span className="bg-destructive text-destructive-foreground absolute -top-1.5 -right-3 flex size-4 items-center justify-center rounded-full text-[10px] font-bold">
+					{unreadCount > 9 ? "9+" : unreadCount}
+				</span>
+			)}
 		</Link>
 	))
 

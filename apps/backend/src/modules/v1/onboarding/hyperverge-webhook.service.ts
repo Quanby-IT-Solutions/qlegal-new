@@ -1,0 +1,155 @@
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto"
+
+import {
+	BadRequestException,
+	Injectable,
+	NotFoundException,
+	UnauthorizedException,
+} from "@nestjs/common"
+import { eq } from "drizzle-orm"
+
+import { auditEvents, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
+
+import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
+
+function readHeader(headers: Record<string, unknown>, name: string): string | undefined {
+	const lower = name.toLowerCase()
+	for (const [k, v] of Object.entries(headers)) {
+		if (k.toLowerCase() === lower) {
+			if (Array.isArray(v)) return typeof v[0] === "string" ? v[0] : undefined
+			return typeof v === "string" ? v : undefined
+		}
+	}
+	return undefined
+}
+
+function verifySignature(rawBody: Buffer, provided: string, secret: string): boolean {
+	const normalized = provided.replace(/^sha256=/i, "").trim()
+	const expected = createHmac("sha256", secret).update(rawBody).digest("hex")
+	const a = Buffer.from(expected, "utf8")
+	const b = Buffer.from(normalized, "utf8")
+	if (a.length !== b.length) return false
+	return timingSafeEqual(a, b)
+}
+
+function extractStatusFromPayload(o: Record<string, unknown>): string {
+	const direct = o.status ?? o.applicationStatus
+	if (typeof direct === "string" && direct.length > 0) return direct
+	const result = o.result
+	if (result && typeof result === "object") {
+		const r = result as Record<string, unknown>
+		if (typeof r.status === "string") return r.status
+		if (typeof r.applicationStatus === "string") return r.applicationStatus
+	}
+	return ""
+}
+
+function extractTransactionId(o: Record<string, unknown>): string {
+	const id = o.transactionId ?? o.transaction_id ?? o.requestId ?? o.id
+	return typeof id === "string" ? id : ""
+}
+
+function mapWebhookStringToDbStatus(s: string): "success" | "fail" | "needs_review" {
+	const x = s.toLowerCase().trim()
+	if (["success", "auto_approved", "complete", "approved"].includes(x)) return "success"
+	if (["needs_review", "manual_review"].includes(x)) return "needs_review"
+	return "fail"
+}
+
+@Injectable()
+export class HypervergeWebhookService {
+	assertValidSignature(headers: Record<string, unknown>, rawBody: Buffer): void {
+		const secret = env.HYPERVERGE_WEBHOOK_SECRET?.trim()
+		if (!secret) {
+			throw new UnauthorizedException("Hyperverge webhook is not configured")
+		}
+		const headerName = env.HYPERVERGE_WEBHOOK_SIGNATURE_HEADER?.trim() || "x-hyperverge-signature"
+		const sig = readHeader(headers, headerName)
+		if (!sig) {
+			throw new UnauthorizedException("Missing webhook signature")
+		}
+		if (!verifySignature(rawBody, sig, secret)) {
+			throw new UnauthorizedException("Invalid webhook signature")
+		}
+	}
+
+	/**
+	 * Authoritative identity outcome: updates `hyperverge_transactions`, denormalizes `enp_profiles.identity_status`,
+	 * increments `retake_count` on first-time failed processing per transaction row.
+	 */
+	async handleVerifiedJsonPayload(json: unknown): Promise<void> {
+		if (!json || typeof json !== "object") {
+			throw new BadRequestException("Invalid JSON body")
+		}
+		const o = json as Record<string, unknown>
+		const transactionId = extractTransactionId(o)
+		if (!transactionId) {
+			throw new BadRequestException("Missing transaction id")
+		}
+		const hyperStatus = extractStatusFromPayload(o)
+		if (!hyperStatus) {
+			throw new BadRequestException("Missing status")
+		}
+		const dbStatus = mapWebhookStringToDbStatus(hyperStatus)
+
+		const [txn] = await db
+			.select()
+			.from(hypervergeTransactions)
+			.where(eq(hypervergeTransactions.hvTransactionId, transactionId))
+			.limit(1)
+
+		if (!txn) {
+			throw new NotFoundException("Unknown transaction")
+		}
+
+		const now = new Date()
+		const idempotentSkip = txn.webhookReceivedAt !== null && txn.status === dbStatus
+
+		if (idempotentSkip) {
+			return
+		}
+
+		const identityNext: "verified" | "failed" = dbStatus === "success" ? "verified" : "failed"
+
+		await db.transaction(async tx => {
+			await tx
+				.update(hypervergeTransactions)
+				.set({
+					status: dbStatus,
+					webhookReceivedAt: now,
+					rawResponseJson: json,
+					updatedAt: now,
+				})
+				.where(eq(hypervergeTransactions.id, txn.id))
+
+			const [enp] = await tx.select().from(enpProfiles).where(eq(enpProfiles.userId, txn.userId)).limit(1)
+			if (!enp) {
+				return
+			}
+
+			const shouldBumpRetake = identityNext === "failed" && txn.webhookReceivedAt === null
+
+			await tx
+				.update(enpProfiles)
+				.set({
+					identityStatus: identityNext,
+					latestHypervergeTxnId: txn.id,
+					updatedAt: now,
+					...(shouldBumpRetake ? { retakeCount: enp.retakeCount + 1 } : {}),
+				})
+				.where(eq(enpProfiles.userId, txn.userId))
+
+			await tx.insert(auditEvents).values({
+				id: randomUUID(),
+				actorUserId: null,
+				subOrgId: enp.subOrgId,
+				eventType: "hyperverge_identity_webhook",
+				targetTable: "hyperverge_transactions",
+				targetId: txn.id,
+				payload: { status: dbStatus, transactionId, identityStatus: identityNext },
+				occurredAt: now,
+			})
+		})
+	}
+}

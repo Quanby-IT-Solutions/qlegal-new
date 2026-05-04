@@ -1,0 +1,91 @@
+import { z } from "zod"
+
+import { AppointmentNotarizationTypeEnum, AppointmentSessionModeEnum } from "../appointments/appointments.schema.js"
+import { QuicksignStatusEnum } from "../shared/enums.js"
+import { TimestampFields } from "../shared/schemas.js"
+
+/** Machine-readable codes returned on `ORPCError` via `data.quicksign.code` for UI recovery (Flow 8). */
+export const QuicksignErrorCodeSchema = z.enum([
+	"DC_PROJECT_CREATE_FAILED",
+	"DC_PROJECT_EXPIRED",
+	"DC_SIGNER_FAILED",
+	"DC_PLOT_LINK_FAILED",
+	"DC_POPUP_BLOCKED",
+	"INVALID_STATE",
+	"FILE_NOT_ACCESSIBLE",
+])
+
+export type QuicksignErrorCode = z.infer<typeof QuicksignErrorCodeSchema>
+
+export const QuicksignProjectSchema = z.object({
+	id: z.string(),
+	title: z.string(),
+	description: z.string().nullable(),
+	ownerId: z.string(),
+	ownerName: z.string(),
+	status: QuicksignStatusEnum,
+	/** Stored file (`qs_original`); client uses authenticated files API to download. */
+	documentFileId: z.string(),
+	/** Convenience display URL (may be synthetic when no presign is embedded). */
+	documentUrl: z.string(),
+	doconchainProjectUuid: z.string().nullable(),
+	appointmentId: z.string().nullable(),
+	plotCompletedAt: z.string().nullable(),
+	signatories: z.array(
+		z.object({
+			id: z.string(),
+			name: z.string(),
+			email: z.string().email(),
+			signedAt: z.string().nullable(),
+			order: z.number().int(),
+		})
+	),
+	expiresAt: z.string().nullable(),
+	completedAt: z.string().nullable(),
+	...TimestampFields,
+})
+
+export const CreateQuicksignProjectSchema = z.object({
+	title: z.string().min(1).max(255),
+	description: z.string().optional(),
+	documentFileId: z.string().min(1),
+})
+
+export const QuicksignIdSchema = z.object({
+	id: z.coerce.string(),
+})
+
+export const QuicksignAddSignerSchema = z.object({
+	id: z.coerce.string(),
+	firstName: z.string().min(1).max(120),
+	lastName: z.string().min(1).max(120),
+	email: z.string().email(),
+	order: z.number().int().min(1).optional(),
+})
+
+export const QuicksignPlotLinkResponseSchema = z.object({
+	plotLink: z.string().url(),
+	doconchainProjectUuid: z.string(),
+})
+
+export const QuicksignFinalizeSchema = z.object({
+	id: z.coerce.string(),
+	clientUserId: z.string().min(1),
+	scheduledAt: z.string(),
+	durationMinutes: z.number().int().positive().max(24 * 60).default(60),
+	title: z.string().min(1).max(255).optional(),
+	notarizationType: AppointmentNotarizationTypeEnum.default("acknowledgment"),
+	sessionMode: AppointmentSessionModeEnum.default("remote"),
+})
+
+export const QuicksignFinalizeResponseSchema = z.object({
+	appointmentId: z.string(),
+	quicksignProjectId: z.string(),
+	doconchainProjectUuid: z.string().nullable(),
+})
+
+export type QuicksignProject = z.infer<typeof QuicksignProjectSchema>
+export type CreateQuicksignProject = z.infer<typeof CreateQuicksignProjectSchema>
+export type QuicksignAddSigner = z.infer<typeof QuicksignAddSignerSchema>
+export type QuicksignFinalize = z.infer<typeof QuicksignFinalizeSchema>
+export type QuicksignFinalizeResponse = z.infer<typeof QuicksignFinalizeResponseSchema>

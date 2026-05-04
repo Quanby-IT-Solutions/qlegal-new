@@ -1,0 +1,113 @@
+import { z } from "zod"
+
+import { AppointmentStatusEnum } from "../shared/enums.js"
+import { TimestampFields } from "../shared/schemas.js"
+
+export const AppointmentNotarizationTypeEnum = z.enum([
+	"acknowledgment",
+	"jurat",
+	"oath_affirmation",
+	"copy_certification",
+	"signature_witnessing",
+])
+
+export const AppointmentSessionModeEnum = z.enum(["remote", "in_person", "hybrid"])
+
+export const AppointmentSchema = z.object({
+	id: z.string(),
+	clientId: z.string(),
+	clientName: z.string(),
+	enpId: z.string(),
+	enpName: z.string(),
+	title: z.string(),
+	description: z.string().nullable(),
+	status: AppointmentStatusEnum,
+	scheduledAt: z.string(),
+	durationMinutes: z.number().int().positive(),
+	location: z.string().nullable(),
+	/** @deprecated Prefer sessionMode; kept for older mocks */
+	isVirtual: z.boolean(),
+	meetingUrl: z.string().nullable(),
+	notes: z.string().nullable(),
+	notarizationType: AppointmentNotarizationTypeEnum,
+	sessionMode: AppointmentSessionModeEnum,
+	kind: z.enum(["standard", "quicksign"]).default("standard"),
+	declineReason: z.string().nullable().optional(),
+	documentsCount: z.number().int().nonnegative(),
+	canStart: z.boolean(),
+	canRejoin: z.boolean(),
+	...TimestampFields,
+})
+
+export const CreateAppointmentSchema = z.object({
+	/** Target ENP (user id with certified ENP profile) */
+	enpId: z.string().min(1),
+	title: z.string().min(1),
+	description: z.string().optional(),
+	scheduledAt: z.string(),
+	durationMinutes: z.number().int().positive().default(60),
+	location: z.string().optional(),
+	meetingUrl: z.string().url().optional(),
+	notes: z.string().optional(),
+	notarizationType: AppointmentNotarizationTypeEnum,
+	sessionMode: AppointmentSessionModeEnum,
+	/** File IDs already uploaded as `appointment_attachment` in `qlegal-documents` */
+	documentFileIds: z.array(z.string().min(1)).max(20).optional().default([]),
+	/** Plaintext invite token when booking via an ENP share link */
+	bookingInviteToken: z.string().min(8).optional(),
+})
+
+export const AppointmentIdSchema = z.object({
+	id: z.coerce.string(),
+})
+
+export const UpdateAppointmentStatusSchema = z.object({
+	id: z.coerce.string(),
+	status: AppointmentStatusEnum,
+	declineReason: z.string().min(1).optional(),
+})
+
+export const DirectorySearchSchema = z.object({
+	city: z.string().optional(),
+	notarizationType: AppointmentNotarizationTypeEnum.optional(),
+	maxBaseFee: z.coerce.number().int().nonnegative().optional(),
+	sessionMode: AppointmentSessionModeEnum.optional(),
+})
+
+export const NotaryDirectoryEntrySchema = z.object({
+	id: z.string(),
+	firstName: z.string(),
+	lastName: z.string(),
+	email: z.string(),
+	city: z.string(),
+	province: z.string(),
+	specializations: z.array(AppointmentNotarizationTypeEnum),
+	baseFee: z.number().int().nonnegative(),
+	availableModes: z.array(AppointmentSessionModeEnum),
+	rating: z.number(),
+	reviewCount: z.number().int().nonnegative(),
+})
+
+export const ResolveBookingInviteInputSchema = z.object({
+	token: z.string().min(16),
+})
+
+export const ResolvedBookingInviteSchema = z.object({
+	enpId: z.string(),
+	firstName: z.string(),
+	lastName: z.string(),
+	email: z.string(),
+	city: z.string(),
+	province: z.string(),
+})
+
+export const RotateBookingInviteResponseSchema = z.object({
+	token: z.string(),
+	expiresAt: z.string(),
+})
+
+export type Appointment = z.infer<typeof AppointmentSchema>
+export type CreateAppointment = z.infer<typeof CreateAppointmentSchema>
+export type DirectorySearchInput = z.infer<typeof DirectorySearchSchema>
+export type NotaryDirectoryEntry = z.infer<typeof NotaryDirectoryEntrySchema>
+export type ResolvedBookingInvite = z.infer<typeof ResolvedBookingInviteSchema>

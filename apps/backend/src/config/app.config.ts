@@ -1,5 +1,6 @@
 import { Logger, type INestApplication } from "@nestjs/common"
 import * as express from "express"
+import type { Request } from "express"
 
 import { env } from "@/config/env.config"
 
@@ -12,7 +13,13 @@ const logger = new Logger("AppConfig")
  */
 function configureBodyParser(app: INestApplication): void {
 	const httpAdapter = app.getHttpAdapter()
-	httpAdapter.use(express.json())
+	httpAdapter.use(
+		express.json({
+			verify: (req: Request, _res, buf: Buffer) => {
+				req.rawBody = buf
+			},
+		})
+	)
 	httpAdapter.use(express.urlencoded({ extended: true }))
 	logger.log("Body parser middleware configured")
 }

@@ -1,19 +1,29 @@
 import { Module } from "@nestjs/common"
 import { ConfigModule } from "@nestjs/config"
 import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from "@nestjs/core"
+import { ScheduleModule } from "@nestjs/schedule"
 import { AuthModule } from "@thallesp/nestjs-better-auth"
 import { ZodSerializerInterceptor, ZodValidationPipe } from "nestjs-zod"
 
 import { getAuth } from "@repo/auth"
 
 import { HttpExceptionFilter } from "@/common/filters/http-exception.filter"
+import { RateLimitModule } from "@/common/rate-limit/rate-limit.module"
 import { V1Module } from "@/modules/v1/v1.module"
 
 import { ORPCCommonModule } from "./common/orpc/orpc.module"
+import { SessionModule } from "./common/session/session.module"
 import { env } from "./config/env.config"
+import { DoconchainModule } from "./services/doconchain/doconchain.module"
+import { ScRegistryModule } from "./services/sc-registry/sc-registry.module"
+import { RoleGuard } from "./shared/guards/role.guard"
+import { TenancyGuard } from "./shared/guards/tenancy.guard"
+import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 
 @Module({
 	imports: [
+		ScheduleModule.forRoot(),
+		RateLimitModule,
 		// Core configuration
 		ConfigModule.forRoot({
 			isGlobal: true,
@@ -22,12 +32,17 @@ import { env } from "./config/env.config"
 		}),
 		// Authentication (controllers disabled - we register versioned routes in setupBetterAuth)
 		AuthModule.forRoot({ auth: getAuth(), disableControllers: true }),
+		SessionModule,
+		DoconchainModule,
+		ScRegistryModule,
 		// oRPC setup
 		ORPCCommonModule,
 		// Versioned modules
 		V1Module,
 	],
 	providers: [
+		TenancyGuard,
+		RoleGuard,
 		// Global providers
 		{
 			provide: APP_PIPE,
@@ -36,6 +51,10 @@ import { env } from "./config/env.config"
 		{
 			provide: APP_INTERCEPTOR,
 			useClass: ZodSerializerInterceptor,
+		},
+		{
+			provide: APP_INTERCEPTOR,
+			useClass: AuditInterceptor,
 		},
 		{
 			provide: APP_FILTER,

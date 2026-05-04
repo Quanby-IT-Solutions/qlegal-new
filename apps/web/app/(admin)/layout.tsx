@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation"
 
-import { getSession } from "@/services/better-auth/auth-server"
 import { AdminSidebar } from "@/features/navigation/components/admin-sidebar"
+import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
+import { getSession } from "@/services/better-auth/auth-server"
+import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 
 export default async function AdminLayout({
 	children,
@@ -14,9 +16,17 @@ export default async function AdminLayout({
 		redirect("/")
 	}
 
+	const rawRole =
+		"role" in session.user ? (session.user.role as string | undefined) : undefined
+
+	if (rawRole !== "admin") {
+		return <AdminForbidden />
+	}
+
 	return (
 		<div className="flex min-h-screen">
 			<AdminSidebar />
+			<SiteRealtimeClient />
 			<div className="flex flex-1 flex-col">
 				<header className="bg-background flex h-12 items-center border-b px-6">
 					<span className="text-muted-foreground text-sm">

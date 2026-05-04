@@ -23,6 +23,81 @@ export const env = createEnv({
 		// OAuth (optional)
 		GOOGLE_CLIENT_ID: z.string().optional(),
 		GOOGLE_CLIENT_SECRET: z.string().optional(),
+
+		// S3-compatible storage (Supabase Storage S3 API). Omit in development to use in-memory adapter.
+		S3_ENDPOINT: z.string().url().optional(),
+		S3_REGION: z.string().optional(),
+		S3_ACCESS_KEY_ID: z.string().optional(),
+		S3_SECRET_ACCESS_KEY: z.string().optional(),
+		S3_FORCE_PATH_STYLE: z.enum(["true", "false"]).optional(),
+
+		// Hyperverge (identity / KYC). Optional: without app id+key the start endpoint still creates DB rows but returns a null sdkToken for local-only flows.
+		HYPERVERGE_APP_ID: z.string().optional(),
+		HYPERVERGE_APP_KEY: z.string().optional(),
+		HYPERVERGE_AUTH_BASE_URL: z.string().url().optional(),
+		HYPERVERGE_WORKFLOW_ID: z.string().optional(),
+		HYPERVERGE_WEB_SDK_VERSION: z.string().optional(),
+		HYPERVERGE_WEBHOOK_SECRET: z.string().optional(),
+		/** HTTP header carrying hex HMAC-SHA256(rawBody) using HYPERVERGE_WEBHOOK_SECRET */
+		HYPERVERGE_WEBHOOK_SIGNATURE_HEADER: z.string().optional(),
+
+		/** HMAC-SHA256 hex of raw body; payment gateway webhook must match */
+		PAYMENT_WEBHOOK_SECRET: z.string().optional(),
+		/** Optional Resend transactional email */
+		RESEND_API_KEY: z.string().optional(),
+		RESEND_FROM_EMAIL: z.string().min(3).optional(),
+
+		/** Minutes before scheduled_at when a confirmed appointment becomes joinable (E4) */
+		APPOINTMENT_SESSION_LEAD_MINUTES: z.coerce.number().int().min(0).max(24 * 60).default(15),
+
+		/** LiveKit (E5). Optional in CI/local; join-token returns SERVICE_UNAVAILABLE when unset. */
+		LIVEKIT_URL: z.string().url().optional(),
+		LIVEKIT_API_KEY: z.string().optional(),
+		LIVEKIT_API_SECRET: z.string().optional(),
+
+		/** DOCONCHAIN (E6). Optional: QuickSign uses mock DC UUIDs and skips HTTP when unset. */
+		DOCONCHAIN_API_URL: z.string().url().optional(),
+		DOCONCHAIN_APP_URL: z.string().url().optional(),
+		DOCONCHAIN_CLIENT_KEY: z.string().optional(),
+		DOCONCHAIN_CLIENT_SECRET: z.string().optional(),
+		/** Fallback org email when ENP email is not registered in DC (matches legacy). */
+		DOCONCHAIN_ORG_EMAIL: z.string().email().optional(),
+		/** Static bearer override (staging / local). */
+		DOCONCHAIN_API_TOKEN: z.string().optional(),
+
+		/** Supreme Court / partner registry HTTP API (E7). Optional: sync uses mock external refs only. */
+		SC_REGISTRY_API_URL: z.string().url().optional(),
+		SC_REGISTRY_API_KEY: z.string().optional(),
+
+		/** Python Contract AI (E9). When unset, Contract AI uses in-process fixtures (C1-style mocks). */
+		AI_SERVICE_BASE_URL: z.string().url().optional(),
+		/** Shared secret: Nest → Python `X-Internal-Token`, and Python → Nest resolve callback. */
+		CONTRACT_AI_INTERNAL_TOKEN: z.string().optional(),
+		/**
+		 * Base URL the AI container uses to reach this API for `resolve-download` (e.g. http://host.docker.internal:3000).
+		 * Defaults to http://127.0.0.1:{PORT} when unset.
+		 */
+		INTERNAL_API_BASE_URL: z.string().url().optional(),
+		/** TTL for presigned GET URLs returned to the AI service (seconds). */
+		CONTRACT_AI_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(30).max(900).default(120),
+
+		/** G1: Contract AI — max calls per user per window (in-process). */
+		CONTRACT_AI_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
+		CONTRACT_AI_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(60_000).max(24 * 60 * 60_000).default(60 * 60_000),
+
+		/** G1: POST /verify/document — max requests per client IP per minute. */
+		VERIFY_DOCUMENT_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).max(1000).default(20),
+
+		/** G1: Registry bulk SC sync — max requests per ENP per window. */
+		REGISTRY_SC_SYNC_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
+		REGISTRY_SC_SYNC_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(60_000).max(24 * 60 * 60_000).default(60 * 60_000),
+
+		/** G1: Multipart file uploads — max per authenticated user per window. */
+		FILE_UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
+		FILE_UPLOAD_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(60_000).max(24 * 60 * 60_000).default(60 * 60_000),
+
+		/** G1: Cancel payment_intents stuck in pending longer than this (cron, minutes). */
+		PAYMENT_INTENT_PENDING_MAX_AGE_MINUTES: z.coerce.number().int().min(5).max(30 * 24 * 60).default(24 * 60),
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",

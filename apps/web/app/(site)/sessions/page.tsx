@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
+import { SessionsContent } from "@/features/sessions/components/sessions-content"
 
 export const metadata: Metadata = {
 	title: "Sessions",
@@ -9,10 +10,8 @@ export const metadata: Metadata = {
 export default function SessionsPage() {
 	return (
 		<div className="space-y-6">
-			<PageHeader title="Sessions" description="View your notarization session history." />
-			<div className="text-muted-foreground rounded-lg border border-dashed p-12 text-center text-sm">
-				Sessions coming soon.
-			</div>
+			<PageHeader title="Sessions" description="View and manage your notarization sessions." />
+			<SessionsContent />
 		</div>
 	)
 }

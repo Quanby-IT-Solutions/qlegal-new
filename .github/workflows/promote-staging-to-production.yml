@@ -1,0 +1,73 @@
+# G2 — After a successful staging deploy, optionally fast-forward `production` to the same
+# commit so Deploy Production runs with no extra manual merge (cutover window only).
+#
+# Enable with repository variable: AUTO_PROMOTE_STAGING_TO_PRODUCTION = true
+# Secret: PROMOTION_GITHUB_TOKEN (contents:write; must be allowed to update branch `production`)
+
+name: Promote Staging to Production
+
+on:
+  workflow_run:
+    workflows:
+      - "Deploy Staging (EC2 + Elastic IP)"
+    types:
+      - completed
+
+permissions:
+  contents: read
+
+jobs:
+  promote:
+    name: Fast-forward production to staging SHA
+    runs-on: ubuntu-latest
+    if: >
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'staging'
+
+    steps:
+      - name: Evaluate promotion gate
+        id: gate
+        env:
+          AUTO_PROMOTE: ${{ vars.AUTO_PROMOTE_STAGING_TO_PRODUCTION }}
+        run: |
+          set -euo pipefail
+          if [ "${AUTO_PROMOTE:-}" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Promotion gate: AUTO_PROMOTE_STAGING_TO_PRODUCTION is true."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Promotion gate: AUTO_PROMOTE_STAGING_TO_PRODUCTION is not 'true' — skipping (normal staging deploy)."
+          fi
+
+      - name: Checkout staging head (full history for push)
+        if: steps.gate.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          token: ${{ secrets.PROMOTION_GITHUB_TOKEN }}
+
+      - name: Push SHA to production branch
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          PROMOTION_TOKEN: ${{ secrets.PROMOTION_GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PROMOTION_TOKEN}" ]; then
+            echo "::error::PROMOTION_GITHUB_TOKEN is not configured. Set it for cutover, or disable AUTO_PROMOTE_STAGING_TO_PRODUCTION."
+            exit 1
+          fi
+
+          SHA="${{ github.event.workflow_run.head_sha }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote set-url origin "https://x-access-token:${PROMOTION_TOKEN}@github.com/${{ github.repository }}.git"
+
+          echo "Pushing ${SHA} to production branch (triggers Deploy Production workflow)."
+          git push origin "${SHA}:refs/heads/production"
+
+      - name: Skip summary
+        if: steps.gate.outputs.enabled != 'true'
+        run: |
+          echo "No production promotion performed. Set AUTO_PROMOTE_STAGING_TO_PRODUCTION=true during cutover to enable."

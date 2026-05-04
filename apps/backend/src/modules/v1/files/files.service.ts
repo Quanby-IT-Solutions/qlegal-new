@@ -1,0 +1,197 @@
+import { createHash, randomUUID } from "node:crypto"
+import { createReadStream } from "node:fs"
+import { unlink } from "node:fs/promises"
+import { basename } from "node:path"
+import { finished } from "node:stream/promises"
+import {
+	BadRequestException,
+	Inject,
+	Injectable,
+	NotFoundException,
+} from "@nestjs/common"
+import { and, eq, inArray, isNull } from "drizzle-orm"
+import type { Express } from "express"
+import { fileObjects } from "@repo/db/schema"
+
+import { db } from "@/common/database/database.client"
+
+import {
+	assertFileSizeForBucket,
+	assertMimeAllowedForBucket,
+	assertPurposeForBucket,
+	type QlegalFileBucket,
+	type QlegalFilePurpose,
+} from "./file-buckets"
+import {
+	FILE_STORAGE_ADAPTER,
+	type FileStorageAdapter,
+} from "./file-storage.adapter"
+
+function safeOriginalName(name: string): string {
+	const base = basename(name).replace(/[^\w.\-]+/g, "_").slice(0, 200)
+	return base.length > 0 ? base : "upload.bin"
+}
+
+async function sha256File(filePath: string): Promise<string> {
+	const hash = createHash("sha256")
+	const rs = createReadStream(filePath)
+	rs.on("data", (chunk: string | Buffer) => {
+		hash.update(typeof chunk === "string" ? Buffer.from(chunk) : chunk)
+	})
+	await finished(rs)
+	return hash.digest("hex")
+}
+
+const BUCKETS = ["qlegal-kyc", "qlegal-documents", "qlegal-sessions"] as const
+const BUCKET_SET = new Set<string>(BUCKETS)
+const PURPOSES = [
+	"kyc_id",
+	"kyc_liveness",
+	"kyc_national_id",
+	"qs_original",
+	"qs_signed",
+	"ai_analysis",
+	"session_recording",
+	"generated_certificate",
+	"registry_pdf",
+] as const
+const PURPOSE_SET = new Set<string>(PURPOSES)
+
+function parseBucket(v: unknown): QlegalFileBucket {
+	if (typeof v !== "string" || !BUCKET_SET.has(v)) {
+		throw new BadRequestException("Invalid bucket")
+	}
+	return v as QlegalFileBucket
+}
+
+function parsePurpose(v: unknown): QlegalFilePurpose {
+	if (typeof v !== "string" || !PURPOSE_SET.has(v)) {
+		throw new BadRequestException("Invalid purpose")
+	}
+	return v as QlegalFilePurpose
+}
+
+@Injectable()
+export class FilesService {
+	constructor(
+		@Inject(FILE_STORAGE_ADAPTER)
+		private readonly storage: FileStorageAdapter
+	) {}
+
+	async uploadMultipart(args: {
+		subOrgId: string
+		userId: string
+		file: Express.Multer.File
+		rawBucket: unknown
+		rawPurpose: unknown
+		bodySubOrgId?: unknown
+	}): Promise<{ fileObjectId: string }> {
+		const bucket = parseBucket(args.rawBucket)
+		const purpose = parsePurpose(args.rawPurpose)
+
+		if (
+			args.bodySubOrgId !== undefined &&
+			args.bodySubOrgId !== null &&
+			String(args.bodySubOrgId) !== args.subOrgId
+		) {
+			throw new BadRequestException("sub_org_id in form must match query sub_org_id")
+		}
+
+		assertPurposeForBucket(bucket, purpose)
+		assertMimeAllowedForBucket(bucket, args.file.mimetype)
+		assertFileSizeForBucket(bucket, args.file.size)
+
+		const sha256 = await sha256File(args.file.path)
+		const objectId = randomUUID()
+		const s3Key = `${args.subOrgId}/${objectId}/${safeOriginalName(args.file.originalname)}`
+
+		try {
+			await this.storage.putObjectFromFile({
+				bucket,
+				key: s3Key,
+				subOrgId: args.subOrgId,
+				filePath: args.file.path,
+				contentType: args.file.mimetype,
+			})
+
+			const [row] = await db
+				.insert(fileObjects)
+				.values({
+					id: objectId,
+					subOrgId: args.subOrgId,
+					ownerUserId: args.userId,
+					bucket,
+					s3Key,
+					mime: args.file.mimetype,
+					sizeBytes: args.file.size,
+					sha256,
+					purpose,
+					virusScanStatus: "pending",
+				})
+				.returning({ id: fileObjects.id })
+
+			return { fileObjectId: row!.id }
+		} finally {
+			try {
+				await unlink(args.file.path)
+			} catch {
+				// temp file may already be removed
+			}
+		}
+	}
+
+	async getActiveRecordForTenant(fileId: string, subOrgIds: string[]) {
+		const [row] = await db
+			.select()
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, fileId),
+					isNull(fileObjects.deletedAt),
+					inArray(fileObjects.subOrgId, subOrgIds)
+				)
+			)
+			.limit(1)
+
+		return row ?? null
+	}
+
+	async getSignedDownloadUrl(fileId: string, subOrgIds: string[], expiresSeconds: number) {
+		const row = await this.getActiveRecordForTenant(fileId, subOrgIds)
+		if (!row) {
+			throw new NotFoundException()
+		}
+		const url = await this.storage.getSignedGetUrl({
+			bucket: row.bucket,
+			key: row.s3Key,
+			expiresSeconds,
+		})
+		return { url, expiresInSeconds: expiresSeconds }
+	}
+
+	async openDownloadStream(fileId: string, subOrgIds: string[]) {
+		const row = await this.getActiveRecordForTenant(fileId, subOrgIds)
+		if (!row) {
+			throw new NotFoundException()
+		}
+		return this.storage.openReadStream(row.bucket, row.s3Key)
+	}
+
+	async softDelete(fileId: string, subOrgIds: string[]): Promise<void> {
+		const updated = await db
+			.update(fileObjects)
+			.set({ deletedAt: new Date() })
+			.where(
+				and(
+					eq(fileObjects.id, fileId),
+					isNull(fileObjects.deletedAt),
+					inArray(fileObjects.subOrgId, subOrgIds)
+				)
+			)
+			.returning({ id: fileObjects.id })
+
+		if (updated.length === 0) {
+			throw new NotFoundException()
+		}
+	}
+}

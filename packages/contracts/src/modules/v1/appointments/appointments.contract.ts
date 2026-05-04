@@ -1,0 +1,84 @@
+import { oc } from "@orpc/contract"
+import { z } from "zod"
+
+import {
+	AppointmentIdSchema,
+	AppointmentSchema,
+	CreateAppointmentSchema,
+	DirectorySearchSchema,
+	NotaryDirectoryEntrySchema,
+	ResolveBookingInviteInputSchema,
+	ResolvedBookingInviteSchema,
+	RotateBookingInviteResponseSchema,
+	UpdateAppointmentStatusSchema,
+} from "./appointments.schema.js"
+
+export const appointmentsContract = {
+	searchDirectory: oc
+		.route({
+			method: "GET",
+			path: "/appointments/directory",
+			summary: "Search certified ENPs for booking",
+			tags: ["Appointments"],
+		})
+		.input(DirectorySearchSchema)
+		.output(z.array(NotaryDirectoryEntrySchema)),
+
+	resolveBookingInvite: oc
+		.route({
+			method: "GET",
+			path: "/appointments/booking-invite/resolve",
+			summary: "Resolve ENP booking invite token",
+			tags: ["Appointments"],
+		})
+		.input(ResolveBookingInviteInputSchema)
+		.output(ResolvedBookingInviteSchema),
+
+	rotateBookingInvite: oc
+		.route({
+			method: "POST",
+			path: "/appointments/booking-invite",
+			summary: "Rotate ENP booking invite link token",
+			tags: ["Appointments"],
+		})
+		.output(RotateBookingInviteResponseSchema),
+
+	list: oc
+		.route({
+			method: "GET",
+			path: "/appointments",
+			summary: "List appointments",
+			tags: ["Appointments"],
+		})
+		.output(z.array(AppointmentSchema)),
+
+	get: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}",
+			summary: "Get appointment by ID",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(AppointmentSchema),
+
+	create: oc
+		.route({
+			method: "POST",
+			path: "/appointments",
+			summary: "Create appointment",
+			tags: ["Appointments"],
+		})
+		.input(CreateAppointmentSchema)
+		.output(AppointmentSchema),
+
+	updateStatus: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/{id}/status",
+			summary: "Update appointment status",
+			tags: ["Appointments"],
+		})
+		.input(UpdateAppointmentStatusSchema)
+		.output(AppointmentSchema),
+}

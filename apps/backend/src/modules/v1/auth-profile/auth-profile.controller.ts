@@ -1,0 +1,63 @@
+import { Controller, Req } from "@nestjs/common"
+import { Implement } from "@orpc/nest"
+import { implement, ORPCError } from "@orpc/server"
+import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
+import type { Request } from "express"
+
+import { v1 } from "@/config/api-versions.config"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+
+import { applyCommonScenario, applyDelay, getMockScenario } from "../mock-data/mock-scenario.util"
+
+import { AuthProfileService } from "./auth-profile.service"
+
+@Controller()
+export class AuthProfileController {
+	constructor(private readonly service: AuthProfileService) {}
+
+	@Implement(v1.authProfile.me)
+	async getMe(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.authProfile.me).handler(async ({ context }) => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Profile")
+			await applyDelay(scenario)
+			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+			return this.service.getProfile(userId, qlegal?.role ?? "none")
+		})
+	}
+
+	@Implement(v1.authProfile.update)
+	async updateProfile(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.authProfile.update).handler(async ({ input, context }) => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Profile")
+			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+			if (qlegal && qlegal.userId !== userId) {
+				throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
+			}
+			return this.service.updateProfile(userId, input)
+		})
+	}
+
+	@Implement(v1.authProfile.identityHistory)
+	async identityHistory(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.authProfile.identityHistory).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return []
+			applyCommonScenario(scenario, "Identity History")
+			return this.service.getIdentityHistory(userId)
+		})
+	}
+}

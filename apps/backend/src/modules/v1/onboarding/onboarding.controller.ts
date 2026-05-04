@@ -1,0 +1,47 @@
+import { Controller, Req } from "@nestjs/common"
+import { Implement } from "@orpc/nest"
+import { implement, ORPCError } from "@orpc/server"
+import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
+import type { Request } from "express"
+
+import { v1 } from "@/config/api-versions.config"
+
+import { OnboardingService } from "./onboarding.service"
+
+@Controller()
+export class OnboardingController {
+	constructor(private readonly service: OnboardingService) {}
+
+	@Implement(v1.onboarding.progress)
+	async getProgress(@Session() session: UserSession) {
+		return implement(v1.onboarding.progress).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return this.service.getProgress(userId)
+		})
+	}
+
+	@Implement(v1.onboarding.submitStep)
+	async submitStep(@Req() _req: Request, @Session() session: UserSession) {
+		return implement(v1.onboarding.submitStep).handler(async ({ input }) => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return this.service.submitStep(userId, input.step, input.data as Record<string, unknown>)
+		})
+	}
+
+	@Implement(v1.onboarding.startHypervergeAttempt)
+	async startHypervergeAttempt(@Session() session: UserSession) {
+		return implement(v1.onboarding.startHypervergeAttempt).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return this.service.startHypervergeAttempt(userId)
+		})
+	}
+}
