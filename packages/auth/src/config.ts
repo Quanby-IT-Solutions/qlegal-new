@@ -29,11 +29,19 @@ export const authEnv = createEnv({
 })
 
 /**
- * Internal basePath used by Better Auth.
- * All versioned API requests (/api/v1/auth/*, /api/v2/auth/*, etc.) are
- * normalized to this path before being handled by Better Auth.
+ * Public basePath used by Better Auth.
+ *
+ * This MUST match the URL prefix that Better Auth is mounted on as seen by
+ * the browser, because Better Auth uses it to construct OAuth redirect URIs
+ * (e.g. `${baseURL}${basePath}/callback/google`). If this is `/auth` while
+ * the route is actually exposed at `/api/v1/auth`, Google sends the user
+ * back to a 404.
+ *
+ * The backend's auth middleware normalizes any future versioned requests
+ * (e.g. `/api/v2/auth/*`) to this canonical path before passing them to
+ * Better Auth, so all versions share a single Better Auth instance.
  */
-export const AUTH_BASE_PATH = "/auth"
+export const AUTH_BASE_PATH = "/api/v1/auth"
 
 /**
  * Creates a Better Auth instance configured with Drizzle adapter.
