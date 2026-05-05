@@ -2,8 +2,8 @@
 
 import * as React from "react"
 
-import { Button } from "@/core/components/ui/button"
 import { Logo } from "@/core/components/logo"
+import { Button } from "@/core/components/ui/button"
 import { SSOModal } from "@/features/auth/components/sso-modal"
 
 export function PublicNav() {

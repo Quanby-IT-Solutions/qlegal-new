@@ -24,8 +24,8 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
 	title: {
-		default: "qLegal",
-		template: "%s | qLegal",
+		default: "Quanby Legal",
+		template: "%s | Quanby Legal",
 	},
 	description: "Legal services platform — notarization, e-signatures, and document management.",
 }

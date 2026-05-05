@@ -2,70 +2,65 @@
 
 import * as React from "react"
 import type { Route } from "next"
+import Image from "next/image"
 import Link from "next/link"
-import { GitbookFreeIcons } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 
-import { Button, buttonVariants, type ButtonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 
-export interface LogoIconProps extends Omit<
-	React.ComponentPropsWithoutRef<typeof HugeiconsIcon>,
-	"icon"
-> {
-	icon?: typeof GitbookFreeIcons
-	strokeWidth?: number
-	ref?: React.Ref<SVGSVGElement>
+export interface LogoIconProps extends React.ComponentPropsWithoutRef<"div"> {
+	size?: "sm" | "default" | "lg"
+	className?: string
 }
 
-export const LogoIcon = React.memo(
-	({ icon, strokeWidth = 2, className, ref, ...props }: LogoIconProps) => {
-		const iconToUse = icon || GitbookFreeIcons
-		return (
-			<HugeiconsIcon
-				ref={ref}
-				icon={iconToUse}
-				strokeWidth={strokeWidth}
-				className={cn("text-primary", className)}
-				{...props}
+const sizeMap = {
+	sm: 24,
+	default: 32,
+	lg: 40,
+}
+
+export const LogoIcon = React.memo(({ size = "default", className, ...props }: LogoIconProps) => {
+	const width = sizeMap[size]
+	return (
+		<div className={cn("flex items-center justify-center", className)} {...props}>
+			<Image
+				src="/LOGO.png"
+				alt="Quanby Legal Logo"
+				width={width}
+				height={width}
+				priority
+				className="object-contain"
 			/>
-		)
-	}
-)
+		</div>
+	)
+})
 LogoIcon.displayName = "LogoIcon"
 
 export interface LogoProps {
 	text?: string
 	href?: Route<string>
 	showIcon?: boolean
-	icon?: typeof GitbookFreeIcons
-	strokeWidth?: number
-	size?: ButtonVariants["size"]
-	variant?: ButtonVariants["variant"]
+	size?: "sm" | "default" | "lg"
 	className?: string
 }
 
 export function Logo({
-	text = "qLegal",
+	text = "Quanby Legal",
 	href,
 	size = "lg",
-	variant = "link",
 	showIcon = true,
-	icon,
-	strokeWidth,
 	className,
 }: LogoProps) {
 	const content = (
-		<>
-			{showIcon && <LogoIcon icon={icon} strokeWidth={strokeWidth} data-icon="inline-start" />}
-			{text}
-		</>
+		<div className="flex items-center gap-2">
+			{showIcon && <LogoIcon size={size} />}
+			{text && <span className="font-semibold">{text}</span>}
+		</div>
 	)
 
 	if (href) {
 		return (
 			<Link
-				className={cn(buttonVariants({ size, variant }), "text-foreground", className)}
+				className={cn("flex items-center rounded-md transition-colors hover:opacity-80", className)}
 				href={href}
 			>
 				{content}
@@ -73,9 +68,5 @@ export function Logo({
 		)
 	}
 
-	return (
-		<Button size={size} variant={variant} className={cn("text-foreground", className)}>
-			{content}
-		</Button>
-	)
+	return <div className={cn("inline-flex items-center", className)}>{content}</div>
 }
