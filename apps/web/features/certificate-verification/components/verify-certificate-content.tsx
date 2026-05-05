@@ -54,7 +54,7 @@ export function VerifyCertificateContent({ initialId }: VerifyCertificateContent
 								id="cert-id"
 								placeholder="e.g. CERT-2024-001"
 								value={searchId}
-								onChange={(e) => setSearchId(e.target.value)}
+								onChange={e => setSearchId(e.target.value)}
 							/>
 						</div>
 						<Button type="submit" className="self-end">
@@ -62,8 +62,15 @@ export function VerifyCertificateContent({ initialId }: VerifyCertificateContent
 						</Button>
 					</form>
 					<p className="text-muted-foreground mt-2 text-xs">
-						Try: <code className="bg-muted rounded px-1 py-0.5 font-mono text-[11px]">CERT-2024-001</code> (valid) or{" "}
-						<code className="bg-muted rounded px-1 py-0.5 font-mono text-[11px]">CERT-2024-002</code> (expired)
+						Try:{" "}
+						<code className="bg-muted rounded px-1 py-0.5 font-mono text-[11px]">
+							CERT-2024-001
+						</code>{" "}
+						(valid) or{" "}
+						<code className="bg-muted rounded px-1 py-0.5 font-mono text-[11px]">
+							CERT-2024-002
+						</code>{" "}
+						(expired)
 					</p>
 				</CardContent>
 			</Card>
@@ -75,8 +82,8 @@ export function VerifyCertificateContent({ initialId }: VerifyCertificateContent
 						<Alert variant="destructive">
 							<AlertTitle>Certificate Not Found</AlertTitle>
 							<AlertDescription>
-								No certificate matching &ldquo;{searchId}&rdquo; was found in our
-								records. Please double-check the ID and try again.
+								No certificate matching &ldquo;{searchId}&rdquo; was found in our records. Please
+								double-check the ID and try again.
 							</AlertDescription>
 						</Alert>
 					) : result.status === "valid" ? (
@@ -121,8 +128,8 @@ export function VerifyCertificateContent({ initialId }: VerifyCertificateContent
 							<AlertTitle>Certificate Invalid / Expired</AlertTitle>
 							<AlertDescription>
 								The certificate <strong>{result.id}</strong> issued to{" "}
-								<strong>{result.holderName}</strong> has expired on{" "}
-								{result.expiryDate}. It is no longer valid for notarial acts.
+								<strong>{result.holderName}</strong> has expired on {result.expiryDate}. It is no
+								longer valid for notarial acts.
 							</AlertDescription>
 						</Alert>
 					)}
@@ -131,8 +138,8 @@ export function VerifyCertificateContent({ initialId }: VerifyCertificateContent
 
 			{/* Rate-limit copy */}
 			<p className="text-muted-foreground text-center text-xs">
-				Verification lookups are rate-limited. If you are unable to verify, please
-				wait a few minutes before trying again.
+				Verification lookups are rate-limited. If you are unable to verify, please wait a few
+				minutes before trying again.
 			</p>
 		</div>
 	)

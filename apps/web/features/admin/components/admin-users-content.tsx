@@ -57,7 +57,12 @@ export function AdminUsersContent() {
 	const filtered = FIXTURE_ADMIN_USERS.filter(u => {
 		if (!showDeleted && u.status === "deleted") return false
 		if (roleFilter !== "all" && u.role !== roleFilter) return false
-		if (search && !u.name.toLowerCase().includes(search.toLowerCase()) && !u.email.toLowerCase().includes(search.toLowerCase())) return false
+		if (
+			search &&
+			!u.name.toLowerCase().includes(search.toLowerCase()) &&
+			!u.email.toLowerCase().includes(search.toLowerCase())
+		)
+			return false
 		return true
 	})
 
@@ -119,25 +124,17 @@ export function AdminUsersContent() {
 							{filtered.map(user => (
 								<TableRow key={user.id}>
 									<TableCell className="font-medium">{user.name}</TableCell>
-									<TableCell className="text-muted-foreground text-sm">
-										{user.email}
-									</TableCell>
+									<TableCell className="text-muted-foreground text-sm">{user.email}</TableCell>
 									<TableCell>
 										<Badge variant="secondary">{ADMIN_ROLE_LABELS[user.role]}</Badge>
 									</TableCell>
 									<TableCell>
 										<Badge variant={STATUS_BADGE[user.status]}>{user.status}</Badge>
 									</TableCell>
-									<TableCell className="text-muted-foreground text-sm">
-										{user.createdAt}
-									</TableCell>
+									<TableCell className="text-muted-foreground text-sm">{user.createdAt}</TableCell>
 									<TableCell className="text-right">
 										{user.hasCertificate && !user.certificateRevokedAt && (
-											<Button
-												variant="destructive"
-												size="sm"
-												onClick={() => setRevokeTarget(user)}
-											>
+											<Button variant="destructive" size="sm" onClick={() => setRevokeTarget(user)}>
 												Revoke Cert
 											</Button>
 										)}
@@ -165,8 +162,8 @@ export function AdminUsersContent() {
 						<AlertDialogTitle>Revoke Certificate</AlertDialogTitle>
 						<AlertDialogDescription>
 							Are you sure you want to revoke the ENP certificate for{" "}
-							<strong>{revokeTarget?.name}</strong>? This action cannot be undone and will
-							prevent them from performing notarizations.
+							<strong>{revokeTarget?.name}</strong>? This action cannot be undone and will prevent
+							them from performing notarizations.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>

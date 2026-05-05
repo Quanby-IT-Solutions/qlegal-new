@@ -55,9 +55,9 @@ export function BulkSyncDialog({
 			}
 
 			const id = pending[idx]!
-			const act = acts.find((a) => a.id === id)
+			const act = acts.find(a => a.id === id)
 
-			setProgress((prev) => ({ ...prev, [id]: "in_progress" }))
+			setProgress(prev => ({ ...prev, [id]: "in_progress" }))
 
 			setTimeout(() => {
 				let result: SyncResult
@@ -69,7 +69,7 @@ export function BulkSyncDialog({
 					result = Math.random() > 0.2 ? "synced" : "failed"
 				}
 				results[id] = result
-				setProgress((prev) => ({ ...prev, [id]: result }))
+				setProgress(prev => ({ ...prev, [id]: result }))
 			}, 400)
 
 			idx++
@@ -107,8 +107,8 @@ export function BulkSyncDialog({
 
 				{Object.keys(progress).length > 0 && (
 					<div className="max-h-48 space-y-1 overflow-y-auto">
-						{pendingIds.map((id) => {
-							const act = acts.find((a) => a.id === id)
+						{pendingIds.map(id => {
+							const act = acts.find(a => a.id === id)
 							const status = progress[id]
 							return (
 								<div key={id} className="flex items-center justify-between text-sm">
@@ -129,9 +129,7 @@ export function BulkSyncDialog({
 											PDF Pending
 										</Badge>
 									)}
-									{!status && (
-										<span className="text-muted-foreground text-xs">Waiting</span>
-									)}
+									{!status && <span className="text-muted-foreground text-xs">Waiting</span>}
 								</div>
 							)
 						})}
@@ -140,9 +138,7 @@ export function BulkSyncDialog({
 
 				{done && (
 					<div className="flex gap-3 text-sm">
-						<span className="text-green-600 dark:text-green-400">
-							{counts.synced} succeeded
-						</span>
+						<span className="text-green-600 dark:text-green-400">{counts.synced} succeeded</span>
 						<span className="text-destructive">{counts.failed} failed</span>
 						<span className="text-muted-foreground">{counts.pending_pdf} pending PDF</span>
 					</div>

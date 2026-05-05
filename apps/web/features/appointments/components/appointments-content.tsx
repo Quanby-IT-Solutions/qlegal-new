@@ -6,13 +6,12 @@ import { format, parseISO } from "date-fns"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
-	useAppointmentStatusMutation,
 	useAppointmentsQuery,
+	useAppointmentStatusMutation,
 	type Appointment,
 } from "@/features/appointments/api/appointments.hooks"
-
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 import { AppointmentRow } from "./appointment-row"
 import { DeclineDialog } from "./decline-dialog"
@@ -117,7 +116,8 @@ export function AppointmentsContent() {
 		<>
 			{listQuery.isError && (
 				<p className="text-destructive mb-2 text-sm">
-					Could not load appointments. Is the API running at {process.env.NEXT_PUBLIC_API_BASE_URL ?? ""}?
+					Could not load appointments. Is the API running at{" "}
+					{process.env.NEXT_PUBLIC_API_BASE_URL ?? ""}?
 				</p>
 			)}
 			<Tabs value={activeTab} onValueChange={v => setActiveTab(v as TabKey)}>

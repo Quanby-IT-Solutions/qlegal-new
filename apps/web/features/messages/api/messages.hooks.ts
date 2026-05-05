@@ -26,7 +26,11 @@ export function useConversationMessagesQuery(conversationId: string | null) {
 export function useSendMessageMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { conversationId: string; content: string; type?: "text" | "file" }) =>
+		mutationFn: async (input: {
+			conversationId: string
+			content: string
+			type?: "text" | "file"
+		}) =>
 			(orpcClient as any).message.send({
 				...input,
 				type: input.type ?? "text",
@@ -51,7 +55,8 @@ export function useMarkConversationReadMutation() {
 export function useOpenDmConversationMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (peerUserId: string) => (orpcClient as any).message.openConversation({ peerUserId }),
+		mutationFn: async (peerUserId: string) =>
+			(orpcClient as any).message.openConversation({ peerUserId }),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()
 		},

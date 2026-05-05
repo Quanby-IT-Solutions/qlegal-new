@@ -42,16 +42,16 @@ export function RegistryContent() {
 	const filtered = React.useMemo(() => {
 		let result = acts
 		if (actTypeFilter !== "all") {
-			result = result.filter((a) => a.actType === actTypeFilter)
+			result = result.filter(a => a.actType === actTypeFilter)
 		}
 		if (search.trim()) {
 			const q = search.toLowerCase()
 			result = result.filter(
-				(a) =>
+				a =>
 					a.registryNo.toLowerCase().includes(q) ||
 					a.documentTitle.toLowerCase().includes(q) ||
 					a.nrid.toLowerCase().includes(q) ||
-					a.principals.some((p) => p.name.toLowerCase().includes(q))
+					a.principals.some(p => p.name.toLowerCase().includes(q))
 			)
 		}
 		return result
@@ -68,28 +68,34 @@ export function RegistryContent() {
 	const kpis = React.useMemo(() => getRegistryKpis(), [])
 
 	const pendingIds = React.useMemo(
-		() =>
-			acts
-				.filter((a) => a.scSync === "pending" || a.scSync === "not_started")
-				.map((a) => a.id),
+		() => acts.filter(a => a.scSync === "pending" || a.scSync === "not_started").map(a => a.id),
 		[acts]
 	)
 
 	const handleSyncAct = React.useCallback((id: string) => {
-		setActs((prev) =>
-			prev.map((a) =>
+		setActs(prev =>
+			prev.map(a =>
 				a.id === id
-					? { ...a, scSync: "synced" as SCSyncStatus, scFailureReason: null, scFailureTimestamp: null }
+					? {
+							...a,
+							scSync: "synced" as SCSyncStatus,
+							scFailureReason: null,
+							scFailureTimestamp: null,
+						}
 					: a
 			)
 		)
 	}, [])
 
 	const handleRefetchDC = React.useCallback((id: string) => {
-		setActs((prev) =>
-			prev.map((a) =>
+		setActs(prev =>
+			prev.map(a =>
 				a.id === id
-					? { ...a, dcStatus: "uploaded" as const, dcVaultLink: `https://doconchain.example/vault/${a.id}` }
+					? {
+							...a,
+							dcStatus: "uploaded" as const,
+							dcVaultLink: `https://doconchain.example/vault/${a.id}`,
+						}
 					: a
 			)
 		)
@@ -97,12 +103,17 @@ export function RegistryContent() {
 
 	const handleBulkSyncComplete = React.useCallback(
 		(results: Record<string, "synced" | "failed" | "pending_pdf">) => {
-			setActs((prev) =>
-				prev.map((a) => {
+			setActs(prev =>
+				prev.map(a => {
 					const r = results[a.id]
 					if (!r) return a
 					if (r === "synced")
-						return { ...a, scSync: "synced" as SCSyncStatus, scFailureReason: null, scFailureTimestamp: null }
+						return {
+							...a,
+							scSync: "synced" as SCSyncStatus,
+							scFailureReason: null,
+							scFailureTimestamp: null,
+						}
 					if (r === "failed")
 						return {
 							...a,
@@ -159,13 +170,10 @@ export function RegistryContent() {
 				<Input
 					placeholder="Search registry…"
 					value={search}
-					onChange={(e) => setSearch(e.target.value)}
+					onChange={e => setSearch(e.target.value)}
 					className="w-60"
 				/>
-				<Select
-					value={actTypeFilter}
-					onValueChange={(v) => setActTypeFilter(v as ActType | "all")}
-				>
+				<Select value={actTypeFilter} onValueChange={v => setActTypeFilter(v as ActType | "all")}>
 					<SelectTrigger className="w-48">
 						<SelectValue />
 					</SelectTrigger>
@@ -194,11 +202,7 @@ export function RegistryContent() {
 				</div>
 			</div>
 
-			<RegistryTable
-				acts={paged}
-				onSyncAct={handleSyncAct}
-				onRefetchDC={handleRefetchDC}
-			/>
+			<RegistryTable acts={paged} onSyncAct={handleSyncAct} onRefetchDC={handleRefetchDC} />
 
 			{totalPages > 1 && (
 				<div className="flex items-center justify-between">
@@ -211,7 +215,7 @@ export function RegistryContent() {
 							size="sm"
 							variant="outline"
 							disabled={safePage <= 1}
-							onClick={() => setPage((p) => p - 1)}
+							onClick={() => setPage(p => p - 1)}
 						>
 							Previous
 						</Button>
@@ -219,7 +223,7 @@ export function RegistryContent() {
 							size="sm"
 							variant="outline"
 							disabled={safePage >= totalPages}
-							onClick={() => setPage((p) => p + 1)}
+							onClick={() => setPage(p => p + 1)}
 						>
 							Next
 						</Button>
@@ -257,17 +261,20 @@ function FixtureRoleControl({
 			<CardContent className="py-3">
 				<div className="flex flex-wrap items-end gap-4">
 					<div className="flex items-center gap-2">
-						<Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-400">
+						<Badge
+							variant="outline"
+							className="border-amber-500/40 text-amber-700 dark:text-amber-400"
+						>
 							Fixture
 						</Badge>
 						<span className="text-xs font-medium">Role</span>
 					</div>
-					<Select value={role} onValueChange={(v) => onChange(v as UserRole)}>
+					<Select value={role} onValueChange={v => onChange(v as UserRole)}>
 						<SelectTrigger className="w-44">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
-							{roles.map((r) => (
+							{roles.map(r => (
 								<SelectItem key={r.value} value={r.value}>
 									{r.label}
 								</SelectItem>

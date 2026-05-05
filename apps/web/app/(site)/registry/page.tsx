@@ -10,7 +10,10 @@ export const metadata: Metadata = {
 export default function RegistryPage() {
 	return (
 		<div className="space-y-6">
-			<PageHeader title="Registry" description="Browse and manage your notarized document registry." />
+			<PageHeader
+				title="Registry"
+				description="Browse and manage your notarized document registry."
+			/>
 			<RegistryContent />
 		</div>
 	)

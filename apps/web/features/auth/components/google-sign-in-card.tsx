@@ -24,18 +24,14 @@ export function GoogleSignInCard({ mode = "login" }: GoogleSignInCardProps) {
 						<h1 className="text-2xl font-bold">
 							{mode === "register" ? "Create your account" : "Welcome back"}
 						</h1>
-						<p className="text-muted-foreground text-balance text-sm">
+						<p className="text-muted-foreground text-sm text-balance">
 							{mode === "register"
 								? "Choose your role and sign up with Google."
 								: "Sign in with Google to continue to qLegal."}
 						</p>
 					</div>
 
-					<Button
-						size="lg"
-						className="w-full gap-2"
-						onClick={() => setSsoOpen(true)}
-					>
+					<Button size="lg" className="w-full gap-2" onClick={() => setSsoOpen(true)}>
 						<GoogleIcon />
 						Continue with Google
 					</Button>

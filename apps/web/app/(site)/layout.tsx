@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation"
 
+import { getSession } from "@/services/better-auth/auth-server"
 import { SiteNavServer } from "@/features/navigation/components/site-nav-server"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
-import { getSession } from "@/services/better-auth/auth-server"
 
 export default async function SiteLayout({
 	children,

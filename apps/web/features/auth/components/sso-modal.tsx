@@ -32,11 +32,7 @@ interface SSOErrorDetails {
 	endpoint?: string
 }
 
-function extractErrorDetails(
-	raw: unknown,
-	endpoint: string,
-	fallback: string
-): SSOErrorDetails {
+function extractErrorDetails(raw: unknown, endpoint: string, fallback: string): SSOErrorDetails {
 	if (raw && typeof raw === "object") {
 		const err = raw as Record<string, unknown>
 		const message =
@@ -47,9 +43,7 @@ function extractErrorDetails(
 			message,
 			code: typeof err.code === "string" ? err.code : undefined,
 			status:
-				typeof err.status === "number" || typeof err.status === "string"
-					? err.status
-					: undefined,
+				typeof err.status === "number" || typeof err.status === "string" ? err.status : undefined,
 			name: typeof err.name === "string" ? err.name : undefined,
 			endpoint,
 		}
@@ -216,9 +210,7 @@ export function SSOModal({ open, onOpenChange }: SSOModalProps) {
 						role="alert"
 						aria-live="polite"
 					>
-						<p className="text-destructive text-xs font-medium">
-							{errorDetails.message}
-						</p>
+						<p className="text-destructive text-xs font-medium">{errorDetails.message}</p>
 						{(errorDetails.code ||
 							errorDetails.status !== undefined ||
 							errorDetails.name ||

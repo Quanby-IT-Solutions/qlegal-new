@@ -112,7 +112,13 @@ export const FIXTURE_PARTICIPANTS: Participant[] = [
 ]
 
 export const FIXTURE_DOCUMENTS: SessionDocument[] = [
-	{ id: "doc-1", name: "Deed_of_Sale.pdf", size: "2.4 MB", uploadedBy: "Juan Dela Cruz", status: "pending" },
+	{
+		id: "doc-1",
+		name: "Deed_of_Sale.pdf",
+		size: "2.4 MB",
+		uploadedBy: "Juan Dela Cruz",
+		status: "pending",
+	},
 	{
 		id: "doc-2",
 		name: "Government_ID_Front.jpg",

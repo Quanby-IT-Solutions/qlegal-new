@@ -21,13 +21,13 @@ import {
 	setMockScenarioHeader,
 } from "@/core/lib/mock-scenario-header"
 
-import type {
-	ExamStatus,
-	IdentityVerificationStatus,
-	OnboardingState,
-	UserRole,
+import {
+	resetOnboardingState,
+	type ExamStatus,
+	type IdentityVerificationStatus,
+	type OnboardingState,
+	type UserRole,
 } from "../lib/fixtures"
-import { resetOnboardingState } from "../lib/fixtures"
 
 interface FixtureControlsProps {
 	state: OnboardingState
@@ -47,7 +47,10 @@ export function FixtureControls({ state, onUpdate }: FixtureControlsProps) {
 		<Card className="border-dashed border-amber-500/40 bg-amber-50/30 dark:bg-amber-950/10">
 			<CardHeader className="pb-2">
 				<CardTitle className="flex items-center gap-2 text-sm">
-					<Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-400">
+					<Badge
+						variant="outline"
+						className="border-amber-500/40 text-amber-700 dark:text-amber-400"
+					>
 						Fixture
 					</Badge>
 					State Controls
@@ -59,7 +62,7 @@ export function FixtureControls({ state, onUpdate }: FixtureControlsProps) {
 						<Label className="text-xs">Role</Label>
 						<Select
 							value={state.role}
-							onValueChange={(v) => onUpdate({ role: v as UserRole, currentStep: 0 })}
+							onValueChange={v => onUpdate({ role: v as UserRole, currentStep: 0 })}
 						>
 							<SelectTrigger className="w-28">
 								<SelectValue />
@@ -78,9 +81,7 @@ export function FixtureControls({ state, onUpdate }: FixtureControlsProps) {
 								<Label className="text-xs">Identity</Label>
 								<Select
 									value={state.identityStatus}
-									onValueChange={(v) =>
-										onUpdate({ identityStatus: v as IdentityVerificationStatus })
-									}
+									onValueChange={v => onUpdate({ identityStatus: v as IdentityVerificationStatus })}
 								>
 									<SelectTrigger className="w-32">
 										<SelectValue />
@@ -98,9 +99,7 @@ export function FixtureControls({ state, onUpdate }: FixtureControlsProps) {
 								<Label className="text-xs">Exam</Label>
 								<Select
 									value={state.examStatus}
-									onValueChange={(v) =>
-										onUpdate({ examStatus: v as ExamStatus })
-									}
+									onValueChange={v => onUpdate({ examStatus: v as ExamStatus })}
 								>
 									<SelectTrigger className="w-36">
 										<SelectValue />

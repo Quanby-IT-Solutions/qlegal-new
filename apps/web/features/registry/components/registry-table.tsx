@@ -70,7 +70,7 @@ export function RegistryTable({ acts, onSyncAct, onRefetchDC }: RegistryTablePro
 				</TableRow>
 			</TableHeader>
 			<TableBody>
-				{acts.map((act) => (
+				{acts.map(act => (
 					<React.Fragment key={act.id}>
 						<TableRow
 							className="cursor-pointer"
@@ -95,7 +95,7 @@ export function RegistryTable({ acts, onSyncAct, onRefetchDC }: RegistryTablePro
 								</Badge>
 							</TableCell>
 							<TableCell className="text-xs">{act.nrid}</TableCell>
-							<TableCell onClick={(e) => e.stopPropagation()}>
+							<TableCell onClick={e => e.stopPropagation()}>
 								<ScSyncButton act={act} onSync={onSyncAct} />
 							</TableCell>
 						</TableRow>

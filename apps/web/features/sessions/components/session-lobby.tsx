@@ -4,8 +4,7 @@ import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 
-import type { LobbyState } from "../lib/fixtures"
-import { LOBBY_STATE_CONFIG } from "../lib/fixtures"
+import { LOBBY_STATE_CONFIG, type LobbyState } from "../lib/fixtures"
 
 interface SessionLobbyProps {
 	lobbyState: LobbyState
@@ -23,11 +22,19 @@ const LOBBY_STATES: LobbyState[] = [
 	"network_issue",
 ]
 
-export function SessionLobby({ lobbyState, onJoin, onRetry, onChangeLobbyState }: SessionLobbyProps) {
+export function SessionLobby({
+	lobbyState,
+	onJoin,
+	onRetry,
+	onChangeLobbyState,
+}: SessionLobbyProps) {
 	const config = LOBBY_STATE_CONFIG[lobbyState]
-	const isError = ["expired_invite", "failed_verification", "no_permission", "network_issue"].includes(
-		lobbyState
-	)
+	const isError = [
+		"expired_invite",
+		"failed_verification",
+		"no_permission",
+		"network_issue",
+	].includes(lobbyState)
 
 	return (
 		<div className="mx-auto max-w-md space-y-6 py-10">
@@ -43,9 +50,7 @@ export function SessionLobby({ lobbyState, onJoin, onRetry, onChangeLobbyState }
 					<p className="text-muted-foreground text-sm">{config.description}</p>
 
 					<div className="flex justify-center gap-2 pt-2">
-						{config.actionLabel && (
-							<Button onClick={onJoin}>{config.actionLabel}</Button>
-						)}
+						{config.actionLabel && <Button onClick={onJoin}>{config.actionLabel}</Button>}
 						{config.canRetry && (
 							<Button variant="outline" onClick={onRetry}>
 								Retry
@@ -59,13 +64,16 @@ export function SessionLobby({ lobbyState, onJoin, onRetry, onChangeLobbyState }
 			<Card className="border-dashed border-amber-500/40 bg-amber-50/30 dark:bg-amber-950/10">
 				<CardContent className="space-y-2 py-3">
 					<div className="flex items-center gap-2">
-						<Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-400">
+						<Badge
+							variant="outline"
+							className="border-amber-500/40 text-amber-700 dark:text-amber-400"
+						>
 							Fixture
 						</Badge>
 						<span className="text-xs font-medium">Lobby State</span>
 					</div>
 					<div className="flex flex-wrap gap-1">
-						{LOBBY_STATES.map((s) => (
+						{LOBBY_STATES.map(s => (
 							<Button
 								key={s}
 								size="xs"

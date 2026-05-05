@@ -31,13 +31,12 @@ export function RegistryExpandPanel({ act, onRefetchDC }: RegistryExpandPanelPro
 			<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 				{/* Principals */}
 				<div>
-					<h4 className="mb-1 text-xs font-semibold uppercase tracking-wide">Principals</h4>
+					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">Principals</h4>
 					{act.principals.length > 0 ? (
 						<ul className="space-y-0.5 text-sm">
 							{act.principals.map((p, i) => (
 								<li key={i}>
-									{p.name}{" "}
-									<span className="text-muted-foreground text-xs">({p.role})</span>
+									{p.name} <span className="text-muted-foreground text-xs">({p.role})</span>
 								</li>
 							))}
 						</ul>
@@ -48,7 +47,7 @@ export function RegistryExpandPanel({ act, onRefetchDC }: RegistryExpandPanelPro
 
 				{/* Witnesses */}
 				<div>
-					<h4 className="mb-1 text-xs font-semibold uppercase tracking-wide">Witnesses</h4>
+					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">Witnesses</h4>
 					{act.witnesses.length > 0 ? (
 						<ul className="space-y-0.5 text-sm">
 							{act.witnesses.map((w, i) => (
@@ -62,19 +61,17 @@ export function RegistryExpandPanel({ act, onRefetchDC }: RegistryExpandPanelPro
 
 				{/* Fee & Location */}
 				<div>
-					<h4 className="mb-1 text-xs font-semibold uppercase tracking-wide">Fee</h4>
+					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">Fee</h4>
 					<p className="text-sm tabular-nums">₱{act.fee.toLocaleString()}</p>
 				</div>
 				<div>
-					<h4 className="mb-1 text-xs font-semibold uppercase tracking-wide">Location</h4>
+					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">Location</h4>
 					<p className="text-sm">{act.location}</p>
 				</div>
 
 				{/* DC Vault Link */}
 				<div>
-					<h4 className="mb-1 text-xs font-semibold uppercase tracking-wide">
-						DOCONCHAIN Vault
-					</h4>
+					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">DOCONCHAIN Vault</h4>
 					{act.dcVaultLink ? (
 						<a
 							href={act.dcVaultLink}
@@ -99,7 +96,7 @@ export function RegistryExpandPanel({ act, onRefetchDC }: RegistryExpandPanelPro
 
 				{/* NRID / NRN */}
 				<div>
-					<h4 className="mb-1 text-xs font-semibold uppercase tracking-wide">NRID / NRN</h4>
+					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">NRID / NRN</h4>
 					<p className="text-sm">
 						{act.nrid} · {act.nrn}
 					</p>

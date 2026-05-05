@@ -2,11 +2,11 @@
 
 import * as React from "react"
 
-import type { OnboardingState } from "../lib/fixtures"
 import {
 	ENP_STEPS,
 	loadOnboardingState,
 	saveOnboardingState,
+	type OnboardingState,
 } from "../lib/fixtures"
 import { CertifiedStep } from "./certified-step"
 import { ClientOnboarding } from "./client-onboarding"
@@ -46,7 +46,7 @@ export function OnboardingWizard() {
 			<div className="space-y-6">
 				<FixtureControls state={state} onUpdate={update} />
 				<ExamSession
-					onFinish={(passed) => {
+					onFinish={passed => {
 						setInExam(false)
 						update({
 							examStatus: passed ? "passed" : "failed",
@@ -63,11 +63,7 @@ export function OnboardingWizard() {
 		const stepKey = ENP_STEPS[state.currentStep]?.key ?? "profile"
 		switch (stepKey) {
 			case "profile":
-				return (
-					<ProfileStep
-						onComplete={() => update({ currentStep: 1, profileComplete: true })}
-					/>
-				)
+				return <ProfileStep onComplete={() => update({ currentStep: 1, profileComplete: true })} />
 			case "identity":
 				return (
 					<IdentityStep
@@ -97,7 +93,7 @@ export function OnboardingWizard() {
 			<HorizontalStepper
 				steps={ENP_STEPS}
 				currentIndex={state.currentStep}
-				onStepClick={(i) => i < state.currentStep && update({ currentStep: i })}
+				onStepClick={i => i < state.currentStep && update({ currentStep: i })}
 			/>
 			{stepContent}
 		</div>

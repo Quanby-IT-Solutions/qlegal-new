@@ -10,7 +10,10 @@ export const metadata: Metadata = {
 export default function AdminPaymentsPage() {
 	return (
 		<div className="space-y-6">
-			<PageHeader title="Payments" description="View and manage payment records with admin overrides." />
+			<PageHeader
+				title="Payments"
+				description="View and manage payment records with admin overrides."
+			/>
 			<AdminPaymentsContent />
 		</div>
 	)

@@ -69,7 +69,7 @@ export function AiChatPanel() {
 										msg.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted"
 									)}
 								>
-									<p className="whitespace-pre-wrap text-sm">{msg.text}</p>
+									<p className="text-sm whitespace-pre-wrap">{msg.text}</p>
 									<p
 										className={cn(
 											"mt-1 text-[10px]",

@@ -3,7 +3,13 @@
 import * as React from "react"
 
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { ScrollArea } from "@/core/components/ui/scroll-area"
@@ -58,7 +64,9 @@ export function GeneratePanel() {
 				<Card>
 					<CardHeader>
 						<CardTitle>Generated Draft: {selectedTemplate?.name}</CardTitle>
-						<CardDescription>Review the AI-generated draft below. You can edit or download it.</CardDescription>
+						<CardDescription>
+							Review the AI-generated draft below. You can edit or download it.
+						</CardDescription>
 					</CardHeader>
 					<CardContent>
 						<ScrollArea className="h-96 rounded-md border p-4">
@@ -67,30 +75,26 @@ export function GeneratePanel() {
 								<p>
 									<strong>KNOW ALL MEN BY THESE PRESENTS:</strong>
 								</p>
+								<p>This Deed of Absolute Sale is entered into by and between:</p>
 								<p>
-									This Deed of Absolute Sale is entered into by and between:
+									<strong>VENDOR:</strong> [Name], of legal age, Filipino, with residence at
+									[Address], hereinafter referred to as the &quot;VENDOR&quot;;
 								</p>
 								<p>
-									<strong>VENDOR:</strong> [Name], of legal age, Filipino, with residence at [Address],
-									hereinafter referred to as the &quot;VENDOR&quot;;
-								</p>
-								<p>
-									<strong>VENDEE:</strong> [Name], of legal age, Filipino, with residence at [Address],
-									hereinafter referred to as the &quot;VENDEE&quot;;
+									<strong>VENDEE:</strong> [Name], of legal age, Filipino, with residence at
+									[Address], hereinafter referred to as the &quot;VENDEE&quot;;
 								</p>
 								<h4>WITNESSETH:</h4>
 								<p>
-									WHEREAS, the VENDOR is the registered owner of a parcel of land situated at [Location],
-									covered by Transfer Certificate of Title No. [TCT No.] of the Registry of Deeds of
-									[City/Province];
+									WHEREAS, the VENDOR is the registered owner of a parcel of land situated at
+									[Location], covered by Transfer Certificate of Title No. [TCT No.] of the Registry
+									of Deeds of [City/Province];
 								</p>
 								<p>
-									WHEREAS, the VENDOR has agreed to sell, transfer, and convey the said property to the
-									VENDEE for a total consideration of [Amount in words] (PHP [Amount]);
+									WHEREAS, the VENDOR has agreed to sell, transfer, and convey the said property to
+									the VENDEE for a total consideration of [Amount in words] (PHP [Amount]);
 								</p>
-								<p className="text-muted-foreground italic">
-									[… continued draft content …]
-								</p>
+								<p className="text-muted-foreground italic">[… continued draft content …]</p>
 							</div>
 						</ScrollArea>
 					</CardContent>
@@ -117,7 +121,7 @@ export function GeneratePanel() {
 				<CardContent className="space-y-3">
 					{categories.map(cat => (
 						<div key={cat}>
-							<p className="text-muted-foreground mb-2 text-xs font-medium uppercase tracking-wider">
+							<p className="text-muted-foreground mb-2 text-xs font-medium tracking-wider uppercase">
 								{cat}
 							</p>
 							{FIXTURE_TEMPLATES.filter(t => t.category === cat).map(t => (
@@ -127,9 +131,7 @@ export function GeneratePanel() {
 									onClick={() => setSelectedTemplate(t)}
 									className={cn(
 										"mb-1 w-full rounded-lg border p-3 text-left transition-colors",
-										selectedTemplate?.id === t.id
-											? "border-primary bg-primary/5"
-											: "hover:bg-muted"
+										selectedTemplate?.id === t.id ? "border-primary bg-primary/5" : "hover:bg-muted"
 									)}
 								>
 									<p className="text-sm font-medium">{t.name}</p>
@@ -145,14 +147,18 @@ export function GeneratePanel() {
 			<Card>
 				<CardHeader>
 					<CardTitle>Customize</CardTitle>
-					<CardDescription>Provide details for the AI to generate a tailored draft.</CardDescription>
+					<CardDescription>
+						Provide details for the AI to generate a tailored draft.
+					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-4">
 					<div className="space-y-2">
 						<Label>Template</Label>
 						<Select
 							value={selectedTemplate?.id ?? ""}
-							onValueChange={v => setSelectedTemplate(FIXTURE_TEMPLATES.find(t => t.id === v) ?? null)}
+							onValueChange={v =>
+								setSelectedTemplate(FIXTURE_TEMPLATES.find(t => t.id === v) ?? null)
+							}
 						>
 							<SelectTrigger>
 								<SelectValue>

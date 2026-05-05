@@ -236,9 +236,9 @@ export function getRegistryKpis() {
 	const now = new Date()
 	const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
 	const total = FIXTURE_REGISTRY_ACTS.length
-	const monthly = FIXTURE_REGISTRY_ACTS.filter((a) => a.date.startsWith(thisMonth)).length
+	const monthly = FIXTURE_REGISTRY_ACTS.filter(a => a.date.startsWith(thisMonth)).length
 	const pendingSync = FIXTURE_REGISTRY_ACTS.filter(
-		(a) => a.scSync === "pending" || a.scSync === "not_started"
+		a => a.scSync === "pending" || a.scSync === "not_started"
 	).length
 	return { total, monthly, pendingSync }
 }
@@ -246,7 +246,7 @@ export function getRegistryKpis() {
 export function generateCsvContent(acts: RegistryAct[]): string {
 	const header = "Registry No.,Date,Document,Act Type,Fee,DC Status,SC Sync,NRID"
 	const rows = acts.map(
-		(a) =>
+		a =>
 			`"${a.registryNo}","${a.date}","${a.documentTitle}","${ACT_TYPE_LABELS[a.actType]}","${a.fee}","${DC_STATUS_LABELS[a.dcStatus]}","${SC_SYNC_LABELS[a.scSync]}","${a.nrid}"`
 	)
 	return [header, ...rows].join("\n")

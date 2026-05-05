@@ -4,7 +4,13 @@ import * as React from "react"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Spinner } from "@/core/components/ui/spinner"
@@ -102,7 +108,7 @@ export function StepCreateMeeting({
 							id="qs-meeting-date"
 							type="date"
 							value={meeting.date}
-							onChange={(e) => onUpdate({ date: e.target.value })}
+							onChange={e => onUpdate({ date: e.target.value })}
 						/>
 					</div>
 					<div className="space-y-1.5">
@@ -111,7 +117,7 @@ export function StepCreateMeeting({
 							id="qs-meeting-time"
 							type="time"
 							value={meeting.time}
-							onChange={(e) => onUpdate({ time: e.target.value })}
+							onChange={e => onUpdate({ time: e.target.value })}
 						/>
 					</div>
 				</div>
@@ -122,7 +128,7 @@ export function StepCreateMeeting({
 						id="qs-meeting-notes"
 						placeholder="Any special instructions..."
 						value={meeting.notes}
-						onChange={(e) => onUpdate({ notes: e.target.value })}
+						onChange={e => onUpdate({ notes: e.target.value })}
 						rows={3}
 					/>
 				</div>

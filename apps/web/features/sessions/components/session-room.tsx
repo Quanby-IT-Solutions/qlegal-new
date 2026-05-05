@@ -68,8 +68,11 @@ function VideoTile({ participant }: { participant: Participant }) {
 function DocumentsList({ documents }: { documents: SessionDocument[] }) {
 	return (
 		<div className="space-y-2">
-			{documents.map((doc) => (
-				<div key={doc.id} className="bg-muted/50 flex items-center justify-between rounded-md px-3 py-2">
+			{documents.map(doc => (
+				<div
+					key={doc.id}
+					className="bg-muted/50 flex items-center justify-between rounded-md px-3 py-2"
+				>
 					<div className="min-w-0 flex-1">
 						<p className="truncate text-sm font-medium">{doc.name}</p>
 						<p className="text-muted-foreground text-xs">
@@ -77,7 +80,13 @@ function DocumentsList({ documents }: { documents: SessionDocument[] }) {
 						</p>
 					</div>
 					<Badge
-						variant={doc.status === "signed" ? "default" : doc.status === "rejected" ? "destructive" : "outline"}
+						variant={
+							doc.status === "signed"
+								? "default"
+								: doc.status === "rejected"
+									? "destructive"
+									: "outline"
+						}
 						className="text-[10px]"
 					>
 						{doc.status}
@@ -107,7 +116,7 @@ function ChatPanel({
 	return (
 		<div className="flex h-full flex-col">
 			<div className="flex-1 space-y-2 overflow-y-auto">
-				{messages.map((msg) => (
+				{messages.map(msg => (
 					<div key={msg.id}>
 						<div className="flex items-baseline gap-1.5">
 							<span className="text-xs font-medium">{msg.senderName}</span>
@@ -121,7 +130,7 @@ function ChatPanel({
 				<Input
 					placeholder="Type a message…"
 					value={text}
-					onChange={(e) => setText(e.target.value)}
+					onChange={e => setText(e.target.value)}
 					className="flex-1"
 				/>
 				<Button type="submit" size="sm" disabled={!text.trim()}>
@@ -154,7 +163,7 @@ export function SessionRoom({
 			{/* Main video area */}
 			<div className="flex flex-1 flex-col gap-4">
 				<div className="grid flex-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-					{participants.map((p) => (
+					{participants.map(p => (
 						<VideoTile key={p.id} participant={p} />
 					))}
 				</div>
@@ -173,11 +182,7 @@ export function SessionRoom({
 
 				{/* Bottom controls */}
 				<div className="flex items-center justify-center gap-2 rounded-lg border p-3">
-					<Button
-						size="sm"
-						variant={isMicOn ? "outline" : "destructive"}
-						onClick={onToggleMic}
-					>
+					<Button size="sm" variant={isMicOn ? "outline" : "destructive"} onClick={onToggleMic}>
 						{isMicOn ? "🎤 Mic On" : "🎤 Mic Off"}
 					</Button>
 					<Button
@@ -212,10 +217,7 @@ export function SessionRoom({
 			<div className="w-full shrink-0 lg:w-80">
 				<Card className="flex h-full flex-col">
 					<CardHeader className="pb-0">
-						<Tabs
-							value={sidePanelTab}
-							onValueChange={(v) => onSidePanelTabChange(v as SidePanelTab)}
-						>
+						<Tabs value={sidePanelTab} onValueChange={v => onSidePanelTabChange(v as SidePanelTab)}>
 							<TabsList className="w-full">
 								<TabsTrigger value="documents" className="flex-1">
 									Documents

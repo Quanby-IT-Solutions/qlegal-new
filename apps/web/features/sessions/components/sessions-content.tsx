@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-
 import { useMutation } from "@tanstack/react-query"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -16,8 +15,13 @@ import {
 } from "@/core/components/ui/select"
 import { orpcClient } from "@/services/orpc/client"
 
-import type { DraftNotarialAct, LobbyState, SessionPhase, SidePanelTab } from "../lib/fixtures"
-import { createInitialSessionState } from "../lib/fixtures"
+import {
+	createInitialSessionState,
+	type DraftNotarialAct,
+	type LobbyState,
+	type SessionPhase,
+	type SidePanelTab,
+} from "../lib/fixtures"
 import { DraftActForm } from "./draft-act-form"
 import { SessionLobby } from "./session-lobby"
 import { SessionRoom } from "./session-room"
@@ -54,7 +58,7 @@ export function SessionsContent() {
 	})
 
 	function patch(updates: Partial<typeof state>) {
-		setState((prev) => ({ ...prev, ...updates }))
+		setState(prev => ({ ...prev, ...updates }))
 	}
 
 	async function persistDraftToRegistry() {
@@ -95,7 +99,7 @@ export function SessionsContent() {
 	}
 
 	function handleSendChat(text: string) {
-		setState((prev) => ({
+		setState(prev => ({
 			...prev,
 			chat: [
 				...prev.chat,
@@ -111,7 +115,7 @@ export function SessionsContent() {
 	}
 
 	function handleUpdateDraft(updates: Partial<DraftNotarialAct>) {
-		setState((prev) => ({
+		setState(prev => ({
 			...prev,
 			draftAct: { ...prev.draftAct, ...updates },
 		}))
@@ -126,21 +130,21 @@ export function SessionsContent() {
 				<CardContent className="py-3">
 					<div className="flex flex-wrap items-end gap-4">
 						<div className="flex items-center gap-2">
-							<Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-400">
+							<Badge
+								variant="outline"
+								className="border-amber-500/40 text-amber-700 dark:text-amber-400"
+							>
 								Fixture
 							</Badge>
 							<span className="text-xs font-medium">Phase</span>
 						</div>
 						<div className="space-y-1.5">
-							<Select
-								value={state.phase}
-								onValueChange={(v) => patch({ phase: v as SessionPhase })}
-							>
+							<Select value={state.phase} onValueChange={v => patch({ phase: v as SessionPhase })}>
 								<SelectTrigger className="w-40">
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
-									{PHASES.map((p) => (
+									{PHASES.map(p => (
 										<SelectItem key={p.value} value={p.value}>
 											{p.label}
 										</SelectItem>

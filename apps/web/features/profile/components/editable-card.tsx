@@ -21,11 +21,7 @@ export function EditableCard({ title, children, onSave }: EditableCardProps) {
 				<CardAction>
 					{editing ? (
 						<div className="flex gap-1.5">
-							<Button
-								variant="outline"
-								size="xs"
-								onClick={() => setEditing(false)}
-							>
+							<Button variant="outline" size="xs" onClick={() => setEditing(false)}>
 								Cancel
 							</Button>
 							<Button
@@ -39,11 +35,7 @@ export function EditableCard({ title, children, onSave }: EditableCardProps) {
 							</Button>
 						</div>
 					) : (
-						<Button
-							variant="outline"
-							size="xs"
-							onClick={() => setEditing(true)}
-						>
+						<Button variant="outline" size="xs" onClick={() => setEditing(true)}>
 							Edit
 						</Button>
 					)}

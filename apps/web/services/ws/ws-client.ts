@@ -9,7 +9,7 @@ import { env } from "@/env"
  * Extend this map as features add real-time payloads.
  */
 export type QlegalServerToClientEvents = {
-	pong: (payload: { timestamp: string }) => void
+	"pong": (payload: { timestamp: string }) => void
 	"ws:error": (payload: { code: string; message: string }) => void
 	"ws:joined": (payload: {
 		kind: "session" | "dm"

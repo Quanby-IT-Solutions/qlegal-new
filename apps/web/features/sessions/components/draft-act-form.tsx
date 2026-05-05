@@ -122,7 +122,7 @@ export function DraftActForm({
 							<Separator />
 							<div className="flex justify-between gap-2">
 								<span className="text-muted-foreground">Registry</span>
-								<span className="break-all font-mono text-xs">{registryActId}</span>
+								<span className="font-mono text-xs break-all">{registryActId}</span>
 							</div>
 						</div>
 					</CardContent>
@@ -195,7 +195,7 @@ export function DraftActForm({
 								id="page-no"
 								placeholder="e.g. 42"
 								value={draft.pageNo}
-								onChange={(e) => onUpdate({ pageNo: e.target.value })}
+								onChange={e => onUpdate({ pageNo: e.target.value })}
 							/>
 						</div>
 						<div className="space-y-1.5">
@@ -204,7 +204,7 @@ export function DraftActForm({
 								id="book-no"
 								placeholder="e.g. VII"
 								value={draft.bookNo}
-								onChange={(e) => onUpdate({ bookNo: e.target.value })}
+								onChange={e => onUpdate({ bookNo: e.target.value })}
 							/>
 						</div>
 						<div className="space-y-1.5">
@@ -214,7 +214,7 @@ export function DraftActForm({
 								type="number"
 								min={0}
 								value={draft.fee}
-								onChange={(e) => onUpdate({ fee: e.target.value })}
+								onChange={e => onUpdate({ fee: e.target.value })}
 							/>
 						</div>
 					</div>
@@ -225,7 +225,7 @@ export function DraftActForm({
 							id="act-desc"
 							placeholder="Optional notes about this notarial act…"
 							value={draft.description}
-							onChange={(e) => onUpdate({ description: e.target.value })}
+							onChange={e => onUpdate({ description: e.target.value })}
 							rows={3}
 						/>
 					</div>

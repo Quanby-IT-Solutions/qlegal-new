@@ -17,9 +17,7 @@ export default async function AuthLayout({
 			<div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-4 py-10">
 				<header className="flex flex-col gap-4 text-center">
 					<Logo href="/" className="self-center" />
-					<p className="text-muted-foreground">
-						Sign in with Google to access qLegal.
-					</p>
+					<p className="text-muted-foreground">Sign in with Google to access qLegal.</p>
 					<div className="flex flex-wrap items-center justify-center gap-2 text-sm">
 						<Link
 							className="text-muted-foreground underline-offset-4 hover:underline"

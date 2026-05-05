@@ -10,7 +10,10 @@ export const metadata: Metadata = {
 export default function QuickSignPage() {
 	return (
 		<div className="space-y-6">
-			<PageHeader title="QuickSign" description="Quickly sign and send documents for e-signature." />
+			<PageHeader
+				title="QuickSign"
+				description="Quickly sign and send documents for e-signature."
+			/>
 			<QuickSignContent />
 		</div>
 	)

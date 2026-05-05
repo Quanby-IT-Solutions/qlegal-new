@@ -1,7 +1,13 @@
 "use client"
 
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Spinner } from "@/core/components/ui/spinner"
@@ -47,7 +53,7 @@ export function StepAddSigner({
 						type="email"
 						placeholder="signer@example.com"
 						value={signer.email}
-						onChange={(e) => onUpdate({ email: e.target.value })}
+						onChange={e => onUpdate({ email: e.target.value })}
 					/>
 				</div>
 
@@ -58,7 +64,7 @@ export function StepAddSigner({
 							id="qs-signer-first"
 							placeholder="Juan"
 							value={signer.firstName}
-							onChange={(e) => onUpdate({ firstName: e.target.value })}
+							onChange={e => onUpdate({ firstName: e.target.value })}
 						/>
 					</div>
 					<div className="space-y-1.5">
@@ -67,7 +73,7 @@ export function StepAddSigner({
 							id="qs-signer-last"
 							placeholder="Dela Cruz"
 							value={signer.lastName}
-							onChange={(e) => onUpdate({ lastName: e.target.value })}
+							onChange={e => onUpdate({ lastName: e.target.value })}
 						/>
 					</div>
 				</div>

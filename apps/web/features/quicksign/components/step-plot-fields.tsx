@@ -56,7 +56,11 @@ export function StepPlotFields({
 						onClick={handleOpenPlotter}
 						disabled={plotterLoading}
 					>
-						{plotterLoading ? "Opening plotter…" : plotFields.plotterOpened ? "Re-open Plotter" : "Open Plotter"}
+						{plotterLoading
+							? "Opening plotter…"
+							: plotFields.plotterOpened
+								? "Re-open Plotter"
+								: "Open Plotter"}
 					</Button>
 
 					{plotFields.plotterOpened && (
@@ -84,9 +88,7 @@ export function StepPlotFields({
 					<Checkbox
 						id="qs-plot-confirm"
 						checked={plotFields.confirmed}
-						onCheckedChange={(checked) =>
-							onUpdate({ confirmed: checked === true })
-						}
+						onCheckedChange={checked => onUpdate({ confirmed: checked === true })}
 					/>
 					<Label htmlFor="qs-plot-confirm" className="text-sm">
 						I confirm all fields are placed correctly

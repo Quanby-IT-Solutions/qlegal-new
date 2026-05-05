@@ -171,7 +171,13 @@ export const FIXTURE_NOTARIES: NotaryProfile[] = [
 		commissionArea: "National Capital Region",
 		city: "Quezon City",
 		province: "Metro Manila",
-		specializations: ["acknowledgment", "jurat", "oath_affirmation", "copy_certification", "signature_witnessing"],
+		specializations: [
+			"acknowledgment",
+			"jurat",
+			"oath_affirmation",
+			"copy_certification",
+			"signature_witnessing",
+		],
 		rating: 4.7,
 		reviewCount: 178,
 		baseFee: 600,
@@ -207,7 +213,7 @@ export function filterNotaries(opts: {
 	notarizationType?: NotarizationType | ""
 	maxFee?: number
 }) {
-	return FIXTURE_NOTARIES.filter((n) => {
+	return FIXTURE_NOTARIES.filter(n => {
 		if (opts.province && n.province !== opts.province) return false
 		if (opts.notarizationType && !n.specializations.includes(opts.notarizationType)) return false
 		if (opts.maxFee !== undefined && n.baseFee > opts.maxFee) return false
@@ -216,7 +222,7 @@ export function filterNotaries(opts: {
 }
 
 export function getNotaryById(id: string): NotaryProfile | undefined {
-	return FIXTURE_NOTARIES.find((n) => n.id === id)
+	return FIXTURE_NOTARIES.find(n => n.id === id)
 }
 
 export function createEmptyRequest(): AppointmentRequest {
