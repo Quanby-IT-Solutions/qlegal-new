@@ -3,7 +3,7 @@ import { NestFactory } from "@nestjs/core"
 import { IoAdapter } from "@nestjs/platform-socket.io"
 
 import { AppModule } from "@/app.module"
-import { configureApp } from "@/config/app.config"
+import { configureAppWithOptions, configureCors } from "@/config/app.config"
 import { setupBetterAuth } from "@/config/auth.config"
 import { env } from "@/config/env.config"
 import { setupSwagger } from "@/config/swagger.config"
@@ -26,13 +26,14 @@ async function createApplication(): Promise<INestApplication> {
 	logger.log("Creating NestJS application...")
 	const app = await NestFactory.create(AppModule, { bodyParser: false })
 	app.useWebSocketAdapter(new IoAdapter(app))
+	configureCors(app)
 
 	// IMPORTANT: Better Auth must be registered BEFORE express.json() body parser.
 	// Better Auth's toNodeHandler reads the raw request stream for body parsing.
 	// If express.json() runs first, it consumes the stream and Better Auth sees
 	// an empty body → sign-in/sign-up return null.
 	setupBetterAuth(app)
-	configureApp(app)
+	configureAppWithOptions(app, { skipCors: true })
 	setupVersioning(app)
 	await setupSwagger(app)
 

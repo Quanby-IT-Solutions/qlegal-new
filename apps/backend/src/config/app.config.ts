@@ -27,7 +27,7 @@ function configureBodyParser(app: INestApplication): void {
 /**
  * Configure CORS for the application
  */
-function configureCors(app: INestApplication): void {
+export function configureCors(app: INestApplication): void {
 	const origins = env.CORS_ORIGINS.split(",").map(origin => origin.trim())
 	app.enableCors({ origin: origins, credentials: true })
 	logger.log(`CORS enabled for origins: ${origins.join(", ")}`)
@@ -59,7 +59,22 @@ function enableGracefulShutdown(app: INestApplication): void {
  * Note: Global pipes/interceptors/filters are registered via APP_* providers in app.module.ts
  */
 export function configureApp(app: INestApplication): void {
-	configureBodyParser(app)
 	configureCors(app)
+	configureBodyParser(app)
+	enableGracefulShutdown(app)
+}
+
+interface ConfigureAppOptions {
+	skipCors?: boolean
+}
+
+export function configureAppWithOptions(
+	app: INestApplication,
+	options: ConfigureAppOptions = {}
+): void {
+	if (!options.skipCors) {
+		configureCors(app)
+	}
+	configureBodyParser(app)
 	enableGracefulShutdown(app)
 }
