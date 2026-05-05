@@ -12,12 +12,10 @@ interface NavItem {
 export const siteNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
-	{ label: "Sessions", href: "/sessions" as Route },
-	{ label: "QuickSign", href: "/quicksign" as Route, roles: ["attorney_enp", "admin"] },
 	{ label: "Registry", href: "/registry" as Route, roles: ["attorney_enp", "admin"] },
-	{ label: "Contract AI", href: "/contract-ai" as Route },
+	{ label: "QuickSign", href: "/quicksign" as Route, roles: ["attorney_enp", "admin"] },
 	{ label: "Messages", href: "/messages" as Route },
-	{ label: "Find a Notary", href: "/find-notary" as Route },
+	{ label: "Profile", href: "/profile" as Route },
 ]
 
 export const adminNavItems: NavItem[] = [

@@ -17,7 +17,8 @@ export function createOrpcLink(options?: { getCookieHeader?: () => string | unde
 			if (cookie) headers.set("cookie", cookie)
 			const mock = getMockScenarioHeader()
 			if (mock) headers.set("X-Mock-Scenario", mock)
-			return fetch(url, { ...base, headers })
+			// Cross-origin (e.g. web :3001 → API :3000): session cookies only flow when credentials are included.
+			return fetch(url, { ...base, headers, credentials: "include" })
 		},
 	})
 }

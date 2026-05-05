@@ -21,6 +21,8 @@ export const UserProfileSchema = z.object({
 	onboardingStep: OnboardingStepEnum,
 	commissionNumber: z.string().nullable(),
 	commissionExpiry: z.string().nullable(),
+	/** Issued ENP certificate public id (e.g. QL-ENP-…); null until certified */
+	certificateId: z.string().nullable(),
 	subOrgId: z.string().nullable(),
 	...TimestampFields,
 })

@@ -19,6 +19,12 @@ export const authEnv = createEnv({
 		BETTER_AUTH_SECRET: z.string(),
 		BETTER_AUTH_TRUSTED_ORIGINS: z.string(),
 		BETTER_AUTH_COOKIE_DOMAIN: z.string().optional(),
+		/**
+		 * Public origin of the API as seen by the browser for OAuth (redirect_uri).
+		 * In dev, default `http://localhost:3000` so Google matches "localhost" entries
+		 * even when the Nest process is reached via `127.0.0.1` (e.g. Next rewrites).
+		 */
+		BETTER_AUTH_URL: z.string().url().optional(),
 
 		// OAuth Providers (Google)
 		GOOGLE_CLIENT_ID: z.string().optional(),
@@ -43,6 +49,12 @@ export const authEnv = createEnv({
  */
 export const AUTH_BASE_PATH = "/api/v1/auth"
 
+function resolveBetterAuthBaseURL(): string | undefined {
+	if (authEnv.BETTER_AUTH_URL) return authEnv.BETTER_AUTH_URL
+	if (process.env.NODE_ENV === "development") return "http://localhost:3000"
+	return undefined
+}
+
 /**
  * Creates a Better Auth instance configured with Drizzle adapter.
  *
@@ -61,6 +73,8 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 	const googleClientSecret = authEnv.GOOGLE_CLIENT_SECRET
 	const googleOAuthEnabled = Boolean(googleClientId && googleClientSecret)
 
+	const baseURL = resolveBetterAuthBaseURL()
+
 	return betterAuth({
 		database: drizzleAdapter(db, {
 			provider: "pg",
@@ -72,6 +86,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			},
 			usePlural: true,
 		}),
+		...(baseURL ? { baseURL } : {}),
 		basePath: AUTH_BASE_PATH,
 		secret: authEnv.BETTER_AUTH_SECRET,
 		emailAndPassword: {

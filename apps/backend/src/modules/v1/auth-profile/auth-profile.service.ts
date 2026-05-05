@@ -130,6 +130,7 @@ export class AuthProfileService {
 				commissionExpiry: enpRow.commissionValidUntil
 					? enpRow.commissionValidUntil.toISOString().slice(0, 10)
 					: null,
+				certificateId: enpRow.certificateId ?? null,
 				subOrgId: enpRow.subOrgId,
 				createdAt: userRow.createdAt,
 				updatedAt: userRow.updatedAt,
@@ -149,6 +150,7 @@ export class AuthProfileService {
 				onboardingStep: deriveOnboardingStep(undefined, clientRow),
 				commissionNumber: null,
 				commissionExpiry: null,
+				certificateId: null,
 				subOrgId: clientRow.subOrgId ?? null,
 				createdAt: userRow.createdAt,
 				updatedAt: userRow.updatedAt,
@@ -167,6 +169,7 @@ export class AuthProfileService {
 			onboardingStep: "profile",
 			commissionNumber: null,
 			commissionExpiry: null,
+			certificateId: null,
 			subOrgId: null,
 			createdAt: userRow.createdAt,
 			updatedAt: userRow.updatedAt,

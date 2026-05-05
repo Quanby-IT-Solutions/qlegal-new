@@ -10,11 +10,18 @@ import { SessionContextService } from "../session/session-context.service"
 			inject: [SessionContextService],
 			useFactory: (sessionContext: SessionContextService) => ({
 				context: async (clientContext: object) => {
-					const ctx = clientContext as { req: Request; res: Response }
-					const qlegal = await sessionContext.resolveForRequest(ctx.req)
+					const ctx = clientContext as Partial<{
+						req: Request
+						res: Response
+						request: Request
+						response: Response
+					}>
+					const request = ctx.request ?? ctx.req
+					const response = ctx.response ?? ctx.res
+					const qlegal = request ? await sessionContext.resolveForRequest(request) : null
 					return {
-						request: ctx.req,
-						response: ctx.res,
+						request: request as Request,
+						response: response as Response,
 						qlegal,
 					}
 				},

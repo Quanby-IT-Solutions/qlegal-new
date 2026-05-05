@@ -36,3 +36,4 @@ export type {
 	FinalizeSessionDraftInput,
 	RegistryAct,
 } from "./modules/v1/registry/registry.schema.js"
+export type { UserProfile } from "./modules/v1/auth-profile/auth-profile.schema.js"

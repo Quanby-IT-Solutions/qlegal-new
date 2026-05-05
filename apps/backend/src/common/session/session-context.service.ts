@@ -32,32 +32,62 @@ export class SessionContextService {
 	}
 
 	private async build(req: Request): Promise<QlegalSessionContext | null> {
-		const session = await getAuth().api.getSession({
-			headers: fromNodeHeaders(req.headers),
-		})
+		let session: Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>> | null = null
+		try {
+			session = await getAuth().api.getSession({
+				headers: fromNodeHeaders(req.headers),
+			})
+		} catch (error: unknown) {
+			// Never fail the whole request because session resolution failed.
+			// Controllers/guards can still enforce authentication as needed.
+			console.error("SessionContextService.getSession failed", {
+				message: (error as Error | undefined)?.message ?? String(error),
+			})
+			return null
+		}
 		const userId = session?.user?.id
 		if (!userId) {
 			return null
 		}
 
-		const [userRow] = await db
-			.select({ deletedAt: users.deletedAt, platformRole: users.platformRole })
-			.from(users)
-			.where(eq(users.id, userId))
-			.limit(1)
+		let userRow: { deletedAt: (typeof users.deletedAt)["_"]["data"] | null; platformRole: (typeof users.platformRole)["_"]["data"] } | undefined
+		try {
+			;[userRow] = await db
+				.select({ deletedAt: users.deletedAt, platformRole: users.platformRole })
+				.from(users)
+				.where(eq(users.id, userId))
+				.limit(1)
+		} catch (error: unknown) {
+			console.error("SessionContextService.user lookup failed", {
+				userId,
+				message: (error as Error | undefined)?.message ?? String(error),
+			})
+			return null
+		}
 
 		if (!userRow || (userRow.deletedAt !== null && userRow.deletedAt !== undefined)) {
 			return null
 		}
 
-		const [enpRows, clientRows, ownedRows] = await Promise.all([
-			db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
-			db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
-			db
-				.select({ id: subOrgs.id })
-				.from(subOrgs)
-				.where(and(eq(subOrgs.ownerId, userId), isNull(subOrgs.deletedAt))),
-		])
+		let enpRows: Array<typeof enpProfiles.$inferSelect> = []
+		let clientRows: Array<typeof clientProfiles.$inferSelect> = []
+		let ownedRows: Array<{ id: string }> = []
+		try {
+			;[enpRows, clientRows, ownedRows] = await Promise.all([
+				db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
+				db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
+				db
+					.select({ id: subOrgs.id })
+					.from(subOrgs)
+					.where(and(eq(subOrgs.ownerId, userId), isNull(subOrgs.deletedAt))),
+			])
+		} catch (error: unknown) {
+			console.error("SessionContextService.profile/suborg lookup failed", {
+				userId,
+				message: (error as Error | undefined)?.message ?? String(error),
+			})
+			return null
+		}
 		const enpRow = enpRows[0]
 		const clientRow = clientRows[0]
 
