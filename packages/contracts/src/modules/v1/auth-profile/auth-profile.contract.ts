@@ -7,11 +7,12 @@ import {
 	UserProfileSchema,
 } from "./auth-profile.schema.js"
 
+/** Paths avoid `/auth/*` under `/api/v1` — Better Auth owns `/api/v1/auth/*` and would intercept those URLs. */
 export const authProfileContract = {
 	me: oc
 		.route({
 			method: "GET",
-			path: "/auth/profile/me",
+			path: "/profile/me",
 			summary: "Get current user profile",
 			tags: ["Auth Profile"],
 		})
@@ -20,7 +21,7 @@ export const authProfileContract = {
 	update: oc
 		.route({
 			method: "PUT",
-			path: "/auth/profile/me",
+			path: "/profile/me",
 			summary: "Update current user profile",
 			tags: ["Auth Profile"],
 		})
@@ -30,7 +31,7 @@ export const authProfileContract = {
 	identityHistory: oc
 		.route({
 			method: "GET",
-			path: "/auth/profile/identity-history",
+			path: "/profile/identity-history",
 			summary: "Get identity verification history (HyperVerge)",
 			tags: ["Auth Profile"],
 		})

@@ -64,7 +64,7 @@ export function SiteNav({ user, role }: SiteNavProps) {
 	return (
 		<header className="bg-background/95 supports-backdrop-filter:bg-background/60 sticky top-0 z-40 border-b backdrop-blur">
 			<div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
-				<Logo href="/" size="default" />
+				<Logo href="/" size="default" text="Quanby Legal" />
 
 				{/* Desktop nav */}
 				<nav className="hidden items-center gap-5 md:flex">{navLinks}</nav>

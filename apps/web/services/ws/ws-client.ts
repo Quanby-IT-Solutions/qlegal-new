@@ -43,8 +43,18 @@ function logWsLifecycle(message: string, detail: unknown): void {
 }
 
 function backendOrigin(): string {
-	const base = (env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3000/api").replace(/\/$/, "")
-	return base.replace(/\/api\/?$/, "")
+	const base = (env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3001/api").replace(/\/$/, "")
+	const withoutApi = base.replace(/\/api\/?$/, "")
+	try {
+		const u = new URL(withoutApi)
+		// Next.js dev proxies HTTP on :3001 → Nest :3000; Socket.IO is served by Nest only.
+		if (u.port === "3001") {
+			return `${u.protocol}//${u.hostname}:3000`
+		}
+		return withoutApi
+	} catch {
+		return withoutApi
+	}
 }
 
 /**
