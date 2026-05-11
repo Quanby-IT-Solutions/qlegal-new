@@ -61,6 +61,14 @@ export const AppointmentIdSchema = z.object({
 	id: z.coerce.string(),
 })
 
+export const AppointmentAttachmentSchema = z.object({
+	/** Synthetic id for stable React keys */
+	id: z.string(),
+	fileObjectId: z.string(),
+	mimeType: z.string(),
+	linkedAt: z.string(),
+})
+
 export const UpdateAppointmentStatusSchema = z.object({
 	id: z.coerce.string(),
 	status: AppointmentStatusEnum,
@@ -106,6 +114,7 @@ export const RotateBookingInviteResponseSchema = z.object({
 	expiresAt: z.string(),
 })
 
+export type AppointmentAttachment = z.infer<typeof AppointmentAttachmentSchema>
 export type Appointment = z.infer<typeof AppointmentSchema>
 export type CreateAppointment = z.infer<typeof CreateAppointmentSchema>
 export type DirectorySearchInput = z.infer<typeof DirectorySearchSchema>

@@ -55,6 +55,19 @@ export const env = createEnv({
 		LIVEKIT_API_KEY: z.string().optional(),
 		LIVEKIT_API_SECRET: z.string().optional(),
 
+		/**
+		 * When `true` and NODE_ENV is `development`, skip ENP/client identity gates before joining LiveKit (local only).
+		 * Does not bypass auth; never enable in staging/production traffic.
+		 */
+		SESSION_DEV_RELAX_IDENTITY: z.enum(["true", "false"]).optional(),
+
+		/**
+		 * When `true` and NODE_ENV is `development`, skip the *client* Hyperverge success requirement before joining.
+		 * ENP identity checks remain enforced.
+		 * Only intended for local testing.
+		 */
+		SESSION_DEV_RELAX_CLIENT_HYPERVERGE: z.enum(["true", "false"]).optional(),
+
 		/** DOCONCHAIN (E6). Optional: QuickSign uses mock DC UUIDs and skips HTTP when unset. */
 		DOCONCHAIN_API_URL: z.string().url().optional(),
 		DOCONCHAIN_APP_URL: z.string().url().optional(),
@@ -62,8 +75,25 @@ export const env = createEnv({
 		DOCONCHAIN_CLIENT_SECRET: z.string().optional(),
 		/** Fallback org email when ENP email is not registered in DC (matches legacy). */
 		DOCONCHAIN_ORG_EMAIL: z.string().email().optional(),
+		/** Legacy alias for DOCONCHAIN_ORG_EMAIL (many .env files use this name). */
+		DOCONCHAIN_EMAIL: z.string().email().optional(),
+		/** Organization ID used for automatic member join after registration. */
+		DOCONCHAIN_ORGANIZATION_ID: z.string().optional(),
+		/** Role to assign when auto-joining users into the Doconchain organization. */
+		DOCONCHAIN_ORGANIZATION_MEMBER_ROLE: z.string().optional(),
 		/** Static bearer override (staging / local). */
 		DOCONCHAIN_API_TOKEN: z.string().optional(),
+		/**
+		 * Debug-only: when `true`, logs DocOnChain Bearer tokens + created project UUIDs to the backend terminal so you can
+		 * copy/paste into the DocOnChain portal. NEVER enable in shared environments.
+		 */
+		DOCONCHAIN_LOG_SENSITIVE: z.enum(["true", "false"]).optional(),
+		/**
+		 * When `true`, DocOnChain adapter `getAccessToken` ignores `DOCONCHAIN_API_TOKEN` and always uses
+		 * `POST …/api/v2/generate/token` with **main org** `DOCONCHAIN_CLIENT_KEY` / `DOCONCHAIN_CLIENT_SECRET` + email
+		 * (ENP / org fallback). Use when a static token is present in `.env` but vault/detail returns 401 for the wrong DC user.
+		 */
+		DOCONCHAIN_FORCE_GENERATED_TOKEN: z.enum(["true", "false"]).optional(),
 
 		/** Supreme Court / partner registry HTTP API (E7). Optional: sync uses mock external refs only. */
 		SC_REGISTRY_API_URL: z.string().url().optional(),
@@ -98,9 +128,20 @@ export const env = createEnv({
 
 		/** G1: Cancel payment_intents stuck in pending longer than this (cron, minutes). */
 		PAYMENT_INTENT_PENDING_MAX_AGE_MINUTES: z.coerce.number().int().min(5).max(30 * 24 * 60).default(24 * 60),
+
+		/** When `true`, enables POST /cert-exam/dev-perfect for automated perfect exam submission (local/staging only). */
+		CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",
 })
+
+/** Prefer DOCONCHAIN_ORG_EMAIL; fall back to legacy DOCONCHAIN_EMAIL for token generation and auto-join. */
+export function doconchainOrgEmailFallback(): string | undefined {
+	const org = env.DOCONCHAIN_ORG_EMAIL?.trim()
+	if (org) return org
+	const legacy = env.DOCONCHAIN_EMAIL?.trim()
+	return legacy || undefined
+}
 
 export type Env = typeof env

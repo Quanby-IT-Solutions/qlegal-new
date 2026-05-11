@@ -9,9 +9,14 @@ import type { V1Outputs } from "@/config/contract-types"
 
 import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
 
+import { deriveOnboardingStep } from "./derive-onboarding-step"
+
 const STEP_ORDER = [
 	"profile",
+	"client_profile",
+	"professional_profile",
 	"identity_verification",
+	"certification_course",
 	"certificate_upload",
 	"commission_details",
 	"review",
@@ -22,23 +27,35 @@ type OnboardingStepKey = (typeof STEP_ORDER)[number]
 type OnboardingProgressDto = V1Outputs["onboarding"]["progress"]
 type StartAttemptDto = V1Outputs["onboarding"]["startHypervergeAttempt"]
 
-function deriveCurrentStep(
+/** Pre-role-bootstrap: only `profile` applies. */
+const FLOW_PRE_PROFILE = ["profile"] as const satisfies readonly OnboardingStepKey[]
+const FLOW_CLIENT = ["profile", "client_profile", "complete"] as const satisfies readonly OnboardingStepKey[]
+const FLOW_ENP = [
+	"profile",
+	"professional_profile",
+	"identity_verification",
+	"certification_course",
+	"certificate_upload",
+	"commission_details",
+	"complete",
+] as const satisfies readonly OnboardingStepKey[]
+
+function progressFlow(
 	enp: typeof enpProfiles.$inferSelect | undefined,
 	client: typeof clientProfiles.$inferSelect | undefined
-): OnboardingStepKey {
-	if (!enp && !client) return "profile"
-	if (client) return "complete"
-	if (!enp) return "profile"
-	if (enp.identityStatus === "pending" || enp.identityStatus === "failed") return "identity_verification"
-	if (enp.certificateStatus === "none") return "certificate_upload"
-	if (!enp.npnCommissionNo) return "commission_details"
-	return "complete"
+): readonly OnboardingStepKey[] {
+	if (!enp && !client) return FLOW_PRE_PROFILE
+	if (client && !enp) return FLOW_CLIENT
+	return FLOW_ENP
 }
 
-function completedStepsBefore(current: OnboardingStepKey): OnboardingStepKey[] {
-	const idx = STEP_ORDER.indexOf(current)
+function completedStepsBefore(
+	current: OnboardingStepKey,
+	flow: readonly OnboardingStepKey[]
+): OnboardingStepKey[] {
+	const idx = flow.indexOf(current)
 	if (idx <= 0) return []
-	return STEP_ORDER.slice(0, idx) as OnboardingStepKey[]
+	return flow.slice(0, idx) as OnboardingStepKey[]
 }
 
 @Injectable()
@@ -49,10 +66,11 @@ export class OnboardingService {
 		const [enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		const [clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
 
-		const currentStep = deriveCurrentStep(enpRow, clientRow)
+		const currentStep = deriveOnboardingStep(enpRow, clientRow) as OnboardingStepKey
+		const flow = progressFlow(enpRow, clientRow)
 		return {
 			currentStep,
-			completedSteps: completedStepsBefore(currentStep),
+			completedSteps: completedStepsBefore(currentStep, [...flow]),
 			isComplete: currentStep === "complete",
 		}
 	}
@@ -77,6 +95,12 @@ export class OnboardingService {
 
 		if (stepTyped === "profile") {
 			const [enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+			const [clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+			if (clientRow) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Profile bootstrap step applies before a client profile exists.",
+				})
+			}
 			if (!enpRow || !enpRow.firstName?.trim() || !enpRow.lastName?.trim()) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Complete your ENP profile (name) before marking the profile step done.",
@@ -88,6 +112,22 @@ export class OnboardingService {
 				success: true,
 				nextStep: next === "complete" ? null : next,
 				message: "Profile requirements satisfied.",
+			}
+		}
+
+		if (stepTyped === "client_profile") {
+			const [c] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+			if (!c?.phoneE164?.trim()) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Add a phone number on your profile before continuing.",
+				})
+			}
+			const next = (await this.getProgress(userId)).currentStep
+			return {
+				step: stepTyped,
+				success: true,
+				nextStep: next === "complete" ? null : next,
+				message: "Client profile complete.",
 			}
 		}
 
@@ -120,5 +160,49 @@ export class OnboardingService {
 			workflowId: attempt.workflowId,
 			sdkVersion: attempt.sdkVersion,
 		}
+	}
+
+	async skipEnpKyc(userId: string) {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		if (!enp) {
+			throw new ORPCError("FORBIDDEN", { message: "Only ENP accounts can update KYC onboarding." })
+		}
+		const step = deriveOnboardingStep(enp, undefined)
+		if (step !== "identity_verification") {
+			throw new ORPCError("BAD_REQUEST", { message: `KYC skip is only available during identity verification (current: ${step}).` })
+		}
+		const now = new Date()
+		await db
+			.update(enpProfiles)
+			.set({ kycSkippedAt: now, updatedAt: now })
+			.where(eq(enpProfiles.userId, userId))
+		const next = deriveOnboardingStep(
+			{ ...enp, kycSkippedAt: now },
+			undefined
+		) as OnboardingStepKey
+		return { success: true as const, onboardingStep: next }
+	}
+
+	async completeCertificationCourse(userId: string) {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		if (!enp) {
+			throw new ORPCError("FORBIDDEN", { message: "Only ENP accounts can complete the certification course." })
+		}
+		const step = deriveOnboardingStep(enp, undefined)
+		if (step !== "certification_course") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Course completion is only available on the certification course step (current: ${step}).`,
+			})
+		}
+		const now = new Date()
+		await db
+			.update(enpProfiles)
+			.set({ courseCompletedAt: now, updatedAt: now })
+			.where(eq(enpProfiles.userId, userId))
+		const next = deriveOnboardingStep(
+			{ ...enp, courseCompletedAt: now },
+			undefined
+		) as OnboardingStepKey
+		return { success: true as const, onboardingStep: next }
 	}
 }

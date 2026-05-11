@@ -1,8 +1,8 @@
 import type { Readable } from "node:stream"
 
-import { Inject, Injectable } from "@nestjs/common"
+import { Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { desc, eq } from "drizzle-orm"
+import { asc, desc, eq, max } from "drizzle-orm"
 import type { QuicksignErrorCode, QuicksignProject } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -16,7 +16,7 @@ import {
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { env } from "@/config/env.config"
+import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 
@@ -64,6 +64,8 @@ type SignerRow = typeof quicksignSigners.$inferSelect
 
 @Injectable()
 export class QuicksignService {
+	private readonly log = new Logger(QuicksignService.name)
+
 	constructor(
 		private readonly files: FilesService,
 		private readonly dc: DoconchainAdapterService,
@@ -152,7 +154,7 @@ export class QuicksignService {
 			.select()
 			.from(quicksignSigners)
 			.where(eq(quicksignSigners.projectId, projectId))
-			.orderBy(quicksignSigners.sequenceOrder)
+			.orderBy(asc(quicksignSigners.sequenceOrder), asc(quicksignSigners.createdAt))
 	}
 
 	private documentUrlPlaceholder(fileId: string): string {
@@ -252,13 +254,22 @@ export class QuicksignService {
 				commission: enp.commission,
 				notaryAddress: enp.notaryAddress,
 			})
-			const token = await this.dc.getAccessToken(enp.email)
+			// Ensure DocOnChain project creator is the ENP (no org/service-account fallback) so vault ACLs match later reads.
+			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
+				this.log.warn(`DC TOKEN (sensitive) quicksign.createProject email=${enp.email} token=${token}`)
+			}
 			const { uuid } = await this.dc.createProjectFromPdf({
 				token,
 				pdf,
 				filename: "quicksign.pdf",
 				documentStampJson: docStamp,
 			})
+			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
+				this.log.warn(`DC PROJECT (sensitive) quicksign.createProject uuid=${uuid} email=${enp.email}`)
+			} else {
+				this.log.debug(`DC project created quicksign uuid=…${uuid.slice(-12)} email=${enp.email}`)
+			}
 			const [updated] = await db
 				.update(quicksignProjects)
 				.set({
@@ -332,7 +343,12 @@ export class QuicksignService {
 			throwQuicksign("INVALID_STATE", "Create the DOCONCHAIN project before adding signers")
 		}
 
-		const seq = input.order ?? 1
+		const [seqRow] = await db
+			.select({ maxSeq: max(quicksignSigners.sequenceOrder) })
+			.from(quicksignSigners)
+			.where(eq(quicksignSigners.projectId, row.id))
+		const seq = Number(seqRow?.maxSeq ?? 0) + 1
+
 		const now = new Date()
 		const [sig] = await db
 			.insert(quicksignSigners)
@@ -381,8 +397,9 @@ export class QuicksignService {
 		if (!enp) throw new ORPCError("BAD_REQUEST", { message: "ENP profile missing" })
 
 		this.dc.clearTokenCacheForEmail(enp.email)
-		if (env.DOCONCHAIN_ORG_EMAIL) {
-			this.dc.clearTokenCacheForEmail(env.DOCONCHAIN_ORG_EMAIL)
+		const orgFb = doconchainOrgEmailFallback()
+		if (orgFb) {
+			this.dc.clearTokenCacheForEmail(orgFb)
 		}
 
 		try {

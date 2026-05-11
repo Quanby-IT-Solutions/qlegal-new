@@ -1,18 +1,31 @@
 "use client"
 
 import * as React from "react"
+
+import type { Route } from "next"
+import Link from "next/link"
 import { useQueryClient } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
 
 import { Badge } from "@/core/components/ui/badge"
+import { buttonVariants } from "@/core/components/ui/button"
+import { Card, CardContent } from "@/core/components/ui/card"
+import { cn } from "@/core/lib/utils"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import { env } from "@/env"
 import {
 	useAppointmentStatusMutation,
 	useAppointmentsQuery,
 	type Appointment,
 } from "@/features/appointments/api/appointments.hooks"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+
+import { toast } from "sonner"
 
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
+
+import { MEETING_ENDED_BY_NOTARY_STORAGE_KEY, canAccessMeetingLobby } from "../lib/meeting-access"
 
 import { AppointmentRow } from "./appointment-row"
 import { DeclineDialog } from "./decline-dialog"
@@ -28,6 +41,15 @@ const TAB_ORDER: { key: TabKey; label: string }[] = [
 	{ key: "cancelled", label: "Cancelled" },
 	{ key: "all", label: "All" },
 ]
+
+const STATUS_VARIANT: Record<AppointmentStatus, "default" | "secondary" | "outline" | "destructive"> = {
+	pending: "outline",
+	confirmed: "default",
+	in_session: "secondary",
+	ended: "outline",
+	declined: "destructive",
+	cancelled: "outline",
+}
 
 function scheduledParts(scheduledAt: string): { date: string; time: string } {
 	try {
@@ -57,11 +79,28 @@ export type AppointmentRowModel = ReturnType<typeof toRowAppointment>
 export function AppointmentsContent() {
 	const queryClient = useQueryClient()
 	const listQuery = useAppointmentsQuery()
-	const appointments: Appointment[] = (listQuery.data as Appointment[] | undefined) ?? []
+	const profileQ = useAuthProfileMeQuery()
+	const profile = profileQ.data as { role?: string } | undefined
+	const isClientView = profile?.role === "client"
+	const appointments: Appointment[] = React.useMemo(
+		() => (listQuery.data as Appointment[] | undefined) ?? [],
+		[listQuery.data]
+	)
 	const updateStatus = useAppointmentStatusMutation()
 
 	const [activeTab, setActiveTab] = React.useState<TabKey>("pending")
 	const [declineTarget, setDeclineTarget] = React.useState<string | null>(null)
+
+	React.useEffect(() => {
+		try {
+			if (sessionStorage.getItem(MEETING_ENDED_BY_NOTARY_STORAGE_KEY) === "1") {
+				sessionStorage.removeItem(MEETING_ENDED_BY_NOTARY_STORAGE_KEY)
+				toast.info("The notary ended this meeting.")
+			}
+		} catch {
+			/* ignore */
+		}
+	}, [])
 
 	React.useEffect(() => {
 		const offPending = subscribeQlegalEvent("appointments:pending", () => {
@@ -96,7 +135,12 @@ export function AppointmentsContent() {
 	)
 
 	function handleConfirm(id: string) {
-		updateStatus.mutate({ id, status: "confirmed" })
+		updateStatus.mutate(
+			{ id, status: "confirmed" },
+			{
+				onSuccess: () => setActiveTab("confirmed"),
+			}
+		)
 	}
 
 	function handleDeclineConfirm(reason: string) {
@@ -105,19 +149,67 @@ export function AppointmentsContent() {
 		setDeclineTarget(null)
 	}
 
-	function handleStartSession(id: string) {
-		updateStatus.mutate({ id, status: "in_session" })
-	}
-
-	function handleRejoin(id: string) {
-		window.location.href = `/sessions?join=${id}`
+	if (isClientView) {
+		return (
+			<div className="space-y-3">
+				{listQuery.isError && (
+					<p className="text-destructive mb-2 text-sm">
+						Could not load appointments. Is the API running at {env.NEXT_PUBLIC_API_BASE_URL}?
+					</p>
+				)}
+				{listQuery.isLoading ? (
+					<div className="text-muted-foreground text-sm">Loading...</div>
+				) : appointments.length === 0 ? (
+					<div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
+						No appointments yet.
+					</div>
+				) : (
+					appointments.map(a => (
+						<Card key={a.id}>
+							<CardContent className="space-y-3 py-4">
+								<div className="flex items-center justify-between gap-3">
+									<div>
+										<p className="text-sm font-semibold">{a.enpName}</p>
+										<p className="text-muted-foreground text-xs">
+											{a.title} ·{" "}
+											{a.sessionMode === "in_person"
+												? SESSION_MODE_LABELS.in_person
+												: SESSION_MODE_LABELS[a.sessionMode]}
+										</p>
+									</div>
+									<div className="flex shrink-0 items-center gap-2">
+										<Badge variant={STATUS_VARIANT[a.status]}>{STATUS_LABELS[a.status]}</Badge>
+										{canAccessMeetingLobby(a) && (
+											<Link
+												href={`/appointments/${a.id}/lobby` as Route}
+												className={cn(buttonVariants({ size: "sm", variant: "default" }), "inline-flex")}
+											>
+												{a.status === "confirmed" ? "Start meeting" : "Join meeting"}
+											</Link>
+										)}
+									</div>
+								</div>
+								<p className="text-muted-foreground text-xs">
+									{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
+								</p>
+								{a.status === "pending" ? (
+									<p className="text-muted-foreground text-xs leading-snug">
+										Join appears after your notary confirms this booking (not when the calendar time alone passes).
+									</p>
+								) : null}
+							</CardContent>
+						</Card>
+					))
+				)}
+			</div>
+		)
 	}
 
 	return (
 		<>
 			{listQuery.isError && (
 				<p className="text-destructive mb-2 text-sm">
-					Could not load appointments. Is the API running at {process.env.NEXT_PUBLIC_API_BASE_URL ?? ""}?
+					Could not load appointments. Is the API running at {env.NEXT_PUBLIC_API_BASE_URL}?
 				</p>
 			)}
 			<Tabs value={activeTab} onValueChange={v => setActiveTab(v as TabKey)}>
@@ -147,8 +239,6 @@ export function AppointmentsContent() {
 									appointment={toRowAppointment(a)}
 									onConfirm={handleConfirm}
 									onDecline={setDeclineTarget}
-									onStartSession={handleStartSession}
-									onRejoin={handleRejoin}
 								/>
 							))
 						)}

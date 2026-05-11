@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	AppointmentAttachmentSchema,
 	AppointmentIdSchema,
 	AppointmentSchema,
 	CreateAppointmentSchema,
@@ -61,6 +62,16 @@ export const appointmentsContract = {
 		})
 		.input(AppointmentIdSchema)
 		.output(AppointmentSchema),
+
+	listAttachments: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/attachments",
+			summary: "List file attachments linked to this appointment (for session review)",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(z.array(AppointmentAttachmentSchema)),
 
 	create: oc
 		.route({

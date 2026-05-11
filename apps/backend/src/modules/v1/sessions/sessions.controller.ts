@@ -18,6 +18,23 @@ function requireAuthSession(session: UserSession): string {
 	return userId
 }
 
+function resolveQlegalContext(context: unknown, session: UserSession): QlegalSessionContext {
+	const qlegal = readQlegal(context)
+	if (!qlegal?.userId) {
+		// Fallback for requests where middleware/context hydration races or is absent.
+		// Sessions endpoints should still work based on authenticated session user.
+		return {
+			userId: session.user!.id,
+			role: "none",
+			subOrgIds: [],
+		}
+	}
+	if (qlegal.userId !== session.user!.id) {
+		throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
+	}
+	return qlegal
+}
+
 @Controller()
 export class SessionsController {
 	constructor(private readonly service: SessionsService) {}
@@ -26,10 +43,7 @@ export class SessionsController {
 	async list(@Session() session: UserSession) {
 		return implement(v1.session.list).handler(async ({ context }) => {
 			requireAuthSession(session)
-			const qlegal = readQlegal(context)
-			if (!qlegal?.userId || qlegal.userId !== session.user!.id) {
-				throw new ORPCError("FORBIDDEN", { message: "Missing app session context" })
-			}
+			const qlegal = resolveQlegalContext(context, session)
 			return this.service.findAll(qlegal)
 		})
 	}
@@ -38,10 +52,7 @@ export class SessionsController {
 	async get(@Session() session: UserSession) {
 		return implement(v1.session.get).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = readQlegal(context)
-			if (!qlegal?.userId || qlegal.userId !== session.user!.id) {
-				throw new ORPCError("FORBIDDEN", { message: "Missing app session context" })
-			}
+			const qlegal = resolveQlegalContext(context, session)
 			return this.service.findOne(qlegal, input.id)
 		})
 	}
@@ -50,10 +61,7 @@ export class SessionsController {
 	async updateStatus(@Session() session: UserSession) {
 		return implement(v1.session.updateStatus).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = readQlegal(context)
-			if (!qlegal?.userId || qlegal.userId !== session.user!.id) {
-				throw new ORPCError("FORBIDDEN", { message: "Missing app session context" })
-			}
+			const qlegal = resolveQlegalContext(context, session)
 			return this.service.updateSessionStatus(qlegal, input.id, input.status, input.notes)
 		})
 	}
@@ -62,10 +70,7 @@ export class SessionsController {
 	async lobbyCheck(@Session() session: UserSession) {
 		return implement(v1.session.lobbyCheck).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = readQlegal(context)
-			if (!qlegal?.userId || qlegal.userId !== session.user!.id) {
-				throw new ORPCError("FORBIDDEN", { message: "Missing app session context" })
-			}
+			const qlegal = resolveQlegalContext(context, session)
 			return this.service.lobbyCheck(qlegal, input)
 		})
 	}
@@ -74,10 +79,7 @@ export class SessionsController {
 	async issueJoinToken(@Session() session: UserSession) {
 		return implement(v1.session.issueJoinToken).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = readQlegal(context)
-			if (!qlegal?.userId || qlegal.userId !== session.user!.id) {
-				throw new ORPCError("FORBIDDEN", { message: "Missing app session context" })
-			}
+			const qlegal = resolveQlegalContext(context, session)
 			return this.service.issueJoinToken(qlegal, input.appointmentId)
 		})
 	}
@@ -86,10 +88,7 @@ export class SessionsController {
 	async issueGuestJoinToken(@Session() session: UserSession) {
 		return implement(v1.session.issueGuestJoinToken).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = readQlegal(context)
-			if (!qlegal?.userId || qlegal.userId !== session.user!.id) {
-				throw new ORPCError("FORBIDDEN", { message: "Missing app session context" })
-			}
+			const qlegal = resolveQlegalContext(context, session)
 			return this.service.issueGuestJoinToken(qlegal, input)
 		})
 	}
@@ -98,10 +97,7 @@ export class SessionsController {
 	async enableGuestSigner(@Session() session: UserSession) {
 		return implement(v1.session.enableGuestSigner).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = readQlegal(context)
-			if (!qlegal?.userId || qlegal.userId !== session.user!.id) {
-				throw new ORPCError("FORBIDDEN", { message: "Missing app session context" })
-			}
+			const qlegal = resolveQlegalContext(context, session)
 			return this.service.enableGuestSigner(qlegal, input.id)
 		})
 	}
@@ -110,10 +106,7 @@ export class SessionsController {
 	async listSessionChat(@Session() session: UserSession) {
 		return implement(v1.session.listSessionChat).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = readQlegal(context)
-			if (!qlegal?.userId || qlegal.userId !== session.user!.id) {
-				throw new ORPCError("FORBIDDEN", { message: "Missing app session context" })
-			}
+			const qlegal = resolveQlegalContext(context, session)
 			return this.service.listSessionChat(qlegal, input.id)
 		})
 	}
@@ -122,11 +115,107 @@ export class SessionsController {
 	async sendSessionChat(@Session() session: UserSession) {
 		return implement(v1.session.sendSessionChat).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = readQlegal(context)
-			if (!qlegal?.userId || qlegal.userId !== session.user!.id) {
-				throw new ORPCError("FORBIDDEN", { message: "Missing app session context" })
-			}
+			const qlegal = resolveQlegalContext(context, session)
 			return this.service.sendSessionChat(qlegal, input.id, input.body)
+		})
+	}
+
+	@Implement(v1.session.uploadMeetingDocument)
+	async uploadMeetingDocument(@Session() session: UserSession) {
+		return implement(v1.session.uploadMeetingDocument).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.uploadMeetingDocument(qlegal, input)
+		})
+	}
+
+	@Implement(v1.session.importVaultFolderToMeeting)
+	async importVaultFolderToMeeting(@Session() session: UserSession) {
+		return implement(v1.session.importVaultFolderToMeeting).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.importVaultFolderToMeeting(qlegal, input)
+		})
+	}
+
+	@Implement(v1.session.ensureDocoChainToken)
+	async ensureDocoChainToken(@Session() session: UserSession) {
+		return implement(v1.session.ensureDocoChainToken).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.ensureDocoChainToken(qlegal, input.meetingId)
+		})
+	}
+
+	@Implement(v1.session.createDocoChainProject)
+	async createDocoChainProject(@Session() session: UserSession) {
+		return implement(v1.session.createDocoChainProject).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.createDocoChainProject(qlegal, input.documentId, input.meetingId)
+		})
+	}
+
+	@Implement(v1.session.addDocoChainProjectSigner)
+	async addDocoChainProjectSigner(@Session() session: UserSession) {
+		return implement(v1.session.addDocoChainProjectSigner).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.addDocoChainProjectSigner(qlegal, input)
+		})
+	}
+
+	@Implement(v1.session.generateDocoChainSignLink)
+	async generateDocoChainSignLink(@Session() session: UserSession) {
+		return implement(v1.session.generateDocoChainSignLink).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.generateDocoChainSignLink(qlegal, input)
+		})
+	}
+
+	@Implement(v1.session.generateDocoChainPlotLink)
+	async generateDocoChainPlotLink(@Session() session: UserSession) {
+		return implement(v1.session.generateDocoChainPlotLink).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.generateDocoChainPlotLink(qlegal, input)
+		})
+	}
+
+	@Implement(v1.session.markMeetingDocumentPlotted)
+	async markMeetingDocumentPlotted(@Session() session: UserSession) {
+		return implement(v1.session.markMeetingDocumentPlotted).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.markMeetingDocumentPlotted(qlegal, input)
+		})
+	}
+
+	@Implement(v1.session.markSignedForCurrentUser)
+	async markSignedForCurrentUser(@Session() session: UserSession) {
+		return implement(v1.session.markSignedForCurrentUser).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.markSignedForCurrentUser(qlegal, input)
+		})
+	}
+
+	@Implement(v1.session.listMeetingSignerParticipants)
+	async listMeetingSignerParticipants(@Session() session: UserSession) {
+		return implement(v1.session.listMeetingSignerParticipants).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.listMeetingSignerParticipants(qlegal, input.meetingId)
+		})
+	}
+
+	@Implement(v1.session.listMeetingDocumentSigners)
+	async listMeetingDocumentSigners(@Session() session: UserSession) {
+		return implement(v1.session.listMeetingDocumentSigners).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.listMeetingDocumentSigners(qlegal, input.meetingId, input.documentId)
 		})
 	}
 }

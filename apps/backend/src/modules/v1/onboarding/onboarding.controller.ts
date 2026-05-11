@@ -44,4 +44,26 @@ export class OnboardingController {
 			return this.service.startHypervergeAttempt(userId)
 		})
 	}
+
+	@Implement(v1.onboarding.skipEnpKyc)
+	async skipEnpKyc(@Session() session: UserSession) {
+		return implement(v1.onboarding.skipEnpKyc).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return this.service.skipEnpKyc(userId)
+		})
+	}
+
+	@Implement(v1.onboarding.completeCertificationCourse)
+	async completeCertificationCourse(@Session() session: UserSession) {
+		return implement(v1.onboarding.completeCertificationCourse).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return this.service.completeCertificationCourse(userId)
+		})
+	}
 }

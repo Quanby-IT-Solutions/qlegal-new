@@ -16,6 +16,17 @@ export const UserProfileSchema = z.object({
 	role: UserRoleEnum,
 	avatarUrl: z.string().nullable(),
 	phone: z.string().nullable(),
+	/** Client-only; null when not a client or unset */
+	organization: z.string().nullable(),
+	position: z.string().nullable(),
+	/** ENP name prefix (Atty., etc.); null for clients */
+	namePrefix: z.string().nullable(),
+	/** IBP roll number (ENP onboarding) */
+	rollNumber: z.string().nullable(),
+	/** Region / province / city (ENP) */
+	regionProvinceCity: z.string().nullable(),
+	/** Full office address for notarial practice (ENP) */
+	officeAddress: z.string().nullable(),
 	identityStatus: IdentityStatusEnum,
 	certificateStatus: CertificateStatusEnum,
 	onboardingStep: OnboardingStepEnum,
@@ -31,6 +42,18 @@ export const UpdateProfileSchema = z.object({
 	name: z.string().min(1).max(255).optional(),
 	phone: z.string().optional(),
 	avatarUrl: z.string().url().optional(),
+	organization: z.string().max(500).optional(),
+	position: z.string().max(255).optional(),
+	namePrefix: z.string().max(64).optional(),
+	rollNumber: z.string().max(128).optional(),
+	commissionExpiry: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+	regionProvinceCity: z.string().max(500).optional(),
+	officeAddress: z.string().max(2000).optional(),
+})
+
+/** First-time OAuth: create ENP or client profile when none exists yet. */
+export const BootstrapRoleSchema = z.object({
+	role: z.enum(["enp", "client"]),
 })
 
 export const HypervergeTransactionSchema = z.object({
@@ -46,4 +69,5 @@ export const HypervergeTransactionSchema = z.object({
 
 export type UserProfile = z.infer<typeof UserProfileSchema>
 export type UpdateProfile = z.infer<typeof UpdateProfileSchema>
+export type BootstrapRole = z.infer<typeof BootstrapRoleSchema>
 export type HypervergeTransaction = z.infer<typeof HypervergeTransactionSchema>

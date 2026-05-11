@@ -1,16 +1,40 @@
-import { getSession } from "@/services/better-auth/auth-server"
+import type { UserProfile } from "@repo/contracts"
+
+import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { SiteNav } from "@/features/navigation/components/site-nav"
 import type { SiteRole } from "@/features/navigation/nav-config"
+import { getSession } from "@/services/better-auth/auth-server"
+
+/**
+ * ENP/client roles live on the auth profile (`/profile/me`), not on the Better Auth session user row
+ * (`session.user.role` is unset). Without this mapping, nav always defaulted to the ENP link set.
+ */
+function siteRoleFromUserProfile(role: UserProfile["role"]): SiteRole {
+	switch (role) {
+		case "client":
+			return "client"
+		case "enp":
+			return "attorney_enp"
+		case "admin":
+			return "admin"
+		case "sub_org_admin":
+			return "attorney_enp"
+	}
+}
 
 export async function SiteNavServer() {
 	const session = await getSession()
 	const user = session
 		? { name: session.user.name, email: session.user.email, image: session.user.image }
 		: null
-	const rawRole =
-		session?.user && "role" in session.user ? (session.user.role as string | undefined) : undefined
-	const role: SiteRole | null =
-		rawRole === "attorney_enp" || rawRole === "client" || rawRole === "admin" ? rawRole : null
+
+	let role: SiteRole | null = null
+	if (session) {
+		const profile = await loadDashboardProfile()
+		if (profile) {
+			role = siteRoleFromUserProfile(profile.role)
+		}
+	}
 
 	return <SiteNav user={user} role={role} />
 }

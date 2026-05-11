@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract"
 
 import {
+	EnpOnboardingGateResponseSchema,
 	OnboardingProgressSchema,
 	OnboardingStepResultSchema,
 	StartHypervergeAttemptResponseSchema,
@@ -35,4 +36,22 @@ export const onboardingContract = {
 			tags: ["Onboarding"],
 		})
 		.output(StartHypervergeAttemptResponseSchema),
+
+	skipEnpKyc: oc
+		.route({
+			method: "POST",
+			path: "/onboarding/enp/kyc/skip",
+			summary: "Skip KYC for now (ENP onboarding); complete verification later from the dashboard",
+			tags: ["Onboarding"],
+		})
+		.output(EnpOnboardingGateResponseSchema),
+
+	completeCertificationCourse: oc
+		.route({
+			method: "POST",
+			path: "/onboarding/enp/course/complete",
+			summary: "Mark the read-through certification course complete (ENP)",
+			tags: ["Onboarding"],
+		})
+		.output(EnpOnboardingGateResponseSchema),
 }

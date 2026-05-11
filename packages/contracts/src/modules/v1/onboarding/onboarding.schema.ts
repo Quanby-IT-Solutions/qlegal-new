@@ -29,7 +29,13 @@ export const StartHypervergeAttemptResponseSchema = z.object({
 	sdkVersion: z.string(),
 })
 
+export const EnpOnboardingGateResponseSchema = z.object({
+	success: z.literal(true),
+	onboardingStep: OnboardingStepEnum,
+})
+
 export type OnboardingProgress = z.infer<typeof OnboardingProgressSchema>
 export type SubmitOnboardingStep = z.infer<typeof SubmitOnboardingStepSchema>
 export type OnboardingStepResult = z.infer<typeof OnboardingStepResultSchema>
 export type StartHypervergeAttemptResponse = z.infer<typeof StartHypervergeAttemptResponseSchema>
+export type EnpOnboardingGateResponse = z.infer<typeof EnpOnboardingGateResponseSchema>

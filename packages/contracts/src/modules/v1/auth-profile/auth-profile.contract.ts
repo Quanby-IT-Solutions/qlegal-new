@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	BootstrapRoleSchema,
 	HypervergeTransactionSchema,
 	UpdateProfileSchema,
 	UserProfileSchema,
@@ -26,6 +27,16 @@ export const authProfileContract = {
 			tags: ["Auth Profile"],
 		})
 		.input(UpdateProfileSchema)
+		.output(UserProfileSchema),
+
+	bootstrapRole: oc
+		.route({
+			method: "POST",
+			path: "/profile/me/bootstrap-role",
+			summary: "Create ENP or client profile on first sign-in (idempotent if a profile already exists)",
+			tags: ["Auth Profile"],
+		})
+		.input(BootstrapRoleSchema)
 		.output(UserProfileSchema),
 
 	identityHistory: oc

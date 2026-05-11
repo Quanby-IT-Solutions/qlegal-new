@@ -292,6 +292,10 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 	/** SHA-256 hex of the active booking invite token (nullable = no invite) */
 	bookingInviteTokenHash: t.text("booking_invite_token_hash").unique(),
 	bookingInviteExpiresAt: t.timestamp("booking_invite_expires_at"),
+	/** Set when ENP explicitly skips KYC during onboarding (can verify later). */
+	kycSkippedAt: t.timestamp("kyc_skipped_at"),
+	/** ENP certification course (read-through modules) marked complete. */
+	courseCompletedAt: t.timestamp("course_completed_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
@@ -571,6 +575,38 @@ export const quicksignSigners = createTable(
 	]
 )
 
+/** In-session signing state: one row per (appointment, document file, signer user). Status pending | signed. */
+export const meetingSignatureRequests = createTable(
+	"meeting_signature_requests",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		documentFileObjectId: t
+			.text("document_file_object_id")
+			.notNull()
+			.references(() => fileObjects.id, { onDelete: "cascade" }),
+		signerUserId: t
+			.text("signer_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		status: t.text("status").notNull().default("pending").$type<"pending" | "signed">(),
+		signedAt: t.timestamp("signed_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("meeting_sig_req_appt_doc_idx").on(t.appointmentId, t.documentFileObjectId),
+		uniqueIndex("meeting_sig_req_meeting_doc_signer_uidx").on(
+			t.appointmentId,
+			t.documentFileObjectId,
+			t.signerUserId
+		),
+	]
+)
+
 // ============================================================================
 // REGISTRY + SUPREME COURT SYNC (E7)
 // ============================================================================
@@ -825,6 +861,7 @@ export const relations = defineRelations(
 		appointmentDocuments,
 		quicksignProjects,
 		quicksignSigners,
+		meetingSignatureRequests,
 		sessionRooms,
 		sessionMessages,
 		sessionRoomGuests,
@@ -1054,6 +1091,20 @@ export const relations = defineRelations(
 				to: r.quicksignProjects.id,
 			}),
 		},
+		meetingSignatureRequests: {
+			appointment: r.one.appointments({
+				from: r.meetingSignatureRequests.appointmentId,
+				to: r.appointments.id,
+			}),
+			documentFile: r.one.fileObjects({
+				from: r.meetingSignatureRequests.documentFileObjectId,
+				to: r.fileObjects.id,
+			}),
+			signer: r.one.users({
+				from: r.meetingSignatureRequests.signerUserId,
+				to: r.users.id,
+			}),
+		},
 		appointmentDocuments: {
 			appointment: r.one.appointments({
 				from: r.appointmentDocuments.appointmentId,
@@ -1153,6 +1204,7 @@ export const schema = Object.assign(
 		appointmentDocuments,
 		quicksignProjects,
 		quicksignSigners,
+		meetingSignatureRequests,
 		sessionRooms,
 		sessionMessages,
 		sessionRoomGuests,

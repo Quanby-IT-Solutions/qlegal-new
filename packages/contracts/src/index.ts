@@ -12,6 +12,7 @@ export type { ContractRouter } from "@orpc/contract"
 // Commonly used inferred DTOs for web + services
 export type {
 	Appointment,
+	AppointmentAttachment,
 	CreateAppointment,
 	DirectorySearchInput,
 	NotaryDirectoryEntry,
@@ -36,4 +37,9 @@ export type {
 	FinalizeSessionDraftInput,
 	RegistryAct,
 } from "./modules/v1/registry/registry.schema.js"
-export type { UserProfile } from "./modules/v1/auth-profile/auth-profile.schema.js"
+export type {
+	BootstrapRole,
+	UpdateProfile,
+	UserProfile,
+} from "./modules/v1/auth-profile/auth-profile.schema.js"
+export type { OnboardingProgress } from "./modules/v1/onboarding/onboarding.schema.js"

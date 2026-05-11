@@ -78,7 +78,10 @@ export const UserRoleEnum = z.enum(["enp", "client", "admin", "sub_org_admin"])
 
 export const OnboardingStepEnum = z.enum([
 	"profile",
+	"client_profile",
+	"professional_profile",
 	"identity_verification",
+	"certification_course",
 	"certificate_upload",
 	"commission_details",
 	"review",

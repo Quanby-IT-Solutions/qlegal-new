@@ -2,9 +2,11 @@
 
 import * as React from "react"
 
-import { Badge } from "@/core/components/ui/badge"
+import { useQueryClient } from "@tanstack/react-query"
+
+import type { RegistryAct as RegistryActApi, UserProfile } from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import {
 	Select,
@@ -13,17 +15,17 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
+import { useRegistryActsQuery, useRegistryBulkScSyncMutation } from "../api/registry.hooks"
 import {
-	ACT_TYPE_LABELS,
-	FIXTURE_REGISTRY_ACTS,
+	REGISTRY_ACT_TYPE_LABELS,
 	generateCsvContent,
-	getRegistryKpis,
-	type ActType,
 	type RegistryAct,
-	type SCSyncStatus,
-	type UserRole,
+	type RegistryActType,
 } from "../lib/fixtures"
+import { mapApiRegistryActToRow } from "../lib/map-api-registry-act"
+
 import { BulkSyncDialog } from "./bulk-sync-dialog"
 import { RegistryKpiTiles } from "./registry-kpi-tiles"
 import { RegistryTable } from "./registry-table"
@@ -32,26 +34,37 @@ import { RoleGate } from "./role-gate"
 const ITEMS_PER_PAGE = 5
 
 export function RegistryContent() {
-	const [fixtureRole, setFixtureRole] = React.useState<UserRole>("enp")
-	const [acts, setActs] = React.useState<RegistryAct[]>(FIXTURE_REGISTRY_ACTS)
+	const queryClient = useQueryClient()
+	const profileQ = useAuthProfileMeQuery()
+	const profile = profileQ.data as UserProfile | undefined
+	const role = profile?.role
+	const isEnp = role === "enp"
+
+	const listQ = useRegistryActsQuery(Boolean(isEnp && !profileQ.isPending))
+	const bulkMutation = useRegistryBulkScSyncMutation()
+
+	const rawList = Array.isArray(listQ.data) ? (listQ.data as RegistryActApi[]) : []
+	const acts = React.useMemo(() => rawList.map(mapApiRegistryActToRow), [rawList])
+	const loadFailed = listQ.isError
+
 	const [search, setSearch] = React.useState("")
-	const [actTypeFilter, setActTypeFilter] = React.useState<ActType | "all">("all")
+	const [actTypeFilter, setActTypeFilter] = React.useState<RegistryActType | "all">("all")
 	const [page, setPage] = React.useState(1)
 	const [bulkOpen, setBulkOpen] = React.useState(false)
 
 	const filtered = React.useMemo(() => {
 		let result = acts
 		if (actTypeFilter !== "all") {
-			result = result.filter((a) => a.actType === actTypeFilter)
+			result = result.filter(a => a.actType === actTypeFilter)
 		}
 		if (search.trim()) {
 			const q = search.toLowerCase()
 			result = result.filter(
-				(a) =>
+				a =>
 					a.registryNo.toLowerCase().includes(q) ||
 					a.documentTitle.toLowerCase().includes(q) ||
 					a.nrid.toLowerCase().includes(q) ||
-					a.principals.some((p) => p.name.toLowerCase().includes(q))
+					a.principals.some(p => p.name.toLowerCase().includes(q))
 			)
 		}
 		return result
@@ -65,57 +78,28 @@ export function RegistryContent() {
 		setPage(1)
 	}, [search, actTypeFilter])
 
-	const kpis = React.useMemo(() => getRegistryKpis(), [])
+	const kpis = React.useMemo(() => {
+		const now = new Date()
+		const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
+		const total = acts.length
+		const monthly = acts.filter(a => a.date.startsWith(ym)).length
+		const pendingSync = acts.filter(a => a.scSync === "pending" || a.scSync === "not_started").length
+		return { total, monthly, pendingSync }
+	}, [acts])
 
 	const pendingIds = React.useMemo(
-		() =>
-			acts
-				.filter((a) => a.scSync === "pending" || a.scSync === "not_started")
-				.map((a) => a.id),
+		() => acts.filter(a => a.scSync === "pending" || a.scSync === "not_started").map(a => a.id),
 		[acts]
 	)
 
-	const handleSyncAct = React.useCallback((id: string) => {
-		setActs((prev) =>
-			prev.map((a) =>
-				a.id === id
-					? { ...a, scSync: "synced" as SCSyncStatus, scFailureReason: null, scFailureTimestamp: null }
-					: a
-			)
-		)
-	}, [])
-
-	const handleRefetchDC = React.useCallback((id: string) => {
-		setActs((prev) =>
-			prev.map((a) =>
-				a.id === id
-					? { ...a, dcStatus: "uploaded" as const, dcVaultLink: `https://doconchain.example/vault/${a.id}` }
-					: a
-			)
-		)
-	}, [])
-
-	const handleBulkSyncComplete = React.useCallback(
-		(results: Record<string, "synced" | "failed" | "pending_pdf">) => {
-			setActs((prev) =>
-				prev.map((a) => {
-					const r = results[a.id]
-					if (!r) return a
-					if (r === "synced")
-						return { ...a, scSync: "synced" as SCSyncStatus, scFailureReason: null, scFailureTimestamp: null }
-					if (r === "failed")
-						return {
-							...a,
-							scSync: "failed" as SCSyncStatus,
-							scFailureReason: "Bulk sync failed — timeout",
-							scFailureTimestamp: new Date().toISOString(),
-						}
-					return a
-				})
-			)
+	const runSync = React.useCallback(
+		async (id: string) => {
+			await bulkMutation.mutateAsync([id])
 		},
-		[]
+		[bulkMutation]
 	)
+
+	const refetchList = React.useCallback(() => queryClient.invalidateQueries(), [queryClient])
 
 	const handleExportCsv = React.useCallback(() => {
 		const csv = generateCsvContent(filtered)
@@ -139,41 +123,52 @@ export function RegistryContent() {
 		URL.revokeObjectURL(url)
 	}, [filtered])
 
-	if (fixtureRole !== "enp") {
-		return (
-			<div className="space-y-4">
-				<FixtureRoleControl role={fixtureRole} onChange={setFixtureRole} />
-				<RoleGate role={fixtureRole} />
-			</div>
-		)
+	if (profileQ.isPending) {
+		return <p className="text-muted-foreground text-sm">Loading…</p>
 	}
+
+	if (!isEnp) {
+		return <RoleGate role={role ?? "client"} />
+	}
+
+	if (listQ.isLoading) {
+		return <p className="text-muted-foreground text-sm">Loading registry…</p>
+	}
+
+	const tableEmptyMessage =
+		acts.length === 0
+			? "No registry entries yet. Completed acts from your meetings show up here after the session ends and documents are finalized."
+			: "No registry acts match your search or filters."
 
 	return (
 		<div className="space-y-4">
-			<FixtureRoleControl role={fixtureRole} onChange={setFixtureRole} />
+			{loadFailed ? (
+				<div className="bg-destructive/10 text-destructive flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 px-3 py-2 text-sm">
+					<span>We couldn&apos;t load your registry. You can retry, or continue — new entries will appear once the API responds.</span>
+					<Button size="sm" variant="outline" className="shrink-0 border-destructive/40" onClick={() => void listQ.refetch()}>
+						Retry
+					</Button>
+				</div>
+			) : null}
 
 			<RegistryKpiTiles total={kpis.total} monthly={kpis.monthly} pendingSync={kpis.pendingSync} />
 
-			{/* Toolbar */}
 			<div className="flex flex-wrap items-center gap-3">
 				<Input
 					placeholder="Search registry…"
 					value={search}
-					onChange={(e) => setSearch(e.target.value)}
+					onChange={e => setSearch(e.target.value)}
 					className="w-60"
 				/>
-				<Select
-					value={actTypeFilter}
-					onValueChange={(v) => setActTypeFilter(v as ActType | "all")}
-				>
+				<Select value={actTypeFilter} onValueChange={v => setActTypeFilter(v as RegistryActType | "all")}>
 					<SelectTrigger className="w-48">
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
 						<SelectItem value="all">All Types</SelectItem>
-						{Object.entries(ACT_TYPE_LABELS).map(([k, v]) => (
+						{(Object.keys(REGISTRY_ACT_TYPE_LABELS) as RegistryActType[]).map(k => (
 							<SelectItem key={k} value={k}>
-								{v}
+								{REGISTRY_ACT_TYPE_LABELS[k]}
 							</SelectItem>
 						))}
 					</SelectContent>
@@ -196,34 +191,34 @@ export function RegistryContent() {
 
 			<RegistryTable
 				acts={paged}
-				onSyncAct={handleSyncAct}
-				onRefetchDC={handleRefetchDC}
+				runSync={runSync}
+				onRefetchList={refetchList}
+				emptyMessage={tableEmptyMessage}
 			/>
 
-			{totalPages > 1 && (
+			{filtered.length > 0 && (
 				<div className="flex items-center justify-between">
 					<p className="text-muted-foreground text-xs">
 						Showing {(safePage - 1) * ITEMS_PER_PAGE + 1}–
 						{Math.min(safePage * ITEMS_PER_PAGE, filtered.length)} of {filtered.length}
 					</p>
-					<div className="flex gap-1">
-						<Button
-							size="sm"
-							variant="outline"
-							disabled={safePage <= 1}
-							onClick={() => setPage((p) => p - 1)}
-						>
-							Previous
-						</Button>
-						<Button
-							size="sm"
-							variant="outline"
-							disabled={safePage >= totalPages}
-							onClick={() => setPage((p) => p + 1)}
-						>
-							Next
-						</Button>
-					</div>
+					{totalPages > 1 ? (
+						<div className="flex gap-1">
+							<Button size="sm" variant="outline" disabled={safePage <= 1} onClick={() => setPage(p => p - 1)}>
+								Previous
+							</Button>
+							<Button
+								size="sm"
+								variant="outline"
+								disabled={safePage >= totalPages}
+								onClick={() => setPage(p => p + 1)}
+							>
+								Next
+							</Button>
+						</div>
+					) : (
+						<span />
+					)}
 				</div>
 			)}
 
@@ -232,50 +227,8 @@ export function RegistryContent() {
 				onOpenChange={setBulkOpen}
 				pendingIds={pendingIds}
 				acts={acts}
-				onComplete={handleBulkSyncComplete}
+				runBulkSync={ids => bulkMutation.mutateAsync(ids)}
 			/>
 		</div>
-	)
-}
-
-function FixtureRoleControl({
-	role,
-	onChange,
-}: {
-	role: UserRole
-	onChange: (r: UserRole) => void
-}) {
-	const roles: { value: UserRole; label: string }[] = [
-		{ value: "enp", label: "ENP (Notary)" },
-		{ value: "client", label: "Client" },
-		{ value: "staff", label: "Staff" },
-		{ value: "admin", label: "Admin" },
-	]
-
-	return (
-		<Card className="border-dashed border-amber-500/40 bg-amber-50/30 dark:bg-amber-950/10">
-			<CardContent className="py-3">
-				<div className="flex flex-wrap items-end gap-4">
-					<div className="flex items-center gap-2">
-						<Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-400">
-							Fixture
-						</Badge>
-						<span className="text-xs font-medium">Role</span>
-					</div>
-					<Select value={role} onValueChange={(v) => onChange(v as UserRole)}>
-						<SelectTrigger className="w-44">
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							{roles.map((r) => (
-								<SelectItem key={r.value} value={r.value}>
-									{r.label}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-				</div>
-			</CardContent>
-		</Card>
 	)
 }

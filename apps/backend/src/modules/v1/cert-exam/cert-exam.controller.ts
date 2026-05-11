@@ -62,4 +62,13 @@ export class CertExamController {
 			return this.service.submitExamLegacy(userId, input.attemptId, input.answers)
 		})
 	}
+
+	@Implement(v1.certExam.devPerfectExam)
+	async devPerfectExam(@Session() session: UserSession) {
+		return implement(v1.certExam.devPerfectExam).handler(async ({ input }) => {
+			const userId = session.user?.id
+			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.devPerfectExam(userId, input.examId)
+		})
+	}
 }

@@ -5,24 +5,22 @@ import * as React from "react"
 import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/components/ui/tooltip"
+import { toast } from "sonner"
+
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import type { RegistryAct } from "../lib/fixtures"
 
 interface ScSyncButtonProps {
 	act: RegistryAct
-	onSync: (id: string) => void
+	runSync: (id: string) => Promise<void>
 }
 
-export function ScSyncButton({ act, onSync }: ScSyncButtonProps) {
+export function ScSyncButton({ act, runSync }: ScSyncButtonProps) {
 	const [loading, setLoading] = React.useState(false)
-	const [justSynced, setJustSynced] = React.useState(false)
 
-	if (act.scSync === "synced" || justSynced) {
-		return (
-			<span className="text-xs text-green-600 dark:text-green-400">
-				{justSynced ? "Done ✓" : "Synced"}
-			</span>
-		)
+	if (act.scSync === "synced") {
+		return <span className="text-xs text-green-600 dark:text-green-400">Synced</span>
 	}
 
 	if (act.commissionInactive) {
@@ -50,23 +48,25 @@ export function ScSyncButton({ act, onSync }: ScSyncButtonProps) {
 						</Button>
 					}
 				/>
-				<TooltipContent>PDF upload pending — complete upload first</TooltipContent>
+				<TooltipContent>Notarized PDF not linked yet — complete DocOnChain / vault first</TooltipContent>
 			</Tooltip>
 		)
 	}
 
-	function handleSync() {
+	async function handleSync() {
 		setLoading(true)
-		setTimeout(() => {
+		try {
+			await runSync(act.id)
+			toast.success("Sync submitted.")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "SC sync failed."))
+		} finally {
 			setLoading(false)
-			setJustSynced(true)
-			onSync(act.id)
-			setTimeout(() => setJustSynced(false), 2000)
-		}, 900)
+		}
 	}
 
 	return (
-		<Button size="sm" variant="outline" className="text-xs" onClick={handleSync} disabled={loading}>
+		<Button size="sm" variant="outline" className="text-xs" onClick={() => void handleSync()} disabled={loading}>
 			{loading ? <Spinner className="mr-1" /> : null}
 			{act.scSync === "failed" ? "Retry" : "Sync"}
 		</Button>

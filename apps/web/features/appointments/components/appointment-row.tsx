@@ -1,16 +1,18 @@
 "use client"
 
+import type { Route } from "next"
+import Link from "next/link"
+
+import type { Appointment } from "@repo/contracts"
+
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
+import { cn } from "@/core/lib/utils"
 
 import type { AppointmentRowModel } from "./appointments-content"
-import {
-	NOTARIZATION_TYPE_LABELS,
-	SESSION_MODE_LABELS,
-	STATUS_LABELS,
-	type AppointmentStatus,
-} from "../lib/labels"
+import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
+import { canAccessMeetingLobby } from "../lib/meeting-access"
 
 type RowMode = AppointmentRowModel["mode"]
 
@@ -18,8 +20,6 @@ interface AppointmentRowProps {
 	appointment: AppointmentRowModel
 	onConfirm: (id: string) => void
 	onDecline: (id: string) => void
-	onStartSession: (id: string) => void
-	onRejoin: (id: string) => void
 }
 
 const STATUS_VARIANT: Record<AppointmentStatus, "default" | "secondary" | "outline" | "destructive"> = {
@@ -41,8 +41,6 @@ export function AppointmentRow({
 	appointment: a,
 	onConfirm,
 	onDecline,
-	onStartSession,
-	onRejoin,
 }: AppointmentRowProps) {
 	return (
 		<Card size="sm">
@@ -55,8 +53,7 @@ export function AppointmentRow({
 						</Badge>
 					</div>
 					<p className="text-muted-foreground text-xs">
-						{NOTARIZATION_TYPE_LABELS[a.notarizationType]} · {MODE_LABELS_ROW[a.mode]} ·{" "}
-						{a.scheduledDate} at {a.scheduledTime}
+						{a.title} · {MODE_LABELS_ROW[a.mode]} · {a.scheduledDate} at {a.scheduledTime}
 					</p>
 					<p className="text-muted-foreground line-clamp-1 text-xs">{a.purpose}</p>
 					{a.status === "declined" && a.declineReason && (
@@ -74,15 +71,13 @@ export function AppointmentRow({
 							</Button>
 						</>
 					)}
-					{a.status === "confirmed" && a.canStart && (
-						<Button size="sm" onClick={() => onStartSession(a.id)}>
-							Start Session
-						</Button>
-					)}
-					{a.canRejoin && (
-						<Button size="sm" variant="secondary" onClick={() => onRejoin(a.id)}>
-							Re-join
-						</Button>
+					{canAccessMeetingLobby(a as Appointment) && (
+						<Link
+							href={`/appointments/${a.id}/lobby` as Route}
+							className={cn(buttonVariants({ size: "sm", variant: "default" }), "inline-flex")}
+						>
+							{a.status === "confirmed" ? "Start meeting" : "Join meeting"}
+						</Link>
 					)}
 				</div>
 			</CardContent>
