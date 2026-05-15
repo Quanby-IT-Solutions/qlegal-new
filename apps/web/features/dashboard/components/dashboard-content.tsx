@@ -90,9 +90,13 @@ function displayCertificateId(profile: UserProfile): string {
 
 function identityKycRows(profile: UserProfile): { liveness: string; idUpload: string; expiry: string } {
 	if (profile.identityStatus === "verified") {
-		return { liveness: "Complete", idUpload: "Complete", expiry: "N/A" }
+		return {
+			liveness: "Complete",
+			idUpload: "Complete",
+			expiry: `${profile.identityVerificationValidityDays}-day reverification window`,
+		}
 	}
-	return { liveness: "Pending", idUpload: "Pending", expiry: "N/A" }
+	return { liveness: "Pending", idUpload: "Pending", expiry: "—" }
 }
 
 function scCommissionBadge(profile: UserProfile): { label: string; hint: string } {
@@ -276,7 +280,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 					<div>
 						<CardTitle className="text-base">Identity Verification</CardTitle>
 					</div>
-					<Link href="/onboarding" className={buttonVariants({ variant: "outline", size: "sm" })}>
+					<Link href="/profile?focus=kyc" className={buttonVariants({ variant: "outline", size: "sm" })}>
 						Redo KYC Verification
 					</Link>
 				</CardHeader>
@@ -379,6 +383,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 function ClientDashboard({ profile }: { profile: UserProfile }) {
 	const ob = onboardingCopy(profile.onboardingStep)
 	const kyc = kycCopy(profile.identityStatus)
+	const idRows = identityKycRows(profile)
 	return (
 		<div className="space-y-8">
 			<Card className="border-border shadow-sm">
@@ -400,6 +405,35 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 				<StatCard label="Onboarding" title={ob.title} subtitle={ob.subtitle} />
 				<StatCard label="KYC Status" title={kyc.title} subtitle={kyc.subtitle} />
 			</div>
+			<Card className="border-border shadow-sm">
+				<CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+					<div>
+						<CardTitle className="text-base">Identity verification</CardTitle>
+						<CardDescription className="text-muted-foreground mt-1 text-sm leading-relaxed">
+							Required for secure bookings and messaging. Manage verification from your profile.
+						</CardDescription>
+					</div>
+					<Link href="/profile?focus=kyc" className={buttonVariants({ variant: "outline", size: "sm" })}>
+						Open KYC in profile
+					</Link>
+				</CardHeader>
+				<CardContent>
+					<dl className="divide-y divide-border">
+						<div className="flex items-center justify-between gap-4 py-3 first:pt-0">
+							<dt className="text-muted-foreground text-sm">Liveness check</dt>
+							<dd className="text-sm font-medium">{idRows.liveness}</dd>
+						</div>
+						<div className="flex items-center justify-between gap-4 py-3">
+							<dt className="text-muted-foreground text-sm">ID upload</dt>
+							<dd className="text-sm font-medium">{idRows.idUpload}</dd>
+						</div>
+						<div className="flex items-center justify-between gap-4 py-3 last:pb-0">
+							<dt className="text-muted-foreground text-sm">KYC expiry</dt>
+							<dd className="text-sm font-medium">{idRows.expiry}</dd>
+						</div>
+					</dl>
+				</CardContent>
+			</Card>
 			<Card className="border-border shadow-sm">
 				<CardHeader>
 					<CardTitle className="text-base">Quick links</CardTitle>

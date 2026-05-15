@@ -141,7 +141,7 @@ export function useMeetingDocumentSignersQuery(
 			const d = query.state.data as { completed?: boolean; persistedSignerCount?: number } | undefined
 			// Other participants never run ENP mutations in this tab, so they do not get query invalidations.
 			// Until `completed` is true, Nest skips DocOnChain vault work — cheap to poll so clients see plot/sign progress.
-			if (d && d.persistedSignerCount > 0 && !d.completed) return 12_000
+			if (d && (d.persistedSignerCount ?? 0) > 0 && !d.completed) return 12_000
 			return false
 		},
 		/** Default kept short so the client role picks up ENP-side signer / seal updates without vault polling. */

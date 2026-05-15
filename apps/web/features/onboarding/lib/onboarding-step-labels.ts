@@ -12,7 +12,7 @@ export const ONBOARDING_STEP_LABEL: Record<UserProfile["onboardingStep"], string
 	complete: "Done",
 }
 
-const CLIENT_FLOW_DISPLAY: UserProfile["onboardingStep"][] = ["profile", "client_profile"]
+const CLIENT_FLOW_DISPLAY: UserProfile["onboardingStep"][] = ["profile", "client_profile", "identity_verification"]
 
 const ENP_FLOW_DISPLAY: UserProfile["onboardingStep"][] = [
 	"profile",

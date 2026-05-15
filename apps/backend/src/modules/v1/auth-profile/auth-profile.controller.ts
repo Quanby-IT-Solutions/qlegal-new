@@ -78,4 +78,15 @@ export class AuthProfileController {
 			return this.service.getIdentityHistory(userId)
 		})
 	}
+
+	@Implement(v1.authProfile.dismissIdentityExpiryNotice)
+	async dismissIdentityExpiryNotice(@Session() session: UserSession) {
+		return implement(v1.authProfile.dismissIdentityExpiryNotice).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return this.service.dismissIdentityExpiryNotice(userId)
+		})
+	}
 }
