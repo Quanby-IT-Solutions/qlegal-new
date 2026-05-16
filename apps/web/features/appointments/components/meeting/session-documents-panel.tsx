@@ -127,7 +127,10 @@ function DocumentInstrumentCard({
 	const meetingSigningProjectId = meta?.meetingSigningProjectId ?? null
 	const projectHint = dcUuid ?? meetingSigningProjectId
 	const docoReady = Boolean(dcUuid)
-	const docName = meta?.documentName ?? (att ? fallbackFileLabel(att, index) : "No instrument yet")
+	const docName =
+		meta?.documentName?.trim() ||
+		att?.documentName?.trim() ||
+		(att ? fallbackFileLabel(att, index) : "No instrument yet")
 	const sizeText = formatBytes(meta?.sizeBytes)
 	const feesText = meta?.fees ? `PHP ${meta.fees.toFixed(2)}` : null
 	const notarizationText = meta?.notarizationType
@@ -707,12 +710,10 @@ function DocumentInstrumentCard({
 
 export function SessionDocumentsPanel({ appointmentId }: { appointmentId: string }) {
 	const q = useAppointmentAttachmentsQuery(appointmentId)
-	const itemsRaw = (q.data as AppointmentAttachment[] | undefined) ?? []
-	const items = React.useMemo(
-		() =>
-			[...itemsRaw].sort((a, b) => new Date(b.linkedAt).getTime() - new Date(a.linkedAt).getTime()),
-		[itemsRaw]
-	)
+	const items = React.useMemo(() => {
+		const raw = (q.data as AppointmentAttachment[] | undefined) ?? []
+		return [...raw].sort((a, b) => new Date(b.linkedAt).getTime() - new Date(a.linkedAt).getTime())
+	}, [q.data])
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as { role?: string; email?: string } | undefined
 	const myRole = profile?.role ?? "none"
@@ -723,6 +724,31 @@ export function SessionDocumentsPanel({ appointmentId }: { appointmentId: string
 
 	const [projectMetaByFileId, setProjectMetaByFileId] = React.useState<Record<string, ProjectMeta>>({})
 	const [signerRoleByFileId, setSignerRoleByFileId] = React.useState<Record<string, Record<string, LocalSignerRole>>>({})
+
+	React.useEffect(() => {
+		if (items.length === 0) return
+		setProjectMetaByFileId(prev => {
+			const next = { ...prev }
+			for (const att of items) {
+				const hasServerSigning =
+					typeof att.quicksignProjectId === "string" ||
+					typeof att.doconchainProjectUuid === "string" ||
+					Boolean(att.documentName?.trim()) ||
+					typeof att.sizeBytes === "number"
+				const cur = next[att.fileObjectId]
+				if (!hasServerSigning && !cur) continue
+				next[att.fileObjectId] = {
+					docoChainUuid: att.doconchainProjectUuid ?? cur?.docoChainUuid ?? null,
+					meetingSigningProjectId: att.quicksignProjectId ?? cur?.meetingSigningProjectId ?? null,
+					documentName: att.documentName?.trim() || cur?.documentName,
+					notarizationType: cur?.notarizationType,
+					fees: cur?.fees,
+					sizeBytes: typeof att.sizeBytes === "number" ? att.sizeBytes : cur?.sizeBytes,
+				}
+			}
+			return next
+		})
+	}, [items])
 
 	const mergeUploadResult = React.useCallback((result: MeetingDocumentUploadResult) => {
 		setProjectMetaByFileId(prev => ({
@@ -777,6 +803,12 @@ export function SessionDocumentsPanel({ appointmentId }: { appointmentId: string
 				</div>
 			</div>
 
+			{q.isError ? (
+				<p className="text-destructive text-xs leading-relaxed" role="alert">
+					Could not load instruments ({q.error instanceof Error ? q.error.message : "request failed"}). The list may be
+					out of date until this succeeds — try refreshing the page.
+				</p>
+			) : null}
 			{q.isLoading && <p className="text-muted-foreground text-xs">Loading attachments…</p>}
 			{!q.isLoading && items.length === 0 ? (
 				<DocumentInstrumentCard

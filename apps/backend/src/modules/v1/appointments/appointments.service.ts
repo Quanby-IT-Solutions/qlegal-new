@@ -18,6 +18,7 @@ import {
 	clientProfiles,
 	enpProfiles,
 	fileObjects,
+	quicksignProjects,
 	users,
 } from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
@@ -74,6 +75,11 @@ function splitDisplayName(name: string): { firstName: string; lastName: string }
 	if (parts.length === 0) return { firstName: "Client", lastName: "." }
 	if (parts.length === 1) return { firstName: parts[0]!, lastName: "." }
 	return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") }
+}
+
+function fileNameFromS3Key(key: string): string {
+	const parts = key.split("/")
+	return parts[parts.length - 1] ?? key
 }
 
 @Injectable()
@@ -253,23 +259,80 @@ export class AppointmentsService {
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 		this.assertAppointmentAccess(ctx, row)
 
-		const links = await db
-			.select({
-				fileObjectId: appointmentDocuments.fileObjectId,
-				mime: fileObjects.mime,
-				linkedAt: appointmentDocuments.createdAt,
-			})
-			.from(appointmentDocuments)
-			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
-			.where(and(eq(appointmentDocuments.appointmentId, appointmentId), isNull(fileObjects.deletedAt)))
-			.orderBy(desc(appointmentDocuments.createdAt))
+		try {
+			const links = await db
+				.select({
+					fileObjectId: appointmentDocuments.fileObjectId,
+					mime: fileObjects.mime,
+					linkedAt: appointmentDocuments.createdAt,
+					sizeBytes: fileObjects.sizeBytes,
+					s3Key: fileObjects.s3Key,
+				})
+				.from(appointmentDocuments)
+				.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+				.where(and(eq(appointmentDocuments.appointmentId, appointmentId), isNull(fileObjects.deletedAt)))
+				.orderBy(desc(appointmentDocuments.createdAt))
 
-		return links.map((r, idx) => ({
-			id: `${appointmentId}:${r.fileObjectId}:${idx}`,
-			fileObjectId: r.fileObjectId,
-			mimeType: r.mime,
-			linkedAt: dateToIsoOrEpoch(r.linkedAt),
-		}))
+			const fileIds = [...new Set(links.map(l => l.fileObjectId))]
+			const qsByFile = new Map<string, { id: string; doconchainProjectUuid: string | null }>()
+			if (fileIds.length > 0) {
+				const qsRows = await db
+					.select({
+						id: quicksignProjects.id,
+						documentFileObjectId: quicksignProjects.documentFileObjectId,
+						doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+					})
+					.from(quicksignProjects)
+					.where(
+						and(
+							eq(quicksignProjects.enpUserId, row.enpUserId),
+							inArray(quicksignProjects.documentFileObjectId, fileIds),
+						),
+					)
+					.orderBy(desc(quicksignProjects.createdAt))
+
+				for (const q of qsRows) {
+					if (!qsByFile.has(q.documentFileObjectId)) {
+						qsByFile.set(q.documentFileObjectId, {
+							id: q.id,
+							doconchainProjectUuid: q.doconchainProjectUuid,
+						})
+					}
+				}
+			}
+
+			return links.map((r, idx) => {
+				const qs = qsByFile.get(r.fileObjectId)
+				const mimeRaw = r.mime
+				const mimeStr =
+					typeof mimeRaw === "string" && mimeRaw.trim().length > 0
+						? mimeRaw.trim()
+						: "application/octet-stream"
+				const key = typeof r.s3Key === "string" ? r.s3Key.trim() : ""
+				const documentName = key ? fileNameFromS3Key(key) : undefined
+				const sz = r.sizeBytes
+				const sizeBytes =
+					typeof sz === "number" && Number.isFinite(sz) && sz >= 0 ? Math.floor(sz) : undefined
+
+				const out: AppointmentAttachment = {
+					id: `${appointmentId}:${r.fileObjectId}:${idx}`,
+					fileObjectId: r.fileObjectId,
+					mimeType: mimeStr,
+					linkedAt: dateToIsoOrEpoch(r.linkedAt),
+				}
+				if (documentName) out.documentName = documentName
+				if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
+				if (qs) {
+					out.quicksignProjectId = qs.id
+					out.doconchainProjectUuid = qs.doconchainProjectUuid
+				}
+				return out
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.error(`listAttachments failed appointmentId=${appointmentId}: ${msg}`)
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to list attachments" })
+		}
 	}
 
 	async create(ctx: QlegalSessionContext | null, input: CreateAppointment): Promise<Appointment> {

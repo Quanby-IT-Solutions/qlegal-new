@@ -32,6 +32,26 @@ export function MeetingNotarizedPdfPreviewDialog({
 		window.open(notarizedPdfUrl, "_blank", "noopener,noreferrer")
 	}
 
+	React.useEffect(() => {
+		if (!open) return
+		let host = ""
+		let pathSample = ""
+		try {
+			const u = new URL(notarizedPdfUrl)
+			host = u.hostname
+			pathSample = `${u.pathname}${u.search}`.slice(0, 220)
+		} catch {
+			pathSample = "(invalid-url)"
+		}
+		// eslint-disable-next-line no-console -- debug: correlate iframe PDF with vault resolution source in backend logs
+		console.info("[qlegal:meeting-vault-preview] loading notarized PDF in dialog iframe", {
+			documentLabel,
+			urlHost: host,
+			urlPathSample: pathSample,
+			hint: "Backend [DocOnChain notarized PDF resolved] shows which API path produced this URL.",
+		})
+	}, [open, notarizedPdfUrl, documentLabel])
+
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="flex max-h-[min(90vh,900px)] w-[min(960px,calc(100vw-1.5rem))] flex-col gap-0 p-0 sm:max-w-[min(960px,calc(100vw-1.5rem))]">

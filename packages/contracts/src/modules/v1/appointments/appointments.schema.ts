@@ -67,6 +67,12 @@ export const AppointmentAttachmentSchema = z.object({
 	fileObjectId: z.string(),
 	mimeType: z.string(),
 	linkedAt: z.string(),
+	/** From storage key when available */
+	documentName: z.string().optional(),
+	sizeBytes: z.number().int().nonnegative().optional(),
+	/** Latest meeting signing project for this file (ENP-owned), when present */
+	quicksignProjectId: z.string().nullable().optional(),
+	doconchainProjectUuid: z.string().nullable().optional(),
 })
 
 export const UpdateAppointmentStatusSchema = z.object({

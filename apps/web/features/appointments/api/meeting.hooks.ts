@@ -17,6 +17,9 @@ function devMeetingObs(tag: string, phase: "request" | "success", detail: Record
 
 let lastMeetingVaultDiagFingerprint = ""
 
+/** Tracks `completed` across polls so we can log the exact response when the chain first completes. */
+const prevSignersCompletedByMeetingDoc = new Map<string, boolean>()
+
 /** Why the meeting UI may not show View/Download for the sealed PDF (server resolves URL; browser only sees this payload). */
 function logMeetingDocumentSignersVaultDiag(args: {
 	meetingId: string | undefined
@@ -98,6 +101,7 @@ export function useAppointmentAttachmentsQuery(appointmentId: string | undefined
 		}),
 		enabled: Boolean(appointmentId),
 		staleTime: 15 * 1000,
+		retry: 1,
 	})
 }
 
@@ -141,7 +145,7 @@ export function useMeetingDocumentSignersQuery(
 			const d = query.state.data as { completed?: boolean; persistedSignerCount?: number } | undefined
 			// Other participants never run ENP mutations in this tab, so they do not get query invalidations.
 			// Until `completed` is true, Nest skips DocOnChain vault work — cheap to poll so clients see plot/sign progress.
-			if (d && d.persistedSignerCount > 0 && !d.completed) return 12_000
+			if (d && (d.persistedSignerCount ?? 0) > 0 && !d.completed) return 12_000
 			return false
 		},
 		/** Default kept short so the client role picks up ENP-side signer / seal updates without vault polling. */
@@ -164,12 +168,35 @@ export function useMeetingDocumentSignersQuery(
 				plotCompletedAt: string | null
 				notarizedDocumentUrl: string | null
 			}
+			const docKey = `${meetingId ?? ""}::${documentId ?? ""}`
+			// eslint-disable-next-line no-console -- operator diagnostics (filter: qlegal:meeting-vault)
+			console.info("[qlegal:meeting-vault] fetching listMeetingDocumentSigners (server resolves DocOnChain vault URL when completed)", {
+				meetingId,
+				documentId,
+			})
 			try {
 				// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 				const data = (await (orpcClient as any).session.listMeetingDocumentSigners({
 					meetingId,
 					documentId,
 				})) as Payload
+				const wasCompleted = prevSignersCompletedByMeetingDoc.get(docKey) ?? false
+				if (data.completed && !wasCompleted) {
+					// eslint-disable-next-line no-console
+					console.info(
+						"[qlegal:meeting-vault] SIGNING_CHAIN_JUST_COMPLETED — all signers signed in this payload; server ran vault resolution in this same request",
+						{
+							meetingId,
+							documentId,
+							notarizedDocumentUrlPresent: Boolean(data.notarizedDocumentUrl?.trim()),
+							signedCount: data.signedCount,
+							totalCount: data.totalCount,
+							hint:
+								"If the PDF shows signatures but no notarial seal, check Nest `[DocOnChain notarized PDF resolved]` — `*_project_get` / paths containing `file-reference-` are often interim; prefer logs ending in `vault_item_download` or `vault_row_url_fields` for sealed output.",
+						},
+					)
+				}
+				prevSignersCompletedByMeetingDoc.set(docKey, data.completed)
 				logMeetingDocumentSignersVaultDiag({ meetingId, documentId, data })
 				return data
 			} catch (err) {
