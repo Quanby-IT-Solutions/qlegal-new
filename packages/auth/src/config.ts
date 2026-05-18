@@ -20,9 +20,10 @@ export const authEnv = createEnv({
 		BETTER_AUTH_TRUSTED_ORIGINS: z.string(),
 		BETTER_AUTH_COOKIE_DOMAIN: z.string().optional(),
 		/**
-		 * Public origin of the API as seen by the browser for OAuth (redirect_uri).
-		 * In dev, default `http://localhost:3000` so Google matches "localhost" entries
-		 * even when the Nest process is reached via `127.0.0.1` (e.g. Next rewrites).
+		 * Public origin used for OAuth redirect_uri and auth URLs (must match the tab
+		 * origin). In dev, default `http://localhost:3001` (Next.js; `/api` proxies to Nest).
+		 * If this points at a different host/port than the browser, Google’s callback
+		 * will not receive OAuth state cookies → `please_restart_the_process`.
 		 */
 		BETTER_AUTH_URL: z.string().url().optional(),
 
@@ -51,7 +52,7 @@ export const AUTH_BASE_PATH = "/api/v1/auth"
 
 function resolveBetterAuthBaseURL(): string | undefined {
 	if (authEnv.BETTER_AUTH_URL) return authEnv.BETTER_AUTH_URL
-	if (process.env.NODE_ENV === "development") return "http://localhost:3000"
+	if (process.env.NODE_ENV === "development") return "http://localhost:3001"
 	return undefined
 }
 
