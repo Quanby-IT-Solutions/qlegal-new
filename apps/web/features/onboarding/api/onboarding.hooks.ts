@@ -27,6 +27,33 @@ export function useStartHypervergeAttemptMutation() {
 	})
 }
 
+export function useSyncHypervergeSdkCallbackMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		...api.onboarding.syncHypervergeSdkCallback.mutationOptions(),
+		onSettled: () => {
+			void queryClient.invalidateQueries({
+				queryKey: api.authProfile.me.queryOptions().queryKey,
+			})
+			void queryClient.invalidateQueries({
+				queryKey: api.onboarding.progress.queryOptions().queryKey,
+			})
+		},
+	})
+}
+
+export function useDismissIdentityExpiryNoticeMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		...api.authProfile.dismissIdentityExpiryNotice.mutationOptions(),
+		onSettled: () => {
+			void queryClient.invalidateQueries({
+				queryKey: api.authProfile.me.queryOptions().queryKey,
+			})
+		},
+	})
+}
+
 export function useSkipEnpKycMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({

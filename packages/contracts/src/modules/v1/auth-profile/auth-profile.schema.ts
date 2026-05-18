@@ -35,6 +35,10 @@ export const UserProfileSchema = z.object({
 	/** Issued ENP certificate public id (e.g. QL-ENP-…); null until certified */
 	certificateId: z.string().nullable(),
 	subOrgId: z.string().nullable(),
+	/** ISO timestamp when identity last lapsed (post-expiry notice); cleared on dismiss or new verification */
+	identityLastExpiredAt: z.string().nullable(),
+	/** Configured validity window for identity checks (days); same semantics as quanby `kycVerificationValidityDays` */
+	identityVerificationValidityDays: z.number().int().positive(),
 	...TimestampFields,
 })
 

@@ -228,6 +228,18 @@ export const clientProfiles = createTable("client_profiles", t => ({
 	phoneE164: t.text("phone_e164"),
 	organization: t.text("organization"),
 	position: t.text("position"),
+	identityStatus: t
+		.text("identity_status")
+		.notNull()
+		.default("unverified")
+		.$type<"unverified" | "pending" | "verified" | "failed">(),
+	identityVerifiedAt: t.timestamp("identity_verified_at"),
+	identityLastExpiredAt: t.timestamp("identity_last_expired_at"),
+	latestHypervergeTxnId: t
+		.text("latest_hyperverge_txn_id")
+		.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
+	kycSkippedAt: t.timestamp("kyc_skipped_at"),
+	retakeCount: t.integer("retake_count").notNull().default(0),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
@@ -265,7 +277,11 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 		.text("identity_status")
 		.notNull()
 		.default("pending")
-		.$type<"pending" | "verified" | "failed">(),
+		.$type<"unverified" | "pending" | "verified" | "failed">(),
+	/** Set when Hyperverge identity verification succeeds; cleared on expiry revert (quanby kycVerifiedAt parity). */
+	identityVerifiedAt: t.timestamp("identity_verified_at"),
+	/** Post-expiry notice flag (quanby kycLastExpiredAt parity); cleared on dismiss or new verification. */
+	identityLastExpiredAt: t.timestamp("identity_last_expired_at"),
 	latestHypervergeTxnId: t
 		.text("latest_hyperverge_txn_id")
 		.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
@@ -969,6 +985,10 @@ export const relations = defineRelations(
 			subOrg: r.one.subOrgs({
 				from: r.clientProfiles.subOrgId,
 				to: r.subOrgs.id,
+			}),
+			latestHypervergeTxn: r.one.hypervergeTransactions({
+				from: r.clientProfiles.latestHypervergeTxnId,
+				to: r.hypervergeTransactions.id,
 			}),
 		},
 		enpProfiles: {

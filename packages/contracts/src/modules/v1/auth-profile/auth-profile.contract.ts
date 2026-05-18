@@ -47,4 +47,13 @@ export const authProfileContract = {
 			tags: ["Auth Profile"],
 		})
 		.output(z.array(HypervergeTransactionSchema)),
+
+	dismissIdentityExpiryNotice: oc
+		.route({
+			method: "POST",
+			path: "/profile/me/identity-expiry-dismiss",
+			summary: "Clear post-expiry identity notice flag (ENP; quanby dismissKycExpiryNotice parity)",
+			tags: ["Auth Profile"],
+		})
+		.output(z.object({ ok: z.literal(true) })),
 }

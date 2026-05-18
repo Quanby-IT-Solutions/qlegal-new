@@ -14,8 +14,12 @@ import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 import type { QlegalRole } from "@/common/session/qlegal-session.types"
 import { deriveOnboardingStep } from "@/modules/v1/onboarding/derive-onboarding-step"
+import {
+	expireClientIdentityIfNeeded,
+	expireEnpIdentityIfNeeded,
+} from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
-import { calendarYmdFromDate, ensureSerializableDate } from "@/utils/safe-timestamp"
+import { calendarYmdFromDate, dateToIsoOrNull, ensureSerializableDate } from "@/utils/safe-timestamp"
 
 type UserProfileDto = V1Outputs["authProfile"]["me"]
 type HypervergeTransactionDto = V1Outputs["authProfile"]["identityHistory"][number]
@@ -28,8 +32,10 @@ type CertificateStatusApi = UserProfileDto["certificateStatus"]
 type UserRoleApi = UserProfileDto["role"]
 type HypervergeStatusApi = HypervergeTransactionDto["status"]
 
-function mapIdentityFromEnp(dbStatus: "pending" | "verified" | "failed"): IdentityStatusApi {
+function mapIdentityFromEnp(dbStatus: "unverified" | "pending" | "verified" | "failed"): IdentityStatusApi {
 	switch (dbStatus) {
+		case "unverified":
+			return "unverified"
 		case "pending":
 			return "pending"
 		case "verified":
@@ -216,10 +222,21 @@ export class AuthProfileService {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
-		const [enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		let [enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		let [clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+
+		if (enpRow) {
+			await expireEnpIdentityIfNeeded(userId)
+			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		}
+		if (clientRow && !enpRow) {
+			await expireClientIdentityIfNeeded(userId)
+			;[clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		}
 
 		const role = apiRoleFromSession(qlegalRole, Boolean(enpRow), Boolean(clientRow))
+
+		const validityDays = env.KYC_VERIFICATION_VALIDITY_DAYS
 
 		if (enpRow) {
 			return {
@@ -242,6 +259,8 @@ export class AuthProfileService {
 				commissionExpiry: calendarYmdFromDate(enpRow.commissionValidUntil ?? undefined),
 				certificateId: enpRow.certificateId ?? null,
 				subOrgId: enpRow.subOrgId,
+				identityLastExpiredAt: dateToIsoOrNull(enpRow.identityLastExpiredAt ?? undefined),
+				identityVerificationValidityDays: validityDays,
 				createdAt: ensureSerializableDate(userRow.createdAt),
 				updatedAt: ensureSerializableDate(userRow.updatedAt),
 			}
@@ -261,13 +280,15 @@ export class AuthProfileService {
 				rollNumber: null,
 				regionProvinceCity: null,
 				officeAddress: null,
-				identityStatus: "unverified",
+				identityStatus: mapIdentityFromEnp(clientRow.identityStatus),
 				certificateStatus: "none",
 				onboardingStep: deriveOnboardingStep(undefined, clientRow),
 				commissionNumber: null,
 				commissionExpiry: null,
 				certificateId: null,
 				subOrgId: clientRow.subOrgId ?? null,
+				identityLastExpiredAt: dateToIsoOrNull(clientRow.identityLastExpiredAt ?? undefined),
+				identityVerificationValidityDays: validityDays,
 				createdAt: ensureSerializableDate(userRow.createdAt),
 				updatedAt: ensureSerializableDate(userRow.updatedAt),
 			}
@@ -293,6 +314,8 @@ export class AuthProfileService {
 			commissionExpiry: null,
 			certificateId: null,
 			subOrgId: null,
+			identityLastExpiredAt: null,
+			identityVerificationValidityDays: validityDays,
 			createdAt: ensureSerializableDate(userRow.createdAt),
 			updatedAt: ensureSerializableDate(userRow.updatedAt),
 		}
@@ -393,6 +416,27 @@ export class AuthProfileService {
 		}
 
 		return this.getProfile(userId, qRole)
+	}
+
+	async dismissIdentityExpiryNotice(userId: string): Promise<{ ok: true }> {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		const now = new Date()
+		if (enp) {
+			await db
+				.update(enpProfiles)
+				.set({ identityLastExpiredAt: null, updatedAt: now })
+				.where(eq(enpProfiles.userId, userId))
+			return { ok: true as const }
+		}
+		if (client) {
+			await db
+				.update(clientProfiles)
+				.set({ identityLastExpiredAt: null, updatedAt: now })
+				.where(eq(clientProfiles.userId, userId))
+			return { ok: true as const }
+		}
+		throw new NotFoundException("Profile not found")
 	}
 
 	async getIdentityHistory(userId: string): Promise<HypervergeTransactionDto[]> {

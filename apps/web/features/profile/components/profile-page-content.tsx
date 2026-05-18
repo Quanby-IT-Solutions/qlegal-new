@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { useSearchParams } from "next/navigation"
+import { useQueryClient } from "@tanstack/react-query"
 
 import type { UserProfile } from "@repo/contracts"
 
@@ -12,8 +14,13 @@ import { Separator } from "@/core/components/ui/separator"
 
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { FIXTURE_ENP_PROFILE, type EnpProfile } from "@/features/onboarding/lib/fixtures"
+import { orpc } from "@/services/orpc/client"
 
 import { EditableCard } from "./editable-card"
+import { IdentityVerificationCard } from "./identity-verification-card"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
+const api = orpc as any
 
 function roleDisplayLabel(role: string): string {
 	switch (role) {
@@ -40,9 +47,26 @@ function ReadOnlyField({ label, value }: { label: string; value: string }) {
 }
 
 export function ProfilePageContent() {
-	const { data: profileData, isPending, isError } = useAuthProfileMeQuery()
+	const searchParams = useSearchParams()
+	const queryClient = useQueryClient()
+	const { data: profileData, isPending, isError, refetch } = useAuthProfileMeQuery()
 	const profile = profileData as UserProfile | undefined
 	const [form, setForm] = React.useState<EnpProfile>(FIXTURE_ENP_PROFILE)
+
+	React.useEffect(() => {
+		if (searchParams.get("focus") !== "kyc") return
+		requestAnimationFrame(() => {
+			document.getElementById("profile-kyc-verification")?.scrollIntoView({
+				behavior: "smooth",
+				block: "start",
+			})
+		})
+	}, [searchParams])
+
+	function refetchProfile() {
+		void queryClient.invalidateQueries({ queryKey: api.authProfile.me.queryOptions().queryKey })
+		void refetch()
+	}
 
 	function update(field: keyof EnpProfile, value: string) {
 		setForm((prev) => ({ ...prev, [field]: value }))
@@ -68,6 +92,7 @@ export function ProfilePageContent() {
 	}
 
 	const isEnp = profile.role === "enp"
+	const isEnpLike = profile.role === "enp" || profile.role === "admin" || profile.role === "sub_org_admin"
 	const isCertified = isEnp && profile.certificateStatus === "active"
 
 	return (
@@ -80,6 +105,10 @@ export function ProfilePageContent() {
 					<ReadOnlyField label="Role" value={roleDisplayLabel(profile.role)} />
 				</CardContent>
 			</Card>
+
+			{profile.role === "client" || isEnpLike ? (
+				<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
+			) : null}
 
 			{/* Personal information */}
 			<EditableCard title="Personal Information">

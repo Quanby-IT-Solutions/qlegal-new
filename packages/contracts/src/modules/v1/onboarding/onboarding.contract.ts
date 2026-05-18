@@ -2,6 +2,8 @@ import { oc } from "@orpc/contract"
 
 import {
 	EnpOnboardingGateResponseSchema,
+	HypervergeSdkCallbackInputSchema,
+	HypervergeSdkCallbackResponseSchema,
 	OnboardingProgressSchema,
 	OnboardingStepResultSchema,
 	StartHypervergeAttemptResponseSchema,
@@ -36,6 +38,16 @@ export const onboardingContract = {
 			tags: ["Onboarding"],
 		})
 		.output(StartHypervergeAttemptResponseSchema),
+
+	syncHypervergeSdkCallback: oc
+		.route({
+			method: "POST",
+			path: "/onboarding/hyperverge/sdk-callback",
+			summary: "Persist HyperVerge Web SDK callback outcome (parallel to webhook)",
+			tags: ["Onboarding"],
+		})
+		.input(HypervergeSdkCallbackInputSchema)
+		.output(HypervergeSdkCallbackResponseSchema),
 
 	skipEnpKyc: oc
 		.route({

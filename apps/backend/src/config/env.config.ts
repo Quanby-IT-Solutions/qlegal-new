@@ -34,12 +34,17 @@ export const env = createEnv({
 		// Hyperverge (identity / KYC). Optional: without app id+key the start endpoint still creates DB rows but returns a null sdkToken for local-only flows.
 		HYPERVERGE_APP_ID: z.string().optional(),
 		HYPERVERGE_APP_KEY: z.string().optional(),
+		/** IDV host for `/v2/auth/token` (e.g. https://ind.idv.hyperverge.co). If unset or not an idv host, primary defaults to India IDV. */
+		HYPERVERGE_API_URL: z.string().url().optional(),
 		HYPERVERGE_AUTH_BASE_URL: z.string().url().optional(),
 		HYPERVERGE_WORKFLOW_ID: z.string().optional(),
 		HYPERVERGE_WEB_SDK_VERSION: z.string().optional(),
 		HYPERVERGE_WEBHOOK_SECRET: z.string().optional(),
 		/** HTTP header carrying hex HMAC-SHA256(rawBody) using HYPERVERGE_WEBHOOK_SECRET */
 		HYPERVERGE_WEBHOOK_SIGNATURE_HEADER: z.string().optional(),
+
+		/** ENP identity verification validity window (days), aligned with quanby-legal `KYC_VERIFICATION_VALIDITY_DAYS`. */
+		KYC_VERIFICATION_VALIDITY_DAYS: z.coerce.number().int().positive().default(14),
 
 		/** HMAC-SHA256 hex of raw body; payment gateway webhook must match */
 		PAYMENT_WEBHOOK_SECRET: z.string().optional(),

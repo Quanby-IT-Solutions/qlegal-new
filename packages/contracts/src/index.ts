@@ -42,4 +42,8 @@ export type {
 	UpdateProfile,
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
-export type { OnboardingProgress } from "./modules/v1/onboarding/onboarding.schema.js"
+export type {
+	HypervergeSdkCallbackInput,
+	OnboardingProgress,
+	StartHypervergeAttemptResponse,
+} from "./modules/v1/onboarding/onboarding.schema.js"

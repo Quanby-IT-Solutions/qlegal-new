@@ -15,13 +15,14 @@ import { ErrorState, LoadingState } from "@/core/components/shared-states"
 import { cn } from "@/core/lib/utils"
 
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
+import { identityExpiryRenewalDescription } from "@/features/kyc/lib/identity-reverification-copy"
 import {
 	useBootstrapRoleMutation,
 	useUpdateAuthProfileMutation,
 } from "@/features/onboarding/api/profile-onboarding.hooks"
 import {
 	useSkipEnpKycMutation,
-	useStartHypervergeAttemptMutation,
 } from "@/features/onboarding/api/onboarding.hooks"
 import { CertificationCourseStep } from "@/features/onboarding/components/certification-course-step"
 import { EnpCertExamStep } from "@/features/onboarding/components/enp-cert-exam-step"
@@ -292,21 +293,15 @@ function ClientIntakeForm({ profile }: { profile: UserProfile }) {
 	)
 }
 
-function EnpIdentityStep({
-	profile,
-	onStart,
-	isStarting,
-	resultNote,
-	onRefetch,
-}: {
-	profile: UserProfile
-	onStart: () => void
-	isStarting: boolean
-	resultNote: string | null
-	onRefetch: () => void
-}) {
+function EnpIdentityStep({ profile, onRefetch }: { profile: UserProfile; onRefetch: () => void }) {
 	const status = profile.identityStatus
 	const skip = useSkipEnpKycMutation()
+	const hv = useHyperVergeSdk({ skipExpiryGate: true })
+
+	const renewalPending =
+		profile.identityStatus === "unverified" &&
+		profile.identityLastExpiredAt != null &&
+		String(profile.identityLastExpiredAt).length > 0
 
 	return (
 		<Card className="w-full border-border/80 shadow-md">
@@ -315,15 +310,26 @@ function EnpIdentityStep({
 					Status:{" "}
 					<span className="text-foreground font-medium capitalize">{status.replace(/_/g, " ")}</span>
 				</p>
+				{renewalPending ? (
+					<p className="text-muted-foreground text-sm leading-relaxed">
+						{identityExpiryRenewalDescription(profile.identityVerificationValidityDays)}
+					</p>
+				) : null}
 				{(status === "unverified" || status === "pending" || status === "rejected") && (
 					<div className="space-y-4">
 						<p className="text-muted-foreground text-sm leading-relaxed">
-							Upload your national ID and complete HyperVerge liveness here when credentials are configured. For
-							local testing the server still records attempts without the SDK.
+							Upload your national ID and complete HyperVerge liveness. The verification window opens in this
+							browser when the server has valid HyperVerge credentials.
 						</p>
 						<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-							<Button type="button" size="lg" className="min-h-11" disabled={isStarting} onClick={onStart}>
-								{isStarting ? "Starting…" : "Start identity verification"}
+							<Button
+								type="button"
+								size="lg"
+								className="min-h-11"
+								disabled={hv.isLoading}
+								onClick={() => void hv.launch().then(() => void onRefetch())}
+							>
+								{hv.isLoading ? "Opening verification…" : "Start identity verification"}
 							</Button>
 							<Button
 								type="button"
@@ -353,10 +359,8 @@ function EnpIdentityStep({
 						</Button>
 					</div>
 				)}
-				{resultNote ? (
-					<p className="text-muted-foreground font-mono text-xs break-all rounded-md bg-muted/50 p-3">
-						{resultNote}
-					</p>
+				{hv.error ? (
+					<p className="text-muted-foreground text-xs break-words rounded-md bg-muted/50 p-3">{hv.error}</p>
 				) : null}
 			</CardContent>
 		</Card>
@@ -401,8 +405,6 @@ function EnpReviewStep() {
 
 export function RealOnboardingFlow() {
 	const profileQ = useAuthProfileMeQuery()
-	const startHv = useStartHypervergeAttemptMutation()
-	const [hvNote, setHvNote] = React.useState<string | null>(null)
 
 	const profile = profileQ.data as UserProfile | undefined
 
@@ -451,6 +453,14 @@ export function RealOnboardingFlow() {
 		)
 	}
 
+	if (profile.role === "client" && profile.onboardingStep === "identity_verification") {
+		return (
+			<OnboardingFrame profile={profile}>
+				<EnpIdentityStep profile={profile} onRefetch={() => void profileQ.refetch()} />
+			</OnboardingFrame>
+		)
+	}
+
 	const isEnpLike =
 		profile.role === "enp" || profile.role === "admin" || profile.role === "sub_org_admin"
 	if (!isEnpLike) {
@@ -475,24 +485,7 @@ export function RealOnboardingFlow() {
 			{step === "professional_profile" && <EnpProfessionalProfileStep profile={profile} />}
 
 			{step === "identity_verification" && (
-				<EnpIdentityStep
-					profile={profile}
-					isStarting={startHv.isPending}
-					resultNote={hvNote}
-					onRefetch={() => void profileQ.refetch()}
-					onStart={() => {
-						setHvNote(null)
-						void startHv.mutateAsync().then(raw => {
-							const r = raw as { transactionId?: string }
-							setHvNote(
-								r?.transactionId
-									? `Recorded attempt · transaction ${r.transactionId}`
-									: "Verification attempt started."
-							)
-							void profileQ.refetch()
-						})
-					}}
-				/>
+				<EnpIdentityStep profile={profile} onRefetch={() => void profileQ.refetch()} />
 			)}
 
 			{step === "certification_course" && <CertificationCourseStep />}
