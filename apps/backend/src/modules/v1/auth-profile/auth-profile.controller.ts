@@ -30,6 +30,24 @@ export class AuthProfileController {
 		})
 	}
 
+	@Implement(v1.authProfile.bootstrapRole)
+	async bootstrapRole(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.authProfile.bootstrapRole).handler(async ({ input, context }) => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Profile")
+			await applyDelay(scenario)
+			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+			if (qlegal && qlegal.userId !== userId) {
+				throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
+			}
+			return this.service.bootstrapRole(userId, input)
+		})
+	}
+
 	@Implement(v1.authProfile.update)
 	async updateProfile(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.authProfile.update).handler(async ({ input, context }) => {
@@ -58,6 +76,17 @@ export class AuthProfileController {
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "Identity History")
 			return this.service.getIdentityHistory(userId)
+		})
+	}
+
+	@Implement(v1.authProfile.dismissIdentityExpiryNotice)
+	async dismissIdentityExpiryNotice(@Session() session: UserSession) {
+		return implement(v1.authProfile.dismissIdentityExpiryNotice).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return this.service.dismissIdentityExpiryNotice(userId)
 		})
 	}
 }

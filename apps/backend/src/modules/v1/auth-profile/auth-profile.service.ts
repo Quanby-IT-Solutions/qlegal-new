@@ -1,30 +1,41 @@
-import { Injectable, NotFoundException } from "@nestjs/common"
+import { Injectable, Logger, NotFoundException } from "@nestjs/common"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
 import {
 	clientProfiles,
 	enpProfiles,
 	hypervergeTransactions,
+	subOrgs,
 	users,
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
+import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 import type { QlegalRole } from "@/common/session/qlegal-session.types"
+import { deriveOnboardingStep } from "@/modules/v1/onboarding/derive-onboarding-step"
+import {
+	expireClientIdentityIfNeeded,
+	expireEnpIdentityIfNeeded,
+} from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { calendarYmdFromDate, dateToIsoOrNull, ensureSerializableDate } from "@/utils/safe-timestamp"
 
 type UserProfileDto = V1Outputs["authProfile"]["me"]
 type HypervergeTransactionDto = V1Outputs["authProfile"]["identityHistory"][number]
 
 type UpdateProfileInput = V1Inputs["authProfile"]["update"]
+type BootstrapRoleInput = V1Inputs["authProfile"]["bootstrapRole"]
 
 type IdentityStatusApi = UserProfileDto["identityStatus"]
 type CertificateStatusApi = UserProfileDto["certificateStatus"]
-type OnboardingStepApi = UserProfileDto["onboardingStep"]
 type UserRoleApi = UserProfileDto["role"]
 type HypervergeStatusApi = HypervergeTransactionDto["status"]
 
-function mapIdentityFromEnp(dbStatus: "pending" | "verified" | "failed"): IdentityStatusApi {
+function mapIdentityFromEnp(dbStatus: "unverified" | "pending" | "verified" | "failed"): IdentityStatusApi {
 	switch (dbStatus) {
+		case "unverified":
+			return "unverified"
 		case "pending":
 			return "pending"
 		case "verified":
@@ -49,19 +60,6 @@ function mapCertificateFromEnp(db: "none" | "certified" | "revoked"): Certificat
 	}
 }
 
-function deriveOnboardingStep(
-	enp: typeof enpProfiles.$inferSelect | undefined,
-	client: typeof clientProfiles.$inferSelect | undefined
-): OnboardingStepApi {
-	if (!enp && !client) return "profile"
-	if (client) return "complete"
-	if (!enp) return "profile"
-	if (enp.identityStatus === "pending" || enp.identityStatus === "failed") return "identity_verification"
-	if (enp.certificateStatus === "none") return "certificate_upload"
-	if (!enp.npnCommissionNo) return "commission_details"
-	return "complete"
-}
-
 function apiRoleFromSession(role: QlegalRole, hasEnp: boolean, hasClient: boolean): UserRoleApi {
 	if (role === "admin") return "admin"
 	if (role === "sub_org_admin") return "sub_org_admin"
@@ -70,6 +68,18 @@ function apiRoleFromSession(role: QlegalRole, hasEnp: boolean, hasClient: boolea
 	if (role === "enp") return "enp"
 	if (role === "client") return "client"
 	return "client"
+}
+
+function qlegalRoleFromPlatformAndProfiles(
+	platformRole: (typeof users.$inferSelect)["platformRole"],
+	hasEnp: boolean,
+	hasClient: boolean
+): QlegalRole {
+	if (platformRole === "admin") return "admin"
+	if (platformRole === "sub_org_admin") return "sub_org_admin"
+	if (hasEnp) return "enp"
+	if (hasClient) return "client"
+	return "none"
 }
 
 function splitDisplayName(name: string): { firstName: string; lastName: string } {
@@ -106,14 +116,127 @@ function readTxnMeta(raw: unknown): { documentType?: string; confidence?: number
 
 @Injectable()
 export class AuthProfileService {
+	private readonly log = new Logger(AuthProfileService.name)
+
+	constructor(private readonly dc: DoconchainAdapterService) {}
+
+	private async tryAutoJoinDoconchainOrganization(user: typeof users.$inferSelect): Promise<void> {
+		const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
+		if (!organizationId) return
+
+		const orgEmail = doconchainOrgEmailFallback()?.trim()
+		if (!orgEmail) {
+			this.log.warn(
+				`DOCONCHAIN_ORGANIZATION_ID is set but neither DOCONCHAIN_ORG_EMAIL nor DOCONCHAIN_EMAIL is set; skipping auto-join for ${user.email}`,
+			)
+			return
+		}
+
+		const { firstName, lastName } = splitDisplayName(user.name)
+		const role = env.DOCONCHAIN_ORGANIZATION_MEMBER_ROLE?.trim() || "Member"
+
+		try {
+			const token = await this.dc.getAccessToken(orgEmail, { allowMock: false })
+			await this.dc.autoJoinMemberInOrganization({
+				token,
+				email: user.email,
+				firstName,
+				lastName,
+				role,
+				organizationId,
+			})
+		} catch (error) {
+			const msg = error instanceof Error ? error.message : String(error)
+			this.log.warn(`Doconchain auto-join failed for ${user.email}: ${msg}`)
+		}
+	}
+
+	async bootstrapRole(userId: string, input: BootstrapRoleInput): Promise<UserProfileDto> {
+		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
+		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+
+		const [enpBefore] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [clientBefore] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		if (enpBefore || clientBefore) {
+			await this.tryAutoJoinDoconchainOrganization(userRow)
+			return this.getProfile(
+				userId,
+				qlegalRoleFromPlatformAndProfiles(
+					userRow.platformRole,
+					Boolean(enpBefore),
+					Boolean(clientBefore)
+				)
+			)
+		}
+
+		const { firstName, lastName } = splitDisplayName(userRow.name)
+		const now = new Date()
+
+		if (input.role === "client") {
+			await db.insert(clientProfiles).values({
+				userId,
+				firstName,
+				lastName,
+				createdAt: now,
+				updatedAt: now,
+			})
+			await this.tryAutoJoinDoconchainOrganization(userRow)
+			return this.getProfile(
+				userId,
+				qlegalRoleFromPlatformAndProfiles(userRow.platformRole, false, true)
+			)
+		}
+
+		await db.transaction(async tx => {
+			const [sub] = await tx
+				.insert(subOrgs)
+				.values({
+					ownerId: userId,
+					name: `${firstName} ${lastName}`.trim() || "ENP workspace",
+					kind: "personal",
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+			if (!sub) throw new NotFoundException("Failed to create sub-organization for ENP")
+
+			await tx.insert(enpProfiles).values({
+				userId,
+				subOrgId: sub.id,
+				firstName,
+				lastName,
+				createdAt: now,
+				updatedAt: now,
+			})
+		})
+
+		await this.tryAutoJoinDoconchainOrganization(userRow)
+		return this.getProfile(userId, qlegalRoleFromPlatformAndProfiles(userRow.platformRole, true, false))
+	}
+
 	async getProfile(userId: string, qlegalRole: QlegalRole): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
-		const [enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		let [enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		let [clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+
+		if (enpRow) {
+			await expireEnpIdentityIfNeeded(userId)
+			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		}
+		if (clientRow && !enpRow) {
+			await expireClientIdentityIfNeeded(userId)
+			;[clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		}
 
 		const role = apiRoleFromSession(qlegalRole, Boolean(enpRow), Boolean(clientRow))
+
+		const validityDays = env.KYC_VERIFICATION_VALIDITY_DAYS
 
 		if (enpRow) {
 			return {
@@ -123,17 +246,23 @@ export class AuthProfileService {
 				role,
 				avatarUrl: userRow.image ?? null,
 				phone: enpRow.phoneE164 ?? null,
+				organization: null,
+				position: null,
+				namePrefix: enpRow.prefix ?? null,
+				rollNumber: enpRow.rollNo ?? null,
+				regionProvinceCity: enpRow.cityProvince ?? null,
+				officeAddress: enpRow.notaryAddress ?? null,
 				identityStatus: mapIdentityFromEnp(enpRow.identityStatus),
 				certificateStatus: mapCertificateFromEnp(enpRow.certificateStatus),
 				onboardingStep: deriveOnboardingStep(enpRow, clientRow),
 				commissionNumber: enpRow.npnCommissionNo ?? null,
-				commissionExpiry: enpRow.commissionValidUntil
-					? enpRow.commissionValidUntil.toISOString().slice(0, 10)
-					: null,
+				commissionExpiry: calendarYmdFromDate(enpRow.commissionValidUntil ?? undefined),
 				certificateId: enpRow.certificateId ?? null,
 				subOrgId: enpRow.subOrgId,
-				createdAt: userRow.createdAt,
-				updatedAt: userRow.updatedAt,
+				identityLastExpiredAt: dateToIsoOrNull(enpRow.identityLastExpiredAt ?? undefined),
+				identityVerificationValidityDays: validityDays,
+				createdAt: ensureSerializableDate(userRow.createdAt),
+				updatedAt: ensureSerializableDate(userRow.updatedAt),
 			}
 		}
 
@@ -145,15 +274,23 @@ export class AuthProfileService {
 				role,
 				avatarUrl: userRow.image ?? null,
 				phone: clientRow.phoneE164 ?? null,
-				identityStatus: "unverified",
+				organization: clientRow.organization ?? null,
+				position: clientRow.position ?? null,
+				namePrefix: null,
+				rollNumber: null,
+				regionProvinceCity: null,
+				officeAddress: null,
+				identityStatus: mapIdentityFromEnp(clientRow.identityStatus),
 				certificateStatus: "none",
 				onboardingStep: deriveOnboardingStep(undefined, clientRow),
 				commissionNumber: null,
 				commissionExpiry: null,
 				certificateId: null,
 				subOrgId: clientRow.subOrgId ?? null,
-				createdAt: userRow.createdAt,
-				updatedAt: userRow.updatedAt,
+				identityLastExpiredAt: dateToIsoOrNull(clientRow.identityLastExpiredAt ?? undefined),
+				identityVerificationValidityDays: validityDays,
+				createdAt: ensureSerializableDate(userRow.createdAt),
+				updatedAt: ensureSerializableDate(userRow.updatedAt),
 			}
 		}
 
@@ -164,6 +301,12 @@ export class AuthProfileService {
 			role,
 			avatarUrl: userRow.image ?? null,
 			phone: null,
+			organization: null,
+			position: null,
+			namePrefix: null,
+			rollNumber: null,
+			regionProvinceCity: null,
+			officeAddress: null,
 			identityStatus: "unverified",
 			certificateStatus: "none",
 			onboardingStep: "profile",
@@ -171,8 +314,10 @@ export class AuthProfileService {
 			commissionExpiry: null,
 			certificateId: null,
 			subOrgId: null,
-			createdAt: userRow.createdAt,
-			updatedAt: userRow.updatedAt,
+			identityLastExpiredAt: null,
+			identityVerificationValidityDays: validityDays,
+			createdAt: ensureSerializableDate(userRow.createdAt),
+			updatedAt: ensureSerializableDate(userRow.updatedAt),
 		}
 	}
 
@@ -223,6 +368,43 @@ export class AuthProfileService {
 			}
 		}
 
+		if (clientRow && (data.organization !== undefined || data.position !== undefined)) {
+			const patch: Partial<typeof clientProfiles.$inferInsert> = { updatedAt: now }
+			if (data.organization !== undefined) patch.organization = data.organization || null
+			if (data.position !== undefined) patch.position = data.position || null
+			await db.update(clientProfiles).set(patch).where(eq(clientProfiles.userId, userId))
+		}
+
+		if (enpRow) {
+			const enpPatch: Partial<typeof enpProfiles.$inferInsert> = { updatedAt: now }
+			let dirty = false
+			if (data.namePrefix !== undefined) {
+				enpPatch.prefix = data.namePrefix || null
+				dirty = true
+			}
+			if (data.rollNumber !== undefined) {
+				enpPatch.rollNo = data.rollNumber || null
+				dirty = true
+			}
+			if (data.regionProvinceCity !== undefined) {
+				enpPatch.cityProvince = data.regionProvinceCity || null
+				dirty = true
+			}
+			if (data.officeAddress !== undefined) {
+				enpPatch.notaryAddress = data.officeAddress || null
+				dirty = true
+			}
+			if (data.commissionExpiry !== undefined) {
+				enpPatch.commissionValidUntil = data.commissionExpiry
+					? new Date(`${data.commissionExpiry}T12:00:00.000Z`)
+					: null
+				dirty = true
+			}
+			if (dirty) {
+				await db.update(enpProfiles).set(enpPatch).where(eq(enpProfiles.userId, userId))
+			}
+		}
+
 		const [enpAfter] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		const [clientAfter] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
 		const [uAfter] = await db.select({ platformRole: users.platformRole }).from(users).where(eq(users.id, userId)).limit(1)
@@ -234,6 +416,27 @@ export class AuthProfileService {
 		}
 
 		return this.getProfile(userId, qRole)
+	}
+
+	async dismissIdentityExpiryNotice(userId: string): Promise<{ ok: true }> {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		const now = new Date()
+		if (enp) {
+			await db
+				.update(enpProfiles)
+				.set({ identityLastExpiredAt: null, updatedAt: now })
+				.where(eq(enpProfiles.userId, userId))
+			return { ok: true as const }
+		}
+		if (client) {
+			await db
+				.update(clientProfiles)
+				.set({ identityLastExpiredAt: null, updatedAt: now })
+				.where(eq(clientProfiles.userId, userId))
+			return { ok: true as const }
+		}
+		throw new NotFoundException("Profile not found")
 	}
 
 	async getIdentityHistory(userId: string): Promise<HypervergeTransactionDto[]> {

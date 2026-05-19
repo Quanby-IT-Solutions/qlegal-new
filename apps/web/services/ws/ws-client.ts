@@ -2,6 +2,8 @@
 
 import { io, type Socket } from "socket.io-client"
 
+import type { SessionChatMessage } from "@repo/contracts"
+
 import { env } from "@/env"
 
 /**
@@ -20,6 +22,8 @@ export type QlegalServerToClientEvents = {
 	"appointments:pending": (payload: { appointmentId: string; clientId: string }) => void
 	/** Client: confirm / decline / other updates */
 	"appointments:updated": (payload: { appointmentId: string; status: string }) => void
+	/** LiveKit session room: persisted chat mirrored over WebSocket */
+	"session:chat": (payload: SessionChatMessage) => void
 	/** DM thread: new message (payload matches {@link Message} from contracts) */
 	"dm:message": (payload: Record<string, unknown>) => void
 	"dm:conversation-updated": (payload: {
@@ -33,7 +37,7 @@ export type QlegalServerToClientEvents = {
 let socket: Socket | null = null
 
 function logWsLifecycle(message: string, detail: unknown): void {
-	if (process.env.NODE_ENV !== "development") {
+	if (env.NODE_ENV !== "development") {
 		return
 	}
 	const c = globalThis.console
@@ -43,11 +47,17 @@ function logWsLifecycle(message: string, detail: unknown): void {
 }
 
 function backendOrigin(): string {
+	if (env.NEXT_PUBLIC_WS_ORIGIN) {
+		return env.NEXT_PUBLIC_WS_ORIGIN.replace(/\/$/, "")
+	}
+	// Same-origin in dev: Next rewrites `/socket.io/*` → Nest (see `next.config.ts`).
+	if (typeof window !== "undefined" && env.NODE_ENV === "development") {
+		return window.location.origin
+	}
 	const base = (env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3001/api").replace(/\/$/, "")
 	const withoutApi = base.replace(/\/api\/?$/, "")
 	try {
 		const u = new URL(withoutApi)
-		// Next.js dev proxies HTTP on :3001 → Nest :3000; Socket.IO is served by Nest only.
 		if (u.port === "3001") {
 			return `${u.protocol}//${u.hostname}:3000`
 		}

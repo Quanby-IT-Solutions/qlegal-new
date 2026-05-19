@@ -2,20 +2,20 @@
 
 import { Card, CardContent } from "@/core/components/ui/card"
 
-import type { UserRole } from "../lib/fixtures"
-
 interface RoleGateProps {
-	role: UserRole
+	role: string
 }
 
-const ROLE_LABELS: Record<UserRole, string> = {
+const ROLE_LABELS: Record<string, string> = {
 	enp: "ENP (Notary)",
 	client: "Client",
-	staff: "Staff",
 	admin: "Admin",
+	sub_org_admin: "Sub-org admin",
 }
 
 export function RoleGate({ role }: RoleGateProps) {
+	const label = ROLE_LABELS[role] ?? role
+
 	return (
 		<Card>
 			<CardContent className="py-12 text-center">
@@ -25,7 +25,7 @@ export function RoleGate({ role }: RoleGateProps) {
 					The Notarial Registry is only accessible to Electronic Notary Publics (ENP).
 				</p>
 				<p className="text-muted-foreground mt-2 text-xs">
-					Your current role: <strong>{ROLE_LABELS[role]}</strong>
+					Your current role: <strong>{label}</strong>
 				</p>
 			</CardContent>
 		</Card>

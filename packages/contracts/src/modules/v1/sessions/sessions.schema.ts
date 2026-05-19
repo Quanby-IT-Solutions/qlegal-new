@@ -92,6 +92,167 @@ export const SendSessionChatInputSchema = z.object({
 	body: z.string().min(1).max(4000),
 })
 
+export const MeetingNotarizationTypeSchema = z.enum([
+	"ACKNOWLEDGMENT",
+	"AFFIRMATION",
+	"JURAT",
+	"SIGNATURE_WITNESSING",
+])
+
+export const UploadMeetingDocumentInputSchema = z.object({
+	meetingId: z.string().min(1),
+	name: z.string().min(1, "Document name is required"),
+	file: z.string().min(1), // base64
+	mimeType: z.string().min(1),
+	size: z.number().int().positive(),
+	description: z.string().optional(),
+	notarizationType: MeetingNotarizationTypeSchema,
+	fees: z.number().positive(),
+})
+
+export const ImportVaultFolderFileSchema = z.object({
+	name: z.string().min(1),
+	path: z.string().min(1),
+	file: z.string().min(1), // base64
+	mimeType: z.string().min(1),
+	size: z.number().int().positive(),
+})
+
+export const ImportVaultFolderToMeetingInputSchema = z.object({
+	meetingId: z.string().min(1),
+	folderId: z.string().min(1),
+	notarizationType: MeetingNotarizationTypeSchema,
+	description: z.string().optional(),
+	fees: z.number().positive(),
+	files: z.array(ImportVaultFolderFileSchema).max(200),
+})
+
+export const MeetingDocumentUploadResultSchema = z.object({
+	fileObjectId: z.string(),
+	documentName: z.string().optional(),
+	notarizationType: MeetingNotarizationTypeSchema.optional(),
+	fees: z.number().positive().optional(),
+	sizeBytes: z.number().int().positive().optional(),
+	quicksignProjectId: z.string().nullable(),
+	docoChainProjectUuid: z.string().nullable(),
+	docoChain: z.object({
+		projectCreated: z.boolean(),
+		pendingManual: z.boolean(),
+	}),
+})
+
+export const ImportFolderSkippedFileSchema = z.object({
+	name: z.string(),
+	path: z.string(),
+	reason: z.string(),
+})
+
+export const ImportVaultFolderToMeetingResultSchema = z.object({
+	importedCount: z.number().int().nonnegative(),
+	skipped: z.array(ImportFolderSkippedFileSchema),
+	documents: z.array(MeetingDocumentUploadResultSchema),
+	docoChain: z.object({
+		projectCreated: z.boolean(),
+		pendingManual: z.boolean(),
+	}),
+})
+
+export const EnsureDocoChainTokenInputSchema = z.object({
+	meetingId: z.string().min(1),
+})
+
+export const EnsureDocoChainTokenResultSchema = z.object({
+	ready: z.boolean(),
+})
+
+export const CreateDocoChainProjectInputSchema = z.object({
+	documentId: z.string().min(1),
+	meetingId: z.string().min(1),
+})
+
+export const AddDocoChainProjectSignerInputSchema = z.object({
+	documentId: z.string().min(1),
+	meetingId: z.string().min(1),
+	email: z.string().email(),
+	firstName: z.string().min(1),
+	lastName: z.string().min(1),
+	sequence: z.number().int().positive().default(1),
+})
+
+export const GenerateDocoChainSignLinkInputSchema = z.object({
+	documentId: z.string().min(1),
+	meetingId: z.string().min(1),
+	signerEmail: z.string().email(),
+})
+
+export const GenerateDocoChainPlotLinkInputSchema = z.object({
+	documentId: z.string().min(1),
+	meetingId: z.string().min(1),
+})
+
+export const MarkMeetingDocumentPlottedInputSchema = z.object({
+	documentId: z.string().min(1),
+	meetingId: z.string().min(1),
+})
+
+/** After DocOnChain signing window closes — marks meeting_signature_requests row SIGNED for the current user. */
+export const MarkSignedForCurrentUserInputSchema = z.object({
+	documentId: z.string().min(1),
+	meetingId: z.string().min(1),
+})
+
+export const DocoChainSignLinkResultSchema = z.object({
+	signLink: z.string().url(),
+})
+
+export const DocoChainPlotLinkResultSchema = z.object({
+	plotLink: z.string().url(),
+})
+
+export const MarkMeetingDocumentPlottedResultSchema = z.object({
+	ok: z.boolean(),
+})
+
+export const ListMeetingSignerParticipantsInputSchema = z.object({
+	meetingId: z.string().min(1),
+})
+
+export const MeetingSignerParticipantSchema = z.object({
+	userId: z.string(),
+	displayName: z.string(),
+	email: z.string().email(),
+	role: z.enum(["enp", "client", "guest_signer"]),
+})
+
+export const ListMeetingDocumentSignersInputSchema = z.object({
+	meetingId: z.string().min(1),
+	documentId: z.string().min(1),
+})
+
+export const MeetingDocumentSignerStatusSchema = z.object({
+	// Avoid `.email()` here: DocOnChain / legacy rows may hold non-RFC strings; strict validation caused HTTP 500 on listSigners.
+	email: z.string().min(1),
+	displayName: z.string(),
+	sequence: z.number().int().nonnegative(),
+	role: z.enum(["notary", "principal", "witness"]),
+	signedAt: z.string().nullable(),
+	status: z.enum(["signed", "current", "waiting"]),
+})
+
+export const ListMeetingDocumentSignersResultSchema = z.object({
+	signers: z.array(MeetingDocumentSignerStatusSchema),
+	/** Rows stored in QuickSign signer table for this document’s project */
+	persistedSignerCount: z.number().int().nonnegative(),
+	signedCount: z.number().int().nonnegative(),
+	totalCount: z.number().int().nonnegative(),
+	completed: z.boolean(),
+	/** ISO8601 when ENP confirmed plotting finished in-meeting; null if not yet. */
+	plotCompletedAt: z.string().nullable(),
+	/** Signed PDF from DocOnChain vault when execution is complete; null until published / unavailable. */
+	// Relaxed from `.url()`: DC occasionally returns odd-but-fetchable URLs; strict output validation surfaced as HTTP 500.
+	notarizedDocumentUrl: z.string().nullable(),
+})
+
 export type NotarialSession = z.infer<typeof NotarialSessionSchema>
 export type SessionStatus = z.infer<typeof SessionStatusEnum>
 export type LobbyCheckResult = z.infer<typeof LobbyCheckResultSchema>

@@ -1,17 +1,29 @@
 import { Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { eq } from "drizzle-orm"
+import { randomUUID } from "node:crypto"
+import { and, eq } from "drizzle-orm"
 
-import { clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
+import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 
 import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
 
+import {
+	expireClientIdentityIfNeeded,
+	expireEnpIdentityIfNeeded,
+} from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+
+import { deriveOnboardingStep } from "./derive-onboarding-step"
+import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+
 const STEP_ORDER = [
 	"profile",
+	"client_profile",
+	"professional_profile",
 	"identity_verification",
+	"certification_course",
 	"certificate_upload",
 	"commission_details",
 	"review",
@@ -21,24 +33,37 @@ const STEP_ORDER = [
 type OnboardingStepKey = (typeof STEP_ORDER)[number]
 type OnboardingProgressDto = V1Outputs["onboarding"]["progress"]
 type StartAttemptDto = V1Outputs["onboarding"]["startHypervergeAttempt"]
+type SdkCallbackDto = V1Outputs["onboarding"]["syncHypervergeSdkCallback"]
 
-function deriveCurrentStep(
+/** Pre-role-bootstrap: only `profile` applies. */
+const FLOW_PRE_PROFILE = ["profile"] as const satisfies readonly OnboardingStepKey[]
+const FLOW_CLIENT = ["profile", "client_profile", "identity_verification", "complete"] as const satisfies readonly OnboardingStepKey[]
+const FLOW_ENP = [
+	"profile",
+	"professional_profile",
+	"identity_verification",
+	"certification_course",
+	"certificate_upload",
+	"commission_details",
+	"complete",
+] as const satisfies readonly OnboardingStepKey[]
+
+function progressFlow(
 	enp: typeof enpProfiles.$inferSelect | undefined,
 	client: typeof clientProfiles.$inferSelect | undefined
-): OnboardingStepKey {
-	if (!enp && !client) return "profile"
-	if (client) return "complete"
-	if (!enp) return "profile"
-	if (enp.identityStatus === "pending" || enp.identityStatus === "failed") return "identity_verification"
-	if (enp.certificateStatus === "none") return "certificate_upload"
-	if (!enp.npnCommissionNo) return "commission_details"
-	return "complete"
+): readonly OnboardingStepKey[] {
+	if (!enp && !client) return FLOW_PRE_PROFILE
+	if (client && !enp) return FLOW_CLIENT
+	return FLOW_ENP
 }
 
-function completedStepsBefore(current: OnboardingStepKey): OnboardingStepKey[] {
-	const idx = STEP_ORDER.indexOf(current)
+function completedStepsBefore(
+	current: OnboardingStepKey,
+	flow: readonly OnboardingStepKey[]
+): OnboardingStepKey[] {
+	const idx = flow.indexOf(current)
 	if (idx <= 0) return []
-	return STEP_ORDER.slice(0, idx) as OnboardingStepKey[]
+	return flow.slice(0, idx) as OnboardingStepKey[]
 }
 
 @Injectable()
@@ -46,13 +71,23 @@ export class OnboardingService {
 	constructor(private readonly hypervergeClient: HypervergeClient) {}
 
 	async getProgress(userId: string): Promise<OnboardingProgressDto> {
-		const [enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		let [enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		let [clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
 
-		const currentStep = deriveCurrentStep(enpRow, clientRow)
+		if (enpRow) {
+			await expireEnpIdentityIfNeeded(userId)
+			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		}
+		if (clientRow && !enpRow) {
+			await expireClientIdentityIfNeeded(userId)
+			;[clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		}
+
+		const currentStep = deriveOnboardingStep(enpRow, clientRow) as OnboardingStepKey
+		const flow = progressFlow(enpRow, clientRow)
 		return {
 			currentStep,
-			completedSteps: completedStepsBefore(currentStep),
+			completedSteps: completedStepsBefore(currentStep, [...flow]),
 			isComplete: currentStep === "complete",
 		}
 	}
@@ -77,6 +112,12 @@ export class OnboardingService {
 
 		if (stepTyped === "profile") {
 			const [enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+			const [clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+			if (clientRow) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Profile bootstrap step applies before a client profile exists.",
+				})
+			}
 			if (!enpRow || !enpRow.firstName?.trim() || !enpRow.lastName?.trim()) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Complete your ENP profile (name) before marking the profile step done.",
@@ -91,6 +132,22 @@ export class OnboardingService {
 			}
 		}
 
+		if (stepTyped === "client_profile") {
+			const [c] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+			if (!c?.phoneE164?.trim()) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Add a phone number on your profile before continuing.",
+				})
+			}
+			const next = (await this.getProgress(userId)).currentStep
+			return {
+				step: stepTyped,
+				success: true,
+				nextStep: next === "complete" ? null : next,
+				message: "Client profile complete.",
+			}
+		}
+
 		throw new ORPCError("NOT_IMPLEMENTED", {
 			message: "This onboarding step is driven by other modules (certification, commission, etc.).",
 		})
@@ -98,8 +155,9 @@ export class OnboardingService {
 
 	async startHypervergeAttempt(userId: string): Promise<StartAttemptDto> {
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		if (!enp) {
-			throw new ORPCError("FORBIDDEN", { message: "Only ENP accounts can start identity verification." })
+		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		if (!enp && !client) {
+			throw new ORPCError("FORBIDDEN", { message: "No workspace profile found for identity verification." })
 		}
 
 		const attempt = await this.hypervergeClient.startAttempt(userId)
@@ -120,5 +178,163 @@ export class OnboardingService {
 			workflowId: attempt.workflowId,
 			sdkVersion: attempt.sdkVersion,
 		}
+	}
+
+	async syncHypervergeSdkCallback(userId: string, input: { transactionId: string; status: string }): Promise<SdkCallbackDto> {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		if (!enp && !client) {
+			throw new ORPCError("FORBIDDEN", { message: "No workspace profile found for identity verification." })
+		}
+
+		const tid = input.transactionId.trim()
+		const [txn] = await db
+			.select()
+			.from(hypervergeTransactions)
+			.where(and(eq(hypervergeTransactions.hvTransactionId, tid), eq(hypervergeTransactions.userId, userId)))
+			.limit(1)
+
+		if (!txn) {
+			throw new ORPCError("NOT_FOUND", { message: "Unknown transaction" })
+		}
+
+		const dbStatus = mapHypervergeStatusToDbStatus(input.status)
+		const identityNext: "verified" | "failed" = dbStatus === "success" ? "verified" : "failed"
+		const now = new Date()
+
+		if (txn.sdkCallbackAt && txn.status === dbStatus) {
+			return { ok: true as const }
+		}
+
+		const priorRaw = txn.rawResponseJson
+		const mergedRaw =
+			priorRaw && typeof priorRaw === "object" && !Array.isArray(priorRaw)
+				? { ...(priorRaw as Record<string, unknown>), sdkCallback: { status: input.status, at: now.toISOString() } }
+				: { sdkCallback: { status: input.status, at: now.toISOString() } }
+
+		await db.transaction(async tx => {
+			await tx
+				.update(hypervergeTransactions)
+				.set({
+					status: dbStatus,
+					sdkCallbackAt: now,
+					rawResponseJson: mergedRaw,
+					updatedAt: now,
+				})
+				.where(eq(hypervergeTransactions.id, txn.id))
+
+			const [enpRow] = await tx.select().from(enpProfiles).where(eq(enpProfiles.userId, txn.userId)).limit(1)
+			const [clientRow] = await tx.select().from(clientProfiles).where(eq(clientProfiles.userId, txn.userId)).limit(1)
+
+			const shouldBumpRetake =
+				identityNext === "failed" && txn.webhookReceivedAt === null && txn.sdkCallbackAt === null
+
+			let auditSubOrgId: string | null = null
+			if (enpRow) {
+				await tx
+					.update(enpProfiles)
+					.set({
+						identityStatus: identityNext,
+						latestHypervergeTxnId: txn.id,
+						updatedAt: now,
+						...(identityNext === "verified"
+							? { identityVerifiedAt: now, identityLastExpiredAt: null }
+							: { identityVerifiedAt: null }),
+						...(shouldBumpRetake ? { retakeCount: enpRow.retakeCount + 1 } : {}),
+					})
+					.where(eq(enpProfiles.userId, txn.userId))
+				auditSubOrgId = enpRow.subOrgId
+			} else if (clientRow) {
+				await tx
+					.update(clientProfiles)
+					.set({
+						identityStatus: identityNext,
+						latestHypervergeTxnId: txn.id,
+						updatedAt: now,
+						...(identityNext === "verified"
+							? { identityVerifiedAt: now, identityLastExpiredAt: null }
+							: { identityVerifiedAt: null }),
+						...(shouldBumpRetake ? { retakeCount: clientRow.retakeCount + 1 } : {}),
+					})
+					.where(eq(clientProfiles.userId, txn.userId))
+				auditSubOrgId = clientRow.subOrgId ?? null
+			} else {
+				return
+			}
+
+			await tx.insert(auditEvents).values({
+				id: randomUUID(),
+				actorUserId: userId,
+				subOrgId: auditSubOrgId,
+				eventType: "hyperverge_identity_sdk_callback",
+				targetTable: "hyperverge_transactions",
+				targetId: txn.id,
+				payload: { status: dbStatus, transactionId: tid, identityStatus: identityNext },
+				occurredAt: now,
+			})
+		})
+
+		return { ok: true as const }
+	}
+
+	async skipEnpKyc(userId: string) {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		const now = new Date()
+
+		if (enp) {
+			const step = deriveOnboardingStep(enp, undefined)
+			if (step !== "identity_verification") {
+				throw new ORPCError("BAD_REQUEST", {
+					message: `KYC skip is only available during identity verification (current: ${step}).`,
+				})
+			}
+			await db
+				.update(enpProfiles)
+				.set({ kycSkippedAt: now, updatedAt: now })
+				.where(eq(enpProfiles.userId, userId))
+			const next = deriveOnboardingStep({ ...enp, kycSkippedAt: now }, undefined) as OnboardingStepKey
+			return { success: true as const, onboardingStep: next }
+		}
+
+		if (client) {
+			const step = deriveOnboardingStep(undefined, client)
+			if (step !== "identity_verification") {
+				throw new ORPCError("BAD_REQUEST", {
+					message: `KYC skip is only available during identity verification (current: ${step}).`,
+				})
+			}
+			await db
+				.update(clientProfiles)
+				.set({ kycSkippedAt: now, updatedAt: now })
+				.where(eq(clientProfiles.userId, userId))
+			const next = deriveOnboardingStep(undefined, { ...client, kycSkippedAt: now }) as OnboardingStepKey
+			return { success: true as const, onboardingStep: next }
+		}
+
+		throw new ORPCError("FORBIDDEN", { message: "No workspace profile found for KYC onboarding." })
+	}
+
+	async completeCertificationCourse(userId: string) {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		if (!enp) {
+			throw new ORPCError("FORBIDDEN", { message: "Only ENP accounts can complete the certification course." })
+		}
+		const step = deriveOnboardingStep(enp, undefined)
+		if (step !== "certification_course") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Course completion is only available on the certification course step (current: ${step}).`,
+			})
+		}
+		const now = new Date()
+		await db
+			.update(enpProfiles)
+			.set({ courseCompletedAt: now, updatedAt: now })
+			.where(eq(enpProfiles.userId, userId))
+		const next = deriveOnboardingStep(
+			{ ...enp, courseCompletedAt: now },
+			undefined
+		) as OnboardingStepKey
+		return { success: true as const, onboardingStep: next }
 	}
 }

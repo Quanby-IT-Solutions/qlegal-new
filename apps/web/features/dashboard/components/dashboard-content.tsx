@@ -40,6 +40,12 @@ function onboardingCopy(step: UserProfile["onboardingStep"]): { title: string; s
 	if (step === "complete") {
 		return { title: "Complete", subtitle: "All steps complete" }
 	}
+	if (step === "client_profile") {
+		return { title: "Client profile", subtitle: "Add phone and optional organization details" }
+	}
+	if (step === "profile") {
+		return { title: "Get started", subtitle: "Choose client or ENP to create your workspace" }
+	}
 	return { title: "In progress", subtitle: "Finish remaining onboarding steps" }
 }
 
@@ -84,9 +90,13 @@ function displayCertificateId(profile: UserProfile): string {
 
 function identityKycRows(profile: UserProfile): { liveness: string; idUpload: string; expiry: string } {
 	if (profile.identityStatus === "verified") {
-		return { liveness: "Complete", idUpload: "Complete", expiry: "N/A" }
+		return {
+			liveness: "Complete",
+			idUpload: "Complete",
+			expiry: `${profile.identityVerificationValidityDays}-day reverification window`,
+		}
 	}
-	return { liveness: "Pending", idUpload: "Pending", expiry: "N/A" }
+	return { liveness: "Pending", idUpload: "Pending", expiry: "—" }
 }
 
 function scCommissionBadge(profile: UserProfile): { label: string; hint: string } {
@@ -100,6 +110,32 @@ function scCommissionBadge(profile: UserProfile): { label: string; hint: string 
 		return { label: "Pending", hint: "Awaiting SC activation" }
 	}
 	return { label: "Active", hint: "Commission on file with the Supreme Court" }
+}
+
+function scCommissionDetail(profile: UserProfile): {
+	headline: string
+	body: string
+	showChecklist: boolean
+	showPendingActions: boolean
+} | null {
+	if (profile.role !== "enp" || profile.certificateStatus !== "active") {
+		return null
+	}
+	const badge = scCommissionBadge(profile)
+	if (badge.label === "Active") {
+		return {
+			headline: "Commission active",
+			body: "Your Electronic Notary Public commission is on file. You may proceed with notarization services according to Supreme Court rules.",
+			showChecklist: false,
+			showPendingActions: false,
+		}
+	}
+	return {
+		headline: "Pending SC Activation",
+		body: "Your ENP commission must be activated by the Supreme Court before you can legally practice as an Electronic Notary Public.",
+		showChecklist: true,
+		showPendingActions: true,
+	}
 }
 
 function StatCard({
@@ -145,6 +181,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const certified = profile.certificateStatus === "active"
 	const certRef = certRefForTile(profile)
 	const scTop = scCommissionBadge(profile)
+	const scDetail = scCommissionDetail(profile)
 	const idRows = identityKycRows(profile)
 
 	const copyId = async () => {
@@ -193,28 +230,16 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 				</CardContent>
 			</Card>
 
-			{/* Status tiles */}
-			<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+			{/* Status tiles — onboarding through SC commission */}
+			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
 				<StatCard label="Onboarding" title={ob.title} subtitle={ob.subtitle} />
 				<StatCard label="Account Role" title={roleDisplayLabel(profile.role)} subtitle="Platform access level" />
 				<StatCard label="Certification" title={cert.title} subtitle={cert.subtitle}>
 					{certSubtitle}
 				</StatCard>
 				<StatCard label="KYC Status" title={kyc.title} subtitle={kyc.subtitle} />
+				<StatCard label="SC Commission" title={scTop.label} subtitle={scTop.hint} />
 			</div>
-
-			{/* SC Commission (summary) */}
-			<Card className="border-border shadow-sm">
-				<CardHeader className="pb-2">
-					<CardTitle className="text-base">SC Commission</CardTitle>
-				</CardHeader>
-				<CardContent className="flex flex-wrap items-end justify-between gap-4">
-					<div>
-						<p className="text-foreground text-lg font-semibold">{scTop.label}</p>
-						<p className="text-muted-foreground mt-1 text-sm">{scTop.hint}</p>
-					</div>
-				</CardContent>
-			</Card>
 
 			{/* Certificate */}
 			<Card className="border-border shadow-sm">
@@ -254,9 +279,8 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 				<CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
 					<div>
 						<CardTitle className="text-base">Identity Verification</CardTitle>
-						<CardDescription className="mt-1">KYC checkpoints</CardDescription>
 					</div>
-					<Link href="/onboarding" className={buttonVariants({ variant: "outline", size: "sm" })}>
+					<Link href="/profile?focus=kyc" className={buttonVariants({ variant: "outline", size: "sm" })}>
 						Redo KYC Verification
 					</Link>
 				</CardHeader>
@@ -278,45 +302,49 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 				</CardContent>
 			</Card>
 
-			{/* SC Commission Status (detail) */}
-			<Card className="border-border shadow-sm">
-				<CardHeader>
-					<CardTitle className="text-base">SC Commission Status</CardTitle>
-					<CardDescription className="text-foreground text-base font-semibold">Pending SC Activation</CardDescription>
-				</CardHeader>
-				<CardContent className="space-y-4">
-					<p className="text-muted-foreground text-sm leading-relaxed">
-						Your ENP commission must be activated by the Supreme Court before you can legally practice as an Electronic Notary Public.
-					</p>
-					<div>
-						<p className="mb-2 text-sm font-medium">Required steps after certification:</p>
-						<ul className="text-muted-foreground list-inside list-disc space-y-1 text-sm leading-relaxed">
-							<li>Print your ENP certificate and submit it to the Supreme Court of the Philippines</li>
-							<li>
-								Complete the SC e-filing at{" "}
-								<a href={SC_EFILING_URL} target="_blank" rel="noopener noreferrer" className="text-primary font-medium underline underline-offset-2">
-									efiling.sc.judiciary.gov.ph
+			{/* SC Commission Status (detail) — certified ENPs only */}
+			{scDetail ? (
+				<Card className="border-border shadow-sm">
+					<CardHeader>
+						<CardTitle className="text-base">SC Commission Status</CardTitle>
+						<CardDescription className="text-foreground text-base font-semibold">{scDetail.headline}</CardDescription>
+					</CardHeader>
+					<CardContent className="space-y-4">
+						<p className="text-muted-foreground text-sm leading-relaxed">{scDetail.body}</p>
+						{scDetail.showChecklist ? (
+							<div>
+								<p className="mb-2 text-sm font-medium">Required steps after certification:</p>
+								<ul className="text-muted-foreground list-inside list-disc space-y-1 text-sm leading-relaxed">
+									<li>Print your ENP certificate and submit it to the Supreme Court of the Philippines</li>
+									<li>
+										Complete the SC e-filing at{" "}
+										<a href={SC_EFILING_URL} target="_blank" rel="noopener noreferrer" className="text-primary font-medium underline underline-offset-2">
+											efiling.sc.judiciary.gov.ph
+										</a>
+									</li>
+									<li>Wait for SC to add you to the national ENP registry</li>
+									<li>Commission status will be updated once SC activates your account</li>
+								</ul>
+							</div>
+						) : null}
+						{scDetail.showPendingActions ? (
+							<div className="flex flex-wrap gap-2 pt-2">
+								<a href={SC_EFILING_URL} target="_blank" rel="noopener noreferrer" className={buttonVariants({ size: "default" })}>
+									Go to SC e-Filing Portal
 								</a>
-							</li>
-							<li>Wait for SC to add you to the national ENP registry</li>
-							<li>Commission status will be updated once SC activates your account</li>
-						</ul>
-					</div>
-					<div className="flex flex-wrap gap-2 pt-2">
-						<a href={SC_EFILING_URL} target="_blank" rel="noopener noreferrer" className={buttonVariants({ size: "default" })}>
-							Go to SC e-Filing Portal
-						</a>
-						<Button
-							type="button"
-							variant="outline"
-							disabled={!certified}
-							onClick={() => toast.message("Certificate for SC", { description: "Use Download Certificate above for your submission package." })}
-						>
-							Download Certificate for SC Submission
-						</Button>
-					</div>
-				</CardContent>
-			</Card>
+								<Button
+									type="button"
+									variant="outline"
+									disabled={!certified}
+									onClick={() => toast.message("Certificate for SC", { description: "Use Download Certificate above for your submission package." })}
+								>
+									Download Certificate for SC Submission
+								</Button>
+							</div>
+						) : null}
+					</CardContent>
+				</Card>
+			) : null}
 
 			{/* Notarization Services */}
 			<section className="space-y-3">
@@ -342,7 +370,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 						</CardHeader>
 						<CardContent>
 							<Link href="/quicksign" className={buttonVariants()}>
-								Open QuickSign
+								Start QuickSign
 							</Link>
 						</CardContent>
 					</Card>
@@ -355,6 +383,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 function ClientDashboard({ profile }: { profile: UserProfile }) {
 	const ob = onboardingCopy(profile.onboardingStep)
 	const kyc = kycCopy(profile.identityStatus)
+	const idRows = identityKycRows(profile)
 	return (
 		<div className="space-y-8">
 			<Card className="border-border shadow-sm">
@@ -376,6 +405,35 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 				<StatCard label="Onboarding" title={ob.title} subtitle={ob.subtitle} />
 				<StatCard label="KYC Status" title={kyc.title} subtitle={kyc.subtitle} />
 			</div>
+			<Card className="border-border shadow-sm">
+				<CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+					<div>
+						<CardTitle className="text-base">Identity verification</CardTitle>
+						<CardDescription className="text-muted-foreground mt-1 text-sm leading-relaxed">
+							Required for secure bookings and messaging. Manage verification from your profile.
+						</CardDescription>
+					</div>
+					<Link href="/profile?focus=kyc" className={buttonVariants({ variant: "outline", size: "sm" })}>
+						Open KYC in profile
+					</Link>
+				</CardHeader>
+				<CardContent>
+					<dl className="divide-y divide-border">
+						<div className="flex items-center justify-between gap-4 py-3 first:pt-0">
+							<dt className="text-muted-foreground text-sm">Liveness check</dt>
+							<dd className="text-sm font-medium">{idRows.liveness}</dd>
+						</div>
+						<div className="flex items-center justify-between gap-4 py-3">
+							<dt className="text-muted-foreground text-sm">ID upload</dt>
+							<dd className="text-sm font-medium">{idRows.idUpload}</dd>
+						</div>
+						<div className="flex items-center justify-between gap-4 py-3 last:pb-0">
+							<dt className="text-muted-foreground text-sm">KYC expiry</dt>
+							<dd className="text-sm font-medium">{idRows.expiry}</dd>
+						</div>
+					</dl>
+				</CardContent>
+			</Card>
 			<Card className="border-border shadow-sm">
 				<CardHeader>
 					<CardTitle className="text-base">Quick links</CardTitle>

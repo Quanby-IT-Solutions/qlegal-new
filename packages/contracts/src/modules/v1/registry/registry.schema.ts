@@ -12,6 +12,8 @@ export const RegistryActSchema = z.object({
 	parties: z.array(z.object({ name: z.string(), role: z.string() })),
 	executedAt: z.string(),
 	documentUrl: z.string().nullable(),
+	/** Meeting-linked acts — from description or QuickSign row (DocOnChain project id is free-form text in DC). */
+	doconchainProjectUuid: z.string().min(1).nullable(),
 	scStatus: ScStatusEnum,
 	scSubmittedAt: z.string().nullable(),
 	scSyncedAt: z.string().nullable(),

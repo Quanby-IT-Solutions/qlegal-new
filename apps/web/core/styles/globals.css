@@ -119,6 +119,10 @@
 	* {
 		@apply border-border outline-ring/50;
 	}
+	/* `100vw` / `w-screen` full-bleed layouts are wider than the layout viewport when a vertical scrollbar is present. */
+	html {
+		overflow-x: clip;
+	}
 	body {
 		@apply bg-background text-foreground;
 	}

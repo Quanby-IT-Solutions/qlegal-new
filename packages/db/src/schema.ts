@@ -228,6 +228,18 @@ export const clientProfiles = createTable("client_profiles", t => ({
 	phoneE164: t.text("phone_e164"),
 	organization: t.text("organization"),
 	position: t.text("position"),
+	identityStatus: t
+		.text("identity_status")
+		.notNull()
+		.default("unverified")
+		.$type<"unverified" | "pending" | "verified" | "failed">(),
+	identityVerifiedAt: t.timestamp("identity_verified_at"),
+	identityLastExpiredAt: t.timestamp("identity_last_expired_at"),
+	latestHypervergeTxnId: t
+		.text("latest_hyperverge_txn_id")
+		.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
+	kycSkippedAt: t.timestamp("kyc_skipped_at"),
+	retakeCount: t.integer("retake_count").notNull().default(0),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
@@ -265,7 +277,11 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 		.text("identity_status")
 		.notNull()
 		.default("pending")
-		.$type<"pending" | "verified" | "failed">(),
+		.$type<"unverified" | "pending" | "verified" | "failed">(),
+	/** Set when Hyperverge identity verification succeeds; cleared on expiry revert (quanby kycVerifiedAt parity). */
+	identityVerifiedAt: t.timestamp("identity_verified_at"),
+	/** Post-expiry notice flag (quanby kycLastExpiredAt parity); cleared on dismiss or new verification. */
+	identityLastExpiredAt: t.timestamp("identity_last_expired_at"),
 	latestHypervergeTxnId: t
 		.text("latest_hyperverge_txn_id")
 		.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
@@ -292,6 +308,10 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 	/** SHA-256 hex of the active booking invite token (nullable = no invite) */
 	bookingInviteTokenHash: t.text("booking_invite_token_hash").unique(),
 	bookingInviteExpiresAt: t.timestamp("booking_invite_expires_at"),
+	/** Set when ENP explicitly skips KYC during onboarding (can verify later). */
+	kycSkippedAt: t.timestamp("kyc_skipped_at"),
+	/** ENP certification course (read-through modules) marked complete. */
+	courseCompletedAt: t.timestamp("course_completed_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
@@ -571,6 +591,38 @@ export const quicksignSigners = createTable(
 	]
 )
 
+/** In-session signing state: one row per (appointment, document file, signer user). Status pending | signed. */
+export const meetingSignatureRequests = createTable(
+	"meeting_signature_requests",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		documentFileObjectId: t
+			.text("document_file_object_id")
+			.notNull()
+			.references(() => fileObjects.id, { onDelete: "cascade" }),
+		signerUserId: t
+			.text("signer_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		status: t.text("status").notNull().default("pending").$type<"pending" | "signed">(),
+		signedAt: t.timestamp("signed_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("meeting_sig_req_appt_doc_idx").on(t.appointmentId, t.documentFileObjectId),
+		uniqueIndex("meeting_sig_req_meeting_doc_signer_uidx").on(
+			t.appointmentId,
+			t.documentFileObjectId,
+			t.signerUserId
+		),
+	]
+)
+
 // ============================================================================
 // REGISTRY + SUPREME COURT SYNC (E7)
 // ============================================================================
@@ -825,6 +877,7 @@ export const relations = defineRelations(
 		appointmentDocuments,
 		quicksignProjects,
 		quicksignSigners,
+		meetingSignatureRequests,
 		sessionRooms,
 		sessionMessages,
 		sessionRoomGuests,
@@ -932,6 +985,10 @@ export const relations = defineRelations(
 			subOrg: r.one.subOrgs({
 				from: r.clientProfiles.subOrgId,
 				to: r.subOrgs.id,
+			}),
+			latestHypervergeTxn: r.one.hypervergeTransactions({
+				from: r.clientProfiles.latestHypervergeTxnId,
+				to: r.hypervergeTransactions.id,
 			}),
 		},
 		enpProfiles: {
@@ -1054,6 +1111,20 @@ export const relations = defineRelations(
 				to: r.quicksignProjects.id,
 			}),
 		},
+		meetingSignatureRequests: {
+			appointment: r.one.appointments({
+				from: r.meetingSignatureRequests.appointmentId,
+				to: r.appointments.id,
+			}),
+			documentFile: r.one.fileObjects({
+				from: r.meetingSignatureRequests.documentFileObjectId,
+				to: r.fileObjects.id,
+			}),
+			signer: r.one.users({
+				from: r.meetingSignatureRequests.signerUserId,
+				to: r.users.id,
+			}),
+		},
 		appointmentDocuments: {
 			appointment: r.one.appointments({
 				from: r.appointmentDocuments.appointmentId,
@@ -1153,6 +1224,7 @@ export const schema = Object.assign(
 		appointmentDocuments,
 		quicksignProjects,
 		quicksignSigners,
+		meetingSignatureRequests,
 		sessionRooms,
 		sessionMessages,
 		sessionRoomGuests,

@@ -27,6 +27,18 @@ const config: NextConfig = {
 				source: "/api/:path*",
 				destination: `${DEV_BACKEND_ORIGIN.replace(/\/$/, "")}/api/:path*`,
 			},
+			// Socket.IO rides on Nest (same host as BACKEND_PROXY_ORIGIN); browser stays same-origin via :3001.
+			{
+				source: "/socket.io/:path*",
+				destination: `${DEV_BACKEND_ORIGIN.replace(/\/$/, "")}/socket.io/:path*`,
+			},
+		]
+	},
+
+	async redirects() {
+		return [
+			{ source: "/sessions", destination: "/appointments", permanent: false },
+			{ source: "/sessions/:path*", destination: "/appointments", permanent: false },
 		]
 	},
 

@@ -1,5 +1,6 @@
-import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common"
-import { and, count, desc, eq, gte, inArray, lt } from "drizzle-orm"
+import { ForbiddenException, HttpException, Injectable, Logger, NotFoundException } from "@nestjs/common"
+import { ORPCError } from "@orpc/server"
+import { and, asc, count, desc, eq, gte, inArray, like, lt } from "drizzle-orm"
 
 import type {
 	BulkScSyncResult,
@@ -7,8 +8,20 @@ import type {
 	FinalizeSessionDraftInput,
 	RegistryAct,
 } from "@repo/contracts"
-import { appointments, registryActs } from "@repo/db/schema"
+import {
+	appointmentDocuments,
+	appointments,
+	enpProfiles,
+	fileObjects,
+	meetingSignatureRequests,
+	quicksignProjects,
+	quicksignSigners,
+	registryActs,
+	users,
+} from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
+import { doconchainOrgEmailFallback } from "@/config/env.config"
+import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-adapter.service"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
@@ -63,8 +76,96 @@ function toIso(d: Date | null | undefined): string | null {
 	return d.toISOString()
 }
 
-function rowToAct(row: typeof registryActs.$inferSelect): RegistryAct {
+function fileLabelFromS3Key(key: string): string {
+	const base = key.split("/").pop() ?? key
+	try {
+		return decodeURIComponent(base)
+	} catch {
+		return base
+	}
+}
+
+function parseFeesFromDescription(description: string | null): number | null {
+	if (!description) return null
+	const m = description.match(/Fees:\s*PHP\s*(\d+)/i)
+	if (!m?.[1]) return null
+	const n = Number.parseInt(m[1], 10)
+	return Number.isFinite(n) ? n : null
+}
+
+const DOCONCHAIN_PROJECT_LINE =
+	/Doc\s*On\s*Chain\s+project\s*:\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i
+
+/** Meeting-sync acts prefix the first description line — used when the DocOnChain line is missing/outdated. */
+const QLEGAL_FILE_PREFIX = /^qlegal-file:([^\s\r\n]+)/m
+
+function parseDoconchainProjectUuidFromDescription(description: string | null | undefined): string | null {
+	if (!description?.trim()) return null
+	const m = description.match(DOCONCHAIN_PROJECT_LINE)
+	const raw = m?.[1]?.trim().toLowerCase()
+	return raw || null
+}
+
+function parseFileObjectIdFromRegistryDescription(description: string | null | undefined): string | null {
+	if (!description?.trim()) return null
+	const m = description.match(QLEGAL_FILE_PREFIX)
+	return m?.[1]?.trim() || null
+}
+
+function collectRegistryFallbackFileIds(rows: (typeof registryActs.$inferSelect)[]): string[] {
+	const ids: string[] = []
+	for (const row of rows) {
+		if (parseDoconchainProjectUuidFromDescription(row.description)) continue
+		const fid = parseFileObjectIdFromRegistryDescription(row.description)
+		if (fid) ids.push(fid)
+	}
+	return ids
+}
+
+async function quicksignDoconchainByFileIds(
+	enpUserId: string,
+	fileIds: string[]
+): Promise<Map<string, string>> {
+	const uniq = [...new Set(fileIds.filter(Boolean))]
+	if (uniq.length === 0) return new Map()
+	const qpRows = await db
+		.select({
+			fileId: quicksignProjects.documentFileObjectId,
+			dc: quicksignProjects.doconchainProjectUuid,
+			createdAt: quicksignProjects.createdAt,
+		})
+		.from(quicksignProjects)
+		.where(and(eq(quicksignProjects.enpUserId, enpUserId), inArray(quicksignProjects.documentFileObjectId, uniq)))
+
+	const best = new Map<string, string>()
+	const sorted = [...qpRows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+	for (const r of sorted) {
+		const u = r.dc?.trim()
+		if (!u) continue
+		if (!best.has(r.fileId)) best.set(r.fileId, u)
+	}
+	return best
+}
+
+function formatEnpPartyName(row: {
+	prefix: string | null
+	firstName: string
+	lastName: string
+	suffix: string | null
+}): string {
+	const parts = [row.prefix, row.firstName, row.lastName, row.suffix].filter(Boolean)
+	return parts.join(" ").trim() || "Notary"
+}
+
+function rowToAct(
+	row: typeof registryActs.$inferSelect,
+	doconchainFallbackByFileId: Map<string, string>
+): RegistryAct {
 	const parties = row.parties as { name: string; role: string }[]
+	const fromDesc = parseDoconchainProjectUuidFromDescription(row.description)
+	const fileId = parseFileObjectIdFromRegistryDescription(row.description)
+	const fromQs = fileId ? (doconchainFallbackByFileId.get(fileId)?.trim().toLowerCase() ?? null) : null
+
 	return {
 		id: row.id,
 		enpId: row.enpUserId,
@@ -74,6 +175,7 @@ function rowToAct(row: typeof registryActs.$inferSelect): RegistryAct {
 		parties,
 		executedAt: row.executedAt.toISOString(),
 		documentUrl: row.documentUrl ?? null,
+		doconchainProjectUuid: fromDesc ?? fromQs,
 		scStatus: row.scStatus,
 		scSubmittedAt: toIso(row.scSubmittedAt),
 		scSyncedAt: toIso(row.scSyncedAt),
@@ -90,7 +192,193 @@ function rowToAct(row: typeof registryActs.$inferSelect): RegistryAct {
 
 @Injectable()
 export class RegistryService {
-	constructor(private readonly scRegistry: ScRegistryAdapterService) {}
+	private readonly log = new Logger(RegistryService.name)
+
+	constructor(
+		private readonly scRegistry: ScRegistryAdapterService,
+		private readonly dc: DoconchainAdapterService
+	) {}
+
+	async userHasEnpProfile(userId: string): Promise<boolean> {
+		const [row] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		return Boolean(row)
+	}
+
+	/**
+	 * Registry rows are only for instruments that finished the full meeting signing chain:
+	 * plotting confirmed, every QuickSign signer row signed, ENP seal (`completedAt`), and
+	 * — when `meeting_signature_requests` exists — every in-meeting request marked signed.
+	 * Mere uploads or draft / partial projects never create acts.
+	 */
+	private async isMeetingDocumentFullyExecutedForRegistry(
+		appointmentId: string,
+		documentFileObjectId: string,
+		project: typeof quicksignProjects.$inferSelect,
+		signers: (typeof quicksignSigners.$inferSelect)[]
+	): Promise<boolean> {
+		if (signers.length === 0) return false
+		if (!project.plotCompletedAt || !project.completedAt) return false
+		if (!signers.every(s => s.signedAt != null)) return false
+
+		try {
+			const internal = await db
+				.select({ status: meetingSignatureRequests.status })
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, appointmentId),
+						eq(meetingSignatureRequests.documentFileObjectId, documentFileObjectId)
+					)
+				)
+			if (internal.length > 0) {
+				return internal.every(r => r.status === "signed")
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`meeting_signature_requests read in registry sync: ${msg.slice(0, 200)}`)
+		}
+		return true
+	}
+
+	private resolveExecutedAt(
+		project: typeof quicksignProjects.$inferSelect,
+		signers: (typeof quicksignSigners.$inferSelect)[]
+	): Date {
+		let best = project.completedAt ?? null
+		for (const s of signers) {
+			if (!s.signedAt) continue
+			if (!best || s.signedAt > best) best = s.signedAt
+		}
+		return best ?? new Date()
+	}
+
+	/**
+	 * After an ENP ends a meeting, register each **fully completed signed** QuickSign document
+	 * (not mere uploads): plotting done, every signer signed, seal stamped (`completed_at`).
+	 * Order follows `appointment_documents.created_at`.
+	 */
+	async syncActsFromEndedMeeting(args: { appointmentId: string; enpUserId: string }): Promise<{ created: number }> {
+		let created = 0
+		try {
+			const [appt] = await db.select().from(appointments).where(eq(appointments.id, args.appointmentId)).limit(1)
+			if (!appt || appt.enpUserId !== args.enpUserId) return { created: 0 }
+
+			const [enpEmailRow] = await db.select({ email: users.email }).from(users).where(eq(users.id, args.enpUserId)).limit(1)
+			const enpEmailNorm = enpEmailRow?.email?.trim().toLowerCase() ?? ""
+
+			let dcToken: string | null = null
+			if (enpEmailRow?.email?.trim()) {
+				try {
+					dcToken = await this.dc.getAccessToken(enpEmailRow.email.trim(), { allowMock: true })
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.warn(`DocOnChain token for registry sync: ${msg.slice(0, 200)}`)
+				}
+			}
+
+			const [enpProf] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, args.enpUserId)).limit(1)
+			const enpDisplayName = enpProf ? formatEnpPartyName(enpProf) : "Notary"
+
+			const docLinks = await db
+				.select()
+				.from(appointmentDocuments)
+				.where(eq(appointmentDocuments.appointmentId, args.appointmentId))
+				.orderBy(asc(appointmentDocuments.createdAt))
+
+			for (const link of docLinks) {
+				const dedupePrefix = `qlegal-file:${link.fileObjectId}`
+				const [existingDup] = await db
+					.select({ id: registryActs.id })
+					.from(registryActs)
+					.where(and(eq(registryActs.appointmentId, args.appointmentId), like(registryActs.description, `${dedupePrefix}%`)))
+					.limit(1)
+				if (existingDup) continue
+
+				const [project] = await db
+					.select()
+					.from(quicksignProjects)
+					.where(
+						and(
+							eq(quicksignProjects.enpUserId, args.enpUserId),
+							eq(quicksignProjects.documentFileObjectId, link.fileObjectId)
+						)
+					)
+					.orderBy(desc(quicksignProjects.createdAt))
+					.limit(1)
+
+				if (!project?.doconchainProjectUuid) continue
+
+				const signers = await db
+					.select()
+					.from(quicksignSigners)
+					.where(eq(quicksignSigners.projectId, project.id))
+					.orderBy(asc(quicksignSigners.sequenceOrder), asc(quicksignSigners.createdAt))
+
+				if (!(await this.isMeetingDocumentFullyExecutedForRegistry(args.appointmentId, link.fileObjectId, project, signers))) {
+					continue
+				}
+
+				const [fileRow] = await db.select().from(fileObjects).where(eq(fileObjects.id, link.fileObjectId)).limit(1)
+				const titleBase = fileRow ? fileLabelFromS3Key(fileRow.s3Key) : project.title
+
+				let documentUrl: string | null = null
+				if (dcToken && !dcToken.startsWith("mock_dc_token_")) {
+					const vault = await this.dc.fetchVaultItemForProject({
+						token: dcToken,
+						projectUuid: project.doconchainProjectUuid,
+					})
+					documentUrl = vault?.signedPdfUrl ?? null
+				}
+
+				const actType = mapNotarizationLabelToActType(project.title)
+				const feePhp = parseFeesFromDescription(project.description)
+
+				const parties: { name: string; role: string }[] = signers.map(s => ({
+					name: `${s.firstName} ${s.lastName}`.trim(),
+					role:
+						enpEmailNorm && s.email.trim().toLowerCase() === enpEmailNorm ? "Notary" : "Principal",
+				}))
+				if (!parties.some(p => p.role === "Notary")) {
+					parties.push({ name: enpDisplayName, role: "Notary" })
+				}
+
+				const executedAt = this.resolveExecutedAt(project, signers)
+				const actNumber = await this.nextActNumber(args.enpUserId)
+				const now = new Date()
+				const descBody = `DocOnChain project: ${project.doconchainProjectUuid}`
+				await db.insert(registryActs).values({
+					enpUserId: args.enpUserId,
+					appointmentId: args.appointmentId,
+					actNumber,
+					actType,
+					title: titleBase,
+					parties,
+					executedAt,
+					documentUrl,
+					bookNo: null,
+					pageNo: null,
+					feePhp,
+					description: `${dedupePrefix}\n${descBody}`,
+					scStatus: "draft",
+					scSubmittedAt: null,
+					scSyncedAt: null,
+					scRejectionReason: null,
+					scExternalRef: null,
+					createdAt: now,
+					updatedAt: now,
+				})
+				created++
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.error(`syncActsFromEndedMeeting failed: ${msg.slice(0, 400)}`)
+		}
+		return { created }
+	}
 
 	async findAllForEnp(enpUserId: string): Promise<RegistryAct[]> {
 		const rows = await db
@@ -98,7 +386,8 @@ export class RegistryService {
 			.from(registryActs)
 			.where(eq(registryActs.enpUserId, enpUserId))
 			.orderBy(desc(registryActs.createdAt))
-		return rows.map(rowToAct)
+		const dcMap = await quicksignDoconchainByFileIds(enpUserId, collectRegistryFallbackFileIds(rows))
+		return rows.map(r => rowToAct(r, dcMap))
 	}
 
 	async findOneForEnp(enpUserId: string, id: string): Promise<RegistryAct> {
@@ -108,7 +397,120 @@ export class RegistryService {
 			.where(and(eq(registryActs.id, id), eq(registryActs.enpUserId, enpUserId)))
 			.limit(1)
 		if (!row) throw new NotFoundException(`Registry act ${id} not found`)
-		return rowToAct(row)
+		const dcMap = await quicksignDoconchainByFileIds(enpUserId, collectRegistryFallbackFileIds([row]))
+		return rowToAct(row, dcMap)
+	}
+
+	/**
+	 * Re-queries DocOnChain vault (`GET …/vault/items/{projectUuid}`) and persists `document_url`
+	 * when the project is completed and a downloadable URL is present — fixes rows created while
+	 * the vault was still pending.
+	 */
+	async refreshNotarizedPdfFromVault(enpUserId: string, actId: string): Promise<RegistryAct> {
+		const [row] = await db
+			.select()
+			.from(registryActs)
+			.where(and(eq(registryActs.id, actId), eq(registryActs.enpUserId, enpUserId)))
+			.limit(1)
+		if (!row) throw new NotFoundException(`Registry act ${actId} not found`)
+
+		const dcMap = await quicksignDoconchainByFileIds(enpUserId, collectRegistryFallbackFileIds([row]))
+		const projectUuid = rowToAct(row, dcMap).doconchainProjectUuid
+		if (!projectUuid) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"This registry entry has no DocOnChain project linked. Fetching the notarized PDF is only available for acts created from a completed meeting session.",
+			})
+		}
+
+		const [enpEmailRow] = await db.select({ email: users.email }).from(users).where(eq(users.id, enpUserId)).limit(1)
+		const email = enpEmailRow?.email?.trim()
+		if (!email) {
+			throw new ORPCError("BAD_REQUEST", { message: "Account email is required to authenticate with DocOnChain." })
+		}
+
+		let token: string
+		try {
+			token = await this.dc.getAccessToken(email, { allowMock: true })
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`DocOnChain token for registry vault refresh: ${msg.slice(0, 200)}`)
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Could not authenticate with DocOnChain. Check DOCONCHAIN_API_URL and API credentials.",
+			})
+		}
+
+		if (token.startsWith("mock_dc_token_")) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"DocOnChain is not configured (mock token). Set DOCONCHAIN_API_URL and client credentials (or DOCONCHAIN_API_TOKEN) to fetch vault documents.",
+			})
+		}
+
+		let vaultOutcome = await this.dc.resolveVaultNotarizedPdf({ token, projectUuid })
+		if (vaultOutcome.outcome === "unauthorized") {
+			this.dc.clearTokenCacheForEmail(email)
+			const orgFb = doconchainOrgEmailFallback()?.trim()
+			if (orgFb) this.dc.clearTokenCacheForEmail(orgFb)
+			try {
+				token = await this.dc.getAccessToken(email, { allowMock: true })
+			} catch {
+				/* keep prior token for error path */
+			}
+			if (!token.startsWith("mock_dc_token_")) {
+				vaultOutcome = await this.dc.resolveVaultNotarizedPdf({ token, projectUuid })
+			}
+		}
+		if (vaultOutcome.outcome !== "ok") {
+			switch (vaultOutcome.outcome) {
+				case "unauthorized":
+					throw new ORPCError("UNAUTHORIZED", {
+						message: vaultOutcome.detail,
+					})
+				case "still_sealing":
+					throw new HttpException(
+						{
+							success: false,
+							error: {
+								code: "VAULT_STILL_PROCESSING",
+								message: vaultOutcome.detail,
+							},
+						},
+						425
+					)
+				case "stored_uuid_mismatches_vault_project":
+					throw new ORPCError("BAD_REQUEST", {
+						message: vaultOutcome.detail,
+					})
+				case "ready_but_no_download_url":
+					throw new ORPCError("BAD_REQUEST", {
+						message: `${vaultOutcome.detail} (payload keys: ${vaultOutcome.keySample})`,
+					})
+				case "vault_item_not_found":
+					throw new ORPCError("BAD_REQUEST", {
+						message: vaultOutcome.detail,
+					})
+				default:
+					throw new ORPCError("BAD_REQUEST", {
+						message: "DocOnChain vault did not return a notarized PDF for this project.",
+					})
+			}
+		}
+
+		const url = vaultOutcome.signedPdfUrl.trim()
+		if (!url) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "DocOnChain vault did not return a notarized PDF URL.",
+			})
+		}
+
+		const now = new Date()
+		await db
+			.update(registryActs)
+			.set({ documentUrl: url, updatedAt: now })
+			.where(eq(registryActs.id, actId))
+
+		return this.findOneForEnp(enpUserId, actId)
 	}
 
 	private async nextActNumber(enpUserId: string): Promise<string> {
@@ -153,7 +555,7 @@ export class RegistryService {
 			})
 			.returning()
 		if (!row) throw new NotFoundException("Failed to create registry act")
-		return rowToAct(row)
+		return rowToAct(row, new Map())
 	}
 
 	private async resolveAppointmentId(
@@ -208,7 +610,7 @@ export class RegistryService {
 			})
 			.returning()
 		if (!row) throw new NotFoundException("Failed to finalize draft")
-		return rowToAct(row)
+		return rowToAct(row, new Map())
 	}
 
 	async bulkScSync(enpUserId: string, actIds: string[]): Promise<BulkScSyncResult> {

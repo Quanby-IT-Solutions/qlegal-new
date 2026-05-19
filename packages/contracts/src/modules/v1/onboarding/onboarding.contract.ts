@@ -1,6 +1,9 @@
 import { oc } from "@orpc/contract"
 
 import {
+	EnpOnboardingGateResponseSchema,
+	HypervergeSdkCallbackInputSchema,
+	HypervergeSdkCallbackResponseSchema,
 	OnboardingProgressSchema,
 	OnboardingStepResultSchema,
 	StartHypervergeAttemptResponseSchema,
@@ -35,4 +38,32 @@ export const onboardingContract = {
 			tags: ["Onboarding"],
 		})
 		.output(StartHypervergeAttemptResponseSchema),
+
+	syncHypervergeSdkCallback: oc
+		.route({
+			method: "POST",
+			path: "/onboarding/hyperverge/sdk-callback",
+			summary: "Persist HyperVerge Web SDK callback outcome (parallel to webhook)",
+			tags: ["Onboarding"],
+		})
+		.input(HypervergeSdkCallbackInputSchema)
+		.output(HypervergeSdkCallbackResponseSchema),
+
+	skipEnpKyc: oc
+		.route({
+			method: "POST",
+			path: "/onboarding/enp/kyc/skip",
+			summary: "Skip KYC for now (ENP onboarding); complete verification later from the dashboard",
+			tags: ["Onboarding"],
+		})
+		.output(EnpOnboardingGateResponseSchema),
+
+	completeCertificationCourse: oc
+		.route({
+			method: "POST",
+			path: "/onboarding/enp/course/complete",
+			summary: "Mark the read-through certification course complete (ENP)",
+			tags: ["Onboarding"],
+		})
+		.output(EnpOnboardingGateResponseSchema),
 }

@@ -18,6 +18,22 @@ function requireAuthSession(session: UserSession): string {
 	return userId
 }
 
+function resolveQlegalContext(context: unknown, session: UserSession): QlegalSessionContext {
+	const qlegal = readQlegal(context)
+	if (!qlegal?.userId) {
+		// Fallback for requests where middleware/context hydration races or is absent.
+		return {
+			userId: session.user!.id,
+			role: "none",
+			subOrgIds: [],
+		}
+	}
+	if (qlegal.userId !== session.user!.id) {
+		throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
+	}
+	return qlegal
+}
+
 @Controller()
 export class AppointmentsController {
 	constructor(private readonly service: AppointmentsService) {}
@@ -42,13 +58,7 @@ export class AppointmentsController {
 	async rotateBookingInvite(@Session() session: UserSession) {
 		return implement(v1.appointment.rotateBookingInvite).handler(async ({ context }) => {
 			requireAuthSession(session)
-			const qlegal = readQlegal(context)
-			if (!qlegal?.userId) {
-				throw new ORPCError("FORBIDDEN", { message: "Missing app session context" })
-			}
-			if (qlegal.userId !== session.user!.id) {
-				throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
-			}
+			const qlegal = resolveQlegalContext(context, session)
 			return this.service.rotateBookingInvite(qlegal)
 		})
 	}
@@ -57,13 +67,7 @@ export class AppointmentsController {
 	async list(@Session() session: UserSession) {
 		return implement(v1.appointment.list).handler(async ({ context }) => {
 			requireAuthSession(session)
-			const qlegal = readQlegal(context)
-			if (!qlegal?.userId) {
-				throw new ORPCError("FORBIDDEN", { message: "Missing app session context" })
-			}
-			if (qlegal.userId !== session.user!.id) {
-				throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
-			}
+			const qlegal = resolveQlegalContext(context, session)
 			return this.service.list(qlegal)
 		})
 	}
@@ -72,14 +76,17 @@ export class AppointmentsController {
 	async get(@Session() session: UserSession) {
 		return implement(v1.appointment.get).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = readQlegal(context)
-			if (!qlegal?.userId) {
-				throw new ORPCError("FORBIDDEN", { message: "Missing app session context" })
-			}
-			if (qlegal.userId !== session.user!.id) {
-				throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
-			}
+			const qlegal = resolveQlegalContext(context, session)
 			return this.service.getOne(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.appointment.listAttachments)
+	async listAttachments(@Session() session: UserSession) {
+		return implement(v1.appointment.listAttachments).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.listAttachments(qlegal, input.id)
 		})
 	}
 
@@ -87,13 +94,7 @@ export class AppointmentsController {
 	async create(@Session() session: UserSession) {
 		return implement(v1.appointment.create).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = readQlegal(context)
-			if (!qlegal?.userId) {
-				throw new ORPCError("FORBIDDEN", { message: "Missing app session context" })
-			}
-			if (qlegal.userId !== session.user!.id) {
-				throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
-			}
+			const qlegal = resolveQlegalContext(context, session)
 			return this.service.create(qlegal, input)
 		})
 	}
@@ -102,13 +103,7 @@ export class AppointmentsController {
 	async updateStatus(@Session() session: UserSession) {
 		return implement(v1.appointment.updateStatus).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = readQlegal(context)
-			if (!qlegal?.userId) {
-				throw new ORPCError("FORBIDDEN", { message: "Missing app session context" })
-			}
-			if (qlegal.userId !== session.user!.id) {
-				throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
-			}
+			const qlegal = resolveQlegalContext(context, session)
 			return this.service.updateStatus(qlegal, input.id, input.status, input.declineReason)
 		})
 	}

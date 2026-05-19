@@ -29,11 +29,17 @@ export const env = createEnv({
 	 * These are exposed to the browser. Prefix them with `NEXT_PUBLIC_`.
 	 */
 	client: {
+		/** Google Maps (Static Map / JS) — browser key, HTTP referrer–restricted in Google Cloud. */
+		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: z.string().min(1).optional(),
 		// Public URLs
 		NEXT_PUBLIC_APP_URL: z.url().default("http://localhost:3001"),
 		/** Browser hits this origin + `/api` (Next dev proxies to Nest — see `next.config.ts` rewrites). */
 		NEXT_PUBLIC_API_BASE_URL: z.url().default("http://localhost:3001/api"),
+		/** Override Socket.IO base URL (no path). Dev default: same tab origin so `/socket.io` can proxy through Next. */
+		NEXT_PUBLIC_WS_ORIGIN: z.url().optional(),
 		NEXT_PUBLIC_API_VERSION: z.string().default("v1"),
+		/** Shows “Dev: auto-pass exam” when backend `CERT_EXAM_DEV_ASSIST=true`. */
+		NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),
 	},
 
 	/**
@@ -48,7 +54,10 @@ export const env = createEnv({
 		// Client-side variables
 		NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
 		NEXT_PUBLIC_API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL,
+		NEXT_PUBLIC_WS_ORIGIN: process.env.NEXT_PUBLIC_WS_ORIGIN,
 		NEXT_PUBLIC_API_VERSION: process.env.NEXT_PUBLIC_API_VERSION,
+		NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST: process.env.NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST,
+		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY,
 	},
 
 	/**
