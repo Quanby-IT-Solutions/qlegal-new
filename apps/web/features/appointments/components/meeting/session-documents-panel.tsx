@@ -18,8 +18,10 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { toast } from "sonner"
 
 import {
+	burstRefetchMeetingDocumentSigners,
 	meetingDocumentSignersQueryKey,
 	type MeetingDocumentSignersPayload,
+	reconcileMeetingSignersCompletedFlag,
 	useAppointmentAttachmentsQuery,
 	useGenerateMeetingDocumentPlotLinkMutation,
 	useGenerateMeetingDocumentSignLinkMutation,
@@ -182,6 +184,8 @@ function DocumentInstrumentCard({
 		signFlowActive,
 	})
 	const signerProgress = signersQ.data
+		? reconcileMeetingSignersCompletedFlag(signersQ.data)
+		: undefined
 	const notarizedUrl = signerProgress?.notarizedDocumentUrl?.trim() || null
 	const hasNotarizedPdf = Boolean(notarizedUrl)
 	/** Source + sealed actions only once we have a vault-backed URL browser clients can open (avoids exposing uploads as “done” prematurely). */
@@ -249,12 +253,21 @@ function DocumentInstrumentCard({
 		signersQ.error,
 	])
 
+	const allSignedInUi =
+		Boolean(signerProgress) &&
+		signerProgress.totalCount > 0 &&
+		signerProgress.signedCount >= signerProgress.totalCount
+
 	React.useEffect(() => {
 		if (!signFlowActive) return
-		if (mySigner?.status === "signed") {
-			setSignFlowActive(false)
+		if (mySigner?.status !== "signed") return
+		// Keep fast polling until the chain (and vault URL if last signer) catches up — do not drop to slow poll on a stale `completed: false`.
+		if (signerProgress?.completed || allSignedInUi) {
+			if (notarizedUrl) setSignFlowActive(false)
+			return
 		}
-	}, [signFlowActive, mySigner?.status])
+		setSignFlowActive(false)
+	}, [signFlowActive, mySigner?.status, signerProgress?.completed, allSignedInUi, notarizedUrl])
 	const busyAction =
 		signLinkMutation.isPending ||
 		plotLinkMutation.isPending ||
@@ -403,7 +416,13 @@ function DocumentInstrumentCard({
 							setSignFlowActive(false)
 							return
 						}
-						await signersQ.refetch()
+						const fresh = await burstRefetchMeetingDocumentSigners(
+							() => signersQ.refetch(),
+							d => d.completed || Boolean(d.notarizedDocumentUrl?.trim()),
+						)
+						if (fresh) {
+							queryClient.setQueryData(signersKey, fresh)
+						}
 					})()
 				}, 350)
 			}, 400)
