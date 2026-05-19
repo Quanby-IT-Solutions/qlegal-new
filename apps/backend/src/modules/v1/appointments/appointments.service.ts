@@ -1,11 +1,12 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 
-import { Inject, Injectable, forwardRef } from "@nestjs/common"
+import { Inject, Injectable, Logger, forwardRef } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, ilike, inArray, isNull, lte, sql } from "drizzle-orm"
+import { and, count, desc, eq, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm"
 
 import type {
 	Appointment,
+	AppointmentAttachment,
 	CreateAppointment,
 	DirectorySearchInput,
 	NotaryDirectoryEntry,
@@ -17,14 +18,17 @@ import {
 	clientProfiles,
 	enpProfiles,
 	fileObjects,
+	quicksignProjects,
 	users,
 } from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { EventsService } from "../events/events.service"
+import { RegistryService } from "../registry/registry.service"
 import type { SessionsService } from "../sessions/sessions.service"
 // Lazy require to break the circular value dependency between
 // AppointmentsService and SessionsService at module evaluation time.
@@ -65,11 +69,27 @@ function computeCanRejoin(status: (typeof appointments.$inferSelect)["status"]):
 	return status === "in_session"
 }
 
+function splitDisplayName(name: string): { firstName: string; lastName: string } {
+	const trimmed = name.trim()
+	const parts = trimmed.split(/\s+/).filter(Boolean)
+	if (parts.length === 0) return { firstName: "Client", lastName: "." }
+	if (parts.length === 1) return { firstName: parts[0]!, lastName: "." }
+	return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") }
+}
+
+function fileNameFromS3Key(key: string): string {
+	const parts = key.split("/")
+	return parts[parts.length - 1] ?? key
+}
+
 @Injectable()
 export class AppointmentsService {
+	private readonly log = new Logger(AppointmentsService.name)
+
 	constructor(
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		private readonly events: EventsService,
+		private readonly registry: RegistryService,
 		@Inject(forwardRef(() => getSessionsService()))
 		private readonly sessions: SessionsService
 	) {}
@@ -213,7 +233,11 @@ export class AppointmentsService {
 							.from(appointments)
 							.where(eq(appointments.clientUserId, ctx.userId))
 							.orderBy(desc(appointments.createdAt))
-					: []
+					: await db
+							.select()
+							.from(appointments)
+							.where(or(eq(appointments.enpUserId, ctx.userId), eq(appointments.clientUserId, ctx.userId)))
+							.orderBy(desc(appointments.createdAt))
 
 		return this.shapeMany(rows)
 	}
@@ -228,9 +252,126 @@ export class AppointmentsService {
 		return (await this.shapeMany([row]))[0]!
 	}
 
+	async listAttachments(ctx: QlegalSessionContext | null, appointmentId: string): Promise<AppointmentAttachment[]> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db.select().from(appointments).where(eq(appointments.id, appointmentId)).limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		this.assertAppointmentAccess(ctx, row)
+
+		try {
+			const links = await db
+				.select({
+					fileObjectId: appointmentDocuments.fileObjectId,
+					mime: fileObjects.mime,
+					linkedAt: appointmentDocuments.createdAt,
+					sizeBytes: fileObjects.sizeBytes,
+					s3Key: fileObjects.s3Key,
+				})
+				.from(appointmentDocuments)
+				.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+				.where(and(eq(appointmentDocuments.appointmentId, appointmentId), isNull(fileObjects.deletedAt)))
+				.orderBy(desc(appointmentDocuments.createdAt))
+
+			const fileIds = [...new Set(links.map(l => l.fileObjectId))]
+			const qsByFile = new Map<string, { id: string; doconchainProjectUuid: string | null }>()
+			if (fileIds.length > 0) {
+				const qsRows = await db
+					.select({
+						id: quicksignProjects.id,
+						documentFileObjectId: quicksignProjects.documentFileObjectId,
+						doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+					})
+					.from(quicksignProjects)
+					.where(
+						and(
+							eq(quicksignProjects.enpUserId, row.enpUserId),
+							inArray(quicksignProjects.documentFileObjectId, fileIds),
+						),
+					)
+					.orderBy(desc(quicksignProjects.createdAt))
+
+				for (const q of qsRows) {
+					if (!qsByFile.has(q.documentFileObjectId)) {
+						qsByFile.set(q.documentFileObjectId, {
+							id: q.id,
+							doconchainProjectUuid: q.doconchainProjectUuid,
+						})
+					}
+				}
+			}
+
+			return links.map((r, idx) => {
+				const qs = qsByFile.get(r.fileObjectId)
+				const mimeRaw = r.mime
+				const mimeStr =
+					typeof mimeRaw === "string" && mimeRaw.trim().length > 0
+						? mimeRaw.trim()
+						: "application/octet-stream"
+				const key = typeof r.s3Key === "string" ? r.s3Key.trim() : ""
+				const documentName = key ? fileNameFromS3Key(key) : undefined
+				const sz = r.sizeBytes
+				const sizeBytes =
+					typeof sz === "number" && Number.isFinite(sz) && sz >= 0 ? Math.floor(sz) : undefined
+
+				const out: AppointmentAttachment = {
+					id: `${appointmentId}:${r.fileObjectId}:${idx}`,
+					fileObjectId: r.fileObjectId,
+					mimeType: mimeStr,
+					linkedAt: dateToIsoOrEpoch(r.linkedAt),
+				}
+				if (documentName) out.documentName = documentName
+				if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
+				if (qs) {
+					out.quicksignProjectId = qs.id
+					out.doconchainProjectUuid = qs.doconchainProjectUuid
+				}
+				return out
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.error(`listAttachments failed appointmentId=${appointmentId}: ${msg}`)
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to list attachments" })
+		}
+	}
+
 	async create(ctx: QlegalSessionContext | null, input: CreateAppointment): Promise<Appointment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		if (ctx.role !== "client") {
+		let canBookAsClient = ctx.role === "client"
+
+		if (!canBookAsClient) {
+			const [existingClient] = await db
+				.select({ userId: clientProfiles.userId })
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, ctx.userId))
+				.limit(1)
+			canBookAsClient = Boolean(existingClient)
+		}
+
+		// If account has not bootstrapped client profile yet, create a minimal one on first booking attempt.
+		// This prevents false 403s for sessions still carrying role "none" during onboarding edges.
+		if (!canBookAsClient && ctx.role === "none") {
+			const [user] = await db
+				.select({ name: users.name })
+				.from(users)
+				.where(eq(users.id, ctx.userId))
+				.limit(1)
+			if (user) {
+				const { firstName, lastName } = splitDisplayName(user.name ?? "")
+				await db
+					.insert(clientProfiles)
+					.values({
+						userId: ctx.userId,
+						firstName,
+						lastName,
+						updatedAt: new Date(),
+					})
+					.onConflictDoNothing({ target: clientProfiles.userId })
+				canBookAsClient = true
+			}
+		}
+
+		if (!canBookAsClient) {
 			throw new ORPCError("FORBIDDEN", { message: "Only clients can request appointments" })
 		}
 
@@ -304,9 +445,11 @@ export class AppointmentsService {
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${id} not found` })
 
 		this.assertAppointmentAccess(ctx, row)
+		const isAssignedEnp = ctx.userId === row.enpUserId
+		const isAssignedClient = ctx.userId === row.clientUserId
 
 		if (status === "confirmed" || status === "declined") {
-			if (ctx.role !== "enp" || ctx.userId !== row.enpUserId) {
+			if (!isAssignedEnp) {
 				throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can confirm or decline" })
 			}
 			if (row.status !== "pending") {
@@ -316,34 +459,26 @@ export class AppointmentsService {
 				throw new ORPCError("BAD_REQUEST", { message: "declineReason is required when declining" })
 			}
 		} else if (status === "cancelled") {
-			if (ctx.role !== "client" || ctx.userId !== row.clientUserId) {
+			if (!isAssignedClient) {
 				throw new ORPCError("FORBIDDEN", { message: "Only the client can cancel their appointment" })
 			}
 			if (row.status !== "pending") {
 				throw new ORPCError("BAD_REQUEST", { message: "Only pending appointments can be cancelled" })
 			}
 		} else if (status === "in_session") {
-			if (ctx.role !== "enp" || ctx.userId !== row.enpUserId) {
-				throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can start the session" })
+			const isParticipant = isAssignedEnp || isAssignedClient
+			if (!isParticipant) {
+				throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP or client can join this session" })
+			}
+			if (row.status === "in_session") {
+				await this.sessions.ensureRoomForAppointment(id)
+				return (await this.shapeMany([row]))[0]!
 			}
 			if (row.status !== "confirmed") {
 				throw new ORPCError("BAD_REQUEST", { message: "Only confirmed appointments can move to in session" })
 			}
-			const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
-			const now = new Date()
-			if (
-				!computeCanStart({
-					status: "confirmed",
-					scheduledAt: row.scheduledAt,
-					durationMinutes: row.durationMinutes,
-					now,
-					leadMinutes: lead,
-				})
-			) {
-				throw new ORPCError("BAD_REQUEST", { message: "Start session is only available in the configured window before the scheduled time" })
-			}
 		} else if (status === "ended") {
-			if (ctx.role !== "enp" || ctx.userId !== row.enpUserId) {
+			if (!isAssignedEnp) {
 				throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can end the session" })
 			}
 			if (row.status !== "in_session") {
@@ -390,15 +525,20 @@ export class AppointmentsService {
 		}
 		if (status === "ended") {
 			await this.sessions.endRoomForAppointment(id)
+			void this.registry.syncActsFromEndedMeeting({ appointmentId: id, enpUserId: ctx.userId }).catch(e => {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.error(`Registry sync after ended session ${id}: ${msg.slice(0, 400)}`)
+			})
 		}
 
 		const shaped = (await this.shapeMany([updated]))[0]!
 
 		if (status === "confirmed" || status === "declined" || status === "in_session" || status === "ended") {
-			this.events.emitToUser(row.clientUserId, "appointments:updated", {
-				appointmentId: id,
-				status,
-			})
+			const payload = { appointmentId: id, status }
+			this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
+			if (row.enpUserId !== row.clientUserId) {
+				this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
+			}
 		}
 
 		if (status === "confirmed" || status === "declined") {
@@ -418,9 +558,9 @@ export class AppointmentsService {
 	}
 
 	private assertAppointmentAccess(ctx: QlegalSessionContext, row: typeof appointments.$inferSelect) {
-		const ok =
-			(ctx.role === "enp" && ctx.userId === row.enpUserId) ||
-			(ctx.role === "client" && ctx.userId === row.clientUserId)
+		// Authorize by ownership first; role hydration can be temporarily stale ("none")
+		// when session context is reconstructed in edge onboarding/auth flows.
+		const ok = ctx.userId === row.enpUserId || ctx.userId === row.clientUserId
 		if (!ok) {
 			throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
 		}

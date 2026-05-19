@@ -1,3 +1,4 @@
+import { Suspense } from "react"
 import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
@@ -11,7 +12,9 @@ export default function ProfilePage() {
 	return (
 		<div className="space-y-6">
 			<PageHeader title="Profile" description="Manage your personal information and credentials." />
-			<ProfilePageContent />
+			<Suspense fallback={<p className="text-muted-foreground text-sm">Loading profile…</p>}>
+				<ProfilePageContent />
+			</Suspense>
 		</div>
 	)
 }

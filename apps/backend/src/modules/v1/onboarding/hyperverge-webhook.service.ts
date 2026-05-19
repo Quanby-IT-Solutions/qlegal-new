@@ -8,10 +8,12 @@ import {
 } from "@nestjs/common"
 import { eq } from "drizzle-orm"
 
-import { auditEvents, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
+import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
+
+import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 
 function readHeader(headers: Record<string, unknown>, name: string): string | undefined {
 	const lower = name.toLowerCase()
@@ -50,13 +52,6 @@ function extractTransactionId(o: Record<string, unknown>): string {
 	return typeof id === "string" ? id : ""
 }
 
-function mapWebhookStringToDbStatus(s: string): "success" | "fail" | "needs_review" {
-	const x = s.toLowerCase().trim()
-	if (["success", "auto_approved", "complete", "approved"].includes(x)) return "success"
-	if (["needs_review", "manual_review"].includes(x)) return "needs_review"
-	return "fail"
-}
-
 @Injectable()
 export class HypervergeWebhookService {
 	assertValidSignature(headers: Record<string, unknown>, rawBody: Buffer): void {
@@ -75,8 +70,8 @@ export class HypervergeWebhookService {
 	}
 
 	/**
-	 * Authoritative identity outcome: updates `hyperverge_transactions`, denormalizes `enp_profiles.identity_status`,
-	 * increments `retake_count` on first-time failed processing per transaction row.
+	 * Authoritative identity outcome: updates `hyperverge_transactions`, denormalizes identity on `enp_profiles` or
+	 * `client_profiles`, and increments `retake_count` on first-time failed processing per transaction row.
 	 */
 	async handleVerifiedJsonPayload(json: unknown): Promise<void> {
 		if (!json || typeof json !== "object") {
@@ -91,7 +86,7 @@ export class HypervergeWebhookService {
 		if (!hyperStatus) {
 			throw new BadRequestException("Missing status")
 		}
-		const dbStatus = mapWebhookStringToDbStatus(hyperStatus)
+		const dbStatus = mapHypervergeStatusToDbStatus(hyperStatus)
 
 		const [txn] = await db
 			.select()
@@ -124,26 +119,48 @@ export class HypervergeWebhookService {
 				.where(eq(hypervergeTransactions.id, txn.id))
 
 			const [enp] = await tx.select().from(enpProfiles).where(eq(enpProfiles.userId, txn.userId)).limit(1)
-			if (!enp) {
+			const [client] = await tx.select().from(clientProfiles).where(eq(clientProfiles.userId, txn.userId)).limit(1)
+
+			const shouldBumpRetake =
+				identityNext === "failed" && txn.webhookReceivedAt === null && txn.sdkCallbackAt === null
+
+			let auditSubOrgId: string | null = null
+			if (enp) {
+				await tx
+					.update(enpProfiles)
+					.set({
+						identityStatus: identityNext,
+						latestHypervergeTxnId: txn.id,
+						updatedAt: now,
+						...(identityNext === "verified"
+							? { identityVerifiedAt: now, identityLastExpiredAt: null }
+							: { identityVerifiedAt: null }),
+						...(shouldBumpRetake ? { retakeCount: enp.retakeCount + 1 } : {}),
+					})
+					.where(eq(enpProfiles.userId, txn.userId))
+				auditSubOrgId = enp.subOrgId
+			} else if (client) {
+				await tx
+					.update(clientProfiles)
+					.set({
+						identityStatus: identityNext,
+						latestHypervergeTxnId: txn.id,
+						updatedAt: now,
+						...(identityNext === "verified"
+							? { identityVerifiedAt: now, identityLastExpiredAt: null }
+							: { identityVerifiedAt: null }),
+						...(shouldBumpRetake ? { retakeCount: client.retakeCount + 1 } : {}),
+					})
+					.where(eq(clientProfiles.userId, txn.userId))
+				auditSubOrgId = client.subOrgId ?? null
+			} else {
 				return
 			}
-
-			const shouldBumpRetake = identityNext === "failed" && txn.webhookReceivedAt === null
-
-			await tx
-				.update(enpProfiles)
-				.set({
-					identityStatus: identityNext,
-					latestHypervergeTxnId: txn.id,
-					updatedAt: now,
-					...(shouldBumpRetake ? { retakeCount: enp.retakeCount + 1 } : {}),
-				})
-				.where(eq(enpProfiles.userId, txn.userId))
 
 			await tx.insert(auditEvents).values({
 				id: randomUUID(),
 				actorUserId: null,
-				subOrgId: enp.subOrgId,
+				subOrgId: auditSubOrgId,
 				eventType: "hyperverge_identity_webhook",
 				targetTable: "hyperverge_transactions",
 				targetId: txn.id,

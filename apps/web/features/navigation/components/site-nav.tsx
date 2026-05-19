@@ -40,15 +40,15 @@ export function SiteNav({ user, role }: SiteNavProps) {
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
 
-	const navLinks = visibleNavItems.map(item => (
+	const navLinks = visibleNavItems.map(item => {
+		const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`)
+		return (
 		<Link
 			key={item.href}
 			href={item.href as Route}
 			className={cn(
-				"hover:text-foreground relative text-sm font-medium transition-colors",
-				pathname === item.href || pathname.startsWith(`${item.href}/`)
-					? "text-foreground"
-					: "text-muted-foreground"
+				"hover:text-foreground relative text-sm font-medium transition-colors after:absolute after:-bottom-2 after:left-0 after:h-0.5 after:w-full after:rounded-full after:transition-colors",
+				isActive ? "text-foreground after:bg-primary" : "text-muted-foreground after:bg-transparent"
 			)}
 			onClick={() => setDrawerOpen(false)}
 		>
@@ -59,15 +59,17 @@ export function SiteNav({ user, role }: SiteNavProps) {
 				</span>
 			)}
 		</Link>
-	))
+	)})
 
 	return (
 		<header className="bg-background/95 supports-backdrop-filter:bg-background/60 sticky top-0 z-40 border-b backdrop-blur">
-			<div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
+			<div className="mx-auto relative flex h-14 w-full max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
 				<Logo href="/" size="default" text="Quanby Legal" />
 
 				{/* Desktop nav */}
-				<nav className="hidden items-center gap-5 md:flex">{navLinks}</nav>
+				<nav className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-5 md:flex">
+					{navLinks}
+				</nav>
 
 				<div className="ml-auto flex items-center gap-2">
 					{user && (

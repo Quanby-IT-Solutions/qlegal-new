@@ -9,14 +9,25 @@ interface NavItem {
 	roles?: SiteRole[]
 }
 
-export const siteNavItems: NavItem[] = [
+const enpNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
-	{ label: "Registry", href: "/registry" as Route, roles: ["attorney_enp", "admin"] },
-	{ label: "QuickSign", href: "/quicksign" as Route, roles: ["attorney_enp", "admin"] },
+	{ label: "Registry", href: "/registry" as Route },
+	{ label: "QuickSign", href: "/quicksign" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 	{ label: "Profile", href: "/profile" as Route },
 ]
+
+const clientNavItems: NavItem[] = [
+	{ label: "Dashboard", href: "/dashboard" as Route },
+	{ label: "Find a Notary", href: "/find-notary" as Route },
+	{ label: "My Appointments", href: "/appointments" as Route },
+	{ label: "Signed", href: "/signed" as Route },
+	{ label: "Messages", href: "/messages" as Route },
+	{ label: "Profile", href: "/profile" as Route },
+]
+
+export const siteNavItems: NavItem[] = enpNavItems
 
 export const adminNavItems: NavItem[] = [
 	{ label: "Overview", href: "/admin" as Route },
@@ -29,6 +40,11 @@ export const adminNavItems: NavItem[] = [
 ]
 
 export function filterNavByRole(items: NavItem[], role: SiteRole | null): NavItem[] {
+	if (items === siteNavItems) {
+		if (role === "client") return clientNavItems
+		return enpNavItems
+	}
+
 	if (!role) {
 		return items.filter(item => !item.roles || item.roles.length === 0)
 	}

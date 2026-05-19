@@ -1,35 +1,21 @@
 "use client"
 
-import * as React from "react"
-
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
-import { Spinner } from "@/core/components/ui/spinner"
+import { buttonVariants } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 
-import type { RegistryAct } from "../lib/fixtures"
+import { notarizedPdfDownloadFilename, type RegistryAct } from "../lib/fixtures"
+import { RegistryVaultFetchButton } from "./registry-vault-fetch-button"
 
 interface RegistryExpandPanelProps {
 	act: RegistryAct
-	onRefetchDC: (id: string) => void
+	onRefetchList: () => void
 }
 
-export function RegistryExpandPanel({ act, onRefetchDC }: RegistryExpandPanelProps) {
-	const [refetching, setRefetching] = React.useState(false)
-
-	function handleRefetch() {
-		setRefetching(true)
-		setTimeout(() => {
-			setRefetching(false)
-			onRefetchDC(act.id)
-		}, 800)
-	}
-
-	const showRefetch = act.dcStatus === "failed" || (!act.dcVaultLink && act.dcStatus !== "pending")
-
+export function RegistryExpandPanel({ act, onRefetchList }: RegistryExpandPanelProps) {
 	return (
 		<div className="space-y-3 px-6 py-4">
 			<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-				{/* Principals */}
 				<div>
 					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">Principals</h4>
 					{act.principals.length > 0 ? (
@@ -45,7 +31,6 @@ export function RegistryExpandPanel({ act, onRefetchDC }: RegistryExpandPanelPro
 					)}
 				</div>
 
-				{/* Witnesses */}
 				<div>
 					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">Witnesses</h4>
 					{act.witnesses.length > 0 ? (
@@ -59,51 +44,59 @@ export function RegistryExpandPanel({ act, onRefetchDC }: RegistryExpandPanelPro
 					)}
 				</div>
 
-				{/* Fee & Location */}
 				<div>
 					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">Fee</h4>
 					<p className="text-sm tabular-nums">₱{act.fee.toLocaleString()}</p>
 				</div>
 				<div>
-					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">Location</h4>
+					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">Book / Page</h4>
 					<p className="text-sm">{act.location}</p>
 				</div>
 
-				{/* DC Vault Link */}
 				<div>
-					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">DOCONCHAIN Vault</h4>
-					{act.dcVaultLink ? (
-						<a
-							href={act.dcVaultLink}
-							target="_blank"
-							rel="noopener noreferrer"
-							className="text-primary text-sm underline"
-						>
-							View in Vault
-						</a>
+					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">Notarized document</h4>
+					{act.dcVaultLink.trim() ? (
+						<div className="flex flex-wrap gap-2">
+							<a
+								href={act.dcVaultLink}
+								target="_blank"
+								rel="noopener noreferrer"
+								className={cn(buttonVariants({ variant: "default", size: "sm" }), "inline-flex")}
+							>
+								View notarized PDF
+							</a>
+							<a
+								href={act.dcVaultLink}
+								download={notarizedPdfDownloadFilename(act)}
+								target="_blank"
+								rel="noopener noreferrer"
+								className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "inline-flex")}
+							>
+								Download notarized PDF
+							</a>
+						</div>
 					) : (
-						<div className="flex items-center gap-2">
-							<span className="text-muted-foreground text-sm">Not available</span>
-							{showRefetch && (
-								<Button size="sm" variant="outline" onClick={handleRefetch} disabled={refetching}>
-									{refetching && <Spinner className="mr-1" />}
-									Re-fetch
-								</Button>
-							)}
+						<div className="flex flex-wrap items-center gap-2">
+							<span className="text-muted-foreground text-sm">
+								{act.doconchainProjectUuid
+									? "Not linked yet — fetch when DocOnChain shows completed."
+									: "Not available"}
+							</span>
+							<RegistryVaultFetchButton act={act} onAfterSuccess={onRefetchList} />
 						</div>
 					)}
 				</div>
 
-				{/* NRID / NRN */}
 				<div>
-					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">NRID / NRN</h4>
+					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">
+						Supreme Court ref (NRID)
+					</h4>
 					<p className="text-sm">
-						{act.nrid} · {act.nrn}
+						{act.nrid} · Registry entry {act.nrn}
 					</p>
 				</div>
 			</div>
 
-			{/* SC Sync failure details */}
 			{act.scSync === "failed" && act.scFailureReason && (
 				<div className="bg-destructive/10 rounded-md p-3">
 					<div className="flex items-center gap-2">

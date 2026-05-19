@@ -59,4 +59,14 @@ export const registryContract = {
 		})
 		.input(BulkScSyncInputSchema)
 		.output(BulkScSyncResultSchema),
+
+	refreshNotarizedPdf: oc
+		.route({
+			method: "POST",
+			path: "/registry/{id}/refresh-notarized-pdf",
+			summary: "Fetch notarized PDF URL from DocOnChain vault and store it on the act",
+			tags: ["Registry"],
+		})
+		.input(RegistryActIdSchema)
+		.output(RegistryActSchema),
 }

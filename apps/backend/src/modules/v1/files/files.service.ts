@@ -54,6 +54,7 @@ const PURPOSES = [
 	"session_recording",
 	"generated_certificate",
 	"registry_pdf",
+	"appointment_attachment",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
 

@@ -9,8 +9,6 @@ export type NotarizationType =
 
 export type SessionMode = "remote" | "in-person" | "hybrid"
 
-export type AppointmentRequestStatus = "idle" | "submitting" | "submitted"
-
 export interface NotaryProfile {
 	id: string
 	firstName: string
@@ -32,21 +30,12 @@ export interface NotaryProfile {
 	isAvailable: boolean
 }
 
-export interface AttachedFile {
-	id: string
-	file: File
-	name: string
-	size: number
-	error: string | null
-}
-
 export interface AppointmentRequest {
-	notarizationType: NotarizationType | ""
+	title: string
 	mode: SessionMode | ""
 	date: string
 	time: string
 	purposeNote: string
-	files: AttachedFile[]
 }
 
 export const NOTARIZATION_TYPES: { value: NotarizationType; label: string }[] = [
@@ -75,9 +64,6 @@ export const PROVINCES = [
 	"Batangas",
 	"Iloilo",
 ]
-
-export const MAX_FILE_SIZE_MB = 20
-export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
 
 export const FIXTURE_NOTARIES: NotaryProfile[] = [
 	{
@@ -227,11 +213,10 @@ export function getNotaryById(id: string): NotaryProfile | undefined {
 
 export function createEmptyRequest(): AppointmentRequest {
 	return {
-		notarizationType: "",
+		title: "",
 		mode: "",
 		date: "",
 		time: "",
 		purposeNote: "",
-		files: [],
 	}
 }

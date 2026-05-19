@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -13,17 +14,20 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { Spinner } from "@/core/components/ui/spinner"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import type { RegistryAct } from "../lib/fixtures"
 
-type SyncResult = "synced" | "failed" | "pending_pdf"
+type SyncResult = "synced" | "failed"
 
 interface BulkSyncDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	pendingIds: string[]
 	acts: RegistryAct[]
-	onComplete: (results: Record<string, SyncResult>) => void
+	runBulkSync: (actIds: string[]) => Promise<{
+		results: Array<{ actId: string; success: boolean }>
+	}>
 }
 
 export function BulkSyncDialog({
@@ -31,49 +35,42 @@ export function BulkSyncDialog({
 	onOpenChange,
 	pendingIds,
 	acts,
-	onComplete,
+	runBulkSync,
 }: BulkSyncDialogProps) {
 	const [running, setRunning] = React.useState(false)
 	const [progress, setProgress] = React.useState<Record<string, SyncResult | "in_progress">>({})
 	const [done, setDone] = React.useState(false)
 
-	function handleStart() {
+	React.useEffect(() => {
+		if (open) {
+			setProgress({})
+			setDone(false)
+			setRunning(false)
+		}
+	}, [open])
+
+	async function handleStart() {
+		if (pendingIds.length === 0) return
 		setRunning(true)
 		setDone(false)
-
-		const results: Record<string, SyncResult> = {}
-		const pending = [...pendingIds]
-
-		let idx = 0
-		const interval = setInterval(() => {
-			if (idx >= pending.length) {
-				clearInterval(interval)
-				setRunning(false)
-				setDone(true)
-				onComplete(results)
-				return
+		setProgress(Object.fromEntries(pendingIds.map(id => [id, "in_progress" as const])))
+		try {
+			const result = await runBulkSync(pendingIds)
+			const next: Record<string, SyncResult> = {}
+			for (const r of result.results) {
+				next[r.actId] = r.success ? "synced" : "failed"
 			}
-
-			const id = pending[idx]!
-			const act = acts.find(a => a.id === id)
-
-			setProgress(prev => ({ ...prev, [id]: "in_progress" }))
-
-			setTimeout(() => {
-				let result: SyncResult
-				if (act?.pdfUploadPending) {
-					result = "pending_pdf"
-				} else if (act?.commissionInactive) {
-					result = "failed"
-				} else {
-					result = Math.random() > 0.2 ? "synced" : "failed"
-				}
-				results[id] = result
-				setProgress(prev => ({ ...prev, [id]: result }))
-			}, 400)
-
-			idx++
-		}, 600)
+			setProgress(next)
+			setDone(true)
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Bulk SC sync failed."))
+			const next: Record<string, SyncResult> = {}
+			for (const id of pendingIds) next[id] = "failed"
+			setProgress(next)
+			setDone(true)
+		} finally {
+			setRunning(false)
+		}
 	}
 
 	function handleClose() {
@@ -84,24 +81,28 @@ export function BulkSyncDialog({
 	}
 
 	const counts = React.useMemo(() => {
-		const c = { synced: 0, failed: 0, pending_pdf: 0 }
+		const c = { synced: 0, failed: 0 }
 		for (const v of Object.values(progress)) {
 			if (v === "synced") c.synced++
 			else if (v === "failed") c.failed++
-			else if (v === "pending_pdf") c.pending_pdf++
 		}
 		return c
 	}, [progress])
 
+	function onDialogOpenChange(next: boolean) {
+		if (!next && running) return
+		if (!next) handleClose()
+	}
+
 	return (
-		<Dialog open={open} onOpenChange={running ? undefined : handleClose}>
+		<Dialog open={open} onOpenChange={onDialogOpenChange}>
 			<DialogContent className="max-w-md">
 				<DialogHeader>
 					<DialogTitle>Bulk SC Sync</DialogTitle>
 					<DialogDescription>
 						{done
 							? "Sync complete. See results below."
-							: `Syncing ${pendingIds.length} pending act(s) to Supreme Court registry.`}
+							: `Submit ${pendingIds.length} pending act(s) to the Supreme Court registry.`}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -124,11 +125,7 @@ export function BulkSyncDialog({
 											Failed
 										</Badge>
 									)}
-									{status === "pending_pdf" && (
-										<Badge variant="outline" className="text-[10px]">
-											PDF Pending
-										</Badge>
-									)}
+
 									{!status && <span className="text-muted-foreground text-xs">Waiting</span>}
 								</div>
 							)
@@ -140,7 +137,6 @@ export function BulkSyncDialog({
 					<div className="flex gap-3 text-sm">
 						<span className="text-green-600 dark:text-green-400">{counts.synced} succeeded</span>
 						<span className="text-destructive">{counts.failed} failed</span>
-						<span className="text-muted-foreground">{counts.pending_pdf} pending PDF</span>
 					</div>
 				)}
 
@@ -150,7 +146,7 @@ export function BulkSyncDialog({
 							<Button variant="outline" onClick={handleClose}>
 								Cancel
 							</Button>
-							<Button onClick={handleStart}>Start Sync</Button>
+							<Button onClick={() => void handleStart()}>Start Sync</Button>
 						</>
 					)}
 					{running && (

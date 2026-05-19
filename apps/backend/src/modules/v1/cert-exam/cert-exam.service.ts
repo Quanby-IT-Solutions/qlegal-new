@@ -19,7 +19,14 @@ import {
 
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
+import { env } from "@/config/env.config"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+
+import {
+	choiceSlotToOriginalPermutation,
+	correctDisplayedChoiceKey,
+	shuffleWithSeed,
+} from "./cert-exam-shuffle.js"
 
 const CHOICE_KEYS = ["a", "b", "c", "d"] as const
 
@@ -177,26 +184,52 @@ export class CertExamService {
 		return map
 	}
 
+	private async orderedQuestionIds(versionId: string, attemptId: string): Promise<string[]> {
+		const qs = await db
+			.select({
+				id: examQuestions.id,
+				sectionIndex: examQuestions.sectionIndex,
+				displayOrder: examQuestions.displayOrder,
+			})
+			.from(examQuestions)
+			.where(eq(examQuestions.examVersionId, versionId))
+			.orderBy(asc(examQuestions.sectionIndex), asc(examQuestions.displayOrder))
+
+		const ids = qs.map(q => q.id)
+		return shuffleWithSeed(ids, `${attemptId}:question-order`)
+	}
+
+	private async questionIdsForSection(
+		version: typeof examVersions.$inferSelect,
+		attemptId: string,
+		sectionIndex: number
+	): Promise<string[]> {
+		const all = await this.orderedQuestionIds(version.id, attemptId)
+		const per = version.questionsPerSection
+		const start = (sectionIndex - 1) * per
+		return all.slice(start, start + per)
+	}
+
 	private async questionsForSection(
 		versionId: string,
-		sectionIndex: number
+		sectionIndex: number,
+		attemptId: string
 	): Promise<ExamQuestionDto[]> {
-		const qs = await db
-			.select()
-			.from(examQuestions)
-			.where(and(eq(examQuestions.examVersionId, versionId), eq(examQuestions.sectionIndex, sectionIndex)))
-			.orderBy(asc(examQuestions.displayOrder))
+		const version = await this.loadVersion(versionId)
+		const ids = await this.questionIdsForSection(version, attemptId, sectionIndex)
 
-		const revMap = await this.latestRevisionsForQuestions(qs.map(q => q.id))
-		return qs.map((q, idx) => {
-			const rev = revMap.get(q.id)
-			if (!rev) throw new ORPCError("BAD_REQUEST", { message: `Missing revision for ${q.id}` })
-			const choices = rev.choicesJson.map((text: string, i: number) => ({
-				key: CHOICE_KEYS[i]!,
-				text,
+		const revMap = await this.latestRevisionsForQuestions(ids)
+		return ids.map((qid, idx) => {
+			const rev = revMap.get(qid)
+			if (!rev) throw new ORPCError("BAD_REQUEST", { message: `Missing revision for ${qid}` })
+			const texts = rev.choicesJson as [string, string, string, string]
+			const perm = choiceSlotToOriginalPermutation(attemptId, qid)
+			const choices = perm.map((origIdx, slot) => ({
+				key: CHOICE_KEYS[slot]!,
+				text: texts[origIdx]!,
 			}))
 			return {
-				id: q.id,
+				id: qid,
 				questionText: rev.promptText,
 				choices,
 				order: idx + 1,
@@ -257,7 +290,7 @@ export class CertExamService {
 
 		if (!attempt) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to start exam" })
 
-		const questions = await this.questionsForSection(version.id, 1)
+		const questions = await this.questionsForSection(version.id, 1, attempt.id)
 
 		return {
 			attempt: this.toAttemptDto(attempt),
@@ -331,14 +364,9 @@ export class CertExamService {
 			})
 		}
 
-		const sectionQs = await db
-			.select({ id: examQuestions.id })
-			.from(examQuestions)
-			.where(
-				and(eq(examQuestions.examVersionId, version.id), eq(examQuestions.sectionIndex, sectionIndex))
-			)
+		const sectionQuestionIds = await this.questionIdsForSection(version, attemptId, sectionIndex)
 
-		const ids = new Set(sectionQs.map(q => q.id))
+		const ids = new Set(sectionQuestionIds)
 		for (const qid of ids) {
 			if (answers[qid] === undefined) {
 				throw new ORPCError("BAD_REQUEST", { message: `Missing answer for question ${qid}` })
@@ -387,7 +415,7 @@ export class CertExamService {
 			return { nextQuestions: null, result }
 		}
 
-		const nextQuestions = await this.questionsForSection(version.id, sectionIndex + 1)
+		const nextQuestions = await this.questionsForSection(version.id, sectionIndex + 1, attemptId)
 		return { nextQuestions, result: null }
 	}
 
@@ -400,19 +428,37 @@ export class CertExamService {
 			.from(examAttemptAnswers)
 			.where(eq(examAttemptAnswers.attemptId, attemptId))
 
-		const revMap = await this.latestRevisionsForQuestions(ans.map(a => a.questionId))
+		const answerMap = new Map(ans.map(a => [a.questionId, a.choiceKey]))
+		const orderedIds = await this.orderedQuestionIds(version.id, attemptId)
+		const revMap = await this.latestRevisionsForQuestions(orderedIds)
+
+		const breakdown: ExamResultDto["breakdown"] = []
 		let correct = 0
-		for (const row of ans) {
-			const rev = revMap.get(row.questionId)
+		for (const qid of orderedIds) {
+			const rev = revMap.get(qid)
 			if (!rev) continue
-			const idx = choiceKeyToIndexSafe(row.choiceKey)
-			if (idx >= 0 && idx === rev.correctChoiceIndex) correct++
+
+			const selectedKey = (answerMap.get(qid) ?? "").trim().toLowerCase()
+			const slot = choiceKeyToIndexSafe(selectedKey)
+			const perm = choiceSlotToOriginalPermutation(attemptId, qid)
+			const chosenOriginal = slot >= 0 && slot < perm.length ? perm[slot]! : -1
+			const ok = chosenOriginal === rev.correctChoiceIndex
+			if (ok) correct++
+
+			const correctKey = correctDisplayedChoiceKey(attemptId, qid, rev.correctChoiceIndex)
+			breakdown.push({
+				questionId: qid,
+				promptPreview: rev.promptText.slice(0, 140),
+				selectedKey: selectedKey || "—",
+				correctKey,
+				correct: ok,
+			})
 		}
 
-		const total = version.sectionCount * version.questionsPerSection
+		const total = orderedIds.length
 		const score = total === 0 ? 0 : Math.round((correct / total) * 100)
 		const passed = score >= version.passingScorePct
-		return { score, passed, correct, total }
+		return { score, passed, correct, total, breakdown }
 	}
 
 	private async finalizeAttempt(
@@ -420,7 +466,7 @@ export class CertExamService {
 		attemptId: string,
 		version: typeof examVersions.$inferSelect
 	): Promise<ExamResultDto> {
-		const { score, passed, correct, total } = await this.gradeAttempt(attemptId, version)
+		const { score, passed, correct, total, breakdown } = await this.gradeAttempt(attemptId, version)
 		const now = new Date()
 
 		await db
@@ -506,6 +552,7 @@ export class CertExamService {
 			passed,
 			totalQuestions: total,
 			correctAnswers: correct,
+			breakdown,
 		}
 	}
 
@@ -641,12 +688,8 @@ export class CertExamService {
 		}
 
 		const version = await this.loadVersion(attempt.examVersionId)
-		const allQs = await db
-			.select({ id: examQuestions.id })
-			.from(examQuestions)
-			.where(eq(examQuestions.examVersionId, version.id))
-
-		const idSet = new Set(allQs.map(q => q.id))
+		const orderedIds = await this.orderedQuestionIds(version.id, attemptId)
+		const idSet = new Set(orderedIds)
 		if (Object.keys(answers).length !== idSet.size) {
 			throw new ORPCError("BAD_REQUEST", { message: `Expected ${idSet.size} answers` })
 		}
@@ -686,5 +729,64 @@ export class CertExamService {
 		})
 
 		return this.finalizeAttempt(userId, attemptId, version)
+	}
+
+	/** Local/staging only — submits a perfect score in one shot for QA. */
+	async devPerfectExam(userId: string, examVersionId: string): Promise<ExamResultDto> {
+		const isDevRuntime = env.NODE_ENV !== "production"
+		if (!isDevRuntime && env.CERT_EXAM_DEV_ASSIST !== "true") {
+			throw new ORPCError("FORBIDDEN", {
+				message:
+					"Dev-perfect exam is disabled in production unless CERT_EXAM_DEV_ASSIST is explicitly set to \"true\".",
+			})
+		}
+
+		const version = await this.loadVersion(examVersionId)
+		const now = new Date()
+		const [open] = await db
+			.select()
+			.from(examAttempts)
+			.where(
+				and(
+					eq(examAttempts.userId, userId),
+					eq(examAttempts.examVersionId, version.id),
+					eq(examAttempts.status, "in_progress")
+				)
+			)
+			.orderBy(desc(examAttempts.startedAt))
+			.limit(1)
+
+		let attemptId: string
+		let sectionsCompleted = 0
+		if (open && open.expiresAt > now) {
+			attemptId = open.id
+			sectionsCompleted = open.sectionsCompleted
+		} else {
+			const started = await this.startExam(userId, examVersionId)
+			attemptId = started.attempt.id
+			sectionsCompleted = started.attempt.sectionsCompleted
+		}
+
+		for (let section = sectionsCompleted + 1; section <= version.sectionCount; section++) {
+			const sectionQuestionIds = await this.questionIdsForSection(version, attemptId, section)
+			const revMap = await this.latestRevisionsForQuestions(sectionQuestionIds)
+			const answers: Record<string, string> = {}
+			for (const qid of sectionQuestionIds) {
+				const rev = revMap.get(qid)
+				if (!rev) {
+					throw new ORPCError("INTERNAL_SERVER_ERROR", { message: `Missing exam revision for ${qid}` })
+				}
+				answers[qid] = correctDisplayedChoiceKey(attemptId, qid, rev.correctChoiceIndex)
+			}
+
+			const submitted = await this.submitSection(userId, attemptId, section, answers)
+			if (submitted.result) {
+				return submitted.result
+			}
+		}
+
+		throw new ORPCError("INTERNAL_SERVER_ERROR", {
+			message: "Dev-perfect exam did not return a final result.",
+		})
 	}
 }

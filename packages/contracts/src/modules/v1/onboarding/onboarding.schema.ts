@@ -29,7 +29,25 @@ export const StartHypervergeAttemptResponseSchema = z.object({
 	sdkVersion: z.string(),
 })
 
+export const EnpOnboardingGateResponseSchema = z.object({
+	success: z.literal(true),
+	onboardingStep: OnboardingStepEnum,
+})
+
+export const HypervergeSdkCallbackInputSchema = z.object({
+	transactionId: z.string().min(1),
+	/** Raw status from HyperVerge Web SDK callback (e.g. auto_approved, user_cancelled). */
+	status: z.string().min(1),
+})
+
+export const HypervergeSdkCallbackResponseSchema = z.object({
+	ok: z.literal(true),
+})
+
 export type OnboardingProgress = z.infer<typeof OnboardingProgressSchema>
 export type SubmitOnboardingStep = z.infer<typeof SubmitOnboardingStepSchema>
 export type OnboardingStepResult = z.infer<typeof OnboardingStepResultSchema>
 export type StartHypervergeAttemptResponse = z.infer<typeof StartHypervergeAttemptResponseSchema>
+export type EnpOnboardingGateResponse = z.infer<typeof EnpOnboardingGateResponseSchema>
+export type HypervergeSdkCallbackInput = z.infer<typeof HypervergeSdkCallbackInputSchema>
+export type HypervergeSdkCallbackResponse = z.infer<typeof HypervergeSdkCallbackResponseSchema>

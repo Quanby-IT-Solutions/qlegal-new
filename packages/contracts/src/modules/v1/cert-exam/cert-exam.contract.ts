@@ -73,4 +73,14 @@ export const certExamContract = {
 		})
 		.input(SubmitExamInputSchema)
 		.output(ExamResultSchema),
+
+	devPerfectExam: oc
+		.route({
+			method: "POST",
+			path: "/cert-exam/dev-perfect",
+			summary: "DEV ONLY: submit a perfect score for testing (requires CERT_EXAM_DEV_ASSIST)",
+			tags: ["Certification Exam"],
+		})
+		.input(StartExamInputSchema)
+		.output(ExamResultSchema),
 }

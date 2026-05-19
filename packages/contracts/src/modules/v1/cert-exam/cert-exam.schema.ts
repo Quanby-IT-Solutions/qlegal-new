@@ -53,6 +53,14 @@ export const SubmitExamInputSchema = z.object({
 	answers: z.record(z.string(), z.string()),
 })
 
+export const ExamResultBreakdownItemSchema = z.object({
+	questionId: z.string(),
+	promptPreview: z.string(),
+	selectedKey: z.string(),
+	correctKey: z.string(),
+	correct: z.boolean(),
+})
+
 export const ExamResultSchema = z.object({
 	attemptId: z.string(),
 	status: ExamAttemptStatusEnum,
@@ -60,6 +68,7 @@ export const ExamResultSchema = z.object({
 	passed: z.boolean(),
 	totalQuestions: z.number(),
 	correctAnswers: z.number(),
+	breakdown: z.array(ExamResultBreakdownItemSchema),
 })
 
 export const SubmitExamSectionInputSchema = z.object({
