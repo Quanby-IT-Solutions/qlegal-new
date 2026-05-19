@@ -179,10 +179,24 @@ export function useMeetingDocumentSignersQuery(
 			// Other participants never run ENP mutations in this tab, so they do not get query invalidations.
 			// Until `completed` is true, Nest skips DocOnChain vault work — cheap to poll so clients see plot/sign progress.
 			if (d && (d.persistedSignerCount ?? 0) > 0 && !d.completed) return 8_000
+			// All signed but sealed PDF still resolving on DocOnChain — slow poll (Nest uses cache + vault cooldown).
+			if (d?.completed && !d.notarizedDocumentUrl?.trim()) return 25_000
 			return false
 		},
-		/** Default kept short so the client role picks up ENP-side signer / seal updates without vault polling. */
-		staleTime: options?.staleTime ?? 5 * 1000,
+		refetchOnWindowFocus: query => {
+			const d = query.state.data as MeetingDocumentSignersPayload | undefined
+			// Avoid refocus storms that each trigger vault work on the backend.
+			return !(d?.completed && d.notarizedDocumentUrl?.trim())
+		},
+		/** Short while signing; longer once done so refresh is not blocked on DocOnChain vault scans. */
+		staleTime:
+			options?.staleTime ??
+			((query: { state: { data?: MeetingDocumentSignersPayload } }) => {
+				const d = query.state.data
+				if (d?.completed && d.notarizedDocumentUrl?.trim()) return 60_000
+				if (d?.completed) return 15_000
+				return 5_000
+			}),
 		queryFn: async () => {
 			const docKey = `${meetingId ?? ""}::${documentId ?? ""}`
 			// eslint-disable-next-line no-console -- operator diagnostics (filter: qlegal:meeting-vault)

@@ -5,6 +5,7 @@ import { join } from "node:path"
 
 import { Inject, Injectable, Logger, forwardRef } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
+import type { Response } from "express"
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm"
 
 import type {
@@ -957,6 +958,74 @@ export class SessionsService {
 		return rows
 	}
 
+	/** Same-origin proxy: DocOnChain vault `GET /vault/items/{listRowUuid}/download` (streams sealed PDF). */
+	meetingNotarizedPdfProxyPath(meetingId: string, documentId: string): string {
+		const qs = new URLSearchParams({ meetingId, documentId })
+		return `/api/v1/sessions/meeting/documents/notarized-pdf?${qs.toString()}`
+	}
+
+	async streamMeetingNotarizedPdf(
+		ctx: QlegalSessionContext | null,
+		meetingId: string,
+		documentId: string,
+		res: Response,
+	): Promise<void> {
+		if (!ctx?.userId) {
+			res.status(401).json({ message: "Authentication required" })
+			return
+		}
+		if (!meetingId || !documentId) {
+			res.status(400).json({ message: "meetingId and documentId are required" })
+			return
+		}
+		let auth
+		let project
+		try {
+			auth = await this.assertMeetingParticipantAccess(meetingId, ctx.userId, { allowReadWhenEnded: true })
+			project = await this.loadMeetingProject(documentId, meetingId, auth.enpUserId)
+		} catch (e) {
+			if (e instanceof ORPCError) {
+				const code = String(e.code ?? "")
+				const status =
+					code === "UNAUTHORIZED" ? 401 : code === "FORBIDDEN" ? 403 : code === "NOT_FOUND" ? 404 : 400
+				res.status(status).json({ message: e.message })
+				return
+			}
+			throw e
+		}
+		if (!project.doconchainProjectUuid) {
+			res.status(400).json({ message: "DocOnChain project not linked" })
+			return
+		}
+		const ownerUserIds = [...new Set([project.enpUserId, auth.enpUserId].filter(Boolean))]
+		const tokenEmails: string[] = []
+		for (const uid of ownerUserIds) {
+			const [u] = await db.select({ email: users.email }).from(users).where(eq(users.id, uid)).limit(1)
+			const em = u?.email?.trim()
+			if (em && !tokenEmails.some(x => x.toLowerCase() === em.toLowerCase())) tokenEmails.push(em)
+		}
+		const orgFb = doconchainOrgEmailFallback()?.trim()
+		if (orgFb && !tokenEmails.some(x => x.toLowerCase() === orgFb.toLowerCase())) {
+			tokenEmails.push(orgFb)
+		}
+		for (const tokenEmail of tokenEmails) {
+			const token = await this.dc.getAccessToken(tokenEmail, { allowMock: true })
+			if (!token || token.startsWith("mock_dc_token_")) continue
+			const ok = await this.dc.streamVaultNotarizedPdfToResponse({
+				token,
+				projectUuid: project.doconchainProjectUuid,
+				res,
+			})
+			if (ok) return
+		}
+		if (!res.headersSent) {
+			res.status(503).json({
+				message:
+					"Notarized PDF is not available from DocOnChain yet. Wait for vault sync or Document Completed, then refresh.",
+			})
+		}
+	}
+
 	async listMeetingDocumentSigners(
 		ctx: QlegalSessionContext | null,
 		meetingId: string,
@@ -1170,14 +1239,20 @@ export class SessionsService {
 				if (orgFb && !tokenEmails.some(x => x.toLowerCase() === orgFb.toLowerCase())) {
 					tokenEmails.push(orgFb)
 				}
+				const pdfBudgetMs = 4_000
 				for (const tokenEmail of tokenEmails) {
 					if (notarizedDocumentUrl) break
 					const token = await this.dc.getAccessToken(tokenEmail, { allowMock: true })
 					if (!token || token.startsWith("mock_dc_token_")) continue
-					const fastUrl = await this.dc.fetchSignedPdfUrlFromProjectFast({
-						token,
-						projectUuid: project.doconchainProjectUuid,
-					})
+					const fastUrl = await Promise.race([
+						this.dc.fetchSignedPdfUrlFromProjectFast({
+							token,
+							projectUuid: project.doconchainProjectUuid,
+						}),
+						new Promise<string | undefined>(resolve => {
+							setTimeout(() => resolve(undefined), pdfBudgetMs)
+						}),
+					])
 					if (fastUrl?.trim()) {
 						notarizedDocumentUrl = fastUrl.trim()
 						this.log.log(
@@ -1185,6 +1260,44 @@ export class SessionsService {
 						)
 						break
 					}
+				}
+				if (!notarizedDocumentUrl) {
+					for (const tokenEmail of tokenEmails) {
+						const token = await this.dc.getAccessToken(tokenEmail, { allowMock: true })
+						if (!token || token.startsWith("mock_dc_token_")) continue
+						const direct = await this.dc.tryFetchSealedPdfUrlFromProjectGet(
+							token,
+							env.DOCONCHAIN_API_URL ?? "",
+							project.doconchainProjectUuid,
+						)
+						if (direct?.trim()) {
+							notarizedDocumentUrl = direct.trim()
+							this.log.log(
+								`[listMeetingDocumentSigners] Document Completed URL meetingDoc=${documentId} dc=${dcTail}`,
+							)
+							break
+						}
+					}
+				}
+				if (!notarizedDocumentUrl) {
+					for (const tokenEmail of tokenEmails) {
+						const token = await this.dc.getAccessToken(tokenEmail, { allowMock: true })
+						if (!token || token.startsWith("mock_dc_token_")) continue
+						if (
+							await this.dc.hasCompletedVaultListRowForProject(token, project.doconchainProjectUuid)
+						) {
+							notarizedDocumentUrl = this.meetingNotarizedPdfProxyPath(meetingId, documentId)
+							this.log.log(
+								`[listMeetingDocumentSigners] notarized PDF via vault proxy meetingDoc=${documentId} dc=${dcTail}`,
+							)
+							break
+						}
+					}
+				}
+				if (!notarizedDocumentUrl) {
+					this.log.debug(
+						`[listMeetingDocumentSigners] notarized PDF not ready (no Document Completed, vault row not listed yet) meetingDoc=${documentId} dc=${dcTail}`,
+					)
 				}
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
@@ -1208,12 +1321,16 @@ export class SessionsService {
 			let urlHost = ""
 			let urlPathSample = ""
 			if (urlOut) {
-				try {
-					const u = new URL(urlOut)
-					urlHost = u.hostname
-					urlPathSample = `${u.pathname}${u.search}`.slice(0, 200)
-				} catch {
-					urlPathSample = "(invalid-url)"
+				if (urlOut.startsWith("/")) {
+					urlPathSample = urlOut.slice(0, 200)
+				} else {
+					try {
+						const u = new URL(urlOut)
+						urlHost = u.hostname
+						urlPathSample = `${u.pathname}${u.search}`.slice(0, 200)
+					} catch {
+						urlPathSample = "(invalid-url)"
+					}
 				}
 			}
 			this.log.log(
