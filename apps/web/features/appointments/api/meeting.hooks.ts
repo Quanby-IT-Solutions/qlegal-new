@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import * as React from "react"
 
 import type { AppointmentAttachment, SessionChatMessage } from "@repo/contracts"
 
@@ -149,6 +150,39 @@ export function meetingDocumentSignersQueryKey(meetingId: string, documentId: st
 	return ["meeting-document-signers", meetingId, documentId] as const
 }
 
+/** Backend `completed` can lag one poll behind signer rows right after markSigned. */
+export function reconcileMeetingSignersCompletedFlag(
+	data: MeetingDocumentSignersPayload,
+): MeetingDocumentSignersPayload {
+	if (data.completed) return data
+	const allSigned = data.signers.length > 0 && data.signers.every(s => s.status === "signed")
+	if (!allSigned) return data
+	return {
+		...data,
+		completed: true,
+		signedCount: data.totalCount,
+	}
+}
+
+/** Short burst refetches after sign popup closes — avoids waiting for the slow interval poll. */
+export async function burstRefetchMeetingDocumentSigners(
+	refetch: () => Promise<{ data?: MeetingDocumentSignersPayload | undefined }>,
+	until: (d: MeetingDocumentSignersPayload) => boolean,
+	delaysMs = [0, 350, 800, 1500, 2600, 4000, 6000],
+): Promise<MeetingDocumentSignersPayload | undefined> {
+	let last: MeetingDocumentSignersPayload | undefined
+	for (let i = 0; i < delaysMs.length; i++) {
+		const wait = i === 0 ? 0 : delaysMs[i]! - delaysMs[i - 1]!
+		if (wait > 0) await new Promise<void>(resolve => setTimeout(resolve, wait))
+		const r = await refetch()
+		if (r.data) {
+			last = reconcileMeetingSignersCompletedFlag(r.data)
+			if (until(last)) return last
+		}
+	}
+	return last
+}
+
 async function fetchMeetingDocumentSigners(
 	meetingId: string,
 	documentId: string,
@@ -164,23 +198,24 @@ export function useMeetingDocumentSignersQuery(
 	meetingId: string | undefined,
 	documentId: string | undefined,
 	options?: {
-		/** Poll every 1.5s while the current user is in the DocOnChain sign popup flow. */
+		/** Poll every 1.5s while the current user is in the DocOnChain sign popup flow (and until sealed PDF resolves if they were last signer). */
 		signFlowActive?: boolean
 		staleTime?: number
 	}
 ) {
-	return useQuery({
+	const query = useQuery({
 		queryKey: meetingDocumentSignersQueryKey(meetingId ?? "", documentId ?? ""),
 		enabled: Boolean(meetingId && documentId),
 		placeholderData: keepPreviousData,
 		refetchInterval: query => {
-			if (options?.signFlowActive) return 1500
+			if (options?.signFlowActive) return 1_000
 			const d = query.state.data as MeetingDocumentSignersPayload | undefined
+			const reconciled = d ? reconcileMeetingSignersCompletedFlag(d) : undefined
 			// Other participants never run ENP mutations in this tab, so they do not get query invalidations.
 			// Until `completed` is true, Nest skips DocOnChain vault work — cheap to poll so clients see plot/sign progress.
-			if (d && (d.persistedSignerCount ?? 0) > 0 && !d.completed) return 8_000
-			// All signed but sealed PDF still resolving on DocOnChain — slow poll (Nest uses cache + vault cooldown).
-			if (d?.completed && !d.notarizedDocumentUrl?.trim()) return 25_000
+			if (reconciled && (reconciled.persistedSignerCount ?? 0) > 0 && !reconciled.completed) return 2_000
+			// All signed but sealed PDF still resolving on DocOnChain — poll often so View/Download appear without refresh.
+			if (reconciled?.completed && !reconciled.notarizedDocumentUrl?.trim()) return 2_000
 			return false
 		},
 		refetchOnWindowFocus: query => {
@@ -192,10 +227,11 @@ export function useMeetingDocumentSignersQuery(
 		staleTime:
 			options?.staleTime ??
 			((query: { state: { data?: MeetingDocumentSignersPayload } }) => {
-				const d = query.state.data
+				const d = query.state.data ? reconcileMeetingSignersCompletedFlag(query.state.data) : undefined
 				if (d?.completed && d.notarizedDocumentUrl?.trim()) return 60_000
-				if (d?.completed) return 15_000
-				return 5_000
+				if (d?.completed) return 1_000
+				if ((d?.persistedSignerCount ?? 0) > 0) return 1_000
+				return 3_000
 			}),
 		queryFn: async () => {
 			const docKey = `${meetingId ?? ""}::${documentId ?? ""}`
@@ -206,25 +242,26 @@ export function useMeetingDocumentSignersQuery(
 			})
 			try {
 				const data = await fetchMeetingDocumentSigners(meetingId!, documentId!)
+				const reconciled = reconcileMeetingSignersCompletedFlag(data)
 				const wasCompleted = prevSignersCompletedByMeetingDoc.get(docKey) ?? false
-				if (data.completed && !wasCompleted) {
+				if (reconciled.completed && !wasCompleted) {
 					// eslint-disable-next-line no-console
 					console.info(
 						"[qlegal:meeting-vault] SIGNING_CHAIN_JUST_COMPLETED — all signers signed; PDF URL from fast DocOnChain project GET when available",
 						{
 							meetingId,
 							documentId,
-							notarizedDocumentUrlPresent: Boolean(data.notarizedDocumentUrl?.trim()),
-							signedCount: data.signedCount,
-							totalCount: data.totalCount,
+							notarizedDocumentUrlPresent: Boolean(reconciled.notarizedDocumentUrl?.trim()),
+							signedCount: reconciled.signedCount,
+							totalCount: reconciled.totalCount,
 							hint:
 								"If the PDF shows signatures but no notarial seal, check Nest `[DocOnChain notarized PDF resolved]` — `*_project_get` / paths containing `file-reference-` are often interim; prefer logs ending in `vault_item_download` or `vault_row_url_fields` for sealed output.",
 						},
 					)
 				}
-				prevSignersCompletedByMeetingDoc.set(docKey, data.completed)
-				logMeetingDocumentSignersVaultDiag({ meetingId, documentId, data })
-				return data
+				prevSignersCompletedByMeetingDoc.set(docKey, reconciled.completed)
+				logMeetingDocumentSignersVaultDiag({ meetingId, documentId, data: reconciled })
+				return reconciled
 			} catch (err) {
 				// eslint-disable-next-line no-console -- intentional operator diagnostics
 				console.warn("[qlegal:meeting-vault] listMeetingDocumentSigners failed", {
@@ -236,6 +273,34 @@ export function useMeetingDocumentSignersQuery(
 			}
 		},
 	})
+
+	// When the chain first completes, DocOnChain often needs a few seconds before the vault URL is ready.
+	const vaultBurstStartedRef = React.useRef(false)
+	React.useEffect(() => {
+		vaultBurstStartedRef.current = false
+	}, [meetingId, documentId])
+	const signersCompleted = query.data?.completed
+	const signersNotarizedUrl = query.data?.notarizedDocumentUrl?.trim()
+	const refetchSigners = query.refetch
+	React.useEffect(() => {
+		if (!signersCompleted || signersNotarizedUrl) {
+			if (signersNotarizedUrl) vaultBurstStartedRef.current = false
+			return
+		}
+		if (vaultBurstStartedRef.current) return
+		vaultBurstStartedRef.current = true
+		void refetchSigners()
+		const timers = [400, 900, 1_600, 2_800, 4_500, 7_000, 10_000].map(ms =>
+			setTimeout(() => {
+				void refetchSigners()
+			}, ms),
+		)
+		return () => {
+			for (const id of timers) clearTimeout(id)
+		}
+	}, [signersCompleted, signersNotarizedUrl, refetchSigners])
+
+	return query
 }
 
 export function useSendSessionChatMutation() {

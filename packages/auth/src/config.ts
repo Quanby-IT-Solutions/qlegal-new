@@ -50,9 +50,14 @@ export const authEnv = createEnv({
  */
 export const AUTH_BASE_PATH = "/api/v1/auth"
 
+const DEV_DEFAULT_PUBLIC_ORIGIN = "http://localhost:3001"
+
 function resolveBetterAuthBaseURL(): string | undefined {
 	if (authEnv.BETTER_AUTH_URL) return authEnv.BETTER_AUTH_URL
-	if (process.env.NODE_ENV === "development") return "http://localhost:3001"
+	// Nest often runs without NODE_ENV in .env; treat unset as non-production so OAuth
+	// redirect_uri targets Next (:3001), not the proxied Nest listener (:3000).
+	const nodeEnv = process.env.NODE_ENV ?? "development"
+	if (nodeEnv !== "production") return DEV_DEFAULT_PUBLIC_ORIGIN
 	return undefined
 }
 

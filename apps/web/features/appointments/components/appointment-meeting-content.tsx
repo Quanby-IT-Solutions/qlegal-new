@@ -127,7 +127,7 @@ export function AppointmentMeetingContent({ appointmentId }: { appointmentId: st
 		try {
 			await startSession.mutateAsync({ id: appointmentId, status: "ended" })
 			toast.success(
-				"Meeting ended. Only fully completed and signed instruments are copied to your notarial registry (upload order)."
+				"Meeting ended. Fully signed instruments are added to your notarial registry in signing order, with notarized PDFs from DocOnChain when available."
 			)
 			clearJoinPayload(appointmentId)
 			router.replace("/appointments" as Route)
