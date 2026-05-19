@@ -558,15 +558,28 @@ export class SessionsService {
 			})
 		}
 
-		const token = await this.getDocoChainTokenWithRetry(auth.enpEmail)
-		await this.dc.addSigner({
-			token,
-			projectUuid: project.doconchainProjectUuid,
-			email: input.email,
-			firstName: input.firstName,
-			lastName: input.lastName,
-			sequence: assignedSequence,
-		})
+		const token = await this.getDocoChainTokenWithRetry(auth.enpEmail, { allowOrgFallback: false })
+		const isMeetingEnp =
+			input.email.trim().toLowerCase() === auth.enpEmail.trim().toLowerCase()
+		try {
+			await this.dc.addSigner({
+				token,
+				projectUuid: project.doconchainProjectUuid,
+				email: input.email,
+				firstName: input.firstName,
+				lastName: input.lastName,
+				sequence: assignedSequence,
+				signerType: isMeetingEnp ? "ME" : "GUEST",
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(
+				`[meeting-signer] DocOnChain add signer failed meetingId=${input.meetingId} documentId=${input.documentId} dcProject=${project.doconchainProjectUuid ?? "?"}: ${msg.slice(0, 320)}`,
+			)
+			throw new ORPCError("BAD_REQUEST", {
+				message: `DocOnChain could not add signer: ${msg.slice(0, 400)}`,
+			})
+		}
 		await db
 			.insert(quicksignSigners)
 			.values({
@@ -947,7 +960,7 @@ export class SessionsService {
 	async listMeetingDocumentSigners(
 		ctx: QlegalSessionContext | null,
 		meetingId: string,
-		documentId: string
+		documentId: string,
 	): Promise<{
 		signers: Array<{
 			email: string
@@ -966,7 +979,18 @@ export class SessionsService {
 	}> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const auth = await this.assertMeetingParticipantAccess(meetingId, ctx.userId, { allowReadWhenEnded: true })
-		const project = await this.loadMeetingProject(documentId, meetingId, auth.enpUserId)
+		const project = await this.tryLoadMeetingProject(documentId, meetingId, auth.enpUserId)
+		if (!project) {
+			return {
+				signers: [],
+				persistedSignerCount: 0,
+				signedCount: 0,
+				totalCount: 0,
+				completed: false,
+				plotCompletedAt: null,
+				notarizedDocumentUrl: null,
+			}
+		}
 		const plotCompletedNative = project.plotCompletedAt ?? null
 		const plotDone = isValidDate(plotCompletedNative)
 		const plotCompletedAt = dateToIsoOrNull(plotCompletedNative)
@@ -1055,7 +1079,7 @@ export class SessionsService {
 			return {
 				email: row.email,
 				displayName: `${row.firstName} ${row.lastName}`.trim(),
-				sequence: row.sequenceOrder,
+				sequence: Number.isFinite(row.sequenceOrder) ? Math.max(0, Math.floor(row.sequenceOrder)) : 0,
 				role: "principal" as const,
 				signedAt: signed ? principalSignedAtIso(row) : null,
 				status,
@@ -1127,9 +1151,6 @@ export class SessionsService {
 				project.doconchainProjectUuid.length <= 16
 					? project.doconchainProjectUuid
 					: `…${project.doconchainProjectUuid.slice(-14)}`
-			this.log.log(
-				`[listMeetingDocumentSigners] signing chain COMPLETED — fetching notarized/sealed PDF from DocOnChain vault meetingDoc=${documentId} quicksignProjectId=${project.id} doconchainProjectUuid=${dcTail}`,
-			)
 			try {
 				if (!project.completedAt) {
 					const sealedNow = new Date()
@@ -1137,78 +1158,37 @@ export class SessionsService {
 						.update(quicksignProjects)
 						.set({ completedAt: sealedNow, updatedAt: sealedNow })
 						.where(eq(quicksignProjects.id, project.id))
-					this.log.log(
-						`listMeetingDocumentSigners: backfilled meeting signing project completedAt (full signer chain) doc=${documentId} project=${project.id}`,
-					)
 				}
-				// DocOnChain vault is scoped to the **user token** that created/owns the project. Prefer the meeting
-				// signing project owner (`project.enpUserId`), then appointment ENP — both emails are tried with cache-bust on miss.
 				const ownerUserIds = [...new Set([project.enpUserId, auth.enpUserId].filter(Boolean))]
-				const vaultTokenEmails: string[] = []
+				const tokenEmails: string[] = []
 				for (const uid of ownerUserIds) {
 					const [u] = await db.select({ email: users.email }).from(users).where(eq(users.id, uid)).limit(1)
 					const em = u?.email?.trim()
-					if (em && !vaultTokenEmails.some(x => x.toLowerCase() === em.toLowerCase())) vaultTokenEmails.push(em)
+					if (em && !tokenEmails.some(x => x.toLowerCase() === em.toLowerCase())) tokenEmails.push(em)
 				}
-
-				let sawVaultUnauthorized = false
-				const orgFbVault = doconchainOrgEmailFallback()?.trim()
-				// Fallback: older projects may have been created under the org/service account identity; include it as a last resort for vault reads.
-				if (orgFbVault && !vaultTokenEmails.some(x => x.toLowerCase() === orgFbVault.toLowerCase())) {
-					vaultTokenEmails.push(orgFbVault)
+				const orgFb = doconchainOrgEmailFallback()?.trim()
+				if (orgFb && !tokenEmails.some(x => x.toLowerCase() === orgFb.toLowerCase())) {
+					tokenEmails.push(orgFb)
 				}
-				for (let pass = 0; pass < 2 && !notarizedDocumentUrl; pass++) {
-					if (pass === 1) {
-						if (!sawVaultUnauthorized) break
-						for (const e of vaultTokenEmails) {
-							this.dc.clearTokenCacheForEmail(e)
-						}
-						if (orgFbVault) this.dc.clearTokenCacheForEmail(orgFbVault)
-					}
-					for (const tokenEmail of vaultTokenEmails) {
-						if (notarizedDocumentUrl) break
-						let token = await this.dc.getAccessToken(tokenEmail, { allowMock: true })
-						if (!token || token.startsWith("mock_dc_token_")) continue
-						const first = await this.dc.fetchVaultItemForProjectWithOutcome({
-							token,
-							projectUuid: project.doconchainProjectUuid,
-							/** Keep meeting signers HTTP fast — full 20-page scan can exceed reverse-proxy timeouts and yield empty/invalid client bodies. */
-							maxVaultListPages: 8,
-						})
-						if (first.outcome.outcome === "unauthorized") sawVaultUnauthorized = true
-						const firstDetail =
-							"detail" in first.outcome ? String(first.outcome.detail).slice(0, 220) : first.outcome.outcome
+				for (const tokenEmail of tokenEmails) {
+					if (notarizedDocumentUrl) break
+					const token = await this.dc.getAccessToken(tokenEmail, { allowMock: true })
+					if (!token || token.startsWith("mock_dc_token_")) continue
+					const fastUrl = await this.dc.fetchSignedPdfUrlFromProjectFast({
+						token,
+						projectUuid: project.doconchainProjectUuid,
+					})
+					if (fastUrl?.trim()) {
+						notarizedDocumentUrl = fastUrl.trim()
 						this.log.log(
-							`[listMeetingDocumentSigners] vault fetch attempt meetingDoc=${documentId} pass=${pass} tokenEmailDomain=${tokenEmail.includes("@") ? tokenEmail.split("@")[1] : "?"} outcome=${first.outcome.outcome} hasSignedPdfUrl=${Boolean(first.result?.signedPdfUrl?.trim())} detail=${firstDetail}`,
+							`[listMeetingDocumentSigners] fast project PDF meetingDoc=${documentId} dc=${dcTail} hasUrl=1`,
 						)
-						if (first.result?.signedPdfUrl?.trim()) {
-							notarizedDocumentUrl = first.result.signedPdfUrl.trim()
-							break
-						}
-						this.dc.clearTokenCacheForEmail(tokenEmail)
-						if (orgFbVault) this.dc.clearTokenCacheForEmail(orgFbVault)
-						token = await this.dc.getAccessToken(tokenEmail, { allowMock: true })
-						if (!token || token.startsWith("mock_dc_token_")) continue
-						const second = await this.dc.fetchVaultItemForProjectWithOutcome({
-							token,
-							projectUuid: project.doconchainProjectUuid,
-							maxVaultListPages: 8,
-						})
-						if (second.outcome.outcome === "unauthorized") sawVaultUnauthorized = true
-						const secondDetail =
-							"detail" in second.outcome ? String(second.outcome.detail).slice(0, 220) : second.outcome.outcome
-						this.log.log(
-							`[listMeetingDocumentSigners] vault fetch retry (cleared token cache) meetingDoc=${documentId} pass=${pass} tokenEmailDomain=${tokenEmail.includes("@") ? tokenEmail.split("@")[1] : "?"} outcome=${second.outcome.outcome} hasSignedPdfUrl=${Boolean(second.result?.signedPdfUrl?.trim())} detail=${secondDetail}`,
-						)
-						if (second.result?.signedPdfUrl?.trim()) {
-							notarizedDocumentUrl = second.result.signedPdfUrl.trim()
-							break
-						}
+						break
 					}
 				}
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(`Vault URL for meeting doc ${documentId}: ${msg.slice(0, 200)}`)
+				this.log.warn(`PDF URL for meeting doc ${documentId}: ${msg.slice(0, 200)}`)
 			}
 		}
 
@@ -1729,6 +1709,26 @@ export class SessionsService {
 		}
 	}
 
+	private async tryLoadMeetingProject(
+		documentId: string,
+		meetingId: string,
+		enpUserId: string
+	): Promise<typeof quicksignProjects.$inferSelect | null> {
+		const [link] = await db
+			.select()
+			.from(appointmentDocuments)
+			.where(and(eq(appointmentDocuments.appointmentId, meetingId), eq(appointmentDocuments.fileObjectId, documentId)))
+			.limit(1)
+		if (!link) return null
+		const [project] = await db
+			.select()
+			.from(quicksignProjects)
+			.where(and(eq(quicksignProjects.enpUserId, enpUserId), eq(quicksignProjects.documentFileObjectId, documentId)))
+			.orderBy(desc(quicksignProjects.createdAt))
+			.limit(1)
+		return project ?? null
+	}
+
 	private async loadMeetingProject(documentId: string, meetingId: string, enpUserId: string) {
 		const [link] = await db
 			.select()
@@ -1736,12 +1736,7 @@ export class SessionsService {
 			.where(and(eq(appointmentDocuments.appointmentId, meetingId), eq(appointmentDocuments.fileObjectId, documentId)))
 			.limit(1)
 		if (!link) throw new ORPCError("NOT_FOUND", { message: "Document not found in this meeting" })
-		const [project] = await db
-			.select()
-			.from(quicksignProjects)
-			.where(and(eq(quicksignProjects.enpUserId, enpUserId), eq(quicksignProjects.documentFileObjectId, documentId)))
-			.orderBy(desc(quicksignProjects.createdAt))
-			.limit(1)
+		const project = await this.tryLoadMeetingProject(documentId, meetingId, enpUserId)
 		if (!project) throw new ORPCError("NOT_FOUND", { message: "Doconchain project not found for document" })
 		return project
 	}

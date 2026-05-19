@@ -277,8 +277,8 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * DocOnChain ENTERPRISE_API: prefer legacy
-	 * `POST /projects/{uuid}/signers?user_type=ENTERPRISE_API`, then `/api/v2/projects/.../signers` if 404.
+	 * DocOnChain ENTERPRISE_API add signer.
+	 * Projects are created via `POST /api/v2/projects`, so try v2 signers first, then legacy `/projects/.../signers`.
 	 */
 	async addSigner(args: {
 		token: string
@@ -288,17 +288,21 @@ export class DoconchainAdapterService {
 		lastName: string
 		/** DocOnChain ordering is 1-based for ENTERPRISE_API payloads in staging. */
 		sequence: number
+		/** ME = project owner/notary; GUEST = external signer (DocOnChain enum). */
+		signerType?: "ME" | "GUEST"
 	}): Promise<void> {
 		const baseUrl = env.DOCONCHAIN_API_URL
 		if (!baseUrl || args.token.startsWith("mock_dc_token_")) return
 
+		const signerType = args.signerType ?? "GUEST"
 		const payload = JSON.stringify({
-			email: args.email,
-			first_name: args.firstName,
-			last_name: args.lastName,
-			type: "GUEST",
+			email: args.email.trim(),
+			first_name: args.firstName.trim(),
+			last_name: args.lastName.trim(),
+			type: signerType,
 			signer_role: "Signer",
 			sequence: args.sequence,
+			receives_email_notifs: 1,
 		})
 
 		const headers = {
@@ -307,40 +311,43 @@ export class DoconchainAdapterService {
 		} as const
 
 		const root = baseUrl.replace(/\/$/, "")
+		const encodedUuid = encodeURIComponent(args.projectUuid.trim())
 		const urls = [
-			`${root}/projects/${encodeURIComponent(args.projectUuid)}/signers?user_type=ENTERPRISE_API`,
-			`${root}/api/v2/projects/${encodeURIComponent(args.projectUuid)}/signers?user_type=ENTERPRISE_API`,
+			`${root}/api/v2/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API`,
+			`${root}/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API`,
 		]
 
 		let lastBad = ""
-		for (const url of urls) {
+		for (let i = 0; i < urls.length; i++) {
+			const url = urls[i]!
 			const res = await fetch(url, { method: "POST", headers, body: payload })
 			if (res.status === 409) return
 
 			const raw = await res.text()
+			const rawLower = raw.toLowerCase()
 
 			if (res.ok) return
 
-			if (
-				raw.toLowerCase().includes("already") ||
-				raw.toLowerCase().includes("duplicate") ||
-				raw.toLowerCase().includes("exists")
-			) {
+			if (rawLower.includes("already") || rawLower.includes("duplicate") || rawLower.includes("exists")) {
 				return
 			}
 
 			lastBad = `${res.status}: ${raw.slice(0, 420)}`
 
-			const isLegacySignerUrl = url.includes("/signers") && !url.includes("/api/v2/")
-			if (isLegacySignerUrl && res.status === 404) {
-				this.log.warn(
-					`DC add signer legacy POST /projects/.../signers returned 404, retrying v2 (${args.projectUuid.slice(0, 8)}…)`
-				)
-				continue
+			if (res.status === 422) {
+				throw new Error(`DC add signer ${lastBad}`)
 			}
 
-			if (url.includes("/api/v2/") && res.status === 404) {
-				this.log.warn(`DC add signer v2 returned 404 (${args.projectUuid.slice(0, 8)}…)`)
+			const hasAlternate = i < urls.length - 1
+			const projectMissingOnRoute =
+				res.status === 404 ||
+				((res.status === 400 || res.status === 403) &&
+					(rawLower.includes("project not found") || rawLower.includes("not found")))
+
+			if (hasAlternate && projectMissingOnRoute) {
+				this.log.warn(
+					`DC add signer ${res.status} on ${url.includes("/api/v2/") ? "v2" : "legacy"} route, retrying alternate (${args.projectUuid.slice(0, 8)}…)`,
+				)
 				continue
 			}
 
@@ -1787,6 +1794,31 @@ export class DoconchainAdapterService {
 			this.log.warn(`fetchVaultItemForProject: outcome=${r.outcome} (${tail}) ${detail.slice(0, 240)}`)
 		}
 		return { result: null, outcome: r }
+	}
+
+	/**
+	 * Fast meeting path: `GET /api/v2/projects/{uuid}` (+ project download probes) only — no vault list paging.
+	 * Returns a signed PDF URL quickly; may be pre-seal (`file-reference-*`) until vault catches up.
+	 */
+	async fetchSignedPdfUrlFromProjectFast(args: {
+		token: string
+		projectUuid: string
+	}): Promise<string | undefined> {
+		const baseUrl = env.DOCONCHAIN_API_URL
+		if (!baseUrl?.trim() || args.token.startsWith("mock_dc_token_")) return undefined
+		const projectUuid = args.projectUuid.trim()
+		if (!projectUuid) return undefined
+		const fromGet = await this.tryFetchSignedPdfUrlFromProjectGet(args.token, baseUrl, projectUuid)
+		if (fromGet?.startsWith("http")) {
+			this.logResolvedNotarizedPdf("meeting_fast_project_get", projectUuid, fromGet)
+			return fromGet
+		}
+		const fromDl = await this.tryProjectSealedPdfFromDownloadEndpoints(args.token, baseUrl, projectUuid)
+		if (fromDl?.startsWith("http")) {
+			this.logResolvedNotarizedPdf("meeting_fast_project_download", projectUuid, fromDl)
+			return fromDl
+		}
+		return undefined
 	}
 
 	/**

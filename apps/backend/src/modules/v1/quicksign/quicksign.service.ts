@@ -369,6 +369,7 @@ export class QuicksignService {
 			const enp = await this.loadEnpRow(ctx.userId)
 			if (!enp) throw new Error("ENP profile missing")
 			const token = await this.dc.getAccessToken(enp.email)
+			const isEnpSigner = input.email.trim().toLowerCase() === enp.email.trim().toLowerCase()
 			await this.dc.addSigner({
 				token,
 				projectUuid: row.doconchainProjectUuid,
@@ -376,6 +377,7 @@ export class QuicksignService {
 				firstName: input.firstName,
 				lastName: input.lastName,
 				sequence: seq,
+				signerType: isEnpSigner ? "ME" : "GUEST",
 			})
 		} catch (e) {
 			await db.delete(quicksignSigners).where(eq(quicksignSigners.id, sig.id))

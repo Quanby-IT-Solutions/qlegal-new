@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type { AppointmentAttachment, SessionChatMessage } from "@repo/contracts"
 
@@ -128,63 +128,75 @@ export function useMeetingSignerParticipantsQuery(meetingId: string | undefined)
 	})
 }
 
+export type MeetingDocumentSignersPayload = {
+	signers: Array<{
+		email: string
+		displayName: string
+		sequence: number
+		role: "notary" | "principal" | "witness"
+		signedAt: string | null
+		status: "signed" | "current" | "waiting"
+	}>
+	persistedSignerCount: number
+	signedCount: number
+	totalCount: number
+	completed: boolean
+	plotCompletedAt: string | null
+	notarizedDocumentUrl: string | null
+}
+
+export function meetingDocumentSignersQueryKey(meetingId: string, documentId: string) {
+	return ["meeting-document-signers", meetingId, documentId] as const
+}
+
+async function fetchMeetingDocumentSigners(
+	meetingId: string,
+	documentId: string,
+): Promise<MeetingDocumentSignersPayload> {
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+	return (await (orpcClient as any).session.listMeetingDocumentSigners({
+		meetingId,
+		documentId,
+	})) as MeetingDocumentSignersPayload
+}
+
 export function useMeetingDocumentSignersQuery(
 	meetingId: string | undefined,
 	documentId: string | undefined,
 	options?: {
-		/** Poll every 2.5s while the current user is in the DocOnChain sign popup flow. */
+		/** Poll every 1.5s while the current user is in the DocOnChain sign popup flow. */
 		signFlowActive?: boolean
 		staleTime?: number
 	}
 ) {
 	return useQuery({
-		queryKey: ["meeting-document-signers", meetingId, documentId],
+		queryKey: meetingDocumentSignersQueryKey(meetingId ?? "", documentId ?? ""),
 		enabled: Boolean(meetingId && documentId),
+		placeholderData: keepPreviousData,
 		refetchInterval: query => {
-			if (options?.signFlowActive) return 2500
-			const d = query.state.data as { completed?: boolean; persistedSignerCount?: number } | undefined
+			if (options?.signFlowActive) return 1500
+			const d = query.state.data as MeetingDocumentSignersPayload | undefined
 			// Other participants never run ENP mutations in this tab, so they do not get query invalidations.
 			// Until `completed` is true, Nest skips DocOnChain vault work — cheap to poll so clients see plot/sign progress.
-			if (d && (d.persistedSignerCount ?? 0) > 0 && !d.completed) return 12_000
+			if (d && (d.persistedSignerCount ?? 0) > 0 && !d.completed) return 8_000
 			return false
 		},
 		/** Default kept short so the client role picks up ENP-side signer / seal updates without vault polling. */
-		staleTime: options?.staleTime ?? 15 * 1000,
+		staleTime: options?.staleTime ?? 5 * 1000,
 		queryFn: async () => {
-			type Row = {
-				email: string
-				displayName: string
-				sequence: number
-				role: "notary" | "principal" | "witness"
-				signedAt: string | null
-				status: "signed" | "current" | "waiting"
-			}
-			type Payload = {
-				signers: Array<Row>
-				persistedSignerCount: number
-				signedCount: number
-				totalCount: number
-				completed: boolean
-				plotCompletedAt: string | null
-				notarizedDocumentUrl: string | null
-			}
 			const docKey = `${meetingId ?? ""}::${documentId ?? ""}`
 			// eslint-disable-next-line no-console -- operator diagnostics (filter: qlegal:meeting-vault)
-			console.info("[qlegal:meeting-vault] fetching listMeetingDocumentSigners (server resolves DocOnChain vault URL when completed)", {
+			console.info("[qlegal:meeting-vault] fetching listMeetingDocumentSigners", {
 				meetingId,
 				documentId,
 			})
 			try {
-				// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-				const data = (await (orpcClient as any).session.listMeetingDocumentSigners({
-					meetingId,
-					documentId,
-				})) as Payload
+				const data = await fetchMeetingDocumentSigners(meetingId!, documentId!)
 				const wasCompleted = prevSignersCompletedByMeetingDoc.get(docKey) ?? false
 				if (data.completed && !wasCompleted) {
 					// eslint-disable-next-line no-console
 					console.info(
-						"[qlegal:meeting-vault] SIGNING_CHAIN_JUST_COMPLETED — all signers signed in this payload; server ran vault resolution in this same request",
+						"[qlegal:meeting-vault] SIGNING_CHAIN_JUST_COMPLETED — all signers signed; PDF URL from fast DocOnChain project GET when available",
 						{
 							meetingId,
 							documentId,
@@ -323,7 +335,7 @@ export function useGenerateMeetingDocumentSignLinkMutation() {
 			((orpcClient as any).session.generateDocoChainSignLink(input) as Promise<{ signLink: string }>),
 		onSuccess: async (_data, input) => {
 			await queryClient.invalidateQueries({
-				queryKey: ["meeting-document-signers", input.meetingId, input.documentId],
+				queryKey: meetingDocumentSignersQueryKey(input.meetingId, input.documentId),
 			})
 		},
 	})
@@ -368,7 +380,7 @@ export function useMarkSignedForCurrentUserMutation() {
 				documentId: input.documentId,
 			})
 			await queryClient.invalidateQueries({
-				queryKey: ["meeting-document-signers", input.meetingId, input.documentId],
+				queryKey: meetingDocumentSignersQueryKey(input.meetingId, input.documentId),
 			})
 		},
 	})

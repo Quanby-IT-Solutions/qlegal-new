@@ -3,6 +3,7 @@
 import type { Route } from "next"
 import Link from "next/link"
 import * as React from "react"
+import { useQueryClient } from "@tanstack/react-query"
 
 import type { AppointmentAttachment } from "@repo/contracts"
 
@@ -17,6 +18,8 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { toast } from "sonner"
 
 import {
+	meetingDocumentSignersQueryKey,
+	type MeetingDocumentSignersPayload,
 	useAppointmentAttachmentsQuery,
 	useGenerateMeetingDocumentPlotLinkMutation,
 	useGenerateMeetingDocumentSignLinkMutation,
@@ -41,6 +44,34 @@ type MeetingSignerListRow = {
 }
 
 /** Prefer notary row when ENP email matches a DocOnChain principal signer row (same inbox tests both roles). */
+function applyOptimisticSignerSigned(
+	prev: MeetingDocumentSignersPayload,
+	signerEmail: string,
+): MeetingDocumentSignersPayload {
+	const emailLower = signerEmail.trim().toLowerCase()
+	const signers = prev.signers.map(s => {
+		if (s.email.trim().toLowerCase() !== emailLower) return s
+		return { ...s, status: "signed" as const, signedAt: s.signedAt ?? new Date().toISOString() }
+	})
+	const firstWaitingIdx = signers.findIndex(s => s.status !== "signed")
+	const nextSigners =
+		firstWaitingIdx === -1
+			? signers
+			: signers.map((s, idx) => {
+					if (s.status === "signed") return s
+					return idx === firstWaitingIdx ? { ...s, status: "current" as const } : { ...s, status: "waiting" as const }
+				})
+	const signedCount = nextSigners.filter(s => s.status === "signed").length
+	const completed = nextSigners.length > 0 && nextSigners.every(s => s.status === "signed")
+	return {
+		...prev,
+		signers: nextSigners,
+		signedCount,
+		totalCount: nextSigners.length,
+		completed,
+	}
+}
+
 function resolveMySigner(signers: MeetingSignerListRow[], rawEmail: string, myRole: string): MeetingSignerListRow | undefined {
 	const my = rawEmail.trim().toLowerCase()
 	if (!my) return undefined
@@ -123,10 +154,10 @@ function DocumentInstrumentCard({
 }) {
 	const att = attachment
 	const href = att ? `${apiBaseWithoutSlash}/v1/files/${att.fileObjectId}` : ""
-	const dcUuid = meta?.docoChainUuid ?? null
-	const meetingSigningProjectId = meta?.meetingSigningProjectId ?? null
+	const dcUuid = meta?.docoChainUuid ?? att?.doconchainProjectUuid ?? null
+	const meetingSigningProjectId = meta?.meetingSigningProjectId ?? att?.quicksignProjectId ?? null
 	const projectHint = dcUuid ?? meetingSigningProjectId
-	const docoReady = Boolean(dcUuid)
+	const docoReady = Boolean(projectHint)
 	const docName =
 		meta?.documentName?.trim() ||
 		att?.documentName?.trim() ||
@@ -139,13 +170,13 @@ function DocumentInstrumentCard({
 				.replace(/_/g, " ")
 				.replace(/^\w/, ch => ch.toUpperCase())
 		: null
+	const queryClient = useQueryClient()
 	const signLinkMutation = useGenerateMeetingDocumentSignLinkMutation()
 	const plotLinkMutation = useGenerateMeetingDocumentPlotLinkMutation()
 	const markPlottedMutation = useMarkDocumentPlottedMutation()
 	const markSignedMutation = useMarkSignedForCurrentUserMutation()
 	const [signFlowActive, setSignFlowActive] = React.useState(false)
 	const [notarizedPreviewOpen, setNotarizedPreviewOpen] = React.useState(false)
-	const meetingVaultDelayedRefetchKeyRef = React.useRef<string | null>(null)
 
 	const signersQ = useMeetingDocumentSignersQuery(appointmentId, att?.fileObjectId, {
 		signFlowActive,
@@ -160,32 +191,11 @@ function DocumentInstrumentCard({
 		if (!notarizedUrl) setNotarizedPreviewOpen(false)
 	}, [notarizedUrl])
 
-	/** One delayed refetch when signing is complete but the sealed PDF URL is still missing (DocOnChain vault lag). No continuous polling. */
-	React.useEffect(() => {
-		if (!att?.fileObjectId || !appointmentId) {
-			meetingVaultDelayedRefetchKeyRef.current = null
-			return
-		}
-		if (!signerProgress?.completed) {
-			meetingVaultDelayedRefetchKeyRef.current = null
-			return
-		}
-		if (notarizedUrl) {
-			meetingVaultDelayedRefetchKeyRef.current = null
-			return
-		}
-		const k = `${appointmentId}:${att.fileObjectId}`
-		if (meetingVaultDelayedRefetchKeyRef.current === k) return
-		meetingVaultDelayedRefetchKeyRef.current = k
-		const t = window.setTimeout(() => {
-			void signersQ.refetch()
-		}, 45_000)
-		return () => window.clearTimeout(t)
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- signersQ.refetch is stable; full signersQ would reschedule every fetch
-	}, [appointmentId, att?.fileObjectId, signerProgress?.completed, notarizedUrl, signersQ.refetch])
-
 	const signers: MeetingSignerListRow[] = (signerProgress?.signers ?? []) as MeetingSignerListRow[]
 	const persistedSignerCount = signerProgress?.persistedSignerCount ?? 0
+	const signersInitialLoad = signersQ.isPending && !signerProgress
+	const signingProjectLinked = Boolean(projectHint)
+	const signersKnownPending = signersInitialLoad && signingProjectLinked
 	const hasPersistedSigners = persistedSignerCount > 0
 	const plotComplete = Boolean(signerProgress?.plotCompletedAt)
 	const mySigner = resolveMySigner(signers, myEmail, myRole)
@@ -221,7 +231,7 @@ function DocumentInstrumentCard({
 			fetchError: signersQ.isError ? signersQ.error?.message : undefined,
 			hint:
 				signerProgress?.completed && !notarizedUrl
-					? "Sealed PDF URL comes from Nest+DocOnChain only. Use Check now, or wait ~45s for one automatic refetch (no continuous polling)."
+					? "Signed PDF URL comes from DocOnChain project API when available. Use Check now to refresh."
 					: undefined,
 		})
 	}, [
@@ -250,7 +260,8 @@ function DocumentInstrumentCard({
 		plotLinkMutation.isPending ||
 		markPlottedMutation.isPending ||
 		markSignedMutation.isPending
-	const canAddSigners = docoReady && myRole === "enp" && !hasPersistedSigners
+	// ENP can add signers even before DocOnChain UUID is in local meta; the signer dialog calls createDocoChainProject on save when needed.
+	const canAddSigners = myRole === "enp" && !hasPersistedSigners && Boolean(att) && !signersKnownPending
 	const canPlot = docoReady && myRole === "enp" && hasPersistedSigners && !plotComplete
 	// Do not gate on `docoReady` (local upload meta). Signer/plot state comes from the API; the ENP may have
 	// a DocOnChain project while this tab never merged `docoChainUuid` into `projectMetaByFileId` (refresh, etc.).
@@ -357,12 +368,16 @@ function DocumentInstrumentCard({
 				if (signPopupCloseTimerRef.current !== null) {
 					window.clearTimeout(signPopupCloseTimerRef.current)
 				}
-				// Short delay so DocOnChain can finish persisting before we mark SIGNED in our DB.
 				signPopupCloseTimerRef.current = window.setTimeout(() => {
 					signPopupCloseTimerRef.current = null
 					void (async () => {
+						const signersKey = meetingDocumentSignersQueryKey(appointmentId, att.fileObjectId)
+						const prev = queryClient.getQueryData<MeetingDocumentSignersPayload>(signersKey)
+						if (prev && myEmail) {
+							queryClient.setQueryData(signersKey, applyOptimisticSignerSigned(prev, myEmail))
+						}
 						let lastErr: unknown
-						for (let attempt = 0; attempt < 5; attempt++) {
+						for (let attempt = 0; attempt < 4; attempt++) {
 							try {
 								await markSignedMutation.mutateAsync({
 									meetingId: appointmentId,
@@ -372,10 +387,13 @@ function DocumentInstrumentCard({
 								break
 							} catch (e) {
 								lastErr = e
-								await new Promise<void>(resolve => window.setTimeout(resolve, 400 + attempt * 450))
+								if (attempt < 3) {
+									await new Promise<void>(resolve => window.setTimeout(resolve, 200 + attempt * 250))
+								}
 							}
 						}
 						if (lastErr !== undefined) {
+							if (prev) queryClient.setQueryData(signersKey, prev)
 							toast.error(
 								getOrpcMutationErrorMessage(
 									lastErr,
@@ -387,7 +405,7 @@ function DocumentInstrumentCard({
 						}
 						await signersQ.refetch()
 					})()
-				}, 800)
+				}, 350)
 			}, 400)
 		} catch (e) {
 			setSignFlowActive(false)
@@ -396,10 +414,13 @@ function DocumentInstrumentCard({
 	}
 
 	let indicator: { text: string; tone: "green" | "blue" | "amber" } | null = null
-	if (!hasPersistedSigners && att && myRole !== "enp") {
+	if (signersKnownPending && att) {
+		indicator = { text: "Loading signing status…", tone: "blue" }
+	}
+	if (!hasPersistedSigners && att && myRole !== "enp" && !signersKnownPending) {
 		indicator = { text: "The notary still needs to register signers on this document in DocOnChain.", tone: "amber" }
 	}
-	if (!hasPersistedSigners && att && myRole === "enp") {
+	if (!hasPersistedSigners && att && myRole === "enp" && !signersKnownPending) {
 		indicator = { text: "Add signers below to sync DocOnChain before plotting or signatures.", tone: "amber" }
 	}
 	if (hasPersistedSigners && att && mySigner) {
@@ -532,7 +553,7 @@ function DocumentInstrumentCard({
 								) : null}
 							</div>
 
-							{hasPersistedSigners ? (
+							{hasPersistedSigners || signersKnownPending ? (
 								<div className="space-y-3 border-border/60 border-t pt-3">
 									<div className="flex flex-wrap items-center gap-2">
 										<Badge variant="outline" className="text-xs font-normal">
@@ -555,9 +576,7 @@ function DocumentInstrumentCard({
 											) : signerProgress?.completed ? (
 												<div className="space-y-2">
 													<p className="text-muted-foreground text-xs leading-snug">
-														The sealed PDF is not available from DocOnChain yet (vault can lag after the last
-														signature). Use Check now, or wait about 45 seconds for one automatic refresh — there is
-														no continuous polling.
+														The signed PDF link is not available from DocOnChain yet. Use Check now to try again.
 													</p>
 													{signerProgress?.completed && !notarizedUrl && signersQ.isFetching ? (
 														<p className="text-muted-foreground text-[11px] italic">Checking vault…</p>
@@ -576,6 +595,9 @@ function DocumentInstrumentCard({
 										</div>
 									) : null}
 									<div className="flex flex-col gap-3">
+										{signersKnownPending && signers.length === 0 ? (
+											<p className="text-muted-foreground text-xs italic">Loading signers…</p>
+										) : null}
 										{signers.map(signer => {
 											const roleLabel: LocalSignerRole =
 												(signer.role as LocalSignerRole) ??
@@ -659,9 +681,11 @@ function DocumentInstrumentCard({
 										Signing links open after the notary confirms plotting is complete.
 									</p>
 								) : null}
-								{myRole === "enp" && docoReady && !hasPersistedSigners ? (
+								{myRole === "enp" && !hasPersistedSigners ? (
 									<p className="text-muted-foreground text-xs">
-										Add at least one signer to DocOnChain (required before plotting or in-room signatures).
+										{docoReady
+											? "Add at least one signer to DocOnChain (required before plotting or in-room signatures)."
+											: "Add signer registers participants and creates the DocOnChain project for this PDF if it is not linked yet."}
 									</p>
 								) : null}
 							</div>
