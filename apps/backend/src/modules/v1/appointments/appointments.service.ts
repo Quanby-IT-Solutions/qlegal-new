@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
+import type { Readable } from "node:stream"
 
 import { Inject, Injectable, Logger, forwardRef } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
@@ -25,8 +26,10 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
+import { FilesService } from "../files/files.service"
 import { EventsService } from "../events/events.service"
 import { RegistryService } from "../registry/registry.service"
 import type { SessionsService } from "../sessions/sessions.service"
@@ -82,6 +85,47 @@ function fileNameFromS3Key(key: string): string {
 	return parts[parts.length - 1] ?? key
 }
 
+async function readableToBuffer(stream: Readable): Promise<Buffer> {
+	const chunks: Buffer[] = []
+	for await (const chunk of stream) {
+		chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string))
+	}
+	return Buffer.concat(chunks)
+}
+
+function buildMeetingDocumentStamp(enp: {
+	prefix: string | null
+	firstName: string
+	lastName: string
+	suffix: string | null
+	email: string
+	commission: string | null
+	notaryAddress: string | null
+}): string {
+	const fullName = formatEnpName(enp)
+	const stamped = fullName.toUpperCase().includes("ATTY") ? fullName : `ATTY. ${fullName}`
+	return JSON.stringify({
+		seal: {
+			type: "seal",
+			enp_name: stamped,
+			enp_role_number: enp.commission ?? "",
+		},
+		notary_info: {
+			type: "notary",
+			atty_name: stamped,
+			commission_no: enp.commission ?? "",
+			email: enp.email,
+			address: enp.notaryAddress ?? "",
+			mode_of_notarization: "REN",
+		},
+	})
+}
+
+function pdfFilenameForDoconchain(name: string): string {
+	const base = name.trim() || "document"
+	return base.toLowerCase().endsWith(".pdf") ? base : `${base}.pdf`
+}
+
 @Injectable()
 export class AppointmentsService {
 	private readonly log = new Logger(AppointmentsService.name)
@@ -90,6 +134,8 @@ export class AppointmentsService {
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		private readonly events: EventsService,
 		private readonly registry: RegistryService,
+		private readonly files: FilesService,
+		private readonly dc: DoconchainAdapterService,
 		@Inject(forwardRef(() => getSessionsService()))
 		private readonly sessions: SessionsService
 	) {}
@@ -267,6 +313,8 @@ export class AppointmentsService {
 					linkedAt: appointmentDocuments.createdAt,
 					sizeBytes: fileObjects.sizeBytes,
 					s3Key: fileObjects.s3Key,
+					displayName: appointmentDocuments.displayName,
+					documentType: appointmentDocuments.documentType,
 				})
 				.from(appointmentDocuments)
 				.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
@@ -309,7 +357,15 @@ export class AppointmentsService {
 						? mimeRaw.trim()
 						: "application/octet-stream"
 				const key = typeof r.s3Key === "string" ? r.s3Key.trim() : ""
-				const documentName = key ? fileNameFromS3Key(key) : undefined
+				const storedDisplay =
+					typeof r.displayName === "string" && r.displayName.trim().length > 0
+						? r.displayName.trim()
+						: undefined
+				const documentName = storedDisplay ?? (key ? fileNameFromS3Key(key) : undefined)
+				const docType =
+					typeof r.documentType === "string" && r.documentType.trim().length > 0
+						? r.documentType.trim()
+						: undefined
 				const sz = r.sizeBytes
 				const sizeBytes =
 					typeof sz === "number" && Number.isFinite(sz) && sz >= 0 ? Math.floor(sz) : undefined
@@ -321,6 +377,7 @@ export class AppointmentsService {
 					linkedAt: dateToIsoOrEpoch(r.linkedAt),
 				}
 				if (documentName) out.documentName = documentName
+				if (docType) out.documentType = docType
 				if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 				if (qs) {
 					out.quicksignProjectId = qs.id
@@ -333,6 +390,80 @@ export class AppointmentsService {
 			this.log.error(`listAttachments failed appointmentId=${appointmentId}: ${msg}`)
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to list attachments" })
 		}
+	}
+
+	async linkMeetingDocument(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		input: { fileObjectId: string; documentName: string; documentType: string }
+	): Promise<AppointmentAttachment> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db.select().from(appointments).where(eq(appointments.id, appointmentId)).limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		// Authorize by appointment ownership first — session role can be stale ("none") on oRPC
+		// when context hydration races, even for certified ENPs acting in a live meeting.
+		if (row.enpUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", { message: "Only the ENP for this appointment may upload session documents" })
+		}
+		if (row.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Documents can only be uploaded while the meeting is in session",
+			})
+		}
+
+		await this.assertEnpMeetingDocumentFile(ctx.userId, input.fileObjectId)
+
+		const displayName = input.documentName.trim()
+		const documentType = input.documentType.trim()
+
+		await this.ensureDoconchainProjectForMeetingDocument({
+			enpUserId: ctx.userId,
+			ctx,
+			fileObjectId: input.fileObjectId,
+			documentName: displayName,
+			documentType,
+		})
+
+		const now = new Date()
+
+		const existing = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					eq(appointmentDocuments.fileObjectId, input.fileObjectId)
+				)
+			)
+			.limit(1)
+
+		if (!existing.length) {
+			await db.insert(appointmentDocuments).values({
+				appointmentId,
+				fileObjectId: input.fileObjectId,
+				displayName,
+				documentType,
+				createdAt: now,
+			})
+		} else {
+			await db
+				.update(appointmentDocuments)
+				.set({ displayName, documentType })
+				.where(
+					and(
+						eq(appointmentDocuments.appointmentId, appointmentId),
+						eq(appointmentDocuments.fileObjectId, input.fileObjectId)
+					)
+				)
+		}
+
+		const list = await this.listAttachments(ctx, appointmentId)
+		const linked = list.find(a => a.fileObjectId === input.fileObjectId)
+		if (!linked) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Document linked but could not be loaded" })
+		}
+		return linked
 	}
 
 	async create(ctx: QlegalSessionContext | null, input: CreateAppointment): Promise<Appointment> {
@@ -586,6 +717,167 @@ export class AppointmentsService {
 		const b = Buffer.from(hash, "hex")
 		if (a.length !== b.length || !timingSafeEqual(a, b)) {
 			throw new ORPCError("BAD_REQUEST", { message: "Invalid booking invite token" })
+		}
+	}
+
+	private async resolveSubOrgIdsForEnp(
+		ctx: QlegalSessionContext,
+		enpUserId: string
+	): Promise<string[]> {
+		if (ctx.subOrgIds?.length) return ctx.subOrgIds
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		return enp ? [enp.subOrgId] : []
+	}
+
+	private async loadEnpForDoconchain(enpUserId: string) {
+		const [row] = await db
+			.select({
+				prefix: enpProfiles.prefix,
+				firstName: enpProfiles.firstName,
+				lastName: enpProfiles.lastName,
+				suffix: enpProfiles.suffix,
+				email: users.email,
+				commission: enpProfiles.npnCommissionNo,
+				notaryAddress: enpProfiles.notaryAddress,
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		return row
+	}
+
+	/**
+	 * Mint DocOnChain token for the uploading ENP email, create project from PDF, persist uuid on quicksign_projects.
+	 * `appointment_id` is left null so multiple meeting instruments per appointment are allowed (unique is per appointment on that column).
+	 */
+	private async ensureDoconchainProjectForMeetingDocument(args: {
+		enpUserId: string
+		ctx: QlegalSessionContext
+		fileObjectId: string
+		documentName: string
+		documentType: string
+	}): Promise<void> {
+		const [fileRow] = await db
+			.select({ mime: fileObjects.mime })
+			.from(fileObjects)
+			.where(eq(fileObjects.id, args.fileObjectId))
+			.limit(1)
+		const mime = (fileRow?.mime ?? "").toLowerCase()
+		if (mime !== "application/pdf") {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"DocOnChain requires a PDF for in-meeting upload. Upload a PDF file, or use a different format only for local viewing.",
+			})
+		}
+
+		const [existingQs] = await db
+			.select({
+				id: quicksignProjects.id,
+				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+			})
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.enpUserId, args.enpUserId),
+					eq(quicksignProjects.documentFileObjectId, args.fileObjectId)
+				)
+			)
+			.limit(1)
+
+		if (existingQs?.doconchainProjectUuid?.trim()) {
+			return
+		}
+
+		const enp = await this.loadEnpForDoconchain(args.enpUserId)
+		if (!enp?.email?.trim()) {
+			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required for DocOnChain" })
+		}
+
+		const subOrgIds = await this.resolveSubOrgIdsForEnp(args.ctx, args.enpUserId)
+		if (!subOrgIds.length) {
+			throw new ORPCError("BAD_REQUEST", { message: "No sub-organization context for file access" })
+		}
+
+		const { stream } = await this.files.openDownloadStream(args.fileObjectId, subOrgIds)
+		const pdf = await readableToBuffer(stream)
+		const docStamp = buildMeetingDocumentStamp(enp)
+
+		try {
+			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
+				this.log.warn(`DC TOKEN (sensitive) meeting.upload email=${enp.email} token=${token}`)
+			}
+			const { uuid } = await this.dc.createProjectFromPdf({
+				token,
+				pdf,
+				filename: pdfFilenameForDoconchain(args.documentName),
+				documentStampJson: docStamp,
+			})
+			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
+				this.log.warn(`DC PROJECT (sensitive) meeting.upload uuid=${uuid} email=${enp.email}`)
+			} else {
+				this.log.debug(`DC meeting project created uuid=…${uuid.slice(-12)} email=${enp.email}`)
+			}
+
+			const now = new Date()
+			const qsDescription = `Meeting · ${args.documentType}`
+			if (existingQs) {
+				await db
+					.update(quicksignProjects)
+					.set({
+						doconchainProjectUuid: uuid,
+						title: args.documentName,
+						description: qsDescription,
+						status: "pending_signatures",
+						updatedAt: now,
+					})
+					.where(eq(quicksignProjects.id, existingQs.id))
+				return
+			}
+
+			await db.insert(quicksignProjects).values({
+				enpUserId: args.enpUserId,
+				documentFileObjectId: args.fileObjectId,
+				title: args.documentName,
+				description: qsDescription,
+				status: "pending_signatures",
+				doconchainProjectUuid: uuid,
+				appointmentId: null,
+				expiresAt: new Date(now.getTime() + 14 * 86400000),
+				createdAt: now,
+				updatedAt: now,
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.error(`meeting DocOnChain project failed file=${args.fileObjectId}: ${msg}`)
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Could not create DocOnChain project: ${msg.slice(0, 280)}`,
+			})
+		}
+	}
+
+	private async assertEnpMeetingDocumentFile(enpUserId: string, fileId: string) {
+		const [file] = await db
+			.select({ id: fileObjects.id })
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, fileId),
+					eq(fileObjects.ownerUserId, enpUserId),
+					eq(fileObjects.purpose, "appointment_attachment"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!file) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "File is missing, not owned by you, or not marked as an appointment attachment",
+			})
 		}
 	}
 

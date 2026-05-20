@@ -25,6 +25,9 @@ import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/live
 
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
+import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
+
+import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionDocumentsPanel } from "./meeting/session-documents-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
@@ -41,6 +44,9 @@ export function AppointmentMeetingContent({ appointmentId }: { appointmentId: st
 	const sessionEndedRef = React.useRef(false)
 
 	const apt = aptQ.data as Appointment | undefined
+	const isEnp = payload?.participantRole === "enp"
+	const documentSigning = useDocumentSigning(appointmentId, isEnp)
+	const plotDialogOpen = Boolean(documentSigning.plotConfirmDocumentId)
 
 	React.useEffect(() => {
 		const off = subscribeQlegalEvent("appointments:updated", p => {
@@ -184,7 +190,6 @@ export function AppointmentMeetingContent({ appointmentId }: { appointmentId: st
 	}
 
 	const roleLabel = payload.participantRole === "enp" ? "ENP" : "Client"
-	const isEnp = payload.participantRole === "enp"
 
 	return (
 		<div className="mx-[calc(50%-50vw)] w-screen max-w-[100vw] min-w-0 shrink-0 overflow-x-hidden px-4 pb-6 sm:px-6 lg:px-8">
@@ -283,7 +288,11 @@ export function AppointmentMeetingContent({ appointmentId }: { appointmentId: st
 									className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pb-2 pt-0.5"
 								>
 									<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
-										<SessionDocumentsPanel appointmentId={appointmentId} />
+										<SessionDocumentsPanel
+											appointmentId={appointmentId}
+											isEnp={isEnp}
+											documentSigning={documentSigning}
+										/>
 									</div>
 								</TabsContent>
 							</Tabs>
@@ -292,6 +301,18 @@ export function AppointmentMeetingContent({ appointmentId }: { appointmentId: st
 				</LiveKitRoom>
 				</div>
 			</div>
+
+			<PlotConfirmDialog
+				open={plotDialogOpen}
+				onOpenChange={open => {
+					if (!open && !documentSigning.isConfirmingPlot) {
+						documentSigning.setPlotConfirmDocumentId(null)
+					}
+				}}
+				documentName={documentSigning.plotConfirmDocumentName}
+				isConfirming={documentSigning.isConfirmingPlot}
+				onConfirm={() => void documentSigning.handleConfirmPlotDone()}
+			/>
 		</div>
 	)
 }

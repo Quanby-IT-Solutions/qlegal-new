@@ -1,18 +1,37 @@
 "use client"
 
-import type { Route } from "next"
-import Link from "next/link"
 import * as React from "react"
+import { toast } from "sonner"
 
-import type { AppointmentAttachment } from "@repo/contracts"
+import type {
+	AppointmentAttachment,
+	ListMeetingDocumentSignersResult,
+	MeetingSignerParticipant,
+	UserProfile,
+} from "@repo/contracts"
 
-import { buttonVariants } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { env } from "@/env"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { formatMeetingDocumentType } from "@/features/appointments/lib/meeting-document-types"
+import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
 
-import { useAppointmentAttachmentsQuery } from "../../api/meeting.hooks"
+import {
+	useAppointmentAttachmentsQuery,
+	useLinkMeetingDocumentMutation,
+	useListMeetingDocumentSignersQuery,
+	useMeetingSignerParticipantsQuery,
+} from "../../api/meeting.hooks"
+
+import type { useDocumentSigning } from "../../api/use-document-signing"
+
+import { DocumentActions } from "./document/document-actions"
+import type { SignerParticipant } from "./document/meeting-signer-types"
+
+import { UploadDocumentModal } from "./upload-document-modal"
 
 function fallbackFileLabel(att: AppointmentAttachment, index: number): string {
 	if (att.mimeType.includes("pdf")) return `Document ${index + 1}.pdf`
@@ -27,18 +46,52 @@ function formatBytes(bytes: number | undefined): string {
 	return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
+function mimeLabel(mime: string): string {
+	if (mime.includes("pdf")) return "PDF"
+	if (mime.includes("wordprocessingml")) return "DOCX"
+	if (mime.startsWith("image/")) return "Image"
+	return mime.split("/").pop()?.toUpperCase() ?? "File"
+}
+
 function DocumentInstrumentCard({
 	attachment,
 	index,
 	apiBaseWithoutSlash,
+	meetingId,
+	participants,
+	participantsLoaded,
+	isEnp,
+	enpUserId,
+	currentUserId,
+	currentUserEmail,
+	documentSigning,
 }: {
 	attachment: AppointmentAttachment
 	index: number
 	apiBaseWithoutSlash: string
+	meetingId: string
+	participants: SignerParticipant[]
+	participantsLoaded: boolean
+	isEnp: boolean
+	enpUserId: string | undefined
+	currentUserId: string | undefined
+	currentUserEmail: string | undefined
+	documentSigning: ReturnType<typeof useDocumentSigning>
 }) {
-	const href = `${apiBaseWithoutSlash}/v1/files/${attachment.fileObjectId}`
+	const signersQ = useListMeetingDocumentSignersQuery(meetingId, attachment.fileObjectId, {
+		pollWhileSigning: true,
+	})
+	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined
+	const plotCompletedAt = signersResult?.plotCompletedAt
+	const isPlotted = documentSigning.isDocumentPlotted(attachment.fileObjectId, plotCompletedAt)
+	const signingComplete = signersResult?.completed ?? false
+	const notarizedUrl = signersResult?.notarizedDocumentUrl?.trim() || null
+	const originalHref = `${apiBaseWithoutSlash}/v1/files/${attachment.fileObjectId}`
 	const docName =
 		attachment.documentName?.trim() || fallbackFileLabel(attachment, index)
+	const downloadName = docName.toLowerCase().endsWith(".pdf") ? docName : `${docName}.pdf`
+	const notarizedDownloadName = downloadName.replace(/\.pdf$/i, "") + "-notarized.pdf"
+	const typeLabel = formatMeetingDocumentType(attachment.documentType)
 	const sizeText = formatBytes(attachment.sizeBytes)
 
 	return (
@@ -53,83 +106,198 @@ function DocumentInstrumentCard({
 					</div>
 					<div className="min-w-0 flex-1 space-y-1.5">
 						<p className="break-words text-sm font-medium leading-snug">{docName}</p>
+						<p className="text-muted-foreground text-xs">
+							<span className="font-medium">Type:</span> {typeLabel}
+						</p>
 					</div>
 				</CardTitle>
 				<CardDescription className="text-muted-foreground text-xs leading-relaxed">
-					View or download the instrument attached to this appointment. In-meeting DocOnChain signing has been
-					removed — use QuickSign or add documents before the session.
+					Uploaded for this session.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-1 flex-col gap-3 px-3 pb-4 pt-0">
-				<p className="text-muted-foreground text-xs">{sizeText} • PDF</p>
-				<div className="flex flex-wrap gap-2">
-					<a
-						href={href}
-						target="_blank"
-						rel="noopener noreferrer"
-						title="Requires sign-in cookies"
-						className={cn(buttonVariants({ variant: "outline", size: "sm" }), "inline-flex")}
-					>
-						View
-					</a>
-					<a
-						href={href}
-						download={docName.toLowerCase().endsWith(".pdf") ? docName : `${docName}.pdf`}
-						title="Requires sign-in cookies"
-						className={cn(buttonVariants({ variant: "outline", size: "sm" }), "inline-flex")}
-					>
-						Download
-					</a>
+				<p className="text-muted-foreground text-xs">
+					{sizeText} • {mimeLabel(attachment.mimeType)}
+				</p>
+				<div className="flex flex-col gap-2">
+					{notarizedUrl ? (
+						<>
+							<p className="text-xs font-medium text-green-600 dark:text-green-500">
+								Notarized document ready
+							</p>
+							<div className="flex flex-wrap gap-2">
+								<a
+									href={notarizedUrl}
+									target="_blank"
+									rel="noopener noreferrer"
+									className={cn(buttonVariants({ variant: "default", size: "sm" }), "inline-flex")}
+								>
+									View
+								</a>
+								<a
+									href={notarizedUrl}
+									download={notarizedDownloadName}
+									className={cn(buttonVariants({ variant: "outline", size: "sm" }), "inline-flex")}
+								>
+									Download
+								</a>
+							</div>
+						</>
+					) : signingComplete ? (
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							All signers have signed. DocOnChain is finalizing the notarized PDF — View and Download
+							will appear here when the vault copy is ready.
+						</p>
+					) : (
+						<div className="flex flex-wrap gap-2">
+							<a
+								href={originalHref}
+								target="_blank"
+								rel="noopener noreferrer"
+								title="Original upload (requires sign-in)"
+								className={cn(buttonVariants({ variant: "outline", size: "sm" }), "inline-flex")}
+							>
+								View
+							</a>
+							<a
+								href={originalHref}
+								download={downloadName}
+								title="Original upload (requires sign-in)"
+								className={cn(buttonVariants({ variant: "outline", size: "sm" }), "inline-flex")}
+							>
+								Download
+							</a>
+						</div>
+					)}
 				</div>
+				<DocumentActions
+					meetingId={meetingId}
+					documentId={attachment.fileObjectId}
+					projectUuid={attachment.doconchainProjectUuid?.trim() || null}
+					hasDoconchainProject={Boolean(attachment.doconchainProjectUuid?.trim())}
+					participants={participants}
+					participantsLoaded={participantsLoaded}
+					isEnp={isEnp}
+					enpUserId={enpUserId}
+					currentUserId={currentUserId}
+					currentUserEmail={currentUserEmail}
+					onPlotSignature={documentId => {
+						const uuid = attachment.doconchainProjectUuid?.trim() ?? ""
+						const email = currentUserEmail ?? ""
+						void documentSigning.handleSignClick(uuid, email, documentId, true)
+					}}
+					onSignClick={documentSigning.handleSignClick}
+					onPreGenerateSignLink={documentSigning.preGenerateSignLink}
+					isLocallySigned={documentSigning.isLocallySigned}
+					isPlottingThisDocument={documentSigning.plottingDocumentId === attachment.fileObjectId}
+					isSigningThisDocument={documentSigning.signingDocumentId === attachment.fileObjectId}
+					isSigningPending={documentSigning.isSigningPending}
+					isPlottingAction={documentSigning.isPlottingAction}
+					isDocumentPlotted={isPlotted}
+				/>
 			</CardContent>
 		</Card>
 	)
 }
 
-export function SessionDocumentsPanel({ appointmentId }: { appointmentId: string }) {
+export function SessionDocumentsPanel({
+	appointmentId,
+	isEnp,
+	documentSigning,
+}: {
+	appointmentId: string
+	isEnp: boolean
+	documentSigning: ReturnType<typeof useDocumentSigning>
+}) {
+	const [uploadOpen, setUploadOpen] = React.useState(false)
 	const q = useAppointmentAttachmentsQuery(appointmentId)
+	const linkDoc = useLinkMeetingDocumentMutation(appointmentId)
+	const profileQ = useAuthProfileMeQuery()
+	const profile = profileQ.data as UserProfile | undefined
+	const subOrgId = profile?.subOrgId ?? null
+	const participantsQ = useMeetingSignerParticipantsQuery(appointmentId)
 	const items = React.useMemo(() => {
 		const raw = (q.data as AppointmentAttachment[] | undefined) ?? []
 		return [...raw].sort((a, b) => new Date(b.linkedAt).getTime() - new Date(a.linkedAt).getTime())
 	}, [q.data])
-	const profileQ = useAuthProfileMeQuery()
-	const profile = profileQ.data as { role?: string } | undefined
-	const myRole = profile?.role ?? "none"
+	const participants = React.useMemo((): SignerParticipant[] => {
+		const raw = (participantsQ.data as MeetingSignerParticipant[] | undefined) ?? []
+		return raw.map(p => ({
+			userId: p.userId,
+			displayName: p.displayName,
+			email: p.email,
+			role: p.role,
+		}))
+	}, [participantsQ.data])
+	const enpUserId = React.useMemo(
+		() => participants.find(p => p.role === "enp")?.userId,
+		[participants]
+	)
+	const currentUserId = profile?.id
+	const currentUserEmail = profile?.email
+	const participantsLoaded = participantsQ.isSuccess
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
-	const quicksignHref = `/quicksign?appointmentId=${appointmentId}` as Route
+
+	async function handleUpload(payload: {
+		file: File
+		documentName: string
+		documentType: string
+	}) {
+		if (!subOrgId) {
+			toast.error("Your profile is missing an organization context. Complete ENP setup and try again.")
+			return
+		}
+		try {
+			const { fileObjectId } = await uploadAppointmentAttachmentFile({
+				file: payload.file,
+				subOrgId,
+			})
+			await linkDoc.mutateAsync({
+				fileObjectId,
+				documentName: payload.documentName,
+				documentType: payload.documentType,
+			})
+			toast.success(`"${payload.documentName}" uploaded`)
+			setUploadOpen(false)
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not upload the document."))
+		}
+	}
 
 	return (
 		<div className="space-y-4 pb-1">
 			<div className="space-y-2">
-				<h3 className="text-sm font-semibold tracking-tight">Instruments</h3>
+				<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
 				<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
-					Documents linked to this appointment. Upload and notarization run outside the live meeting (QuickSign or
-					pre-session attachments).
+					{isEnp
+						? "Upload instruments for this live session. Everyone in the meeting can view them here."
+						: "Documents the ENP uploads during this session appear here."}
 				</p>
-				{myRole === "enp" ? (
-					<Link
-						href={quicksignHref}
-						className={cn(
-							buttonVariants({ variant: "outline", size: "sm" }),
-							"inline-flex w-full justify-center sm:w-auto"
-						)}
+				{isEnp ? (
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className="w-full sm:w-auto"
+						onClick={() => setUploadOpen(true)}
 					>
-						Open QuickSign workspace
-					</Link>
+						+ Upload document
+					</Button>
 				) : null}
 			</div>
 
 			{q.isError ? (
 				<p className="text-destructive text-xs leading-relaxed" role="alert">
-					Could not load instruments ({q.error instanceof Error ? q.error.message : "request failed"}).
+					Could not load documents ({q.error instanceof Error ? q.error.message : "request failed"}).
 				</p>
 			) : null}
-			{q.isLoading ? <p className="text-muted-foreground text-xs">Loading attachments…</p> : null}
+			{q.isLoading ? <p className="text-muted-foreground text-xs">Loading documents…</p> : null}
 			{!q.isLoading && items.length === 0 ? (
 				<Card className="shadow-sm">
 					<CardContent className="text-muted-foreground px-3 py-6 text-xs leading-relaxed">
-						No documents are linked to this appointment yet.
-						{myRole === "enp" ? " Use QuickSign or attach files before starting the session." : null}
+						{isEnp
+							? "No documents uploaded yet. Use Upload document to add one."
+							: "No documents have been uploaded for this session yet."}
 					</CardContent>
 				</Card>
 			) : null}
@@ -140,9 +308,26 @@ export function SessionDocumentsPanel({ appointmentId }: { appointmentId: string
 						attachment={att}
 						index={idx}
 						apiBaseWithoutSlash={base}
+						meetingId={appointmentId}
+						participants={participants}
+						participantsLoaded={participantsLoaded}
+						isEnp={isEnp}
+						enpUserId={enpUserId}
+						currentUserId={currentUserId}
+						currentUserEmail={currentUserEmail}
+						documentSigning={documentSigning}
 					/>
 				))}
 			</div>
+
+			{isEnp ? (
+				<UploadDocumentModal
+					open={uploadOpen}
+					onOpenChange={setUploadOpen}
+					isSubmitting={linkDoc.isPending}
+					onSubmit={handleUpload}
+				/>
+			) : null}
 		</div>
 	)
 }

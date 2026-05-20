@@ -578,8 +578,29 @@ export class DoconchainAdapterService {
 			root.link ??
 			root.url ??
 			root.data?.url
-		if (!link) throw new Error(`DC plot link missing in response: ${JSON.stringify(json).slice(0, 300)}`)
-		return link
+		const parsed = this.extractDoconchainLinkPayload(json)
+		if (!parsed) throw new Error(`DC plot link missing in response: ${JSON.stringify(json).slice(0, 300)}`)
+		return parsed
+	}
+
+	/** Plot link with `api=true` on DocOnChain app hosts (opens field-placement UI). */
+	async getPlotLinkNormalized(args: { token: string; projectUuid: string }): Promise<string> {
+		const raw = await this.getPlotLink(args)
+		return this.normalizePlotterUrl(raw)
+	}
+
+	private normalizePlotterUrl(link: string): string {
+		try {
+			const u = new URL(link.trim())
+			u.searchParams.delete("token")
+			const host = u.hostname.toLowerCase()
+			if (host.includes("doconchain.com") && !u.searchParams.has("api")) {
+				u.searchParams.set("api", "true")
+			}
+			return u.toString()
+		} catch {
+			return link
+		}
 	}
 
 	private extractVaultDocumentUrl(item: Record<string, unknown>): string | undefined {

@@ -406,7 +406,7 @@ export class QuicksignService {
 
 		try {
 			const token = await this.dc.getAccessToken(enp.email)
-			const plotLink = await this.dc.getPlotLink({ token, projectUuid: row.doconchainProjectUuid })
+			const plotLink = await this.dc.getPlotLinkNormalized({ token, projectUuid: row.doconchainProjectUuid })
 			return { plotLink, doconchainProjectUuid: row.doconchainProjectUuid }
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)

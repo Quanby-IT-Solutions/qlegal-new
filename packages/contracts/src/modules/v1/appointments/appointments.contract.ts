@@ -6,6 +6,7 @@ import {
 	AppointmentIdSchema,
 	AppointmentSchema,
 	CreateAppointmentSchema,
+	LinkMeetingDocumentInputSchema,
 	DirectorySearchSchema,
 	NotaryDirectoryEntrySchema,
 	ResolveBookingInviteInputSchema,
@@ -72,6 +73,16 @@ export const appointmentsContract = {
 		})
 		.input(AppointmentIdSchema)
 		.output(z.array(AppointmentAttachmentSchema)),
+
+	linkMeetingDocument: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting-documents",
+			summary: "Link an uploaded file to the appointment during a live session (ENP only)",
+			tags: ["Appointments"],
+		})
+		.input(LinkMeetingDocumentInputSchema)
+		.output(AppointmentAttachmentSchema),
 
 	create: oc
 		.route({

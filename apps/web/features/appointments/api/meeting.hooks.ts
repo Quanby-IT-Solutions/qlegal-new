@@ -43,4 +43,132 @@ export function useSendSessionChatMutation() {
 	})
 }
 
+export function useLinkMeetingDocumentMutation(appointmentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			fileObjectId: string
+			documentName: string
+			documentType: string
+		}) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).appointment.linkMeetingDocument({
+				id: appointmentId,
+				...input,
+			}) as Promise<AppointmentAttachment>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
+			})
+		},
+	})
+}
+
+export function useMeetingSignerParticipantsQuery(meetingId: string | undefined) {
+	return useQuery({
+		...api.session.listMeetingSignerParticipants.queryOptions({
+			input: { meetingId: meetingId ?? "__skip__" },
+		}),
+		enabled: Boolean(meetingId),
+		staleTime: 30 * 1000,
+	})
+}
+
+export function useListMeetingDocumentSignerAssignmentsQuery(
+	meetingId: string | undefined,
+	documentId: string | undefined
+) {
+	return useQuery({
+		...api.session.listMeetingDocumentSignerAssignments.queryOptions({
+			input: {
+				meetingId: meetingId ?? "__skip__",
+				documentId: documentId ?? "__skip__",
+			},
+		}),
+		enabled: Boolean(meetingId && documentId),
+		staleTime: 10 * 1000,
+	})
+}
+
+export function useListMeetingDocumentSignersQuery(
+	meetingId: string | undefined,
+	documentId: string | undefined,
+	options?: { pollWhileSigning?: boolean }
+) {
+	return useQuery({
+		...api.session.listMeetingDocumentSigners.queryOptions({
+			input: {
+				meetingId: meetingId ?? "__skip__",
+				documentId: documentId ?? "__skip__",
+			},
+		}),
+		enabled: Boolean(meetingId && documentId),
+		staleTime: 3 * 1000,
+		refetchInterval: query => {
+			if (!options?.pollWhileSigning) return false
+			const data = query.state.data as
+				| { completed?: boolean; plotCompletedAt?: string | null; notarizedDocumentUrl?: string | null }
+				| undefined
+			if (!data?.plotCompletedAt) return false
+			if (data.completed && !data.notarizedDocumentUrl?.trim()) return 6_000
+			if (!data.completed) return 4_000
+			return false
+		},
+	})
+}
+
+export function useGenerateMeetingDocumentPlotLinkMutation(meetingId: string, documentId: string) {
+	return useMutation({
+		mutationFn: async () =>
+			(orpcClient as any).session.generateMeetingDocumentPlotLink({
+				meetingId,
+				documentId,
+			}) as Promise<{ plotLink: string }>,
+	})
+}
+
+export function useMarkMeetingDocumentPlottedMutation(meetingId: string, documentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async () =>
+			(orpcClient as any).session.markMeetingDocumentPlotted({
+				meetingId,
+				documentId,
+			}) as Promise<{ ok: boolean }>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSigners.key({
+					input: { meetingId, documentId },
+				}),
+			})
+		},
+	})
+}
+
+export function useSetMeetingDocumentSignersMutation(meetingId: string, documentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			signers: { userId: string; role: "notary" | "principal" | "witness" }[]
+		}) =>
+			(orpcClient as any).session.setMeetingDocumentSigners({
+				meetingId,
+				documentId,
+				signers: input.signers,
+			}),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSignerAssignments.key({
+					input: { meetingId, documentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSigners.key({
+					input: { meetingId, documentId },
+				}),
+			})
+		},
+	})
+}
+
 export type { AppointmentAttachment }
