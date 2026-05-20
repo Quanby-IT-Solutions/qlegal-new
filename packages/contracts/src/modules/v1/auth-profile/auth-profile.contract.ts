@@ -33,10 +33,28 @@ export const authProfileContract = {
 		.route({
 			method: "POST",
 			path: "/profile/me/bootstrap-role",
-			summary: "Create ENP or client profile on first sign-in (idempotent if a profile already exists)",
+			summary: "Create ENP workspace (client profile is auto-created on sign-in)",
 			tags: ["Auth Profile"],
 		})
 		.input(BootstrapRoleSchema)
+		.output(UserProfileSchema),
+
+	ensureClientProfile: oc
+		.route({
+			method: "POST",
+			path: "/profile/me/ensure-client",
+			summary: "Ensure client profile exists (idempotent; every account is a client by default)",
+			tags: ["Auth Profile"],
+		})
+		.output(UserProfileSchema),
+
+	cancelEnpOnboarding: oc
+		.route({
+			method: "POST",
+			path: "/profile/me/cancel-enp-onboarding",
+			summary: "Abandon in-progress ENP setup and return to client-only account",
+			tags: ["Auth Profile"],
+		})
 		.output(UserProfileSchema),
 
 	identityHistory: oc

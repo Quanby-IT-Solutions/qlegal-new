@@ -2,8 +2,9 @@ import type { UserProfile } from "@repo/contracts"
 import type { clientProfiles, enpProfiles } from "@repo/db/schema"
 
 type OnboardingStep = UserProfile["onboardingStep"]
+type EnpRow = typeof enpProfiles.$inferSelect
 
-function isEnpPracticeProfileComplete(enp: typeof enpProfiles.$inferSelect): boolean {
+function isEnpPracticeProfileComplete(enp: EnpRow): boolean {
 	return (
 		Boolean(enp.phoneE164?.trim()) &&
 		Boolean(enp.rollNo?.trim()) &&
@@ -13,35 +14,38 @@ function isEnpPracticeProfileComplete(enp: typeof enpProfiles.$inferSelect): boo
 	)
 }
 
-function enpKycGateCleared(enp: typeof enpProfiles.$inferSelect): boolean {
-	return enp.identityStatus === "verified" || enp.kycSkippedAt != null
+/** ENP certification path finished — user may use ENP dashboard and API role. KYC is optional via Profile. */
+export function isEnpOnboardingComplete(enp: EnpRow | undefined): boolean {
+	if (!enp) return false
+	if (!isEnpPracticeProfileComplete(enp)) return false
+	if (!enp.courseCompletedAt) return false
+	if (enp.certificateStatus === "none") return false
+	return true
 }
 
-function clientKycGateCleared(client: typeof clientProfiles.$inferSelect): boolean {
-	return client.identityStatus === "verified" || client.kycSkippedAt != null
+function deriveEnpOnboardingStep(enp: EnpRow): OnboardingStep {
+	if (!isEnpPracticeProfileComplete(enp)) return "professional_profile"
+	if (!enp.courseCompletedAt) return "certification_course"
+	if (enp.certificateStatus === "none") return "certificate_upload"
+	return "complete"
 }
 
 /**
  * Single source of truth for `/profile/me` and `/onboarding/progress`.
- * Client path: role bootstrap → contact intake (phone required) → KYC (or skip) → complete.
- * ENP path: practice profile → KYC (or skip) → certification course → exam → complete.
- * Commission details remain editable in profile as a post-onboarding reminder.
+ * Client-only accounts: always `complete` (no signup onboarding gate).
+ * ENP path runs only when `enp_profiles` exists and certification is incomplete.
  */
 export function deriveOnboardingStep(
-	enp: typeof enpProfiles.$inferSelect | undefined,
+	enp: EnpRow | undefined,
 	client: typeof clientProfiles.$inferSelect | undefined
 ): OnboardingStep {
 	if (!enp && !client) return "profile"
-	if (client) {
-		if (!client.phoneE164?.trim()) return "client_profile"
-		if (!clientKycGateCleared(client)) return "identity_verification"
-		return "complete"
-	}
-	if (!enp) return "profile"
 
-	if (!isEnpPracticeProfileComplete(enp)) return "professional_profile"
-	if (!enpKycGateCleared(enp)) return "identity_verification"
-	if (!enp.courseCompletedAt) return "certification_course"
-	if (enp.certificateStatus === "none") return "certificate_upload"
+	if (client && !enp) return "complete"
+
+	if (enp && !isEnpOnboardingComplete(enp)) {
+		return deriveEnpOnboardingStep(enp)
+	}
+
 	return "complete"
 }

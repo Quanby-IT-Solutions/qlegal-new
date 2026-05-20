@@ -3,7 +3,10 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 
+import type { UserProfile } from "@repo/contracts"
+
 import { clearPendingOAuthRole } from "@/features/auth/lib/oauth-pending-role"
+import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 
@@ -27,8 +30,8 @@ export function OAuthCallbackClient() {
 			clearPendingOAuthRole()
 			let nextPath = "/dashboard"
 			try {
-				const me = (await rpc.authProfile.me()) as { onboardingStep?: string } | undefined
-				if (me?.onboardingStep && me.onboardingStep !== "complete") {
+				const me = (await rpc.authProfile.me()) as UserProfile | undefined
+				if (me && shouldRedirectToOnboarding(me)) {
 					nextPath = "/onboarding"
 				}
 			} catch (e) {

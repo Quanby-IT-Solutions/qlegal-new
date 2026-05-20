@@ -7,6 +7,7 @@ import { getAuth } from "@repo/auth"
 import { clientProfiles, enpProfiles, subOrgs, users } from "@repo/db/schema"
 
 import { db } from "../database/database.client"
+import { qlegalRoleFromProfiles } from "@/modules/v1/auth-profile/lib/effective-app-role"
 
 import type { QlegalRole, QlegalSessionContext } from "./qlegal-session.types"
 
@@ -102,12 +103,7 @@ export class SessionContextService {
 			subOrgIdSet.add(clientRow.subOrgId)
 		}
 
-		let role: QlegalRole = enpRow ? "enp" : clientRow ? "client" : "none"
-		if (userRow.platformRole === "admin") {
-			role = "admin"
-		} else if (userRow.platformRole === "sub_org_admin") {
-			role = "sub_org_admin"
-		}
+		const role: QlegalRole = qlegalRoleFromProfiles(userRow.platformRole, enpRow, clientRow)
 
 		return {
 			userId,

@@ -30,6 +30,20 @@ export class AuthProfileController {
 		})
 	}
 
+	@Implement(v1.authProfile.ensureClientProfile)
+	async ensureClientProfile(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.authProfile.ensureClientProfile).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Profile")
+			await applyDelay(scenario)
+			return this.service.ensureClientProfile(userId)
+		})
+	}
+
 	@Implement(v1.authProfile.bootstrapRole)
 	async bootstrapRole(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.authProfile.bootstrapRole).handler(async ({ input, context }) => {
@@ -45,6 +59,20 @@ export class AuthProfileController {
 				throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
 			}
 			return this.service.bootstrapRole(userId, input)
+		})
+	}
+
+	@Implement(v1.authProfile.cancelEnpOnboarding)
+	async cancelEnpOnboarding(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.authProfile.cancelEnpOnboarding).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Profile")
+			await applyDelay(scenario)
+			return this.service.cancelEnpOnboarding(userId)
 		})
 	}
 

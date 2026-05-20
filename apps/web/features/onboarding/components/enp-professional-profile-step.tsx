@@ -84,8 +84,8 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 			<CardHeader className="space-y-1">
 				<CardTitle className="text-xl">Practice profile</CardTitle>
 				<CardDescription>
-					Prefix, contact, roll number, commission expiry, jurisdiction, and office address — required before KYC and
-					the certification course.
+					Prefix, contact, roll number, commission expiry, jurisdiction, and office address — required before the
+					certification course. Complete identity verification anytime from Profile.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="grid gap-5 sm:grid-cols-2">

@@ -35,13 +35,8 @@ type OnboardingProgressDto = V1Outputs["onboarding"]["progress"]
 type StartAttemptDto = V1Outputs["onboarding"]["startHypervergeAttempt"]
 type SdkCallbackDto = V1Outputs["onboarding"]["syncHypervergeSdkCallback"]
 
-/** Pre-role-bootstrap: only `profile` applies. */
-const FLOW_PRE_PROFILE = ["profile"] as const satisfies readonly OnboardingStepKey[]
-const FLOW_CLIENT = ["profile", "client_profile", "identity_verification", "complete"] as const satisfies readonly OnboardingStepKey[]
 const FLOW_ENP = [
-	"profile",
 	"professional_profile",
-	"identity_verification",
 	"certification_course",
 	"certificate_upload",
 	"commission_details",
@@ -52,8 +47,7 @@ function progressFlow(
 	enp: typeof enpProfiles.$inferSelect | undefined,
 	client: typeof clientProfiles.$inferSelect | undefined
 ): readonly OnboardingStepKey[] {
-	if (!enp && !client) return FLOW_PRE_PROFILE
-	if (client && !enp) return FLOW_CLIENT
+	if (!enp) return ["complete"] as const
 	return FLOW_ENP
 }
 
@@ -78,7 +72,7 @@ export class OnboardingService {
 			await expireEnpIdentityIfNeeded(userId)
 			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		}
-		if (clientRow && !enpRow) {
+		if (clientRow) {
 			await expireClientIdentityIfNeeded(userId)
 			;[clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
 		}
@@ -283,18 +277,9 @@ export class OnboardingService {
 		const now = new Date()
 
 		if (enp) {
-			const step = deriveOnboardingStep(enp, undefined)
-			if (step !== "identity_verification") {
-				throw new ORPCError("BAD_REQUEST", {
-					message: `KYC skip is only available during identity verification (current: ${step}).`,
-				})
-			}
-			await db
-				.update(enpProfiles)
-				.set({ kycSkippedAt: now, updatedAt: now })
-				.where(eq(enpProfiles.userId, userId))
-			const next = deriveOnboardingStep({ ...enp, kycSkippedAt: now }, undefined) as OnboardingStepKey
-			return { success: true as const, onboardingStep: next }
+			throw new ORPCError("BAD_REQUEST", {
+				message: "ENP identity verification is managed from Profile, not onboarding.",
+			})
 		}
 
 		if (client) {
