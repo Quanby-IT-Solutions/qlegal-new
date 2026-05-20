@@ -13,6 +13,8 @@ import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
+import { mergeTxnRawWithWebhook, workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
+
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 
 function readHeader(headers: Record<string, unknown>, name: string): string | undefined {
@@ -105,7 +107,9 @@ export class HypervergeWebhookService {
 			return
 		}
 
+		const workflowKind = workflowKindFromTxnRaw(txn.rawResponseJson)
 		const identityNext: "verified" | "failed" = dbStatus === "success" ? "verified" : "failed"
+		const mergedRaw = mergeTxnRawWithWebhook(txn.rawResponseJson, o, workflowKind)
 
 		await db.transaction(async tx => {
 			await tx
@@ -113,13 +117,28 @@ export class HypervergeWebhookService {
 				.set({
 					status: dbStatus,
 					webhookReceivedAt: now,
-					rawResponseJson: json,
+					rawResponseJson: mergedRaw,
 					updatedAt: now,
 				})
 				.where(eq(hypervergeTransactions.id, txn.id))
 
 			const [enp] = await tx.select().from(enpProfiles).where(eq(enpProfiles.userId, txn.userId)).limit(1)
 			const [client] = await tx.select().from(clientProfiles).where(eq(clientProfiles.userId, txn.userId)).limit(1)
+
+			if (workflowKind === "liveness") {
+				const auditSubOrgId = enp?.subOrgId ?? client?.subOrgId ?? null
+				await tx.insert(auditEvents).values({
+					id: randomUUID(),
+					actorUserId: null,
+					subOrgId: auditSubOrgId,
+					eventType: "hyperverge_liveness_webhook",
+					targetTable: "hyperverge_transactions",
+					targetId: txn.id,
+					payload: { status: dbStatus, transactionId, workflowKind },
+					occurredAt: now,
+				})
+				return
+			}
 
 			const shouldBumpRetake =
 				identityNext === "failed" && txn.webhookReceivedAt === null && txn.sdkCallbackAt === null

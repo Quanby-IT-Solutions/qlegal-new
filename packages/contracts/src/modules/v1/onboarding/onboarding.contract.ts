@@ -6,6 +6,7 @@ import {
 	HypervergeSdkCallbackResponseSchema,
 	OnboardingProgressSchema,
 	OnboardingStepResultSchema,
+	StartHypervergeAttemptInputSchema,
 	StartHypervergeAttemptResponseSchema,
 	SubmitOnboardingStepSchema,
 } from "./onboarding.schema.js"
@@ -37,6 +38,7 @@ export const onboardingContract = {
 			summary: "Start a Hyperverge identity attempt (mint SDK token, persist transaction row)",
 			tags: ["Onboarding"],
 		})
+		.input(StartHypervergeAttemptInputSchema)
 		.output(StartHypervergeAttemptResponseSchema),
 
 	syncHypervergeSdkCallback: oc

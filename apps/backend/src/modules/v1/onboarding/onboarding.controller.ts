@@ -36,12 +36,12 @@ export class OnboardingController {
 
 	@Implement(v1.onboarding.startHypervergeAttempt)
 	async startHypervergeAttempt(@Session() session: UserSession) {
-		return implement(v1.onboarding.startHypervergeAttempt).handler(async () => {
+		return implement(v1.onboarding.startHypervergeAttempt).handler(async ({ input }) => {
 			const userId = session.user?.id
 			if (!userId) {
 				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			}
-			return this.service.startHypervergeAttempt(userId)
+			return this.service.startHypervergeAttempt(userId, input.workflow)
 		})
 	}
 

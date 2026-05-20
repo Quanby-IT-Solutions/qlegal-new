@@ -24,6 +24,7 @@ import { canAccessMeetingLobby } from "../lib/meeting-access"
 
 import { storeJoinPayload } from "../lib/livekit-join-storage"
 import { LobbyGeolocationCheck } from "./lobby-geolocation-check"
+import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
 const api = orpc as any
@@ -35,6 +36,7 @@ export function AppointmentLobbyContent({ appointmentId }: { appointmentId: stri
 	const startSession = useAppointmentStatusMutation()
 	const issueJoin = useIssueJoinTokenMutation()
 	const [geoOk, setGeoOk] = React.useState(false)
+	const [identityOk, setIdentityOk] = React.useState(false)
 	const [meetErr, setMeetErr] = React.useState<string | null>(null)
 
 	const apt = q.data as Appointment | undefined
@@ -133,12 +135,14 @@ export function AppointmentLobbyContent({ appointmentId }: { appointmentId: stri
 				</CardContent>
 			</Card>
 
+			<LobbyHypervergeLivenessCheck appointmentId={appointmentId} onVerifiedChange={setIdentityOk} />
+
 			<LobbyGeolocationCheck onVerifiedChange={setGeoOk} />
 
 			{meetErr && <p className="text-destructive text-sm">{meetErr}</p>}
 
 			<div className="flex flex-wrap gap-3">
-				<Button disabled={busy || !geoOk} type="button" onClick={() => void enterMeeting()}>
+				<Button disabled={busy || !geoOk || !identityOk} type="button" onClick={() => void enterMeeting()}>
 					{busy ? "Preparing meeting…" : "Enter encrypted meeting"}
 				</Button>
 			</div>

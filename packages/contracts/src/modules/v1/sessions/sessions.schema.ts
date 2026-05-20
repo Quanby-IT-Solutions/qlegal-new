@@ -59,6 +59,43 @@ export const IssueJoinTokenInputSchema = z.object({
 	appointmentId: z.string().uuid(),
 })
 
+export const SessionLivenessAppointmentInputSchema = z.object({
+	appointmentId: z.string().uuid(),
+})
+
+export const StartHostedLivenessResponseSchema = z.object({
+	redirectUrl: z.string().url(),
+	transactionId: z.string().min(1),
+	workflowId: z.string().min(1),
+})
+
+export const SessionLivenessStatusSchema = z.object({
+	isVerified: z.boolean(),
+	verifiedAt: z.string().nullable(),
+	transactionId: z.string().nullable(),
+})
+
+export const LivenessDecisionSchema = z.object({
+	isLive: z.boolean(),
+	actionPassed: z.boolean(),
+	isApproved: z.boolean(),
+	message: z.string(),
+	qualityIssues: z.array(z.string()),
+	liveFaceValue: z.enum(["yes", "no", "unknown"]),
+	summaryAction: z.enum(["pass", "fail", "unknown"]),
+})
+
+export const CompleteSessionLivenessInputSchema = z.object({
+	appointmentId: z.string().uuid(),
+	transactionId: z.string().min(1),
+})
+
+export const CompleteSessionLivenessResponseSchema = z.object({
+	transactionId: z.string(),
+	status: z.enum(["VERIFIED", "REJECTED"]),
+	decision: LivenessDecisionSchema,
+})
+
 export const JoinTokenPayloadSchema = z.object({
 	token: z.string(),
 	livekitUrl: z.string(),
