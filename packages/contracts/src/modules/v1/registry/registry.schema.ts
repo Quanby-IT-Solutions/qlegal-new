@@ -12,7 +12,7 @@ export const RegistryActSchema = z.object({
 	parties: z.array(z.object({ name: z.string(), role: z.string() })),
 	executedAt: z.string(),
 	documentUrl: z.string().nullable(),
-	/** Set for acts synced from a ended meeting (`description` = `qlegal-file:{id}`). */
+	/** Set for acts synced when a meeting ends (`description` includes `qlegal-file:{id}`). */
 	documentFileObjectId: z.string().nullable(),
 	scStatus: ScStatusEnum,
 	scSubmittedAt: z.string().nullable(),

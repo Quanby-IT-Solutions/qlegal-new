@@ -5,6 +5,15 @@ import type { Response as ExpressResponse } from "express"
 
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 
+import {
+	type DoconchainProjectDetailsSnapshot,
+	isDoconchainProjectCompleted,
+	parseDoconchainProjectDetailsBody,
+} from "./doconchain-project-details.js"
+
+export type { DoconchainProjectDetailsSnapshot } from "./doconchain-project-details.js"
+export { isDoconchainProjectCompleted } from "./doconchain-project-details.js"
+
 interface TokenCacheEntry {
 	token: string
 	expiresAtMs: number
@@ -1152,6 +1161,48 @@ export class DoconchainAdapterService {
 			}
 		}
 		return undefined
+	}
+
+	/**
+	 * `GET /api/v2/projects/{uuid}?user_type=ENTERPRISE_API` — project status, completion time, signers.
+	 * Used when populating the notarial registry on meeting end (no vault/download).
+	 */
+	async getProjectDetails(args: {
+		token: string
+		projectUuid: string
+	}): Promise<DoconchainProjectDetailsSnapshot | null> {
+		const parsed = await this.fetchProjectGetJson(args.token, args.projectUuid.trim())
+		if (!parsed) return null
+		return parseDoconchainProjectDetailsBody(parsed)
+	}
+
+	private async fetchProjectGetJson(token: string, projectUuid: string): Promise<unknown | null> {
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl || !projectUuid || token.startsWith("mock_dc_token_")) return null
+
+		const root = baseUrl.replace(/\/$/, "")
+		const apiPrefix = this.doconchainApiV2Prefix(baseUrl)
+		const enc = encodeURIComponent(projectUuid)
+		const qs = new URLSearchParams({ user_type: "ENTERPRISE_API" }).toString()
+		const urls = [`${apiPrefix}/projects/${enc}?${qs}`, `${root}/projects/${enc}?${qs}`]
+
+		for (const url of urls) {
+			let res: Response
+			try {
+				res = await fetch(url, {
+					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+				})
+			} catch {
+				continue
+			}
+			if (!res.ok) continue
+			try {
+				return (await res.json()) as unknown
+			} catch {
+				continue
+			}
+		}
+		return null
 	}
 
 	/** Project GET: `Document Completed` / `Document Certification` only (not sign-only `file-reference-*-BXQ`). */

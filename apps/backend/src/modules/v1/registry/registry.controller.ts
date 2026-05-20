@@ -60,9 +60,6 @@ export class RegistryController {
 			const scenario = getMockScenario(req)
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "Registry Acts")
-			void this.service.ensureRegistrySyncedFromEndedMeetings(enpUserId).catch(() => {
-				/* background: fix act type/fee for latest ended meeting without blocking the list */
-			})
 			return this.service.findAllForEnp(enpUserId)
 		})
 	}

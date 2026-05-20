@@ -113,6 +113,38 @@ export class AppointmentsService {
 		private readonly sessions: SessionsService
 	) {}
 
+	/** Populate notarial registry from DocOnChain project details (end session only). */
+	private populateNotarialRegistryOnMeetingEnd(
+		appointmentId: string,
+		enpUserId: string,
+		meetingEndedAt: Date
+	): void {
+		const run = async (label: string) => {
+			try {
+				const { created, skipped } = await this.registry.syncActsFromEndedMeeting({
+					appointmentId,
+					enpUserId,
+					meetingEndedAt,
+				})
+				if (created > 0) {
+					this.log.log(
+						`Registry populate (${label}): ${created} act(s) for meeting ${appointmentId} (${skipped} skipped)`
+					)
+				}
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(`Registry populate (${label}) after meeting ${appointmentId}: ${msg.slice(0, 400)}`)
+			}
+		}
+
+		void run("immediate")
+		// DocOnChain may flip project to COMPLETED seconds after the last signature.
+		void (async () => {
+			await new Promise(resolve => setTimeout(resolve, 15_000))
+			await run("+15s")
+		})()
+	}
+
 	async searchDirectory(input: DirectorySearchInput): Promise<NotaryDirectoryEntry[]> {
 		const conditions = [
 			eq(enpProfiles.certificateStatus, "certified"),
@@ -629,19 +661,7 @@ export class AppointmentsService {
 		}
 		if (status === "ended") {
 			await this.sessions.endRoomForAppointment(id)
-			try {
-				const { created } = await this.registry.syncActsFromEndedMeeting({
-					appointmentId: id,
-					enpUserId: ctx.userId,
-					fetchNotarizedPdf: false,
-				})
-				if (created > 0) {
-					this.log.log(`Registry: ${created} act(s) created after meeting ${id} ended`)
-				}
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.error(`Registry sync after ended session ${id}: ${msg.slice(0, 400)}`)
-			}
+			this.populateNotarialRegistryOnMeetingEnd(id, row.enpUserId, now)
 		}
 
 		const shaped = (await this.shapeMany([updated]))[0]!
