@@ -331,8 +331,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 			{allSignersDone ? (
 				<p className="text-muted-foreground text-[10px] leading-relaxed">
-					All assigned signers have signed. Use View / Download above for the notarized copy when
-					DocOnChain finishes sealing.
+					All assigned signers have signed. Use View / Download above for the notarized copy.
 				</p>
 			) : null}
 

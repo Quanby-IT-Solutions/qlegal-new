@@ -86,6 +86,9 @@ function DocumentInstrumentCard({
 	const isPlotted = documentSigning.isDocumentPlotted(attachment.fileObjectId, plotCompletedAt)
 	const signingComplete = signersResult?.completed ?? false
 	const notarizedUrl = signersResult?.notarizedDocumentUrl?.trim() || null
+	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
+	const notarizedViewHref = notarizedPdfBase
+	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
 	const originalHref = `${apiBaseWithoutSlash}/v1/files/${attachment.fileObjectId}`
 	const docName =
 		attachment.documentName?.trim() || fallbackFileLabel(attachment, index)
@@ -120,34 +123,40 @@ function DocumentInstrumentCard({
 					{sizeText} • {mimeLabel(attachment.mimeType)}
 				</p>
 				<div className="flex flex-col gap-2">
-					{notarizedUrl ? (
+					{signingComplete ? (
 						<>
-							<p className="text-xs font-medium text-green-600 dark:text-green-500">
-								Notarized document ready
+							<p
+								className={cn(
+									"text-xs font-medium",
+									notarizedUrl
+										? "text-green-600 dark:text-green-500"
+										: "text-muted-foreground"
+								)}
+							>
+								{notarizedUrl
+									? "Notarized document ready"
+									: "All signers signed — open View to load the sealed PDF from DocOnChain vault"}
 							</p>
 							<div className="flex flex-wrap gap-2">
 								<a
-									href={notarizedUrl}
+									href={notarizedViewHref}
 									target="_blank"
 									rel="noopener noreferrer"
+									title="Sealed notarized PDF from DocOnChain"
 									className={cn(buttonVariants({ variant: "default", size: "sm" }), "inline-flex")}
 								>
 									View
 								</a>
 								<a
-									href={notarizedUrl}
+									href={notarizedDownloadHref}
 									download={notarizedDownloadName}
+									title="Sealed notarized PDF from DocOnChain"
 									className={cn(buttonVariants({ variant: "outline", size: "sm" }), "inline-flex")}
 								>
 									Download
 								</a>
 							</div>
 						</>
-					) : signingComplete ? (
-						<p className="text-muted-foreground text-xs leading-relaxed">
-							All signers have signed. DocOnChain is finalizing the notarized PDF — View and Download
-							will appear here when the vault copy is ready.
-						</p>
 					) : (
 						<div className="flex flex-wrap gap-2">
 							<a

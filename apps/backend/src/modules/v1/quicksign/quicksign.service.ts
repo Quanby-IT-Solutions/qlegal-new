@@ -19,6 +19,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { buildDoconchainStampJsonFromEnpRow } from "@/utils/build-doconchain-document-stamp"
 
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
@@ -96,7 +97,17 @@ export class QuicksignService {
 				lastName: enpProfiles.lastName,
 				suffix: enpProfiles.suffix,
 				email: users.email,
-				commission: enpProfiles.npnCommissionNo,
+				rollNo: enpProfiles.rollNo,
+				npnCommissionNo: enpProfiles.npnCommissionNo,
+				commissionValidUntil: enpProfiles.commissionValidUntil,
+				ptrNo: enpProfiles.ptrNo,
+				ptrLocation: enpProfiles.ptrLocation,
+				ptrDate: enpProfiles.ptrDate,
+				ibpNo: enpProfiles.ibpNo,
+				ibpDate: enpProfiles.ibpDate,
+				mcleNo: enpProfiles.mcleNo,
+				mclePeriod: enpProfiles.mclePeriod,
+				mcleDate: enpProfiles.mcleDate,
 				notaryAddress: enpProfiles.notaryAddress,
 			})
 			.from(enpProfiles)
@@ -104,34 +115,6 @@ export class QuicksignService {
 			.where(eq(enpProfiles.userId, enpUserId))
 			.limit(1)
 		return row
-	}
-
-	private buildDocumentStamp(enp: {
-		prefix: string | null
-		firstName: string
-		lastName: string
-		suffix: string | null
-		email: string
-		commission: string | null
-		notaryAddress: string | null
-	}): string {
-		const fullName = formatEnpName(enp)
-		const stamped = fullName.toUpperCase().includes("ATTY") ? fullName : `ATTY. ${fullName}`
-		return JSON.stringify({
-			seal: {
-				type: "seal",
-				enp_name: stamped,
-				enp_role_number: enp.commission ?? "",
-			},
-			notary_info: {
-				type: "notary",
-				atty_name: stamped,
-				commission_no: enp.commission ?? "",
-				email: enp.email,
-				address: enp.notaryAddress ?? "",
-				mode_of_notarization: "REN",
-			},
-		})
 	}
 
 	private async assertQsDocumentFile(fileId: string, enpUserId: string, subOrgIds: string[]) {
@@ -245,15 +228,7 @@ export class QuicksignService {
 			if (!enp) throw new Error("ENP profile missing")
 			const { stream } = await this.files.openDownloadStream(input.documentFileId, subOrgIds)
 			const pdf = await readableToBuffer(stream)
-			const docStamp = this.buildDocumentStamp({
-				prefix: enp.prefix,
-				firstName: enp.firstName,
-				lastName: enp.lastName,
-				suffix: enp.suffix,
-				email: enp.email,
-				commission: enp.commission,
-				notaryAddress: enp.notaryAddress,
-			})
+			const docStamp = buildDoconchainStampJsonFromEnpRow(enp)
 			// Ensure DocOnChain project creator is the ENP (no org/service-account fallback) so vault ACLs match later reads.
 			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
 			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
@@ -300,15 +275,7 @@ export class QuicksignService {
 			if (!enp) throw new Error("ENP profile missing")
 			const { stream } = await this.files.openDownloadStream(row.documentFileObjectId, subOrgIds)
 			const pdf = await readableToBuffer(stream)
-			const docStamp = this.buildDocumentStamp({
-				prefix: enp.prefix,
-				firstName: enp.firstName,
-				lastName: enp.lastName,
-				suffix: enp.suffix,
-				email: enp.email,
-				commission: enp.commission,
-				notaryAddress: enp.notaryAddress,
-			})
+			const docStamp = buildDoconchainStampJsonFromEnpRow(enp)
 			const token = await this.dc.getAccessToken(enp.email)
 			const { uuid } = await this.dc.createProjectFromPdf({
 				token,

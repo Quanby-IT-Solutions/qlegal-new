@@ -298,7 +298,10 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	completed: z.boolean(),
 	/** ISO8601 when ENP confirmed plotting finished in-meeting; null if not yet. */
 	plotCompletedAt: z.string().nullable(),
-	/** Signed PDF from DocOnChain vault when execution is complete; null until published / unavailable. */
+	/**
+	 * Runtime HTTPS URL to the sealed PDF (from vault `files[].file_url` or project GET).
+	 * Resolved via `doconchainProjectUuid` only — DocOnChain vault list row `uuid` is never persisted.
+	 */
 	// Relaxed from `.url()`: DC occasionally returns odd-but-fetchable URLs; strict output validation surfaced as HTTP 500.
 	notarizedDocumentUrl: z.string().nullable(),
 })

@@ -27,6 +27,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { env } from "@/config/env.config"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { buildDoconchainStampJsonFromEnpRow } from "@/utils/build-doconchain-document-stamp"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { FilesService } from "../files/files.service"
@@ -91,34 +92,6 @@ async function readableToBuffer(stream: Readable): Promise<Buffer> {
 		chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string))
 	}
 	return Buffer.concat(chunks)
-}
-
-function buildMeetingDocumentStamp(enp: {
-	prefix: string | null
-	firstName: string
-	lastName: string
-	suffix: string | null
-	email: string
-	commission: string | null
-	notaryAddress: string | null
-}): string {
-	const fullName = formatEnpName(enp)
-	const stamped = fullName.toUpperCase().includes("ATTY") ? fullName : `ATTY. ${fullName}`
-	return JSON.stringify({
-		seal: {
-			type: "seal",
-			enp_name: stamped,
-			enp_role_number: enp.commission ?? "",
-		},
-		notary_info: {
-			type: "notary",
-			atty_name: stamped,
-			commission_no: enp.commission ?? "",
-			email: enp.email,
-			address: enp.notaryAddress ?? "",
-			mode_of_notarization: "REN",
-		},
-	})
 }
 
 function pdfFilenameForDoconchain(name: string): string {
@@ -741,7 +714,17 @@ export class AppointmentsService {
 				lastName: enpProfiles.lastName,
 				suffix: enpProfiles.suffix,
 				email: users.email,
-				commission: enpProfiles.npnCommissionNo,
+				rollNo: enpProfiles.rollNo,
+				npnCommissionNo: enpProfiles.npnCommissionNo,
+				commissionValidUntil: enpProfiles.commissionValidUntil,
+				ptrNo: enpProfiles.ptrNo,
+				ptrLocation: enpProfiles.ptrLocation,
+				ptrDate: enpProfiles.ptrDate,
+				ibpNo: enpProfiles.ibpNo,
+				ibpDate: enpProfiles.ibpDate,
+				mcleNo: enpProfiles.mcleNo,
+				mclePeriod: enpProfiles.mclePeriod,
+				mcleDate: enpProfiles.mcleDate,
 				notaryAddress: enpProfiles.notaryAddress,
 			})
 			.from(enpProfiles)
@@ -805,7 +788,7 @@ export class AppointmentsService {
 
 		const { stream } = await this.files.openDownloadStream(args.fileObjectId, subOrgIds)
 		const pdf = await readableToBuffer(stream)
-		const docStamp = buildMeetingDocumentStamp(enp)
+		const docStamp = buildDoconchainStampJsonFromEnpRow(enp)
 
 		try {
 			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })

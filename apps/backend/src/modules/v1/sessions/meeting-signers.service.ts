@@ -1,5 +1,6 @@
-import { Injectable, Logger } from "@nestjs/common"
+import { HttpException, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
+import type { Response } from "express"
 import { and, asc, eq, inArray } from "drizzle-orm"
 
 import type {
@@ -342,13 +343,15 @@ export class MeetingSignersService {
 	}
 
 	/**
-	 * Resolves sealed notarized PDF via DocOnChain project GET / vault APIs (cached per project).
+	 * Resolves a sealed PDF HTTPS URL from DocOnChain using only the persisted create-project id
+	 * (`quicksign_projects.doconchainProjectUuid`). Vault list row `uuid` is resolved at runtime — never stored.
 	 */
 	private async resolveNotarizedDocumentUrlForMeeting(
 		enpUserId: string,
 		projectUuid: string,
 		quicksignProjectId: string,
-		currentStatus: typeof quicksignProjects.$inferSelect.status
+		currentStatus: typeof quicksignProjects.$inferSelect.status,
+		opts?: { deepVaultScan?: boolean }
 	): Promise<string | null> {
 		const enp = await this.loadEnpRow(enpUserId)
 		if (!enp?.email) return null
@@ -356,7 +359,19 @@ export class MeetingSignersService {
 		try {
 			this.dc.clearTokenCacheForEmail(enp.email)
 			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-			const url = await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })
+
+			let url = await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })
+			if (!url?.startsWith("http")) {
+				const vault = await this.dc.resolveVaultNotarizedPdf({
+					token,
+					projectUuid,
+					maxVaultListPages: opts?.deepVaultScan ? undefined : 3,
+				})
+				if (vault.outcome === "ok" && vault.signedPdfUrl?.startsWith("http")) {
+					url = vault.signedPdfUrl
+				}
+			}
+
 			if (!url?.startsWith("http")) return null
 
 			if (currentStatus !== "completed") {
@@ -375,6 +390,87 @@ export class MeetingSignersService {
 			)
 			return null
 		}
+	}
+
+	async streamMeetingDocumentNotarizedPdf(
+		ctx: QlegalSessionContext | null,
+		meetingId: string,
+		documentId: string,
+		res: Response,
+		opts?: { download?: boolean }
+	): Promise<void> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
+		await this.assertCanParticipateInMeeting(ctx, apt)
+		await this.assertDocumentOnAppointment(apt.id, documentId)
+
+		const rows = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, apt.id),
+					eq(meetingSignatureRequests.documentFileObjectId, documentId)
+				)
+			)
+
+		if (!rows.length) {
+			throw new ORPCError("BAD_REQUEST", { message: "No signers assigned for this document" })
+		}
+		if (!rows.every(r => r.status === "signed")) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Notarized PDF is available after all assigned signers have signed",
+			})
+		}
+
+		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId)
+		if (!qs?.doconchainProjectUuid?.trim()) {
+			throw new ORPCError("BAD_REQUEST", { message: "DocOnChain project is required" })
+		}
+
+		const enp = await this.loadEnpRow(apt.enpUserId)
+		if (!enp?.email) {
+			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required for DocOnChain vault access" })
+		}
+
+		this.dc.clearTokenCacheForEmail(enp.email)
+		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+		const projectUuid = qs.doconchainProjectUuid.trim()
+
+		const streamed = await this.dc.streamVaultNotarizedPdfToResponse({
+			token,
+			projectUuid,
+			res,
+			asAttachment: opts?.download === true,
+		})
+		if (streamed) return
+
+		const url = await this.resolveNotarizedDocumentUrlForMeeting(
+			apt.enpUserId,
+			projectUuid,
+			qs.id,
+			qs.status ?? "pending_signatures",
+			{ deepVaultScan: true }
+		)
+		if (url?.startsWith("http")) {
+			const ok = await this.dc.pipeHttpsPdfToExpressResponse(url, token, res, {
+				asAttachment: opts?.download === true,
+			})
+			if (ok) return
+		}
+
+		throw new HttpException(
+			{
+				success: false,
+				error: {
+					code: "NOTARIZED_PDF_NOT_READY",
+					message:
+						"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again.",
+				},
+			},
+			425
+		)
 	}
 
 	async generateMeetingDocumentPlotLink(
@@ -689,6 +785,7 @@ export class MeetingSignersService {
 				id: quicksignProjects.id,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 				plotCompletedAt: quicksignProjects.plotCompletedAt,
+				status: quicksignProjects.status,
 			})
 			.from(quicksignProjects)
 			.where(
