@@ -12,8 +12,8 @@ export const RegistryActSchema = z.object({
 	parties: z.array(z.object({ name: z.string(), role: z.string() })),
 	executedAt: z.string(),
 	documentUrl: z.string().nullable(),
-	/** Meeting-linked acts — from description or QuickSign row (DocOnChain project id is free-form text in DC). */
-	doconchainProjectUuid: z.string().min(1).nullable(),
+	/** Set for acts synced from a ended meeting (`description` = `qlegal-file:{id}`). */
+	documentFileObjectId: z.string().nullable(),
 	scStatus: ScStatusEnum,
 	scSubmittedAt: z.string().nullable(),
 	scSyncedAt: z.string().nullable(),
@@ -74,3 +74,12 @@ export type RegistryAct = z.infer<typeof RegistryActSchema>
 export type CreateRegistryAct = z.infer<typeof CreateRegistryActSchema>
 export type BulkScSyncResult = z.infer<typeof BulkScSyncResultSchema>
 export type FinalizeSessionDraftInput = z.infer<typeof FinalizeSessionDraftInputSchema>
+
+export const RefreshRegistryNotarizedDocumentResultSchema = z.object({
+	available: z.boolean(),
+	documentUrl: z.string().nullable(),
+})
+
+export type RefreshRegistryNotarizedDocumentResult = z.infer<
+	typeof RefreshRegistryNotarizedDocumentResultSchema
+>

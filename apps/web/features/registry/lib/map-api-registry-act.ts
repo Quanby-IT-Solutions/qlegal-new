@@ -1,11 +1,6 @@
 import type { RegistryAct as RegistryActApi } from "@repo/contracts"
 
-import type { DCStatus, RegistryAct, RegistryPrincipal, SCSyncStatus } from "./fixtures"
-
-function mapDcStatus(api: RegistryActApi): DCStatus {
-	if (api.documentUrl?.trim()) return "uploaded"
-	return "pending"
-}
+import type { RegistryAct, RegistryPrincipal, SCSyncStatus } from "./fixtures"
 
 function mapScSync(api: RegistryActApi): SCSyncStatus {
 	switch (api.scStatus) {
@@ -52,7 +47,6 @@ function timestampIso(value: RegistryActApi["updatedAt"]): string | null {
 /** Maps API {@link RegistryActApi} to the richer row model used by the registry table UI. */
 export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 	const { principals, witnesses } = splitParties(api)
-	const dcStatus = mapDcStatus(api)
 	const scSync = mapScSync(api)
 
 	return {
@@ -62,15 +56,14 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		documentTitle: api.title,
 		actType: api.actType,
 		fee: api.feePhp ?? 0,
-		dcStatus,
 		scSync,
 		nrid: api.scExternalRef?.trim() || "—",
 		nrn: api.actNumber,
 		principals,
 		witnesses,
 		location: formatLocation(api),
-		dcVaultLink: api.documentUrl ?? "",
-		doconchainProjectUuid: api.doconchainProjectUuid ?? null,
+		documentUrl: api.documentUrl ?? "",
+		documentFileObjectId: api.documentFileObjectId ?? null,
 		scFailureReason: api.scRejectionReason,
 		scFailureTimestamp:
 			scSync === "failed"

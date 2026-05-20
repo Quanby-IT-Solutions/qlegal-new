@@ -48,7 +48,7 @@ export function ScSyncButton({ act, runSync }: ScSyncButtonProps) {
 						</Button>
 					}
 				/>
-				<TooltipContent>Notarized PDF not linked yet — complete DocOnChain / vault first</TooltipContent>
+				<TooltipContent>Document URL not linked yet — add a document URL before SC sync</TooltipContent>
 			</Tooltip>
 		)
 	}

@@ -93,6 +93,8 @@ export const env = createEnv({
 		 * copy/paste into the DocOnChain portal. NEVER enable in shared environments.
 		 */
 		DOCONCHAIN_LOG_SENSITIVE: z.enum(["true", "false"]).optional(),
+		/** When `true`, logs verbose DocOnChain vault scan / retry diagnostics (default: quiet). */
+		DOCONCHAIN_VERBOSE_LOGS: z.enum(["true", "false"]).optional(),
 		/**
 		 * When `true`, DocOnChain adapter `getAccessToken` ignores `DOCONCHAIN_API_TOKEN` and always uses
 		 * `POST …/api/v2/generate/token` with **main org** `DOCONCHAIN_CLIENT_KEY` / `DOCONCHAIN_CLIENT_SECRET` + email

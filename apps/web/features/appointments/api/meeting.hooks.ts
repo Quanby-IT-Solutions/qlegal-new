@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type { AppointmentAttachment, SessionChatMessage } from "@repo/contracts"
 
@@ -103,16 +103,17 @@ export function useListMeetingDocumentSignersQuery(
 			},
 		}),
 		enabled: Boolean(meetingId && documentId),
-		staleTime: 3 * 1000,
+		staleTime: 30 * 1000,
+		placeholderData: keepPreviousData,
+		refetchOnMount: "always",
 		refetchInterval: query => {
 			if (!options?.pollWhileSigning) return false
 			const data = query.state.data as
-				| { completed?: boolean; plotCompletedAt?: string | null; notarizedDocumentUrl?: string | null }
+				| { completed?: boolean; plotCompletedAt?: string | null }
 				| undefined
 			if (!data?.plotCompletedAt) return false
-			if (data.completed && !data.notarizedDocumentUrl?.trim()) return 6_000
-			if (!data.completed) return 4_000
-			return false
+			if (data.completed) return false
+			return 4_000
 		},
 	})
 }

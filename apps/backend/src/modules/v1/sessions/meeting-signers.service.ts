@@ -321,15 +321,9 @@ export class MeetingSignersService {
 		const totalCount = signers.length
 		const completed = totalCount > 0 && signedCount === totalCount
 
-		let notarizedDocumentUrl: string | null = null
-		if (completed && qs?.doconchainProjectUuid?.trim()) {
-			notarizedDocumentUrl = await this.resolveNotarizedDocumentUrlForMeeting(
-				apt.enpUserId,
-				qs.doconchainProjectUuid.trim(),
-				qs.id,
-				qs.status
-			)
-		}
+		// Do not call DocOnChain here — vault resolution can take many seconds and blocks the
+		// meeting UI on re-entry. View/Download use GET …/notarized-pdf (proxy) on demand.
+		const notarizedDocumentUrl: string | null = null
 
 		return {
 			signers,

@@ -84,12 +84,13 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const assignmentsQ = useListMeetingDocumentSignerAssignmentsQuery(meetingId, documentId)
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, documentId, {
-		pollWhileSigning: isDocumentPlotted,
+		pollWhileSigning: true,
 	})
 	const setSigners = useSetMeetingDocumentSignersMutation(meetingId, documentId)
 
 	const assignments = assignmentsQ.data as ListMeetingDocumentSignerAssignmentsResult | undefined
 	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined
+	const signersStatusLoading = signersQ.isPending && signersResult === undefined
 
 	const signerUserIds = React.useMemo(() => {
 		const rows = assignments?.signers ?? []
@@ -220,6 +221,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const showAssignedList = signerUserIds.length > 0 && rosterSigners.length > 0
 
 	const showPlotSignature =
+		!signersStatusLoading &&
 		isEnp &&
 		hasDoconchainProject &&
 		signerUserIds.length > 0 &&
@@ -244,6 +246,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	return (
 		<div className="space-y-1.5">
+			{signersStatusLoading ? (
+				<p className="text-muted-foreground text-xs">Loading signing status…</p>
+			) : null}
+
 			{showAddSigners ? (
 				<Button
 					type="button"
@@ -265,7 +271,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 				</p>
 			) : null}
 
-			{isCurrentUserSigner &&
+			{!signersStatusLoading &&
+			isCurrentUserSigner &&
 			!currentUserSigned &&
 			!internalPreviousSignersHaveSigned &&
 			!allSignersDone ? (
@@ -280,7 +287,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 				</p>
 			) : null}
 
-			{helperText ? (
+			{!signersStatusLoading && helperText ? (
 				<p className="text-[10px] leading-relaxed text-amber-600 dark:text-amber-500">{helperText}</p>
 			) : null}
 

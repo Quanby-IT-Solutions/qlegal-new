@@ -60,6 +60,9 @@ export class RegistryController {
 			const scenario = getMockScenario(req)
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "Registry Acts")
+			void this.service.ensureRegistrySyncedFromEndedMeetings(enpUserId).catch(() => {
+				/* background: fix act type/fee for latest ended meeting without blocking the list */
+			})
 			return this.service.findAllForEnp(enpUserId)
 		})
 	}
@@ -124,14 +127,13 @@ export class RegistryController {
 		})
 	}
 
-	@Implement(v1.registry.refreshNotarizedPdf)
-	@AuditEvent({ eventType: "registry.refresh_notarized_pdf", targetTable: "registry_acts" })
-	async refreshNotarizedPdf(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.registry.refreshNotarizedPdf).handler(async ({ input, context }) => {
+	@Implement(v1.registry.refreshNotarizedDocument)
+	async refreshNotarizedDocument(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.refreshNotarizedDocument).handler(async ({ input, context }) => {
 			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
 			const scenario = getMockScenario(req)
-			applyCommonScenario(scenario, "Registry Act")
-			return this.service.refreshNotarizedPdfFromVault(enpUserId, input.id)
+			applyCommonScenario(scenario, "Registry Notarized Document")
+			return this.service.refreshActNotarizedDocument(enpUserId, input.id)
 		})
 	}
 }

@@ -17,6 +17,12 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { env } from "@/env"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { formatMeetingDocumentType } from "@/features/appointments/lib/meeting-document-types"
+import {
+	downloadNotarizedPdfFromApiUrl,
+	notarizedPdfOpenErrorMessage,
+	openNotarizedPdfFromApiUrl,
+	prefetchNotarizedPdfBlob,
+} from "@/features/appointments/lib/open-notarized-pdf"
 import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
 
 import {
@@ -82,10 +88,10 @@ function DocumentInstrumentCard({
 		pollWhileSigning: true,
 	})
 	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined
+	const signersStatusLoading = signersQ.isPending && signersResult === undefined
 	const plotCompletedAt = signersResult?.plotCompletedAt
 	const isPlotted = documentSigning.isDocumentPlotted(attachment.fileObjectId, plotCompletedAt)
 	const signingComplete = signersResult?.completed ?? false
-	const notarizedUrl = signersResult?.notarizedDocumentUrl?.trim() || null
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -96,6 +102,73 @@ function DocumentInstrumentCard({
 	const notarizedDownloadName = downloadName.replace(/\.pdf$/i, "") + "-notarized.pdf"
 	const typeLabel = formatMeetingDocumentType(attachment.documentType)
 	const sizeText = formatBytes(attachment.sizeBytes)
+
+	const cachedNotarizedBlobUrlRef = React.useRef<string | null>(null)
+	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
+	const [notarizedPdfPrefetching, setNotarizedPdfPrefetching] = React.useState(false)
+	const [notarizedPdfReady, setNotarizedPdfReady] = React.useState(false)
+
+	React.useEffect(() => {
+		if (!signingComplete) {
+			if (cachedNotarizedBlobUrlRef.current) {
+				URL.revokeObjectURL(cachedNotarizedBlobUrlRef.current)
+				cachedNotarizedBlobUrlRef.current = null
+			}
+			setNotarizedPdfReady(false)
+			setNotarizedPdfPrefetching(false)
+			return
+		}
+
+		setNotarizedPdfPrefetching(true)
+		setNotarizedPdfReady(false)
+		const cancel = prefetchNotarizedPdfBlob(
+			notarizedViewHref,
+			blobUrl => {
+				if (cachedNotarizedBlobUrlRef.current) {
+					URL.revokeObjectURL(cachedNotarizedBlobUrlRef.current)
+				}
+				cachedNotarizedBlobUrlRef.current = blobUrl
+				setNotarizedPdfReady(true)
+				setNotarizedPdfPrefetching(false)
+			},
+			() => {
+				setNotarizedPdfReady(false)
+				setNotarizedPdfPrefetching(false)
+			}
+		)
+
+		return () => {
+			cancel()
+			if (cachedNotarizedBlobUrlRef.current) {
+				URL.revokeObjectURL(cachedNotarizedBlobUrlRef.current)
+				cachedNotarizedBlobUrlRef.current = null
+			}
+		}
+	}, [signingComplete, notarizedViewHref])
+
+	async function handleViewNotarizedPdf() {
+		setNotarizedPdfOpening(true)
+		try {
+			await openNotarizedPdfFromApiUrl(notarizedViewHref, {
+				cachedBlobUrl: cachedNotarizedBlobUrlRef.current,
+			})
+		} catch (e) {
+			toast.error(notarizedPdfOpenErrorMessage(e))
+		} finally {
+			setNotarizedPdfOpening(false)
+		}
+	}
+
+	async function handleDownloadNotarizedPdf() {
+		setNotarizedPdfOpening(true)
+		try {
+			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName)
+		} catch (e) {
+			toast.error(notarizedPdfOpenErrorMessage(e))
+		} finally {
+			setNotarizedPdfOpening(false)
+		}
+	}
 
 	return (
 		<Card className="flex min-h-0 flex-col overflow-visible shadow-sm">
@@ -123,38 +196,41 @@ function DocumentInstrumentCard({
 					{sizeText} • {mimeLabel(attachment.mimeType)}
 				</p>
 				<div className="flex flex-col gap-2">
-					{signingComplete ? (
+					{signersStatusLoading ? (
+						<p className="text-muted-foreground text-xs">Loading document status…</p>
+					) : signingComplete ? (
 						<>
-							<p
-								className={cn(
-									"text-xs font-medium",
-									notarizedUrl
-										? "text-green-600 dark:text-green-500"
-										: "text-muted-foreground"
-								)}
-							>
-								{notarizedUrl
-									? "Notarized document ready"
-									: "All signers signed — open View to load the sealed PDF from DocOnChain vault"}
+							<p className="text-xs font-medium text-green-600 dark:text-green-500">
+								{notarizedPdfOpening || notarizedPdfPrefetching
+									? "Waiting for DocOnChain to publish the sealed PDF…"
+									: notarizedPdfReady
+										? "Notarized PDF ready — View or Download"
+										: "All signers signed — use View or Download for the notarized PDF"}
 							</p>
 							<div className="flex flex-wrap gap-2">
-								<a
-									href={notarizedViewHref}
-									target="_blank"
-									rel="noopener noreferrer"
+								<Button
+									type="button"
+									size="sm"
 									title="Sealed notarized PDF from DocOnChain"
-									className={cn(buttonVariants({ variant: "default", size: "sm" }), "inline-flex")}
+									disabled={notarizedPdfOpening}
+									onClick={() => void handleViewNotarizedPdf()}
 								>
-									View
-								</a>
-								<a
-									href={notarizedDownloadHref}
-									download={notarizedDownloadName}
+									{notarizedPdfOpening
+										? "Loading PDF…"
+										: notarizedPdfPrefetching
+											? "Preparing…"
+											: "View"}
+								</Button>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
 									title="Sealed notarized PDF from DocOnChain"
-									className={cn(buttonVariants({ variant: "outline", size: "sm" }), "inline-flex")}
+									disabled={notarizedPdfOpening}
+									onClick={() => void handleDownloadNotarizedPdf()}
 								>
 									Download
-								</a>
+								</Button>
 							</div>
 						</>
 					) : (

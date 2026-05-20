@@ -24,13 +24,16 @@ export function useRegistryBulkScSyncMutation() {
 	})
 }
 
-export function useRegistryRefreshNotarizedPdfMutation() {
+export function useRegistryRefreshNotarizedDocumentMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (id: string) =>
-			(orpcClient as any).registry.refreshNotarizedPdf({ id }) as Promise<unknown>,
+		mutationFn: async (actId: string) =>
+			(orpcClient as any).registry.refreshNotarizedDocument({ id: actId }),
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({
+				queryKey: api.registry.list.key(),
+			})
 		},
 	})
 }
+

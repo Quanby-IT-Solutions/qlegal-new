@@ -629,10 +629,19 @@ export class AppointmentsService {
 		}
 		if (status === "ended") {
 			await this.sessions.endRoomForAppointment(id)
-			void this.registry.syncActsFromEndedMeeting({ appointmentId: id, enpUserId: ctx.userId }).catch(e => {
+			try {
+				const { created } = await this.registry.syncActsFromEndedMeeting({
+					appointmentId: id,
+					enpUserId: ctx.userId,
+					fetchNotarizedPdf: false,
+				})
+				if (created > 0) {
+					this.log.log(`Registry: ${created} act(s) created after meeting ${id} ended`)
+				}
+			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.error(`Registry sync after ended session ${id}: ${msg.slice(0, 400)}`)
-			})
+			}
 		}
 
 		const shaped = (await this.shapeMany([updated]))[0]!

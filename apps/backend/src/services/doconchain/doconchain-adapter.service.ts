@@ -109,9 +109,29 @@ export class DoconchainAdapterService {
 	private readonly log = new Logger(DoconchainAdapterService.name)
 	private readonly tokenCache = new Map<string, TokenCacheEntry>()
 	private readonly meetingNotarizedPdfCache = new Map<string, MeetingNotarizedPdfCacheEntry>()
+	/** Throttle repeated vault diagnostic lines (same key, 60s). */
+	private readonly vaultDiagLogAt = new Map<string, number>()
 
 	private logSensitiveEnabled(): boolean {
 		return env.DOCONCHAIN_LOG_SENSITIVE === "true"
+	}
+
+	private logDcVerbose(message: string): void {
+		if (env.DOCONCHAIN_VERBOSE_LOGS === "true") {
+			this.log.debug(message)
+		}
+	}
+
+	private logVaultDiagOnce(key: string, message: string, level: "debug" | "warn" = "debug"): void {
+		const now = Date.now()
+		const last = this.vaultDiagLogAt.get(key) ?? 0
+		if (now - last < 60_000) return
+		this.vaultDiagLogAt.set(key, now)
+		if (level === "warn") {
+			this.log.warn(message)
+			return
+		}
+		this.logDcVerbose(message)
 	}
 
 	private formatBearerForLogs(token: string): string {
@@ -225,7 +245,7 @@ export class DoconchainAdapterService {
 					`DC TOKEN (sensitive) minted email=${email} token=${this.formatBearerForLogs(tokenStr)}`
 				)
 			} else {
-				this.log.debug(
+				this.logDcVerbose(
 					`DC token minted email=${email} token=${this.formatBearerForLogs(tokenStr)}`
 				)
 			}
@@ -889,7 +909,11 @@ export class DoconchainAdapterService {
 		opts?: { dumpFullJson?: boolean }
 	): void {
 		const tail = projectUuid.length <= 14 ? projectUuid : `…${projectUuid.slice(-14)}`
-		this.log.warn(`${kind}: no HTTPS PDF URL (${tail}) keys=${this.vaultPayloadKeySample(row)}`)
+		this.logVaultDiagOnce(
+			`vault-missing-url:${tail}`,
+			`${kind}: no HTTPS PDF URL (${tail}) keys=${this.vaultPayloadKeySample(row)}`,
+			"warn"
+		)
 		if (opts?.dumpFullJson) {
 			const tag = kind.replace(/^DC vault\s+/i, "vault").replace(/\s+/g, "_")
 			this.logVaultRowJsonBlock(tag, projectUuid, row)
@@ -1648,8 +1672,8 @@ export class DoconchainAdapterService {
 				detailBody = await res.text()
 			} else if (res.status === 401 || res.status === 403) {
 				const t = await res.text().catch(() => "")
-				this.log.debug(
-					`DC vault detail HTTP ${res.status} for create-project id …${projectUuid.slice(-12)} (${t.slice(0, 120)}) — Bearer is not allowed to open this vault item for that path/id (wrong DC user: unset or align DOCONCHAIN_API_TOKEN with vault owner, or mint token for the ENP who created the DocOnChain project / org context). Not a Nest bug. Continuing with vault list + download probes (list may still succeed).`,
+				this.logDcVerbose(
+					`DC vault detail HTTP ${res.status} for create-project id …${projectUuid.slice(-12)} (${t.slice(0, 120)}) — continuing with vault list + download probes.`,
 				)
 				// Same token can still list the row; retry Get Specific with **list folder context** on the project id (minimal vs extended query order is handled inside {@link vaultDetailFetch}).
 				try {
@@ -1669,8 +1693,8 @@ export class DoconchainAdapterService {
 				if (notFoundish) {
 					const listHit = await this.findVaultListRowForCreateProjectId(token, baseUrl, projectUuid, listPageCap)
 					if (listHit) {
-						this.log.debug(
-							`DC vault detail: GET /vault/items/{createProjectId} returned not found; retrying Get Specific with **project id + list row folder context** (DC docs: \`/vault/items/{project_uuid}?user_type=ENTERPRISE_API\`), then vault list row uuid …${listHit.listRowUuid.slice(-12)} if still not OK`,
+						this.logDcVerbose(
+							`DC vault detail: create-project id not found; retrying with list row context …${listHit.listRowUuid.slice(-12)}`,
 						)
 						res = await this.vaultDetailFetch(token, root, projectUuid, listHit.row)
 						if (res.ok) {
@@ -1694,8 +1718,8 @@ export class DoconchainAdapterService {
 										res.status < 600 &&
 										t2c.toLowerCase().includes("findorganization")
 									) {
-										this.log.debug(
-											`DC vault detail (after list uuid): HTTP ${res.status} DocOnChain staging error (findOrganization) on one route — tried alternate /vault/items URL shape; continuing with full vault list + download. ${t2c.slice(0, 180)}`,
+										this.logDcVerbose(
+											`DC vault detail (after list uuid): HTTP ${res.status} findOrganization — continuing. ${t2c.slice(0, 120)}`,
 										)
 									} else if (res.status !== 400 && res.status !== 404 && res.status !== 401 && res.status !== 403) {
 										this.log.warn(`DC vault detail (after list uuid): HTTP ${res.status} ${t2c.slice(0, 180)}`)
@@ -1704,8 +1728,10 @@ export class DoconchainAdapterService {
 							}
 						}
 					} else {
-						this.log.debug(
-							`DC vault detail: not found for create-project id …${projectUuid.slice(-12)} and no vault list row matched after ${listPageCap} page(s) (vault sync delay, wrong token vault, or id mismatch vs list project_uuid / row uuid / id).`,
+						this.logVaultDiagOnce(
+							`vault-not-found:${projectUuid.slice(-12)}`,
+							`DC vault detail: not found for create-project id …${projectUuid.slice(-12)} after ${listPageCap} list page(s).`,
+							"warn"
 						)
 					}
 				}
@@ -2244,9 +2270,7 @@ export class DoconchainAdapterService {
 
 		const cached = this.getMeetingNotarizedPdfCache(projectUuid)
 		if (cached?.url) {
-			this.log.debug(
-				`[DocOnChain] meeting notarized PDF cache hit …${projectUuid.slice(-12)}`,
-			)
+			this.logDcVerbose(`[DocOnChain] meeting notarized PDF cache hit …${projectUuid.slice(-12)}`)
 			return cached.url
 		}
 
@@ -2272,9 +2296,6 @@ export class DoconchainAdapterService {
 			cached?.lastVaultAttemptAt &&
 			now - cached.lastVaultAttemptAt < MEETING_VAULT_RETRY_COOLDOWN_MS
 		if (vaultCooldown) {
-			this.log.debug(
-				`[DocOnChain] meeting vault scan skipped (cooldown) …${projectUuid.slice(-12)}`,
-			)
 			return undefined
 		}
 
@@ -2289,8 +2310,10 @@ export class DoconchainAdapterService {
 			return vault.signedPdfUrl
 		}
 
-		this.log.warn(
-			`[DocOnChain] meeting sealed PDF not ready for …${projectUuid.slice(-12)} (vault=${vault.outcome}) — quick tier found no Document Completed; retry after cooldown.`,
+		this.logVaultDiagOnce(
+			`meeting-sealed-not-ready:${projectUuid.slice(-12)}`,
+			`[DocOnChain] meeting sealed PDF not ready for …${projectUuid.slice(-12)} (vault=${vault.outcome})`,
+			"warn"
 		)
 		return undefined
 	}
