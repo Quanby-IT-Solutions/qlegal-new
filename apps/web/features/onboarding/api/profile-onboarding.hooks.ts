@@ -21,6 +21,17 @@ export function useBootstrapRoleMutation() {
 	})
 }
 
+export function useCancelEnpOnboardingMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: () => rpc.authProfile.cancelEnpOnboarding() as Promise<unknown>,
+		onSettled: () => {
+			void queryClient.invalidateQueries({ queryKey: api.authProfile.me.queryOptions().queryKey })
+			void queryClient.invalidateQueries({ queryKey: api.onboarding.progress.queryOptions().queryKey })
+		},
+	})
+}
+
 export function useUpdateAuthProfileMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({

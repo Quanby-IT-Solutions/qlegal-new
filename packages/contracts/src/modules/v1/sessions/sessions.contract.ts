@@ -8,6 +8,11 @@ import {
 	JoinTokenPayloadSchema,
 	LobbyCheckInputSchema,
 	LobbyCheckResultSchema,
+	SessionLivenessAppointmentInputSchema,
+	StartHostedLivenessResponseSchema,
+	SessionLivenessStatusSchema,
+	CompleteSessionLivenessInputSchema,
+	CompleteSessionLivenessResponseSchema,
 	NotarialSessionSchema,
 	UploadMeetingDocumentInputSchema,
 	MeetingDocumentUploadResultSchema,
@@ -73,6 +78,36 @@ export const sessionsContract = {
 		})
 		.input(LobbyCheckInputSchema)
 		.output(LobbyCheckResultSchema),
+
+	startHostedLiveness: oc
+		.route({
+			method: "POST",
+			path: "/sessions/liveness/start",
+			summary: "Start HyperVerge hosted workflow_liveness for session lobby",
+			tags: ["Sessions"],
+		})
+		.input(SessionLivenessAppointmentInputSchema)
+		.output(StartHostedLivenessResponseSchema),
+
+	getSessionLivenessStatus: oc
+		.route({
+			method: "GET",
+			path: "/sessions/liveness/status",
+			summary: "Check if user completed liveness for an appointment",
+			tags: ["Sessions"],
+		})
+		.input(SessionLivenessAppointmentInputSchema)
+		.output(SessionLivenessStatusSchema),
+
+	completeSessionLiveness: oc
+		.route({
+			method: "POST",
+			path: "/sessions/liveness/complete",
+			summary: "Fetch HyperVerge /v1/output once after hosted liveness redirect",
+			tags: ["Sessions"],
+		})
+		.input(CompleteSessionLivenessInputSchema)
+		.output(CompleteSessionLivenessResponseSchema),
 
 	issueJoinToken: oc
 		.route({

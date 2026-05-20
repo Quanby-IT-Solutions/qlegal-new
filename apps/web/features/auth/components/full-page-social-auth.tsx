@@ -126,8 +126,8 @@ export function FullPageSocialAuth({ mode = "login" }: FullPageSocialAuthProps) 
 						</h1>
 						<p className="text-muted-foreground text-balance text-sm">
 							{mode === "register"
-								? "Continue with Google. On first visit you’ll choose Attorney / ENP or Client inside onboarding, then finish setup."
-								: "Continue with Google. If your setup isn’t finished yet, we’ll take you back to onboarding."}
+								? "Continue with Google to create your client account and go straight to the dashboard."
+								: "Continue with Google. If you’re finishing ENP setup, we’ll take you back to onboarding."}
 						</p>
 					</div>
 

@@ -1934,18 +1934,23 @@ export class SessionsService {
 		if (role === "enp") {
 			const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 			if (!enp) return { ok: false, detail: "ENP profile is required." }
-			// TEMP: bypass ENP identity gate for local/dev — restore before shipping.
-			// if (enp.identityStatus !== "verified") {
-			// 	return { ok: false, detail: "ENP identity must be verified before joining a session." }
-			// }
+			if (enp.identityStatus !== "verified") {
+				return {
+					ok: false,
+					detail: "Complete HyperVerge liveness verification before joining the meeting.",
+				}
+			}
 			return { ok: true }
 		}
 
-		// TEMP: bypass client Hyperverge gate for local/dev — restore before shipping.
-		// const ok = await this.hasSuccessfulHyperverge(userId)
-		// if (!ok) {
-		// 	return { ok: false, detail: "Identity verification (Hyperverge) must succeed before joining as a client." }
-		// }
+		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		if (!client) return { ok: false, detail: "Client profile is required." }
+		if (client.identityStatus !== "verified") {
+			return {
+				ok: false,
+				detail: "Complete HyperVerge liveness verification before joining the meeting.",
+			}
+		}
 		return { ok: true }
 	}
 

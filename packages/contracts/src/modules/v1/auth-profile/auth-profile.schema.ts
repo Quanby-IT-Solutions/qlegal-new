@@ -39,6 +39,8 @@ export const UserProfileSchema = z.object({
 	identityLastExpiredAt: z.string().nullable(),
 	/** Configured validity window for identity checks (days); same semantics as quanby `kycVerificationValidityDays` */
 	identityVerificationValidityDays: z.number().int().positive(),
+	/** True when `enp_profiles` exists (ENP setup started or complete) */
+	hasEnpProfile: z.boolean(),
 	...TimestampFields,
 })
 

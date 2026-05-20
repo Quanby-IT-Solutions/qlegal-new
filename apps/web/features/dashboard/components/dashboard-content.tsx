@@ -17,6 +17,7 @@ import { getInitials } from "@/core/lib/utils"
 import { ErrorState, LoadingState } from "@/core/components/shared-states"
 
 import { useAppointmentsQuery } from "@/features/appointments/api/appointments.hooks"
+import { BecomeEnpCard } from "@/features/dashboard/components/become-enp-card"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 const SC_EFILING_URL = "https://efiling.sc.judiciary.gov.ph"
@@ -44,7 +45,7 @@ function onboardingCopy(step: UserProfile["onboardingStep"]): { title: string; s
 		return { title: "Client profile", subtitle: "Add phone and optional organization details" }
 	}
 	if (step === "profile") {
-		return { title: "Get started", subtitle: "Choose client or ENP to create your workspace" }
+		return { title: "Get started", subtitle: "Account setup" }
 	}
 	return { title: "In progress", subtitle: "Finish remaining onboarding steps" }
 }
@@ -381,7 +382,6 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 }
 
 function ClientDashboard({ profile }: { profile: UserProfile }) {
-	const ob = onboardingCopy(profile.onboardingStep)
 	const kyc = kycCopy(profile.identityStatus)
 	const idRows = identityKycRows(profile)
 	return (
@@ -401,9 +401,14 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 					</div>
 				</CardContent>
 			</Card>
+			<BecomeEnpCard profile={profile} />
 			<div className="grid gap-4 sm:grid-cols-2">
-				<StatCard label="Onboarding" title={ob.title} subtitle={ob.subtitle} />
 				<StatCard label="KYC Status" title={kyc.title} subtitle={kyc.subtitle} />
+				<StatCard
+					label="Account"
+					title="Client"
+					subtitle="Book notaries and manage appointments from the dashboard"
+				/>
 			</div>
 			<Card className="border-border shadow-sm">
 				<CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
