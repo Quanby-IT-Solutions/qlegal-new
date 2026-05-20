@@ -33,13 +33,13 @@ import { DeclineDialog } from "./decline-dialog"
 type TabKey = Appointment["status"] | "all"
 
 const TAB_ORDER: { key: TabKey; label: string }[] = [
+	{ key: "all", label: "All" },
 	{ key: "pending", label: "Pending" },
 	{ key: "confirmed", label: "Confirmed" },
 	{ key: "in_session", label: "In Session" },
 	{ key: "ended", label: "Ended" },
 	{ key: "declined", label: "Declined" },
 	{ key: "cancelled", label: "Cancelled" },
-	{ key: "all", label: "All" },
 ]
 
 const STATUS_VARIANT: Record<AppointmentStatus, "default" | "secondary" | "outline" | "destructive"> = {
@@ -88,7 +88,7 @@ export function AppointmentsContent() {
 	)
 	const updateStatus = useAppointmentStatusMutation()
 
-	const [activeTab, setActiveTab] = React.useState<TabKey>("pending")
+	const [activeTab, setActiveTab] = React.useState<TabKey>("all")
 	const [declineTarget, setDeclineTarget] = React.useState<string | null>(null)
 
 	React.useEffect(() => {
