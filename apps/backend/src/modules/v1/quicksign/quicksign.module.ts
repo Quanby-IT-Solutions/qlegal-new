@@ -1,24 +1,16 @@
-import { Module } from "@nestjs/common"
+import { forwardRef, Module } from "@nestjs/common"
 
-import { ConsoleEmailAdapter } from "@/services/email/console-email.adapter"
-import { EMAIL_ADAPTER } from "@/services/email/email-adapter"
-import { ResendEmailAdapter } from "@/services/email/resend-email.adapter"
-import { env } from "@/config/env.config"
+import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
+import { SessionsModule } from "../sessions/sessions.module"
 import { QuicksignController } from "./quicksign.controller"
 import { QuicksignService } from "./quicksign.service"
 
 @Module({
-	imports: [FilesModule, EventsModule],
+	imports: [FilesModule, EventsModule, forwardRef(() => SessionsModule)],
 	controllers: [QuicksignController],
-	providers: [
-		QuicksignService,
-		{
-			provide: EMAIL_ADAPTER,
-			useClass: env.RESEND_API_KEY ? ResendEmailAdapter : ConsoleEmailAdapter,
-		},
-	],
+	providers: [QuicksignService, emailAdapterProvider],
 })
 export class QuicksignModule {}

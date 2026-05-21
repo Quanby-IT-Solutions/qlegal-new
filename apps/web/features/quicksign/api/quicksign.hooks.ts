@@ -18,8 +18,8 @@ type QuicksignAddSignerInput = {
 
 type QuicksignFinalizeInput = {
 	id: string
-	clientUserId: string
-	scheduledAt: string
+	clientUserId?: string
+	scheduledAt?: string
 	durationMinutes?: number
 	title?: string
 	notarizationType?:
@@ -29,6 +29,7 @@ type QuicksignFinalizeInput = {
 		| "copy_certification"
 		| "signature_witnessing"
 	sessionMode?: "remote" | "in_person" | "hybrid"
+	notes?: string
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap

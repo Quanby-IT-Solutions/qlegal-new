@@ -16,4 +16,10 @@ export interface EmailAdapter {
 		template: TransactionalEmailTemplate,
 		vars: Record<string, string>
 	): Promise<void>
+
+	/** HTML invite for QuickSign hybrid sessions (join lobby + direct signing link). */
+	sendQuicksignSessionInvite(
+		to: string,
+		payload: { subject: string; html: string; text: string }
+	): Promise<void>
 }

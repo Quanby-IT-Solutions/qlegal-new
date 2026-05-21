@@ -81,6 +81,8 @@ export interface QuickSignState {
 	meetingCreated: boolean
 	meeting: MeetingPayload
 	clientJoinLink: string
+	enpJoinLink: string
+	signDocumentUrl: string
 	appointmentId: string | null
 	fixtureFailure: FixtureFailure
 	/** Machine-readable code from last API error (Flow 8 recovery). */
@@ -106,6 +108,8 @@ export function createInitialQuickSignState(): QuickSignState {
 		meetingCreated: false,
 		meeting: { date: "", time: "", notes: "" },
 		clientJoinLink: "",
+		enpJoinLink: "",
+		signDocumentUrl: "",
 		appointmentId: null,
 		fixtureFailure: "none",
 		errorCode: null,

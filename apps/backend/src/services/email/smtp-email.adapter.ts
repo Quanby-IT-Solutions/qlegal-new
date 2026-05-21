@@ -1,0 +1,92 @@
+import { Injectable, Logger } from "@nestjs/common"
+import nodemailer from "nodemailer"
+import type Mail from "nodemailer/lib/mailer"
+
+import { env } from "@/config/env.config"
+
+import type { EmailAdapter, TransactionalEmailTemplate } from "./email-adapter"
+import { isSmtpEmailConfigured, smtpPassword } from "./smtp-config"
+
+const TRANSACTIONAL_SUBJECTS: Record<TransactionalEmailTemplate, string> = {
+	welcome: "Welcome to qLegal",
+	exam_pass: "Congratulations — you passed the certification exam",
+	exam_fail: "Certification exam results",
+	certificate_issued: "Your ENP certificate is ready",
+	exam_retake_instructions: "Exam retake payment confirmed",
+	appointment_confirmed: "Your appointment was confirmed",
+	appointment_declined: "Your appointment request was declined",
+	quicksign_session_invite: "QuickSign — your notarization session is scheduled",
+}
+
+@Injectable()
+export class SmtpEmailAdapter implements EmailAdapter {
+	private readonly log = new Logger(SmtpEmailAdapter.name)
+	private transporter: Mail | null = null
+
+	private getTransporter(): Mail {
+		if (this.transporter) return this.transporter
+
+		const pass = smtpPassword()
+		this.transporter = nodemailer.createTransport({
+			host: env.EMAIL_HOST!.trim(),
+			port: env.EMAIL_PORT ?? 587,
+			secure: false,
+			auth: {
+				user: env.EMAIL_USER!.trim(),
+				pass,
+			},
+		})
+		return this.transporter
+	}
+
+	private formatFrom(): string {
+		const name = env.EMAIL_FROM_NAME?.trim() || "Quanby Legal"
+		const isGmail = env.EMAIL_HOST?.toLowerCase().includes("gmail") ?? false
+		// Gmail app passwords require the authenticated mailbox as From.
+		const address = isGmail
+			? env.EMAIL_USER?.trim() || env.EMAIL_FROM?.trim() || "noreply@localhost"
+			: env.EMAIL_FROM?.trim() || env.EMAIL_USER?.trim() || "noreply@localhost"
+		return `"${name}" <${address}>`
+	}
+
+	private async deliver(to: string, subject: string, text: string, html?: string) {
+		if (!isSmtpEmailConfigured()) {
+			this.log.warn(`SMTP not configured; skipping email to ${to}`)
+			return
+		}
+
+		try {
+			const info = await this.getTransporter().sendMail({
+				from: this.formatFrom(),
+				to,
+				subject,
+				text,
+				...(html ? { html } : {}),
+			})
+			this.log.log(`Email sent to ${to} — ${subject} (${info.messageId ?? "ok"})`)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.error(`SMTP failed for ${to}: ${msg}`)
+			throw e
+		}
+	}
+
+	async sendTransactional(
+		to: string,
+		template: TransactionalEmailTemplate,
+		vars: Record<string, string>
+	) {
+		const subject = TRANSACTIONAL_SUBJECTS[template]
+		const text = `${template}\n\n${Object.entries(vars)
+			.map(([k, v]) => `${k}: ${v}`)
+			.join("\n")}`
+		await this.deliver(to, subject, text)
+	}
+
+	async sendQuicksignSessionInvite(
+		to: string,
+		payload: { subject: string; html: string; text: string }
+	) {
+		await this.deliver(to, payload.subject, payload.text, payload.html)
+	}
+}

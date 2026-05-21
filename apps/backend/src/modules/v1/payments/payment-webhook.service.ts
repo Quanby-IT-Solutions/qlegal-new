@@ -4,21 +4,16 @@ import { eq } from "drizzle-orm"
 
 import { paymentIntents, users } from "@repo/db/schema"
 
-import { ConsoleEmailAdapter } from "@/services/email/console-email.adapter"
 import type { EmailAdapter } from "@/services/email/email-adapter"
-import { ResendEmailAdapter } from "@/services/email/resend-email.adapter"
+import { createEmailAdapter } from "@/services/email/email-adapter.provider"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
 const SIG_HEADER = "x-qlegal-payment-signature"
 
-function createEmailImpl(): EmailAdapter {
-	return env.RESEND_API_KEY ? new ResendEmailAdapter() : new ConsoleEmailAdapter()
-}
-
 @Injectable()
 export class PaymentWebhookService {
-	private readonly email = createEmailImpl()
+	private readonly email: EmailAdapter = createEmailAdapter()
 
 	assertValidSignature(headers: Record<string, unknown>, rawBody: Buffer) {
 		const secret = env.PAYMENT_WEBHOOK_SECRET

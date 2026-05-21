@@ -22,10 +22,12 @@ import { env } from "@/env"
 import {
 	useAddQuicksignSignerMutation,
 	useCreateQuicksignProjectMutation,
+	useFinalizeQuicksignMutation,
 	useQuicksignProjectsQuery,
 	useRetryQuicksignDcProjectMutation,
 } from "../api/quicksign.hooks"
 import { useQuicksignPlotting } from "../api/use-quicksign-plotting"
+import { buildScheduledAtIso } from "../lib/build-meeting-schedule"
 import {
 	createInitialQuickSignState,
 	FIXTURE_FAILURE_OPTIONS,
@@ -62,6 +64,7 @@ export function QuickSignContent() {
 	const createProject = useCreateQuicksignProjectMutation()
 	const retryDc = useRetryQuicksignDcProjectMutation()
 	const addSigner = useAddQuicksignSignerMutation()
+	const finalizeMeeting = useFinalizeQuicksignMutation()
 
 	const plotting = useQuicksignPlotting({
 		projectId: state.projectId,
@@ -230,11 +233,41 @@ export function QuickSignContent() {
 		}
 	}
 
-	function handleCreateMeeting() {
-		patch({
-			error:
-				"Scheduling the QuickSign session requires linking a registered client — coming next. Your DocOnChain project and signers are saved.",
-		})
+	async function handleCreateMeeting() {
+		const projectId = state.projectId
+		if (!projectId) return
+
+		patch({ isLoading: true, error: null, errorCode: null })
+
+		try {
+			const result = await finalizeMeeting.mutateAsync({
+				id: projectId,
+				scheduledAt: buildScheduledAtIso(state.meeting.date, state.meeting.time),
+				title: state.upload.fileName.trim() || undefined,
+				notarizationType: state.upload.notarizationType,
+				sessionMode: "hybrid",
+				notes: state.meeting.notes.trim() || undefined,
+			})
+
+			patch({
+				isLoading: false,
+				meetingCreated: true,
+				appointmentId: result.appointmentId,
+				clientJoinLink: result.clientJoinUrl,
+				enpJoinLink: result.enpJoinUrl,
+				signDocumentUrl: result.signDocumentUrl,
+				error: null,
+				errorCode: null,
+			})
+			toast.success("Session created. An invite was sent to the signer.")
+		} catch (e) {
+			const { message, code } = getQuicksignErrorDetails(e, "Could not create the meeting.")
+			const displayMessage =
+				code === "SIGNER_NOT_REGISTERED"
+					? "The signer email must match a registered client account. Ask them to sign up with the same Gmail you added, then try again."
+					: message
+			patch({ isLoading: false, error: displayMessage, errorCode: code })
+		}
 	}
 
 	function handleStartAnother() {
@@ -399,16 +432,16 @@ export function QuickSignContent() {
 			{sessionReady && state.step === "create_meeting" && (
 				<StepCreateMeeting
 					meeting={state.meeting}
-					isLoading={state.isLoading}
+					isLoading={state.isLoading || finalizeMeeting.isPending}
+					error={state.error}
 					meetingCreated={state.meetingCreated}
-					clientJoinLink={
-						state.appointmentId
-							? `${apiBase}/appointments/${state.appointmentId}`
-							: state.clientJoinLink
-					}
+					clientJoinLink={state.clientJoinLink}
+					enpJoinLink={state.enpJoinLink}
+					signDocumentUrl={state.signDocumentUrl}
+					signerEmail={state.signer.email.trim()}
 					projectRef={state.projectRef ?? ""}
 					onUpdate={(m) => patch({ meeting: { ...state.meeting, ...m } })}
-					onSubmit={handleCreateMeeting}
+					onSubmit={() => void handleCreateMeeting()}
 					onStartAnother={handleStartAnother}
 					onBack={() => patch({ step: "plot_fields" as WizardStep })}
 				/>
