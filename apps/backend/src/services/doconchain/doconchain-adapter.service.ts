@@ -357,9 +357,18 @@ export class DoconchainAdapterService {
 		sequence: number
 		/** ME = project owner/notary; GUEST = external signer (DocOnChain enum). */
 		signerType?: "ME" | "GUEST"
+		allowMock?: boolean
 	}): Promise<void> {
+		const allowMock = args.allowMock ?? true
 		const baseUrl = env.DOCONCHAIN_API_URL
-		if (!baseUrl || args.token.startsWith("mock_dc_token_")) return
+		if (!baseUrl || !this.isConfigured() || args.token.startsWith("mock_dc_token_")) {
+			if (!allowMock) {
+				throw new Error(
+					"DOCONCHAIN add signer requires a valid configured token and base URL."
+				)
+			}
+			return
+		}
 
 		const signerType = args.signerType ?? "GUEST"
 		const payload = JSON.stringify({
@@ -379,9 +388,10 @@ export class DoconchainAdapterService {
 
 		const root = baseUrl.replace(/\/$/, "")
 		const encodedUuid = encodeURIComponent(args.projectUuid.trim())
+		// Enterprise doc: POST /projects/{uuid}/signers — try legacy host path first, then v2.
 		const urls = [
-			`${root}/api/v2/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API`,
 			`${root}/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API`,
+			`${root}/api/v2/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API`,
 		]
 
 		let lastBad = ""

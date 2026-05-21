@@ -1,7 +1,6 @@
-import { Inject, Injectable, Logger } from "@nestjs/common"
-import type { Readable } from "node:stream"
+import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { asc, desc, eq, max } from "drizzle-orm"
+import { asc, desc, eq, max, sql } from "drizzle-orm"
 
 import type { QuicksignErrorCode, QuicksignProject } from "@repo/contracts"
 import {
@@ -15,22 +14,16 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-session-invite-email"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { doconchainOrgEmailFallback, env } from "@/config/env.config"
-import { buildDoconchainStampJsonFromEnpRow } from "@/utils/build-doconchain-document-stamp"
-
+import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
-
-async function readableToBuffer(stream: Readable): Promise<Buffer> {
-	const chunks: Buffer[] = []
-	for await (const chunk of stream) {
-		chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string))
-	}
-	return Buffer.concat(chunks)
-}
+import { MeetingSignersService } from "../sessions/meeting-signers.service"
+import { SessionsService } from "../sessions/sessions.service"
 
 function formatEnpName(row: {
 	prefix: string | null
@@ -42,22 +35,15 @@ function formatEnpName(row: {
 	return parts.join(" ").trim() || "ENP"
 }
 
-function throwQuicksign(code: QuicksignErrorCode, message: string): never {
-	throw new ORPCError("BAD_REQUEST", { message, data: { quicksign: { code } } } as never)
-}
-
-function computeCanStart(args: {
-	status: (typeof appointments.$inferSelect)["status"]
-	scheduledAt: Date
-	durationMinutes: number
-	now: Date
-	leadMinutes: number
-}): boolean {
-	if (args.status !== "confirmed") return false
-	const startMs = args.scheduledAt.getTime() - args.leadMinutes * 60_000
-	const endMs = args.scheduledAt.getTime() + args.durationMinutes * 60_000
-	const t = args.now.getTime()
-	return t >= startMs && t < endMs
+function throwQuicksign(
+	code: QuicksignErrorCode,
+	message: string,
+	extra?: { projectId?: string }
+): never {
+	throw new ORPCError("BAD_REQUEST", {
+		message,
+		data: { quicksign: { code, ...extra } },
+	} as never)
 }
 
 type ProjectRow = typeof quicksignProjects.$inferSelect
@@ -70,8 +56,13 @@ export class QuicksignService {
 	constructor(
 		private readonly files: FilesService,
 		private readonly dc: DoconchainAdapterService,
+		private readonly doconchainProvision: DoconchainProjectProvisionService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
-		private readonly events: EventsService
+		private readonly events: EventsService,
+		@Inject(forwardRef(() => SessionsService))
+		private readonly sessions: SessionsService,
+		@Inject(forwardRef(() => MeetingSignersService))
+		private readonly meetingSigners: MeetingSignersService
 	) {}
 
 	private async resolveSubOrgIds(ctx: QlegalSessionContext): Promise<string[]> {
@@ -233,31 +224,13 @@ export class QuicksignService {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "QuickSign create failed" })
 
 		try {
-			const enp = await this.loadEnpRow(ctx.userId)
-			if (!enp) throw new Error("ENP profile missing")
-			const { stream } = await this.files.openDownloadStream(input.documentFileId, subOrgIds)
-			const pdf = await readableToBuffer(stream)
-			const docStamp = buildDoconchainStampJsonFromEnpRow(enp)
-			// Ensure DocOnChain project creator is the ENP (no org/service-account fallback) so vault ACLs match later reads.
-			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
-				this.log.warn(
-					`DC TOKEN (sensitive) quicksign.createProject email=${enp.email} token=${token}`
-				)
-			}
-			const { uuid } = await this.dc.createProjectFromPdf({
-				token,
-				pdf,
-				filename: "quicksign.pdf",
-				documentStampJson: docStamp,
+			const uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
+				enpUserId: ctx.userId,
+				subOrgIds,
+				fileObjectId: input.documentFileId,
+				documentName: input.title,
+				logContext: "quicksign.createProject",
 			})
-			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
-				this.log.warn(
-					`DC PROJECT (sensitive) quicksign.createProject uuid=${uuid} email=${enp.email}`
-				)
-			} else {
-				this.log.debug(`DC project created quicksign uuid=…${uuid.slice(-12)} email=${enp.email}`)
-			}
 			const [updated] = await db
 				.update(quicksignProjects)
 				.set({
@@ -273,12 +246,14 @@ export class QuicksignService {
 			if (msg.toLowerCase().includes("expired")) {
 				throwQuicksign(
 					"DC_PROJECT_EXPIRED",
-					"DOCONCHAIN reported this project or session expired. Recreate the project."
+					"DOCONCHAIN reported this project or session expired. Recreate the project.",
+					{ projectId: inserted.id }
 				)
 			}
 			throwQuicksign(
 				"DC_PROJECT_CREATE_FAILED",
-				`Could not create DOCONCHAIN project: ${msg.slice(0, 280)}`
+				`Could not create DOCONCHAIN project: ${msg.slice(0, 280)}`,
+				{ projectId: inserted.id }
 			)
 		}
 	}
@@ -290,17 +265,12 @@ export class QuicksignService {
 		await this.assertQsDocumentFile(row.documentFileObjectId, ctx.userId, subOrgIds)
 
 		try {
-			const enp = await this.loadEnpRow(ctx.userId)
-			if (!enp) throw new Error("ENP profile missing")
-			const { stream } = await this.files.openDownloadStream(row.documentFileObjectId, subOrgIds)
-			const pdf = await readableToBuffer(stream)
-			const docStamp = buildDoconchainStampJsonFromEnpRow(enp)
-			const token = await this.dc.getAccessToken(enp.email)
-			const { uuid } = await this.dc.createProjectFromPdf({
-				token,
-				pdf,
-				filename: "quicksign.pdf",
-				documentStampJson: docStamp,
+			const uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
+				enpUserId: ctx.userId,
+				subOrgIds,
+				fileObjectId: row.documentFileObjectId,
+				documentName: row.title,
+				logContext: "quicksign.retryDcProject",
 			})
 			const [updated] = await db
 				.update(quicksignProjects)
@@ -335,6 +305,32 @@ export class QuicksignService {
 			.where(eq(quicksignSigners.projectId, row.id))
 		const seq = Number(seqRow?.maxSeq ?? 0) + 1
 
+		try {
+			const enp = await this.loadEnpRow(ctx.userId)
+			if (!enp) throw new Error("ENP profile missing")
+			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+			const isEnpSigner = input.email.trim().toLowerCase() === enp.email.trim().toLowerCase()
+			await this.dc.addSigner({
+				token,
+				projectUuid: row.doconchainProjectUuid,
+				email: input.email,
+				firstName: input.firstName,
+				lastName: input.lastName,
+				sequence: seq,
+				signerType: isEnpSigner ? "ME" : "GUEST",
+				allowMock: false,
+			})
+			this.log.debug(
+				`DC addSigner quicksign project=…${row.doconchainProjectUuid.slice(-8)} seq=${seq} email=${input.email} type=${isEnpSigner ? "ME" : "GUEST"}`
+			)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			throwQuicksign(
+				"DC_SIGNER_FAILED",
+				`Could not register signer in DOCONCHAIN: ${msg.slice(0, 240)}`
+			)
+		}
+
 		const now = new Date()
 		const [sig] = await db
 			.insert(quicksignSigners)
@@ -350,29 +346,6 @@ export class QuicksignService {
 			.returning()
 
 		if (!sig) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Signer insert failed" })
-
-		try {
-			const enp = await this.loadEnpRow(ctx.userId)
-			if (!enp) throw new Error("ENP profile missing")
-			const token = await this.dc.getAccessToken(enp.email)
-			const isEnpSigner = input.email.trim().toLowerCase() === enp.email.trim().toLowerCase()
-			await this.dc.addSigner({
-				token,
-				projectUuid: row.doconchainProjectUuid,
-				email: input.email,
-				firstName: input.firstName,
-				lastName: input.lastName,
-				sequence: seq,
-				signerType: isEnpSigner ? "ME" : "GUEST",
-			})
-		} catch (e) {
-			await db.delete(quicksignSigners).where(eq(quicksignSigners.id, sig.id))
-			const msg = e instanceof Error ? e.message : String(e)
-			throwQuicksign(
-				"DC_SIGNER_FAILED",
-				`Could not register signer in DOCONCHAIN: ${msg.slice(0, 240)}`
-			)
-		}
 
 		const signers = await this.loadSigners(row.id)
 		return this.shapeProject(row, signers)
@@ -422,12 +395,77 @@ export class QuicksignService {
 		return this.shapeProject(updated!, signers)
 	}
 
+	private formatNotarizationLabel(
+		type:
+			| "acknowledgment"
+			| "jurat"
+			| "oath_affirmation"
+			| "copy_certification"
+			| "signature_witnessing"
+	): string {
+		return type.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())
+	}
+
+	private async resolveClientUserIdForSigner(
+		signerEmail: string,
+		explicitClientUserId?: string
+	): Promise<string> {
+		if (explicitClientUserId?.trim()) {
+			const [profile] = await db
+				.select({ userId: clientProfiles.userId })
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, explicitClientUserId.trim()))
+				.limit(1)
+			if (!profile) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "clientUserId must be a registered client profile",
+				})
+			}
+			return profile.userId
+		}
+
+		const normalized = signerEmail.trim().toLowerCase()
+		const [client] = await db
+			.select({ userId: users.id })
+			.from(users)
+			.innerJoin(clientProfiles, eq(clientProfiles.userId, users.id))
+			.where(sql`lower(${users.email}) = ${normalized}`)
+			.limit(1)
+
+		if (!client) {
+			throwQuicksign(
+				"SIGNER_NOT_REGISTERED",
+				`No registered client account found for ${signerEmail}. The signer must create an account with this email before you can schedule the session.`
+			)
+		}
+		return client.userId
+	}
+
+	private async resolveSignDocumentUrl(
+		projectUuid: string,
+		signerEmail: string
+	): Promise<string> {
+		try {
+			const token = await this.dc.getAccessToken(signerEmail, { allowOrgFallback: false })
+			return await this.dc.getSignLink({
+				token,
+				projectUuid,
+				email: signerEmail,
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`QuickSign sign link fallback for ${projectUuid.slice(0, 8)}…: ${msg.slice(0, 120)}`)
+			const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
+			return `${app.replace(/\/$/, "")}/sign/${projectUuid}`
+		}
+	}
+
 	async finalize(
 		ctx: QlegalSessionContext | null,
 		input: {
 			id: string
-			clientUserId: string
-			scheduledAt: string
+			clientUserId?: string
+			scheduledAt?: string
 			durationMinutes?: number
 			title?: string
 			notarizationType:
@@ -437,6 +475,7 @@ export class QuicksignService {
 				| "copy_certification"
 				| "signature_witnessing"
 			sessionMode: "remote" | "in_person" | "hybrid"
+			notes?: string
 		}
 	) {
 		this.assertEnp(ctx)
@@ -451,54 +490,42 @@ export class QuicksignService {
 		if (row.appointmentId) {
 			throwQuicksign("INVALID_STATE", "This QuickSign project is already linked to an appointment")
 		}
-
-		const [clientProfile] = await db
-			.select({ userId: clientProfiles.userId })
-			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, input.clientUserId))
-			.limit(1)
-		if (!clientProfile) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "clientUserId must be a registered client profile",
-			})
+		if (!row.doconchainProjectUuid?.trim()) {
+			throwQuicksign("INVALID_STATE", "E-sign project is not ready yet")
 		}
 
 		const primarySigner = signers[0]!
-		const [clientUser] = await db
-			.select({ email: users.email })
-			.from(users)
-			.where(eq(users.id, input.clientUserId))
-			.limit(1)
+		const clientUserId = await this.resolveClientUserIdForSigner(
+			primarySigner.email,
+			input.clientUserId
+		)
 
 		const now = new Date()
-		const scheduledAt = new Date(input.scheduledAt)
+		const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : now
+		if (Number.isNaN(scheduledAt.getTime())) {
+			throw new ORPCError("BAD_REQUEST", { message: "scheduledAt must be a valid ISO datetime" })
+		}
 		const durationMinutes = input.durationMinutes ?? 60
 		const title = input.title?.trim() || row.title
-
-		const canStart = computeCanStart({
-			status: "confirmed",
-			scheduledAt,
-			durationMinutes,
-			now,
-			leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
-		})
+		const description = [row.description, input.notes?.trim()].filter(Boolean).join("\n\n") || null
+		const projectUuid = row.doconchainProjectUuid.trim()
 
 		const [apt] = await db
 			.insert(appointments)
 			.values({
-				clientUserId: input.clientUserId,
+				clientUserId,
 				enpUserId: ctx.userId,
 				title,
-				description: row.description,
-				status: "confirmed",
+				description,
+				status: "in_session",
 				scheduledAt,
 				durationMinutes,
 				kind: "quicksign",
 				notarizationType: input.notarizationType,
 				sessionMode: input.sessionMode,
 				confirmedAt: now,
-				canStart,
-				canRejoin: false,
+				canStart: true,
+				canRejoin: true,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -509,6 +536,8 @@ export class QuicksignService {
 		await db.insert(appointmentDocuments).values({
 			appointmentId: apt.id,
 			fileObjectId: row.documentFileObjectId,
+			displayName: title,
+			documentType: input.notarizationType,
 			createdAt: now,
 		})
 
@@ -517,27 +546,52 @@ export class QuicksignService {
 			.set({ appointmentId: apt.id, updatedAt: now })
 			.where(eq(quicksignProjects.id, row.id))
 
+		await this.sessions.ensureRoomForAppointment(apt.id)
+
+		await this.meetingSigners.setMeetingDocumentSigners(
+			ctx,
+			apt.id,
+			row.documentFileObjectId,
+			[
+				{ userId: clientUserId, role: "principal" },
+				{ userId: ctx.userId, role: "notary" },
+			]
+		)
+
+		const appBase = publicAppUrl()
+		const lobbyPath = `/appointments/${apt.id}/lobby`
+		const clientJoinUrl = `${appBase}${lobbyPath}`
+		const enpJoinUrl = `${appBase}${lobbyPath}`
+		const signDocumentUrl = await this.resolveSignDocumentUrl(projectUuid, primarySigner.email)
+
 		const enpRow = await this.loadEnpRow(ctx.userId)
 		const enpName = enpRow ? formatEnpName(enpRow) : "ENP"
+		const signerName = `${primarySigner.firstName} ${primarySigner.lastName}`.trim() || primarySigner.email
 
-		if (clientUser?.email) {
-			await this.email.sendTransactional(clientUser.email, "quicksign_session_invite", {
-				appointmentTitle: title,
-				scheduledAt: scheduledAt.toISOString(),
-				enpName,
-				signerEmail: primarySigner.email,
-			})
-		}
-
-		this.events.emitToUser(input.clientUserId, "appointments:updated", {
-			appointmentId: apt.id,
-			status: "confirmed",
+		const invite = buildQuicksignSessionInviteEmail({
+			recipientName: signerName,
+			enpName,
+			documentTitle: title,
+			notarizationTypeLabel: this.formatNotarizationLabel(input.notarizationType),
+			joinSessionUrl: clientJoinUrl,
+			signDocumentUrl,
 		})
+
+		await this.email.sendQuicksignSessionInvite(primarySigner.email, invite)
+
+		const payload = { appointmentId: apt.id, status: "in_session" as const }
+		this.events.emitToUser(clientUserId, "appointments:updated", payload)
+		if (ctx.userId !== clientUserId) {
+			this.events.emitToUser(ctx.userId, "appointments:updated", payload)
+		}
 
 		return {
 			appointmentId: apt.id,
 			quicksignProjectId: row.id,
 			doconchainProjectUuid: row.doconchainProjectUuid,
+			clientJoinUrl,
+			enpJoinUrl,
+			signDocumentUrl,
 		}
 	}
 }

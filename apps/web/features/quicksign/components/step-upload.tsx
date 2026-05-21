@@ -15,9 +15,10 @@ import {
 } from "@/core/components/ui/select"
 import { Spinner } from "@/core/components/ui/spinner"
 
+import type { QuicksignErrorCode } from "@repo/contracts"
+
 import {
 	NOTARIZATION_TYPE_OPTIONS,
-	type FixtureFailure,
 	type NotarizationType,
 	type UploadPayload,
 } from "../lib/fixtures"
@@ -28,7 +29,8 @@ interface StepUploadProps {
 	upload: UploadPayload
 	isLoading: boolean
 	error: string | null
-	fixtureFailure: FixtureFailure
+	errorCode: QuicksignErrorCode | null
+	canRetryWithoutReupload: boolean
 	onUpdate: (u: Partial<UploadPayload>) => void
 	onSubmit: () => void
 	onRetry: () => void
@@ -39,7 +41,8 @@ export function StepUpload({
 	upload,
 	isLoading,
 	error,
-	fixtureFailure,
+	errorCode,
+	canRetryWithoutReupload,
 	onUpdate,
 	onSubmit,
 	onRetry,
@@ -123,13 +126,13 @@ export function StepUpload({
 					<div className="bg-destructive/10 text-destructive rounded-md p-3 text-sm">
 						<p>{error}</p>
 						<div className="mt-2 flex gap-2">
-							{fixtureFailure === "project_creation" && (
-								<Button size="sm" variant="outline" onClick={onRetry}>
+							{(errorCode === "DC_PROJECT_CREATE_FAILED" || canRetryWithoutReupload) && (
+								<Button size="sm" variant="outline" onClick={onRetry} disabled={isLoading}>
 									Retry (keep file)
 								</Button>
 							)}
-							{fixtureFailure === "project_expired" && (
-								<Button size="sm" variant="outline" onClick={onRecreate}>
+							{errorCode === "DC_PROJECT_EXPIRED" && (
+								<Button size="sm" variant="outline" onClick={onRecreate} disabled={isLoading}>
 									Recreate Project
 								</Button>
 							)}

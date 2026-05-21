@@ -2,12 +2,16 @@ import { z } from "zod"
 
 import { TimestampFields } from "../shared/schemas.js"
 
+export const SubOrgKindEnum = z.enum(["personal", "firm"])
+
 export const SubOrgSchema = z.object({
 	id: z.string(),
 	name: z.string(),
 	slug: z.string(),
 	description: z.string().nullable(),
 	logoUrl: z.string().nullable(),
+	kind: SubOrgKindEnum,
+	ownerName: z.string(),
 	memberCount: z.number().int(),
 	isActive: z.boolean(),
 	...TimestampFields,

@@ -13,4 +13,12 @@ export class ConsoleEmailAdapter implements EmailAdapter {
 	) {
 		this.log.log(`[email:${template}] to=${to} ${JSON.stringify(vars)}`)
 	}
+
+	async sendQuicksignSessionInvite(
+		to: string,
+		payload: { subject: string; html: string; text: string }
+	) {
+		this.log.log(`[email:quicksign_session_invite] to=${to} subject=${payload.subject}`)
+		this.log.debug(payload.text)
+	}
 }

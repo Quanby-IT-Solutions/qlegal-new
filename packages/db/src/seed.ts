@@ -21,8 +21,8 @@ async function seedDatabase() {
 	const seedUsers: Array<typeof users.$inferInsert> = [
 		{
 			id: "seed-user-admin",
-			name: "Admin User",
-			email: "admin@turbo-template.local",
+			name: "System Admin",
+			email: "admin@qlegal.local",
 			emailVerified: true,
 			image: null,
 			platformRole: "admin",
@@ -88,7 +88,7 @@ async function seedDatabase() {
 	const seedTickets: Array<typeof tickets.$inferInsert> = [
 		{
 			name: "Admin User",
-			email: "admin@turbo-template.local",
+			email: "admin@qlegal.local",
 			subject: "Initial admin setup check",
 			priority: "high" as const,
 			concern: "Please verify seeded admin data appears correctly across the dashboard.",
@@ -137,6 +137,7 @@ async function seedDatabase() {
 							email: user.email,
 							emailVerified: user.emailVerified,
 							image: user.image,
+							platformRole: user.platformRole,
 							updatedAt: now,
 						},
 					})

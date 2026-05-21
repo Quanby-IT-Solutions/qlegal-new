@@ -98,12 +98,19 @@ export const AdminSubOrgUpdateSchema = z.object({
 	name: z.string().min(1).max(255).optional(),
 })
 
+export const AdminCommissionStatusEnum = z.enum(["active", "expired", "suspended"])
+
 export const AdminRegistryOversightEntrySchema = z.object({
 	enpUserId: z.string(),
 	enpName: z.string(),
 	totalActs: z.number().int(),
 	pendingScActs: z.number().int(),
+	failedScActs: z.number().int(),
+	lastActivityAt: z.string().nullable(),
+	commissionStatus: AdminCommissionStatusEnum,
 })
+
+export type AdminRegistryOversightEntry = z.infer<typeof AdminRegistryOversightEntrySchema>
 
 export type AdminUser = z.infer<typeof AdminUserSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>

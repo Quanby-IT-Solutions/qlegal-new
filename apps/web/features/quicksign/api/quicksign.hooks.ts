@@ -1,0 +1,100 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+
+import { orpc, orpcClient } from "@/services/orpc/client"
+
+type CreateQuicksignProjectInput = {
+	title: string
+	description?: string
+	documentFileId: string
+}
+
+type QuicksignAddSignerInput = {
+	id: string
+	firstName: string
+	lastName: string
+	email: string
+	order?: number
+}
+
+type QuicksignFinalizeInput = {
+	id: string
+	clientUserId?: string
+	scheduledAt?: string
+	durationMinutes?: number
+	title?: string
+	notarizationType?:
+		| "acknowledgment"
+		| "jurat"
+		| "oath_affirmation"
+		| "copy_certification"
+		| "signature_witnessing"
+	sessionMode?: "remote" | "in_person" | "hybrid"
+	notes?: string
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
+const api = orpc as any
+
+export function useQuicksignProjectsQuery() {
+	return useQuery({
+		...api.quicksign.list.queryOptions({}),
+		staleTime: 30 * 1000,
+	})
+}
+
+export function useCreateQuicksignProjectMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: CreateQuicksignProjectInput) =>
+			(orpcClient as any).quicksign.create(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+		},
+	})
+}
+
+export function useRetryQuicksignDcProjectMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) => (orpcClient as any).quicksign.retryDcProject({ id }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+		},
+	})
+}
+
+export function useAddQuicksignSignerMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: QuicksignAddSignerInput) => (orpcClient as any).quicksign.addSigner(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+		},
+	})
+}
+
+export function useQuicksignPlotLinkMutation() {
+	return useMutation({
+		mutationFn: async (id: string) => (orpcClient as any).quicksign.getPlotLink({ id }),
+	})
+}
+
+export function useCompleteQuicksignPlottingMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) => (orpcClient as any).quicksign.completePlotting({ id }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+		},
+	})
+}
+
+export function useFinalizeQuicksignMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: QuicksignFinalizeInput) => (orpcClient as any).quicksign.finalize(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}

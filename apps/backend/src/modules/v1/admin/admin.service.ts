@@ -62,7 +62,17 @@ function slugify(name: string, id: string): string {
 	return base.length > 0 ? `${base}-${suffix}` : `org-${suffix}`
 }
 
-const terminalSc: Array<(typeof registryActs.$inferSelect)["scStatus"]> = ["synced", "rejected"]
+const terminalSc: Array<typeof registryActs.$inferSelect["scStatus"]> = ["synced", "rejected"]
+
+function deriveCommissionStatus(
+	enp: Pick<typeof enpProfiles.$inferSelect, "certificateStatus" | "commissionValidUntil"> | undefined
+): "active" | "expired" | "suspended" {
+	if (!enp) return "expired"
+	if (enp.certificateStatus === "revoked") return "suspended"
+	const until = enp.commissionValidUntil
+	if (!until) return "expired"
+	return until.getTime() >= Date.now() ? "active" : "expired"
+}
 
 @Injectable()
 export class AdminService {
@@ -99,14 +109,26 @@ export class AdminService {
 		return ids.size
 	}
 
+	private async ownerDisplayName(ownerId: string): Promise<string> {
+		const [owner] = await db
+			.select({ name: users.name })
+			.from(users)
+			.where(eq(users.id, ownerId))
+			.limit(1)
+		return owner?.name ?? "Unknown"
+	}
+
 	private async toSubOrgDto(row: typeof subOrgs.$inferSelect) {
 		const memberCount = await this.subOrgMemberCount(row)
+		const ownerName = await this.ownerDisplayName(row.ownerId)
 		return {
 			id: row.id,
 			name: row.name,
 			slug: slugify(row.name, row.id),
 			description: null as string | null,
 			logoUrl: null as string | null,
+			kind: row.kind,
+			ownerName,
 			memberCount,
 			isActive: row.deletedAt === null,
 			createdAt: row.createdAt,
@@ -554,25 +576,51 @@ export class AdminService {
 
 	async registryOversight() {
 		const acts = await db.select().from(registryActs)
-		const byEnp = new Map<string, { total: number; pending: number }>()
+		const byEnp = new Map<
+			string,
+			{ total: number; pending: number; failed: number; lastActivity: Date | null }
+		>()
 		for (const a of acts) {
-			const cur = byEnp.get(a.enpUserId) ?? { total: 0, pending: 0 }
+			const cur = byEnp.get(a.enpUserId) ?? {
+				total: 0,
+				pending: 0,
+				failed: 0,
+				lastActivity: null,
+			}
 			cur.total++
 			if (!terminalSc.includes(a.scStatus)) cur.pending++
+			if (a.scStatus === "sync_failed" || a.scStatus === "rejected") cur.failed++
+			const activityAt = a.updatedAt ?? a.executedAt
+			if (!cur.lastActivity || activityAt > cur.lastActivity) {
+				cur.lastActivity = activityAt
+			}
 			byEnp.set(a.enpUserId, cur)
 		}
+
+		const enpUserIds = [...byEnp.keys()]
+		const enpByUserId = new Map<string, typeof enpProfiles.$inferSelect>()
+		if (enpUserIds.length > 0) {
+			const enpRows = await db
+				.select()
+				.from(enpProfiles)
+				.where(inArray(enpProfiles.userId, enpUserIds))
+			for (const row of enpRows) {
+				enpByUserId.set(row.userId, row)
+			}
+		}
+
 		const out = []
 		for (const [enpUserId, stats] of byEnp) {
-			const [u] = await db
-				.select({ name: users.name })
-				.from(users)
-				.where(eq(users.id, enpUserId))
-				.limit(1)
+			const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, enpUserId)).limit(1)
+			const enp = enpByUserId.get(enpUserId)
 			out.push({
 				enpUserId,
 				enpName: u?.name ?? "Unknown",
 				totalActs: stats.total,
 				pendingScActs: stats.pending,
+				failedScActs: stats.failed,
+				lastActivityAt: stats.lastActivity?.toISOString() ?? null,
+				commissionStatus: deriveCommissionStatus(enp),
 			})
 		}
 		return out.sort((a, b) => b.totalActs - a.totalActs)

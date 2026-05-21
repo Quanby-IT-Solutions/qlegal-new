@@ -1,6 +1,5 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
-import type { Readable } from "node:stream"
 import { ORPCError } from "@orpc/server"
 import { and, count, desc, eq, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm"
 
@@ -22,12 +21,11 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
-import { buildDoconchainStampJsonFromEnpRow } from "@/utils/build-doconchain-document-stamp"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { EventsService } from "../events/events.service"
@@ -88,19 +86,6 @@ function fileNameFromS3Key(key: string): string {
 	return parts[parts.length - 1] ?? key
 }
 
-async function readableToBuffer(stream: Readable): Promise<Buffer> {
-	const chunks: Buffer[] = []
-	for await (const chunk of stream) {
-		chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string))
-	}
-	return Buffer.concat(chunks)
-}
-
-function pdfFilenameForDoconchain(name: string): string {
-	const base = name.trim() || "document"
-	return base.toLowerCase().endsWith(".pdf") ? base : `${base}.pdf`
-}
-
 @Injectable()
 export class AppointmentsService {
 	private readonly log = new Logger(AppointmentsService.name)
@@ -110,7 +95,7 @@ export class AppointmentsService {
 		private readonly events: EventsService,
 		private readonly registry: RegistryService,
 		private readonly files: FilesService,
-		private readonly dc: DoconchainAdapterService,
+		private readonly doconchainProvision: DoconchainProjectProvisionService,
 		@Inject(forwardRef(() => getSessionsService()))
 		private readonly sessions: SessionsService
 	) {}
@@ -801,34 +786,6 @@ export class AppointmentsService {
 		return enp ? [enp.subOrgId] : []
 	}
 
-	private async loadEnpForDoconchain(enpUserId: string) {
-		const [row] = await db
-			.select({
-				prefix: enpProfiles.prefix,
-				firstName: enpProfiles.firstName,
-				lastName: enpProfiles.lastName,
-				suffix: enpProfiles.suffix,
-				email: users.email,
-				rollNo: enpProfiles.rollNo,
-				npnCommissionNo: enpProfiles.npnCommissionNo,
-				commissionValidUntil: enpProfiles.commissionValidUntil,
-				ptrNo: enpProfiles.ptrNo,
-				ptrLocation: enpProfiles.ptrLocation,
-				ptrDate: enpProfiles.ptrDate,
-				ibpNo: enpProfiles.ibpNo,
-				ibpDate: enpProfiles.ibpDate,
-				mcleNo: enpProfiles.mcleNo,
-				mclePeriod: enpProfiles.mclePeriod,
-				mcleDate: enpProfiles.mcleDate,
-				notaryAddress: enpProfiles.notaryAddress,
-			})
-			.from(enpProfiles)
-			.innerJoin(users, eq(users.id, enpProfiles.userId))
-			.where(eq(enpProfiles.userId, enpUserId))
-			.limit(1)
-		return row
-	}
-
 	/**
 	 * Mint DocOnChain token for the uploading ENP email, create project from PDF, persist uuid on quicksign_projects.
 	 * `appointment_id` is left null so multiple meeting instruments per appointment are allowed (unique is per appointment on that column).
@@ -840,19 +797,6 @@ export class AppointmentsService {
 		documentName: string
 		documentType: string
 	}): Promise<void> {
-		const [fileRow] = await db
-			.select({ mime: fileObjects.mime })
-			.from(fileObjects)
-			.where(eq(fileObjects.id, args.fileObjectId))
-			.limit(1)
-		const mime = (fileRow?.mime ?? "").toLowerCase()
-		if (mime !== "application/pdf") {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"DocOnChain requires a PDF for in-meeting upload. Upload a PDF file, or use a different format only for local viewing.",
-			})
-		}
-
 		const [existingQs] = await db
 			.select({
 				id: quicksignProjects.id,
@@ -871,38 +815,16 @@ export class AppointmentsService {
 			return
 		}
 
-		const enp = await this.loadEnpForDoconchain(args.enpUserId)
-		if (!enp?.email?.trim()) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "ENP profile email is required for DocOnChain",
-			})
-		}
-
 		const subOrgIds = await this.resolveSubOrgIdsForEnp(args.ctx, args.enpUserId)
-		if (!subOrgIds.length) {
-			throw new ORPCError("BAD_REQUEST", { message: "No sub-organization context for file access" })
-		}
-
-		const { stream } = await this.files.openDownloadStream(args.fileObjectId, subOrgIds)
-		const pdf = await readableToBuffer(stream)
-		const docStamp = buildDoconchainStampJsonFromEnpRow(enp)
 
 		try {
-			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
-				this.log.warn(`DC TOKEN (sensitive) meeting.upload email=${enp.email} token=${token}`)
-			}
-			const { uuid } = await this.dc.createProjectFromPdf({
-				token,
-				pdf,
-				filename: pdfFilenameForDoconchain(args.documentName),
-				documentStampJson: docStamp,
+			const uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
+				enpUserId: args.enpUserId,
+				subOrgIds,
+				fileObjectId: args.fileObjectId,
+				documentName: args.documentName,
+				logContext: "meeting.upload",
 			})
-			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
-				this.log.warn(`DC PROJECT (sensitive) meeting.upload uuid=${uuid} email=${enp.email}`)
-			} else {
-				this.log.debug(`DC meeting project created uuid=…${uuid.slice(-12)} email=${enp.email}`)
-			}
 
 			const now = new Date()
 			const qsDescription = `Meeting · ${args.documentType}`

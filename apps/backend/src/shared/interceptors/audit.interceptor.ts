@@ -8,7 +8,7 @@ import {
 import { Reflector } from "@nestjs/core"
 import { randomUUID } from "node:crypto"
 import type { Request } from "express"
-import { from, mergeMap, type Observable } from "rxjs"
+import { tap, type Observable } from "rxjs"
 
 import { auditEvents } from "@repo/db/schema"
 
@@ -31,18 +31,11 @@ export class AuditInterceptor implements NestInterceptor {
 		}
 		const req = context.switchToHttp().getRequest<Request>()
 		return next.handle().pipe(
-			mergeMap(data =>
-				from(
-					(async () => {
-						try {
-							await this.persist(req, meta)
-						} catch (error) {
-							this.logger.warn(`audit_events insert failed: ${String(error)}`)
-						}
-						return data
-					})()
-				)
-			)
+			tap(() => {
+				void this.persist(req, meta).catch(error => {
+					this.logger.warn(`audit_events insert failed: ${String(error)}`)
+				})
+			})
 		)
 	}
 

@@ -16,6 +16,7 @@ export const QuicksignErrorCodeSchema = z.enum([
 	"DC_POPUP_BLOCKED",
 	"INVALID_STATE",
 	"FILE_NOT_ACCESSIBLE",
+	"SIGNER_NOT_REGISTERED",
 ])
 
 export type QuicksignErrorCode = z.infer<typeof QuicksignErrorCodeSchema>
@@ -73,8 +74,10 @@ export const QuicksignPlotLinkResponseSchema = z.object({
 
 export const QuicksignFinalizeSchema = z.object({
 	id: z.coerce.string(),
-	clientUserId: z.string().min(1),
-	scheduledAt: z.string(),
+	/** When omitted, the primary QuickSign signer email must match a registered client account. */
+	clientUserId: z.string().min(1).optional(),
+	/** ISO datetime; defaults to now when omitted. */
+	scheduledAt: z.string().optional(),
 	durationMinutes: z
 		.number()
 		.int()
@@ -83,13 +86,19 @@ export const QuicksignFinalizeSchema = z.object({
 		.default(60),
 	title: z.string().min(1).max(255).optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.default("acknowledgment"),
-	sessionMode: AppointmentSessionModeEnum.default("remote"),
+	sessionMode: AppointmentSessionModeEnum.default("hybrid"),
+	notes: z.string().max(1000).optional(),
 })
 
 export const QuicksignFinalizeResponseSchema = z.object({
 	appointmentId: z.string(),
 	quicksignProjectId: z.string(),
 	doconchainProjectUuid: z.string().nullable(),
+	/** Lobby URL for the signer (and ENP) to join the hybrid session. */
+	clientJoinUrl: z.string().url(),
+	enpJoinUrl: z.string().url(),
+	/** Direct e-sign URL for the signer (also included in the invite email). */
+	signDocumentUrl: z.string().url(),
 })
 
 export type QuicksignProject = z.infer<typeof QuicksignProjectSchema>

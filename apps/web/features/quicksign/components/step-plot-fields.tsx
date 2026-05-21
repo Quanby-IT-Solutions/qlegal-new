@@ -1,44 +1,41 @@
 "use client"
 
-import * as React from "react"
-
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Label } from "@/core/components/ui/label"
+import { Spinner } from "@/core/components/ui/spinner"
 
-import type { FixtureFailure, PlotFieldsState } from "../lib/fixtures"
+import type { PlotFieldsState } from "../lib/fixtures"
 
 interface StepPlotFieldsProps {
+	projectRef: string
 	plotFields: PlotFieldsState
-	isLoading: boolean
-	fixtureFailure: FixtureFailure
-	onUpdate: (p: Partial<PlotFieldsState>) => void
-	onSubmit: () => void
+	plotterOpened: boolean
+	isOpeningPlotter: boolean
+	isConfirmingPlot: boolean
+	error: string | null
+	onUpdatePlotFields: (p: Partial<PlotFieldsState>) => void
+	onOpenPlotter: () => void
+	onContinueAlreadyPlotted: () => void
 	onBack: () => void
 }
 
 export function StepPlotFields({
+	projectRef,
 	plotFields,
-	fixtureFailure,
-	onUpdate,
-	onSubmit,
+	plotterOpened,
+	isOpeningPlotter,
+	isConfirmingPlot,
+	error,
+	onUpdatePlotFields,
+	onOpenPlotter,
+	onContinueAlreadyPlotted,
 	onBack,
 }: StepPlotFieldsProps) {
-	const [plotterLoading, setPlotterLoading] = React.useState(false)
-	const isBlocked = fixtureFailure === "plotter_blocked"
-
-	function handleOpenPlotter() {
-		setPlotterLoading(true)
-		setTimeout(() => {
-			setPlotterLoading(false)
-			if (isBlocked) return
-			onUpdate({ plotterOpened: true })
-		}, 700)
-	}
-
-	const canSubmit = plotFields.confirmed && plotFields.plotterOpened
+	const { enpAlreadyPlotted } = plotFields
+	const plotBusy = isOpeningPlotter || isConfirmingPlot
 
 	return (
 		<Card className="mx-auto max-w-lg">
@@ -46,62 +43,73 @@ export function StepPlotFields({
 				<CardTitle>Plot Signature Fields</CardTitle>
 			</CardHeader>
 			<CardContent className="space-y-4">
-				<p className="text-muted-foreground text-sm">
-					Open the plotter to position signature and date fields on the uploaded PDF.
+				<p className="text-muted-foreground text-sm leading-relaxed">
+					For project <span className="text-foreground font-medium">{projectRef}</span>, place
+					signature and date fields on the PDF. Open the plotter below, then close that window when
+					you are done and confirm plotting is complete—the same flow as during a live session.
 				</p>
 
 				<div className="flex flex-col gap-3">
 					<Button
-						variant={plotFields.plotterOpened ? "secondary" : "default"}
-						onClick={handleOpenPlotter}
-						disabled={plotterLoading}
+						variant={plotterOpened ? "secondary" : "default"}
+						onClick={onOpenPlotter}
+						disabled={plotBusy || enpAlreadyPlotted}
 					>
-						{plotterLoading
+						{isOpeningPlotter && <Spinner className="mr-2" />}
+						{isOpeningPlotter
 							? "Opening plotter…"
-							: plotFields.plotterOpened
-								? "Re-open Plotter"
-								: "Open Plotter"}
+							: plotterOpened
+								? "Re-open plotter"
+								: "Plot signature"}
 					</Button>
 
-					{plotFields.plotterOpened && (
+					{plotterOpened && !enpAlreadyPlotted ? (
 						<Badge variant="default" className="w-fit">
-							Plotter opened
+							Plotter opened — close the window when finished
 						</Badge>
-					)}
-
-					{isBlocked && !plotFields.plotterOpened && (
-						<div className="bg-destructive/10 text-destructive rounded-md p-3 text-sm">
-							<p>Plotter is blocked. Try opening again or confirm below once complete.</p>
-							<Button
-								className="mt-2"
-								size="sm"
-								variant="outline"
-								onClick={() => onUpdate({ plotterOpened: true })}
-							>
-								I completed plotting
-							</Button>
-						</div>
-					)}
+					) : null}
 				</div>
 
-				<div className="flex items-center gap-2">
+				<div className="flex items-start gap-2 rounded-md border p-3">
 					<Checkbox
-						id="qs-plot-confirm"
-						checked={plotFields.confirmed}
-						onCheckedChange={checked => onUpdate({ confirmed: checked === true })}
+						id="qs-enp-already-plotted"
+						checked={enpAlreadyPlotted}
+						disabled={plotBusy}
+						onCheckedChange={checked =>
+							onUpdatePlotFields({ enpAlreadyPlotted: checked === true })
+						}
 					/>
-					<Label htmlFor="qs-plot-confirm" className="text-sm">
-						I confirm all fields are placed correctly
-					</Label>
+					<div className="space-y-1">
+						<Label htmlFor="qs-enp-already-plotted" className="text-sm leading-snug">
+							I have already placed signature fields on this document
+						</Label>
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							Check this if plotting was completed earlier. You can continue without opening the
+							plotter.
+						</p>
+					</div>
 				</div>
+
+				{error ? (
+					<div className="bg-destructive/10 text-destructive rounded-md p-3 text-sm">
+						<p>{error}</p>
+					</div>
+				) : null}
 
 				<div className="flex gap-2">
-					<Button variant="outline" onClick={onBack}>
+					<Button variant="outline" onClick={onBack} disabled={plotBusy}>
 						Back
 					</Button>
-					<Button className="flex-1" disabled={!canSubmit} onClick={onSubmit}>
-						Continue
-					</Button>
+					{enpAlreadyPlotted ? (
+						<Button
+							className="flex-1"
+							disabled={plotBusy}
+							onClick={onContinueAlreadyPlotted}
+						>
+							{isConfirmingPlot && <Spinner className="mr-2" />}
+							Continue
+						</Button>
+					) : null}
 				</div>
 			</CardContent>
 		</Card>

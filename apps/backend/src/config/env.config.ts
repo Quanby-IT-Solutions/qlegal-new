@@ -13,6 +13,9 @@ export const env = createEnv({
 		PORT: z.coerce.number().int().positive().default(3000),
 		CORS_ORIGINS: z.string(),
 
+		/** Public web app origin for links in emails (defaults to BETTER_AUTH_URL). */
+		PUBLIC_APP_URL: z.string().url().optional(),
+
 		// Database
 		DATABASE_URL: z.string(),
 
@@ -53,6 +56,16 @@ export const env = createEnv({
 		/** Optional Resend transactional email */
 		RESEND_API_KEY: z.string().optional(),
 		RESEND_FROM_EMAIL: z.string().min(3).optional(),
+
+		/** Gmail / SMTP (used when RESEND_API_KEY is unset) */
+		EMAIL_HOST: z.string().optional(),
+		EMAIL_PORT: z.coerce.number().int().positive().optional(),
+		EMAIL_USER: z.string().optional(),
+		EMAIL_PASS: z.string().optional(),
+		/** Alias used in some .env files */
+		EMAIL_PASSWORD: z.string().optional(),
+		EMAIL_FROM: z.string().optional(),
+		EMAIL_FROM_NAME: z.string().optional(),
 
 		/** Minutes before scheduled_at when a confirmed appointment becomes joinable (E4) */
 		APPOINTMENT_SESSION_LEAD_MINUTES: z.coerce
@@ -176,6 +189,14 @@ export const env = createEnv({
 })
 
 /** Prefer DOCONCHAIN_ORG_EMAIL; fall back to legacy DOCONCHAIN_EMAIL for token generation and auto-join. */
+export function publicAppUrl(): string {
+	const explicit = env.PUBLIC_APP_URL?.trim()
+	if (explicit) return explicit.replace(/\/$/, "")
+	const auth = process.env.BETTER_AUTH_URL?.trim()
+	if (auth) return auth.replace(/\/$/, "")
+	return "http://localhost:3001"
+}
+
 export function doconchainOrgEmailFallback(): string | undefined {
 	const org = env.DOCONCHAIN_ORG_EMAIL?.trim()
 	if (org) return org
