@@ -41,6 +41,8 @@ export interface SignerPayload {
 export interface PlotFieldsState {
 	plotterOpened: boolean
 	confirmed: boolean
+	/** ENP placed signature/date fields before or outside the in-app plotter flow. */
+	enpAlreadyPlotted: boolean
 }
 
 export interface MeetingPayload {
@@ -100,7 +102,7 @@ export function createInitialQuickSignState(): QuickSignState {
 		documentFileId: null,
 		signer: { email: "", firstName: "", lastName: "" },
 		signerAdded: false,
-		plotFields: { plotterOpened: false, confirmed: false },
+		plotFields: { plotterOpened: false, confirmed: false, enpAlreadyPlotted: false },
 		meetingCreated: false,
 		meeting: { date: "", time: "", notes: "" },
 		clientJoinLink: "",

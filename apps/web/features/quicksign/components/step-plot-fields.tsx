@@ -10,25 +10,32 @@ import { Spinner } from "@/core/components/ui/spinner"
 import type { PlotFieldsState } from "../lib/fixtures"
 
 interface StepPlotFieldsProps {
+	projectRef: string
 	plotFields: PlotFieldsState
-	isLoading: boolean
+	plotterOpened: boolean
+	isOpeningPlotter: boolean
+	isConfirmingPlot: boolean
 	error: string | null
-	onUpdate: (p: Partial<PlotFieldsState>) => void
+	onUpdatePlotFields: (p: Partial<PlotFieldsState>) => void
 	onOpenPlotter: () => void
-	onSubmit: () => void
+	onContinueAlreadyPlotted: () => void
 	onBack: () => void
 }
 
 export function StepPlotFields({
+	projectRef,
 	plotFields,
-	isLoading,
+	plotterOpened,
+	isOpeningPlotter,
+	isConfirmingPlot,
 	error,
-	onUpdate,
+	onUpdatePlotFields,
 	onOpenPlotter,
-	onSubmit,
+	onContinueAlreadyPlotted,
 	onBack,
 }: StepPlotFieldsProps) {
-	const canSubmit = plotFields.confirmed && plotFields.plotterOpened
+	const { enpAlreadyPlotted } = plotFields
+	const plotBusy = isOpeningPlotter || isConfirmingPlot
 
 	return (
 		<Card className="mx-auto max-w-lg">
@@ -36,58 +43,73 @@ export function StepPlotFields({
 				<CardTitle>Plot Signature Fields</CardTitle>
 			</CardHeader>
 			<CardContent className="space-y-4">
-				<p className="text-muted-foreground text-sm">
-					Open the plotter to position signature and date fields on the uploaded PDF.
+				<p className="text-muted-foreground text-sm leading-relaxed">
+					For project <span className="text-foreground font-medium">{projectRef}</span>, place
+					signature and date fields on the PDF. Open the plotter below, then close that window when
+					you are done and confirm plotting is complete—the same flow as during a live session.
 				</p>
 
 				<div className="flex flex-col gap-3">
 					<Button
-						variant={plotFields.plotterOpened ? "secondary" : "default"}
+						variant={plotterOpened ? "secondary" : "default"}
 						onClick={onOpenPlotter}
-						disabled={isLoading}
+						disabled={plotBusy || enpAlreadyPlotted}
 					>
-						{isLoading && <Spinner className="mr-2" />}
-						{plotFields.plotterOpened ? "Re-open Plotter" : "Open Plotter"}
-						{plotterLoading
+						{isOpeningPlotter && <Spinner className="mr-2" />}
+						{isOpeningPlotter
 							? "Opening plotter…"
-							: plotFields.plotterOpened
-								? "Re-open Plotter"
-								: "Open Plotter"}
+							: plotterOpened
+								? "Re-open plotter"
+								: "Plot signature"}
 					</Button>
 
-					{plotFields.plotterOpened && (
+					{plotterOpened && !enpAlreadyPlotted ? (
 						<Badge variant="default" className="w-fit">
-							Plotter opened
+							Plotter opened — close the window when finished
 						</Badge>
-					)}
+					) : null}
 				</div>
 
-				{error && (
+				<div className="flex items-start gap-2 rounded-md border p-3">
+					<Checkbox
+						id="qs-enp-already-plotted"
+						checked={enpAlreadyPlotted}
+						disabled={plotBusy}
+						onCheckedChange={checked =>
+							onUpdatePlotFields({ enpAlreadyPlotted: checked === true })
+						}
+					/>
+					<div className="space-y-1">
+						<Label htmlFor="qs-enp-already-plotted" className="text-sm leading-snug">
+							I have already placed signature fields on this document
+						</Label>
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							Check this if plotting was completed earlier. You can continue without opening the
+							plotter.
+						</p>
+					</div>
+				</div>
+
+				{error ? (
 					<div className="bg-destructive/10 text-destructive rounded-md p-3 text-sm">
 						<p>{error}</p>
 					</div>
-				)}
-
-				<div className="flex items-center gap-2">
-					<Checkbox
-						id="qs-plot-confirm"
-						checked={plotFields.confirmed}
-						onCheckedChange={(checked) => onUpdate({ confirmed: checked === true })}
-						onCheckedChange={checked => onUpdate({ confirmed: checked === true })}
-					/>
-					<Label htmlFor="qs-plot-confirm" className="text-sm">
-						I confirm all fields are placed correctly
-					</Label>
-				</div>
+				) : null}
 
 				<div className="flex gap-2">
-					<Button variant="outline" onClick={onBack} disabled={isLoading}>
+					<Button variant="outline" onClick={onBack} disabled={plotBusy}>
 						Back
 					</Button>
-					<Button className="flex-1" disabled={!canSubmit || isLoading} onClick={onSubmit}>
-						{isLoading && <Spinner className="mr-2" />}
-						Continue
-					</Button>
+					{enpAlreadyPlotted ? (
+						<Button
+							className="flex-1"
+							disabled={plotBusy}
+							onClick={onContinueAlreadyPlotted}
+						>
+							{isConfirmingPlot && <Spinner className="mr-2" />}
+							Continue
+						</Button>
+					) : null}
 				</div>
 			</CardContent>
 		</Card>

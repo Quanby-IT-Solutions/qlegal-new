@@ -1050,14 +1050,15 @@ export class RegistryService {
 
 	private async loadPdfBytesForRegistryAct(
 		enpUserId: string,
-		row: typeof registryActs.$inferSelect
+		row: typeof registryActs.$inferSelect,
+		opts?: { forScSync?: boolean }
 	): Promise<{ bytes: Buffer; fileName: string } | null> {
 		const { documentFileObjectId } = parseRegistryActDescription(row.description)
 		const title = row.title.trim() || "notarized_document.pdf"
 		const fileName = title.toLowerCase().endsWith(".pdf") ? title : `${title}.pdf`
 
 		let url = row.documentUrl?.trim()
-		if (!url?.startsWith("http") && documentFileObjectId) {
+		if (!opts?.forScSync && !url?.startsWith("http") && documentFileObjectId) {
 			url =
 				(await this.resolveNotarizedPdfUrlForRegistryAct(enpUserId, documentFileObjectId)) ??
 				undefined
@@ -1065,7 +1066,7 @@ export class RegistryService {
 		if (!url?.startsWith("http")) return null
 
 		try {
-			const res = await fetch(url)
+			const res = await fetch(url, { signal: AbortSignal.timeout(25_000) })
 			if (!res.ok) return null
 			const buf = Buffer.from(await res.arrayBuffer())
 			if (buf.length === 0) return null
@@ -1080,6 +1081,24 @@ export class RegistryService {
 			return { submitted: 0, failed: 0, results: [] }
 		}
 
+		try {
+			return await this.bulkScSyncInner(enpUserId, actIds)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`SC bulk sync failed: ${msg.slice(0, 240)}`)
+			return {
+				submitted: 0,
+				failed: actIds.length,
+				results: actIds.map(actId => ({
+					actId,
+					success: false as const,
+					error: msg.slice(0, 500),
+				})),
+			}
+		}
+	}
+
+	private async bulkScSyncInner(enpUserId: string, actIds: string[]): Promise<BulkScSyncResult> {
 		const enpCreds = await this.loadEnpCredentialsForScSync(enpUserId)
 		if (!enpCreds?.rollNumber || !enpCreds.npn) {
 			return {
@@ -1116,7 +1135,7 @@ export class RegistryService {
 						return { actId, success: true, error: null } as const
 					}
 
-					const pdf = await this.loadPdfBytesForRegistryAct(enpUserId, row)
+					const pdf = await this.loadPdfBytesForRegistryAct(enpUserId, row, { forScSync: true })
 					const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
 					const meetingDocumentType = await this.loadMeetingDocumentTypeForAct(
 						row.appointmentId,
@@ -1203,4 +1222,5 @@ export class RegistryService {
 			results: normalized,
 		}
 	}
+
 }

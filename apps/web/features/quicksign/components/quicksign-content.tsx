@@ -13,19 +13,19 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
-import type { UserProfile } from "@repo/contracts"
+import type { QuicksignProject, UserProfile } from "@repo/contracts"
 
+import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-plot-window"
 import { env } from "@/env"
 
 import {
 	useAddQuicksignSignerMutation,
-	useCompleteQuicksignPlottingMutation,
 	useCreateQuicksignProjectMutation,
-	useQuicksignPlotLinkMutation,
+	useQuicksignProjectsQuery,
 	useRetryQuicksignDcProjectMutation,
 } from "../api/quicksign.hooks"
+import { useQuicksignPlotting } from "../api/use-quicksign-plotting"
 import {
 	createInitialQuickSignState,
 	FIXTURE_FAILURE_OPTIONS,
@@ -38,36 +38,97 @@ import {
 	formatQuicksignProjectLabel,
 	getQuicksignErrorDetails,
 } from "../lib/quicksign-error"
+import {
+	buildQuickSignStateFromProject,
+	clearPersistedQuicksignSession,
+	loadPersistedQuicksignSession,
+	pickResumableProject,
+	savePersistedQuicksignSession,
+} from "../lib/quicksign-session"
 import { uploadQuicksignOriginalFile } from "../lib/upload-quicksign-file"
+import { StepAddSigner } from "./step-add-signer"
 import { StepCreateMeeting } from "./step-create-meeting"
 import { StepPlotFields } from "./step-plot-fields"
 import { StepUpload } from "./step-upload"
 
 export function QuickSignContent() {
 	const [state, setState] = React.useState<QuickSignState>(createInitialQuickSignState)
+	const [sessionReady, setSessionReady] = React.useState(false)
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const subOrgId = profile?.subOrgId ?? null
+	const projectsQ = useQuicksignProjectsQuery()
 
 	const createProject = useCreateQuicksignProjectMutation()
 	const retryDc = useRetryQuicksignDcProjectMutation()
 	const addSigner = useAddQuicksignSignerMutation()
-	const plotLink = useQuicksignPlotLinkMutation()
-	const completePlotting = useCompleteQuicksignPlottingMutation()
+
+	const plotting = useQuicksignPlotting({
+		projectId: state.projectId,
+		documentName: state.upload.fileName.trim() || null,
+		onPlotterOpened: () => {
+			setState(prev => ({
+				...prev,
+				plotFields: {
+					...prev.plotFields,
+					plotterOpened: true,
+					confirmed: false,
+					enpAlreadyPlotted: false,
+				},
+				error: null,
+				errorCode: null,
+			}))
+		},
+		onPlottingComplete: () =>
+			patch({
+				step: "create_meeting",
+				error: null,
+				errorCode: null,
+				plotFields: {
+					plotterOpened: true,
+					confirmed: true,
+					enpAlreadyPlotted: true,
+				},
+			}),
+	})
+
+	React.useEffect(() => {
+		if (sessionReady || projectsQ.isPending) return
+		const persisted = loadPersistedQuicksignSession()
+		const projects = (projectsQ.data as QuicksignProject[] | undefined) ?? []
+		const resumable = pickResumableProject(projects, persisted)
+		if (resumable) {
+			setState(prev =>
+				buildQuickSignStateFromProject(
+					resumable,
+					persisted,
+					persisted?.fixtureFailure ?? prev.fixtureFailure
+				)
+			)
+		}
+		setSessionReady(true)
+	}, [projectsQ.isPending, projectsQ.data, sessionReady])
+
+	React.useEffect(() => {
+		if (!sessionReady || !state.projectId) return
+		savePersistedQuicksignSession(state)
+	}, [sessionReady, state])
 
 	function patch(updates: Partial<QuickSignState>) {
 		setState(prev => ({ ...prev, ...updates }))
 	}
 
 	function applyProjectSuccess(projectId: string) {
+		const projectRef = formatQuicksignProjectLabel(projectId)
 		patch({
 			isLoading: false,
 			error: null,
 			errorCode: null,
 			projectId,
-			projectRef: formatQuicksignProjectLabel(projectId),
+			projectRef,
 			step: "add_signer",
 		})
+		toast.success(`DocOnChain project ${projectRef} created. Add a signer to continue.`)
 	}
 
 	async function handleUploadSubmit() {
@@ -162,50 +223,9 @@ export function QuickSignContent() {
 				lastName: signer.lastName.trim(),
 			})
 			patch({ isLoading: false, signerAdded: true, step: "plot_fields", error: null })
+			toast.success("Signer added to the DocOnChain project. Continue to plot signature fields.")
 		} catch (e) {
 			const { message, code } = getQuicksignErrorDetails(e, "Failed to add signer.")
-			patch({ isLoading: false, error: message, errorCode: code })
-		}
-	}
-
-	async function handleOpenPlotter() {
-		const projectId = state.projectId
-		if (!projectId) return
-
-		try {
-			const { plotLink: link } = await plotLink.mutateAsync(projectId)
-			const tab = openDoconchainTab(link)
-			if (!tab) {
-				patch({
-					error:
-						"Could not open the plotter. Allow pop-ups for this site, then try Open Plotter again.",
-					errorCode: "DC_POPUP_BLOCKED",
-				})
-				return
-			}
-			patch({
-				plotFields: { ...state.plotFields, plotterOpened: true },
-				error: null,
-				errorCode: null,
-			})
-		} catch (e) {
-			const { message, code } = getQuicksignErrorDetails(e, "Could not open the DocOnChain plotter.")
-			patch({ error: message, errorCode: code })
-			toast.error(message)
-		}
-	}
-
-	async function handlePlotConfirm() {
-		const { plotFields, projectId } = state
-		if (!plotFields.confirmed || !plotFields.plotterOpened || !projectId) return
-
-		patch({ isLoading: true, error: null })
-
-		try {
-			await completePlotting.mutateAsync(projectId)
-			patch({ isLoading: false, step: "create_meeting" })
-		} catch (e) {
-			const { message, code } = getQuicksignErrorDetails(e, "Could not confirm plotting.")
 			patch({ isLoading: false, error: message, errorCode: code })
 		}
 	}
@@ -218,11 +238,23 @@ export function QuickSignContent() {
 	}
 
 	function handleStartAnother() {
+		clearPersistedQuicksignSession()
 		setState({
 			...createInitialQuickSignState(),
 			fixtureFailure: state.fixtureFailure,
 		})
 	}
+
+	function handleStartNewQuicksign() {
+		handleStartAnother()
+		toast.info("QuickSign reset. Upload a new document to begin.")
+	}
+
+	const hasQuicksignProgress =
+		state.projectId !== null ||
+		state.step !== "upload" ||
+		state.upload.file !== null ||
+		state.meetingCreated
 
 	const stepIndex = WIZARD_STEPS.findIndex((s) => s.key === state.step)
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
@@ -260,11 +292,28 @@ export function QuickSignContent() {
 						<Button variant="outline" size="sm" onClick={handleStartAnother}>
 							Reset
 						</Button>
+						<Button
+							variant="outline"
+							size="sm"
+							className="ml-auto"
+							onClick={handleStartNewQuicksign}
+							disabled={state.isLoading || !hasQuicksignProgress}
+						>
+							Start New Quick Sign
+						</Button>
 					</div>
 				</CardContent>
 			</Card>
 
-			{!state.meetingCreated && (
+			{!sessionReady ? (
+				<Card className="mx-auto max-w-lg">
+					<CardContent className="text-muted-foreground py-8 text-center text-sm">
+						Restoring your QuickSign session…
+					</CardContent>
+				</Card>
+			) : null}
+
+			{sessionReady && !state.meetingCreated && (
 				<nav aria-label="Wizard progress" className="flex items-center gap-2">
 					{WIZARD_STEPS.map((ws, i) => {
 						const isCurrent = ws.key === state.step
@@ -298,7 +347,7 @@ export function QuickSignContent() {
 				</nav>
 			)}
 
-			{state.step === "upload" && (
+			{sessionReady && state.step === "upload" && (
 				<StepUpload
 					upload={state.upload}
 					isLoading={state.isLoading}
@@ -312,7 +361,7 @@ export function QuickSignContent() {
 				/>
 			)}
 
-			{state.step === "add_signer" && (
+			{sessionReady && state.step === "add_signer" && (
 				<StepAddSigner
 					signer={state.signer}
 					projectRef={state.projectRef ?? ""}
@@ -324,19 +373,30 @@ export function QuickSignContent() {
 				/>
 			)}
 
-			{state.step === "plot_fields" && (
+			{sessionReady && state.step === "plot_fields" && (
 				<StepPlotFields
+					projectRef={state.projectRef ?? ""}
 					plotFields={state.plotFields}
-					isLoading={state.isLoading || plotLink.isPending}
+					plotterOpened={plotting.plotterOpened || state.plotFields.plotterOpened}
+					isOpeningPlotter={plotting.isOpeningPlotter}
+					isConfirmingPlot={plotting.isConfirmingPlot}
 					error={state.error}
-					onUpdate={(p) => patch({ plotFields: { ...state.plotFields, ...p } })}
-					onOpenPlotter={handleOpenPlotter}
-					onSubmit={handlePlotConfirm}
+					onUpdatePlotFields={p => patch({ plotFields: { ...state.plotFields, ...p } })}
+					onOpenPlotter={() => void plotting.openPlotter()}
+					onContinueAlreadyPlotted={() => void plotting.confirmPlotDone()}
 					onBack={() => patch({ step: "add_signer" as WizardStep })}
 				/>
 			)}
 
-			{state.step === "create_meeting" && (
+			<PlotConfirmDialog
+				open={plotting.plotConfirmOpen}
+				onOpenChange={plotting.setPlotConfirmOpen}
+				documentName={plotting.plotConfirmDocumentName ?? state.upload.fileName}
+				isConfirming={plotting.isConfirmingPlot}
+				onConfirm={() => void plotting.confirmPlotDone()}
+			/>
+
+			{sessionReady && state.step === "create_meeting" && (
 				<StepCreateMeeting
 					meeting={state.meeting}
 					isLoading={state.isLoading}

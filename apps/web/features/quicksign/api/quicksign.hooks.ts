@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 
@@ -33,6 +33,13 @@ type QuicksignFinalizeInput = {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
+
+export function useQuicksignProjectsQuery() {
+	return useQuery({
+		...api.quicksign.list.queryOptions({}),
+		staleTime: 30 * 1000,
+	})
+}
 
 export function useCreateQuicksignProjectMutation() {
 	const queryClient = useQueryClient()

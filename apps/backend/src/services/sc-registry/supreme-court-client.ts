@@ -4,6 +4,12 @@ import { env } from "@/config/env.config"
 
 const log = new Logger("SupremeCourtClient")
 
+const SC_FETCH_TIMEOUT_MS = 45_000
+
+function scFetchTimeoutSignal(): AbortSignal {
+	return AbortSignal.timeout(SC_FETCH_TIMEOUT_MS)
+}
+
 export type ScAddress = {
 	homeStreet: string
 	barangay: string
@@ -149,6 +155,7 @@ export async function getSupremeCourtAccessToken(): Promise<string> {
 			ClientId: clientId,
 			AuthParameters: { USERNAME: username, PASSWORD: password },
 		}),
+		signal: scFetchTimeoutSignal(),
 	})
 
 	const raw = await res.text()
@@ -195,6 +202,7 @@ export async function supremeCourtRequest(
 			"Authorization": `Bearer ${token}`,
 		},
 		body: method === "POST" ? JSON.stringify(payload ?? {}) : undefined,
+		signal: scFetchTimeoutSignal(),
 	})
 
 	const raw = await res.text()
@@ -321,6 +329,7 @@ export async function uploadNotarialPdfToSupremeCourt(args: {
 		method: "PUT",
 		headers: { "Content-Type": "application/pdf" },
 		body: new Uint8Array(args.pdfBytes),
+		signal: scFetchTimeoutSignal(),
 	})
 	if (!putRes.ok) {
 		throw new Error(`SC S3 PDF upload failed (${putRes.status})`)

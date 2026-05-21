@@ -1,0 +1,121 @@
+import { Injectable, Logger } from "@nestjs/common"
+import type { Readable } from "node:stream"
+import { eq } from "drizzle-orm"
+
+import { enpProfiles, fileObjects, users } from "@repo/db/schema"
+
+import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
+import { buildDoconchainStampJsonFromEnpRow } from "@/utils/build-doconchain-document-stamp"
+
+import { DoconchainAdapterService } from "./doconchain-adapter.service"
+import { FilesService } from "@/modules/v1/files/files.service"
+
+function pdfFilenameForDoconchain(name: string): string {
+	const base = name.trim() || "document"
+	return base.toLowerCase().endsWith(".pdf") ? base : `${base}.pdf`
+}
+
+async function readableToBuffer(stream: Readable): Promise<Buffer> {
+	const chunks: Buffer[] = []
+	for await (const chunk of stream) {
+		chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string))
+	}
+	return Buffer.concat(chunks)
+}
+
+/**
+ * Shared DocOnChain project creation for meeting uploads and QuickSign (same API as live session).
+ */
+@Injectable()
+export class DoconchainProjectProvisionService {
+	private readonly log = new Logger(DoconchainProjectProvisionService.name)
+
+	constructor(
+		private readonly dc: DoconchainAdapterService,
+		private readonly files: FilesService
+	) {}
+
+	private async loadEnpForDoconchain(enpUserId: string) {
+		const [row] = await db
+			.select({
+				prefix: enpProfiles.prefix,
+				firstName: enpProfiles.firstName,
+				lastName: enpProfiles.lastName,
+				suffix: enpProfiles.suffix,
+				email: users.email,
+				rollNo: enpProfiles.rollNo,
+				npnCommissionNo: enpProfiles.npnCommissionNo,
+				commissionValidUntil: enpProfiles.commissionValidUntil,
+				ptrNo: enpProfiles.ptrNo,
+				ptrLocation: enpProfiles.ptrLocation,
+				ptrDate: enpProfiles.ptrDate,
+				ibpNo: enpProfiles.ibpNo,
+				ibpDate: enpProfiles.ibpDate,
+				mcleNo: enpProfiles.mcleNo,
+				mclePeriod: enpProfiles.mclePeriod,
+				mcleDate: enpProfiles.mcleDate,
+				notaryAddress: enpProfiles.notaryAddress,
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		return row
+	}
+
+	async createProjectUuidFromPdfFile(args: {
+		enpUserId: string
+		subOrgIds: string[]
+		fileObjectId: string
+		documentName: string
+		logContext: "meeting.upload" | "quicksign.createProject" | "quicksign.retryDcProject"
+	}): Promise<string> {
+		const [fileRow] = await db
+			.select({ mime: fileObjects.mime })
+			.from(fileObjects)
+			.where(eq(fileObjects.id, args.fileObjectId))
+			.limit(1)
+		const mime = (fileRow?.mime ?? "").toLowerCase()
+		if (mime !== "application/pdf") {
+			throw new Error(
+				"DocOnChain requires a PDF. Upload a PDF file, or use a different format only for local viewing."
+			)
+		}
+
+		const enp = await this.loadEnpForDoconchain(args.enpUserId)
+		if (!enp?.email?.trim()) {
+			throw new Error("ENP profile email is required for DocOnChain")
+		}
+		if (!args.subOrgIds.length) {
+			throw new Error("No sub-organization context for file access")
+		}
+
+		const { stream } = await this.files.openDownloadStream(args.fileObjectId, args.subOrgIds)
+		const pdf = await readableToBuffer(stream)
+		const docStamp = buildDoconchainStampJsonFromEnpRow(enp)
+		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+		if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
+			this.log.warn(
+				`DC TOKEN (sensitive) ${args.logContext} email=${enp.email} token=${token}`
+			)
+		}
+		const { uuid } = await this.dc.createProjectFromPdf({
+			token,
+			pdf,
+			filename: pdfFilenameForDoconchain(args.documentName),
+			documentStampJson: docStamp,
+			allowMock: false,
+		})
+		if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
+			this.log.warn(
+				`DC PROJECT (sensitive) ${args.logContext} uuid=${uuid} email=${enp.email}`
+			)
+		} else {
+			this.log.debug(
+				`DC project created ${args.logContext} uuid=…${uuid.slice(-12)} email=${enp.email}`
+			)
+		}
+		return uuid
+	}
+}

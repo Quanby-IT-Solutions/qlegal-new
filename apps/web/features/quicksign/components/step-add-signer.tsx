@@ -43,7 +43,9 @@ export function StepAddSigner({
 		<Card className="mx-auto max-w-lg">
 			<CardHeader>
 				<CardTitle>Add Signer</CardTitle>
-				<CardDescription>Project: {projectRef}</CardDescription>
+				<CardDescription>
+					Project: {projectRef} — registered in DocOnChain as Signer (GUEST).
+				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
 				<div className="space-y-1.5">
