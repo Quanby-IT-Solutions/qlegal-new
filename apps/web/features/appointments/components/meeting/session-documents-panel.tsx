@@ -174,8 +174,8 @@ function DocumentInstrumentCard({
 
 	return (
 		<Card className="flex min-h-0 flex-col overflow-visible shadow-sm">
-			<CardHeader className="space-y-2 px-3 pt-4 pb-3">
-				<CardTitle className="flex flex-col gap-2 text-sm leading-snug font-semibold sm:flex-row sm:items-start">
+			<CardHeader className="space-y-2 px-3 pb-3 pt-4">
+				<CardTitle className="flex flex-col gap-2 text-sm font-semibold leading-snug sm:flex-row sm:items-start">
 					<div className="flex shrink-0 items-start gap-2">
 						<span className="text-muted-foreground mt-0.5 text-xs">≡</span>
 						<span className="bg-muted inline-flex size-7 shrink-0 items-center justify-center rounded-md text-sm">
@@ -183,7 +183,7 @@ function DocumentInstrumentCard({
 						</span>
 					</div>
 					<div className="min-w-0 flex-1 space-y-1.5">
-						<p className="text-sm leading-snug font-medium break-words">{docName}</p>
+						<p className="break-words text-sm font-medium leading-snug">{docName}</p>
 						<p className="text-muted-foreground text-xs">
 							<span className="font-medium">Type:</span> {typeLabel}
 						</p>
@@ -193,7 +193,7 @@ function DocumentInstrumentCard({
 					Uploaded for this session.
 				</CardDescription>
 			</CardHeader>
-			<CardContent className="flex flex-1 flex-col gap-3 px-3 pt-0 pb-4">
+			<CardContent className="flex flex-1 flex-col gap-3 px-3 pb-4 pt-0">
 				<p className="text-muted-foreground text-xs">
 					{sizeText} • {mimeLabel(attachment.mimeType)}
 				</p>
