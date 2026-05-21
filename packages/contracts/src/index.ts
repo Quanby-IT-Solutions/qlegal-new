@@ -56,6 +56,7 @@ export type {
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
 export type {
 	HypervergeSdkCallbackInput,
+	HypervergeWorkflowKind,
 	OnboardingProgress,
 	StartHypervergeAttemptResponse,
 } from "./modules/v1/onboarding/onboarding.schema.js"

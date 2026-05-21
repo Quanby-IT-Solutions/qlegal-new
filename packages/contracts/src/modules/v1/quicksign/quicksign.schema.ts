@@ -1,6 +1,9 @@
 import { z } from "zod"
 
-import { AppointmentNotarizationTypeEnum, AppointmentSessionModeEnum } from "../appointments/appointments.schema.js"
+import {
+	AppointmentNotarizationTypeEnum,
+	AppointmentSessionModeEnum,
+} from "../appointments/appointments.schema.js"
 import { QuicksignStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
 
@@ -72,7 +75,12 @@ export const QuicksignFinalizeSchema = z.object({
 	id: z.coerce.string(),
 	clientUserId: z.string().min(1),
 	scheduledAt: z.string(),
-	durationMinutes: z.number().int().positive().max(24 * 60).default(60),
+	durationMinutes: z
+		.number()
+		.int()
+		.positive()
+		.max(24 * 60)
+		.default(60),
 	title: z.string().min(1).max(255).optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.default("acknowledgment"),
 	sessionMode: AppointmentSessionModeEnum.default("remote"),
