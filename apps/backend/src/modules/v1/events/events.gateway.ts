@@ -30,6 +30,11 @@ const joinDmSchema = z.object({
 	conversationId: z.string().min(1),
 })
 
+const dmTypingSchema = z.object({
+	conversationId: z.string().min(1),
+	isTyping: z.boolean(),
+})
+
 export type QlegalSocketData = {
 	userId?: string
 }
@@ -166,6 +171,39 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			return
 		}
 		await client.leave(dmRoom(parsed.data.conversationId))
+	}
+
+	@SubscribeMessage("dm:typing")
+	async handleDmTyping(client: Socket, raw: unknown): Promise<void> {
+		const parsed = dmTypingSchema.safeParse(raw)
+		if (!parsed.success) {
+			client.emit("ws:error", {
+				code: "invalid_payload",
+				message: "dm:typing expects { conversationId: string, isTyping: boolean }",
+			})
+			return
+		}
+
+		const userId = client.data.userId
+		if (!userId) {
+			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
+			return
+		}
+
+		const allowed = await verifyDmMembership(userId, parsed.data.conversationId)
+		if (!allowed) {
+			client.emit("ws:error", {
+				code: "dm_forbidden",
+				message: "You are not allowed to type in this DM room",
+			})
+			return
+		}
+
+		this.eventsService.emitToDm(parsed.data.conversationId, "dm:typing", {
+			conversationId: parsed.data.conversationId,
+			senderUserId: userId,
+			isTyping: parsed.data.isTyping,
+		})
 	}
 }
 
