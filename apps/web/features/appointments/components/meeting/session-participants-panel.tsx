@@ -2,7 +2,13 @@
 
 import { useParticipants } from "@livekit/components-react"
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 
 export function SessionParticipantsPanel({ selfDisplayName }: { selfDisplayName: string }) {
 	const participants = useParticipants()
@@ -11,7 +17,9 @@ export function SessionParticipantsPanel({ selfDisplayName }: { selfDisplayName:
 		<Card className="flex flex-col">
 			<CardHeader className="shrink-0 pb-2">
 				<CardTitle className="text-sm font-semibold">Participants</CardTitle>
-				<CardDescription className="text-xs">Everyone currently in this LiveKit room.</CardDescription>
+				<CardDescription className="text-xs">
+					Everyone currently in this LiveKit room.
+				</CardDescription>
 			</CardHeader>
 			<CardContent>
 				{participants.length === 0 ? (
@@ -22,9 +30,14 @@ export function SessionParticipantsPanel({ selfDisplayName }: { selfDisplayName:
 							const display = p.name?.trim() || p.identity
 							const isYou = display === selfDisplayName || p.identity === selfDisplayName
 							return (
-								<li key={`${p.identity}-${idx}`} className="flex items-center justify-between gap-2 text-xs">
+								<li
+									key={`${p.identity}-${idx}`}
+									className="flex items-center justify-between gap-2 text-xs"
+								>
 									<span className="truncate">{display}</span>
-									<span className="text-muted-foreground shrink-0">{isYou ? "You" : "Connected"}</span>
+									<span className="text-muted-foreground shrink-0">
+										{isYou ? "You" : "Connected"}
+									</span>
 								</li>
 							)
 						})}

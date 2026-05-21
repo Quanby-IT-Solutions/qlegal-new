@@ -7,9 +7,9 @@ import { toast } from "sonner"
 import type { AppointmentAttachment } from "@repo/contracts"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { orpc, orpcClient } from "@/services/orpc/client"
 import { extractDoconchainLink } from "@/features/appointments/lib/extract-doconchain-link"
 import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-plot-window"
-import { orpc, orpcClient } from "@/services/orpc/client"
 
 import { useAppointmentAttachmentsQuery } from "./meeting.hooks"
 
@@ -42,7 +42,9 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 	const [userConfirmedPlottedDocumentIds, setUserConfirmedPlottedDocumentIds] = React.useState(
 		() => new Set<string>()
 	)
-	const [localSignedDocumentIds, setLocalSignedDocumentIds] = React.useState(() => new Set<string>())
+	const [localSignedDocumentIds, setLocalSignedDocumentIds] = React.useState(
+		() => new Set<string>()
+	)
 
 	const plotPopupDocumentIdRef = React.useRef<string | null>(null)
 	const plotOpenedAtRef = React.useRef(0)
@@ -100,22 +102,25 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 		}
 	}, [clearPlotWatchers, clearSignWatchers])
 
-	const tryOpenPlotConfirmDialog = React.useCallback((documentId: string) => {
-		if (plotConfirmTriggeredRef.current) return
-		if (plotPopupDocumentIdRef.current !== documentId) return
+	const tryOpenPlotConfirmDialog = React.useCallback(
+		(documentId: string) => {
+			if (plotConfirmTriggeredRef.current) return
+			if (plotPopupDocumentIdRef.current !== documentId) return
 
-		const elapsed = Date.now() - plotOpenedAtRef.current
-		if (elapsed < POPUP_MIN_OPEN_MS) return
+			const elapsed = Date.now() - plotOpenedAtRef.current
+			if (elapsed < POPUP_MIN_OPEN_MS) return
 
-		const win = plotPopupWindowRef.current
-		if (win && !win.closed) return
+			const win = plotPopupWindowRef.current
+			if (win && !win.closed) return
 
-		plotConfirmTriggeredRef.current = true
-		clearPlotWatchers()
-		preGeneratedPlotLinksRef.current.delete(documentId)
-		setPlotConfirmDocumentId(documentId)
-		plotPopupDocumentIdRef.current = null
-	}, [clearPlotWatchers])
+			plotConfirmTriggeredRef.current = true
+			clearPlotWatchers()
+			preGeneratedPlotLinksRef.current.delete(documentId)
+			setPlotConfirmDocumentId(documentId)
+			plotPopupDocumentIdRef.current = null
+		},
+		[clearPlotWatchers]
+	)
 
 	React.useEffect(() => {
 		const id = setInterval(() => {
@@ -183,9 +188,7 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 					signMarkTriggeredRef.current = false
 					const msg = getOrpcMutationErrorMessage(e, "")
 					if (!/not found|forbidden/i.test(msg) && msg.length > 0) {
-						toast.error(
-							getOrpcMutationErrorMessage(e, "Could not update your signature status.")
-						)
+						toast.error(getOrpcMutationErrorMessage(e, "Could not update your signature status."))
 					}
 				}
 			})()
@@ -194,12 +197,7 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 	)
 
 	const onPreGeneratedLink = React.useCallback(
-		(
-			documentId: string,
-			link: string,
-			projectUuid: string,
-			kind: PreGenKind
-		) => {
+		(documentId: string, link: string, projectUuid: string, kind: PreGenKind) => {
 			if (kind === "plot") {
 				preGeneratedPlotLinksRef.current.set(documentId, link)
 				return
@@ -232,12 +230,7 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 	)
 
 	const handleSignClick = React.useCallback(
-		async (
-			projectUuid: string,
-			email: string,
-			documentId: string,
-			isPlotting: boolean
-		) => {
+		async (projectUuid: string, email: string, documentId: string, isPlotting: boolean) => {
 			if (isPlotting) {
 				if (!isEnp) return
 

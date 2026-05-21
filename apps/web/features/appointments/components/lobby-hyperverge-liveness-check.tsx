@@ -5,9 +5,14 @@ import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-
 import {
 	useSessionLivenessStatusQuery,
 	useStartHostedLivenessMutation,
@@ -27,7 +32,8 @@ export function LobbyHypervergeLivenessCheck({
 	const startMut = useStartHostedLivenessMutation()
 	const [lastError, setLastError] = React.useState<string | null>(null)
 
-	const isVerified = statusQ.data?.isVerified === true
+	const statusData = statusQ.data as { isVerified?: boolean } | undefined
+	const isVerified = statusData?.isVerified === true
 	const busy = startMut.isPending || statusQ.isFetching
 
 	React.useEffect(() => {
@@ -37,7 +43,10 @@ export function LobbyHypervergeLivenessCheck({
 	async function runHostedLiveness() {
 		setLastError(null)
 		try {
-			const result = await startMut.mutateAsync({ appointmentId })
+			const startMutate = startMut.mutateAsync as unknown as (vars: {
+				appointmentId: string
+			}) => Promise<{ redirectUrl?: string | null }>
+			const result = await startMutate({ appointmentId })
 			if (!result.redirectUrl) {
 				throw new Error("No redirect URL returned from HyperVerge")
 			}
@@ -58,15 +67,17 @@ export function LobbyHypervergeLivenessCheck({
 			<CardHeader>
 				<CardTitle className="text-base">Identity liveness (HyperVerge)</CardTitle>
 				<CardDescription>
-					Complete a quick selfie liveness check so we can confirm you are the signed-in account holder before the
-					encrypted meeting opens. Uses HyperVerge{" "}
-					<span className="font-mono text-xs">workflow_liveness</span> (selfie only, separate from full KYC on
-					Profile).
+					Complete a quick selfie liveness check so we can confirm you are the signed-in account
+					holder before the encrypted meeting opens. Uses HyperVerge{" "}
+					<span className="font-mono text-xs">workflow_liveness</span> (selfie only, separate from
+					full KYC on Profile).
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">
 				<div className="flex flex-wrap items-center gap-2">
-					<span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Liveness</span>
+					<span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+						Liveness
+					</span>
 					<Badge variant="outline">
 						{statusQ.isLoading ? "Checking…" : isVerified ? "Complete" : "Required"}
 					</Badge>

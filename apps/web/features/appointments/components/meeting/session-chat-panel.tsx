@@ -6,11 +6,17 @@ import { format, parseISO } from "date-fns"
 import type { SessionChatMessage } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import {
-	ensureQlegalSocketConnected,
 	emitQlegalClientEvent,
+	ensureQlegalSocketConnected,
 	subscribeQlegalEvent,
 } from "@/services/ws/ws-client"
 
@@ -60,7 +66,8 @@ export function SessionChatPanel({
 			<CardHeader className="shrink-0 pb-2">
 				<CardTitle className="text-sm font-semibold">Meeting log</CardTitle>
 				<CardDescription className="text-xs">
-					Messages are saved with the session for your audit trail. Signing uses the instruments panel.
+					Messages are saved with the session for your audit trail. Signing uses the instruments
+					panel.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex min-h-0 flex-1 flex-col gap-2">
@@ -73,14 +80,14 @@ export function SessionChatPanel({
 						{messages.map(m => (
 							<div key={m.id} className="text-xs">
 								<div className="text-muted-foreground flex flex-wrap gap-x-2 gap-y-0.5">
-									<span className="font-medium text-foreground">
+									<span className="text-foreground font-medium">
 										{selfDisplayHint && m.senderName === selfDisplayHint ? "You" : m.senderName}
 									</span>
 									<span title={m.createdAt} className="font-mono text-[10px]">
 										{format(parseISO(m.createdAt), "h:mm a")}
 									</span>
 								</div>
-								<p className="mt-1 whitespace-pre-wrap text-foreground/90">{m.body}</p>
+								<p className="text-foreground/90 mt-1 whitespace-pre-wrap">{m.body}</p>
 							</div>
 						))}
 						<div ref={bottomRef} />
@@ -102,7 +109,12 @@ export function SessionChatPanel({
 						title="Message is persisted on the server for this session"
 						className="min-w-0 flex-1 text-sm"
 					/>
-					<Button type="submit" size="sm" disabled={send.isPending || !draft.trim()} title="Send to all participants">
+					<Button
+						type="submit"
+						size="sm"
+						disabled={send.isPending || !draft.trim()}
+						title="Send to all participants"
+					>
 						Send
 					</Button>
 				</form>

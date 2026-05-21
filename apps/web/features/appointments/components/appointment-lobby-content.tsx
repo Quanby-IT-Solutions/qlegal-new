@@ -4,25 +4,29 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-
 import { useQueryClient } from "@tanstack/react-query"
 
 import type { Appointment, JoinTokenPayload } from "@repo/contracts"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { orpc } from "@/services/orpc/client"
 import {
 	useAppointmentQuery,
 	useAppointmentStatusMutation,
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { orpc } from "@/services/orpc/client"
-
-import { canAccessMeetingLobby } from "../lib/meeting-access"
 
 import { storeJoinPayload } from "../lib/livekit-join-storage"
+import { canAccessMeetingLobby } from "../lib/meeting-access"
 import { LobbyGeolocationCheck } from "./lobby-geolocation-check"
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 
@@ -59,7 +63,8 @@ export function AppointmentLobbyContent({ appointmentId }: { appointmentId: stri
 		return (
 			<div className="space-y-4">
 				<p className="text-muted-foreground text-sm">
-					The lobby is only available once this booking is confirmed, or while the session is in progress.
+					The lobby is only available once this booking is confirmed, or while the session is in
+					progress.
 				</p>
 				<Link href={"/appointments" as Route} className={buttonVariants({ variant: "outline" })}>
 					Back
@@ -135,14 +140,21 @@ export function AppointmentLobbyContent({ appointmentId }: { appointmentId: stri
 				</CardContent>
 			</Card>
 
-			<LobbyHypervergeLivenessCheck appointmentId={appointmentId} onVerifiedChange={setIdentityOk} />
+			<LobbyHypervergeLivenessCheck
+				appointmentId={appointmentId}
+				onVerifiedChange={setIdentityOk}
+			/>
 
 			<LobbyGeolocationCheck onVerifiedChange={setGeoOk} />
 
 			{meetErr && <p className="text-destructive text-sm">{meetErr}</p>}
 
 			<div className="flex flex-wrap gap-3">
-				<Button disabled={busy || !geoOk || !identityOk} type="button" onClick={() => void enterMeeting()}>
+				<Button
+					disabled={busy || !geoOk || !identityOk}
+					type="button"
+					onClick={() => void enterMeeting()}
+				>
 					{busy ? "Preparing meeting…" : "Enter encrypted meeting"}
 				</Button>
 			</div>
