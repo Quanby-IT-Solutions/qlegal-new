@@ -2,7 +2,6 @@ import { ForbiddenException } from "@nestjs/common"
 import { type Reflector } from "@nestjs/core"
 
 import { TENANT_SUB_ORG_INPUT_PATH_KEY } from "../decorators/tenant-sub-org.decorator"
-
 import { TenancyGuard } from "./tenancy.guard"
 
 describe("TenancyGuard", () => {
@@ -13,7 +12,9 @@ describe("TenancyGuard", () => {
 		query: Record<string, unknown> = {}
 	) => {
 		const reflector = {
-			getAllAndOverride: jest.fn((key: string) => (key === TENANT_SUB_ORG_INPUT_PATH_KEY ? path : undefined)),
+			getAllAndOverride: jest.fn((key: string) =>
+				key === TENANT_SUB_ORG_INPUT_PATH_KEY ? path : undefined
+			),
 		} as unknown as Reflector
 		const guard = new TenancyGuard(reflector)
 		const context = {
@@ -58,7 +59,9 @@ describe("TenancyGuard", () => {
 
 	it("reads sub-org id from route params", () => {
 		const reflector = {
-			getAllAndOverride: jest.fn((key: string) => (key === TENANT_SUB_ORG_INPUT_PATH_KEY ? "id" : undefined)),
+			getAllAndOverride: jest.fn((key: string) =>
+				key === TENANT_SUB_ORG_INPUT_PATH_KEY ? "id" : undefined
+			),
 		} as unknown as Reflector
 		const guard = new TenancyGuard(reflector)
 		const context = {
