@@ -6,6 +6,7 @@ import { ConsoleEmailAdapter } from "@/services/email/console-email.adapter"
 import { ResendEmailAdapter } from "@/services/email/resend-email.adapter"
 
 import { EventsModule } from "../events/events.module"
+import { FilesModule } from "../files/files.module"
 import { RegistryModule } from "../registry/registry.module"
 import { SessionsModule } from "../sessions/sessions.module"
 
@@ -14,7 +15,7 @@ import { AppointmentsController } from "./appointments.controller"
 import { AppointmentsService } from "./appointments.service"
 
 @Module({
-	imports: [EventsModule, RegistryModule, forwardRef(() => SessionsModule)],
+	imports: [EventsModule, FilesModule, RegistryModule, forwardRef(() => SessionsModule)],
 	controllers: [AppointmentsController],
 	providers: [
 		AppointmentsService,

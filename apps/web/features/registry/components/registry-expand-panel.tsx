@@ -1,18 +1,15 @@
 "use client"
 
 import { Badge } from "@/core/components/ui/badge"
-import { buttonVariants } from "@/core/components/ui/button"
-import { cn } from "@/core/lib/utils"
 
-import { notarizedPdfDownloadFilename, type RegistryAct } from "../lib/fixtures"
-import { RegistryVaultFetchButton } from "./registry-vault-fetch-button"
+import type { RegistryAct } from "../lib/fixtures"
+import { RegistryNotarizedPdfCell } from "./registry-notarized-pdf-cell"
 
 interface RegistryExpandPanelProps {
 	act: RegistryAct
-	onRefetchList: () => void
 }
 
-export function RegistryExpandPanel({ act, onRefetchList }: RegistryExpandPanelProps) {
+export function RegistryExpandPanel({ act }: RegistryExpandPanelProps) {
 	return (
 		<div className="space-y-3 px-6 py-4">
 			<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -54,37 +51,8 @@ export function RegistryExpandPanel({ act, onRefetchList }: RegistryExpandPanelP
 				</div>
 
 				<div>
-					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">Notarized document</h4>
-					{act.dcVaultLink.trim() ? (
-						<div className="flex flex-wrap gap-2">
-							<a
-								href={act.dcVaultLink}
-								target="_blank"
-								rel="noopener noreferrer"
-								className={cn(buttonVariants({ variant: "default", size: "sm" }), "inline-flex")}
-							>
-								View notarized PDF
-							</a>
-							<a
-								href={act.dcVaultLink}
-								download={notarizedPdfDownloadFilename(act)}
-								target="_blank"
-								rel="noopener noreferrer"
-								className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "inline-flex")}
-							>
-								Download notarized PDF
-							</a>
-						</div>
-					) : (
-						<div className="flex flex-wrap items-center gap-2">
-							<span className="text-muted-foreground text-sm">
-								{act.doconchainProjectUuid
-									? "Not linked yet — fetch when DocOnChain shows completed."
-									: "Not available"}
-							</span>
-							<RegistryVaultFetchButton act={act} onAfterSuccess={onRefetchList} />
-						</div>
-					)}
+					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">Notarized PDF</h4>
+					<RegistryNotarizedPdfCell act={act} />
 				</div>
 
 				<div>

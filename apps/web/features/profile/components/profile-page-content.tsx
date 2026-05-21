@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
 
@@ -13,7 +14,7 @@ import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
 import { orpc } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { FIXTURE_ENP_PROFILE, type EnpProfile } from "@/features/onboarding/lib/fixtures"
+import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 
 import { EditableCard } from "./editable-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
@@ -45,12 +46,69 @@ function ReadOnlyField({ label, value }: { label: string; value: string }) {
 	)
 }
 
+type ProfileFormState = {
+	firstName: string
+	middleName: string
+	lastName: string
+	email: string
+	phone: string
+	rollNumber: string
+	npn: string
+	commissionExpiry: string
+	ptrNumber: string
+	ibpNumber: string
+	mcleNumber: string
+	officeAddress: string
+	residentialAddress: string
+	commissionArea: string
+}
+
+function emptyProfileForm(): ProfileFormState {
+	return {
+		firstName: "",
+		middleName: "",
+		lastName: "",
+		email: "",
+		phone: "",
+		rollNumber: "",
+		npn: "",
+		commissionExpiry: "",
+		ptrNumber: "",
+		ibpNumber: "",
+		mcleNumber: "",
+		officeAddress: "",
+		residentialAddress: "",
+		commissionArea: "",
+	}
+}
+
+function profileToForm(profile: UserProfile): ProfileFormState {
+	const parts = profile.name.trim().split(/\s+/).filter(Boolean)
+	return {
+		firstName: parts[0] ?? "",
+		middleName: parts.length > 2 ? parts.slice(1, -1).join(" ") : "",
+		lastName: parts.length > 1 ? (parts[parts.length - 1] ?? "") : "",
+		email: profile.email,
+		phone: profile.phone ?? "",
+		rollNumber: profile.rollNumber ?? "",
+		npn: profile.commissionNumber ?? "",
+		commissionExpiry: profile.commissionExpiry ?? "",
+		ptrNumber: profile.ptrNumber ?? "",
+		ibpNumber: profile.ibpNumber ?? "",
+		mcleNumber: profile.mcleNumber ?? "",
+		officeAddress: profile.officeAddress ?? "",
+		residentialAddress: profile.residentialAddress ?? "",
+		commissionArea: profile.commissionArea ?? profile.regionProvinceCity ?? "",
+	}
+}
+
 export function ProfilePageContent() {
 	const searchParams = useSearchParams()
 	const queryClient = useQueryClient()
 	const { data: profileData, isPending, isError, refetch } = useAuthProfileMeQuery()
+	const updateProfile = useUpdateAuthProfileMutation()
 	const profile = profileData as UserProfile | undefined
-	const [form, setForm] = React.useState<EnpProfile>(FIXTURE_ENP_PROFILE)
+	const [form, setForm] = React.useState<ProfileFormState>(emptyProfileForm)
 
 	React.useEffect(() => {
 		if (searchParams.get("focus") !== "kyc") return
@@ -67,21 +125,43 @@ export function ProfilePageContent() {
 		void refetch()
 	}
 
-	function update(field: keyof EnpProfile, value: string) {
+	function update(field: keyof ProfileFormState, value: string) {
 		setForm(prev => ({ ...prev, [field]: value }))
 	}
 
 	React.useEffect(() => {
 		if (!profile) return
-		const parts = profile.name.trim().split(/\s+/).filter(Boolean)
-		setForm(prev => ({
-			...prev,
-			firstName: parts[0] ?? prev.firstName,
-			lastName: parts.length > 1 ? parts.slice(1).join(" ") : prev.lastName,
-			email: profile.email,
-			phone: profile.phone ?? prev.phone,
-		}))
+		setForm(profileToForm(profile))
 	}, [profile])
+
+	const savePersonal = () => {
+		const name = [form.firstName, form.middleName, form.lastName].filter(Boolean).join(" ").trim()
+		if (!name) {
+			toast.error("Enter at least a first and last name.")
+			return
+		}
+		void updateProfile
+			.mutateAsync({ name, phone: form.phone.trim() || undefined })
+			.then(() => toast.success("Personal information saved"))
+			.catch(() => toast.error("Could not save personal information"))
+	}
+
+	const saveNotarial = () => {
+		void updateProfile
+			.mutateAsync({
+				rollNumber: form.rollNumber.trim() || undefined,
+				commissionNumber: form.npn.trim() || undefined,
+				commissionExpiry: form.commissionExpiry.trim() || undefined,
+				ptrNumber: form.ptrNumber.trim() || undefined,
+				ibpNumber: form.ibpNumber.trim() || undefined,
+				mcleNumber: form.mcleNumber.trim() || undefined,
+				officeAddress: form.officeAddress.trim() || undefined,
+				residentialAddress: form.residentialAddress.trim() || undefined,
+				commissionArea: form.commissionArea.trim() || undefined,
+			})
+			.then(() => toast.success("Notarial credentials saved"))
+			.catch(() => toast.error("Could not save notarial credentials"))
+	}
 
 	if (isPending) {
 		return <p className="text-muted-foreground text-sm">Loading profile…</p>
@@ -111,7 +191,7 @@ export function ProfilePageContent() {
 			) : null}
 
 			{/* Personal information */}
-			<EditableCard title="Personal Information">
+			<EditableCard title="Personal Information" onSave={savePersonal}>
 				{editing =>
 					editing ? (
 						<div className="grid gap-4 sm:grid-cols-3">
@@ -171,7 +251,7 @@ export function ProfilePageContent() {
 
 			{/* Notarial credentials — ENP only */}
 			{isEnp && (
-				<EditableCard title="Notarial Credentials">
+				<EditableCard title="Notarial Credentials" onSave={saveNotarial}>
 					{editing =>
 						editing ? (
 							<div className="grid gap-4 sm:grid-cols-2">
@@ -189,6 +269,15 @@ export function ProfilePageContent() {
 										id="nc-npn"
 										value={form.npn}
 										onChange={e => update("npn", e.target.value)}
+									/>
+								</div>
+								<div className="space-y-1.5">
+									<Label htmlFor="nc-expiry">Commission valid until</Label>
+									<Input
+										id="nc-expiry"
+										type="date"
+										value={form.commissionExpiry}
+										onChange={e => update("commissionExpiry", e.target.value)}
 									/>
 								</div>
 								<div className="space-y-1.5">
@@ -244,6 +333,7 @@ export function ProfilePageContent() {
 							<div className="grid gap-4 sm:grid-cols-2">
 								<ReadOnlyField label="Roll Number" value={form.rollNumber} />
 								<ReadOnlyField label="NPN" value={form.npn} />
+								<ReadOnlyField label="Commission valid until" value={form.commissionExpiry} />
 								<ReadOnlyField label="PTR Number" value={form.ptrNumber} />
 								<ReadOnlyField label="IBP Number" value={form.ibpNumber} />
 								<ReadOnlyField label="MCLE Number" value={form.mcleNumber} />

@@ -2,262 +2,242 @@
 
 import * as React from "react"
 
-import type { UserProfile } from "@repo/contracts"
-
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
 	DialogContent,
+	DialogDescription,
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-	DialogTrigger,
 } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { Textarea } from "@/core/components/ui/textarea"
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/core/components/ui/select"
+import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { toast } from "sonner"
+import {
+	MEETING_DOCUMENT_TYPE_PRESETS,
+	type MeetingDocumentTypePreset,
+} from "@/features/appointments/lib/meeting-document-types"
+import { validateMeetingDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 
-import { useEnsureDocoChainTokenMutation, useUploadMeetingDocumentMutation } from "../../api/meeting.hooks"
+const CUSTOM_TYPE_VALUE = "__custom__"
 
-type NotarizationType = "ACKNOWLEDGMENT" | "AFFIRMATION" | "JURAT" | "SIGNATURE_WITNESSING"
-
-export interface MeetingDocumentUploadResult {
-	fileObjectId: string
-	documentName?: string
-	notarizationType?: NotarizationType
-	fees?: number
-	sizeBytes?: number
-	/** Internal id for this **meeting** signing project row (oRPC field name; not the standalone QuickSign product). */
-	quicksignProjectId: string | null
-	docoChainProjectUuid: string | null
-	docoChain: { projectCreated: boolean; pendingManual: boolean }
-}
-
-const NOTARIZATION_OPTIONS: NotarizationType[] = [
-	"ACKNOWLEDGMENT",
-	"AFFIRMATION",
-	"JURAT",
-	"SIGNATURE_WITNESSING",
-]
-
-function isPdf(file: File): boolean {
-	return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
-}
-
-function fileTooLarge(file: File): boolean {
-	return file.size > 10 * 1024 * 1024
-}
-
-/** Default document label from uploaded filename (strip .pdf). */
-function defaultDocumentNameFromFile(file: File): string {
-	const base = file.name.replace(/\\/g, "/").split("/").pop()?.trim() ?? file.name.trim()
-	const lower = base.toLowerCase()
-	if (lower.endsWith(".pdf")) {
-		return base.slice(0, -4).trim() || base
-	}
-	return base
-}
-
-async function fileToBase64(file: File): Promise<string> {
-	const buffer = await file.arrayBuffer()
-	const bytes = new Uint8Array(buffer)
-	let binary = ""
-	for (let i = 0; i < bytes.length; i += 1) {
-		binary += String.fromCharCode(bytes[i]!)
-	}
-	return btoa(binary)
+interface UploadDocumentModalProps {
+	open: boolean
+	onOpenChange: (open: boolean) => void
+	isSubmitting: boolean
+	onSubmit: (payload: {
+		file: File
+		documentName: string
+		documentType: string
+	}) => void | Promise<void>
 }
 
 export function UploadDocumentModal({
-	appointmentId,
-	onCreated,
-	triggerLabel = "Upload document",
-}: {
-	appointmentId: string
-	onCreated?: (project: MeetingDocumentUploadResult) => void
-	triggerLabel?: string
-}) {
-	const profileQ = useAuthProfileMeQuery()
-	const profile = profileQ.data as UserProfile | undefined
-	const uploadMeetingDocument = useUploadMeetingDocumentMutation()
-	const ensureToken = useEnsureDocoChainTokenMutation()
-
-	const [open, setOpen] = React.useState(false)
+	open,
+	onOpenChange,
+	isSubmitting,
+	onSubmit,
+}: UploadDocumentModalProps) {
 	const [file, setFile] = React.useState<File | null>(null)
 	const [documentName, setDocumentName] = React.useState("")
-	const [description, setDescription] = React.useState("")
-	const [notarizationType, setNotarizationType] = React.useState<NotarizationType | "">("")
-	const [error, setError] = React.useState<string | null>(null)
-	const warmedTokenMeetingIdRef = React.useRef<string | null>(null)
-	const fileInputId = React.useId()
+	const [typeSelection, setTypeSelection] = React.useState<MeetingDocumentTypePreset | typeof CUSTOM_TYPE_VALUE>(
+		"SIGNATURE_WITNESSING"
+	)
+	const [customType, setCustomType] = React.useState("")
+	const [fileError, setFileError] = React.useState<string | null>(null)
+	const [formError, setFormError] = React.useState<string | null>(null)
+	const inputRef = React.useRef<HTMLInputElement>(null)
 
-	const role = profile?.role
-	const busy = uploadMeetingDocument.isPending
+	function resetForm() {
+		setFile(null)
+		setDocumentName("")
+		setTypeSelection("SIGNATURE_WITNESSING")
+		setCustomType("")
+		setFileError(null)
+		setFormError(null)
+	}
 
 	React.useEffect(() => {
-		if (!open) {
-			warmedTokenMeetingIdRef.current = null
-			return
-		}
-		if (warmedTokenMeetingIdRef.current === appointmentId) return
-		warmedTokenMeetingIdRef.current = appointmentId
-		void ensureToken.mutateAsync({ meetingId: appointmentId }).catch(() => undefined)
-	}, [open, ensureToken, appointmentId])
+		if (!open) resetForm()
+	}, [open])
 
-	function validateCommonFields(): { feesValue: number; type: NotarizationType } | null {
-		if (!notarizationType) {
-			setError("Notarization type is required.")
-			return null
-		}
-		// Server contract currently requires fees; keep a sensible default
-		// while the modal focuses on the requested fields.
-		return { feesValue: 250, type: notarizationType }
-	}
-
-	async function onSubmit(e: React.FormEvent) {
-		e.preventDefault()
-		const common = validateCommonFields()
-		if (!common) return
-		if (!file) {
-			setError("Please choose a PDF file.")
-			return
-		}
-		if (!isPdf(file)) {
-			setError("Only PDF files are allowed.")
-			return
-		}
-		if (fileTooLarge(file)) {
-			setError("File size must be 10MB or less.")
-			return
-		}
-		if (!documentName.trim()) {
-			setError("Document name is required.")
-			return
-		}
-		setError(null)
-		try {
-			const base64 = await fileToBase64(file)
-			const project = await uploadMeetingDocument.mutateAsync({
-				meetingId: appointmentId,
-				name: documentName.trim(),
-				file: base64,
-				mimeType: "application/pdf",
-				size: file.size,
-				description: description.trim() || undefined,
-				notarizationType: common.type,
-				fees: common.feesValue,
-			})
-			toast.success("Document uploaded and Doconchain project created.")
-			onCreated?.(project)
-			setOpen(false)
+	function applyFile(next: File | null) {
+		setFileError(null)
+		if (!next) {
 			setFile(null)
-			setDocumentName("")
-			setDescription("")
-			setNotarizationType("")
-		} catch (err) {
-			const message = err instanceof Error ? err.message : "Could not upload document."
-			setError(message)
-			toast.error(message)
+			return
+		}
+		const err = validateMeetingDocumentFile(next)
+		if (err) {
+			setFileError(err)
+			setFile(null)
+			return
+		}
+		setFile(next)
+		if (!documentName.trim()) {
+			const base = next.name.replace(/\.(pdf|docx)$/i, "")
+			setDocumentName(base)
 		}
 	}
+
+	function handleFileInputChange(e: React.ChangeEvent<HTMLInputElement>) {
+		applyFile(e.target.files?.[0] ?? null)
+	}
+
+	function handleDrop(e: React.DragEvent) {
+		e.preventDefault()
+		applyFile(e.dataTransfer.files?.[0] ?? null)
+	}
+
+	function resolvedDocumentType(): string | null {
+		if (typeSelection === CUSTOM_TYPE_VALUE) {
+			const trimmed = customType.trim()
+			return trimmed.length > 0 ? trimmed : null
+		}
+		return typeSelection
+	}
+
+	async function handleSubmit(e: React.FormEvent) {
+		e.preventDefault()
+		setFormError(null)
+		if (!file) {
+			setFileError("Select a document file to upload.")
+			return
+		}
+		const name = documentName.trim()
+		if (!name) {
+			setFormError("Enter a document name.")
+			return
+		}
+		const docType = resolvedDocumentType()
+		if (!docType) {
+			setFormError("Enter a custom document type or choose a preset.")
+			return
+		}
+		await onSubmit({ file, documentName: name, documentType: docType })
+	}
+
+	const canSubmit =
+		Boolean(file) &&
+		documentName.trim().length > 0 &&
+		Boolean(resolvedDocumentType()) &&
+		!fileError &&
+		!isSubmitting
 
 	return (
-		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogTrigger
-				render={<Button size="sm" variant="secondary" className="w-full sm:w-auto" />}
-				disabled={role !== "enp"}
-				title={
-					role !== "enp"
-						? "Only ENP can upload and create signing projects in this session."
-						: "Upload a PDF and auto-create its Doconchain project"
-				}
-			>
-				{triggerLabel}
-			</DialogTrigger>
-			<DialogContent className="sm:max-w-xl">
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent className="max-w-lg">
 				<DialogHeader>
-					<DialogTitle className="text-lg">Upload Document for Notarization</DialogTitle>
+					<DialogTitle>Upload document</DialogTitle>
+					<DialogDescription>
+						Add an instrument for this session. Participants will see it in the Docs panel.
+					</DialogDescription>
 				</DialogHeader>
 
-				<form className="space-y-4" onSubmit={onSubmit}>
+				<form className="space-y-4" onSubmit={e => void handleSubmit(e)}>
 					<div className="space-y-1.5">
-						<Label className="text-xs font-semibold tracking-wide">DOCUMENT FILE *</Label>
-						<label
-							htmlFor={fileInputId}
+						<Label>Document file</Label>
+						<div
+							role="button"
+							tabIndex={0}
+							onKeyDown={e => {
+								if (e.key === "Enter" || e.key === " ") inputRef.current?.click()
+							}}
+							onClick={() => inputRef.current?.click()}
+							onDragOver={e => e.preventDefault()}
+							onDrop={handleDrop}
 							className={cn(
-								"border-primary/40 hover:border-primary/70 bg-muted/10 flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed px-4 py-9 text-center transition-colors",
-								busy && "pointer-events-none opacity-60"
+								"border-border hover:bg-muted/40 flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed px-4 py-8 text-center transition-colors",
+								file && "border-primary/40 bg-muted/30"
 							)}
 						>
-							<div className="text-muted-foreground mb-3 text-3xl leading-none">📄</div>
-							<p className="text-sm font-medium">Click to select or drag & drop a file</p>
-							<p className="text-muted-foreground text-xs">PDF only - max 10MB</p>
-						</label>
-						<Input
-							id={fileInputId}
+							<p className="text-sm font-medium">
+								{file ? file.name : "Click or drag a file here"}
+							</p>
+							<p className="text-muted-foreground mt-1 text-xs">PDF only — max 20MB (DocOnChain project)</p>
+							{file ? (
+								<p className="text-muted-foreground mt-2 text-xs">
+									{(file.size / (1024 * 1024)).toFixed(2)} MB
+								</p>
+							) : null}
+						</div>
+						<input
+							ref={inputRef}
 							type="file"
-							accept="application/pdf"
-							onChange={e => {
-								const next = e.currentTarget.files?.[0] ?? null
-								setFile(next)
-								if (next) {
-									setDocumentName(defaultDocumentNameFromFile(next))
-								}
-							}}
-							disabled={busy}
-							className="hidden"
+							accept=".pdf,application/pdf"
+							className="sr-only"
+							onChange={handleFileInputChange}
 						/>
-						{file && <p className="text-muted-foreground truncate text-xs">{file.name}</p>}
+						{fileError ? (
+							<p className="text-destructive text-xs" role="alert">
+								{fileError}
+							</p>
+						) : null}
 					</div>
 
 					<div className="space-y-1.5">
-						<Label className="text-xs font-semibold tracking-wide">DOCUMENT NAME *</Label>
+						<Label htmlFor="meeting-doc-name">Document name</Label>
 						<Input
+							id="meeting-doc-name"
+							placeholder="e.g. Deed of Sale"
 							value={documentName}
 							onChange={e => setDocumentName(e.target.value)}
-							placeholder="e.g. Deed of Sale, Affidavit of Loss..."
-							maxLength={255}
-							disabled={busy}
+							autoComplete="off"
 						/>
 					</div>
 
 					<div className="space-y-1.5">
-						<Label className="text-xs font-semibold tracking-wide">NOTARIZATION TYPE *</Label>
-						<select
-							className="border-input bg-background flex h-10 w-full rounded-md border px-3 text-sm"
-							value={notarizationType}
-							onChange={e => setNotarizationType(e.target.value as NotarizationType)}
-							disabled={busy}
+						<Label htmlFor="meeting-doc-type">Document type</Label>
+						<Select
+							value={typeSelection}
+							onValueChange={v =>
+								setTypeSelection(v as MeetingDocumentTypePreset | typeof CUSTOM_TYPE_VALUE)
+							}
 						>
-							<option value="">- Select type -</option>
-							{NOTARIZATION_OPTIONS.map(option => (
-								<option key={option} value={option}>
-									{option}
-								</option>
-							))}
-						</select>
+							<SelectTrigger id="meeting-doc-type">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{MEETING_DOCUMENT_TYPE_PRESETS.map(o => (
+									<SelectItem key={o.value} value={o.value}>
+										{o.label}
+									</SelectItem>
+								))}
+								<SelectItem value={CUSTOM_TYPE_VALUE}>Custom type…</SelectItem>
+							</SelectContent>
+						</Select>
+						{typeSelection === CUSTOM_TYPE_VALUE ? (
+							<Input
+								placeholder="Enter custom document type"
+								value={customType}
+								onChange={e => setCustomType(e.target.value)}
+								autoComplete="off"
+							/>
+						) : null}
 					</div>
 
-					<div className="space-y-1.5">
-						<Label className="text-xs font-semibold tracking-wide">DESCRIPTION / PURPOSE</Label>
-						<Textarea
-							value={description}
-							onChange={e => setDescription(e.target.value)}
-							placeholder="Brief description of the document and its intended use..."
-							disabled={busy}
-							rows={4}
-						/>
-					</div>
-					{error && <p className="text-destructive text-xs">{error}</p>}
-					<DialogFooter className="grid grid-cols-2 gap-2">
-						<Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={busy}>
+					{formError ? (
+						<p className="text-destructive text-xs" role="alert">
+							{formError}
+						</p>
+					) : null}
+
+					<DialogFooter className="gap-2 sm:gap-0">
+						<Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
 							Cancel
 						</Button>
-						<Button type="submit" disabled={busy || role !== "enp"}>
-							{busy ? "Submitting..." : "Submit Document"}
+						<Button type="submit" disabled={!canSubmit}>
+							{isSubmitting ? <Spinner className="mr-2" /> : null}
+							Upload
 						</Button>
 					</DialogFooter>
 				</form>

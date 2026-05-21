@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation"
 
-import { getSession } from "@/services/better-auth/auth-server"
+import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
+import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { AdminSidebar } from "@/features/navigation/components/admin-sidebar"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
@@ -10,11 +11,23 @@ export default async function AdminLayout({
 }: Readonly<{
 	children: React.ReactNode
 }>) {
-	const session = await getSession()
+	const auth = await resolveProtectedSession()
 
-	if (!session) {
+	if (auth.kind === "unauthenticated") {
 		redirect("/")
 	}
+
+	if (auth.kind === "recoverable") {
+		return (
+			<SessionRecoveryShell>
+				<div className="flex min-h-screen items-center justify-center p-8">
+					<p className="text-muted-foreground text-sm">Restoring admin session…</p>
+				</div>
+			</SessionRecoveryShell>
+		)
+	}
+
+	const session = auth.session
 
 	const rawRole = "role" in session.user ? (session.user.role as string | undefined) : undefined
 

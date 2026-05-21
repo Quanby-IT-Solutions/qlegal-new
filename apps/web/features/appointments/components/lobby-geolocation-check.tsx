@@ -111,11 +111,10 @@ export function LobbyGeolocationCheck({ onVerifiedChange }: LobbyGeolocationChec
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle className="text-base">Geolocation verification</CardTitle>
+				<CardTitle className="text-base">Confirm your location</CardTitle>
 				<CardDescription>
-					Share your approximate location before the audio/video session. We show a readable address from your
-					coordinates when possible. Optional map preview uses{" "}
-					<span className="font-mono">NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</span> (Static Maps + Geocoding).
+					Before you join the call, share your approximate location. We&apos;ll show a readable address when we
+					can, and a small map preview when available.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">
