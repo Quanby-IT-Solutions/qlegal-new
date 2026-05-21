@@ -74,6 +74,8 @@ export const appConfig = defineConfig(
 		rules: {
 			...react.configs.recommended.rules,
 			"react/no-children-prop": "off",
+			// TypeScript handles prop type checking; PropTypes is not used in this codebase.
+			"react/prop-types": "off",
 		},
 	},
 	// Next.js
