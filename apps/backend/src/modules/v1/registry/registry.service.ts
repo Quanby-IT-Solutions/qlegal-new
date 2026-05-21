@@ -399,18 +399,18 @@ export class RegistryService {
 					continue
 				}
 
-				const dcDedupePrefix = `${MEETING_DC_DEDUPE_PREFIX}${projectUuid}`
-				const [existingByProject] = await db
+				const fileDedupeMarker = `${MEETING_FILE_DEDUPE_PREFIX}${link.fileObjectId}`
+				const [existingForMeeting] = await db
 					.select({ id: registryActs.id })
 					.from(registryActs)
 					.where(
 						and(
-							eq(registryActs.enpUserId, args.enpUserId),
-							like(registryActs.description, `${dcDedupePrefix}%`)
+							eq(registryActs.appointmentId, args.appointmentId),
+							like(registryActs.description, `%${fileDedupeMarker}%`)
 						)
 					)
 					.limit(1)
-				if (existingByProject) {
+				if (existingForMeeting) {
 					skipped++
 					continue
 				}
@@ -461,7 +461,8 @@ export class RegistryService {
 					enpEmailNorm
 				)
 
-				const executedAt = dcDetails.completedAt ?? this.resolveExecutedAt(project, signers, meetingRows) ?? meetingEndedAt
+				// Registry "Date" column reflects when the meeting ended, not DocOnChain's first completed_at stamp.
+				const executedAt = meetingEndedAt
 
 				candidates.push({
 					link,
@@ -538,12 +539,38 @@ export class RegistryService {
 		}
 	}
 
+	/**
+	 * If the ENP's latest ended meeting has no registry rows yet, run populate once (e.g. populate failed at end or code was deployed after end).
+	 */
+	async repopulateLatestEndedMeetingIfMissing(enpUserId: string): Promise<void> {
+		const [latestEnded] = await db
+			.select({ id: appointments.id, updatedAt: appointments.updatedAt })
+			.from(appointments)
+			.where(and(eq(appointments.enpUserId, enpUserId), eq(appointments.status, "ended")))
+			.orderBy(desc(appointments.updatedAt))
+			.limit(1)
+		if (!latestEnded) return
+
+		const [existing] = await db
+			.select({ id: registryActs.id })
+			.from(registryActs)
+			.where(eq(registryActs.appointmentId, latestEnded.id))
+			.limit(1)
+		if (existing) return
+
+		await this.syncActsFromEndedMeeting({
+			appointmentId: latestEnded.id,
+			enpUserId,
+			meetingEndedAt: latestEnded.updatedAt,
+		})
+	}
+
 	async findAllForEnp(enpUserId: string): Promise<RegistryAct[]> {
 		const rows = await db
 			.select()
 			.from(registryActs)
 			.where(eq(registryActs.enpUserId, enpUserId))
-			.orderBy(desc(registryActs.createdAt))
+			.orderBy(desc(registryActs.executedAt), desc(registryActs.createdAt))
 		return rows.map(r => rowToAct(r))
 	}
 

@@ -202,7 +202,7 @@ function DocumentInstrumentCard({
 						<>
 							<p className="text-xs font-medium text-green-600 dark:text-green-500">
 								{notarizedPdfOpening || notarizedPdfPrefetching
-									? "Waiting for DocOnChain to publish the sealed PDF…"
+									? "Waiting to publish the sealed PDF…"
 									: notarizedPdfReady
 										? "Notarized PDF ready — View or Download"
 										: "All signers signed — use View or Download for the notarized PDF"}

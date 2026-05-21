@@ -60,6 +60,11 @@ export class RegistryController {
 			const scenario = getMockScenario(req)
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "Registry Acts")
+			try {
+				await this.service.repopulateLatestEndedMeetingIfMissing(enpUserId)
+			} catch {
+				/* best-effort: latest ended meeting may have been missed at end-session */
+			}
 			return this.service.findAllForEnp(enpUserId)
 		})
 	}
