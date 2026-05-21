@@ -1,10 +1,12 @@
 import { redirect } from "next/navigation"
 
+import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
+import { AdminHeader } from "@/features/admin/components/admin-header"
+import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
+import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { AdminSidebar } from "@/features/navigation/components/admin-sidebar"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
-import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
-import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 
 export default async function AdminLayout({
 	children,
@@ -28,11 +30,9 @@ export default async function AdminLayout({
 	}
 
 	const session = auth.session
+	const profile = await loadDashboardProfile()
 
-	const rawRole =
-		"role" in session.user ? (session.user.role as string | undefined) : undefined
-
-	if (rawRole !== "admin") {
+	if (profile?.role !== "admin") {
 		return <AdminForbidden />
 	}
 
@@ -41,11 +41,7 @@ export default async function AdminLayout({
 			<AdminSidebar />
 			<SiteRealtimeClient />
 			<div className="flex flex-1 flex-col">
-				<header className="bg-background flex h-12 items-center border-b px-6">
-					<span className="text-muted-foreground text-sm">
-						{session.user.name} &mdash; Admin
-					</span>
-				</header>
+				<AdminHeader userName={session.user.name} userEmail={session.user.email} />
 				<main className="flex-1 p-6">{children}</main>
 			</div>
 		</div>

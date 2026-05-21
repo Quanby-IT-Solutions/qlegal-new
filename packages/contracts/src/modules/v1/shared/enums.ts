@@ -76,6 +76,8 @@ export const SessionStatusEnum = z.enum(["scheduled", "active", "completed", "ca
 
 export const UserRoleEnum = z.enum(["enp", "client", "admin", "sub_org_admin"])
 
+export type UserRole = z.infer<typeof UserRoleEnum>
+
 export const OnboardingStepEnum = z.enum([
 	"profile",
 	"client_profile",

@@ -11,6 +11,41 @@ import { applyCommonScenario, applyQuicksignPlotScenario, getMockScenario } from
 
 import { QuicksignService } from "./quicksign.service"
 
+function readQlegal(context: unknown): QlegalSessionContext | null {
+	return (context as { qlegal: QlegalSessionContext | null }).qlegal
+}
+
+/**
+ * oRPC resolves `context.qlegal` from cookies via {@link SessionContextService}.
+ * The `@Session()` decorator can be empty on the same request (e.g. after a successful `/files` upload),
+ * so prefer `qlegal` / middleware hydration and only fall back to Better Auth session when needed.
+ */
+function resolveQlegalAuth(
+	context: unknown,
+	session: UserSession,
+	req: Request
+): QlegalSessionContext {
+	const qlegal = readQlegal(context) ?? req.qlegalSessionContext ?? null
+	const sessionUserId = session.user?.id ?? null
+
+	if (qlegal?.userId) {
+		if (sessionUserId && sessionUserId !== qlegal.userId) {
+			throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
+		}
+		return qlegal
+	}
+
+	if (!sessionUserId) {
+		throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+	}
+
+	return {
+		userId: sessionUserId,
+		role: "none",
+		subOrgIds: [],
+	}
+}
+
 @Controller()
 export class QuicksignController {
 	constructor(private readonly service: QuicksignService) {}
@@ -18,12 +53,10 @@ export class QuicksignController {
 	@Implement(v1.quicksign.list)
 	async list(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.quicksign.list).handler(async ({ context }) => {
-			const userId = session.user?.id
-			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			const scenario = getMockScenario(req)
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "QuickSign Projects")
-			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+			const qlegal = resolveQlegalAuth(context, session, req)
 			return this.service.list(qlegal)
 		})
 	}
@@ -31,11 +64,9 @@ export class QuicksignController {
 	@Implement(v1.quicksign.get)
 	async get(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.quicksign.get).handler(async ({ input, context }) => {
-			const userId = session.user?.id
-			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "QuickSign Project")
-			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+			const qlegal = resolveQlegalAuth(context, session, req)
 			return this.service.getOne(qlegal, input.id)
 		})
 	}
@@ -43,11 +74,9 @@ export class QuicksignController {
 	@Implement(v1.quicksign.create)
 	async create(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.quicksign.create).handler(async ({ input, context }) => {
-			const userId = session.user?.id
-			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "QuickSign Project")
-			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+			const qlegal = resolveQlegalAuth(context, session, req)
 			return this.service.create(qlegal, input)
 		})
 	}
@@ -55,11 +84,9 @@ export class QuicksignController {
 	@Implement(v1.quicksign.addSigner)
 	async addSigner(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.quicksign.addSigner).handler(async ({ input, context }) => {
-			const userId = session.user?.id
-			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "QuickSign Project")
-			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+			const qlegal = resolveQlegalAuth(context, session, req)
 			return this.service.addSigner(qlegal, input)
 		})
 	}
@@ -67,12 +94,10 @@ export class QuicksignController {
 	@Implement(v1.quicksign.getPlotLink)
 	async getPlotLink(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.quicksign.getPlotLink).handler(async ({ input, context }) => {
-			const userId = session.user?.id
-			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "QuickSign Project")
 			applyQuicksignPlotScenario(scenario)
-			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+			const qlegal = resolveQlegalAuth(context, session, req)
 			return this.service.getPlotLink(qlegal, input.id)
 		})
 	}
@@ -80,11 +105,9 @@ export class QuicksignController {
 	@Implement(v1.quicksign.completePlotting)
 	async completePlotting(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.quicksign.completePlotting).handler(async ({ input, context }) => {
-			const userId = session.user?.id
-			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "QuickSign Project")
-			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+			const qlegal = resolveQlegalAuth(context, session, req)
 			return this.service.completePlotting(qlegal, input.id)
 		})
 	}
@@ -92,11 +115,9 @@ export class QuicksignController {
 	@Implement(v1.quicksign.retryDcProject)
 	async retryDcProject(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.quicksign.retryDcProject).handler(async ({ input, context }) => {
-			const userId = session.user?.id
-			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "QuickSign Project")
-			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+			const qlegal = resolveQlegalAuth(context, session, req)
 			return this.service.retryDcProject(qlegal, input.id)
 		})
 	}
@@ -104,11 +125,9 @@ export class QuicksignController {
 	@Implement(v1.quicksign.finalize)
 	async finalize(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.quicksign.finalize).handler(async ({ input, context }) => {
-			const userId = session.user?.id
-			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "QuickSign Project")
-			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+			const qlegal = resolveQlegalAuth(context, session, req)
 			return this.service.finalize(qlegal, input)
 		})
 	}

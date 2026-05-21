@@ -151,14 +151,26 @@ export class SubOrgsService {
 		return ids.size
 	}
 
+	private async ownerDisplayName(ownerId: string): Promise<string> {
+		const [owner] = await db
+			.select({ name: users.name })
+			.from(users)
+			.where(eq(users.id, ownerId))
+			.limit(1)
+		return owner?.name ?? "Unknown"
+	}
+
 	private async toSubOrgDto(row: typeof subOrgs.$inferSelect): Promise<SubOrgDto> {
 		const count = await this.memberCount(row)
+		const ownerName = await this.ownerDisplayName(row.ownerId)
 		return {
 			id: row.id,
 			name: row.name,
 			slug: slugify(row.name, row.id),
 			description: null,
 			logoUrl: null,
+			kind: row.kind,
+			ownerName,
 			memberCount: count,
 			isActive: row.deletedAt == null,
 			createdAt: row.createdAt,

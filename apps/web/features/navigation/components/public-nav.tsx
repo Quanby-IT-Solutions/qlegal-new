@@ -5,6 +5,7 @@ import Link from "next/link"
 
 import { Logo } from "@/core/components/logo"
 import { buttonVariants } from "@/core/components/ui/button"
+import { LandingAdminLoginDialog } from "@/features/landing/components/landing-admin-login-dialog"
 
 export interface PublicNavUser {
 	name: string
@@ -40,6 +41,7 @@ export function PublicNav({ user }: { user: PublicNavUser | null }) {
 							<Link href={"/register" as Route} className={buttonVariants({ size: "sm" })}>
 								Get Started
 							</Link>
+							<LandingAdminLoginDialog />
 						</>
 					)}
 				</div>

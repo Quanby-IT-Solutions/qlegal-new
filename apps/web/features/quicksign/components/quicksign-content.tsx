@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -12,17 +13,32 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import type { UserProfile } from "@repo/contracts"
 
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-plot-window"
+import { env } from "@/env"
+
+import {
+	useAddQuicksignSignerMutation,
+	useCompleteQuicksignPlottingMutation,
+	useCreateQuicksignProjectMutation,
+	useQuicksignPlotLinkMutation,
+	useRetryQuicksignDcProjectMutation,
+} from "../api/quicksign.hooks"
 import {
 	createInitialQuickSignState,
 	FIXTURE_FAILURE_OPTIONS,
-	generateJoinLink,
-	generateProjectRef,
 	WIZARD_STEPS,
 	type FixtureFailure,
 	type QuickSignState,
 	type WizardStep,
 } from "../lib/fixtures"
+import {
+	formatQuicksignProjectLabel,
+	getQuicksignErrorDetails,
+} from "../lib/quicksign-error"
+import { uploadQuicksignOriginalFile } from "../lib/upload-quicksign-file"
 import { StepCreateMeeting } from "./step-create-meeting"
 import { StepPlotFields } from "./step-plot-fields"
 import { StepAddSigner } from "./step-add-signer"
@@ -30,95 +46,176 @@ import { StepUpload } from "./step-upload"
 
 export function QuickSignContent() {
 	const [state, setState] = React.useState<QuickSignState>(createInitialQuickSignState)
+	const profileQ = useAuthProfileMeQuery()
+	const profile = profileQ.data as UserProfile | undefined
+	const subOrgId = profile?.subOrgId ?? null
+
+	const createProject = useCreateQuicksignProjectMutation()
+	const retryDc = useRetryQuicksignDcProjectMutation()
+	const addSigner = useAddQuicksignSignerMutation()
+	const plotLink = useQuicksignPlotLinkMutation()
+	const completePlotting = useCompleteQuicksignPlottingMutation()
 
 	function patch(updates: Partial<QuickSignState>) {
 		setState((prev) => ({ ...prev, ...updates }))
 	}
 
-	function handleUploadSubmit() {
-		const { upload, fixtureFailure } = state
-		if (!upload.fileName.trim()) return
-
-		patch({ isLoading: true, error: null })
-
-		setTimeout(() => {
-			if (fixtureFailure === "project_creation") {
-				patch({
-					isLoading: false,
-					error: "Project creation failed. You can retry without re-uploading.",
-				})
-				return
-			}
-			if (fixtureFailure === "project_expired") {
-				patch({
-					isLoading: false,
-					error: "This project has expired. Please recreate.",
-				})
-				return
-			}
-			const ref = generateProjectRef()
-			patch({
-				isLoading: false,
-				projectRef: ref,
-				step: "add_signer",
-			})
-		}, 800)
+	function applyProjectSuccess(projectId: string) {
+		patch({
+			isLoading: false,
+			error: null,
+			errorCode: null,
+			projectId,
+			projectRef: formatQuicksignProjectLabel(projectId),
+			step: "add_signer",
+		})
 	}
 
-	function handleRetryProject() {
-		patch({ isLoading: true, error: null })
-		setTimeout(() => {
-			const ref = generateProjectRef()
+	async function handleUploadSubmit() {
+		const { upload } = state
+		if (!upload.file || !upload.fileName.trim()) return
+		if (!subOrgId) {
+			patch({
+				error: "Your profile is missing an organization context. Complete ENP setup and try again.",
+			})
+			return
+		}
+
+		patch({ isLoading: true, error: null, errorCode: null })
+
+		try {
+			const { fileObjectId } = await uploadQuicksignOriginalFile({
+				file: upload.file,
+				subOrgId,
+			})
+			patch({ documentFileId: fileObjectId })
+
+			const project = await createProject.mutateAsync({
+				title: upload.fileName.trim(),
+				description: `QuickSign · ${upload.notarizationType}`,
+				documentFileId: fileObjectId,
+			})
+
+			if (!project.doconchainProjectUuid) {
+				throw new Error("DocOnChain project was not created. Use Retry to try again.")
+			}
+
+			applyProjectSuccess(project.id)
+		} catch (e) {
+			const { message, code, projectId } = getQuicksignErrorDetails(
+				e,
+				"Could not create the DocOnChain project."
+			)
 			patch({
 				isLoading: false,
-				error: null,
-				projectRef: ref,
-				step: "add_signer",
+				error: message,
+				errorCode: code,
+				...(projectId
+					? {
+							projectId,
+							projectRef: formatQuicksignProjectLabel(projectId),
+						}
+					: {}),
 			})
-		}, 800)
+		}
+	}
+
+	async function handleRetryProject() {
+		const projectId = state.projectId
+		if (!projectId) {
+			patch({ error: "No project to retry. Upload the document again." })
+			return
+		}
+
+		patch({ isLoading: true, error: null, errorCode: null })
+
+		try {
+			const project = await retryDc.mutateAsync(projectId)
+			if (!project.doconchainProjectUuid) {
+				throw new Error("DocOnChain project was not created. Try again.")
+			}
+			applyProjectSuccess(project.id)
+		} catch (e) {
+			const { message, code } = getQuicksignErrorDetails(e, "Retry failed.")
+			patch({ isLoading: false, error: message, errorCode: code })
+		}
 	}
 
 	function handleRecreateProject() {
-		patch({
+		setState({
 			...createInitialQuickSignState(),
 			fixtureFailure: state.fixtureFailure,
 		})
 	}
 
-	function handleAddSigner() {
-		const { signer, fixtureFailure } = state
+	async function handleAddSigner() {
+		const { signer, projectId } = state
+		if (!projectId) return
 		if (!signer.email.trim() || !signer.firstName.trim() || !signer.lastName.trim()) return
 
-		patch({ isLoading: true, error: null })
+		patch({ isLoading: true, error: null, errorCode: null })
 
-		setTimeout(() => {
-			if (fixtureFailure === "add_signer") {
+		try {
+			await addSigner.mutateAsync({
+				id: projectId,
+				email: signer.email.trim(),
+				firstName: signer.firstName.trim(),
+				lastName: signer.lastName.trim(),
+			})
+			patch({ isLoading: false, signerAdded: true, step: "plot_fields", error: null })
+		} catch (e) {
+			const { message, code } = getQuicksignErrorDetails(e, "Failed to add signer.")
+			patch({ isLoading: false, error: message, errorCode: code })
+		}
+	}
+
+	async function handleOpenPlotter() {
+		const projectId = state.projectId
+		if (!projectId) return
+
+		try {
+			const { plotLink: link } = await plotLink.mutateAsync(projectId)
+			const tab = openDoconchainTab(link)
+			if (!tab) {
 				patch({
-					isLoading: false,
-					error: "Failed to add signer. Please review and try again.",
+					error:
+						"Could not open the plotter. Allow pop-ups for this site, then try Open Plotter again.",
+					errorCode: "DC_POPUP_BLOCKED",
 				})
 				return
 			}
-			patch({ isLoading: false, signerAdded: true, step: "plot_fields" })
-		}, 600)
+			patch({
+				plotFields: { ...state.plotFields, plotterOpened: true },
+				error: null,
+				errorCode: null,
+			})
+		} catch (e) {
+			const { message, code } = getQuicksignErrorDetails(e, "Could not open the DocOnChain plotter.")
+			patch({ error: message, errorCode: code })
+			toast.error(message)
+		}
 	}
 
-	function handlePlotConfirm() {
-		if (!state.plotFields.confirmed) return
-		patch({ step: "create_meeting" })
+	async function handlePlotConfirm() {
+		const { plotFields, projectId } = state
+		if (!plotFields.confirmed || !plotFields.plotterOpened || !projectId) return
+
+		patch({ isLoading: true, error: null })
+
+		try {
+			await completePlotting.mutateAsync(projectId)
+			patch({ isLoading: false, step: "create_meeting" })
+		} catch (e) {
+			const { message, code } = getQuicksignErrorDetails(e, "Could not confirm plotting.")
+			patch({ isLoading: false, error: message, errorCode: code })
+		}
 	}
 
 	function handleCreateMeeting() {
-		patch({ isLoading: true, error: null })
-
-		setTimeout(() => {
-			const link = generateJoinLink(state.projectRef ?? "QS-0000")
-			patch({
-				isLoading: false,
-				meetingCreated: true,
-				clientJoinLink: link,
-			})
-		}, 600)
+		patch({
+			error:
+				"Scheduling the QuickSign session requires linking a registered client — coming next. Your DocOnChain project and signers are saved.",
+		})
 	}
 
 	function handleStartAnother() {
@@ -129,10 +226,11 @@ export function QuickSignContent() {
 	}
 
 	const stepIndex = WIZARD_STEPS.findIndex((s) => s.key === state.step)
+	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 
 	return (
 		<div className="space-y-4">
-			{/* Fixture controls */}
+			{/* Dev fixture controls — hidden in production builds if desired later */}
 			<Card className="border-dashed border-amber-500/40 bg-amber-50/30 dark:bg-amber-950/10">
 				<CardContent className="py-3">
 					<div className="flex flex-wrap items-end gap-4">
@@ -164,7 +262,6 @@ export function QuickSignContent() {
 				</CardContent>
 			</Card>
 
-			{/* Step indicator */}
 			{!state.meetingCreated && (
 				<nav aria-label="Wizard progress" className="flex items-center gap-2">
 					{WIZARD_STEPS.map((ws, i) => {
@@ -201,19 +298,17 @@ export function QuickSignContent() {
 				</nav>
 			)}
 
-			{/* Step content */}
 			{state.step === "upload" && (
 				<StepUpload
 					upload={state.upload}
 					isLoading={state.isLoading}
 					error={state.error}
-					onUpdate={(u) =>
-						patch({ upload: { ...state.upload, ...u } })
-					}
+					errorCode={state.errorCode}
+					onUpdate={(u) => patch({ upload: { ...state.upload, ...u } })}
 					onSubmit={handleUploadSubmit}
 					onRetry={handleRetryProject}
 					onRecreate={handleRecreateProject}
-					fixtureFailure={state.fixtureFailure}
+					canRetryWithoutReupload={Boolean(state.projectId && state.documentFileId)}
 				/>
 			)}
 
@@ -223,9 +318,7 @@ export function QuickSignContent() {
 					projectRef={state.projectRef ?? ""}
 					isLoading={state.isLoading}
 					error={state.error}
-					onUpdate={(s) =>
-						patch({ signer: { ...state.signer, ...s } })
-					}
+					onUpdate={(s) => patch({ signer: { ...state.signer, ...s } })}
 					onSubmit={handleAddSigner}
 					onBack={() => patch({ step: "upload" as WizardStep })}
 				/>
@@ -234,11 +327,10 @@ export function QuickSignContent() {
 			{state.step === "plot_fields" && (
 				<StepPlotFields
 					plotFields={state.plotFields}
-					isLoading={state.isLoading}
-					fixtureFailure={state.fixtureFailure}
-					onUpdate={(p) =>
-						patch({ plotFields: { ...state.plotFields, ...p } })
-					}
+					isLoading={state.isLoading || plotLink.isPending}
+					error={state.error}
+					onUpdate={(p) => patch({ plotFields: { ...state.plotFields, ...p } })}
+					onOpenPlotter={handleOpenPlotter}
 					onSubmit={handlePlotConfirm}
 					onBack={() => patch({ step: "add_signer" as WizardStep })}
 				/>
@@ -249,11 +341,13 @@ export function QuickSignContent() {
 					meeting={state.meeting}
 					isLoading={state.isLoading}
 					meetingCreated={state.meetingCreated}
-					clientJoinLink={state.clientJoinLink}
-					projectRef={state.projectRef ?? ""}
-					onUpdate={(m) =>
-						patch({ meeting: { ...state.meeting, ...m } })
+					clientJoinLink={
+						state.appointmentId
+							? `${apiBase}/appointments/${state.appointmentId}`
+							: state.clientJoinLink
 					}
+					projectRef={state.projectRef ?? ""}
+					onUpdate={(m) => patch({ meeting: { ...state.meeting, ...m } })}
 					onSubmit={handleCreateMeeting}
 					onStartAnother={handleStartAnother}
 					onBack={() => patch({ step: "plot_fields" as WizardStep })}

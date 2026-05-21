@@ -24,6 +24,11 @@ import { buildDoconchainStampJsonFromEnpRow } from "@/utils/build-doconchain-doc
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 
+function pdfFilenameForDoconchain(name: string): string {
+	const base = name.trim() || "document"
+	return base.toLowerCase().endsWith(".pdf") ? base : `${base}.pdf`
+}
+
 async function readableToBuffer(stream: Readable): Promise<Buffer> {
 	const chunks: Buffer[] = []
 	for await (const chunk of stream) {
@@ -42,8 +47,15 @@ function formatEnpName(row: {
 	return parts.join(" ").trim() || "ENP"
 }
 
-function throwQuicksign(code: QuicksignErrorCode, message: string): never {
-	throw new ORPCError("BAD_REQUEST", { message, data: { quicksign: { code } } } as never)
+function throwQuicksign(
+	code: QuicksignErrorCode,
+	message: string,
+	extra?: { projectId?: string }
+): never {
+	throw new ORPCError("BAD_REQUEST", {
+		message,
+		data: { quicksign: { code, ...extra } },
+	} as never)
 }
 
 function computeCanStart(args: {
@@ -237,7 +249,7 @@ export class QuicksignService {
 			const { uuid } = await this.dc.createProjectFromPdf({
 				token,
 				pdf,
-				filename: "quicksign.pdf",
+				filename: pdfFilenameForDoconchain(input.title),
 				documentStampJson: docStamp,
 			})
 			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
@@ -258,9 +270,17 @@ export class QuicksignService {
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			if (msg.toLowerCase().includes("expired")) {
-				throwQuicksign("DC_PROJECT_EXPIRED", "DOCONCHAIN reported this project or session expired. Recreate the project.")
+				throwQuicksign(
+					"DC_PROJECT_EXPIRED",
+					"DOCONCHAIN reported this project or session expired. Recreate the project.",
+					{ projectId: inserted.id }
+				)
 			}
-			throwQuicksign("DC_PROJECT_CREATE_FAILED", `Could not create DOCONCHAIN project: ${msg.slice(0, 280)}`)
+			throwQuicksign(
+				"DC_PROJECT_CREATE_FAILED",
+				`Could not create DOCONCHAIN project: ${msg.slice(0, 280)}`,
+				{ projectId: inserted.id }
+			)
 		}
 	}
 
@@ -280,7 +300,7 @@ export class QuicksignService {
 			const { uuid } = await this.dc.createProjectFromPdf({
 				token,
 				pdf,
-				filename: "quicksign.pdf",
+				filename: pdfFilenameForDoconchain(row.title),
 				documentStampJson: docStamp,
 			})
 			const [updated] = await db
