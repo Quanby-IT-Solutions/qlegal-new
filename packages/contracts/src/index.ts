@@ -13,16 +13,28 @@ export type { ContractRouter } from "@orpc/contract"
 export type {
 	Appointment,
 	AppointmentAttachment,
+	MeetingDocumentTypePreset,
 	CreateAppointment,
 	DirectorySearchInput,
 	NotaryDirectoryEntry,
 	ResolvedBookingInvite,
 } from "./modules/v1/appointments/appointments.schema.js"
-export { DirectorySearchSchema } from "./modules/v1/appointments/appointments.schema.js"
+export {
+	DirectorySearchSchema,
+	MeetingDocumentTypePresetEnum,
+} from "./modules/v1/appointments/appointments.schema.js"
 export type { Conversation, Message, SendMessage } from "./modules/v1/messages/messages.schema.js"
 export type {
+	DocoChainPlotLinkResult,
+	DocoChainSignLinkResult,
+	InitiateMeetingSigningResult,
 	JoinTokenPayload,
+	ListMeetingDocumentSignerAssignmentsResult,
+	ListMeetingDocumentSignersResult,
 	LobbyCheckResult,
+	MarkMeetingDocumentPlottedResult,
+	MarkSignedForCurrentUserResult,
+	MeetingSignerParticipant,
 	NotarialSession,
 	SessionChatMessage,
 	SessionStatus,

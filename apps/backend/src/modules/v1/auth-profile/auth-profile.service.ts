@@ -298,6 +298,11 @@ export class AuthProfileService {
 				rollNumber: enpRow.rollNo ?? null,
 				regionProvinceCity: enpRow.cityProvince ?? null,
 				officeAddress: enpRow.notaryAddress ?? null,
+				ptrNumber: enpRow.ptrNo ?? null,
+				ibpNumber: enpRow.ibpNo ?? null,
+				mcleNumber: enpRow.mcleNo ?? null,
+				residentialAddress: enpRow.homeStreet ?? null,
+				commissionArea: enpRow.cityProvince ?? null,
 				identityStatus: mapIdentityFromEnp(enpRow.identityStatus),
 				certificateStatus: mapCertificateFromEnp(enpRow.certificateStatus),
 				onboardingStep,
@@ -328,6 +333,11 @@ export class AuthProfileService {
 				rollNumber: enpInProgress ? (enpRow?.rollNo ?? null) : null,
 				regionProvinceCity: enpInProgress ? (enpRow?.cityProvince ?? null) : null,
 				officeAddress: enpInProgress ? (enpRow?.notaryAddress ?? null) : null,
+				ptrNumber: enpInProgress ? (enpRow?.ptrNo ?? null) : null,
+				ibpNumber: enpInProgress ? (enpRow?.ibpNo ?? null) : null,
+				mcleNumber: enpInProgress ? (enpRow?.mcleNo ?? null) : null,
+				residentialAddress: enpInProgress ? (enpRow?.homeStreet ?? null) : null,
+				commissionArea: enpInProgress ? (enpRow?.cityProvince ?? null) : null,
 				identityStatus: mapIdentityFromEnp(
 					enpInProgress && enpRow ? enpRow.identityStatus : clientRow.identityStatus
 				),
@@ -358,6 +368,11 @@ export class AuthProfileService {
 			rollNumber: null,
 			regionProvinceCity: null,
 			officeAddress: null,
+			ptrNumber: null,
+			ibpNumber: null,
+			mcleNumber: null,
+			residentialAddress: null,
+			commissionArea: null,
 			identityStatus: "unverified",
 			certificateStatus: "none",
 			onboardingStep: "complete",
@@ -438,12 +453,36 @@ export class AuthProfileService {
 				enpPatch.rollNo = data.rollNumber || null
 				dirty = true
 			}
+			if (data.commissionNumber !== undefined) {
+				enpPatch.npnCommissionNo = data.commissionNumber || null
+				dirty = true
+			}
 			if (data.regionProvinceCity !== undefined) {
 				enpPatch.cityProvince = data.regionProvinceCity || null
 				dirty = true
 			}
+			if (data.commissionArea !== undefined) {
+				enpPatch.cityProvince = data.commissionArea || null
+				dirty = true
+			}
 			if (data.officeAddress !== undefined) {
 				enpPatch.notaryAddress = data.officeAddress || null
+				dirty = true
+			}
+			if (data.ptrNumber !== undefined) {
+				enpPatch.ptrNo = data.ptrNumber || null
+				dirty = true
+			}
+			if (data.ibpNumber !== undefined) {
+				enpPatch.ibpNo = data.ibpNumber || null
+				dirty = true
+			}
+			if (data.mcleNumber !== undefined) {
+				enpPatch.mcleNo = data.mcleNumber || null
+				dirty = true
+			}
+			if (data.residentialAddress !== undefined) {
+				enpPatch.homeStreet = data.residentialAddress || null
 				dirty = true
 			}
 			if (data.commissionExpiry !== undefined) {

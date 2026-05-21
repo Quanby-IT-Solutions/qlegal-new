@@ -10,4 +10,7 @@ import { getAuthUrl } from "./lib/utils"
  */
 export const authClient = createAuthClient({
 	baseURL: getAuthUrl(),
+	fetchOptions: {
+		credentials: "include",
+	},
 }) as ReturnType<typeof createAuthClient>

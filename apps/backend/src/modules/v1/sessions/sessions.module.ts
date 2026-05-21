@@ -1,29 +1,29 @@
 import { Module, forwardRef } from "@nestjs/common"
 
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import { HypervergeLivenessService } from "@/services/hyperverge/hyperverge-liveness.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 
 import { AppointmentsModule } from "../appointments/appointments.module"
 import { EventsModule } from "../events/events.module"
-import { FilesModule } from "../files/files.module"
 
-import { MeetingNotarizedPdfController } from "./meeting-notarized-pdf.controller"
-import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
-import { HypervergeLivenessService } from "@/services/hyperverge/hyperverge-liveness.service"
-
+import { MeetingDocumentNotarizedController } from "./meeting-document-notarized.controller"
+import { MeetingSignersService } from "./meeting-signers.service"
 import { SessionLivenessService } from "./session-liveness.service"
 import { SessionsController } from "./sessions.controller"
 import { SessionsService } from "./sessions.service"
 
 @Module({
-	imports: [EventsModule, FilesModule, forwardRef(() => AppointmentsModule)],
-	controllers: [SessionsController, MeetingNotarizedPdfController],
+	imports: [EventsModule, forwardRef(() => AppointmentsModule)],
+	controllers: [SessionsController, MeetingDocumentNotarizedController],
 	providers: [
 		SessionsService,
 		SessionLivenessService,
 		HypervergeLivenessService,
 		HypervergeKycLogsService,
+		MeetingSignersService,
 		LiveKitTokenService,
 	],
-	exports: [SessionsService],
+	exports: [SessionsService, MeetingSignersService],
 })
 export class SessionsModule {}

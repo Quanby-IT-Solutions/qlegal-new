@@ -61,6 +61,12 @@ export const AppointmentIdSchema = z.object({
 	id: z.coerce.string(),
 })
 
+export const MeetingDocumentTypePresetEnum = z.enum([
+	"SIGNATURE_WITNESSING",
+	"JURAT",
+	"AFFIRMATION",
+])
+
 export const AppointmentAttachmentSchema = z.object({
 	/** Synthetic id for stable React keys */
 	id: z.string(),
@@ -69,11 +75,22 @@ export const AppointmentAttachmentSchema = z.object({
 	linkedAt: z.string(),
 	/** From storage key when available */
 	documentName: z.string().optional(),
+	/** Preset code or custom act type label */
+	documentType: z.string().optional(),
 	sizeBytes: z.number().int().nonnegative().optional(),
 	/** Latest meeting signing project for this file (ENP-owned), when present */
 	quicksignProjectId: z.string().nullable().optional(),
 	doconchainProjectUuid: z.string().nullable().optional(),
 })
+
+export const LinkMeetingDocumentInputSchema = z
+	.object({
+		id: z.coerce.string(),
+		fileObjectId: z.string().min(1),
+		documentName: z.string().min(1).max(255),
+		documentType: z.string().min(1).max(120),
+	})
+	.strict()
 
 export const UpdateAppointmentStatusSchema = z.object({
 	id: z.coerce.string(),
@@ -121,6 +138,7 @@ export const RotateBookingInviteResponseSchema = z.object({
 })
 
 export type AppointmentAttachment = z.infer<typeof AppointmentAttachmentSchema>
+export type MeetingDocumentTypePreset = z.infer<typeof MeetingDocumentTypePresetEnum>
 export type Appointment = z.infer<typeof AppointmentSchema>
 export type CreateAppointment = z.infer<typeof CreateAppointmentSchema>
 export type DirectorySearchInput = z.infer<typeof DirectorySearchSchema>

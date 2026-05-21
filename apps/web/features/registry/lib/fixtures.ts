@@ -16,14 +16,7 @@ export const REGISTRY_ACT_TYPE_LABELS: Record<RegistryActType, string> = {
 	other: "Other",
 }
 
-export type DCStatus = "uploaded" | "pending" | "failed"
 export type SCSyncStatus = "synced" | "pending" | "failed" | "not_started"
-
-export const DC_STATUS_LABELS: Record<DCStatus, string> = {
-	uploaded: "Uploaded",
-	pending: "Pending",
-	failed: "Failed",
-}
 
 export const SC_SYNC_LABELS: Record<SCSyncStatus, string> = {
 	synced: "Synced",
@@ -44,23 +37,22 @@ export interface RegistryAct {
 	documentTitle: string
 	actType: RegistryActType
 	fee: number
-	dcStatus: DCStatus
 	scSync: SCSyncStatus
 	nrid: string
 	nrn: string
 	principals: RegistryPrincipal[]
 	witnesses: string[]
 	location: string
-	dcVaultLink: string
-	/** From API when act came from meeting sync (`DocOnChain project:` in backend description). */
-	doconchainProjectUuid: string | null
+	/** Stored `document_url` on the registry act, when set. */
+	documentUrl: string
+	/** Meeting-sourced acts: file object id used to resolve DocOnChain notarized PDF. */
+	documentFileObjectId: string | null
 	scFailureReason: string | null
 	scFailureTimestamp: string | null
 	pdfUploadPending: boolean
 	commissionInactive: boolean
 }
 
-/** Download filename for DocOnChain notarized PDF (`document_url` rows). */
 export function notarizedPdfDownloadFilename(act: Pick<RegistryAct, "documentTitle" | "registryNo">): string {
 	const base = act.documentTitle.trim() || act.registryNo
 	const safe = base.replace(/[/\\?%*:|"<>]/g, "-").slice(0, 120)
@@ -68,10 +60,10 @@ export function notarizedPdfDownloadFilename(act: Pick<RegistryAct, "documentTit
 }
 
 export function generateCsvContent(acts: RegistryAct[]): string {
-	const header = "Registry No.,Date,Document,Act Type,Fee,DC Status,SC Sync,NRID"
+	const header = "Registry No.,Date,Document,Act Type,Fee,SC Sync,NRID"
 	const rows = acts.map(
 		a =>
-			`"${a.registryNo}","${a.date}","${a.documentTitle}","${REGISTRY_ACT_TYPE_LABELS[a.actType]}","${a.fee}","${DC_STATUS_LABELS[a.dcStatus]}","${SC_SYNC_LABELS[a.scSync]}","${a.nrid}"`
+			`"${a.registryNo}","${a.date}","${a.documentTitle}","${REGISTRY_ACT_TYPE_LABELS[a.actType]}","${a.fee}","${SC_SYNC_LABELS[a.scSync]}","${a.nrid}"`
 	)
 	return [header, ...rows].join("\n")
 }

@@ -637,6 +637,12 @@ export const meetingSignatureRequests = createTable(
 			.text("signer_user_id")
 			.notNull()
 			.references(() => users.id, { onDelete: "cascade" }),
+		signerRole: t
+			.text("signer_role")
+			.notNull()
+			.default("principal")
+			.$type<"notary" | "principal" | "witness">(),
+		signingOrder: t.integer("signing_order").notNull().default(1),
 		status: t.text("status").notNull().default("pending").$type<"pending" | "signed">(),
 		signedAt: t.timestamp("signed_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
@@ -729,6 +735,10 @@ export const appointmentDocuments = createTable(
 			.text("file_object_id")
 			.notNull()
 			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		/** ENP-provided label at upload time; falls back to storage key when null */
+		displayName: t.text("display_name"),
+		/** Preset (e.g. JURAT) or custom act type entered by ENP */
+		documentType: t.text("document_type"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [

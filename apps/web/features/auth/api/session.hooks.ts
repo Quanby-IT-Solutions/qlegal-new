@@ -29,7 +29,10 @@ export const sessionOptions = queryOptions({
 		return result.data
 	},
 	staleTime: 5 * 60 * 1000, // 5 minutes
-	retry: false,
+	retry: 8,
+	retryDelay: attempt => Math.min(500 * attempt, 3_000),
+	refetchOnWindowFocus: true,
+	refetchOnReconnect: true,
 })
 
 /**
