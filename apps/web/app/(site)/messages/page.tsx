@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
-import { MessagesContent } from "@/features/messages/components/messages-content"
+import { MessagesView } from "@/features/messages/components/messages-view"
 
 export const metadata: Metadata = {
 	title: "Messages",
@@ -14,7 +14,7 @@ export default function MessagesPage() {
 				title="Messages"
 				description="Communicate with clients, attorneys, and notaries."
 			/>
-			<MessagesContent />
+			<MessagesView />
 		</div>
 	)
 }
