@@ -32,6 +32,11 @@ export type QlegalServerToClientEvents = {
 		lastMessageAt: string
 	}) => void
 	"dm:read": (payload: { conversationId: string; readerUserId: string; readAt: string }) => void
+	"dm:typing": (payload: {
+		conversationId: string
+		senderUserId: string
+		isTyping: boolean
+	}) => void
 }
 
 let socket: Socket | null = null
@@ -128,7 +133,7 @@ export function subscribeQlegalEvent<K extends keyof QlegalServerToClientEvents>
 }
 
 export function emitQlegalClientEvent(
-	event: "ping" | "join-session" | "leave-session" | "join-dm" | "leave-dm",
+	event: "ping" | "join-session" | "leave-session" | "join-dm" | "leave-dm" | "dm:typing",
 	payload?: unknown
 ): void {
 	const client = getQlegalSocket()
