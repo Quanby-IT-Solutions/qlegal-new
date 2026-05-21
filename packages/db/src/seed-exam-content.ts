@@ -1,5 +1,6 @@
 /* eslint-disable no-console */
 import "dotenv/config"
+
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -7,12 +8,7 @@ import { eq } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/node-postgres"
 import { Pool } from "pg"
 
-import {
-	examQuestionRevisions,
-	examQuestions,
-	examVersions,
-	schema,
-} from "./schema.js"
+import { examQuestionRevisions, examQuestions, examVersions, schema } from "./schema.js"
 
 type LegacyQuestion = {
 	id: string
@@ -25,7 +21,10 @@ type LegacyQuestion = {
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
 function answerLetterToIndex(answer: string): number {
-	const m = answer.trim().toUpperCase().match(/^([A-D])/)
+	const m = answer
+		.trim()
+		.toUpperCase()
+		.match(/^([A-D])/)
 	const letter = m?.[1]
 	if (!letter) throw new Error(`Invalid answer letter: ${answer}`)
 	return letter.charCodeAt(0) - "A".charCodeAt(0)
@@ -52,7 +51,11 @@ async function main() {
 	const passingScorePct = 70
 
 	await db.transaction(async tx => {
-		const [existing] = await tx.select().from(examVersions).where(eq(examVersions.title, title)).limit(1)
+		const [existing] = await tx
+			.select()
+			.from(examVersions)
+			.where(eq(examVersions.title, title))
+			.limit(1)
 		if (existing) {
 			console.log("Exam version already seeded:", existing.id)
 			return
