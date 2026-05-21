@@ -23,7 +23,14 @@ export {
 	DirectorySearchSchema,
 	MeetingDocumentTypePresetEnum,
 } from "./modules/v1/appointments/appointments.schema.js"
-export type { Conversation, Message, SendMessage } from "./modules/v1/messages/messages.schema.js"
+export type {
+	Conversation,
+	DmPeer,
+	DmPeerProfile,
+	Message,
+	SearchDmPeersInput,
+	SendMessage,
+} from "./modules/v1/messages/messages.schema.js"
 export type {
 	DocoChainPlotLinkResult,
 	DocoChainSignLinkResult,

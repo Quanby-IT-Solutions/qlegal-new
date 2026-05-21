@@ -4,8 +4,13 @@ import { z } from "zod"
 import {
 	ConversationIdSchema,
 	ConversationSchema,
+	DmPeerIdSchema,
+	DmPeerProfileSchema,
+	DmPeerSchema,
 	MessageSchema,
 	OpenDmConversationSchema,
+	ResolveDmPeerByEmailSchema,
+	SearchDmPeersSchema,
 	SendMessageSchema,
 } from "./messages.schema.js"
 
@@ -48,6 +53,36 @@ export const messagesContract = {
 		})
 		.input(OpenDmConversationSchema)
 		.output(ConversationSchema),
+
+	resolvePeerByEmail: oc
+		.route({
+			method: "POST",
+			path: "/messages/peers/resolve",
+			summary: "Resolve a DM peer by email",
+			tags: ["Messages"],
+		})
+		.input(ResolveDmPeerByEmailSchema)
+		.output(DmPeerSchema.nullable()),
+
+	searchPeers: oc
+		.route({
+			method: "POST",
+			path: "/messages/peers/search",
+			summary: "Search DM peers by name",
+			tags: ["Messages"],
+		})
+		.input(SearchDmPeersSchema)
+		.output(z.array(DmPeerSchema)),
+
+	getPeerProfile: oc
+		.route({
+			method: "POST",
+			path: "/messages/peers/profile",
+			summary: "Get the public profile for a DM peer",
+			tags: ["Messages"],
+		})
+		.input(DmPeerIdSchema)
+		.output(DmPeerProfileSchema.nullable()),
 
 	markRead: oc
 		.route({

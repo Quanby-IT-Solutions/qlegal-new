@@ -7,6 +7,7 @@ export const ConversationSchema = z.object({
 	id: z.string(),
 	participantIds: z.array(z.string()),
 	participantNames: z.array(z.string()),
+	participantVerified: z.array(z.boolean()),
 	lastMessagePreview: z.string().nullable(),
 	lastMessageAt: z.string().nullable(),
 	unreadCount: z.number().int(),
@@ -40,6 +41,40 @@ export const OpenDmConversationSchema = z.object({
 	peerUserId: z.string().min(1),
 })
 
+export const SearchDmPeersSchema = z.object({
+	query: z.string().min(1).max(80),
+})
+
+export const ResolveDmPeerByEmailSchema = z.object({
+	email: z.string().email(),
+})
+
+export const DmPeerSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	email: z.string().email(),
+	isVerified: z.boolean(),
+	existingConversationId: z.string().nullable(),
+})
+
+export const DmPeerIdSchema = z.object({
+	peerUserId: z.string().min(1),
+})
+
+export const DmPeerProfileSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	email: z.string().email(),
+	image: z.string().nullable(),
+	role: z.enum(["ENP", "Client", "Admin", "User"]),
+	isVerified: z.boolean(),
+	bio: z.string().nullable(),
+	joinedAt: z.string(),
+})
+
 export type Conversation = z.infer<typeof ConversationSchema>
 export type Message = z.infer<typeof MessageSchema>
 export type SendMessage = z.infer<typeof SendMessageSchema>
+export type DmPeer = z.infer<typeof DmPeerSchema>
+export type DmPeerProfile = z.infer<typeof DmPeerProfileSchema>
+export type SearchDmPeersInput = z.infer<typeof SearchDmPeersSchema>
