@@ -1,9 +1,9 @@
 "use client"
 
+import { useEffect, useRef } from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { useEffect, useRef } from "react"
 import { toast } from "sonner"
 
 import { buttonVariants } from "@/core/components/ui/button"
@@ -49,8 +49,13 @@ export default function AppointmentLivenessCallbackPage() {
 	if (!transactionId) {
 		return (
 			<div className="mx-auto flex max-w-md flex-col items-center gap-4 py-16 text-center">
-				<p className="text-destructive text-sm">Invalid callback: missing transaction ID from HyperVerge.</p>
-				<Link href={"/appointments" as Route} className={cn(buttonVariants({ variant: "outline" }))}>
+				<p className="text-destructive text-sm">
+					Invalid callback: missing transaction ID from HyperVerge.
+				</p>
+				<Link
+					href={"/appointments" as Route}
+					className={cn(buttonVariants({ variant: "outline" }))}
+				>
 					Back to appointments
 				</Link>
 			</div>

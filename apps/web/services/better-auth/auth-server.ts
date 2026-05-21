@@ -38,7 +38,7 @@ async function fetchSessionOnce(cookieHeader: string): Promise<AuthSession | nul
 		const response = await fetch(`${getServerAuthUrl()}/get-session`, {
 			headers: {
 				"Content-Type": "application/json",
-				cookie: cookieHeader,
+				"cookie": cookieHeader,
 			},
 			cache: "no-store",
 		})

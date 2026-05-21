@@ -2,8 +2,8 @@ import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
-import { OnboardingWizard } from "@/features/onboarding/components/onboarding-wizard"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { OnboardingWizard } from "@/features/onboarding/components/onboarding-wizard"
 
 export const metadata: Metadata = {
 	title: "ENP setup",
