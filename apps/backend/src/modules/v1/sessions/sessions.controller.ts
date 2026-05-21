@@ -7,6 +7,7 @@ import { v1 } from "@/config/api-versions.config"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 
 import { MeetingSignersService } from "./meeting-signers.service"
+import { SessionLivenessService } from "./session-liveness.service"
 import { SessionsService } from "./sessions.service"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {
@@ -40,6 +41,7 @@ function resolveQlegalContext(context: unknown, session: UserSession): QlegalSes
 export class SessionsController {
 	constructor(
 		private readonly service: SessionsService,
+		private readonly sessionLiveness: SessionLivenessService,
 		private readonly meetingSigners: MeetingSignersService
 	) {}
 
@@ -76,6 +78,34 @@ export class SessionsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
 			return this.service.lobbyCheck(qlegal, input)
+		})
+	}
+
+	@Implement(v1.session.startHostedLiveness)
+	async startHostedLiveness(@Session() session: UserSession) {
+		return implement(v1.session.startHostedLiveness).handler(async ({ input }) => {
+			const userId = requireAuthSession(session)
+			return this.sessionLiveness.startHostedLiveness(userId, input.appointmentId)
+		})
+	}
+
+	@Implement(v1.session.getSessionLivenessStatus)
+	async getSessionLivenessStatus(@Session() session: UserSession) {
+		return implement(v1.session.getSessionLivenessStatus).handler(async ({ input }) => {
+			const userId = requireAuthSession(session)
+			return this.sessionLiveness.getSessionLivenessStatus(userId, input.appointmentId)
+		})
+	}
+
+	@Implement(v1.session.completeSessionLiveness)
+	async completeSessionLiveness(@Session() session: UserSession) {
+		return implement(v1.session.completeSessionLiveness).handler(async ({ input }) => {
+			const userId = requireAuthSession(session)
+			return this.sessionLiveness.completeSessionLiveness(
+				userId,
+				input.appointmentId,
+				input.transactionId
+			)
 		})
 	}
 

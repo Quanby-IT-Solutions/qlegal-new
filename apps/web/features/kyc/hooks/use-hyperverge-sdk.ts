@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
-import type { StartHypervergeAttemptResponse, UserProfile } from "@repo/contracts"
+import type { HypervergeWorkflowKind, StartHypervergeAttemptResponse, UserProfile } from "@repo/contracts"
 
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
@@ -30,6 +30,8 @@ declare global {
 }
 
 export interface UseHyperVergeSdkOptions {
+	/** `onboarding` = full KYC; `liveness` = selfie-only (session lobby). Default onboarding. */
+	workflow?: HypervergeWorkflowKind
 	/** When true, clears post-expiry notice before launching (quanby profile / dialog parity). Default true. */
 	skipExpiryGate?: boolean
 	onComplete?: (rawStatus: string) => void
@@ -55,6 +57,7 @@ function loadScript(src: string): Promise<void> {
 }
 
 export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
+	const workflow = options.workflow ?? "onboarding"
 	const skipExpiryGate = options.skipExpiryGate ?? true
 	const onCompleteRef = useRef(options.onComplete)
 	useEffect(() => {
@@ -87,6 +90,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 		}
 
 		const renewalPending =
+			workflow === "onboarding" &&
 			profile.identityStatus === "unverified" &&
 			profile.identityLastExpiredAt != null &&
 			String(profile.identityLastExpiredAt).length > 0
@@ -101,7 +105,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			return
 		}
 
-		if (renewalPending && skipExpiryGate) {
+		if (workflow === "onboarding" && renewalPending && skipExpiryGate) {
 			try {
 				await dismissMut.mutateAsync()
 			} catch {
@@ -115,7 +119,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 
 		let attempt: StartHypervergeAttemptResponse
 		try {
-			attempt = (await startMut.mutateAsync()) as StartHypervergeAttemptResponse
+			attempt = (await startMut.mutateAsync({ workflow })) as StartHypervergeAttemptResponse
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : "Could not start verification"
 			setError(msg)
@@ -211,7 +215,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			setStatus("done")
 			onCompleteRef.current?.("error")
 		}
-	}, [dismissMut, profileQ.data, skipExpiryGate, startMut, syncMut])
+	}, [dismissMut, profileQ.data, skipExpiryGate, startMut, syncMut, workflow])
 
 	const isLoading = status === "loading" || status === "launching" || startMut.isPending || dismissMut.isPending
 

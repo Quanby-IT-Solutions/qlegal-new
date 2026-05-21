@@ -4,8 +4,11 @@ import { Injectable, Logger } from "@nestjs/common"
 
 import { env } from "@/config/env.config"
 
-const DEFAULT_IDV_BASE = "https://ind.idv.hyperverge.co"
-const FALLBACK_IDV_BASE = "https://ind-state.idv.hyperverge.co"
+import { hypervergeIdvApiBase, HYPERVERGE_IDV_DEFAULT, HYPERVERGE_IDV_FALLBACK } from "./hyperverge-idv-base"
+import type { HypervergeWorkflowKind } from "./hyperverge-workflow"
+
+const DEFAULT_ONBOARDING_WORKFLOW = "workflow_onboarding"
+const DEFAULT_LIVENESS_WORKFLOW = "workflow_liveness"
 
 export interface HypervergeStartAttemptResult {
 	transactionId: string
@@ -24,8 +27,7 @@ interface AuthTokenApiResponse {
 }
 
 function idvPrimaryBase(): string {
-	const configured = (env.HYPERVERGE_API_URL?.trim() || DEFAULT_IDV_BASE).replace(/\/$/, "")
-	return configured.includes("idv.hyperverge") ? configured : DEFAULT_IDV_BASE
+	return hypervergeIdvApiBase()
 }
 
 /**
@@ -36,10 +38,19 @@ function idvPrimaryBase(): string {
 export class HypervergeClient {
 	private readonly logger = new Logger(HypervergeClient.name)
 
-	workflowMetadata(): Pick<HypervergeStartAttemptResult, "appId" | "workflowId" | "sdkVersion"> {
+	resolveWorkflowId(workflowKind: HypervergeWorkflowKind = "onboarding"): string {
+		if (workflowKind === "liveness") {
+			return env.HYPERVERGE_LIVENESS_WORKFLOW_ID?.trim() || DEFAULT_LIVENESS_WORKFLOW
+		}
+		return env.HYPERVERGE_WORKFLOW_ID?.trim() || DEFAULT_ONBOARDING_WORKFLOW
+	}
+
+	workflowMetadata(
+		workflowKind: HypervergeWorkflowKind = "onboarding"
+	): Pick<HypervergeStartAttemptResult, "appId" | "workflowId" | "sdkVersion"> {
 		return {
 			appId: env.HYPERVERGE_APP_ID?.trim() || null,
-			workflowId: env.HYPERVERGE_WORKFLOW_ID?.trim() || "workflow_onboarding",
+			workflowId: this.resolveWorkflowId(workflowKind),
 			sdkVersion: env.HYPERVERGE_WEB_SDK_VERSION?.trim() || "10.3.0",
 		}
 	}
@@ -47,16 +58,19 @@ export class HypervergeClient {
 	/**
 	 * Mint JWT for HyperKYC Web SDK. Returns null if app credentials are missing or token API fails (local dev).
 	 */
-	async getAuthTokenForTransaction(transactionId: string): Promise<string | null> {
+	async getAuthTokenForTransaction(
+		transactionId: string,
+		workflowKind: HypervergeWorkflowKind = "onboarding"
+	): Promise<string | null> {
 		const appId = env.HYPERVERGE_APP_ID?.trim()
 		const appKey = env.HYPERVERGE_APP_KEY?.trim()
-		const workflowId = env.HYPERVERGE_WORKFLOW_ID?.trim() || "workflow_onboarding"
+		const workflowId = this.resolveWorkflowId(workflowKind)
 		if (!appId || !appKey) {
 			return null
 		}
 
 		const primary = `${idvPrimaryBase()}/v2/auth/token`
-		const fallback = `${FALLBACK_IDV_BASE}/v2/auth/token`
+		const fallback = `${HYPERVERGE_IDV_FALLBACK}/v2/auth/token`
 
 		const body = JSON.stringify({
 			appId,
@@ -121,13 +135,16 @@ export class HypervergeClient {
 	/**
 	 * Begins a new SDK attempt: generates a correlation `transactionId` and mints a transaction-scoped SDK token when configured.
 	 */
-	async startAttempt(userId: string): Promise<HypervergeStartAttemptResult> {
+	async startAttempt(
+		userId: string,
+		workflowKind: HypervergeWorkflowKind = "onboarding"
+	): Promise<HypervergeStartAttemptResult> {
 		void userId
-		const meta = this.workflowMetadata()
+		const meta = this.workflowMetadata(workflowKind)
 		const transactionId = randomUUID()
 		let sdkToken: string | null = null
 		try {
-			sdkToken = await this.getAuthTokenForTransaction(transactionId)
+			sdkToken = await this.getAuthTokenForTransaction(transactionId, workflowKind)
 		} catch (e) {
 			this.logger.warn(`Hyperverge getAuthTokenForTransaction threw: ${e instanceof Error ? e.message : String(e)}`)
 			sdkToken = null

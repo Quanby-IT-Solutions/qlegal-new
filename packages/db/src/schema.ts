@@ -522,6 +522,35 @@ export const appointments = createTable(
 	]
 )
 
+/** Per-appointment HyperVerge hosted liveness (`workflow_liveness`) — quanby-legal parity. */
+export const livenessValidations = createTable(
+	"liveness_validations",
+	t => ({
+		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		transactionId: t.text("transaction_id").notNull().unique(),
+		attemptNumber: t.integer("attempt_number").notNull().default(1),
+		status: t.text("status").notNull().$type<"pending" | "pass" | "fail">(),
+		errorMessage: t.text("error_message"),
+		decisionJson: t.jsonb("decision_json"),
+		rawResultJson: t.jsonb("raw_result_json"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("liveness_validations_user_id_idx").on(t.userId),
+		index("liveness_validations_appointment_id_idx").on(t.appointmentId),
+		index("liveness_validations_user_appointment_idx").on(t.userId, t.appointmentId),
+	]
+)
+
 // ============================================================================
 // QUICKSIGN + DOCONCHAIN (E6)
 // ============================================================================
@@ -884,6 +913,7 @@ export const relations = defineRelations(
 		examAttempts,
 		examAttemptAnswers,
 		appointments,
+		livenessValidations,
 		appointmentDocuments,
 		quicksignProjects,
 		quicksignSigners,
@@ -1231,6 +1261,7 @@ export const schema = Object.assign(
 		examAttempts,
 		examAttemptAnswers,
 		appointments,
+		livenessValidations,
 		appointmentDocuments,
 		quicksignProjects,
 		quicksignSigners,

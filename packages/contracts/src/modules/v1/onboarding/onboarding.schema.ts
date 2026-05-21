@@ -20,6 +20,13 @@ export const OnboardingStepResultSchema = z.object({
 	message: z.string().optional(),
 })
 
+export const HypervergeWorkflowKindSchema = z.enum(["onboarding", "liveness"])
+
+export const StartHypervergeAttemptInputSchema = z.object({
+	/** `onboarding` = full ID + selfie KYC; `liveness` = selfie-only session lobby check. */
+	workflow: HypervergeWorkflowKindSchema.default("onboarding"),
+})
+
 /** Server mints SDK credentials; `sdkToken` is null when Hyperverge API credentials are not configured (local dev). */
 export const StartHypervergeAttemptResponseSchema = z.object({
 	transactionId: z.string().min(1),
@@ -47,6 +54,8 @@ export const HypervergeSdkCallbackResponseSchema = z.object({
 export type OnboardingProgress = z.infer<typeof OnboardingProgressSchema>
 export type SubmitOnboardingStep = z.infer<typeof SubmitOnboardingStepSchema>
 export type OnboardingStepResult = z.infer<typeof OnboardingStepResultSchema>
+export type HypervergeWorkflowKind = z.infer<typeof HypervergeWorkflowKindSchema>
+export type StartHypervergeAttemptInput = z.infer<typeof StartHypervergeAttemptInputSchema>
 export type StartHypervergeAttemptResponse = z.infer<typeof StartHypervergeAttemptResponseSchema>
 export type EnpOnboardingGateResponse = z.infer<typeof EnpOnboardingGateResponseSchema>
 export type HypervergeSdkCallbackInput = z.infer<typeof HypervergeSdkCallbackInputSchema>

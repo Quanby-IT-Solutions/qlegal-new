@@ -38,6 +38,8 @@ export const env = createEnv({
 		HYPERVERGE_API_URL: z.string().url().optional(),
 		HYPERVERGE_AUTH_BASE_URL: z.string().url().optional(),
 		HYPERVERGE_WORKFLOW_ID: z.string().optional(),
+		/** Selfie-only liveness workflow for session lobby (e.g. workflow_liveness). */
+		HYPERVERGE_LIVENESS_WORKFLOW_ID: z.string().optional(),
 		HYPERVERGE_WEB_SDK_VERSION: z.string().optional(),
 		HYPERVERGE_WEBHOOK_SECRET: z.string().optional(),
 		/** HTTP header carrying hex HMAC-SHA256(rawBody) using HYPERVERGE_WEBHOOK_SECRET */

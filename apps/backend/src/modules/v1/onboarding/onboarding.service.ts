@@ -9,6 +9,8 @@ import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 
 import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
+import type { HypervergeWorkflowKind } from "@/services/hyperverge/hyperverge-workflow"
+import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
 
 import {
 	expireClientIdentityIfNeeded,
@@ -147,20 +149,24 @@ export class OnboardingService {
 		})
 	}
 
-	async startHypervergeAttempt(userId: string): Promise<StartAttemptDto> {
+	async startHypervergeAttempt(
+		userId: string,
+		workflow: HypervergeWorkflowKind = "onboarding"
+	): Promise<StartAttemptDto> {
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
 		if (!enp && !client) {
 			throw new ORPCError("FORBIDDEN", { message: "No workspace profile found for identity verification." })
 		}
 
-		const attempt = await this.hypervergeClient.startAttempt(userId)
+		const attempt = await this.hypervergeClient.startAttempt(userId, workflow)
 		const now = new Date()
 
 		await db.insert(hypervergeTransactions).values({
 			userId,
 			hvTransactionId: attempt.transactionId,
 			status: "started",
+			rawResponseJson: { workflowKind: workflow, workflowId: attempt.workflowId },
 			createdAt: now,
 			updatedAt: now,
 		})
@@ -192,6 +198,7 @@ export class OnboardingService {
 			throw new ORPCError("NOT_FOUND", { message: "Unknown transaction" })
 		}
 
+		const workflowKind = workflowKindFromTxnRaw(txn.rawResponseJson)
 		const dbStatus = mapHypervergeStatusToDbStatus(input.status)
 		const identityNext: "verified" | "failed" = dbStatus === "success" ? "verified" : "failed"
 		const now = new Date()
@@ -203,8 +210,12 @@ export class OnboardingService {
 		const priorRaw = txn.rawResponseJson
 		const mergedRaw =
 			priorRaw && typeof priorRaw === "object" && !Array.isArray(priorRaw)
-				? { ...(priorRaw as Record<string, unknown>), sdkCallback: { status: input.status, at: now.toISOString() } }
-				: { sdkCallback: { status: input.status, at: now.toISOString() } }
+				? {
+						...(priorRaw as Record<string, unknown>),
+						workflowKind,
+						sdkCallback: { status: input.status, at: now.toISOString() },
+					}
+				: { workflowKind, sdkCallback: { status: input.status, at: now.toISOString() } }
 
 		await db.transaction(async tx => {
 			await tx
@@ -219,6 +230,21 @@ export class OnboardingService {
 
 			const [enpRow] = await tx.select().from(enpProfiles).where(eq(enpProfiles.userId, txn.userId)).limit(1)
 			const [clientRow] = await tx.select().from(clientProfiles).where(eq(clientProfiles.userId, txn.userId)).limit(1)
+
+			if (workflowKind === "liveness") {
+				const auditSubOrgId = enpRow?.subOrgId ?? clientRow?.subOrgId ?? null
+				await tx.insert(auditEvents).values({
+					id: randomUUID(),
+					actorUserId: userId,
+					subOrgId: auditSubOrgId,
+					eventType: "hyperverge_liveness_sdk_callback",
+					targetTable: "hyperverge_transactions",
+					targetId: txn.id,
+					payload: { status: dbStatus, transactionId: tid, workflowKind },
+					occurredAt: now,
+				})
+				return
+			}
 
 			const shouldBumpRetake =
 				identityNext === "failed" && txn.webhookReceivedAt === null && txn.sdkCallbackAt === null
