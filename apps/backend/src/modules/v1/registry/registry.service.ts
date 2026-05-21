@@ -27,14 +27,15 @@ import {
 	registryActs,
 	users,
 } from "@repo/db/schema"
-import { db } from "@/common/database/database.client"
-import { env } from "@/config/env.config"
+
 import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-adapter.service"
 import { defaultScAddress } from "@/services/sc-registry/supreme-court-client.js"
+import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
 	"deed_of_sale",
@@ -308,8 +309,7 @@ export class RegistryService {
 
 		const parties: { name: string; role: string }[] = signers.map(s => ({
 			name: `${s.firstName} ${s.lastName}`.trim(),
-			role:
-				enpEmailNorm && s.email.trim().toLowerCase() === enpEmailNorm ? "Notary" : "Principal",
+			role: enpEmailNorm && s.email.trim().toLowerCase() === enpEmailNorm ? "Notary" : "Principal",
 		}))
 		if (!parties.some(p => p.role === "Notary")) {
 			parties.push({ name: enpDisplayName, role: "Notary" })
@@ -331,7 +331,11 @@ export class RegistryService {
 		let created = 0
 		let skipped = 0
 		try {
-			const [appt] = await db.select().from(appointments).where(eq(appointments.id, args.appointmentId)).limit(1)
+			const [appt] = await db
+				.select()
+				.from(appointments)
+				.where(eq(appointments.id, args.appointmentId))
+				.limit(1)
 			if (!appt || appt.enpUserId !== args.enpUserId) return { created: 0, skipped: 0 }
 
 			const enpEmail = await this.loadEnpEmail(args.enpUserId)
@@ -348,7 +352,9 @@ export class RegistryService {
 				dcToken = await this.dc.getAccessToken(enpEmail, { allowMock: false })
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(`Registry populate: DocOnChain token failed for appointment ${args.appointmentId}: ${msg.slice(0, 200)}`)
+				this.log.warn(
+					`Registry populate: DocOnChain token failed for appointment ${args.appointmentId}: ${msg.slice(0, 200)}`
+				)
 				return { created: 0, skipped: 0 }
 			}
 
@@ -365,7 +371,9 @@ export class RegistryService {
 				.limit(1)
 			const enpDisplayName = enpProf ? formatEnpPartyName(enpProf) : "Notary"
 			const defaultFeePhp =
-				enpProf?.directoryBaseFeePhp != null && enpProf.directoryBaseFeePhp > 0
+				enpProf?.directoryBaseFeePhp !== null &&
+				enpProf?.directoryBaseFeePhp !== undefined &&
+				enpProf.directoryBaseFeePhp > 0
 					? enpProf.directoryBaseFeePhp
 					: 500
 
@@ -452,7 +460,10 @@ export class RegistryService {
 					.where(eq(quicksignSigners.projectId, project.id))
 					.orderBy(asc(quicksignSigners.sequenceOrder), asc(quicksignSigners.createdAt))
 
-				const meetingRows = await this.loadMeetingSignatureRows(args.appointmentId, link.fileObjectId)
+				const meetingRows = await this.loadMeetingSignatureRows(
+					args.appointmentId,
+					link.fileObjectId
+				)
 
 				const [fileRow] = await db
 					.select()
@@ -460,8 +471,7 @@ export class RegistryService {
 					.where(eq(fileObjects.id, link.fileObjectId))
 					.limit(1)
 				const titleBase =
-					link.displayName?.trim() ||
-					(fileRow ? fileLabelFromS3Key(fileRow.s3Key) : project.title)
+					link.displayName?.trim() || (fileRow ? fileLabelFromS3Key(fileRow.s3Key) : project.title)
 				const actType = mapMeetingDocumentTypeToActType(
 					link.documentType,
 					project.description,
@@ -531,7 +541,9 @@ export class RegistryService {
 			)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.error(`Registry populate failed for appointment ${args.appointmentId}: ${msg.slice(0, 500)}`)
+			this.log.error(
+				`Registry populate failed for appointment ${args.appointmentId}: ${msg.slice(0, 500)}`
+			)
 		}
 		return { created, skipped }
 	}
@@ -594,7 +606,10 @@ export class RegistryService {
 		return rowToAct(row)
 	}
 
-	private async loadActRowForEnp(enpUserId: string, id: string): Promise<typeof registryActs.$inferSelect> {
+	private async loadActRowForEnp(
+		enpUserId: string,
+		id: string
+	): Promise<typeof registryActs.$inferSelect> {
 		const [row] = await db
 			.select()
 			.from(registryActs)
@@ -624,7 +639,11 @@ export class RegistryService {
 	}
 
 	private async loadEnpEmail(enpUserId: string): Promise<string | null> {
-		const [row] = await db.select({ email: users.email }).from(users).where(eq(users.id, enpUserId)).limit(1)
+		const [row] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, enpUserId))
+			.limit(1)
 		return row?.email?.trim() ?? null
 	}
 
@@ -780,7 +799,11 @@ export class RegistryService {
 			.select({ c: count() })
 			.from(registryActs)
 			.where(
-				and(eq(registryActs.enpUserId, enpUserId), gte(registryActs.createdAt, start), lt(registryActs.createdAt, end))
+				and(
+					eq(registryActs.enpUserId, enpUserId),
+					gte(registryActs.createdAt, start),
+					lt(registryActs.createdAt, end)
+				)
 			)
 		const n = (r?.c ?? 0) + 1
 		return `ACT-${year}-${String(n).padStart(3, "0")}`
@@ -834,7 +857,10 @@ export class RegistryService {
 		return appt.id
 	}
 
-	async finalizeSessionDraft(enpUserId: string, input: FinalizeSessionDraftInput): Promise<RegistryAct> {
+	async finalizeSessionDraft(
+		enpUserId: string,
+		input: FinalizeSessionDraftInput
+	): Promise<RegistryAct> {
 		const linkedAppointmentId = await this.resolveAppointmentId(enpUserId, input.appointmentId)
 		const actType = mapNotarizationLabelToActType(input.draft.notarizationType)
 		const parties = parsePartiesLine(input.draft.parties)
@@ -912,7 +938,9 @@ export class RegistryService {
 
 		let url = row.documentUrl?.trim()
 		if (!url?.startsWith("http") && documentFileObjectId) {
-			url = (await this.resolveNotarizedPdfUrlForRegistryAct(enpUserId, documentFileObjectId)) ?? undefined
+			url =
+				(await this.resolveNotarizedPdfUrlForRegistryAct(enpUserId, documentFileObjectId)) ??
+				undefined
 		}
 		if (!url?.startsWith("http")) return null
 
@@ -940,7 +968,8 @@ export class RegistryService {
 				results: actIds.map(actId => ({
 					actId,
 					success: false,
-					error: "Complete your ENP profile (roll number and commission number) before Supreme Court sync.",
+					error:
+						"Complete your ENP profile (roll number and commission number) before Supreme Court sync.",
 				})),
 			}
 		}

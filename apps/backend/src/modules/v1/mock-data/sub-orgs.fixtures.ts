@@ -38,6 +38,22 @@ export const mockSubOrgs = [
 ]
 
 export const mockSubOrgMembers = [
-	{ id: "mem_001", userId: "usr_enp_001", subOrgId: "org_001", userName: "Atty. Maria Santos", userEmail: "maria.santos@example.com", role: "admin" as const, joinedAt: lastMonth },
-	{ id: "mem_002", userId: "usr_enp_003", subOrgId: "org_002", userName: "Atty. Rosa Garcia", userEmail: "rosa.garcia@example.com", role: "admin" as const, joinedAt: lastMonth },
+	{
+		id: "mem_001",
+		userId: "usr_enp_001",
+		subOrgId: "org_001",
+		userName: "Atty. Maria Santos",
+		userEmail: "maria.santos@example.com",
+		role: "admin" as const,
+		joinedAt: lastMonth,
+	},
+	{
+		id: "mem_002",
+		userId: "usr_enp_003",
+		subOrgId: "org_002",
+		userName: "Atty. Rosa Garcia",
+		userEmail: "rosa.garcia@example.com",
+		role: "admin" as const,
+		joinedAt: lastMonth,
+	},
 ]

@@ -4,14 +4,13 @@ import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
-import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 import { env } from "@/config/env.config"
 import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
 
 import { applyCommonScenario, applyDelay, getMockScenario } from "../mock-data/mock-scenario.util"
-
 import { RegistryService } from "./registry.service"
 
 /**
