@@ -3,8 +3,13 @@
 import { toast } from "sonner"
 
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
-
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { useCompleteCertificationCourseMutation } from "@/features/onboarding/api/onboarding.hooks"
 import { CERTIFICATION_MODULES } from "@/features/onboarding/lib/certification-course-content"
 
@@ -12,19 +17,19 @@ export function CertificationCourseStep() {
 	const complete = useCompleteCertificationCourseMutation()
 
 	return (
-		<Card className="w-full border-border/80 shadow-md">
+		<Card className="border-border/80 w-full shadow-md">
 			<CardHeader className="space-y-1">
 				<CardTitle className="text-xl">Certification course</CardTitle>
 				<CardDescription>
-					Five modules · nine lessons · read-through only (no lesson quizzes). When you&apos;ve reviewed the material,
-					mark the course complete to unlock the Philippine ENP exam.
+					Five modules · nine lessons · read-through only (no lesson quizzes). When you&apos;ve
+					reviewed the material, mark the course complete to unlock the Philippine ENP exam.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
 				<div className="border-border space-y-2 rounded-lg border p-2">
 					{CERTIFICATION_MODULES.map(mod => (
 						<details key={mod.id} className="group border-border not-last:border-b open:pb-2">
-							<summary className="cursor-pointer py-3 text-sm font-semibold outline-none marker:text-muted-foreground">
+							<summary className="marker:text-muted-foreground cursor-pointer py-3 text-sm font-semibold outline-none">
 								{mod.title}
 							</summary>
 							<ul className="space-y-4 pb-2">

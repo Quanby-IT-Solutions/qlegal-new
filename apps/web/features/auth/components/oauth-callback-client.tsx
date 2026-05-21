@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation"
 
 import type { UserProfile } from "@repo/contracts"
 
-import { clearPendingOAuthRole } from "@/features/auth/lib/oauth-pending-role"
-import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
+import { clearPendingOAuthRole } from "@/features/auth/lib/oauth-pending-role"
+import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- NestedClient inference gap vs OpenAPI link
 const rpc = orpcClient as any

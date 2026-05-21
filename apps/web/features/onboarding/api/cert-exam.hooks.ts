@@ -38,7 +38,9 @@ export function useStartCertExamMutation() {
 	return useMutation({
 		mutationFn: (input: { examId: string }) => rpc.certExam.startExam(input) as Promise<unknown>,
 		onSettled: () => {
-			void queryClient.invalidateQueries({ queryKey: api.certExam.getAttempts.queryOptions().queryKey })
+			void queryClient.invalidateQueries({
+				queryKey: api.certExam.getAttempts.queryOptions().queryKey,
+			})
 		},
 	})
 }
@@ -46,10 +48,15 @@ export function useStartCertExamMutation() {
 export function useSubmitCertExamSectionMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: (input: { attemptId: string; sectionIndex: number; answers: Record<string, string> }) =>
-			rpc.certExam.submitSection(input) as Promise<unknown>,
+		mutationFn: (input: {
+			attemptId: string
+			sectionIndex: number
+			answers: Record<string, string>
+		}) => rpc.certExam.submitSection(input) as Promise<unknown>,
 		onSettled: () => {
-			void queryClient.invalidateQueries({ queryKey: api.certExam.getAttempts.queryOptions().queryKey })
+			void queryClient.invalidateQueries({
+				queryKey: api.certExam.getAttempts.queryOptions().queryKey,
+			})
 		},
 	})
 }
@@ -57,11 +64,16 @@ export function useSubmitCertExamSectionMutation() {
 export function useDevPerfectCertExamMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: (input: { examId: string }) => rpc.certExam.devPerfectExam(input) as Promise<unknown>,
+		mutationFn: (input: { examId: string }) =>
+			rpc.certExam.devPerfectExam(input) as Promise<unknown>,
 		onSettled: () => {
-			void queryClient.invalidateQueries({ queryKey: api.certExam.getAttempts.queryOptions().queryKey })
+			void queryClient.invalidateQueries({
+				queryKey: api.certExam.getAttempts.queryOptions().queryKey,
+			})
 			void queryClient.invalidateQueries({ queryKey: api.authProfile.me.queryOptions().queryKey })
-			void queryClient.invalidateQueries({ queryKey: api.onboarding.progress.queryOptions().queryKey })
+			void queryClient.invalidateQueries({
+				queryKey: api.onboarding.progress.queryOptions().queryKey,
+			})
 		},
 	})
 }

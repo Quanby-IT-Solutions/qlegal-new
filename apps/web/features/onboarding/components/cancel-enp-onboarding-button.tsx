@@ -4,7 +4,6 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
-import { Button } from "@/core/components/ui/button"
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -16,7 +15,7 @@ import {
 	AlertDialogTitle,
 	AlertDialogTrigger,
 } from "@/core/components/ui/alert-dialog"
-
+import { Button } from "@/core/components/ui/button"
 import { useCancelEnpOnboardingMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 
 export function CancelEnpOnboardingButton({
@@ -38,7 +37,13 @@ export function CancelEnpOnboardingButton({
 		<AlertDialog open={open} onOpenChange={setOpen}>
 			<AlertDialogTrigger
 				render={
-					<Button type="button" variant={variant} size={size} className={className} disabled={cancel.isPending}>
+					<Button
+						type="button"
+						variant={variant}
+						size={size}
+						className={className}
+						disabled={cancel.isPending}
+					>
 						Cancel ENP setup
 					</Button>
 				}
@@ -47,8 +52,8 @@ export function CancelEnpOnboardingButton({
 				<AlertDialogHeader>
 					<AlertDialogTitle>Cancel ENP setup?</AlertDialogTitle>
 					<AlertDialogDescription>
-						Your progress on attorney / ENP onboarding will be removed. You will stay on your client account and
-						can start ENP setup again later from the dashboard.
+						Your progress on attorney / ENP onboarding will be removed. You will stay on your client
+						account and can start ENP setup again later from the dashboard.
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>

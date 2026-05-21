@@ -6,10 +6,15 @@ import { useRouter } from "next/navigation"
 
 import type { UserProfile } from "@repo/contracts"
 
-import { Button, buttonVariants } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { ErrorState, LoadingState } from "@/core/components/shared-states"
-
+import { Button, buttonVariants } from "@/core/components/ui/button"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { CancelEnpOnboardingButton } from "@/features/onboarding/components/cancel-enp-onboarding-button"
@@ -42,21 +47,19 @@ function OnboardingFrame({
 		<div className="mx-auto w-full max-w-2xl space-y-10 md:max-w-3xl">
 			<div className="space-y-6">
 				<div className="space-y-3 text-center">
-					<p className="text-muted-foreground text-[11px] font-semibold uppercase tracking-[0.14em]">
+					<p className="text-muted-foreground text-[11px] font-semibold tracking-[0.14em] uppercase">
 						{stepCountLabel}
 					</p>
-					<h2 className="text-foreground text-2xl font-semibold tracking-tight md:text-3xl">{headline}</h2>
+					<h2 className="text-foreground text-2xl font-semibold tracking-tight md:text-3xl">
+						{headline}
+					</h2>
 					{supporting ? (
-						<p className="text-muted-foreground mx-auto max-w-lg text-pretty text-sm leading-relaxed">
+						<p className="text-muted-foreground mx-auto max-w-lg text-sm leading-relaxed text-pretty">
 							{supporting}
 						</p>
 					) : null}
 				</div>
-				<HorizontalStepper
-					steps={steps}
-					currentIndex={currentIndex}
-					className="px-1 sm:px-4"
-				/>
+				<HorizontalStepper steps={steps} currentIndex={currentIndex} className="px-1 sm:px-4" />
 				{profile.hasEnpProfile ? (
 					<div className="flex justify-center pt-2">
 						<CancelEnpOnboardingButton variant="link" className="text-muted-foreground" />
@@ -71,41 +74,44 @@ function OnboardingFrame({
 function EnpOnboardingComplete() {
 	const router = useRouter()
 	return (
-		<Card className="w-full border-border/80 shadow-md">
+		<Card className="border-border/80 w-full shadow-md">
 			<CardHeader className="space-y-1 pb-2 text-center sm:text-left">
 				<CardTitle className="text-xl md:text-2xl">ENP setup complete</CardTitle>
 				<CardDescription className="text-base leading-relaxed">
-					Compliance steps are on file. Use the dashboard for appointments, QuickSign, certification, and
-					registry.
+					Compliance steps are on file. Use the dashboard for appointments, QuickSign,
+					certification, and registry.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3 pt-2">
 				<p className="text-muted-foreground text-sm leading-relaxed">
-					Reminder: add or update your commission details in Profile so bookings and registry records stay
-					accurate.
+					Reminder: add or update your commission details in Profile so bookings and registry
+					records stay accurate.
 				</p>
 				<div className="flex flex-wrap gap-3">
-				<Button type="button" size="lg" className="min-h-11" onClick={() => router.push("/dashboard")}>
-					Go to dashboard
-				</Button>
-				<Link href="/profile" className={buttonVariants({ variant: "outline", size: "lg" })}>
-					Profile
-				</Link>
+					<Button
+						type="button"
+						size="lg"
+						className="min-h-11"
+						onClick={() => router.push("/dashboard")}
+					>
+						Go to dashboard
+					</Button>
+					<Link href="/profile" className={buttonVariants({ variant: "outline", size: "lg" })}>
+						Profile
+					</Link>
 				</div>
 			</CardContent>
 		</Card>
 	)
 }
 
-
-
 function EnpCommissionStep() {
 	return (
-		<Card className="w-full border-border/80 shadow-md">
+		<Card className="border-border/80 w-full shadow-md">
 			<CardContent className="space-y-5 p-6 sm:p-8">
 				<p className="text-muted-foreground text-sm leading-relaxed">
-					Add your commission number and validity in your profile so bookings and registry workflows stay
-					accurate.
+					Add your commission number and validity in your profile so bookings and registry workflows
+					stay accurate.
 				</p>
 				<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
 					<Link href="/dashboard" className={buttonVariants({ size: "lg" })}>
@@ -122,7 +128,7 @@ function EnpCommissionStep() {
 
 function EnpReviewStep() {
 	return (
-		<Card className="w-full border-border/80 shadow-md">
+		<Card className="border-border/80 w-full shadow-md">
 			<CardContent className="space-y-5 p-6 sm:p-8">
 				<p className="text-muted-foreground text-sm leading-relaxed">
 					Check the compliance tiles on your dashboard for anything still pending.
@@ -150,7 +156,7 @@ export function RealOnboardingFlow() {
 
 	if (profileQ.isPending) {
 		return (
-			<Card className="mx-auto w-full max-w-2xl border-border/80 md:max-w-3xl">
+			<Card className="border-border/80 mx-auto w-full max-w-2xl md:max-w-3xl">
 				<CardContent className="py-20">
 					<LoadingState message="Loading your setup…" />
 				</CardContent>
@@ -159,7 +165,7 @@ export function RealOnboardingFlow() {
 	}
 	if (profileQ.isError || !profile) {
 		return (
-			<Card className="mx-auto w-full max-w-2xl border-border/80 md:max-w-3xl">
+			<Card className="border-border/80 mx-auto w-full max-w-2xl md:max-w-3xl">
 				<CardContent className="py-16">
 					<ErrorState
 						message="Could not load your account. Try signing in again."
@@ -172,7 +178,7 @@ export function RealOnboardingFlow() {
 
 	if (!profile.hasEnpProfile && !shouldRedirectToOnboarding(profile)) {
 		return (
-			<Card className="mx-auto w-full max-w-2xl border-border/80 md:max-w-3xl">
+			<Card className="border-border/80 mx-auto w-full max-w-2xl md:max-w-3xl">
 				<CardContent className="py-10">
 					<LoadingState message="Taking you to the dashboard…" />
 				</CardContent>
@@ -190,7 +196,7 @@ export function RealOnboardingFlow() {
 
 	if (!profile.hasEnpProfile) {
 		return (
-			<Card className="mx-auto w-full max-w-2xl border-border/80 md:max-w-3xl">
+			<Card className="border-border/80 mx-auto w-full max-w-2xl md:max-w-3xl">
 				<CardContent className="py-10">
 					<LoadingState message="Taking you to the dashboard…" />
 				</CardContent>
