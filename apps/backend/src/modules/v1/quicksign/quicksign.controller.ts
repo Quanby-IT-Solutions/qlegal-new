@@ -4,11 +4,14 @@ import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
-import { v1 } from "@/config/api-versions.config"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { v1 } from "@/config/api-versions.config"
 
-import { applyCommonScenario, applyQuicksignPlotScenario, getMockScenario } from "../mock-data/mock-scenario.util"
-
+import {
+	applyCommonScenario,
+	applyQuicksignPlotScenario,
+	getMockScenario,
+} from "../mock-data/mock-scenario.util"
 import { QuicksignService } from "./quicksign.service"
 
 @Controller()

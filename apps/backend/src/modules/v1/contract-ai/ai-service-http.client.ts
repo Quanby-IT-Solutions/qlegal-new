@@ -21,7 +21,9 @@ export class AiServiceHttpClient {
 		})
 		if (!res.ok) {
 			const text = await res.text()
-			throw new InternalServerErrorException(`AI service error ${res.status}: ${text.slice(0, 800)}`)
+			throw new InternalServerErrorException(
+				`AI service error ${res.status}: ${text.slice(0, 800)}`
+			)
 		}
 		return res.json() as Promise<T>
 	}

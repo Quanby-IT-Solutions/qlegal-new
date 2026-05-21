@@ -1,6 +1,3 @@
-import { GetObjectCommand, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3"
-import { Upload } from "@aws-sdk/lib-storage"
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
 import {
 	BadGatewayException,
 	Injectable,
@@ -9,10 +6,13 @@ import {
 } from "@nestjs/common"
 import { createReadStream, promises as fs } from "node:fs"
 import { Readable } from "node:stream"
-
-import type { QlegalFileBucket } from "./file-buckets"
+import { GetObjectCommand, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3"
+import { Upload } from "@aws-sdk/lib-storage"
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
 
 import type { Env } from "@/config/env.config"
+
+import type { QlegalFileBucket } from "./file-buckets"
 
 export const FILE_STORAGE_ADAPTER = Symbol("FILE_STORAGE_ADAPTER")
 
@@ -98,7 +98,10 @@ export class S3FileStorageAdapter implements FileStorageAdapter {
 		return getSignedUrl(this.client, cmd, { expiresIn: params.expiresSeconds })
 	}
 
-	async openReadStream(bucket: QlegalFileBucket, key: string): Promise<FileStorageOpenStreamResult> {
+	async openReadStream(
+		bucket: QlegalFileBucket,
+		key: string
+	): Promise<FileStorageOpenStreamResult> {
 		let out
 		try {
 			out = await this.client.send(new GetObjectCommand({ Bucket: bucket, Key: key }))
@@ -143,7 +146,10 @@ export class InMemoryFileStorageAdapter implements FileStorageAdapter {
 		return `memory://local/${encodeURIComponent(params.bucket)}/${encodeURIComponent(params.key)}?expires=${params.expiresSeconds}`
 	}
 
-	async openReadStream(bucket: QlegalFileBucket, key: string): Promise<FileStorageOpenStreamResult> {
+	async openReadStream(
+		bucket: QlegalFileBucket,
+		key: string
+	): Promise<FileStorageOpenStreamResult> {
 		const hit = this.objects.get(this.mapKey(bucket, key))
 		if (!hit) {
 			throw new BadGatewayException("Object not found in memory storage")
