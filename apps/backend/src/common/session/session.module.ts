@@ -1,4 +1,4 @@
-import { Global, type MiddlewareConsumer, Module, type NestModule } from "@nestjs/common"
+import { Global, Module, type MiddlewareConsumer, type NestModule } from "@nestjs/common"
 
 import { SessionContextInterceptor } from "./session-context.interceptor"
 import { SessionContextMiddleware } from "./session-context.middleware"

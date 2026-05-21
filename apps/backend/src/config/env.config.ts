@@ -55,7 +55,12 @@ export const env = createEnv({
 		RESEND_FROM_EMAIL: z.string().min(3).optional(),
 
 		/** Minutes before scheduled_at when a confirmed appointment becomes joinable (E4) */
-		APPOINTMENT_SESSION_LEAD_MINUTES: z.coerce.number().int().min(0).max(24 * 60).default(15),
+		APPOINTMENT_SESSION_LEAD_MINUTES: z.coerce
+			.number()
+			.int()
+			.min(0)
+			.max(24 * 60)
+			.default(15),
 
 		/** LiveKit (E5). Optional in CI/local; join-token returns SERVICE_UNAVAILABLE when unset. */
 		LIVEKIT_URL: z.string().url().optional(),
@@ -127,21 +132,41 @@ export const env = createEnv({
 
 		/** G1: Contract AI — max calls per user per window (in-process). */
 		CONTRACT_AI_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
-		CONTRACT_AI_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(60_000).max(24 * 60 * 60_000).default(60 * 60_000),
+		CONTRACT_AI_RATE_LIMIT_WINDOW_MS: z.coerce
+			.number()
+			.int()
+			.min(60_000)
+			.max(24 * 60 * 60_000)
+			.default(60 * 60_000),
 
 		/** G1: POST /verify/document — max requests per client IP per minute. */
 		VERIFY_DOCUMENT_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).max(1000).default(20),
 
 		/** G1: Registry bulk SC sync — max requests per ENP per window. */
 		REGISTRY_SC_SYNC_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
-		REGISTRY_SC_SYNC_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(60_000).max(24 * 60 * 60_000).default(60 * 60_000),
+		REGISTRY_SC_SYNC_RATE_LIMIT_WINDOW_MS: z.coerce
+			.number()
+			.int()
+			.min(60_000)
+			.max(24 * 60 * 60_000)
+			.default(60 * 60_000),
 
 		/** G1: Multipart file uploads — max per authenticated user per window. */
 		FILE_UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
-		FILE_UPLOAD_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(60_000).max(24 * 60 * 60_000).default(60 * 60_000),
+		FILE_UPLOAD_RATE_LIMIT_WINDOW_MS: z.coerce
+			.number()
+			.int()
+			.min(60_000)
+			.max(24 * 60 * 60_000)
+			.default(60 * 60_000),
 
 		/** G1: Cancel payment_intents stuck in pending longer than this (cron, minutes). */
-		PAYMENT_INTENT_PENDING_MAX_AGE_MINUTES: z.coerce.number().int().min(5).max(30 * 24 * 60).default(24 * 60),
+		PAYMENT_INTENT_PENDING_MAX_AGE_MINUTES: z.coerce
+			.number()
+			.int()
+			.min(5)
+			.max(30 * 24 * 60)
+			.default(24 * 60),
 
 		/** When `true`, enables POST /cert-exam/dev-perfect for automated perfect exam submission (local/staging only). */
 		CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),

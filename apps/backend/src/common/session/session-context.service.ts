@@ -1,14 +1,14 @@
 import { Injectable } from "@nestjs/common"
-import { and, eq, isNull } from "drizzle-orm"
 import { fromNodeHeaders } from "better-auth/node"
+import { and, eq, isNull } from "drizzle-orm"
 import type { Request } from "express"
 
 import { getAuth } from "@repo/auth"
 import { clientProfiles, enpProfiles, subOrgs, users } from "@repo/db/schema"
 
-import { db } from "../database/database.client"
 import { qlegalRoleFromProfiles } from "@/modules/v1/auth-profile/lib/effective-app-role"
 
+import { db } from "../database/database.client"
 import type { QlegalRole, QlegalSessionContext } from "./qlegal-session.types"
 
 const requestContextCache = new WeakMap<Request, QlegalSessionContext | null | undefined>()
@@ -28,7 +28,9 @@ export class SessionContextService {
 		}
 		const built = await this.build(req)
 		requestContextCache.set(req, built)
-		;(req as Request & { qlegalSessionContext?: QlegalSessionContext | null }).qlegalSessionContext = built
+		;(
+			req as Request & { qlegalSessionContext?: QlegalSessionContext | null }
+		).qlegalSessionContext = built
 		return built
 	}
 
@@ -51,7 +53,12 @@ export class SessionContextService {
 			return null
 		}
 
-		let userRow: { deletedAt: (typeof users.deletedAt)["_"]["data"] | null; platformRole: (typeof users.platformRole)["_"]["data"] } | undefined
+		let userRow:
+			| {
+					deletedAt: (typeof users.deletedAt)["_"]["data"] | null
+					platformRole: (typeof users.platformRole)["_"]["data"]
+			  }
+			| undefined
 		try {
 			;[userRow] = await db
 				.select({ deletedAt: users.deletedAt, platformRole: users.platformRole })
