@@ -19,7 +19,9 @@ interface ScSyncButtonProps {
 export function ScSyncButton({ act, runSync }: ScSyncButtonProps) {
 	const [loading, setLoading] = React.useState(false)
 
-	if (act.scSync === "synced") {
+	const hasLiveNrid = act.nrid !== "—" && !act.nrid.startsWith("NRID-STUB-")
+
+	if (act.scSync === "synced" || hasLiveNrid) {
 		return <span className="text-xs text-green-600 dark:text-green-400">Synced</span>
 	}
 
@@ -38,7 +40,7 @@ export function ScSyncButton({ act, runSync }: ScSyncButtonProps) {
 		)
 	}
 
-	if (act.pdfUploadPending) {
+	if (act.pdfUploadPending && !act.documentFileObjectId) {
 		return (
 			<Tooltip>
 				<TooltipTrigger
@@ -48,7 +50,9 @@ export function ScSyncButton({ act, runSync }: ScSyncButtonProps) {
 						</Button>
 					}
 				/>
-				<TooltipContent>Document URL not linked yet — add a document URL before SC sync</TooltipContent>
+				<TooltipContent>
+					Link a meeting document to this act before Supreme Court sync (View/Download must be available).
+				</TooltipContent>
 			</Tooltip>
 		)
 	}

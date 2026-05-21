@@ -18,8 +18,10 @@ export function useRegistryBulkScSyncMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (actIds: string[]) => (orpcClient as any).registry.bulkScSync({ actIds }),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+		onSettled: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.registry.list.key(),
+			})
 		},
 	})
 }

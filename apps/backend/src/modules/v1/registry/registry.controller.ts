@@ -105,27 +105,42 @@ export class RegistryController {
 	@AuditEvent({ eventType: "registry.sc_bulk_sync", targetTable: "registry_acts" })
 	async bulkScSync(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.bulkScSync).handler(async ({ input, context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
-			this.rateLimit.check(`registry-sc-bulk:${enpUserId}`, {
-				limit: env.REGISTRY_SC_SYNC_RATE_LIMIT_MAX,
-				windowMs: env.REGISTRY_SC_SYNC_RATE_LIMIT_WINDOW_MS,
-				message: "SC sync rate limit exceeded for this notary. Try again later.",
+			const failAll = (message: string) => ({
+				submitted: 0,
+				failed: input.actIds.length,
+				results: input.actIds.map(actId => ({
+					actId,
+					success: false as const,
+					error: message,
+				})),
 			})
-			const scenario = getMockScenario(req)
-			applyCommonScenario(scenario, "SC Sync")
-			if (scenario === "sc_sync_fail") {
-				return {
-					submitted: 0,
-					failed: input.actIds.length,
-					results: input.actIds.map(id => ({
-						actId: id,
-						success: false,
-						error: "SC API unavailable (mock scenario)",
-					})),
+
+			try {
+				const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+				try {
+					this.rateLimit.check(`registry-sc-bulk:${enpUserId}`, {
+						limit: env.REGISTRY_SC_SYNC_RATE_LIMIT_MAX,
+						windowMs: env.REGISTRY_SC_SYNC_RATE_LIMIT_WINDOW_MS,
+						message: "SC sync rate limit exceeded for this notary. Try again later.",
+					})
+				} catch (e) {
+					if (e instanceof ORPCError && e.code === "TOO_MANY_REQUESTS") {
+						return failAll(e.message ?? "SC sync rate limit exceeded. Try again later.")
+					}
+					throw e
 				}
+				const scenario = getMockScenario(req)
+				applyCommonScenario(scenario, "SC Sync")
+				if (scenario === "sc_sync_fail") {
+					return failAll("SC API unavailable (mock scenario)")
+				}
+				await applyDelay(scenario)
+				return await this.service.bulkScSync(enpUserId, input.actIds)
+			} catch (e) {
+				if (e instanceof ORPCError) throw e
+				const msg = e instanceof Error ? e.message : String(e)
+				return failAll(msg.slice(0, 500))
 			}
-			await applyDelay(scenario)
-			return this.service.bulkScSync(enpUserId, input.actIds)
 		})
 	}
 

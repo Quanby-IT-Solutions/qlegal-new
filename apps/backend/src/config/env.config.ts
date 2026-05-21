@@ -102,9 +102,14 @@ export const env = createEnv({
 		 */
 		DOCONCHAIN_FORCE_GENERATED_TOKEN: z.enum(["true", "false"]).optional(),
 
-		/** Supreme Court / partner registry HTTP API (E7). Optional: sync uses mock external refs only. */
-		SC_REGISTRY_API_URL: z.string().url().optional(),
-		SC_REGISTRY_API_KEY: z.string().optional(),
+		/** Supreme Court eNotarization API (E7). Optional: sync returns stub NRID when unset. */
+		SUPREME_COURT_API_URL: z.string().url().optional(),
+		SUPREME_COURT_AUTH_URL: z.string().url().optional(),
+		SUPREME_COURT_CLIENT_ID: z.string().optional(),
+		SUPREME_COURT_USERNAME: z.string().optional(),
+		SUPREME_COURT_PASSWORD: z.string().optional(),
+		/** Notary Facility Number (NFN-…) assigned by SC. */
+		SUPREME_COURT_NFN: z.string().optional(),
 
 		/** Python Contract AI (E9). When unset, Contract AI uses in-process fixtures (C1-style mocks). */
 		AI_SERVICE_BASE_URL: z.string().url().optional(),

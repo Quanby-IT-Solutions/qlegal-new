@@ -1,11 +1,11 @@
 import {
+	BadRequestException,
 	ForbiddenException,
 	HttpException,
 	Injectable,
 	Logger,
 	NotFoundException,
 } from "@nestjs/common"
-import { ORPCError } from "@orpc/server"
 import { and, asc, count, desc, eq, gte, inArray, like, lt } from "drizzle-orm"
 import type { Response } from "express"
 
@@ -28,11 +28,13 @@ import {
 	users,
 } from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
 import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-adapter.service"
+import { defaultScAddress } from "@/services/sc-registry/supreme-court-client.js"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
 	"deed_of_sale",
@@ -97,9 +99,22 @@ function parsePartiesLine(line: string): { name: string; role: string }[] {
 		})
 }
 
-function toIso(d: Date | null | undefined): string | null {
+function toIso(d: Date | string | null | undefined): string | null {
 	if (!d) return null
-	return d.toISOString()
+	const date = d instanceof Date ? d : new Date(d)
+	if (Number.isNaN(date.getTime())) return null
+	return date.toISOString()
+}
+
+function executedAtToIso(d: Date | string): string {
+	return toIso(d) ?? new Date().toISOString()
+}
+
+/** Live SC reference from a prior successful sync (not stub/mock). */
+function hasLiveScExternalRef(ref: string | null | undefined): boolean {
+	const raw = ref?.trim() ?? ""
+	if (!raw || raw.startsWith("mock_sc_") || raw.startsWith("NRID-STUB-")) return false
+	return raw.includes("NRID-")
 }
 
 function fileLabelFromS3Key(key: string): string {
@@ -175,7 +190,7 @@ function rowToAct(row: typeof registryActs.$inferSelect): RegistryAct {
 		actType: row.actType,
 		title: row.title,
 		parties,
-		executedAt: row.executedAt.toISOString(),
+		executedAt: executedAtToIso(row.executedAt),
 		documentUrl: row.documentUrl ?? null,
 		documentFileObjectId: parseRegistryActDescription(row.description).documentFileObjectId,
 		scStatus: row.scStatus,
@@ -617,23 +632,29 @@ export class RegistryService {
 		enpUserId: string,
 		documentFileObjectId: string
 	): Promise<string | null> {
-		const qs = await this.loadQuicksignProjectForDocument(enpUserId, documentFileObjectId)
-		const projectUuid = qs?.doconchainProjectUuid?.trim()
-		if (!projectUuid) return null
+		try {
+			const qs = await this.loadQuicksignProjectForDocument(enpUserId, documentFileObjectId)
+			const projectUuid = qs?.doconchainProjectUuid?.trim()
+			if (!projectUuid) return null
 
-		const enpEmail = await this.loadEnpEmail(enpUserId)
-		if (!enpEmail) return null
+			const enpEmail = await this.loadEnpEmail(enpUserId)
+			if (!enpEmail) return null
 
-		const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+			const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
 
-		let url = await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })
-		if (!url?.startsWith("http")) {
-			const vault = await this.dc.resolveVaultNotarizedPdf({ token, projectUuid })
-			if (vault.outcome === "ok" && vault.signedPdfUrl?.startsWith("http")) {
-				url = vault.signedPdfUrl
+			let url = await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })
+			if (!url?.startsWith("http")) {
+				const vault = await this.dc.resolveVaultNotarizedPdf({ token, projectUuid })
+				if (vault.outcome === "ok" && vault.signedPdfUrl?.startsWith("http")) {
+					url = vault.signedPdfUrl
+				}
 			}
+			return url?.startsWith("http") ? url : null
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`Registry notarized PDF URL resolve failed: ${msg.slice(0, 240)}`)
+			return null
 		}
-		return url?.startsWith("http") ? url : null
 	}
 
 	/**
@@ -676,23 +697,39 @@ export class RegistryService {
 		const row = await this.loadActRowForEnp(enpUserId, actId)
 		const documentFileObjectId = parseRegistryActDescription(row.description).documentFileObjectId
 		if (!documentFileObjectId) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "This registry entry has no linked meeting document for DocOnChain",
-			})
+			throw new BadRequestException(
+				"This registry entry has no linked meeting document for DocOnChain"
+			)
 		}
 
 		const qs = await this.loadQuicksignProjectForDocument(enpUserId, documentFileObjectId)
 		if (!qs?.doconchainProjectUuid?.trim()) {
-			throw new ORPCError("BAD_REQUEST", { message: "DocOnChain project is required" })
+			throw new BadRequestException("DocOnChain project is required")
 		}
 
 		const enpEmail = await this.loadEnpEmail(enpUserId)
 		if (!enpEmail) {
-			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required for DocOnChain vault access" })
+			throw new BadRequestException("ENP profile email is required for DocOnChain vault access")
 		}
 
 		this.dc.clearTokenCacheForEmail(enpEmail)
-		const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+		let token: string
+		try {
+			token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`Registry notarized PDF stream: DocOnChain token failed: ${msg.slice(0, 240)}`)
+			throw new HttpException(
+				{
+					success: false,
+					error: {
+						code: "DOC_ONCHAIN_UNAVAILABLE",
+						message: "Could not connect to DocOnChain. Try again in a moment.",
+					},
+				},
+				503
+			)
+		}
 		const projectUuid = qs.doconchainProjectUuid.trim()
 
 		const streamed = await this.dc.streamVaultNotarizedPdfToResponse({
@@ -835,9 +872,77 @@ export class RegistryService {
 		return rowToAct(row)
 	}
 
+	private async loadEnpCredentialsForScSync(enpUserId: string) {
+		const [row] = await db
+			.select({
+				rollNo: enpProfiles.rollNo,
+				npnCommissionNo: enpProfiles.npnCommissionNo,
+				homeStreet: enpProfiles.homeStreet,
+				barangay: enpProfiles.barangay,
+				cityProvince: enpProfiles.cityProvince,
+				notaryAddress: enpProfiles.notaryAddress,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		if (!row) return null
+
+		const address = defaultScAddress(
+			row.cityProvince ?? row.notaryAddress ?? "Remote Electronic Notarization"
+		)
+		if (row.homeStreet?.trim()) address.homeStreet = row.homeStreet.trim()
+		if (row.barangay?.trim()) address.barangay = row.barangay.trim()
+		if (row.cityProvince?.trim()) address.cityProvince = row.cityProvince.trim()
+
+		return {
+			npn: row.npnCommissionNo?.trim() ?? "",
+			rollNumber: row.rollNo?.trim() ?? "",
+			notaryFacilityNumber: env.SUPREME_COURT_NFN?.trim() ?? "",
+			address,
+		}
+	}
+
+	private async loadPdfBytesForRegistryAct(
+		enpUserId: string,
+		row: typeof registryActs.$inferSelect
+	): Promise<{ bytes: Buffer; fileName: string } | null> {
+		const { documentFileObjectId } = parseRegistryActDescription(row.description)
+		const title = row.title.trim() || "notarized_document.pdf"
+		const fileName = title.toLowerCase().endsWith(".pdf") ? title : `${title}.pdf`
+
+		let url = row.documentUrl?.trim()
+		if (!url?.startsWith("http") && documentFileObjectId) {
+			url = (await this.resolveNotarizedPdfUrlForRegistryAct(enpUserId, documentFileObjectId)) ?? undefined
+		}
+		if (!url?.startsWith("http")) return null
+
+		try {
+			const res = await fetch(url)
+			if (!res.ok) return null
+			const buf = Buffer.from(await res.arrayBuffer())
+			if (buf.length === 0) return null
+			return { bytes: buf, fileName }
+		} catch {
+			return null
+		}
+	}
+
 	async bulkScSync(enpUserId: string, actIds: string[]): Promise<BulkScSyncResult> {
 		if (actIds.length === 0) {
 			return { submitted: 0, failed: 0, results: [] }
+		}
+
+		const enpCreds = await this.loadEnpCredentialsForScSync(enpUserId)
+		if (!enpCreds?.rollNumber || !enpCreds.npn) {
+			return {
+				submitted: 0,
+				failed: actIds.length,
+				results: actIds.map(actId => ({
+					actId,
+					success: false,
+					error: "Complete your ENP profile (roll number and commission number) before Supreme Court sync.",
+				})),
+			}
 		}
 
 		const rows = await db
@@ -850,57 +955,97 @@ export class RegistryService {
 
 		const results = await Promise.all(
 			actIds.map(async actId => {
-				const row = byId.get(actId)
-				if (!row) return { actId, success: false, error: `Act ${actId} not found` } as const
+				try {
+					const row = byId.get(actId)
+					if (!row) return { actId, success: false, error: `Act ${actId} not found` } as const
 
-				if (row.scStatus === "sync_failed") {
-					return { actId, success: false, error: "SC API connection timeout" } as const
-				}
+					if (
+						row.scStatus === "synced" ||
+						row.scStatus === "approved" ||
+						hasLiveScExternalRef(row.scExternalRef)
+					) {
+						return { actId, success: true, error: null } as const
+					}
 
-				const submit = await this.scRegistry.submitAct({
-					externalActId: row.id,
-					actNumber: row.actNumber,
-					actType: row.actType,
-					title: row.title,
-					parties: row.parties as { name: string; role: string }[],
-					executedAtIso: row.executedAt.toISOString(),
-					bookNo: row.bookNo,
-					pageNo: row.pageNo,
-					feePhp: row.feePhp,
-					description: row.description,
-				})
+					const pdf = await this.loadPdfBytesForRegistryAct(enpUserId, row)
 
-				if (!submit.ok) {
+					const submit = await this.scRegistry.submitAct({
+						externalActId: row.id,
+						actNumber: row.actNumber,
+						actType: row.actType,
+						title: row.title,
+						parties: row.parties as { name: string; role: string }[],
+						executedAtIso: executedAtToIso(row.executedAt),
+						bookNo: row.bookNo,
+						pageNo: row.pageNo,
+						description: row.description,
+						enp: enpCreds,
+						pdf,
+					})
+
+					if (!submit.ok) {
+						await db
+							.update(registryActs)
+							.set({
+								scStatus: "sync_failed",
+								scRejectionReason: submit.error ?? "Supreme Court sync rejected submission",
+								updatedAt: now,
+							})
+							.where(eq(registryActs.id, actId))
+						return { actId, success: false, error: submit.error ?? "SC sync failed" } as const
+					}
+
 					await db
 						.update(registryActs)
 						.set({
-							scStatus: "sync_failed",
-							scRejectionReason: submit.error ?? "SC registry rejected submission",
+							scStatus: submit.stub ? "pending_review" : "synced",
+							scSubmittedAt: now,
+							scSyncedAt: submit.stub ? null : now,
+							scExternalRef: submit.externalReference ?? submit.nrid ?? null,
+							scRejectionReason: submit.stub
+								? "Stub sync — configure SUPREME_COURT_* env vars for live SC API"
+								: null,
 							updatedAt: now,
 						})
 						.where(eq(registryActs.id, actId))
-					return { actId, success: false, error: submit.error ?? "SC sync failed" } as const
+
+					return { actId, success: true, error: null } as const
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.warn(`SC bulk sync act ${actId}: ${msg.slice(0, 240)}`)
+					try {
+						await db
+							.update(registryActs)
+							.set({
+								scStatus: "sync_failed",
+								scRejectionReason: msg.slice(0, 500),
+								updatedAt: now,
+							})
+							.where(eq(registryActs.id, actId))
+					} catch {
+						/* ignore secondary DB failure */
+					}
+					return { actId, success: false, error: msg.slice(0, 500) } as const
 				}
-
-				await db
-					.update(registryActs)
-					.set({
-						scStatus: "pending_review",
-						scSubmittedAt: now,
-						scExternalRef: submit.externalReference ?? null,
-						scRejectionReason: null,
-						updatedAt: now,
-					})
-					.where(eq(registryActs.id, actId))
-
-				return { actId, success: true, error: null } as const
 			})
 		)
 
+		const normalized = actIds.map(actId => {
+			const r = results.find(x => x.actId === actId)
+			if (!r) {
+				return { actId, success: false as const, error: "SC sync failed" }
+			}
+			if (r.success) {
+				return { actId, success: true as const, error: null }
+			}
+			const err = typeof r.error === "string" && r.error.trim() ? r.error : "SC sync failed"
+			return { actId, success: false as const, error: err }
+		})
+
 		return {
-			submitted: results.filter(r => r.success).length,
-			failed: results.filter(r => !r.success).length,
-			results: [...results],
+			submitted: normalized.filter(r => r.success).length,
+			failed: normalized.filter(r => !r.success).length,
+			results: normalized,
 		}
 	}
 }

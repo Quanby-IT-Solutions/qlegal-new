@@ -3,6 +3,10 @@ import type { RegistryAct as RegistryActApi } from "@repo/contracts"
 import type { RegistryAct, RegistryPrincipal, SCSyncStatus } from "./fixtures"
 
 function mapScSync(api: RegistryActApi): SCSyncStatus {
+	const { nrid } = parseScExternalRefs(api.scExternalRef)
+	// Row may already have a live NRID while status is still pending (e.g. client error after server sync).
+	if (nrid !== "—" && !nrid.startsWith("NRID-STUB-")) return "synced"
+
 	switch (api.scStatus) {
 		case "synced":
 		case "approved":
@@ -37,6 +41,20 @@ function formatLocation(api: RegistryActApi): string {
 	return "—"
 }
 
+function parseScExternalRefs(ref: string | null | undefined): { nrid: string; nrn: string } {
+	const raw = ref?.trim()
+	if (!raw) return { nrid: "—", nrn: "—" }
+	if (raw.includes("|")) {
+		const [nrid, nrn] = raw.split("|", 2)
+		return {
+			nrid: nrid?.trim() || "—",
+			nrn: nrn?.trim() || "—",
+		}
+	}
+	if (raw.startsWith("mock_sc_")) return { nrid: "—", nrn: "—" }
+	return { nrid: raw, nrn: "—" }
+}
+
 function timestampIso(value: RegistryActApi["updatedAt"]): string | null {
 	if (value == null) return null
 	if (typeof value === "string") return value
@@ -48,6 +66,7 @@ function timestampIso(value: RegistryActApi["updatedAt"]): string | null {
 export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 	const { principals, witnesses } = splitParties(api)
 	const scSync = mapScSync(api)
+	const { nrid, nrn } = parseScExternalRefs(api.scExternalRef)
 
 	return {
 		id: api.id,
@@ -57,8 +76,8 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		actType: api.actType,
 		fee: api.feePhp ?? 0,
 		scSync,
-		nrid: api.scExternalRef?.trim() || "—",
-		nrn: api.actNumber,
+		nrid,
+		nrn,
 		principals,
 		witnesses,
 		location: formatLocation(api),

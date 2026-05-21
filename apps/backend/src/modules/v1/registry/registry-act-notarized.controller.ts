@@ -1,4 +1,14 @@
-import { Controller, Get, Param, Req, Res, UseGuards, UseInterceptors } from "@nestjs/common"
+import {
+	Controller,
+	Get,
+	HttpException,
+	InternalServerErrorException,
+	Param,
+	Req,
+	Res,
+	UseGuards,
+	UseInterceptors,
+} from "@nestjs/common"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request, Response } from "express"
 
@@ -37,6 +47,13 @@ export class RegistryActNotarizedController {
 			req.query["download"] === "true" ||
 			req.query["download"] === "attachment"
 
-		await this.registry.streamActNotarizedPdf(userId, actId, res, { download })
+		try {
+			await this.registry.streamActNotarizedPdf(userId, actId, res, { download })
+		} catch (e) {
+			if (res.headersSent) return
+			if (e instanceof HttpException) throw e
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new InternalServerErrorException(msg.slice(0, 500))
+		}
 	}
 }
