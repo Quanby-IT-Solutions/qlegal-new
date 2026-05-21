@@ -14,7 +14,9 @@ export class PaymentIntentReaperCron {
 	@Cron(CronExpression.EVERY_MINUTE)
 	async reap(): Promise<void> {
 		try {
-			const n = await this.payments.expireStalePendingIntents(env.PAYMENT_INTENT_PENDING_MAX_AGE_MINUTES)
+			const n = await this.payments.expireStalePendingIntents(
+				env.PAYMENT_INTENT_PENDING_MAX_AGE_MINUTES
+			)
 			if (n > 0) {
 				this.log.log(JSON.stringify({ event: "payment_intent_reaper", cancelledPending: n }))
 			}

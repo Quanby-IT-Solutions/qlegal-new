@@ -9,7 +9,6 @@ import { v1 } from "@/config/api-versions.config"
 import { env } from "@/config/env.config"
 
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
-
 import { VerifyService } from "./verify.service"
 
 @Controller()

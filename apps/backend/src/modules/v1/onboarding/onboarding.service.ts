@@ -1,17 +1,17 @@
 import { Injectable } from "@nestjs/common"
-import { ORPCError } from "@orpc/server"
 import { randomUUID } from "node:crypto"
+import { ORPCError } from "@orpc/server"
 import { and, eq } from "drizzle-orm"
 
 import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
+import {
+	workflowKindFromTxnRaw,
+	type HypervergeWorkflowKind,
+} from "@/services/hyperverge/hyperverge-workflow"
+import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
-
-import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
-import type { HypervergeWorkflowKind } from "@/services/hyperverge/hyperverge-workflow"
-import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
-
 import {
 	expireClientIdentityIfNeeded,
 	expireEnpIdentityIfNeeded,
@@ -67,8 +67,16 @@ export class OnboardingService {
 	constructor(private readonly hypervergeClient: HypervergeClient) {}
 
 	async getProgress(userId: string): Promise<OnboardingProgressDto> {
-		let [enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		let [clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		let [enpRow] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		let [clientRow] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
 
 		if (enpRow) {
 			await expireEnpIdentityIfNeeded(userId)
@@ -76,7 +84,11 @@ export class OnboardingService {
 		}
 		if (clientRow) {
 			await expireClientIdentityIfNeeded(userId)
-			;[clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+			;[clientRow] = await db
+				.select()
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, userId))
+				.limit(1)
 		}
 
 		const currentStep = deriveOnboardingStep(enpRow, clientRow) as OnboardingStepKey
@@ -102,13 +114,22 @@ export class OnboardingService {
 
 		if (stepTyped === "identity_verification") {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Identity verification is completed via the Hyperverge SDK and server webhook; use startHypervergeAttempt then wait for verification.",
+				message:
+					"Identity verification is completed via the Hyperverge SDK and server webhook; use startHypervergeAttempt then wait for verification.",
 			})
 		}
 
 		if (stepTyped === "profile") {
-			const [enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-			const [clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+			const [enpRow] = await db
+				.select()
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, userId))
+				.limit(1)
+			const [clientRow] = await db
+				.select()
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, userId))
+				.limit(1)
 			if (clientRow) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Profile bootstrap step applies before a client profile exists.",
@@ -129,7 +150,11 @@ export class OnboardingService {
 		}
 
 		if (stepTyped === "client_profile") {
-			const [c] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+			const [c] = await db
+				.select()
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, userId))
+				.limit(1)
 			if (!c?.phoneE164?.trim()) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Add a phone number on your profile before continuing.",
@@ -154,9 +179,15 @@ export class OnboardingService {
 		workflow: HypervergeWorkflowKind = "onboarding"
 	): Promise<StartAttemptDto> {
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
 		if (!enp && !client) {
-			throw new ORPCError("FORBIDDEN", { message: "No workspace profile found for identity verification." })
+			throw new ORPCError("FORBIDDEN", {
+				message: "No workspace profile found for identity verification.",
+			})
 		}
 
 		const attempt = await this.hypervergeClient.startAttempt(userId, workflow)
@@ -180,18 +211,32 @@ export class OnboardingService {
 		}
 	}
 
-	async syncHypervergeSdkCallback(userId: string, input: { transactionId: string; status: string }): Promise<SdkCallbackDto> {
+	async syncHypervergeSdkCallback(
+		userId: string,
+		input: { transactionId: string; status: string }
+	): Promise<SdkCallbackDto> {
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
 		if (!enp && !client) {
-			throw new ORPCError("FORBIDDEN", { message: "No workspace profile found for identity verification." })
+			throw new ORPCError("FORBIDDEN", {
+				message: "No workspace profile found for identity verification.",
+			})
 		}
 
 		const tid = input.transactionId.trim()
 		const [txn] = await db
 			.select()
 			.from(hypervergeTransactions)
-			.where(and(eq(hypervergeTransactions.hvTransactionId, tid), eq(hypervergeTransactions.userId, userId)))
+			.where(
+				and(
+					eq(hypervergeTransactions.hvTransactionId, tid),
+					eq(hypervergeTransactions.userId, userId)
+				)
+			)
 			.limit(1)
 
 		if (!txn) {
@@ -228,8 +273,16 @@ export class OnboardingService {
 				})
 				.where(eq(hypervergeTransactions.id, txn.id))
 
-			const [enpRow] = await tx.select().from(enpProfiles).where(eq(enpProfiles.userId, txn.userId)).limit(1)
-			const [clientRow] = await tx.select().from(clientProfiles).where(eq(clientProfiles.userId, txn.userId)).limit(1)
+			const [enpRow] = await tx
+				.select()
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, txn.userId))
+				.limit(1)
+			const [clientRow] = await tx
+				.select()
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, txn.userId))
+				.limit(1)
 
 			if (workflowKind === "liveness") {
 				const auditSubOrgId = enpRow?.subOrgId ?? clientRow?.subOrgId ?? null
@@ -299,7 +352,11 @@ export class OnboardingService {
 
 	async skipEnpKyc(userId: string) {
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
 		const now = new Date()
 
 		if (enp) {
@@ -319,7 +376,10 @@ export class OnboardingService {
 				.update(clientProfiles)
 				.set({ kycSkippedAt: now, updatedAt: now })
 				.where(eq(clientProfiles.userId, userId))
-			const next = deriveOnboardingStep(undefined, { ...client, kycSkippedAt: now }) as OnboardingStepKey
+			const next = deriveOnboardingStep(undefined, {
+				...client,
+				kycSkippedAt: now,
+			}) as OnboardingStepKey
 			return { success: true as const, onboardingStep: next }
 		}
 
@@ -329,7 +389,9 @@ export class OnboardingService {
 	async completeCertificationCourse(userId: string) {
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		if (!enp) {
-			throw new ORPCError("FORBIDDEN", { message: "Only ENP accounts can complete the certification course." })
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only ENP accounts can complete the certification course.",
+			})
 		}
 		const step = deriveOnboardingStep(enp, undefined)
 		if (step !== "certification_course") {
