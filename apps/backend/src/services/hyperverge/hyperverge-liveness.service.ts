@@ -2,7 +2,7 @@ import { Injectable, Logger } from "@nestjs/common"
 
 import { env } from "@/config/env.config"
 
-import { hypervergeIdvApiBase, HYPERVERGE_IDV_FALLBACK } from "./hyperverge-idv-base"
+import { HYPERVERGE_IDV_FALLBACK, hypervergeIdvApiBase } from "./hyperverge-idv-base"
 
 export interface LivenessDecisionResult {
 	isLive: boolean
@@ -94,8 +94,7 @@ export function makeLivenessDecision(
 		message,
 		qualityIssues,
 		liveFaceValue: liveFaceValue === "yes" || liveFaceValue === "no" ? liveFaceValue : "unknown",
-		summaryAction:
-			summaryAction === "pass" || summaryAction === "fail" ? summaryAction : "unknown",
+		summaryAction: summaryAction === "pass" || summaryAction === "fail" ? summaryAction : "unknown",
 	}
 }
 
@@ -174,7 +173,9 @@ export class HypervergeLivenessService {
 
 		const responseText = await response.text()
 		if (!response.ok) {
-			throw new Error(`HyperVerge link-kyc API error: ${response.status} - ${parseHyperVergeErrorMessage(responseText)}`)
+			throw new Error(
+				`HyperVerge link-kyc API error: ${response.status} - ${parseHyperVergeErrorMessage(responseText)}`
+			)
 		}
 
 		const result = JSON.parse(responseText) as HostedWorkflowResponse
@@ -217,7 +218,9 @@ export class HypervergeLivenessService {
 
 		const responseText = await response.text()
 		if (!response.ok) {
-			throw new Error(`HyperVerge output API error: ${response.status} - ${responseText.slice(0, 400)}`)
+			throw new Error(
+				`HyperVerge output API error: ${response.status} - ${responseText.slice(0, 400)}`
+			)
 		}
 
 		const result = JSON.parse(responseText) as OutputAPIResponse
@@ -247,8 +250,7 @@ export class HypervergeLivenessService {
 			}
 		}
 
-		const finalAction =
-			result.result?.summary?.action ?? mapStatusToAction(result.result?.status)
+		const finalAction = result.result?.summary?.action ?? mapStatusToAction(result.result?.status)
 		const decision = makeLivenessDecision(liveFaceValue, finalAction, qualityChecks)
 
 		return { ...result, decision }

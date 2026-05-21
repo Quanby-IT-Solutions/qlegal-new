@@ -77,7 +77,8 @@ export class ScRegistryAdapterService {
 			if (!npn || !rn) {
 				return {
 					ok: false,
-					error: "ENP profile must include roll number and notary public number (commission no.) before SC sync.",
+					error:
+						"ENP profile must include roll number and notary public number (commission no.) before SC sync.",
 				}
 			}
 

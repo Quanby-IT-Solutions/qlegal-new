@@ -1,10 +1,13 @@
-import { randomUUID } from "node:crypto"
-
 import { Injectable, Logger } from "@nestjs/common"
+import { randomUUID } from "node:crypto"
 
 import { env } from "@/config/env.config"
 
-import { hypervergeIdvApiBase, HYPERVERGE_IDV_DEFAULT, HYPERVERGE_IDV_FALLBACK } from "./hyperverge-idv-base"
+import {
+	HYPERVERGE_IDV_DEFAULT,
+	HYPERVERGE_IDV_FALLBACK,
+	hypervergeIdvApiBase,
+} from "./hyperverge-idv-base"
 import type { HypervergeWorkflowKind } from "./hyperverge-workflow"
 
 const DEFAULT_ONBOARDING_WORKFLOW = "workflow_onboarding"
@@ -92,7 +95,9 @@ export class HypervergeClient {
 		try {
 			response = await post(primary)
 		} catch (networkErr) {
-			this.logger.warn(`Hyperverge auth token primary fetch failed (network): ${String(networkErr)}`)
+			this.logger.warn(
+				`Hyperverge auth token primary fetch failed (network): ${String(networkErr)}`
+			)
 			try {
 				response = await post(fallback)
 			} catch (fallbackErr) {
@@ -146,7 +151,9 @@ export class HypervergeClient {
 		try {
 			sdkToken = await this.getAuthTokenForTransaction(transactionId, workflowKind)
 		} catch (e) {
-			this.logger.warn(`Hyperverge getAuthTokenForTransaction threw: ${e instanceof Error ? e.message : String(e)}`)
+			this.logger.warn(
+				`Hyperverge getAuthTokenForTransaction threw: ${e instanceof Error ? e.message : String(e)}`
+			)
 			sdkToken = null
 		}
 		return {

@@ -2,7 +2,7 @@ import { Injectable, Logger } from "@nestjs/common"
 
 import { env } from "@/config/env.config"
 
-import { hypervergeIdvApiBase, HYPERVERGE_IDV_FALLBACK } from "./hyperverge-idv-base"
+import { HYPERVERGE_IDV_FALLBACK, hypervergeIdvApiBase } from "./hyperverge-idv-base"
 
 export interface HyperVergeLogsApiResponse {
 	status: string

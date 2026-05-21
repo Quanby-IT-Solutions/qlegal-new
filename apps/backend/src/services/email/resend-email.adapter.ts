@@ -19,7 +19,11 @@ const SUBJECTS: Record<TransactionalEmailTemplate, string> = {
 export class ResendEmailAdapter implements EmailAdapter {
 	private readonly log = new Logger(ResendEmailAdapter.name)
 
-	async sendTransactional(to: string, template: TransactionalEmailTemplate, vars: Record<string, string>) {
+	async sendTransactional(
+		to: string,
+		template: TransactionalEmailTemplate,
+		vars: Record<string, string>
+	) {
 		const key = env.RESEND_API_KEY
 		if (!key) {
 			this.log.warn("RESEND_API_KEY missing; skipping transactional email")
@@ -31,7 +35,7 @@ export class ResendEmailAdapter implements EmailAdapter {
 			.join("\n")}`
 		const res = await fetch("https://api.resend.com/emails", {
 			method: "POST",
-			headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+			headers: { "Authorization": `Bearer ${key}`, "Content-Type": "application/json" },
 			body: JSON.stringify({
 				from,
 				to: [to],
