@@ -15,7 +15,9 @@ function statusBadgeVariant(
 	return "outline"
 }
 
-function statusLabel(status: ListMeetingDocumentSignersResult["signers"][number]["status"]): string {
+function statusLabel(
+	status: ListMeetingDocumentSignersResult["signers"][number]["status"]
+): string {
 	if (status === "signed") return "Signed"
 	if (status === "current") return "Current"
 	return "Waiting"
@@ -36,7 +38,9 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 
 	return (
 		<div className="border-border bg-muted/30 space-y-2 rounded-md border p-2">
-			<p className="text-muted-foreground text-[10px] font-medium uppercase tracking-wide">Assigned signers</p>
+			<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+				Assigned signers
+			</p>
 			<ul className="space-y-1.5">
 				{signers.map(s => (
 					<li

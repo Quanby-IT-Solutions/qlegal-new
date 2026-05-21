@@ -53,9 +53,7 @@ export function AdminIdentityAuditContent() {
 								<TableCell>
 									<Badge variant={RESULT_BADGE[entry.result]}>{entry.result}</Badge>
 								</TableCell>
-								<TableCell className="text-muted-foreground text-sm">
-									{entry.timestamp}
-								</TableCell>
+								<TableCell className="text-muted-foreground text-sm">{entry.timestamp}</TableCell>
 								<TableCell className="font-mono text-xs">{entry.ipAddress}</TableCell>
 								<TableCell className="text-muted-foreground max-w-[200px] truncate text-xs">
 									{entry.notes}

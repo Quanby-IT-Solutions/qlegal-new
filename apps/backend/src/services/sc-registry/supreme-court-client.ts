@@ -35,11 +35,11 @@ let tokenCache: TokenCache | null = null
 export function supremeCourtIsConfigured(): boolean {
 	return Boolean(
 		env.SUPREME_COURT_API_URL?.trim() &&
-			env.SUPREME_COURT_AUTH_URL?.trim() &&
-			env.SUPREME_COURT_CLIENT_ID?.trim() &&
-			env.SUPREME_COURT_USERNAME?.trim() &&
-			env.SUPREME_COURT_PASSWORD?.trim() &&
-			env.SUPREME_COURT_NFN?.trim()
+		env.SUPREME_COURT_AUTH_URL?.trim() &&
+		env.SUPREME_COURT_CLIENT_ID?.trim() &&
+		env.SUPREME_COURT_USERNAME?.trim() &&
+		env.SUPREME_COURT_PASSWORD?.trim() &&
+		env.SUPREME_COURT_NFN?.trim()
 	)
 }
 
@@ -160,8 +160,7 @@ export async function getSupremeCourtAccessToken(): Promise<string> {
 	}
 	if (!res.ok) {
 		throw new Error(
-			(typeof json.message === "string" && json.message) ||
-				`Cognito auth failed (${res.status})`
+			(typeof json.message === "string" && json.message) || `Cognito auth failed (${res.status})`
 		)
 	}
 
@@ -193,7 +192,7 @@ export async function supremeCourtRequest(
 		method,
 		headers: {
 			"Content-Type": "application/json",
-			Authorization: `Bearer ${token}`,
+			"Authorization": `Bearer ${token}`,
 		},
 		body: method === "POST" ? JSON.stringify(payload ?? {}) : undefined,
 	})
@@ -277,7 +276,9 @@ export async function submitConsolidatedNotarialAct(
 		(typeof resp.nrn === "string" && resp.nrn) ||
 		""
 	if (!nrid) {
-		throw new Error(`SC API did not return notarialRegistryID. Response: ${JSON.stringify(resp).slice(0, 300)}`)
+		throw new Error(
+			`SC API did not return notarialRegistryID. Response: ${JSON.stringify(resp).slice(0, 300)}`
+		)
 	}
 	return { nrid, nrn }
 }
@@ -311,7 +312,9 @@ export async function uploadNotarialPdfToSupremeCourt(args: {
 		(typeof psResp.presigned_url === "string" && psResp.presigned_url) ||
 		""
 	if (!presignedUrl) {
-		throw new Error(`SC presigned-url response missing url: ${JSON.stringify(psResp).slice(0, 200)}`)
+		throw new Error(
+			`SC presigned-url response missing url: ${JSON.stringify(psResp).slice(0, 200)}`
+		)
 	}
 
 	const putRes = await fetch(presignedUrl, {

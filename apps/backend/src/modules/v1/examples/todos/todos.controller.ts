@@ -4,8 +4,8 @@ import { implement, ORPCError } from "@orpc/server"
 import { AllowAnonymous, Session, type UserSession } from "@thallesp/nestjs-better-auth"
 
 import { v1 } from "@/config/api-versions.config"
-import type { QlegalSessionContext } from "../../../../common/session/qlegal-session.types"
 
+import type { QlegalSessionContext } from "../../../../common/session/qlegal-session.types"
 import { TodosService } from "./todos.service"
 
 @Controller()

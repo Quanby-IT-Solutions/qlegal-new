@@ -1,6 +1,7 @@
+import Link from "next/link"
+
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
-import Link from "next/link"
 
 export function AdminForbidden() {
 	return (

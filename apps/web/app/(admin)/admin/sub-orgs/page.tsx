@@ -10,7 +10,10 @@ export const metadata: Metadata = {
 export default function AdminSubOrgsPage() {
 	return (
 		<div className="space-y-6">
-			<PageHeader title="Sub-Organizations" description="Manage affiliated organizations and their members." />
+			<PageHeader
+				title="Sub-Organizations"
+				description="Manage affiliated organizations and their members."
+			/>
 			<AdminSubOrgsContent />
 		</div>
 	)

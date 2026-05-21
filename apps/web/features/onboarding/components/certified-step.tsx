@@ -17,9 +17,8 @@ export function CertifiedStep() {
 					<Alert>
 						<AlertTitle>ENP Certification Complete</AlertTitle>
 						<AlertDescription>
-							You have successfully completed the Electronic Notary Public
-							certification process. Your certificate is now available for
-							download.
+							You have successfully completed the Electronic Notary Public certification process.
+							Your certificate is now available for download.
 						</AlertDescription>
 					</Alert>
 
@@ -41,20 +40,13 @@ export function CertifiedStep() {
 								</svg>
 							</div>
 							<p className="text-lg font-semibold">Electronic Notary Public</p>
-							<p className="text-muted-foreground text-sm">
-								Certificate ID: CERT-2024-001
-							</p>
+							<p className="text-muted-foreground text-sm">Certificate ID: CERT-2024-001</p>
 						</div>
 					</div>
 
 					<div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-						<Button onClick={() => alert("Download PDF (fixture)")}>
-							Download PDF
-						</Button>
-						<Button
-							variant="outline"
-							onClick={() => alert("Email sent (fixture)")}
-						>
+						<Button onClick={() => alert("Download PDF (fixture)")}>Download PDF</Button>
+						<Button variant="outline" onClick={() => alert("Email sent (fixture)")}>
 							Email me a copy
 						</Button>
 					</div>

@@ -99,7 +99,7 @@ export function StepUpload({
 						id="qs-docname"
 						placeholder="e.g. Deed of Sale"
 						value={upload.fileName}
-						onChange={(e) => onUpdate({ fileName: e.target.value })}
+						onChange={e => onUpdate({ fileName: e.target.value })}
 					/>
 				</div>
 
@@ -107,13 +107,13 @@ export function StepUpload({
 					<Label htmlFor="qs-type">Notarization Type</Label>
 					<Select
 						value={upload.notarizationType}
-						onValueChange={(v) => onUpdate({ notarizationType: v as NotarizationType })}
+						onValueChange={v => onUpdate({ notarizationType: v as NotarizationType })}
 					>
 						<SelectTrigger id="qs-type">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
-							{NOTARIZATION_TYPE_OPTIONS.map((o) => (
+							{NOTARIZATION_TYPE_OPTIONS.map(o => (
 								<SelectItem key={o.value} value={o.value}>
 									{o.label}
 								</SelectItem>

@@ -6,7 +6,11 @@ export const metadata: Metadata = {
 	title: "Live session",
 }
 
-export default async function AppointmentMeetingPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function AppointmentMeetingPage({
+	params,
+}: {
+	params: Promise<{ id: string }>
+}) {
 	const { id } = await params
 
 	return <AppointmentMeetingRouteEntry appointmentId={id} />

@@ -11,5 +11,9 @@ export type TransactionalEmailTemplate =
 	| "quicksign_session_invite"
 
 export interface EmailAdapter {
-	sendTransactional(to: string, template: TransactionalEmailTemplate, vars: Record<string, string>): Promise<void>
+	sendTransactional(
+		to: string,
+		template: TransactionalEmailTemplate,
+		vars: Record<string, string>
+	): Promise<void>
 }

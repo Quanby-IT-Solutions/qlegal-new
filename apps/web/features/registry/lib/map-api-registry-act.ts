@@ -24,7 +24,10 @@ function mapScSync(api: RegistryActApi): SCSyncStatus {
 	}
 }
 
-function splitParties(api: RegistryActApi): { principals: RegistryPrincipal[]; witnesses: string[] } {
+function splitParties(api: RegistryActApi): {
+	principals: RegistryPrincipal[]
+	witnesses: string[]
+} {
 	const principals: RegistryPrincipal[] = []
 	const witnesses: string[] = []
 	for (const p of api.parties) {
@@ -56,7 +59,7 @@ function parseScExternalRefs(ref: string | null | undefined): { nrid: string; nr
 }
 
 function timestampIso(value: RegistryActApi["updatedAt"]): string | null {
-	if (value == null) return null
+	if (value === null || value === undefined) return null
 	if (typeof value === "string") return value
 	if (value instanceof Date) return value.toISOString()
 	return null
@@ -86,7 +89,7 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		scFailureReason: api.scRejectionReason,
 		scFailureTimestamp:
 			scSync === "failed"
-				? api.scSubmittedAt ?? api.scSyncedAt ?? timestampIso(api.updatedAt)
+				? (api.scSubmittedAt ?? api.scSyncedAt ?? timestampIso(api.updatedAt))
 				: null,
 		pdfUploadPending: !api.documentUrl?.trim(),
 		commissionInactive: false,

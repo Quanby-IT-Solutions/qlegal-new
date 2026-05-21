@@ -36,10 +36,7 @@ export function ErrorState({
 }: ErrorStateProps) {
 	return (
 		<div className={cn("flex flex-1 flex-col items-center justify-center gap-3 p-8", className)}>
-			<HugeiconsIcon
-				icon={AlertCircleFreeIcons}
-				className="text-destructive size-6"
-			/>
+			<HugeiconsIcon icon={AlertCircleFreeIcons} className="text-destructive size-6" />
 			<p className="text-muted-foreground text-sm">{message}</p>
 			{onRetry && (
 				<Button variant="outline" size="sm" onClick={onRetry}>
@@ -64,7 +61,12 @@ export function EmptyState({
 	className,
 }: EmptyStateProps) {
 	return (
-		<div className={cn("flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center", className)}>
+		<div
+			className={cn(
+				"flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center",
+				className
+			)}
+		>
 			<p className="text-sm font-medium">{title}</p>
 			<p className="text-muted-foreground max-w-md text-sm">{message}</p>
 			{action && <div className="mt-2">{action}</div>}

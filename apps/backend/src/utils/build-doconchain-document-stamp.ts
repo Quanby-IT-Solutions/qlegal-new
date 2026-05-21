@@ -24,7 +24,7 @@ export type DoconchainEnpStampRow = {
 }
 
 function str(v: string | null | undefined): string {
-	if (v == null) return ""
+	if (v === null || v === undefined) return ""
 	return String(v).trim()
 }
 
@@ -35,7 +35,9 @@ function dcDate(d: Date | null | undefined): string {
 	return t.toISOString().slice(0, 10)
 }
 
-function formatEnpDisplayName(row: Pick<DoconchainEnpStampRow, "prefix" | "firstName" | "lastName" | "suffix">): string {
+function formatEnpDisplayName(
+	row: Pick<DoconchainEnpStampRow, "prefix" | "firstName" | "lastName" | "suffix">
+): string {
 	const parts = [row.prefix, row.firstName, row.lastName, row.suffix].filter(Boolean)
 	const full = parts.join(" ").trim() || "ENP"
 	return full.toUpperCase().includes("ATTY") ? full : `ATTY. ${full}`

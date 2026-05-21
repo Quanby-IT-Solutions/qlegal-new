@@ -59,6 +59,7 @@ export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
 export type { UserRole } from "./modules/v1/shared/enums.js"
 export type {
 	HypervergeSdkCallbackInput,
+	HypervergeWorkflowKind,
 	OnboardingProgress,
 	StartHypervergeAttemptResponse,
 } from "./modules/v1/onboarding/onboarding.schema.js"

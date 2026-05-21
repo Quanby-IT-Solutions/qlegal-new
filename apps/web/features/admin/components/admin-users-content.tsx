@@ -242,8 +242,8 @@ export function AdminUsersContent() {
 						<AlertDialogTitle>Revoke Certificate</AlertDialogTitle>
 						<AlertDialogDescription>
 							Are you sure you want to revoke the ENP certificate for{" "}
-							<strong>{revokeTarget?.name}</strong>? This action cannot be undone and will
-							prevent them from performing notarizations.
+							<strong>{revokeTarget?.name}</strong>? This action cannot be undone and will prevent
+							them from performing notarizations.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					{revokeCert.isError && (

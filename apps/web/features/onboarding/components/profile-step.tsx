@@ -8,8 +8,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
 
-import type { EnpProfile } from "../lib/fixtures"
-import { FIXTURE_ENP_PROFILE } from "../lib/fixtures"
+import { FIXTURE_ENP_PROFILE, type EnpProfile } from "../lib/fixtures"
 
 interface ProfileStepProps {
 	onComplete: () => void
@@ -19,7 +18,7 @@ export function ProfileStep({ onComplete }: ProfileStepProps) {
 	const [form, setForm] = React.useState<EnpProfile>(FIXTURE_ENP_PROFILE)
 
 	function update(field: keyof EnpProfile, value: string) {
-		setForm((prev) => ({ ...prev, [field]: value }))
+		setForm(prev => ({ ...prev, [field]: value }))
 	}
 
 	return (
@@ -35,7 +34,7 @@ export function ProfileStep({ onComplete }: ProfileStepProps) {
 							<Input
 								id="firstName"
 								value={form.firstName}
-								onChange={(e) => update("firstName", e.target.value)}
+								onChange={e => update("firstName", e.target.value)}
 							/>
 						</div>
 						<div className="space-y-1.5">
@@ -43,7 +42,7 @@ export function ProfileStep({ onComplete }: ProfileStepProps) {
 							<Input
 								id="middleName"
 								value={form.middleName}
-								onChange={(e) => update("middleName", e.target.value)}
+								onChange={e => update("middleName", e.target.value)}
 							/>
 						</div>
 						<div className="space-y-1.5">
@@ -51,7 +50,7 @@ export function ProfileStep({ onComplete }: ProfileStepProps) {
 							<Input
 								id="lastName"
 								value={form.lastName}
-								onChange={(e) => update("lastName", e.target.value)}
+								onChange={e => update("lastName", e.target.value)}
 							/>
 						</div>
 					</div>
@@ -62,7 +61,7 @@ export function ProfileStep({ onComplete }: ProfileStepProps) {
 								id="email"
 								type="email"
 								value={form.email}
-								onChange={(e) => update("email", e.target.value)}
+								onChange={e => update("email", e.target.value)}
 							/>
 						</div>
 						<div className="space-y-1.5">
@@ -70,7 +69,7 @@ export function ProfileStep({ onComplete }: ProfileStepProps) {
 							<Input
 								id="phone"
 								value={form.phone}
-								onChange={(e) => update("phone", e.target.value)}
+								onChange={e => update("phone", e.target.value)}
 							/>
 						</div>
 					</div>
@@ -88,23 +87,19 @@ export function ProfileStep({ onComplete }: ProfileStepProps) {
 							<Input
 								id="rollNumber"
 								value={form.rollNumber}
-								onChange={(e) => update("rollNumber", e.target.value)}
+								onChange={e => update("rollNumber", e.target.value)}
 							/>
 						</div>
 						<div className="space-y-1.5">
 							<Label htmlFor="npn">Notary Public Number (NPN)</Label>
-							<Input
-								id="npn"
-								value={form.npn}
-								onChange={(e) => update("npn", e.target.value)}
-							/>
+							<Input id="npn" value={form.npn} onChange={e => update("npn", e.target.value)} />
 						</div>
 						<div className="space-y-1.5">
 							<Label htmlFor="ptrNumber">PTR Number</Label>
 							<Input
 								id="ptrNumber"
 								value={form.ptrNumber}
-								onChange={(e) => update("ptrNumber", e.target.value)}
+								onChange={e => update("ptrNumber", e.target.value)}
 							/>
 						</div>
 						<div className="space-y-1.5">
@@ -112,7 +107,7 @@ export function ProfileStep({ onComplete }: ProfileStepProps) {
 							<Input
 								id="ibpNumber"
 								value={form.ibpNumber}
-								onChange={(e) => update("ibpNumber", e.target.value)}
+								onChange={e => update("ibpNumber", e.target.value)}
 							/>
 						</div>
 						<div className="space-y-1.5 sm:col-span-2">
@@ -120,7 +115,7 @@ export function ProfileStep({ onComplete }: ProfileStepProps) {
 							<Input
 								id="mcleNumber"
 								value={form.mcleNumber}
-								onChange={(e) => update("mcleNumber", e.target.value)}
+								onChange={e => update("mcleNumber", e.target.value)}
 							/>
 						</div>
 					</div>
@@ -138,7 +133,7 @@ export function ProfileStep({ onComplete }: ProfileStepProps) {
 							<Input
 								id="officeAddress"
 								value={form.officeAddress}
-								onChange={(e) => update("officeAddress", e.target.value)}
+								onChange={e => update("officeAddress", e.target.value)}
 							/>
 						</div>
 						<div className="space-y-1.5">
@@ -146,7 +141,7 @@ export function ProfileStep({ onComplete }: ProfileStepProps) {
 							<Input
 								id="residentialAddress"
 								value={form.residentialAddress}
-								onChange={(e) => update("residentialAddress", e.target.value)}
+								onChange={e => update("residentialAddress", e.target.value)}
 							/>
 						</div>
 						<div className="space-y-1.5">
@@ -154,7 +149,7 @@ export function ProfileStep({ onComplete }: ProfileStepProps) {
 							<Input
 								id="commissionArea"
 								value={form.commissionArea}
-								onChange={(e) => update("commissionArea", e.target.value)}
+								onChange={e => update("commissionArea", e.target.value)}
 							/>
 						</div>
 					</div>

@@ -2,7 +2,13 @@
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import {
 	Table,
 	TableBody,
@@ -37,7 +43,9 @@ export function AdminScSyncContent() {
 				</Card>
 				<Card>
 					<CardContent className="pt-6">
-						<p className="text-muted-foreground text-xs font-medium uppercase">Pending / Retrying</p>
+						<p className="text-muted-foreground text-xs font-medium uppercase">
+							Pending / Retrying
+						</p>
 						<p className="text-2xl font-bold">{pending}</p>
 					</CardContent>
 				</Card>

@@ -2,6 +2,8 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	CompleteSessionLivenessInputSchema,
+	CompleteSessionLivenessResponseSchema,
 	DocoChainPlotLinkResultSchema,
 	DocoChainSignLinkResultSchema,
 	EnableGuestSignerOutputSchema,
@@ -12,8 +14,6 @@ import {
 	IssueGuestJoinTokenInputSchema,
 	IssueJoinTokenInputSchema,
 	JoinTokenPayloadSchema,
-	CompleteSessionLivenessInputSchema,
-	CompleteSessionLivenessResponseSchema,
 	ListMeetingDocumentSignerAssignmentsInputSchema,
 	ListMeetingDocumentSignerAssignmentsResultSchema,
 	ListMeetingDocumentSignersInputSchema,

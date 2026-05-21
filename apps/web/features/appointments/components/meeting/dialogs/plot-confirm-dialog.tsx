@@ -60,7 +60,11 @@ export function PlotConfirmDialog({
 					>
 						{isConfirming ? (
 							<>
-								<HugeiconsIcon icon={Loading03Icon} className="mr-1.5 size-4 animate-spin" strokeWidth={2} />
+								<HugeiconsIcon
+									icon={Loading03Icon}
+									className="mr-1.5 size-4 animate-spin"
+									strokeWidth={2}
+								/>
 								Marking…
 							</>
 						) : (

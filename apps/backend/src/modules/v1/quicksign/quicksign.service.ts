@@ -1,8 +1,8 @@
-import type { Readable } from "node:stream"
-
 import { Inject, Injectable, Logger } from "@nestjs/common"
+import type { Readable } from "node:stream"
 import { ORPCError } from "@orpc/server"
 import { asc, desc, eq, max } from "drizzle-orm"
+
 import type { QuicksignErrorCode, QuicksignProject } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -14,11 +14,11 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
-import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
-import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { buildDoconchainStampJsonFromEnpRow } from "@/utils/build-doconchain-document-stamp"
 
 import { EventsService } from "../events/events.service"
@@ -98,7 +98,8 @@ export class QuicksignService {
 
 	private assertEnp(ctx: QlegalSessionContext | null): asserts ctx is QlegalSessionContext {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		if (ctx.role !== "enp") throw new ORPCError("FORBIDDEN", { message: "Only ENPs can use QuickSign" })
+		if (ctx.role !== "enp")
+			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can use QuickSign" })
 	}
 
 	private async loadEnpRow(enpUserId: string) {
@@ -132,12 +133,19 @@ export class QuicksignService {
 	private async assertQsDocumentFile(fileId: string, enpUserId: string, subOrgIds: string[]) {
 		const row = await this.files.getActiveRecordForTenant(fileId, subOrgIds)
 		if (!row || row.ownerUserId !== enpUserId || row.purpose !== "qs_original") {
-			throwQuicksign("FILE_NOT_ACCESSIBLE", "File must be an uploaded QuickSign original owned by you")
+			throwQuicksign(
+				"FILE_NOT_ACCESSIBLE",
+				"File must be an uploaded QuickSign original owned by you"
+			)
 		}
 	}
 
 	private async loadProjectForEnp(id: string, enpUserId: string): Promise<ProjectRow> {
-		const [row] = await db.select().from(quicksignProjects).where(eq(quicksignProjects.id, id)).limit(1)
+		const [row] = await db
+			.select()
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, id))
+			.limit(1)
 		if (!row || row.enpUserId !== enpUserId) {
 			throw new ORPCError("NOT_FOUND", { message: `QuickSign project ${id} not found` })
 		}
@@ -233,7 +241,8 @@ export class QuicksignService {
 			})
 			.returning()
 
-		if (!inserted) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "QuickSign create failed" })
+		if (!inserted)
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "QuickSign create failed" })
 
 		try {
 			const enp = await this.loadEnpRow(ctx.userId)
@@ -244,7 +253,9 @@ export class QuicksignService {
 			// Ensure DocOnChain project creator is the ENP (no org/service-account fallback) so vault ACLs match later reads.
 			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
 			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
-				this.log.warn(`DC TOKEN (sensitive) quicksign.createProject email=${enp.email} token=${token}`)
+				this.log.warn(
+					`DC TOKEN (sensitive) quicksign.createProject email=${enp.email} token=${token}`
+				)
 			}
 			const { uuid } = await this.dc.createProjectFromPdf({
 				token,
@@ -253,7 +264,9 @@ export class QuicksignService {
 				documentStampJson: docStamp,
 			})
 			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
-				this.log.warn(`DC PROJECT (sensitive) quicksign.createProject uuid=${uuid} email=${enp.email}`)
+				this.log.warn(
+					`DC PROJECT (sensitive) quicksign.createProject uuid=${uuid} email=${enp.email}`
+				)
 			} else {
 				this.log.debug(`DC project created quicksign uuid=…${uuid.slice(-12)} email=${enp.email}`)
 			}
@@ -369,14 +382,20 @@ export class QuicksignService {
 		} catch (e) {
 			await db.delete(quicksignSigners).where(eq(quicksignSigners.id, sig.id))
 			const msg = e instanceof Error ? e.message : String(e)
-			throwQuicksign("DC_SIGNER_FAILED", `Could not register signer in DOCONCHAIN: ${msg.slice(0, 240)}`)
+			throwQuicksign(
+				"DC_SIGNER_FAILED",
+				`Could not register signer in DOCONCHAIN: ${msg.slice(0, 240)}`
+			)
 		}
 
 		const signers = await this.loadSigners(row.id)
 		return this.shapeProject(row, signers)
 	}
 
-	async getPlotLink(ctx: QlegalSessionContext | null, id: string): Promise<{ plotLink: string; doconchainProjectUuid: string }> {
+	async getPlotLink(
+		ctx: QlegalSessionContext | null,
+		id: string
+	): Promise<{ plotLink: string; doconchainProjectUuid: string }> {
 		this.assertEnp(ctx)
 		const row = await this.loadProjectForEnp(id, ctx.userId)
 		if (!row.doconchainProjectUuid) {
@@ -393,7 +412,10 @@ export class QuicksignService {
 
 		try {
 			const token = await this.dc.getAccessToken(enp.email)
-			const plotLink = await this.dc.getPlotLinkNormalized({ token, projectUuid: row.doconchainProjectUuid })
+			const plotLink = await this.dc.getPlotLinkNormalized({
+				token,
+				projectUuid: row.doconchainProjectUuid,
+			})
 			return { plotLink, doconchainProjectUuid: row.doconchainProjectUuid }
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
@@ -450,11 +472,17 @@ export class QuicksignService {
 			.where(eq(clientProfiles.userId, input.clientUserId))
 			.limit(1)
 		if (!clientProfile) {
-			throw new ORPCError("BAD_REQUEST", { message: "clientUserId must be a registered client profile" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "clientUserId must be a registered client profile",
+			})
 		}
 
 		const primarySigner = signers[0]!
-		const [clientUser] = await db.select({ email: users.email }).from(users).where(eq(users.id, input.clientUserId)).limit(1)
+		const [clientUser] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, input.clientUserId))
+			.limit(1)
 
 		const now = new Date()
 		const scheduledAt = new Date(input.scheduledAt)
@@ -526,5 +554,4 @@ export class QuicksignService {
 			doconchainProjectUuid: row.doconchainProjectUuid,
 		}
 	}
-
 }

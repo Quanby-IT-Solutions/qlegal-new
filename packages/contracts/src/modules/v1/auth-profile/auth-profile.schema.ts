@@ -63,7 +63,10 @@ export const UpdateProfileSchema = z.object({
 	namePrefix: z.string().max(64).optional(),
 	rollNumber: z.string().max(128).optional(),
 	commissionNumber: z.string().max(128).optional(),
-	commissionExpiry: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+	commissionExpiry: z
+		.string()
+		.regex(/^\d{4}-\d{2}-\d{2}$/)
+		.optional(),
 	regionProvinceCity: z.string().max(500).optional(),
 	officeAddress: z.string().max(2000).optional(),
 	ptrNumber: z.string().max(128).optional(),

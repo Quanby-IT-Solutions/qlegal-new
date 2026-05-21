@@ -352,9 +352,13 @@ export type MeetingSignerParticipant = z.infer<typeof MeetingSignerParticipantSc
 export type ListMeetingDocumentSignerAssignmentsResult = z.infer<
 	typeof ListMeetingDocumentSignerAssignmentsResultSchema
 >
-export type ListMeetingDocumentSignersResult = z.infer<typeof ListMeetingDocumentSignersResultSchema>
+export type ListMeetingDocumentSignersResult = z.infer<
+	typeof ListMeetingDocumentSignersResultSchema
+>
 export type DocoChainPlotLinkResult = z.infer<typeof DocoChainPlotLinkResultSchema>
 export type DocoChainSignLinkResult = z.infer<typeof DocoChainSignLinkResultSchema>
-export type MarkMeetingDocumentPlottedResult = z.infer<typeof MarkMeetingDocumentPlottedResultSchema>
+export type MarkMeetingDocumentPlottedResult = z.infer<
+	typeof MarkMeetingDocumentPlottedResultSchema
+>
 export type InitiateMeetingSigningResult = z.infer<typeof InitiateMeetingSigningResultSchema>
 export type MarkSignedForCurrentUserResult = z.infer<typeof MarkSignedForCurrentUserResultSchema>

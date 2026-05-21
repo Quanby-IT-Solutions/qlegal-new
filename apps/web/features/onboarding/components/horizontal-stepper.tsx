@@ -47,13 +47,9 @@ export function HorizontalStepper({
 										aria-current={isCurrent ? "step" : undefined}
 										className={cn(
 											"relative flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-all",
-											isComplete &&
-												"bg-primary text-primary-foreground",
-											isCurrent &&
-												"bg-primary text-primary-foreground ring-primary/20 ring-4",
-											!isComplete &&
-												!isCurrent &&
-												"bg-muted text-muted-foreground",
+											isComplete && "bg-primary text-primary-foreground",
+											isCurrent && "bg-primary text-primary-foreground ring-primary/20 ring-4",
+											!isComplete && !isCurrent && "bg-muted text-muted-foreground",
 											isClickable && "cursor-pointer hover:opacity-80",
 											!isClickable && "cursor-default"
 										)}

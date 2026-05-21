@@ -5,13 +5,13 @@ import { toast } from "sonner"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-import { env } from "@/env"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
 	openNotarizedPdfFromApiUrl,
 	prefetchNotarizedPdfBlob,
 } from "@/features/appointments/lib/open-notarized-pdf"
+import { env } from "@/env"
 
 import { notarizedPdfDownloadFilename, type RegistryAct } from "../lib/fixtures"
 
@@ -85,10 +85,22 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 	if (canProxyNotarizedPdf) {
 		return (
 			<div className="flex flex-wrap gap-1.5 py-0.5">
-				<Button type="button" size="sm" variant="outline" disabled={opening} onClick={() => void handleView()}>
+				<Button
+					type="button"
+					size="sm"
+					variant="outline"
+					disabled={opening}
+					onClick={() => void handleView()}
+				>
 					{opening ? "Loading PDF…" : prefetching ? "Preparing…" : "View"}
 				</Button>
-				<Button type="button" size="sm" variant="secondary" disabled={opening} onClick={() => void handleDownload()}>
+				<Button
+					type="button"
+					size="sm"
+					variant="secondary"
+					disabled={opening}
+					onClick={() => void handleDownload()}
+				>
 					Download
 				</Button>
 			</div>

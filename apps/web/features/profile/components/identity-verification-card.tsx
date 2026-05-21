@@ -33,7 +33,8 @@ export function IdentityVerificationCard({
 	const hv = useHyperVergeSdk({ skipExpiryGate: true })
 	const renewalPending =
 		profile.identityStatus === "unverified" &&
-		profile.identityLastExpiredAt != null &&
+		profile.identityLastExpiredAt !== null &&
+		profile.identityLastExpiredAt !== undefined &&
 		String(profile.identityLastExpiredAt).length > 0
 
 	const canStart =
@@ -48,7 +49,9 @@ export function IdentityVerificationCard({
 			</CardHeader>
 			<CardContent className="space-y-4">
 				<div className="flex flex-wrap items-center gap-2">
-					<span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Status</span>
+					<span className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+						Status
+					</span>
 					<Badge variant="outline">{statusLabel(profile.identityStatus)}</Badge>
 				</div>
 				{renewalPending ? (
@@ -73,16 +76,28 @@ export function IdentityVerificationCard({
 						>
 							{hv.isLoading ? "Opening verification…" : "Start verification"}
 						</Button>
-						<Button type="button" variant="outline" size="lg" className="min-h-11" onClick={() => onRefetch()}>
+						<Button
+							type="button"
+							variant="outline"
+							size="lg"
+							className="min-h-11"
+							onClick={() => onRefetch()}
+						>
 							Refresh status
 						</Button>
 					</div>
 				) : (
-					<Button type="button" variant="outline" size="lg" className="min-h-11" onClick={() => onRefetch()}>
+					<Button
+						type="button"
+						variant="outline"
+						size="lg"
+						className="min-h-11"
+						onClick={() => onRefetch()}
+					>
 						Refresh status
 					</Button>
 				)}
-				{hv.error ? <p className="text-destructive text-xs break-words">{hv.error}</p> : null}
+				{hv.error ? <p className="text-destructive break-words text-xs">{hv.error}</p> : null}
 			</CardContent>
 		</Card>
 	)

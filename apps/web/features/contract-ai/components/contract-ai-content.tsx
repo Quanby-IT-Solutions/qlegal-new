@@ -3,11 +3,11 @@
 import * as React from "react"
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
-import type { ContractAiTab } from "@/features/contract-ai/lib/fixtures"
-import { UploadAnalyzePanel } from "@/features/contract-ai/components/upload-analyze-panel"
 import { AiChatPanel } from "@/features/contract-ai/components/ai-chat-panel"
 import { GeneratePanel } from "@/features/contract-ai/components/generate-panel"
 import { PostNotarizationPanel } from "@/features/contract-ai/components/post-notarization-panel"
+import { UploadAnalyzePanel } from "@/features/contract-ai/components/upload-analyze-panel"
+import type { ContractAiTab } from "@/features/contract-ai/lib/fixtures"
 
 export function ContractAiContent() {
 	const [activeTab, setActiveTab] = React.useState<ContractAiTab>("upload")

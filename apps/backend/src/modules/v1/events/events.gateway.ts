@@ -8,20 +8,19 @@ import {
 	WebSocketServer,
 } from "@nestjs/websockets"
 import { fromNodeHeaders } from "better-auth/node"
+import { and, eq } from "drizzle-orm"
 import { Server, Socket } from "socket.io"
 import { z } from "zod"
 
 import { getAuth } from "@repo/auth"
-
-import { env } from "@/config/env.config"
-import { db } from "@/common/database/database.client"
-
 import { appointments, dmConversations, sessionRoomGuests, sessionRooms } from "@repo/db/schema"
-import { and, eq } from "drizzle-orm"
 
-import { EventsService } from "./events.service"
+import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
+
 import { EventsWsMetricsService } from "./events-ws.metrics"
 import { dmRoom, sessionRoom, userRoom } from "./events-ws.rooms"
+import { EventsService } from "./events.service"
 
 const joinRoomSchema = z.object({
 	roomId: z.string().uuid(),
@@ -101,7 +100,10 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 	async handleJoinSession(client: Socket, raw: unknown): Promise<void> {
 		const parsed = joinRoomSchema.safeParse(raw)
 		if (!parsed.success) {
-			client.emit("ws:error", { code: "invalid_payload", message: "join-session expects { roomId: uuid }" })
+			client.emit("ws:error", {
+				code: "invalid_payload",
+				message: "join-session expects { roomId: uuid }",
+			})
 			return
 		}
 		const userId = client.data.userId

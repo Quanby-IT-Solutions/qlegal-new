@@ -1,19 +1,20 @@
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto"
-
 import {
 	BadRequestException,
 	Injectable,
 	NotFoundException,
 	UnauthorizedException,
 } from "@nestjs/common"
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto"
 import { eq } from "drizzle-orm"
 
 import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
+import {
+	mergeTxnRawWithWebhook,
+	workflowKindFromTxnRaw,
+} from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
-
-import { mergeTxnRawWithWebhook, workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
 
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 
@@ -122,8 +123,16 @@ export class HypervergeWebhookService {
 				})
 				.where(eq(hypervergeTransactions.id, txn.id))
 
-			const [enp] = await tx.select().from(enpProfiles).where(eq(enpProfiles.userId, txn.userId)).limit(1)
-			const [client] = await tx.select().from(clientProfiles).where(eq(clientProfiles.userId, txn.userId)).limit(1)
+			const [enp] = await tx
+				.select()
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, txn.userId))
+				.limit(1)
+			const [client] = await tx
+				.select()
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, txn.userId))
+				.limit(1)
 
 			if (workflowKind === "liveness") {
 				const auditSubOrgId = enp?.subOrgId ?? client?.subOrgId ?? null

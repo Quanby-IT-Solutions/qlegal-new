@@ -23,10 +23,10 @@ export function MeetingVideoStage() {
 
 	return (
 		<LayoutContextProvider>
-			<div className="lk-video-conference flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-x-hidden">
-				<div className="lk-video-conference-inner flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-x-hidden">
-					<div className="relative min-h-0 min-w-0 max-w-full flex-1 overflow-x-hidden">
-						<div className="lk-grid-layout-wrapper h-full min-h-[240px] min-w-0 max-w-full overflow-x-hidden">
+			<div className="lk-video-conference flex min-h-0 max-w-full min-w-0 flex-1 flex-col overflow-x-hidden">
+				<div className="lk-video-conference-inner flex min-h-0 max-w-full min-w-0 flex-1 flex-col overflow-x-hidden">
+					<div className="relative min-h-0 max-w-full min-w-0 flex-1 overflow-x-hidden">
+						<div className="lk-grid-layout-wrapper h-full min-h-[240px] max-w-full min-w-0 overflow-x-hidden">
 							<GridLayout tracks={tracks} className="h-full">
 								<ParticipantTile />
 							</GridLayout>

@@ -33,12 +33,7 @@ export const EXAM_SECTIONS: ExamSection[] = [
 		questions: Array.from({ length: 10 }, (_, i) => ({
 			id: i + 11,
 			text: `Sample question ${i + 1} regarding document authentication procedures and requirements.`,
-			options: [
-				"Acknowledgment",
-				"Jurat",
-				"Oath or Affirmation",
-				"Copy Certification",
-			],
+			options: ["Acknowledgment", "Jurat", "Oath or Affirmation", "Copy Certification"],
 			correctIndex: 0,
 		})),
 	},
@@ -108,7 +103,7 @@ export function computeMockResult(passed: boolean): ExamResult {
 		correctAnswers: correct,
 		scorePercent: (correct / 50) * 100,
 		passed,
-		sectionScores: EXAM_SECTIONS.map((s) => ({
+		sectionScores: EXAM_SECTIONS.map(s => ({
 			sectionId: s.id,
 			correct: passed ? Math.floor(Math.random() * 3) + 7 : Math.floor(Math.random() * 5) + 3,
 			total: 10,

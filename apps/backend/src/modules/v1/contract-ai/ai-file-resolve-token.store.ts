@@ -1,6 +1,5 @@
-import { randomUUID } from "node:crypto"
-
 import { Injectable } from "@nestjs/common"
+import { randomUUID } from "node:crypto"
 
 export interface AiResolveTokenPayload {
 	fileObjectId: string

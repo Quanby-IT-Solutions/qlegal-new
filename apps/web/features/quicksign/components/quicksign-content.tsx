@@ -41,7 +41,6 @@ import {
 import { uploadQuicksignOriginalFile } from "../lib/upload-quicksign-file"
 import { StepCreateMeeting } from "./step-create-meeting"
 import { StepPlotFields } from "./step-plot-fields"
-import { StepAddSigner } from "./step-add-signer"
 import { StepUpload } from "./step-upload"
 
 export function QuickSignContent() {
@@ -57,7 +56,7 @@ export function QuickSignContent() {
 	const completePlotting = useCompleteQuicksignPlottingMutation()
 
 	function patch(updates: Partial<QuickSignState>) {
-		setState((prev) => ({ ...prev, ...updates }))
+		setState(prev => ({ ...prev, ...updates }))
 	}
 
 	function applyProjectSuccess(projectId: string) {
@@ -235,20 +234,23 @@ export function QuickSignContent() {
 				<CardContent className="py-3">
 					<div className="flex flex-wrap items-end gap-4">
 						<div className="flex items-center gap-2">
-							<Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-400">
+							<Badge
+								variant="outline"
+								className="border-amber-500/40 text-amber-700 dark:text-amber-400"
+							>
 								Fixture
 							</Badge>
 							<span className="text-xs font-medium">Failure Scenario</span>
 						</div>
 						<Select
 							value={state.fixtureFailure}
-							onValueChange={(v) => patch({ fixtureFailure: v as FixtureFailure })}
+							onValueChange={v => patch({ fixtureFailure: v as FixtureFailure })}
 						>
 							<SelectTrigger className="w-56">
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>
-								{FIXTURE_FAILURE_OPTIONS.map((o) => (
+								{FIXTURE_FAILURE_OPTIONS.map(o => (
 									<SelectItem key={o.value} value={o.value}>
 										{o.label}
 									</SelectItem>
@@ -270,9 +272,7 @@ export function QuickSignContent() {
 						return (
 							<React.Fragment key={ws.key}>
 								{i > 0 && (
-									<div
-										className={`h-px flex-1 ${isCompleted ? "bg-primary" : "bg-border"}`}
-									/>
+									<div className={`h-px flex-1 ${isCompleted ? "bg-primary" : "bg-border"}`} />
 								)}
 								<div className="flex items-center gap-1.5">
 									<span

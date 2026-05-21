@@ -3,8 +3,8 @@ import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
 import { AllowAnonymous, Session, type UserSession } from "@thallesp/nestjs-better-auth"
 
-import { v1 } from "@/config/api-versions.config"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { v1 } from "@/config/api-versions.config"
 
 import { AppointmentsService } from "./appointments.service"
 
@@ -29,7 +29,9 @@ function resolveQlegalContext(context: unknown, session: UserSession): QlegalSes
 		}
 	}
 	if (qlegal.userId !== session.user!.id) {
-		throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
+		throw new ORPCError("FORBIDDEN", {
+			message: "Session context does not match authenticated user",
+		})
 	}
 	return qlegal
 }

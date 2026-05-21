@@ -11,11 +11,15 @@ import type {
 } from "@repo/contracts"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
-import { cn } from "@/core/lib/utils"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { env } from "@/env"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { cn } from "@/core/lib/utils"
 import { formatMeetingDocumentType } from "@/features/appointments/lib/meeting-document-types"
 import {
 	downloadNotarizedPdfFromApiUrl,
@@ -24,6 +28,8 @@ import {
 	prefetchNotarizedPdfBlob,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { env } from "@/env"
 
 import {
 	useAppointmentAttachmentsQuery,
@@ -31,12 +37,9 @@ import {
 	useListMeetingDocumentSignersQuery,
 	useMeetingSignerParticipantsQuery,
 } from "../../api/meeting.hooks"
-
 import type { useDocumentSigning } from "../../api/use-document-signing"
-
 import { DocumentActions } from "./document/document-actions"
 import type { SignerParticipant } from "./document/meeting-signer-types"
-
 import { UploadDocumentModal } from "./upload-document-modal"
 
 function fallbackFileLabel(att: AppointmentAttachment, index: number): string {
@@ -96,10 +99,9 @@ function DocumentInstrumentCard({
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
 	const originalHref = `${apiBaseWithoutSlash}/v1/files/${attachment.fileObjectId}`
-	const docName =
-		attachment.documentName?.trim() || fallbackFileLabel(attachment, index)
+	const docName = attachment.documentName?.trim() || fallbackFileLabel(attachment, index)
 	const downloadName = docName.toLowerCase().endsWith(".pdf") ? docName : `${docName}.pdf`
-	const notarizedDownloadName = downloadName.replace(/\.pdf$/i, "") + "-notarized.pdf"
+	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
 	const typeLabel = formatMeetingDocumentType(attachment.documentType)
 	const sizeText = formatBytes(attachment.sizeBytes)
 
@@ -323,13 +325,11 @@ export function SessionDocumentsPanel({
 	const participantsLoaded = participantsQ.isSuccess
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 
-	async function handleUpload(payload: {
-		file: File
-		documentName: string
-		documentType: string
-	}) {
+	async function handleUpload(payload: { file: File; documentName: string; documentType: string }) {
 		if (!subOrgId) {
-			toast.error("Your profile is missing an organization context. Complete ENP setup and try again.")
+			toast.error(
+				"Your profile is missing an organization context. Complete ENP setup and try again."
+			)
 			return
 		}
 		try {
@@ -373,7 +373,8 @@ export function SessionDocumentsPanel({
 
 			{q.isError ? (
 				<p className="text-destructive text-xs leading-relaxed" role="alert">
-					Could not load documents ({q.error instanceof Error ? q.error.message : "request failed"}).
+					Could not load documents ({q.error instanceof Error ? q.error.message : "request failed"}
+					).
 				</p>
 			) : null}
 			{q.isLoading ? <p className="text-muted-foreground text-xs">Loading documents…</p> : null}

@@ -1,4 +1,4 @@
-import { Module, forwardRef } from "@nestjs/common"
+import { forwardRef, Module } from "@nestjs/common"
 
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { HypervergeLivenessService } from "@/services/hyperverge/hyperverge-liveness.service"
@@ -6,7 +6,6 @@ import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 
 import { AppointmentsModule } from "../appointments/appointments.module"
 import { EventsModule } from "../events/events.module"
-
 import { MeetingDocumentNotarizedController } from "./meeting-document-notarized.controller"
 import { MeetingSignersService } from "./meeting-signers.service"
 import { SessionLivenessService } from "./session-liveness.service"

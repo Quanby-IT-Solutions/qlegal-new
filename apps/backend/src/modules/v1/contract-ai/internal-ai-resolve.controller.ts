@@ -1,5 +1,3 @@
-import { basename } from "node:path"
-
 import {
 	BadRequestException,
 	Body,
@@ -8,12 +6,13 @@ import {
 	Post,
 	UseGuards,
 } from "@nestjs/common"
+import { basename } from "node:path"
 
 import { env } from "@/config/env.config"
 
+import { FilesService } from "../files/files.service"
 import { AiFileResolveTokenStore } from "./ai-file-resolve-token.store"
 import { InternalAiTokenGuard } from "./internal-ai-token.guard"
-import { FilesService } from "../files/files.service"
 
 @Controller({ path: "internal/ai", version: "1" })
 @UseGuards(InternalAiTokenGuard)
@@ -28,7 +27,9 @@ export class InternalAiResolveController {
 	 * Not for browser use; blocked from public ingress at the edge.
 	 */
 	@Post("resolve-download")
-	async resolveDownload(@Body() body: { resolveToken?: string }): Promise<{ downloadUrl: string; filename: string }> {
+	async resolveDownload(
+		@Body() body: { resolveToken?: string }
+	): Promise<{ downloadUrl: string; filename: string }> {
 		const token = typeof body?.resolveToken === "string" ? body.resolveToken : ""
 		if (!token) {
 			throw new BadRequestException("resolveToken is required")
@@ -37,7 +38,10 @@ export class InternalAiResolveController {
 		if (!payload) {
 			throw new NotFoundException()
 		}
-		const row = await this.filesService.getActiveRecordForTenant(payload.fileObjectId, payload.subOrgIds)
+		const row = await this.filesService.getActiveRecordForTenant(
+			payload.fileObjectId,
+			payload.subOrgIds
+		)
 		if (!row) {
 			throw new NotFoundException()
 		}

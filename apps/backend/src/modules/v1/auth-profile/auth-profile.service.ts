@@ -9,14 +9,11 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
+import type { QlegalRole } from "@/common/session/qlegal-session.types"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
-import type { QlegalRole } from "@/common/session/qlegal-session.types"
-import {
-	deriveOnboardingStep,
-	isEnpOnboardingComplete,
-} from "@/modules/v1/onboarding/derive-onboarding-step"
 import {
 	effectiveAppRole,
 	qlegalRoleFromProfiles,
@@ -25,8 +22,15 @@ import {
 	expireClientIdentityIfNeeded,
 	expireEnpIdentityIfNeeded,
 } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
-import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
-import { calendarYmdFromDate, dateToIsoOrNull, ensureSerializableDate } from "@/utils/safe-timestamp"
+import {
+	deriveOnboardingStep,
+	isEnpOnboardingComplete,
+} from "@/modules/v1/onboarding/derive-onboarding-step"
+import {
+	calendarYmdFromDate,
+	dateToIsoOrNull,
+	ensureSerializableDate,
+} from "@/utils/safe-timestamp"
 
 type UserProfileDto = V1Outputs["authProfile"]["me"]
 type HypervergeTransactionDto = V1Outputs["authProfile"]["identityHistory"][number]
@@ -39,7 +43,9 @@ type CertificateStatusApi = UserProfileDto["certificateStatus"]
 type UserRoleApi = UserProfileDto["role"]
 type HypervergeStatusApi = HypervergeTransactionDto["status"]
 
-function mapIdentityFromEnp(dbStatus: "unverified" | "pending" | "verified" | "failed"): IdentityStatusApi {
+function mapIdentityFromEnp(
+	dbStatus: "unverified" | "pending" | "verified" | "failed"
+): IdentityStatusApi {
 	switch (dbStatus) {
 		case "unverified":
 			return "unverified"
@@ -75,7 +81,9 @@ function splitDisplayName(name: string): { firstName: string; lastName: string }
 	return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") }
 }
 
-function mapHypervergeStatus(db: "started" | "success" | "fail" | "needs_review"): HypervergeStatusApi {
+function mapHypervergeStatus(
+	db: "started" | "success" | "fail" | "needs_review"
+): HypervergeStatusApi {
 	switch (db) {
 		case "started":
 			return "in_progress"
@@ -90,7 +98,11 @@ function mapHypervergeStatus(db: "started" | "success" | "fail" | "needs_review"
 	}
 }
 
-function readTxnMeta(raw: unknown): { documentType?: string; confidence?: number | null; reason?: string | null } {
+function readTxnMeta(raw: unknown): {
+	documentType?: string
+	confidence?: number | null
+	reason?: string | null
+} {
 	if (!raw || typeof raw !== "object") return {}
 	const o = raw as Record<string, unknown>
 	const documentType = typeof o.documentType === "string" ? o.documentType : undefined
@@ -112,7 +124,7 @@ export class AuthProfileService {
 		const orgEmail = doconchainOrgEmailFallback()?.trim()
 		if (!orgEmail) {
 			this.log.warn(
-				`DOCONCHAIN_ORGANIZATION_ID is set but neither DOCONCHAIN_ORG_EMAIL nor DOCONCHAIN_EMAIL is set; skipping auto-join for ${user.email}`,
+				`DOCONCHAIN_ORGANIZATION_ID is set but neither DOCONCHAIN_ORG_EMAIL nor DOCONCHAIN_EMAIL is set; skipping auto-join for ${user.email}`
 			)
 			return
 		}
@@ -140,7 +152,11 @@ export class AuthProfileService {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
-		const [existing] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		const [existing] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
 		if (!existing) {
 			const { firstName, lastName } = splitDisplayName(userRow.name)
 			const now = new Date()
@@ -165,10 +181,18 @@ export class AuthProfileService {
 			return this.ensureClientProfile(userId)
 		}
 
-		const [enpBefore] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [enpBefore] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
 		if (enpBefore) {
 			await this.tryAutoJoinDoconchainOrganization(userRow)
-			const [clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+			const [clientRow] = await db
+				.select()
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, userId))
+				.limit(1)
 			return this.getProfile(
 				userId,
 				qlegalRoleFromProfiles(userRow.platformRole, enpBefore, clientRow)
@@ -204,9 +228,20 @@ export class AuthProfileService {
 		})
 
 		await this.tryAutoJoinDoconchainOrganization(userRow)
-		const [enpAfter] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [clientAfter] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
-		return this.getProfile(userId, qlegalRoleFromProfiles(userRow.platformRole, enpAfter, clientAfter))
+		const [enpAfter] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		const [clientAfter] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		return this.getProfile(
+			userId,
+			qlegalRoleFromProfiles(userRow.platformRole, enpAfter, clientAfter)
+		)
 	}
 
 	/**
@@ -245,16 +280,31 @@ export class AuthProfileService {
 		})
 
 		await this.ensureClientProfile(userId)
-		const [clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
-		return this.getProfile(userId, qlegalRoleFromProfiles(userRow.platformRole, undefined, clientRow))
+		const [clientRow] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		return this.getProfile(
+			userId,
+			qlegalRoleFromProfiles(userRow.platformRole, undefined, clientRow)
+		)
 	}
 
 	async getProfile(userId: string, _qlegalRole: QlegalRole): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
-		let [enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		let [clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		let [enpRow] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		let [clientRow] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
 
 		if (!enpRow && !clientRow) {
 			const { firstName, lastName } = splitDisplayName(userRow.name)
@@ -267,7 +317,11 @@ export class AuthProfileService {
 				updatedAt: now,
 			})
 			await this.tryAutoJoinDoconchainOrganization(userRow)
-			;[clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+			;[clientRow] = await db
+				.select()
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, userId))
+				.limit(1)
 		}
 
 		if (enpRow) {
@@ -276,7 +330,11 @@ export class AuthProfileService {
 		}
 		if (clientRow) {
 			await expireClientIdentityIfNeeded(userId)
-			;[clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+			;[clientRow] = await db
+				.select()
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, userId))
+				.limit(1)
 		}
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
@@ -341,7 +399,8 @@ export class AuthProfileService {
 				identityStatus: mapIdentityFromEnp(
 					enpInProgress && enpRow ? enpRow.identityStatus : clientRow.identityStatus
 				),
-				certificateStatus: enpInProgress && enpRow ? mapCertificateFromEnp(enpRow.certificateStatus) : "none",
+				certificateStatus:
+					enpInProgress && enpRow ? mapCertificateFromEnp(enpRow.certificateStatus) : "none",
 				onboardingStep,
 				commissionNumber: null,
 				commissionExpiry: null,
@@ -401,8 +460,16 @@ export class AuthProfileService {
 			await db.update(users).set(userPatch).where(eq(users.id, userId))
 		}
 
-		const [enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		const [enpRow] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		const [clientRow] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
 
 		if (data.name !== undefined) {
 			const { firstName, lastName } = splitDisplayName(data.name)
@@ -496,9 +563,21 @@ export class AuthProfileService {
 			}
 		}
 
-		const [enpAfter] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [clientAfter] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
-		const [uAfter] = await db.select({ platformRole: users.platformRole }).from(users).where(eq(users.id, userId)).limit(1)
+		const [enpAfter] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		const [clientAfter] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		const [uAfter] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
 
 		return this.getProfile(
 			userId,
@@ -508,7 +587,11 @@ export class AuthProfileService {
 
 	async dismissIdentityExpiryNotice(userId: string): Promise<{ ok: true }> {
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
 		const now = new Date()
 		if (enp) {
 			await db
@@ -531,7 +614,9 @@ export class AuthProfileService {
 		const rows = await db
 			.select()
 			.from(hypervergeTransactions)
-			.where(and(eq(hypervergeTransactions.userId, userId), isNull(hypervergeTransactions.deletedAt)))
+			.where(
+				and(eq(hypervergeTransactions.userId, userId), isNull(hypervergeTransactions.deletedAt))
+			)
 			.orderBy(desc(hypervergeTransactions.createdAt))
 
 		return rows.map(row => {

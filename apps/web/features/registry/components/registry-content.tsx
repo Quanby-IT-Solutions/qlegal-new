@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useQueryClient } from "@tanstack/react-query"
 
 import type { RegistryAct as RegistryActApi, UserProfile } from "@repo/contracts"
 
@@ -17,13 +18,12 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import { useRegistryActsQuery, useRegistryBulkScSyncMutation } from "../api/registry.hooks"
 import {
-	REGISTRY_ACT_TYPE_LABELS,
 	generateCsvContent,
+	REGISTRY_ACT_TYPE_LABELS,
 	type RegistryAct,
 	type RegistryActType,
 } from "../lib/fixtures"
 import { mapApiRegistryActToRow } from "../lib/map-api-registry-act"
-
 import { BulkSyncDialog } from "./bulk-sync-dialog"
 import { RegistryKpiTiles } from "./registry-kpi-tiles"
 import { RegistryTable } from "./registry-table"
@@ -80,7 +80,9 @@ export function RegistryContent() {
 		const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
 		const total = acts.length
 		const monthly = acts.filter(a => a.date.startsWith(ym)).length
-		const pendingSync = acts.filter(a => a.scSync === "pending" || a.scSync === "not_started").length
+		const pendingSync = acts.filter(
+			a => a.scSync === "pending" || a.scSync === "not_started"
+		).length
 		return { total, monthly, pendingSync }
 	}, [acts])
 
@@ -138,9 +140,17 @@ export function RegistryContent() {
 	return (
 		<div className="space-y-4">
 			{loadFailed ? (
-				<div className="bg-destructive/10 text-destructive flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 px-3 py-2 text-sm">
-					<span>We couldn&apos;t load your registry. You can retry, or continue — new entries will appear once the API responds.</span>
-					<Button size="sm" variant="outline" className="shrink-0 border-destructive/40" onClick={() => void listQ.refetch()}>
+				<div className="bg-destructive/10 text-destructive border-destructive/30 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
+					<span>
+						We couldn&apos;t load your registry. You can retry, or continue — new entries will
+						appear once the API responds.
+					</span>
+					<Button
+						size="sm"
+						variant="outline"
+						className="border-destructive/40 shrink-0"
+						onClick={() => void listQ.refetch()}
+					>
 						Retry
 					</Button>
 				</div>
@@ -155,7 +165,10 @@ export function RegistryContent() {
 					onChange={e => setSearch(e.target.value)}
 					className="w-60"
 				/>
-				<Select value={actTypeFilter} onValueChange={v => setActTypeFilter(v as RegistryActType | "all")}>
+				<Select
+					value={actTypeFilter}
+					onValueChange={v => setActTypeFilter(v as RegistryActType | "all")}
+				>
 					<SelectTrigger className="w-48">
 						<SelectValue />
 					</SelectTrigger>
@@ -194,7 +207,12 @@ export function RegistryContent() {
 					</p>
 					{totalPages > 1 ? (
 						<div className="flex gap-1">
-							<Button size="sm" variant="outline" disabled={safePage <= 1} onClick={() => setPage(p => p - 1)}>
+							<Button
+								size="sm"
+								variant="outline"
+								disabled={safePage <= 1}
+								onClick={() => setPage(p => p - 1)}
+							>
 								Previous
 							</Button>
 							<Button

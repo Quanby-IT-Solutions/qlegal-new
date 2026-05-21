@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { toast } from "sonner"
 import {
 	ArrowDown01Icon,
 	ArrowLeft01Icon,
@@ -11,6 +10,7 @@ import {
 	UserMultiple02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
 
 import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
@@ -31,11 +31,7 @@ import {
 } from "@/core/components/ui/select"
 import { cn } from "@/core/lib/utils"
 
-import {
-	getFullName,
-	type SignerParticipant,
-	type SignerRole,
-} from "./meeting-signer-types"
+import { getFullName, type SignerParticipant, type SignerRole } from "./meeting-signer-types"
 
 type WizardStep = "select" | "roles" | "order"
 
@@ -64,7 +60,10 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	const [orderedUserIds, setOrderedUserIds] = React.useState<string[]>([])
 	const [saving, setSaving] = React.useState(false)
 
-	const enpUserId = React.useMemo(() => participants.find(p => p.role === "enp")?.userId, [participants])
+	const enpUserId = React.useMemo(
+		() => participants.find(p => p.role === "enp")?.userId,
+		[participants]
+	)
 
 	React.useEffect(() => {
 		if (!isOpen) return
@@ -281,7 +280,11 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 												onClick={() => moveOrder(index, 1)}
 												aria-label="Move down"
 											>
-												<HugeiconsIcon icon={ArrowDown01Icon} className="size-3.5" strokeWidth={2} />
+												<HugeiconsIcon
+													icon={ArrowDown01Icon}
+													className="size-3.5"
+													strokeWidth={2}
+												/>
 											</Button>
 										</div>
 									) : null}
@@ -322,7 +325,12 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 								Back
 							</Button>
 							<div className="flex gap-2">
-								<Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									onClick={() => onOpenChange(false)}
+								>
 									Cancel
 								</Button>
 								<Button type="button" size="sm" disabled={saving} onClick={() => void handleSave()}>

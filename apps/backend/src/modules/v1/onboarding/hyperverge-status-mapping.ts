@@ -5,7 +5,15 @@
 export function mapHypervergeStatusToDbStatus(s: string): "success" | "fail" | "needs_review" {
 	const x = s.toLowerCase().trim().replace(/\s+/g, "_")
 	if (
-		["success", "auto_approved", "complete", "approved", "autoapproved", "succeeded", "verified"].includes(x)
+		[
+			"success",
+			"auto_approved",
+			"complete",
+			"approved",
+			"autoapproved",
+			"succeeded",
+			"verified",
+		].includes(x)
 	) {
 		return "success"
 	}

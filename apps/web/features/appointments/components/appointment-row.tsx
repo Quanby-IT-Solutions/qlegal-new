@@ -10,9 +10,9 @@ import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
 
-import type { AppointmentRowModel } from "./appointments-content"
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
+import type { AppointmentRowModel } from "./appointments-content"
 
 type RowMode = AppointmentRowModel["mode"]
 
@@ -22,7 +22,10 @@ interface AppointmentRowProps {
 	onDecline: (id: string) => void
 }
 
-const STATUS_VARIANT: Record<AppointmentStatus, "default" | "secondary" | "outline" | "destructive"> = {
+const STATUS_VARIANT: Record<
+	AppointmentStatus,
+	"default" | "secondary" | "outline" | "destructive"
+> = {
 	pending: "outline",
 	confirmed: "default",
 	in_session: "secondary",
@@ -32,16 +35,12 @@ const STATUS_VARIANT: Record<AppointmentStatus, "default" | "secondary" | "outli
 }
 
 const MODE_LABELS_ROW: Record<RowMode, string> = {
-	remote: SESSION_MODE_LABELS.remote,
+	"remote": SESSION_MODE_LABELS.remote,
 	"in-person": SESSION_MODE_LABELS.in_person,
-	hybrid: SESSION_MODE_LABELS.hybrid,
+	"hybrid": SESSION_MODE_LABELS.hybrid,
 }
 
-export function AppointmentRow({
-	appointment: a,
-	onConfirm,
-	onDecline,
-}: AppointmentRowProps) {
+export function AppointmentRow({ appointment: a, onConfirm, onDecline }: AppointmentRowProps) {
 	return (
 		<Card size="sm">
 			<CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

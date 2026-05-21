@@ -1,9 +1,6 @@
 import { oc } from "@orpc/contract"
 
-import {
-	VerifyDocumentInputSchema,
-	VerifyDocumentResultSchema,
-} from "./verify.schema.js"
+import { VerifyDocumentInputSchema, VerifyDocumentResultSchema } from "./verify.schema.js"
 
 export const verifyContract = {
 	document: oc

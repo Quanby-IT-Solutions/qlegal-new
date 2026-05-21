@@ -74,7 +74,10 @@ export class PaymentsService {
 	}
 
 	/** Admin override: creates a succeeded retake intent (audited separately by caller). */
-	async createAdminRetakeGrant(targetUserId: string, adminActorId: string): Promise<{ id: string }> {
+	async createAdminRetakeGrant(
+		targetUserId: string,
+		adminActorId: string
+	): Promise<{ id: string }> {
 		const now = new Date()
 		const [row] = await db
 			.insert(paymentIntents)
@@ -110,7 +113,10 @@ export class PaymentsService {
 				updatedAt: now,
 			})
 			.where(
-				and(eq(paymentIntents.id, paymentIntentId), inArray(paymentIntents.status, ["pending", "processing"]))
+				and(
+					eq(paymentIntents.id, paymentIntentId),
+					inArray(paymentIntents.status, ["pending", "processing"])
+				)
 			)
 			.returning()
 		if (!row) {

@@ -1,32 +1,28 @@
 "use client"
 
 import * as React from "react"
-
 import type { Route } from "next"
 import Link from "next/link"
 import { useQueryClient } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
+import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
-import { cn } from "@/core/lib/utils"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
-import { env } from "@/env"
+import { cn } from "@/core/lib/utils"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
-	useAppointmentStatusMutation,
 	useAppointmentsQuery,
+	useAppointmentStatusMutation,
 	type Appointment,
 } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { env } from "@/env"
 
-import { toast } from "sonner"
-
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
-
-import { MEETING_ENDED_BY_NOTARY_STORAGE_KEY, canAccessMeetingLobby } from "../lib/meeting-access"
-
+import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { AppointmentRow } from "./appointment-row"
 import { DeclineDialog } from "./decline-dialog"
 
@@ -42,7 +38,10 @@ const TAB_ORDER: { key: TabKey; label: string }[] = [
 	{ key: "cancelled", label: "Cancelled" },
 ]
 
-const STATUS_VARIANT: Record<AppointmentStatus, "default" | "secondary" | "outline" | "destructive"> = {
+const STATUS_VARIANT: Record<
+	AppointmentStatus,
+	"default" | "secondary" | "outline" | "destructive"
+> = {
 	pending: "outline",
 	confirmed: "default",
 	in_session: "secondary",
@@ -182,7 +181,10 @@ export function AppointmentsContent() {
 										{canAccessMeetingLobby(a) && (
 											<Link
 												href={`/appointments/${a.id}/lobby` as Route}
-												className={cn(buttonVariants({ size: "sm", variant: "default" }), "inline-flex")}
+												className={cn(
+													buttonVariants({ size: "sm", variant: "default" }),
+													"inline-flex"
+												)}
 											>
 												{a.status === "confirmed" ? "Start meeting" : "Join meeting"}
 											</Link>
@@ -194,7 +196,8 @@ export function AppointmentsContent() {
 								</p>
 								{a.status === "pending" ? (
 									<p className="text-muted-foreground text-xs leading-snug">
-										Join appears after your notary confirms this booking (not when the calendar time alone passes).
+										Join appears after your notary confirms this booking (not when the calendar time
+										alone passes).
 									</p>
 								) : null}
 							</CardContent>

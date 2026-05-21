@@ -25,7 +25,7 @@ function pickString(record: Record<string, unknown>, keys: string[]): string | n
 }
 
 function parseDcTimestamp(value: unknown): Date | null {
-	if (value == null) return null
+	if (value === null || value === undefined) return null
 	if (value instanceof Date && !Number.isNaN(value.getTime())) return value
 	if (typeof value === "string" || typeof value === "number") {
 		const d = new Date(value)
@@ -88,13 +88,16 @@ function normalizeDoconchainSigners(raw: unknown): DoconchainSignerSnapshot[] {
 			status: pickString(row, ["status", "signer_status", "signerStatus"]) ?? "",
 			signedAt: parseDcTimestamp(row.signed_at ?? row.signedAt),
 			sequence,
-			role: pickString(row, ["role", "signer_role", "signerRole", "signer_type", "signerType"]) ?? "",
+			role:
+				pickString(row, ["role", "signer_role", "signerRole", "signer_type", "signerType"]) ?? "",
 		})
 	}
 	return out
 }
 
-export function parseDoconchainProjectDetailsBody(parsed: unknown): DoconchainProjectDetailsSnapshot | null {
+export function parseDoconchainProjectDetailsBody(
+	parsed: unknown
+): DoconchainProjectDetailsSnapshot | null {
 	const record = extractProjectDataRecord(parsed)
 	if (!record) return null
 
@@ -105,13 +108,14 @@ export function parseDoconchainProjectDetailsBody(parsed: unknown): DoconchainPr
 			: null
 
 	return {
-		projectStatus: pickString(record, [
-			"project_status",
-			"projectStatus",
-			"status",
-			"workflow_status",
-			"workflowStatus",
-		]) ?? (nested ? pickString(nested, ["project_status", "projectStatus", "status"]) : null),
+		projectStatus:
+			pickString(record, [
+				"project_status",
+				"projectStatus",
+				"status",
+				"workflow_status",
+				"workflowStatus",
+			]) ?? (nested ? pickString(nested, ["project_status", "projectStatus", "status"]) : null),
 		completedAt: parseDcTimestamp(
 			record.completed_at ?? record.completedAt ?? nested?.completed_at ?? nested?.completedAt
 		),
@@ -124,6 +128,6 @@ export function isDoconchainProjectCompleted(details: DoconchainProjectDetailsSn
 	const status = (details.projectStatus ?? "").trim().toUpperCase().replace(/\s+/g, "_")
 	if (status === "COMPLETED" || status === "COMPLETE") return true
 	if (details.completedAt) return true
-	if (details.signers.length > 0 && details.signers.every(s => s.signedAt != null)) return true
+	if (details.signers.length > 0 && details.signers.every(s => s.signedAt !== null)) return true
 	return false
 }

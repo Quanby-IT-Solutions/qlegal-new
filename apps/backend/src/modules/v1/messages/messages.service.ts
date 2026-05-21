@@ -21,7 +21,11 @@ function convKeyFor(a: string, b: string): string {
 export class MessagesService {
 	constructor(private readonly events: EventsService) {}
 
-	private async unreadCountFor(conversationId: string, viewerUserId: string, conv: typeof dmConversations.$inferSelect): Promise<number> {
+	private async unreadCountFor(
+		conversationId: string,
+		viewerUserId: string,
+		conv: typeof dmConversations.$inferSelect
+	): Promise<number> {
 		const lastReadAt =
 			viewerUserId === conv.lowUserId ? conv.lowUserLastReadAt : conv.highUserLastReadAt
 		const since = lastReadAt ?? new Date(0)
@@ -70,7 +74,12 @@ export class MessagesService {
 		const rows = await db
 			.select()
 			.from(dmConversations)
-			.where(or(eq(dmConversations.lowUserId, viewerUserId), eq(dmConversations.highUserId, viewerUserId)))
+			.where(
+				or(
+					eq(dmConversations.lowUserId, viewerUserId),
+					eq(dmConversations.highUserId, viewerUserId)
+				)
+			)
 			.orderBy(desc(dmConversations.lastMessageAt), desc(dmConversations.updatedAt))
 
 		const userIds = new Set<string>()
@@ -81,14 +90,21 @@ export class MessagesService {
 		const nameRows =
 			userIds.size === 0
 				? []
-				: await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, [...userIds]))
+				: await db
+						.select({ id: users.id, name: users.name })
+						.from(users)
+						.where(inArray(users.id, [...userIds]))
 		const names = new Map(nameRows.map(u => [u.id, u.name]))
 
 		return Promise.all(rows.map(r => this.mapConversation(r, viewerUserId, names)))
 	}
 
 	async getMessages(viewerUserId: string, conversationId: string) {
-		const [conv] = await db.select().from(dmConversations).where(eq(dmConversations.id, conversationId)).limit(1)
+		const [conv] = await db
+			.select()
+			.from(dmConversations)
+			.where(eq(dmConversations.id, conversationId))
+			.limit(1)
 		if (!conv) throw new NotFoundException(`Conversation ${conversationId} not found`)
 		if (conv.lowUserId !== viewerUserId && conv.highUserId !== viewerUserId) {
 			throw new ForbiddenException("You are not a participant in this conversation")
@@ -104,13 +120,18 @@ export class MessagesService {
 		const senders =
 			senderIds.length === 0
 				? []
-				: await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, senderIds))
+				: await db
+						.select({ id: users.id, name: users.name })
+						.from(users)
+						.where(inArray(users.id, senderIds))
 		const senderNames = new Map(senders.map(s => [s.id, s.name]))
 
 		const myReadThrough =
-			(viewerUserId === conv.lowUserId ? conv.lowUserLastReadAt : conv.highUserLastReadAt) ?? new Date(0)
+			(viewerUserId === conv.lowUserId ? conv.lowUserLastReadAt : conv.highUserLastReadAt) ??
+			new Date(0)
 		const peerReadThrough =
-			(viewerUserId === conv.lowUserId ? conv.highUserLastReadAt : conv.lowUserLastReadAt) ?? new Date(0)
+			(viewerUserId === conv.lowUserId ? conv.highUserLastReadAt : conv.lowUserLastReadAt) ??
+			new Date(0)
 
 		return msgs.map(m => ({
 			id: m.id,
@@ -121,7 +142,9 @@ export class MessagesService {
 			content: m.content,
 			fileUrl: m.fileUrl ?? null,
 			isRead:
-				m.senderUserId === viewerUserId ? m.createdAt <= peerReadThrough : m.createdAt <= myReadThrough,
+				m.senderUserId === viewerUserId
+					? m.createdAt <= peerReadThrough
+					: m.createdAt <= myReadThrough,
 			createdAt: m.createdAt.toISOString(),
 			updatedAt: m.createdAt.toISOString(),
 		}))
@@ -139,7 +162,11 @@ export class MessagesService {
 		if (!peer) throw new NotFoundException("Peer user not found")
 
 		const key = convKeyFor(viewerUserId, peerUserId)
-		const [existing] = await db.select().from(dmConversations).where(eq(dmConversations.convKey, key)).limit(1)
+		const [existing] = await db
+			.select()
+			.from(dmConversations)
+			.where(eq(dmConversations.convKey, key))
+			.limit(1)
 		const now = new Date()
 		let conv = existing
 		if (!conv) {
@@ -169,7 +196,11 @@ export class MessagesService {
 		senderUserId: string,
 		data: { conversationId: string; content: string; type?: string; fileUrl?: string }
 	) {
-		const [conv] = await db.select().from(dmConversations).where(eq(dmConversations.id, data.conversationId)).limit(1)
+		const [conv] = await db
+			.select()
+			.from(dmConversations)
+			.where(eq(dmConversations.id, data.conversationId))
+			.limit(1)
 		if (!conv) throw new NotFoundException(`Conversation ${data.conversationId} not found`)
 		if (conv.lowUserId !== senderUserId && conv.highUserId !== senderUserId) {
 			throw new ForbiddenException("You are not a participant in this conversation")
@@ -200,7 +231,11 @@ export class MessagesService {
 			})
 			.where(eq(dmConversations.id, data.conversationId))
 
-		const [sender] = await db.select({ name: users.name }).from(users).where(eq(users.id, senderUserId)).limit(1)
+		const [sender] = await db
+			.select({ name: users.name })
+			.from(users)
+			.where(eq(users.id, senderUserId))
+			.limit(1)
 		const dto = {
 			id: m.id,
 			conversationId: data.conversationId,
@@ -231,7 +266,11 @@ export class MessagesService {
 	}
 
 	async markRead(viewerUserId: string, conversationId: string) {
-		const [conv] = await db.select().from(dmConversations).where(eq(dmConversations.id, conversationId)).limit(1)
+		const [conv] = await db
+			.select()
+			.from(dmConversations)
+			.where(eq(dmConversations.id, conversationId))
+			.limit(1)
 		if (!conv) throw new NotFoundException(`Conversation ${conversationId} not found`)
 		if (conv.lowUserId !== viewerUserId && conv.highUserId !== viewerUserId) {
 			throw new ForbiddenException("You are not a participant in this conversation")
@@ -243,9 +282,17 @@ export class MessagesService {
 				: { highUserLastReadAt: now, updatedAt: now }
 		await db.update(dmConversations).set(patch).where(eq(dmConversations.id, conversationId))
 
-		this.events.emitToDm(conversationId, "dm:read", { conversationId, readerUserId: viewerUserId, readAt: now.toISOString() })
+		this.events.emitToDm(conversationId, "dm:read", {
+			conversationId,
+			readerUserId: viewerUserId,
+			readAt: now.toISOString(),
+		})
 		const peerId = viewerUserId === conv.lowUserId ? conv.highUserId : conv.lowUserId
-		this.events.emitToUser(peerId, "dm:read", { conversationId, readerUserId: viewerUserId, readAt: now.toISOString() })
+		this.events.emitToUser(peerId, "dm:read", {
+			conversationId,
+			readerUserId: viewerUserId,
+			readAt: now.toISOString(),
+		})
 
 		return { ok: true as const }
 	}

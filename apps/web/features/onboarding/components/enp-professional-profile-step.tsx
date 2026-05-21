@@ -1,16 +1,21 @@
 "use client"
 
 import * as React from "react"
-
-import type { UserProfile } from "@repo/contracts"
 import { toast } from "sonner"
 
+import type { UserProfile } from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
-
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 
 export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }) {
@@ -19,7 +24,9 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 	const [phone, setPhone] = React.useState(profile.phone ?? "")
 	const [rollNumber, setRollNumber] = React.useState(profile.rollNumber ?? "")
 	const [commissionExpiry, setCommissionExpiry] = React.useState(profile.commissionExpiry ?? "")
-	const [regionProvinceCity, setRegionProvinceCity] = React.useState(profile.regionProvinceCity ?? "")
+	const [regionProvinceCity, setRegionProvinceCity] = React.useState(
+		profile.regionProvinceCity ?? ""
+	)
 	const [officeAddress, setOfficeAddress] = React.useState(profile.officeAddress ?? "")
 	const [displayName, setDisplayName] = React.useState(profile.name ?? "")
 	const [localErr, setLocalErr] = React.useState<string | null>(null)
@@ -80,12 +87,13 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 	}
 
 	return (
-		<Card className="w-full border-border/80 shadow-md">
+		<Card className="border-border/80 w-full shadow-md">
 			<CardHeader className="space-y-1">
 				<CardTitle className="text-xl">Practice profile</CardTitle>
 				<CardDescription>
-					Prefix, contact, roll number, commission expiry, jurisdiction, and office address — required before the
-					certification course. Complete identity verification anytime from Profile.
+					Prefix, contact, roll number, commission expiry, jurisdiction, and office address —
+					required before the certification course. Complete identity verification anytime from
+					Profile.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="grid gap-5 sm:grid-cols-2">
@@ -162,11 +170,15 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 						placeholder="Building, street, barangay, postal code"
 					/>
 				</div>
-				{localErr ? (
-					<p className="text-destructive text-sm sm:col-span-2">{localErr}</p>
-				) : null}
+				{localErr ? <p className="text-destructive text-sm sm:col-span-2">{localErr}</p> : null}
 				<div className="sm:col-span-2">
-					<Button type="button" size="lg" className="min-h-11" disabled={update.isPending} onClick={save}>
+					<Button
+						type="button"
+						size="lg"
+						className="min-h-11"
+						disabled={update.isPending}
+						onClick={save}
+					>
 						{update.isPending ? "Saving…" : "Save and continue"}
 					</Button>
 				</div>

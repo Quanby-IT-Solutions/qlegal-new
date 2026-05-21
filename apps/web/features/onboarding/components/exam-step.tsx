@@ -29,8 +29,8 @@ export function ExamStep({ status, onStartExam, onContinue }: ExamStepProps) {
 						<Alert>
 							<AlertTitle>Exam passed</AlertTitle>
 							<AlertDescription>
-								You have successfully passed the ENP certification exam. Proceed
-								to claim your certificate.
+								You have successfully passed the ENP certification exam. Proceed to claim your
+								certificate.
 							</AlertDescription>
 						</Alert>
 					</CardContent>
@@ -56,8 +56,8 @@ export function ExamStep({ status, onStartExam, onContinue }: ExamStepProps) {
 						<Alert variant="destructive">
 							<AlertTitle>Exam not passed</AlertTitle>
 							<AlertDescription>
-								You did not meet the passing score. You may retake the exam after
-								reviewing the study materials.
+								You did not meet the passing score. You may retake the exam after reviewing the
+								study materials.
 							</AlertDescription>
 						</Alert>
 						<Button onClick={onStartExam}>Retake Exam</Button>
@@ -81,8 +81,8 @@ export function ExamStep({ status, onStartExam, onContinue }: ExamStepProps) {
 						<Alert variant="destructive">
 							<AlertTitle>Payment required</AlertTitle>
 							<AlertDescription>
-								You have exhausted your free exam attempts. Please complete the
-								retake payment to schedule another attempt.
+								You have exhausted your free exam attempts. Please complete the retake payment to
+								schedule another attempt.
 							</AlertDescription>
 						</Alert>
 						<Button variant="outline" disabled>
@@ -102,9 +102,8 @@ export function ExamStep({ status, onStartExam, onContinue }: ExamStepProps) {
 				</CardHeader>
 				<CardContent className="space-y-4">
 					<p className="text-muted-foreground text-sm">
-						Complete the ENP certification exam to become a certified Electronic
-						Notary Public. The exam consists of 5 sections with 10 questions each
-						(50 questions total).
+						Complete the ENP certification exam to become a certified Electronic Notary Public. The
+						exam consists of 5 sections with 10 questions each (50 questions total).
 					</p>
 
 					<div className="bg-muted/30 grid gap-3 rounded-lg border p-4 text-sm">

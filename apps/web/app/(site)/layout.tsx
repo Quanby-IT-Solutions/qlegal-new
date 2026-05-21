@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation"
 
+import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { SiteNavServer } from "@/features/navigation/components/site-nav-server"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
-import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 
 export default async function SiteLayout({
 	children,

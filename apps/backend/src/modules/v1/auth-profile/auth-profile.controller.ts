@@ -4,11 +4,10 @@ import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
-import { v1 } from "@/config/api-versions.config"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { v1 } from "@/config/api-versions.config"
 
 import { applyCommonScenario, applyDelay, getMockScenario } from "../mock-data/mock-scenario.util"
-
 import { AuthProfileService } from "./auth-profile.service"
 
 @Controller()
@@ -56,7 +55,9 @@ export class AuthProfileController {
 			await applyDelay(scenario)
 			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
 			if (qlegal && qlegal.userId !== userId) {
-				throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
+				throw new ORPCError("FORBIDDEN", {
+					message: "Session context does not match authenticated user",
+				})
 			}
 			return this.service.bootstrapRole(userId, input)
 		})
@@ -87,7 +88,9 @@ export class AuthProfileController {
 			applyCommonScenario(scenario, "Profile")
 			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
 			if (qlegal && qlegal.userId !== userId) {
-				throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
+				throw new ORPCError("FORBIDDEN", {
+					message: "Session context does not match authenticated user",
+				})
 			}
 			return this.service.updateProfile(userId, input)
 		})

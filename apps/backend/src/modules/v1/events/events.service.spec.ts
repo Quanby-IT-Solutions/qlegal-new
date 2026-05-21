@@ -1,8 +1,8 @@
 import { ForbiddenException } from "@nestjs/common"
 import { Test, type TestingModule } from "@nestjs/testing"
 
-import { EventsService } from "./events.service"
 import { EventsWsMetricsService } from "./events-ws.metrics"
+import { EventsService } from "./events.service"
 
 describe("EventsService", () => {
 	let service: EventsService
@@ -35,7 +35,9 @@ describe("EventsService", () => {
 	})
 
 	it("emitToUserScoped rejects cross-user", () => {
-		expect(() => service.emitToUserScoped("user-a", "user-b", "ping", {})).toThrow(ForbiddenException)
+		expect(() => service.emitToUserScoped("user-a", "user-b", "ping", {})).toThrow(
+			ForbiddenException
+		)
 		expect(toMock).not.toHaveBeenCalled()
 	})
 })

@@ -91,12 +91,7 @@ export const OnboardingStepEnum = z.enum([
 ])
 
 /** Aligns with Tech Plan: exam_attempts.status */
-export const ExamAttemptStatusEnum = z.enum([
-	"in_progress",
-	"submitted",
-	"expired",
-	"abandoned",
-])
+export const ExamAttemptStatusEnum = z.enum(["in_progress", "submitted", "expired", "abandoned"])
 
 export const MessageTypeEnum = z.enum(["text", "file", "system", "notification"])
 

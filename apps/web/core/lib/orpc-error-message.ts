@@ -1,7 +1,10 @@
 /**
  * Best-effort message extraction from oRPC / OpenAPI fetch errors (shape varies by client).
  */
-export function getOrpcMutationErrorMessage(error: unknown, fallback = "Something went wrong. Please try again."): string {
+export function getOrpcMutationErrorMessage(
+	error: unknown,
+	fallback = "Something went wrong. Please try again."
+): string {
 	if (error instanceof Error) {
 		const m = error.message.trim()
 		if (m.length > 0) return m

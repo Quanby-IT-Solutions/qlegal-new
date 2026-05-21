@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-
 import Link from "next/link"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -19,18 +18,15 @@ export function ClientOnboarding() {
 	if (step >= CLIENT_STEPS.length) {
 		return (
 			<div className="mx-auto max-w-2xl space-y-6">
-				<HorizontalStepper
-					steps={CLIENT_STEPS}
-					currentIndex={CLIENT_STEPS.length}
-				/>
+				<HorizontalStepper steps={CLIENT_STEPS} currentIndex={CLIENT_STEPS.length} />
 				<Card>
 					<CardHeader>
 						<CardTitle>You&apos;re all set!</CardTitle>
 					</CardHeader>
 					<CardContent className="space-y-4">
 						<p className="text-muted-foreground text-sm">
-							Your profile is complete. You can now access the dashboard to start
-							using qLegal services.
+							Your profile is complete. You can now access the dashboard to start using qLegal
+							services.
 						</p>
 						<Link href="/dashboard" className={buttonVariants()}>
 							Go to Dashboard
@@ -46,7 +42,7 @@ export function ClientOnboarding() {
 			<HorizontalStepper
 				steps={CLIENT_STEPS}
 				currentIndex={step}
-				onStepClick={(i) => i < step && setStep(i)}
+				onStepClick={i => i < step && setStep(i)}
 			/>
 
 			<Card>
@@ -60,9 +56,7 @@ export function ClientOnboarding() {
 							<Input
 								id="c-firstName"
 								value={form.firstName}
-								onChange={(e) =>
-									setForm((p) => ({ ...p, firstName: e.target.value }))
-								}
+								onChange={e => setForm(p => ({ ...p, firstName: e.target.value }))}
 							/>
 						</div>
 						<div className="space-y-1.5">
@@ -70,9 +64,7 @@ export function ClientOnboarding() {
 							<Input
 								id="c-lastName"
 								value={form.lastName}
-								onChange={(e) =>
-									setForm((p) => ({ ...p, lastName: e.target.value }))
-								}
+								onChange={e => setForm(p => ({ ...p, lastName: e.target.value }))}
 							/>
 						</div>
 						<div className="space-y-1.5">
@@ -81,9 +73,7 @@ export function ClientOnboarding() {
 								id="c-email"
 								type="email"
 								value={form.email}
-								onChange={(e) =>
-									setForm((p) => ({ ...p, email: e.target.value }))
-								}
+								onChange={e => setForm(p => ({ ...p, email: e.target.value }))}
 							/>
 						</div>
 						<div className="space-y-1.5">
@@ -91,9 +81,7 @@ export function ClientOnboarding() {
 							<Input
 								id="c-phone"
 								value={form.phone}
-								onChange={(e) =>
-									setForm((p) => ({ ...p, phone: e.target.value }))
-								}
+								onChange={e => setForm(p => ({ ...p, phone: e.target.value }))}
 							/>
 						</div>
 					</div>

@@ -13,8 +13,7 @@ import {
 	SheetTitle,
 } from "@/core/components/ui/sheet"
 
-import type { NotaryProfile } from "../lib/fixtures"
-import { NOTARIZATION_TYPES, SESSION_MODES } from "../lib/fixtures"
+import { NOTARIZATION_TYPES, SESSION_MODES, type NotaryProfile } from "../lib/fixtures"
 
 interface NotaryProfileSheetProps {
 	notary: NotaryProfile | null
@@ -28,7 +27,7 @@ function getInitials(first: string, last: string) {
 }
 
 function label(value: string, list: { value: string; label: string }[]) {
-	return list.find((i) => i.value === value)?.label ?? value
+	return list.find(i => i.value === value)?.label ?? value
 }
 
 export function NotaryProfileSheet({
@@ -110,9 +109,9 @@ export function NotaryProfileSheet({
 
 					{/* Specializations */}
 					<div className="space-y-2">
-						<h4 className="text-xs font-medium uppercase tracking-wide">Specializations</h4>
+						<h4 className="text-xs font-medium tracking-wide uppercase">Specializations</h4>
 						<div className="flex flex-wrap gap-1">
-							{notary.specializations.map((s) => (
+							{notary.specializations.map(s => (
 								<Badge key={s} variant="outline" className="text-[10px] font-normal">
 									{label(s, NOTARIZATION_TYPES)}
 								</Badge>
@@ -122,9 +121,9 @@ export function NotaryProfileSheet({
 
 					{/* Modes */}
 					<div className="space-y-2">
-						<h4 className="text-xs font-medium uppercase tracking-wide">Available Modes</h4>
+						<h4 className="text-xs font-medium tracking-wide uppercase">Available Modes</h4>
 						<div className="flex flex-wrap gap-1">
-							{notary.availableModes.map((m) => (
+							{notary.availableModes.map(m => (
 								<Badge key={m} variant="secondary" className="text-[10px] font-normal">
 									{label(m, SESSION_MODES)}
 								</Badge>

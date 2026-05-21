@@ -64,7 +64,10 @@ export class SubOrgsService {
 		return this.toSubOrgDto(inserted)
 	}
 
-	async getMembersForUser(subOrgId: string, allowedSubOrgIds: string[]): Promise<SubOrgMemberDto[]> {
+	async getMembersForUser(
+		subOrgId: string,
+		allowedSubOrgIds: string[]
+	): Promise<SubOrgMemberDto[]> {
 		if (!allowedSubOrgIds.includes(subOrgId)) {
 			throw new ForbiddenException("You do not have access to this sub-organization")
 		}
@@ -99,7 +102,13 @@ export class SubOrgsService {
 
 		const byUser = new Map<
 			string,
-			{ userId: string; joinedAt: Date; userName: string; userEmail: string; source: "enp" | "client" }
+			{
+				userId: string
+				joinedAt: Date
+				userName: string
+				userEmail: string
+				source: "enp" | "client"
+			}
 		>()
 
 		for (const r of enpRows) {
@@ -172,7 +181,7 @@ export class SubOrgsService {
 			kind: row.kind,
 			ownerName,
 			memberCount: count,
-			isActive: row.deletedAt == null,
+			isActive: row.deletedAt === null,
 			createdAt: row.createdAt,
 			updatedAt: row.updatedAt,
 		}

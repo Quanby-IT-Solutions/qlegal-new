@@ -12,6 +12,8 @@ export function useAuthProfileMeQuery(initialProfile?: UserProfile | null) {
 		...api.authProfile.me.queryOptions({
 			staleTime: 60 * 1000,
 		}),
-		...(initialProfile != null ? { initialData: initialProfile } : {}),
+		...(initialProfile !== null && initialProfile !== undefined
+			? { initialData: initialProfile }
+			: {}),
 	})
 }

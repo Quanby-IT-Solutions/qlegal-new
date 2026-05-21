@@ -1,7 +1,7 @@
 import { HttpException, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import type { Response } from "express"
 import { and, asc, eq, inArray } from "drizzle-orm"
+import type { Response } from "express"
 
 import type {
 	DocoChainPlotLinkResult,
@@ -26,11 +26,11 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { doconchainOrgEmailFallback } from "@/config/env.config"
-import { db } from "@/common/database/database.client"
-import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
+import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { doconchainOrgEmailFallback } from "@/config/env.config"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
 
@@ -54,15 +54,14 @@ export class MeetingSignersService {
 			.where(eq(sessionRooms.appointmentId, apt.id))
 			.limit(1)
 
-		const guestIds =
-			room?.id
-				? (
-						await db
-							.select({ userId: sessionRoomGuests.userId })
-							.from(sessionRoomGuests)
-							.where(eq(sessionRoomGuests.sessionRoomId, room.id))
-					).map(g => g.userId)
-				: []
+		const guestIds = room?.id
+			? (
+					await db
+						.select({ userId: sessionRoomGuests.userId })
+						.from(sessionRoomGuests)
+						.where(eq(sessionRoomGuests.sessionRoomId, room.id))
+				).map(g => g.userId)
+			: []
 
 		const userIds = [...new Set([apt.enpUserId, apt.clientUserId, ...guestIds])]
 		const emails = await this.loadEmails(userIds)
@@ -132,7 +131,9 @@ export class MeetingSignersService {
 			throw new ORPCError("FORBIDDEN", { message: "Only the ENP may assign signers" })
 		}
 		if (apt.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", { message: "Signer assignment is only allowed during an active session" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Signer assignment is only allowed during an active session",
+			})
 		}
 
 		await this.assertDocumentOnAppointment(apt.id, documentId)
@@ -297,9 +298,7 @@ export class MeetingSignersService {
 			if (signed) status = "signed"
 			else if (!currentAssigned) {
 				const priorUnsigned = rows.some(
-					p =>
-						p.signingOrder < r.signingOrder &&
-						p.status !== "signed"
+					p => p.signingOrder < r.signingOrder && p.status !== "signed"
 				)
 				if (!priorUnsigned) {
 					status = "current"
@@ -425,7 +424,9 @@ export class MeetingSignersService {
 
 		const enp = await this.loadEnpRow(apt.enpUserId)
 		if (!enp?.email) {
-			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required for DocOnChain vault access" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "ENP profile email is required for DocOnChain vault access",
+			})
 		}
 
 		this.dc.clearTokenCacheForEmail(enp.email)
@@ -479,18 +480,24 @@ export class MeetingSignersService {
 			throw new ORPCError("FORBIDDEN", { message: "Only the ENP may plot signature fields" })
 		}
 		if (apt.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", { message: "Plotting is only allowed during an active session" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Plotting is only allowed during an active session",
+			})
 		}
 
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId)
 		if (!qs?.doconchainProjectUuid) {
-			throw new ORPCError("BAD_REQUEST", { message: "DocOnChain project is required before plotting" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "DocOnChain project is required before plotting",
+			})
 		}
 
 		const assignments = await this.listMeetingDocumentSignerAssignments(ctx, meetingId, documentId)
 		if (!assignments.signers.length) {
-			throw new ORPCError("BAD_REQUEST", { message: "Assign signers before plotting signature fields" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Assign signers before plotting signature fields",
+			})
 		}
 		if (qs.plotCompletedAt) {
 			throw new ORPCError("BAD_REQUEST", { message: "This document has already been plotted" })
@@ -498,7 +505,9 @@ export class MeetingSignersService {
 
 		const enp = await this.loadEnpRow(apt.enpUserId)
 		if (!enp?.email) {
-			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required for DocOnChain plotting" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "ENP profile email is required for DocOnChain plotting",
+			})
 		}
 
 		this.dc.clearTokenCacheForEmail(enp.email)
@@ -532,7 +541,9 @@ export class MeetingSignersService {
 			throw new ORPCError("FORBIDDEN", { message: "Only the ENP may confirm plotting" })
 		}
 		if (apt.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", { message: "Plotting confirmation is only allowed during an active session" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Plotting confirmation is only allowed during an active session",
+			})
 		}
 
 		await this.assertDocumentOnAppointment(apt.id, documentId)
@@ -573,7 +584,9 @@ export class MeetingSignersService {
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		await this.assertCanParticipateInMeeting(ctx, apt)
 		if (apt.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", { message: "Signing is only allowed during an active session" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Signing is only allowed during an active session",
+			})
 		}
 
 		await this.assertDocumentOnAppointment(apt.id, documentId)
@@ -590,7 +603,9 @@ export class MeetingSignersService {
 
 		const projectUuid = projectUuidInput?.trim() || qs?.doconchainProjectUuid
 		if (!projectUuid) {
-			throw new ORPCError("BAD_REQUEST", { message: "DocOnChain project is required before signing" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "DocOnChain project is required before signing",
+			})
 		}
 
 		const sessionEmail = (await this.loadEmails([ctx.userId])).get(ctx.userId)
@@ -612,7 +627,9 @@ export class MeetingSignersService {
 
 		const enp = await this.loadEnpRow(apt.enpUserId)
 		if (!enp?.email) {
-			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required for DocOnChain signing" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "ENP profile email is required for DocOnChain signing",
+			})
 		}
 
 		try {
@@ -708,7 +725,9 @@ export class MeetingSignersService {
 		return { ok: true }
 	}
 
-	private assertAuthenticated(ctx: QlegalSessionContext | null): asserts ctx is QlegalSessionContext {
+	private assertAuthenticated(
+		ctx: QlegalSessionContext | null
+	): asserts ctx is QlegalSessionContext {
 		if (!ctx?.userId) {
 			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		}
@@ -716,7 +735,11 @@ export class MeetingSignersService {
 
 	private async loadAppointmentForMeeting(ctx: QlegalSessionContext | null, meetingId: string) {
 		this.assertAuthenticated(ctx)
-		const [row] = await db.select().from(appointments).where(eq(appointments.id, meetingId)).limit(1)
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, meetingId))
+			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Meeting ${meetingId} not found` })
 		return row
 	}
@@ -747,10 +770,7 @@ export class MeetingSignersService {
 			.select({ userId: sessionRoomGuests.userId })
 			.from(sessionRoomGuests)
 			.where(
-				and(
-					eq(sessionRoomGuests.sessionRoomId, room.id),
-					eq(sessionRoomGuests.userId, ctx.userId)
-				)
+				and(eq(sessionRoomGuests.sessionRoomId, room.id), eq(sessionRoomGuests.userId, ctx.userId))
 			)
 			.limit(1)
 
