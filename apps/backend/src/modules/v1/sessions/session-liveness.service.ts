@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common"
-import { ORPCError } from "@orpc/server"
 import { randomUUID } from "node:crypto"
+import { ORPCError } from "@orpc/server"
 import { and, desc, eq } from "drizzle-orm"
 
 import {
@@ -11,14 +11,18 @@ import {
 	livenessValidations,
 } from "@repo/db/schema"
 
-import { db } from "@/common/database/database.client"
-import { env } from "@/config/env.config"
-import type { V1Outputs } from "@/config/contract-types"
-
-import { HypervergeKycLogsService, pickBestFaceImageUrlFromLogs } from "@/services/hyperverge/hyperverge-kyc-logs.service"
-import type { LivenessDecisionResult } from "@/services/hyperverge/hyperverge-liveness.service"
-import { HypervergeLivenessService } from "@/services/hyperverge/hyperverge-liveness.service"
+import {
+	HypervergeKycLogsService,
+	pickBestFaceImageUrlFromLogs,
+} from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import {
+	HypervergeLivenessService,
+	type LivenessDecisionResult,
+} from "@/services/hyperverge/hyperverge-liveness.service"
 import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
+import { db } from "@/common/database/database.client"
+import type { V1Outputs } from "@/config/contract-types"
+import { env } from "@/config/env.config"
 
 type StartDto = V1Outputs["session"]["startHostedLiveness"]
 type StatusDto = V1Outputs["session"]["getSessionLivenessStatus"]
@@ -50,7 +54,11 @@ export class SessionLivenessService {
 	) {}
 
 	private async assertAppointmentParty(userId: string, appointmentId: string) {
-		const [apt] = await db.select().from(appointments).where(eq(appointments.id, appointmentId)).limit(1)
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
 		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		if (apt.clientUserId !== userId && apt.enpUserId !== userId) {
 			throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
@@ -81,7 +89,11 @@ export class SessionLivenessService {
 	/** KYC face reference for workflow_liveness face-match (inputImage), when available. */
 	private async resolveReferenceInputImage(userId: string): Promise<string | null> {
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
 
 		if (!this.isIdentityVerified(enp, client)) return null
 
@@ -103,7 +115,9 @@ export class SessionLivenessService {
 		const recentTxns = await db
 			.select()
 			.from(hypervergeTransactions)
-			.where(and(eq(hypervergeTransactions.userId, userId), eq(hypervergeTransactions.status, "success")))
+			.where(
+				and(eq(hypervergeTransactions.userId, userId), eq(hypervergeTransactions.status, "success"))
+			)
 			.orderBy(desc(hypervergeTransactions.createdAt))
 			.limit(15)
 
@@ -166,7 +180,11 @@ export class SessionLivenessService {
 		const callbackUrl = `${webAppBaseUrl()}/appointments/liveness/callback?redirect=${encodeURIComponent(lobbyUrl)}&appointmentId=${encodeURIComponent(appointmentId)}`
 
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
 		const identityVerified = this.isIdentityVerified(enp, client)
 
 		const referenceImage = await this.resolveReferenceInputImage(userId)
@@ -270,10 +288,7 @@ export class SessionLivenessService {
 			.select()
 			.from(livenessValidations)
 			.where(
-				and(
-					eq(livenessValidations.userId, userId),
-					eq(livenessValidations.transactionId, tid)
-				)
+				and(eq(livenessValidations.userId, userId), eq(livenessValidations.transactionId, tid))
 			)
 			.limit(1)
 
@@ -295,7 +310,9 @@ export class SessionLivenessService {
 		const output = await this.hypervergeLiveness.getWorkflowOutput(tid)
 		const decision = output.decision
 		if (!decision) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "No decision returned from HyperVerge output" })
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "No decision returned from HyperVerge output",
+			})
 		}
 
 		const now = new Date()

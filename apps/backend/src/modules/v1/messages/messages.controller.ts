@@ -7,7 +7,6 @@ import type { Request } from "express"
 import { v1 } from "@/config/api-versions.config"
 
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
-
 import { MessagesService } from "./messages.service"
 
 @Controller()
