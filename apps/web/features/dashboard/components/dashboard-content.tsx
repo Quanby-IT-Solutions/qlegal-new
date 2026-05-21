@@ -2,23 +2,32 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { format } from "date-fns"
-import { Copy01FreeIcons, Download04FreeIcons, Refresh01FreeIcons } from "@hugeicons/core-free-icons"
+import {
+	Copy01FreeIcons,
+	Download04FreeIcons,
+	Refresh01FreeIcons,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { format } from "date-fns"
 import { toast } from "sonner"
 
 import type { Appointment, UserProfile } from "@repo/contracts"
 
+import { ErrorState, LoadingState } from "@/core/components/shared-states"
+import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
-import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { getInitials } from "@/core/lib/utils"
-import { ErrorState, LoadingState } from "@/core/components/shared-states"
-
 import { useAppointmentsQuery } from "@/features/appointments/api/appointments.hooks"
-import { BecomeEnpCard } from "@/features/dashboard/components/become-enp-card"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { BecomeEnpCard } from "@/features/dashboard/components/become-enp-card"
 
 const SC_EFILING_URL = "https://efiling.sc.judiciary.gov.ph"
 
@@ -61,7 +70,10 @@ function kycCopy(status: UserProfile["identityStatus"]): { title: string; subtit
 	}
 }
 
-function certificationCopy(status: UserProfile["certificateStatus"]): { title: string; subtitle: string } {
+function certificationCopy(status: UserProfile["certificateStatus"]): {
+	title: string
+	subtitle: string
+} {
 	switch (status) {
 		case "active":
 			return { title: "ENP Certified", subtitle: "" }
@@ -80,7 +92,8 @@ function certRefForTile(profile: UserProfile): string {
 function displayCertificateId(profile: UserProfile): string {
 	if (profile.certificateId) return profile.certificateId
 	try {
-		const created = profile.createdAt instanceof Date ? profile.createdAt : new Date(profile.createdAt)
+		const created =
+			profile.createdAt instanceof Date ? profile.createdAt : new Date(profile.createdAt)
 		const d = format(created, "yyyyMMdd")
 		const tail = profile.id.replace(/-/g, "").slice(0, 12).toUpperCase()
 		return `QL-ENP-${d}-${tail}`
@@ -89,7 +102,11 @@ function displayCertificateId(profile: UserProfile): string {
 	}
 }
 
-function identityKycRows(profile: UserProfile): { liveness: string; idUpload: string; expiry: string } {
+function identityKycRows(profile: UserProfile): {
+	liveness: string
+	idUpload: string
+	expiry: string
+} {
 	if (profile.identityStatus === "verified") {
 		return {
 			liveness: "Complete",
@@ -153,8 +170,10 @@ function StatCard({
 	return (
 		<Card className="border-border shadow-sm">
 			<CardHeader className="pb-2">
-				<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">{label}</p>
-				<p className="text-foreground text-base font-semibold leading-snug">{title}</p>
+				<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
+					{label}
+				</p>
+				<p className="text-foreground text-base leading-snug font-semibold">{title}</p>
 			</CardHeader>
 			<CardContent className="text-muted-foreground pt-0 text-sm leading-relaxed">
 				{children ?? subtitle}
@@ -208,9 +227,11 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			{/* Profile */}
 			<Card className="border-border shadow-sm">
 				<CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:gap-8">
-					<Avatar className="size-20 border border-border sm:size-24">
+					<Avatar className="border-border size-20 border sm:size-24">
 						{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
-						<AvatarFallback className="text-lg font-medium">{getInitials(profile.name)}</AvatarFallback>
+						<AvatarFallback className="text-lg font-medium">
+							{getInitials(profile.name)}
+						</AvatarFallback>
 					</Avatar>
 					<div className="min-w-0 flex-1 space-y-3">
 						<div>
@@ -234,7 +255,11 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			{/* Status tiles — onboarding through SC commission */}
 			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
 				<StatCard label="Onboarding" title={ob.title} subtitle={ob.subtitle} />
-				<StatCard label="Account Role" title={roleDisplayLabel(profile.role)} subtitle="Platform access level" />
+				<StatCard
+					label="Account Role"
+					title={roleDisplayLabel(profile.role)}
+					subtitle="Platform access level"
+				/>
 				<StatCard label="Certification" title={cert.title} subtitle={cert.subtitle}>
 					{certSubtitle}
 				</StatCard>
@@ -250,7 +275,16 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 				<CardContent className="space-y-4">
 					<p className="font-mono text-sm leading-relaxed break-all">{certId}</p>
 					<div className="flex flex-wrap gap-2">
-						<Button type="button" size="lg" disabled={!certified} onClick={() => toast.message("Certificate PDF", { description: "Download will be available from your certification record." })}>
+						<Button
+							type="button"
+							size="lg"
+							disabled={!certified}
+							onClick={() =>
+								toast.message("Certificate PDF", {
+									description: "Download will be available from your certification record.",
+								})
+							}
+						>
 							<HugeiconsIcon icon={Download04FreeIcons} className="mr-2 size-4" strokeWidth={2} />
 							Download Certificate
 						</Button>
@@ -281,12 +315,15 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 					<div>
 						<CardTitle className="text-base">Identity Verification</CardTitle>
 					</div>
-					<Link href="/profile?focus=kyc" className={buttonVariants({ variant: "outline", size: "sm" })}>
+					<Link
+						href="/profile?focus=kyc"
+						className={buttonVariants({ variant: "outline", size: "sm" })}
+					>
 						Redo KYC Verification
 					</Link>
 				</CardHeader>
 				<CardContent>
-					<dl className="divide-y divide-border">
+					<dl className="divide-border divide-y">
 						<div className="flex items-center justify-between gap-4 py-3 first:pt-0">
 							<dt className="text-muted-foreground text-sm">Liveness Check</dt>
 							<dd className="text-sm font-medium">{idRows.liveness}</dd>
@@ -308,7 +345,9 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 				<Card className="border-border shadow-sm">
 					<CardHeader>
 						<CardTitle className="text-base">SC Commission Status</CardTitle>
-						<CardDescription className="text-foreground text-base font-semibold">{scDetail.headline}</CardDescription>
+						<CardDescription className="text-foreground text-base font-semibold">
+							{scDetail.headline}
+						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-4">
 						<p className="text-muted-foreground text-sm leading-relaxed">{scDetail.body}</p>
@@ -316,10 +355,17 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 							<div>
 								<p className="mb-2 text-sm font-medium">Required steps after certification:</p>
 								<ul className="text-muted-foreground list-inside list-disc space-y-1 text-sm leading-relaxed">
-									<li>Print your ENP certificate and submit it to the Supreme Court of the Philippines</li>
+									<li>
+										Print your ENP certificate and submit it to the Supreme Court of the Philippines
+									</li>
 									<li>
 										Complete the SC e-filing at{" "}
-										<a href={SC_EFILING_URL} target="_blank" rel="noopener noreferrer" className="text-primary font-medium underline underline-offset-2">
+										<a
+											href={SC_EFILING_URL}
+											target="_blank"
+											rel="noopener noreferrer"
+											className="text-primary font-medium underline underline-offset-2"
+										>
 											efiling.sc.judiciary.gov.ph
 										</a>
 									</li>
@@ -330,14 +376,23 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 						) : null}
 						{scDetail.showPendingActions ? (
 							<div className="flex flex-wrap gap-2 pt-2">
-								<a href={SC_EFILING_URL} target="_blank" rel="noopener noreferrer" className={buttonVariants({ size: "default" })}>
+								<a
+									href={SC_EFILING_URL}
+									target="_blank"
+									rel="noopener noreferrer"
+									className={buttonVariants({ size: "default" })}
+								>
 									Go to SC e-Filing Portal
 								</a>
 								<Button
 									type="button"
 									variant="outline"
 									disabled={!certified}
-									onClick={() => toast.message("Certificate for SC", { description: "Use Download Certificate above for your submission package." })}
+									onClick={() =>
+										toast.message("Certificate for SC", {
+											description: "Use Download Certificate above for your submission package.",
+										})
+									}
 								>
 									Download Certificate for SC Submission
 								</Button>
@@ -349,7 +404,9 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 
 			{/* Notarization Services */}
 			<section className="space-y-3">
-				<h2 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">Notarization Services</h2>
+				<h2 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
+					Notarization Services
+				</h2>
 				<div className="grid gap-4 md:grid-cols-2">
 					<Card className="border-border shadow-sm">
 						<CardHeader>
@@ -388,7 +445,7 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 		<div className="space-y-8">
 			<Card className="border-border shadow-sm">
 				<CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center">
-					<Avatar className="size-20 border border-border">
+					<Avatar className="border-border size-20 border">
 						{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
 						<AvatarFallback>{getInitials(profile.name)}</AvatarFallback>
 					</Avatar>
@@ -418,12 +475,15 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 							Required for secure bookings and messaging. Manage verification from your profile.
 						</CardDescription>
 					</div>
-					<Link href="/profile?focus=kyc" className={buttonVariants({ variant: "outline", size: "sm" })}>
+					<Link
+						href="/profile?focus=kyc"
+						className={buttonVariants({ variant: "outline", size: "sm" })}
+					>
 						Open KYC in profile
 					</Link>
 				</CardHeader>
 				<CardContent>
-					<dl className="divide-y divide-border">
+					<dl className="divide-border divide-y">
 						<div className="flex items-center justify-between gap-4 py-3 first:pt-0">
 							<dt className="text-muted-foreground text-sm">Liveness check</dt>
 							<dd className="text-sm font-medium">{idRows.liveness}</dd>
@@ -475,7 +535,10 @@ export function DashboardContent({ initialProfile }: { initialProfile: UserProfi
 		return (
 			<Card className="border-border shadow-sm">
 				<CardContent className="py-16">
-					<ErrorState message="Could not load your profile. Sign in and try again." onRetry={() => void q.refetch()} />
+					<ErrorState
+						message="Could not load your profile. Sign in and try again."
+						onRetry={() => void q.refetch()}
+					/>
 				</CardContent>
 			</Card>
 		)

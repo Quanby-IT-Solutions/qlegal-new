@@ -1,9 +1,9 @@
 import type { UserProfile } from "@repo/contracts"
 
+import { getSession } from "@/services/better-auth/auth-server"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { SiteNav } from "@/features/navigation/components/site-nav"
 import type { SiteRole } from "@/features/navigation/nav-config"
-import { getSession } from "@/services/better-auth/auth-server"
 
 /**
  * ENP/client roles live on the auth profile (`/profile/me`), not on the Better Auth session user row

@@ -1,12 +1,11 @@
 "use client"
 
 import * as React from "react"
+import { toast } from "sonner"
 
 import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/components/ui/tooltip"
-import { toast } from "sonner"
-
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import type { RegistryAct } from "../lib/fixtures"
@@ -51,7 +50,8 @@ export function ScSyncButton({ act, runSync }: ScSyncButtonProps) {
 					}
 				/>
 				<TooltipContent>
-					Link a meeting document to this act before Supreme Court sync (View/Download must be available).
+					Link a meeting document to this act before Supreme Court sync (View/Download must be
+					available).
 				</TooltipContent>
 			</Tooltip>
 		)
@@ -70,7 +70,13 @@ export function ScSyncButton({ act, runSync }: ScSyncButtonProps) {
 	}
 
 	return (
-		<Button size="sm" variant="outline" className="text-xs" onClick={() => void handleSync()} disabled={loading}>
+		<Button
+			size="sm"
+			variant="outline"
+			className="text-xs"
+			onClick={() => void handleSync()}
+			disabled={loading}
+		>
 			{loading ? <Spinner className="mr-1" /> : null}
 			{act.scSync === "failed" ? "Retry" : "Sync"}
 		</Button>
