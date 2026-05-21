@@ -45,7 +45,11 @@ export async function expireEnpIdentityIfNeeded(userId: string): Promise<boolean
 /** Same validity window as ENP, for principal (client) HyperVerge identity on `client_profiles`. */
 export async function expireClientIdentityIfNeeded(userId: string): Promise<boolean> {
 	try {
-		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
 		if (!client || client.identityStatus !== "verified" || !client.identityVerifiedAt) {
 			return false
 		}

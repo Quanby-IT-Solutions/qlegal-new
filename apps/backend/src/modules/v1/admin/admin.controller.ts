@@ -5,13 +5,11 @@ import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
 import { v1 } from "@/config/api-versions.config"
-
 import { Roles } from "@/shared/decorators/roles.decorator"
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { RoleGuard } from "@/shared/guards/role.guard"
 
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
-
 import { AdminService } from "./admin.service"
 
 @Controller()

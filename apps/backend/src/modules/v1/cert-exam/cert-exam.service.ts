@@ -1,6 +1,5 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto"
-
 import { Inject, Injectable, Logger } from "@nestjs/common"
+import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm"
 import { PDFDocument, StandardFonts } from "pdf-lib"
@@ -17,10 +16,10 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import { env } from "@/config/env.config"
-import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 
 import {
 	choiceSlotToOriginalPermutation,
@@ -58,7 +57,11 @@ export class CertExamService {
 	constructor(@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter) {}
 
 	async listExams(): Promise<ExamDto[]> {
-		const rows = await db.select().from(examVersions).where(eq(examVersions.isActive, true)).orderBy(asc(examVersions.createdAt))
+		const rows = await db
+			.select()
+			.from(examVersions)
+			.where(eq(examVersions.isActive, true))
+			.orderBy(asc(examVersions.createdAt))
 		return rows.map(v => ({
 			id: v.id,
 			title: v.title,
@@ -102,12 +105,18 @@ export class CertExamService {
 	private async assertEnp(userId: string) {
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		if (!enp) {
-			throw new ORPCError("FORBIDDEN", { message: "ENP profile required to take the certification exam" })
+			throw new ORPCError("FORBIDDEN", {
+				message: "ENP profile required to take the certification exam",
+			})
 		}
 	}
 
 	private async loadVersion(examVersionId: string) {
-		const [v] = await db.select().from(examVersions).where(eq(examVersions.id, examVersionId)).limit(1)
+		const [v] = await db
+			.select()
+			.from(examVersions)
+			.where(eq(examVersions.id, examVersionId))
+			.limit(1)
 		if (!v || !v.isActive) throw new ORPCError("NOT_FOUND", { message: "Exam not found" })
 		return v
 	}
@@ -170,7 +179,8 @@ export class CertExamService {
 	}
 
 	private async latestRevisionsForQuestions(questionIds: string[]) {
-		if (questionIds.length === 0) return new Map<string, typeof examQuestionRevisions.$inferSelect>()
+		if (questionIds.length === 0)
+			return new Map<string, typeof examQuestionRevisions.$inferSelect>()
 		const revs = await db
 			.select()
 			.from(examQuestionRevisions)
@@ -300,7 +310,11 @@ export class CertExamService {
 	}
 
 	async resumeExam(userId: string, attemptId: string, resumeToken: string) {
-		const [attempt] = await db.select().from(examAttempts).where(eq(examAttempts.id, attemptId)).limit(1)
+		const [attempt] = await db
+			.select()
+			.from(examAttempts)
+			.where(eq(examAttempts.id, attemptId))
+			.limit(1)
 		if (!attempt || attempt.userId !== userId) {
 			throw new ORPCError("NOT_FOUND", { message: "Attempt not found" })
 		}
@@ -347,7 +361,11 @@ export class CertExamService {
 		sectionIndex: number,
 		answers: Record<string, string>
 	): Promise<{ nextQuestions: ExamQuestionDto[] | null; result: ExamResultDto | null }> {
-		const [attempt] = await db.select().from(examAttempts).where(eq(examAttempts.id, attemptId)).limit(1)
+		const [attempt] = await db
+			.select()
+			.from(examAttempts)
+			.where(eq(examAttempts.id, attemptId))
+			.limit(1)
 		if (!attempt || attempt.userId !== userId) {
 			throw new ORPCError("NOT_FOUND", { message: "Attempt not found" })
 		}
@@ -374,7 +392,9 @@ export class CertExamService {
 		}
 		for (const k of Object.keys(answers)) {
 			if (!ids.has(k)) {
-				throw new ORPCError("BAD_REQUEST", { message: `Unexpected answer key for this section: ${k}` })
+				throw new ORPCError("BAD_REQUEST", {
+					message: `Unexpected answer key for this section: ${k}`,
+				})
 			}
 		}
 
@@ -481,7 +501,11 @@ export class CertExamService {
 			.where(eq(examAttempts.id, attemptId))
 
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [urow] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1)
+		const [urow] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
 		const email = urow?.email
 
 		if (passed && enp) {
@@ -556,7 +580,10 @@ export class CertExamService {
 		}
 	}
 
-	private async buildCertificatePdf(opts: { name: string; certificateId: string }): Promise<Uint8Array> {
+	private async buildCertificatePdf(opts: {
+		name: string
+		certificateId: string
+	}): Promise<Uint8Array> {
 		const doc = await PDFDocument.create()
 		const page = doc.addPage([612, 792])
 		const font = await doc.embedFont(StandardFonts.Helvetica)
@@ -624,7 +651,11 @@ export class CertExamService {
 				.set({ status: "expired", updatedAt: now })
 				.where(eq(examAttempts.id, attempt.id))
 
-			const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, attempt.userId)).limit(1)
+			const [enp] = await db
+				.select()
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, attempt.userId))
+				.limit(1)
 			await db.insert(auditEvents).values({
 				id: randomUUID(),
 				actorUserId: attempt.userId,
@@ -653,7 +684,11 @@ export class CertExamService {
 			})
 			.where(eq(examAttempts.id, attempt.id))
 
-		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, attempt.userId)).limit(1)
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, attempt.userId))
+			.limit(1)
 		if (enp) {
 			await db
 				.update(enpProfiles)
@@ -673,7 +708,11 @@ export class CertExamService {
 	}
 
 	async submitExamLegacy(userId: string, attemptId: string, answers: Record<string, string>) {
-		const [attempt] = await db.select().from(examAttempts).where(eq(examAttempts.id, attemptId)).limit(1)
+		const [attempt] = await db
+			.select()
+			.from(examAttempts)
+			.where(eq(examAttempts.id, attemptId))
+			.limit(1)
 		if (!attempt || attempt.userId !== userId) {
 			throw new ORPCError("NOT_FOUND", { message: "Attempt not found" })
 		}
@@ -737,7 +776,7 @@ export class CertExamService {
 		if (!isDevRuntime && env.CERT_EXAM_DEV_ASSIST !== "true") {
 			throw new ORPCError("FORBIDDEN", {
 				message:
-					"Dev-perfect exam is disabled in production unless CERT_EXAM_DEV_ASSIST is explicitly set to \"true\".",
+					'Dev-perfect exam is disabled in production unless CERT_EXAM_DEV_ASSIST is explicitly set to "true".',
 			})
 		}
 
@@ -774,7 +813,9 @@ export class CertExamService {
 			for (const qid of sectionQuestionIds) {
 				const rev = revMap.get(qid)
 				if (!rev) {
-					throw new ORPCError("INTERNAL_SERVER_ERROR", { message: `Missing exam revision for ${qid}` })
+					throw new ORPCError("INTERNAL_SERVER_ERROR", {
+						message: `Missing exam revision for ${qid}`,
+					})
 				}
 				answers[qid] = correctDisplayedChoiceKey(attemptId, qid, rev.correctChoiceIndex)
 			}

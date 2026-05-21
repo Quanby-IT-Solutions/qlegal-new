@@ -1,5 +1,4 @@
-import type { users } from "@repo/db/schema"
-import type { clientProfiles, enpProfiles } from "@repo/db/schema"
+import type { clientProfiles, enpProfiles, users } from "@repo/db/schema"
 
 import type { QlegalRole } from "@/common/session/qlegal-session.types"
 import { isEnpOnboardingComplete } from "@/modules/v1/onboarding/derive-onboarding-step"
