@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from "@nestjs/common"
+import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
 import {
@@ -13,7 +13,14 @@ import { db } from "@/common/database/database.client"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 import type { QlegalRole } from "@/common/session/qlegal-session.types"
-import { deriveOnboardingStep } from "@/modules/v1/onboarding/derive-onboarding-step"
+import {
+	deriveOnboardingStep,
+	isEnpOnboardingComplete,
+} from "@/modules/v1/onboarding/derive-onboarding-step"
+import {
+	effectiveAppRole,
+	qlegalRoleFromProfiles,
+} from "@/modules/v1/auth-profile/lib/effective-app-role"
 import {
 	expireClientIdentityIfNeeded,
 	expireEnpIdentityIfNeeded,
@@ -58,28 +65,6 @@ function mapCertificateFromEnp(db: "none" | "certified" | "revoked"): Certificat
 		default:
 			return "none"
 	}
-}
-
-function apiRoleFromSession(role: QlegalRole, hasEnp: boolean, hasClient: boolean): UserRoleApi {
-	if (role === "admin") return "admin"
-	if (role === "sub_org_admin") return "sub_org_admin"
-	if (hasEnp) return "enp"
-	if (hasClient) return "client"
-	if (role === "enp") return "enp"
-	if (role === "client") return "client"
-	return "client"
-}
-
-function qlegalRoleFromPlatformAndProfiles(
-	platformRole: (typeof users.$inferSelect)["platformRole"],
-	hasEnp: boolean,
-	hasClient: boolean
-): QlegalRole {
-	if (platformRole === "admin") return "admin"
-	if (platformRole === "sub_org_admin") return "sub_org_admin"
-	if (hasEnp) return "enp"
-	if (hasClient) return "client"
-	return "none"
 }
 
 function splitDisplayName(name: string): { firstName: string; lastName: string } {
@@ -151,32 +136,14 @@ export class AuthProfileService {
 		}
 	}
 
-	async bootstrapRole(userId: string, input: BootstrapRoleInput): Promise<UserProfileDto> {
+	async ensureClientProfile(userId: string): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
-		const [enpBefore] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [clientBefore] = await db
-			.select()
-			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, userId))
-			.limit(1)
-		if (enpBefore || clientBefore) {
-			await this.tryAutoJoinDoconchainOrganization(userRow)
-			return this.getProfile(
-				userId,
-				qlegalRoleFromPlatformAndProfiles(
-					userRow.platformRole,
-					Boolean(enpBefore),
-					Boolean(clientBefore)
-				)
-			)
-		}
-
-		const { firstName, lastName } = splitDisplayName(userRow.name)
-		const now = new Date()
-
-		if (input.role === "client") {
+		const [existing] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		if (!existing) {
+			const { firstName, lastName } = splitDisplayName(userRow.name)
+			const now = new Date()
 			await db.insert(clientProfiles).values({
 				userId,
 				firstName,
@@ -185,11 +152,33 @@ export class AuthProfileService {
 				updatedAt: now,
 			})
 			await this.tryAutoJoinDoconchainOrganization(userRow)
+		}
+
+		return this.getProfile(userId, "none")
+	}
+
+	async bootstrapRole(userId: string, input: BootstrapRoleInput): Promise<UserProfileDto> {
+		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
+		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+
+		if (input.role === "client") {
+			return this.ensureClientProfile(userId)
+		}
+
+		const [enpBefore] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		if (enpBefore) {
+			await this.tryAutoJoinDoconchainOrganization(userRow)
+			const [clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
 			return this.getProfile(
 				userId,
-				qlegalRoleFromPlatformAndProfiles(userRow.platformRole, false, true)
+				qlegalRoleFromProfiles(userRow.platformRole, enpBefore, clientRow)
 			)
 		}
+
+		await this.ensureClientProfile(userId)
+
+		const { firstName, lastName } = splitDisplayName(userRow.name)
+		const now = new Date()
 
 		await db.transaction(async tx => {
 			const [sub] = await tx
@@ -215,30 +204,87 @@ export class AuthProfileService {
 		})
 
 		await this.tryAutoJoinDoconchainOrganization(userRow)
-		return this.getProfile(userId, qlegalRoleFromPlatformAndProfiles(userRow.platformRole, true, false))
+		const [enpAfter] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [clientAfter] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		return this.getProfile(userId, qlegalRoleFromProfiles(userRow.platformRole, enpAfter, clientAfter))
 	}
 
-	async getProfile(userId: string, qlegalRole: QlegalRole): Promise<UserProfileDto> {
+	/**
+	 * Removes incomplete ENP setup so the account returns to client-only (dashboard, no /onboarding redirect).
+	 */
+	async cancelEnpOnboarding(userId: string): Promise<UserProfileDto> {
+		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
+		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		if (!enp) {
+			throw new NotFoundException("No ENP profile found")
+		}
+		if (isEnpOnboardingComplete(enp)) {
+			throw new BadRequestException(
+				"ENP setup cannot be cancelled after certification is complete. Contact support if you need help."
+			)
+		}
+
+		const subOrgId = enp.subOrgId
+		const now = new Date()
+
+		await db.transaction(async tx => {
+			await tx.delete(enpProfiles).where(eq(enpProfiles.userId, userId))
+			await tx
+				.update(subOrgs)
+				.set({ deletedAt: now, updatedAt: now })
+				.where(
+					and(
+						eq(subOrgs.id, subOrgId),
+						eq(subOrgs.ownerId, userId),
+						eq(subOrgs.kind, "personal"),
+						isNull(subOrgs.deletedAt)
+					)
+				)
+		})
+
+		await this.ensureClientProfile(userId)
+		const [clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		return this.getProfile(userId, qlegalRoleFromProfiles(userRow.platformRole, undefined, clientRow))
+	}
+
+	async getProfile(userId: string, _qlegalRole: QlegalRole): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
 		let [enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		let [clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
 
+		if (!enpRow && !clientRow) {
+			const { firstName, lastName } = splitDisplayName(userRow.name)
+			const now = new Date()
+			await db.insert(clientProfiles).values({
+				userId,
+				firstName,
+				lastName,
+				createdAt: now,
+				updatedAt: now,
+			})
+			await this.tryAutoJoinDoconchainOrganization(userRow)
+			;[clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		}
+
 		if (enpRow) {
 			await expireEnpIdentityIfNeeded(userId)
 			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		}
-		if (clientRow && !enpRow) {
+		if (clientRow) {
 			await expireClientIdentityIfNeeded(userId)
 			;[clientRow] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
 		}
 
-		const role = apiRoleFromSession(qlegalRole, Boolean(enpRow), Boolean(clientRow))
-
+		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
 		const validityDays = env.KYC_VERIFICATION_VALIDITY_DAYS
+		const onboardingStep = deriveOnboardingStep(enpRow, clientRow)
+		const hasEnpProfile = Boolean(enpRow)
 
-		if (enpRow) {
+		if (role === "enp" && enpRow) {
 			return {
 				id: userRow.id,
 				email: userRow.email,
@@ -252,21 +298,28 @@ export class AuthProfileService {
 				rollNumber: enpRow.rollNo ?? null,
 				regionProvinceCity: enpRow.cityProvince ?? null,
 				officeAddress: enpRow.notaryAddress ?? null,
+				ptrNumber: enpRow.ptrNo ?? null,
+				ibpNumber: enpRow.ibpNo ?? null,
+				mcleNumber: enpRow.mcleNo ?? null,
+				residentialAddress: enpRow.homeStreet ?? null,
+				commissionArea: enpRow.cityProvince ?? null,
 				identityStatus: mapIdentityFromEnp(enpRow.identityStatus),
 				certificateStatus: mapCertificateFromEnp(enpRow.certificateStatus),
-				onboardingStep: deriveOnboardingStep(enpRow, clientRow),
+				onboardingStep,
 				commissionNumber: enpRow.npnCommissionNo ?? null,
 				commissionExpiry: calendarYmdFromDate(enpRow.commissionValidUntil ?? undefined),
 				certificateId: enpRow.certificateId ?? null,
 				subOrgId: enpRow.subOrgId,
 				identityLastExpiredAt: dateToIsoOrNull(enpRow.identityLastExpiredAt ?? undefined),
 				identityVerificationValidityDays: validityDays,
+				hasEnpProfile,
 				createdAt: ensureSerializableDate(userRow.createdAt),
 				updatedAt: ensureSerializableDate(userRow.updatedAt),
 			}
 		}
 
 		if (clientRow) {
+			const enpInProgress = Boolean(enpRow && !isEnpOnboardingComplete(enpRow))
 			return {
 				id: userRow.id,
 				email: userRow.email,
@@ -276,19 +329,27 @@ export class AuthProfileService {
 				phone: clientRow.phoneE164 ?? null,
 				organization: clientRow.organization ?? null,
 				position: clientRow.position ?? null,
-				namePrefix: null,
-				rollNumber: null,
-				regionProvinceCity: null,
-				officeAddress: null,
-				identityStatus: mapIdentityFromEnp(clientRow.identityStatus),
-				certificateStatus: "none",
-				onboardingStep: deriveOnboardingStep(undefined, clientRow),
+				namePrefix: enpInProgress ? (enpRow?.prefix ?? null) : null,
+				rollNumber: enpInProgress ? (enpRow?.rollNo ?? null) : null,
+				regionProvinceCity: enpInProgress ? (enpRow?.cityProvince ?? null) : null,
+				officeAddress: enpInProgress ? (enpRow?.notaryAddress ?? null) : null,
+				ptrNumber: enpInProgress ? (enpRow?.ptrNo ?? null) : null,
+				ibpNumber: enpInProgress ? (enpRow?.ibpNo ?? null) : null,
+				mcleNumber: enpInProgress ? (enpRow?.mcleNo ?? null) : null,
+				residentialAddress: enpInProgress ? (enpRow?.homeStreet ?? null) : null,
+				commissionArea: enpInProgress ? (enpRow?.cityProvince ?? null) : null,
+				identityStatus: mapIdentityFromEnp(
+					enpInProgress && enpRow ? enpRow.identityStatus : clientRow.identityStatus
+				),
+				certificateStatus: enpInProgress && enpRow ? mapCertificateFromEnp(enpRow.certificateStatus) : "none",
+				onboardingStep,
 				commissionNumber: null,
 				commissionExpiry: null,
 				certificateId: null,
 				subOrgId: clientRow.subOrgId ?? null,
 				identityLastExpiredAt: dateToIsoOrNull(clientRow.identityLastExpiredAt ?? undefined),
 				identityVerificationValidityDays: validityDays,
+				hasEnpProfile,
 				createdAt: ensureSerializableDate(userRow.createdAt),
 				updatedAt: ensureSerializableDate(userRow.updatedAt),
 			}
@@ -298,7 +359,7 @@ export class AuthProfileService {
 			id: userRow.id,
 			email: userRow.email,
 			name: userRow.name,
-			role,
+			role: "client",
 			avatarUrl: userRow.image ?? null,
 			phone: null,
 			organization: null,
@@ -307,15 +368,21 @@ export class AuthProfileService {
 			rollNumber: null,
 			regionProvinceCity: null,
 			officeAddress: null,
+			ptrNumber: null,
+			ibpNumber: null,
+			mcleNumber: null,
+			residentialAddress: null,
+			commissionArea: null,
 			identityStatus: "unverified",
 			certificateStatus: "none",
-			onboardingStep: "profile",
+			onboardingStep: "complete",
 			commissionNumber: null,
 			commissionExpiry: null,
 			certificateId: null,
 			subOrgId: null,
 			identityLastExpiredAt: null,
 			identityVerificationValidityDays: validityDays,
+			hasEnpProfile: false,
 			createdAt: ensureSerializableDate(userRow.createdAt),
 			updatedAt: ensureSerializableDate(userRow.updatedAt),
 		}
@@ -386,12 +453,36 @@ export class AuthProfileService {
 				enpPatch.rollNo = data.rollNumber || null
 				dirty = true
 			}
+			if (data.commissionNumber !== undefined) {
+				enpPatch.npnCommissionNo = data.commissionNumber || null
+				dirty = true
+			}
 			if (data.regionProvinceCity !== undefined) {
 				enpPatch.cityProvince = data.regionProvinceCity || null
 				dirty = true
 			}
+			if (data.commissionArea !== undefined) {
+				enpPatch.cityProvince = data.commissionArea || null
+				dirty = true
+			}
 			if (data.officeAddress !== undefined) {
 				enpPatch.notaryAddress = data.officeAddress || null
+				dirty = true
+			}
+			if (data.ptrNumber !== undefined) {
+				enpPatch.ptrNo = data.ptrNumber || null
+				dirty = true
+			}
+			if (data.ibpNumber !== undefined) {
+				enpPatch.ibpNo = data.ibpNumber || null
+				dirty = true
+			}
+			if (data.mcleNumber !== undefined) {
+				enpPatch.mcleNo = data.mcleNumber || null
+				dirty = true
+			}
+			if (data.residentialAddress !== undefined) {
+				enpPatch.homeStreet = data.residentialAddress || null
 				dirty = true
 			}
 			if (data.commissionExpiry !== undefined) {
@@ -408,14 +499,11 @@ export class AuthProfileService {
 		const [enpAfter] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		const [clientAfter] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
 		const [uAfter] = await db.select({ platformRole: users.platformRole }).from(users).where(eq(users.id, userId)).limit(1)
-		let qRole: QlegalRole = enpAfter ? "enp" : clientAfter ? "client" : "none"
-		if (uAfter?.platformRole === "admin") {
-			qRole = "admin"
-		} else if (uAfter?.platformRole === "sub_org_admin") {
-			qRole = "sub_org_admin"
-		}
 
-		return this.getProfile(userId, qRole)
+		return this.getProfile(
+			userId,
+			qlegalRoleFromProfiles(uAfter?.platformRole ?? "none", enpAfter, clientAfter)
+		)
 	}
 
 	async dismissIdentityExpiryNotice(userId: string): Promise<{ ok: true }> {

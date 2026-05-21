@@ -1,12 +1,20 @@
 import type { Metadata } from "next"
+import { redirect } from "next/navigation"
 
+import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { OnboardingWizard } from "@/features/onboarding/components/onboarding-wizard"
+import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 
 export const metadata: Metadata = {
-	title: "Set up your account",
+	title: "ENP setup",
 }
 
-export default function OnboardingShellPage() {
+export default async function OnboardingShellPage() {
+	const profile = await loadDashboardProfile()
+	if (profile && !shouldRedirectToOnboarding(profile)) {
+		redirect("/dashboard")
+	}
+
 	return (
 		<section className="flex min-h-[70vh] flex-1 flex-col py-10 md:py-16">
 			<div className="mx-auto w-full max-w-5xl px-4 sm:px-6">

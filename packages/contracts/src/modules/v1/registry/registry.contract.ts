@@ -6,6 +6,7 @@ import {
 	BulkScSyncResultSchema,
 	CreateRegistryActSchema,
 	FinalizeSessionDraftInputSchema,
+	RefreshRegistryNotarizedDocumentResultSchema,
 	RegistryActIdSchema,
 	RegistryActSchema,
 } from "./registry.schema.js"
@@ -60,13 +61,13 @@ export const registryContract = {
 		.input(BulkScSyncInputSchema)
 		.output(BulkScSyncResultSchema),
 
-	refreshNotarizedPdf: oc
+	refreshNotarizedDocument: oc
 		.route({
 			method: "POST",
-			path: "/registry/{id}/refresh-notarized-pdf",
-			summary: "Fetch notarized PDF URL from DocOnChain vault and store it on the act",
+			path: "/registry/{id}/refresh-notarized-document",
+			summary: "Resolve notarized PDF from DocOnChain for a registry act",
 			tags: ["Registry"],
 		})
 		.input(RegistryActIdSchema)
-		.output(RegistryActSchema),
+		.output(RefreshRegistryNotarizedDocumentResultSchema),
 }

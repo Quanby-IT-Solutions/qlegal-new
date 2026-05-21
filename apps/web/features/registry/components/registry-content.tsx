@@ -2,8 +2,6 @@
 
 import * as React from "react"
 
-import { useQueryClient } from "@tanstack/react-query"
-
 import type { RegistryAct as RegistryActApi, UserProfile } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -34,7 +32,6 @@ import { RoleGate } from "./role-gate"
 const ITEMS_PER_PAGE = 5
 
 export function RegistryContent() {
-	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const role = profile?.role
@@ -99,8 +96,6 @@ export function RegistryContent() {
 		[bulkMutation]
 	)
 
-	const refetchList = React.useCallback(() => queryClient.invalidateQueries(), [queryClient])
-
 	const handleExportCsv = React.useCallback(() => {
 		const csv = generateCsvContent(filtered)
 		const blob = new Blob([csv], { type: "text/csv" })
@@ -137,7 +132,7 @@ export function RegistryContent() {
 
 	const tableEmptyMessage =
 		acts.length === 0
-			? "No registry entries yet. Completed acts from your meetings show up here after the session ends and documents are finalized."
+			? "No registry entries yet. Acts are added when you end a meeting, after DocOnChain marks each document as completed."
 			: "No registry acts match your search or filters."
 
 	return (
@@ -189,12 +184,7 @@ export function RegistryContent() {
 				</div>
 			</div>
 
-			<RegistryTable
-				acts={paged}
-				runSync={runSync}
-				onRefetchList={refetchList}
-				emptyMessage={tableEmptyMessage}
-			/>
+			<RegistryTable acts={paged} runSync={runSync} emptyMessage={tableEmptyMessage} />
 
 			{filtered.length > 0 && (
 				<div className="flex items-center justify-between">

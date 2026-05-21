@@ -206,10 +206,15 @@ export const DocoChainSignLinkResultSchema = z.object({
 })
 
 export const DocoChainPlotLinkResultSchema = z.object({
-	plotLink: z.string().url(),
+	// Relaxed from `.url()`: DC may return short redirect hosts before normalization.
+	plotLink: z.string().min(1),
 })
 
 export const MarkMeetingDocumentPlottedResultSchema = z.object({
+	ok: z.boolean(),
+})
+
+export const MarkSignedForCurrentUserResultSchema = z.object({
 	ok: z.boolean(),
 })
 
@@ -230,6 +235,7 @@ export const ListMeetingDocumentSignersInputSchema = z.object({
 })
 
 export const MeetingDocumentSignerStatusSchema = z.object({
+	userId: z.string(),
 	// Avoid `.email()` here: DocOnChain / legacy rows may hold non-RFC strings; strict validation caused HTTP 500 on listSigners.
 	email: z.string().min(1),
 	displayName: z.string(),
@@ -237,6 +243,50 @@ export const MeetingDocumentSignerStatusSchema = z.object({
 	role: z.enum(["notary", "principal", "witness"]),
 	signedAt: z.string().nullable(),
 	status: z.enum(["signed", "current", "waiting"]),
+})
+
+export const InitiateMeetingSigningInputSchema = z
+	.object({
+		meetingId: z.string().min(1),
+		documentId: z.string().min(1),
+		email: z.string().email(),
+		projectUuid: z.string().min(1).optional(),
+		isPlotting: z.boolean().optional(),
+	})
+	.strict()
+
+export const InitiateMeetingSigningResultSchema = z.object({
+	projectUuid: z.string().min(1),
+	link: z.string().min(1),
+	kind: z.enum(["sign", "plot"]),
+})
+
+export const MeetingSignerAssignmentSchema = z.object({
+	userId: z.string(),
+	role: z.enum(["notary", "principal", "witness"]),
+	signingOrder: z.number().int().positive(),
+})
+
+export const SetMeetingDocumentSignersInputSchema = z.object({
+	meetingId: z.coerce.string(),
+	documentId: z.string().min(1),
+	signers: z
+		.array(
+			z.object({
+				userId: z.string().min(1),
+				role: z.enum(["notary", "principal", "witness"]),
+			})
+		)
+		.min(1),
+})
+
+export const ListMeetingDocumentSignerAssignmentsInputSchema = z.object({
+	meetingId: z.coerce.string(),
+	documentId: z.string().min(1),
+})
+
+export const ListMeetingDocumentSignerAssignmentsResultSchema = z.object({
+	signers: z.array(MeetingSignerAssignmentSchema),
 })
 
 export const ListMeetingDocumentSignersResultSchema = z.object({
@@ -248,7 +298,10 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	completed: z.boolean(),
 	/** ISO8601 when ENP confirmed plotting finished in-meeting; null if not yet. */
 	plotCompletedAt: z.string().nullable(),
-	/** Signed PDF from DocOnChain vault when execution is complete; null until published / unavailable. */
+	/**
+	 * Runtime HTTPS URL to the sealed PDF (from vault `files[].file_url` or project GET).
+	 * Resolved via `doconchainProjectUuid` only — DocOnChain vault list row `uuid` is never persisted.
+	 */
 	// Relaxed from `.url()`: DC occasionally returns odd-but-fetchable URLs; strict output validation surfaced as HTTP 500.
 	notarizedDocumentUrl: z.string().nullable(),
 })
@@ -258,3 +311,13 @@ export type SessionStatus = z.infer<typeof SessionStatusEnum>
 export type LobbyCheckResult = z.infer<typeof LobbyCheckResultSchema>
 export type JoinTokenPayload = z.infer<typeof JoinTokenPayloadSchema>
 export type SessionChatMessage = z.infer<typeof SessionChatMessageSchema>
+export type MeetingSignerParticipant = z.infer<typeof MeetingSignerParticipantSchema>
+export type ListMeetingDocumentSignerAssignmentsResult = z.infer<
+	typeof ListMeetingDocumentSignerAssignmentsResultSchema
+>
+export type ListMeetingDocumentSignersResult = z.infer<typeof ListMeetingDocumentSignersResultSchema>
+export type DocoChainPlotLinkResult = z.infer<typeof DocoChainPlotLinkResultSchema>
+export type DocoChainSignLinkResult = z.infer<typeof DocoChainSignLinkResultSchema>
+export type MarkMeetingDocumentPlottedResult = z.infer<typeof MarkMeetingDocumentPlottedResultSchema>
+export type InitiateMeetingSigningResult = z.infer<typeof InitiateMeetingSigningResultSchema>
+export type MarkSignedForCurrentUserResult = z.infer<typeof MarkSignedForCurrentUserResultSchema>

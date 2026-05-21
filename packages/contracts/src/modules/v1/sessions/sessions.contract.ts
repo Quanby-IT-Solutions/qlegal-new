@@ -2,38 +2,37 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	DocoChainPlotLinkResultSchema,
+	DocoChainSignLinkResultSchema,
 	EnableGuestSignerOutputSchema,
+	GenerateDocoChainPlotLinkInputSchema,
+	GenerateDocoChainSignLinkInputSchema,
+	InitiateMeetingSigningInputSchema,
+	InitiateMeetingSigningResultSchema,
 	IssueGuestJoinTokenInputSchema,
 	IssueJoinTokenInputSchema,
 	JoinTokenPayloadSchema,
-	LobbyCheckInputSchema,
-	LobbyCheckResultSchema,
-	NotarialSessionSchema,
-	UploadMeetingDocumentInputSchema,
-	MeetingDocumentUploadResultSchema,
-	ImportVaultFolderToMeetingInputSchema,
-	ImportVaultFolderToMeetingResultSchema,
-	EnsureDocoChainTokenInputSchema,
-	EnsureDocoChainTokenResultSchema,
-	CreateDocoChainProjectInputSchema,
-	AddDocoChainProjectSignerInputSchema,
-	GenerateDocoChainSignLinkInputSchema,
-	GenerateDocoChainPlotLinkInputSchema,
-	MarkMeetingDocumentPlottedInputSchema,
-	MarkSignedForCurrentUserInputSchema,
-	DocoChainSignLinkResultSchema,
-	DocoChainPlotLinkResultSchema,
-	MarkMeetingDocumentPlottedResultSchema,
-	ListMeetingSignerParticipantsInputSchema,
-	MeetingSignerParticipantSchema,
+	ListMeetingDocumentSignerAssignmentsInputSchema,
+	ListMeetingDocumentSignerAssignmentsResultSchema,
 	ListMeetingDocumentSignersInputSchema,
 	ListMeetingDocumentSignersResultSchema,
+	ListMeetingSignerParticipantsInputSchema,
+	LobbyCheckInputSchema,
+	LobbyCheckResultSchema,
+	MarkMeetingDocumentPlottedInputSchema,
+	MarkMeetingDocumentPlottedResultSchema,
+	MarkSignedForCurrentUserInputSchema,
+	MarkSignedForCurrentUserResultSchema,
+	MeetingSignerParticipantSchema,
+	NotarialSessionSchema,
 	SendSessionChatInputSchema,
 	SessionChatMessageSchema,
 	SessionIdSchema,
+	SetMeetingDocumentSignersInputSchema,
 	UpdateSessionStatusSchema,
 } from "./sessions.schema.js"
 
+/** Session room, chat, and in-meeting document signer configuration. */
 export const sessionsContract = {
 	list: oc
 		.route({
@@ -124,71 +123,51 @@ export const sessionsContract = {
 		.input(SendSessionChatInputSchema)
 		.output(SessionChatMessageSchema),
 
-	uploadMeetingDocument: oc
+	listMeetingSignerParticipants: oc
 		.route({
-			method: "POST",
-			path: "/sessions/meeting/documents/upload",
-			summary: "Upload meeting document and auto-create Doconchain project",
+			method: "GET",
+			path: "/sessions/meetings/{meetingId}/signer-participants",
+			summary: "List users who may be assigned as signers for a live meeting (appointment id)",
 			tags: ["Sessions"],
 		})
-		.input(UploadMeetingDocumentInputSchema)
-		.output(MeetingDocumentUploadResultSchema),
+		.input(ListMeetingSignerParticipantsInputSchema)
+		.output(z.array(MeetingSignerParticipantSchema)),
 
-	importVaultFolderToMeeting: oc
+	listMeetingDocumentSignerAssignments: oc
 		.route({
-			method: "POST",
-			path: "/sessions/meeting/documents/import-folder",
-			summary: "Import multiple meeting documents and auto-create Doconchain projects",
+			method: "GET",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/signer-assignments",
+			summary: "Persisted signer assignments for a meeting document",
 			tags: ["Sessions"],
 		})
-		.input(ImportVaultFolderToMeetingInputSchema)
-		.output(ImportVaultFolderToMeetingResultSchema),
+		.input(ListMeetingDocumentSignerAssignmentsInputSchema)
+		.output(ListMeetingDocumentSignerAssignmentsResultSchema),
 
-	ensureDocoChainToken: oc
+	setMeetingDocumentSigners: oc
 		.route({
-			method: "POST",
-			path: "/sessions/meeting/documents/ensure-token",
-			summary: "Warm Doconchain token without blocking upload UX",
+			method: "PUT",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/signers",
+			summary: "Assign signers and signing order for a meeting document (ENP only)",
 			tags: ["Sessions"],
 		})
-		.input(EnsureDocoChainTokenInputSchema)
-		.output(EnsureDocoChainTokenResultSchema),
+		.input(SetMeetingDocumentSignersInputSchema)
+		.output(ListMeetingDocumentSignerAssignmentsResultSchema),
 
-	createDocoChainProject: oc
+	listMeetingDocumentSigners: oc
 		.route({
-			method: "POST",
-			path: "/sessions/meeting/documents/create-project",
-			summary: "Create Doconchain project for an uploaded meeting document",
+			method: "GET",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/signers",
+			summary: "Signer roster with signing status for a meeting document",
 			tags: ["Sessions"],
 		})
-		.input(CreateDocoChainProjectInputSchema)
-		.output(MeetingDocumentUploadResultSchema),
+		.input(ListMeetingDocumentSignersInputSchema)
+		.output(ListMeetingDocumentSignersResultSchema),
 
-	addDocoChainProjectSigner: oc
+	generateMeetingDocumentPlotLink: oc
 		.route({
 			method: "POST",
-			path: "/sessions/meeting/documents/add-signer",
-			summary: "Add signer to Doconchain project linked to a meeting document",
-			tags: ["Sessions"],
-		})
-		.input(AddDocoChainProjectSignerInputSchema)
-		.output(z.object({ ok: z.boolean() })),
-
-	generateDocoChainSignLink: oc
-		.route({
-			method: "POST",
-			path: "/sessions/meeting/documents/sign-link",
-			summary: "Generate Doconchain sign link for a meeting document signer",
-			tags: ["Sessions"],
-		})
-		.input(GenerateDocoChainSignLinkInputSchema)
-		.output(DocoChainSignLinkResultSchema),
-
-	generateDocoChainPlotLink: oc
-		.route({
-			method: "POST",
-			path: "/sessions/meeting/documents/plot-link",
-			summary: "Generate Doconchain plot link for a meeting document",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/plot-link",
+			summary: "DocOnChain edit/draft plot link for ENP (place signature fields)",
 			tags: ["Sessions"],
 		})
 		.input(GenerateDocoChainPlotLinkInputSchema)
@@ -197,40 +176,40 @@ export const sessionsContract = {
 	markMeetingDocumentPlotted: oc
 		.route({
 			method: "POST",
-			path: "/sessions/meeting/documents/mark-plotted",
-			summary: "Mark meeting document plotting as completed",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/mark-plotted",
+			summary: "ENP confirms plotting finished for a meeting document",
 			tags: ["Sessions"],
 		})
 		.input(MarkMeetingDocumentPlottedInputSchema)
 		.output(MarkMeetingDocumentPlottedResultSchema),
 
+	initiateMeetingSigning: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/initiate-signing",
+			summary: "Open DocOnChain plot or per-signer signing link",
+			tags: ["Sessions"],
+		})
+		.input(InitiateMeetingSigningInputSchema)
+		.output(InitiateMeetingSigningResultSchema),
+
+	generateMeetingDocumentSignLink: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/sign-link",
+			summary: "Per-signer signing link (signer-owned DocOnChain token fallback)",
+			tags: ["Sessions"],
+		})
+		.input(GenerateDocoChainSignLinkInputSchema)
+		.output(DocoChainSignLinkResultSchema),
+
 	markSignedForCurrentUser: oc
 		.route({
 			method: "POST",
-			path: "/sessions/meeting/documents/mark-signed-for-current-user",
-			summary: "Mark current user as signed on this meeting document (meeting_signature_requests)",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/mark-signed",
+			summary: "Mark current user as signed after DocOnChain popup closes",
 			tags: ["Sessions"],
 		})
 		.input(MarkSignedForCurrentUserInputSchema)
-		.output(MarkMeetingDocumentPlottedResultSchema),
-
-	listMeetingSignerParticipants: oc
-		.route({
-			method: "POST",
-			path: "/sessions/meeting/participants",
-			summary: "List signer candidates for a meeting",
-			tags: ["Sessions"],
-		})
-		.input(ListMeetingSignerParticipantsInputSchema)
-		.output(z.array(MeetingSignerParticipantSchema)),
-
-	listMeetingDocumentSigners: oc
-		.route({
-			method: "POST",
-			path: "/sessions/meeting/documents/signers",
-			summary: "List signer progress/status for a meeting document",
-			tags: ["Sessions"],
-		})
-		.input(ListMeetingDocumentSignersInputSchema)
-		.output(ListMeetingDocumentSignersResultSchema),
+		.output(MarkSignedForCurrentUserResultSchema),
 }
