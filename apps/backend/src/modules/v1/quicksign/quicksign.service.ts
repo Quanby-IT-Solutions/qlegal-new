@@ -406,8 +406,8 @@ export class QuicksignService {
 		}
 
 		try {
-			const token = await this.dc.getAccessToken(enp.email)
-			const plotLink = await this.dc.getPlotLinkNormalized({
+			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+			const plotLink = await this.dc.getPlotLinkForBrowser({
 				token,
 				projectUuid: row.doconchainProjectUuid,
 			})

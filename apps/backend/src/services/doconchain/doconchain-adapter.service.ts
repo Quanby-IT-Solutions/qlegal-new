@@ -5,7 +5,6 @@ import type { Response as ExpressResponse } from "express"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 
 import {
-	isDoconchainProjectCompleted,
 	parseDoconchainProjectDetailsBody,
 	type DoconchainProjectDetailsSnapshot,
 } from "./doconchain-project-details.js"
@@ -623,29 +622,55 @@ export class DoconchainAdapterService {
 		if (!res.ok) {
 			throw new Error(`DC plot link ${res.status}: ${raw.slice(0, 400)}`)
 		}
-		const root = json as {
-			data?: { link?: string; url?: string }
-			message?: { link?: string }
-			link?: string
-			url?: string
-		}
-		const link = root.data?.link ?? root.message?.link ?? root.link ?? root.url ?? root.data?.url
 		const parsed = this.extractDoconchainLinkPayload(json)
 		if (!parsed)
 			throw new Error(`DC plot link missing in response: ${JSON.stringify(json).slice(0, 300)}`)
 		return parsed
 	}
 
-	/** Plot link with `api=true` on DocOnChain app hosts (opens field-placement UI). */
+	/**
+	 * Fresh plot URL for the browser: resolve DC short-link redirect once, keep auth query params,
+	 * add `api=true` for the field-placement UI. Do not strip `token` / `api_token` (breaks auto-login).
+	 */
+	async getPlotLinkForBrowser(args: { token: string; projectUuid: string }): Promise<string> {
+		let link = await this.getPlotLink(args)
+		if (/doconchain\.com/i.test(link)) {
+			link = await this.resolvePlotLinkRedirectOnce(link)
+		}
+		return this.normalizePlotterUrl(link)
+	}
+
+	/** @deprecated Prefer {@link getPlotLinkForBrowser}. */
 	async getPlotLinkNormalized(args: { token: string; projectUuid: string }): Promise<string> {
-		const raw = await this.getPlotLink(args)
-		return this.normalizePlotterUrl(raw)
+		return this.getPlotLinkForBrowser(args)
+	}
+
+	/** Capture one 302/303 Location from DC short links without following the full chain (TTL-sensitive). */
+	private async resolvePlotLinkRedirectOnce(link: string): Promise<string> {
+		try {
+			const res = await fetch(link.trim(), {
+				method: "GET",
+				redirect: "manual",
+				headers: {
+					"User-Agent":
+						"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+					Accept: "text/html,application/xhtml+xml",
+				},
+			})
+			if (res.status >= 300 && res.status < 400) {
+				const loc = res.headers.get("location") ?? res.headers.get("Location")
+				if (loc?.trim()) return new URL(loc.trim(), link).toString()
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.debug(`DC plot redirect resolve skipped: ${msg.slice(0, 120)}`)
+		}
+		return link
 	}
 
 	private normalizePlotterUrl(link: string): string {
 		try {
 			const u = new URL(link.trim())
-			u.searchParams.delete("token")
 			const host = u.hostname.toLowerCase()
 			if (host.includes("doconchain.com") && !u.searchParams.has("api")) {
 				u.searchParams.set("api", "true")

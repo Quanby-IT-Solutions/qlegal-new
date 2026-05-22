@@ -28,7 +28,6 @@ export function useQuicksignPlotting(args: {
 	const [isConfirmingPlot, setIsConfirmingPlot] = React.useState(false)
 	const [plotterOpened, setPlotterOpened] = React.useState(false)
 
-	const cachedPlotLinkRef = React.useRef<string | null>(null)
 	const plotPopupWindowRef = React.useRef<Window | null>(null)
 	const plotOpenedAtRef = React.useRef(0)
 	const plotConfirmTriggeredRef = React.useRef(false)
@@ -50,7 +49,6 @@ export function useQuicksignPlotting(args: {
 	}, [clearPlotWatchers])
 
 	React.useEffect(() => {
-		cachedPlotLinkRef.current = null
 		setPlotterOpened(false)
 		setPlotConfirmOpen(false)
 		plotConfirmTriggeredRef.current = false
@@ -78,13 +76,8 @@ export function useQuicksignPlotting(args: {
 		setIsOpeningPlotter(true)
 
 		try {
-			let link = cachedPlotLinkRef.current
-			if (!link) {
-				const result = await plotLinkMutation.mutateAsync(projectId)
-				link = result.plotLink
-				cachedPlotLinkRef.current = link
-			}
-
+			const result = await plotLinkMutation.mutateAsync(projectId)
+			const link = result.plotLink?.trim()
 			if (!link) {
 				toast.error("Could not load the DocOnChain plotter link.")
 				return

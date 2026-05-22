@@ -21,6 +21,8 @@ interface QuicksignNotarizedPdfActionsProps {
 	documentFileId: string
 	documentTitle: string
 	registrySynced: boolean
+	/** When false, prefetch is skipped (signatures still syncing in our DB / DocOnChain). */
+	canAccessNotarized: boolean
 }
 
 export function QuicksignNotarizedPdfActions({
@@ -28,6 +30,7 @@ export function QuicksignNotarizedPdfActions({
 	documentFileId,
 	documentTitle,
 	registrySynced,
+	canAccessNotarized,
 }: QuicksignNotarizedPdfActionsProps) {
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const notarizedPdfBase = `${apiBase}/v1/sessions/meetings/${appointmentId}/documents/${documentFileId}/notarized-pdf`
@@ -43,6 +46,12 @@ export function QuicksignNotarizedPdfActions({
 	const [notarizedPdfReady, setNotarizedPdfReady] = React.useState(false)
 
 	React.useEffect(() => {
+		if (!canAccessNotarized) {
+			setNotarizedPdfPrefetching(false)
+			setNotarizedPdfReady(false)
+			return
+		}
+
 		setNotarizedPdfPrefetching(true)
 		setNotarizedPdfReady(false)
 		const cancel = prefetchNotarizedPdfBlob(
@@ -55,9 +64,10 @@ export function QuicksignNotarizedPdfActions({
 				setNotarizedPdfReady(true)
 				setNotarizedPdfPrefetching(false)
 			},
-			() => {
+			err => {
 				setNotarizedPdfReady(false)
 				setNotarizedPdfPrefetching(false)
+				toast.error(notarizedPdfOpenErrorMessage(err))
 			}
 		)
 
@@ -68,7 +78,7 @@ export function QuicksignNotarizedPdfActions({
 				cachedNotarizedBlobUrlRef.current = null
 			}
 		}
-	}, [notarizedViewHref])
+	}, [canAccessNotarized, notarizedViewHref])
 
 	async function handleViewNotarizedPdf() {
 		setNotarizedPdfOpening(true)
@@ -97,11 +107,13 @@ export function QuicksignNotarizedPdfActions({
 	return (
 		<div className="space-y-2">
 			<p className="text-xs font-medium text-green-600 dark:text-green-500">
-				{notarizedPdfOpening || notarizedPdfPrefetching
-					? "Preparing sealed notarized PDF…"
-					: notarizedPdfReady
-						? "Notarized PDF ready"
-						: "All signatures complete — use View or Download for the notarized PDF"}
+				{!canAccessNotarized
+					? "Syncing signature status from DocOnChain…"
+					: notarizedPdfOpening || notarizedPdfPrefetching
+						? "Preparing sealed notarized PDF…"
+						: notarizedPdfReady
+							? "Notarized PDF ready"
+							: "All signatures complete — use View or Download for the notarized PDF"}
 			</p>
 			<div className="flex flex-wrap gap-2">
 				<Button

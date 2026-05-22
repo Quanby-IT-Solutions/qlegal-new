@@ -105,8 +105,13 @@ export function StepCreateMeeting({
 	const project = projectQuery.data as QuicksignProject | undefined
 	const meetingSigners = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 
+	const allSignersSigned =
+		meetingSigners?.completed === true ||
+		(meetingSigners != null &&
+			meetingSigners.totalCount > 0 &&
+			meetingSigners.signedCount === meetingSigners.totalCount)
 	const signingComplete =
-		project?.signingComplete ?? meetingSigners?.completed ?? signingCompleteInitial
+		allSignersSigned || (project?.signingComplete ?? signingCompleteInitial)
 	const registrySynced = project?.registrySynced ?? registrySyncedInitial
 
 	const enpSignerRow = meetingSigners?.signers.find(s => s.role === "notary")
@@ -223,6 +228,7 @@ export function StepCreateMeeting({
 									documentFileId={documentFileId}
 									documentTitle={documentTitle}
 									registrySynced={registrySynced}
+									canAccessNotarized={allSignersSigned}
 								/>
 							</div>
 						</div>

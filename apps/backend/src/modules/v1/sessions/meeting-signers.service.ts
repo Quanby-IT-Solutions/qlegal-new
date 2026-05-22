@@ -26,7 +26,10 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import {
+	DoconchainAdapterService,
+	isDoconchainProjectCompleted,
+} from "@/services/doconchain/doconchain-adapter.service"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
@@ -385,6 +388,61 @@ export class MeetingSignersService {
 		}
 	}
 
+	private async syncMeetingSignaturesFromDoconchain(
+		appointmentId: string,
+		documentFileId: string,
+		projectUuid: string,
+		enpEmail: string
+	): Promise<boolean> {
+		try {
+			this.dc.clearTokenCacheForEmail(enpEmail)
+			const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+			const details = await this.dc.getProjectDetails({ token, projectUuid })
+			if (!details?.signers.length) return false
+
+			const reqRows = await db
+				.select({
+					id: meetingSignatureRequests.id,
+					signerUserId: meetingSignatureRequests.signerUserId,
+					status: meetingSignatureRequests.status,
+				})
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, appointmentId),
+						eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
+					)
+				)
+
+			const now = new Date()
+			for (const row of reqRows) {
+				const [user] = await db
+					.select({ email: users.email })
+					.from(users)
+					.where(eq(users.id, row.signerUserId))
+					.limit(1)
+				const emailNorm = user?.email?.trim().toLowerCase()
+				if (!emailNorm) continue
+
+				const dcSigner = details.signers.find(
+					s => s.email.trim().toLowerCase() === emailNorm
+				)
+				if (!dcSigner?.signedAt || row.status === "signed") continue
+
+				await db
+					.update(meetingSignatureRequests)
+					.set({ status: "signed", signedAt: dcSigner.signedAt, updatedAt: now })
+					.where(eq(meetingSignatureRequests.id, row.id))
+			}
+
+			return isDoconchainProjectCompleted(details)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.debug(`Meeting DC signer sync skipped: ${msg.slice(0, 160)}`)
+			return false
+		}
+	}
+
 	async streamMeetingDocumentNotarizedPdf(
 		ctx: QlegalSessionContext | null,
 		meetingId: string,
@@ -397,6 +455,26 @@ export class MeetingSignersService {
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		await this.assertCanParticipateInMeeting(ctx, apt)
 		await this.assertDocumentOnAppointment(apt.id, documentId)
+
+		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId)
+		if (!qs?.doconchainProjectUuid?.trim()) {
+			throw new ORPCError("BAD_REQUEST", { message: "DocOnChain project is required" })
+		}
+
+		const enp = await this.loadEnpRow(apt.enpUserId)
+		if (!enp?.email) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "ENP profile email is required for DocOnChain vault access",
+			})
+		}
+
+		const projectUuid = qs.doconchainProjectUuid.trim()
+		const dcCompleted = await this.syncMeetingSignaturesFromDoconchain(
+			apt.id,
+			documentId,
+			projectUuid,
+			enp.email
+		)
 
 		const rows = await db
 			.select({ status: meetingSignatureRequests.status })
@@ -411,27 +489,23 @@ export class MeetingSignersService {
 		if (!rows.length) {
 			throw new ORPCError("BAD_REQUEST", { message: "No signers assigned for this document" })
 		}
-		if (!rows.every(r => r.status === "signed")) {
+		const allSignedLocally = rows.every(r => r.status === "signed")
+		if (!allSignedLocally && !dcCompleted) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Notarized PDF is available after all assigned signers have signed",
 			})
 		}
 
-		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId)
-		if (!qs?.doconchainProjectUuid?.trim()) {
-			throw new ORPCError("BAD_REQUEST", { message: "DocOnChain project is required" })
-		}
-
-		const enp = await this.loadEnpRow(apt.enpUserId)
-		if (!enp?.email) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "ENP profile email is required for DocOnChain vault access",
-			})
+		if (dcCompleted && qs.status !== "completed") {
+			const now = new Date()
+			await db
+				.update(quicksignProjects)
+				.set({ status: "completed", completedAt: now, updatedAt: now })
+				.where(eq(quicksignProjects.id, qs.id))
 		}
 
 		this.dc.clearTokenCacheForEmail(enp.email)
 		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-		const projectUuid = qs.doconchainProjectUuid.trim()
 
 		const streamed = await this.dc.streamVaultNotarizedPdfToResponse({
 			token,
@@ -516,7 +590,7 @@ export class MeetingSignersService {
 
 		try {
 			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-			const plotLink = await this.dc.getPlotLinkNormalized({
+			const plotLink = await this.dc.getPlotLinkForBrowser({
 				token,
 				projectUuid: qs.doconchainProjectUuid,
 			})
