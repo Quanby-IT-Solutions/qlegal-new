@@ -50,6 +50,7 @@ export type {
 	QuicksignErrorCode,
 	QuicksignProject,
 } from "./modules/v1/quicksign/quicksign.schema.js"
+export type { SignedDocument } from "./modules/v1/signed/signed.schema.js"
 export type {
 	BulkScSyncResult,
 	CreateRegistryAct,

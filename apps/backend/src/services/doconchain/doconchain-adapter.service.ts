@@ -2510,38 +2510,57 @@ export class DoconchainAdapterService {
 			return true
 		}
 
-		// Step 2 — list vault; full page budget on explicit View/Download (not meeting poll).
+		const isSealedPdfUrl = (u: string) =>
+			!this.isLikelyPreSealVaultPdfUrl(u) && !this.isLikelyInterimSignedWithoutNotarialSeal(u)
+
+		// Step 2 — project download/GET (fast; avoids paging the whole vault first).
+		const fromDl = await this.tryProjectSealedPdfFromDownloadEndpoints(
+			args.token,
+			baseUrl,
+			projectUuid
+		)
+		if (fromDl?.startsWith("http") && isSealedPdfUrl(fromDl)) {
+			const ok = await this.pipeHttpsPdfToExpressResponse(fromDl, args.token, args.res, {
+				asAttachment: args.asAttachment === true,
+			})
+			if (ok) {
+				this.setMeetingNotarizedPdfCache(projectUuid, fromDl)
+				return true
+			}
+		}
+
+		const sealedFromProject = await this.tryFetchSealedPdfUrlFromProjectGet(
+			args.token,
+			baseUrl,
+			projectUuid
+		)
+		if (sealedFromProject?.startsWith("http") && isSealedPdfUrl(sealedFromProject)) {
+			const ok = await this.pipeHttpsPdfToExpressResponse(sealedFromProject, args.token, args.res, {
+				asAttachment: args.asAttachment === true,
+			})
+			if (ok) {
+				this.setMeetingNotarizedPdfCache(projectUuid, sealedFromProject)
+				this.log.log(
+					`[DocOnChain] project GET Document Completed stream ok project=…${projectUuid.slice(-12)}`
+				)
+				return true
+			}
+		}
+
+		// Step 3 — limited vault list scan (not full registry budget).
 		const hit = await this.findVaultListRowForCreateProjectId(
 			args.token,
 			baseUrl,
 			projectUuid,
-			VAULT_LIST_MAX_PAGES
+			MEETING_VAULT_LIST_MAX_PAGES
 		)
 
-		// Step 3 — vault list row uuid (and numeric id), with list-row query context.
 		if (hit) {
 			const slugs: string[] = [hit.listRowUuid]
 			const id = hit.row.id
 			if (id !== undefined && id !== null) slugs.push(String(id).trim())
 			for (const slug of [...new Set(slugs.filter(Boolean))]) {
 				if (await this.tryStreamVaultDownloadSlug({ ...streamArgs, slug, vaultRow: hit.row })) {
-					return true
-				}
-			}
-		}
-
-		if (baseUrl?.trim()) {
-			const sealedFromProject = await this.tryFetchSealedPdfUrlFromProjectGet(
-				args.token,
-				baseUrl,
-				projectUuid
-			)
-			if (sealedFromProject?.startsWith("http")) {
-				const ok = await this.pipeHttpsPdfToExpressResponse(sealedFromProject, args.token, args.res)
-				if (ok) {
-					this.log.log(
-						`[DocOnChain] project GET Document Completed stream ok project=…${projectUuid.slice(-12)}`
-					)
 					return true
 				}
 			}

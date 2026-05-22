@@ -469,14 +469,8 @@ export class MeetingSignersService {
 		}
 
 		const projectUuid = qs.doconchainProjectUuid.trim()
-		const dcCompleted = await this.syncMeetingSignaturesFromDoconchain(
-			apt.id,
-			documentId,
-			projectUuid,
-			enp.email
-		)
 
-		const rows = await db
+		const rowsBeforeSync = await db
 			.select({ status: meetingSignatureRequests.status })
 			.from(meetingSignatureRequests)
 			.where(
@@ -486,9 +480,32 @@ export class MeetingSignersService {
 				)
 			)
 
-		if (!rows.length) {
+		if (!rowsBeforeSync.length) {
 			throw new ORPCError("BAD_REQUEST", { message: "No signers assigned for this document" })
 		}
+
+		const allSignedLocallyBefore = rowsBeforeSync.every(r => r.status === "signed")
+		const dcCompleted = allSignedLocallyBefore
+			? false
+			: await this.syncMeetingSignaturesFromDoconchain(
+					apt.id,
+					documentId,
+					projectUuid,
+					enp.email
+				)
+
+		const rows = allSignedLocallyBefore
+			? rowsBeforeSync
+			: await db
+					.select({ status: meetingSignatureRequests.status })
+					.from(meetingSignatureRequests)
+					.where(
+						and(
+							eq(meetingSignatureRequests.appointmentId, apt.id),
+							eq(meetingSignatureRequests.documentFileObjectId, documentId)
+						)
+					)
+
 		const allSignedLocally = rows.every(r => r.status === "signed")
 		if (!allSignedLocally && !dcCompleted) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -504,7 +521,6 @@ export class MeetingSignersService {
 				.where(eq(quicksignProjects.id, qs.id))
 		}
 
-		this.dc.clearTokenCacheForEmail(enp.email)
 		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
 
 		const streamed = await this.dc.streamVaultNotarizedPdfToResponse({
@@ -515,13 +531,7 @@ export class MeetingSignersService {
 		})
 		if (streamed) return
 
-		const url = await this.resolveNotarizedDocumentUrlForMeeting(
-			apt.enpUserId,
-			projectUuid,
-			qs.id,
-			qs.status ?? "pending_signatures",
-			{ deepVaultScan: true }
-		)
+		const url = await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })
 		if (url?.startsWith("http")) {
 			const ok = await this.dc.pipeHttpsPdfToExpressResponse(url, token, res, {
 				asAttachment: opts?.download === true,

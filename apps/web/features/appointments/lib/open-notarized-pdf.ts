@@ -3,9 +3,16 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 /** Backend returns 425 when DocOnChain vault has not published the sealed PDF yet. */
 const RETRYABLE_NOTARIZED_PDF_STATUS = new Set([425, 503])
 
-const DEFAULT_MAX_ATTEMPTS = 12
-const INITIAL_RETRY_DELAY_MS = 1_500
-const MAX_RETRY_DELAY_MS = 6_000
+/** User-initiated View/Download — still patient while DC publishes the seal. */
+const DEFAULT_MAX_ATTEMPTS = 14
+const DEFAULT_INITIAL_RETRY_DELAY_MS = 500
+const DEFAULT_MAX_RETRY_DELAY_MS = 2_500
+const DEFAULT_RETRY_BACKOFF = 1.25
+
+/** Background prefetch — quicker polls, fewer total waits. */
+const PREFETCH_MAX_ATTEMPTS = 18
+const PREFETCH_INITIAL_RETRY_DELAY_MS = 400
+const PREFETCH_MAX_RETRY_DELAY_MS = 2_000
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 	return new Promise((resolve, reject) => {
@@ -45,16 +52,26 @@ function isValidPdfBlob(blob: Blob): boolean {
 	return blob.size >= 256
 }
 
+type FetchNotarizedPdfOptions = {
+	signal?: AbortSignal
+	maxAttempts?: number
+	initialRetryDelayMs?: number
+	maxRetryDelayMs?: number
+	retryBackoff?: number
+}
+
 /**
  * Fetches the sealed PDF through our API proxy (cookies included).
- * Retries on 425/503 while DocOnChain finishes publishing the vault PDF.
+ * First attempt is immediate; retries on 425/503 use short backoff while DocOnChain publishes.
  */
 export async function fetchNotarizedPdfBlob(
 	url: string,
-	opts?: { signal?: AbortSignal; maxAttempts?: number }
+	opts?: FetchNotarizedPdfOptions
 ): Promise<Blob> {
 	const maxAttempts = opts?.maxAttempts ?? DEFAULT_MAX_ATTEMPTS
-	let delayMs = INITIAL_RETRY_DELAY_MS
+	let delayMs = opts?.initialRetryDelayMs ?? DEFAULT_INITIAL_RETRY_DELAY_MS
+	const maxRetryDelayMs = opts?.maxRetryDelayMs ?? DEFAULT_MAX_RETRY_DELAY_MS
+	const retryBackoff = opts?.retryBackoff ?? DEFAULT_RETRY_BACKOFF
 
 	for (let attempt = 1; attempt <= maxAttempts; attempt++) {
 		if (opts?.signal?.aborted) {
@@ -68,7 +85,7 @@ export async function fetchNotarizedPdfBlob(
 			if (!isValidPdfBlob(blob)) {
 				if (attempt < maxAttempts) {
 					await sleep(delayMs, opts?.signal)
-					delayMs = Math.min(Math.round(delayMs * 1.35), MAX_RETRY_DELAY_MS)
+					delayMs = Math.min(Math.round(delayMs * retryBackoff), maxRetryDelayMs)
 					continue
 				}
 				throw new Error(
@@ -80,7 +97,7 @@ export async function fetchNotarizedPdfBlob(
 
 		if (RETRYABLE_NOTARIZED_PDF_STATUS.has(res.status) && attempt < maxAttempts) {
 			await sleep(delayMs, opts?.signal)
-			delayMs = Math.min(Math.round(delayMs * 1.35), MAX_RETRY_DELAY_MS)
+			delayMs = Math.min(Math.round(delayMs * retryBackoff), maxRetryDelayMs)
 			continue
 		}
 
@@ -139,7 +156,12 @@ export function prefetchNotarizedPdfBlob(
 	const controller = new AbortController()
 	let cancelled = false
 
-	void fetchNotarizedPdfBlob(url, { signal: controller.signal, maxAttempts: 20 })
+	void fetchNotarizedPdfBlob(url, {
+		signal: controller.signal,
+		maxAttempts: PREFETCH_MAX_ATTEMPTS,
+		initialRetryDelayMs: PREFETCH_INITIAL_RETRY_DELAY_MS,
+		maxRetryDelayMs: PREFETCH_MAX_RETRY_DELAY_MS,
+	})
 		.then(blob => {
 			if (cancelled) return
 			onReady(URL.createObjectURL(blob))

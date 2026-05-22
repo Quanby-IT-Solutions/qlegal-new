@@ -41,6 +41,7 @@ export function QuicksignNotarizedPdfActions({
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
 
 	const cachedNotarizedBlobUrlRef = React.useRef<string | null>(null)
+	const prefetchFailLoggedRef = React.useRef(false)
 	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
 	const [notarizedPdfPrefetching, setNotarizedPdfPrefetching] = React.useState(true)
 	const [notarizedPdfReady, setNotarizedPdfReady] = React.useState(false)
@@ -52,6 +53,7 @@ export function QuicksignNotarizedPdfActions({
 			return
 		}
 
+		prefetchFailLoggedRef.current = false
 		setNotarizedPdfPrefetching(true)
 		setNotarizedPdfReady(false)
 		const cancel = prefetchNotarizedPdfBlob(
@@ -64,10 +66,9 @@ export function QuicksignNotarizedPdfActions({
 				setNotarizedPdfReady(true)
 				setNotarizedPdfPrefetching(false)
 			},
-			err => {
+			() => {
 				setNotarizedPdfReady(false)
 				setNotarizedPdfPrefetching(false)
-				toast.error(notarizedPdfOpenErrorMessage(err))
 			}
 		)
 
@@ -109,10 +110,10 @@ export function QuicksignNotarizedPdfActions({
 			<p className="text-xs font-medium text-green-600 dark:text-green-500">
 				{!canAccessNotarized
 					? "Syncing signature status from DocOnChain…"
-					: notarizedPdfOpening || notarizedPdfPrefetching
-						? "Preparing sealed notarized PDF…"
-						: notarizedPdfReady
-							? "Notarized PDF ready"
+					: notarizedPdfReady
+						? "Notarized PDF ready"
+						: notarizedPdfPrefetching
+							? "Fetching sealed notarized PDF…"
 							: "All signatures complete — use View or Download for the notarized PDF"}
 			</p>
 			<div className="flex flex-wrap gap-2">
@@ -123,11 +124,7 @@ export function QuicksignNotarizedPdfActions({
 					disabled={notarizedPdfOpening}
 					onClick={() => void handleViewNotarizedPdf()}
 				>
-					{notarizedPdfOpening
-						? "Loading PDF…"
-						: notarizedPdfPrefetching
-							? "Preparing…"
-							: "View"}
+					{notarizedPdfOpening ? "Loading PDF…" : "View"}
 				</Button>
 				<Button
 					type="button"

@@ -21,8 +21,10 @@ import { env } from "@/env"
 
 import {
 	useAddQuicksignSignerMutation,
+	useCompleteQuicksignPlottingMutation,
 	useCreateQuicksignProjectMutation,
 	useFinalizeQuicksignMutation,
+	useQuicksignProjectQuery,
 	useQuicksignProjectsQuery,
 	useRetryQuicksignDcProjectMutation,
 } from "../api/quicksign.hooks"
@@ -44,6 +46,7 @@ import {
 	buildQuickSignStateFromProject,
 	clearPersistedQuicksignSession,
 	loadPersistedQuicksignSession,
+	mergeQuickSignStateFromProject,
 	pickResumableProject,
 	savePersistedQuicksignSession,
 } from "../lib/quicksign-session"
@@ -60,8 +63,12 @@ export function QuickSignContent() {
 	const profile = profileQ.data as UserProfile | undefined
 	const subOrgId = profile?.subOrgId ?? null
 	const projectsQ = useQuicksignProjectsQuery()
+	const activeProjectQ = useQuicksignProjectQuery(state.projectId, {
+		enabled: sessionReady && Boolean(state.projectId),
+	})
 
 	const createProject = useCreateQuicksignProjectMutation()
+	const completePlotting = useCompleteQuicksignPlottingMutation()
 	const retryDc = useRetryQuicksignDcProjectMutation()
 	const addSigner = useAddQuicksignSignerMutation()
 	const finalizeMeeting = useFinalizeQuicksignMutation()
@@ -116,6 +123,40 @@ export function QuickSignContent() {
 		if (!sessionReady || !state.projectId) return
 		savePersistedQuicksignSession(state)
 	}, [sessionReady, state])
+
+	React.useEffect(() => {
+		const project = activeProjectQ.data as QuicksignProject | undefined
+		if (!sessionReady || !project || project.id !== state.projectId) return
+		const persisted = loadPersistedQuicksignSession()
+		setState(prev => mergeQuickSignStateFromProject(prev, project, persisted))
+	}, [activeProjectQ.data, sessionReady, state.projectId])
+
+	const plotRepairAttemptedRef = React.useRef<string | null>(null)
+	React.useEffect(() => {
+		if (!sessionReady || !state.projectId) return
+		const atOrPastPlot =
+			state.step === "create_meeting" ||
+			state.plotFields.confirmed ||
+			state.plotFields.enpAlreadyPlotted
+		if (!atOrPastPlot) return
+
+		const project = activeProjectQ.data as QuicksignProject | undefined
+		if (project?.plotCompletedAt) return
+		if (plotRepairAttemptedRef.current === state.projectId) return
+		plotRepairAttemptedRef.current = state.projectId
+
+		void completePlotting.mutateAsync(state.projectId).catch(() => {
+			plotRepairAttemptedRef.current = null
+		})
+	}, [
+		sessionReady,
+		state.projectId,
+		state.step,
+		state.plotFields.confirmed,
+		state.plotFields.enpAlreadyPlotted,
+		activeProjectQ.data,
+		completePlotting,
+	])
 
 	function patch(updates: Partial<QuickSignState>) {
 		setState(prev => ({ ...prev, ...updates }))

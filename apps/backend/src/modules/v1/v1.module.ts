@@ -15,6 +15,7 @@ import { PaymentsModule } from "./payments/payments.module"
 import { QuicksignModule } from "./quicksign/quicksign.module"
 import { RegistryModule } from "./registry/registry.module"
 import { SessionsModule } from "./sessions/sessions.module"
+import { SignedModule } from "./signed/signed.module"
 import { SubOrgsModule } from "./sub-orgs/sub-orgs.module"
 import { TicketsModule } from "./tickets/tickets.module"
 import { VerifyModule } from "./verify/verify.module"
@@ -33,6 +34,7 @@ import { VerifyModule } from "./verify/verify.module"
 		SessionsModule,
 		QuicksignModule,
 		RegistryModule,
+		SignedModule,
 		MessagesModule,
 		ContractAiModule,
 		AdminModule,

@@ -13,11 +13,40 @@ import {
 
 const STORAGE_KEY = "qlegal-quicksign-wizard-session"
 
+const STEP_RANK: Record<WizardStep, number> = {
+	upload: 0,
+	add_signer: 1,
+	plot_fields: 2,
+	create_meeting: 3,
+}
+
+function maxWizardStep(a: WizardStep, b: WizardStep): WizardStep {
+	return STEP_RANK[a] >= STEP_RANK[b] ? a : b
+}
+
+function stepFromProject(project: QuicksignProject): WizardStep {
+	if (!project.doconchainProjectUuid?.trim()) return "upload"
+	if (project.signatories.length === 0) return "add_signer"
+	if (!project.plotCompletedAt) return "plot_fields"
+	return "create_meeting"
+}
+
 export type PersistedQuicksignSession = {
 	projectId: string
+	step?: WizardStep
 	plotFields?: PlotFieldsState
 	signer?: SignerPayload
 	fixtureFailure?: FixtureFailure
+	meetingCreated?: boolean
+	meeting?: QuickSignState["meeting"]
+	clientJoinLink?: string
+	enpJoinLink?: string
+	signDocumentUrl?: string
+	enpSignDocumentUrl?: string
+	appointmentId?: string | null
+	principalSignerStatus?: QuickSignState["principalSignerStatus"]
+	signingComplete?: boolean
+	registrySynced?: boolean
 }
 
 const NOTARIZATION_TYPES: NotarizationType[] = [
@@ -45,9 +74,20 @@ export function savePersistedQuicksignSession(state: QuickSignState): void {
 	if (typeof window === "undefined" || !state.projectId) return
 	const payload: PersistedQuicksignSession = {
 		projectId: state.projectId,
+		step: state.step,
 		plotFields: state.plotFields,
 		signer: state.signer,
 		fixtureFailure: state.fixtureFailure,
+		meetingCreated: state.meetingCreated,
+		meeting: state.meeting,
+		clientJoinLink: state.clientJoinLink,
+		enpJoinLink: state.enpJoinLink,
+		signDocumentUrl: state.signDocumentUrl,
+		enpSignDocumentUrl: state.enpSignDocumentUrl,
+		appointmentId: state.appointmentId,
+		principalSignerStatus: state.principalSignerStatus,
+		signingComplete: state.signingComplete,
+		registrySynced: state.registrySynced,
 	}
 	try {
 		sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
@@ -66,18 +106,28 @@ export function clearPersistedQuicksignSession(): void {
 }
 
 export function isResumableQuicksignProject(project: QuicksignProject): boolean {
-	if (project.appointmentId) return false
 	if (project.status === "completed" || project.status === "expired" || project.status === "cancelled") {
 		return false
 	}
 	return true
 }
 
-export function deriveWizardStepFromProject(project: QuicksignProject): WizardStep {
-	if (!project.doconchainProjectUuid?.trim()) return "upload"
-	if (project.signatories.length === 0) return "add_signer"
-	if (!project.plotCompletedAt) return "plot_fields"
-	return "create_meeting"
+export function deriveWizardStepFromProject(
+	project: QuicksignProject,
+	persisted?: PersistedQuicksignSession | null
+): WizardStep {
+	if (project.appointmentId) return "create_meeting"
+
+	let step = stepFromProject(project)
+	if (persisted?.projectId !== project.id) return step
+
+	if (persisted.step) {
+		step = maxWizardStep(step, persisted.step)
+	}
+	if (persisted.plotFields?.confirmed && step === "plot_fields") {
+		step = "create_meeting"
+	}
+	return step
 }
 
 function parseNotarizationType(description: string | null): NotarizationType {
@@ -118,10 +168,14 @@ export function buildQuickSignStateFromProject(
 		persisted.signer &&
 		(persisted.signer.email.trim() || persisted.signer.firstName.trim())
 
+	const samePersisted = persisted?.projectId === project.id
+	const meetingCreated =
+		Boolean(project.appointmentId) || (samePersisted && Boolean(persisted?.meetingCreated))
+
 	return {
 		...initial,
 		fixtureFailure: persisted?.fixtureFailure ?? fixtureFailure,
-		step: deriveWizardStepFromProject(project),
+		step: deriveWizardStepFromProject(project, persisted),
 		projectId: project.id,
 		projectRef: formatQuicksignProjectLabel(project.id),
 		documentFileId: project.documentFileId,
@@ -133,18 +187,67 @@ export function buildQuickSignStateFromProject(
 		signer: usePersistedSigner ? { ...signerFromDb, ...persisted!.signer } : signerFromDb,
 		signerAdded: project.signatories.length > 0,
 		plotFields:
-			persisted?.projectId === project.id && persisted.plotFields
+			samePersisted && persisted.plotFields
 				? {
 						plotterOpened: persisted.plotFields.plotterOpened ?? false,
-						confirmed: persisted.plotFields.confirmed ?? false,
-						enpAlreadyPlotted: persisted.plotFields.enpAlreadyPlotted ?? false,
+						confirmed:
+							persisted.plotFields.confirmed ?? Boolean(project.plotCompletedAt),
+						enpAlreadyPlotted:
+							persisted.plotFields.enpAlreadyPlotted ?? Boolean(project.plotCompletedAt),
 					}
 				: {
 						plotterOpened: false,
 						confirmed: Boolean(project.plotCompletedAt),
 						enpAlreadyPlotted: Boolean(project.plotCompletedAt),
 					},
-		appointmentId: project.appointmentId,
+		meetingCreated,
+		meeting: samePersisted && persisted.meeting ? persisted.meeting : initial.meeting,
+		clientJoinLink: samePersisted ? (persisted.clientJoinLink ?? "") : "",
+		enpJoinLink: samePersisted ? (persisted.enpJoinLink ?? "") : "",
+		signDocumentUrl: samePersisted ? (persisted.signDocumentUrl ?? "") : "",
+		enpSignDocumentUrl: samePersisted ? (persisted.enpSignDocumentUrl ?? "") : "",
+		principalSignerStatus:
+			samePersisted && persisted.principalSignerStatus
+				? persisted.principalSignerStatus
+				: null,
+		appointmentId: project.appointmentId ?? (samePersisted ? (persisted.appointmentId ?? null) : null),
+		signingComplete: samePersisted ? (persisted.signingComplete ?? false) : false,
+		registrySynced: samePersisted ? (persisted.registrySynced ?? false) : false,
+	}
+}
+
+/** Reconcile live wizard state with authoritative project row (GET /quicksign/:id). */
+export function mergeQuickSignStateFromProject(
+	prev: QuickSignState,
+	project: QuicksignProject,
+	persisted: PersistedQuicksignSession | null
+): QuickSignState {
+	const next = buildQuickSignStateFromProject(project, persisted, prev.fixtureFailure)
+	if (prev.projectId !== project.id) return next
+
+	return {
+		...next,
+		step: maxWizardStep(next.step, prev.step),
+		isLoading: prev.isLoading,
+		error: prev.error,
+		errorCode: prev.errorCode,
+		meetingCreated: next.meetingCreated || prev.meetingCreated,
+		meeting:
+			prev.meeting.date.trim() || prev.meeting.time.trim() ? prev.meeting : next.meeting,
+		clientJoinLink: prev.clientJoinLink || next.clientJoinLink,
+		enpJoinLink: prev.enpJoinLink || next.enpJoinLink,
+		signDocumentUrl: prev.signDocumentUrl || next.signDocumentUrl,
+		enpSignDocumentUrl: prev.enpSignDocumentUrl || next.enpSignDocumentUrl,
+		principalSignerStatus: prev.principalSignerStatus ?? next.principalSignerStatus,
+		appointmentId: next.appointmentId ?? prev.appointmentId,
+		signingComplete: next.signingComplete || prev.signingComplete,
+		registrySynced: next.registrySynced || prev.registrySynced,
+		plotFields: {
+			plotterOpened: prev.plotFields.plotterOpened || next.plotFields.plotterOpened,
+			confirmed: prev.plotFields.confirmed || next.plotFields.confirmed,
+			enpAlreadyPlotted:
+				prev.plotFields.enpAlreadyPlotted || next.plotFields.enpAlreadyPlotted,
+		},
 	}
 }
 
