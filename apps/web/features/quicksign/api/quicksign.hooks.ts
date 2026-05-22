@@ -42,6 +42,20 @@ export function useQuicksignProjectsQuery() {
 	})
 }
 
+export function useQuicksignProjectQuery(projectId: string | null, options?: { enabled?: boolean }) {
+	return useQuery({
+		...api.quicksign.get.queryOptions({ input: { id: projectId ?? "" } }),
+		enabled: Boolean(projectId) && (options?.enabled ?? true),
+		staleTime: 10 * 1000,
+		refetchInterval: query => {
+			if (!projectId) return false
+			const data = query.state.data as { signingComplete?: boolean } | undefined
+			if (data?.signingComplete) return false
+			return 15_000
+		},
+	})
+}
+
 export function useCreateQuicksignProjectMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({

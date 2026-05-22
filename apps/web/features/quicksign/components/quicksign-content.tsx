@@ -256,6 +256,10 @@ export function QuickSignContent() {
 				clientJoinLink: result.clientJoinUrl,
 				enpJoinLink: result.enpJoinUrl,
 				signDocumentUrl: result.signDocumentUrl,
+				enpSignDocumentUrl: result.enpSignDocumentUrl,
+				principalSignerStatus: result.principalSignerStatus,
+				signingComplete: result.signingComplete,
+				registrySynced: result.registrySynced,
 				error: null,
 				errorCode: null,
 			})
@@ -438,6 +442,14 @@ export function QuickSignContent() {
 					clientJoinLink={state.clientJoinLink}
 					enpJoinLink={state.enpJoinLink}
 					signDocumentUrl={state.signDocumentUrl}
+					enpSignDocumentUrl={state.enpSignDocumentUrl}
+					principalSignerStatus={state.principalSignerStatus}
+					quicksignProjectId={state.projectId}
+					appointmentId={state.appointmentId}
+					documentFileId={state.documentFileId}
+					documentTitle={state.upload.fileName.trim()}
+					signingComplete={state.signingComplete}
+					registrySynced={state.registrySynced}
 					signerEmail={state.signer.email.trim()}
 					projectRef={state.projectRef ?? ""}
 					onUpdate={(m) => patch({ meeting: { ...state.meeting, ...m } })}

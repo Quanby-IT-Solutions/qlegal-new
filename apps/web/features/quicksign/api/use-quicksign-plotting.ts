@@ -85,6 +85,11 @@ export function useQuicksignPlotting(args: {
 				cachedPlotLinkRef.current = link
 			}
 
+			if (!link) {
+				toast.error("Could not load the DocOnChain plotter link.")
+				return
+			}
+
 			const plotTab = openDoconchainTab(link)
 			if (!plotTab) {
 				toast.error(

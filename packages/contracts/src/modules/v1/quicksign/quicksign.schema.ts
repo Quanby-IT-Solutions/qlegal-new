@@ -46,6 +46,10 @@ export const QuicksignProjectSchema = z.object({
 	),
 	expiresAt: z.string().nullable(),
 	completedAt: z.string().nullable(),
+	/** Present on GET after DocOnChain + meeting signer sync. */
+	signingComplete: z.boolean().optional(),
+	/** Present when a notarial registry act exists for the linked appointment. */
+	registrySynced: z.boolean().optional(),
 	...TimestampFields,
 })
 
@@ -90,6 +94,13 @@ export const QuicksignFinalizeSchema = z.object({
 	notes: z.string().max(1000).optional(),
 })
 
+export const QuicksignPrincipalSignerStatusSchema = z.object({
+	email: z.string().email(),
+	name: z.string(),
+	hasSigned: z.boolean(),
+	signedAt: z.string().nullable(),
+})
+
 export const QuicksignFinalizeResponseSchema = z.object({
 	appointmentId: z.string(),
 	quicksignProjectId: z.string(),
@@ -97,8 +108,15 @@ export const QuicksignFinalizeResponseSchema = z.object({
 	/** Lobby URL for the signer (and ENP) to join the hybrid session. */
 	clientJoinUrl: z.string().url(),
 	enpJoinUrl: z.string().url(),
-	/** Direct e-sign URL for the signer (also included in the invite email). */
+	/** Principal/client signing URL (invite email). Same as `clientSignDocumentUrl`. */
 	signDocumentUrl: z.string().url(),
+	clientSignDocumentUrl: z.string().url(),
+	/** ENP/notary signing URL — must not be shared with the principal. */
+	enpSignDocumentUrl: z.string().url(),
+	principalSignerStatus: QuicksignPrincipalSignerStatusSchema,
+	documentFileId: z.string(),
+	signingComplete: z.boolean(),
+	registrySynced: z.boolean(),
 })
 
 export type QuicksignProject = z.infer<typeof QuicksignProjectSchema>

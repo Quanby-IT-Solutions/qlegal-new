@@ -82,8 +82,18 @@ export interface QuickSignState {
 	meeting: MeetingPayload
 	clientJoinLink: string
 	enpJoinLink: string
+	/** Principal/client DocOnChain URL (invite email). */
 	signDocumentUrl: string
+	enpSignDocumentUrl: string
+	principalSignerStatus: {
+		email: string
+		name: string
+		hasSigned: boolean
+		signedAt: string | null
+	} | null
 	appointmentId: string | null
+	signingComplete: boolean
+	registrySynced: boolean
 	fixtureFailure: FixtureFailure
 	/** Machine-readable code from last API error (Flow 8 recovery). */
 	errorCode: QuicksignErrorCode | null
@@ -110,7 +120,11 @@ export function createInitialQuickSignState(): QuickSignState {
 		clientJoinLink: "",
 		enpJoinLink: "",
 		signDocumentUrl: "",
+		enpSignDocumentUrl: "",
+		principalSignerStatus: null,
 		appointmentId: null,
+		signingComplete: false,
+		registrySynced: false,
 		fixtureFailure: "none",
 		errorCode: null,
 		isLoading: false,

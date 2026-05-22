@@ -4,12 +4,13 @@ import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
+import { RegistryModule } from "../registry/registry.module"
 import { SessionsModule } from "../sessions/sessions.module"
 import { QuicksignController } from "./quicksign.controller"
 import { QuicksignService } from "./quicksign.service"
 
 @Module({
-	imports: [FilesModule, EventsModule, forwardRef(() => SessionsModule)],
+	imports: [FilesModule, EventsModule, RegistryModule, forwardRef(() => SessionsModule)],
 	controllers: [QuicksignController],
 	providers: [QuicksignService, emailAdapterProvider],
 })

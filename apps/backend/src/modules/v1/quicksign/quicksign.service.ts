@@ -1,6 +1,6 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { asc, desc, eq, max, sql } from "drizzle-orm"
+import { and, asc, desc, eq, max, sql } from "drizzle-orm"
 
 import type { QuicksignErrorCode, QuicksignProject } from "@repo/contracts"
 import {
@@ -8,13 +8,19 @@ import {
 	appointments,
 	clientProfiles,
 	enpProfiles,
+	meetingSignatureRequests,
 	quicksignProjects,
 	quicksignSigners,
+	registryActs,
 	users,
 } from "@repo/db/schema"
 
-import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import {
+	DoconchainAdapterService,
+	isDoconchainProjectCompleted,
+} from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
+import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-session-invite-email"
 import { db } from "@/common/database/database.client"
@@ -22,6 +28,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
+import { RegistryService } from "../registry/registry.service"
 import { MeetingSignersService } from "../sessions/meeting-signers.service"
 import { SessionsService } from "../sessions/sessions.service"
 
@@ -62,7 +69,8 @@ export class QuicksignService {
 		@Inject(forwardRef(() => SessionsService))
 		private readonly sessions: SessionsService,
 		@Inject(forwardRef(() => MeetingSignersService))
-		private readonly meetingSigners: MeetingSignersService
+		private readonly meetingSigners: MeetingSignersService,
+		private readonly registry: RegistryService
 	) {}
 
 	private async resolveSubOrgIds(ctx: QlegalSessionContext): Promise<string[]> {
@@ -143,7 +151,11 @@ export class QuicksignService {
 		return `https://files.qlegal.invalid/${fileId}`
 	}
 
-	private async shapeProject(row: ProjectRow, signers: SignerRow[]): Promise<QuicksignProject> {
+	private async shapeProject(
+		row: ProjectRow,
+		signers: SignerRow[],
+		opts?: { signingComplete?: boolean; registrySynced?: boolean }
+	): Promise<QuicksignProject> {
 		const enpRow = await this.loadEnpRow(row.enpUserId)
 		const ownerName = enpRow ? formatEnpName(enpRow) : "ENP"
 		return {
@@ -167,6 +179,8 @@ export class QuicksignService {
 			})),
 			expiresAt: row.expiresAt?.toISOString() ?? null,
 			completedAt: row.completedAt?.toISOString() ?? null,
+			signingComplete: opts?.signingComplete,
+			registrySynced: opts?.registrySynced,
 			createdAt: row.createdAt,
 			updatedAt: row.updatedAt,
 		}
@@ -190,8 +204,30 @@ export class QuicksignService {
 	async getOne(ctx: QlegalSessionContext | null, id: string) {
 		this.assertEnp(ctx)
 		const row = await this.loadProjectForEnp(id, ctx.userId)
+		let signingComplete = row.status === "completed"
+		let registrySynced = false
+
+		if (row.doconchainProjectUuid?.trim() && row.appointmentId) {
+			const enp = await this.loadEnpRow(ctx.userId)
+			if (enp?.email) {
+				const progress = await this.syncSigningProgressForProject(row, enp.email.trim())
+				signingComplete = progress.signingComplete
+				registrySynced = progress.registrySynced
+			}
+		} else if (row.doconchainProjectUuid?.trim()) {
+			const enp = await this.loadEnpRow(ctx.userId)
+			if (enp?.email) {
+				await this.syncSignatoriesFromDoconchain(id, row.doconchainProjectUuid, enp.email)
+			}
+		}
+
+		const [freshRow] = await db
+			.select()
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, id))
+			.limit(1)
 		const signers = await this.loadSigners(id)
-		return this.shapeProject(row, signers)
+		return this.shapeProject(freshRow ?? row, signers, { signingComplete, registrySynced })
 	}
 
 	async create(
@@ -441,22 +477,196 @@ export class QuicksignService {
 		return client.userId
 	}
 
+	private async hasRegistryActForAppointment(
+		appointmentId: string,
+		enpUserId: string
+	): Promise<boolean> {
+		const [row] = await db
+			.select({ id: registryActs.id })
+			.from(registryActs)
+			.where(
+				and(eq(registryActs.appointmentId, appointmentId), eq(registryActs.enpUserId, enpUserId))
+			)
+			.limit(1)
+		return Boolean(row)
+	}
+
+	private async syncMeetingSignaturesFromDoconchain(
+		appointmentId: string,
+		documentFileId: string,
+		projectUuid: string,
+		enpEmail: string
+	): Promise<{ allSigned: boolean; dcCompleted: boolean }> {
+		const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+		const details = await this.dc.getProjectDetails({ token, projectUuid })
+		if (!details) return { allSigned: false, dcCompleted: false }
+
+		const reqRows = await db
+			.select({
+				id: meetingSignatureRequests.id,
+				signerUserId: meetingSignatureRequests.signerUserId,
+				status: meetingSignatureRequests.status,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
+				)
+			)
+
+		const now = new Date()
+		for (const row of reqRows) {
+			const [user] = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(eq(users.id, row.signerUserId))
+				.limit(1)
+			const emailNorm = user?.email?.trim().toLowerCase()
+			if (!emailNorm) continue
+
+			const dcSigner = details.signers.find(
+				s => s.email.trim().toLowerCase() === emailNorm
+			)
+			if (!dcSigner?.signedAt || row.status === "signed") continue
+
+			await db
+				.update(meetingSignatureRequests)
+				.set({ status: "signed", signedAt: dcSigner.signedAt, updatedAt: now })
+				.where(eq(meetingSignatureRequests.id, row.id))
+		}
+
+		const refreshed = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
+				)
+			)
+
+		const allSigned =
+			refreshed.length > 0 && refreshed.every(r => r.status === "signed")
+		const dcCompleted = isDoconchainProjectCompleted(details)
+		return { allSigned: allSigned || dcCompleted, dcCompleted }
+	}
+
+	private async syncSigningProgressForProject(
+		row: ProjectRow,
+		enpEmail: string
+	): Promise<{ signingComplete: boolean; registrySynced: boolean }> {
+		const projectUuid = row.doconchainProjectUuid?.trim()
+		const appointmentId = row.appointmentId
+		if (!projectUuid || !appointmentId) {
+			return { signingComplete: row.status === "completed", registrySynced: false }
+		}
+
+		await this.syncSignatoriesFromDoconchain(row.id, projectUuid, enpEmail)
+		const { allSigned, dcCompleted } = await this.syncMeetingSignaturesFromDoconchain(
+			appointmentId,
+			row.documentFileObjectId,
+			projectUuid,
+			enpEmail
+		)
+
+		if (allSigned || dcCompleted) {
+			const now = new Date()
+			if (row.status !== "completed") {
+				await db
+					.update(quicksignProjects)
+					.set({ status: "completed", completedAt: now, updatedAt: now })
+					.where(eq(quicksignProjects.id, row.id))
+			}
+		}
+
+		let registrySynced = await this.hasRegistryActForAppointment(appointmentId, row.enpUserId)
+
+		if (dcCompleted && !registrySynced) {
+			try {
+				const { created } = await this.registry.syncActsFromEndedMeeting({
+					appointmentId,
+					enpUserId: row.enpUserId,
+					meetingEndedAt: new Date(),
+				})
+				if (created > 0) {
+					this.log.log(
+						`QuickSign registry: ${created} act(s) for appointment ${appointmentId}`
+					)
+				}
+				registrySynced = await this.hasRegistryActForAppointment(appointmentId, row.enpUserId)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`QuickSign registry populate for appointment ${appointmentId}: ${msg.slice(0, 280)}`
+				)
+			}
+		}
+
+		return {
+			signingComplete: allSigned || dcCompleted || row.status === "completed",
+			registrySynced,
+		}
+	}
+
+	private async syncSignatoriesFromDoconchain(
+		projectId: string,
+		projectUuid: string,
+		enpEmail: string
+	): Promise<void> {
+		try {
+			const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+			const details = await this.dc.getProjectDetails({ token, projectUuid })
+			if (!details?.signers.length) return
+
+			const localSigners = await this.loadSigners(projectId)
+			const now = new Date()
+			for (const local of localSigners) {
+				const dcSigner = details.signers.find(
+					s => s.email.trim().toLowerCase() === local.email.trim().toLowerCase()
+				)
+				if (!dcSigner?.signedAt) continue
+				if (local.signedAt && local.signedAt >= dcSigner.signedAt) continue
+				await db
+					.update(quicksignSigners)
+					.set({ signedAt: dcSigner.signedAt, updatedAt: now })
+					.where(eq(quicksignSigners.id, local.id))
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.debug(`QuickSign DC signer sync skipped: ${msg.slice(0, 160)}`)
+		}
+	}
+
 	private async resolveSignDocumentUrl(
 		projectUuid: string,
-		signerEmail: string
+		signerEmail: string,
+		projectOwnerEmail: string
 	): Promise<string> {
 		try {
-			const token = await this.dc.getAccessToken(signerEmail, { allowOrgFallback: false })
-			return await this.dc.getSignLink({
-				token,
+			return await generateDoconchainSignLink(this.dc, {
 				projectUuid,
-				email: signerEmail,
+				signerEmail,
+				projectOwnerEmail,
 			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`QuickSign sign link fallback for ${projectUuid.slice(0, 8)}…: ${msg.slice(0, 120)}`)
 			const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
 			return `${app.replace(/\/$/, "")}/sign/${projectUuid}`
+		}
+	}
+
+	private principalSignerStatusFromSigners(
+		primarySigner: SignerRow,
+		signers: SignerRow[]
+	): { email: string; name: string; hasSigned: boolean; signedAt: string | null } {
+		const refreshed = signers.find(s => s.id === primarySigner.id) ?? primarySigner
+		return {
+			email: refreshed.email,
+			name: `${refreshed.firstName} ${refreshed.lastName}`.trim() || refreshed.email,
+			hasSigned: refreshed.signedAt != null,
+			signedAt: refreshed.signedAt?.toISOString() ?? null,
 		}
 	}
 
@@ -562,10 +772,30 @@ export class QuicksignService {
 		const lobbyPath = `/appointments/${apt.id}/lobby`
 		const clientJoinUrl = `${appBase}${lobbyPath}`
 		const enpJoinUrl = `${appBase}${lobbyPath}`
-		const signDocumentUrl = await this.resolveSignDocumentUrl(projectUuid, primarySigner.email)
 
 		const enpRow = await this.loadEnpRow(ctx.userId)
-		const enpName = enpRow ? formatEnpName(enpRow) : "ENP"
+		if (!enpRow?.email) {
+			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required" })
+		}
+		const enpEmail = enpRow.email.trim()
+
+		const progress = await this.syncSigningProgressForProject(
+			{ ...row, appointmentId: apt.id },
+			enpEmail
+		)
+		const signersAfterSync = await this.loadSigners(row.id)
+
+		const [clientSignDocumentUrl, enpSignDocumentUrl] = await Promise.all([
+			this.resolveSignDocumentUrl(projectUuid, primarySigner.email, enpEmail),
+			this.resolveSignDocumentUrl(projectUuid, enpEmail, enpEmail),
+		])
+		const signDocumentUrl = clientSignDocumentUrl
+		const principalSignerStatus = this.principalSignerStatusFromSigners(
+			primarySigner,
+			signersAfterSync
+		)
+
+		const enpName = formatEnpName(enpRow)
 		const signerName = `${primarySigner.firstName} ${primarySigner.lastName}`.trim() || primarySigner.email
 
 		const invite = buildQuicksignSessionInviteEmail({
@@ -589,9 +819,15 @@ export class QuicksignService {
 			appointmentId: apt.id,
 			quicksignProjectId: row.id,
 			doconchainProjectUuid: row.doconchainProjectUuid,
+			documentFileId: row.documentFileObjectId,
 			clientJoinUrl,
 			enpJoinUrl,
 			signDocumentUrl,
+			clientSignDocumentUrl,
+			enpSignDocumentUrl,
+			principalSignerStatus,
+			signingComplete: progress.signingComplete,
+			registrySynced: progress.registrySynced,
 		}
 	}
 }

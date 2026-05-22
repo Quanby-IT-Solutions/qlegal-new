@@ -42,8 +42,8 @@ const MODE_LABELS_ROW: Record<RowMode, string> = {
 
 export function AppointmentRow({ appointment: a, onConfirm, onDecline }: AppointmentRowProps) {
 	return (
-		<Card size="sm">
-			<CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+		<Card size="sm" className="w-full">
+			<CardContent className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
 				<div className="min-w-0 flex-1 space-y-1">
 					<div className="flex flex-wrap items-center gap-2">
 						<span className="truncate text-sm font-medium">{a.notaryName}</span>

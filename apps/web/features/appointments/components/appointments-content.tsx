@@ -150,7 +150,7 @@ export function AppointmentsContent() {
 
 	if (isClientView) {
 		return (
-			<div className="space-y-3">
+			<div className="mx-auto w-full max-w-3xl space-y-3">
 				{listQuery.isError && (
 					<p className="text-destructive mb-2 text-sm">
 						Could not load appointments. Is the API running at {env.NEXT_PUBLIC_API_BASE_URL}?
@@ -215,10 +215,10 @@ export function AppointmentsContent() {
 					Could not load appointments. Is the API running at {env.NEXT_PUBLIC_API_BASE_URL}?
 				</p>
 			)}
-			<Tabs value={activeTab} onValueChange={v => setActiveTab(v as TabKey)}>
-				<TabsList>
+			<Tabs value={activeTab} onValueChange={v => setActiveTab(v as TabKey)} className="w-full">
+				<TabsList className="h-auto w-full max-w-full flex-wrap justify-start gap-1">
 					{TAB_ORDER.map(t => (
-						<TabsTrigger key={t.key} value={t.key}>
+						<TabsTrigger key={t.key} value={t.key} className="shrink-0">
 							{t.label}
 							<Badge variant="secondary" className="ml-1.5 text-[10px]">
 								{counts[t.key]}
@@ -227,26 +227,25 @@ export function AppointmentsContent() {
 					))}
 				</TabsList>
 
-				{TAB_ORDER.map(t => (
-					<TabsContent key={t.key} value={t.key} className="space-y-2 pt-2">
-						{listQuery.isLoading ? (
-							<div className="text-muted-foreground text-sm">Loading…</div>
-						) : filtered.length === 0 ? (
-							<div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
-								No {t.label.toLowerCase()} appointments.
-							</div>
-						) : (
-							filtered.map(a => (
-								<AppointmentRow
-									key={a.id}
-									appointment={toRowAppointment(a)}
-									onConfirm={handleConfirm}
-									onDecline={setDeclineTarget}
-								/>
-							))
-						)}
-					</TabsContent>
-				))}
+				<TabsContent value={activeTab} className="mx-auto w-full max-w-3xl space-y-3 pt-4">
+					{listQuery.isLoading ? (
+						<div className="text-muted-foreground text-sm">Loading…</div>
+					) : filtered.length === 0 ? (
+						<div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
+							No {TAB_ORDER.find(t => t.key === activeTab)?.label.toLowerCase() ?? activeTab}{" "}
+							appointments.
+						</div>
+					) : (
+						filtered.map(a => (
+							<AppointmentRow
+								key={a.id}
+								appointment={toRowAppointment(a)}
+								onConfirm={handleConfirm}
+								onDecline={setDeclineTarget}
+							/>
+						))
+					)}
+				</TabsContent>
 			</Tabs>
 
 			<DeclineDialog
