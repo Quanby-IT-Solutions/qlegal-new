@@ -11,6 +11,8 @@ import {
 	GenerateDocoChainSignLinkInputSchema,
 	InitiateMeetingSigningInputSchema,
 	InitiateMeetingSigningResultSchema,
+	InviteSessionGuestInputSchema,
+	InviteSessionGuestOutputSchema,
 	IssueGuestJoinTokenInputSchema,
 	IssueJoinTokenInputSchema,
 	JoinTokenPayloadSchema,
@@ -137,6 +139,16 @@ export const sessionsContract = {
 		})
 		.input(SessionIdSchema)
 		.output(EnableGuestSignerOutputSchema),
+
+	inviteSessionGuest: oc
+		.route({
+			method: "POST",
+			path: "/sessions/invite-guest",
+			summary: "ENP invites principal or witness to session lobby (link + optional email)",
+			tags: ["Sessions"],
+		})
+		.input(InviteSessionGuestInputSchema)
+		.output(InviteSessionGuestOutputSchema),
 
 	listSessionChat: oc
 		.route({

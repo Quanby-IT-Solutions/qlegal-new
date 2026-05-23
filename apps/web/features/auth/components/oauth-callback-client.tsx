@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import { useRouter } from "next/navigation"
 
 import type { UserProfile } from "@repo/contracts"
@@ -8,6 +9,7 @@ import type { UserProfile } from "@repo/contracts"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { clearPendingOAuthRole } from "@/features/auth/lib/oauth-pending-role"
+import { consumePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- NestedClient inference gap vs OpenAPI link
@@ -28,6 +30,11 @@ export function OAuthCallbackClient() {
 
 		void (async () => {
 			clearPendingOAuthRole()
+			const storedRedirect = consumePostLoginRedirect()
+			if (storedRedirect) {
+				router.replace(storedRedirect as Route)
+				return
+			}
 			let nextPath = "/dashboard"
 			try {
 				const me = (await rpc.authProfile.me()) as UserProfile | undefined
@@ -37,7 +44,7 @@ export function OAuthCallbackClient() {
 			} catch (e) {
 				console.error("[OAuth callback] profile/me (redirect decision)", e)
 			}
-			router.replace(nextPath)
+			router.replace(nextPath as Route)
 		})()
 	}, [sessionPending, session?.user?.id, router])
 

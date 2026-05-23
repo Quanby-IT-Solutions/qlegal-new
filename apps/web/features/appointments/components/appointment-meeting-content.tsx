@@ -20,27 +20,49 @@ import {
 	useAppointmentStatusMutation,
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
+import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
+import { authClient } from "@/services/better-auth/auth-client"
+import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 
+import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
+import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionDocumentsPanel } from "./meeting/session-documents-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
 
-export function AppointmentMeetingContent({ appointmentId }: { appointmentId: string }) {
+export function AppointmentMeetingContent({
+	appointmentId,
+	guestInviteToken,
+}: {
+	appointmentId: string
+	guestInviteToken?: string | null
+}) {
 	const router = useRouter()
-	const aptQ = useAppointmentQuery(appointmentId)
-	const issueJoin = useIssueJoinTokenMutation()
-	const startSession = useAppointmentStatusMutation()
+	const isGuestInvite = Boolean(guestInviteToken)
+	const { data: session, isPending: sessionPending } = authClient.useSession()
 	const [payload, setPayload] = React.useState<JoinTokenPayload | null>(() =>
 		readJoinPayload(appointmentId)
 	)
+	const isGuestParticipant =
+		isGuestInvite || payload?.participantRole === "guest_signer"
+	const aptQ = useAppointmentQuery(isGuestParticipant ? undefined : appointmentId)
+	const issueJoin = useIssueJoinTokenMutation()
+	const issueGuestJoin = useIssueGuestJoinTokenMutation()
+	const startSession = useAppointmentStatusMutation()
 	const [error, setError] = React.useState<string | null>(null)
+	const [guestNeedsIdentity, setGuestNeedsIdentity] = React.useState(false)
+	const [guestIdentityOk, setGuestIdentityOk] = React.useState(false)
+	const authRedirectedRef = React.useRef(false)
+	const guestPreparedRef = React.useRef(false)
 	const endedLocallyRef = React.useRef(false)
 	const sessionEndedRef = React.useRef(false)
+	const [inviteOpen, setInviteOpen] = React.useState(false)
 
 	const apt = aptQ.data as Appointment | undefined
 	const isEnp = payload?.participantRole === "enp"
@@ -61,15 +83,37 @@ export function AppointmentMeetingContent({ appointmentId }: { appointmentId: st
 				/* ignore quota / private mode */
 			}
 			clearJoinPayload(appointmentId)
-			router.replace("/appointments" as Route)
+			router.replace((isGuestParticipant ? "/dashboard" : "/appointments") as Route)
 		})
 		return () => off()
-	}, [appointmentId, router])
+	}, [appointmentId, isGuestParticipant, router])
+
+	React.useEffect(() => {
+		if (!isGuestInvite || sessionPending || session?.user?.id) return
+		if (authRedirectedRef.current) return
+		authRedirectedRef.current = true
+		const returnPath = buildGuestMeetingPath(appointmentId, guestInviteToken!)
+		savePostLoginRedirect(returnPath)
+		router.replace(`/login?redirect=${encodeURIComponent(returnPath)}` as Route)
+	}, [appointmentId, guestInviteToken, isGuestInvite, router, session?.user?.id, sessionPending])
 
 	const preparedRef = React.useRef(false)
 	React.useEffect(() => {
 		preparedRef.current = false
+		guestPreparedRef.current = false
 	}, [appointmentId])
+
+	async function prepareGuestJoin() {
+		if (!guestInviteToken) return
+		setError(null)
+		setGuestNeedsIdentity(false)
+		const join = (await issueGuestJoin.mutateAsync({
+			appointmentId,
+			guestInviteToken,
+		})) as JoinTokenPayload
+		storeJoinPayload(appointmentId, join)
+		setPayload(join)
+	}
 
 	React.useEffect(() => {
 		let cancelled = false
@@ -78,6 +122,32 @@ export function AppointmentMeetingContent({ appointmentId }: { appointmentId: st
 		if (cached) {
 			setPayload(cached)
 			return undefined
+		}
+
+		if (isGuestInvite) {
+			if (sessionPending || !session?.user?.id) return undefined
+			if (guestNeedsIdentity && !guestIdentityOk) return undefined
+			if (guestPreparedRef.current) return undefined
+			guestPreparedRef.current = true
+			;(async () => {
+				try {
+					await prepareGuestJoin()
+				} catch (e) {
+					guestPreparedRef.current = false
+					if (cancelled) return
+					const msg = getOrpcMutationErrorMessage(
+						e,
+						"Could not join this meeting. Ask the notary to confirm the session is live."
+					)
+					if (/identity|hyperverge|liveness|google/i.test(msg)) {
+						setGuestNeedsIdentity(true)
+					}
+					setError(msg)
+				}
+			})()
+			return () => {
+				cancelled = true
+			}
 		}
 
 		if (!apt || !canAccessMeetingLobby(apt)) return undefined
@@ -100,7 +170,7 @@ export function AppointmentMeetingContent({ appointmentId }: { appointmentId: st
 					setError(
 						getOrpcMutationErrorMessage(
 							e,
-							"Could not prepare the meeting connection. Confirm LiveKit env on the API, identity checks, then use the lobby again."
+							"Could not prepare the meeting connection. Confirm LiveKit env on the API and identity checks, or open the session lobby first."
 						)
 					)
 				}
@@ -113,11 +183,27 @@ export function AppointmentMeetingContent({ appointmentId }: { appointmentId: st
 		// We intentionally key off appointment identity/status only.
 		// Mutation objects can be unstable between renders and trigger update loops.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [appointmentId, apt?.id, apt?.status])
+	}, [
+		appointmentId,
+		apt?.id,
+		apt?.status,
+		guestIdentityOk,
+		guestInviteToken,
+		guestNeedsIdentity,
+		isGuestInvite,
+		session?.user?.id,
+		sessionPending,
+	])
+
+	React.useEffect(() => {
+		if (!isGuestInvite || !guestIdentityOk || !session?.user?.id) return
+		if (readJoinPayload(appointmentId)) return
+		guestPreparedRef.current = false
+	}, [appointmentId, guestIdentityOk, isGuestInvite, session?.user?.id])
 
 	function onLeave() {
 		clearJoinPayload(appointmentId)
-		router.push("/appointments" as Route)
+		router.push((isGuestParticipant ? "/dashboard" : "/appointments") as Route)
 	}
 
 	function onDisconnected() {
@@ -142,10 +228,35 @@ export function AppointmentMeetingContent({ appointmentId }: { appointmentId: st
 		}
 	}
 
-	if (aptQ.isLoading) {
+	if (isGuestInvite && sessionPending) {
+		return <p className="text-muted-foreground text-sm">Checking sign-in…</p>
+	}
+
+	if (isGuestInvite && !session?.user?.id) {
+		return <p className="text-muted-foreground text-sm">Redirecting to sign in…</p>
+	}
+
+	if (isGuestInvite && guestNeedsIdentity && !guestIdentityOk) {
+		return (
+			<div className="mx-auto max-w-lg space-y-4 px-4 py-8">
+				<h1 className="text-lg font-semibold tracking-tight">Join live session</h1>
+				<p className="text-muted-foreground text-sm">
+					Complete a quick identity check, then you will enter the meeting automatically.
+				</p>
+				<LobbyHypervergeLivenessCheck
+					appointmentId={appointmentId}
+					guestInviteToken={guestInviteToken}
+					onVerifiedChange={setGuestIdentityOk}
+				/>
+				{error ? <p className="text-destructive text-sm">{error}</p> : null}
+			</div>
+		)
+	}
+
+	if (!isGuestParticipant && aptQ.isLoading) {
 		return <p className="text-muted-foreground text-sm">Loading meeting…</p>
 	}
-	if (aptQ.isError || !apt) {
+	if (!isGuestParticipant && (aptQ.isError || !apt)) {
 		return (
 			<div className="space-y-4">
 				<p className="text-destructive text-sm">We could not load this appointment.</p>
@@ -155,7 +266,7 @@ export function AppointmentMeetingContent({ appointmentId }: { appointmentId: st
 			</div>
 		)
 	}
-	if (!canAccessMeetingLobby(apt)) {
+	if (!isGuestParticipant && apt && !canAccessMeetingLobby(apt)) {
 		return (
 			<div className="space-y-4">
 				<p className="text-muted-foreground text-sm">
@@ -169,34 +280,68 @@ export function AppointmentMeetingContent({ appointmentId }: { appointmentId: st
 	}
 	if (
 		(!payload?.token || !payload.livekitUrl?.trim()) &&
-		(issueJoin.isPending || startSession.isPending)
+		(issueJoin.isPending || issueGuestJoin.isPending || startSession.isPending)
 	) {
-		return <p className="text-muted-foreground text-sm">Connecting…</p>
+		return (
+			<p className="text-muted-foreground px-4 py-8 text-sm">
+				{isGuestInvite ? "Joining meeting…" : "Connecting…"}
+			</p>
+		)
 	}
 	if (error || !payload?.token || !payload.livekitUrl?.trim()) {
 		return (
-			<div className="max-w-xl space-y-4">
+			<div className="mx-auto max-w-xl space-y-4 px-4 py-8">
 				<p className="text-destructive text-sm">
-					{error ?? "Missing join credentials. Use the lobby page first."}
+					{error ??
+						(isGuestInvite
+							? "Could not join the meeting. Ask the notary for a new invite link."
+							: "Missing join credentials. Open the session lobby first.")}
 				</p>
-				<p className="text-muted-foreground text-xs">
-					Tips: set <span className="font-mono">LIVEKIT_URL</span>,{" "}
-					<span className="font-mono">LIVEKIT_API_KEY</span>, and{" "}
-					<span className="font-mono">LIVEKIT_API_SECRET</span> on the backend. For local dev
-					without Hyperverge / ENP IDV gates, try{" "}
-					<span className="font-mono">SESSION_DEV_RELAX_IDENTITY=true</span> (development only).
-				</p>
-				<Link
-					href={`/appointments/${appointmentId}/lobby` as Route}
-					className={buttonVariants({ variant: "outline" })}
-				>
-					Open lobby
-				</Link>
+				{!isGuestInvite ? (
+					<>
+						<p className="text-muted-foreground text-xs">
+							Tips: set <span className="font-mono">LIVEKIT_URL</span>,{" "}
+							<span className="font-mono">LIVEKIT_API_KEY</span>, and{" "}
+							<span className="font-mono">LIVEKIT_API_SECRET</span> on the backend. For local dev
+							without Hyperverge / ENP IDV gates, try{" "}
+							<span className="font-mono">SESSION_DEV_RELAX_IDENTITY=true</span> (development only).
+						</p>
+						<Link
+							href={`/appointments/${appointmentId}/lobby` as Route}
+							className={buttonVariants({ variant: "outline" })}
+						>
+							Open session lobby
+						</Link>
+					</>
+				) : (
+					<Button
+						type="button"
+						variant="outline"
+						onClick={() => {
+							guestPreparedRef.current = false
+							setError(null)
+							void prepareGuestJoin().catch(e => {
+								const msg = getOrpcMutationErrorMessage(e, "Could not join the meeting.")
+								if (/identity|hyperverge|liveness|google/i.test(msg)) {
+									setGuestNeedsIdentity(true)
+								}
+								setError(msg)
+							})
+						}}
+					>
+						Try again
+					</Button>
+				)}
 			</div>
 		)
 	}
 
-	const roleLabel = payload.participantRole === "enp" ? "ENP" : "Client"
+	const roleLabel =
+		payload.participantRole === "enp"
+			? "ENP"
+			: payload.participantRole === "guest_signer"
+				? "Guest"
+				: "Client"
 
 	return (
 		<div className="mx-[calc(50%-50vw)] w-screen max-w-[100vw] min-w-0 shrink-0 overflow-x-hidden px-4 pb-6 sm:px-6 lg:px-8">
@@ -204,18 +349,18 @@ export function AppointmentMeetingContent({ appointmentId }: { appointmentId: st
 				<div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
 					<div className="flex min-w-0 flex-wrap items-center gap-3">
 						<Link
-							href={"/appointments" as Route}
+							href={(isGuestParticipant ? "/dashboard" : "/appointments") as Route}
 							className={cn(
 								buttonVariants({ variant: "ghost", size: "sm" }),
 								"-ms-2 inline-flex shrink-0"
 							)}
-							title="Return to appointments list"
+							title={isGuestParticipant ? "Return to dashboard" : "Return to appointments list"}
 						>
-							← Appointments
+							{isGuestParticipant ? "← Dashboard" : "← Appointments"}
 						</Link>
 						<div className="min-w-0">
 							<h1 className="truncate text-sm font-semibold">Live session</h1>
-							<p className="text-muted-foreground truncate text-xs">{apt.title}</p>
+							<p className="text-muted-foreground truncate text-xs">{apt?.title ?? "Live session"}</p>
 						</div>
 						<Badge variant="secondary">{roleLabel}</Badge>
 						<span className="text-muted-foreground truncate text-xs" title={payload.displayName}>
@@ -223,6 +368,16 @@ export function AppointmentMeetingContent({ appointmentId }: { appointmentId: st
 						</span>
 					</div>
 					<div className="flex shrink-0 flex-wrap items-center gap-2">
+						{isEnp ? (
+							<Button
+								variant="secondary"
+								size="sm"
+								onClick={() => setInviteOpen(true)}
+								title="Invite a principal or witness by email or link"
+							>
+								Invite guest
+							</Button>
+						) : null}
 						{isEnp ? (
 							<Button
 								variant="destructive"
@@ -331,6 +486,14 @@ export function AppointmentMeetingContent({ appointmentId }: { appointmentId: st
 				isConfirming={documentSigning.isConfirmingPlot}
 				onConfirm={() => void documentSigning.handleConfirmPlotDone()}
 			/>
+
+			{isEnp ? (
+				<InviteGuestDialog
+					appointmentId={appointmentId}
+					open={inviteOpen}
+					onOpenChange={setInviteOpen}
+				/>
+			) : null}
 		</div>
 	)
 }

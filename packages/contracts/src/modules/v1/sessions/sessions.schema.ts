@@ -52,8 +52,25 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 		livekitRoomName: z.string(),
 		participantRole: SessionParticipantRoleSchema,
 		displayName: z.string(),
+		appointmentTitle: z.string(),
+		enpName: z.string(),
 	}),
 ])
+
+export const SessionGuestIntendedRoleSchema = z.enum(["principal", "witness"])
+
+export const InviteSessionGuestInputSchema = z.object({
+	appointmentId: z.string().uuid(),
+	recipientEmail: z.string().email(),
+	intendedRole: SessionGuestIntendedRoleSchema,
+	sendEmail: z.boolean().default(true),
+})
+
+export const InviteSessionGuestOutputSchema = z.object({
+	guestInviteToken: z.string(),
+	expiresAt: z.string(),
+	joinMeetingUrl: z.string().url(),
+})
 
 export const IssueJoinTokenInputSchema = z.object({
 	appointmentId: z.string().uuid(),
@@ -61,6 +78,7 @@ export const IssueJoinTokenInputSchema = z.object({
 
 export const SessionLivenessAppointmentInputSchema = z.object({
 	appointmentId: z.string().uuid(),
+	guestInviteToken: z.string().min(8).optional(),
 })
 
 export const StartHostedLivenessResponseSchema = z.object({
@@ -88,6 +106,7 @@ export const LivenessDecisionSchema = z.object({
 export const CompleteSessionLivenessInputSchema = z.object({
 	appointmentId: z.string().uuid(),
 	transactionId: z.string().min(1),
+	guestInviteToken: z.string().min(8).optional(),
 })
 
 export const CompleteSessionLivenessResponseSchema = z.object({
@@ -362,3 +381,5 @@ export type MarkMeetingDocumentPlottedResult = z.infer<
 >
 export type InitiateMeetingSigningResult = z.infer<typeof InitiateMeetingSigningResultSchema>
 export type MarkSignedForCurrentUserResult = z.infer<typeof MarkSignedForCurrentUserResultSchema>
+export type SessionGuestIntendedRole = z.infer<typeof SessionGuestIntendedRoleSchema>
+export type InviteSessionGuestInput = z.infer<typeof InviteSessionGuestInputSchema>

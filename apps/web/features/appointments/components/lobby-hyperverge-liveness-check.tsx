@@ -20,15 +20,17 @@ import {
 
 interface LobbyHypervergeLivenessCheckProps {
 	appointmentId: string
+	guestInviteToken?: string | null
 	/** When true, parent enables "Enter encrypted meeting". */
 	onVerifiedChange: (verified: boolean) => void
 }
 
 export function LobbyHypervergeLivenessCheck({
 	appointmentId,
+	guestInviteToken,
 	onVerifiedChange,
 }: LobbyHypervergeLivenessCheckProps) {
-	const statusQ = useSessionLivenessStatusQuery(appointmentId)
+	const statusQ = useSessionLivenessStatusQuery(appointmentId, guestInviteToken)
 	const startMut = useStartHostedLivenessMutation()
 	const [lastError, setLastError] = React.useState<string | null>(null)
 
@@ -46,7 +48,10 @@ export function LobbyHypervergeLivenessCheck({
 			const startMutate = startMut.mutateAsync as unknown as (vars: {
 				appointmentId: string
 			}) => Promise<{ redirectUrl?: string | null }>
-			const result = await startMutate({ appointmentId })
+			const result = await startMutate({
+				appointmentId,
+				...(guestInviteToken ? { guestInviteToken } : {}),
+			})
 			if (!result.redirectUrl) {
 				throw new Error("No redirect URL returned from HyperVerge")
 			}

@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/core/components/ui/card"
 import { getApiUrl, getAppUrl } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
+import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
 import { GoogleIcon } from "./social-icons"
 
@@ -41,9 +42,14 @@ function extractErrorDetails(raw: unknown, endpoint: string, fallback: string): 
 
 interface FullPageSocialAuthProps {
 	mode?: "login" | "register"
+	/** After OAuth, return here (e.g. guest session lobby). Falls back to dashboard/onboarding. */
+	postAuthRedirectPath?: string | null
 }
 
-export function FullPageSocialAuth({ mode = "login" }: FullPageSocialAuthProps) {
+export function FullPageSocialAuth({
+	mode = "login",
+	postAuthRedirectPath,
+}: FullPageSocialAuthProps) {
 	const [isPending, setIsPending] = React.useState(false)
 	const [errorDetails, setErrorDetails] = React.useState<SSOErrorDetails | null>(null)
 
@@ -54,6 +60,9 @@ export function FullPageSocialAuth({ mode = "login" }: FullPageSocialAuthProps) 
 		const apiUrl = getApiUrl()
 		const endpoint = `${apiUrl}/auth/sign-in/social`
 		try {
+			if (postAuthRedirectPath) {
+				savePostLoginRedirect(postAuthRedirectPath)
+			}
 			const callbackURL = `${getAppUrl()}/oauth/callback`
 			console.info("[SSO] starting Google sign-in", {
 				endpoint,
@@ -187,7 +196,11 @@ export function FullPageSocialAuth({ mode = "login" }: FullPageSocialAuthProps) 
 					<>
 						Already have an account?{" "}
 						<Link
-							href={"/login" as Route}
+							href={
+								(postAuthRedirectPath
+									? `/login?redirect=${encodeURIComponent(postAuthRedirectPath)}`
+									: "/login") as Route
+							}
 							className="text-foreground underline-offset-4 hover:underline"
 						>
 							Sign in
@@ -197,7 +210,11 @@ export function FullPageSocialAuth({ mode = "login" }: FullPageSocialAuthProps) 
 					<>
 						New to qLegal?{" "}
 						<Link
-							href={"/register" as Route}
+							href={
+								(postAuthRedirectPath
+									? `/register?redirect=${encodeURIComponent(postAuthRedirectPath)}`
+									: "/register") as Route
+							}
 							className="text-foreground underline-offset-4 hover:underline"
 						>
 							Create an account

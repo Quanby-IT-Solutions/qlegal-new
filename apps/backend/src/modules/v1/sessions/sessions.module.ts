@@ -1,5 +1,6 @@
 import { forwardRef, Module } from "@nestjs/common"
 
+import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { HypervergeLivenessService } from "@/services/hyperverge/hyperverge-liveness.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
@@ -22,6 +23,7 @@ import { SessionsService } from "./sessions.service"
 		HypervergeKycLogsService,
 		MeetingSignersService,
 		LiveKitTokenService,
+		emailAdapterProvider,
 	],
 	exports: [SessionsService, MeetingSignersService],
 })

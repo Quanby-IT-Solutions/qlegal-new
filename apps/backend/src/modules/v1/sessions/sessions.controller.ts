@@ -87,7 +87,11 @@ export class SessionsController {
 	async startHostedLiveness(@Session() session: UserSession) {
 		return implement(v1.session.startHostedLiveness).handler(async ({ input }) => {
 			const userId = requireAuthSession(session)
-			return this.sessionLiveness.startHostedLiveness(userId, input.appointmentId)
+			return this.sessionLiveness.startHostedLiveness(
+				userId,
+				input.appointmentId,
+				input.guestInviteToken
+			)
 		})
 	}
 
@@ -95,7 +99,11 @@ export class SessionsController {
 	async getSessionLivenessStatus(@Session() session: UserSession) {
 		return implement(v1.session.getSessionLivenessStatus).handler(async ({ input }) => {
 			const userId = requireAuthSession(session)
-			return this.sessionLiveness.getSessionLivenessStatus(userId, input.appointmentId)
+			return this.sessionLiveness.getSessionLivenessStatus(
+				userId,
+				input.appointmentId,
+				input.guestInviteToken
+			)
 		})
 	}
 
@@ -106,7 +114,8 @@ export class SessionsController {
 			return this.sessionLiveness.completeSessionLiveness(
 				userId,
 				input.appointmentId,
-				input.transactionId
+				input.transactionId,
+				input.guestInviteToken
 			)
 		})
 	}
@@ -135,6 +144,15 @@ export class SessionsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
 			return this.service.enableGuestSigner(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.session.inviteSessionGuest)
+	async inviteSessionGuest(@Session() session: UserSession) {
+		return implement(v1.session.inviteSessionGuest).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.inviteSessionGuest(qlegal, input)
 		})
 	}
 

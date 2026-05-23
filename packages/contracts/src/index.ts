@@ -35,6 +35,7 @@ export type {
 	DocoChainPlotLinkResult,
 	DocoChainSignLinkResult,
 	InitiateMeetingSigningResult,
+	InviteSessionGuestInput,
 	JoinTokenPayload,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
@@ -44,6 +45,7 @@ export type {
 	MeetingSignerParticipant,
 	NotarialSession,
 	SessionChatMessage,
+	SessionGuestIntendedRole,
 	SessionStatus,
 } from "./modules/v1/sessions/sessions.schema.js"
 export type {
