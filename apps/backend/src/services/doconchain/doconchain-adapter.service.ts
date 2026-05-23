@@ -2623,6 +2623,58 @@ export class DoconchainAdapterService {
 		return false
 	}
 
+	/** Download sealed notarized PDF bytes (cache → project fast URL → optional vault in fast path). */
+	async fetchNotarizedPdfBytes(args: {
+		token: string
+		projectUuid: string
+		/** When true, run a vault scan if the fast project path has no sealed PDF yet. */
+		tryVault?: boolean
+	}): Promise<Buffer | null> {
+		const projectUuid = args.projectUuid.trim()
+		if (!projectUuid || args.token.startsWith("mock_dc_token_")) return null
+
+		const cached = await readNotarizedPdfBytesCache(projectUuid)
+		if (cached) return cached
+
+		let url = await this.fetchSignedPdfUrlFromProjectFast(args)
+		if (!url?.startsWith("http") && args.tryVault) {
+			const baseUrl = env.DOCONCHAIN_API_URL
+			if (baseUrl?.trim()) {
+				const isSealedPdfUrl = (u: string) =>
+					!this.isLikelyPreSealVaultPdfUrl(u) && !this.isLikelyInterimSignedWithoutNotarialSeal(u)
+				const vault = await this.resolveVaultNotarizedPdf({
+					token: args.token,
+					projectUuid,
+					maxVaultListPages: MEETING_VAULT_LIST_MAX_PAGES,
+				})
+				if (
+					vault.outcome === "ok" &&
+					vault.signedPdfUrl?.startsWith("http") &&
+					isSealedPdfUrl(vault.signedPdfUrl)
+				) {
+					url = vault.signedPdfUrl
+					this.setMeetingNotarizedPdfCache(projectUuid, url)
+				}
+			}
+		}
+		if (!url?.startsWith("http")) return null
+
+		const headers = {
+			Authorization: `Bearer ${args.token}`,
+			Accept: "application/pdf, */*",
+		} as const
+		try {
+			const pdfRes = await fetch(url, { headers, redirect: "follow" })
+			if (!pdfRes.ok) return null
+			const buf = Buffer.from(await pdfRes.arrayBuffer())
+			if (buf.length < 5 || buf.subarray(0, 4).toString("ascii") !== "%PDF") return null
+			await writeNotarizedPdfBytesCache(projectUuid, buf)
+			return buf
+		} catch {
+			return null
+		}
+	}
+
 	/**
 	 * In-meeting notarized PDF: cache → quick project download/GET (`Document Completed`) → throttled vault scan.
 	 * Vault list paging is expensive; do not run it on every meeting poll or page refresh.

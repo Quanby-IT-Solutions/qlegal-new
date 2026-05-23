@@ -49,7 +49,15 @@ export class SmtpEmailAdapter implements EmailAdapter {
 		return `"${name}" <${address}>`
 	}
 
-	private async deliver(to: string, subject: string, text: string, html?: string) {
+	private async deliver(
+		to: string,
+		subject: string,
+		text: string,
+		opts?: {
+			html?: string
+			attachments?: Array<{ filename: string; content: Buffer; contentType?: string }>
+		}
+	) {
 		if (!isSmtpEmailConfigured()) {
 			this.log.warn(`SMTP not configured; skipping email to ${to}`)
 			return
@@ -61,7 +69,8 @@ export class SmtpEmailAdapter implements EmailAdapter {
 				to,
 				subject,
 				text,
-				...(html ? { html } : {}),
+				...(opts?.html ? { html: opts.html } : {}),
+				...(opts?.attachments?.length ? { attachments: opts.attachments } : {}),
 			})
 			this.log.log(`Email sent to ${to} — ${subject} (${info.messageId ?? "ok"})`)
 		} catch (e) {
@@ -87,6 +96,28 @@ export class SmtpEmailAdapter implements EmailAdapter {
 		to: string,
 		payload: { subject: string; html: string; text: string }
 	) {
-		await this.deliver(to, payload.subject, payload.text, payload.html)
+		await this.deliver(to, payload.subject, payload.text, { html: payload.html })
+	}
+
+	async sendNotarizedPdfDelivery(
+		to: string,
+		payload: {
+			subject: string
+			html: string
+			text: string
+			filename: string
+			pdf: Buffer
+		}
+	) {
+		await this.deliver(to, payload.subject, payload.text, {
+			html: payload.html,
+			attachments: [
+				{
+					filename: payload.filename,
+					content: payload.pdf,
+					contentType: "application/pdf",
+				},
+			],
+		})
 	}
 }

@@ -22,4 +22,16 @@ export interface EmailAdapter {
 		to: string,
 		payload: { subject: string; html: string; text: string }
 	): Promise<void>
+
+	/** Sealed notarized PDF attachment for principals and witnesses (not ENP). */
+	sendNotarizedPdfDelivery(
+		to: string,
+		payload: {
+			subject: string
+			html: string
+			text: string
+			filename: string
+			pdf: Buffer
+		}
+	): Promise<void>
 }

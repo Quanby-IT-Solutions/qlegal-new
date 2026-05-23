@@ -21,4 +21,19 @@ export class ConsoleEmailAdapter implements EmailAdapter {
 		this.log.log(`[email:quicksign_session_invite] to=${to} subject=${payload.subject}`)
 		this.log.debug(payload.text)
 	}
+
+	async sendNotarizedPdfDelivery(
+		to: string,
+		payload: {
+			subject: string
+			html: string
+			text: string
+			filename: string
+			pdf: Buffer
+		}
+	) {
+		this.log.log(
+			`[email:notarized_pdf] to=${to} subject=${payload.subject} attachment=${payload.filename} (${payload.pdf.length} bytes)`
+		)
+	}
 }

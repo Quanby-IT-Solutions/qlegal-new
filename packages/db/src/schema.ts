@@ -616,6 +616,8 @@ export const quicksignProjects = createTable(
 			.references(() => appointments.id, { onDelete: "set null" }),
 		expiresAt: t.timestamp("expires_at"),
 		completedAt: t.timestamp("completed_at"),
+		/** Set after principal/witness notarized PDF delivery emails are sent. */
+		notarizedPdfEmailedAt: t.timestamp("notarized_pdf_emailed_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),

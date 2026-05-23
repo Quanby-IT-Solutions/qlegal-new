@@ -22,6 +22,7 @@ import {
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-session-invite-email"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
@@ -70,7 +71,8 @@ export class QuicksignService {
 		private readonly sessions: SessionsService,
 		@Inject(forwardRef(() => MeetingSignersService))
 		private readonly meetingSigners: MeetingSignersService,
-		private readonly registry: RegistryService
+		private readonly registry: RegistryService,
+		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService
 	) {}
 
 	private async resolveSubOrgIds(ctx: QlegalSessionContext): Promise<string[]> {
@@ -558,17 +560,35 @@ export class QuicksignService {
 	): Promise<{ signingComplete: boolean; registrySynced: boolean }> {
 		const projectUuid = row.doconchainProjectUuid?.trim()
 		const appointmentId = row.appointmentId
-		if (!projectUuid || !appointmentId) {
+		if (!projectUuid) {
 			return { signingComplete: row.status === "completed", registrySynced: false }
 		}
 
 		await this.syncSignatoriesFromDoconchain(row.id, projectUuid, enpEmail)
-		const { allSigned, dcCompleted } = await this.syncMeetingSignaturesFromDoconchain(
-			appointmentId,
-			row.documentFileObjectId,
-			projectUuid,
-			enpEmail
-		)
+
+		let allSigned = false
+		let dcCompleted = false
+
+		if (appointmentId) {
+			const meeting = await this.syncMeetingSignaturesFromDoconchain(
+				appointmentId,
+				row.documentFileObjectId,
+				projectUuid,
+				enpEmail
+			)
+			allSigned = meeting.allSigned
+			dcCompleted = meeting.dcCompleted
+		} else {
+			try {
+				const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+				const details = await this.dc.getProjectDetails({ token, projectUuid })
+				dcCompleted = Boolean(details && isDoconchainProjectCompleted(details))
+				const signers = await this.loadSigners(row.id)
+				allSigned = signers.length > 0 && signers.every(s => s.signedAt != null)
+			} catch {
+				/* DC unavailable */
+			}
+		}
 
 		if (allSigned || dcCompleted) {
 			const now = new Date()
@@ -577,6 +597,16 @@ export class QuicksignService {
 					.update(quicksignProjects)
 					.set({ status: "completed", completedAt: now, updatedAt: now })
 					.where(eq(quicksignProjects.id, row.id))
+			}
+			if (!row.notarizedPdfEmailedAt) {
+				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(row.id)
+			}
+		}
+
+		if (!appointmentId) {
+			return {
+				signingComplete: allSigned || dcCompleted || row.status === "completed",
+				registrySynced: false,
 			}
 		}
 

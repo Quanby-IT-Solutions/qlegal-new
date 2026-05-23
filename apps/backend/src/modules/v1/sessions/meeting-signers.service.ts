@@ -30,6 +30,7 @@ import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
+import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
@@ -41,7 +42,10 @@ type MeetingSignerRole = "notary" | "principal" | "witness"
 export class MeetingSignersService {
 	private readonly log = new Logger(MeetingSignersService.name)
 
-	constructor(private readonly dc: DoconchainAdapterService) {}
+	constructor(
+		private readonly dc: DoconchainAdapterService,
+		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService
+	) {}
 
 	async listMeetingSignerParticipants(
 		ctx: QlegalSessionContext | null,
@@ -327,6 +331,10 @@ export class MeetingSignersService {
 		// meeting UI on re-entry. View/Download use GET …/notarized-pdf (proxy) on demand.
 		const notarizedDocumentUrl: string | null = null
 
+		if (completed && qs?.id) {
+			this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
+		}
+
 		return {
 			signers,
 			persistedSignerCount: qsSignerCount,
@@ -519,6 +527,10 @@ export class MeetingSignersService {
 				.update(quicksignProjects)
 				.set({ status: "completed", completedAt: now, updatedAt: now })
 				.where(eq(quicksignProjects.id, qs.id))
+		}
+
+		if ((allSignedLocally || dcCompleted) && !qs.notarizedPdfEmailedAt) {
+			this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
 		}
 
 		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
@@ -885,6 +897,7 @@ export class MeetingSignersService {
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 				plotCompletedAt: quicksignProjects.plotCompletedAt,
 				status: quicksignProjects.status,
+				notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
 			})
 			.from(quicksignProjects)
 			.where(
