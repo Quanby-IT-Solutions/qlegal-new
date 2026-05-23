@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm"
 import { enpProfiles, fileObjects, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { env } from "@/config/env.config"
+import { doconchainDevMockOnFailure, env } from "@/config/env.config"
 import { buildDoconchainStampJsonFromEnpRow } from "@/utils/build-doconchain-document-stamp"
 
 import { DoconchainAdapterService } from "./doconchain-adapter.service"
@@ -94,7 +94,11 @@ export class DoconchainProjectProvisionService {
 		const { stream } = await this.files.openDownloadStream(args.fileObjectId, args.subOrgIds)
 		const pdf = await readableToBuffer(stream)
 		const docStamp = buildDoconchainStampJsonFromEnpRow(enp)
-		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+		const devMock = doconchainDevMockOnFailure()
+		const token = await this.dc.getAccessToken(enp.email, {
+			allowOrgFallback: true,
+			allowMock: devMock || !this.dc.isConfigured(),
+		})
 		if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
 			this.log.warn(
 				`DC TOKEN (sensitive) ${args.logContext} email=${enp.email} token=${token}`
@@ -105,7 +109,7 @@ export class DoconchainProjectProvisionService {
 			pdf,
 			filename: pdfFilenameForDoconchain(args.documentName),
 			documentStampJson: docStamp,
-			allowMock: false,
+			allowMock: devMock || !this.dc.isConfigured() || token.startsWith("mock_dc_token_"),
 		})
 		if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
 			this.log.warn(

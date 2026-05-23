@@ -12,7 +12,6 @@ import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
 	openNotarizedPdfFromApiUrl,
-	prefetchNotarizedPdfBlob,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { env } from "@/env"
 
@@ -21,7 +20,7 @@ interface QuicksignNotarizedPdfActionsProps {
 	documentFileId: string
 	documentTitle: string
 	registrySynced: boolean
-	/** When false, prefetch is skipped (signatures still syncing in our DB / DocOnChain). */
+	/** When false, signatures are still syncing in our DB / DocOnChain. */
 	canAccessNotarized: boolean
 }
 
@@ -40,68 +39,27 @@ export function QuicksignNotarizedPdfActions({
 	const downloadName = docName.toLowerCase().endsWith(".pdf") ? docName : `${docName}.pdf`
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
 
-	const cachedNotarizedBlobUrlRef = React.useRef<string | null>(null)
-	const prefetchFailLoggedRef = React.useRef(false)
-	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
-	const [notarizedPdfPrefetching, setNotarizedPdfPrefetching] = React.useState(true)
-	const [notarizedPdfReady, setNotarizedPdfReady] = React.useState(false)
-
-	React.useEffect(() => {
-		if (!canAccessNotarized) {
-			setNotarizedPdfPrefetching(false)
-			setNotarizedPdfReady(false)
-			return
-		}
-
-		prefetchFailLoggedRef.current = false
-		setNotarizedPdfPrefetching(true)
-		setNotarizedPdfReady(false)
-		const cancel = prefetchNotarizedPdfBlob(
-			notarizedViewHref,
-			blobUrl => {
-				if (cachedNotarizedBlobUrlRef.current) {
-					URL.revokeObjectURL(cachedNotarizedBlobUrlRef.current)
-				}
-				cachedNotarizedBlobUrlRef.current = blobUrl
-				setNotarizedPdfReady(true)
-				setNotarizedPdfPrefetching(false)
-			},
-			() => {
-				setNotarizedPdfReady(false)
-				setNotarizedPdfPrefetching(false)
-			}
-		)
-
-		return () => {
-			cancel()
-			if (cachedNotarizedBlobUrlRef.current) {
-				URL.revokeObjectURL(cachedNotarizedBlobUrlRef.current)
-				cachedNotarizedBlobUrlRef.current = null
-			}
-		}
-	}, [canAccessNotarized, notarizedViewHref])
+	const [opening, setOpening] = React.useState(false)
 
 	async function handleViewNotarizedPdf() {
-		setNotarizedPdfOpening(true)
+		setOpening(true)
 		try {
-			await openNotarizedPdfFromApiUrl(notarizedViewHref, {
-				cachedBlobUrl: cachedNotarizedBlobUrlRef.current,
-			})
+			await openNotarizedPdfFromApiUrl(notarizedViewHref)
 		} catch (e) {
 			toast.error(notarizedPdfOpenErrorMessage(e))
 		} finally {
-			setNotarizedPdfOpening(false)
+			setOpening(false)
 		}
 	}
 
 	async function handleDownloadNotarizedPdf() {
-		setNotarizedPdfOpening(true)
+		setOpening(true)
 		try {
 			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName)
 		} catch (e) {
 			toast.error(notarizedPdfOpenErrorMessage(e))
 		} finally {
-			setNotarizedPdfOpening(false)
+			setOpening(false)
 		}
 	}
 
@@ -110,28 +68,24 @@ export function QuicksignNotarizedPdfActions({
 			<p className="text-xs font-medium text-green-600 dark:text-green-500">
 				{!canAccessNotarized
 					? "Syncing signature status from DocOnChain…"
-					: notarizedPdfReady
-						? "Notarized PDF ready"
-						: notarizedPdfPrefetching
-							? "Fetching sealed notarized PDF…"
-							: "All signatures complete — use View or Download for the notarized PDF"}
+					: "All signatures complete — use View or Download for the notarized PDF"}
 			</p>
 			<div className="flex flex-wrap gap-2">
 				<Button
 					type="button"
 					size="sm"
 					title="Sealed notarized PDF from DocOnChain"
-					disabled={notarizedPdfOpening}
+					disabled={opening || !canAccessNotarized}
 					onClick={() => void handleViewNotarizedPdf()}
 				>
-					{notarizedPdfOpening ? "Loading PDF…" : "View"}
+					{opening ? "Loading PDF…" : "View"}
 				</Button>
 				<Button
 					type="button"
 					variant="outline"
 					size="sm"
 					title="Sealed notarized PDF from DocOnChain"
-					disabled={notarizedPdfOpening}
+					disabled={opening || !canAccessNotarized}
 					onClick={() => void handleDownloadNotarizedPdf()}
 				>
 					Download

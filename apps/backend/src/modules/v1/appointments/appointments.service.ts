@@ -1,7 +1,7 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm"
+import { and, count, desc, eq, ilike, inArray, isNull, lte, ne, or, sql } from "drizzle-orm"
 
 import type {
 	Appointment,
@@ -17,6 +17,7 @@ import {
 	clientProfiles,
 	enpProfiles,
 	fileObjects,
+	meetingSignatureRequests,
 	quicksignProjects,
 	users,
 } from "@repo/db/schema"
@@ -99,6 +100,43 @@ export class AppointmentsService {
 		@Inject(forwardRef(() => getSessionsService()))
 		private readonly sessions: SessionsService
 	) {}
+
+	/** Mark QuickSign rows completed when every assigned signer has signed (principal Signed page). */
+	private async markQuicksignProjectsCompletedWhenMeetingEnds(
+		appointmentId: string,
+		enpUserId: string
+	): Promise<void> {
+		const docRows = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.appointmentId, appointmentId))
+
+		const now = new Date()
+		for (const doc of docRows) {
+			const sigRows = await db
+				.select({ status: meetingSignatureRequests.status })
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, appointmentId),
+						eq(meetingSignatureRequests.documentFileObjectId, doc.fileObjectId)
+					)
+				)
+			if (!sigRows.length) continue
+			if (!sigRows.every(r => r.status === "signed")) continue
+
+			await db
+				.update(quicksignProjects)
+				.set({ status: "completed", completedAt: now, updatedAt: now })
+				.where(
+					and(
+						eq(quicksignProjects.enpUserId, enpUserId),
+						eq(quicksignProjects.documentFileObjectId, doc.fileObjectId),
+						ne(quicksignProjects.status, "completed")
+					)
+				)
+		}
+	}
 
 	/** Populate notarial registry from DocOnChain project details (end session only). */
 	private populateNotarialRegistryOnMeetingEnd(
@@ -698,6 +736,7 @@ export class AppointmentsService {
 		}
 		if (status === "ended") {
 			await this.sessions.endRoomForAppointment(id)
+			await this.markQuicksignProjectsCompletedWhenMeetingEnds(id, row.enpUserId)
 			this.populateNotarialRegistryOnMeetingEnd(id, row.enpUserId, now)
 		}
 

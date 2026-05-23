@@ -686,7 +686,11 @@ export class RegistryService {
 
 			let url = await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })
 			if (!url?.startsWith("http")) {
-				const vault = await this.dc.resolveVaultNotarizedPdf({ token, projectUuid })
+				const vault = await this.dc.resolveVaultNotarizedPdf({
+					token,
+					projectUuid,
+					maxVaultListPages: 3,
+				})
 				if (vault.outcome === "ok" && vault.signedPdfUrl?.startsWith("http")) {
 					url = vault.signedPdfUrl
 				}
@@ -754,7 +758,6 @@ export class RegistryService {
 			throw new BadRequestException("ENP profile email is required for DocOnChain vault access")
 		}
 
-		this.dc.clearTokenCacheForEmail(enpEmail)
 		let token: string
 		try {
 			token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
@@ -782,13 +785,18 @@ export class RegistryService {
 		})
 		if (streamed) return
 
-		const url =
-			(row.documentUrl?.trim() && row.documentUrl.startsWith("http") ? row.documentUrl : null) ??
-			(await this.resolveNotarizedPdfUrlForRegistryAct(enpUserId, documentFileObjectId))
+		// Do not re-run full vault resolution here — streamVaultNotarizedPdfToResponse already tried cache, project download, and a short vault scan.
+		let url =
+			row.documentUrl?.trim() && row.documentUrl.startsWith("http") ? row.documentUrl : null
+		if (!url) {
+			url =
+				(await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })) ?? null
+		}
 
 		if (url?.startsWith("http")) {
 			const ok = await this.dc.pipeHttpsPdfToExpressResponse(url, token, res, {
 				asAttachment: opts?.download === true,
+				cacheProjectUuid: projectUuid,
 			})
 			if (ok) {
 				if (!row.documentUrl?.trim()) {

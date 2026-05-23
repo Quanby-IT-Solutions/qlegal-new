@@ -25,7 +25,6 @@ import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
 	openNotarizedPdfFromApiUrl,
-	prefetchNotarizedPdfBlob,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -105,55 +104,12 @@ function DocumentInstrumentCard({
 	const typeLabel = formatMeetingDocumentType(attachment.documentType)
 	const sizeText = formatBytes(attachment.sizeBytes)
 
-	const cachedNotarizedBlobUrlRef = React.useRef<string | null>(null)
 	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
-	const [notarizedPdfPrefetching, setNotarizedPdfPrefetching] = React.useState(false)
-	const [notarizedPdfReady, setNotarizedPdfReady] = React.useState(false)
-
-	React.useEffect(() => {
-		if (!signingComplete) {
-			if (cachedNotarizedBlobUrlRef.current) {
-				URL.revokeObjectURL(cachedNotarizedBlobUrlRef.current)
-				cachedNotarizedBlobUrlRef.current = null
-			}
-			setNotarizedPdfReady(false)
-			setNotarizedPdfPrefetching(false)
-			return
-		}
-
-		setNotarizedPdfPrefetching(true)
-		setNotarizedPdfReady(false)
-		const cancel = prefetchNotarizedPdfBlob(
-			notarizedViewHref,
-			blobUrl => {
-				if (cachedNotarizedBlobUrlRef.current) {
-					URL.revokeObjectURL(cachedNotarizedBlobUrlRef.current)
-				}
-				cachedNotarizedBlobUrlRef.current = blobUrl
-				setNotarizedPdfReady(true)
-				setNotarizedPdfPrefetching(false)
-			},
-			() => {
-				setNotarizedPdfReady(false)
-				setNotarizedPdfPrefetching(false)
-			}
-		)
-
-		return () => {
-			cancel()
-			if (cachedNotarizedBlobUrlRef.current) {
-				URL.revokeObjectURL(cachedNotarizedBlobUrlRef.current)
-				cachedNotarizedBlobUrlRef.current = null
-			}
-		}
-	}, [signingComplete, notarizedViewHref])
 
 	async function handleViewNotarizedPdf() {
 		setNotarizedPdfOpening(true)
 		try {
-			await openNotarizedPdfFromApiUrl(notarizedViewHref, {
-				cachedBlobUrl: cachedNotarizedBlobUrlRef.current,
-			})
+			await openNotarizedPdfFromApiUrl(notarizedViewHref)
 		} catch (e) {
 			toast.error(notarizedPdfOpenErrorMessage(e))
 		} finally {
@@ -203,11 +159,9 @@ function DocumentInstrumentCard({
 					) : signingComplete ? (
 						<>
 							<p className="text-xs font-medium text-green-600 dark:text-green-500">
-								{notarizedPdfOpening || notarizedPdfPrefetching
-									? "Waiting to publish the sealed PDF…"
-									: notarizedPdfReady
-										? "Notarized PDF ready — View or Download"
-										: "All signers signed — use View or Download for the notarized PDF"}
+								{notarizedPdfOpening
+									? "Loading notarized PDF…"
+									: "All signers signed — use View or Download for the notarized PDF"}
 							</p>
 							<div className="flex flex-wrap gap-2">
 								<Button
@@ -217,11 +171,7 @@ function DocumentInstrumentCard({
 									disabled={notarizedPdfOpening}
 									onClick={() => void handleViewNotarizedPdf()}
 								>
-									{notarizedPdfOpening
-										? "Loading PDF…"
-										: notarizedPdfPrefetching
-											? "Preparing…"
-											: "View"}
+									{notarizedPdfOpening ? "Loading PDF…" : "View"}
 								</Button>
 								<Button
 									type="button"

@@ -121,6 +121,11 @@ export const env = createEnv({
 		 * (ENP / org fallback). Use when a static token is present in `.env` but vault/detail returns 401 for the wrong DC user.
 		 */
 		DOCONCHAIN_FORCE_GENERATED_TOKEN: z.enum(["true", "false"]).optional(),
+		/**
+		 * When `true` and NODE_ENV is `development`, use mock DC tokens/project UUIDs if
+		 * `/api/v2/generate/token` fails (e.g. DocOnChain staging Redis MISCONF). Plot/sign still need a healthy DC.
+		 */
+		DOCONCHAIN_DEV_MOCK_ON_FAILURE: z.enum(["true", "false"]).optional(),
 
 		/** Supreme Court eNotarization API (E7). Optional: sync returns stub NRID when unset. */
 		SUPREME_COURT_API_URL: z.string().url().optional(),
@@ -202,6 +207,11 @@ export function doconchainOrgEmailFallback(): string | undefined {
 	if (org) return org
 	const legacy = env.DOCONCHAIN_EMAIL?.trim()
 	return legacy || undefined
+}
+
+/** Local-only escape hatch when DocOnChain token mint is down but you still want QuickSign UI flows. */
+export function doconchainDevMockOnFailure(): boolean {
+	return env.NODE_ENV === "development" && env.DOCONCHAIN_DEV_MOCK_ON_FAILURE === "true"
 }
 
 export type Env = typeof env

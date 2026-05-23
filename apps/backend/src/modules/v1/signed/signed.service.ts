@@ -82,6 +82,7 @@ export class SignedService {
 				documentType: appointmentDocuments.documentType,
 				enpUserId: appointments.enpUserId,
 				kind: appointments.kind,
+				appointmentStatus: appointments.status,
 				notarizationType: appointments.notarizationType,
 				docLinkedAt: appointmentDocuments.createdAt,
 				totalCount: sigAgg.totalCount,
@@ -143,8 +144,15 @@ export class SignedService {
 
 		const completedRows = candidateRows.filter(r => {
 			const qs = qsKeys.get(`${r.enpUserId}:${r.fileObjectId}`)
-			if (qs?.status === "completed") return true
-			return (r.signedCount ?? 0) >= (r.totalCount ?? 0)
+			const allSigned = (r.signedCount ?? 0) >= (r.totalCount ?? 0)
+			const qsDone = qs?.status === "completed"
+			if (!allSigned && !qsDone) return false
+
+			const isQuickSign = r.kind === "quicksign"
+			if (isQuickSign) {
+				return qsDone || allSigned || r.appointmentStatus === "ended"
+			}
+			return r.appointmentStatus === "ended" && (allSigned || qsDone)
 		})
 
 		if (completedRows.length === 0) return []

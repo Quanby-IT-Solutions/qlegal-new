@@ -535,6 +535,7 @@ export class MeetingSignersService {
 		if (url?.startsWith("http")) {
 			const ok = await this.dc.pipeHttpsPdfToExpressResponse(url, token, res, {
 				asAttachment: opts?.download === true,
+				cacheProjectUuid: projectUuid,
 			})
 			if (ok) return
 		}

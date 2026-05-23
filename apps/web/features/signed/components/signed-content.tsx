@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useQueryClient } from "@tanstack/react-query"
 
 import type { SignedDocument, UserProfile } from "@repo/contracts"
 
@@ -14,8 +15,14 @@ import {
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 
+import { orpc } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+
 import { useSignedDocumentsQuery } from "../api/signed.hooks"
 import { SignedDocumentActions } from "./signed-document-actions"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const signedApi = orpc as any
 
 function formatCompletedAt(iso: string): string {
 	try {
@@ -66,11 +73,24 @@ function groupByAppointment(docs: SignedDocument[]): GroupedSigned[] {
 }
 
 export function SignedContent() {
+	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isClient = profile?.role === "client"
 
 	const listQ = useSignedDocumentsQuery(Boolean(isClient && !profileQ.isPending))
+
+	React.useEffect(() => {
+		if (!isClient) return
+		const off = subscribeQlegalEvent("appointments:updated", payload => {
+			if (payload.status === "ended") {
+				void queryClient.invalidateQueries({
+					queryKey: signedApi.signed.listDocuments.key(),
+				})
+			}
+		})
+		return off
+	}, [isClient, queryClient])
 	const docs = Array.isArray(listQ.data) ? (listQ.data as SignedDocument[]) : []
 	const grouped = React.useMemo(() => groupByAppointment(docs), [docs])
 

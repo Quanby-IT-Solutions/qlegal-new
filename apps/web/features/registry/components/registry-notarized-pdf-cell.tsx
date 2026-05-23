@@ -9,7 +9,6 @@ import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
 	openNotarizedPdfFromApiUrl,
-	prefetchNotarizedPdfBlob,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { env } from "@/env"
 
@@ -29,41 +28,12 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 	const downloadHref = `${viewHref}?download=1`
 	const downloadName = notarizedPdfDownloadFilename(act)
 
-	const cachedBlobUrlRef = React.useRef<string | null>(null)
 	const [opening, setOpening] = React.useState(false)
-	const [prefetching, setPrefetching] = React.useState(false)
-
-	React.useEffect(() => {
-		if (!canProxyNotarizedPdf) return
-
-		setPrefetching(true)
-		const cancel = prefetchNotarizedPdfBlob(
-			viewHref,
-			blobUrl => {
-				if (cachedBlobUrlRef.current) URL.revokeObjectURL(cachedBlobUrlRef.current)
-				cachedBlobUrlRef.current = blobUrl
-				setPrefetching(false)
-			},
-			() => {
-				setPrefetching(false)
-			}
-		)
-
-		return () => {
-			cancel()
-			if (cachedBlobUrlRef.current) {
-				URL.revokeObjectURL(cachedBlobUrlRef.current)
-				cachedBlobUrlRef.current = null
-			}
-		}
-	}, [canProxyNotarizedPdf, viewHref])
 
 	async function handleView() {
 		setOpening(true)
 		try {
-			await openNotarizedPdfFromApiUrl(viewHref, {
-				cachedBlobUrl: cachedBlobUrlRef.current,
-			})
+			await openNotarizedPdfFromApiUrl(viewHref)
 		} catch (e) {
 			toast.error(notarizedPdfOpenErrorMessage(e))
 		} finally {
@@ -92,7 +62,7 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 					disabled={opening}
 					onClick={() => void handleView()}
 				>
-					{opening ? "Loading PDF…" : prefetching ? "Preparing…" : "View"}
+					{opening ? "Loading PDF…" : "View"}
 				</Button>
 				<Button
 					type="button"
