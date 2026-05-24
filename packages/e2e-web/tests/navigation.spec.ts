@@ -1,27 +1,32 @@
 import { expect, test } from "@playwright/test"
 
 test.describe("protected route guards", () => {
-	test("redirects /dashboard to /login when unauthenticated", async ({ page }) => {
+	test("redirects /dashboard to home when unauthenticated", async ({ page }) => {
 		await page.goto("/dashboard")
-		await expect(page).toHaveURL(/\/login/)
+		await expect(page).not.toHaveURL(/\/dashboard/)
+		await expect(page.getByRole("heading", { level: 1 })).toContainText(/legal services/i)
 	})
 
-	test("redirects /examples/todos to /login when unauthenticated", async ({ page }) => {
+	test("redirects /examples/todos to home when unauthenticated", async ({ page }) => {
 		await page.goto("/examples/todos")
-		await expect(page).toHaveURL(/\/login/)
+		await expect(page).not.toHaveURL(/\/examples\/todos/)
+		await expect(page.getByRole("heading", { level: 1 })).toContainText(/legal services/i)
 	})
 })
 
 test.describe("auth page cross-links", () => {
-	test("Login CTA on home navigates to /login", async ({ page }) => {
+	test("Sign In CTA on home navigates to /login", async ({ page }) => {
 		await page.goto("/")
-		await page.getByRole("link", { name: /login/i }).click()
+		await page
+			.getByRole("link", { name: /sign in/i })
+			.first()
+			.click()
 		await expect(page).toHaveURL(/\/login/)
 	})
 
-	test("login page Sign up link navigates to /register", async ({ page }) => {
+	test("login page Create an account link navigates to /register", async ({ page }) => {
 		await page.goto("/login")
-		await page.getByRole("link", { name: /sign up/i }).click()
+		await page.getByRole("link", { name: /create an account/i }).click()
 		await expect(page).toHaveURL(/\/register/)
 	})
 
