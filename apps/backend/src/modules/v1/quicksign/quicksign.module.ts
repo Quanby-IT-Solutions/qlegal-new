@@ -1,5 +1,6 @@
 import { forwardRef, Module } from "@nestjs/common"
 
+import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 import { NotarizedPdfDeliveryModule } from "@/services/email/notarized-pdf-delivery.module"
 
 import { EventsModule } from "../events/events.module"
@@ -18,6 +19,6 @@ import { QuicksignService } from "./quicksign.service"
 		forwardRef(() => SessionsModule),
 	],
 	controllers: [QuicksignController],
-	providers: [QuicksignService],
+	providers: [QuicksignService, emailAdapterProvider],
 })
 export class QuicksignModule {}
