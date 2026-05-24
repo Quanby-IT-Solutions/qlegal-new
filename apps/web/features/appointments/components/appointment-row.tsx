@@ -20,6 +20,7 @@ interface AppointmentRowProps {
 	appointment: AppointmentRowModel
 	onConfirm: (id: string) => void
 	onDecline: (id: string) => void
+	kycVerified: boolean
 }
 
 const STATUS_VARIANT: Record<AppointmentStatus, "default" | "secondary" | "outline" | "destructive"> = {
@@ -41,6 +42,7 @@ export function AppointmentRow({
 	appointment: a,
 	onConfirm,
 	onDecline,
+	kycVerified,
 }: AppointmentRowProps) {
 	return (
 		<Card size="sm">
@@ -71,13 +73,21 @@ export function AppointmentRow({
 							</Button>
 						</>
 					)}
-					{canAccessMeetingLobby(a as Appointment) && (
+					{canAccessMeetingLobby(a as Appointment) && kycVerified && (
 						<Link
 							href={`/appointments/${a.id}/lobby` as Route}
 							className={cn(buttonVariants({ size: "sm", variant: "default" }), "inline-flex")}
 						>
 							{a.status === "confirmed" ? "Start meeting" : "Join meeting"}
 						</Link>
+					)}
+					{canAccessMeetingLobby(a as Appointment) && !kycVerified && (
+						<span
+							className="text-muted-foreground text-xs"
+							title="Complete identity verification on your Profile first."
+						>
+							Verify identity on Profile to join
+						</span>
 					)}
 				</div>
 			</CardContent>

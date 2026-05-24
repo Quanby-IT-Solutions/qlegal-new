@@ -18,6 +18,7 @@ import {
 	clientProfiles,
 	enpProfiles,
 	hypervergeTransactions,
+	livenessValidations,
 	sessionRoomGuests,
 	sessionMessages,
 	sessionRooms,
@@ -29,6 +30,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { env } from "@/config/env.config"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 
+import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { AppointmentsService } from "../appointments/appointments.service"
 import { EventsService } from "../events/events.service"
 
@@ -110,8 +112,10 @@ export class SessionsService {
 
 		if (isEnp || isClient) {
 			const role = isEnp ? "enp" : "client"
-			const idv = await this.assertIdentityOk(ctx.userId, role === "enp" ? "enp" : "client")
-			if (!idv.ok) return { kind: "identity_required", detail: idv.detail }
+			const profileKyc = await assertProfileKycVerified(ctx.userId, role)
+			if (!profileKyc.ok) return { kind: "identity_required", detail: profileKyc.detail }
+			const liveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId)
+			if (!liveness.ok) return { kind: "identity_required", detail: liveness.detail }
 			const displayName = await this.loadDisplayName(ctx.userId)
 			return {
 				kind: "ok",
@@ -419,34 +423,30 @@ export class SessionsService {
 		return !!row
 	}
 
-	private async assertIdentityOk(
+	private async assertAppointmentLivenessOk(
 		userId: string,
-		role: "enp" | "client"
+		appointmentId: string
 	): Promise<{ ok: true } | { ok: false; detail: string }> {
 		if (env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_IDENTITY === "true") {
 			return { ok: true }
 		}
-		if (env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_CLIENT_HYPERVERGE === "true" && role === "client") {
-			return { ok: true }
-		}
-		if (role === "enp") {
-			const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-			if (!enp) return { ok: false, detail: "ENP profile is required." }
-			if (enp.identityStatus !== "verified") {
-				return {
-					ok: false,
-					detail: "Complete HyperVerge liveness verification before joining the meeting.",
-				}
-			}
-			return { ok: true }
-		}
 
-		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
-		if (!client) return { ok: false, detail: "Client profile is required." }
-		if (client.identityStatus !== "verified") {
+		const [passed] = await db
+			.select({ id: livenessValidations.id })
+			.from(livenessValidations)
+			.where(
+				and(
+					eq(livenessValidations.userId, userId),
+					eq(livenessValidations.appointmentId, appointmentId),
+					eq(livenessValidations.status, "pass")
+				)
+			)
+			.limit(1)
+
+		if (!passed) {
 			return {
 				ok: false,
-				detail: "Complete HyperVerge liveness verification before joining the meeting.",
+				detail: "Complete the session liveness check in the lobby before joining the meeting.",
 			}
 		}
 		return { ok: true }

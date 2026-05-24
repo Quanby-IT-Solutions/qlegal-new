@@ -30,6 +30,7 @@ import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapt
 import { buildDoconchainStampJsonFromEnpRow } from "@/utils/build-doconchain-document-stamp"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
+import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { FilesService } from "../files/files.service"
 import { EventsService } from "../events/events.service"
 import { RegistryService } from "../registry/registry.service"
@@ -511,6 +512,11 @@ export class AppointmentsService {
 			throw new ORPCError("FORBIDDEN", { message: "Only clients can request appointments" })
 		}
 
+		const clientKyc = await assertProfileKycVerified(ctx.userId, "client", "booking")
+		if (!clientKyc.ok) {
+			throw new ORPCError("FORBIDDEN", { message: clientKyc.detail })
+		}
+
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, input.enpId)).limit(1)
 		if (!enp || enp.certificateStatus !== "certified") {
 			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
@@ -612,6 +618,14 @@ export class AppointmentsService {
 			}
 			if (row.status !== "confirmed") {
 				throw new ORPCError("BAD_REQUEST", { message: "Only confirmed appointments can move to in session" })
+			}
+			if (isAssignedEnp) {
+				const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
+				if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+			}
+			if (isAssignedClient) {
+				const clientKyc = await assertProfileKycVerified(ctx.userId, "client")
+				if (!clientKyc.ok) throw new ORPCError("FORBIDDEN", { message: clientKyc.detail })
 			}
 		} else if (status === "ended") {
 			if (!isAssignedEnp) {

@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation"
 
 import { useQueryClient } from "@tanstack/react-query"
 
-import type { Appointment, JoinTokenPayload } from "@repo/contracts"
+import type { Appointment, JoinTokenPayload, UserProfile } from "@repo/contracts"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -18,6 +18,9 @@ import {
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
+import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { orpc } from "@/services/orpc/client"
 
 import { canAccessMeetingLobby } from "../lib/meeting-access"
@@ -33,6 +36,9 @@ export function AppointmentLobbyContent({ appointmentId }: { appointmentId: stri
 	const queryClient = useQueryClient()
 	const router = useRouter()
 	const q = useAppointmentQuery(appointmentId)
+	const profileQ = useAuthProfileMeQuery()
+	const profile = profileQ.data as UserProfile | undefined
+	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const startSession = useAppointmentStatusMutation()
 	const issueJoin = useIssueJoinTokenMutation()
 	const [geoOk, setGeoOk] = React.useState(false)
@@ -64,6 +70,23 @@ export function AppointmentLobbyContent({ appointmentId }: { appointmentId: stri
 				<Link href={"/appointments" as Route} className={buttonVariants({ variant: "outline" })}>
 					Back
 				</Link>
+			</div>
+		)
+	}
+
+	if (profileQ.isLoading) {
+		return <p className="text-muted-foreground text-sm">Loading your profile…</p>
+	}
+
+	if (profile && !kycVerified) {
+		return (
+			<div className="mx-auto flex max-w-2xl flex-col gap-6">
+				<ProfileKycRequiredCard
+					profile={profile}
+					context="lobby"
+					backHref={"/appointments" as Route}
+					backLabel="Back to appointments"
+				/>
 			</div>
 		)
 	}

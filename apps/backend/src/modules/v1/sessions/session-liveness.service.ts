@@ -168,6 +168,12 @@ export class SessionLivenessService {
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
 		const identityVerified = this.isIdentityVerified(enp, client)
+		if (!identityVerified) {
+			throw new ORPCError("PRECONDITION_FAILED", {
+				message:
+					"Complete identity verification on your Profile first, then run the session liveness check.",
+			})
+		}
 
 		const referenceImage = await this.resolveReferenceInputImage(userId)
 
