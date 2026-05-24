@@ -1,5 +1,9 @@
 "use client"
 
+import { useSearchParams } from "next/navigation"
+
+import { readGuestInviteTokenFromSearchParams } from "@/features/appointments/lib/guest-session-url"
+
 import { AppointmentMeetingContent } from "./appointment-meeting-content"
 
 /**
@@ -9,5 +13,10 @@ import { AppointmentMeetingContent } from "./appointment-meeting-content"
  * `AppointmentMeetingContent` is already `"use client"`; LiveKit runs only after hydration.
  */
 export function AppointmentMeetingRouteEntry({ appointmentId }: { appointmentId: string }) {
-	return <AppointmentMeetingContent appointmentId={appointmentId} />
+	const searchParams = useSearchParams()
+	const guestInviteToken = readGuestInviteTokenFromSearchParams(searchParams)
+
+	return (
+		<AppointmentMeetingContent appointmentId={appointmentId} guestInviteToken={guestInviteToken} />
+	)
 }

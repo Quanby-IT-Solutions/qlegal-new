@@ -388,6 +388,9 @@ export function getAdminUserKpis() {
 export function getPaymentKpis() {
 	const total = FIXTURE_PAYMENTS.reduce((s, p) => s + p.amount, 0)
 	const paid = FIXTURE_PAYMENTS.filter(p => p.status === "paid").reduce((s, p) => s + p.amount, 0)
-	const pending = FIXTURE_PAYMENTS.filter(p => p.status === "pending").reduce((s, p) => s + p.amount, 0)
+	const pending = FIXTURE_PAYMENTS.filter(p => p.status === "pending").reduce(
+		(s, p) => s + p.amount,
+		0
+	)
 	return { total, paid, pending }
 }

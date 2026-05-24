@@ -14,7 +14,6 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-
 import { softDeleteUserById } from "@/utils/user-soft-delete"
 
 import { PaymentsService } from "../payments/payments.service"
@@ -36,7 +35,9 @@ type HypervergeApiStatus =
 	| "needs_review"
 	| "expired"
 
-function mapHypervergeToApi(db: "started" | "success" | "fail" | "needs_review"): HypervergeApiStatus {
+function mapHypervergeToApi(
+	db: "started" | "success" | "fail" | "needs_review"
+): HypervergeApiStatus {
 	switch (db) {
 		case "started":
 			return "in_progress"
@@ -61,13 +62,31 @@ function slugify(name: string, id: string): string {
 	return base.length > 0 ? `${base}-${suffix}` : `org-${suffix}`
 }
 
-const terminalSc: Array<typeof registryActs.$inferSelect["scStatus"]> = ["synced", "rejected"]
+const terminalSc: Array<(typeof registryActs.$inferSelect)["scStatus"]> = ["synced", "rejected"]
+
+function deriveCommissionStatus(
+	enp:
+		| Pick<typeof enpProfiles.$inferSelect, "certificateStatus" | "commissionValidUntil">
+		| undefined
+): "active" | "expired" | "suspended" {
+	if (!enp) return "expired"
+	if (enp.certificateStatus === "revoked") return "suspended"
+	const until = enp.commissionValidUntil
+	if (!until) return "expired"
+	return until.getTime() >= Date.now() ? "active" : "expired"
+}
 
 @Injectable()
 export class AdminService {
 	constructor(private readonly payments: PaymentsService) {}
 
-	private async insertAudit(actorUserId: string, eventType: string, targetTable: string | null, targetId: string | null, payload?: Record<string, unknown>) {
+	private async insertAudit(
+		actorUserId: string,
+		eventType: string,
+		targetTable: string | null,
+		targetId: string | null,
+		payload?: Record<string, unknown>
+	) {
 		await db.insert(auditEvents).values({
 			actorUserId,
 			subOrgId: null,
@@ -92,16 +111,28 @@ export class AdminService {
 		return ids.size
 	}
 
+	private async ownerDisplayName(ownerId: string): Promise<string> {
+		const [owner] = await db
+			.select({ name: users.name })
+			.from(users)
+			.where(eq(users.id, ownerId))
+			.limit(1)
+		return owner?.name ?? "Unknown"
+	}
+
 	private async toSubOrgDto(row: typeof subOrgs.$inferSelect) {
 		const memberCount = await this.subOrgMemberCount(row)
+		const ownerName = await this.ownerDisplayName(row.ownerId)
 		return {
 			id: row.id,
 			name: row.name,
 			slug: slugify(row.name, row.id),
 			description: null as string | null,
 			logoUrl: null as string | null,
+			kind: row.kind,
+			ownerName,
 			memberCount,
-			isActive: row.deletedAt == null,
+			isActive: row.deletedAt === null,
 			createdAt: row.createdAt,
 			updatedAt: row.updatedAt,
 		}
@@ -123,10 +154,7 @@ export class AdminService {
 		const now = new Date()
 		const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
 
-		const [userTotal] = await db
-			.select({ n: count() })
-			.from(users)
-			.where(isNull(users.deletedAt))
+		const [userTotal] = await db.select({ n: count() }).from(users).where(isNull(users.deletedAt))
 		const [enpTotal] = await db.select({ n: count() }).from(enpProfiles)
 		const [clientTotal] = await db.select({ n: count() }).from(clientProfiles)
 		const [hvPending] = await db
@@ -172,14 +200,26 @@ export class AdminService {
 			name: string
 			role: "enp" | "client" | "admin" | "sub_org_admin"
 			identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired"
-			certificateStatus: "none" | "studying" | "scheduled" | "failed" | "passed" | "active" | "expired" | "revoked"
+			certificateStatus:
+				| "none"
+				| "studying"
+				| "scheduled"
+				| "failed"
+				| "passed"
+				| "active"
+				| "expired"
+				| "revoked"
 			isActive: boolean
 			createdAt: string
 		}> = []
 
 		for (const u of rows) {
 			const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, u.id)).limit(1)
-			const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, u.id)).limit(1)
+			const [client] = await db
+				.select()
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, u.id))
+				.limit(1)
 			const role = this.deriveAppRole(u.platformRole ?? "none", Boolean(enp), Boolean(client))
 
 			let identityStatus: (typeof out)[number]["identityStatus"] = "unverified"
@@ -201,7 +241,7 @@ export class AdminService {
 				role,
 				identityStatus,
 				certificateStatus,
-				isActive: u.deletedAt == null,
+				isActive: u.deletedAt === null,
 				createdAt: u.createdAt.toISOString(),
 			})
 		}
@@ -230,12 +270,24 @@ export class AdminService {
 
 		const [after] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
 		const r = this.deriveAppRole(after!.platformRole ?? "none", Boolean(enp), Boolean(client))
 
-		let identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired" = "unverified"
-		let certificateStatus: "none" | "studying" | "scheduled" | "failed" | "passed" | "active" | "expired" | "revoked" =
-			"none"
+		let identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired" =
+			"unverified"
+		let certificateStatus:
+			| "none"
+			| "studying"
+			| "scheduled"
+			| "failed"
+			| "passed"
+			| "active"
+			| "expired"
+			| "revoked" = "none"
 		if (enp) {
 			if (enp.identityStatus === "pending") identityStatus = "pending"
 			else if (enp.identityStatus === "verified") identityStatus = "verified"
@@ -252,7 +304,7 @@ export class AdminService {
 			role: r,
 			identityStatus,
 			certificateStatus,
-			isActive: after!.deletedAt == null,
+			isActive: after!.deletedAt === null,
 			createdAt: after!.createdAt.toISOString(),
 		}
 	}
@@ -266,7 +318,11 @@ export class AdminService {
 
 		const out = []
 		for (const t of rows) {
-			const [u] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, t.userId)).limit(1)
+			const [u] = await db
+				.select({ name: users.name, email: users.email })
+				.from(users)
+				.where(eq(users.id, t.userId))
+				.limit(1)
 			const meta = readTxnMeta(t.rawResponseJson)
 			const apiStatus = mapHypervergeToApi(t.status)
 			const reviewed = t.status === "success" || t.status === "fail"
@@ -285,8 +341,17 @@ export class AdminService {
 		return out
 	}
 
-	async reviewIdentity(auditId: string, decision: "approve" | "reject", notes: string | undefined, actorUserId: string) {
-		const [txn] = await db.select().from(hypervergeTransactions).where(eq(hypervergeTransactions.id, auditId)).limit(1)
+	async reviewIdentity(
+		auditId: string,
+		decision: "approve" | "reject",
+		notes: string | undefined,
+		actorUserId: string
+	) {
+		const [txn] = await db
+			.select()
+			.from(hypervergeTransactions)
+			.where(eq(hypervergeTransactions.id, auditId))
+			.limit(1)
 		if (!txn) throw new NotFoundException(`Audit ${auditId} not found`)
 
 		const now = new Date()
@@ -297,14 +362,20 @@ export class AdminService {
 				status: hvStatus,
 				updatedAt: now,
 				rawResponseJson: {
-					...(typeof txn.rawResponseJson === "object" && txn.rawResponseJson !== null ? txn.rawResponseJson : {}),
+					...(typeof txn.rawResponseJson === "object" && txn.rawResponseJson !== null
+						? txn.rawResponseJson
+						: {}),
 					reason: notes ?? null,
 					adminReviewedAt: now.toISOString(),
 				},
 			})
 			.where(eq(hypervergeTransactions.id, auditId))
 
-		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, txn.userId)).limit(1)
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, txn.userId))
+			.limit(1)
 		if (enp) {
 			await db
 				.update(enpProfiles)
@@ -315,12 +386,22 @@ export class AdminService {
 				.where(eq(enpProfiles.userId, txn.userId))
 		}
 
-		await this.insertAudit(actorUserId, "admin_identity_reviewed", "hyperverge_transactions", auditId, {
-			decision,
-			targetUserId: txn.userId,
-		})
+		await this.insertAudit(
+			actorUserId,
+			"admin_identity_reviewed",
+			"hyperverge_transactions",
+			auditId,
+			{
+				decision,
+				targetUserId: txn.userId,
+			}
+		)
 
-		const [u] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, txn.userId)).limit(1)
+		const [u] = await db
+			.select({ name: users.name, email: users.email })
+			.from(users)
+			.where(eq(users.id, txn.userId))
+			.limit(1)
 		const meta = readTxnMeta(txn.rawResponseJson)
 		return {
 			id: txn.id,
@@ -337,7 +418,9 @@ export class AdminService {
 
 	async grantExamRetake(targetUserId: string, adminActorId: string) {
 		const { id } = await this.payments.createAdminRetakeGrant(targetUserId, adminActorId)
-		await this.insertAudit(adminActorId, "admin_exam_retake_granted", "payment_intents", id, { targetUserId })
+		await this.insertAudit(adminActorId, "admin_exam_retake_granted", "payment_intents", id, {
+			targetUserId,
+		})
 		return { paymentIntentId: id }
 	}
 
@@ -350,7 +433,11 @@ export class AdminService {
 
 		const out = []
 		for (const act of rows) {
-			const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, act.enpUserId)).limit(1)
+			const [u] = await db
+				.select({ name: users.name })
+				.from(users)
+				.where(eq(users.id, act.enpUserId))
+				.limit(1)
 			out.push({
 				id: act.id,
 				actNumber: act.actNumber,
@@ -395,14 +482,24 @@ export class AdminService {
 	}
 
 	async revokeCertificate(targetUserId: string, actorUserId: string) {
-		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, targetUserId)).limit(1)
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, targetUserId))
+			.limit(1)
 		if (!enp) throw new NotFoundException("ENP profile not found for user")
 		const now = new Date()
 		await db
 			.update(enpProfiles)
 			.set({ certificateStatus: "revoked", updatedAt: now })
 			.where(eq(enpProfiles.userId, targetUserId))
-		await this.insertAudit(actorUserId, "admin_certificate_revoked", "enp_profiles", targetUserId, {})
+		await this.insertAudit(
+			actorUserId,
+			"admin_certificate_revoked",
+			"enp_profiles",
+			targetUserId,
+			{}
+		)
 		return { ok: true as const }
 	}
 
@@ -412,16 +509,29 @@ export class AdminService {
 
 	async markPaymentPaid(paymentIntentId: string, actorUserId: string) {
 		const dto = await this.payments.markSucceededByAdmin(paymentIntentId, actorUserId)
-		await this.insertAudit(actorUserId, "admin_payment_marked_paid", "payment_intents", paymentIntentId, {})
+		await this.insertAudit(
+			actorUserId,
+			"admin_payment_marked_paid",
+			"payment_intents",
+			paymentIntentId,
+			{}
+		)
 		return dto
 	}
 
 	async listSubOrgs() {
-		const rows = await db.select().from(subOrgs).where(isNull(subOrgs.deletedAt)).orderBy(subOrgs.name)
+		const rows = await db
+			.select()
+			.from(subOrgs)
+			.where(isNull(subOrgs.deletedAt))
+			.orderBy(subOrgs.name)
 		return Promise.all(rows.map(r => this.toSubOrgDto(r)))
 	}
 
-	async createSubOrg(input: { ownerUserId: string; name: string; kind: "personal" | "firm" }, actorUserId: string) {
+	async createSubOrg(
+		input: { ownerUserId: string; name: string; kind: "personal" | "firm" },
+		actorUserId: string
+	) {
 		const [owner] = await db.select().from(users).where(eq(users.id, input.ownerUserId)).limit(1)
 		if (!owner || owner.deletedAt) throw new NotFoundException("Owner user not found")
 
@@ -437,7 +547,9 @@ export class AdminService {
 			})
 			.returning()
 		if (!row) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to create sub-org" })
-		await this.insertAudit(actorUserId, "admin_sub_org_created", "sub_orgs", row.id, { ownerId: input.ownerUserId })
+		await this.insertAudit(actorUserId, "admin_sub_org_created", "sub_orgs", row.id, {
+			ownerId: input.ownerUserId,
+		})
 		return this.toSubOrgDto(row)
 	}
 
@@ -449,7 +561,9 @@ export class AdminService {
 		if (input.name !== undefined) patch.name = input.name
 		const [row] = await db.update(subOrgs).set(patch).where(eq(subOrgs.id, input.id)).returning()
 		if (!row) throw new NotFoundException("Sub-organization not found")
-		await this.insertAudit(actorUserId, "admin_sub_org_updated", "sub_orgs", row.id, { name: input.name })
+		await this.insertAudit(actorUserId, "admin_sub_org_updated", "sub_orgs", row.id, {
+			name: input.name,
+		})
 		return this.toSubOrgDto(row)
 	}
 
@@ -464,21 +578,55 @@ export class AdminService {
 
 	async registryOversight() {
 		const acts = await db.select().from(registryActs)
-		const byEnp = new Map<string, { total: number; pending: number }>()
+		const byEnp = new Map<
+			string,
+			{ total: number; pending: number; failed: number; lastActivity: Date | null }
+		>()
 		for (const a of acts) {
-			const cur = byEnp.get(a.enpUserId) ?? { total: 0, pending: 0 }
+			const cur = byEnp.get(a.enpUserId) ?? {
+				total: 0,
+				pending: 0,
+				failed: 0,
+				lastActivity: null,
+			}
 			cur.total++
 			if (!terminalSc.includes(a.scStatus)) cur.pending++
+			if (a.scStatus === "sync_failed" || a.scStatus === "rejected") cur.failed++
+			const activityAt = a.updatedAt ?? a.executedAt
+			if (!cur.lastActivity || activityAt > cur.lastActivity) {
+				cur.lastActivity = activityAt
+			}
 			byEnp.set(a.enpUserId, cur)
 		}
+
+		const enpUserIds = [...byEnp.keys()]
+		const enpByUserId = new Map<string, typeof enpProfiles.$inferSelect>()
+		if (enpUserIds.length > 0) {
+			const enpRows = await db
+				.select()
+				.from(enpProfiles)
+				.where(inArray(enpProfiles.userId, enpUserIds))
+			for (const row of enpRows) {
+				enpByUserId.set(row.userId, row)
+			}
+		}
+
 		const out = []
 		for (const [enpUserId, stats] of byEnp) {
-			const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, enpUserId)).limit(1)
+			const [u] = await db
+				.select({ name: users.name })
+				.from(users)
+				.where(eq(users.id, enpUserId))
+				.limit(1)
+			const enp = enpByUserId.get(enpUserId)
 			out.push({
 				enpUserId,
 				enpName: u?.name ?? "Unknown",
 				totalActs: stats.total,
 				pendingScActs: stats.pending,
+				failedScActs: stats.failed,
+				lastActivityAt: stats.lastActivity?.toISOString() ?? null,
+				commissionStatus: deriveCommissionStatus(enp),
 			})
 		}
 		return out.sort((a, b) => b.totalActs - a.totalActs)

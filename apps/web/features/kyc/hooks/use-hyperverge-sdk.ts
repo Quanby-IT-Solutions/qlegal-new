@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
-import type { HypervergeWorkflowKind, StartHypervergeAttemptResponse, UserProfile } from "@repo/contracts"
+import type {
+	HypervergeWorkflowKind,
+	StartHypervergeAttemptResponse,
+	UserProfile,
+} from "@repo/contracts"
 
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
@@ -92,7 +96,8 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 		const renewalPending =
 			workflow === "onboarding" &&
 			profile.identityStatus === "unverified" &&
-			profile.identityLastExpiredAt != null &&
+			profile.identityLastExpiredAt !== null &&
+			profile.identityLastExpiredAt !== undefined &&
 			String(profile.identityLastExpiredAt).length > 0
 
 		if (renewalPending && !skipExpiryGate) {
@@ -119,7 +124,10 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 
 		let attempt: StartHypervergeAttemptResponse
 		try {
-			attempt = (await startMut.mutateAsync({ workflow })) as StartHypervergeAttemptResponse
+			const startMutate = startMut.mutateAsync as unknown as (vars: {
+				workflow: HypervergeWorkflowKind
+			}) => Promise<StartHypervergeAttemptResponse>
+			attempt = await startMutate({ workflow })
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : "Could not start verification"
 			setError(msg)
@@ -178,34 +186,39 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			await HyperKYCModule.launch(config, (result: { status: string }) => {
 				const raw = (result?.status ?? "").trim()
 				void (
-					(syncMut.mutateAsync as unknown as (input: { transactionId: string; status: string }) => Promise<unknown>)({
-						transactionId: attempt.transactionId,
-						status: raw || "unknown",
+					syncMut.mutateAsync as unknown as (input: {
+						transactionId: string
+						status: string
+					}) => Promise<unknown>
+				)({
+					transactionId: attempt.transactionId,
+					status: raw || "unknown",
+				})
+					.then(() => {
+						const s = raw.toLowerCase().replace(/\s+/g, "_")
+						if (s === "auto_approved" || s === "approved" || s === "success") {
+							toast.success(
+								"Verification recorded — your status will update when processing completes."
+							)
+						} else if (s === "auto_declined" || s === "declined") {
+							toast.error("Verification was declined. You can try again with clearer documents.")
+						} else if (s === "needs_review" || s === "manual_review") {
+							toast.message("Verification is under review.")
+						} else if (s === "user_cancelled" || s === "user_canceled") {
+							toast.message("Verification cancelled.")
+						} else if (s === "error") {
+							toast.error("Something went wrong during verification.")
+						}
+						onCompleteRef.current?.(s)
 					})
-						.then(() => {
-							const s = raw.toLowerCase().replace(/\s+/g, "_")
-							if (s === "auto_approved" || s === "approved" || s === "success") {
-								toast.success("Verification recorded — your status will update when processing completes.")
-							} else if (s === "auto_declined" || s === "declined") {
-								toast.error("Verification was declined. You can try again with clearer documents.")
-							} else if (s === "needs_review" || s === "manual_review") {
-								toast.message("Verification is under review.")
-							} else if (s === "user_cancelled" || s === "user_canceled") {
-								toast.message("Verification cancelled.")
-							} else if (s === "error") {
-								toast.error("Something went wrong during verification.")
-							}
-							onCompleteRef.current?.(s)
-						})
-						.catch(() => {
-							toast.error("Could not save verification result. Check your connection and try again.")
-							onCompleteRef.current?.("error")
-						})
-						.finally(() => {
-							busyRef.current = false
-							setStatus("done")
-						})
-				)
+					.catch(() => {
+						toast.error("Could not save verification result. Check your connection and try again.")
+						onCompleteRef.current?.("error")
+					})
+					.finally(() => {
+						busyRef.current = false
+						setStatus("done")
+					})
 			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : "Verification failed to open"
@@ -217,7 +230,8 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 		}
 	}, [dismissMut, profileQ.data, skipExpiryGate, startMut, syncMut, workflow])
 
-	const isLoading = status === "loading" || status === "launching" || startMut.isPending || dismissMut.isPending
+	const isLoading =
+		status === "loading" || status === "launching" || startMut.isPending || dismissMut.isPending
 
 	return { launch, isLoading, error, status }
 }

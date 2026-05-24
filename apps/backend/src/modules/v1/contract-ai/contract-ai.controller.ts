@@ -5,11 +5,9 @@ import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
 import { v1 } from "@/config/api-versions.config"
-
 import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
 
 import { applyCommonScenario, applyDelay, getMockScenario } from "../mock-data/mock-scenario.util"
-
 import { ContractAiService } from "./contract-ai.service"
 
 @Controller()

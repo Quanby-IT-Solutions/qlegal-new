@@ -1,9 +1,7 @@
+import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
-import type { Readable } from "node:stream"
-
-import { Inject, Injectable, Logger, forwardRef } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm"
+import { and, count, desc, eq, ilike, inArray, isNull, lte, ne, or, sql } from "drizzle-orm"
 
 import type {
 	Appointment,
@@ -19,28 +17,31 @@ import {
 	clientProfiles,
 	enpProfiles,
 	fileObjects,
+	meetingSignatureRequests,
 	quicksignProjects,
 	users,
 } from "@repo/db/schema"
+
+import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
-import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
-import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
-import { buildDoconchainStampJsonFromEnpRow } from "@/utils/build-doconchain-document-stamp"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
-import { FilesService } from "../files/files.service"
 import { EventsService } from "../events/events.service"
+import { FilesService } from "../files/files.service"
 import { RegistryService } from "../registry/registry.service"
 import type { SessionsService } from "../sessions/sessions.service"
+
 // Lazy require to break the circular value dependency between
 // AppointmentsService and SessionsService at module evaluation time.
 // The forwardRef closure runs at DI-resolution time, after both
 // modules have finished loading.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const getSessionsService = () => require("../sessions/sessions.service").SessionsService as typeof SessionsService
+
+const getSessionsService = () =>
+	require("../sessions/sessions.service").SessionsService as typeof SessionsService
 
 function sha256Hex(value: string): string {
 	return createHash("sha256").update(value, "utf8").digest("hex")
@@ -87,19 +88,6 @@ function fileNameFromS3Key(key: string): string {
 	return parts[parts.length - 1] ?? key
 }
 
-async function readableToBuffer(stream: Readable): Promise<Buffer> {
-	const chunks: Buffer[] = []
-	for await (const chunk of stream) {
-		chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string))
-	}
-	return Buffer.concat(chunks)
-}
-
-function pdfFilenameForDoconchain(name: string): string {
-	const base = name.trim() || "document"
-	return base.toLowerCase().endsWith(".pdf") ? base : `${base}.pdf`
-}
-
 @Injectable()
 export class AppointmentsService {
 	private readonly log = new Logger(AppointmentsService.name)
@@ -109,10 +97,47 @@ export class AppointmentsService {
 		private readonly events: EventsService,
 		private readonly registry: RegistryService,
 		private readonly files: FilesService,
-		private readonly dc: DoconchainAdapterService,
+		private readonly doconchainProvision: DoconchainProjectProvisionService,
 		@Inject(forwardRef(() => getSessionsService()))
 		private readonly sessions: SessionsService
 	) {}
+
+	/** Mark QuickSign rows completed when every assigned signer has signed (principal Signed page). */
+	private async markQuicksignProjectsCompletedWhenMeetingEnds(
+		appointmentId: string,
+		enpUserId: string
+	): Promise<void> {
+		const docRows = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.appointmentId, appointmentId))
+
+		const now = new Date()
+		for (const doc of docRows) {
+			const sigRows = await db
+				.select({ status: meetingSignatureRequests.status })
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, appointmentId),
+						eq(meetingSignatureRequests.documentFileObjectId, doc.fileObjectId)
+					)
+				)
+			if (!sigRows.length) continue
+			if (!sigRows.every(r => r.status === "signed")) continue
+
+			await db
+				.update(quicksignProjects)
+				.set({ status: "completed", completedAt: now, updatedAt: now })
+				.where(
+					and(
+						eq(quicksignProjects.enpUserId, enpUserId),
+						eq(quicksignProjects.documentFileObjectId, doc.fileObjectId),
+						ne(quicksignProjects.status, "completed")
+					)
+				)
+		}
+	}
 
 	/** Populate notarial registry from DocOnChain project details (end session only). */
 	private populateNotarialRegistryOnMeetingEnd(
@@ -134,7 +159,9 @@ export class AppointmentsService {
 				}
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(`Registry populate (${label}) after meeting ${appointmentId}: ${msg.slice(0, 400)}`)
+				this.log.warn(
+					`Registry populate (${label}) after meeting ${appointmentId}: ${msg.slice(0, 400)}`
+				)
 			}
 		}
 
@@ -169,9 +196,7 @@ export class AppointmentsService {
 		}
 		if (input.sessionMode) {
 			const m = input.sessionMode.replace(/'/g, "''")
-			extra.push(
-				sql.raw(`(enp_profiles.directory_offered_modes @> ARRAY['${m}']::text[])`)
-			)
+			extra.push(sql.raw(`(enp_profiles.directory_offered_modes @> ARRAY['${m}']::text[])`))
 		}
 
 		const whereClause = extra.length ? and(...conditions, ...extra) : and(...conditions)
@@ -246,11 +271,17 @@ export class AppointmentsService {
 		}
 	}
 
-	async rotateBookingInvite(ctx: QlegalSessionContext): Promise<{ token: string; expiresAt: string }> {
+	async rotateBookingInvite(
+		ctx: QlegalSessionContext
+	): Promise<{ token: string; expiresAt: string }> {
 		if (ctx.role !== "enp") {
 			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can create booking invite links" })
 		}
-		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, ctx.userId)).limit(1)
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, ctx.userId))
+			.limit(1)
 		if (!enp) throw new ORPCError("FORBIDDEN", { message: "ENP profile required" })
 
 		const token = randomBytes(24).toString("base64url")
@@ -288,7 +319,12 @@ export class AppointmentsService {
 					: await db
 							.select()
 							.from(appointments)
-							.where(or(eq(appointments.enpUserId, ctx.userId), eq(appointments.clientUserId, ctx.userId)))
+							.where(
+								or(
+									eq(appointments.enpUserId, ctx.userId),
+									eq(appointments.clientUserId, ctx.userId)
+								)
+							)
 							.orderBy(desc(appointments.createdAt))
 
 		return this.shapeMany(rows)
@@ -304,11 +340,19 @@ export class AppointmentsService {
 		return (await this.shapeMany([row]))[0]!
 	}
 
-	async listAttachments(ctx: QlegalSessionContext | null, appointmentId: string): Promise<AppointmentAttachment[]> {
+	async listAttachments(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<AppointmentAttachment[]> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
-		const [row] = await db.select().from(appointments).where(eq(appointments.id, appointmentId)).limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 		this.assertAppointmentAccess(ctx, row)
 
 		try {
@@ -324,7 +368,9 @@ export class AppointmentsService {
 				})
 				.from(appointmentDocuments)
 				.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
-				.where(and(eq(appointmentDocuments.appointmentId, appointmentId), isNull(fileObjects.deletedAt)))
+				.where(
+					and(eq(appointmentDocuments.appointmentId, appointmentId), isNull(fileObjects.deletedAt))
+				)
 				.orderBy(desc(appointmentDocuments.createdAt))
 
 			const fileIds = [...new Set(links.map(l => l.fileObjectId))]
@@ -340,8 +386,8 @@ export class AppointmentsService {
 					.where(
 						and(
 							eq(quicksignProjects.enpUserId, row.enpUserId),
-							inArray(quicksignProjects.documentFileObjectId, fileIds),
-						),
+							inArray(quicksignProjects.documentFileObjectId, fileIds)
+						)
 					)
 					.orderBy(desc(quicksignProjects.createdAt))
 
@@ -405,12 +451,19 @@ export class AppointmentsService {
 	): Promise<AppointmentAttachment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
-		const [row] = await db.select().from(appointments).where(eq(appointments.id, appointmentId)).limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 		// Authorize by appointment ownership first — session role can be stale ("none") on oRPC
 		// when context hydration races, even for certified ENPs acting in a live meeting.
 		if (row.enpUserId !== ctx.userId) {
-			throw new ORPCError("FORBIDDEN", { message: "Only the ENP for this appointment may upload session documents" })
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the ENP for this appointment may upload session documents",
+			})
 		}
 		if (row.status !== "in_session") {
 			throw new ORPCError("BAD_REQUEST", {
@@ -467,7 +520,9 @@ export class AppointmentsService {
 		const list = await this.listAttachments(ctx, appointmentId)
 		const linked = list.find(a => a.fileObjectId === input.fileObjectId)
 		if (!linked) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Document linked but could not be loaded" })
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Document linked but could not be loaded",
+			})
 		}
 		return linked
 	}
@@ -517,7 +572,11 @@ export class AppointmentsService {
 			throw new ORPCError("FORBIDDEN", { message: clientKyc.detail })
 		}
 
-		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, input.enpId)).limit(1)
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, input.enpId))
+			.limit(1)
 		if (!enp || enp.certificateStatus !== "certified") {
 			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 		}
@@ -592,32 +651,44 @@ export class AppointmentsService {
 
 		if (status === "confirmed" || status === "declined") {
 			if (!isAssignedEnp) {
-				throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can confirm or decline" })
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the assigned ENP can confirm or decline",
+				})
 			}
 			if (row.status !== "pending") {
-				throw new ORPCError("BAD_REQUEST", { message: "Only pending appointments can be confirmed or declined" })
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Only pending appointments can be confirmed or declined",
+				})
 			}
 			if (status === "declined" && !declineReason?.trim()) {
 				throw new ORPCError("BAD_REQUEST", { message: "declineReason is required when declining" })
 			}
 		} else if (status === "cancelled") {
 			if (!isAssignedClient) {
-				throw new ORPCError("FORBIDDEN", { message: "Only the client can cancel their appointment" })
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the client can cancel their appointment",
+				})
 			}
 			if (row.status !== "pending") {
-				throw new ORPCError("BAD_REQUEST", { message: "Only pending appointments can be cancelled" })
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Only pending appointments can be cancelled",
+				})
 			}
 		} else if (status === "in_session") {
 			const isParticipant = isAssignedEnp || isAssignedClient
 			if (!isParticipant) {
-				throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP or client can join this session" })
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the assigned ENP or client can join this session",
+				})
 			}
 			if (row.status === "in_session") {
 				await this.sessions.ensureRoomForAppointment(id)
 				return (await this.shapeMany([row]))[0]!
 			}
 			if (row.status !== "confirmed") {
-				throw new ORPCError("BAD_REQUEST", { message: "Only confirmed appointments can move to in session" })
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Only confirmed appointments can move to in session",
+				})
 			}
 			if (isAssignedEnp) {
 				const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
@@ -632,10 +703,14 @@ export class AppointmentsService {
 				throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can end the session" })
 			}
 			if (row.status !== "in_session") {
-				throw new ORPCError("BAD_REQUEST", { message: "Only an in-session appointment can be ended" })
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Only an in-session appointment can be ended",
+				})
 			}
 		} else {
-			throw new ORPCError("BAD_REQUEST", { message: "Unsupported status transition via this endpoint" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Unsupported status transition via this endpoint",
+			})
 		}
 
 		const now = new Date()
@@ -675,12 +750,18 @@ export class AppointmentsService {
 		}
 		if (status === "ended") {
 			await this.sessions.endRoomForAppointment(id)
+			await this.markQuicksignProjectsCompletedWhenMeetingEnds(id, row.enpUserId)
 			this.populateNotarialRegistryOnMeetingEnd(id, row.enpUserId, now)
 		}
 
 		const shaped = (await this.shapeMany([updated]))[0]!
 
-		if (status === "confirmed" || status === "declined" || status === "in_session" || status === "ended") {
+		if (
+			status === "confirmed" ||
+			status === "declined" ||
+			status === "in_session" ||
+			status === "ended"
+		) {
 			const payload = { appointmentId: id, status }
 			this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
 			if (row.enpUserId !== row.clientUserId) {
@@ -689,7 +770,11 @@ export class AppointmentsService {
 		}
 
 		if (status === "confirmed" || status === "declined") {
-			const [clientUser] = await db.select({ email: users.email }).from(users).where(eq(users.id, row.clientUserId)).limit(1)
+			const [clientUser] = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(eq(users.id, row.clientUserId))
+				.limit(1)
 			if (clientUser?.email) {
 				const template = status === "confirmed" ? "appointment_confirmed" : "appointment_declined"
 				await this.email.sendTransactional(clientUser.email, template, {
@@ -704,7 +789,10 @@ export class AppointmentsService {
 		return shaped
 	}
 
-	private assertAppointmentAccess(ctx: QlegalSessionContext, row: typeof appointments.$inferSelect) {
+	private assertAppointmentAccess(
+		ctx: QlegalSessionContext,
+		row: typeof appointments.$inferSelect
+	) {
 		// Authorize by ownership first; role hydration can be temporarily stale ("none")
 		// when session context is reconstructed in edge onboarding/auth flows.
 		const ok = ctx.userId === row.enpUserId || ctx.userId === row.clientUserId
@@ -727,7 +815,9 @@ export class AppointmentsService {
 		const stored = row?.hash
 		const exp = row?.expiresAt
 		if (!stored || !exp || exp.getTime() < Date.now()) {
-			throw new ORPCError("BAD_REQUEST", { message: "This ENP does not have an active booking invite" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This ENP does not have an active booking invite",
+			})
 		}
 		const a = Buffer.from(stored, "hex")
 		const b = Buffer.from(hash, "hex")
@@ -749,34 +839,6 @@ export class AppointmentsService {
 		return enp ? [enp.subOrgId] : []
 	}
 
-	private async loadEnpForDoconchain(enpUserId: string) {
-		const [row] = await db
-			.select({
-				prefix: enpProfiles.prefix,
-				firstName: enpProfiles.firstName,
-				lastName: enpProfiles.lastName,
-				suffix: enpProfiles.suffix,
-				email: users.email,
-				rollNo: enpProfiles.rollNo,
-				npnCommissionNo: enpProfiles.npnCommissionNo,
-				commissionValidUntil: enpProfiles.commissionValidUntil,
-				ptrNo: enpProfiles.ptrNo,
-				ptrLocation: enpProfiles.ptrLocation,
-				ptrDate: enpProfiles.ptrDate,
-				ibpNo: enpProfiles.ibpNo,
-				ibpDate: enpProfiles.ibpDate,
-				mcleNo: enpProfiles.mcleNo,
-				mclePeriod: enpProfiles.mclePeriod,
-				mcleDate: enpProfiles.mcleDate,
-				notaryAddress: enpProfiles.notaryAddress,
-			})
-			.from(enpProfiles)
-			.innerJoin(users, eq(users.id, enpProfiles.userId))
-			.where(eq(enpProfiles.userId, enpUserId))
-			.limit(1)
-		return row
-	}
-
 	/**
 	 * Mint DocOnChain token for the uploading ENP email, create project from PDF, persist uuid on quicksign_projects.
 	 * `appointment_id` is left null so multiple meeting instruments per appointment are allowed (unique is per appointment on that column).
@@ -788,19 +850,6 @@ export class AppointmentsService {
 		documentName: string
 		documentType: string
 	}): Promise<void> {
-		const [fileRow] = await db
-			.select({ mime: fileObjects.mime })
-			.from(fileObjects)
-			.where(eq(fileObjects.id, args.fileObjectId))
-			.limit(1)
-		const mime = (fileRow?.mime ?? "").toLowerCase()
-		if (mime !== "application/pdf") {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"DocOnChain requires a PDF for in-meeting upload. Upload a PDF file, or use a different format only for local viewing.",
-			})
-		}
-
 		const [existingQs] = await db
 			.select({
 				id: quicksignProjects.id,
@@ -819,36 +868,16 @@ export class AppointmentsService {
 			return
 		}
 
-		const enp = await this.loadEnpForDoconchain(args.enpUserId)
-		if (!enp?.email?.trim()) {
-			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required for DocOnChain" })
-		}
-
 		const subOrgIds = await this.resolveSubOrgIdsForEnp(args.ctx, args.enpUserId)
-		if (!subOrgIds.length) {
-			throw new ORPCError("BAD_REQUEST", { message: "No sub-organization context for file access" })
-		}
-
-		const { stream } = await this.files.openDownloadStream(args.fileObjectId, subOrgIds)
-		const pdf = await readableToBuffer(stream)
-		const docStamp = buildDoconchainStampJsonFromEnpRow(enp)
 
 		try {
-			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
-				this.log.warn(`DC TOKEN (sensitive) meeting.upload email=${enp.email} token=${token}`)
-			}
-			const { uuid } = await this.dc.createProjectFromPdf({
-				token,
-				pdf,
-				filename: pdfFilenameForDoconchain(args.documentName),
-				documentStampJson: docStamp,
+			const uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
+				enpUserId: args.enpUserId,
+				subOrgIds,
+				fileObjectId: args.fileObjectId,
+				documentName: args.documentName,
+				logContext: "meeting.upload",
 			})
-			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
-				this.log.warn(`DC PROJECT (sensitive) meeting.upload uuid=${uuid} email=${enp.email}`)
-			} else {
-				this.log.debug(`DC meeting project created uuid=…${uuid.slice(-12)} email=${enp.email}`)
-			}
 
 			const now = new Date()
 			const qsDescription = `Meeting · ${args.documentType}`
@@ -921,7 +950,8 @@ export class AppointmentsService {
 			)
 		if (rows.length !== fileIds.length) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "One or more files are missing, not owned by you, or not marked as appointment attachments",
+				message:
+					"One or more files are missing, not owned by you, or not marked as appointment attachments",
 			})
 		}
 	}

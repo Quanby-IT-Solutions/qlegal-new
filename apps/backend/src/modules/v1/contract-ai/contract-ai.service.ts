@@ -1,6 +1,5 @@
-import { basename } from "node:path"
-
 import { Injectable } from "@nestjs/common"
+import { basename } from "node:path"
 import { ORPCError } from "@orpc/server"
 
 import { env } from "@/config/env.config"
@@ -11,7 +10,6 @@ import {
 	mockAiChatHistory,
 	mockAiGenerateResult,
 } from "../mock-data/contract-ai.fixtures"
-
 import { AiFileResolveTokenStore } from "./ai-file-resolve-token.store"
 import { AiServiceHttpClient } from "./ai-service-http.client"
 import { ContractAiRateLimitService } from "./contract-ai-rate-limit.service"
@@ -48,7 +46,10 @@ export class ContractAiService {
 		return Boolean(env.AI_SERVICE_BASE_URL?.trim() && env.CONTRACT_AI_INTERNAL_TOKEN?.trim())
 	}
 
-	private mintResolve(subOrgIds: string[], fileObjectId: string): { token: string; nestResolveUrl: string } {
+	private mintResolve(
+		subOrgIds: string[],
+		fileObjectId: string
+	): { token: string; nestResolveUrl: string } {
 		const token = this.resolveTokens.mint({ fileObjectId, subOrgIds })
 		const nestResolveUrl = `${nestResolveBaseUrl()}/api/v1/internal/ai/resolve-download`
 		return { token, nestResolveUrl }
@@ -285,7 +286,8 @@ export class ContractAiService {
 			return { conversationId, reply, messages }
 		}
 
-		let resolvePart: { resolveToken: string; nestResolveUrl: string; filename: string } | null = null
+		let resolvePart: { resolveToken: string; nestResolveUrl: string; filename: string } | null =
+			null
 		if (data.fileObjectId) {
 			const row = await this.assertFileInTenant(data.fileObjectId, subOrgIds)
 			const { token, nestResolveUrl } = this.mintResolve(subOrgIds, data.fileObjectId)

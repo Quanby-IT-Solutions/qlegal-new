@@ -1,4 +1,8 @@
-import { BadRequestException, InternalServerErrorException, NotFoundException } from "@nestjs/common"
+import {
+	BadRequestException,
+	InternalServerErrorException,
+	NotFoundException,
+} from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 
 /**
@@ -14,7 +18,10 @@ import { ORPCError } from "@orpc/server"
  *  - "dc_popup_blocked"→ QuickSign / DOCONCHAIN plotter flow (popup blocked)
  *  - domain-specific   → e.g. "payment_failed", "exam_expired", "sc_sync_fail"
  */
-export function getMockScenario(req: { headers: Record<string, unknown>; query?: Record<string, unknown> }): string | null {
+export function getMockScenario(req: {
+	headers: Record<string, unknown>
+	query?: Record<string, unknown>
+}): string | null {
 	const header = req.headers["x-mock-scenario"]
 	if (typeof header === "string" && header.length > 0) return header
 

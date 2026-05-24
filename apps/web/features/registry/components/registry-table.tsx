@@ -11,6 +11,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
+
 import {
 	REGISTRY_ACT_TYPE_LABELS,
 	SC_SYNC_LABELS,
@@ -65,8 +66,13 @@ export function RegistryTable({ acts, runSync, emptyMessage }: RegistryTableProp
 			<TableBody>
 				{acts.map(act => (
 					<React.Fragment key={act.id}>
-						<TableRow className="cursor-pointer" onClick={() => setExpandedId(expandedId === act.id ? null : act.id)}>
-							<TableCell className="text-muted-foreground text-xs">{expandedId === act.id ? "▾" : "▸"}</TableCell>
+						<TableRow
+							className="cursor-pointer"
+							onClick={() => setExpandedId(expandedId === act.id ? null : act.id)}
+						>
+							<TableCell className="text-muted-foreground text-xs">
+								{expandedId === act.id ? "▾" : "▸"}
+							</TableCell>
 							<TableCell className="font-medium">{act.registryNo}</TableCell>
 							<TableCell>{act.date}</TableCell>
 							<TableCell className="max-w-48 truncate">{act.documentTitle}</TableCell>

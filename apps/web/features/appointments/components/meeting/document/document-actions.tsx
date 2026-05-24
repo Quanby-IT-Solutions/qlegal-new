@@ -10,15 +10,14 @@ import type {
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import { cn } from "@/core/lib/utils"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 
 import {
 	useListMeetingDocumentSignerAssignmentsQuery,
 	useListMeetingDocumentSignersQuery,
 	useSetMeetingDocumentSignersMutation,
 } from "../../../api/meeting.hooks"
-
 import { AssignedSignerList } from "./assigned-signer-list"
 import type { SignerParticipant, SignerRole } from "./meeting-signer-types"
 import { SignerManagementModal } from "./signer-management-modal"
@@ -66,12 +65,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	currentUserId: string | undefined
 	currentUserEmail: string | undefined
 	onPlotSignature: (documentId: string) => void
-	onSignClick: (
-		projectUuid: string,
-		email: string,
-		documentId: string,
-		isPlotting: boolean
-	) => void
+	onSignClick: (projectUuid: string, email: string, documentId: string, isPlotting: boolean) => void
 	onPreGenerateSignLink: (documentId: string, projectUuid: string, email: string) => void
 	isLocallySigned: (documentId: string) => boolean
 	isPlottingThisDocument: boolean
@@ -105,9 +99,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const rosterSigners = React.useMemo(() => {
 		const rows = signersResult?.signers ?? []
 		if (!isLocallySigned(documentId) || !currentUserId) return rows
-		return rows.map(s =>
-			s.userId === currentUserId ? { ...s, status: "signed" as const } : s
-		)
+		return rows.map(s => (s.userId === currentUserId ? { ...s, status: "signed" as const } : s))
 	}, [currentUserId, documentId, isLocallySigned, signersResult?.signers])
 	const allSignersDone = signersResult?.completed ?? false
 
@@ -197,9 +189,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 				}
 				return {
 					userId,
-					role: (roles[userId] === "witness" ? "witness" : "principal") as
-						| "principal"
-						| "witness",
+					role: (roles[userId] === "witness" ? "witness" : "principal") as "principal" | "witness",
 				}
 			})
 			try {
@@ -288,7 +278,9 @@ export const DocumentActions = React.memo(function DocumentActions({
 			) : null}
 
 			{!signersStatusLoading && helperText ? (
-				<p className="text-[10px] leading-relaxed text-amber-600 dark:text-amber-500">{helperText}</p>
+				<p className="text-[10px] leading-relaxed text-amber-600 dark:text-amber-500">
+					{helperText}
+				</p>
 			) : null}
 
 			{showPlotSignature ? (

@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-
 import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -126,6 +125,7 @@ export function BulkSyncDialog({
 											Failed
 										</Badge>
 									)}
+
 									{!status && <span className="text-muted-foreground text-xs">Waiting</span>}
 								</div>
 							)

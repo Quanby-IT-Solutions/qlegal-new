@@ -21,7 +21,12 @@ interface DeclineDialogProps {
 	onConfirm: (reason: string) => void
 }
 
-export function DeclineDialog({ open, onOpenChange, appointmentId, onConfirm }: DeclineDialogProps) {
+export function DeclineDialog({
+	open,
+	onOpenChange,
+	appointmentId,
+	onConfirm,
+}: DeclineDialogProps) {
 	const [reason, setReason] = React.useState("")
 
 	function handleSubmit(e: React.FormEvent) {
@@ -50,7 +55,7 @@ export function DeclineDialog({ open, onOpenChange, appointmentId, onConfirm }: 
 							id="decline-reason"
 							placeholder="e.g. Schedule conflict, incomplete documents…"
 							value={reason}
-							onChange={(e) => setReason(e.target.value)}
+							onChange={e => setReason(e.target.value)}
 							rows={3}
 						/>
 					</div>

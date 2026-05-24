@@ -1,28 +1,31 @@
 "use client"
 
 import * as React from "react"
-
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { Separator } from "@/core/components/ui/separator"
 import { cn } from "@/core/lib/utils"
-import { env } from "@/env"
-
+import { orpc } from "@/services/orpc/client"
 import {
-	type CertExamSummary,
 	useCertExamsQuery,
 	useDevPerfectCertExamMutation,
 	useStartCertExamMutation,
 	useSubmitCertExamSectionMutation,
+	type CertExamSummary,
 } from "@/features/onboarding/api/cert-exam.hooks"
-
-import { orpc } from "@/services/orpc/client"
+import { env } from "@/env"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const api = orpc as any
@@ -51,7 +54,12 @@ interface ExamOutcome {
 }
 
 function errMessage(e: unknown): string {
-	if (e && typeof e === "object" && "message" in e && typeof (e as { message: unknown }).message === "string") {
+	if (
+		e &&
+		typeof e === "object" &&
+		"message" in e &&
+		typeof (e as { message: unknown }).message === "string"
+	) {
 		return (e as { message: string }).message
 	}
 	return "Something went wrong."
@@ -81,7 +89,9 @@ export function EnpCertExamStep() {
 
 	const invalidateProfile = () => {
 		void queryClient.invalidateQueries({ queryKey: api.authProfile.me.queryOptions().queryKey })
-		void queryClient.invalidateQueries({ queryKey: api.onboarding.progress.queryOptions().queryKey })
+		void queryClient.invalidateQueries({
+			queryKey: api.onboarding.progress.queryOptions().queryKey,
+		})
 	}
 
 	const resetFlow = () => {
@@ -144,7 +154,9 @@ export function EnpCertExamStep() {
 					setResult(r.result)
 					setPhase("result")
 					invalidateProfile()
-					toast.success(r.result.passed ? "Exam passed — certification recorded." : "Exam submitted.")
+					toast.success(
+						r.result.passed ? "Exam passed — certification recorded." : "Exam submitted."
+					)
 				} else if (r.nextQuestions?.length) {
 					setQuestions(r.nextQuestions)
 					setAnswers({})
@@ -172,15 +184,17 @@ export function EnpCertExamStep() {
 
 	if (examsQ.isPending) {
 		return (
-			<Card className="w-full border-border/80 shadow-md">
-				<CardContent className="py-12 text-center text-sm text-muted-foreground">Loading exam…</CardContent>
+			<Card className="border-border/80 w-full shadow-md">
+				<CardContent className="text-muted-foreground py-12 text-center text-sm">
+					Loading exam…
+				</CardContent>
 			</Card>
 		)
 	}
 
 	if (examsQ.isError || !examMeta) {
 		return (
-			<Card className="w-full border-border/80 shadow-md">
+			<Card className="border-border/80 w-full shadow-md">
 				<CardContent className="py-12 text-center text-sm">
 					Certification exam is not available yet. Ask an administrator to seed exam content.
 				</CardContent>
@@ -190,24 +204,31 @@ export function EnpCertExamStep() {
 
 	if (phase === "brief") {
 		return (
-			<Card className="w-full border-border/80 shadow-md">
+			<Card className="border-border/80 w-full shadow-md">
 				<CardHeader>
 					<CardTitle className="text-xl">Philippine ENP certification exam</CardTitle>
 					<CardDescription>
-						50 multiple-choice items drawn from the attorney question pool, shuffled each attempt (choices shuffled
-						too). Passing score 70% (35/50).
+						50 multiple-choice items drawn from the attorney question pool, shuffled each attempt
+						(choices shuffled too). Passing score 70% (35/50).
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-4 text-sm">
 					<ul className="text-muted-foreground list-inside list-disc space-y-1 leading-relaxed">
-						<li>{examMeta.sectionCount} sections × {examMeta.questionsPerSection} questions</li>
+						<li>
+							{examMeta.sectionCount} sections × {examMeta.questionsPerSection} questions
+						</li>
 						<li>{examMeta.durationMinutes} minutes total</li>
 						<li>You cannot change answers after submitting a section.</li>
 						<li>If you fail, pay the ₱500 retake fee before your next attempt.</li>
 					</ul>
 					<Separator />
 					<div className="flex flex-wrap gap-2">
-						<Button type="button" size="lg" onClick={beginExam} disabled={start.isPending || !examId}>
+						<Button
+							type="button"
+							size="lg"
+							onClick={beginExam}
+							disabled={start.isPending || !examId}
+						>
 							{start.isPending ? "Starting…" : "Begin exam"}
 						</Button>
 						{devAssistEnabled ? (
@@ -236,25 +257,25 @@ export function EnpCertExamStep() {
 	if (phase === "result" && result) {
 		const wrong = result.breakdown.filter(b => !b.correct).length
 		return (
-			<Card className="w-full border-border/80 shadow-md">
+			<Card className="border-border/80 w-full shadow-md">
 				<CardHeader className="space-y-2">
 					<CardTitle className="flex flex-wrap items-center gap-2 text-xl">
 						Exam results
-						<Badge variant={result.passed ? "default" : "destructive"}>{result.passed ? "Passed" : "Not passed"}</Badge>
+						<Badge variant={result.passed ? "default" : "destructive"}>
+							{result.passed ? "Passed" : "Not passed"}
+						</Badge>
 					</CardTitle>
 					<CardDescription>
 						Score {result.score}% · {result.correctAnswers}/{result.totalQuestions} correct
 						{!result.passed ? (
-							<>
-								{" "}
-								· Retake requires ₱500 payment confirmation before starting again.
-							</>
+							<> · Retake requires ₱500 payment confirmation before starting again.</>
 						) : null}
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-4">
 					<p className="text-muted-foreground text-sm">
-						Review each item: green is correct, red shows the key you chose versus the correct letter for this attempt.
+						Review each item: green is correct, red shows the key you chose versus the correct
+						letter for this attempt.
 					</p>
 					<ul className="max-h-[420px] space-y-2 overflow-y-auto rounded-md border p-3">
 						{result.breakdown.map(row => (
@@ -262,7 +283,9 @@ export function EnpCertExamStep() {
 								key={row.questionId}
 								className={cn(
 									"rounded-md border px-3 py-2 text-sm",
-									row.correct ? "border-green-500/30 bg-green-500/5" : "border-red-500/30 bg-red-500/5"
+									row.correct
+										? "border-green-500/30 bg-green-500/5"
+										: "border-red-500/30 bg-red-500/5"
 								)}
 							>
 								<p className="font-medium">{row.promptPreview}</p>
@@ -274,7 +297,8 @@ export function EnpCertExamStep() {
 						))}
 					</ul>
 					<p className="text-muted-foreground text-xs">
-						Incorrect items in this summary: {wrong}. Refresh onboarding after a pass to continue commission capture.
+						Incorrect items in this summary: {wrong}. Refresh onboarding after a pass to continue
+						commission capture.
 					</p>
 					<div className="flex flex-wrap gap-2">
 						{result.passed ? (
@@ -326,7 +350,10 @@ export function EnpCertExamStep() {
 						{current.choices.map(ch => (
 							<div key={ch.key} className="flex items-center gap-3">
 								<RadioGroupItem value={ch.key} id={`${current.id}-${ch.key}`} />
-								<Label htmlFor={`${current.id}-${ch.key}`} className="flex-1 cursor-pointer font-normal">
+								<Label
+									htmlFor={`${current.id}-${ch.key}`}
+									className="flex-1 cursor-pointer font-normal"
+								>
 									<span className="font-mono text-xs">{ch.key.toUpperCase()}.</span> {ch.text}
 								</Label>
 							</div>
@@ -336,7 +363,13 @@ export function EnpCertExamStep() {
 			</Card>
 
 			<div className="flex flex-wrap items-center justify-between gap-3">
-				<Button type="button" variant="outline" size="sm" disabled={qIndex === 0} onClick={() => setQIndex(i => i - 1)}>
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					disabled={qIndex === 0}
+					onClick={() => setQIndex(i => i - 1)}
+				>
 					Previous
 				</Button>
 				<div className="flex gap-2">

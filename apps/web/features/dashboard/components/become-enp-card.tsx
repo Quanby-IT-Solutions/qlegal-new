@@ -7,11 +7,16 @@ import { toast } from "sonner"
 import type { UserProfile } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
-
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
-import { CancelEnpOnboardingButton } from "@/features/onboarding/components/cancel-enp-onboarding-button"
 import { useBootstrapRoleMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
+import { CancelEnpOnboardingButton } from "@/features/onboarding/components/cancel-enp-onboarding-button"
 
 export function BecomeEnpCard({ profile }: { profile: UserProfile }) {
 	const router = useRouter()
@@ -43,9 +48,7 @@ export function BecomeEnpCard({ profile }: { profile: UserProfile }) {
 						disabled={bootstrap.isPending}
 						onClick={() => {
 							setErr(null)
-							const run = inProgress
-								? Promise.resolve()
-								: bootstrap.mutateAsync({ role: "enp" })
+							const run = inProgress ? Promise.resolve() : bootstrap.mutateAsync({ role: "enp" })
 							void run
 								.then(() => router.push("/onboarding"))
 								.catch(e => {

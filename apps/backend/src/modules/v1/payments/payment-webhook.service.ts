@@ -1,25 +1,19 @@
-import { createHmac, timingSafeEqual } from "node:crypto"
-
 import { BadRequestException, Injectable, UnauthorizedException } from "@nestjs/common"
+import { createHmac, timingSafeEqual } from "node:crypto"
 import { eq } from "drizzle-orm"
 
 import { paymentIntents, users } from "@repo/db/schema"
 
+import type { EmailAdapter } from "@/services/email/email-adapter"
+import { createEmailAdapter } from "@/services/email/email-adapter.provider"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
-import type { EmailAdapter } from "@/services/email/email-adapter"
-import { ConsoleEmailAdapter } from "@/services/email/console-email.adapter"
-import { ResendEmailAdapter } from "@/services/email/resend-email.adapter"
 
 const SIG_HEADER = "x-qlegal-payment-signature"
 
-function createEmailImpl(): EmailAdapter {
-	return env.RESEND_API_KEY ? new ResendEmailAdapter() : new ConsoleEmailAdapter()
-}
-
 @Injectable()
 export class PaymentWebhookService {
-	private readonly email = createEmailImpl()
+	private readonly email: EmailAdapter = createEmailAdapter()
 
 	assertValidSignature(headers: Record<string, unknown>, rawBody: Buffer) {
 		const secret = env.PAYMENT_WEBHOOK_SECRET
@@ -47,12 +41,17 @@ export class PaymentWebhookService {
 		if (!intentId || typeof intentId !== "string") {
 			throw new BadRequestException("Missing intentId")
 		}
-		const status = body.status === "succeeded" ? "succeeded" : body.status === "failed" ? "failed" : null
+		const status =
+			body.status === "succeeded" ? "succeeded" : body.status === "failed" ? "failed" : null
 		if (!status) {
 			throw new BadRequestException("Unsupported status")
 		}
 
-		const [row] = await db.select().from(paymentIntents).where(eq(paymentIntents.id, intentId)).limit(1)
+		const [row] = await db
+			.select()
+			.from(paymentIntents)
+			.where(eq(paymentIntents.id, intentId))
+			.limit(1)
 		if (!row) throw new BadRequestException("Unknown payment intent")
 
 		const now = new Date()
@@ -66,7 +65,11 @@ export class PaymentWebhookService {
 			.where(eq(paymentIntents.id, intentId))
 
 		if (status === "succeeded" && row.purpose === "exam_retake") {
-			const [u] = await db.select({ email: users.email }).from(users).where(eq(users.id, row.userId)).limit(1)
+			const [u] = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(eq(users.id, row.userId))
+				.limit(1)
 			if (u?.email) {
 				await this.email.sendTransactional(u.email, "exam_retake_instructions", {
 					intentId: row.id,

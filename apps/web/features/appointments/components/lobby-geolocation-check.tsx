@@ -3,7 +3,13 @@
 import * as React from "react"
 
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { env } from "@/env"
 
 function staticMapUrl(lat: number, lng: number, apiKey: string): string {
@@ -35,7 +41,7 @@ async function nominatimReverseGeocode(lat: number, lng: number): Promise<string
 
 	const res = await fetch(url.toString(), {
 		headers: {
-			Accept: "application/json",
+			"Accept": "application/json",
 			"Accept-Language": "en",
 		},
 	})
@@ -44,7 +50,11 @@ async function nominatimReverseGeocode(lat: number, lng: number): Promise<string
 	return data.display_name?.trim() || null
 }
 
-async function resolveApproximateAddress(lat: number, lng: number, googleKey?: string): Promise<string | null> {
+async function resolveApproximateAddress(
+	lat: number,
+	lng: number,
+	googleKey?: string
+): Promise<string | null> {
 	const trimmedKey = googleKey?.trim()
 	if (trimmedKey) {
 		const googleAddr = await googleReverseGeocode(lat, lng, trimmedKey)
@@ -60,7 +70,9 @@ interface LobbyGeolocationCheckProps {
 
 export function LobbyGeolocationCheck({ onVerifiedChange }: LobbyGeolocationCheckProps) {
 	const apiKey = env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
-	const [state, setState] = React.useState<"idle" | "loading" | "ok" | "denied" | "unavailable">("idle")
+	const [state, setState] = React.useState<"idle" | "loading" | "ok" | "denied" | "unavailable">(
+		"idle"
+	)
 	const [position, setPosition] = React.useState<{ lat: number; lng: number } | null>(null)
 	const [errorMessage, setErrorMessage] = React.useState<string | null>(null)
 	const [addressLoading, setAddressLoading] = React.useState(false)
@@ -113,8 +125,8 @@ export function LobbyGeolocationCheck({ onVerifiedChange }: LobbyGeolocationChec
 			<CardHeader>
 				<CardTitle className="text-base">Confirm your location</CardTitle>
 				<CardDescription>
-					Before you join the call, share your approximate location. We&apos;ll show a readable address when we
-					can, and a small map preview when available.
+					Before you join the call, share your approximate location. We&apos;ll show a readable
+					address when we can, and a small map preview when available.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">
@@ -148,7 +160,8 @@ export function LobbyGeolocationCheck({ onVerifiedChange }: LobbyGeolocationChec
 						)}
 						{!addressLoading && resolvedAddress && (
 							<p className="text-muted-foreground text-xs">
-								Approximate location: <span className="text-foreground font-medium">{resolvedAddress}</span>
+								Approximate location:{" "}
+								<span className="text-foreground font-medium">{resolvedAddress}</span>
 							</p>
 						)}
 						{!addressLoading && !resolvedAddress && (

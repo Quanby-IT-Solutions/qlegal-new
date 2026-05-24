@@ -64,7 +64,10 @@ export class SubOrgsService {
 		return this.toSubOrgDto(inserted)
 	}
 
-	async getMembersForUser(subOrgId: string, allowedSubOrgIds: string[]): Promise<SubOrgMemberDto[]> {
+	async getMembersForUser(
+		subOrgId: string,
+		allowedSubOrgIds: string[]
+	): Promise<SubOrgMemberDto[]> {
 		if (!allowedSubOrgIds.includes(subOrgId)) {
 			throw new ForbiddenException("You do not have access to this sub-organization")
 		}
@@ -99,7 +102,13 @@ export class SubOrgsService {
 
 		const byUser = new Map<
 			string,
-			{ userId: string; joinedAt: Date; userName: string; userEmail: string; source: "enp" | "client" }
+			{
+				userId: string
+				joinedAt: Date
+				userName: string
+				userEmail: string
+				source: "enp" | "client"
+			}
 		>()
 
 		for (const r of enpRows) {
@@ -151,16 +160,28 @@ export class SubOrgsService {
 		return ids.size
 	}
 
+	private async ownerDisplayName(ownerId: string): Promise<string> {
+		const [owner] = await db
+			.select({ name: users.name })
+			.from(users)
+			.where(eq(users.id, ownerId))
+			.limit(1)
+		return owner?.name ?? "Unknown"
+	}
+
 	private async toSubOrgDto(row: typeof subOrgs.$inferSelect): Promise<SubOrgDto> {
 		const count = await this.memberCount(row)
+		const ownerName = await this.ownerDisplayName(row.ownerId)
 		return {
 			id: row.id,
 			name: row.name,
 			slug: slugify(row.name, row.id),
 			description: null,
 			logoUrl: null,
+			kind: row.kind,
+			ownerName,
 			memberCount: count,
-			isActive: row.deletedAt == null,
+			isActive: row.deletedAt === null,
 			createdAt: row.createdAt,
 			updatedAt: row.updatedAt,
 		}

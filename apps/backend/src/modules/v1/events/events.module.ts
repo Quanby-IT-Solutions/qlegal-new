@@ -1,8 +1,8 @@
 import { Module } from "@nestjs/common"
 
+import { EventsWsMetricsService } from "./events-ws.metrics"
 import { EventsGateway } from "./events.gateway"
 import { EventsService } from "./events.service"
-import { EventsWsMetricsService } from "./events-ws.metrics"
 
 @Module({
 	providers: [EventsWsMetricsService, EventsService, EventsGateway],

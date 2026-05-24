@@ -129,7 +129,10 @@ export const tickets = createTable("tickets", t => ({
 export const subOrgs = createTable(
 	"sub_orgs",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		ownerId: t
 			.text("owner_id")
 			.notNull()
@@ -146,7 +149,10 @@ export const subOrgs = createTable(
 export const fileObjects = createTable(
 	"file_objects",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		subOrgId: t
 			.text("sub_org_id")
 			.notNull()
@@ -195,21 +201,25 @@ export const fileObjects = createTable(
 export const hypervergeTransactions = createTable(
 	"hyperverge_transactions",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		userId: t
 			.text("user_id")
 			.notNull()
 			.references(() => users.id, { onDelete: "restrict" }),
 		hvTransactionId: t.text("hv_transaction_id").unique(),
-		status: t
-			.text("status")
-			.notNull()
-			.$type<"started" | "success" | "fail" | "needs_review">(),
+		status: t.text("status").notNull().$type<"started" | "success" | "fail" | "needs_review">(),
 		sdkCallbackAt: t.timestamp("sdk_callback_at"),
 		webhookReceivedAt: t.timestamp("webhook_received_at"),
 		rawResponseJson: t.jsonb("raw_response_json"),
-		selfieFileId: t.text("selfie_file_id").references(() => fileObjects.id, { onDelete: "set null" }),
-		idImageFileId: t.text("id_image_file_id").references(() => fileObjects.id, { onDelete: "set null" }),
+		selfieFileId: t
+			.text("selfie_file_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		idImageFileId: t
+			.text("id_image_file_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
@@ -319,7 +329,10 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 export const auditEvents = createTable(
 	"audit_events",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
 		subOrgId: t.text("sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
 		eventType: t.text("event_type").notNull(),
@@ -342,7 +355,10 @@ export const auditEvents = createTable(
 export const paymentIntents = createTable(
 	"payment_intents",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		userId: t
 			.text("user_id")
 			.notNull()
@@ -376,7 +392,10 @@ export const paymentIntents = createTable(
 export const examVersions = createTable(
 	"exam_versions",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		title: t.text("title").notNull(),
 		durationMinutes: t.integer("duration_minutes").notNull().default(60),
 		passingScorePct: t.integer("passing_score_pct").notNull().default(70),
@@ -391,7 +410,10 @@ export const examVersions = createTable(
 export const examQuestions = createTable(
 	"exam_questions",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		examVersionId: t
 			.text("exam_version_id")
 			.notNull()
@@ -410,7 +432,10 @@ export const examQuestions = createTable(
 export const examQuestionRevisions = createTable(
 	"exam_question_revisions",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		questionId: t
 			.text("question_id")
 			.notNull()
@@ -426,7 +451,10 @@ export const examQuestionRevisions = createTable(
 export const examAttempts = createTable(
 	"exam_attempts",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		userId: t
 			.text("user_id")
 			.notNull()
@@ -447,7 +475,9 @@ export const examAttempts = createTable(
 		sectionsCompleted: t.integer("sections_completed").notNull().default(0),
 		score: t.integer("score"),
 		passed: t.boolean("passed"),
-		paymentIntentId: t.text("payment_intent_id").references(() => paymentIntents.id, { onDelete: "set null" }),
+		paymentIntentId: t
+			.text("payment_intent_id")
+			.references(() => paymentIntents.id, { onDelete: "set null" }),
 		completedAt: t.timestamp("completed_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -466,7 +496,10 @@ export const examAttempts = createTable(
 export const appointments = createTable(
 	"appointments",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		clientUserId: t
 			.text("client_user_id")
 			.notNull()
@@ -487,11 +520,7 @@ export const appointments = createTable(
 		location: t.text("location"),
 		meetingUrl: t.text("meeting_url"),
 		notes: t.text("notes"),
-		kind: t
-			.text("kind")
-			.notNull()
-			.default("standard")
-			.$type<"standard" | "quicksign">(),
+		kind: t.text("kind").notNull().default("standard").$type<"standard" | "quicksign">(),
 		notarizationType: t
 			.text("notarization_type")
 			.notNull()
@@ -502,10 +531,7 @@ export const appointments = createTable(
 				| "copy_certification"
 				| "signature_witnessing"
 			>(),
-		sessionMode: t
-			.text("session_mode")
-			.notNull()
-			.$type<"remote" | "in_person" | "hybrid">(),
+		sessionMode: t.text("session_mode").notNull().$type<"remote" | "in_person" | "hybrid">(),
 		declineReason: t.text("decline_reason"),
 		confirmedAt: t.timestamp("confirmed_at"),
 		canStart: t.boolean("can_start").notNull().default(false),
@@ -526,7 +552,10 @@ export const appointments = createTable(
 export const livenessValidations = createTable(
 	"liveness_validations",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		userId: t
 			.text("user_id")
 			.notNull()
@@ -558,7 +587,10 @@ export const livenessValidations = createTable(
 export const quicksignProjects = createTable(
 	"quicksign_projects",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		enpUserId: t
 			.text("enp_user_id")
 			.notNull()
@@ -574,12 +606,7 @@ export const quicksignProjects = createTable(
 			.notNull()
 			.default("draft")
 			.$type<
-				| "draft"
-				| "pending_signatures"
-				| "partially_signed"
-				| "completed"
-				| "expired"
-				| "cancelled"
+				"draft" | "pending_signatures" | "partially_signed" | "completed" | "expired" | "cancelled"
 			>(),
 		doconchainProjectUuid: t.text("doconchain_project_uuid"),
 		plotCompletedAt: t.timestamp("plot_completed_at"),
@@ -589,6 +616,8 @@ export const quicksignProjects = createTable(
 			.references(() => appointments.id, { onDelete: "set null" }),
 		expiresAt: t.timestamp("expires_at"),
 		completedAt: t.timestamp("completed_at"),
+		/** Set after principal/witness notarized PDF delivery emails are sent. */
+		notarizedPdfEmailedAt: t.timestamp("notarized_pdf_emailed_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -601,7 +630,10 @@ export const quicksignProjects = createTable(
 export const quicksignSigners = createTable(
 	"quicksign_signers",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		projectId: t
 			.text("project_id")
 			.notNull()
@@ -624,7 +656,10 @@ export const quicksignSigners = createTable(
 export const meetingSignatureRequests = createTable(
 	"meeting_signature_requests",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		appointmentId: t
 			.text("appointment_id")
 			.notNull()
@@ -665,12 +700,17 @@ export const meetingSignatureRequests = createTable(
 export const registryActs = createTable(
 	"registry_acts",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		enpUserId: t
 			.text("enp_user_id")
 			.notNull()
 			.references(() => users.id, { onDelete: "restrict" }),
-		appointmentId: t.text("appointment_id").references(() => appointments.id, { onDelete: "set null" }),
+		appointmentId: t
+			.text("appointment_id")
+			.references(() => appointments.id, { onDelete: "set null" }),
 		actNumber: t.text("act_number").notNull(),
 		actType: t
 			.text("act_type")
@@ -754,7 +794,10 @@ export const appointmentDocuments = createTable(
 export const sessionRooms = createTable(
 	"session_rooms",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		appointmentId: t
 			.text("appointment_id")
 			.notNull()
@@ -777,7 +820,10 @@ export const sessionRooms = createTable(
 export const sessionMessages = createTable(
 	"messages",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		sessionRoomId: t
 			.text("session_room_id")
 			.notNull()
@@ -802,7 +848,10 @@ export const sessionMessages = createTable(
 export const dmConversations = createTable(
 	"dm_conversations",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		/** `min(userA,userB) + ':' + max(userA,userB)` (lexicographic on user ids) */
 		convKey: t.text("conv_key").notNull().unique(),
 		lowUserId: t
@@ -829,7 +878,10 @@ export const dmConversations = createTable(
 export const dmMessages = createTable(
 	"dm_messages",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		conversationId: t
 			.text("conversation_id")
 			.notNull()

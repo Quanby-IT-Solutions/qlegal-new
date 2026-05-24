@@ -9,7 +9,10 @@ interface PageHeaderProps extends React.ComponentProps<"div"> {
 export function PageHeader({ title, description, actions, className, ...props }: PageHeaderProps) {
 	return (
 		<div
-			className={cn("flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between", className)}
+			className={cn(
+				"flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between",
+				className
+			)}
 			{...props}
 		>
 			<div className="space-y-1">

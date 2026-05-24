@@ -8,7 +8,7 @@ function isEnpPracticeProfileComplete(enp: EnpRow): boolean {
 	return (
 		Boolean(enp.phoneE164?.trim()) &&
 		Boolean(enp.rollNo?.trim()) &&
-		enp.commissionValidUntil != null &&
+		enp.commissionValidUntil !== null &&
 		Boolean(enp.cityProvince?.trim()) &&
 		Boolean(enp.notaryAddress?.trim())
 	)

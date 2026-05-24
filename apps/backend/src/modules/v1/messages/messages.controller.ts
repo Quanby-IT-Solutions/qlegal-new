@@ -7,7 +7,6 @@ import type { Request } from "express"
 import { v1 } from "@/config/api-versions.config"
 
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
-
 import { MessagesService } from "./messages.service"
 
 @Controller()
@@ -57,6 +56,39 @@ export class MessagesController {
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Conversation")
 			return this.service.openConversation(userId, input.peerUserId)
+		})
+	}
+
+	@Implement(v1.message.resolvePeerByEmail)
+	async resolvePeerByEmail(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.message.resolvePeerByEmail).handler(async ({ input }) => {
+			const userId = session.user?.id
+			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Conversation")
+			return this.service.resolvePeerByEmail(userId, input.email)
+		})
+	}
+
+	@Implement(v1.message.searchPeers)
+	async searchPeers(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.message.searchPeers).handler(async ({ input }) => {
+			const userId = session.user?.id
+			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Conversation")
+			return this.service.searchPeers(userId, input.query)
+		})
+	}
+
+	@Implement(v1.message.getPeerProfile)
+	async getPeerProfile(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.message.getPeerProfile).handler(async ({ input }) => {
+			const userId = session.user?.id
+			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Conversation")
+			return this.service.getPeerProfile(userId, input.peerUserId)
 		})
 	}
 

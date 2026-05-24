@@ -1,4 +1,4 @@
-import { DoconchainAdapterService } from "./doconchain-adapter.service"
+import { type DoconchainAdapterService } from "./doconchain-adapter.service"
 
 export async function generateDoconchainSignLink(
 	dc: DoconchainAdapterService,

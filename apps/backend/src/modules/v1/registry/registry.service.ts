@@ -27,14 +27,15 @@ import {
 	registryActs,
 	users,
 } from "@repo/db/schema"
-import { db } from "@/common/database/database.client"
-import { env } from "@/config/env.config"
+
 import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-adapter.service"
 import { defaultScAddress } from "@/services/sc-registry/supreme-court-client.js"
+import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
 	"deed_of_sale",
@@ -52,6 +53,18 @@ const ACT_TYPES: RegistryAct["actType"][] = [
 
 function isActType(v: string): v is RegistryAct["actType"] {
 	return (ACT_TYPES as string[]).includes(v)
+}
+
+function scActTypeForRegistryRow(
+	registryActType: string,
+	meetingDocumentType: string | null | undefined
+): string {
+	const preset = meetingDocumentType?.trim().toUpperCase()
+	if (preset === "SIGNATURE_WITNESSING") return "signature_witnessing"
+	if (preset === "JURAT") return "jurat"
+	if (preset === "AFFIRMATION" || preset === "OATH") return "oath"
+	if (preset === "COPY_CERTIFICATION") return "certification"
+	return registryActType
 }
 
 function mapMeetingDocumentTypeToActType(
@@ -308,8 +321,7 @@ export class RegistryService {
 
 		const parties: { name: string; role: string }[] = signers.map(s => ({
 			name: `${s.firstName} ${s.lastName}`.trim(),
-			role:
-				enpEmailNorm && s.email.trim().toLowerCase() === enpEmailNorm ? "Notary" : "Principal",
+			role: enpEmailNorm && s.email.trim().toLowerCase() === enpEmailNorm ? "Notary" : "Principal",
 		}))
 		if (!parties.some(p => p.role === "Notary")) {
 			parties.push({ name: enpDisplayName, role: "Notary" })
@@ -331,7 +343,11 @@ export class RegistryService {
 		let created = 0
 		let skipped = 0
 		try {
-			const [appt] = await db.select().from(appointments).where(eq(appointments.id, args.appointmentId)).limit(1)
+			const [appt] = await db
+				.select()
+				.from(appointments)
+				.where(eq(appointments.id, args.appointmentId))
+				.limit(1)
 			if (!appt || appt.enpUserId !== args.enpUserId) return { created: 0, skipped: 0 }
 
 			const enpEmail = await this.loadEnpEmail(args.enpUserId)
@@ -348,7 +364,9 @@ export class RegistryService {
 				dcToken = await this.dc.getAccessToken(enpEmail, { allowMock: false })
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(`Registry populate: DocOnChain token failed for appointment ${args.appointmentId}: ${msg.slice(0, 200)}`)
+				this.log.warn(
+					`Registry populate: DocOnChain token failed for appointment ${args.appointmentId}: ${msg.slice(0, 200)}`
+				)
 				return { created: 0, skipped: 0 }
 			}
 
@@ -365,7 +383,9 @@ export class RegistryService {
 				.limit(1)
 			const enpDisplayName = enpProf ? formatEnpPartyName(enpProf) : "Notary"
 			const defaultFeePhp =
-				enpProf?.directoryBaseFeePhp != null && enpProf.directoryBaseFeePhp > 0
+				enpProf?.directoryBaseFeePhp !== null &&
+				enpProf?.directoryBaseFeePhp !== undefined &&
+				enpProf.directoryBaseFeePhp > 0
 					? enpProf.directoryBaseFeePhp
 					: 500
 
@@ -452,7 +472,10 @@ export class RegistryService {
 					.where(eq(quicksignSigners.projectId, project.id))
 					.orderBy(asc(quicksignSigners.sequenceOrder), asc(quicksignSigners.createdAt))
 
-				const meetingRows = await this.loadMeetingSignatureRows(args.appointmentId, link.fileObjectId)
+				const meetingRows = await this.loadMeetingSignatureRows(
+					args.appointmentId,
+					link.fileObjectId
+				)
 
 				const [fileRow] = await db
 					.select()
@@ -460,8 +483,7 @@ export class RegistryService {
 					.where(eq(fileObjects.id, link.fileObjectId))
 					.limit(1)
 				const titleBase =
-					link.displayName?.trim() ||
-					(fileRow ? fileLabelFromS3Key(fileRow.s3Key) : project.title)
+					link.displayName?.trim() || (fileRow ? fileLabelFromS3Key(fileRow.s3Key) : project.title)
 				const actType = mapMeetingDocumentTypeToActType(
 					link.documentType,
 					project.description,
@@ -502,28 +524,39 @@ export class RegistryService {
 			for (const candidate of candidates) {
 				const actNumber = await this.nextActNumber(args.enpUserId)
 				const now = new Date()
-				await db.insert(registryActs).values({
-					enpUserId: args.enpUserId,
-					appointmentId: args.appointmentId,
-					actNumber,
-					actType: candidate.actType,
-					title: candidate.titleBase,
-					parties: candidate.parties,
-					executedAt: candidate.executedAt,
-					documentUrl: null,
-					bookNo: null,
-					pageNo: null,
-					feePhp: candidate.feePhp,
-					description: candidate.description,
-					scStatus: "draft",
-					scSubmittedAt: null,
-					scSyncedAt: null,
-					scRejectionReason: null,
-					scExternalRef: null,
-					createdAt: now,
-					updatedAt: now,
-				})
+				const [inserted] = await db
+					.insert(registryActs)
+					.values({
+						enpUserId: args.enpUserId,
+						appointmentId: args.appointmentId,
+						actNumber,
+						actType: candidate.actType,
+						title: candidate.titleBase,
+						parties: candidate.parties,
+						executedAt: candidate.executedAt,
+						documentUrl: null,
+						bookNo: null,
+						pageNo: null,
+						feePhp: candidate.feePhp,
+						description: candidate.description,
+						scStatus: "draft",
+						scSubmittedAt: null,
+						scSyncedAt: null,
+						scRejectionReason: null,
+						scExternalRef: null,
+						createdAt: now,
+						updatedAt: now,
+					})
+					.returning()
 				created++
+				if (inserted) {
+					void this.tryScSyncRegistryActAfterInsert({
+						enpUserId: args.enpUserId,
+						row: inserted,
+						sessionMode: appt.sessionMode,
+						meetingDocumentType: candidate.link.documentType,
+					})
+				}
 			}
 
 			this.log.log(
@@ -531,7 +564,9 @@ export class RegistryService {
 			)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.error(`Registry populate failed for appointment ${args.appointmentId}: ${msg.slice(0, 500)}`)
+			this.log.error(
+				`Registry populate failed for appointment ${args.appointmentId}: ${msg.slice(0, 500)}`
+			)
 		}
 		return { created, skipped }
 	}
@@ -594,7 +629,10 @@ export class RegistryService {
 		return rowToAct(row)
 	}
 
-	private async loadActRowForEnp(enpUserId: string, id: string): Promise<typeof registryActs.$inferSelect> {
+	private async loadActRowForEnp(
+		enpUserId: string,
+		id: string
+	): Promise<typeof registryActs.$inferSelect> {
 		const [row] = await db
 			.select()
 			.from(registryActs)
@@ -624,7 +662,11 @@ export class RegistryService {
 	}
 
 	private async loadEnpEmail(enpUserId: string): Promise<string | null> {
-		const [row] = await db.select({ email: users.email }).from(users).where(eq(users.id, enpUserId)).limit(1)
+		const [row] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, enpUserId))
+			.limit(1)
 		return row?.email?.trim() ?? null
 	}
 
@@ -644,7 +686,11 @@ export class RegistryService {
 
 			let url = await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })
 			if (!url?.startsWith("http")) {
-				const vault = await this.dc.resolveVaultNotarizedPdf({ token, projectUuid })
+				const vault = await this.dc.resolveVaultNotarizedPdf({
+					token,
+					projectUuid,
+					maxVaultListPages: 3,
+				})
 				if (vault.outcome === "ok" && vault.signedPdfUrl?.startsWith("http")) {
 					url = vault.signedPdfUrl
 				}
@@ -712,7 +758,6 @@ export class RegistryService {
 			throw new BadRequestException("ENP profile email is required for DocOnChain vault access")
 		}
 
-		this.dc.clearTokenCacheForEmail(enpEmail)
 		let token: string
 		try {
 			token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
@@ -740,13 +785,16 @@ export class RegistryService {
 		})
 		if (streamed) return
 
-		const url =
-			(row.documentUrl?.trim() && row.documentUrl.startsWith("http") ? row.documentUrl : null) ??
-			(await this.resolveNotarizedPdfUrlForRegistryAct(enpUserId, documentFileObjectId))
+		// Do not re-run full vault resolution here — streamVaultNotarizedPdfToResponse already tried cache, project download, and a short vault scan.
+		let url = row.documentUrl?.trim() && row.documentUrl.startsWith("http") ? row.documentUrl : null
+		if (!url) {
+			url = (await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })) ?? null
+		}
 
 		if (url?.startsWith("http")) {
 			const ok = await this.dc.pipeHttpsPdfToExpressResponse(url, token, res, {
 				asAttachment: opts?.download === true,
+				cacheProjectUuid: projectUuid,
 			})
 			if (ok) {
 				if (!row.documentUrl?.trim()) {
@@ -780,7 +828,11 @@ export class RegistryService {
 			.select({ c: count() })
 			.from(registryActs)
 			.where(
-				and(eq(registryActs.enpUserId, enpUserId), gte(registryActs.createdAt, start), lt(registryActs.createdAt, end))
+				and(
+					eq(registryActs.enpUserId, enpUserId),
+					gte(registryActs.createdAt, start),
+					lt(registryActs.createdAt, end)
+				)
 			)
 		const n = (r?.c ?? 0) + 1
 		return `ACT-${year}-${String(n).padStart(3, "0")}`
@@ -834,7 +886,10 @@ export class RegistryService {
 		return appt.id
 	}
 
-	async finalizeSessionDraft(enpUserId: string, input: FinalizeSessionDraftInput): Promise<RegistryAct> {
+	async finalizeSessionDraft(
+		enpUserId: string,
+		input: FinalizeSessionDraftInput
+	): Promise<RegistryAct> {
 		const linkedAppointmentId = await this.resolveAppointmentId(enpUserId, input.appointmentId)
 		const actType = mapNotarizationLabelToActType(input.draft.notarizationType)
 		const parties = parsePartiesLine(input.draft.parties)
@@ -902,22 +957,120 @@ export class RegistryService {
 		}
 	}
 
+	/**
+	 * Best-effort SC sync after registry insert (legacy `populateNotarialRegistryOnMeetingEnd`).
+	 * Errors are logged only — meeting end / registry populate must not fail.
+	 */
+	private async tryScSyncRegistryActAfterInsert(args: {
+		enpUserId: string
+		row: typeof registryActs.$inferSelect
+		sessionMode: "remote" | "in_person" | "hybrid" | null
+		meetingDocumentType: string | null | undefined
+	}): Promise<void> {
+		if (!this.scRegistry.isConfigured()) return
+
+		const enpCreds = await this.loadEnpCredentialsForScSync(args.enpUserId)
+		if (!enpCreds?.rollNumber || !enpCreds.npn) return
+
+		try {
+			const pdf = await this.loadPdfBytesForRegistryAct(args.enpUserId, args.row)
+			const submit = await this.scRegistry.submitAct({
+				externalActId: args.row.id,
+				actNumber: args.row.actNumber,
+				actType: scActTypeForRegistryRow(args.row.actType, args.meetingDocumentType),
+				title: args.row.title,
+				parties: args.row.parties as { name: string; role: string }[],
+				executedAtIso: executedAtToIso(args.row.executedAt),
+				bookNo: args.row.bookNo,
+				pageNo: args.row.pageNo,
+				description: args.row.description,
+				enp: enpCreds,
+				sessionMode: args.sessionMode,
+				pdf,
+			})
+
+			const now = new Date()
+			if (!submit.ok) {
+				await db
+					.update(registryActs)
+					.set({
+						scStatus: "sync_failed",
+						scRejectionReason: submit.error ?? "Supreme Court sync rejected submission",
+						updatedAt: now,
+					})
+					.where(eq(registryActs.id, args.row.id))
+				return
+			}
+
+			await db
+				.update(registryActs)
+				.set({
+					scStatus: submit.stub ? "pending_review" : "synced",
+					scSubmittedAt: now,
+					scSyncedAt: submit.stub ? null : now,
+					scExternalRef: submit.externalReference ?? submit.nrid ?? null,
+					scRejectionReason: submit.stub
+						? "Stub sync — configure SUPREME_COURT_* env vars for live SC API"
+						: null,
+					updatedAt: now,
+				})
+				.where(eq(registryActs.id, args.row.id))
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`SC auto-sync after registry insert ${args.row.id}: ${msg.slice(0, 240)}`)
+		}
+	}
+
+	private async loadSessionModeForAct(
+		appointmentId: string | null | undefined
+	): Promise<"remote" | "in_person" | "hybrid" | null> {
+		if (!appointmentId?.trim()) return null
+		const [appt] = await db
+			.select({ sessionMode: appointments.sessionMode })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId.trim()))
+			.limit(1)
+		return appt?.sessionMode ?? null
+	}
+
+	private async loadMeetingDocumentTypeForAct(
+		appointmentId: string | null | undefined,
+		description: string | null
+	): Promise<string | null> {
+		const { documentFileObjectId } = parseRegistryActDescription(description)
+		if (!appointmentId?.trim() || !documentFileObjectId) return null
+		const [link] = await db
+			.select({ documentType: appointmentDocuments.documentType })
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId.trim()),
+					eq(appointmentDocuments.fileObjectId, documentFileObjectId)
+				)
+			)
+			.limit(1)
+		return link?.documentType ?? null
+	}
+
 	private async loadPdfBytesForRegistryAct(
 		enpUserId: string,
-		row: typeof registryActs.$inferSelect
+		row: typeof registryActs.$inferSelect,
+		opts?: { forScSync?: boolean }
 	): Promise<{ bytes: Buffer; fileName: string } | null> {
 		const { documentFileObjectId } = parseRegistryActDescription(row.description)
 		const title = row.title.trim() || "notarized_document.pdf"
 		const fileName = title.toLowerCase().endsWith(".pdf") ? title : `${title}.pdf`
 
 		let url = row.documentUrl?.trim()
-		if (!url?.startsWith("http") && documentFileObjectId) {
-			url = (await this.resolveNotarizedPdfUrlForRegistryAct(enpUserId, documentFileObjectId)) ?? undefined
+		if (!opts?.forScSync && !url?.startsWith("http") && documentFileObjectId) {
+			url =
+				(await this.resolveNotarizedPdfUrlForRegistryAct(enpUserId, documentFileObjectId)) ??
+				undefined
 		}
 		if (!url?.startsWith("http")) return null
 
 		try {
-			const res = await fetch(url)
+			const res = await fetch(url, { signal: AbortSignal.timeout(25_000) })
 			if (!res.ok) return null
 			const buf = Buffer.from(await res.arrayBuffer())
 			if (buf.length === 0) return null
@@ -932,6 +1085,24 @@ export class RegistryService {
 			return { submitted: 0, failed: 0, results: [] }
 		}
 
+		try {
+			return await this.bulkScSyncInner(enpUserId, actIds)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`SC bulk sync failed: ${msg.slice(0, 240)}`)
+			return {
+				submitted: 0,
+				failed: actIds.length,
+				results: actIds.map(actId => ({
+					actId,
+					success: false as const,
+					error: msg.slice(0, 500),
+				})),
+			}
+		}
+	}
+
+	private async bulkScSyncInner(enpUserId: string, actIds: string[]): Promise<BulkScSyncResult> {
 		const enpCreds = await this.loadEnpCredentialsForScSync(enpUserId)
 		if (!enpCreds?.rollNumber || !enpCreds.npn) {
 			return {
@@ -940,7 +1111,8 @@ export class RegistryService {
 				results: actIds.map(actId => ({
 					actId,
 					success: false,
-					error: "Complete your ENP profile (roll number and commission number) before Supreme Court sync.",
+					error:
+						"Complete your ENP profile (roll number and commission number) before Supreme Court sync.",
 				})),
 			}
 		}
@@ -967,12 +1139,17 @@ export class RegistryService {
 						return { actId, success: true, error: null } as const
 					}
 
-					const pdf = await this.loadPdfBytesForRegistryAct(enpUserId, row)
+					const pdf = await this.loadPdfBytesForRegistryAct(enpUserId, row, { forScSync: true })
+					const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
+					const meetingDocumentType = await this.loadMeetingDocumentTypeForAct(
+						row.appointmentId,
+						row.description
+					)
 
 					const submit = await this.scRegistry.submitAct({
 						externalActId: row.id,
 						actNumber: row.actNumber,
-						actType: row.actType,
+						actType: scActTypeForRegistryRow(row.actType, meetingDocumentType),
 						title: row.title,
 						parties: row.parties as { name: string; role: string }[],
 						executedAtIso: executedAtToIso(row.executedAt),
@@ -980,6 +1157,7 @@ export class RegistryService {
 						pageNo: row.pageNo,
 						description: row.description,
 						enp: enpCreds,
+						sessionMode,
 						pdf,
 					})
 

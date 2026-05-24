@@ -1,8 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { format } from "date-fns"
 import { useQueryClient } from "@tanstack/react-query"
+import { format } from "date-fns"
 
 import { Avatar, AvatarFallback } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -11,6 +11,8 @@ import { Card } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Separator } from "@/core/components/ui/separator"
 import { cn, getInitials } from "@/core/lib/utils"
+import { authClient } from "@/services/better-auth/auth-client"
+import { emitQlegalClientEvent, subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	getPeerName,
 	useConversationMessagesQuery,
@@ -20,8 +22,6 @@ import {
 	type Conversation,
 	type Message,
 } from "@/features/messages/api/messages.hooks"
-import { authClient } from "@/services/better-auth/auth-client"
-import { emitQlegalClientEvent, subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 function formatThreadTime(iso: string | Date | null): string {
 	if (!iso) return ""
@@ -123,9 +123,7 @@ export function MessagesContent() {
 				<div className="flex flex-1 flex-col">
 					<div className="flex items-center gap-3 border-b px-4 py-3">
 						<Avatar size="sm">
-							<AvatarFallback>
-								{getInitials(getPeerName(selected, userId))}
-							</AvatarFallback>
+							<AvatarFallback>{getInitials(getPeerName(selected, userId))}</AvatarFallback>
 						</Avatar>
 						<div className="flex-1">
 							<p className="text-sm font-medium">{getPeerName(selected, userId)}</p>
@@ -209,7 +207,9 @@ function ConversationRow({
 					</span>
 				</div>
 				<div className="flex items-center justify-between">
-					<p className="text-muted-foreground truncate text-xs">{conversation.lastMessagePreview}</p>
+					<p className="text-muted-foreground truncate text-xs">
+						{conversation.lastMessagePreview}
+					</p>
 					{conversation.unreadCount > 0 && (
 						<Badge variant="default" className="ml-2 shrink-0 text-[10px]">
 							{conversation.unreadCount}

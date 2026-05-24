@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
 
@@ -11,11 +12,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/c
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
-
+import { orpc } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
-import { orpc } from "@/services/orpc/client"
-import { toast } from "sonner"
 
 import { EditableCard } from "./editable-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
@@ -127,7 +126,7 @@ export function ProfilePageContent() {
 	}
 
 	function update(field: keyof ProfileFormState, value: string) {
-		setForm((prev) => ({ ...prev, [field]: value }))
+		setForm(prev => ({ ...prev, [field]: value }))
 	}
 
 	React.useEffect(() => {
@@ -172,7 +171,8 @@ export function ProfilePageContent() {
 	}
 
 	const isEnp = profile.role === "enp"
-	const isEnpLike = profile.role === "enp" || profile.role === "admin" || profile.role === "sub_org_admin"
+	const isEnpLike =
+		profile.role === "enp" || profile.role === "admin" || profile.role === "sub_org_admin"
 	const isCertified = isEnp && profile.certificateStatus === "active"
 
 	return (
@@ -192,7 +192,7 @@ export function ProfilePageContent() {
 
 			{/* Personal information */}
 			<EditableCard title="Personal Information" onSave={savePersonal}>
-				{(editing) =>
+				{editing =>
 					editing ? (
 						<div className="grid gap-4 sm:grid-cols-3">
 							<div className="space-y-1.5">
@@ -200,7 +200,7 @@ export function ProfilePageContent() {
 								<Input
 									id="p-fn"
 									value={form.firstName}
-									onChange={(e) => update("firstName", e.target.value)}
+									onChange={e => update("firstName", e.target.value)}
 								/>
 							</div>
 							<div className="space-y-1.5">
@@ -208,7 +208,7 @@ export function ProfilePageContent() {
 								<Input
 									id="p-mn"
 									value={form.middleName}
-									onChange={(e) => update("middleName", e.target.value)}
+									onChange={e => update("middleName", e.target.value)}
 								/>
 							</div>
 							<div className="space-y-1.5">
@@ -216,7 +216,7 @@ export function ProfilePageContent() {
 								<Input
 									id="p-ln"
 									value={form.lastName}
-									onChange={(e) => update("lastName", e.target.value)}
+									onChange={e => update("lastName", e.target.value)}
 								/>
 							</div>
 							<div className="space-y-1.5">
@@ -225,7 +225,7 @@ export function ProfilePageContent() {
 									id="p-email"
 									type="email"
 									value={form.email}
-									onChange={(e) => update("email", e.target.value)}
+									onChange={e => update("email", e.target.value)}
 								/>
 							</div>
 							<div className="space-y-1.5">
@@ -233,7 +233,7 @@ export function ProfilePageContent() {
 								<Input
 									id="p-phone"
 									value={form.phone}
-									onChange={(e) => update("phone", e.target.value)}
+									onChange={e => update("phone", e.target.value)}
 								/>
 							</div>
 						</div>
@@ -252,7 +252,7 @@ export function ProfilePageContent() {
 			{/* Notarial credentials — ENP only */}
 			{isEnp && (
 				<EditableCard title="Notarial Credentials" onSave={saveNotarial}>
-					{(editing) =>
+					{editing =>
 						editing ? (
 							<div className="grid gap-4 sm:grid-cols-2">
 								<div className="space-y-1.5">
@@ -260,7 +260,7 @@ export function ProfilePageContent() {
 									<Input
 										id="nc-roll"
 										value={form.rollNumber}
-										onChange={(e) => update("rollNumber", e.target.value)}
+										onChange={e => update("rollNumber", e.target.value)}
 									/>
 								</div>
 								<div className="space-y-1.5">
@@ -268,7 +268,7 @@ export function ProfilePageContent() {
 									<Input
 										id="nc-npn"
 										value={form.npn}
-										onChange={(e) => update("npn", e.target.value)}
+										onChange={e => update("npn", e.target.value)}
 									/>
 								</div>
 								<div className="space-y-1.5">
@@ -277,7 +277,7 @@ export function ProfilePageContent() {
 										id="nc-expiry"
 										type="date"
 										value={form.commissionExpiry}
-										onChange={(e) => update("commissionExpiry", e.target.value)}
+										onChange={e => update("commissionExpiry", e.target.value)}
 									/>
 								</div>
 								<div className="space-y-1.5">
@@ -285,7 +285,7 @@ export function ProfilePageContent() {
 									<Input
 										id="nc-ptr"
 										value={form.ptrNumber}
-										onChange={(e) => update("ptrNumber", e.target.value)}
+										onChange={e => update("ptrNumber", e.target.value)}
 									/>
 								</div>
 								<div className="space-y-1.5">
@@ -293,7 +293,7 @@ export function ProfilePageContent() {
 									<Input
 										id="nc-ibp"
 										value={form.ibpNumber}
-										onChange={(e) => update("ibpNumber", e.target.value)}
+										onChange={e => update("ibpNumber", e.target.value)}
 									/>
 								</div>
 								<div className="space-y-1.5 sm:col-span-2">
@@ -301,7 +301,7 @@ export function ProfilePageContent() {
 									<Input
 										id="nc-mcle"
 										value={form.mcleNumber}
-										onChange={(e) => update("mcleNumber", e.target.value)}
+										onChange={e => update("mcleNumber", e.target.value)}
 									/>
 								</div>
 								<div className="space-y-1.5">
@@ -309,7 +309,7 @@ export function ProfilePageContent() {
 									<Input
 										id="nc-office"
 										value={form.officeAddress}
-										onChange={(e) => update("officeAddress", e.target.value)}
+										onChange={e => update("officeAddress", e.target.value)}
 									/>
 								</div>
 								<div className="space-y-1.5">
@@ -317,9 +317,7 @@ export function ProfilePageContent() {
 									<Input
 										id="nc-res"
 										value={form.residentialAddress}
-										onChange={(e) =>
-											update("residentialAddress", e.target.value)
-										}
+										onChange={e => update("residentialAddress", e.target.value)}
 									/>
 								</div>
 								<div className="space-y-1.5 sm:col-span-2">
@@ -327,7 +325,7 @@ export function ProfilePageContent() {
 									<Input
 										id="nc-commission"
 										value={form.commissionArea}
-										onChange={(e) => update("commissionArea", e.target.value)}
+										onChange={e => update("commissionArea", e.target.value)}
 									/>
 								</div>
 							</div>
@@ -340,14 +338,8 @@ export function ProfilePageContent() {
 								<ReadOnlyField label="IBP Number" value={form.ibpNumber} />
 								<ReadOnlyField label="MCLE Number" value={form.mcleNumber} />
 								<ReadOnlyField label="Office Address" value={form.officeAddress} />
-								<ReadOnlyField
-									label="Residential Address"
-									value={form.residentialAddress}
-								/>
-								<ReadOnlyField
-									label="Commission Area"
-									value={form.commissionArea}
-								/>
+								<ReadOnlyField label="Residential Address" value={form.residentialAddress} />
+								<ReadOnlyField label="Commission Area" value={form.commissionArea} />
 							</div>
 						)
 					}
@@ -366,10 +358,7 @@ export function ProfilePageContent() {
 							<p className="text-muted-foreground flex-1 text-sm">
 								Your ENP certificate is available for download.
 							</p>
-							<Button
-								variant="outline"
-								onClick={() => alert("Download PDF (fixture)")}
-							>
+							<Button variant="outline" onClick={() => alert("Download PDF (fixture)")}>
 								Download my certificate
 							</Button>
 						</CardContent>

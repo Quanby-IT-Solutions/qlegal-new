@@ -1,10 +1,10 @@
+import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
-
-import { Inject, Injectable, Logger, forwardRef } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray, isNull, or } from "drizzle-orm"
 
 import type {
+	InviteSessionGuestInput,
 	JoinTokenPayload,
 	LobbyCheckResult,
 	NotarialSession,
@@ -19,16 +19,21 @@ import {
 	enpProfiles,
 	hypervergeTransactions,
 	livenessValidations,
-	sessionRoomGuests,
 	sessionMessages,
+	sessionRoomGuests,
 	sessionRooms,
 	users,
 } from "@repo/db/schema"
 
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import {
+	buildSessionGuestInviteEmail,
+	formatSessionGuestRoleLabel,
+} from "@/services/email/session-guest-invite-email"
+import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { env } from "@/config/env.config"
-import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
+import { env, publicAppUrl } from "@/config/env.config"
 
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { AppointmentsService } from "../appointments/appointments.service"
@@ -38,7 +43,10 @@ function sha256Hex(value: string): string {
 	return createHash("sha256").update(value, "utf8").digest("hex")
 }
 
-function mapSessionStatus(row: typeof sessionRooms.$inferSelect, appointmentStatus: string): SessionStatus {
+function mapSessionStatus(
+	row: typeof sessionRooms.$inferSelect,
+	appointmentStatus: string
+): SessionStatus {
 	if (row.endedAt) return "completed"
 	if (appointmentStatus === "in_session") return "active"
 	return "scheduled"
@@ -51,12 +59,17 @@ export class SessionsService {
 	constructor(
 		private readonly livekit: LiveKitTokenService,
 		private readonly events: EventsService,
+		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		@Inject(forwardRef(() => AppointmentsService))
 		private readonly appointments: AppointmentsService
 	) {}
 
 	async ensureRoomForAppointment(appointmentId: string): Promise<void> {
-		const [apt] = await db.select().from(appointments).where(eq(appointments.id, appointmentId)).limit(1)
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
 		if (!apt || apt.status !== "in_session") return
 
 		const [existing] = await db
@@ -85,10 +98,17 @@ export class SessionsService {
 			.where(and(eq(sessionRooms.appointmentId, appointmentId), isNull(sessionRooms.endedAt)))
 	}
 
-	async lobbyCheck(ctx: QlegalSessionContext | null, input: { appointmentId: string; guestInviteToken?: string }): Promise<LobbyCheckResult> {
+	async lobbyCheck(
+		ctx: QlegalSessionContext | null,
+		input: { appointmentId: string; guestInviteToken?: string }
+	): Promise<LobbyCheckResult> {
 		if (!ctx?.userId) return { kind: "unauthenticated" }
 
-		const [apt] = await db.select().from(appointments).where(eq(appointments.id, input.appointmentId)).limit(1)
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, input.appointmentId))
+			.limit(1)
 		if (!apt) return { kind: "not_found" }
 
 		const [room] = await db
@@ -110,6 +130,8 @@ export class SessionsService {
 		const isEnp = ctx.userId === apt.enpUserId
 		const isClient = ctx.userId === apt.clientUserId
 
+		const lobbyMeta = await this.loadLobbyAppointmentMeta(apt)
+
 		if (isEnp || isClient) {
 			const role = isEnp ? "enp" : "client"
 			const profileKyc = await assertProfileKycVerified(ctx.userId, role)
@@ -123,6 +145,7 @@ export class SessionsService {
 				livekitRoomName: room.livekitRoomName,
 				participantRole: role,
 				displayName,
+				...lobbyMeta,
 			}
 		}
 
@@ -134,12 +157,17 @@ export class SessionsService {
 		if (guestOk === "invalid") return { kind: "guest_invite_invalid" }
 		if (guestOk === "expired") return { kind: "guest_invite_expired" }
 
-		const google = await this.hasGoogleAccount(ctx.userId)
-		if (!google) return { kind: "guest_requires_google" }
+		if (!(env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_IDENTITY === "true")) {
+			const google = await this.hasGoogleAccount(ctx.userId)
+			if (!google) return { kind: "guest_requires_google" }
 
-		const hv = await this.hasSuccessfulHyperverge(ctx.userId)
-		if (!hv) {
-			return { kind: "identity_required", detail: "Complete Hyperverge identity verification before joining as a guest." }
+			const hv = await this.hasSuccessfulHyperverge(ctx.userId)
+			if (!hv) {
+				return {
+					kind: "identity_required",
+					detail: "Complete Hyperverge liveness verification in the lobby before joining.",
+				}
+			}
 		}
 
 		const displayName = await this.loadDisplayName(ctx.userId)
@@ -149,10 +177,14 @@ export class SessionsService {
 			livekitRoomName: room.livekitRoomName,
 			participantRole: "guest_signer",
 			displayName,
+			...lobbyMeta,
 		}
 	}
 
-	async issueJoinToken(ctx: QlegalSessionContext | null, appointmentId: string): Promise<JoinTokenPayload> {
+	async issueJoinToken(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<JoinTokenPayload> {
 		const lobby = await this.lobbyCheck(ctx, { appointmentId })
 		if (lobby.kind !== "ok") {
 			const detail = "detail" in lobby ? lobby.detail : undefined
@@ -161,7 +193,9 @@ export class SessionsService {
 			})
 		}
 		if (lobby.participantRole === "guest_signer") {
-			throw new ORPCError("FORBIDDEN", { message: "Use the guest join-token endpoint for guest signers" })
+			throw new ORPCError("FORBIDDEN", {
+				message: "Use the guest join-token endpoint for guest signers",
+			})
 		}
 		return this.mintJoinPayload(ctx!.userId, lobby)
 	}
@@ -181,7 +215,9 @@ export class SessionsService {
 			})
 		}
 		if (lobby.participantRole !== "guest_signer") {
-			throw new ORPCError("BAD_REQUEST", { message: "Guest invite token is only for non-party participants" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Guest invite token is only for non-party participants",
+			})
 		}
 
 		const [room] = await db
@@ -199,39 +235,56 @@ export class SessionsService {
 		return this.mintJoinPayload(ctx!.userId, lobby)
 	}
 
-	async enableGuestSigner(ctx: QlegalSessionContext | null, sessionRoomId: string): Promise<{ guestInviteToken: string; expiresAt: string }> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [room] = await db.select().from(sessionRooms).where(eq(sessionRooms.id, sessionRoomId)).limit(1)
-		if (!room) throw new ORPCError("NOT_FOUND", { message: "Session room not found" })
-
-		const [apt] = await db.select().from(appointments).where(eq(appointments.id, room.appointmentId)).limit(1)
-		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
-		if (ctx.userId !== apt.enpUserId) {
-			throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can create a guest invite" })
-		}
-		if (apt.status !== "in_session" || room.endedAt) {
-			throw new ORPCError("BAD_REQUEST", { message: "Guest invite is only available during an active session" })
-		}
-
-		const token = randomBytes(24).toString("base64url")
-		const hash = sha256Hex(token)
-		const expiresAt = new Date(Date.now() + 48 * 3600_000)
-		const now = new Date()
-
-		await db
-			.update(sessionRooms)
-			.set({
-				guestInviteTokenHash: hash,
-				guestInviteExpiresAt: expiresAt,
-				updatedAt: now,
-			})
-			.where(eq(sessionRooms.id, sessionRoomId))
-
+	async enableGuestSigner(
+		ctx: QlegalSessionContext | null,
+		sessionRoomId: string
+	): Promise<{ guestInviteToken: string; expiresAt: string }> {
+		const { room } = await this.assertEnpActiveSessionRoom(ctx, sessionRoomId)
+		const { token, expiresAt } = await this.mintGuestInviteToken(room.id)
 		return { guestInviteToken: token, expiresAt: expiresAt.toISOString() }
 	}
 
-	async listSessionChat(ctx: QlegalSessionContext | null, sessionRoomId: string): Promise<SessionChatMessage[]> {
+	async inviteSessionGuest(
+		ctx: QlegalSessionContext | null,
+		input: InviteSessionGuestInput
+	): Promise<{ guestInviteToken: string; expiresAt: string; joinMeetingUrl: string }> {
+		const [room] = await db
+			.select()
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, input.appointmentId))
+			.limit(1)
+		if (!room) throw new ORPCError("NOT_FOUND", { message: "Session room not found" })
+
+		const { apt } = await this.assertEnpActiveSessionRoom(ctx, room.id)
+		if (apt.id !== input.appointmentId) {
+			throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+		}
+
+		const { token, expiresAt } = await this.mintGuestInviteToken(room.id)
+		const joinMeetingUrl = this.buildGuestMeetingUrl(input.appointmentId, token)
+
+		if (input.sendEmail) {
+			const enpName = (await this.loadDisplayNames([apt.enpUserId])).get(apt.enpUserId) ?? "ENP"
+			const invite = buildSessionGuestInviteEmail({
+				enpName,
+				appointmentTitle: apt.title,
+				intendedRoleLabel: formatSessionGuestRoleLabel(input.intendedRole),
+				joinMeetingUrl,
+			})
+			await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), invite)
+		}
+
+		return {
+			guestInviteToken: token,
+			expiresAt: expiresAt.toISOString(),
+			joinMeetingUrl,
+		}
+	}
+
+	async listSessionChat(
+		ctx: QlegalSessionContext | null,
+		sessionRoomId: string
+	): Promise<SessionChatMessage[]> {
 		await this.assertSessionChatAccess(ctx, sessionRoomId)
 
 		const rows = await db
@@ -267,7 +320,11 @@ export class SessionsService {
 	): Promise<SessionChatMessage> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
-		const [r0] = await db.select().from(sessionRooms).where(eq(sessionRooms.id, sessionRoomId)).limit(1)
+		const [r0] = await db
+			.select()
+			.from(sessionRooms)
+			.where(eq(sessionRooms.id, sessionRoomId))
+			.limit(1)
 		if (!r0) throw new ORPCError("NOT_FOUND", { message: "Session room not found" })
 		if (r0.endedAt) throw new ORPCError("BAD_REQUEST", { message: "Session has ended" })
 
@@ -284,7 +341,8 @@ export class SessionsService {
 			})
 			.returning()
 
-		if (!inserted) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to save message" })
+		if (!inserted)
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to save message" })
 
 		const senderName = await this.loadDisplayName(ctx.userId)
 		const dto: SessionChatMessage = {
@@ -360,10 +418,15 @@ export class SessionsService {
 		return this.findOne(ctx, sessionRoomId)
 	}
 
-	private async mintJoinPayload(userId: string, lobby: Extract<LobbyCheckResult, { kind: "ok" }>): Promise<JoinTokenPayload> {
+	private async mintJoinPayload(
+		userId: string,
+		lobby: Extract<LobbyCheckResult, { kind: "ok" }>
+	): Promise<JoinTokenPayload> {
 		const ws = this.livekit.livekitWsUrl()
 		if (!ws) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", { message: "LiveKit is not configured on the server" })
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "LiveKit is not configured on the server",
+			})
 		}
 
 		let token: string
@@ -386,6 +449,75 @@ export class SessionsService {
 			sessionRoomId: lobby.sessionRoomId,
 			participantRole: lobby.participantRole,
 			displayName: lobby.displayName,
+		}
+	}
+
+	private buildGuestMeetingUrl(appointmentId: string, guestInviteToken: string): string {
+		const base = publicAppUrl().replace(/\/$/, "")
+		const q = new URLSearchParams({ guest: guestInviteToken })
+		return `${base}/appointments/${appointmentId}/meeting?${q.toString()}`
+	}
+
+	private async mintGuestInviteToken(
+		sessionRoomId: string
+	): Promise<{ token: string; expiresAt: Date }> {
+		const token = randomBytes(24).toString("base64url")
+		const hash = sha256Hex(token)
+		const expiresAt = new Date(Date.now() + 48 * 3600_000)
+		const now = new Date()
+
+		await db
+			.update(sessionRooms)
+			.set({
+				guestInviteTokenHash: hash,
+				guestInviteExpiresAt: expiresAt,
+				updatedAt: now,
+			})
+			.where(eq(sessionRooms.id, sessionRoomId))
+
+		return { token, expiresAt }
+	}
+
+	private async assertEnpActiveSessionRoom(
+		ctx: QlegalSessionContext | null,
+		sessionRoomId: string
+	): Promise<{ room: typeof sessionRooms.$inferSelect; apt: typeof appointments.$inferSelect }> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [room] = await db
+			.select()
+			.from(sessionRooms)
+			.where(eq(sessionRooms.id, sessionRoomId))
+			.limit(1)
+		if (!room) throw new ORPCError("NOT_FOUND", { message: "Session room not found" })
+
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, room.appointmentId))
+			.limit(1)
+		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+		if (ctx.userId !== apt.enpUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can create a guest invite",
+			})
+		}
+		if (apt.status !== "in_session" || room.endedAt) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Guest invite is only available during an active session",
+			})
+		}
+
+		return { room, apt }
+	}
+
+	private async loadLobbyAppointmentMeta(
+		apt: typeof appointments.$inferSelect
+	): Promise<{ appointmentTitle: string; enpName: string }> {
+		const names = await this.loadDisplayNames([apt.enpUserId])
+		return {
+			appointmentTitle: apt.title,
+			enpName: names.get(apt.enpUserId) ?? "Electronic Notary Public",
 		}
 	}
 
@@ -417,7 +549,9 @@ export class SessionsService {
 		const [row] = await db
 			.select({ id: hypervergeTransactions.id })
 			.from(hypervergeTransactions)
-			.where(and(eq(hypervergeTransactions.userId, userId), eq(hypervergeTransactions.status, "success")))
+			.where(
+				and(eq(hypervergeTransactions.userId, userId), eq(hypervergeTransactions.status, "success"))
+			)
 			.orderBy(desc(hypervergeTransactions.createdAt))
 			.limit(1)
 		return !!row
@@ -430,7 +564,6 @@ export class SessionsService {
 		if (env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_IDENTITY === "true") {
 			return { ok: true }
 		}
-
 		const [passed] = await db
 			.select({ id: livenessValidations.id })
 			.from(livenessValidations)
@@ -469,7 +602,9 @@ export class SessionsService {
 
 		if (!row) throw new ORPCError("NOT_FOUND", { message: "Session room not found" })
 		if (row.apt.status !== "in_session") {
-			throw new ORPCError("FORBIDDEN", { message: "Chat is only available during an active session" })
+			throw new ORPCError("FORBIDDEN", {
+				message: "Chat is only available during an active session",
+			})
 		}
 
 		const isParty = ctx.userId === row.apt.clientUserId || ctx.userId === row.apt.enpUserId
@@ -478,7 +613,12 @@ export class SessionsService {
 		const [guest] = await db
 			.select({ one: sessionRoomGuests.userId })
 			.from(sessionRoomGuests)
-			.where(and(eq(sessionRoomGuests.sessionRoomId, sessionRoomId), eq(sessionRoomGuests.userId, ctx.userId)))
+			.where(
+				and(
+					eq(sessionRoomGuests.sessionRoomId, sessionRoomId),
+					eq(sessionRoomGuests.userId, ctx.userId)
+				)
+			)
 			.limit(1)
 
 		if (!guest) throw new ORPCError("FORBIDDEN", { message: "You cannot access this session chat" })
@@ -532,7 +672,9 @@ export class SessionsService {
 	}
 
 	private async shapeMany(
-		rows: Array<{ appointment: typeof appointments.$inferSelect } & typeof sessionRooms.$inferSelect>
+		rows: Array<
+			{ appointment: typeof appointments.$inferSelect } & typeof sessionRooms.$inferSelect
+		>
 	): Promise<NotarialSession[]> {
 		if (!rows.length) return []
 

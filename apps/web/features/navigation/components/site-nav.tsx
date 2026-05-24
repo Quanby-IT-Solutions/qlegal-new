@@ -34,6 +34,10 @@ export function SiteNav({ user, role }: SiteNavProps) {
 	const pathname = usePathname()
 	const isMobile = useIsMobile()
 	const [drawerOpen, setDrawerOpen] = React.useState(false)
+	const [mounted, setMounted] = React.useState(false)
+	React.useEffect(() => {
+		setMounted(true)
+	}, [])
 	const signOut = useSignOutMutation()
 	const visibleNavItems = filterNavByRole(siteNavItems, role)
 	const conversationsQuery = useConversationsQuery()
@@ -43,27 +47,30 @@ export function SiteNav({ user, role }: SiteNavProps) {
 	const navLinks = visibleNavItems.map(item => {
 		const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`)
 		return (
-		<Link
-			key={item.href}
-			href={item.href as Route}
-			className={cn(
-				"hover:text-foreground relative text-sm font-medium transition-colors after:absolute after:-bottom-2 after:left-0 after:h-0.5 after:w-full after:rounded-full after:transition-colors",
-				isActive ? "text-foreground after:bg-primary" : "text-muted-foreground after:bg-transparent"
-			)}
-			onClick={() => setDrawerOpen(false)}
-		>
-			{item.label}
-			{item.href === "/messages" && unreadCount > 0 && (
-				<span className="bg-destructive text-destructive-foreground absolute -top-1.5 -right-3 flex size-4 items-center justify-center rounded-full text-[10px] font-bold">
-					{unreadCount > 9 ? "9+" : unreadCount}
-				</span>
-			)}
-		</Link>
-	)})
+			<Link
+				key={item.href}
+				href={item.href as Route}
+				className={cn(
+					"hover:text-foreground relative text-sm font-medium transition-colors after:absolute after:-bottom-2 after:left-0 after:h-0.5 after:w-full after:rounded-full after:transition-colors",
+					isActive
+						? "text-foreground after:bg-primary"
+						: "text-muted-foreground after:bg-transparent"
+				)}
+				onClick={() => setDrawerOpen(false)}
+			>
+				{item.label}
+				{item.href === "/messages" && unreadCount > 0 && (
+					<span className="bg-destructive text-destructive-foreground absolute -top-1.5 -right-3 flex size-4 items-center justify-center rounded-full text-[10px] font-bold">
+						{unreadCount > 9 ? "9+" : unreadCount}
+					</span>
+				)}
+			</Link>
+		)
+	})
 
 	return (
 		<header className="bg-background/95 supports-backdrop-filter:bg-background/60 sticky top-0 z-40 border-b backdrop-blur">
-			<div className="mx-auto relative flex h-14 w-full max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
+			<div className="relative mx-auto flex h-14 w-full max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
 				<Logo href="/" size="default" text="Quanby Legal" />
 
 				{/* Desktop nav */}
@@ -72,7 +79,7 @@ export function SiteNav({ user, role }: SiteNavProps) {
 				</nav>
 
 				<div className="ml-auto flex items-center gap-2">
-					{user && (
+					{mounted && user && (
 						<DropdownMenu>
 							<DropdownMenuTrigger
 								render={

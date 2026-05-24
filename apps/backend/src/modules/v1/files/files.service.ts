@@ -1,16 +1,12 @@
+import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream } from "node:fs"
 import { unlink } from "node:fs/promises"
 import { basename } from "node:path"
 import { finished } from "node:stream/promises"
-import {
-	BadRequestException,
-	Inject,
-	Injectable,
-	NotFoundException,
-} from "@nestjs/common"
 import { and, eq, inArray, isNull } from "drizzle-orm"
 import type { Express } from "express"
+
 import { fileObjects } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -22,13 +18,12 @@ import {
 	type QlegalFileBucket,
 	type QlegalFilePurpose,
 } from "./file-buckets"
-import {
-	FILE_STORAGE_ADAPTER,
-	type FileStorageAdapter,
-} from "./file-storage.adapter"
+import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
 
 function safeOriginalName(name: string): string {
-	const base = basename(name).replace(/[^\w.\-]+/g, "_").slice(0, 200)
+	const base = basename(name)
+		.replace(/[^\w.\-]+/g, "_")
+		.slice(0, 200)
 	return base.length > 0 ? base : "upload.bin"
 }
 

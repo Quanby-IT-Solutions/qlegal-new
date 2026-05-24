@@ -4,53 +4,145 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-
 import { useQueryClient } from "@tanstack/react-query"
 
-import type { Appointment, JoinTokenPayload, UserProfile } from "@repo/contracts"
+import type { Appointment, JoinTokenPayload, LobbyCheckResult, UserProfile } from "@repo/contracts"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { authClient } from "@/services/better-auth/auth-client"
+import { orpc, orpcClient } from "@/services/orpc/client"
 import {
 	useAppointmentQuery,
 	useAppointmentStatusMutation,
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import {
+	lobbyCheckErrorMessage,
+	useIssueGuestJoinTokenMutation,
+} from "@/features/appointments/api/session-guest.hooks"
+import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
+import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
-import { orpc } from "@/services/orpc/client"
-
-import { canAccessMeetingLobby } from "../lib/meeting-access"
 
 import { storeJoinPayload } from "../lib/livekit-join-storage"
+import { canAccessMeetingLobby } from "../lib/meeting-access"
 import { LobbyGeolocationCheck } from "./lobby-geolocation-check"
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
 const api = orpc as any
 
-export function AppointmentLobbyContent({ appointmentId }: { appointmentId: string }) {
+export function AppointmentLobbyContent({
+	appointmentId,
+	guestInviteToken,
+}: {
+	appointmentId: string
+	guestInviteToken?: string | null
+}) {
+	const isGuestInvite = Boolean(guestInviteToken)
 	const queryClient = useQueryClient()
 	const router = useRouter()
-	const q = useAppointmentQuery(appointmentId)
+	const { data: session, isPending: sessionPending } = authClient.useSession()
+	const q = useAppointmentQuery(isGuestInvite ? undefined : appointmentId)
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const startSession = useAppointmentStatusMutation()
 	const issueJoin = useIssueJoinTokenMutation()
+	const issueGuestJoin = useIssueGuestJoinTokenMutation()
 	const [geoOk, setGeoOk] = React.useState(false)
 	const [identityOk, setIdentityOk] = React.useState(false)
 	const [meetErr, setMeetErr] = React.useState<string | null>(null)
+	const [lobbyCheck, setLobbyCheck] = React.useState<LobbyCheckResult | null>(null)
+	const [lobbyCheckPending, setLobbyCheckPending] = React.useState(isGuestInvite)
+	const [lobbyCheckErr, setLobbyCheckErr] = React.useState<string | null>(null)
+	const authRedirectedRef = React.useRef(false)
+	const lobbyCheckedRef = React.useRef(false)
 
 	const apt = q.data as Appointment | undefined
+	const lobbyOk = lobbyCheck?.kind === "ok" ? lobbyCheck : null
 
-	if (q.isLoading) {
+	React.useEffect(() => {
+		if (sessionPending || session?.user?.id) return
+		if (authRedirectedRef.current) return
+		authRedirectedRef.current = true
+		const returnPath = isGuestInvite
+			? buildGuestMeetingPath(appointmentId, guestInviteToken!)
+			: (`/appointments/${appointmentId}/lobby` as const)
+		savePostLoginRedirect(returnPath)
+		const loginUrl = `/login?redirect=${encodeURIComponent(returnPath)}` as Route
+		router.replace(loginUrl)
+	}, [isGuestInvite, sessionPending, session?.user?.id, appointmentId, guestInviteToken, router])
+
+	React.useEffect(() => {
+		if (!isGuestInvite || !session?.user?.id || !guestInviteToken) return
+		if (lobbyCheckedRef.current) return
+		lobbyCheckedRef.current = true
+		let cancelled = false
+		setLobbyCheckPending(true)
+		setLobbyCheckErr(null)
+		void (async () => {
+			try {
+				const result = (await (
+					orpcClient as { session: { lobbyCheck: (p: unknown) => Promise<LobbyCheckResult> } }
+				).session.lobbyCheck({
+					appointmentId,
+					guestInviteToken,
+				})) as LobbyCheckResult
+				if (!cancelled) setLobbyCheck(result)
+			} catch (e) {
+				if (!cancelled) {
+					setLobbyCheckErr(getOrpcMutationErrorMessage(e, "Could not verify your invite."))
+				}
+			} finally {
+				if (!cancelled) setLobbyCheckPending(false)
+			}
+		})()
+		return () => {
+			cancelled = true
+		}
+	}, [isGuestInvite, session?.user?.id, appointmentId, guestInviteToken])
+
+	if (sessionPending) {
+		return <p className="text-muted-foreground text-sm">Checking sign-in…</p>
+	}
+
+	if (!session?.user?.id) {
+		return <p className="text-muted-foreground text-sm">Redirecting to sign in…</p>
+	}
+
+	if (isGuestInvite && lobbyCheckPending) {
+		return <p className="text-muted-foreground text-sm">Verifying your invite…</p>
+	}
+
+	if (isGuestInvite && (lobbyCheckErr || lobbyCheckErrorMessage(lobbyCheck ?? undefined))) {
+		return (
+			<div className="space-y-4">
+				<p className="text-destructive text-sm">
+					{lobbyCheckErr ?? lobbyCheckErrorMessage(lobbyCheck ?? undefined)}
+				</p>
+				<Link href={"/login" as Route} className={buttonVariants({ variant: "outline" })}>
+					Sign in
+				</Link>
+			</div>
+		)
+	}
+
+	if (!isGuestInvite && q.isLoading) {
 		return <p className="text-muted-foreground text-sm">Loading appointment…</p>
 	}
-	if (q.isError || !apt) {
+	if (!isGuestInvite && (q.isError || !apt)) {
 		return (
 			<div className="space-y-4">
 				<p className="text-destructive text-sm">We could not load this appointment.</p>
@@ -61,11 +153,12 @@ export function AppointmentLobbyContent({ appointmentId }: { appointmentId: stri
 		)
 	}
 
-	if (!canAccessMeetingLobby(apt)) {
+	if (!isGuestInvite && apt && !canAccessMeetingLobby(apt)) {
 		return (
 			<div className="space-y-4">
 				<p className="text-muted-foreground text-sm">
-					The lobby is only available once this booking is confirmed, or while the session is in progress.
+					The lobby is only available once this booking is confirmed, or while the session is in
+					progress.
 				</p>
 				<Link href={"/appointments" as Route} className={buttonVariants({ variant: "outline" })}>
 					Back
@@ -74,11 +167,11 @@ export function AppointmentLobbyContent({ appointmentId }: { appointmentId: stri
 		)
 	}
 
-	if (profileQ.isLoading) {
+	if (!isGuestInvite && profileQ.isLoading) {
 		return <p className="text-muted-foreground text-sm">Loading your profile…</p>
 	}
 
-	if (profile && !kycVerified) {
+	if (!isGuestInvite && profile && !kycVerified) {
 		return (
 			<div className="mx-auto flex max-w-2xl flex-col gap-6">
 				<ProfileKycRequiredCard
@@ -92,11 +185,28 @@ export function AppointmentLobbyContent({ appointmentId }: { appointmentId: stri
 	}
 
 	const meetingApt = apt
-	const busy = startSession.isPending || issueJoin.isPending
+	const title = isGuestInvite
+		? (lobbyOk?.appointmentTitle ?? "Session")
+		: (meetingApt?.title ?? "Session")
+	const enpLabel = isGuestInvite
+		? (lobbyOk?.enpName ?? "Electronic Notary Public")
+		: (meetingApt?.enpName ?? "Electronic Notary Public")
+	const clientLabel = isGuestInvite ? "Invited guest (you)" : (meetingApt?.clientName ?? "Client")
+	const busy = startSession.isPending || issueJoin.isPending || issueGuestJoin.isPending
 
 	async function enterMeeting() {
 		try {
 			setMeetErr(null)
+			if (isGuestInvite && guestInviteToken) {
+				const join = (await issueGuestJoin.mutateAsync({
+					appointmentId,
+					guestInviteToken,
+				})) as JoinTokenPayload
+				storeJoinPayload(appointmentId, join)
+				router.push(`/appointments/${appointmentId}/meeting` as Route)
+				return
+			}
+			if (!meetingApt) return
 			if (meetingApt.status === "confirmed") {
 				await startSession.mutateAsync({ id: appointmentId, status: "in_session" })
 				await queryClient.fetchQuery({
@@ -120,14 +230,16 @@ export function AppointmentLobbyContent({ appointmentId }: { appointmentId: stri
 		<div className="mx-auto flex max-w-2xl flex-col gap-6">
 			<div>
 				<Link
-					href={"/appointments" as Route}
+					href={isGuestInvite ? ("/login" as Route) : ("/appointments" as Route)}
 					className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ms-2 mb-2 inline-flex")}
 				>
-					← Appointments
+					{isGuestInvite ? "← Account" : "← Appointments"}
 				</Link>
 				<h1 className="text-lg font-semibold tracking-tight">Session lobby</h1>
 				<p className="text-muted-foreground text-sm">
-					Confirm each step below before opening the encrypted meeting room.
+					{isGuestInvite
+						? "You were invited to join a live notarization. Complete the checks below, then enter the meeting."
+						: "Confirm each step below before opening the encrypted meeting room."}
 				</p>
 			</div>
 
@@ -137,7 +249,7 @@ export function AppointmentLobbyContent({ appointmentId }: { appointmentId: stri
 					<CardDescription>Subject of this booking.</CardDescription>
 				</CardHeader>
 				<CardContent>
-					<p className="text-sm font-medium">{meetingApt.title}</p>
+					<p className="text-sm font-medium">{title}</p>
 				</CardContent>
 			</Card>
 
@@ -148,24 +260,32 @@ export function AppointmentLobbyContent({ appointmentId }: { appointmentId: stri
 				</CardHeader>
 				<CardContent className="space-y-2 text-sm">
 					<div className="flex justify-between gap-4">
-						<span className="text-muted-foreground">Client</span>
-						<span className="text-end font-medium">{meetingApt.clientName}</span>
+						<span className="text-muted-foreground">{isGuestInvite ? "You" : "Client"}</span>
+						<span className="text-end font-medium">{clientLabel}</span>
 					</div>
 					<div className="flex justify-between gap-4">
 						<span className="text-muted-foreground">Electronic Notary Public</span>
-						<span className="text-end font-medium">{meetingApt.enpName}</span>
+						<span className="text-end font-medium">{enpLabel}</span>
 					</div>
 				</CardContent>
 			</Card>
 
-			<LobbyHypervergeLivenessCheck appointmentId={appointmentId} onVerifiedChange={setIdentityOk} />
+			<LobbyHypervergeLivenessCheck
+				appointmentId={appointmentId}
+				guestInviteToken={guestInviteToken}
+				onVerifiedChange={setIdentityOk}
+			/>
 
 			<LobbyGeolocationCheck onVerifiedChange={setGeoOk} />
 
 			{meetErr && <p className="text-destructive text-sm">{meetErr}</p>}
 
 			<div className="flex flex-wrap gap-3">
-				<Button disabled={busy || !geoOk || !identityOk} type="button" onClick={() => void enterMeeting()}>
+				<Button
+					disabled={busy || !geoOk || !identityOk}
+					type="button"
+					onClick={() => void enterMeeting()}
+				>
 					{busy ? "Preparing meeting…" : "Enter encrypted meeting"}
 				</Button>
 			</div>

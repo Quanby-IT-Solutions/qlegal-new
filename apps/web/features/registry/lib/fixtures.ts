@@ -53,10 +53,15 @@ export interface RegistryAct {
 	commissionInactive: boolean
 }
 
-export function notarizedPdfDownloadFilename(act: Pick<RegistryAct, "documentTitle" | "registryNo">): string {
+/** Download filename for DocOnChain notarized PDF (`document_url` rows). */
+export function notarizedPdfDownloadFilename(
+	act: Pick<RegistryAct, "documentTitle" | "registryNo">
+): string {
 	const base = act.documentTitle.trim() || act.registryNo
 	const safe = base.replace(/[/\\?%*:|"<>]/g, "-").slice(0, 120)
-	return /\.pdf$/i.test(safe) ? `${safe.replace(/\.pdf$/i, "")}-notarized.pdf` : `${safe}-notarized.pdf`
+	return /\.pdf$/i.test(safe)
+		? `${safe.replace(/\.pdf$/i, "")}-notarized.pdf`
+		: `${safe}-notarized.pdf`
 }
 
 export function generateCsvContent(acts: RegistryAct[]): string {

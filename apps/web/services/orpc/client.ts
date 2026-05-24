@@ -7,7 +7,9 @@ import { v1Contract } from "@repo/contracts"
 import { getMockScenarioHeader } from "@/core/lib/mock-scenario-header"
 import { env } from "@/env"
 
-export function createOrpcLink(options?: { getCookieHeader?: () => string | undefined | Promise<string | undefined> }) {
+export function createOrpcLink(options?: {
+	getCookieHeader?: () => string | undefined | Promise<string | undefined>
+}) {
 	return new OpenAPILink(v1Contract, {
 		url: env.NEXT_PUBLIC_API_BASE_URL,
 		fetch: async (url, init) => {

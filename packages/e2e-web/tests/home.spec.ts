@@ -6,21 +6,21 @@ test.describe("home page", () => {
 	})
 
 	test("displays the main heading", async ({ page }) => {
-		await expect(page.getByRole("heading", { level: 1 })).toContainText(/turbo (template|legal)/i)
-	})
-
-	test("shows welcome message for unauthenticated users", async ({ page }) => {
-		await expect(page.getByText(/welcome/i)).toBeVisible()
-		await expect(page.getByText(/everyone/i)).toBeVisible()
+		await expect(page.getByRole("heading", { level: 1 })).toContainText(/legal services/i)
 	})
 
 	test("shows the product description", async ({ page }) => {
-		await expect(page.getByText(/full-stack monorepo template/i)).toBeVisible()
+		await expect(page.getByText(/notarization/i)).toBeVisible()
+		await expect(page.getByText(/e-signatures/i)).toBeVisible()
 	})
 
-	test("shows a Login CTA button linking to /login when logged out", async ({ page }) => {
-		const cta = page.getByRole("link", { name: /login/i })
-		await expect(cta).toBeVisible()
-		await expect(cta).toHaveAttribute("href", "/login")
+	test("shows Get Started and Sign In CTAs when logged out", async ({ page }) => {
+		await expect(page.getByRole("link", { name: /get started/i }).first()).toHaveAttribute(
+			"href",
+			"/register"
+		)
+		const signIn = page.getByRole("link", { name: /sign in/i })
+		await expect(signIn.first()).toBeVisible()
+		await expect(signIn.first()).toHaveAttribute("href", "/login")
 	})
 })

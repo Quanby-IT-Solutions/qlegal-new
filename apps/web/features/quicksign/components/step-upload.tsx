@@ -2,6 +2,8 @@
 
 import * as React from "react"
 
+import type { QuicksignErrorCode } from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
@@ -17,7 +19,6 @@ import { Spinner } from "@/core/components/ui/spinner"
 
 import {
 	NOTARIZATION_TYPE_OPTIONS,
-	type FixtureFailure,
 	type NotarizationType,
 	type UploadPayload,
 } from "../lib/fixtures"
@@ -28,7 +29,8 @@ interface StepUploadProps {
 	upload: UploadPayload
 	isLoading: boolean
 	error: string | null
-	fixtureFailure: FixtureFailure
+	errorCode: QuicksignErrorCode | null
+	canRetryWithoutReupload: boolean
 	onUpdate: (u: Partial<UploadPayload>) => void
 	onSubmit: () => void
 	onRetry: () => void
@@ -39,7 +41,8 @@ export function StepUpload({
 	upload,
 	isLoading,
 	error,
-	fixtureFailure,
+	errorCode,
+	canRetryWithoutReupload,
 	onUpdate,
 	onSubmit,
 	onRetry,
@@ -96,7 +99,7 @@ export function StepUpload({
 						id="qs-docname"
 						placeholder="e.g. Deed of Sale"
 						value={upload.fileName}
-						onChange={(e) => onUpdate({ fileName: e.target.value })}
+						onChange={e => onUpdate({ fileName: e.target.value })}
 					/>
 				</div>
 
@@ -104,13 +107,13 @@ export function StepUpload({
 					<Label htmlFor="qs-type">Notarization Type</Label>
 					<Select
 						value={upload.notarizationType}
-						onValueChange={(v) => onUpdate({ notarizationType: v as NotarizationType })}
+						onValueChange={v => onUpdate({ notarizationType: v as NotarizationType })}
 					>
 						<SelectTrigger id="qs-type">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
-							{NOTARIZATION_TYPE_OPTIONS.map((o) => (
+							{NOTARIZATION_TYPE_OPTIONS.map(o => (
 								<SelectItem key={o.value} value={o.value}>
 									{o.label}
 								</SelectItem>
@@ -123,13 +126,13 @@ export function StepUpload({
 					<div className="bg-destructive/10 text-destructive rounded-md p-3 text-sm">
 						<p>{error}</p>
 						<div className="mt-2 flex gap-2">
-							{fixtureFailure === "project_creation" && (
-								<Button size="sm" variant="outline" onClick={onRetry}>
+							{(errorCode === "DC_PROJECT_CREATE_FAILED" || canRetryWithoutReupload) && (
+								<Button size="sm" variant="outline" onClick={onRetry} disabled={isLoading}>
 									Retry (keep file)
 								</Button>
 							)}
-							{fixtureFailure === "project_expired" && (
-								<Button size="sm" variant="outline" onClick={onRecreate}>
+							{errorCode === "DC_PROJECT_EXPIRED" && (
+								<Button size="sm" variant="outline" onClick={onRecreate} disabled={isLoading}>
 									Recreate Project
 								</Button>
 							)}

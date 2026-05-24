@@ -11,7 +11,7 @@ import { env } from "@/env"
  * Extend this map as features add real-time payloads.
  */
 export type QlegalServerToClientEvents = {
-	pong: (payload: { timestamp: string }) => void
+	"pong": (payload: { timestamp: string }) => void
 	"ws:error": (payload: { code: string; message: string }) => void
 	"ws:joined": (payload: {
 		kind: "session" | "dm"
@@ -32,6 +32,11 @@ export type QlegalServerToClientEvents = {
 		lastMessageAt: string
 	}) => void
 	"dm:read": (payload: { conversationId: string; readerUserId: string; readAt: string }) => void
+	"dm:typing": (payload: {
+		conversationId: string
+		senderUserId: string
+		isTyping: boolean
+	}) => void
 }
 
 let socket: Socket | null = null
@@ -50,9 +55,11 @@ function backendOrigin(): string {
 	if (env.NEXT_PUBLIC_WS_ORIGIN) {
 		return env.NEXT_PUBLIC_WS_ORIGIN.replace(/\/$/, "")
 	}
-	// Same-origin in dev: Next rewrites `/socket.io/*` → Nest (see `next.config.ts`).
+	// Dev: connect directly to the Nest backend. Next.js HTTP rewrites do not
+	// reliably proxy Socket.IO traffic — trailing-slash normalization breaks
+	// the polling endpoint and WebSocket upgrades are not handled.
 	if (typeof window !== "undefined" && env.NODE_ENV === "development") {
-		return window.location.origin
+		return "http://localhost:3000"
 	}
 	const base = (env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3001/api").replace(/\/$/, "")
 	const withoutApi = base.replace(/\/api\/?$/, "")
@@ -84,7 +91,7 @@ export function getQlegalSocket(): Socket {
 		reconnectionAttempts: Number.POSITIVE_INFINITY,
 		reconnectionDelay: 1000,
 		reconnectionDelayMax: 30_000,
-		transports: ["websocket", "polling"],
+		transports: ["polling", "websocket"],
 	})
 
 	instance.on("reconnect", attempt => {
@@ -128,7 +135,7 @@ export function subscribeQlegalEvent<K extends keyof QlegalServerToClientEvents>
 }
 
 export function emitQlegalClientEvent(
-	event: "ping" | "join-session" | "leave-session" | "join-dm" | "leave-dm",
+	event: "ping" | "join-session" | "leave-session" | "join-dm" | "leave-dm" | "dm:typing",
 	payload?: unknown
 ): void {
 	const client = getQlegalSocket()

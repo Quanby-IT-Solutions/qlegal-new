@@ -16,7 +16,11 @@ interface IdentityStepProps {
 
 const STATUS_CONFIG: Record<
 	IdentityVerificationStatus,
-	{ badge: string; variant: "default" | "secondary" | "destructive" | "outline"; description: string }
+	{
+		badge: string
+		variant: "default" | "secondary" | "destructive" | "outline"
+		description: string
+	}
 > = {
 	pending: {
 		badge: "Pending",
@@ -64,9 +68,7 @@ export function IdentityStep({ status, onContinue, onRetake }: IdentityStepProps
 							<div className="text-muted-foreground space-y-2">
 								<div className="mx-auto size-12 animate-pulse rounded-full bg-gradient-to-br from-blue-100 to-blue-200 dark:from-blue-900 dark:to-blue-800" />
 								<p className="text-sm font-medium">Processing verification…</p>
-								<p className="text-xs">
-									Upload your ID and take a selfie to verify your identity.
-								</p>
+								<p className="text-xs">Upload your ID and take a selfie to verify your identity.</p>
 							</div>
 						</div>
 					)}

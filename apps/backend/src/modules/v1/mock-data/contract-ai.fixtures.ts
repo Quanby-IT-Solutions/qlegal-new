@@ -13,7 +13,8 @@ export const mockAiAnalysisResult = {
 	id: "ai_analysis_001",
 	fileObjectId: "00000000-0000-4000-8000-000000000001",
 	analysisType: "compliance",
-	summary: "The document is largely compliant with notarial requirements. Two minor issues were identified regarding seal placement and witness acknowledgment.",
+	summary:
+		"The document is largely compliant with notarial requirements. Two minor issues were identified regarding seal placement and witness acknowledgment.",
 	findings: [
 		{
 			category: "Notarial Seal",
@@ -24,7 +25,8 @@ export const mockAiAnalysisResult = {
 		{
 			category: "Witness Signatures",
 			severity: "critical" as const,
-			description: "Only one instrumental witness signature found; Philippine law requires at least two.",
+			description:
+				"Only one instrumental witness signature found; Philippine law requires at least two.",
 			suggestion: "Add a second instrumental witness signature before notarization.",
 		},
 		{
@@ -40,6 +42,15 @@ export const mockAiAnalysisResult = {
 }
 
 export const mockAiChatHistory = [
-	{ role: "user" as const, content: "What are the requirements for notarizing a deed of sale?", timestamp: now },
-	{ role: "assistant" as const, content: "To notarize a deed of sale in the Philippines, you need:\n\n1. The original deed signed by all parties\n2. Valid government-issued IDs of all signatories\n3. Community Tax Certificates (cedulas)\n4. At least two instrumental witnesses\n5. Transfer Certificate of Title or relevant property documents\n6. Tax Declaration and real property tax receipts\n\nThe signatories must personally appear before the notary public.", timestamp: now },
+	{
+		role: "user" as const,
+		content: "What are the requirements for notarizing a deed of sale?",
+		timestamp: now,
+	},
+	{
+		role: "assistant" as const,
+		content:
+			"To notarize a deed of sale in the Philippines, you need:\n\n1. The original deed signed by all parties\n2. Valid government-issued IDs of all signatories\n3. Community Tax Certificates (cedulas)\n4. At least two instrumental witnesses\n5. Transfer Certificate of Title or relevant property documents\n6. Tax Declaration and real property tax receipts\n\nThe signatories must personally appear before the notary public.",
+		timestamp: now,
+	},
 ]

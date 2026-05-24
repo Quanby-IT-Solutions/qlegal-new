@@ -16,7 +16,9 @@ export function useBootstrapRoleMutation() {
 		mutationFn: (input: BootstrapRole) => rpc.authProfile.bootstrapRole(input) as Promise<unknown>,
 		onSettled: () => {
 			void queryClient.invalidateQueries({ queryKey: api.authProfile.me.queryOptions().queryKey })
-			void queryClient.invalidateQueries({ queryKey: api.onboarding.progress.queryOptions().queryKey })
+			void queryClient.invalidateQueries({
+				queryKey: api.onboarding.progress.queryOptions().queryKey,
+			})
 		},
 	})
 }
@@ -27,7 +29,9 @@ export function useCancelEnpOnboardingMutation() {
 		mutationFn: () => rpc.authProfile.cancelEnpOnboarding() as Promise<unknown>,
 		onSettled: () => {
 			void queryClient.invalidateQueries({ queryKey: api.authProfile.me.queryOptions().queryKey })
-			void queryClient.invalidateQueries({ queryKey: api.onboarding.progress.queryOptions().queryKey })
+			void queryClient.invalidateQueries({
+				queryKey: api.onboarding.progress.queryOptions().queryKey,
+			})
 		},
 	})
 }
@@ -38,7 +42,9 @@ export function useUpdateAuthProfileMutation() {
 		mutationFn: (input: UpdateProfile) => rpc.authProfile.update(input) as Promise<unknown>,
 		onSettled: () => {
 			void queryClient.invalidateQueries({ queryKey: api.authProfile.me.queryOptions().queryKey })
-			void queryClient.invalidateQueries({ queryKey: api.onboarding.progress.queryOptions().queryKey })
+			void queryClient.invalidateQueries({
+				queryKey: api.onboarding.progress.queryOptions().queryKey,
+			})
 		},
 	})
 }

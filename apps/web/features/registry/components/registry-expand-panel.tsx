@@ -14,7 +14,7 @@ export function RegistryExpandPanel({ act }: RegistryExpandPanelProps) {
 		<div className="space-y-3 px-6 py-4">
 			<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 				<div>
-					<h4 className="mb-1 text-xs font-semibold uppercase tracking-wide">Principals</h4>
+					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">Principals</h4>
 					{act.principals.length > 0 ? (
 						<ul className="space-y-0.5 text-sm">
 							{act.principals.map((p, i) => (
@@ -29,7 +29,7 @@ export function RegistryExpandPanel({ act }: RegistryExpandPanelProps) {
 				</div>
 
 				<div>
-					<h4 className="mb-1 text-xs font-semibold uppercase tracking-wide">Witnesses</h4>
+					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">Witnesses</h4>
 					{act.witnesses.length > 0 ? (
 						<ul className="space-y-0.5 text-sm">
 							{act.witnesses.map((w, i) => (
@@ -42,21 +42,23 @@ export function RegistryExpandPanel({ act }: RegistryExpandPanelProps) {
 				</div>
 
 				<div>
-					<h4 className="mb-1 text-xs font-semibold uppercase tracking-wide">Fee</h4>
+					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">Fee</h4>
 					<p className="text-sm tabular-nums">₱{act.fee.toLocaleString()}</p>
 				</div>
 				<div>
-					<h4 className="mb-1 text-xs font-semibold uppercase tracking-wide">Book / Page</h4>
+					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">Book / Page</h4>
 					<p className="text-sm">{act.location}</p>
 				</div>
 
 				<div>
-					<h4 className="mb-1 text-xs font-semibold uppercase tracking-wide">Notarized PDF</h4>
+					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">Notarized PDF</h4>
 					<RegistryNotarizedPdfCell act={act} />
 				</div>
 
 				<div>
-					<h4 className="mb-1 text-xs font-semibold uppercase tracking-wide">Supreme Court ref (NRID)</h4>
+					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">
+						Supreme Court ref (NRID)
+					</h4>
 					<p className="text-sm">
 						{act.nrid} · Registry entry {act.nrn}
 					</p>
@@ -70,7 +72,9 @@ export function RegistryExpandPanel({ act }: RegistryExpandPanelProps) {
 							SC Sync Failed
 						</Badge>
 						{act.scFailureTimestamp && (
-							<span className="text-muted-foreground text-xs">{new Date(act.scFailureTimestamp).toLocaleString()}</span>
+							<span className="text-muted-foreground text-xs">
+								{new Date(act.scFailureTimestamp).toLocaleString()}
+							</span>
 						)}
 					</div>
 					<p className="text-destructive mt-1 text-sm">{act.scFailureReason}</p>

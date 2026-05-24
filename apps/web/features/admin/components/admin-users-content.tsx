@@ -2,6 +2,8 @@
 
 import * as React from "react"
 
+import type { AdminUser, UserRole } from "@repo/contracts"
+
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -32,42 +34,83 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
-import {
-	ADMIN_ROLE_LABELS,
-	FIXTURE_ADMIN_USERS,
-	getAdminUserKpis,
-	type AdminUser,
-	type AdminUserRole,
-} from "@/features/admin/lib/fixtures"
+import { useAdminUsersQuery, useRevokeCertificateMutation } from "@/features/admin/api/admin.hooks"
 
-const STATUS_BADGE: Record<string, "default" | "secondary" | "destructive"> = {
+const ROLE_LABELS: Record<UserRole, string> = {
+	admin: "Admin",
+	enp: "ENP (Notary)",
+	client: "Client",
+	sub_org_admin: "Sub-org admin",
+}
+
+const STATUS_BADGE: Record<"active" | "deleted", "default" | "destructive"> = {
 	active: "default",
-	suspended: "secondary",
 	deleted: "destructive",
 }
 
+function formatCreatedAt(iso: string): string {
+	const d = new Date(iso)
+	if (Number.isNaN(d.getTime())) return iso.slice(0, 10)
+	return d.toISOString().slice(0, 10)
+}
+
+function userStatus(user: AdminUser): "active" | "deleted" {
+	return user.isActive ? "active" : "deleted"
+}
+
+function canRevokeCertificate(user: AdminUser): boolean {
+	return user.role === "enp" && user.certificateStatus === "active"
+}
+
+function isCertificateRevoked(user: AdminUser): boolean {
+	return user.certificateStatus === "revoked"
+}
+
 export function AdminUsersContent() {
+	const { data: users = [], isPending, isError, error, refetch } = useAdminUsersQuery()
+	const revokeCert = useRevokeCertificateMutation()
+
 	const [search, setSearch] = React.useState("")
-	const [roleFilter, setRoleFilter] = React.useState<AdminUserRole | "all">("all")
+	const [roleFilter, setRoleFilter] = React.useState<UserRole | "all">("all")
 	const [showDeleted, setShowDeleted] = React.useState(false)
 	const [revokeTarget, setRevokeTarget] = React.useState<AdminUser | null>(null)
 
-	const kpis = getAdminUserKpis()
+	const kpis = React.useMemo(() => {
+		const active = users.filter(u => u.isActive).length
+		const deleted = users.filter(u => !u.isActive).length
+		const enps = users.filter(u => u.role === "enp" && u.isActive).length
+		return { total: users.length, active, deleted, enps }
+	}, [users])
 
-	const filtered = FIXTURE_ADMIN_USERS.filter(u => {
-		if (!showDeleted && u.status === "deleted") return false
-		if (roleFilter !== "all" && u.role !== roleFilter) return false
-		if (search && !u.name.toLowerCase().includes(search.toLowerCase()) && !u.email.toLowerCase().includes(search.toLowerCase())) return false
-		return true
-	})
+	const filtered = React.useMemo(() => {
+		const q = search.trim().toLowerCase()
+		return users.filter(u => {
+			if (!showDeleted && !u.isActive) return false
+			if (roleFilter !== "all" && u.role !== roleFilter) return false
+			if (q && !u.name.toLowerCase().includes(q) && !u.email.toLowerCase().includes(q)) {
+				return false
+			}
+			return true
+		})
+	}, [users, showDeleted, roleFilter, search])
+
+	const handleRevokeConfirm = async () => {
+		if (!revokeTarget) return
+		try {
+			await revokeCert.mutateAsync(revokeTarget.id)
+			setRevokeTarget(null)
+		} catch {
+			// Error surfaced via mutation state if needed
+		}
+	}
 
 	return (
 		<div className="space-y-6">
 			<div className="grid gap-4 sm:grid-cols-4">
 				<KpiTile label="Total" value={kpis.total} />
 				<KpiTile label="Active" value={kpis.active} />
-				<KpiTile label="Suspended" value={kpis.suspended} />
 				<KpiTile label="Deleted" value={kpis.deleted} />
+				<KpiTile label="ENPs" value={kpis.enps} />
 			</div>
 
 			<Card>
@@ -75,6 +118,15 @@ export function AdminUsersContent() {
 					<CardTitle>Users</CardTitle>
 				</CardHeader>
 				<CardContent className="space-y-4">
+					{isError && (
+						<div className="bg-destructive/10 text-destructive flex flex-wrap items-center justify-between gap-2 rounded-lg p-3 text-sm">
+							<span>{error instanceof Error ? error.message : "Failed to load users"}</span>
+							<Button variant="outline" size="sm" onClick={() => refetch()}>
+								Retry
+							</Button>
+						</div>
+					)}
+
 					<div className="flex flex-wrap items-center gap-3">
 						<Input
 							placeholder="Search by name or email…"
@@ -82,18 +134,15 @@ export function AdminUsersContent() {
 							onChange={e => setSearch(e.target.value)}
 							className="max-w-xs"
 						/>
-						<Select
-							value={roleFilter}
-							onValueChange={v => setRoleFilter(v as AdminUserRole | "all")}
-						>
-							<SelectTrigger className="w-40">
+						<Select value={roleFilter} onValueChange={v => setRoleFilter(v as UserRole | "all")}>
+							<SelectTrigger className="w-44">
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>
 								<SelectItem value="all">All Roles</SelectItem>
-								{(Object.keys(ADMIN_ROLE_LABELS) as AdminUserRole[]).map(r => (
+								{(Object.keys(ROLE_LABELS) as UserRole[]).map(r => (
 									<SelectItem key={r} value={r}>
-										{ADMIN_ROLE_LABELS[r]}
+										{ROLE_LABELS[r]}
 									</SelectItem>
 								))}
 							</SelectContent>
@@ -111,45 +160,59 @@ export function AdminUsersContent() {
 								<TableHead>Email</TableHead>
 								<TableHead>Role</TableHead>
 								<TableHead>Status</TableHead>
+								<TableHead>Identity</TableHead>
 								<TableHead>Created</TableHead>
 								<TableHead className="text-right">Actions</TableHead>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
-							{filtered.map(user => (
-								<TableRow key={user.id}>
-									<TableCell className="font-medium">{user.name}</TableCell>
-									<TableCell className="text-muted-foreground text-sm">
-										{user.email}
-									</TableCell>
-									<TableCell>
-										<Badge variant="secondary">{ADMIN_ROLE_LABELS[user.role]}</Badge>
-									</TableCell>
-									<TableCell>
-										<Badge variant={STATUS_BADGE[user.status]}>{user.status}</Badge>
-									</TableCell>
-									<TableCell className="text-muted-foreground text-sm">
-										{user.createdAt}
-									</TableCell>
-									<TableCell className="text-right">
-										{user.hasCertificate && !user.certificateRevokedAt && (
-											<Button
-												variant="destructive"
-												size="sm"
-												onClick={() => setRevokeTarget(user)}
-											>
-												Revoke Cert
-											</Button>
-										)}
-										{user.certificateRevokedAt && (
-											<span className="text-destructive text-xs">Revoked</span>
-										)}
+							{isPending && (
+								<TableRow>
+									<TableCell colSpan={7} className="text-muted-foreground text-center">
+										Loading users…
 									</TableCell>
 								</TableRow>
-							))}
-							{filtered.length === 0 && (
+							)}
+							{!isPending &&
+								filtered.map(user => {
+									const status = userStatus(user)
+									return (
+										<TableRow key={user.id}>
+											<TableCell className="font-medium">{user.name}</TableCell>
+											<TableCell className="text-muted-foreground text-sm">{user.email}</TableCell>
+											<TableCell>
+												<Badge variant="secondary">{ROLE_LABELS[user.role]}</Badge>
+											</TableCell>
+											<TableCell>
+												<Badge variant={STATUS_BADGE[status]}>{status}</Badge>
+											</TableCell>
+											<TableCell className="text-muted-foreground text-sm capitalize">
+												{user.identityStatus}
+											</TableCell>
+											<TableCell className="text-muted-foreground text-sm">
+												{formatCreatedAt(user.createdAt)}
+											</TableCell>
+											<TableCell className="text-right">
+												{canRevokeCertificate(user) && (
+													<Button
+														variant="destructive"
+														size="sm"
+														disabled={revokeCert.isPending}
+														onClick={() => setRevokeTarget(user)}
+													>
+														Revoke Cert
+													</Button>
+												)}
+												{isCertificateRevoked(user) && (
+													<span className="text-destructive text-xs">Revoked</span>
+												)}
+											</TableCell>
+										</TableRow>
+									)
+								})}
+							{!isPending && !isError && filtered.length === 0 && (
 								<TableRow>
-									<TableCell colSpan={6} className="text-muted-foreground text-center">
+									<TableCell colSpan={7} className="text-muted-foreground text-center">
 										No users match the current filters.
 									</TableCell>
 								</TableRow>
@@ -165,14 +228,27 @@ export function AdminUsersContent() {
 						<AlertDialogTitle>Revoke Certificate</AlertDialogTitle>
 						<AlertDialogDescription>
 							Are you sure you want to revoke the ENP certificate for{" "}
-							<strong>{revokeTarget?.name}</strong>? This action cannot be undone and will
-							prevent them from performing notarizations.
+							<strong>{revokeTarget?.name}</strong>? This action cannot be undone and will prevent
+							them from performing notarizations.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
+					{revokeCert.isError && (
+						<p className="text-destructive text-sm">
+							{revokeCert.error instanceof Error
+								? revokeCert.error.message
+								: "Failed to revoke certificate"}
+						</p>
+					)}
 					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						<AlertDialogAction onClick={() => setRevokeTarget(null)}>
-							Revoke Certificate
+						<AlertDialogCancel disabled={revokeCert.isPending}>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							disabled={revokeCert.isPending}
+							onClick={e => {
+								e.preventDefault()
+								void handleRevokeConfirm()
+							}}
+						>
+							{revokeCert.isPending ? "Revoking…" : "Revoke Certificate"}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>

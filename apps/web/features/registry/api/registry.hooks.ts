@@ -17,7 +17,17 @@ export function useRegistryActsQuery(enabled: boolean) {
 export function useRegistryBulkScSyncMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (actIds: string[]) => (orpcClient as any).registry.bulkScSync({ actIds }),
+		mutationFn: async (actIds: string[]) => {
+			const result = await (orpcClient as any).registry.bulkScSync({ actIds })
+			const failed = (result?.results ?? []).filter(
+				(r: { success: boolean }) => !r.success
+			) as Array<{ actId: string; error: string | null }>
+			if (failed.length === actIds.length) {
+				const msg = failed.find(r => r.error?.trim())?.error?.trim()
+				throw new Error(msg || "SC sync failed")
+			}
+			return result
+		},
 		onSettled: async () => {
 			await queryClient.invalidateQueries({
 				queryKey: api.registry.list.key(),
@@ -38,4 +48,3 @@ export function useRegistryRefreshNotarizedDocumentMutation() {
 		},
 	})
 }
-

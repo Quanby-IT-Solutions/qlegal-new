@@ -2,10 +2,6 @@
 
 import * as React from "react"
 import type { Route } from "next"
-import { useCreateAppointmentMutation } from "@/features/appointments/api/appointments.hooks"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
-import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import type { UserProfile } from "@repo/contracts"
 
@@ -21,9 +17,18 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { useCreateAppointmentMutation } from "@/features/appointments/api/appointments.hooks"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
+import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
-import type { AppointmentRequest, NotaryProfile, SessionMode } from "../lib/fixtures"
-import { createEmptyRequest, SESSION_MODES } from "../lib/fixtures"
+import {
+	createEmptyRequest,
+	SESSION_MODES,
+	type AppointmentRequest,
+	type NotaryProfile,
+	type SessionMode,
+} from "../lib/fixtures"
 
 interface AppointmentRequestFormProps {
 	notary: NotaryProfile
@@ -47,15 +52,21 @@ function resolveScheduledAt(date: string, time: string): string {
 }
 
 function mutationErrorMessage(error: unknown): string {
-	if (!error || typeof error !== "object") return "Unable to book appointment right now. Please try again."
+	if (!error || typeof error !== "object")
+		return "Unable to book appointment right now. Please try again."
 	const maybeMessage = (error as { message?: unknown }).message
 	if (typeof maybeMessage === "string" && maybeMessage.trim()) return maybeMessage
 	const shape = error as { data?: { message?: unknown } }
-	if (typeof shape.data?.message === "string" && shape.data.message.trim()) return shape.data.message
+	if (typeof shape.data?.message === "string" && shape.data.message.trim())
+		return shape.data.message
 	return "Unable to book appointment right now. Please try again."
 }
 
-export function AppointmentRequestForm({ notary, onCancel, onSubmitted }: AppointmentRequestFormProps) {
+export function AppointmentRequestForm({
+	notary,
+	onCancel,
+	onSubmitted,
+}: AppointmentRequestFormProps) {
 	const [form, setForm] = React.useState<AppointmentRequest>(createEmptyRequest)
 	const createAppointment = useCreateAppointmentMutation()
 	const profileQ = useAuthProfileMeQuery()
@@ -63,7 +74,7 @@ export function AppointmentRequestForm({ notary, onCancel, onSubmitted }: Appoin
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 
 	function patch(updates: Partial<AppointmentRequest>) {
-		setForm((prev) => ({ ...prev, ...updates }))
+		setForm(prev => ({ ...prev, ...updates }))
 	}
 	const isValid = form.title.trim() !== "" && form.mode !== ""
 
@@ -123,7 +134,7 @@ export function AppointmentRequestForm({ notary, onCancel, onSubmitted }: Appoin
 								id="req-title"
 								placeholder="e.g. Affidavit, SPA, contract review"
 								value={form.title}
-								onChange={(e) => patch({ title: e.target.value })}
+								onChange={e => patch({ title: e.target.value })}
 								autoComplete="off"
 							/>
 						</div>
@@ -131,7 +142,7 @@ export function AppointmentRequestForm({ notary, onCancel, onSubmitted }: Appoin
 							<Label htmlFor="req-mode">Session Mode</Label>
 							<Select
 								value={form.mode}
-								onValueChange={(v) => {
+								onValueChange={v => {
 									patch({ mode: v as SessionMode })
 								}}
 							>
@@ -143,13 +154,11 @@ export function AppointmentRequestForm({ notary, onCancel, onSubmitted }: Appoin
 									)}
 								</SelectTrigger>
 								<SelectContent>
-									{SESSION_MODES.filter((m) => notary.availableModes.includes(m.value)).map(
-										(m) => (
-											<SelectItem key={m.value} value={m.value}>
-												{m.label}
-											</SelectItem>
-										)
-									)}
+									{SESSION_MODES.filter(m => notary.availableModes.includes(m.value)).map(m => (
+										<SelectItem key={m.value} value={m.value}>
+											{m.label}
+										</SelectItem>
+									))}
 								</SelectContent>
 							</Select>
 						</div>
@@ -162,7 +171,7 @@ export function AppointmentRequestForm({ notary, onCancel, onSubmitted }: Appoin
 								id="req-date"
 								type="date"
 								value={form.date}
-								onChange={(e) => patch({ date: e.target.value })}
+								onChange={e => patch({ date: e.target.value })}
 							/>
 						</div>
 						<div className="space-y-1.5">
@@ -171,7 +180,7 @@ export function AppointmentRequestForm({ notary, onCancel, onSubmitted }: Appoin
 								id="req-time"
 								type="time"
 								value={form.time}
-								onChange={(e) => patch({ time: e.target.value })}
+								onChange={e => patch({ time: e.target.value })}
 							/>
 						</div>
 					</div>
@@ -182,13 +191,15 @@ export function AppointmentRequestForm({ notary, onCancel, onSubmitted }: Appoin
 							id="req-purpose"
 							placeholder="Briefly describe the documents or purpose of this notarization…"
 							value={form.purposeNote}
-							onChange={(e) => patch({ purposeNote: e.target.value })}
+							onChange={e => patch({ purposeNote: e.target.value })}
 							rows={3}
 						/>
 					</div>
 
 					{createAppointment.isError && (
-						<p className="text-destructive text-xs">{mutationErrorMessage(createAppointment.error)}</p>
+						<p className="text-destructive text-xs">
+							{mutationErrorMessage(createAppointment.error)}
+						</p>
 					)}
 
 					<div className="flex justify-end gap-2 pt-2">

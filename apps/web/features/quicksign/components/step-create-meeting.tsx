@@ -1,22 +1,55 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import { CheckmarkCircle02Icon, Loading03Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+
+import type { ListMeetingDocumentSignersResult, QuicksignProject } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Textarea } from "@/core/components/ui/textarea"
+import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
+import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
 
 import type { MeetingPayload } from "../lib/fixtures"
+import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
+
+interface PrincipalSignerStatus {
+	email: string
+	name: string
+	hasSigned: boolean
+	signedAt: string | null
+}
 
 interface StepCreateMeetingProps {
 	meeting: MeetingPayload
 	isLoading: boolean
+	error: string | null
 	meetingCreated: boolean
 	clientJoinLink: string
+	enpJoinLink: string
+	signDocumentUrl: string
+	enpSignDocumentUrl: string
+	principalSignerStatus: PrincipalSignerStatus | null
+	quicksignProjectId: string | null
+	appointmentId: string | null
+	documentFileId: string | null
+	documentTitle: string
+	signingComplete: boolean
+	registrySynced: boolean
+	signerEmail: string
 	projectRef: string
 	onUpdate: (m: Partial<MeetingPayload>) => void
 	onSubmit: () => void
@@ -24,23 +57,89 @@ interface StepCreateMeetingProps {
 	onBack: () => void
 }
 
+function formatSignedAt(iso: string | null): string | null {
+	if (!iso) return null
+	try {
+		return new Date(iso).toLocaleString(undefined, {
+			dateStyle: "medium",
+			timeStyle: "short",
+		})
+	} catch {
+		return null
+	}
+}
+
 export function StepCreateMeeting({
 	meeting,
 	isLoading,
+	error,
 	meetingCreated,
 	clientJoinLink,
+	enpJoinLink,
+	signDocumentUrl,
+	enpSignDocumentUrl,
+	principalSignerStatus,
+	quicksignProjectId,
+	appointmentId,
+	documentFileId,
+	documentTitle,
+	signingComplete: signingCompleteInitial,
+	registrySynced: registrySyncedInitial,
+	signerEmail,
 	projectRef,
 	onUpdate,
 	onSubmit,
 	onStartAnother,
 	onBack,
 }: StepCreateMeetingProps) {
-	const [copied, setCopied] = React.useState(false)
+	const [copied, setCopied] = React.useState<"client" | "sign" | null>(null)
 
-	function handleCopyLink() {
-		navigator.clipboard.writeText(clientJoinLink).then(() => {
-			setCopied(true)
-			setTimeout(() => setCopied(false), 2000)
+	const projectQuery = useQuicksignProjectQuery(quicksignProjectId, {
+		enabled: meetingCreated && Boolean(quicksignProjectId),
+	})
+
+	const meetingSignersQ = useListMeetingDocumentSignersQuery(
+		meetingCreated ? (appointmentId ?? undefined) : undefined,
+		meetingCreated ? (documentFileId ?? undefined) : undefined,
+		{ pollWhileSigning: true }
+	)
+	const project = projectQuery.data as QuicksignProject | undefined
+	const meetingSigners = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
+
+	const allSignersSigned =
+		meetingSigners?.completed === true ||
+		(meetingSigners !== undefined &&
+			meetingSigners.totalCount > 0 &&
+			meetingSigners.signedCount === meetingSigners.totalCount)
+	const signingComplete = allSignersSigned || (project?.signingComplete ?? signingCompleteInitial)
+	const registrySynced = project?.registrySynced ?? registrySyncedInitial
+
+	const enpSignerRow = meetingSigners?.signers.find(s => s.role === "notary")
+	const enpHasSigned = enpSignerRow?.status === "signed"
+
+	const principalFromPoll = React.useMemo(() => {
+		const signatories = project?.signatories
+		if (!signatories?.length) return null
+		const primary =
+			signatories.find(s => s.email.trim().toLowerCase() === signerEmail.trim().toLowerCase()) ??
+			signatories[0]
+		if (!primary) return null
+		return {
+			email: primary.email,
+			name: primary.name,
+			hasSigned: primary.signedAt !== null,
+			signedAt: primary.signedAt,
+		} satisfies PrincipalSignerStatus
+	}, [project?.signatories, signerEmail])
+
+	const principalStatus = principalFromPoll ?? principalSignerStatus
+	const principalHasSigned = principalStatus?.hasSigned ?? false
+	const principalLabel = principalStatus?.name || signerEmail || "Principal"
+
+	function handleCopy(value: string, kind: "client" | "sign") {
+		navigator.clipboard.writeText(value).then(() => {
+			setCopied(kind)
+			setTimeout(() => setCopied(null), 2000)
 		})
 	}
 
@@ -51,37 +150,187 @@ export function StepCreateMeeting({
 					<div className="text-primary mx-auto mb-2 text-4xl">✓</div>
 					<CardTitle>Meeting Created</CardTitle>
 					<CardDescription>
-						Project <strong>{projectRef}</strong> is ready for notarization.
+						Project <strong>{projectRef}</strong> is ready. An invite was sent to{" "}
+						<strong>{signerEmail || "the signer"}</strong>.
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-4">
+					<div
+						className="flex items-start gap-3 rounded-lg border p-3"
+						role="status"
+						aria-live="polite"
+					>
+						{principalHasSigned ? (
+							<HugeiconsIcon
+								icon={CheckmarkCircle02Icon}
+								strokeWidth={2}
+								className="text-primary mt-0.5 size-5 shrink-0"
+								aria-hidden
+							/>
+						) : (
+							<HugeiconsIcon
+								icon={Loading03Icon}
+								strokeWidth={2}
+								className="text-muted-foreground mt-0.5 size-5 shrink-0"
+								aria-hidden
+							/>
+						)}
+						<div className="min-w-0 space-y-1">
+							<p className="text-sm font-medium">Principal signing</p>
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								{principalHasSigned ? (
+									<>
+										<strong className="text-foreground">{principalLabel}</strong> has signed.
+										{formatSignedAt(principalStatus?.signedAt ?? null)
+											? ` (${formatSignedAt(principalStatus?.signedAt ?? null)})`
+											: null}{" "}
+										You can open your notary signing link below.
+									</>
+								) : (
+									<>
+										Waiting for <strong className="text-foreground">{principalLabel}</strong> to
+										sign first. The invite email includes their signing link — your notary link
+										unlocks after they complete signing.
+									</>
+								)}
+							</p>
+							{projectQuery.isFetching ? (
+								<p className="text-muted-foreground text-[11px]">Checking status…</p>
+							) : null}
+						</div>
+					</div>
+
+					{signingComplete && appointmentId && documentFileId ? (
+						<div
+							className="flex items-start gap-3 rounded-lg border border-green-500/30 bg-green-500/5 p-3"
+							role="status"
+						>
+							<HugeiconsIcon
+								icon={CheckmarkCircle02Icon}
+								strokeWidth={2}
+								className="mt-0.5 size-5 shrink-0 text-green-600 dark:text-green-500"
+								aria-hidden
+							/>
+							<div className="min-w-0 flex-1 space-y-2">
+								<div className="space-y-1">
+									<p className="text-sm font-medium text-green-700 dark:text-green-400">
+										Document fully signed
+									</p>
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										All required signatures are complete.
+										{registrySynced
+											? " This act has been added to your notarial registry."
+											: " Registry entry will appear once DocOnChain finalizes the project."}
+									</p>
+								</div>
+								<QuicksignNotarizedPdfActions
+									appointmentId={appointmentId}
+									documentFileId={documentFileId}
+									documentTitle={documentTitle}
+									registrySynced={registrySynced}
+									canAccessNotarized={allSignersSigned}
+								/>
+							</div>
+						</div>
+					) : principalHasSigned ? (
+						<div className="flex items-start gap-3 rounded-lg border p-3" role="status">
+							<HugeiconsIcon
+								icon={enpHasSigned ? CheckmarkCircle02Icon : Loading03Icon}
+								strokeWidth={2}
+								className={
+									enpHasSigned
+										? "text-primary mt-0.5 size-5 shrink-0"
+										: "text-muted-foreground mt-0.5 size-5 shrink-0"
+								}
+								aria-hidden
+							/>
+							<div className="min-w-0 space-y-1">
+								<p className="text-sm font-medium">Notary signing</p>
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									{enpHasSigned
+										? "Your notary signature is recorded. Waiting for DocOnChain to seal the document…"
+										: "Complete your notary signature using the button below."}
+								</p>
+							</div>
+						</div>
+					) : null}
+
 					<div className="space-y-1.5">
-						<Label className="text-xs">Client Join Link</Label>
+						<Label className="text-xs">Signer join link (hybrid session lobby)</Label>
 						<div className="flex gap-2">
 							<Input readOnly value={clientJoinLink} className="text-xs" />
-							<Button size="sm" variant="outline" onClick={handleCopyLink}>
-								{copied ? "Copied!" : "Copy"}
+							<Button
+								size="sm"
+								variant="outline"
+								onClick={() => handleCopy(clientJoinLink, "client")}
+							>
+								{copied === "client" ? "Copied!" : "Copy"}
 							</Button>
 						</div>
 					</div>
+
+					{enpSignDocumentUrl && !signingComplete ? (
+						<Button
+							className="w-full"
+							variant="secondary"
+							disabled={!principalHasSigned || enpHasSigned}
+							title={
+								enpHasSigned
+									? "You have already signed as notary"
+									: principalHasSigned
+										? "Open your notary signing session in DocOnChain"
+										: "Available after the principal finishes signing"
+							}
+							onClick={() => window.open(enpSignDocumentUrl, "_blank", "noopener,noreferrer")}
+						>
+							Sign document now (ENP)
+						</Button>
+					) : null}
+
+					{signDocumentUrl && !signingComplete ? (
+						<div className="space-y-1.5">
+							<Label className="text-xs">Principal signing link (for your records)</Label>
+							<div className="flex gap-2">
+								<Input readOnly value={signDocumentUrl} className="text-xs" />
+								<Button
+									size="sm"
+									variant="outline"
+									onClick={() => handleCopy(signDocumentUrl, "sign")}
+								>
+									{copied === "sign" ? "Copied!" : "Copy"}
+								</Button>
+							</div>
+						</div>
+					) : null}
 
 					<div className="flex flex-col gap-2 sm:flex-row">
 						<Button
 							variant="outline"
 							className="flex-1"
-							onClick={() => (window.location.href = "/appointments")}
+							onClick={() => {
+								window.location.href = enpJoinLink || ("/appointments" as Route)
+							}}
 						>
-							Open Appointments
+							Join session (ENP)
 						</Button>
-						<Button className="flex-1" onClick={onStartAnother}>
-							Start Another
+						<Button
+							className="flex-1"
+							onClick={() => {
+								window.location.href = "/appointments" as Route
+							}}
+						>
+							Open appointments
 						</Button>
 					</div>
+
+					<Button variant="ghost" className="w-full" onClick={onStartAnother}>
+						Start another QuickSign
+					</Button>
 
 					<Badge variant="secondary" className="w-fit text-xs">
 						{meeting.date && meeting.time
 							? `Scheduled: ${meeting.date} at ${meeting.time}`
-							: "No schedule set — available anytime"}
+							: "Available now — hybrid session"}
 					</Badge>
 				</CardContent>
 			</Card>
@@ -92,7 +341,10 @@ export function StepCreateMeeting({
 		<Card className="mx-auto max-w-lg">
 			<CardHeader>
 				<CardTitle>Create Meeting</CardTitle>
-				<CardDescription>Optionally set a date/time, then finalize.</CardDescription>
+				<CardDescription>
+					Schedule a hybrid session for project {projectRef}. The signer ({signerEmail || "—"}) will
+					receive an email with links to join and sign.
+				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
 				<div className="grid grid-cols-2 gap-3">
@@ -102,7 +354,7 @@ export function StepCreateMeeting({
 							id="qs-meeting-date"
 							type="date"
 							value={meeting.date}
-							onChange={(e) => onUpdate({ date: e.target.value })}
+							onChange={e => onUpdate({ date: e.target.value })}
 						/>
 					</div>
 					<div className="space-y-1.5">
@@ -111,7 +363,7 @@ export function StepCreateMeeting({
 							id="qs-meeting-time"
 							type="time"
 							value={meeting.time}
-							onChange={(e) => onUpdate({ time: e.target.value })}
+							onChange={e => onUpdate({ time: e.target.value })}
 						/>
 					</div>
 				</div>
@@ -120,18 +372,30 @@ export function StepCreateMeeting({
 					<Label htmlFor="qs-meeting-notes">Notes (optional)</Label>
 					<Textarea
 						id="qs-meeting-notes"
-						placeholder="Any special instructions..."
+						placeholder="Any special instructions for the signer…"
 						value={meeting.notes}
-						onChange={(e) => onUpdate({ notes: e.target.value })}
+						onChange={e => onUpdate({ notes: e.target.value })}
 						rows={3}
 					/>
 				</div>
+
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					The principal signs first, then you complete notary signing. The signer must already have
+					a client account using the same email you added in the previous step. Leave date and time
+					empty to start the session immediately.
+				</p>
+
+				{error ? (
+					<p className="text-destructive text-sm" role="alert">
+						{error}
+					</p>
+				) : null}
 
 				<div className="flex gap-2">
 					<Button variant="outline" onClick={onBack} disabled={isLoading}>
 						Back
 					</Button>
-					<Button className="flex-1" onClick={onSubmit} disabled={isLoading}>
+					<Button className="flex-1" onClick={onSubmit} disabled={isLoading || !signerEmail}>
 						{isLoading && <Spinner className="mr-2" />}
 						Create Meeting
 					</Button>

@@ -1,8 +1,8 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm"
+import { and, count, desc, eq, gt, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm"
 
-import { dmConversations, dmMessages, users } from "@repo/db/schema"
+import { clientProfiles, dmConversations, dmMessages, enpProfiles, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
@@ -21,7 +21,11 @@ function convKeyFor(a: string, b: string): string {
 export class MessagesService {
 	constructor(private readonly events: EventsService) {}
 
-	private async unreadCountFor(conversationId: string, viewerUserId: string, conv: typeof dmConversations.$inferSelect): Promise<number> {
+	private async unreadCountFor(
+		conversationId: string,
+		viewerUserId: string,
+		conv: typeof dmConversations.$inferSelect
+	): Promise<number> {
 		const lastReadAt =
 			viewerUserId === conv.lowUserId ? conv.lowUserLastReadAt : conv.highUserLastReadAt
 		const since = lastReadAt ?? new Date(0)
@@ -41,11 +45,13 @@ export class MessagesService {
 	private async mapConversation(
 		conv: typeof dmConversations.$inferSelect,
 		viewerUserId: string,
-		names: Map<string, string>
+		names: Map<string, string>,
+		verifiedByUserId: Map<string, boolean>
 	): Promise<{
 		id: string
 		participantIds: string[]
 		participantNames: string[]
+		participantVerified: boolean[]
 		lastMessagePreview: string | null
 		lastMessageAt: string | null
 		unreadCount: number
@@ -58,6 +64,10 @@ export class MessagesService {
 			id: conv.id,
 			participantIds: [conv.lowUserId, conv.highUserId],
 			participantNames: [names.get(conv.lowUserId) ?? "User", names.get(conv.highUserId) ?? "User"],
+			participantVerified: [
+				verifiedByUserId.get(conv.lowUserId) ?? false,
+				verifiedByUserId.get(conv.highUserId) ?? false,
+			],
 			lastMessagePreview: conv.lastMessagePreview ?? null,
 			lastMessageAt: conv.lastMessageAt?.toISOString() ?? null,
 			unreadCount,
@@ -66,11 +76,49 @@ export class MessagesService {
 		}
 	}
 
+	private async getUsersMeta(userIds: string[]) {
+		if (userIds.length === 0) {
+			return {
+				namesByUserId: new Map<string, string>(),
+				verifiedByUserId: new Map<string, boolean>(),
+			}
+		}
+
+		const rows = await db
+			.select({
+				id: users.id,
+				name: users.name,
+				emailVerified: users.emailVerified,
+				clientIdentityStatus: clientProfiles.identityStatus,
+				enpIdentityStatus: enpProfiles.identityStatus,
+				enpCertificateStatus: enpProfiles.certificateStatus,
+			})
+			.from(users)
+			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
+			.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+			.where(inArray(users.id, userIds))
+
+		const namesByUserId = new Map(rows.map(row => [row.id, row.name]))
+		const verifiedByUserId = new Map(
+			rows.map(row => [
+				row.id,
+				Boolean(row.clientIdentityStatus === "verified" || row.enpIdentityStatus === "verified"),
+			])
+		)
+
+		return { namesByUserId, verifiedByUserId }
+	}
+
 	async listConversations(viewerUserId: string) {
 		const rows = await db
 			.select()
 			.from(dmConversations)
-			.where(or(eq(dmConversations.lowUserId, viewerUserId), eq(dmConversations.highUserId, viewerUserId)))
+			.where(
+				or(
+					eq(dmConversations.lowUserId, viewerUserId),
+					eq(dmConversations.highUserId, viewerUserId)
+				)
+			)
 			.orderBy(desc(dmConversations.lastMessageAt), desc(dmConversations.updatedAt))
 
 		const userIds = new Set<string>()
@@ -78,17 +126,19 @@ export class MessagesService {
 			userIds.add(r.lowUserId)
 			userIds.add(r.highUserId)
 		}
-		const nameRows =
-			userIds.size === 0
-				? []
-				: await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, [...userIds]))
-		const names = new Map(nameRows.map(u => [u.id, u.name]))
+		const { namesByUserId, verifiedByUserId } = await this.getUsersMeta([...userIds])
 
-		return Promise.all(rows.map(r => this.mapConversation(r, viewerUserId, names)))
+		return Promise.all(
+			rows.map(row => this.mapConversation(row, viewerUserId, namesByUserId, verifiedByUserId))
+		)
 	}
 
 	async getMessages(viewerUserId: string, conversationId: string) {
-		const [conv] = await db.select().from(dmConversations).where(eq(dmConversations.id, conversationId)).limit(1)
+		const [conv] = await db
+			.select()
+			.from(dmConversations)
+			.where(eq(dmConversations.id, conversationId))
+			.limit(1)
 		if (!conv) throw new NotFoundException(`Conversation ${conversationId} not found`)
 		if (conv.lowUserId !== viewerUserId && conv.highUserId !== viewerUserId) {
 			throw new ForbiddenException("You are not a participant in this conversation")
@@ -104,13 +154,18 @@ export class MessagesService {
 		const senders =
 			senderIds.length === 0
 				? []
-				: await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, senderIds))
+				: await db
+						.select({ id: users.id, name: users.name })
+						.from(users)
+						.where(inArray(users.id, senderIds))
 		const senderNames = new Map(senders.map(s => [s.id, s.name]))
 
 		const myReadThrough =
-			(viewerUserId === conv.lowUserId ? conv.lowUserLastReadAt : conv.highUserLastReadAt) ?? new Date(0)
+			(viewerUserId === conv.lowUserId ? conv.lowUserLastReadAt : conv.highUserLastReadAt) ??
+			new Date(0)
 		const peerReadThrough =
-			(viewerUserId === conv.lowUserId ? conv.highUserLastReadAt : conv.lowUserLastReadAt) ?? new Date(0)
+			(viewerUserId === conv.lowUserId ? conv.highUserLastReadAt : conv.lowUserLastReadAt) ??
+			new Date(0)
 
 		return msgs.map(m => ({
 			id: m.id,
@@ -121,7 +176,9 @@ export class MessagesService {
 			content: m.content,
 			fileUrl: m.fileUrl ?? null,
 			isRead:
-				m.senderUserId === viewerUserId ? m.createdAt <= peerReadThrough : m.createdAt <= myReadThrough,
+				m.senderUserId === viewerUserId
+					? m.createdAt <= peerReadThrough
+					: m.createdAt <= myReadThrough,
 			createdAt: m.createdAt.toISOString(),
 			updatedAt: m.createdAt.toISOString(),
 		}))
@@ -139,7 +196,11 @@ export class MessagesService {
 		if (!peer) throw new NotFoundException("Peer user not found")
 
 		const key = convKeyFor(viewerUserId, peerUserId)
-		const [existing] = await db.select().from(dmConversations).where(eq(dmConversations.convKey, key)).limit(1)
+		const [existing] = await db
+			.select()
+			.from(dmConversations)
+			.where(eq(dmConversations.convKey, key))
+			.limit(1)
 		const now = new Date()
 		let conv = existing
 		if (!conv) {
@@ -157,19 +218,164 @@ export class MessagesService {
 			conv = inserted!
 		}
 
-		const nameRows = await db
-			.select({ id: users.id, name: users.name })
+		const { namesByUserId, verifiedByUserId } = await this.getUsersMeta([
+			conv.lowUserId,
+			conv.highUserId,
+		])
+		return this.mapConversation(conv, viewerUserId, namesByUserId, verifiedByUserId)
+	}
+
+	async resolvePeerByEmail(viewerUserId: string, email: string) {
+		const normalized = email.trim().toLowerCase()
+		if (!normalized) return null
+
+		const [peer] = await db
+			.select({
+				id: users.id,
+				name: users.name,
+				email: users.email,
+				emailVerified: users.emailVerified,
+				clientIdentityStatus: clientProfiles.identityStatus,
+				enpIdentityStatus: enpProfiles.identityStatus,
+				enpCertificateStatus: enpProfiles.certificateStatus,
+			})
 			.from(users)
-			.where(inArray(users.id, [conv.lowUserId, conv.highUserId]))
-		const names = new Map(nameRows.map(u => [u.id, u.name]))
-		return this.mapConversation(conv, viewerUserId, names)
+			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
+			.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+			.where(
+				and(
+					sql`lower(${users.email}) = ${normalized}`,
+					isNull(users.deletedAt),
+					ne(users.id, viewerUserId)
+				)
+			)
+			.limit(1)
+
+		if (!peer) return null
+
+		const [existingConversation] = await db
+			.select({ id: dmConversations.id })
+			.from(dmConversations)
+			.where(eq(dmConversations.convKey, convKeyFor(viewerUserId, peer.id)))
+			.limit(1)
+
+		return {
+			id: peer.id,
+			name: peer.name,
+			email: peer.email,
+			isVerified: Boolean(
+				peer.clientIdentityStatus === "verified" || peer.enpIdentityStatus === "verified"
+			),
+			existingConversationId: existingConversation?.id ?? null,
+		}
+	}
+
+	async searchPeers(viewerUserId: string, query: string) {
+		const normalized = query.trim()
+		if (!normalized) return []
+
+		const peers = await db
+			.select({
+				id: users.id,
+				name: users.name,
+				email: users.email,
+				emailVerified: users.emailVerified,
+				clientIdentityStatus: clientProfiles.identityStatus,
+				enpIdentityStatus: enpProfiles.identityStatus,
+				enpCertificateStatus: enpProfiles.certificateStatus,
+			})
+			.from(users)
+			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
+			.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+			.where(
+				and(
+					ilike(users.name, `%${normalized}%`),
+					isNull(users.deletedAt),
+					ne(users.id, viewerUserId)
+				)
+			)
+			.orderBy(users.name)
+			.limit(8)
+
+		if (peers.length === 0) return []
+
+		const keys = peers.map(peer => convKeyFor(viewerUserId, peer.id))
+		const existingConversations = await db
+			.select({ id: dmConversations.id, key: dmConversations.convKey })
+			.from(dmConversations)
+			.where(inArray(dmConversations.convKey, keys))
+
+		const conversationByKey = new Map(existingConversations.map(row => [row.key, row.id]))
+
+		return peers.map(peer => ({
+			id: peer.id,
+			name: peer.name,
+			email: peer.email,
+			isVerified: Boolean(
+				peer.clientIdentityStatus === "verified" || peer.enpIdentityStatus === "verified"
+			),
+			existingConversationId: conversationByKey.get(convKeyFor(viewerUserId, peer.id)) ?? null,
+		}))
+	}
+
+	async getPeerProfile(viewerUserId: string, peerUserId: string) {
+		if (peerUserId === viewerUserId) return null
+
+		const [peer] = await db
+			.select({
+				id: users.id,
+				name: users.name,
+				email: users.email,
+				image: users.image,
+				platformRole: users.platformRole,
+				emailVerified: users.emailVerified,
+				createdAt: users.createdAt,
+				hasClientProfile: clientProfiles.userId,
+				hasEnpProfile: enpProfiles.userId,
+				clientIdentityStatus: clientProfiles.identityStatus,
+				enpIdentityStatus: enpProfiles.identityStatus,
+				enpCertificateStatus: enpProfiles.certificateStatus,
+			})
+			.from(users)
+			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
+			.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+			.where(and(eq(users.id, peerUserId), isNull(users.deletedAt)))
+			.limit(1)
+
+		if (!peer) return null
+
+		const role: "ENP" | "Client" | "Admin" | "User" =
+			peer.platformRole === "admin" || peer.platformRole === "sub_org_admin"
+				? "Admin"
+				: peer.hasEnpProfile
+					? "ENP"
+					: peer.hasClientProfile
+						? "Client"
+						: "User"
+
+		return {
+			id: peer.id,
+			name: peer.name,
+			email: peer.email,
+			image: peer.image ?? null,
+			role,
+			isVerified: Boolean(
+				peer.clientIdentityStatus === "verified" || peer.enpIdentityStatus === "verified"
+			),
+			bio: null,
+			joinedAt: peer.createdAt.toISOString(),
+		}
 	}
 
 	async sendMessage(
 		senderUserId: string,
 		data: { conversationId: string; content: string; type?: string; fileUrl?: string }
 	) {
-		const [conv] = await db.select().from(dmConversations).where(eq(dmConversations.id, data.conversationId)).limit(1)
+		const [conv] = await db
+			.select()
+			.from(dmConversations)
+			.where(eq(dmConversations.id, data.conversationId))
+			.limit(1)
 		if (!conv) throw new NotFoundException(`Conversation ${data.conversationId} not found`)
 		if (conv.lowUserId !== senderUserId && conv.highUserId !== senderUserId) {
 			throw new ForbiddenException("You are not a participant in this conversation")
@@ -200,7 +406,11 @@ export class MessagesService {
 			})
 			.where(eq(dmConversations.id, data.conversationId))
 
-		const [sender] = await db.select({ name: users.name }).from(users).where(eq(users.id, senderUserId)).limit(1)
+		const [sender] = await db
+			.select({ name: users.name })
+			.from(users)
+			.where(eq(users.id, senderUserId))
+			.limit(1)
 		const dto = {
 			id: m.id,
 			conversationId: data.conversationId,
@@ -231,7 +441,11 @@ export class MessagesService {
 	}
 
 	async markRead(viewerUserId: string, conversationId: string) {
-		const [conv] = await db.select().from(dmConversations).where(eq(dmConversations.id, conversationId)).limit(1)
+		const [conv] = await db
+			.select()
+			.from(dmConversations)
+			.where(eq(dmConversations.id, conversationId))
+			.limit(1)
 		if (!conv) throw new NotFoundException(`Conversation ${conversationId} not found`)
 		if (conv.lowUserId !== viewerUserId && conv.highUserId !== viewerUserId) {
 			throw new ForbiddenException("You are not a participant in this conversation")
@@ -243,9 +457,17 @@ export class MessagesService {
 				: { highUserLastReadAt: now, updatedAt: now }
 		await db.update(dmConversations).set(patch).where(eq(dmConversations.id, conversationId))
 
-		this.events.emitToDm(conversationId, "dm:read", { conversationId, readerUserId: viewerUserId, readAt: now.toISOString() })
+		this.events.emitToDm(conversationId, "dm:read", {
+			conversationId,
+			readerUserId: viewerUserId,
+			readAt: now.toISOString(),
+		})
 		const peerId = viewerUserId === conv.lowUserId ? conv.highUserId : conv.lowUserId
-		this.events.emitToUser(peerId, "dm:read", { conversationId, readerUserId: viewerUserId, readAt: now.toISOString() })
+		this.events.emitToUser(peerId, "dm:read", {
+			conversationId,
+			readerUserId: viewerUserId,
+			readAt: now.toISOString(),
+		})
 
 		return { ok: true as const }
 	}

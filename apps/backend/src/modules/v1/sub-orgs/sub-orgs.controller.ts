@@ -4,11 +4,10 @@ import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
-import { v1 } from "@/config/api-versions.config"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { v1 } from "@/config/api-versions.config"
 
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
-
 import { SubOrgsService } from "./sub-orgs.service"
 
 @Controller()
@@ -27,7 +26,9 @@ export class SubOrgsController {
 			applyCommonScenario(scenario, "Sub-Organizations")
 			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
 			if (qlegal && qlegal.userId !== userId) {
-				throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
+				throw new ORPCError("FORBIDDEN", {
+					message: "Session context does not match authenticated user",
+				})
 			}
 			const allowed = qlegal?.subOrgIds ?? []
 			return this.service.findAllForUser(allowed)
@@ -45,7 +46,9 @@ export class SubOrgsController {
 			applyCommonScenario(scenario, "Sub-Organization")
 			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
 			if (qlegal && qlegal.userId !== userId) {
-				throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
+				throw new ORPCError("FORBIDDEN", {
+					message: "Session context does not match authenticated user",
+				})
 			}
 			const allowed = qlegal?.subOrgIds ?? []
 			return this.service.findOneForUser(input.id, allowed)
@@ -63,7 +66,9 @@ export class SubOrgsController {
 			applyCommonScenario(scenario, "Sub-Organization")
 			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
 			if (qlegal && qlegal.userId !== userId) {
-				throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
+				throw new ORPCError("FORBIDDEN", {
+					message: "Session context does not match authenticated user",
+				})
 			}
 			return this.service.create(userId, input)
 		})
@@ -81,7 +86,9 @@ export class SubOrgsController {
 			applyCommonScenario(scenario, "Sub-Org Members")
 			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
 			if (qlegal && qlegal.userId !== userId) {
-				throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
+				throw new ORPCError("FORBIDDEN", {
+					message: "Session context does not match authenticated user",
+				})
 			}
 			const allowed = qlegal?.subOrgIds ?? []
 			return this.service.getMembersForUser(input.id, allowed)

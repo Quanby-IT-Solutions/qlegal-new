@@ -10,7 +10,10 @@ export const metadata: Metadata = {
 export default function AdminIdentityAuditPage() {
 	return (
 		<div className="space-y-6">
-			<PageHeader title="Identity Audit" description="Review identity verification history and outcomes." />
+			<PageHeader
+				title="Identity Audit"
+				description="Review identity verification history and outcomes."
+			/>
 			<AdminIdentityAuditContent />
 		</div>
 	)

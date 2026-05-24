@@ -5,16 +5,16 @@ import * as React from "react"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
-import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { Label } from "@/core/components/ui/label"
+import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { Separator } from "@/core/components/ui/separator"
 import { cn } from "@/core/lib/utils"
 
 import {
+	computeMockResult,
 	EXAM_SECTIONS,
 	EXAM_TIME_LIMIT_MINUTES,
 	EXAM_WARNING_MINUTES,
-	computeMockResult,
 	type ExamResult,
 } from "../lib/exam-fixtures"
 
@@ -37,7 +37,7 @@ export function ExamSession({ onFinish, onCancel }: ExamSessionProps) {
 	React.useEffect(() => {
 		if (phase === "active") {
 			timerRef.current = setInterval(() => {
-				setSecondsLeft((prev) => {
+				setSecondsLeft(prev => {
 					if (prev <= 1) {
 						clearInterval(timerRef.current!)
 						handleFinishExam()
@@ -59,7 +59,7 @@ export function ExamSession({ onFinish, onCancel }: ExamSessionProps) {
 	const section = EXAM_SECTIONS[sectionIndex]!
 	const question = section.questions[questionIndex]!
 
-	const answeredInSection = section.questions.filter((q) => answers[q.id] !== undefined).length
+	const answeredInSection = section.questions.filter(q => answers[q.id] !== undefined).length
 	const totalAnswered = Object.keys(answers).length
 
 	function handleFinishExam() {
@@ -71,13 +71,13 @@ export function ExamSession({ onFinish, onCancel }: ExamSessionProps) {
 
 	function handleNextQuestion() {
 		if (questionIndex < section.questions.length - 1) {
-			setQuestionIndex((i) => i + 1)
+			setQuestionIndex(i => i + 1)
 		}
 	}
 
 	function handlePrevQuestion() {
 		if (questionIndex > 0) {
-			setQuestionIndex((i) => i - 1)
+			setQuestionIndex(i => i - 1)
 		}
 	}
 
@@ -90,7 +90,7 @@ export function ExamSession({ onFinish, onCancel }: ExamSessionProps) {
 	}
 
 	function handleNextSection() {
-		setSectionIndex((i) => i + 1)
+		setSectionIndex(i => i + 1)
 		setQuestionIndex(0)
 		setPhase("active")
 	}
@@ -188,16 +188,11 @@ export function ExamSession({ onFinish, onCancel }: ExamSessionProps) {
 					<p className="text-sm leading-relaxed">{question.text}</p>
 					<RadioGroup
 						value={answers[question.id]?.toString() ?? ""}
-						onValueChange={(v) =>
-							setAnswers((prev) => ({ ...prev, [question.id]: Number(v) }))
-						}
+						onValueChange={v => setAnswers(prev => ({ ...prev, [question.id]: Number(v) }))}
 					>
 						{question.options.map((opt, oi) => (
 							<div key={oi} className="flex items-center gap-3">
-								<RadioGroupItem
-									value={oi.toString()}
-									id={`q${question.id}-o${oi}`}
-								/>
+								<RadioGroupItem value={oi.toString()} id={`q${question.id}-o${oi}`} />
 								<Label
 									htmlFor={`q${question.id}-o${oi}`}
 									className="flex-1 cursor-pointer text-sm font-normal"
@@ -231,9 +226,7 @@ export function ExamSession({ onFinish, onCancel }: ExamSessionProps) {
 						onClick={handleSubmitSection}
 						disabled={answeredInSection < section.questions.length}
 					>
-						{sectionIndex === EXAM_SECTIONS.length - 1
-							? "Finish Exam"
-							: "Submit Section"}
+						{sectionIndex === EXAM_SECTIONS.length - 1 ? "Finish Exam" : "Submit Section"}
 					</Button>
 				) : (
 					<Button size="sm" onClick={handleNextQuestion}>
@@ -245,13 +238,7 @@ export function ExamSession({ onFinish, onCancel }: ExamSessionProps) {
 	)
 }
 
-function ExamBriefing({
-	onStart,
-	onCancel,
-}: {
-	onStart: () => void
-	onCancel: () => void
-}) {
+function ExamBriefing({ onStart, onCancel }: { onStart: () => void; onCancel: () => void }) {
 	return (
 		<div className="mx-auto max-w-2xl space-y-6">
 			<Card>
@@ -261,8 +248,8 @@ function ExamBriefing({
 				<CardContent className="space-y-4">
 					<div className="space-y-3 text-sm">
 						<p>
-							Welcome to the <strong>ENP Certification Exam</strong>. Please
-							read the following instructions carefully before you begin:
+							Welcome to the <strong>ENP Certification Exam</strong>. Please read the following
+							instructions carefully before you begin:
 						</p>
 						<ul className="text-muted-foreground list-disc space-y-1.5 pl-5">
 							<li>
@@ -273,16 +260,13 @@ function ExamBriefing({
 								You have <strong>60 minutes</strong> to complete all sections.
 							</li>
 							<li>
-								A <strong>5-minute warning</strong> will appear when time is
-								running low.
+								A <strong>5-minute warning</strong> will appear when time is running low.
 							</li>
 							<li>
-								You must answer <strong>all questions in a section</strong>{" "}
-								before submitting it.
+								You must answer <strong>all questions in a section</strong> before submitting it.
 							</li>
 							<li>
-								Once a section is submitted, you{" "}
-								<strong>cannot go back</strong> to change answers.
+								Once a section is submitted, you <strong>cannot go back</strong> to change answers.
 							</li>
 							<li>
 								The passing score is <strong>70%</strong> (35 out of 50).
@@ -290,8 +274,8 @@ function ExamBriefing({
 						</ul>
 						<Separator />
 						<p className="text-muted-foreground text-xs">
-							Ensure you have a stable internet connection. If the timer expires,
-							the exam will be automatically submitted with your current answers.
+							Ensure you have a stable internet connection. If the timer expires, the exam will be
+							automatically submitted with your current answers.
 						</p>
 					</div>
 				</CardContent>
@@ -331,17 +315,12 @@ function SectionTransition({
 						strokeWidth={2}
 						stroke="currentColor"
 					>
-						<path
-							strokeLinecap="round"
-							strokeLinejoin="round"
-							d="M4.5 12.75l6 6 9-13.5"
-						/>
+						<path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
 					</svg>
 				</div>
 				<h2 className="text-lg font-semibold">Section Complete</h2>
 				<p className="text-muted-foreground text-sm">
-					You have completed &ldquo;{completedSection}&rdquo; ({sectionNumber} of{" "}
-					{totalSections}).
+					You have completed &ldquo;{completedSection}&rdquo; ({sectionNumber} of {totalSections}).
 				</p>
 			</div>
 
@@ -383,9 +362,7 @@ function ExamResultScreen({
 				</CardHeader>
 				<CardContent className="space-y-4">
 					<div className="text-center">
-						<p className="text-4xl font-bold tabular-nums">
-							{result.scorePercent.toFixed(0)}%
-						</p>
+						<p className="text-4xl font-bold tabular-nums">{result.scorePercent.toFixed(0)}%</p>
 						<p className="text-muted-foreground text-sm">
 							{result.correctAnswers} / {result.totalQuestions} correct
 						</p>
@@ -395,13 +372,10 @@ function ExamResultScreen({
 
 					<div className="space-y-2">
 						<p className="text-sm font-medium">Section Breakdown</p>
-						{result.sectionScores.map((s) => {
-							const sec = EXAM_SECTIONS.find((e) => e.id === s.sectionId)
+						{result.sectionScores.map(s => {
+							const sec = EXAM_SECTIONS.find(e => e.id === s.sectionId)
 							return (
-								<div
-									key={s.sectionId}
-									className="flex items-center justify-between text-sm"
-								>
+								<div key={s.sectionId} className="flex items-center justify-between text-sm">
 									<span className="text-muted-foreground">
 										{sec?.title ?? `Section ${s.sectionId}`}
 									</span>
@@ -449,19 +423,12 @@ function CertificateConfirmation({ onDone }: { onDone: () => void }) {
 				<p className="text-muted-foreground text-sm">
 					Your Electronic Notary Public certificate has been issued.
 				</p>
-				<p className="text-muted-foreground text-xs">
-					Certificate ID: CERT-2024-001
-				</p>
+				<p className="text-muted-foreground text-xs">Certificate ID: CERT-2024-001</p>
 			</div>
 
 			<div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-				<Button onClick={() => alert("Download PDF (fixture)")}>
-					Download PDF
-				</Button>
-				<Button
-					variant="outline"
-					onClick={() => alert("Email sent (fixture)")}
-				>
+				<Button onClick={() => alert("Download PDF (fixture)")}>Download PDF</Button>
+				<Button variant="outline" onClick={() => alert("Email sent (fixture)")}>
 					Email me a copy
 				</Button>
 			</div>

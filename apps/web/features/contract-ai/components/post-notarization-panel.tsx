@@ -1,7 +1,13 @@
 "use client"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { FIXTURE_POST_NOTARIZATION } from "@/features/contract-ai/lib/fixtures"
 
 export function PostNotarizationPanel() {

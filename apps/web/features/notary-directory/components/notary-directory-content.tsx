@@ -20,10 +20,17 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Slider } from "@/core/components/ui/slider"
+import {
+	useNotaryDirectoryQuery,
+	type NotaryDirectoryEntry,
+} from "@/features/appointments/api/appointments.hooks"
 
-import type { NotarizationType, NotaryProfile } from "../lib/fixtures"
-import { NOTARIZATION_TYPES, PROVINCES } from "../lib/fixtures"
-import { useNotaryDirectoryQuery, type NotaryDirectoryEntry } from "@/features/appointments/api/appointments.hooks"
+import {
+	NOTARIZATION_TYPES,
+	PROVINCES,
+	type NotarizationType,
+	type NotaryProfile,
+} from "../lib/fixtures"
 import { AppointmentRequestForm } from "./appointment-request-form"
 import { NotaryCard } from "./notary-card"
 import { NotaryProfileSheet } from "./notary-profile-sheet"
@@ -101,12 +108,12 @@ export function NotaryDirectoryContent() {
 				<div className="flex flex-wrap items-end gap-4">
 					<div className="w-44 space-y-1.5">
 						<Label className="text-xs">Province / City</Label>
-						<Select value={province} onValueChange={(v) => setProvince(v ?? "")}>
+						<Select value={province} onValueChange={v => setProvince(v ?? "")}>
 							<SelectTrigger className="w-full">
 								{province ? <SelectValue /> : <span className="text-muted-foreground">Any</span>}
 							</SelectTrigger>
 							<SelectContent>
-								{PROVINCES.map((p) => (
+								{PROVINCES.map(p => (
 									<SelectItem key={p} value={p}>
 										{p}
 									</SelectItem>
@@ -119,7 +126,7 @@ export function NotaryDirectoryContent() {
 						<Label className="text-xs">Notarization Type</Label>
 						<Select
 							value={notarizationType}
-							onValueChange={(v) => {
+							onValueChange={v => {
 								setNotarizationType((v as NotarizationType | null) ?? "")
 							}}
 						>
@@ -131,7 +138,7 @@ export function NotaryDirectoryContent() {
 								)}
 							</SelectTrigger>
 							<SelectContent>
-								{NOTARIZATION_TYPES.map((t) => (
+								{NOTARIZATION_TYPES.map(t => (
 									<SelectItem key={t.value} value={t.value}>
 										{t.label}
 									</SelectItem>
@@ -149,7 +156,7 @@ export function NotaryDirectoryContent() {
 							max={MAX_SLIDER_FEE}
 							step={FEE_STEP}
 							value={[maxFee]}
-							onValueChange={(v) => {
+							onValueChange={v => {
 								const arr = Array.isArray(v) ? v : [v]
 								setMaxFee(arr[0] ?? MAX_SLIDER_FEE)
 							}}
@@ -183,7 +190,7 @@ export function NotaryDirectoryContent() {
 						</div>
 					) : (
 						<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-							{notaries.map((n) => (
+							{notaries.map(n => (
 								<NotaryCard
 									key={n.id}
 									notary={n}
@@ -204,7 +211,7 @@ export function NotaryDirectoryContent() {
 				onRequestAppointment={startBooking}
 			/>
 
-			<Dialog open={bookingNotary !== null} onOpenChange={(open) => !open && setBookingNotary(null)}>
+			<Dialog open={bookingNotary !== null} onOpenChange={open => !open && setBookingNotary(null)}>
 				<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
 					<DialogHeader>
 						<DialogTitle>Request Appointment</DialogTitle>

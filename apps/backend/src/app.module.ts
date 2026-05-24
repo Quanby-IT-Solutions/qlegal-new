@@ -7,6 +7,7 @@ import { ZodSerializerInterceptor, ZodValidationPipe } from "nestjs-zod"
 
 import { getAuth } from "@repo/auth"
 
+import { BootstrapModule } from "@/common/bootstrap/bootstrap.module"
 import { HttpExceptionFilter } from "@/common/filters/http-exception.filter"
 import { RateLimitModule } from "@/common/rate-limit/rate-limit.module"
 import { V1Module } from "@/modules/v1/v1.module"
@@ -32,6 +33,7 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 		}),
 		// Authentication (controllers disabled - we register versioned routes in setupBetterAuth)
 		AuthModule.forRoot({ auth: getAuth(), disableControllers: true }),
+		BootstrapModule,
 		SessionModule,
 		DoconchainModule,
 		ScRegistryModule,

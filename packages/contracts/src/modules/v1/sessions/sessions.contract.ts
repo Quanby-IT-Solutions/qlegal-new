@@ -2,6 +2,8 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	CompleteSessionLivenessInputSchema,
+	CompleteSessionLivenessResponseSchema,
 	DocoChainPlotLinkResultSchema,
 	DocoChainSignLinkResultSchema,
 	EnableGuestSignerOutputSchema,
@@ -9,11 +11,11 @@ import {
 	GenerateDocoChainSignLinkInputSchema,
 	InitiateMeetingSigningInputSchema,
 	InitiateMeetingSigningResultSchema,
+	InviteSessionGuestInputSchema,
+	InviteSessionGuestOutputSchema,
 	IssueGuestJoinTokenInputSchema,
 	IssueJoinTokenInputSchema,
 	JoinTokenPayloadSchema,
-	CompleteSessionLivenessInputSchema,
-	CompleteSessionLivenessResponseSchema,
 	ListMeetingDocumentSignerAssignmentsInputSchema,
 	ListMeetingDocumentSignerAssignmentsResultSchema,
 	ListMeetingDocumentSignersInputSchema,
@@ -137,6 +139,16 @@ export const sessionsContract = {
 		})
 		.input(SessionIdSchema)
 		.output(EnableGuestSignerOutputSchema),
+
+	inviteSessionGuest: oc
+		.route({
+			method: "POST",
+			path: "/sessions/invite-guest",
+			summary: "ENP invites principal or witness to session lobby (link + optional email)",
+			tags: ["Sessions"],
+		})
+		.input(InviteSessionGuestInputSchema)
+		.output(InviteSessionGuestOutputSchema),
 
 	listSessionChat: oc
 		.route({

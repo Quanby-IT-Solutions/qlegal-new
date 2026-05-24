@@ -13,6 +13,9 @@ export const env = createEnv({
 		PORT: z.coerce.number().int().positive().default(3000),
 		CORS_ORIGINS: z.string(),
 
+		/** Public web app origin for links in emails (defaults to BETTER_AUTH_URL). */
+		PUBLIC_APP_URL: z.string().url().optional(),
+
 		// Database
 		DATABASE_URL: z.string(),
 
@@ -54,8 +57,23 @@ export const env = createEnv({
 		RESEND_API_KEY: z.string().optional(),
 		RESEND_FROM_EMAIL: z.string().min(3).optional(),
 
+		/** Gmail / SMTP (used when RESEND_API_KEY is unset) */
+		EMAIL_HOST: z.string().optional(),
+		EMAIL_PORT: z.coerce.number().int().positive().optional(),
+		EMAIL_USER: z.string().optional(),
+		EMAIL_PASS: z.string().optional(),
+		/** Alias used in some .env files */
+		EMAIL_PASSWORD: z.string().optional(),
+		EMAIL_FROM: z.string().optional(),
+		EMAIL_FROM_NAME: z.string().optional(),
+
 		/** Minutes before scheduled_at when a confirmed appointment becomes joinable (E4) */
-		APPOINTMENT_SESSION_LEAD_MINUTES: z.coerce.number().int().min(0).max(24 * 60).default(15),
+		APPOINTMENT_SESSION_LEAD_MINUTES: z.coerce
+			.number()
+			.int()
+			.min(0)
+			.max(24 * 60)
+			.default(15),
 
 		/** LiveKit (E5). Optional in CI/local; join-token returns SERVICE_UNAVAILABLE when unset. */
 		LIVEKIT_URL: z.string().url().optional(),
@@ -103,6 +121,11 @@ export const env = createEnv({
 		 * (ENP / org fallback). Use when a static token is present in `.env` but vault/detail returns 401 for the wrong DC user.
 		 */
 		DOCONCHAIN_FORCE_GENERATED_TOKEN: z.enum(["true", "false"]).optional(),
+		/**
+		 * When `true` and NODE_ENV is `development`, use mock DC tokens/project UUIDs if
+		 * `/api/v2/generate/token` fails (e.g. DocOnChain staging Redis MISCONF). Plot/sign still need a healthy DC.
+		 */
+		DOCONCHAIN_DEV_MOCK_ON_FAILURE: z.enum(["true", "false"]).optional(),
 
 		/** Supreme Court eNotarization API (E7). Optional: sync returns stub NRID when unset. */
 		SUPREME_COURT_API_URL: z.string().url().optional(),
@@ -127,21 +150,41 @@ export const env = createEnv({
 
 		/** G1: Contract AI — max calls per user per window (in-process). */
 		CONTRACT_AI_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
-		CONTRACT_AI_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(60_000).max(24 * 60 * 60_000).default(60 * 60_000),
+		CONTRACT_AI_RATE_LIMIT_WINDOW_MS: z.coerce
+			.number()
+			.int()
+			.min(60_000)
+			.max(24 * 60 * 60_000)
+			.default(60 * 60_000),
 
 		/** G1: POST /verify/document — max requests per client IP per minute. */
 		VERIFY_DOCUMENT_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).max(1000).default(20),
 
 		/** G1: Registry bulk SC sync — max requests per ENP per window. */
 		REGISTRY_SC_SYNC_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
-		REGISTRY_SC_SYNC_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(60_000).max(24 * 60 * 60_000).default(60 * 60_000),
+		REGISTRY_SC_SYNC_RATE_LIMIT_WINDOW_MS: z.coerce
+			.number()
+			.int()
+			.min(60_000)
+			.max(24 * 60 * 60_000)
+			.default(60 * 60_000),
 
 		/** G1: Multipart file uploads — max per authenticated user per window. */
 		FILE_UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
-		FILE_UPLOAD_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(60_000).max(24 * 60 * 60_000).default(60 * 60_000),
+		FILE_UPLOAD_RATE_LIMIT_WINDOW_MS: z.coerce
+			.number()
+			.int()
+			.min(60_000)
+			.max(24 * 60 * 60_000)
+			.default(60 * 60_000),
 
 		/** G1: Cancel payment_intents stuck in pending longer than this (cron, minutes). */
-		PAYMENT_INTENT_PENDING_MAX_AGE_MINUTES: z.coerce.number().int().min(5).max(30 * 24 * 60).default(24 * 60),
+		PAYMENT_INTENT_PENDING_MAX_AGE_MINUTES: z.coerce
+			.number()
+			.int()
+			.min(5)
+			.max(30 * 24 * 60)
+			.default(24 * 60),
 
 		/** When `true`, enables POST /cert-exam/dev-perfect for automated perfect exam submission (local/staging only). */
 		CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),
@@ -151,11 +194,24 @@ export const env = createEnv({
 })
 
 /** Prefer DOCONCHAIN_ORG_EMAIL; fall back to legacy DOCONCHAIN_EMAIL for token generation and auto-join. */
+export function publicAppUrl(): string {
+	const explicit = env.PUBLIC_APP_URL?.trim()
+	if (explicit) return explicit.replace(/\/$/, "")
+	const auth = process.env.BETTER_AUTH_URL?.trim()
+	if (auth) return auth.replace(/\/$/, "")
+	return "http://localhost:3001"
+}
+
 export function doconchainOrgEmailFallback(): string | undefined {
 	const org = env.DOCONCHAIN_ORG_EMAIL?.trim()
 	if (org) return org
 	const legacy = env.DOCONCHAIN_EMAIL?.trim()
 	return legacy || undefined
+}
+
+/** Local-only escape hatch when DocOnChain token mint is down but you still want QuickSign UI flows. */
+export function doconchainDevMockOnFailure(): boolean {
+	return env.NODE_ENV === "development" && env.DOCONCHAIN_DEV_MOCK_ON_FAILURE === "true"
 }
 
 export type Env = typeof env

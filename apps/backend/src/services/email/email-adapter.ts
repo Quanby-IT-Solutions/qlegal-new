@@ -11,5 +11,27 @@ export type TransactionalEmailTemplate =
 	| "quicksign_session_invite"
 
 export interface EmailAdapter {
-	sendTransactional(to: string, template: TransactionalEmailTemplate, vars: Record<string, string>): Promise<void>
+	sendTransactional(
+		to: string,
+		template: TransactionalEmailTemplate,
+		vars: Record<string, string>
+	): Promise<void>
+
+	/** HTML invite for QuickSign hybrid sessions (join lobby + direct signing link). */
+	sendQuicksignSessionInvite(
+		to: string,
+		payload: { subject: string; html: string; text: string }
+	): Promise<void>
+
+	/** Sealed notarized PDF attachment for principals and witnesses (not ENP). */
+	sendNotarizedPdfDelivery(
+		to: string,
+		payload: {
+			subject: string
+			html: string
+			text: string
+			filename: string
+			pdf: Buffer
+		}
+	): Promise<void>
 }

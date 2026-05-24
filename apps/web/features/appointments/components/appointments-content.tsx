@@ -1,36 +1,31 @@
 "use client"
 
 import * as React from "react"
-
 import type { Route } from "next"
 import Link from "next/link"
 import { useQueryClient } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
+import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
-import { cn } from "@/core/lib/utils"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
-import { env } from "@/env"
 import type { UserProfile } from "@repo/contracts"
 
+import { cn } from "@/core/lib/utils"
+import { env } from "@/env"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
-	useAppointmentStatusMutation,
 	useAppointmentsQuery,
+	useAppointmentStatusMutation,
 	type Appointment,
 } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-
-import { toast } from "sonner"
-
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
-import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
-
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
-import { MEETING_ENDED_BY_NOTARY_STORAGE_KEY, canAccessMeetingLobby } from "../lib/meeting-access"
-
+import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
+import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { AppointmentRow } from "./appointment-row"
 import { DeclineDialog } from "./decline-dialog"
 
@@ -46,7 +41,10 @@ const TAB_ORDER: { key: TabKey; label: string }[] = [
 	{ key: "cancelled", label: "Cancelled" },
 ]
 
-const STATUS_VARIANT: Record<AppointmentStatus, "default" | "secondary" | "outline" | "destructive"> = {
+const STATUS_VARIANT: Record<
+	AppointmentStatus,
+	"default" | "secondary" | "outline" | "destructive"
+> = {
 	pending: "outline",
 	confirmed: "default",
 	in_session: "secondary",
@@ -156,7 +154,7 @@ export function AppointmentsContent() {
 
 	if (isClientView) {
 		return (
-			<div className="space-y-3">
+			<div className="mx-auto w-full max-w-3xl space-y-3">
 				{listQuery.isError && (
 					<p className="text-destructive mb-2 text-sm">
 						Could not load appointments. Is the API running at {env.NEXT_PUBLIC_API_BASE_URL}?
@@ -187,7 +185,10 @@ export function AppointmentsContent() {
 										{canAccessMeetingLobby(a) && kycVerified && (
 											<Link
 												href={`/appointments/${a.id}/lobby` as Route}
-												className={cn(buttonVariants({ size: "sm", variant: "default" }), "inline-flex")}
+												className={cn(
+													buttonVariants({ size: "sm", variant: "default" }),
+													"inline-flex"
+												)}
 											>
 												{a.status === "confirmed" ? "Start meeting" : "Join meeting"}
 											</Link>
@@ -207,7 +208,8 @@ export function AppointmentsContent() {
 								</p>
 								{a.status === "pending" ? (
 									<p className="text-muted-foreground text-xs leading-snug">
-										Join appears after your notary confirms this booking (not when the calendar time alone passes).
+										Join appears after your notary confirms this booking (not when the calendar time
+										alone passes).
 									</p>
 								) : null}
 							</CardContent>
@@ -225,10 +227,10 @@ export function AppointmentsContent() {
 					Could not load appointments. Is the API running at {env.NEXT_PUBLIC_API_BASE_URL}?
 				</p>
 			)}
-			<Tabs value={activeTab} onValueChange={v => setActiveTab(v as TabKey)}>
-				<TabsList>
+			<Tabs value={activeTab} onValueChange={v => setActiveTab(v as TabKey)} className="w-full">
+				<TabsList className="h-auto w-full max-w-full flex-wrap justify-start gap-1">
 					{TAB_ORDER.map(t => (
-						<TabsTrigger key={t.key} value={t.key}>
+						<TabsTrigger key={t.key} value={t.key} className="shrink-0">
 							{t.label}
 							<Badge variant="secondary" className="ml-1.5 text-[10px]">
 								{counts[t.key]}
@@ -237,27 +239,26 @@ export function AppointmentsContent() {
 					))}
 				</TabsList>
 
-				{TAB_ORDER.map(t => (
-					<TabsContent key={t.key} value={t.key} className="space-y-2 pt-2">
-						{listQuery.isLoading ? (
-							<div className="text-muted-foreground text-sm">Loading…</div>
-						) : filtered.length === 0 ? (
-							<div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
-								No {t.label.toLowerCase()} appointments.
-							</div>
-						) : (
-							filtered.map(a => (
-								<AppointmentRow
-									key={a.id}
-									appointment={toRowAppointment(a)}
-									onConfirm={handleConfirm}
-									onDecline={setDeclineTarget}
-									kycVerified={kycVerified}
-								/>
-							))
-						)}
-					</TabsContent>
-				))}
+				<TabsContent value={activeTab} className="mx-auto w-full max-w-3xl space-y-3 pt-4">
+					{listQuery.isLoading ? (
+						<div className="text-muted-foreground text-sm">Loading…</div>
+					) : filtered.length === 0 ? (
+						<div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
+							No {TAB_ORDER.find(t => t.key === activeTab)?.label.toLowerCase() ?? activeTab}{" "}
+							appointments.
+						</div>
+					) : (
+						filtered.map(a => (
+							<AppointmentRow
+								key={a.id}
+								appointment={toRowAppointment(a)}
+								onConfirm={handleConfirm}
+								onDecline={setDeclineTarget}
+								kycVerified={kycVerified}
+							/>
+						))
+					)}
+				</TabsContent>
 			</Tabs>
 
 			<DeclineDialog

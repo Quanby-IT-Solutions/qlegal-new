@@ -19,7 +19,11 @@ const SUBJECTS: Record<TransactionalEmailTemplate, string> = {
 export class ResendEmailAdapter implements EmailAdapter {
 	private readonly log = new Logger(ResendEmailAdapter.name)
 
-	async sendTransactional(to: string, template: TransactionalEmailTemplate, vars: Record<string, string>) {
+	async sendTransactional(
+		to: string,
+		template: TransactionalEmailTemplate,
+		vars: Record<string, string>
+	) {
 		const key = env.RESEND_API_KEY
 		if (!key) {
 			this.log.warn("RESEND_API_KEY missing; skipping transactional email")
@@ -31,7 +35,7 @@ export class ResendEmailAdapter implements EmailAdapter {
 			.join("\n")}`
 		const res = await fetch("https://api.resend.com/emails", {
 			method: "POST",
-			headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+			headers: { "Authorization": `Bearer ${key}`, "Content-Type": "application/json" },
 			body: JSON.stringify({
 				from,
 				to: [to],
@@ -42,6 +46,72 @@ export class ResendEmailAdapter implements EmailAdapter {
 		if (!res.ok) {
 			const t = await res.text()
 			this.log.error(`Resend error ${res.status}: ${t}`)
+		}
+	}
+
+	async sendQuicksignSessionInvite(
+		to: string,
+		payload: { subject: string; html: string; text: string }
+	) {
+		const key = env.RESEND_API_KEY
+		if (!key) {
+			this.log.warn("RESEND_API_KEY missing; skipping QuickSign invite email")
+			return
+		}
+		const from = env.RESEND_FROM_EMAIL ?? "onboarding@resend.dev"
+		const res = await fetch("https://api.resend.com/emails", {
+			method: "POST",
+			headers: { "Authorization": `Bearer ${key}`, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				from,
+				to: [to],
+				subject: payload.subject,
+				html: payload.html,
+				text: payload.text,
+			}),
+		})
+		if (!res.ok) {
+			const t = await res.text()
+			this.log.error(`Resend QuickSign invite error ${res.status}: ${t}`)
+		}
+	}
+
+	async sendNotarizedPdfDelivery(
+		to: string,
+		payload: {
+			subject: string
+			html: string
+			text: string
+			filename: string
+			pdf: Buffer
+		}
+	) {
+		const key = env.RESEND_API_KEY
+		if (!key) {
+			this.log.warn("RESEND_API_KEY missing; skipping notarized PDF email")
+			return
+		}
+		const from = env.RESEND_FROM_EMAIL ?? "onboarding@resend.dev"
+		const res = await fetch("https://api.resend.com/emails", {
+			method: "POST",
+			headers: { "Authorization": `Bearer ${key}`, "Content-Type": "application/json" },
+			body: JSON.stringify({
+				from,
+				to: [to],
+				subject: payload.subject,
+				html: payload.html,
+				text: payload.text,
+				attachments: [
+					{
+						filename: payload.filename,
+						content: payload.pdf.toString("base64"),
+					},
+				],
+			}),
+		})
+		if (!res.ok) {
+			const t = await res.text()
+			this.log.error(`Resend notarized PDF email error ${res.status}: ${t}`)
 		}
 	}
 }

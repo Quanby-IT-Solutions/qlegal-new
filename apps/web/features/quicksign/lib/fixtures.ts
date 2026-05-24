@@ -1,5 +1,7 @@
 "use client"
 
+import type { QuicksignErrorCode } from "@repo/contracts"
+
 export type NotarizationType =
 	| "acknowledgment"
 	| "jurat"
@@ -39,6 +41,8 @@ export interface SignerPayload {
 export interface PlotFieldsState {
 	plotterOpened: boolean
 	confirmed: boolean
+	/** ENP placed signature/date fields before or outside the in-app plotter flow. */
+	enpAlreadyPlotted: boolean
 }
 
 export interface MeetingPayload {
@@ -65,14 +69,34 @@ export const FIXTURE_FAILURE_OPTIONS: { value: FixtureFailure; label: string }[]
 export interface QuickSignState {
 	step: WizardStep
 	upload: UploadPayload
+	/** QuickSign project id from API (set after create / retry). */
+	projectId: string | null
+	/** Human-readable label derived from project id. */
 	projectRef: string | null
+	/** Stored `qs_original` file id after upload (for retry without re-upload). */
+	documentFileId: string | null
 	signer: SignerPayload
 	signerAdded: boolean
 	plotFields: PlotFieldsState
 	meetingCreated: boolean
 	meeting: MeetingPayload
 	clientJoinLink: string
+	enpJoinLink: string
+	/** Principal/client DocOnChain URL (invite email). */
+	signDocumentUrl: string
+	enpSignDocumentUrl: string
+	principalSignerStatus: {
+		email: string
+		name: string
+		hasSigned: boolean
+		signedAt: string | null
+	} | null
+	appointmentId: string | null
+	signingComplete: boolean
+	registrySynced: boolean
 	fixtureFailure: FixtureFailure
+	/** Machine-readable code from last API error (Flow 8 recovery). */
+	errorCode: QuicksignErrorCode | null
 	isLoading: boolean
 	error: string | null
 }
@@ -85,25 +109,25 @@ export function createInitialQuickSignState(): QuickSignState {
 			fileName: "",
 			notarizationType: "acknowledgment",
 		},
+		projectId: null,
 		projectRef: null,
+		documentFileId: null,
 		signer: { email: "", firstName: "", lastName: "" },
 		signerAdded: false,
-		plotFields: { plotterOpened: false, confirmed: false },
+		plotFields: { plotterOpened: false, confirmed: false, enpAlreadyPlotted: false },
 		meetingCreated: false,
 		meeting: { date: "", time: "", notes: "" },
 		clientJoinLink: "",
+		enpJoinLink: "",
+		signDocumentUrl: "",
+		enpSignDocumentUrl: "",
+		principalSignerStatus: null,
+		appointmentId: null,
+		signingComplete: false,
+		registrySynced: false,
 		fixtureFailure: "none",
+		errorCode: null,
 		isLoading: false,
 		error: null,
 	}
-}
-
-let refCounter = 1000
-export function generateProjectRef(): string {
-	refCounter++
-	return `QS-${refCounter}`
-}
-
-export function generateJoinLink(ref: string): string {
-	return `https://qlegal.ph/join/${ref}?token=mock-${Date.now()}`
 }

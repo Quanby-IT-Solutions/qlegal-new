@@ -5,8 +5,7 @@ import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/core/components/ui/card"
 
-import type { NotaryProfile } from "../lib/fixtures"
-import { NOTARIZATION_TYPES } from "../lib/fixtures"
+import { NOTARIZATION_TYPES, type NotaryProfile } from "../lib/fixtures"
 
 interface NotaryCardProps {
 	notary: NotaryProfile
@@ -23,7 +22,7 @@ function formatFee(fee: number) {
 }
 
 function getSpecLabel(value: string) {
-	return NOTARIZATION_TYPES.find((t) => t.value === value)?.label ?? value
+	return NOTARIZATION_TYPES.find(t => t.value === value)?.label ?? value
 }
 
 export function NotaryCard({ notary, onViewProfile, onRequestAppointment }: NotaryCardProps) {
@@ -66,7 +65,7 @@ export function NotaryCard({ notary, onViewProfile, onRequestAppointment }: Nota
 					<span className="font-medium">{formatFee(notary.baseFee)}</span>
 				</div>
 				<div className="flex flex-wrap gap-1">
-					{notary.specializations.slice(0, 3).map((s) => (
+					{notary.specializations.slice(0, 3).map(s => (
 						<Badge key={s} variant="outline" className="text-[10px] font-normal">
 							{getSpecLabel(s)}
 						</Badge>
@@ -80,7 +79,12 @@ export function NotaryCard({ notary, onViewProfile, onRequestAppointment }: Nota
 				<p className="text-muted-foreground line-clamp-2 text-xs">{notary.bio}</p>
 			</CardContent>
 			<CardFooter className="gap-2">
-				<Button variant="outline" size="sm" className="flex-1" onClick={() => onViewProfile(notary)}>
+				<Button
+					variant="outline"
+					size="sm"
+					className="flex-1"
+					onClick={() => onViewProfile(notary)}
+				>
 					View Profile
 				</Button>
 				<Button

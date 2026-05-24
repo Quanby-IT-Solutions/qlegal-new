@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common"
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { randomUUID } from "node:crypto"
 import { and, desc, eq } from "drizzle-orm"
 
 import {
@@ -9,16 +9,22 @@ import {
 	enpProfiles,
 	hypervergeTransactions,
 	livenessValidations,
+	sessionRoomGuests,
+	sessionRooms,
 } from "@repo/db/schema"
 
-import { db } from "@/common/database/database.client"
-import { env } from "@/config/env.config"
-import type { V1Outputs } from "@/config/contract-types"
-
-import { HypervergeKycLogsService, pickBestFaceImageUrlFromLogs } from "@/services/hyperverge/hyperverge-kyc-logs.service"
-import type { LivenessDecisionResult } from "@/services/hyperverge/hyperverge-liveness.service"
-import { HypervergeLivenessService } from "@/services/hyperverge/hyperverge-liveness.service"
+import {
+	HypervergeKycLogsService,
+	pickBestFaceImageUrlFromLogs,
+} from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import {
+	HypervergeLivenessService,
+	type LivenessDecisionResult,
+} from "@/services/hyperverge/hyperverge-liveness.service"
 import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
+import { db } from "@/common/database/database.client"
+import type { V1Outputs } from "@/config/contract-types"
+import { env } from "@/config/env.config"
 
 type StartDto = V1Outputs["session"]["startHostedLiveness"]
 type StatusDto = V1Outputs["session"]["getSessionLivenessStatus"]
@@ -30,6 +36,10 @@ function webAppBaseUrl(): string {
 
 function generateLivenessTransactionId(userId: string): string {
 	return `liveness_${userId}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`.toUpperCase()
+}
+
+function sha256Hex(value: string): string {
+	return createHash("sha256").update(value, "utf8").digest("hex")
 }
 
 function stripDataUrlPrefix(base64OrDataUrl: string): string {
@@ -49,13 +59,59 @@ export class SessionLivenessService {
 		private readonly hypervergeKycLogs: HypervergeKycLogsService
 	) {}
 
-	private async assertAppointmentParty(userId: string, appointmentId: string) {
-		const [apt] = await db.select().from(appointments).where(eq(appointments.id, appointmentId)).limit(1)
+	private async assertLobbyLivenessAccess(
+		userId: string,
+		appointmentId: string,
+		guestInviteToken?: string
+	) {
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
 		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
-		if (apt.clientUserId !== userId && apt.enpUserId !== userId) {
-			throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
+		if (apt.clientUserId === userId || apt.enpUserId === userId) return apt
+
+		const [room] = await db
+			.select({ id: sessionRooms.id })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+			.limit(1)
+		if (room) {
+			const [guest] = await db
+				.select({ userId: sessionRoomGuests.userId })
+				.from(sessionRoomGuests)
+				.where(
+					and(eq(sessionRoomGuests.sessionRoomId, room.id), eq(sessionRoomGuests.userId, userId))
+				)
+				.limit(1)
+			if (guest) return apt
 		}
-		return apt
+
+		const token = guestInviteToken?.trim()
+		if (token && room) {
+			const ok = await this.verifyGuestInviteToken(room.id, token)
+			if (ok) return apt
+		}
+
+		throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
+	}
+
+	private async verifyGuestInviteToken(sessionRoomId: string, plaintext: string): Promise<boolean> {
+		const [room] = await db
+			.select({
+				hash: sessionRooms.guestInviteTokenHash,
+				exp: sessionRooms.guestInviteExpiresAt,
+			})
+			.from(sessionRooms)
+			.where(eq(sessionRooms.id, sessionRoomId))
+			.limit(1)
+		if (!room?.hash || !room.exp) return false
+		if (room.exp.getTime() < Date.now()) return false
+		const hash = sha256Hex(plaintext)
+		const a = Buffer.from(room.hash, "hex")
+		const b = Buffer.from(hash, "hex")
+		return a.length === b.length && timingSafeEqual(a, b)
 	}
 
 	private isIdentityVerified(
@@ -81,7 +137,11 @@ export class SessionLivenessService {
 	/** KYC face reference for workflow_liveness face-match (inputImage), when available. */
 	private async resolveReferenceInputImage(userId: string): Promise<string | null> {
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
 
 		if (!this.isIdentityVerified(enp, client)) return null
 
@@ -103,7 +163,9 @@ export class SessionLivenessService {
 		const recentTxns = await db
 			.select()
 			.from(hypervergeTransactions)
-			.where(and(eq(hypervergeTransactions.userId, userId), eq(hypervergeTransactions.status, "success")))
+			.where(
+				and(eq(hypervergeTransactions.userId, userId), eq(hypervergeTransactions.status, "success"))
+			)
 			.orderBy(desc(hypervergeTransactions.createdAt))
 			.limit(15)
 
@@ -158,15 +220,27 @@ export class SessionLivenessService {
 		throw new Error("No startKycUrl returned from HyperVerge")
 	}
 
-	async startHostedLiveness(userId: string, appointmentId: string): Promise<StartDto> {
-		await this.assertAppointmentParty(userId, appointmentId)
+	async startHostedLiveness(
+		userId: string,
+		appointmentId: string,
+		guestInviteToken?: string
+	): Promise<StartDto> {
+		await this.assertLobbyLivenessAccess(userId, appointmentId, guestInviteToken)
 
 		const transactionId = generateLivenessTransactionId(userId)
-		const lobbyUrl = `${webAppBaseUrl()}/appointments/${appointmentId}/lobby`
+		const lobbyParams = new URLSearchParams()
+		const trimmedGuest = guestInviteToken?.trim()
+		if (trimmedGuest) lobbyParams.set("guest", trimmedGuest)
+		const lobbyQuery = lobbyParams.toString()
+		const lobbyUrl = `${webAppBaseUrl()}/appointments/${appointmentId}/lobby${lobbyQuery ? `?${lobbyQuery}` : ""}`
 		const callbackUrl = `${webAppBaseUrl()}/appointments/liveness/callback?redirect=${encodeURIComponent(lobbyUrl)}&appointmentId=${encodeURIComponent(appointmentId)}`
 
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
 		const identityVerified = this.isIdentityVerified(enp, client)
 		if (!identityVerified) {
 			throw new ORPCError("PRECONDITION_FAILED", {
@@ -241,8 +315,12 @@ export class SessionLivenessService {
 		return { redirectUrl: startUrl, transactionId, workflowId }
 	}
 
-	async getSessionLivenessStatus(userId: string, appointmentId: string): Promise<StatusDto> {
-		await this.assertAppointmentParty(userId, appointmentId)
+	async getSessionLivenessStatus(
+		userId: string,
+		appointmentId: string,
+		guestInviteToken?: string
+	): Promise<StatusDto> {
+		await this.assertLobbyLivenessAccess(userId, appointmentId, guestInviteToken)
 
 		const [row] = await db
 			.select()
@@ -267,19 +345,17 @@ export class SessionLivenessService {
 	async completeSessionLiveness(
 		userId: string,
 		appointmentId: string,
-		transactionId: string
+		transactionId: string,
+		guestInviteToken?: string
 	): Promise<CompleteDto> {
-		await this.assertAppointmentParty(userId, appointmentId)
+		await this.assertLobbyLivenessAccess(userId, appointmentId, guestInviteToken)
 
 		const tid = transactionId.trim()
 		const [existing] = await db
 			.select()
 			.from(livenessValidations)
 			.where(
-				and(
-					eq(livenessValidations.userId, userId),
-					eq(livenessValidations.transactionId, tid)
-				)
+				and(eq(livenessValidations.userId, userId), eq(livenessValidations.transactionId, tid))
 			)
 			.limit(1)
 
@@ -301,7 +377,9 @@ export class SessionLivenessService {
 		const output = await this.hypervergeLiveness.getWorkflowOutput(tid)
 		const decision = output.decision
 		if (!decision) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "No decision returned from HyperVerge output" })
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "No decision returned from HyperVerge output",
+			})
 		}
 
 		const now = new Date()

@@ -153,3 +153,4 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 /CLAUDE.md
 /CLAUDE.md.bak
 # END Ruler Generated Files
+.worktrees/

@@ -4,7 +4,13 @@ import * as React from "react"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Progress } from "@/core/components/ui/progress"
 import { Separator } from "@/core/components/ui/separator"
 import { Skeleton } from "@/core/components/ui/skeleton"
@@ -45,7 +51,9 @@ export function UploadAnalyzePanel() {
 			<Card>
 				<CardHeader>
 					<CardTitle>Upload Document</CardTitle>
-					<CardDescription>Upload a contract or legal document for AI-powered analysis.</CardDescription>
+					<CardDescription>
+						Upload a contract or legal document for AI-powered analysis.
+					</CardDescription>
 				</CardHeader>
 				<CardContent>
 					<div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-12">
@@ -79,7 +87,9 @@ export function UploadAnalyzePanel() {
 			<Card>
 				<CardHeader>
 					<CardTitle>Analyzing Document…</CardTitle>
-					<CardDescription>Our AI is reviewing the contract for risks and key terms.</CardDescription>
+					<CardDescription>
+						Our AI is reviewing the contract for risks and key terms.
+					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-4">
 					<Skeleton className="h-4 w-full" />
@@ -111,7 +121,10 @@ export function UploadAnalyzePanel() {
 				</CardHeader>
 				<CardContent className="space-y-3">
 					{risks.map(risk => (
-						<div key={risk.id} className={cn("rounded-lg border p-4", SEVERITY_STYLES[risk.severity])}>
+						<div
+							key={risk.id}
+							className={cn("rounded-lg border p-4", SEVERITY_STYLES[risk.severity])}
+						>
 							<div className="mb-1 flex items-center gap-2">
 								<Badge
 									variant={risk.severity === "high" ? "destructive" : "secondary"}

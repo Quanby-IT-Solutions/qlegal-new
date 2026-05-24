@@ -26,7 +26,9 @@ export class VerifyService {
 				enpName: null,
 				executedAt: null,
 				verifiedAt: now,
-				reason: act ? "Document has not been synced with the Supreme Court" : "Document not found in registry",
+				reason: act
+					? "Document has not been synced with the Supreme Court"
+					: "Document not found in registry",
 				createdAt: now,
 				updatedAt: now,
 			}

@@ -1,6 +1,9 @@
 import { z } from "zod"
 
-import { AppointmentNotarizationTypeEnum, AppointmentSessionModeEnum } from "../appointments/appointments.schema.js"
+import {
+	AppointmentNotarizationTypeEnum,
+	AppointmentSessionModeEnum,
+} from "../appointments/appointments.schema.js"
 import { QuicksignStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
 
@@ -13,6 +16,7 @@ export const QuicksignErrorCodeSchema = z.enum([
 	"DC_POPUP_BLOCKED",
 	"INVALID_STATE",
 	"FILE_NOT_ACCESSIBLE",
+	"SIGNER_NOT_REGISTERED",
 ])
 
 export type QuicksignErrorCode = z.infer<typeof QuicksignErrorCodeSchema>
@@ -42,6 +46,10 @@ export const QuicksignProjectSchema = z.object({
 	),
 	expiresAt: z.string().nullable(),
 	completedAt: z.string().nullable(),
+	/** Present on GET after DocOnChain + meeting signer sync. */
+	signingComplete: z.boolean().optional(),
+	/** Present when a notarial registry act exists for the linked appointment. */
+	registrySynced: z.boolean().optional(),
 	...TimestampFields,
 })
 
@@ -70,18 +78,45 @@ export const QuicksignPlotLinkResponseSchema = z.object({
 
 export const QuicksignFinalizeSchema = z.object({
 	id: z.coerce.string(),
-	clientUserId: z.string().min(1),
-	scheduledAt: z.string(),
-	durationMinutes: z.number().int().positive().max(24 * 60).default(60),
+	/** When omitted, the primary QuickSign signer email must match a registered client account. */
+	clientUserId: z.string().min(1).optional(),
+	/** ISO datetime; defaults to now when omitted. */
+	scheduledAt: z.string().optional(),
+	durationMinutes: z
+		.number()
+		.int()
+		.positive()
+		.max(24 * 60)
+		.default(60),
 	title: z.string().min(1).max(255).optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.default("acknowledgment"),
-	sessionMode: AppointmentSessionModeEnum.default("remote"),
+	sessionMode: AppointmentSessionModeEnum.default("hybrid"),
+	notes: z.string().max(1000).optional(),
+})
+
+export const QuicksignPrincipalSignerStatusSchema = z.object({
+	email: z.string().email(),
+	name: z.string(),
+	hasSigned: z.boolean(),
+	signedAt: z.string().nullable(),
 })
 
 export const QuicksignFinalizeResponseSchema = z.object({
 	appointmentId: z.string(),
 	quicksignProjectId: z.string(),
 	doconchainProjectUuid: z.string().nullable(),
+	/** Lobby URL for the signer (and ENP) to join the hybrid session. */
+	clientJoinUrl: z.string().url(),
+	enpJoinUrl: z.string().url(),
+	/** Principal/client signing URL (invite email). Same as `clientSignDocumentUrl`. */
+	signDocumentUrl: z.string().url(),
+	clientSignDocumentUrl: z.string().url(),
+	/** ENP/notary signing URL — must not be shared with the principal. */
+	enpSignDocumentUrl: z.string().url(),
+	principalSignerStatus: QuicksignPrincipalSignerStatusSchema,
+	documentFileId: z.string(),
+	signingComplete: z.boolean(),
+	registrySynced: z.boolean(),
 })
 
 export type QuicksignProject = z.infer<typeof QuicksignProjectSchema>

@@ -1,4 +1,14 @@
+import { Logger } from "@nestjs/common"
+
 import { env } from "@/config/env.config"
+
+const log = new Logger("SupremeCourtClient")
+
+const SC_FETCH_TIMEOUT_MS = 45_000
+
+function scFetchTimeoutSignal(): AbortSignal {
+	return AbortSignal.timeout(SC_FETCH_TIMEOUT_MS)
+}
 
 export type ScAddress = {
 	homeStreet: string
@@ -31,11 +41,11 @@ let tokenCache: TokenCache | null = null
 export function supremeCourtIsConfigured(): boolean {
 	return Boolean(
 		env.SUPREME_COURT_API_URL?.trim() &&
-			env.SUPREME_COURT_AUTH_URL?.trim() &&
-			env.SUPREME_COURT_CLIENT_ID?.trim() &&
-			env.SUPREME_COURT_USERNAME?.trim() &&
-			env.SUPREME_COURT_PASSWORD?.trim() &&
-			env.SUPREME_COURT_NFN?.trim()
+		env.SUPREME_COURT_AUTH_URL?.trim() &&
+		env.SUPREME_COURT_CLIENT_ID?.trim() &&
+		env.SUPREME_COURT_USERNAME?.trim() &&
+		env.SUPREME_COURT_PASSWORD?.trim() &&
+		env.SUPREME_COURT_NFN?.trim()
 	)
 }
 
@@ -46,14 +56,19 @@ export function scNormalizeId(value: string | null | undefined, prefix: string):
 	return `${prefix}${v}`
 }
 
+/** Registry / DB act type → SC `notarialActType` (legacy `mapActType`). */
 export function mapRegistryActTypeToSc(notarialActType: string): string {
 	const key = notarialActType.trim().toLowerCase().replace(/\s+/g, "_")
 	const map: Record<string, string> = {
 		acknowledgment: "Acknowledgment",
 		jurat: "Jurat",
 		affidavit: "Jurat",
-		oath: "Oath and Affirmation",
+		oath: "Affirmation",
+		oath_affirmation: "Affirmation",
+		affirmation: "Affirmation",
+		signature_witnessing: "Signature Witnessing",
 		certification: "Copy Certification",
+		copy_certification: "Copy Certification",
 		deed_of_sale: "Acknowledgment",
 		special_power_of_attorney: "Acknowledgment",
 		general_power_of_attorney: "Acknowledgment",
@@ -62,6 +77,52 @@ export function mapRegistryActTypeToSc(notarialActType: string): string {
 		other: "Acknowledgment",
 	}
 	return map[key] ?? "Acknowledgment"
+}
+
+export function formatScDate(value: Date | string): string {
+	const d = value instanceof Date ? value : new Date(value)
+	if (Number.isNaN(d.getTime())) return new Date().toISOString().slice(0, 10)
+	return d.toISOString().slice(0, 10)
+}
+
+/** Split free-text address into SC shape; defaults match legacy `parseAddress`. */
+export function parseScAddress(text: string | null | undefined): ScAddress {
+	const raw = text?.trim()
+	if (!raw) {
+		return { homeStreet: "Not specified", barangay: "Not specified", cityProvince: "Not specified" }
+	}
+	const parts = raw
+		.split(",")
+		.map(p => p.trim())
+		.filter(Boolean)
+	if (parts.length >= 3) {
+		return {
+			homeStreet: parts[0] ?? "Not specified",
+			barangay: parts[1] ?? "Not specified",
+			cityProvince: parts.slice(2).join(", ") || "Not specified",
+		}
+	}
+	if (parts.length === 2) {
+		return {
+			homeStreet: parts[0] ?? "Not specified",
+			barangay: "Not specified",
+			cityProvince: parts[1] ?? "Not specified",
+		}
+	}
+	return {
+		homeStreet: raw,
+		barangay: "Not specified",
+		cityProvince: "Not specified",
+	}
+}
+
+/** REN / remote → `Remote`; otherwise in-person (legacy). */
+export function resolveModeOfNotarization(
+	sessionMode?: "remote" | "in_person" | "hybrid" | null
+): string {
+	if (sessionMode === "remote" || sessionMode === "hybrid") return "Remote"
+	if (sessionMode === "in_person") return "In-person"
+	return "Remote"
 }
 
 export function defaultScAddress(fallbackCity?: string | null): ScAddress {
@@ -97,6 +158,7 @@ export async function getSupremeCourtAccessToken(): Promise<string> {
 			ClientId: clientId,
 			AuthParameters: { USERNAME: username, PASSWORD: password },
 		}),
+		signal: scFetchTimeoutSignal(),
 	})
 
 	const raw = await res.text()
@@ -108,8 +170,7 @@ export async function getSupremeCourtAccessToken(): Promise<string> {
 	}
 	if (!res.ok) {
 		throw new Error(
-			(typeof json.message === "string" && json.message) ||
-				`Cognito auth failed (${res.status})`
+			(typeof json.message === "string" && json.message) || `Cognito auth failed (${res.status})`
 		)
 	}
 
@@ -141,9 +202,10 @@ export async function supremeCourtRequest(
 		method,
 		headers: {
 			"Content-Type": "application/json",
-			Authorization: `Bearer ${token}`,
+			"Authorization": `Bearer ${token}`,
 		},
 		body: method === "POST" ? JSON.stringify(payload ?? {}) : undefined,
+		signal: scFetchTimeoutSignal(),
 	})
 
 	const raw = await res.text()
@@ -167,11 +229,14 @@ export async function supremeCourtRequest(
 	return json
 }
 
+/**
+ * Commission check — legacy parity: must be Active; invalid NPN/RN throws; transient errors warn and continue.
+ */
 export async function checkNotaryCommissionStatus(args: {
 	token: string
 	npn: string
 	rn: string
-}): Promise<{ active: boolean; status: string }> {
+}): Promise<void> {
 	try {
 		const resp = await supremeCourtRequest(
 			"POST",
@@ -181,10 +246,34 @@ export async function checkNotaryCommissionStatus(args: {
 		)
 		const status = String(resp.commissionStatus ?? resp.status ?? "").trim()
 		const lower = status.toLowerCase()
-		if (lower === "inactive") return { active: false, status }
-		return { active: true, status: status || "unknown" }
-	} catch {
-		return { active: true, status: "check_skipped" }
+		if (lower === "inactive") {
+			throw new Error(
+				`Supreme Court reports commission status: ${status || "Inactive"}. Sync is not allowed.`
+			)
+		}
+		if (lower && lower !== "active" && lower !== "unknown") {
+			log.warn(`SC commission status "${status}" — continuing sync`)
+		}
+	} catch (e) {
+		const msg = e instanceof Error ? e.message : String(e)
+		const lower = msg.toLowerCase()
+		if (
+			lower.includes("cognito") ||
+			lower.includes("accesstoken") ||
+			lower.includes("auth failed")
+		) {
+			throw e
+		}
+		if (
+			lower.includes("400") ||
+			lower.includes("invalid") ||
+			(lower.includes("npn") && lower.includes("rn"))
+		) {
+			throw new Error(
+				`${msg.slice(0, 400)} Check ENP roll number (RN-…) and commission number (NPN-…) in your profile and SUPREME_COURT_NFN in server config.`
+			)
+		}
+		log.warn(`SC commission check skipped: ${msg.slice(0, 240)}`)
 	}
 }
 
@@ -202,7 +291,9 @@ export async function submitConsolidatedNotarialAct(
 		(typeof resp.nrn === "string" && resp.nrn) ||
 		""
 	if (!nrid) {
-		throw new Error(`SC API did not return notarialRegistryID. Response: ${JSON.stringify(resp).slice(0, 300)}`)
+		throw new Error(
+			`SC API did not return notarialRegistryID. Response: ${JSON.stringify(resp).slice(0, 300)}`
+		)
 	}
 	return { nrid, nrn }
 }
@@ -210,6 +301,8 @@ export async function submitConsolidatedNotarialAct(
 export async function uploadNotarialPdfToSupremeCourt(args: {
 	token: string
 	nrid: string
+	/** Legacy API uses NRN for presigned-url and file registration. */
+	nrn: string
 	pdfBytes: Buffer
 	fileName: string
 }): Promise<void> {
@@ -217,10 +310,15 @@ export async function uploadNotarialPdfToSupremeCourt(args: {
 		? args.fileName.trim()
 		: `${args.fileName.trim() || "notarized_document"}.pdf`
 
+	const registryRef = args.nrn.trim() || args.nrid.trim()
+	if (!registryRef) {
+		throw new Error("NRN or NRID is required for SC PDF upload")
+	}
+
 	const psResp = await supremeCourtRequest(
 		"POST",
 		"/public-use/presigned-url",
-		{ nrid: args.nrid, fileName: safeName },
+		{ nrn: registryRef, nrid: args.nrid, fileName: safeName },
 		args.token
 	)
 	const presignedUrl =
@@ -229,13 +327,16 @@ export async function uploadNotarialPdfToSupremeCourt(args: {
 		(typeof psResp.presigned_url === "string" && psResp.presigned_url) ||
 		""
 	if (!presignedUrl) {
-		throw new Error(`SC presigned-url response missing url: ${JSON.stringify(psResp).slice(0, 200)}`)
+		throw new Error(
+			`SC presigned-url response missing url: ${JSON.stringify(psResp).slice(0, 200)}`
+		)
 	}
 
 	const putRes = await fetch(presignedUrl, {
 		method: "PUT",
 		headers: { "Content-Type": "application/pdf" },
 		body: new Uint8Array(args.pdfBytes),
+		signal: scFetchTimeoutSignal(),
 	})
 	if (!putRes.ok) {
 		throw new Error(`SC S3 PDF upload failed (${putRes.status})`)
@@ -247,10 +348,21 @@ export async function uploadNotarialPdfToSupremeCourt(args: {
 		(typeof psResp.s3Key === "string" && psResp.s3Key) ||
 		""
 
-	await supremeCourtRequest(
-		"POST",
-		"/public-use/file",
-		{ nrid: args.nrid, fileKey, fileName: safeName },
-		args.token
-	)
+	const registeredName = (typeof psResp.fileName === "string" && psResp.fileName.trim()) || safeName
+
+	try {
+		await supremeCourtRequest(
+			"POST",
+			"/public-use/file",
+			{ nrn: registryRef, fileNames: [registeredName] },
+			args.token
+		)
+	} catch {
+		await supremeCourtRequest(
+			"POST",
+			"/public-use/file",
+			{ nrn: registryRef, nrid: args.nrid, fileKey, fileName: safeName },
+			args.token
+		)
+	}
 }

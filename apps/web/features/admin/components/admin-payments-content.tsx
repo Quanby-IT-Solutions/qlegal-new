@@ -48,9 +48,7 @@ export function AdminPaymentsContent() {
 				<Card>
 					<CardContent className="pt-6">
 						<p className="text-muted-foreground text-xs font-medium uppercase">Collected</p>
-						<p className="text-2xl font-bold text-emerald-600">
-							PHP {kpis.paid.toLocaleString()}
-						</p>
+						<p className="text-2xl font-bold text-emerald-600">PHP {kpis.paid.toLocaleString()}</p>
 					</CardContent>
 				</Card>
 				<Card>
@@ -83,9 +81,7 @@ export function AdminPaymentsContent() {
 							{FIXTURE_PAYMENTS.map(p => (
 								<TableRow key={p.id}>
 									<TableCell className="font-medium">{p.userName}</TableCell>
-									<TableCell className="text-muted-foreground text-sm">
-										{p.description}
-									</TableCell>
+									<TableCell className="text-muted-foreground text-sm">{p.description}</TableCell>
 									<TableCell className="text-sm">
 										{p.currency} {p.amount.toLocaleString()}
 									</TableCell>
@@ -97,16 +93,10 @@ export function AdminPaymentsContent() {
 											)}
 										</div>
 									</TableCell>
-									<TableCell className="text-muted-foreground text-sm">
-										{p.paidAt ?? "—"}
-									</TableCell>
+									<TableCell className="text-muted-foreground text-sm">{p.paidAt ?? "—"}</TableCell>
 									<TableCell className="text-right">
 										{(p.status === "pending" || p.status === "failed") && (
-											<Button
-												variant="outline"
-												size="sm"
-												onClick={() => setMarkPaidTarget(p)}
-											>
+											<Button variant="outline" size="sm" onClick={() => setMarkPaidTarget(p)}>
 												Mark Paid
 											</Button>
 										)}
@@ -118,10 +108,7 @@ export function AdminPaymentsContent() {
 				</CardContent>
 			</Card>
 
-			<AlertDialog
-				open={!!markPaidTarget}
-				onOpenChange={open => !open && setMarkPaidTarget(null)}
-			>
+			<AlertDialog open={!!markPaidTarget} onOpenChange={open => !open && setMarkPaidTarget(null)}>
 				<AlertDialogContent>
 					<AlertDialogHeader>
 						<AlertDialogTitle>Confirm Admin Override</AlertDialogTitle>

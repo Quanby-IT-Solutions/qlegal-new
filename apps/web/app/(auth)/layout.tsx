@@ -18,8 +18,8 @@ export default async function AuthLayout({
 				<header className="flex flex-col gap-4 text-center">
 					<Logo href="/" className="self-center" />
 					<p className="text-muted-foreground max-w-md self-center text-balance">
-						Sign in with Google. First-time users choose Attorney / ENP or Client inside onboarding, then
-						complete the steps for that path.
+						Sign in with Google. First-time users choose Attorney / ENP or Client inside onboarding,
+						then complete the steps for that path.
 					</p>
 					<div className="flex flex-wrap items-center justify-center gap-2 text-sm">
 						<Link

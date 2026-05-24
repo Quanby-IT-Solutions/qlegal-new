@@ -2,10 +2,10 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import {
+	FIXTURE_IDENTITY_AUDIT,
+	FIXTURE_SC_SYNC_EVENTS,
 	getAdminUserKpis,
 	getPaymentKpis,
-	FIXTURE_SC_SYNC_EVENTS,
-	FIXTURE_IDENTITY_AUDIT,
 } from "@/features/admin/lib/fixtures"
 
 export function AdminOverviewContent() {
@@ -17,7 +17,11 @@ export function AdminOverviewContent() {
 	return (
 		<div className="space-y-6">
 			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-				<KpiCard title="Total Users" value={userKpis.total} subtitle={`${userKpis.active} active`} />
+				<KpiCard
+					title="Total Users"
+					value={userKpis.total}
+					subtitle={`${userKpis.active} active`}
+				/>
 				<KpiCard
 					title="Revenue (PHP)"
 					value={paymentKpis.paid.toLocaleString()}
@@ -53,7 +57,7 @@ export function AdminOverviewContent() {
 						<ul className="space-y-2">
 							<li className="flex items-center justify-between">
 								<span>Backend API</span>
-								<span className="text-emerald-600 font-medium">Healthy</span>
+								<span className="font-medium text-emerald-600">Healthy</span>
 							</li>
 							<li className="flex items-center justify-between">
 								<span>SC Sync Service</span>
@@ -61,11 +65,11 @@ export function AdminOverviewContent() {
 							</li>
 							<li className="flex items-center justify-between">
 								<span>Document Vault</span>
-								<span className="text-emerald-600 font-medium">Healthy</span>
+								<span className="font-medium text-emerald-600">Healthy</span>
 							</li>
 							<li className="flex items-center justify-between">
 								<span>Database</span>
-								<span className="text-emerald-600 font-medium">Healthy</span>
+								<span className="font-medium text-emerald-600">Healthy</span>
 							</li>
 						</ul>
 					</CardContent>
@@ -87,7 +91,7 @@ function KpiCard({
 	return (
 		<Card>
 			<CardContent className="pt-6">
-				<p className="text-muted-foreground text-xs font-medium uppercase tracking-wider">
+				<p className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
 					{title}
 				</p>
 				<p className="mt-1 text-2xl font-bold">{value}</p>

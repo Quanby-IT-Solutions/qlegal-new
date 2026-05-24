@@ -13,6 +13,7 @@ import { paymentsContract } from "./payments/payments.contract.js"
 import { quicksignContract } from "./quicksign/quicksign.contract.js"
 import { registryContract } from "./registry/registry.contract.js"
 import { sessionsContract } from "./sessions/sessions.contract.js"
+import { signedContract } from "./signed/signed.contract.js"
 import { subOrgsContract } from "./sub-orgs/sub-orgs.contract.js"
 import { ticketContract } from "./tickets/tickets.contract.js"
 import { verifyContract } from "./verify/verify.contract.js"
@@ -35,6 +36,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		session: sessionsContract,
 		quicksign: quicksignContract,
 		registry: registryContract,
+		signed: signedContract,
 		message: messagesContract,
 		contractAi: contractAiContract,
 		admin: adminContract,

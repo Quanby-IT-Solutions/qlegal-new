@@ -8,19 +8,18 @@ test.describe("authenticated home page", () => {
 	})
 
 	test("shows the logged-in user's name", async ({ page }) => {
-		// Authenticated home page greets with "Hello [name]" instead of "Welcome Everyone!"
-		await expect(page.locator("p").filter({ hasText: /^Hello\s/ })).toBeVisible()
+		await expect(page.getByText(/welcome back/i)).toBeVisible()
 	})
 
-	test("shows a Logout button instead of a Login link", async ({ page }) => {
-		await expect(page.getByRole("button", { name: /logout/i })).toBeVisible()
-		await expect(page.getByRole("link", { name: /^login$/i })).not.toBeVisible()
+	test("shows dashboard CTA instead of Sign In", async ({ page }) => {
+		await expect(page.getByRole("link", { name: /go to dashboard/i })).toBeVisible()
+		await expect(page.getByRole("link", { name: /^sign in$/i })).not.toBeVisible()
 	})
 
-	test("login page redirects to home when already authenticated", async ({ page }) => {
+	test("login page is reachable when already authenticated", async ({ page }) => {
 		await page.goto("/login")
-		await expect(page).toHaveURL(/\/$/)
-		await expect(page.locator("p").filter({ hasText: /^Hello\s/ })).toBeVisible()
+		await expect(page).toHaveURL(/\/login/)
+		await expect(page.getByRole("heading", { name: /sign in to qlegal/i })).toBeVisible()
 	})
 
 	test("logout returns to logged-out state", async ({ page }) => {
@@ -36,7 +35,7 @@ test.describe("authenticated home page", () => {
 			baseURL: authApi,
 			extraHTTPHeaders: {
 				"Content-Type": "application/json",
-				Origin: webOrigin,
+				"Origin": webOrigin,
 			},
 		})
 
@@ -45,13 +44,14 @@ test.describe("authenticated home page", () => {
 		await page.context().addCookies(cookies)
 		await api.dispose()
 
-		await page.goto("/")
-		await page.getByRole("button", { name: /logout/i }).click()
-		await expect(page.getByRole("link", { name: /^login$/i })).toBeVisible()
-		await expect(page.locator("p").filter({ hasText: /welcome\s+everyone!/i })).toBeVisible()
+		await page.goto("/dashboard")
+		await page.locator("header button.rounded-full").click()
+		await page.getByRole("menuitem", { name: /sign out/i }).click()
+		await expect(page.getByRole("link", { name: /sign in/i }).first()).toBeVisible()
+		await expect(page.getByRole("heading", { level: 1 })).toContainText(/legal services/i)
 
 		await page.goto("/dashboard")
-		await expect(page).toHaveURL(/\/login/)
+		await expect(page).not.toHaveURL(/\/dashboard/)
 	})
 })
 
@@ -63,7 +63,9 @@ test.describe("authenticated dashboard", () => {
 
 	test("shows the Dashboard breadcrumb", async ({ page }) => {
 		await page.goto("/dashboard")
-		await expect(page.locator('[data-slot="breadcrumb-page"]', { hasText: /dashboard/i })).toBeVisible()
+		await expect(
+			page.locator('[data-slot="breadcrumb-page"]', { hasText: /dashboard/i })
+		).toBeVisible()
 	})
 })
 
@@ -84,7 +86,7 @@ test.describe("authenticated session page", () => {
 
 	test("server session is not null", async ({ page }) => {
 		// Session JSON is rendered inside a <pre> in the ServerSession component.
-		await expect(page.locator("pre").first()).not.toContainText("\"null\"")
+		await expect(page.locator("pre").first()).not.toContainText('"null"')
 	})
 
 	test("server session includes user email", async ({ page }) => {

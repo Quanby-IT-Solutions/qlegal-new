@@ -1,8 +1,8 @@
 import {
-	type CanActivate,
-	type ExecutionContext,
 	ForbiddenException,
 	Injectable,
+	type CanActivate,
+	type ExecutionContext,
 } from "@nestjs/common"
 import { Reflector } from "@nestjs/core"
 import type { Request } from "express"
@@ -44,10 +44,10 @@ export class TenancyGuard implements CanActivate {
 	constructor(private readonly reflector: Reflector) {}
 
 	canActivate(context: ExecutionContext): boolean {
-		const path = this.reflector.getAllAndOverride<string | undefined>(TENANT_SUB_ORG_INPUT_PATH_KEY, [
-			context.getHandler(),
-			context.getClass(),
-		])
+		const path = this.reflector.getAllAndOverride<string | undefined>(
+			TENANT_SUB_ORG_INPUT_PATH_KEY,
+			[context.getHandler(), context.getClass()]
+		)
 		if (!path) {
 			return true
 		}

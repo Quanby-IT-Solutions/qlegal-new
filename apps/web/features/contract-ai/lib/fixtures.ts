@@ -82,7 +82,12 @@ export const FIXTURE_ANALYSIS: AnalysisResult = {
 		{ id: "kt-2", term: "Earnest Money", value: "PHP 500,000.00", section: "Section 3.1" },
 		{ id: "kt-3", term: "Transfer Tax Responsibility", value: "Vendee", section: "Section 5" },
 		{ id: "kt-4", term: "Warranty Period", value: "1 year from closing", section: "Section 7" },
-		{ id: "kt-5", term: "Governing Law", value: "Republic of the Philippines", section: "Section 9" },
+		{
+			id: "kt-5",
+			term: "Governing Law",
+			value: "Republic of the Philippines",
+			section: "Section 9",
+		},
 	],
 }
 
@@ -108,7 +113,7 @@ export const FIXTURE_AI_CHAT: AiChatMessage[] = [
 	{
 		id: "ai-4",
 		role: "assistant",
-		text: 'The deed does not explicitly address refundability of earnest money. Under Philippine civil law (Article 1482 of the Civil Code), earnest money is generally considered part of the purchase price and constitutes proof of the perfection of the contract. This means:\n\n- If the **vendee** defaults, the vendor may retain the earnest money as liquidated damages.\n- If the **vendor** defaults, the vendee may demand return of the earnest money plus damages.\n\nI recommend adding an explicit clause defining the conditions under which the earnest money is refundable to avoid ambiguity.',
+		text: "The deed does not explicitly address refundability of earnest money. Under Philippine civil law (Article 1482 of the Civil Code), earnest money is generally considered part of the purchase price and constitutes proof of the perfection of the contract. This means:\n\n- If the **vendee** defaults, the vendor may retain the earnest money as liquidated damages.\n- If the **vendor** defaults, the vendee may demand return of the earnest money plus damages.\n\nI recommend adding an explicit clause defining the conditions under which the earnest money is refundable to avoid ambiguity.",
 		timestamp: "11:02 AM",
 	},
 ]

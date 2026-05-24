@@ -5,9 +5,9 @@ import { AppointmentsModule } from "./appointments/appointments.module"
 import { AuthProfileModule } from "./auth-profile/auth-profile.module"
 import { CertExamModule } from "./cert-exam/cert-exam.module"
 import { ContractAiModule } from "./contract-ai/contract-ai.module"
-import { FilesModule } from "./files/files.module"
 import { EventsModule } from "./events/events.module"
 import { ExamplesModule } from "./examples/examples.module"
+import { FilesModule } from "./files/files.module"
 import { HealthModule } from "./health/health.module"
 import { MessagesModule } from "./messages/messages.module"
 import { OnboardingModule } from "./onboarding/onboarding.module"
@@ -15,6 +15,7 @@ import { PaymentsModule } from "./payments/payments.module"
 import { QuicksignModule } from "./quicksign/quicksign.module"
 import { RegistryModule } from "./registry/registry.module"
 import { SessionsModule } from "./sessions/sessions.module"
+import { SignedModule } from "./signed/signed.module"
 import { SubOrgsModule } from "./sub-orgs/sub-orgs.module"
 import { TicketsModule } from "./tickets/tickets.module"
 import { VerifyModule } from "./verify/verify.module"
@@ -33,6 +34,7 @@ import { VerifyModule } from "./verify/verify.module"
 		SessionsModule,
 		QuicksignModule,
 		RegistryModule,
+		SignedModule,
 		MessagesModule,
 		ContractAiModule,
 		AdminModule,

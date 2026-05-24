@@ -37,7 +37,8 @@ export function PlotConfirmDialog({
 						Did you finish plotting signatures for <strong>{label}</strong>?
 						<br />
 						<br />
-						Choose <strong>Yes</strong> only if signature fields were actually placed in DocOnChain.
+						Choose <strong>Yes</strong> only if signature and date fields were placed on the
+						document.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter className="gap-2 sm:justify-end">
@@ -60,7 +61,11 @@ export function PlotConfirmDialog({
 					>
 						{isConfirming ? (
 							<>
-								<HugeiconsIcon icon={Loading03Icon} className="mr-1.5 size-4 animate-spin" strokeWidth={2} />
+								<HugeiconsIcon
+									icon={Loading03Icon}
+									className="mr-1.5 size-4 animate-spin"
+									strokeWidth={2}
+								/>
 								Marking…
 							</>
 						) : (

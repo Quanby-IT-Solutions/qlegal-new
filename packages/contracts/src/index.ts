@@ -23,11 +23,19 @@ export {
 	DirectorySearchSchema,
 	MeetingDocumentTypePresetEnum,
 } from "./modules/v1/appointments/appointments.schema.js"
-export type { Conversation, Message, SendMessage } from "./modules/v1/messages/messages.schema.js"
+export type {
+	Conversation,
+	DmPeer,
+	DmPeerProfile,
+	Message,
+	SearchDmPeersInput,
+	SendMessage,
+} from "./modules/v1/messages/messages.schema.js"
 export type {
 	DocoChainPlotLinkResult,
 	DocoChainSignLinkResult,
 	InitiateMeetingSigningResult,
+	InviteSessionGuestInput,
 	JoinTokenPayload,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
@@ -37,12 +45,14 @@ export type {
 	MeetingSignerParticipant,
 	NotarialSession,
 	SessionChatMessage,
+	SessionGuestIntendedRole,
 	SessionStatus,
 } from "./modules/v1/sessions/sessions.schema.js"
 export type {
 	QuicksignErrorCode,
 	QuicksignProject,
 } from "./modules/v1/quicksign/quicksign.schema.js"
+export type { SignedDocument } from "./modules/v1/signed/signed.schema.js"
 export type {
 	BulkScSyncResult,
 	CreateRegistryAct,
@@ -54,8 +64,12 @@ export type {
 	UpdateProfile,
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
+export type { AdminRegistryOversightEntry, AdminUser } from "./modules/v1/admin/admin.schema.js"
+export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
+export type { UserRole } from "./modules/v1/shared/enums.js"
 export type {
 	HypervergeSdkCallbackInput,
+	HypervergeWorkflowKind,
 	OnboardingProgress,
 	StartHypervergeAttemptResponse,
 } from "./modules/v1/onboarding/onboarding.schema.js"

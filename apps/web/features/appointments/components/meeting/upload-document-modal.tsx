@@ -49,9 +49,9 @@ export function UploadDocumentModal({
 }: UploadDocumentModalProps) {
 	const [file, setFile] = React.useState<File | null>(null)
 	const [documentName, setDocumentName] = React.useState("")
-	const [typeSelection, setTypeSelection] = React.useState<MeetingDocumentTypePreset | typeof CUSTOM_TYPE_VALUE>(
-		"SIGNATURE_WITNESSING"
-	)
+	const [typeSelection, setTypeSelection] = React.useState<
+		MeetingDocumentTypePreset | typeof CUSTOM_TYPE_VALUE
+	>("SIGNATURE_WITNESSING")
 	const [customType, setCustomType] = React.useState("")
 	const [fileError, setFileError] = React.useState<string | null>(null)
 	const [formError, setFormError] = React.useState<string | null>(null)
@@ -163,7 +163,9 @@ export function UploadDocumentModal({
 							<p className="text-sm font-medium">
 								{file ? file.name : "Click or drag a file here"}
 							</p>
-							<p className="text-muted-foreground mt-1 text-xs">PDF only — max 20MB (DocOnChain project)</p>
+							<p className="text-muted-foreground mt-1 text-xs">
+								PDF only — max 20MB (DocOnChain project)
+							</p>
 							{file ? (
 								<p className="text-muted-foreground mt-2 text-xs">
 									{(file.size / (1024 * 1024)).toFixed(2)} MB
@@ -232,7 +234,12 @@ export function UploadDocumentModal({
 					) : null}
 
 					<DialogFooter className="gap-2 sm:gap-0">
-						<Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => onOpenChange(false)}
+							disabled={isSubmitting}
+						>
 							Cancel
 						</Button>
 						<Button type="submit" disabled={!canSubmit}>

@@ -1,0 +1,199 @@
+"use client"
+
+import * as React from "react"
+import { useQueryClient } from "@tanstack/react-query"
+
+import type { SignedDocument, UserProfile } from "@repo/contracts"
+
+import { Badge } from "@/core/components/ui/badge"
+import { Card, CardContent } from "@/core/components/ui/card"
+import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleTrigger,
+} from "@/core/components/ui/collapsible"
+import { orpc } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+
+import { useSignedDocumentsQuery } from "../api/signed.hooks"
+import { SignedDocumentActions } from "./signed-document-actions"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const signedApi = orpc as any
+
+function formatCompletedAt(iso: string): string {
+	try {
+		return new Date(iso).toLocaleString("en-PH", {
+			month: "short",
+			day: "numeric",
+			year: "numeric",
+			hour: "numeric",
+			minute: "2-digit",
+		})
+	} catch {
+		return iso
+	}
+}
+
+type GroupedSigned = {
+	appointmentId: string
+	enpName: string
+	notarizationType: SignedDocument["notarizationType"]
+	appointmentKind: SignedDocument["appointmentKind"]
+	completedAt: string
+	documents: SignedDocument[]
+}
+
+function groupByAppointment(docs: SignedDocument[]): GroupedSigned[] {
+	const map = new Map<string, GroupedSigned>()
+	for (const doc of docs) {
+		const existing = map.get(doc.appointmentId)
+		if (existing) {
+			existing.documents.push(doc)
+			if (new Date(doc.completedAt).getTime() > new Date(existing.completedAt).getTime()) {
+				existing.completedAt = doc.completedAt
+			}
+			continue
+		}
+		map.set(doc.appointmentId, {
+			appointmentId: doc.appointmentId,
+			enpName: doc.enpName,
+			notarizationType: doc.notarizationType,
+			appointmentKind: doc.appointmentKind,
+			completedAt: doc.completedAt,
+			documents: [doc],
+		})
+	}
+	return [...map.values()].sort(
+		(a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()
+	)
+}
+
+export function SignedContent() {
+	const queryClient = useQueryClient()
+	const profileQ = useAuthProfileMeQuery()
+	const profile = profileQ.data as UserProfile | undefined
+	const isClient = profile?.role === "client"
+
+	const listQ = useSignedDocumentsQuery(Boolean(isClient && !profileQ.isPending))
+
+	React.useEffect(() => {
+		if (!isClient) return
+		const off = subscribeQlegalEvent("appointments:updated", payload => {
+			if (payload.status === "ended") {
+				void queryClient.invalidateQueries({
+					queryKey: signedApi.signed.listDocuments.key(),
+				})
+			}
+		})
+		return off
+	}, [isClient, queryClient])
+	const docs = Array.isArray(listQ.data) ? (listQ.data as SignedDocument[]) : []
+	const grouped = React.useMemo(() => groupByAppointment(docs), [docs])
+
+	if (profileQ.isPending) {
+		return (
+			<Card>
+				<CardContent className="text-muted-foreground py-10 text-sm">Loading…</CardContent>
+			</Card>
+		)
+	}
+
+	if (!isClient) {
+		return (
+			<Card>
+				<CardContent className="text-muted-foreground py-10 text-sm">
+					Signed documents are available on client accounts.
+				</CardContent>
+			</Card>
+		)
+	}
+
+	if (listQ.isError) {
+		return (
+			<Card>
+				<CardContent className="text-destructive py-10 text-sm">
+					Unable to load signed documents. Please try again.
+				</CardContent>
+			</Card>
+		)
+	}
+
+	if (listQ.isLoading) {
+		return (
+			<Card>
+				<CardContent className="text-muted-foreground py-10 text-sm">
+					Loading signed documents…
+				</CardContent>
+			</Card>
+		)
+	}
+
+	if (grouped.length === 0) {
+		return (
+			<Card>
+				<CardContent className="text-muted-foreground py-10 text-sm">
+					Signed documents will appear here after your notarization session is complete.
+				</CardContent>
+			</Card>
+		)
+	}
+
+	return (
+		<div className="space-y-3">
+			{grouped.map(group => (
+				<Collapsible key={group.appointmentId} defaultOpen>
+					<Card>
+						<CollapsibleTrigger className="hover:bg-muted/40 flex w-full items-start justify-between gap-3 rounded-t-xl px-4 py-4 text-left transition-colors">
+							<div className="min-w-0 space-y-1">
+								<p className="text-sm font-medium">
+									{NOTARIZATION_TYPE_LABELS[group.notarizationType] ?? group.notarizationType}
+								</p>
+								<p className="text-muted-foreground text-xs">
+									ENP: {group.enpName} · {formatCompletedAt(group.completedAt)}
+								</p>
+							</div>
+							<div className="flex shrink-0 flex-col items-end gap-2">
+								<Badge variant="secondary" className="text-[10px]">
+									{group.documents.length} document
+									{group.documents.length === 1 ? "" : "s"}
+								</Badge>
+								{group.appointmentKind === "quicksign" ? (
+									<Badge variant="outline" className="text-[10px]">
+										QuickSign
+									</Badge>
+								) : null}
+							</div>
+						</CollapsibleTrigger>
+						<CollapsibleContent>
+							<CardContent className="border-t pt-0 pb-4">
+								<ul className="divide-border divide-y">
+									{group.documents.map(doc => (
+										<li
+											key={doc.id}
+											className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+										>
+											<div className="min-w-0">
+												<p className="truncate text-sm font-medium">{doc.documentTitle}</p>
+												{doc.documentType ? (
+													<p className="text-muted-foreground text-xs">{doc.documentType}</p>
+												) : null}
+											</div>
+											<SignedDocumentActions
+												appointmentId={doc.appointmentId}
+												documentFileId={doc.documentFileId}
+												documentTitle={doc.documentTitle}
+											/>
+										</li>
+									))}
+								</ul>
+							</CardContent>
+						</CollapsibleContent>
+					</Card>
+				</Collapsible>
+			))}
+		</div>
+	)
+}

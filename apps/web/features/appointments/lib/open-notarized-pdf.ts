@@ -3,9 +3,34 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 /** Backend returns 425 when DocOnChain vault has not published the sealed PDF yet. */
 const RETRYABLE_NOTARIZED_PDF_STATUS = new Set([425, 503])
 
-const DEFAULT_MAX_ATTEMPTS = 12
-const INITIAL_RETRY_DELAY_MS = 1_500
-const MAX_RETRY_DELAY_MS = 6_000
+/** User-initiated View/Download — still patient while DC publishes the seal. */
+const DEFAULT_MAX_ATTEMPTS = 10
+const DEFAULT_INITIAL_RETRY_DELAY_MS = 500
+const DEFAULT_MAX_RETRY_DELAY_MS = 2_500
+const DEFAULT_RETRY_BACKOFF = 1.25
+
+/** Background prefetch — fewer retries to avoid hammering the API. */
+const PREFETCH_MAX_ATTEMPTS = 6
+const PREFETCH_INITIAL_RETRY_DELAY_MS = 500
+const PREFETCH_MAX_RETRY_DELAY_MS = 2_000
+
+const CLIENT_BLOB_CACHE_TTL_MS = 30 * 60 * 1000
+
+const clientBlobCache = new Map<string, { blob: Blob; expiresAt: number }>()
+const inFlightByUrl = new Map<string, Promise<Blob>>()
+/** After a failed prefetch, avoid repeating the same URL for a short window. */
+const prefetchFailureUntil = new Map<string, number>()
+const PREFETCH_FAILURE_COOLDOWN_MS = 60_000
+
+function isPrefetchOnFailureCooldown(url: string): boolean {
+	const until = prefetchFailureUntil.get(url)
+	if (!until) return false
+	if (until <= Date.now()) {
+		prefetchFailureUntil.delete(url)
+		return false
+	}
+	return true
+}
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 	return new Promise((resolve, reject) => {
@@ -23,6 +48,20 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 			{ once: true }
 		)
 	})
+}
+
+function getCachedClientBlob(url: string): Blob | null {
+	const hit = clientBlobCache.get(url)
+	if (!hit) return null
+	if (hit.expiresAt <= Date.now()) {
+		clientBlobCache.delete(url)
+		return null
+	}
+	return hit.blob
+}
+
+function setCachedClientBlob(url: string, blob: Blob): void {
+	clientBlobCache.set(url, { blob, expiresAt: Date.now() + CLIENT_BLOB_CACHE_TTL_MS })
 }
 
 async function notarizedPdfErrorMessage(res: Response): Promise<string> {
@@ -45,16 +84,22 @@ function isValidPdfBlob(blob: Blob): boolean {
 	return blob.size >= 256
 }
 
-/**
- * Fetches the sealed PDF through our API proxy (cookies included).
- * Retries on 425/503 while DocOnChain finishes publishing the vault PDF.
- */
-export async function fetchNotarizedPdfBlob(
+type FetchNotarizedPdfOptions = {
+	signal?: AbortSignal
+	maxAttempts?: number
+	initialRetryDelayMs?: number
+	maxRetryDelayMs?: number
+	retryBackoff?: number
+}
+
+async function fetchNotarizedPdfBlobFromNetwork(
 	url: string,
-	opts?: { signal?: AbortSignal; maxAttempts?: number }
+	opts?: FetchNotarizedPdfOptions
 ): Promise<Blob> {
 	const maxAttempts = opts?.maxAttempts ?? DEFAULT_MAX_ATTEMPTS
-	let delayMs = INITIAL_RETRY_DELAY_MS
+	let delayMs = opts?.initialRetryDelayMs ?? DEFAULT_INITIAL_RETRY_DELAY_MS
+	const maxRetryDelayMs = opts?.maxRetryDelayMs ?? DEFAULT_MAX_RETRY_DELAY_MS
+	const retryBackoff = opts?.retryBackoff ?? DEFAULT_RETRY_BACKOFF
 
 	for (let attempt = 1; attempt <= maxAttempts; attempt++) {
 		if (opts?.signal?.aborted) {
@@ -68,7 +113,7 @@ export async function fetchNotarizedPdfBlob(
 			if (!isValidPdfBlob(blob)) {
 				if (attempt < maxAttempts) {
 					await sleep(delayMs, opts?.signal)
-					delayMs = Math.min(Math.round(delayMs * 1.35), MAX_RETRY_DELAY_MS)
+					delayMs = Math.min(Math.round(delayMs * retryBackoff), maxRetryDelayMs)
 					continue
 				}
 				throw new Error(
@@ -80,7 +125,7 @@ export async function fetchNotarizedPdfBlob(
 
 		if (RETRYABLE_NOTARIZED_PDF_STATUS.has(res.status) && attempt < maxAttempts) {
 			await sleep(delayMs, opts?.signal)
-			delayMs = Math.min(Math.round(delayMs * 1.35), MAX_RETRY_DELAY_MS)
+			delayMs = Math.min(Math.round(delayMs * retryBackoff), maxRetryDelayMs)
 			continue
 		}
 
@@ -90,6 +135,38 @@ export async function fetchNotarizedPdfBlob(
 	throw new Error(
 		"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again."
 	)
+}
+
+/**
+ * Fetches the sealed PDF through our API proxy (cookies included).
+ * Reuses in-session blob cache and dedupes concurrent requests for the same URL.
+ */
+export async function fetchNotarizedPdfBlob(
+	url: string,
+	opts?: FetchNotarizedPdfOptions
+): Promise<Blob> {
+	const cached = getCachedClientBlob(url)
+	if (cached) return cached
+
+	let inFlight = inFlightByUrl.get(url)
+	if (!inFlight) {
+		inFlight = fetchNotarizedPdfBlobFromNetwork(url, opts).finally(() => {
+			inFlightByUrl.delete(url)
+		})
+		inFlightByUrl.set(url, inFlight)
+	}
+
+	try {
+		const blob = await inFlight
+		setCachedClientBlob(url, blob)
+		prefetchFailureUntil.delete(url)
+		return blob
+	} catch (e) {
+		if (opts?.maxAttempts !== undefined && opts.maxAttempts <= PREFETCH_MAX_ATTEMPTS) {
+			prefetchFailureUntil.set(url, Date.now() + PREFETCH_FAILURE_COOLDOWN_MS)
+		}
+		throw e
+	}
 }
 
 export function openBlobPdfInNewTab(blobUrl: string): boolean {
@@ -131,15 +208,38 @@ export async function downloadNotarizedPdfFromApiUrl(
 	URL.revokeObjectURL(blobUrl)
 }
 
+/**
+ * Optional background warm-up. Skips when the blob is already cached.
+ * Registry rows should not call this on mount — only on View/Download.
+ */
 export function prefetchNotarizedPdfBlob(
 	url: string,
 	onReady: (blobUrl: string) => void,
 	onError?: (err: unknown) => void
 ): () => void {
+	const cached = getCachedClientBlob(url)
+	if (cached) {
+		onReady(URL.createObjectURL(cached))
+		return () => undefined
+	}
+	if (isPrefetchOnFailureCooldown(url)) {
+		onError?.(
+			new Error(
+				"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again."
+			)
+		)
+		return () => undefined
+	}
+
 	const controller = new AbortController()
 	let cancelled = false
 
-	void fetchNotarizedPdfBlob(url, { signal: controller.signal, maxAttempts: 20 })
+	void fetchNotarizedPdfBlob(url, {
+		signal: controller.signal,
+		maxAttempts: PREFETCH_MAX_ATTEMPTS,
+		initialRetryDelayMs: PREFETCH_INITIAL_RETRY_DELAY_MS,
+		maxRetryDelayMs: PREFETCH_MAX_RETRY_DELAY_MS,
+	})
 		.then(blob => {
 			if (cancelled) return
 			onReady(URL.createObjectURL(blob))
