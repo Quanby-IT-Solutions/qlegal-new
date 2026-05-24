@@ -35,8 +35,8 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
 
-import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { AppointmentsService } from "../appointments/appointments.service"
+import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { EventsService } from "../events/events.service"
 
 function sha256Hex(value: string): string {
