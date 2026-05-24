@@ -107,7 +107,7 @@ export function StepCreateMeeting({
 
 	const allSignersSigned =
 		meetingSigners?.completed === true ||
-		(meetingSigners != null &&
+		(meetingSigners !== undefined &&
 			meetingSigners.totalCount > 0 &&
 			meetingSigners.signedCount === meetingSigners.totalCount)
 	const signingComplete =
@@ -127,7 +127,7 @@ export function StepCreateMeeting({
 		return {
 			email: primary.email,
 			name: primary.name,
-			hasSigned: primary.signedAt != null,
+			hasSigned: primary.signedAt !== null,
 			signedAt: primary.signedAt,
 		} satisfies PrincipalSignerStatus
 	}, [project?.signatories, signerEmail])

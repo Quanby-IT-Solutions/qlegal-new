@@ -584,7 +584,7 @@ export class QuicksignService {
 				const details = await this.dc.getProjectDetails({ token, projectUuid })
 				dcCompleted = Boolean(details && isDoconchainProjectCompleted(details))
 				const signers = await this.loadSigners(row.id)
-				allSigned = signers.length > 0 && signers.every(s => s.signedAt != null)
+				allSigned = signers.length > 0 && signers.every(s => s.signedAt !== null)
 			} catch {
 				/* DC unavailable */
 			}
@@ -695,7 +695,7 @@ export class QuicksignService {
 		return {
 			email: refreshed.email,
 			name: `${refreshed.firstName} ${refreshed.lastName}`.trim() || refreshed.email,
-			hasSigned: refreshed.signedAt != null,
+			hasSigned: refreshed.signedAt !== null,
 			signedAt: refreshed.signedAt?.toISOString() ?? null,
 		}
 	}

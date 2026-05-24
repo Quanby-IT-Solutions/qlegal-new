@@ -1,8 +1,9 @@
 "use client"
 
 import * as React from "react"
+import type { VariantProps } from "class-variance-authority"
 
-import { Button, type ButtonProps } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
 	Dialog,
 	DialogContent,
@@ -17,8 +18,8 @@ export function LandingAdminLoginDialog({
 	variant = "ghost",
 	size = "sm",
 }: {
-	variant?: ButtonProps["variant"]
-	size?: ButtonProps["size"]
+	variant?: VariantProps<typeof buttonVariants>["variant"]
+	size?: VariantProps<typeof buttonVariants>["size"]
 }) {
 	const [open, setOpen] = React.useState(false)
 

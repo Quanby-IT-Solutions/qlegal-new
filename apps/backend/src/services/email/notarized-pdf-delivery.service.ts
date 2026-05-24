@@ -181,7 +181,7 @@ export class NotarizedPdfDeliveryService {
 			.select({ signedAt: quicksignSigners.signedAt })
 			.from(quicksignSigners)
 			.where(eq(quicksignSigners.projectId, row.id))
-		if (qsSigners.length > 0 && qsSigners.every(s => s.signedAt != null)) return true
+		if (qsSigners.length > 0 && qsSigners.every(s => s.signedAt !== null)) return true
 
 		if (!checkDoconchainStatus) return false
 
