@@ -62,10 +62,12 @@ function slugify(name: string, id: string): string {
 	return base.length > 0 ? `${base}-${suffix}` : `org-${suffix}`
 }
 
-const terminalSc: Array<typeof registryActs.$inferSelect["scStatus"]> = ["synced", "rejected"]
+const terminalSc: Array<(typeof registryActs.$inferSelect)["scStatus"]> = ["synced", "rejected"]
 
 function deriveCommissionStatus(
-	enp: Pick<typeof enpProfiles.$inferSelect, "certificateStatus" | "commissionValidUntil"> | undefined
+	enp:
+		| Pick<typeof enpProfiles.$inferSelect, "certificateStatus" | "commissionValidUntil">
+		| undefined
 ): "active" | "expired" | "suspended" {
 	if (!enp) return "expired"
 	if (enp.certificateStatus === "revoked") return "suspended"
@@ -611,7 +613,11 @@ export class AdminService {
 
 		const out = []
 		for (const [enpUserId, stats] of byEnp) {
-			const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, enpUserId)).limit(1)
+			const [u] = await db
+				.select({ name: users.name })
+				.from(users)
+				.where(eq(users.id, enpUserId))
+				.limit(1)
 			const enp = enpByUserId.get(enpUserId)
 			out.push({
 				enpUserId,

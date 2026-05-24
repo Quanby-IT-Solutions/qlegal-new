@@ -33,7 +33,9 @@ function resolveQlegalAuth(
 
 	if (qlegal?.userId) {
 		if (sessionUserId && sessionUserId !== qlegal.userId) {
-			throw new ORPCError("FORBIDDEN", { message: "Session context does not match authenticated user" })
+			throw new ORPCError("FORBIDDEN", {
+				message: "Session context does not match authenticated user",
+			})
 		}
 		return qlegal
 	}

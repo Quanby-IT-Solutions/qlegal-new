@@ -30,8 +30,8 @@ import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
-import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
+import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback } from "@/config/env.config"
@@ -432,9 +432,7 @@ export class MeetingSignersService {
 				const emailNorm = user?.email?.trim().toLowerCase()
 				if (!emailNorm) continue
 
-				const dcSigner = details.signers.find(
-					s => s.email.trim().toLowerCase() === emailNorm
-				)
+				const dcSigner = details.signers.find(s => s.email.trim().toLowerCase() === emailNorm)
 				if (!dcSigner?.signedAt || row.status === "signed") continue
 
 				await db
@@ -495,12 +493,7 @@ export class MeetingSignersService {
 		const allSignedLocallyBefore = rowsBeforeSync.every(r => r.status === "signed")
 		const dcCompleted = allSignedLocallyBefore
 			? false
-			: await this.syncMeetingSignaturesFromDoconchain(
-					apt.id,
-					documentId,
-					projectUuid,
-					enp.email
-				)
+			: await this.syncMeetingSignaturesFromDoconchain(apt.id, documentId, projectUuid, enp.email)
 
 		const rows = allSignedLocallyBefore
 			? rowsBeforeSync

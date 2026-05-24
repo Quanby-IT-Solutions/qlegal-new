@@ -42,7 +42,10 @@ export function useQuicksignProjectsQuery() {
 	})
 }
 
-export function useQuicksignProjectQuery(projectId: string | null, options?: { enabled?: boolean }) {
+export function useQuicksignProjectQuery(
+	projectId: string | null,
+	options?: { enabled?: boolean }
+) {
 	return useQuery({
 		...api.quicksign.get.queryOptions({ input: { id: projectId ?? "" } }),
 		enabled: Boolean(projectId) && (options?.enabled ?? true),
@@ -80,7 +83,8 @@ export function useRetryQuicksignDcProjectMutation() {
 export function useAddQuicksignSignerMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: QuicksignAddSignerInput) => (orpcClient as any).quicksign.addSigner(input),
+		mutationFn: async (input: QuicksignAddSignerInput) =>
+			(orpcClient as any).quicksign.addSigner(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
 		},
@@ -106,7 +110,8 @@ export function useCompleteQuicksignPlottingMutation() {
 export function useFinalizeQuicksignMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: QuicksignFinalizeInput) => (orpcClient as any).quicksign.finalize(input),
+		mutationFn: async (input: QuicksignFinalizeInput) =>
+			(orpcClient as any).quicksign.finalize(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()
 		},

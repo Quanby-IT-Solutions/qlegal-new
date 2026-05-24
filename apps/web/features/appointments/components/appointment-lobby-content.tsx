@@ -77,14 +77,7 @@ export function AppointmentLobbyContent({
 		savePostLoginRedirect(returnPath)
 		const loginUrl = `/login?redirect=${encodeURIComponent(returnPath)}` as Route
 		router.replace(loginUrl)
-	}, [
-		isGuestInvite,
-		sessionPending,
-		session?.user?.id,
-		appointmentId,
-		guestInviteToken,
-		router,
-	])
+	}, [isGuestInvite, sessionPending, session?.user?.id, appointmentId, guestInviteToken, router])
 
 	React.useEffect(() => {
 		if (!isGuestInvite || !session?.user?.id || !guestInviteToken) return
@@ -95,7 +88,9 @@ export function AppointmentLobbyContent({
 		setLobbyCheckErr(null)
 		void (async () => {
 			try {
-				const result = (await (orpcClient as { session: { lobbyCheck: (p: unknown) => Promise<LobbyCheckResult> } }).session.lobbyCheck({
+				const result = (await (
+					orpcClient as { session: { lobbyCheck: (p: unknown) => Promise<LobbyCheckResult> } }
+				).session.lobbyCheck({
 					appointmentId,
 					guestInviteToken,
 				})) as LobbyCheckResult
@@ -167,7 +162,9 @@ export function AppointmentLobbyContent({
 	}
 
 	const meetingApt = apt
-	const title = isGuestInvite ? (lobbyOk?.appointmentTitle ?? "Session") : (meetingApt?.title ?? "Session")
+	const title = isGuestInvite
+		? (lobbyOk?.appointmentTitle ?? "Session")
+		: (meetingApt?.title ?? "Session")
 	const enpLabel = isGuestInvite
 		? (lobbyOk?.enpName ?? "Electronic Notary Public")
 		: (meetingApt?.enpName ?? "Electronic Notary Public")

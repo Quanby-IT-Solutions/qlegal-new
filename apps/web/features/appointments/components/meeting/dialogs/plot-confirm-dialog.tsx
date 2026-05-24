@@ -37,7 +37,8 @@ export function PlotConfirmDialog({
 						Did you finish plotting signatures for <strong>{label}</strong>?
 						<br />
 						<br />
-						Choose <strong>Yes</strong> only if signature and date fields were placed on the document.
+						Choose <strong>Yes</strong> only if signature and date fields were placed on the
+						document.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter className="gap-2 sm:justify-end">

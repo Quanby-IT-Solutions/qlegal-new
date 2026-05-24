@@ -36,9 +36,8 @@ export function LandingAdminLoginDialog({
 				<DialogHeader>
 					<DialogTitle className="text-lg">Admin sign-in</DialogTitle>
 					<DialogDescription>
-						Platform operator access. Use username{" "}
-						<span className="font-mono">admin</span> after the backend has started (dev
-						bootstrap creates the account).
+						Platform operator access. Use username <span className="font-mono">admin</span> after
+						the backend has started (dev bootstrap creates the account).
 					</DialogDescription>
 				</DialogHeader>
 				<LandingAdminLoginForm onSuccess={() => setOpen(false)} />

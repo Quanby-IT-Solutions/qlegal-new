@@ -82,10 +82,7 @@ export class SessionLivenessService {
 				.select({ userId: sessionRoomGuests.userId })
 				.from(sessionRoomGuests)
 				.where(
-					and(
-						eq(sessionRoomGuests.sessionRoomId, room.id),
-						eq(sessionRoomGuests.userId, userId)
-					)
+					and(eq(sessionRoomGuests.sessionRoomId, room.id), eq(sessionRoomGuests.userId, userId))
 				)
 				.limit(1)
 			if (guest) return apt

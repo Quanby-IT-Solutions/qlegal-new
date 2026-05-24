@@ -91,7 +91,10 @@ export function parseScAddress(text: string | null | undefined): ScAddress {
 	if (!raw) {
 		return { homeStreet: "Not specified", barangay: "Not specified", cityProvince: "Not specified" }
 	}
-	const parts = raw.split(",").map(p => p.trim()).filter(Boolean)
+	const parts = raw
+		.split(",")
+		.map(p => p.trim())
+		.filter(Boolean)
 	if (parts.length >= 3) {
 		return {
 			homeStreet: parts[0] ?? "Not specified",
@@ -254,7 +257,11 @@ export async function checkNotaryCommissionStatus(args: {
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e)
 		const lower = msg.toLowerCase()
-		if (lower.includes("cognito") || lower.includes("accesstoken") || lower.includes("auth failed")) {
+		if (
+			lower.includes("cognito") ||
+			lower.includes("accesstoken") ||
+			lower.includes("auth failed")
+		) {
 			throw e
 		}
 		if (
@@ -341,8 +348,7 @@ export async function uploadNotarialPdfToSupremeCourt(args: {
 		(typeof psResp.s3Key === "string" && psResp.s3Key) ||
 		""
 
-	const registeredName =
-		(typeof psResp.fileName === "string" && psResp.fileName.trim()) || safeName
+	const registeredName = (typeof psResp.fileName === "string" && psResp.fileName.trim()) || safeName
 
 	try {
 		await supremeCourtRequest(

@@ -85,9 +85,7 @@ export function useQuicksignPlotting(args: {
 
 			const plotTab = openDoconchainTab(link)
 			if (!plotTab) {
-				toast.error(
-					"Could not open the plotter. Allow pop-ups for this site, then try again."
-				)
+				toast.error("Could not open the plotter. Allow pop-ups for this site, then try again.")
 				return
 			}
 

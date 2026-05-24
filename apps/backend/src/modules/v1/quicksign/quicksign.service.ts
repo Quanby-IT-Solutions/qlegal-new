@@ -27,6 +27,7 @@ import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-ses
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
+
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { RegistryService } from "../registry/registry.service"
@@ -527,9 +528,7 @@ export class QuicksignService {
 			const emailNorm = user?.email?.trim().toLowerCase()
 			if (!emailNorm) continue
 
-			const dcSigner = details.signers.find(
-				s => s.email.trim().toLowerCase() === emailNorm
-			)
+			const dcSigner = details.signers.find(s => s.email.trim().toLowerCase() === emailNorm)
 			if (!dcSigner?.signedAt || row.status === "signed") continue
 
 			await db
@@ -548,8 +547,7 @@ export class QuicksignService {
 				)
 			)
 
-		const allSigned =
-			refreshed.length > 0 && refreshed.every(r => r.status === "signed")
+		const allSigned = refreshed.length > 0 && refreshed.every(r => r.status === "signed")
 		const dcCompleted = isDoconchainProjectCompleted(details)
 		return { allSigned: allSigned || dcCompleted, dcCompleted }
 	}
@@ -620,9 +618,7 @@ export class QuicksignService {
 					meetingEndedAt: new Date(),
 				})
 				if (created > 0) {
-					this.log.log(
-						`QuickSign registry: ${created} act(s) for appointment ${appointmentId}`
-					)
+					this.log.log(`QuickSign registry: ${created} act(s) for appointment ${appointmentId}`)
 				}
 				registrySynced = await this.hasRegistryActForAppointment(appointmentId, row.enpUserId)
 			} catch (e) {
@@ -681,7 +677,9 @@ export class QuicksignService {
 			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`QuickSign sign link fallback for ${projectUuid.slice(0, 8)}…: ${msg.slice(0, 120)}`)
+			this.log.warn(
+				`QuickSign sign link fallback for ${projectUuid.slice(0, 8)}…: ${msg.slice(0, 120)}`
+			)
 			const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
 			return `${app.replace(/\/$/, "")}/sign/${projectUuid}`
 		}
@@ -788,15 +786,10 @@ export class QuicksignService {
 
 		await this.sessions.ensureRoomForAppointment(apt.id)
 
-		await this.meetingSigners.setMeetingDocumentSigners(
-			ctx,
-			apt.id,
-			row.documentFileObjectId,
-			[
-				{ userId: clientUserId, role: "principal" },
-				{ userId: ctx.userId, role: "notary" },
-			]
-		)
+		await this.meetingSigners.setMeetingDocumentSigners(ctx, apt.id, row.documentFileObjectId, [
+			{ userId: clientUserId, role: "principal" },
+			{ userId: ctx.userId, role: "notary" },
+		])
 
 		const appBase = publicAppUrl()
 		const lobbyPath = `/appointments/${apt.id}/lobby`
@@ -826,7 +819,8 @@ export class QuicksignService {
 		)
 
 		const enpName = formatEnpName(enpRow)
-		const signerName = `${primarySigner.firstName} ${primarySigner.lastName}`.trim() || primarySigner.email
+		const signerName =
+			`${primarySigner.firstName} ${primarySigner.lastName}`.trim() || primarySigner.email
 
 		const invite = buildQuicksignSessionInviteEmail({
 			recipientName: signerName,

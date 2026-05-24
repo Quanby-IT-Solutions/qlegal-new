@@ -12,11 +12,10 @@ import {
 	CollapsibleContent,
 	CollapsibleTrigger,
 } from "@/core/components/ui/collapsible"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
-
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import { useSignedDocumentsQuery } from "../api/signed.hooks"
 import { SignedDocumentActions } from "./signed-document-actions"
@@ -125,7 +124,9 @@ export function SignedContent() {
 	if (listQ.isLoading) {
 		return (
 			<Card>
-				<CardContent className="text-muted-foreground py-10 text-sm">Loading signed documents…</CardContent>
+				<CardContent className="text-muted-foreground py-10 text-sm">
+					Loading signed documents…
+				</CardContent>
 			</Card>
 		)
 	}
@@ -148,8 +149,7 @@ export function SignedContent() {
 						<CollapsibleTrigger className="hover:bg-muted/40 flex w-full items-start justify-between gap-3 rounded-t-xl px-4 py-4 text-left transition-colors">
 							<div className="min-w-0 space-y-1">
 								<p className="text-sm font-medium">
-									{NOTARIZATION_TYPE_LABELS[group.notarizationType] ??
-										group.notarizationType}
+									{NOTARIZATION_TYPE_LABELS[group.notarizationType] ?? group.notarizationType}
 								</p>
 								<p className="text-muted-foreground text-xs">
 									ENP: {group.enpName} · {formatCompletedAt(group.completedAt)}

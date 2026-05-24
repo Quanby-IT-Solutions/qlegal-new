@@ -1,7 +1,9 @@
-export function buildNotarizedPdfDeliveryEmail(args: {
-	documentTitle: string
-	enpName: string
-}): { subject: string; html: string; text: string; filename: string } {
+export function buildNotarizedPdfDeliveryEmail(args: { documentTitle: string; enpName: string }): {
+	subject: string
+	html: string
+	text: string
+	filename: string
+} {
 	const title = args.documentTitle.trim() || "Notarized document"
 	const safeTitle = title.replace(/[^\w\s.-]+/g, "").trim() || "notarized-document"
 	const filename = safeTitle.toLowerCase().endsWith(".pdf")

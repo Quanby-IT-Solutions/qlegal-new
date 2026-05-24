@@ -786,11 +786,9 @@ export class RegistryService {
 		if (streamed) return
 
 		// Do not re-run full vault resolution here — streamVaultNotarizedPdfToResponse already tried cache, project download, and a short vault scan.
-		let url =
-			row.documentUrl?.trim() && row.documentUrl.startsWith("http") ? row.documentUrl : null
+		let url = row.documentUrl?.trim() && row.documentUrl.startsWith("http") ? row.documentUrl : null
 		if (!url) {
-			url =
-				(await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })) ?? null
+			url = (await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })) ?? null
 		}
 
 		if (url?.startsWith("http")) {
@@ -1019,9 +1017,7 @@ export class RegistryService {
 				.where(eq(registryActs.id, args.row.id))
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(
-				`SC auto-sync after registry insert ${args.row.id}: ${msg.slice(0, 240)}`
-			)
+			this.log.warn(`SC auto-sync after registry insert ${args.row.id}: ${msg.slice(0, 240)}`)
 		}
 	}
 
@@ -1230,5 +1226,4 @@ export class RegistryService {
 			results: normalized,
 		}
 	}
-
 }

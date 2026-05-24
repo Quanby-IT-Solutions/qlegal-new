@@ -3,10 +3,10 @@
 import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import { sessionKeys } from "@/features/auth/api/session.hooks"
-import { ADMIN_LANDING_EMAIL, resolveAdminLandingEmail } from "@/features/landing/lib/admin-login"
 import { getApiUrl } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
+import { sessionKeys } from "@/features/auth/api/session.hooks"
+import { ADMIN_LANDING_EMAIL, resolveAdminLandingEmail } from "@/features/landing/lib/admin-login"
 
 async function syncDevAdminPlatformRole(): Promise<void> {
 	const res = await fetch(`${getApiUrl()}/dev/sync-admin-role`, {
@@ -43,7 +43,9 @@ export function useAdminLandingLoginMutation() {
 				name: "System Admin",
 			})
 			if (signUp.error) {
-				throw new Error(signUp.error.message || signIn.error.message || "Failed to sign in as admin")
+				throw new Error(
+					signUp.error.message || signIn.error.message || "Failed to sign in as admin"
+				)
 			}
 
 			const retry = await authClient.signIn.email({ email, password: input.password })

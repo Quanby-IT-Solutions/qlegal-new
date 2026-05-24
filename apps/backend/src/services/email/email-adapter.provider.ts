@@ -5,8 +5,8 @@ import { env } from "@/config/env.config"
 import { ConsoleEmailAdapter } from "./console-email.adapter"
 import { EMAIL_ADAPTER, type EmailAdapter } from "./email-adapter"
 import { ResendEmailAdapter } from "./resend-email.adapter"
-import { SmtpEmailAdapter } from "./smtp-email.adapter"
 import { isSmtpEmailConfigured } from "./smtp-config"
+import { SmtpEmailAdapter } from "./smtp-email.adapter"
 
 export { isSmtpEmailConfigured } from "./smtp-config"
 

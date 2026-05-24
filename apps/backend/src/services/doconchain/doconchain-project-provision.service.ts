@@ -6,10 +6,10 @@ import { enpProfiles, fileObjects, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { doconchainDevMockOnFailure, env } from "@/config/env.config"
+import { FilesService } from "@/modules/v1/files/files.service"
 import { buildDoconchainStampJsonFromEnpRow } from "@/utils/build-doconchain-document-stamp"
 
 import { DoconchainAdapterService } from "./doconchain-adapter.service"
-import { FilesService } from "@/modules/v1/files/files.service"
 
 function pdfFilenameForDoconchain(name: string): string {
 	const base = name.trim() || "document"
@@ -100,9 +100,7 @@ export class DoconchainProjectProvisionService {
 			allowMock: devMock || !this.dc.isConfigured(),
 		})
 		if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
-			this.log.warn(
-				`DC TOKEN (sensitive) ${args.logContext} email=${enp.email} token=${token}`
-			)
+			this.log.warn(`DC TOKEN (sensitive) ${args.logContext} email=${enp.email} token=${token}`)
 		}
 		const { uuid } = await this.dc.createProjectFromPdf({
 			token,
@@ -112,9 +110,7 @@ export class DoconchainProjectProvisionService {
 			allowMock: devMock || !this.dc.isConfigured() || token.startsWith("mock_dc_token_"),
 		})
 		if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
-			this.log.warn(
-				`DC PROJECT (sensitive) ${args.logContext} uuid=${uuid} email=${enp.email}`
-			)
+			this.log.warn(`DC PROJECT (sensitive) ${args.logContext} uuid=${uuid} email=${enp.email}`)
 		} else {
 			this.log.debug(
 				`DC project created ${args.logContext} uuid=…${uuid.slice(-12)} email=${enp.email}`
