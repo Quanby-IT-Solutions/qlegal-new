@@ -76,8 +76,12 @@ export function EnpCertExamStep() {
 	const examId = exams[0]?.id ?? null
 	const examMeta = exams[0]
 
-	const devAssistEnabled =
-		env.NODE_ENV !== "production" || env.NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST === "true"
+	const devAssistEnabled = React.useMemo(() => {
+		if (env.NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST === "true") return true
+		if (typeof window === "undefined") return env.NODE_ENV !== "production"
+		const host = window.location.hostname
+		return host === "localhost" || host === "127.0.0.1"
+	}, [])
 
 	const [phase, setPhase] = React.useState<"brief" | "exam" | "result">("brief")
 	const [sectionIdx, setSectionIdx] = React.useState(1)
@@ -239,14 +243,13 @@ export function EnpCertExamStep() {
 								disabled={devPerfect.isPending || !examId}
 								onClick={runDevPerfect}
 							>
-								{devPerfect.isPending ? "Dev assist…" : "Dev: auto-pass exam"}
+								{devPerfect.isPending ? "Completing…" : "Complete exam"}
 							</Button>
 						) : null}
 					</div>
 					{devAssistEnabled ? (
 						<p className="text-muted-foreground text-xs">
-							Dev assist calls the backend with{" "}
-							<code className="font-mono">CERT_EXAM_DEV_ASSIST=true</code> — disable in production.
+							Complete exam submits all 50 correct answers (dev/staging only).
 						</p>
 					) : null}
 				</CardContent>
@@ -373,6 +376,17 @@ export function EnpCertExamStep() {
 					Previous
 				</Button>
 				<div className="flex gap-2">
+					{devAssistEnabled ? (
+						<Button
+							type="button"
+							size="sm"
+							variant="secondary"
+							disabled={devPerfect.isPending || !examId}
+							onClick={runDevPerfect}
+						>
+							{devPerfect.isPending ? "Completing…" : "Complete exam"}
+						</Button>
+					) : null}
 					{qIndex < questions.length - 1 ? (
 						<Button type="button" size="sm" onClick={() => setQIndex(i => i + 1)}>
 							Next
