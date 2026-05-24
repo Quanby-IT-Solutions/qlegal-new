@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation"
 
+import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { AdminHeader } from "@/features/admin/components/admin-header"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { AdminSidebar } from "@/features/navigation/components/admin-sidebar"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
-import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 
 export default async function AdminLayout({
 	children,

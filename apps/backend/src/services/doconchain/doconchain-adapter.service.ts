@@ -2,11 +2,7 @@ import { Injectable, Logger } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import type { Response as ExpressResponse } from "express"
 
-import {
-	doconchainDevMockOnFailure,
-	doconchainOrgEmailFallback,
-	env,
-} from "@/config/env.config"
+import { doconchainDevMockOnFailure, doconchainOrgEmailFallback, env } from "@/config/env.config"
 
 import {
 	parseDoconchainProjectDetailsBody,
@@ -391,9 +387,7 @@ export class DoconchainAdapterService {
 		const baseUrl = env.DOCONCHAIN_API_URL
 		if (!baseUrl || !this.isConfigured() || args.token.startsWith("mock_dc_token_")) {
 			if (!allowMock) {
-				throw new Error(
-					"DOCONCHAIN add signer requires a valid configured token and base URL."
-				)
+				throw new Error("DOCONCHAIN add signer requires a valid configured token and base URL.")
 			}
 			return
 		}
@@ -683,7 +677,7 @@ export class DoconchainAdapterService {
 				headers: {
 					"User-Agent":
 						"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-					Accept: "text/html,application/xhtml+xml",
+					"Accept": "text/html,application/xhtml+xml",
 				},
 			})
 			if (res.status >= 300 && res.status < 400) {

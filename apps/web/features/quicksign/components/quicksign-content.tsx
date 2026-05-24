@@ -3,6 +3,8 @@
 import * as React from "react"
 import { toast } from "sonner"
 
+import type { QuicksignProject, UserProfile } from "@repo/contracts"
+
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
@@ -13,8 +15,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
-import type { QuicksignProject, UserProfile } from "@repo/contracts"
-
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { env } from "@/env"
@@ -38,10 +38,7 @@ import {
 	type QuickSignState,
 	type WizardStep,
 } from "../lib/fixtures"
-import {
-	formatQuicksignProjectLabel,
-	getQuicksignErrorDetails,
-} from "../lib/quicksign-error"
+import { formatQuicksignProjectLabel, getQuicksignErrorDetails } from "../lib/quicksign-error"
 import {
 	buildQuickSignStateFromProject,
 	clearPersistedQuicksignSession,
@@ -334,7 +331,7 @@ export function QuickSignContent() {
 		state.upload.file !== null ||
 		state.meetingCreated
 
-	const stepIndex = WIZARD_STEPS.findIndex((s) => s.key === state.step)
+	const stepIndex = WIZARD_STEPS.findIndex(s => s.key === state.step)
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 
 	return (
@@ -431,7 +428,7 @@ export function QuickSignContent() {
 					isLoading={state.isLoading}
 					error={state.error}
 					errorCode={state.errorCode}
-					onUpdate={(u) => patch({ upload: { ...state.upload, ...u } })}
+					onUpdate={u => patch({ upload: { ...state.upload, ...u } })}
 					onSubmit={handleUploadSubmit}
 					onRetry={handleRetryProject}
 					onRecreate={handleRecreateProject}
@@ -445,7 +442,7 @@ export function QuickSignContent() {
 					projectRef={state.projectRef ?? ""}
 					isLoading={state.isLoading}
 					error={state.error}
-					onUpdate={(s) => patch({ signer: { ...state.signer, ...s } })}
+					onUpdate={s => patch({ signer: { ...state.signer, ...s } })}
 					onSubmit={handleAddSigner}
 					onBack={() => patch({ step: "upload" as WizardStep })}
 				/>
@@ -493,7 +490,7 @@ export function QuickSignContent() {
 					registrySynced={state.registrySynced}
 					signerEmail={state.signer.email.trim()}
 					projectRef={state.projectRef ?? ""}
-					onUpdate={(m) => patch({ meeting: { ...state.meeting, ...m } })}
+					onUpdate={m => patch({ meeting: { ...state.meeting, ...m } })}
 					onSubmit={() => void handleCreateMeeting()}
 					onStartAnother={handleStartAnother}
 					onBack={() => patch({ step: "plot_fields" as WizardStep })}

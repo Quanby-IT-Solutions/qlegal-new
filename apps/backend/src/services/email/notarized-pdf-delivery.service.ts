@@ -9,15 +9,17 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { db } from "@/common/database/database.client"
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { isDoconchainProjectCompleted } from "@/services/doconchain/doconchain-project-details"
+import { db } from "@/common/database/database.client"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "./email-adapter"
 import { buildNotarizedPdfDeliveryEmail } from "./notarized-pdf-delivery-email"
 
 /** Background retry schedule (~5 min total); avoids blocking HTTP handlers or sync polls. */
-const DELIVERY_RETRY_DELAYS_MS = [0, 2_000, 4_000, 8_000, 12_000, 20_000, 30_000, 45_000, 60_000, 90_000, 120_000]
+const DELIVERY_RETRY_DELAYS_MS = [
+	0, 2_000, 4_000, 8_000, 12_000, 20_000, 30_000, 45_000, 60_000, 90_000, 120_000,
+]
 
 function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
@@ -102,12 +104,19 @@ export class NotarizedPdfDeliveryService {
 		const enp = await this.loadEnpRow(row.enpUserId)
 		if (!enp?.email) return "abort"
 
-		const signingComplete = await this.isSigningComplete(row, enp.email, projectUuid, opts.checkDoconchainStatus)
+		const signingComplete = await this.isSigningComplete(
+			row,
+			enp.email,
+			projectUuid,
+			opts.checkDoconchainStatus
+		)
 		if (!signingComplete) return "retry"
 
 		const recipients = await this.resolvePrincipalAndWitnessEmails(row, enp.email)
 		if (recipients.length === 0) {
-			this.log.debug(`Notarized PDF delivery: no principal/witness recipients for project ${projectId}`)
+			this.log.debug(
+				`Notarized PDF delivery: no principal/witness recipients for project ${projectId}`
+			)
 			return "abort"
 		}
 
@@ -181,7 +190,7 @@ export class NotarizedPdfDeliveryService {
 			.select({ signedAt: quicksignSigners.signedAt })
 			.from(quicksignSigners)
 			.where(eq(quicksignSigners.projectId, row.id))
-		if (qsSigners.length > 0 && qsSigners.every(s => s.signedAt != null)) return true
+		if (qsSigners.length > 0 && qsSigners.every(s => s.signedAt !== null)) return true
 
 		if (!checkDoconchainStatus) return false
 

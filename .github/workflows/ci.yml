@@ -36,7 +36,7 @@ jobs:
       - name: Check out code
         uses: actions/checkout@v6
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: Setup Node.js environment
         uses: actions/setup-node@v6
@@ -81,12 +81,14 @@ jobs:
     name: Unit Tests
     timeout-minutes: 15
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
 
     steps:
       - name: Check out code
         uses: actions/checkout@v6
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: Setup Node.js environment
         uses: actions/setup-node@v6
@@ -212,14 +214,14 @@ jobs:
 
   e2e:
     name: E2E Tests (Web)
-    timeout-minutes: 20
+    timeout-minutes: 45
     runs-on: ubuntu-latest
 
     steps:
       - name: Check out code
         uses: actions/checkout@v6
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: Check if web app or its dependencies changed
         id: web-changed

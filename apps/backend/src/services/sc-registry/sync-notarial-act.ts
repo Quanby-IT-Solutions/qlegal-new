@@ -110,7 +110,7 @@ export async function syncNotarialActToSupremeCourt(
 	const address =
 		typeof input.address === "string"
 			? parseScAddress(input.address)
-			: input.address ?? parseScAddress(null)
+			: (input.address ?? parseScAddress(null))
 
 	const executedDate = formatScDate(input.executedAt)
 	const updatedDate = formatScDate(input.updatedAt ?? input.executedAt)

@@ -2,6 +2,8 @@
 
 import * as React from "react"
 
+import type { QuicksignErrorCode } from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
@@ -14,8 +16,6 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Spinner } from "@/core/components/ui/spinner"
-
-import type { QuicksignErrorCode } from "@repo/contracts"
 
 import {
 	NOTARIZATION_TYPE_OPTIONS,

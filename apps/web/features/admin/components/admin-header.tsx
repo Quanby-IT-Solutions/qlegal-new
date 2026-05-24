@@ -6,13 +6,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Button } from "@/core/components/ui/button"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 
-export function AdminHeader({
-	userName,
-	userEmail,
-}: {
-	userName: string
-	userEmail: string
-}) {
+export function AdminHeader({ userName, userEmail }: { userName: string; userEmail: string }) {
 	const signOut = useSignOutMutation()
 
 	return (

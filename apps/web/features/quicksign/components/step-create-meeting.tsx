@@ -2,9 +2,10 @@
 
 import * as React from "react"
 import type { Route } from "next"
-import type { ListMeetingDocumentSignersResult, QuicksignProject } from "@repo/contracts"
 import { CheckmarkCircle02Icon, Loading03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+
+import type { ListMeetingDocumentSignersResult, QuicksignProject } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -22,8 +23,8 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
 import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
 
-import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
 import type { MeetingPayload } from "../lib/fixtures"
+import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
 
 interface PrincipalSignerStatus {
 	email: string
@@ -107,11 +108,10 @@ export function StepCreateMeeting({
 
 	const allSignersSigned =
 		meetingSigners?.completed === true ||
-		(meetingSigners != null &&
+		(meetingSigners !== undefined &&
 			meetingSigners.totalCount > 0 &&
 			meetingSigners.signedCount === meetingSigners.totalCount)
-	const signingComplete =
-		allSignersSigned || (project?.signingComplete ?? signingCompleteInitial)
+	const signingComplete = allSignersSigned || (project?.signingComplete ?? signingCompleteInitial)
 	const registrySynced = project?.registrySynced ?? registrySyncedInitial
 
 	const enpSignerRow = meetingSigners?.signers.find(s => s.role === "notary")
@@ -127,7 +127,7 @@ export function StepCreateMeeting({
 		return {
 			email: primary.email,
 			name: primary.name,
-			hasSigned: primary.signedAt != null,
+			hasSigned: primary.signedAt !== null,
 			signedAt: primary.signedAt,
 		} satisfies PrincipalSignerStatus
 	}, [project?.signatories, signerEmail])
@@ -281,9 +281,7 @@ export function StepCreateMeeting({
 										? "Open your notary signing session in DocOnChain"
 										: "Available after the principal finishes signing"
 							}
-							onClick={() =>
-								window.open(enpSignDocumentUrl, "_blank", "noopener,noreferrer")
-							}
+							onClick={() => window.open(enpSignDocumentUrl, "_blank", "noopener,noreferrer")}
 						>
 							Sign document now (ENP)
 						</Button>
@@ -344,8 +342,8 @@ export function StepCreateMeeting({
 			<CardHeader>
 				<CardTitle>Create Meeting</CardTitle>
 				<CardDescription>
-					Schedule a hybrid session for project {projectRef}. The signer ({signerEmail || "—"})
-					will receive an email with links to join and sign.
+					Schedule a hybrid session for project {projectRef}. The signer ({signerEmail || "—"}) will
+					receive an email with links to join and sign.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">

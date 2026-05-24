@@ -1,12 +1,11 @@
 import { Injectable, Logger } from "@nestjs/common"
 
-import { supremeCourtIsConfigured } from "./supreme-court-client.js"
+import { supremeCourtIsConfigured, type ScAddress } from "./supreme-court-client.js"
 import {
 	syncNotarialActToSupremeCourt,
 	type SyncNotarialActInput,
 	type SyncNotarialActParty,
 } from "./sync-notarial-act.js"
-import type { ScAddress } from "./supreme-court-client.js"
 
 export interface ScRegistryEnpCredentials {
 	npn: string

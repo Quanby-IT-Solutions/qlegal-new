@@ -1,5 +1,5 @@
-import type { Metadata } from "next"
 import { Suspense } from "react"
+import type { Metadata } from "next"
 
 import { AppointmentMeetingRouteEntry } from "@/features/appointments/components/appointment-meeting-route-entry"
 

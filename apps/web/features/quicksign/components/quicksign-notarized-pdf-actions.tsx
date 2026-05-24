@@ -5,8 +5,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { toast } from "sonner"
 
-import { buttonVariants } from "@/core/components/ui/button"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import {
 	downloadNotarizedPdfFromApiUrl,

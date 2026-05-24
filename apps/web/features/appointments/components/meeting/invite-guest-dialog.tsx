@@ -69,7 +69,10 @@ export function InviteGuestDialog({
 			}
 		} catch (e) {
 			toast.error(
-				getOrpcMutationErrorMessage(e, sendEmail ? "Could not send invite email." : "Could not create invite link.")
+				getOrpcMutationErrorMessage(
+					e,
+					sendEmail ? "Could not send invite email." : "Could not create invite link."
+				)
 			)
 		}
 	}
@@ -92,8 +95,8 @@ export function InviteGuestDialog({
 				<DialogHeader>
 					<DialogTitle>Invite principal or witness</DialogTitle>
 					<DialogDescription>
-						Send a meeting link so they can sign in and join this live session. Assign their signer role
-						on a document after they arrive.
+						Send a meeting link so they can sign in and join this live session. Assign their signer
+						role on a document after they arrive.
 					</DialogDescription>
 				</DialogHeader>
 
@@ -130,7 +133,12 @@ export function InviteGuestDialog({
 							<Label>Latest invite link</Label>
 							<div className="flex gap-2">
 								<Input readOnly value={lastJoinUrl} className="text-xs" />
-								<Button type="button" size="icon" variant="outline" onClick={() => void copyLastLink()}>
+								<Button
+									type="button"
+									size="icon"
+									variant="outline"
+									onClick={() => void copyLastLink()}
+								>
 									<HugeiconsIcon icon={Copy01Icon} className="size-4" />
 									<span className="sr-only">Copy link</span>
 								</Button>

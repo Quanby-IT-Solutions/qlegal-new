@@ -1,6 +1,5 @@
 import type { QuicksignProject } from "@repo/contracts"
 
-import { formatQuicksignProjectLabel } from "./quicksign-error"
 import {
 	createInitialQuickSignState,
 	type FixtureFailure,
@@ -10,6 +9,7 @@ import {
 	type SignerPayload,
 	type WizardStep,
 } from "./fixtures"
+import { formatQuicksignProjectLabel } from "./quicksign-error"
 
 const STORAGE_KEY = "qlegal-quicksign-wizard-session"
 
@@ -106,7 +106,11 @@ export function clearPersistedQuicksignSession(): void {
 }
 
 export function isResumableQuicksignProject(project: QuicksignProject): boolean {
-	if (project.status === "completed" || project.status === "expired" || project.status === "cancelled") {
+	if (
+		project.status === "completed" ||
+		project.status === "expired" ||
+		project.status === "cancelled"
+	) {
 		return false
 	}
 	return true
@@ -140,7 +144,9 @@ function parseNotarizationType(description: string | null): NotarizationType {
 	return "acknowledgment"
 }
 
-function signerPayloadFromSignatory(signatory: QuicksignProject["signatories"][number]): SignerPayload {
+function signerPayloadFromSignatory(
+	signatory: QuicksignProject["signatories"][number]
+): SignerPayload {
 	const parts = signatory.name.trim().split(/\s+/).filter(Boolean)
 	if (parts.length === 0) {
 		return { email: signatory.email, firstName: "", lastName: "" }
@@ -190,8 +196,7 @@ export function buildQuickSignStateFromProject(
 			samePersisted && persisted.plotFields
 				? {
 						plotterOpened: persisted.plotFields.plotterOpened ?? false,
-						confirmed:
-							persisted.plotFields.confirmed ?? Boolean(project.plotCompletedAt),
+						confirmed: persisted.plotFields.confirmed ?? Boolean(project.plotCompletedAt),
 						enpAlreadyPlotted:
 							persisted.plotFields.enpAlreadyPlotted ?? Boolean(project.plotCompletedAt),
 					}
@@ -207,10 +212,9 @@ export function buildQuickSignStateFromProject(
 		signDocumentUrl: samePersisted ? (persisted.signDocumentUrl ?? "") : "",
 		enpSignDocumentUrl: samePersisted ? (persisted.enpSignDocumentUrl ?? "") : "",
 		principalSignerStatus:
-			samePersisted && persisted.principalSignerStatus
-				? persisted.principalSignerStatus
-				: null,
-		appointmentId: project.appointmentId ?? (samePersisted ? (persisted.appointmentId ?? null) : null),
+			samePersisted && persisted.principalSignerStatus ? persisted.principalSignerStatus : null,
+		appointmentId:
+			project.appointmentId ?? (samePersisted ? (persisted.appointmentId ?? null) : null),
 		signingComplete: samePersisted ? (persisted.signingComplete ?? false) : false,
 		registrySynced: samePersisted ? (persisted.registrySynced ?? false) : false,
 	}
@@ -232,8 +236,7 @@ export function mergeQuickSignStateFromProject(
 		error: prev.error,
 		errorCode: prev.errorCode,
 		meetingCreated: next.meetingCreated || prev.meetingCreated,
-		meeting:
-			prev.meeting.date.trim() || prev.meeting.time.trim() ? prev.meeting : next.meeting,
+		meeting: prev.meeting.date.trim() || prev.meeting.time.trim() ? prev.meeting : next.meeting,
 		clientJoinLink: prev.clientJoinLink || next.clientJoinLink,
 		enpJoinLink: prev.enpJoinLink || next.enpJoinLink,
 		signDocumentUrl: prev.signDocumentUrl || next.signDocumentUrl,
@@ -245,8 +248,7 @@ export function mergeQuickSignStateFromProject(
 		plotFields: {
 			plotterOpened: prev.plotFields.plotterOpened || next.plotFields.plotterOpened,
 			confirmed: prev.plotFields.confirmed || next.plotFields.confirmed,
-			enpAlreadyPlotted:
-				prev.plotFields.enpAlreadyPlotted || next.plotFields.enpAlreadyPlotted,
+			enpAlreadyPlotted: prev.plotFields.enpAlreadyPlotted || next.plotFields.enpAlreadyPlotted,
 		},
 	}
 }

@@ -19,8 +19,11 @@ export function useRevokeCertificateMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (userId: string) =>
-			(orpcClient as { admin: { revokeCertificate: (input: { userId: string }) => Promise<{ ok: true }> } })
-				.admin.revokeCertificate({ userId }),
+			(
+				orpcClient as {
+					admin: { revokeCertificate: (input: { userId: string }) => Promise<{ ok: true }> }
+				}
+			).admin.revokeCertificate({ userId }),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
 		},
@@ -31,11 +34,13 @@ export function useUpdateUserRoleMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: { userId: string; role: UserRole }) =>
-			(orpcClient as {
-				admin: {
-					updateUserRole: (input: { userId: string; role: UserRole }) => Promise<unknown>
+			(
+				orpcClient as {
+					admin: {
+						updateUserRole: (input: { userId: string; role: UserRole }) => Promise<unknown>
+					}
 				}
-			}).admin.updateUserRole(input),
+			).admin.updateUserRole(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
 		},
@@ -46,8 +51,11 @@ export function useSoftDeleteUserMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (userId: string) =>
-			(orpcClient as { admin: { softDeleteUser: (input: { userId: string }) => Promise<{ ok: true }> } })
-				.admin.softDeleteUser({ userId }),
+			(
+				orpcClient as {
+					admin: { softDeleteUser: (input: { userId: string }) => Promise<{ ok: true }> }
+				}
+			).admin.softDeleteUser({ userId }),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
 		},

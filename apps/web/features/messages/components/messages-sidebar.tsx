@@ -48,7 +48,7 @@ export function MessagesSidebar() {
 
 	return (
 		<div className="flex h-full w-full flex-col">
-			<div className="flex items-center justify-between border-b px-4 pb-2 pt-3">
+			<div className="flex items-center justify-between border-b px-4 pt-3 pb-2">
 				<p className="text-base font-semibold">Messages</p>
 				<MessagesNewChatDialog />
 			</div>
@@ -57,7 +57,7 @@ export function MessagesSidebar() {
 				<div className="relative">
 					<HugeiconsIcon
 						icon={Search01Icon}
-						className="text-muted-foreground absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2"
+						className="text-muted-foreground absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2"
 					/>
 					<Input
 						placeholder="Search messages…"

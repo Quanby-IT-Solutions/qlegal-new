@@ -32,7 +32,13 @@ function formatLastActivity(iso: string | null): string {
 }
 
 export function AdminRegistryOversightContent() {
-	const { data: entries = [], isPending, isError, error, refetch } = useAdminRegistryOversightQuery()
+	const {
+		data: entries = [],
+		isPending,
+		isError,
+		error,
+		refetch,
+	} = useAdminRegistryOversightQuery()
 
 	return (
 		<Card>
@@ -78,9 +84,7 @@ export function AdminRegistryOversightContent() {
 									<TableCell className="text-sm">{entry.pendingScActs}</TableCell>
 									<TableCell className="text-sm">
 										{entry.failedScActs > 0 ? (
-											<span className="text-destructive font-medium">
-												{entry.failedScActs}
-											</span>
+											<span className="text-destructive font-medium">{entry.failedScActs}</span>
 										) : (
 											entry.failedScActs
 										)}

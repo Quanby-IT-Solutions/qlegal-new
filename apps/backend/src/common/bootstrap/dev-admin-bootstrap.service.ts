@@ -7,11 +7,7 @@ import { users } from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
-import {
-	DEV_ADMIN_EMAIL,
-	DEV_ADMIN_NAME,
-	DEV_ADMIN_PASSWORD,
-} from "./dev-admin.constants"
+import { DEV_ADMIN_EMAIL, DEV_ADMIN_NAME, DEV_ADMIN_PASSWORD } from "./dev-admin.constants"
 
 /**
  * Ensures the dev admin account exists (email/password) with platform_role admin.
@@ -24,8 +20,7 @@ export class DevAdminBootstrapService implements OnModuleInit {
 	async onModuleInit(): Promise<void> {
 		if (env.NODE_ENV === "production") return
 
-		const origin =
-			process.env.BETTER_AUTH_URL?.replace(/\/$/, "") ?? "http://localhost:3001"
+		const origin = process.env.BETTER_AUTH_URL?.replace(/\/$/, "") ?? "http://localhost:3001"
 		const signUpUrl = `${origin}${AUTH_BASE_PATH}/sign-up/email`
 
 		try {
@@ -40,7 +35,7 @@ export class DevAdminBootstrapService implements OnModuleInit {
 					method: "POST",
 					headers: {
 						"Content-Type": "application/json",
-						Origin: origin,
+						"Origin": origin,
 					},
 					body: JSON.stringify({
 						email: DEV_ADMIN_EMAIL,
@@ -50,9 +45,7 @@ export class DevAdminBootstrapService implements OnModuleInit {
 				})
 				if (!res.ok) {
 					const body = await res.text().catch(() => "")
-					this.logger.warn(
-						`Dev admin sign-up failed (${res.status}): ${body || "no body"}`
-					)
+					this.logger.warn(`Dev admin sign-up failed (${res.status}): ${body || "no body"}`)
 				} else {
 					this.logger.log(`Dev admin account ready (${DEV_ADMIN_EMAIL})`)
 				}

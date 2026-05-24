@@ -2,8 +2,9 @@
 
 import { useSearchParams } from "next/navigation"
 
-import { AppointmentMeetingContent } from "./appointment-meeting-content"
 import { readGuestInviteTokenFromSearchParams } from "@/features/appointments/lib/guest-session-url"
+
+import { AppointmentMeetingContent } from "./appointment-meeting-content"
 
 /**
  * Thin client boundary for `/appointments/[id]/meeting`.
@@ -16,9 +17,6 @@ export function AppointmentMeetingRouteEntry({ appointmentId }: { appointmentId:
 	const guestInviteToken = readGuestInviteTokenFromSearchParams(searchParams)
 
 	return (
-		<AppointmentMeetingContent
-			appointmentId={appointmentId}
-			guestInviteToken={guestInviteToken}
-		/>
+		<AppointmentMeetingContent appointmentId={appointmentId} guestInviteToken={guestInviteToken} />
 	)
 }

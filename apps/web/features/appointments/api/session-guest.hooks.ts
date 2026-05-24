@@ -28,22 +28,27 @@ export function useLobbyCheckQuery(input: {
 export function useInviteSessionGuestMutation() {
 	return useMutation({
 		mutationFn: async (payload: InviteSessionGuestInput) =>
-			(orpcClient as { session: { inviteSessionGuest: (p: InviteSessionGuestInput) => Promise<unknown> } })
-				.session.inviteSessionGuest(payload),
+			(
+				orpcClient as {
+					session: { inviteSessionGuest: (p: InviteSessionGuestInput) => Promise<unknown> }
+				}
+			).session.inviteSessionGuest(payload),
 	})
 }
 
 export function useIssueGuestJoinTokenMutation() {
 	return useMutation({
 		mutationFn: async (input: { appointmentId: string; guestInviteToken: string }) =>
-			(orpcClient as {
-				session: {
-					issueGuestJoinToken: (p: {
-						appointmentId: string
-						guestInviteToken: string
-					}) => Promise<unknown>
+			(
+				orpcClient as {
+					session: {
+						issueGuestJoinToken: (p: {
+							appointmentId: string
+							guestInviteToken: string
+						}) => Promise<unknown>
+					}
 				}
-			}).session.issueGuestJoinToken(input),
+			).session.issueGuestJoinToken(input),
 	})
 }
 

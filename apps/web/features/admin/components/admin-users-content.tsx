@@ -34,10 +34,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
-import {
-	useAdminUsersQuery,
-	useRevokeCertificateMutation,
-} from "@/features/admin/api/admin.hooks"
+import { useAdminUsersQuery, useRevokeCertificateMutation } from "@/features/admin/api/admin.hooks"
 
 const ROLE_LABELS: Record<UserRole, string> = {
 	admin: "Admin",
@@ -90,11 +87,7 @@ export function AdminUsersContent() {
 		return users.filter(u => {
 			if (!showDeleted && !u.isActive) return false
 			if (roleFilter !== "all" && u.role !== roleFilter) return false
-			if (
-				q &&
-				!u.name.toLowerCase().includes(q) &&
-				!u.email.toLowerCase().includes(q)
-			) {
+			if (q && !u.name.toLowerCase().includes(q) && !u.email.toLowerCase().includes(q)) {
 				return false
 			}
 			return true
@@ -127,9 +120,7 @@ export function AdminUsersContent() {
 				<CardContent className="space-y-4">
 					{isError && (
 						<div className="bg-destructive/10 text-destructive flex flex-wrap items-center justify-between gap-2 rounded-lg p-3 text-sm">
-							<span>
-								{error instanceof Error ? error.message : "Failed to load users"}
-							</span>
+							<span>{error instanceof Error ? error.message : "Failed to load users"}</span>
 							<Button variant="outline" size="sm" onClick={() => refetch()}>
 								Retry
 							</Button>
@@ -143,10 +134,7 @@ export function AdminUsersContent() {
 							onChange={e => setSearch(e.target.value)}
 							className="max-w-xs"
 						/>
-						<Select
-							value={roleFilter}
-							onValueChange={v => setRoleFilter(v as UserRole | "all")}
-						>
+						<Select value={roleFilter} onValueChange={v => setRoleFilter(v as UserRole | "all")}>
 							<SelectTrigger className="w-44">
 								<SelectValue />
 							</SelectTrigger>
@@ -191,9 +179,7 @@ export function AdminUsersContent() {
 									return (
 										<TableRow key={user.id}>
 											<TableCell className="font-medium">{user.name}</TableCell>
-											<TableCell className="text-muted-foreground text-sm">
-												{user.email}
-											</TableCell>
+											<TableCell className="text-muted-foreground text-sm">{user.email}</TableCell>
 											<TableCell>
 												<Badge variant="secondary">{ROLE_LABELS[user.role]}</Badge>
 											</TableCell>

@@ -1,6 +1,6 @@
+import { getSession } from "@/services/better-auth/auth-server"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { LandingHero } from "@/features/landing/components/landing-hero"
-import { getSession } from "@/services/better-auth/auth-server"
 
 export default async function Home() {
 	const session = await getSession()

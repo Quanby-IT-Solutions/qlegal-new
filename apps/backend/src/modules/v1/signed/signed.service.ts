@@ -37,7 +37,9 @@ export class SignedService {
 	private async assertClientAccess(ctx: QlegalSessionContext): Promise<void> {
 		if (ctx.role === "client") return
 		if (ctx.role === "enp" || ctx.role === "admin" || ctx.role === "sub_org_admin") {
-			throw new ORPCError("FORBIDDEN", { message: "Signed documents are available to clients only" })
+			throw new ORPCError("FORBIDDEN", {
+				message: "Signed documents are available to clients only",
+			})
 		}
 
 		const [clientRow] = await db
@@ -46,7 +48,9 @@ export class SignedService {
 			.where(eq(clientProfiles.userId, ctx.userId))
 			.limit(1)
 		if (!clientRow) {
-			throw new ORPCError("FORBIDDEN", { message: "Signed documents are available to clients only" })
+			throw new ORPCError("FORBIDDEN", {
+				message: "Signed documents are available to clients only",
+			})
 		}
 	}
 
@@ -91,10 +95,7 @@ export class SignedService {
 				s3Key: fileObjects.s3Key,
 			})
 			.from(appointments)
-			.innerJoin(
-				appointmentDocuments,
-				eq(appointmentDocuments.appointmentId, appointments.id)
-			)
+			.innerJoin(appointmentDocuments, eq(appointmentDocuments.appointmentId, appointments.id))
 			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
 			.innerJoin(
 				sigAgg,
@@ -111,9 +112,7 @@ export class SignedService {
 
 		const qsKeys = new Map<string, { status: string; completedAt: Date | null }>()
 		const enpFilePairs = [
-			...new Map(
-				candidateRows.map(r => [`${r.enpUserId}:${r.fileObjectId}`, r] as const)
-			).values(),
+			...new Map(candidateRows.map(r => [`${r.enpUserId}:${r.fileObjectId}`, r] as const)).values(),
 		]
 		for (const chunk of chunkArray(enpFilePairs, 40)) {
 			const enpIds = [...new Set(chunk.map(r => r.enpUserId))]
@@ -180,12 +179,9 @@ export class SignedService {
 			seen.add(dedupeKey)
 
 			const title =
-				r.displayName?.trim() ||
-				(r.s3Key ? fileNameFromS3Key(r.s3Key) : null) ||
-				"Document"
+				r.displayName?.trim() || (r.s3Key ? fileNameFromS3Key(r.s3Key) : null) || "Document"
 			const qs = qsKeys.get(`${r.enpUserId}:${r.fileObjectId}`)
-			const completedAt =
-				qs?.completedAt ?? r.lastSignedAt ?? r.docLinkedAt ?? new Date()
+			const completedAt = qs?.completedAt ?? r.lastSignedAt ?? r.docLinkedAt ?? new Date()
 
 			out.push({
 				id: dedupeKey,

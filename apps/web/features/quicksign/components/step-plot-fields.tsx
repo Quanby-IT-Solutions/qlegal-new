@@ -75,9 +75,7 @@ export function StepPlotFields({
 						id="qs-enp-already-plotted"
 						checked={enpAlreadyPlotted}
 						disabled={plotBusy}
-						onCheckedChange={checked =>
-							onUpdatePlotFields({ enpAlreadyPlotted: checked === true })
-						}
+						onCheckedChange={checked => onUpdatePlotFields({ enpAlreadyPlotted: checked === true })}
 					/>
 					<div className="space-y-1">
 						<Label htmlFor="qs-enp-already-plotted" className="text-sm leading-snug">
@@ -101,11 +99,7 @@ export function StepPlotFields({
 						Back
 					</Button>
 					{enpAlreadyPlotted ? (
-						<Button
-							className="flex-1"
-							disabled={plotBusy}
-							onClick={onContinueAlreadyPlotted}
-						>
+						<Button className="flex-1" disabled={plotBusy} onClick={onContinueAlreadyPlotted}>
 							{isConfirmingPlot && <Spinner className="mr-2" />}
 							Continue
 						</Button>

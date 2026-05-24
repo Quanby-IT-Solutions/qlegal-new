@@ -14,6 +14,7 @@ import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { authClient } from "@/services/better-auth/auth-client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useAppointmentQuery,
@@ -22,13 +23,12 @@ import {
 } from "@/features/appointments/api/appointments.hooks"
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
-import { authClient } from "@/services/better-auth/auth-client"
-import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
+import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
-import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
+import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
 import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
@@ -49,8 +49,7 @@ export function AppointmentMeetingContent({
 	const [payload, setPayload] = React.useState<JoinTokenPayload | null>(() =>
 		readJoinPayload(appointmentId)
 	)
-	const isGuestParticipant =
-		isGuestInvite || payload?.participantRole === "guest_signer"
+	const isGuestParticipant = isGuestInvite || payload?.participantRole === "guest_signer"
 	const aptQ = useAppointmentQuery(isGuestParticipant ? undefined : appointmentId)
 	const issueJoin = useIssueJoinTokenMutation()
 	const issueGuestJoin = useIssueGuestJoinTokenMutation()
@@ -360,7 +359,9 @@ export function AppointmentMeetingContent({
 						</Link>
 						<div className="min-w-0">
 							<h1 className="truncate text-sm font-semibold">Live session</h1>
-							<p className="text-muted-foreground truncate text-xs">{apt?.title ?? "Live session"}</p>
+							<p className="text-muted-foreground truncate text-xs">
+								{apt?.title ?? "Live session"}
+							</p>
 						</div>
 						<Badge variant="secondary">{roleLabel}</Badge>
 						<span className="text-muted-foreground truncate text-xs" title={payload.displayName}>
