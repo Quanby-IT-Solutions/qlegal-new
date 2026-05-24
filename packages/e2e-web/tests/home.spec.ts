@@ -15,7 +15,7 @@ test.describe("home page", () => {
 	})
 
 	test("shows Get Started and Sign In CTAs when logged out", async ({ page }) => {
-		await expect(page.getByRole("link", { name: /get started/i })).toHaveAttribute(
+		await expect(page.getByRole("link", { name: /get started/i }).first()).toHaveAttribute(
 			"href",
 			"/register"
 		)
