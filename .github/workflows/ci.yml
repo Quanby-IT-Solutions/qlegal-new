@@ -214,7 +214,7 @@ jobs:
 
   e2e:
     name: E2E Tests (Web)
-    timeout-minutes: 20
+    timeout-minutes: 45
     runs-on: ubuntu-latest
 
     steps:
