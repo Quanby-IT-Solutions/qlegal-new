@@ -6,7 +6,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 
-import type { Appointment, JoinTokenPayload, LobbyCheckResult } from "@repo/contracts"
+import type { Appointment, JoinTokenPayload, LobbyCheckResult, UserProfile } from "@repo/contracts"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
@@ -31,6 +31,9 @@ import {
 } from "@/features/appointments/api/session-guest.hooks"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
+import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import { storeJoinPayload } from "../lib/livekit-join-storage"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
@@ -52,6 +55,9 @@ export function AppointmentLobbyContent({
 	const router = useRouter()
 	const { data: session, isPending: sessionPending } = authClient.useSession()
 	const q = useAppointmentQuery(isGuestInvite ? undefined : appointmentId)
+	const profileQ = useAuthProfileMeQuery()
+	const profile = profileQ.data as UserProfile | undefined
+	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const startSession = useAppointmentStatusMutation()
 	const issueJoin = useIssueJoinTokenMutation()
 	const issueGuestJoin = useIssueGuestJoinTokenMutation()
@@ -157,6 +163,23 @@ export function AppointmentLobbyContent({
 				<Link href={"/appointments" as Route} className={buttonVariants({ variant: "outline" })}>
 					Back
 				</Link>
+			</div>
+		)
+	}
+
+	if (!isGuestInvite && profileQ.isLoading) {
+		return <p className="text-muted-foreground text-sm">Loading your profile…</p>
+	}
+
+	if (!isGuestInvite && profile && !kycVerified) {
+		return (
+			<div className="mx-auto flex max-w-2xl flex-col gap-6">
+				<ProfileKycRequiredCard
+					profile={profile}
+					context="lobby"
+					backHref={"/appointments" as Route}
+					backLabel="Back to appointments"
+				/>
 			</div>
 		)
 	}

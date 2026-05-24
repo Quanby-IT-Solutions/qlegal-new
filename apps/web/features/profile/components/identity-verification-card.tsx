@@ -4,7 +4,13 @@ import type { UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
 import { identityExpiryRenewalDescription } from "@/features/kyc/lib/identity-reverification-copy"
 
@@ -42,29 +48,29 @@ export function IdentityVerificationCard({
 		profile.identityStatus === "pending" ||
 		profile.identityStatus === "rejected"
 
+	const description = renewalPending
+		? identityExpiryRenewalDescription(profile.identityVerificationValidityDays)
+		: profile.identityStatus === "verified"
+			? profile.role === "client"
+				? "Your identity is verified. You can book appointments, send messages, and manage documents on the platform."
+				: "Your identity is verified. You meet the platform requirements for electronic notarization."
+			: profile.role === "client"
+				? "Verify your identity with HyperVerge to protect your bookings, messages, and documents on the platform."
+				: "Complete HyperVerge identity verification to satisfy platform requirements for electronic notarization."
+
 	return (
 		<Card id="profile-kyc-verification" className="border-border/80 shadow-md">
-			<CardHeader className="pb-2">
+			<CardHeader>
 				<CardTitle className="text-base">Identity verification</CardTitle>
+				<CardDescription className="leading-relaxed">{description}</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
-				<div className="flex flex-wrap items-center gap-2">
-					<span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-						Status
-					</span>
-					<Badge variant="outline">{statusLabel(profile.identityStatus)}</Badge>
+				<div className="space-y-1">
+					<p className="text-muted-foreground text-xs font-medium">Status</p>
+					<Badge variant="outline" className="w-fit">
+						{statusLabel(profile.identityStatus)}
+					</Badge>
 				</div>
-				{renewalPending ? (
-					<p className="text-muted-foreground text-sm leading-relaxed">
-						{identityExpiryRenewalDescription(profile.identityVerificationValidityDays)}
-					</p>
-				) : (
-					<p className="text-muted-foreground text-sm leading-relaxed">
-						{profile.role === "client"
-							? "Verify your identity with HyperVerge to protect your bookings, messages, and documents on the platform."
-							: "Complete HyperVerge identity verification to satisfy platform requirements for electronic notarization."}
-					</p>
-				)}
 				{canStart ? (
 					<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
 						<Button
@@ -86,7 +92,7 @@ export function IdentityVerificationCard({
 							Refresh status
 						</Button>
 					</div>
-				) : (
+				) : profile.identityStatus !== "verified" ? (
 					<Button
 						type="button"
 						variant="outline"
@@ -96,7 +102,7 @@ export function IdentityVerificationCard({
 					>
 						Refresh status
 					</Button>
-				)}
+				) : null}
 				{hv.error ? <p className="text-destructive text-xs break-words">{hv.error}</p> : null}
 			</CardContent>
 		</Card>
