@@ -47,7 +47,11 @@ export async function assertProfileKycVerified(
 		return { ok: true }
 	}
 
-	const [client] = await db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1)
+	const [client] = await db
+		.select()
+		.from(clientProfiles)
+		.where(eq(clientProfiles.userId, userId))
+		.limit(1)
 	if (!client) return { ok: false, detail: "Client profile is required." }
 	if (client.identityStatus !== "verified") return { ok: false, detail }
 	return { ok: true }

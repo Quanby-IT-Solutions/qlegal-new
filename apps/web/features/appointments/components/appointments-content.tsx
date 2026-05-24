@@ -7,14 +7,13 @@ import { useQueryClient } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
 import { toast } from "sonner"
 
+import type { UserProfile } from "@repo/contracts"
+
 import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
-import type { UserProfile } from "@repo/contracts"
-
 import { cn } from "@/core/lib/utils"
-import { env } from "@/env"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useAppointmentsQuery,
@@ -23,6 +22,7 @@ import {
 } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+import { env } from "@/env"
 
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"

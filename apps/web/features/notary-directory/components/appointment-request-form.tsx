@@ -107,9 +107,7 @@ export function AppointmentRequestForm({
 	}
 
 	if (profile && !kycVerified) {
-		return (
-			<ProfileKycRequiredCard profile={profile} context="booking" />
-		)
+		return <ProfileKycRequiredCard profile={profile} context="booking" />
 	}
 
 	return (
@@ -200,7 +198,10 @@ export function AppointmentRequestForm({
 						<Button type="button" variant="outline" onClick={onCancel}>
 							Cancel
 						</Button>
-						<Button type="submit" disabled={!kycVerified || !isValid || createAppointment.isPending}>
+						<Button
+							type="submit"
+							disabled={!kycVerified || !isValid || createAppointment.isPending}
+						>
 							{createAppointment.isPending ? "Submitting..." : "Submit Request"}
 						</Button>
 					</div>

@@ -6,7 +6,13 @@ import Link from "next/link"
 import type { UserProfile } from "@repo/contracts"
 
 import { buttonVariants } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
 
 import { profileKycGateMessage } from "../lib/profile-kyc-gate"
