@@ -2,6 +2,8 @@
 
 import * as React from "react"
 
+import type { UserProfile } from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
@@ -15,6 +17,9 @@ import {
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import { useCreateAppointmentMutation } from "@/features/appointments/api/appointments.hooks"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
+import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import {
 	createEmptyRequest,
@@ -63,6 +68,9 @@ export function AppointmentRequestForm({
 }: AppointmentRequestFormProps) {
 	const [form, setForm] = React.useState<AppointmentRequest>(createEmptyRequest)
 	const createAppointment = useCreateAppointmentMutation()
+	const profileQ = useAuthProfileMeQuery()
+	const profile = profileQ.data as UserProfile | undefined
+	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 
 	function patch(updates: Partial<AppointmentRequest>) {
 		setForm(prev => ({ ...prev, ...updates }))
@@ -71,7 +79,7 @@ export function AppointmentRequestForm({
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!isValid || createAppointment.isPending) return
+		if (!kycVerified || !isValid || createAppointment.isPending) return
 
 		const mode = form.mode as SessionMode
 		const title = form.title.trim()
@@ -91,6 +99,16 @@ export function AppointmentRequestForm({
 			{
 				onSuccess: () => onSubmitted(),
 			}
+		)
+	}
+
+	if (profileQ.isLoading) {
+		return <p className="text-muted-foreground text-sm">Loading your profile…</p>
+	}
+
+	if (profile && !kycVerified) {
+		return (
+			<ProfileKycRequiredCard profile={profile} context="booking" />
 		)
 	}
 
@@ -182,7 +200,7 @@ export function AppointmentRequestForm({
 						<Button type="button" variant="outline" onClick={onCancel}>
 							Cancel
 						</Button>
-						<Button type="submit" disabled={!isValid || createAppointment.isPending}>
+						<Button type="submit" disabled={!kycVerified || !isValid || createAppointment.isPending}>
 							{createAppointment.isPending ? "Submitting..." : "Submit Request"}
 						</Button>
 					</div>

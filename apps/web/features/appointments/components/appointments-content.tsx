@@ -11,7 +11,10 @@ import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import type { UserProfile } from "@repo/contracts"
+
 import { cn } from "@/core/lib/utils"
+import { env } from "@/env"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useAppointmentsQuery,
@@ -19,7 +22,7 @@ import {
 	type Appointment,
 } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { env } from "@/env"
+import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
@@ -79,8 +82,9 @@ export function AppointmentsContent() {
 	const queryClient = useQueryClient()
 	const listQuery = useAppointmentsQuery()
 	const profileQ = useAuthProfileMeQuery()
-	const profile = profileQ.data as { role?: string } | undefined
+	const profile = profileQ.data as UserProfile | undefined
 	const isClientView = profile?.role === "client"
+	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const appointments: Appointment[] = React.useMemo(
 		() => (listQuery.data as Appointment[] | undefined) ?? [],
 		[listQuery.data]
@@ -178,7 +182,7 @@ export function AppointmentsContent() {
 									</div>
 									<div className="flex shrink-0 items-center gap-2">
 										<Badge variant={STATUS_VARIANT[a.status]}>{STATUS_LABELS[a.status]}</Badge>
-										{canAccessMeetingLobby(a) && (
+										{canAccessMeetingLobby(a) && kycVerified && (
 											<Link
 												href={`/appointments/${a.id}/lobby` as Route}
 												className={cn(
@@ -188,6 +192,14 @@ export function AppointmentsContent() {
 											>
 												{a.status === "confirmed" ? "Start meeting" : "Join meeting"}
 											</Link>
+										)}
+										{canAccessMeetingLobby(a) && !kycVerified && (
+											<span
+												className="text-muted-foreground text-xs"
+												title="Complete identity verification on your Profile first."
+											>
+												Verify identity on Profile to join
+											</span>
 										)}
 									</div>
 								</div>
@@ -242,6 +254,7 @@ export function AppointmentsContent() {
 								appointment={toRowAppointment(a)}
 								onConfirm={handleConfirm}
 								onDecline={setDeclineTarget}
+								kycVerified={kycVerified}
 							/>
 						))
 					)}

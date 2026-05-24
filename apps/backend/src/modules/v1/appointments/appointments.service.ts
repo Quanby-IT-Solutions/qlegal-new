@@ -29,6 +29,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { env } from "@/config/env.config"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
+import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { RegistryService } from "../registry/registry.service"
@@ -566,6 +567,11 @@ export class AppointmentsService {
 			throw new ORPCError("FORBIDDEN", { message: "Only clients can request appointments" })
 		}
 
+		const clientKyc = await assertProfileKycVerified(ctx.userId, "client", "booking")
+		if (!clientKyc.ok) {
+			throw new ORPCError("FORBIDDEN", { message: clientKyc.detail })
+		}
+
 		const [enp] = await db
 			.select()
 			.from(enpProfiles)
@@ -683,6 +689,14 @@ export class AppointmentsService {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Only confirmed appointments can move to in session",
 				})
+			}
+			if (isAssignedEnp) {
+				const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
+				if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+			}
+			if (isAssignedClient) {
+				const clientKyc = await assertProfileKycVerified(ctx.userId, "client")
+				if (!clientKyc.ok) throw new ORPCError("FORBIDDEN", { message: clientKyc.detail })
 			}
 		} else if (status === "ended") {
 			if (!isAssignedEnp) {
