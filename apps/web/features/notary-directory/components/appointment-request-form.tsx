@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import type { Route } from "next"
 
 import type { UserProfile } from "@repo/contracts"
 
@@ -109,12 +108,7 @@ export function AppointmentRequestForm({
 
 	if (profile && !kycVerified) {
 		return (
-			<ProfileKycRequiredCard
-				profile={profile}
-				context="booking"
-				backHref={"/find-notary" as Route}
-				backLabel="Browse notaries"
-			/>
+			<ProfileKycRequiredCard profile={profile} context="booking" />
 		)
 	}
 
