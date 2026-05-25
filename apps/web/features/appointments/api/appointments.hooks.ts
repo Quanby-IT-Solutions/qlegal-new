@@ -38,8 +38,8 @@ export function useAppointmentQuery(appointmentId: string | undefined) {
 export function useIssueJoinTokenMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
 		mutationFn: async (appointmentId: string) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
 			(orpcClient as any).session.issueJoinToken({ appointmentId }),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()

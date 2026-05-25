@@ -1,26 +1,14 @@
 import { expect, test } from "@playwright/test"
 
 test.describe("home page", () => {
-	test.beforeEach(async ({ page }) => {
+	test("unauthenticated users are redirected to /login", async ({ page }) => {
 		await page.goto("/")
+		await expect(page).toHaveURL(/\/login/)
+		await expect(page.getByRole("heading", { name: /welcome back/i })).toBeVisible()
 	})
 
-	test("displays the main heading", async ({ page }) => {
-		await expect(page.getByRole("heading", { level: 1 })).toContainText(/legal services/i)
-	})
-
-	test("shows the product description", async ({ page }) => {
-		await expect(page.getByText(/notarization/i)).toBeVisible()
-		await expect(page.getByText(/e-signatures/i)).toBeVisible()
-	})
-
-	test("shows Get Started and Sign In CTAs when logged out", async ({ page }) => {
-		await expect(page.getByRole("link", { name: /get started/i }).first()).toHaveAttribute(
-			"href",
-			"/register"
-		)
-		const signIn = page.getByRole("link", { name: /sign in/i })
-		await expect(signIn.first()).toBeVisible()
-		await expect(signIn.first()).toHaveAttribute("href", "/login")
+	test("login page exposes Continue with Google", async ({ page }) => {
+		await page.goto("/")
+		await expect(page.getByRole("button", { name: /continue with google/i })).toBeVisible()
 	})
 })
