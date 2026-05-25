@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
-import { redirect } from "next/navigation"
 
 import { PageHeader } from "@/core/components/page-header"
+import { ClientRedirect } from "@/core/components/client-redirect"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { DashboardContent } from "@/features/dashboard/components/dashboard-content"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
@@ -16,7 +16,7 @@ export default async function DashboardPage() {
 	const devBypassOnboardingGuard =
 		env.NODE_ENV !== "production" && env.NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST === "true"
 	if (initialProfile && shouldRedirectToOnboarding(initialProfile) && !devBypassOnboardingGuard) {
-		redirect("/onboarding")
+		return <ClientRedirect to="/onboarding" />
 	}
 
 	const isEnpDashboard =
