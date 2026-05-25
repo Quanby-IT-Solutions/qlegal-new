@@ -22,6 +22,8 @@ export const env = createEnv({
 	 */
 	server: {
 		INTERNAL_API_BASE_URL: z.url().optional(),
+		/** Nest origin for Next dev rewrites + RSC server-to-server fetches (must match apps/backend PORT). */
+		BACKEND_PROXY_ORIGIN: z.url().optional(),
 	},
 
 	/**
@@ -50,6 +52,7 @@ export const env = createEnv({
 		// Server Configuration
 		NODE_ENV: process.env.NODE_ENV,
 		INTERNAL_API_BASE_URL: process.env.INTERNAL_API_BASE_URL,
+		BACKEND_PROXY_ORIGIN: process.env.BACKEND_PROXY_ORIGIN,
 
 		// Client-side variables
 		NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
