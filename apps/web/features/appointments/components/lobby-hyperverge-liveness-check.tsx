@@ -70,12 +70,10 @@ export function LobbyHypervergeLivenessCheck({
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle className="text-base">Identity liveness (HyperVerge)</CardTitle>
+				<CardTitle className="text-base">Identity liveness</CardTitle>
 				<CardDescription>
 					Complete a quick selfie liveness check so we can confirm you are the signed-in account
-					holder before the encrypted meeting opens. Uses HyperVerge{" "}
-					<span className="font-mono text-xs">workflow_liveness</span> (selfie only, separate from
-					full KYC on Profile).
+					holder before the encrypted meeting opens.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">
@@ -90,15 +88,6 @@ export function LobbyHypervergeLivenessCheck({
 				<div className="flex flex-wrap gap-2">
 					<Button type="button" size="sm" disabled={busy} onClick={() => void runHostedLiveness()}>
 						{busy ? "Starting…" : isVerified ? "Re-run liveness check" : "Run liveness check"}
-					</Button>
-					<Button
-						type="button"
-						size="sm"
-						variant="outline"
-						disabled={statusQ.isFetching}
-						onClick={() => void statusQ.refetch()}
-					>
-						Refresh status
 					</Button>
 				</div>
 				{isVerified && (
