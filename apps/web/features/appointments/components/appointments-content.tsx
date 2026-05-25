@@ -12,6 +12,13 @@ import type { UserProfile } from "@repo/contracts"
 import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
@@ -21,7 +28,7 @@ import {
 	type Appointment,
 } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/profile-kyc-gate"
 import { env } from "@/env"
 
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
@@ -93,6 +100,7 @@ export function AppointmentsContent() {
 
 	const [activeTab, setActiveTab] = React.useState<TabKey>("all")
 	const [declineTarget, setDeclineTarget] = React.useState<string | null>(null)
+	const [kycGateOpen, setKycGateOpen] = React.useState(false)
 
 	React.useEffect(() => {
 		try {
@@ -138,12 +146,24 @@ export function AppointmentsContent() {
 	)
 
 	function handleConfirm(id: string) {
+		if (!isClientView && !kycVerified) {
+			setKycGateOpen(true)
+			return
+		}
 		updateStatus.mutate(
 			{ id, status: "confirmed" },
 			{
 				onSuccess: () => setActiveTab("confirmed"),
 			}
 		)
+	}
+
+	function handleDeclineRequest(id: string) {
+		if (!isClientView && !kycVerified) {
+			setKycGateOpen(true)
+			return
+		}
+		setDeclineTarget(id)
 	}
 
 	function handleDeclineConfirm(reason: string) {
@@ -253,7 +273,7 @@ export function AppointmentsContent() {
 								key={a.id}
 								appointment={toRowAppointment(a)}
 								onConfirm={handleConfirm}
-								onDecline={setDeclineTarget}
+								onDecline={handleDeclineRequest}
 								kycVerified={kycVerified}
 							/>
 						))
@@ -269,6 +289,24 @@ export function AppointmentsContent() {
 				appointmentId={declineTarget ?? ""}
 				onConfirm={handleDeclineConfirm}
 			/>
+
+			<Dialog open={kycGateOpen} onOpenChange={setKycGateOpen}>
+				<DialogContent className="sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Identity verification required</DialogTitle>
+						<DialogDescription>
+							{profile ? profileKycGateMessage(profile.role, "respond") : ""}
+						</DialogDescription>
+					</DialogHeader>
+					<Link
+						href={"/profile#profile-kyc-verification" as Route}
+						onClick={() => setKycGateOpen(false)}
+						className={cn(buttonVariants({ variant: "default" }), "self-start")}
+					>
+						Go to Profile verification
+					</Link>
+				</DialogContent>
+			</Dialog>
 		</>
 	)
 }

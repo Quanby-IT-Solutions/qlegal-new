@@ -21,7 +21,7 @@ const PROFILE_KYC_HASH = "#profile-kyc-verification"
 
 interface ProfileKycRequiredCardProps {
 	profile: UserProfile
-	context: "booking" | "lobby"
+	context: "booking" | "lobby" | "respond"
 	backHref?: Route
 	backLabel?: string
 }
