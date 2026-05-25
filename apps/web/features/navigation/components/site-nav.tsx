@@ -97,6 +97,10 @@ export function SiteNav({ user, role }: SiteNavProps) {
 									<p className="text-muted-foreground text-xs">{user.email}</p>
 								</div>
 								<DropdownMenuSeparator />
+								<DropdownMenuItem render={<Link href={"/profile" as Route} />}>
+									Profile
+								</DropdownMenuItem>
+								<DropdownMenuSeparator />
 								<div className="flex items-center justify-between px-2 py-1.5">
 									<p className="text-sm">Theme</p>
 									<ThemeSwitcher />
