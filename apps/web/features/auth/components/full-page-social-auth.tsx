@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/core/components/ui/card"
 import { getApiUrl, getAppUrl } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
+import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
 import { GoogleIcon } from "./social-icons"
@@ -60,6 +61,8 @@ export function FullPageSocialAuth({
 		const apiUrl = getApiUrl()
 		const endpoint = `${apiUrl}/auth/sign-in/social`
 		try {
+			// Drop stale OAuth state/session cookies from a prior attempt or sign-out.
+			clearBetterAuthBrowserCookies()
 			if (postAuthRedirectPath) {
 				savePostLoginRedirect(postAuthRedirectPath)
 			}
