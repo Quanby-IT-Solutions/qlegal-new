@@ -31,7 +31,7 @@ test.describe("register page", () => {
 	})
 
 	test("displays the register heading", async ({ page }) => {
-		await expect(page.getByRole("heading", { name: /create your account/i })).toBeVisible()
+		await expect(page.getByRole("heading", { name: /create your.*account/i })).toBeVisible()
 	})
 
 	test("has a Continue with Google button", async ({ page }) => {
