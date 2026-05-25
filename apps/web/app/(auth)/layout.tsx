@@ -12,9 +12,12 @@ export default async function AuthLayout({
 	const session = await getSession()
 	const year = new Date().getFullYear()
 
+	if (session) {
+		return <SiteNavServer>{children}</SiteNavServer>
+	}
+
 	return (
 		<div className="bg-background relative flex min-h-screen flex-col overflow-hidden">
-			{session && <SiteNavServer />}
 
 			{/* Soft ambient backdrop — primary tint, very low opacity */}
 			<div

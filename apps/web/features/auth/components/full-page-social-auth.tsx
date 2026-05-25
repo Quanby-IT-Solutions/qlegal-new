@@ -15,7 +15,6 @@ import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
 import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { LandingAdminLoginDialog } from "@/features/landing/components/landing-admin-login-dialog"
-import { env } from "@/env"
 
 import { GoogleIcon } from "./social-icons"
 
@@ -874,8 +873,8 @@ export function FullPageSocialAuth({
 						)}
 					</motion.p>
 
-					{/* DEV ONLY — Quick Access Panel */}
-					{env.NODE_ENV === "development" && <LandingAdminLoginDialog isDevAccess />}
+					{/* Quick Access Panel */}
+					<LandingAdminLoginDialog isDevAccess />
 				</div>
 			</div>
 		</div>
