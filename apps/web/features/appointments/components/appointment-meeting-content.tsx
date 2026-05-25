@@ -31,6 +31,7 @@ import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../l
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
 import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
+import { MeetingRecorderButton } from "./meeting/meeting-recorder-button"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionDocumentsPanel } from "./meeting/session-documents-panel"
@@ -380,6 +381,12 @@ export function AppointmentMeetingContent({
 							</Button>
 						) : null}
 						{isEnp ? (
+							<MeetingRecorderButton
+								appointmentId={appointmentId}
+								filenameSuffix={apt?.title ? apt.title.slice(0, 32) : undefined}
+							/>
+						) : null}
+						{isEnp ? (
 							<Button
 								variant="destructive"
 								size="sm"
@@ -404,6 +411,16 @@ export function AppointmentMeetingContent({
 				<p className="text-muted-foreground text-xs">
 					Camera/mic/screen and in-room controls use the LiveKit bar (tooltips appear on hover).
 					Session chat below is persisted on the server.
+					{isEnp ? (
+						<>
+							{" "}
+							As the notary, use <span className="text-foreground font-medium">
+								Record meeting
+							</span>{" "}
+							above to capture the session — the video file saves to your device for your notarial
+							record.
+						</>
+					) : null}
 				</p>
 
 				<div className="ring-border bg-background h-[min(85vh,calc(100vh-10rem))] min-h-[380px] min-w-0 overflow-hidden rounded-xl border shadow-md lg:min-h-[420px]">
