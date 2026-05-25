@@ -18,7 +18,6 @@ export default async function AuthLayout({
 
 	return (
 		<div className="bg-background relative flex min-h-screen flex-col overflow-hidden">
-
 			{/* Soft ambient backdrop — primary tint, very low opacity */}
 			<div
 				aria-hidden
