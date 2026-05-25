@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { Figtree, Geist, Geist_Mono } from "next/font/google"
+import { Figtree, Geist, Geist_Mono, Poppins, Montserrat } from "next/font/google"
 
 import { BreakpointIndicator } from "@/core/components/breakpoint-indicator"
 import { Toaster } from "@/core/components/ui/sonner"
@@ -23,6 +23,18 @@ const geistMono = Geist_Mono({
 	subsets: ["latin"],
 })
 
+const poppins = Poppins({
+	variable: "--font-poppins",
+	subsets: ["latin"],
+	weight: ["400", "500", "600", "700"],
+})
+
+const montserrat = Montserrat({
+	variable: "--font-montserrat",
+	subsets: ["latin"],
+	weight: ["400", "500", "600", "700"],
+})
+
 export const metadata: Metadata = {
 	title: {
 		default: "Quanby Legal",
@@ -38,7 +50,7 @@ export default function RootLayout({
 }>) {
 	return (
 		<html lang="en" className={figtree.variable} suppressHydrationWarning>
-			<body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+			<body className={`${geistSans.variable} ${geistMono.variable} ${poppins.variable} ${montserrat.variable} antialiased`}>
 				<AuthProvider>
 					<QueryProvider>
 						<ThemeProvider

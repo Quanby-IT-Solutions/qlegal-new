@@ -56,7 +56,7 @@ export function useSignOutMutation() {
 		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: sessionKeys.all })
-			router.push("/")
+			router.push("/login")
 			router.refresh()
 		},
 	})

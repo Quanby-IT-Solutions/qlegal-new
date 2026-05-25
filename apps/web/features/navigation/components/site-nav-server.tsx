@@ -14,15 +14,17 @@ function siteRoleFromUserProfile(role: UserProfile["role"]): SiteRole {
 		case "client":
 			return "client"
 		case "enp":
-			return "attorney_enp"
+			return "enp"
 		case "admin":
 			return "admin"
 		case "sub_org_admin":
-			return "attorney_enp"
+			return "ena"
+		default:
+			return "client"
 	}
 }
 
-export async function SiteNavServer() {
+export async function SiteNavServer({ children }: { children?: React.ReactNode }) {
 	const session = await getSession()
 	const user = session
 		? { name: session.user.name, email: session.user.email, image: session.user.image }
@@ -36,5 +38,5 @@ export async function SiteNavServer() {
 		}
 	}
 
-	return <SiteNav user={user} role={role} />
+	return <SiteNav user={user} role={role}>{children}</SiteNav>
 }
