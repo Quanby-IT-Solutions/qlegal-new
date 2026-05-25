@@ -38,5 +38,9 @@ export async function SiteNavServer({ children }: { children?: React.ReactNode }
 		}
 	}
 
-	return <SiteNav user={user} role={role}>{children}</SiteNav>
+	return (
+		<SiteNav user={user} role={role}>
+			{children}
+		</SiteNav>
+	)
 }

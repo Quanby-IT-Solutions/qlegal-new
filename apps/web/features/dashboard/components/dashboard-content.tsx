@@ -37,7 +37,6 @@ import { ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import { Skeleton } from "@/core/components/ui/skeleton"
 import {
 	Card,
 	CardContent,
@@ -45,6 +44,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useAppointmentsQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -757,7 +757,7 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 
 function DashboardSkeleton() {
 	return (
-		<div className="space-y-8 animate-in fade-in duration-500">
+		<div className="animate-in fade-in space-y-8 duration-500">
 			{/* Profile Header Skeleton */}
 			<Card className="border-border shadow-sm">
 				<CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:gap-8">
@@ -780,7 +780,7 @@ function DashboardSkeleton() {
 			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
 				{Array.from({ length: 5 }).map((_, i) => (
 					<Card key={i} className="border-border shadow-sm">
-						<CardHeader className="pb-2 space-y-4">
+						<CardHeader className="space-y-4 pb-2">
 							<div className="flex items-start justify-between">
 								<Skeleton className="h-3 w-16" />
 								<Skeleton className="size-9 rounded-lg" />

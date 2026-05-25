@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { Figtree, Geist, Geist_Mono, Poppins, Montserrat } from "next/font/google"
+import { Figtree, Geist, Geist_Mono, Montserrat, Poppins } from "next/font/google"
 
 import { BreakpointIndicator } from "@/core/components/breakpoint-indicator"
 import { Toaster } from "@/core/components/ui/sonner"
@@ -50,7 +50,9 @@ export default function RootLayout({
 }>) {
 	return (
 		<html lang="en" className={figtree.variable} suppressHydrationWarning>
-			<body className={`${geistSans.variable} ${geistMono.variable} ${poppins.variable} ${montserrat.variable} antialiased`}>
+			<body
+				className={`${geistSans.variable} ${geistMono.variable} ${poppins.variable} ${montserrat.variable} antialiased`}
+			>
 				<AuthProvider>
 					<QueryProvider>
 						<ThemeProvider

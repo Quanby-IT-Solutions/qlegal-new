@@ -2,10 +2,10 @@
 
 import * as React from "react"
 import type { Route } from "next"
-import Link from "next/link"
 import Image from "next/image"
+import Link from "next/link"
+import { AnimatePresence, motion } from "framer-motion"
 import { useTheme } from "next-themes"
-import { motion, AnimatePresence } from "framer-motion"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
@@ -148,14 +148,14 @@ export function FullPageSocialAuth({
 			: "Continue with Google. First-time users choose Attorney / ENP or Client inside onboarding."
 
 	return (
-		<div className="relative min-h-screen w-full overflow-hidden bg-[var(--background)] font-sans antialiased selection:bg-[var(--primary)]/10 selection:text-[var(--primary)] flex flex-col lg:flex-row">
-
+		<div className="relative flex min-h-screen w-full flex-col overflow-hidden bg-[var(--background)] font-sans antialiased selection:bg-[var(--primary)]/10 selection:text-[var(--primary)] lg:flex-row">
 			{/* Ambient background decorations */}
 			{/* 1. Animated gradient orb */}
 			<motion.div
-				className="absolute top-1/4 left-1/4 -translate-x-1/2 -translate-y-1/2 w-[350px] h-[350px] md:w-[600px] md:h-[600px] rounded-full blur-[100px] md:blur-[140px] pointer-events-none opacity-[0.1] dark:opacity-[0.14]"
+				className="pointer-events-none absolute top-1/4 left-1/4 h-[350px] w-[350px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-[0.1] blur-[100px] md:h-[600px] md:w-[600px] md:blur-[140px] dark:opacity-[0.14]"
 				style={{
-					background: "radial-gradient(circle, var(--accent) 0%, var(--primary) 40%, var(--secondary) 80%, var(--chart-4) 100%)",
+					background:
+						"radial-gradient(circle, var(--accent) 0%, var(--primary) 40%, var(--secondary) 80%, var(--chart-4) 100%)",
 				}}
 				animate={{
 					scale: [1, 1.15, 0.95, 1.05, 1],
@@ -170,7 +170,8 @@ export function FullPageSocialAuth({
 			/>
 
 			{/* 2. Thin grid lines representing legal document margins */}
-			<div className="absolute inset-0 pointer-events-none opacity-[0.03] dark:opacity-[0.05]"
+			<div
+				className="pointer-events-none absolute inset-0 opacity-[0.03] dark:opacity-[0.05]"
 				style={{
 					backgroundImage: `
 						linear-gradient(to right, var(--border) 1px, transparent 1px),
@@ -181,15 +182,15 @@ export function FullPageSocialAuth({
 			/>
 
 			{/* 3. Margin vertical red lines suggesting legal notepad margins */}
-			<div className="absolute left-[8%] inset-y-0 w-px bg-red-500/10 pointer-events-none hidden lg:block" />
-			<div className="absolute left-[8.2%] inset-y-0 w-px bg-red-500/5 pointer-events-none hidden lg:block" />
+			<div className="pointer-events-none absolute inset-y-0 left-[8%] hidden w-px bg-red-500/10 lg:block" />
+			<div className="pointer-events-none absolute inset-y-0 left-[8.2%] hidden w-px bg-red-500/5 lg:block" />
 
 			{/* Top Right Header for Theme Switcher */}
 			<div className="absolute top-6 right-6 z-50">
 				{mounted && (
 					<button
 						onClick={() => setTheme(isDark ? "light" : "dark")}
-						className="relative w-14 h-8 rounded-full p-1 cursor-pointer transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[var(--ring)] flex items-center justify-between px-2 shadow-sm border border-[var(--border)]"
+						className="relative flex h-8 w-14 cursor-pointer items-center justify-between rounded-full border border-[var(--border)] p-1 px-2 shadow-sm transition-all duration-300 focus:ring-2 focus:ring-[var(--ring)] focus:outline-none"
 						style={{
 							background: isDark
 								? "linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%)"
@@ -198,19 +199,38 @@ export function FullPageSocialAuth({
 						aria-label="Toggle theme"
 					>
 						{/* Sun icon */}
-						<svg className={`size-3.5 transition-opacity ${isDark ? "opacity-30 text-white/50" : "opacity-100 text-amber-600"}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+						<svg
+							className={`size-3.5 transition-opacity ${isDark ? "text-white/50 opacity-30" : "text-amber-600 opacity-100"}`}
+							fill="none"
+							viewBox="0 0 24 24"
+							stroke="currentColor"
+							strokeWidth={2}
+						>
 							<circle cx="12" cy="12" r="4" />
-							<path strokeLinecap="round" d="M12 2v2M12 20v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M2 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+							<path
+								strokeLinecap="round"
+								d="M12 2v2M12 20v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M2 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"
+							/>
 						</svg>
 
 						{/* Moon icon */}
-						<svg className={`size-3.5 transition-opacity ${isDark ? "opacity-100 text-indigo-200" : "opacity-30 text-purple-400"}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-							<path strokeLinecap="round" strokeLinejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+						<svg
+							className={`size-3.5 transition-opacity ${isDark ? "text-indigo-200 opacity-100" : "text-purple-400 opacity-30"}`}
+							fill="none"
+							viewBox="0 0 24 24"
+							stroke="currentColor"
+							strokeWidth={2}
+						>
+							<path
+								strokeLinecap="round"
+								strokeLinejoin="round"
+								d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"
+							/>
 						</svg>
 
 						{/* Slider Thumb */}
 						<motion.div
-							className="absolute left-[3px] size-6 rounded-full bg-white shadow-md flex items-center justify-center pointer-events-none"
+							className="pointer-events-none absolute left-[3px] flex size-6 items-center justify-center rounded-full bg-white shadow-md"
 							animate={{ x: isDark ? 24 : 0 }}
 							transition={{ type: "spring", stiffness: 450, damping: 22 }}
 						/>
@@ -219,43 +239,52 @@ export function FullPageSocialAuth({
 			</div>
 
 			{/* LEFT COLUMN — BRAND SHOWCASE PANEL (Desktop, 55%) / HEADER (Mobile) */}
-			<div className="relative w-full lg:w-[55%] flex flex-col justify-center px-6 py-12 md:px-12 lg:px-20 overflow-hidden border-b lg:border-b-0 lg:border-r border-[var(--border)] bg-[#0B0414]">
+			<div className="relative flex w-full flex-col justify-center overflow-hidden border-b border-[var(--border)] bg-[#0B0414] px-6 py-12 md:px-12 lg:w-[55%] lg:border-r lg:border-b-0 lg:px-20">
 				{/* Brand wash background inside Left Column */}
 				<div
-					className="absolute inset-0 opacity-80 pointer-events-none"
+					className="pointer-events-none absolute inset-0 opacity-80"
 					style={{
-						background: "radial-gradient(circle at bottom left, var(--primary) 0%, transparent 65%), radial-gradient(circle at top right, var(--accent) 0%, transparent 60%), radial-gradient(circle at center, var(--secondary) 0%, transparent 70%)",
+						background:
+							"radial-gradient(circle at bottom left, var(--primary) 0%, transparent 65%), radial-gradient(circle at top right, var(--accent) 0%, transparent 60%), radial-gradient(circle at center, var(--secondary) 0%, transparent 70%)",
 					}}
 				/>
-				<div className="absolute inset-0 bg-black/20 pointer-events-none backdrop-blur-[1px]" />
+				<div className="pointer-events-none absolute inset-0 bg-black/20 backdrop-blur-[1px]" />
 
 				{/* Floating security/legal motifs */}
-				<div className="absolute inset-0 overflow-hidden pointer-events-none select-none">
+				<div className="pointer-events-none absolute inset-0 overflow-hidden select-none">
 					{/* Floating scales of justice */}
 					<motion.div
-						className="absolute text-white/5 dark:text-white/10 top-[15%] left-[20%] size-12"
+						className="absolute top-[15%] left-[20%] size-12 text-white/5 dark:text-white/10"
 						animate={{ y: [0, -15, 0], rotate: [0, 8, 0] }}
 						transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }}
 					>
 						<svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-							<path strokeLinecap="round" strokeLinejoin="round" d="M12 3v17M9 20h6M4 7h16M4 7l-3 7h6l-3-7zM20 7l-3 7h6l-3-7z" />
+							<path
+								strokeLinecap="round"
+								strokeLinejoin="round"
+								d="M12 3v17M9 20h6M4 7h16M4 7l-3 7h6l-3-7zM20 7l-3 7h6l-3-7z"
+							/>
 						</svg>
 					</motion.div>
 
 					{/* Floating document with seal */}
 					<motion.div
-						className="absolute text-white/5 dark:text-white/10 bottom-[20%] left-[15%] size-16"
+						className="absolute bottom-[20%] left-[15%] size-16 text-white/5 dark:text-white/10"
 						animate={{ y: [0, 20, 0], rotate: [0, -12, 0] }}
 						transition={{ duration: 22, repeat: Infinity, ease: "easeInOut", delay: 2 }}
 					>
 						<svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-							<path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+							<path
+								strokeLinecap="round"
+								strokeLinejoin="round"
+								d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+							/>
 						</svg>
 					</motion.div>
 
 					{/* Floating lock */}
 					<motion.div
-						className="absolute text-white/5 dark:text-white/10 top-[25%] right-[20%] size-10"
+						className="absolute top-[25%] right-[20%] size-10 text-white/5 dark:text-white/10"
 						animate={{ y: [0, -12, 0], rotate: [0, 15, 0] }}
 						transition={{ duration: 16, repeat: Infinity, ease: "easeInOut", delay: 1 }}
 					>
@@ -267,7 +296,7 @@ export function FullPageSocialAuth({
 
 					{/* Floating signature flourish */}
 					<motion.div
-						className="absolute text-white/5 dark:text-white/10 bottom-[12%] right-[25%] size-14"
+						className="absolute right-[25%] bottom-[12%] size-14 text-white/5 dark:text-white/10"
 						animate={{ y: [0, 15, 0], rotate: [0, 10, 0] }}
 						transition={{ duration: 20, repeat: Infinity, ease: "easeInOut", delay: 3 }}
 					>
@@ -278,7 +307,7 @@ export function FullPageSocialAuth({
 
 					{/* Massive faint Q monogram */}
 					<motion.div
-						className="absolute text-white/[0.03] dark:text-white/[0.06] -bottom-32 -left-32 w-[480px] h-[480px] pointer-events-none select-none"
+						className="pointer-events-none absolute -bottom-32 -left-32 h-[480px] w-[480px] text-white/[0.03] select-none dark:text-white/[0.06]"
 						animate={{ rotate: 360 }}
 						transition={{ duration: 120, repeat: Infinity, ease: "linear" }}
 					>
@@ -290,7 +319,7 @@ export function FullPageSocialAuth({
 				</div>
 
 				{/* Main Content Area in Left Brand Column */}
-				<div className="relative z-10 max-w-xl mx-auto lg:mx-0 flex flex-col gap-8 lg:gap-14 text-left">
+				<div className="relative z-10 mx-auto flex max-w-xl flex-col gap-8 text-left lg:mx-0 lg:gap-14">
 					{/* 1. Brand Identity Block */}
 					<motion.div
 						initial={{ opacity: 0, y: 15 }}
@@ -304,7 +333,7 @@ export function FullPageSocialAuth({
 							width={320}
 							height={90}
 							priority
-							className="h-16 md:h-20 w-auto object-contain brightness-0 invert drop-shadow-[0_4px_12px_rgba(0,0,0,0.3)]"
+							className="h-16 w-auto object-contain brightness-0 drop-shadow-[0_4px_12px_rgba(0,0,0,0.3)] invert md:h-20"
 						/>
 					</motion.div>
 
@@ -314,7 +343,7 @@ export function FullPageSocialAuth({
 							initial={{ opacity: 0, y: 20 }}
 							animate={{ opacity: 1, y: 0 }}
 							transition={{ type: "spring", stiffness: 100, damping: 18, delay: 0.3 }}
-							className="font-poppins font-semibold text-2xl md:text-4xl text-white leading-tight md:leading-snug"
+							className="font-poppins text-2xl leading-tight font-semibold text-white md:text-4xl md:leading-snug"
 						>
 							Digital notarization made secure, simple, and trusted.
 						</motion.h1>
@@ -322,9 +351,10 @@ export function FullPageSocialAuth({
 							initial={{ opacity: 0, y: 20 }}
 							animate={{ opacity: 1, y: 0 }}
 							transition={{ type: "spring", stiffness: 100, damping: 18, delay: 0.4 }}
-							className="font-montserrat text-sm md:text-base text-white/85 leading-relaxed"
+							className="font-montserrat text-sm leading-relaxed text-white/85 md:text-base"
 						>
-							Q LEGAL is your all-in-one platform for electronic notarization. We provide a seamless, secure, and officially recognized way to notarize documents online.
+							Q LEGAL is your all-in-one platform for electronic notarization. We provide a
+							seamless, secure, and officially recognized way to notarize documents online.
 						</motion.p>
 					</div>
 
@@ -350,9 +380,15 @@ export function FullPageSocialAuth({
 								hidden: { opacity: 0, scale: 0.9, y: 5 },
 								visible: { opacity: 1, scale: 1, y: 0 },
 							}}
-							className="inline-flex items-center px-3 py-1.5 rounded-full bg-white/10 dark:bg-white/5 border border-white/20 dark:border-white/10 font-mono text-[10px] md:text-xs text-white shadow-sm backdrop-blur-sm"
+							className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-3 py-1.5 font-mono text-[10px] text-white shadow-sm backdrop-blur-sm md:text-xs dark:border-white/10 dark:bg-white/5"
 						>
-							<svg className="size-3 text-white/90 mr-1.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+							<svg
+								className="mr-1.5 size-3 shrink-0 text-white/90"
+								fill="none"
+								viewBox="0 0 24 24"
+								stroke="currentColor"
+								strokeWidth={2}
+							>
 								<circle cx="12" cy="12" r="10" />
 								<circle cx="12" cy="12" r="6" strokeDasharray="3 3" />
 								<path d="M12 8v8M8 12h8" />
@@ -365,9 +401,15 @@ export function FullPageSocialAuth({
 								hidden: { opacity: 0, scale: 0.9, y: 5 },
 								visible: { opacity: 1, scale: 1, y: 0 },
 							}}
-							className="inline-flex items-center px-3 py-1.5 rounded-full bg-white/10 dark:bg-white/5 border border-white/20 dark:border-white/10 font-mono text-[10px] md:text-xs text-white shadow-sm backdrop-blur-sm"
+							className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-3 py-1.5 font-mono text-[10px] text-white shadow-sm backdrop-blur-sm md:text-xs dark:border-white/10 dark:bg-white/5"
 						>
-							<svg className="size-3 text-white/90 mr-1.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+							<svg
+								className="mr-1.5 size-3 shrink-0 text-white/90"
+								fill="none"
+								viewBox="0 0 24 24"
+								stroke="currentColor"
+								strokeWidth={2}
+							>
 								<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
 							</svg>
 							Data Privacy Act
@@ -378,10 +420,20 @@ export function FullPageSocialAuth({
 								hidden: { opacity: 0, scale: 0.9, y: 5 },
 								visible: { opacity: 1, scale: 1, y: 0 },
 							}}
-							className="inline-flex items-center px-3 py-1.5 rounded-full bg-white/10 dark:bg-white/5 border border-white/20 dark:border-white/10 font-mono text-[10px] md:text-xs text-white shadow-sm backdrop-blur-sm"
+							className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-3 py-1.5 font-mono text-[10px] text-white shadow-sm backdrop-blur-sm md:text-xs dark:border-white/10 dark:bg-white/5"
 						>
-							<svg className="size-3 text-white/90 mr-1.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-								<path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+							<svg
+								className="mr-1.5 size-3 shrink-0 text-white/90"
+								fill="none"
+								viewBox="0 0 24 24"
+								stroke="currentColor"
+								strokeWidth={2}
+							>
+								<path
+									strokeLinecap="round"
+									strokeLinejoin="round"
+									d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+								/>
 							</svg>
 							Verified Identity
 						</motion.div>
@@ -391,9 +443,15 @@ export function FullPageSocialAuth({
 								hidden: { opacity: 0, scale: 0.9, y: 5 },
 								visible: { opacity: 1, scale: 1, y: 0 },
 							}}
-							className="inline-flex items-center px-3 py-1.5 rounded-full bg-white/10 dark:bg-white/5 border border-white/20 dark:border-white/10 font-mono text-[10px] md:text-xs text-white shadow-sm backdrop-blur-sm"
+							className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-3 py-1.5 font-mono text-[10px] text-white shadow-sm backdrop-blur-sm md:text-xs dark:border-white/10 dark:bg-white/5"
 						>
-							<svg className="size-3 text-white/90 mr-1.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+							<svg
+								className="mr-1.5 size-3 shrink-0 text-white/90"
+								fill="none"
+								viewBox="0 0 24 24"
+								stroke="currentColor"
+								strokeWidth={2}
+							>
 								<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
 								<path d="M14 2v6h6" />
 								<path d="M8 13h8M8 17h5" />
@@ -405,16 +463,15 @@ export function FullPageSocialAuth({
 			</div>
 
 			{/* RIGHT COLUMN — AUTHENTICATION CARD (Desktop, 45%) */}
-			<div className="relative w-full lg:w-[45%] flex flex-col justify-center px-4 py-12 md:px-8 lg:px-12 z-20">
-				<div className="w-full max-w-md mx-auto flex flex-col gap-6 lg:gap-8">
-
+			<div className="relative z-20 flex w-full flex-col justify-center px-4 py-12 md:px-8 lg:w-[45%] lg:px-12">
+				<div className="mx-auto flex w-full max-w-md flex-col gap-6 lg:gap-8">
 					{/* Above Card Header */}
 					<div className="space-y-4 text-center lg:text-left">
 						<motion.span
 							initial={{ opacity: 0, scale: 0.9 }}
 							animate={{ opacity: 1, scale: 1 }}
 							transition={{ type: "spring", stiffness: 100, damping: 18, delay: 0.4 }}
-							className="border-[var(--border)] bg-[var(--background)]/60 text-[var(--muted-foreground)] inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-mono tracking-wide uppercase backdrop-blur"
+							className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--background)]/60 px-2.5 py-1 font-mono text-[11px] tracking-wide text-[var(--muted-foreground)] uppercase backdrop-blur"
 						>
 							{/* Pulsing Success Indicator */}
 							<motion.span
@@ -431,15 +488,22 @@ export function FullPageSocialAuth({
 								initial={{ opacity: 0, y: 15 }}
 								animate={{ opacity: 1, y: 0 }}
 								transition={{ type: "spring", stiffness: 100, damping: 18, delay: 0.5 }}
-								className="font-poppins font-bold text-3xl lg:text-4xl tracking-tight text-[var(--foreground)]"
+								className="font-poppins text-3xl font-bold tracking-tight text-[var(--foreground)] lg:text-4xl"
 							>
 								{heading === "Welcome back" ? (
 									<>
-										Welcome back to <span className="bg-clip-text text-transparent bg-gradient-to-r from-[var(--primary)] via-[var(--accent)] to-[var(--secondary)]">QLegal</span>
+										Welcome back to{" "}
+										<span className="bg-gradient-to-r from-[var(--primary)] via-[var(--accent)] to-[var(--secondary)] bg-clip-text text-transparent">
+											QLegal
+										</span>
 									</>
 								) : (
 									<>
-										Create your <span className="bg-clip-text text-transparent bg-gradient-to-r from-[var(--primary)] via-[var(--accent)] to-[var(--secondary)]">QLegal</span> account
+										Create your{" "}
+										<span className="bg-gradient-to-r from-[var(--primary)] via-[var(--accent)] to-[var(--secondary)] bg-clip-text text-transparent">
+											QLegal
+										</span>{" "}
+										account
 									</>
 								)}
 							</motion.h1>
@@ -448,7 +512,7 @@ export function FullPageSocialAuth({
 								initial={{ opacity: 0, y: 15 }}
 								animate={{ opacity: 1, y: 0 }}
 								transition={{ type: "spring", stiffness: 100, damping: 18, delay: 0.6 }}
-								className="font-montserrat text-sm text-[var(--muted-foreground)] leading-relaxed text-balance"
+								className="font-montserrat text-sm leading-relaxed text-balance text-[var(--muted-foreground)]"
 							>
 								{subtitle}
 							</motion.p>
@@ -468,15 +532,14 @@ export function FullPageSocialAuth({
 							animate={errorDetails ? { x: [0, -6, 6, -4, 4, 0] } : { x: 0 }}
 							transition={{ duration: 0.35, ease: "easeInOut" }}
 						>
-							<Card
-								className="border-[var(--border)] relative overflow-hidden shadow-xl shadow-black/5 dark:shadow-black/40 bg-[var(--card)] w-full"
-							>
+							<Card className="relative w-full overflow-hidden border-[var(--border)] bg-[var(--card)] shadow-xl shadow-black/5 dark:shadow-black/40">
 								{/* Shimmering Gradient Top Accent Line */}
 								<motion.div
 									aria-hidden="true"
 									className="absolute inset-x-0 top-0 h-[3px]"
 									style={{
-										background: "linear-gradient(90deg, var(--primary) 0%, var(--accent) 33%, var(--secondary) 66%, var(--chart-4) 100%, var(--primary) 200%)",
+										background:
+											"linear-gradient(90deg, var(--primary) 0%, var(--accent) 33%, var(--secondary) 66%, var(--chart-4) 100%, var(--primary) 200%)",
 										backgroundSize: "200% 100%",
 									}}
 									animate={{
@@ -497,53 +560,73 @@ export function FullPageSocialAuth({
 												initial={{ opacity: 0, height: 0, y: -10 }}
 												animate={{ opacity: 1, height: "auto", y: 0 }}
 												exit={{ opacity: 0, height: 0, y: -10 }}
-												className="border-l-[4px] border-[var(--destructive)] bg-[var(--destructive)]/8 flex gap-3 rounded-r-md border-y border-r border-[var(--border)] p-4 text-left overflow-hidden"
+												className="flex gap-3 overflow-hidden rounded-r-md border-y border-r border-l-[4px] border-[var(--border)] border-[var(--destructive)] bg-[var(--destructive)]/8 p-4 text-left"
 												role="alert"
 												aria-live="polite"
 											>
-												<span className="text-[var(--destructive)] shrink-0">
+												<span className="shrink-0 text-[var(--destructive)]">
 													{/* Custom geometric Warning Shield SVG */}
-													<svg className="size-5 text-[var(--destructive)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+													<svg
+														className="size-5 text-[var(--destructive)]"
+														fill="none"
+														viewBox="0 0 24 24"
+														stroke="currentColor"
+														strokeWidth={2}
+														strokeLinecap="round"
+														strokeLinejoin="round"
+													>
 														<path d="M12 9v4M12 17h.01" />
-														<path d="M12 2L2 7v5c0 5.25 4.2 9.4 10 11 5.8-1.6 10-5.75 10-11V7L12 2z" fill="currentColor" fillOpacity={0.1} />
+														<path
+															d="M12 2L2 7v5c0 5.25 4.2 9.4 10 11 5.8-1.6 10-5.75 10-11V7L12 2z"
+															fill="currentColor"
+															fillOpacity={0.1}
+														/>
 													</svg>
 												</span>
 												<div className="min-w-0 flex-1">
-													<p className="text-[var(--destructive)] text-xs font-semibold font-montserrat">{errorDetails.message}</p>
+													<p className="font-montserrat text-xs font-semibold text-[var(--destructive)]">
+														{errorDetails.message}
+													</p>
 													{(errorDetails.code ||
 														errorDetails.status !== undefined ||
 														errorDetails.name ||
 														errorDetails.endpoint) && (
-															<dl className="text-[var(--muted-foreground)] mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 font-mono text-[10px] leading-snug bg-black/5 dark:bg-white/5 p-2 rounded border border-[var(--border)]/50">
-																{errorDetails.code && (
-																	<>
-																		<dt className="font-semibold">code:</dt>
-																		<dd className="break-all text-left">{errorDetails.code}</dd>
-																	</>
-																)}
-																{errorDetails.status !== undefined && (
-																	<>
-																		<dt className="font-semibold">status:</dt>
-																		<dd className="break-all text-left">{String(errorDetails.status)}</dd>
-																	</>
-																)}
-																{errorDetails.name && (
-																	<>
-																		<dt className="font-semibold">name:</dt>
-																		<dd className="break-all text-left">{errorDetails.name}</dd>
-																	</>
-																)}
-																{errorDetails.endpoint && (
-																	<>
-																		<dt className="font-semibold">endpoint:</dt>
-																		<dd className="break-all text-left">{errorDetails.endpoint}</dd>
-																	</>
-																)}
-															</dl>
-														)}
-													<p className="text-[var(--muted-foreground)] mt-2.5 text-[10px] font-mono leading-relaxed">
+														<dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 rounded border border-[var(--border)]/50 bg-black/5 p-2 font-mono text-[10px] leading-snug text-[var(--muted-foreground)] dark:bg-white/5">
+															{errorDetails.code && (
+																<>
+																	<dt className="font-semibold">code:</dt>
+																	<dd className="text-left break-all">{errorDetails.code}</dd>
+																</>
+															)}
+															{errorDetails.status !== undefined && (
+																<>
+																	<dt className="font-semibold">status:</dt>
+																	<dd className="text-left break-all">
+																		{String(errorDetails.status)}
+																	</dd>
+																</>
+															)}
+															{errorDetails.name && (
+																<>
+																	<dt className="font-semibold">name:</dt>
+																	<dd className="text-left break-all">{errorDetails.name}</dd>
+																</>
+															)}
+															{errorDetails.endpoint && (
+																<>
+																	<dt className="font-semibold">endpoint:</dt>
+																	<dd className="text-left break-all">{errorDetails.endpoint}</dd>
+																</>
+															)}
+														</dl>
+													)}
+													<p className="mt-2.5 font-mono text-[10px] leading-relaxed text-[var(--muted-foreground)]">
 														Check the browser console for full details (filter by
-														<code className="font-semibold bg-black/5 dark:bg-white/5 px-1 py-0.5 rounded"> [SSO] </code>).
+														<code className="rounded bg-black/5 px-1 py-0.5 font-semibold dark:bg-white/5">
+															{" "}
+															[SSO]{" "}
+														</code>
+														).
 													</p>
 												</div>
 											</motion.div>
@@ -559,39 +642,51 @@ export function FullPageSocialAuth({
 										whileTap={{ scale: 0.98 }}
 									>
 										<Button
-											className="relative h-12 w-full gap-3 text-sm font-semibold shadow-md overflow-hidden border-0 text-white rounded-lg flex items-center justify-center font-montserrat cursor-pointer"
+											className="font-montserrat relative flex h-12 w-full cursor-pointer items-center justify-center gap-3 overflow-hidden rounded-lg border-0 text-sm font-semibold text-white shadow-md"
 											style={{
-												background: "linear-gradient(135deg, var(--primary) 0%, var(--accent) 40%, var(--secondary) 75%, var(--chart-4) 100%)",
+												background:
+													"linear-gradient(135deg, var(--primary) 0%, var(--accent) 40%, var(--secondary) 75%, var(--chart-4) 100%)",
 												backgroundSize: "150% 150%",
 											}}
 											disabled={isPending}
 											onClick={() => void handleContinueWithGoogle()}
 										>
 											{/* GoogleIcon */}
-											<span className="shrink-0 z-10 size-5 flex items-center justify-center">
+											<span className="z-10 flex size-5 shrink-0 items-center justify-center">
 												<GoogleIcon />
 											</span>
 
-											<span className="z-10 tracking-wide font-bold">
+											<span className="z-10 font-bold tracking-wide">
 												{isPending ? "Redirecting…" : "Continue with Google"}
 											</span>
 
 											{/* Loading Spinner */}
 											{isPending && (
 												<motion.svg
-													className="size-4 shrink-0 z-10 text-white"
+													className="z-10 size-4 shrink-0 text-white"
 													animate={{ rotate: 360 }}
 													transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
 													fill="none"
 													viewBox="0 0 24 24"
 												>
-													<circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-													<path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+													<circle
+														className="opacity-25"
+														cx="12"
+														cy="12"
+														r="10"
+														stroke="currentColor"
+														strokeWidth="4"
+													/>
+													<path
+														className="opacity-75"
+														fill="currentColor"
+														d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+													/>
 												</motion.svg>
 											)}
 
 											{/* Overlay for subtle brightness boost on hover */}
-											<span className="absolute inset-0 bg-white/0 hover:bg-white/10 transition-colors duration-200 pointer-events-none" />
+											<span className="pointer-events-none absolute inset-0 bg-white/0 transition-colors duration-200 hover:bg-white/10" />
 										</Button>
 									</motion.div>
 
@@ -600,11 +695,11 @@ export function FullPageSocialAuth({
 										initial={{ opacity: 0 }}
 										animate={{ opacity: 1 }}
 										transition={{ duration: 0.5, delay: 0.9 }}
-										className="text-[var(--muted-foreground)] flex items-center gap-3 text-[10px] font-mono tracking-widest uppercase"
+										className="flex items-center gap-3 font-mono text-[10px] tracking-widest text-[var(--muted-foreground)] uppercase"
 									>
-										<div className="bg-[var(--border)] h-px flex-1 opacity-70" />
+										<div className="h-px flex-1 bg-[var(--border)] opacity-70" />
 										<span>What you get</span>
-										<div className="bg-[var(--border)] h-px flex-1 opacity-70" />
+										<div className="h-px flex-1 bg-[var(--border)] opacity-70" />
 									</motion.div>
 
 									{/* Feature list */}
@@ -623,18 +718,26 @@ export function FullPageSocialAuth({
 										}}
 										className="space-y-4"
 									>
-										{FEATURES.map((feature) => (
+										{FEATURES.map(feature => (
 											<motion.li
 												key={feature.label}
 												variants={{
 													hidden: { opacity: 0, x: -10 },
 													visible: { opacity: 1, x: 0 },
 												}}
-												className="text-[var(--foreground)]/90 flex items-start gap-3 text-sm leading-snug font-montserrat"
+												className="font-montserrat flex items-start gap-3 text-sm leading-snug text-[var(--foreground)]/90"
 											>
-												<span className="bg-[var(--primary)]/10 text-[var(--primary)] inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-[var(--primary)]/5 shadow-sm">
+												<span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-[var(--primary)]/5 bg-[var(--primary)]/10 text-[var(--primary)] shadow-sm">
 													{feature.id === "notarization" && (
-														<svg className="size-4 text-[var(--primary)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+														<svg
+															className="size-4 text-[var(--primary)]"
+															fill="none"
+															viewBox="0 0 24 24"
+															stroke="currentColor"
+															strokeWidth={2}
+															strokeLinecap="round"
+															strokeLinejoin="round"
+														>
 															<path d="M12 3v17M9 20h6" />
 															<path d="M4 7h16" />
 															<path d="M4 7l-3 7h6l-3-7z" fill="currentColor" fillOpacity={0.15} />
@@ -644,22 +747,67 @@ export function FullPageSocialAuth({
 														</svg>
 													)}
 													{feature.id === "kyc" && (
-														<svg className="size-4 text-[var(--primary)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-															<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="currentColor" fillOpacity={0.15} />
-															<path d="M9 11l2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
+														<svg
+															className="size-4 text-[var(--primary)]"
+															fill="none"
+															viewBox="0 0 24 24"
+															stroke="currentColor"
+															strokeWidth={2}
+															strokeLinecap="round"
+															strokeLinejoin="round"
+														>
+															<path
+																d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"
+																fill="currentColor"
+																fillOpacity={0.15}
+															/>
+															<path
+																d="M9 11l2 2 4-4"
+																strokeLinecap="round"
+																strokeLinejoin="round"
+															/>
 														</svg>
 													)}
 													{feature.id === "sessions" && (
-														<svg className="size-4 text-[var(--primary)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-															<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" fill="currentColor" fillOpacity={0.15} />
+														<svg
+															className="size-4 text-[var(--primary)]"
+															fill="none"
+															viewBox="0 0 24 24"
+															stroke="currentColor"
+															strokeWidth={2}
+															strokeLinecap="round"
+															strokeLinejoin="round"
+														>
+															<path
+																d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"
+																fill="currentColor"
+																fillOpacity={0.15}
+															/>
 															<path d="M14 2v6h6" />
 															<path d="M16 13H8M12 17H8" />
 															<path d="M6 16c2-3 5-1 7-4s2-2 3-3" strokeWidth={1.5} />
 														</svg>
 													)}
 													{feature.id === "dashboard" && (
-														<svg className="size-4 text-[var(--primary)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-															<rect x="3" y="4" width="18" height="18" rx="2" ry="2" fill="currentColor" fillOpacity={0.15} />
+														<svg
+															className="size-4 text-[var(--primary)]"
+															fill="none"
+															viewBox="0 0 24 24"
+															stroke="currentColor"
+															strokeWidth={2}
+															strokeLinecap="round"
+															strokeLinejoin="round"
+														>
+															<rect
+																x="3"
+																y="4"
+																width="18"
+																height="18"
+																rx="2"
+																ry="2"
+																fill="currentColor"
+																fillOpacity={0.15}
+															/>
 															<line x1="16" y1="2" x2="16" y2="6" />
 															<line x1="8" y1="2" x2="8" y2="6" />
 															<line x1="3" y1="10" x2="21" y2="10" />
@@ -668,7 +816,7 @@ export function FullPageSocialAuth({
 														</svg>
 													)}
 												</span>
-												<span className="pt-1 select-none leading-relaxed">{feature.label}</span>
+												<span className="pt-1 leading-relaxed select-none">{feature.label}</span>
 											</motion.li>
 										))}
 									</motion.ul>
@@ -692,7 +840,7 @@ export function FullPageSocialAuth({
 						initial={{ opacity: 0 }}
 						animate={{ opacity: 1 }}
 						transition={{ duration: 0.5, delay: 1.2 }}
-						className="text-[var(--muted-foreground)] text-center text-sm font-montserrat"
+						className="font-montserrat text-center text-sm text-[var(--muted-foreground)]"
 					>
 						{mode === "register" ? (
 							<>
@@ -703,7 +851,7 @@ export function FullPageSocialAuth({
 											? `/login?redirect=${encodeURIComponent(postAuthRedirectPath)}`
 											: "/login") as Route
 									}
-									className="text-[var(--foreground)] font-semibold underline-offset-4 hover:underline hover:text-[var(--primary)] transition-colors"
+									className="font-semibold text-[var(--foreground)] underline-offset-4 transition-colors hover:text-[var(--primary)] hover:underline"
 								>
 									Sign in
 								</Link>
@@ -717,7 +865,7 @@ export function FullPageSocialAuth({
 											? `/register?redirect=${encodeURIComponent(postAuthRedirectPath)}`
 											: "/register") as Route
 									}
-									className="text-[var(--foreground)] font-semibold underline-offset-4 hover:underline hover:text-[var(--primary)] transition-colors"
+									className="font-semibold text-[var(--foreground)] underline-offset-4 transition-colors hover:text-[var(--primary)] hover:underline"
 								>
 									Create an account
 								</Link>
@@ -726,10 +874,7 @@ export function FullPageSocialAuth({
 					</motion.p>
 
 					{/* DEV ONLY — Quick Access Panel */}
-					{process.env.NODE_ENV === "development" && (
-						<LandingAdminLoginDialog isDevAccess />
-					)}
-
+					{process.env.NODE_ENV === "development" && <LandingAdminLoginDialog isDevAccess />}
 				</div>
 			</div>
 		</div>
