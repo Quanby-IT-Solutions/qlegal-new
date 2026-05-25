@@ -37,6 +37,7 @@ import { ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import {
 	Card,
 	CardContent,
@@ -754,17 +755,67 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 	)
 }
 
+function DashboardSkeleton() {
+	return (
+		<div className="space-y-8 animate-in fade-in duration-500">
+			{/* Profile Header Skeleton */}
+			<Card className="border-border shadow-sm">
+				<CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:gap-8">
+					<Skeleton className="size-20 rounded-full sm:size-24" />
+					<div className="flex-1 space-y-4">
+						<Skeleton className="h-8 w-48" />
+						<div className="flex gap-4">
+							<Skeleton className="h-4 w-32" />
+							<Skeleton className="h-4 w-24" />
+						</div>
+						<div className="flex gap-2">
+							<Skeleton className="h-6 w-24 rounded-full" />
+							<Skeleton className="h-6 w-32 rounded-full" />
+						</div>
+					</div>
+				</CardContent>
+			</Card>
+
+			{/* Stat Cards Grid Skeleton */}
+			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+				{Array.from({ length: 5 }).map((_, i) => (
+					<Card key={i} className="border-border shadow-sm">
+						<CardHeader className="pb-2 space-y-4">
+							<div className="flex items-start justify-between">
+								<Skeleton className="h-3 w-16" />
+								<Skeleton className="size-9 rounded-lg" />
+							</div>
+							<Skeleton className="h-5 w-24" />
+						</CardHeader>
+						<CardContent>
+							<Skeleton className="h-3 w-3/4" />
+						</CardContent>
+					</Card>
+				))}
+			</div>
+
+			{/* Big Card Skeleton */}
+			<Card className="border-border shadow-sm">
+				<CardHeader>
+					<Skeleton className="h-6 w-40" />
+				</CardHeader>
+				<CardContent className="space-y-4">
+					<Skeleton className="h-12 w-full" />
+					<div className="flex gap-2 pt-2">
+						<Skeleton className="h-10 w-40" />
+						<Skeleton className="h-10 w-40" />
+					</div>
+				</CardContent>
+			</Card>
+		</div>
+	)
+}
+
 export function DashboardContent({ initialProfile }: { initialProfile: UserProfile | null }) {
 	const q = useAuthProfileMeQuery(initialProfile)
 
 	if (q.isPending) {
-		return (
-			<Card className="border-border shadow-sm">
-				<CardContent className="py-16">
-					<LoadingState message="Loading dashboard…" />
-				</CardContent>
-			</Card>
-		)
+		return <DashboardSkeleton />
 	}
 	if (q.isError || !q.data) {
 		return (

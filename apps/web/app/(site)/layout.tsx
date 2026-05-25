@@ -18,11 +18,8 @@ export default async function SiteLayout({
 
 	const shell = (
 		<>
-			<SiteNavServer />
+			<SiteNavServer>{children}</SiteNavServer>
 			<SiteRealtimeClient />
-			<main className="flex flex-1 flex-col">
-				<div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">{children}</div>
-			</main>
 		</>
 	)
 

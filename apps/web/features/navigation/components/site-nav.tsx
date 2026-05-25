@@ -4,157 +4,636 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Menu01FreeIcons } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+import Image from "next/image"
+import { motion, AnimatePresence } from "framer-motion"
+import { useTheme } from "next-themes"
 
 import { Logo } from "@/core/components/logo"
-import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Button } from "@/core/components/ui/button"
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuSeparator,
-	DropdownMenuTrigger,
-} from "@/core/components/ui/dropdown-menu"
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/core/components/ui/sheet"
-import { useIsMobile } from "@/core/hooks/use-mobile"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
-import { filterNavByRole, siteNavItems, type SiteRole } from "@/features/navigation/nav-config"
+import { getNavItemsByRole, type SiteRole } from "@/features/navigation/nav-config"
+
+// Premium Inline SVGs for Visual Identity
+const LogoIcon = () => (
+	<Image
+		src="/LOGO.png"
+		alt="Q Legal Logo"
+		width={36}
+		height={36}
+		className="size-9 object-contain select-none pointer-events-none"
+		priority
+	/>
+)
+
+const BellIcon = ({ className }: { className?: string }) => (
+	<svg className={cn("size-5", className)} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" xmlns="http://www.w3.org/2000/svg">
+		<path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+	</svg>
+)
+
+const PlusIcon = ({ className }: { className?: string }) => (
+	<svg className={cn("size-5", className)} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" xmlns="http://www.w3.org/2000/svg">
+		<path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+	</svg>
+)
+
+const SunIcon = ({ className }: { className?: string }) => (
+	<svg className={cn("size-4", className)} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" xmlns="http://www.w3.org/2000/svg">
+		<path strokeLinecap="round" strokeLinejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m12.728 0l-.707-.707M6.343 6.343l-.707-.707M12 8a4 4 0 100 8 4 4 0 000-8z" />
+	</svg>
+)
+
+const MoonIcon = ({ className }: { className?: string }) => (
+	<svg className={cn("size-4", className)} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" xmlns="http://www.w3.org/2000/svg">
+		<path strokeLinecap="round" strokeLinejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+	</svg>
+)
+
+const LogoutIcon = ({ className }: { className?: string }) => (
+	<svg className={cn("size-4", className)} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" xmlns="http://www.w3.org/2000/svg">
+		<path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+	</svg>
+)
+
+const UserIcon = ({ className }: { className?: string }) => (
+	<svg className={cn("size-4", className)} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" xmlns="http://www.w3.org/2000/svg">
+		<path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+	</svg>
+)
+
+const SettingsIcon = ({ className }: { className?: string }) => (
+	<svg className={cn("size-4", className)} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" xmlns="http://www.w3.org/2000/svg">
+		<path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+		<circle cx="12" cy="12" r="3" strokeLinecap="round" strokeLinejoin="round" />
+	</svg>
+)
+
+const ShieldIcon = ({ className }: { className?: string }) => (
+	<svg className={cn("size-4", className)} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" xmlns="http://www.w3.org/2000/svg">
+		<path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+	</svg>
+)
+
+const HelpIcon = ({ className }: { className?: string }) => (
+	<svg className={cn("size-4", className)} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" xmlns="http://www.w3.org/2000/svg">
+		<path strokeLinecap="round" strokeLinejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+	</svg>
+)
+
+const MenuIcon = ({ className }: { className?: string }) => (
+	<svg className={cn("size-6", className)} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" xmlns="http://www.w3.org/2000/svg">
+		<path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+	</svg>
+)
+
+interface Notification {
+	id: string
+	message: string
+	time: string
+	urgency: "critical" | "accent" | "info"
+}
 
 interface SiteNavProps {
 	user: { name: string; email: string; image?: string | null } | null
 	role: SiteRole | null
 }
 
-export function SiteNav({ user, role }: SiteNavProps) {
+const mockNotifications: Record<string, Notification[]> = {
+	client: [
+		{ id: "c1", message: "Your appointment with Atty. Santos is in 30 min", time: "2 min ago", urgency: "critical" },
+		{ id: "c2", message: "Document ready to sign: E-Notary Appointment Form", time: "1 hour ago", urgency: "accent" },
+		{ id: "c3", message: "Notarized PDF available for download", time: "1 day ago", urgency: "info" }
+	],
+	enp: [
+		{ id: "e1", message: "New booking request from Sean Palacay", time: "5 min ago", urgency: "accent" },
+		{ id: "e2", message: "Notarization Session starting in 15 min", time: "12 min ago", urgency: "critical" },
+		{ id: "e3", message: "Witness Jethro has joined the room", time: "25 min ago", urgency: "info" },
+		{ id: "e4", message: "Document signed by Principal — ready for seal", time: "1 hour ago", urgency: "accent" }
+	],
+	ena: [
+		{ id: "n1", message: "Support ticket escalated: ENP Commission Sync Failure", time: "10 min ago", urgency: "critical" },
+		{ id: "n2", message: "Provisioning request pending for 3 new attorneys", time: "3 hours ago", urgency: "accent" }
+	],
+	admin: [
+		{ id: "a1", message: "System alert: CPU load at 92% on video server", time: "1 min ago", urgency: "critical" },
+		{ id: "a2", message: "Failed login attempts spike detected (IP: 110.54.x.x)", time: "15 min ago", urgency: "critical" },
+		{ id: "a3", message: "SC Central Notarial Database sync status: Healthy", time: "2 hours ago", urgency: "info" }
+	],
+	witness: [
+		{ id: "w1", message: "You are invited as a witness by Sean Palacay", time: "20 min ago", urgency: "critical" },
+		{ id: "w2", message: "Session starting in 15 min", time: "30 min ago", urgency: "accent" }
+	]
+}
+
+const mockQuickActions: Record<string, string[]> = {
+	client: ["Book Notarization", "Upload Document", "Find a Notary"],
+	enp: ["Start QuickSign Session", "Block Time", "Add Template"],
+	ena: ["Register Notary", "Provision User", "View Reports"],
+	admin: ["Create System User", "View System Health", "Download Audit Logs"],
+	witness: ["Join Active Session"]
+}
+
+export function SiteNav({ user, role, children }: SiteNavProps & { children?: React.ReactNode }) {
 	const pathname = usePathname()
-	const isMobile = useIsMobile()
-	const [drawerOpen, setDrawerOpen] = React.useState(false)
 	const [mounted, setMounted] = React.useState(false)
+	const [bellOpen, setBellOpen] = React.useState(false)
+	const [actionsOpen, setActionsOpen] = React.useState(false)
+	const [userMenuOpen, setUserMenuOpen] = React.useState(false)
+	const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
+
+	const { resolvedTheme, setTheme } = useTheme()
+	const signOut = useSignOutMutation()
+	const conversationsQuery = useConversationsQuery()
+
 	React.useEffect(() => {
 		setMounted(true)
 	}, [])
-	const signOut = useSignOutMutation()
-	const visibleNavItems = filterNavByRole(siteNavItems, role)
-	const conversationsQuery = useConversationsQuery()
-	const convs = conversationsQuery.data as Conversation[] | undefined
-	const unreadCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
 
-	const navLinks = visibleNavItems.map(item => {
-		const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`)
-		return (
-			<Link
-				key={item.href}
-				href={item.href as Route}
-				className={cn(
-					"hover:text-foreground relative text-sm font-medium transition-colors after:absolute after:-bottom-2 after:left-0 after:h-0.5 after:w-full after:rounded-full after:transition-colors",
-					isActive
-						? "text-foreground after:bg-primary"
-						: "text-muted-foreground after:bg-transparent"
-				)}
-				onClick={() => setDrawerOpen(false)}
-			>
-				{item.label}
-				{item.href === "/messages" && unreadCount > 0 && (
-					<span className="bg-destructive text-destructive-foreground absolute -top-1.5 -right-3 flex size-4 items-center justify-center rounded-full text-[10px] font-bold">
-						{unreadCount > 9 ? "9+" : unreadCount}
-					</span>
-				)}
-			</Link>
-		)
-	})
+	const activeRole: SiteRole = role || "client"
+	const visibleNavItems = getNavItemsByRole(activeRole)
+
+	const convs = conversationsQuery.data as Conversation[] | undefined
+	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
+
+	const activeNotifications = (mockNotifications[activeRole === "attorney_enp" ? "enp" : activeRole] || mockNotifications.client) ?? []
+	const activeQuickActions = (mockQuickActions[activeRole === "attorney_enp" ? "enp" : activeRole] || mockQuickActions.client) ?? []
+
+	// Urgency styling for notification dots
+	const getUrgencyColor = (urgency: Notification["urgency"]) => {
+		switch (urgency) {
+			case "critical":
+				return "bg-destructive border-red-500 shadow-red-500/50 animate-pulse"
+			case "accent":
+				return "bg-accent border-magenta-500 shadow-magenta-500/50"
+			default:
+				return "bg-cyan-500 border-cyan-400"
+		}
+	}
+
+	const getRoleGradientPill = (userRole: SiteRole) => {
+		switch (userRole) {
+			case "client":
+				return "from-pink-500 to-rose-400 shadow-pink-500/10 text-white font-medium"
+			case "enp":
+			case "attorney_enp":
+				return "from-primary to-accent shadow-purple-500/10 text-white font-medium"
+			case "ena":
+				return "from-purple-500 to-pink-500 shadow-pink-500/10 text-white font-medium"
+			case "admin":
+				return "bg-primary shadow-purple-950/20 text-white font-medium"
+			default:
+				return "from-pink-500 to-rose-400 text-white"
+		}
+	}
+
+	const getRoleDisplay = (userRole: SiteRole) => {
+		switch (userRole) {
+			case "client":
+				return "Client"
+			case "enp":
+			case "attorney_enp":
+				return "ENP"
+			case "ena":
+				return "ENA"
+			case "admin":
+				return "Admin"
+			case "witness":
+				return "Witness"
+			default:
+				return "Client"
+		}
+	}
 
 	return (
-		<header className="bg-background/95 supports-backdrop-filter:bg-background/60 sticky top-0 z-40 border-b backdrop-blur">
-			<div className="relative mx-auto flex h-14 w-full max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
-				<Logo href="/" size="default" text="Quanby Legal" />
-
-				{/* Desktop nav */}
-				<nav className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-5 md:flex">
-					{navLinks}
-				</nav>
-
-				<div className="ml-auto flex items-center gap-2">
-					{mounted && user && (
-						<DropdownMenu>
-							<DropdownMenuTrigger
-								render={
-									<Button variant="ghost" className="relative size-8 rounded-full" size="icon" />
-								}
-							>
-								<Avatar size="sm">
-									{user.image && <AvatarImage src={user.image} alt={user.name} />}
-									<AvatarFallback>{getInitials(user.name)}</AvatarFallback>
-								</Avatar>
-							</DropdownMenuTrigger>
-							<DropdownMenuContent align="end" className="w-48">
-								<div className="px-2 py-1.5">
-									<p className="text-sm font-medium">{user.name}</p>
-									<p className="text-muted-foreground text-xs">{user.email}</p>
-								</div>
-								<DropdownMenuSeparator />
-								<DropdownMenuItem render={<Link href={"/profile" as Route} />}>
-									Profile
-								</DropdownMenuItem>
-								<DropdownMenuSeparator />
-								<div className="flex items-center justify-between px-2 py-1.5">
-									<p className="text-sm">Theme</p>
-									<ThemeSwitcher />
-								</div>
-								<DropdownMenuSeparator />
-								<DropdownMenuItem onClick={() => signOut.mutate()} disabled={signOut.isPending}>
-									{signOut.isPending ? "Signing out..." : "Sign out"}
-								</DropdownMenuItem>
-							</DropdownMenuContent>
-						</DropdownMenu>
-					)}
-
-					{/* Mobile hamburger */}
-					{isMobile && (
-						<Button
-							variant="ghost"
-							size="icon"
-							className="md:hidden"
-							onClick={() => setDrawerOpen(true)}
-							aria-label="Open navigation menu"
+		<div className="relative flex min-h-screen flex-col bg-background text-foreground transition-colors duration-300">
+			{/* Fixed Premium Header */}
+			<header className="sticky top-0 z-50 w-full border-b border-border bg-background/85 backdrop-blur-md">
+				<div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+					
+					{/* Left Section: Logo & Brand Wordmark */}
+					<Link href="/dashboard" className="flex items-center gap-3 group focus-visible:outline-none">
+						<motion.div 
+							whileHover={{ scale: 1.05 }}
+							whileTap={{ scale: 0.95 }}
+							className="relative flex items-center justify-center"
 						>
-							<HugeiconsIcon icon={Menu01FreeIcons} className="size-5" />
-						</Button>
-					)}
+							<LogoIcon />
+						</motion.div>
+						<span className="font-poppins text-lg font-bold tracking-tight bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-transparent group-hover:opacity-90 transition-opacity">
+							Quanby Legal
+						</span>
+					</Link>
+
+					{/* Center Section: Primary Navigation Links (Desktop) */}
+					<nav className="relative hidden items-center gap-8 lg:flex">
+						{visibleNavItems.map(item => {
+							const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`)
+							return (
+								<Link
+									key={item.href}
+									href={item.href as Route}
+									className={cn(
+										"relative py-1 text-[15px] font-poppins font-medium tracking-wide transition-colors duration-200 outline-none",
+										isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+									)}
+								>
+									{item.label}
+									{item.href === "/messages" && unreadMsgCount > 0 && (
+										<span className="absolute -top-1.5 -right-3 flex size-4 items-center justify-center rounded-full bg-accent text-[9px] font-bold text-white shadow-sm shadow-accent/50 animate-pulse">
+											{unreadMsgCount}
+										</span>
+									)}
+									{isActive && (
+										<motion.div
+											layoutId="qlegal-nav-active-indicator"
+											className="absolute -bottom-[25px] left-0 h-[3px] w-full rounded-full bg-gradient-to-r from-primary via-accent to-pink-500 shadow-sm shadow-accent/40"
+											transition={{ type: "spring", stiffness: 380, damping: 30 }}
+										/>
+									)}
+								</Link>
+							)
+						})}
+					</nav>
+
+					{/* Right Section: Controls & Profile */}
+					<div className="flex items-center gap-3 sm:gap-4">
+						
+						{/* Actions Panel (Plus Button) */}
+						<div className="relative">
+							<motion.button
+								whileHover={{ scale: 1.05 }}
+								whileTap={{ scale: 0.95 }}
+								onClick={() => {
+									setActionsOpen(!actionsOpen)
+									setBellOpen(false)
+									setUserMenuOpen(false)
+								}}
+								className={cn(
+									"flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground hover:text-foreground transition-all duration-200",
+									actionsOpen && "bg-muted text-foreground border-accent"
+								)}
+								aria-label="Quick Actions"
+							>
+								<PlusIcon className={cn("transition-transform duration-200", actionsOpen && "rotate-45")} />
+							</motion.button>
+							<AnimatePresence>
+								{actionsOpen && (
+									<motion.div
+										initial={{ opacity: 0, y: 10, scale: 0.95 }}
+										animate={{ opacity: 1, y: 0, scale: 1 }}
+										exit={{ opacity: 0, y: 10, scale: 0.95 }}
+										transition={{ duration: 0.15 }}
+										className="absolute right-0 mt-2 w-52 rounded-xl border border-border bg-card p-2.5 shadow-xl shadow-purple-950/20"
+									>
+										<div className="px-2.5 pb-2 text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+											Quick Actions
+										</div>
+										<div className="space-y-1">
+											{activeQuickActions.map((action, i) => (
+												<button
+													key={i}
+													onClick={() => {
+														setActionsOpen(false)
+													}}
+													className="w-full rounded-lg px-2.5 py-2 text-left text-sm font-poppins font-medium text-foreground hover:bg-muted transition-colors"
+												>
+													{action}
+												</button>
+											))}
+										</div>
+									</motion.div>
+								)}
+							</AnimatePresence>
+						</div>
+
+						{/* Notifications Bell */}
+						<div className="relative">
+							<motion.button
+								whileHover="hover"
+								variants={{
+									hover: { rotate: [0, -10, 10, -10, 10, 0], transition: { duration: 0.5 } }
+								}}
+								onClick={() => {
+									setBellOpen(!bellOpen)
+									setActionsOpen(false)
+									setUserMenuOpen(false)
+								}}
+								className={cn(
+									"relative flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground hover:text-foreground transition-all duration-200",
+									bellOpen && "bg-muted text-foreground border-accent"
+								)}
+								aria-label="Notifications"
+							>
+								<BellIcon />
+								{activeNotifications.length > 0 && (
+									<span className="absolute top-1 right-1 size-2 rounded-full bg-accent animate-pulse shadow-sm shadow-accent/50" />
+								)}
+							</motion.button>
+							<AnimatePresence>
+								{bellOpen && (
+									<motion.div
+										initial={{ opacity: 0, y: 10, scale: 0.95 }}
+										animate={{ opacity: 1, y: 0, scale: 1 }}
+										exit={{ opacity: 0, y: 10, scale: 0.95 }}
+										transition={{ duration: 0.15 }}
+										className="absolute right-0 mt-2 w-80 rounded-xl border border-border bg-card p-3 shadow-xl shadow-purple-950/20"
+									>
+										<div className="flex items-center justify-between border-b border-border/60 pb-2 mb-2">
+											<span className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
+												Notifications
+											</span>
+											<button className="text-[11px] font-semibold text-accent hover:underline">
+												Mark all read
+											</button>
+										</div>
+										<div className="max-h-72 overflow-y-auto space-y-2.5">
+											{activeNotifications.map(notification => (
+												<div key={notification.id} className="relative flex items-start gap-2.5 rounded-lg p-2 hover:bg-muted transition-colors duration-150">
+													<span className={cn("size-2 mt-1.5 shrink-0 rounded-full border shadow-sm", getUrgencyColor(notification.urgency))} />
+													<div className="flex-1 space-y-0.5">
+														<p className="text-[13px] font-montserrat leading-snug font-medium text-foreground">
+															{notification.message}
+														</p>
+														<span className="text-[10px] text-muted-foreground">
+															{notification.time}
+														</span>
+													</div>
+												</div>
+											))}
+										</div>
+									</motion.div>
+								)}
+							</AnimatePresence>
+						</div>
+
+						{/* Custom Pill-Switch Dark Mode Toggle */}
+						<div className="relative">
+							{mounted && (
+								<div 
+									onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+									className="flex h-7 w-12 cursor-pointer items-center rounded-full bg-muted border border-border p-0.5 transition-all duration-300 relative"
+								>
+									<motion.div
+										layout
+										className="z-10 flex size-5.5 items-center justify-center rounded-full bg-card shadow-md border border-border"
+										transition={{ type: "spring", stiffness: 500, damping: 30 }}
+										style={{
+											marginLeft: resolvedTheme === "dark" ? "auto" : "0px"
+										}}
+									>
+										{resolvedTheme === "dark" ? (
+											<MoonIcon className="size-3 text-accent" />
+										) : (
+											<SunIcon className="size-3 text-amber-500" />
+										)}
+									</motion.div>
+								</div>
+							)}
+						</div>
+
+						{/* User Avatar & Dropdown */}
+						<div className="relative">
+							{mounted && user && (
+								<>
+									<motion.button
+										whileHover={{ scale: 1.05 }}
+										whileTap={{ scale: 0.95 }}
+										onClick={() => {
+											setUserMenuOpen(!userMenuOpen)
+											setBellOpen(false)
+											setActionsOpen(false)
+										}}
+										className="relative flex items-center justify-center rounded-full border border-border p-0.5 hover:border-accent transition-colors outline-none"
+									>
+										<Avatar size="sm" className="size-[34px] border border-border">
+											{user.image && <AvatarImage src={user.image} alt={user.name} />}
+											<AvatarFallback className="bg-gradient-to-tr from-primary to-accent text-white font-poppins text-xs font-semibold">
+												{getInitials(user.name)}
+											</AvatarFallback>
+										</Avatar>
+									</motion.button>
+									<AnimatePresence>
+										{userMenuOpen && (
+											<motion.div
+												initial={{ opacity: 0, y: 10, scale: 0.95 }}
+												animate={{ opacity: 1, y: 0, scale: 1 }}
+												exit={{ opacity: 0, y: 10, scale: 0.95 }}
+												transition={{ duration: 0.15 }}
+												className="absolute right-0 mt-2 w-64 rounded-xl border border-border bg-card p-3.5 shadow-xl shadow-purple-950/20"
+											>
+												<div className="flex items-center gap-3 pb-3.5 border-b border-border/60">
+													<Avatar className="size-10 border border-border">
+														{user.image && <AvatarImage src={user.image} alt={user.name} />}
+														<AvatarFallback className="bg-gradient-to-tr from-primary to-accent text-white">
+															{getInitials(user.name)}
+														</AvatarFallback>
+													</Avatar>
+													<div className="min-w-0 flex-1">
+														<p className="truncate text-sm font-semibold font-poppins text-foreground">{user.name}</p>
+														<p className="truncate text-xs text-muted-foreground">{user.email}</p>
+														
+														<div className="flex mt-1.5">
+															<span className={cn("inline-flex items-center rounded-full bg-gradient-to-tr px-2 py-0.5 text-[10px] tracking-wide uppercase font-semibold text-white shadow-sm", getRoleGradientPill(activeRole))}>
+																{getRoleDisplay(activeRole)}
+															</span>
+														</div>
+													</div>
+												</div>
+												<div className="py-2 space-y-1">
+													<Link
+														href="/profile"
+														onClick={() => setUserMenuOpen(false)}
+														className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+													>
+														<UserIcon />
+														My Profile
+													</Link>
+													<Link
+														href="/profile?focus=settings"
+														onClick={() => setUserMenuOpen(false)}
+														className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+													>
+														<SettingsIcon />
+														Settings
+													</Link>
+													<Link
+														href="/profile?focus=kyc"
+														onClick={() => setUserMenuOpen(false)}
+														className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+													>
+														<ShieldIcon />
+														Compliance & Privacy
+													</Link>
+													<Link
+														href="/submit-ticket"
+														onClick={() => setUserMenuOpen(false)}
+														className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+													>
+														<HelpIcon />
+														Help & Support
+													</Link>
+												</div>
+												<div className="border-t border-border/60 pt-2 mt-1">
+													<button
+														onClick={() => {
+															setUserMenuOpen(false)
+															signOut.mutate()
+														}}
+														disabled={signOut.isPending}
+														className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium text-destructive hover:bg-red-500/10 transition-colors"
+													>
+														<LogoutIcon />
+														{signOut.isPending ? "Signing out..." : "Sign Out"}
+													</button>
+												</div>
+											</motion.div>
+										)}
+									</AnimatePresence>
+								</>
+							)}
+						</div>
+
+						{/* Mobile Hamburger Button */}
+						<motion.button
+							whileHover={{ scale: 1.05 }}
+							whileTap={{ scale: 0.95 }}
+							onClick={() => setMobileMenuOpen(true)}
+							className="flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground hover:text-foreground lg:hidden transition-colors"
+							aria-label="Open Navigation Menu"
+						>
+							<MenuIcon />
+						</motion.button>
+
+					</div>
 				</div>
+			</header>
+
+			{/* Full Screen Mobile Overlay Menu */}
+			<AnimatePresence>
+				{mobileMenuOpen && (
+					<motion.div
+						initial={{ opacity: 0, y: -20 }}
+						animate={{ opacity: 1, y: 0 }}
+						exit={{ opacity: 0, y: -20 }}
+						transition={{ duration: 0.25 }}
+						className="fixed inset-0 z-50 flex flex-col bg-background p-6"
+					>
+						<div className="flex items-center justify-between pb-6 border-b border-border/60">
+							<Link href="/dashboard" className="flex items-center gap-3" onClick={() => setMobileMenuOpen(false)}>
+								<LogoIcon />
+								<span className="font-poppins text-lg font-bold tracking-tight">Quanby Legal</span>
+							</Link>
+							<button 
+								onClick={() => setMobileMenuOpen(false)}
+								className="flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground hover:text-foreground"
+								aria-label="Close Navigation Menu"
+							>
+								<svg className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+									<path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+								</svg>
+							</button>
+						</div>
+
+						<nav className="flex flex-col gap-4 py-8">
+							{visibleNavItems.map(item => (
+								<Link
+									key={item.href}
+									href={item.href as Route}
+									onClick={() => setMobileMenuOpen(false)}
+									className="text-2xl font-poppins font-medium text-foreground hover:text-accent transition-colors"
+								>
+									{item.label}
+								</Link>
+							))}
+						</nav>
+
+						<div className="mt-auto border-t border-border/60 pt-6">
+							{user && (
+								<div className="flex items-center gap-3">
+									<Avatar className="size-11 border border-border">
+										{user.image && <AvatarImage src={user.image} alt={user.name} />}
+										<AvatarFallback className="bg-gradient-to-tr from-primary to-accent text-white">
+											{getInitials(user.name)}
+										</AvatarFallback>
+									</Avatar>
+									<div>
+										<p className="text-sm font-semibold font-poppins">{user.name}</p>
+										<p className="text-xs text-muted-foreground">{user.email}</p>
+									</div>
+								</div>
+							)}
+							<div className="mt-6 flex gap-3">
+								<button 
+									onClick={() => {
+										setMobileMenuOpen(false)
+										signOut.mutate()
+									}}
+									className="flex-1 rounded-xl bg-red-500/10 py-3 text-center text-sm font-semibold text-destructive hover:bg-red-500/20 transition-all"
+								>
+									Sign Out
+								</button>
+							</div>
+						</div>
+					</motion.div>
+				)}
+			</AnimatePresence>
+
+			{/* Faint ambient decorative layers to honor Philippine SC ENF Gravitas */}
+			<div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+				{/* Drifting Q monogram SVG at 3-5% opacity */}
+				<motion.div
+					className="absolute -top-32 -right-32 size-[500px] text-primary/3 opacity-5 sm:size-[800px]"
+					animate={{
+						rotate: 360,
+						x: [0, 20, -20, 0],
+						y: [0, -20, 20, 0],
+					}}
+					transition={{
+						rotate: { duration: 120, repeat: Infinity, ease: "linear" },
+						x: { duration: 15, repeat: Infinity, ease: "easeInOut" },
+						y: { duration: 15, repeat: Infinity, ease: "easeInOut" },
+					}}
+				>
+					<svg viewBox="0 0 200 200" fill="currentColor" className="size-full">
+						<path d="M100 20C55.8 20 20 55.8 20 100c0 19.3 6.8 37 18.2 50.8l-15.6 27c-1.5 2.6.4 5.8 3.4 5.8h24.2l12.4-21.5c11.4 5.1 24.1 7.9 37.4 7.9 44.2 0 80-35.8 80-80S144.2 20 100 20zm0 135c-30.4 0-55-24.6-55-55s24.6-55 55-55 55 24.6 55 55-24.6 55-55 55z" />
+					</svg>
+				</motion.div>
+
+				{/* Glowing ambient orb with low opacity */}
+				<motion.div
+					className="absolute -bottom-48 -left-48 size-[600px] rounded-full bg-gradient-to-tr from-primary/8 via-accent/5 to-transparent blur-3xl"
+					animate={{
+						x: [0, 40, -40, 0],
+						y: [0, -40, 40, 0],
+					}}
+					transition={{
+						duration: 25,
+						repeat: Infinity,
+						ease: "easeInOut",
+					}}
+				/>
 			</div>
 
-			{/* Mobile drawer */}
-			<Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-				<SheetContent side="left" className="w-72 p-0">
-					<SheetHeader className="border-b px-4 py-3">
-						<SheetTitle>
-							<Logo size="default" />
-						</SheetTitle>
-					</SheetHeader>
-					<nav className="flex flex-col gap-1 p-4">
-						{visibleNavItems.map(item => (
-							<Link
-								key={item.href}
-								href={item.href as Route}
-								onClick={() => setDrawerOpen(false)}
-								className={cn(
-									"rounded-md px-3 py-2 text-sm font-medium transition-colors",
-									pathname === item.href || pathname.startsWith(`${item.href}/`)
-										? "bg-accent text-accent-foreground"
-										: "text-muted-foreground hover:bg-muted hover:text-foreground"
-								)}
-							>
-								{item.label}
-							</Link>
-						))}
-					</nav>
-				</SheetContent>
-			</Sheet>
-		</header>
+			{/* Main Content Area with Page Transitions */}
+			<main className="flex flex-1 flex-col">
+				<div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+					<AnimatePresence mode="wait">
+						<motion.div
+							key={pathname}
+							initial={{ opacity: 0, y: 8 }}
+							animate={{ opacity: 1, y: 0 }}
+							exit={{ opacity: 0, y: -8 }}
+							transition={{ duration: 0.2, ease: "easeInOut" }}
+							className="space-y-8"
+						>
+							{children}
+						</motion.div>
+					</AnimatePresence>
+				</div>
+			</main>
+		</div>
 	)
 }
