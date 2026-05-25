@@ -111,9 +111,11 @@ export function ProfilePageContent() {
 	const [form, setForm] = React.useState<ProfileFormState>(emptyProfileForm)
 
 	React.useEffect(() => {
-		if (searchParams.get("focus") !== "kyc") return
+		const focus = searchParams.get("focus")
+		if (focus !== "kyc" && focus !== "notarial") return
+		const targetId = focus === "kyc" ? "profile-kyc-verification" : "profile-notarial-credentials"
 		requestAnimationFrame(() => {
-			document.getElementById("profile-kyc-verification")?.scrollIntoView({
+			document.getElementById(targetId)?.scrollIntoView({
 				behavior: "smooth",
 				block: "start",
 			})
@@ -251,99 +253,101 @@ export function ProfilePageContent() {
 
 			{/* Notarial credentials — ENP only */}
 			{isEnp && (
-				<EditableCard title="Notarial Credentials" onSave={saveNotarial}>
-					{editing =>
-						editing ? (
-							<div className="grid gap-4 sm:grid-cols-2">
-								<div className="space-y-1.5">
-									<Label htmlFor="nc-roll">Roll Number</Label>
-									<Input
-										id="nc-roll"
-										value={form.rollNumber}
-										onChange={e => update("rollNumber", e.target.value)}
-									/>
+				<div id="profile-notarial-credentials" className="scroll-mt-24">
+					<EditableCard title="Notarial Credentials" onSave={saveNotarial}>
+						{editing =>
+							editing ? (
+								<div className="grid gap-4 sm:grid-cols-2">
+									<div className="space-y-1.5">
+										<Label htmlFor="nc-roll">Roll Number</Label>
+										<Input
+											id="nc-roll"
+											value={form.rollNumber}
+											onChange={e => update("rollNumber", e.target.value)}
+										/>
+									</div>
+									<div className="space-y-1.5">
+										<Label htmlFor="nc-npn">NPN</Label>
+										<Input
+											id="nc-npn"
+											value={form.npn}
+											onChange={e => update("npn", e.target.value)}
+										/>
+									</div>
+									<div className="space-y-1.5">
+										<Label htmlFor="nc-expiry">Commission valid until</Label>
+										<Input
+											id="nc-expiry"
+											type="date"
+											value={form.commissionExpiry}
+											onChange={e => update("commissionExpiry", e.target.value)}
+										/>
+									</div>
+									<div className="space-y-1.5">
+										<Label htmlFor="nc-ptr">PTR Number</Label>
+										<Input
+											id="nc-ptr"
+											value={form.ptrNumber}
+											onChange={e => update("ptrNumber", e.target.value)}
+										/>
+									</div>
+									<div className="space-y-1.5">
+										<Label htmlFor="nc-ibp">IBP Number</Label>
+										<Input
+											id="nc-ibp"
+											value={form.ibpNumber}
+											onChange={e => update("ibpNumber", e.target.value)}
+										/>
+									</div>
+									<div className="space-y-1.5 sm:col-span-2">
+										<Label htmlFor="nc-mcle">MCLE Number</Label>
+										<Input
+											id="nc-mcle"
+											value={form.mcleNumber}
+											onChange={e => update("mcleNumber", e.target.value)}
+										/>
+									</div>
+									<div className="space-y-1.5">
+										<Label htmlFor="nc-office">Office Address</Label>
+										<Input
+											id="nc-office"
+											value={form.officeAddress}
+											onChange={e => update("officeAddress", e.target.value)}
+										/>
+									</div>
+									<div className="space-y-1.5">
+										<Label htmlFor="nc-res">Residential Address</Label>
+										<Input
+											id="nc-res"
+											value={form.residentialAddress}
+											onChange={e => update("residentialAddress", e.target.value)}
+										/>
+									</div>
+									<div className="space-y-1.5 sm:col-span-2">
+										<Label htmlFor="nc-commission">Commission Area</Label>
+										<Input
+											id="nc-commission"
+											value={form.commissionArea}
+											onChange={e => update("commissionArea", e.target.value)}
+										/>
+									</div>
 								</div>
-								<div className="space-y-1.5">
-									<Label htmlFor="nc-npn">NPN</Label>
-									<Input
-										id="nc-npn"
-										value={form.npn}
-										onChange={e => update("npn", e.target.value)}
-									/>
+							) : (
+								<div className="grid gap-4 sm:grid-cols-2">
+									<ReadOnlyField label="Roll Number" value={form.rollNumber} />
+									<ReadOnlyField label="NPN" value={form.npn} />
+									<ReadOnlyField label="Commission valid until" value={form.commissionExpiry} />
+									<ReadOnlyField label="PTR Number" value={form.ptrNumber} />
+									<ReadOnlyField label="IBP Number" value={form.ibpNumber} />
+									<ReadOnlyField label="MCLE Number" value={form.mcleNumber} />
+									<ReadOnlyField label="Office Address" value={form.officeAddress} />
+									<ReadOnlyField label="Residential Address" value={form.residentialAddress} />
+									<ReadOnlyField label="Commission Area" value={form.commissionArea} />
 								</div>
-								<div className="space-y-1.5">
-									<Label htmlFor="nc-expiry">Commission valid until</Label>
-									<Input
-										id="nc-expiry"
-										type="date"
-										value={form.commissionExpiry}
-										onChange={e => update("commissionExpiry", e.target.value)}
-									/>
-								</div>
-								<div className="space-y-1.5">
-									<Label htmlFor="nc-ptr">PTR Number</Label>
-									<Input
-										id="nc-ptr"
-										value={form.ptrNumber}
-										onChange={e => update("ptrNumber", e.target.value)}
-									/>
-								</div>
-								<div className="space-y-1.5">
-									<Label htmlFor="nc-ibp">IBP Number</Label>
-									<Input
-										id="nc-ibp"
-										value={form.ibpNumber}
-										onChange={e => update("ibpNumber", e.target.value)}
-									/>
-								</div>
-								<div className="space-y-1.5 sm:col-span-2">
-									<Label htmlFor="nc-mcle">MCLE Number</Label>
-									<Input
-										id="nc-mcle"
-										value={form.mcleNumber}
-										onChange={e => update("mcleNumber", e.target.value)}
-									/>
-								</div>
-								<div className="space-y-1.5">
-									<Label htmlFor="nc-office">Office Address</Label>
-									<Input
-										id="nc-office"
-										value={form.officeAddress}
-										onChange={e => update("officeAddress", e.target.value)}
-									/>
-								</div>
-								<div className="space-y-1.5">
-									<Label htmlFor="nc-res">Residential Address</Label>
-									<Input
-										id="nc-res"
-										value={form.residentialAddress}
-										onChange={e => update("residentialAddress", e.target.value)}
-									/>
-								</div>
-								<div className="space-y-1.5 sm:col-span-2">
-									<Label htmlFor="nc-commission">Commission Area</Label>
-									<Input
-										id="nc-commission"
-										value={form.commissionArea}
-										onChange={e => update("commissionArea", e.target.value)}
-									/>
-								</div>
-							</div>
-						) : (
-							<div className="grid gap-4 sm:grid-cols-2">
-								<ReadOnlyField label="Roll Number" value={form.rollNumber} />
-								<ReadOnlyField label="NPN" value={form.npn} />
-								<ReadOnlyField label="Commission valid until" value={form.commissionExpiry} />
-								<ReadOnlyField label="PTR Number" value={form.ptrNumber} />
-								<ReadOnlyField label="IBP Number" value={form.ibpNumber} />
-								<ReadOnlyField label="MCLE Number" value={form.mcleNumber} />
-								<ReadOnlyField label="Office Address" value={form.officeAddress} />
-								<ReadOnlyField label="Residential Address" value={form.residentialAddress} />
-								<ReadOnlyField label="Commission Area" value={form.commissionArea} />
-							</div>
-						)
-					}
-				</EditableCard>
+							)
+						}
+					</EditableCard>
+				</div>
 			)}
 
 			{/* Download certificate — for certified ENPs */}

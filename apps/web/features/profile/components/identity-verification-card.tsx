@@ -72,35 +72,14 @@ export function IdentityVerificationCard({
 					</Badge>
 				</div>
 				{canStart ? (
-					<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-						<Button
-							type="button"
-							size="lg"
-							className="min-h-11"
-							disabled={hv.isLoading}
-							onClick={() => void hv.launch().then(() => onRefetch())}
-						>
-							{hv.isLoading ? "Opening verification…" : "Start verification"}
-						</Button>
-						<Button
-							type="button"
-							variant="outline"
-							size="lg"
-							className="min-h-11"
-							onClick={() => onRefetch()}
-						>
-							Refresh status
-						</Button>
-					</div>
-				) : profile.identityStatus !== "verified" ? (
 					<Button
 						type="button"
-						variant="outline"
 						size="lg"
 						className="min-h-11"
-						onClick={() => onRefetch()}
+						disabled={hv.isLoading}
+						onClick={() => void hv.launch().then(() => onRefetch())}
 					>
-						Refresh status
+						{hv.isLoading ? "Opening verification…" : "Start verification"}
 					</Button>
 				) : null}
 				{hv.error ? <p className="text-destructive text-xs break-words">{hv.error}</p> : null}

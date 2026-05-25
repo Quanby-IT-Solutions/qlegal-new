@@ -15,7 +15,6 @@ const enpNavItems: NavItem[] = [
 	{ label: "Registry", href: "/registry" as Route },
 	{ label: "QuickSign", href: "/quicksign" as Route },
 	{ label: "Messages", href: "/messages" as Route },
-	{ label: "Profile", href: "/profile" as Route },
 ]
 
 const clientNavItems: NavItem[] = [
@@ -24,7 +23,6 @@ const clientNavItems: NavItem[] = [
 	{ label: "My Appointments", href: "/appointments" as Route },
 	{ label: "Signed", href: "/signed" as Route },
 	{ label: "Messages", href: "/messages" as Route },
-	{ label: "Profile", href: "/profile" as Route },
 ]
 
 export const siteNavItems: NavItem[] = enpNavItems

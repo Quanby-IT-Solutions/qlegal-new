@@ -663,6 +663,8 @@ export class AppointmentsService {
 			if (status === "declined" && !declineReason?.trim()) {
 				throw new ORPCError("BAD_REQUEST", { message: "declineReason is required when declining" })
 			}
+			const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
+			if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
 		} else if (status === "cancelled") {
 			if (!isAssignedClient) {
 				throw new ORPCError("FORBIDDEN", {

@@ -6,7 +6,7 @@ test.describe("login page", () => {
 	})
 
 	test("displays the login heading", async ({ page }) => {
-		await expect(page.getByRole("heading", { name: /sign in to qlegal/i })).toBeVisible()
+		await expect(page.getByRole("heading", { name: /welcome back/i })).toBeVisible()
 	})
 
 	test("has a Continue with Google button", async ({ page }) => {
