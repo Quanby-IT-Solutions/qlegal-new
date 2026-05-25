@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation"
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { authClient } from "@/services/better-auth/auth-client"
+import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 
 /**
  * Centralized query keys for session-related queries.
@@ -50,6 +51,7 @@ export function useSignOutMutation() {
 			if (result.error) {
 				throw new Error(result.error.message || "Failed to sign out")
 			}
+			clearBetterAuthBrowserCookies()
 			return result
 		},
 		onSuccess: () => {

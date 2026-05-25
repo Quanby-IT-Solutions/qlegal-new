@@ -1,6 +1,7 @@
 import { createEnv } from "@t3-oss/env-core"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
+import { createAuthMiddleware } from "better-auth/api"
 import { openAPI } from "better-auth/plugins"
 import { z } from "zod"
 
@@ -52,6 +53,30 @@ export const AUTH_BASE_PATH = "/api/v1/auth"
 
 const DEV_DEFAULT_PUBLIC_ORIGIN = "http://localhost:3001"
 
+function oauthStateCleanupPlugin() {
+	return {
+		id: "oauth-state-cleanup",
+		hooks: {
+			after: [
+				{
+					matcher(context: { path?: string }) {
+						return context.path === "/sign-out"
+					},
+					handler: createAuthMiddleware(async ctx => {
+						for (const cookieKey of ["state", "oauth_state"] as const) {
+							const authCookie = ctx.context.createAuthCookie(cookieKey)
+							ctx.setCookie(authCookie.name, "", {
+								...authCookie.attributes,
+								maxAge: 0,
+							})
+						}
+					}),
+				},
+			],
+		},
+	}
+}
+
 function resolveBetterAuthBaseURL(): string | undefined {
 	if (authEnv.BETTER_AUTH_URL) return authEnv.BETTER_AUTH_URL
 	// Nest often runs without NODE_ENV in .env; treat unset as non-production so OAuth
@@ -80,6 +105,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 	const googleOAuthEnabled = Boolean(googleClientId && googleClientSecret)
 
 	const baseURL = resolveBetterAuthBaseURL()
+	const useSecureCookies = baseURL?.startsWith("https://") ?? false
 
 	return betterAuth({
 		database: drizzleAdapter(db, {
@@ -110,7 +136,13 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		}),
 		trustedOrigins: authEnv.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? [],
 		advanced: {
+			useSecureCookies,
 			...(authEnv.BETTER_AUTH_COOKIE_DOMAIN && {
+				/**
+				 * Only enable when web and API run on different subdomains of the same parent
+				 * (e.g. app.example.com + api.example.com). On a single host (stg-qlegal…),
+				 * omit BETTER_AUTH_COOKIE_DOMAIN to avoid duplicate/stale cookies on .quanbyai.com.
+				 */
 				crossSubDomainCookies: {
 					enabled: true,
 					domain: authEnv.BETTER_AUTH_COOKIE_DOMAIN,
@@ -118,6 +150,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			}),
 		},
 		plugins: [
+			oauthStateCleanupPlugin(),
 			openAPI({
 				path: "/reference",
 			}),
