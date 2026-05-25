@@ -3,9 +3,29 @@
 import * as React from "react"
 import Link from "next/link"
 import {
+	Award04FreeIcons,
+	Calendar03FreeIcons,
+	CalendarUserFreeIcons,
+	CheckmarkCircleFreeIcons,
 	Copy01FreeIcons,
+	CourtHouseFreeIcons,
 	Download04FreeIcons,
+	IdentificationFreeIcons,
+	IdentityCardFreeIcons,
+	JusticeScaleFreeIcons,
+	LicenseFreeIcons,
+	Mail02FreeIcons,
+	MedalFreeIcons,
+	Message01FreeIcons,
 	Refresh01FreeIcons,
+	SecurityCheckFreeIcons,
+	Shield01FreeIcons,
+	SignatureFreeIcons,
+	SmartPhoneFreeIcons,
+	StampFreeIcons,
+	TaskDoneFreeIcons,
+	UserCircleFreeIcons,
+	UserShieldFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { format } from "date-fns"
@@ -24,12 +44,15 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
-import { getInitials } from "@/core/lib/utils"
+import { cn, getInitials } from "@/core/lib/utils"
 import { useAppointmentsQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { BecomeEnpCard } from "@/features/dashboard/components/become-enp-card"
+import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
 
 const SC_EFILING_URL = "https://efiling.sc.judiciary.gov.ph"
+
+type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
 
 function roleDisplayLabel(role: UserProfile["role"]): string {
 	switch (role) {
@@ -43,6 +66,17 @@ function roleDisplayLabel(role: UserProfile["role"]): string {
 			return "Organization admin"
 		default:
 			return "User"
+	}
+}
+
+function roleIcon(role: UserProfile["role"]): HugeIcon {
+	switch (role) {
+		case "enp":
+		case "admin":
+		case "sub_org_admin":
+			return UserShieldFreeIcons
+		default:
+			return UserCircleFreeIcons
 	}
 }
 
@@ -156,27 +190,125 @@ function scCommissionDetail(profile: UserProfile): {
 	}
 }
 
+type StatTone = "neutral" | "success" | "warning"
+
+function statusDot(tone: StatTone) {
+	if (tone === "success") {
+		return (
+			<span className="inline-flex size-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden />
+		)
+	}
+	if (tone === "warning") {
+		return <span className="inline-flex size-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
+	}
+	return null
+}
+
 function StatCard({
 	label,
 	title,
 	subtitle,
+	icon,
+	tone = "neutral",
 	children,
 }: {
 	label: string
 	title: string
 	subtitle: string
+	icon: HugeIcon
+	tone?: StatTone
 	children?: React.ReactNode
 }) {
 	return (
-		<Card className="border-border shadow-sm">
+		<Card className="border-border shadow-sm transition-colors">
 			<CardHeader className="pb-2">
-				<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
-					{label}
-				</p>
-				<p className="text-foreground text-base leading-snug font-semibold">{title}</p>
+				<div className="flex items-start justify-between gap-3">
+					<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
+						{label}
+					</p>
+					<span
+						className={cn(
+							"bg-primary/10 text-primary inline-flex size-9 items-center justify-center rounded-lg"
+						)}
+					>
+						<HugeiconsIcon icon={icon} className="size-[18px]" strokeWidth={2} />
+					</span>
+				</div>
+				<div className="flex items-center gap-2">
+					{statusDot(tone)}
+					<p className="text-foreground text-base leading-snug font-semibold">{title}</p>
+				</div>
 			</CardHeader>
 			<CardContent className="text-muted-foreground pt-0 text-sm leading-relaxed">
 				{children ?? subtitle}
+			</CardContent>
+		</Card>
+	)
+}
+
+function CardTitleWithIcon({ icon, children }: { icon: HugeIcon; children: React.ReactNode }) {
+	return (
+		<div className="flex items-center gap-2.5">
+			<span className="bg-muted text-muted-foreground inline-flex size-8 items-center justify-center rounded-md">
+				<HugeiconsIcon icon={icon} className="size-4" strokeWidth={2} />
+			</span>
+			<CardTitle className="text-base">{children}</CardTitle>
+		</div>
+	)
+}
+
+function ProfileHeaderCard({ profile }: { profile: UserProfile }) {
+	const certified = profile.certificateStatus === "active"
+	const kycVerified = profile.identityStatus === "verified"
+
+	return (
+		<Card className="border-border relative overflow-hidden shadow-sm">
+			<div
+				className="from-primary/10 pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br via-transparent to-transparent"
+				aria-hidden
+			/>
+			<CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:gap-8">
+				<Avatar className="border-border size-20 border sm:size-24">
+					{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
+					<AvatarFallback className="text-lg font-medium">
+						{getInitials(profile.name)}
+					</AvatarFallback>
+				</Avatar>
+				<div className="min-w-0 flex-1 space-y-3">
+					<div>
+						<h1 className="text-2xl font-semibold tracking-tight">{profile.name}</h1>
+						<div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+							<span className="inline-flex items-center gap-1.5">
+								<HugeiconsIcon icon={Mail02FreeIcons} className="size-4" strokeWidth={2} />
+								{profile.email}
+							</span>
+							{profile.phone ? (
+								<span className="inline-flex items-center gap-1.5">
+									<HugeiconsIcon icon={SmartPhoneFreeIcons} className="size-4" strokeWidth={2} />
+									{profile.phone}
+								</span>
+							) : null}
+						</div>
+					</div>
+					<div className="flex flex-wrap gap-2">
+						<Badge variant="secondary" className="font-normal">
+							<HugeiconsIcon icon={roleIcon(profile.role)} strokeWidth={2} />
+							{roleDisplayLabel(profile.role)}
+						</Badge>
+						{certified ? (
+							<Badge variant="default" className="font-normal">
+								<HugeiconsIcon icon={MedalFreeIcons} strokeWidth={2} />
+								ENP Certified
+							</Badge>
+						) : null}
+						{kycVerified ? (
+							<Badge variant="outline" className="font-normal">
+								<HugeiconsIcon icon={SecurityCheckFreeIcons} strokeWidth={2} />
+								KYC Verified
+							</Badge>
+						) : null}
+					</div>
+				</div>
 			</CardContent>
 		</Card>
 	)
@@ -215,65 +347,83 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 
 	const certSubtitle =
 		profile.certificateStatus === "active" ? (
-			<>
-				<span className="text-foreground font-medium">ID: {certRef}</span>
-			</>
+			<span className="text-foreground font-medium">ID: {certRef}</span>
 		) : (
 			cert.subtitle
 		)
 
+	const onboardingTone: StatTone = profile.onboardingStep === "complete" ? "success" : "warning"
+	const certTone: StatTone =
+		profile.certificateStatus === "active"
+			? "success"
+			: profile.certificateStatus === "passed"
+				? "warning"
+				: "neutral"
+	const kycTone: StatTone =
+		profile.identityStatus === "verified"
+			? "success"
+			: profile.identityStatus === "pending"
+				? "warning"
+				: "neutral"
+	const scTone: StatTone =
+		scTop.label === "Active" ? "success" : scTop.label === "Pending" ? "warning" : "neutral"
+
 	return (
 		<div className="space-y-8">
-			{/* Profile */}
-			<Card className="border-border shadow-sm">
-				<CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:gap-8">
-					<Avatar className="border-border size-20 border sm:size-24">
-						{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
-						<AvatarFallback className="text-lg font-medium">
-							{getInitials(profile.name)}
-						</AvatarFallback>
-					</Avatar>
-					<div className="min-w-0 flex-1 space-y-3">
-						<div>
-							<h1 className="text-2xl font-semibold tracking-tight">{profile.name}</h1>
-							<p className="text-muted-foreground mt-1 text-sm">{profile.email}</p>
-						</div>
-						<div className="flex flex-wrap gap-2">
-							<Badge variant="secondary" className="font-normal">
-								{roleDisplayLabel(profile.role)}
-							</Badge>
-							{certified ? (
-								<Badge variant="default" className="font-normal">
-									ENP Certified
-								</Badge>
-							) : null}
-						</div>
-					</div>
-				</CardContent>
-			</Card>
+			<ProfileHeaderCard profile={profile} />
 
 			{/* Status tiles — onboarding through SC commission */}
 			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-				<StatCard label="Onboarding" title={ob.title} subtitle={ob.subtitle} />
+				<StatCard
+					label="Onboarding"
+					title={ob.title}
+					subtitle={ob.subtitle}
+					icon={TaskDoneFreeIcons}
+					tone={onboardingTone}
+				/>
 				<StatCard
 					label="Account Role"
 					title={roleDisplayLabel(profile.role)}
 					subtitle="Platform access level"
+					icon={roleIcon(profile.role)}
 				/>
-				<StatCard label="Certification" title={cert.title} subtitle={cert.subtitle}>
+				<StatCard
+					label="Certification"
+					title={cert.title}
+					subtitle={cert.subtitle}
+					icon={MedalFreeIcons}
+					tone={certTone}
+				>
 					{certSubtitle}
 				</StatCard>
-				<StatCard label="KYC Status" title={kyc.title} subtitle={kyc.subtitle} />
-				<StatCard label="SC Commission" title={scTop.label} subtitle={scTop.hint} />
+				<StatCard
+					label="KYC Status"
+					title={kyc.title}
+					subtitle={kyc.subtitle}
+					icon={IdentityCardFreeIcons}
+					tone={kycTone}
+				/>
+				<StatCard
+					label="SC Commission"
+					title={scTop.label}
+					subtitle={scTop.hint}
+					icon={JusticeScaleFreeIcons}
+					tone={scTone}
+				/>
 			</div>
+
+			{/* ENP profile completeness reminder for Supreme Court sync */}
+			<EnpProfileReminder profile={profile} />
 
 			{/* Certificate */}
 			<Card className="border-border shadow-sm">
 				<CardHeader>
-					<CardTitle className="text-base">Your Certificate</CardTitle>
+					<CardTitleWithIcon icon={LicenseFreeIcons}>Your Certificate</CardTitleWithIcon>
 				</CardHeader>
 				<CardContent className="space-y-4">
-					<p className="font-mono text-sm leading-relaxed break-all">{certId}</p>
+					<div className="bg-muted/40 border-border/60 rounded-md border px-3 py-2.5 font-mono text-sm break-all">
+						{certId}
+					</div>
 					<div className="flex flex-wrap gap-2">
 						<Button
 							type="button"
@@ -312,9 +462,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			{/* Identity Verification */}
 			<Card className="border-border shadow-sm">
 				<CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-					<div>
-						<CardTitle className="text-base">Identity Verification</CardTitle>
-					</div>
+					<CardTitleWithIcon icon={Shield01FreeIcons}>Identity Verification</CardTitleWithIcon>
 					<Link
 						href="/profile?focus=kyc"
 						className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -325,15 +473,30 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 				<CardContent>
 					<dl className="divide-border divide-y">
 						<div className="flex items-center justify-between gap-4 py-3 first:pt-0">
-							<dt className="text-muted-foreground text-sm">Liveness Check</dt>
-							<dd className="text-sm font-medium">{idRows.liveness}</dd>
+							<dt className="text-muted-foreground flex items-center gap-2 text-sm">
+								<HugeiconsIcon icon={UserCircleFreeIcons} className="size-4" strokeWidth={2} />
+								Liveness Check
+							</dt>
+							<dd className="flex items-center gap-2 text-sm font-medium">
+								{statusDot(idRows.liveness === "Complete" ? "success" : "warning")}
+								{idRows.liveness}
+							</dd>
 						</div>
 						<div className="flex items-center justify-between gap-4 py-3">
-							<dt className="text-muted-foreground text-sm">ID Upload</dt>
-							<dd className="text-sm font-medium">{idRows.idUpload}</dd>
+							<dt className="text-muted-foreground flex items-center gap-2 text-sm">
+								<HugeiconsIcon icon={IdentificationFreeIcons} className="size-4" strokeWidth={2} />
+								ID Upload
+							</dt>
+							<dd className="flex items-center gap-2 text-sm font-medium">
+								{statusDot(idRows.idUpload === "Complete" ? "success" : "warning")}
+								{idRows.idUpload}
+							</dd>
 						</div>
 						<div className="flex items-center justify-between gap-4 py-3 last:pb-0">
-							<dt className="text-muted-foreground text-sm">KYC Expiry</dt>
+							<dt className="text-muted-foreground flex items-center gap-2 text-sm">
+								<HugeiconsIcon icon={Calendar03FreeIcons} className="size-4" strokeWidth={2} />
+								KYC Expiry
+							</dt>
 							<dd className="text-sm font-medium">{idRows.expiry}</dd>
 						</div>
 					</dl>
@@ -344,8 +507,9 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			{scDetail ? (
 				<Card className="border-border shadow-sm">
 					<CardHeader>
-						<CardTitle className="text-base">SC Commission Status</CardTitle>
-						<CardDescription className="text-foreground text-base font-semibold">
+						<CardTitleWithIcon icon={CourtHouseFreeIcons}>SC Commission Status</CardTitleWithIcon>
+						<CardDescription className="text-foreground flex items-center gap-2 pl-[42px] text-base font-semibold">
+							{statusDot(scDetail.headline === "Commission active" ? "success" : "warning")}
 							{scDetail.headline}
 						</CardDescription>
 					</CardHeader>
@@ -404,14 +568,17 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 
 			{/* Notarization Services */}
 			<section className="space-y-3">
-				<h2 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
+				<div className="text-muted-foreground flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
+					<HugeiconsIcon icon={StampFreeIcons} className="size-4" strokeWidth={2} />
 					Notarization Services
-				</h2>
+				</div>
 				<div className="grid gap-4 md:grid-cols-2">
 					<Card className="border-border shadow-sm">
 						<CardHeader>
-							<CardTitle className="text-base">Manage Appointments</CardTitle>
-							<CardDescription>{pendingLabel}</CardDescription>
+							<CardTitleWithIcon icon={CalendarUserFreeIcons}>
+								Manage Appointments
+							</CardTitleWithIcon>
+							<CardDescription className="pl-[42px]">{pendingLabel}</CardDescription>
 						</CardHeader>
 						<CardContent>
 							<Link href="/appointments" className={buttonVariants({ variant: "outline" })}>
@@ -421,8 +588,8 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 					</Card>
 					<Card className="border-border shadow-sm">
 						<CardHeader>
-							<CardTitle className="text-base">QuickSign</CardTitle>
-							<CardDescription className="text-muted-foreground leading-relaxed">
+							<CardTitleWithIcon icon={SignatureFreeIcons}>QuickSign</CardTitleWithIcon>
+							<CardDescription className="text-muted-foreground pl-[42px] leading-relaxed">
 								Upload, plot, and send for signing in minutes — no live meeting required.
 							</CardDescription>
 						</CardHeader>
@@ -439,39 +606,59 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 }
 
 function ClientDashboard({ profile }: { profile: UserProfile }) {
+	const apptQ = useAppointmentsQuery()
+	const upcomingCount = React.useMemo(() => {
+		const rows = apptQ.data
+		if (!Array.isArray(rows)) return 0
+		return (rows as Appointment[]).filter(
+			a => a.status === "pending" || a.status === "confirmed" || a.status === "in_session"
+		).length
+	}, [apptQ.data])
+
 	const kyc = kycCopy(profile.identityStatus)
 	const idRows = identityKycRows(profile)
+	const kycTone: StatTone =
+		profile.identityStatus === "verified"
+			? "success"
+			: profile.identityStatus === "pending"
+				? "warning"
+				: "neutral"
+
 	return (
 		<div className="space-y-8">
-			<Card className="border-border shadow-sm">
-				<CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center">
-					<Avatar className="border-border size-20 border">
-						{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
-						<AvatarFallback>{getInitials(profile.name)}</AvatarFallback>
-					</Avatar>
-					<div>
-						<h1 className="text-2xl font-semibold">{profile.name}</h1>
-						<p className="text-muted-foreground mt-1 text-sm">{profile.email}</p>
-						<Badge className="mt-3" variant="secondary">
-							{roleDisplayLabel(profile.role)}
-						</Badge>
-					</div>
-				</CardContent>
-			</Card>
+			<ProfileHeaderCard profile={profile} />
+
 			<BecomeEnpCard profile={profile} />
-			<div className="grid gap-4 sm:grid-cols-2">
-				<StatCard label="KYC Status" title={kyc.title} subtitle={kyc.subtitle} />
+
+			{/* Status tiles */}
+			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+				<StatCard
+					label="KYC Status"
+					title={kyc.title}
+					subtitle={kyc.subtitle}
+					icon={IdentityCardFreeIcons}
+					tone={kycTone}
+				/>
 				<StatCard
 					label="Account"
 					title="Client"
-					subtitle="Book notaries and manage appointments from the dashboard"
+					subtitle="Book notaries and manage appointments"
+					icon={UserCircleFreeIcons}
+				/>
+				<StatCard
+					label="Upcoming"
+					title={`${upcomingCount} appointment${upcomingCount === 1 ? "" : "s"}`}
+					subtitle="Active and pending requests"
+					icon={Calendar03FreeIcons}
 				/>
 			</div>
+
+			{/* Identity Verification */}
 			<Card className="border-border shadow-sm">
 				<CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-					<div>
-						<CardTitle className="text-base">Identity verification</CardTitle>
-						<CardDescription className="text-muted-foreground mt-1 text-sm leading-relaxed">
+					<div className="space-y-1">
+						<CardTitleWithIcon icon={Shield01FreeIcons}>Identity verification</CardTitleWithIcon>
+						<CardDescription className="text-muted-foreground pl-[42px] text-sm leading-relaxed">
 							Required for secure bookings and messaging. Manage verification from your profile.
 						</CardDescription>
 					</div>
@@ -485,36 +672,84 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 				<CardContent>
 					<dl className="divide-border divide-y">
 						<div className="flex items-center justify-between gap-4 py-3 first:pt-0">
-							<dt className="text-muted-foreground text-sm">Liveness check</dt>
-							<dd className="text-sm font-medium">{idRows.liveness}</dd>
+							<dt className="text-muted-foreground flex items-center gap-2 text-sm">
+								<HugeiconsIcon icon={UserCircleFreeIcons} className="size-4" strokeWidth={2} />
+								Liveness check
+							</dt>
+							<dd className="flex items-center gap-2 text-sm font-medium">
+								{statusDot(idRows.liveness === "Complete" ? "success" : "warning")}
+								{idRows.liveness}
+							</dd>
 						</div>
 						<div className="flex items-center justify-between gap-4 py-3">
-							<dt className="text-muted-foreground text-sm">ID upload</dt>
-							<dd className="text-sm font-medium">{idRows.idUpload}</dd>
+							<dt className="text-muted-foreground flex items-center gap-2 text-sm">
+								<HugeiconsIcon icon={IdentificationFreeIcons} className="size-4" strokeWidth={2} />
+								ID upload
+							</dt>
+							<dd className="flex items-center gap-2 text-sm font-medium">
+								{statusDot(idRows.idUpload === "Complete" ? "success" : "warning")}
+								{idRows.idUpload}
+							</dd>
 						</div>
 						<div className="flex items-center justify-between gap-4 py-3 last:pb-0">
-							<dt className="text-muted-foreground text-sm">KYC expiry</dt>
+							<dt className="text-muted-foreground flex items-center gap-2 text-sm">
+								<HugeiconsIcon icon={Calendar03FreeIcons} className="size-4" strokeWidth={2} />
+								KYC expiry
+							</dt>
 							<dd className="text-sm font-medium">{idRows.expiry}</dd>
 						</div>
 					</dl>
 				</CardContent>
 			</Card>
-			<Card className="border-border shadow-sm">
-				<CardHeader>
-					<CardTitle className="text-base">Quick links</CardTitle>
-				</CardHeader>
-				<CardContent className="flex flex-wrap gap-2">
-					<Link href="/appointments" className={buttonVariants({ size: "sm" })}>
-						Appointments
-					</Link>
-					<Link href="/messages" className={buttonVariants({ variant: "outline", size: "sm" })}>
-						Messages
-					</Link>
-					<Link href="/profile" className={buttonVariants({ variant: "outline", size: "sm" })}>
-						Profile
-					</Link>
-				</CardContent>
-			</Card>
+
+			{/* Quick actions */}
+			<section className="space-y-3">
+				<div className="text-muted-foreground flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
+					<HugeiconsIcon icon={CheckmarkCircleFreeIcons} className="size-4" strokeWidth={2} />
+					Quick actions
+				</div>
+				<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+					<Card className="border-border shadow-sm">
+						<CardHeader>
+							<CardTitleWithIcon icon={CalendarUserFreeIcons}>Appointments</CardTitleWithIcon>
+							<CardDescription className="pl-[42px]">
+								View, schedule, and join your notary sessions.
+							</CardDescription>
+						</CardHeader>
+						<CardContent>
+							<Link href="/appointments" className={buttonVariants({ variant: "outline" })}>
+								Open appointments
+							</Link>
+						</CardContent>
+					</Card>
+					<Card className="border-border shadow-sm">
+						<CardHeader>
+							<CardTitleWithIcon icon={Message01FreeIcons}>Messages</CardTitleWithIcon>
+							<CardDescription className="pl-[42px]">
+								Talk to your notary and follow up on documents.
+							</CardDescription>
+						</CardHeader>
+						<CardContent>
+							<Link href="/messages" className={buttonVariants({ variant: "outline" })}>
+								Open messages
+							</Link>
+						</CardContent>
+					</Card>
+					<Card className="border-border shadow-sm">
+						<CardHeader>
+							<CardTitleWithIcon icon={Award04FreeIcons}>Profile</CardTitleWithIcon>
+							<CardDescription className="pl-[42px]">
+								Update your personal info and verification details.
+							</CardDescription>
+						</CardHeader>
+						<CardContent>
+							<Link href="/profile" className={buttonVariants({ variant: "outline" })}>
+								Open profile
+							</Link>
+						</CardContent>
+					</Card>
+				</div>
+			</section>
 		</div>
 	)
 }
