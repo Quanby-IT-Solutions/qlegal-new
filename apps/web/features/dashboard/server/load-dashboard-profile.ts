@@ -7,14 +7,17 @@ import { env } from "@/env"
 
 /**
  * Resolve Nest `/api` base URL for server-side fetches.
- * Prefer INTERNAL_API_BASE_URL (Docker). In local dev, call Nest directly so cookies
- * forwarded from the incoming Next request always reach Better Auth / oRPC.
+ * Prefer INTERNAL_API_BASE_URL (Docker). In local dev, call Nest directly via
+ * BACKEND_PROXY_ORIGIN (same var next.config.ts uses for rewrites) so cookies
+ * forwarded from the incoming Next request always reach Better Auth / oRPC,
+ * and so devs running Nest on a non-default port are picked up automatically.
  */
 function nestApiBase(): string {
 	const internal = env.INTERNAL_API_BASE_URL?.replace(/\/$/, "")
 	if (internal) return internal
 	if (env.NODE_ENV === "development") {
-		return "http://127.0.0.1:3000/api"
+		const proxyOrigin = env.BACKEND_PROXY_ORIGIN?.replace(/\/$/, "") ?? "http://127.0.0.1:3000"
+		return `${proxyOrigin}/api`
 	}
 	return env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 }
