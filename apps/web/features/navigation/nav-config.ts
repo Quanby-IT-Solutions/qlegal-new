@@ -10,19 +10,17 @@ export interface NavItem {
 
 export const clientNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
+	{ label: "Find a Notary", href: "/find-notary" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
-	{ label: "Registry", href: "/registry" as Route },
-	{ label: "QuickSign", href: "/quicksign" as Route },
+	{ label: "Signed", href: "/signed" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 ]
 
 export const enpNavItems: NavItem[] = [
-	{ label: "Practice", href: "/dashboard" as Route },
-	{ label: "Sessions", href: "/appointments" as Route },
-	{ label: "Calendar & Availability", href: "/profile?focus=calendar" as Route },
-	{ label: "Notarial Book", href: "/registry?view=book" as Route },
-	{ label: "Documents", href: "/signed" as Route },
-	{ label: "Clients", href: "/appointments?view=clients" as Route },
+	{ label: "Dashboard", href: "/dashboard" as Route },
+	{ label: "Appointments", href: "/appointments" as Route },
+	{ label: "Notarial Book", href: "/registry" as Route },
+	{ label: "QuickSign", href: "/quicksign" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 ]
 
