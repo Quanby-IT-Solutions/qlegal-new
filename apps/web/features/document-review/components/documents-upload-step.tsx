@@ -6,7 +6,7 @@ import { toast } from "sonner"
 import { Button } from "@/core/components/ui/button"
 import { Card } from "@/core/components/ui/card"
 import { Progress } from "@/core/components/ui/progress"
-import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
+import { uploadDocumentReviewFile } from "@/features/appointments/lib/upload-appointment-file"
 
 import { formatBytes, MAX_DOCUMENT_FILES } from "../lib/constants"
 
@@ -18,22 +18,20 @@ export interface UploadedDocument {
 }
 
 interface DocumentsUploadStepProps {
-	subOrgId: string | null
+	notaryId: string | null
 	uploaded: UploadedDocument[]
 	onChange: (next: UploadedDocument[]) => void
 }
 
-export function DocumentsUploadStep({ subOrgId, uploaded, onChange }: DocumentsUploadStepProps) {
+export function DocumentsUploadStep({ notaryId, uploaded, onChange }: DocumentsUploadStepProps) {
 	const inputRef = React.useRef<HTMLInputElement | null>(null)
 	const [busy, setBusy] = React.useState<{ name: string; progress: number } | null>(null)
 	const [isDraggingOver, setIsDraggingOver] = React.useState(false)
 
 	async function handleFiles(fileList: FileList | null) {
 		if (!fileList || fileList.length === 0) return
-		if (!subOrgId) {
-			toast.error(
-				"Your profile is missing an organization context. Finish account setup before uploading."
-			)
+		if (!notaryId) {
+			toast.error("Pick a notary in the previous step before uploading documents.")
 			return
 		}
 		const remaining = MAX_DOCUMENT_FILES - uploaded.length
@@ -50,7 +48,7 @@ export function DocumentsUploadStep({ subOrgId, uploaded, onChange }: DocumentsU
 				const bump = setInterval(() => {
 					setBusy(prev => (prev ? { ...prev, progress: Math.min(prev.progress + 7, 85) } : null))
 				}, 200)
-				const { fileObjectId } = await uploadAppointmentAttachmentFile({ file, subOrgId })
+				const { fileObjectId } = await uploadDocumentReviewFile({ file, notaryId })
 				clearInterval(bump)
 				setBusy({ name: file.name, progress: 100 })
 				const next: UploadedDocument = {

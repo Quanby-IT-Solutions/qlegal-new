@@ -120,8 +120,6 @@ export function UploadDocumentWizard() {
 		return <ProfileKycRequiredCard profile={profile} context="booking" />
 	}
 
-	const subOrgId = profile?.subOrgId ?? null
-
 	return (
 		<div className="space-y-6">
 			<StepIndicator activeIndex={stepIndex} />
@@ -139,7 +137,7 @@ export function UploadDocumentWizard() {
 					)}
 					{currentStep.key === "documents" && (
 						<DocumentsUploadStep
-							subOrgId={subOrgId}
+							notaryId={notary?.id ?? null}
 							uploaded={documents}
 							onChange={setDocuments}
 						/>

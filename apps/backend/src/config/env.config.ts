@@ -27,12 +27,17 @@ export const env = createEnv({
 		GOOGLE_CLIENT_ID: z.string().optional(),
 		GOOGLE_CLIENT_SECRET: z.string().optional(),
 
-		// S3-compatible storage (Supabase Storage S3 API). Omit in development to use in-memory adapter.
+		// S3-compatible storage (Supabase Storage S3 API). Omit in development to use the local disk adapter.
 		S3_ENDPOINT: z.string().url().optional(),
 		S3_REGION: z.string().optional(),
 		S3_ACCESS_KEY_ID: z.string().optional(),
 		S3_SECRET_ACCESS_KEY: z.string().optional(),
 		S3_FORCE_PATH_STYLE: z.enum(["true", "false"]).optional(),
+		/**
+		 * Optional override for the local disk file-storage root directory used in dev
+		 * when no S3 credentials are configured. Defaults to `<backend cwd>/.local-storage`.
+		 */
+		LOCAL_FILE_STORAGE_DIR: z.string().optional(),
 
 		// Hyperverge (identity / KYC). Optional: without app id+key the start endpoint still creates DB rows but returns a null sdkToken for local-only flows.
 		HYPERVERGE_APP_ID: z.string().optional(),

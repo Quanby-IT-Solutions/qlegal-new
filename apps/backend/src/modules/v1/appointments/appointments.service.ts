@@ -684,6 +684,7 @@ export class AppointmentsService {
 				})
 			}
 			if (row.status === "in_session") {
+				// Idempotent rejoin: either party can reach an already-open room.
 				await this.sessions.ensureRoomForAppointment(id)
 				return (await this.shapeMany([row]))[0]!
 			}
@@ -692,14 +693,15 @@ export class AppointmentsService {
 					message: "Only confirmed appointments can move to in session",
 				})
 			}
-			if (isAssignedEnp) {
-				const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
-				if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+			// Only the assigned ENP may transition confirmed → in_session.
+			// Clients can join only once the notary has opened the session.
+			if (!isAssignedEnp) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the notary can start this meeting",
+				})
 			}
-			if (isAssignedClient) {
-				const clientKyc = await assertProfileKycVerified(ctx.userId, "client")
-				if (!clientKyc.ok) throw new ORPCError("FORBIDDEN", { message: clientKyc.detail })
-			}
+			const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
+			if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
 		} else if (status === "ended") {
 			if (!isAssignedEnp) {
 				throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can end the session" })

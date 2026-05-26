@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -24,6 +26,7 @@ import {
 	notarizationLabel,
 	sessionModeLabel,
 } from "../lib/constants"
+import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
 import { ApproveReviewDialog } from "./approve-review-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
 
@@ -67,6 +70,9 @@ export function DocumentReviewsContent() {
 	const [activeTab, setActiveTab] = React.useState<StatusTab>("all")
 	const [approveTarget, setApproveTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [rejectTarget, setRejectTarget] = React.useState<DocumentReviewRequest | null>(null)
+	const [fileBusy, setFileBusy] = React.useState<{ id: string; action: "view" | "download" } | null>(
+		null
+	)
 
 	React.useEffect(() => {
 		const offPending = subscribeQlegalEvent("document-review:pending", () => {
@@ -104,6 +110,28 @@ export function DocumentReviewsContent() {
 			toast.success("Request cancelled")
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Cancellation failed")
+		}
+	}
+
+	async function viewFile(fileObjectId: string) {
+		setFileBusy({ id: fileObjectId, action: "view" })
+		try {
+			await openReviewFile(fileObjectId)
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : "Could not open document")
+		} finally {
+			setFileBusy(null)
+		}
+	}
+
+	async function downloadFile(fileObjectId: string, name: string | null) {
+		setFileBusy({ id: fileObjectId, action: "download" })
+		try {
+			await downloadReviewFile(fileObjectId, name ?? "document.pdf")
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : "Could not download document")
+		} finally {
+			setFileBusy(null)
 		}
 	}
 
@@ -195,18 +223,74 @@ export function DocumentReviewsContent() {
 									</div>
 
 									{r.files.length > 0 && (
-										<div className="space-y-1">
-											{r.files.map(f => (
-												<div
-													key={f.fileObjectId}
-													className="text-muted-foreground flex justify-between gap-3 text-xs"
-												>
-													<span className="truncate">
-														{f.displayName ?? "Document"}
-													</span>
-													<span>{formatBytes(f.sizeBytes)}</span>
-												</div>
-											))}
+										<div className="space-y-1.5">
+											{r.files.map(f => {
+												const isViewBusy =
+													fileBusy?.id === f.fileObjectId && fileBusy.action === "view"
+												const isDownloadBusy =
+													fileBusy?.id === f.fileObjectId &&
+													fileBusy.action === "download"
+												const anyBusy = fileBusy !== null
+												return (
+													<div
+														key={f.fileObjectId}
+														className="bg-muted/40 flex flex-wrap items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs"
+													>
+														<div className="min-w-0 flex-1">
+															<p className="truncate font-medium">
+																{f.displayName ?? "Document"}
+															</p>
+															<p className="text-muted-foreground">
+																{formatBytes(f.sizeBytes)}
+															</p>
+														</div>
+														{isEnp && (
+															<div className="flex shrink-0 items-center gap-1">
+																<Button
+																	type="button"
+																	size="sm"
+																	variant="ghost"
+																	className="h-7 px-2"
+																	onClick={() => void viewFile(f.fileObjectId)}
+																	disabled={anyBusy}
+																	aria-label={`View ${f.displayName ?? "document"}`}
+																>
+																	<HugeiconsIcon
+																		icon={ViewFreeIcons}
+																		className="size-3.5"
+																		strokeWidth={2}
+																	/>
+																	<span className="ml-1">
+																		{isViewBusy ? "Opening…" : "View"}
+																	</span>
+																</Button>
+																<Button
+																	type="button"
+																	size="sm"
+																	variant="ghost"
+																	className="h-7 px-2"
+																	onClick={() =>
+																		void downloadFile(f.fileObjectId, f.displayName)
+																	}
+																	disabled={anyBusy}
+																	aria-label={`Download ${
+																		f.displayName ?? "document"
+																	}`}
+																>
+																	<HugeiconsIcon
+																		icon={Download04FreeIcons}
+																		className="size-3.5"
+																		strokeWidth={2}
+																	/>
+																	<span className="ml-1">
+																		{isDownloadBusy ? "Saving…" : "Download"}
+																	</span>
+																</Button>
+															</div>
+														)}
+													</div>
+												)
+											})}
 										</div>
 									)}
 
