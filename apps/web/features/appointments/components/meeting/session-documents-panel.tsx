@@ -32,9 +32,11 @@ import { env } from "@/env"
 
 import {
 	useAppointmentAttachmentsQuery,
+	useCreateMeetingDocumentProjectMutation,
 	useLinkMeetingDocumentMutation,
 	useListMeetingDocumentSignersQuery,
 	useMeetingSignerParticipantsQuery,
+	usePrincipalMeetingDocumentUploadMutation,
 } from "../../api/meeting.hooks"
 import type { useDocumentSigning } from "../../api/use-document-signing"
 import { DocumentActions } from "./document/document-actions"
@@ -73,6 +75,7 @@ function DocumentInstrumentCard({
 	currentUserId,
 	currentUserEmail,
 	documentSigning,
+	createProject,
 }: {
 	attachment: AppointmentAttachment
 	index: number
@@ -85,6 +88,7 @@ function DocumentInstrumentCard({
 	currentUserId: string | undefined
 	currentUserEmail: string | undefined
 	documentSigning: ReturnType<typeof useDocumentSigning>
+	createProject: ReturnType<typeof useCreateMeetingDocumentProjectMutation>
 }) {
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, attachment.fileObjectId, {
 		pollWhileSigning: true,
@@ -105,6 +109,19 @@ function DocumentInstrumentCard({
 	const sizeText = formatBytes(attachment.sizeBytes)
 
 	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
+	const hasDoconchainProject = Boolean(attachment.doconchainProjectUuid?.trim())
+	const isPrincipalUpload = attachment.uploadedByPrincipal === true
+	const isCreatingProjectThis =
+		createProject.isPending && createProject.variables?.fileObjectId === attachment.fileObjectId
+
+	async function handleCreateProject() {
+		try {
+			await createProject.mutateAsync({ fileObjectId: attachment.fileObjectId })
+			toast.success("Signing project created. You can now add signers.")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not create the signing project."))
+		}
+	}
 
 	async function handleViewNotarizedPdf() {
 		setNotarizedPdfOpening(true)
@@ -146,13 +163,39 @@ function DocumentInstrumentCard({
 					</div>
 				</CardTitle>
 				<CardDescription className="text-muted-foreground text-xs leading-relaxed">
-					Uploaded for this session.
+					{isPrincipalUpload
+						? "Uploaded by the principal during this session."
+						: "Uploaded for this session."}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-1 flex-col gap-3 px-3 pt-0 pb-4">
 				<p className="text-muted-foreground text-xs">
 					{sizeText} • {mimeLabel(attachment.mimeType)}
 				</p>
+				{!hasDoconchainProject ? (
+					isEnp ? (
+						<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
+							<p className="text-xs leading-relaxed">
+								{isPrincipalUpload
+									? "The principal added this document. Create the signing project to plot signatures and assign signers."
+									: "Create the signing project to plot signatures and assign signers."}
+							</p>
+							<Button
+								type="button"
+								size="sm"
+								className="w-full sm:w-auto"
+								disabled={isCreatingProjectThis}
+								onClick={() => void handleCreateProject()}
+							>
+								{isCreatingProjectThis ? "Creating project…" : "Create signing project"}
+							</Button>
+						</div>
+					) : (
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							Waiting for the ENP to create the signing project for this document.
+						</p>
+					)
+				) : null}
 				<div className="flex flex-col gap-2">
 					{signersStatusLoading ? (
 						<p className="text-muted-foreground text-xs">Loading document status…</p>
@@ -249,6 +292,8 @@ export function SessionDocumentsPanel({
 	const [uploadOpen, setUploadOpen] = React.useState(false)
 	const q = useAppointmentAttachmentsQuery(appointmentId)
 	const linkDoc = useLinkMeetingDocumentMutation(appointmentId)
+	const principalUpload = usePrincipalMeetingDocumentUploadMutation(appointmentId)
+	const createProject = useCreateMeetingDocumentProjectMutation(appointmentId)
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const subOrgId = profile?.subOrgId ?? null
@@ -276,28 +321,38 @@ export function SessionDocumentsPanel({
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 
 	async function handleUpload(payload: { file: File; documentName: string; documentType: string }) {
-		if (!subOrgId) {
-			toast.error(
-				"Your profile is missing an organization context. Complete ENP setup and try again."
-			)
-			return
-		}
 		try {
-			const { fileObjectId } = await uploadAppointmentAttachmentFile({
-				file: payload.file,
-				subOrgId,
-			})
-			await linkDoc.mutateAsync({
-				fileObjectId,
-				documentName: payload.documentName,
-				documentType: payload.documentType,
-			})
+			if (isEnp) {
+				if (!subOrgId) {
+					toast.error(
+						"Your profile is missing an organization context. Complete ENP setup and try again."
+					)
+					return
+				}
+				const { fileObjectId } = await uploadAppointmentAttachmentFile({
+					file: payload.file,
+					subOrgId,
+				})
+				await linkDoc.mutateAsync({
+					fileObjectId,
+					documentName: payload.documentName,
+					documentType: payload.documentType,
+				})
+			} else {
+				await principalUpload.mutateAsync({
+					file: payload.file,
+					documentName: payload.documentName,
+					documentType: payload.documentType,
+				})
+			}
 			toast.success(`"${payload.documentName}" uploaded`)
 			setUploadOpen(false)
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not upload the document."))
 		}
 	}
+
+	const isUploadSubmitting = isEnp ? linkDoc.isPending : principalUpload.isPending
 
 	return (
 		<div className="space-y-4 pb-1">
@@ -306,19 +361,17 @@ export function SessionDocumentsPanel({
 				<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
 					{isEnp
 						? "Upload instruments for this live session. Everyone in the meeting can view them here."
-						: "Documents the ENP uploads during this session appear here."}
+						: "Upload documents for this session. The ENP will create the signing project."}
 				</p>
-				{isEnp ? (
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						className="w-full sm:w-auto"
-						onClick={() => setUploadOpen(true)}
-					>
-						+ Upload document
-					</Button>
-				) : null}
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					className="w-full sm:w-auto"
+					onClick={() => setUploadOpen(true)}
+				>
+					+ Upload document
+				</Button>
 			</div>
 
 			{q.isError ? (
@@ -331,9 +384,7 @@ export function SessionDocumentsPanel({
 			{!q.isLoading && items.length === 0 ? (
 				<Card className="shadow-sm">
 					<CardContent className="text-muted-foreground px-3 py-6 text-xs leading-relaxed">
-						{isEnp
-							? "No documents uploaded yet. Use Upload document to add one."
-							: "No documents have been uploaded for this session yet."}
+						No documents uploaded yet. Use Upload document to add one.
 					</CardContent>
 				</Card>
 			) : null}
@@ -352,18 +403,17 @@ export function SessionDocumentsPanel({
 						currentUserId={currentUserId}
 						currentUserEmail={currentUserEmail}
 						documentSigning={documentSigning}
+						createProject={createProject}
 					/>
 				))}
 			</div>
 
-			{isEnp ? (
-				<UploadDocumentModal
-					open={uploadOpen}
-					onOpenChange={setUploadOpen}
-					isSubmitting={linkDoc.isPending}
-					onSubmit={handleUpload}
-				/>
-			) : null}
+			<UploadDocumentModal
+				open={uploadOpen}
+				onOpenChange={setUploadOpen}
+				isSubmitting={isUploadSubmitting}
+				onSubmit={handleUpload}
+			/>
 		</div>
 	)
 }

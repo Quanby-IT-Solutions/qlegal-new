@@ -1,0 +1,108 @@
+import {
+	BadRequestException,
+	Controller,
+	ForbiddenException,
+	Inject,
+	Param,
+	Post,
+	Req,
+	UploadedFile,
+	UseGuards,
+	UseInterceptors,
+} from "@nestjs/common"
+import { FileInterceptor } from "@nestjs/platform-express"
+import { randomUUID } from "node:crypto"
+import * as os from "node:os"
+import * as path from "node:path"
+import type { Express, Request } from "express"
+import { diskStorage } from "multer"
+
+import type { AppointmentAttachment } from "@repo/contracts"
+
+import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
+import { SessionContextInterceptor } from "@/common/session/session-context.interceptor"
+import { env } from "@/config/env.config"
+import { FilesService } from "@/modules/v1/files/files.service"
+import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
+
+import { AppointmentsService } from "./appointments.service"
+
+const multerOptions = {
+	storage: diskStorage({
+		destination: (_req: Request, _file: Express.Multer.File, cb) => {
+			cb(null, os.tmpdir())
+		},
+		filename: (_req: Request, file: Express.Multer.File, cb) => {
+			const ext = path.extname(file.originalname) || ".bin"
+			cb(null, `${randomUUID()}${ext}`)
+		},
+	}),
+	limits: { fileSize: 50 * 1024 * 1024 },
+}
+
+@Controller({ path: "appointments", version: "1" })
+@UseGuards(QlegalSessionGuard)
+export class MeetingDocumentsController {
+	constructor(
+		private readonly appointments: AppointmentsService,
+		@Inject(FilesService) private readonly files: FilesService,
+		private readonly rateLimit: SlidingWindowRateLimitService
+	) {}
+
+	@Post(":id/meeting-documents/principal-upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	async principalUpload(
+		@Param("id") appointmentId: string,
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<AppointmentAttachment> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q?.userId) {
+			throw new ForbiddenException("Authentication required")
+		}
+
+		this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+
+		const body = (req.body ?? {}) as Record<string, unknown>
+		const documentName = String(body["document_name"] ?? "").trim()
+		const documentType = String(body["document_type"] ?? "").trim()
+		if (!documentName) {
+			throw new BadRequestException("Multipart field `document_name` is required")
+		}
+		if (!documentType) {
+			throw new BadRequestException("Multipart field `document_type` is required")
+		}
+
+		const { appointment, enpSubOrgId } =
+			await this.appointments.resolveEnpSubOrgIdForAppointment(appointmentId)
+		if (appointment.clientUserId !== q.userId) {
+			throw new ForbiddenException("Only the booking client may upload as the principal")
+		}
+		if (appointment.status !== "in_session") {
+			throw new BadRequestException(
+				"Documents can only be uploaded while the meeting is in session"
+			)
+		}
+
+		const { fileObjectId } = await this.files.uploadMultipart({
+			subOrgId: enpSubOrgId,
+			userId: q.userId,
+			file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "appointment_attachment",
+		})
+
+		return this.appointments.linkPrincipalMeetingDocument(q, appointmentId, {
+			fileObjectId,
+			documentName,
+			documentType,
+		})
+	}
+}

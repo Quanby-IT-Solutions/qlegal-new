@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import type { AppointmentAttachment, SessionChatMessage } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { uploadPrincipalMeetingDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
 const api = orpc as any
@@ -56,6 +57,46 @@ export function useLinkMeetingDocumentMutation(appointmentId: string) {
 				id: appointmentId,
 				...input,
 			}) as Promise<AppointmentAttachment>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
+			})
+		},
+	})
+}
+
+export function useCreateMeetingDocumentProjectMutation(appointmentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { fileObjectId: string }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).appointment.createMeetingDocumentProject({
+				id: appointmentId,
+				fileObjectId: input.fileObjectId,
+			}) as Promise<AppointmentAttachment>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
+			})
+		},
+	})
+}
+
+/**
+ * Multipart upload for the principal/client during a live meeting. The file is uploaded
+ * directly into the ENP's sub-org and linked to the appointment without provisioning a
+ * DocOnChain project — the ENP must create the signing project later.
+ */
+export function usePrincipalMeetingDocumentUploadMutation(appointmentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { file: File; documentName: string; documentType: string }) =>
+			uploadPrincipalMeetingDocumentFile({
+				file: input.file,
+				appointmentId,
+				documentName: input.documentName,
+				documentType: input.documentType,
+			}),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({
 				queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
