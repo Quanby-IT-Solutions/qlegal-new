@@ -388,80 +388,108 @@ export function QuickSignContent() {
 				</Card>
 			) : null}
 
-			{sessionReady && !state.meetingCreated && (
-				<nav aria-label="Wizard progress" className="flex items-center gap-2">
-					{WIZARD_STEPS.map((ws, i) => {
-						const isCurrent = ws.key === state.step
-						const isCompleted = i < stepIndex
-						return (
-							<React.Fragment key={ws.key}>
-								{i > 0 && (
-									<div className={`h-px flex-1 ${isCompleted ? "bg-primary" : "bg-border"}`} />
-								)}
-								<div className="flex items-center gap-1.5">
-									<span
-										className={`flex size-6 items-center justify-center rounded-full text-xs font-medium ${
-											isCompleted
-												? "bg-primary text-primary-foreground"
-												: isCurrent
-													? "bg-primary/10 text-primary ring-primary ring-1"
-													: "bg-muted text-muted-foreground"
-										}`}
-									>
-										{isCompleted ? "✓" : ws.number}
-									</span>
-									<span
-										className={`hidden text-xs sm:inline ${isCurrent ? "font-medium" : "text-muted-foreground"}`}
-									>
-										{ws.label}
-									</span>
-								</div>
-							</React.Fragment>
-						)
-					})}
-				</nav>
-			)}
+			<div className="flex min-h-[60vh] w-full flex-col items-center justify-center gap-6">
+				{sessionReady && !state.meetingCreated && (
+					<nav
+						aria-label="Wizard progress"
+						className="flex w-full max-w-3xl items-center gap-2"
+					>
+						{WIZARD_STEPS.map((ws, i) => {
+							const isCurrent = ws.key === state.step
+							const isCompleted = i < stepIndex
+							return (
+								<React.Fragment key={ws.key}>
+									{i > 0 && (
+										<div className={`h-px flex-1 ${isCompleted ? "bg-primary" : "bg-border"}`} />
+									)}
+									<div className="flex items-center gap-1.5">
+										<span
+											className={`flex size-6 items-center justify-center rounded-full text-xs font-medium ${
+												isCompleted
+													? "bg-primary text-primary-foreground"
+													: isCurrent
+														? "bg-primary/10 text-primary ring-primary ring-1"
+														: "bg-muted text-muted-foreground"
+											}`}
+										>
+											{isCompleted ? "✓" : ws.number}
+										</span>
+										<span
+											className={`hidden text-xs sm:inline ${isCurrent ? "font-medium" : "text-muted-foreground"}`}
+										>
+											{ws.label}
+										</span>
+									</div>
+								</React.Fragment>
+							)
+						})}
+					</nav>
+				)}
 
-			{sessionReady && state.step === "upload" && (
-				<StepUpload
-					upload={state.upload}
-					isLoading={state.isLoading}
-					error={state.error}
-					errorCode={state.errorCode}
-					onUpdate={u => patch({ upload: { ...state.upload, ...u } })}
-					onSubmit={handleUploadSubmit}
-					onRetry={handleRetryProject}
-					onRecreate={handleRecreateProject}
-					canRetryWithoutReupload={Boolean(state.projectId && state.documentFileId)}
-				/>
-			)}
+				{sessionReady && state.step === "upload" && (
+					<StepUpload
+						upload={state.upload}
+						isLoading={state.isLoading}
+						error={state.error}
+						errorCode={state.errorCode}
+						onUpdate={u => patch({ upload: { ...state.upload, ...u } })}
+						onSubmit={handleUploadSubmit}
+						onRetry={handleRetryProject}
+						onRecreate={handleRecreateProject}
+						canRetryWithoutReupload={Boolean(state.projectId && state.documentFileId)}
+					/>
+				)}
 
-			{sessionReady && state.step === "add_signer" && (
-				<StepAddSigner
-					signer={state.signer}
-					projectRef={state.projectRef ?? ""}
-					isLoading={state.isLoading}
-					error={state.error}
-					onUpdate={s => patch({ signer: { ...state.signer, ...s } })}
-					onSubmit={handleAddSigner}
-					onBack={() => patch({ step: "upload" as WizardStep })}
-				/>
-			)}
+				{sessionReady && state.step === "add_signer" && (
+					<StepAddSigner
+						signer={state.signer}
+						projectRef={state.projectRef ?? ""}
+						isLoading={state.isLoading}
+						error={state.error}
+						onUpdate={s => patch({ signer: { ...state.signer, ...s } })}
+						onSubmit={handleAddSigner}
+						onBack={() => patch({ step: "upload" as WizardStep })}
+					/>
+				)}
 
-			{sessionReady && state.step === "plot_fields" && (
-				<StepPlotFields
-					projectRef={state.projectRef ?? ""}
-					plotFields={state.plotFields}
-					plotterOpened={plotting.plotterOpened || state.plotFields.plotterOpened}
-					isOpeningPlotter={plotting.isOpeningPlotter}
-					isConfirmingPlot={plotting.isConfirmingPlot}
-					error={state.error}
-					onUpdatePlotFields={p => patch({ plotFields: { ...state.plotFields, ...p } })}
-					onOpenPlotter={() => void plotting.openPlotter()}
-					onContinueAlreadyPlotted={() => void plotting.confirmPlotDone()}
-					onBack={() => patch({ step: "add_signer" as WizardStep })}
-				/>
-			)}
+				{sessionReady && state.step === "plot_fields" && (
+					<StepPlotFields
+						projectRef={state.projectRef ?? ""}
+						plotterOpened={plotting.plotterOpened || state.plotFields.plotterOpened}
+						isOpeningPlotter={plotting.isOpeningPlotter}
+						isConfirmingPlot={plotting.isConfirmingPlot}
+						error={state.error}
+						onOpenPlotter={() => void plotting.openPlotter()}
+						onBack={() => patch({ step: "add_signer" as WizardStep })}
+					/>
+				)}
+
+				{sessionReady && state.step === "create_meeting" && (
+					<StepCreateMeeting
+						meeting={state.meeting}
+						isLoading={state.isLoading || finalizeMeeting.isPending}
+						error={state.error}
+						meetingCreated={state.meetingCreated}
+						clientJoinLink={state.clientJoinLink}
+						enpJoinLink={state.enpJoinLink}
+						signDocumentUrl={state.signDocumentUrl}
+						enpSignDocumentUrl={state.enpSignDocumentUrl}
+						principalSignerStatus={state.principalSignerStatus}
+						quicksignProjectId={state.projectId}
+						appointmentId={state.appointmentId}
+						documentFileId={state.documentFileId}
+						documentTitle={state.upload.fileName.trim()}
+						signingComplete={state.signingComplete}
+						registrySynced={state.registrySynced}
+						signerEmail={state.signer.email.trim()}
+						projectRef={state.projectRef ?? ""}
+						onUpdate={m => patch({ meeting: { ...state.meeting, ...m } })}
+						onSubmit={() => void handleCreateMeeting()}
+						onStartAnother={handleStartAnother}
+						onBack={() => patch({ step: "plot_fields" as WizardStep })}
+					/>
+				)}
+			</div>
 
 			<PlotConfirmDialog
 				open={plotting.plotConfirmOpen}
@@ -470,32 +498,6 @@ export function QuickSignContent() {
 				isConfirming={plotting.isConfirmingPlot}
 				onConfirm={() => void plotting.confirmPlotDone()}
 			/>
-
-			{sessionReady && state.step === "create_meeting" && (
-				<StepCreateMeeting
-					meeting={state.meeting}
-					isLoading={state.isLoading || finalizeMeeting.isPending}
-					error={state.error}
-					meetingCreated={state.meetingCreated}
-					clientJoinLink={state.clientJoinLink}
-					enpJoinLink={state.enpJoinLink}
-					signDocumentUrl={state.signDocumentUrl}
-					enpSignDocumentUrl={state.enpSignDocumentUrl}
-					principalSignerStatus={state.principalSignerStatus}
-					quicksignProjectId={state.projectId}
-					appointmentId={state.appointmentId}
-					documentFileId={state.documentFileId}
-					documentTitle={state.upload.fileName.trim()}
-					signingComplete={state.signingComplete}
-					registrySynced={state.registrySynced}
-					signerEmail={state.signer.email.trim()}
-					projectRef={state.projectRef ?? ""}
-					onUpdate={m => patch({ meeting: { ...state.meeting, ...m } })}
-					onSubmit={() => void handleCreateMeeting()}
-					onStartAnother={handleStartAnother}
-					onBack={() => patch({ step: "plot_fields" as WizardStep })}
-				/>
-			)}
 		</div>
 	)
 }
