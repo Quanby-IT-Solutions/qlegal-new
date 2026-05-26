@@ -12,6 +12,7 @@ export const clientNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Find a Notary", href: "/find-notary" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
+	{ label: "Document Reviews", href: "/document-reviews" as Route },
 	{ label: "Signed", href: "/signed" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 ]
@@ -19,6 +20,7 @@ export const clientNavItems: NavItem[] = [
 export const enpNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
+	{ label: "Document Reviews", href: "/document-reviews" as Route },
 	{ label: "Notarial Book", href: "/registry" as Route },
 	{ label: "QuickSign", href: "/quicksign" as Route },
 	{ label: "Messages", href: "/messages" as Route },

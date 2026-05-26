@@ -5,6 +5,7 @@ import { appointmentsContract } from "./appointments/appointments.contract.js"
 import { authProfileContract } from "./auth-profile/auth-profile.contract.js"
 import { certExamContract } from "./cert-exam/cert-exam.contract.js"
 import { contractAiContract } from "./contract-ai/contract-ai.contract.js"
+import { documentReviewRequestsContract } from "./document-review-requests/document-review-requests.contract.js"
 import { v1Example } from "./examples/v1.example.js"
 import { healthContract } from "./health/health.contract.js"
 import { messagesContract } from "./messages/messages.contract.js"
@@ -41,6 +42,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		contractAi: contractAiContract,
 		admin: adminContract,
 		verify: verifyContract,
+		documentReviewRequest: documentReviewRequestsContract,
 	})
 )
 

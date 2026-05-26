@@ -295,12 +295,29 @@ const mockNotifications: Record<string, Notification[]> = {
 	],
 }
 
-const mockQuickActions: Record<string, string[]> = {
-	client: ["Book Notarization", "Upload Document", "Find a Notary"],
-	enp: ["Start QuickSign Session", "Block Time", "Add Template"],
-	ena: ["Register Notary", "Provision User", "View Reports"],
-	admin: ["Create System User", "View System Health", "Download Audit Logs"],
-	witness: ["Join Active Session"],
+interface QuickAction {
+	label: string
+	href?: string
+}
+
+const mockQuickActions: Record<string, QuickAction[]> = {
+	client: [
+		{ label: "Book Notarization", href: "/find-notary" },
+		{ label: "Upload Document", href: "/upload-document" },
+		{ label: "Find a Notary", href: "/find-notary" },
+	],
+	enp: [
+		{ label: "Review Document Requests", href: "/document-reviews" },
+		{ label: "Start QuickSign Session", href: "/quicksign" },
+		{ label: "Appointments", href: "/appointments" },
+	],
+	ena: [{ label: "Register Notary" }, { label: "Provision User" }, { label: "View Reports" }],
+	admin: [
+		{ label: "Create System User", href: "/admin/users" },
+		{ label: "View System Health", href: "/admin" },
+		{ label: "Download Audit Logs", href: "/admin" },
+	],
+	witness: [{ label: "Join Active Session" }],
 }
 
 export function SiteNav({ user, role, children }: SiteNavProps & { children?: React.ReactNode }) {
@@ -468,17 +485,26 @@ export function SiteNav({ user, role, children }: SiteNavProps & { children?: Re
 											Quick Actions
 										</div>
 										<div className="space-y-1">
-											{activeQuickActions.map((action, i) => (
-												<button
-													key={i}
-													onClick={() => {
-														setActionsOpen(false)
-													}}
-													className="font-poppins text-foreground hover:bg-muted w-full rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors"
-												>
-													{action}
-												</button>
-											))}
+											{activeQuickActions.map((action, i) =>
+												action.href ? (
+													<Link
+														key={i}
+														href={action.href as Route}
+														onClick={() => setActionsOpen(false)}
+														className="font-poppins text-foreground hover:bg-muted block w-full rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors"
+													>
+														{action.label}
+													</Link>
+												) : (
+													<button
+														key={i}
+														onClick={() => setActionsOpen(false)}
+														className="font-poppins text-foreground hover:bg-muted w-full rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors"
+													>
+														{action.label}
+													</button>
+												)
+											)}
 										</div>
 									</motion.div>
 								)}

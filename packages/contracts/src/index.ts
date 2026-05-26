@@ -65,6 +65,14 @@ export type {
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
 export type { AdminRegistryOversightEntry, AdminUser } from "./modules/v1/admin/admin.schema.js"
+export type {
+	ApproveDocumentReviewRequest,
+	ApproveDocumentReviewRequestResponse,
+	CreateDocumentReviewRequest,
+	DocumentReviewRequest,
+	DocumentReviewRequestFile,
+	RejectDocumentReviewRequest,
+} from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
 export type { UserRole } from "./modules/v1/shared/enums.js"
 export type {

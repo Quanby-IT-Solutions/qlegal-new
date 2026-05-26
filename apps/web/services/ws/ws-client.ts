@@ -22,6 +22,14 @@ export type QlegalServerToClientEvents = {
 	"appointments:pending": (payload: { appointmentId: string; clientId: string }) => void
 	/** Client: confirm / decline / other updates */
 	"appointments:updated": (payload: { appointmentId: string; status: string }) => void
+	/** ENP inbox: a client uploaded a document for review */
+	"document-review:pending": (payload: { reviewRequestId: string; clientId: string }) => void
+	/** Client: ENP approved, rejected, or the request was cancelled */
+	"document-review:updated": (payload: {
+		reviewRequestId: string
+		status: string
+		appointmentId?: string
+	}) => void
 	/** LiveKit session room: persisted chat mirrored over WebSocket */
 	"session:chat": (payload: SessionChatMessage) => void
 	/** DM thread: new message (payload matches {@link Message} from contracts) */

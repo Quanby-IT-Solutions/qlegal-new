@@ -788,6 +788,92 @@ export const appointmentDocuments = createTable(
 )
 
 // ============================================================================
+// DOCUMENT REVIEW REQUESTS
+// Client uploads a document and picks a notary to review it. Notary reviews,
+// then either approves (auto-creates a confirmed appointment with the docs
+// attached) or rejects with a reason. Decoupled from the standard booking
+// flow at /find-notary; this is the "Upload Document" quick-action path.
+// ============================================================================
+
+export const documentReviewRequests = createTable(
+	"document_review_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		clientUserId: t
+			.text("client_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		title: t.text("title").notNull(),
+		note: t.text("note"),
+		notarizationType: t
+			.text("notarization_type")
+			.$type<
+				| "acknowledgment"
+				| "jurat"
+				| "oath_affirmation"
+				| "copy_certification"
+				| "signature_witnessing"
+			>(),
+		sessionMode: t
+			.text("session_mode")
+			.notNull()
+			.default("remote")
+			.$type<"remote" | "in_person" | "hybrid">(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("pending")
+			.$type<"pending" | "approved" | "rejected" | "cancelled">(),
+		/** Optional ISO timestamps the client suggests; ENP is not forced to pick one */
+		proposedSlots: t
+			.jsonb("proposed_slots")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<string[]>(),
+		rejectionReason: t.text("rejection_reason"),
+		/** When approved, the appointment row that was auto-created */
+		approvedAppointmentId: t
+			.text("approved_appointment_id")
+			.references(() => appointments.id, { onDelete: "set null" }),
+		respondedAt: t.timestamp("responded_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("document_review_requests_client_user_id_idx").on(t.clientUserId),
+		index("document_review_requests_enp_user_id_idx").on(t.enpUserId),
+		index("document_review_requests_status_idx").on(t.status),
+	]
+)
+
+export const documentReviewRequestFiles = createTable(
+	"document_review_request_files",
+	t => ({
+		reviewRequestId: t
+			.text("review_request_id")
+			.notNull()
+			.references(() => documentReviewRequests.id, { onDelete: "cascade" }),
+		fileObjectId: t
+			.text("file_object_id")
+			.notNull()
+			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		displayName: t.text("display_name"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.reviewRequestId, t.fileObjectId] }),
+		index("document_review_request_files_file_object_id_idx").on(t.fileObjectId),
+	]
+)
+
+// ============================================================================
 // NOTARIAL VIDEO SESSIONS + IN-SESSION CHAT (E5)
 // ============================================================================
 
@@ -967,6 +1053,8 @@ export const relations = defineRelations(
 		appointments,
 		livenessValidations,
 		appointmentDocuments,
+		documentReviewRequests,
+		documentReviewRequestFiles,
 		quicksignProjects,
 		quicksignSigners,
 		meetingSignatureRequests,
@@ -1227,6 +1315,31 @@ export const relations = defineRelations(
 				to: r.fileObjects.id,
 			}),
 		},
+		documentReviewRequests: {
+			client: r.one.users({
+				from: r.documentReviewRequests.clientUserId,
+				to: r.users.id,
+			}),
+			enp: r.one.users({
+				from: r.documentReviewRequests.enpUserId,
+				to: r.users.id,
+			}),
+			approvedAppointment: r.one.appointments({
+				from: r.documentReviewRequests.approvedAppointmentId,
+				to: r.appointments.id,
+			}),
+			files: r.many.documentReviewRequestFiles(),
+		},
+		documentReviewRequestFiles: {
+			reviewRequest: r.one.documentReviewRequests({
+				from: r.documentReviewRequestFiles.reviewRequestId,
+				to: r.documentReviewRequests.id,
+			}),
+			fileObject: r.one.fileObjects({
+				from: r.documentReviewRequestFiles.fileObjectId,
+				to: r.fileObjects.id,
+			}),
+		},
 		sessionRooms: {
 			appointment: r.one.appointments({
 				from: r.sessionRooms.appointmentId,
@@ -1315,6 +1428,8 @@ export const schema = Object.assign(
 		appointments,
 		livenessValidations,
 		appointmentDocuments,
+		documentReviewRequests,
+		documentReviewRequestFiles,
 		quicksignProjects,
 		quicksignSigners,
 		meetingSignatureRequests,
