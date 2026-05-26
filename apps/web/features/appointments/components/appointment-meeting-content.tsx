@@ -423,9 +423,15 @@ export function AppointmentMeetingContent({
 					) : null}
 				</p>
 
+				<div className="border-border/60 bg-muted/40 text-muted-foreground rounded-md border px-3 py-2 text-xs leading-relaxed">
+					<span className="text-foreground font-medium">Note:</span> A stable internet speed
+					of at least{" "}
+					<span className="text-foreground font-medium">2 Mbps</span> is recommended for a
+					smooth session and video recording.
+				</div>
+
 				<div className="ring-border bg-background h-[min(85vh,calc(100vh-10rem))] min-h-[380px] min-w-0 overflow-hidden rounded-xl border shadow-md lg:min-h-[420px]">
 					<LiveKitRoom
-						data-lk-theme="default"
 						serverUrl={payload.livekitUrl}
 						token={payload.token}
 						connect
@@ -438,13 +444,16 @@ export function AppointmentMeetingContent({
 						<ConnectionStateToast />
 						<RoomAudioRenderer />
 						<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-x-hidden lg:flex-row">
-							<div className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative min-h-[320px] max-w-full min-w-0 flex-1 overflow-x-hidden lg:min-h-0 [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:max-w-full [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:py-2 [&_.lk-track-toggle]:rounded-md">
+							<div
+								data-lk-theme="default"
+								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative min-h-[320px] max-w-full min-w-0 flex-1 overflow-x-hidden bg-black lg:min-h-0 [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:max-w-full [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:py-2 [&_.lk-track-toggle]:rounded-md"
+							>
 								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[10px] text-white/70">
 									<span title="Camera and screen share in a single grid">Conference view</span>
 								</div>
 								<MeetingVideoStage />
 							</div>
-							<div className="border-border flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-t px-3 py-3 lg:w-[22rem] lg:border-t-0 lg:border-l xl:w-[23rem]">
+							<div className="bg-background border-border flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-t px-3 py-3 lg:w-[22rem] lg:border-t-0 lg:border-l xl:w-[23rem]">
 								<Tabs defaultValue="participants" className="flex min-h-0 flex-1 flex-col gap-2">
 									<TabsList className="grid h-auto w-full shrink-0 grid-cols-3 gap-1 p-1">
 										<TabsTrigger value="participants" className="text-xs">

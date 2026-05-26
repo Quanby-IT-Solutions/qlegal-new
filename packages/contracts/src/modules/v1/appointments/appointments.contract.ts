@@ -6,6 +6,7 @@ import {
 	AppointmentIdSchema,
 	AppointmentSchema,
 	CreateAppointmentSchema,
+	CreateMeetingDocumentProjectInputSchema,
 	DirectorySearchSchema,
 	LinkMeetingDocumentInputSchema,
 	NotaryDirectoryEntrySchema,
@@ -82,6 +83,17 @@ export const appointmentsContract = {
 			tags: ["Appointments"],
 		})
 		.input(LinkMeetingDocumentInputSchema)
+		.output(AppointmentAttachmentSchema),
+
+	createMeetingDocumentProject: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting-documents/{fileObjectId}/create-project",
+			summary:
+				"Provision DocOnChain project for a previously-linked meeting document (ENP only)",
+			tags: ["Appointments"],
+		})
+		.input(CreateMeetingDocumentProjectInputSchema)
 		.output(AppointmentAttachmentSchema),
 
 	create: oc

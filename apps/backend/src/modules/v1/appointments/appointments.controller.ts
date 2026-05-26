@@ -105,6 +105,17 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.createMeetingDocumentProject)
+	async createMeetingDocumentProject(@Session() session: UserSession) {
+		return implement(v1.appointment.createMeetingDocumentProject).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.createMeetingDocumentProject(qlegal, input.id, input.fileObjectId)
+			}
+		)
+	}
+
 	@Implement(v1.appointment.create)
 	async create(@Session() session: UserSession) {
 		return implement(v1.appointment.create).handler(async ({ input, context }) => {

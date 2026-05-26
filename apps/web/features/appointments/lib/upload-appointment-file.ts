@@ -16,6 +16,17 @@ export function validateMeetingDocumentFile(file: File): string | null {
 	return null
 }
 
+async function readUploadErrorMessage(res: Response): Promise<string> {
+	try {
+		const body = (await res.json()) as { message?: string | string[] }
+		if (typeof body.message === "string") return body.message
+		if (Array.isArray(body.message)) return body.message.join(", ")
+	} catch {
+		/* ignore parse errors */
+	}
+	return "Upload failed"
+}
+
 export async function uploadAppointmentAttachmentFile(args: {
 	file: File
 	subOrgId: string
@@ -38,15 +49,7 @@ export async function uploadAppointmentAttachmentFile(args: {
 	})
 
 	if (!res.ok) {
-		let message = "Upload failed"
-		try {
-			const body = (await res.json()) as { message?: string | string[] }
-			if (typeof body.message === "string") message = body.message
-			else if (Array.isArray(body.message)) message = body.message.join(", ")
-		} catch {
-			/* ignore parse errors */
-		}
-		throw new Error(message)
+		throw new Error(await readUploadErrorMessage(res))
 	}
 
 	const data = (await res.json()) as { fileObjectId?: string }
@@ -81,15 +84,7 @@ export async function uploadDocumentReviewFile(args: {
 	})
 
 	if (!res.ok) {
-		let message = "Upload failed"
-		try {
-			const body = (await res.json()) as { message?: string | string[] }
-			if (typeof body.message === "string") message = body.message
-			else if (Array.isArray(body.message)) message = body.message.join(", ")
-		} catch {
-			/* ignore parse errors */
-		}
-		throw new Error(message)
+		throw new Error(await readUploadErrorMessage(res))
 	}
 
 	const data = (await res.json()) as { fileObjectId?: string }
@@ -97,4 +92,40 @@ export async function uploadDocumentReviewFile(args: {
 		throw new Error("Upload succeeded but no file id was returned")
 	}
 	return { fileObjectId: data.fileObjectId }
+}
+
+/**
+ * Principal/client upload helper. Hits the appointment-scoped endpoint that
+ * uploads the file into the ENP's sub-org without provisioning a DocOnChain
+ * project — the ENP creates the signing project from the document card.
+ */
+export async function uploadPrincipalMeetingDocumentFile(args: {
+	file: File
+	appointmentId: string
+	documentName: string
+	documentType: string
+}): Promise<unknown> {
+	const err = validateMeetingDocumentFile(args.file)
+	if (err) throw new Error(err)
+
+	const form = new FormData()
+	form.append("file", args.file)
+	form.append("document_name", args.documentName)
+	form.append("document_type", args.documentType)
+
+	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const url = `${base}/v1/appointments/${encodeURIComponent(
+		args.appointmentId
+	)}/meeting-documents/principal-upload`
+	const res = await fetch(url, {
+		method: "POST",
+		body: form,
+		credentials: "include",
+	})
+
+	if (!res.ok) {
+		throw new Error(await readUploadErrorMessage(res))
+	}
+
+	return (await res.json()) as unknown
 }
