@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 
-import { PageHeader } from "@/core/components/page-header"
 import { ClientRedirect } from "@/core/components/client-redirect"
+import { PageHeader } from "@/core/components/page-header"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { DashboardContent } from "@/features/dashboard/components/dashboard-content"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
