@@ -5,6 +5,7 @@ import {
 	Logger,
 } from "@nestjs/common"
 import { createReadStream, promises as fs } from "node:fs"
+import * as path from "node:path"
 import { Readable } from "node:stream"
 import { GetObjectCommand, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3"
 import { Upload } from "@aws-sdk/lib-storage"
@@ -120,44 +121,66 @@ export class S3FileStorageAdapter implements FileStorageAdapter {
 }
 
 /**
- * In-process storage for local dev / tests when S3 env vars are not set.
+ * Disk-backed storage for local dev / tests when S3 env vars are not set.
+ * Persists bytes under `<rootDir>/<bucket>/<key>` so files survive backend restarts.
+ * Content-type is stored alongside as a sidecar `<key>.meta.json` file.
  */
 @Injectable()
-export class InMemoryFileStorageAdapter implements FileStorageAdapter {
-	private readonly objects = new Map<string, { body: Buffer; contentType: string }>()
+export class DiskFileStorageAdapter implements FileStorageAdapter {
+	private readonly log = new Logger(DiskFileStorageAdapter.name)
 
-	private mapKey(bucket: QlegalFileBucket, key: string): string {
-		return `${bucket}::${key}`
+	constructor(private readonly rootDir: string) {}
+
+	private objectPath(bucket: QlegalFileBucket, key: string): string {
+		return path.join(this.rootDir, bucket, key)
 	}
 
 	async putObjectFromFile(params: FileStoragePutParams): Promise<void> {
 		assertTenantKeyPrefix(params.key, params.subOrgId)
-		const buf = await fs.readFile(params.filePath)
-		this.objects.set(this.mapKey(params.bucket, params.key), {
-			body: buf,
-			contentType: params.contentType,
-		})
+		const dest = this.objectPath(params.bucket, params.key)
+		try {
+			await fs.mkdir(path.dirname(dest), { recursive: true })
+			// Copy (not rename) — `params.filePath` lives in os.tmpdir() and gets unlinked
+			// by the caller after this returns, so we need our own persistent copy.
+			await fs.copyFile(params.filePath, dest)
+			await fs.writeFile(
+				`${dest}.meta.json`,
+				JSON.stringify({ contentType: params.contentType }),
+				"utf8"
+			)
+		} catch (err) {
+			this.log.warn(`Disk write failed: ${err instanceof Error ? err.message : String(err)}`)
+			throw new BadGatewayException("Local disk storage write failed")
+		}
 	}
 
 	async getSignedGetUrl(params: FileStorageGetSignedUrlParams): Promise<string> {
-		if (!this.objects.has(this.mapKey(params.bucket, params.key))) {
-			return `memory://local/${encodeURIComponent(params.bucket)}/${encodeURIComponent(params.key)}`
-		}
-		return `memory://local/${encodeURIComponent(params.bucket)}/${encodeURIComponent(params.key)}?expires=${params.expiresSeconds}`
+		return `file://local/${encodeURIComponent(params.bucket)}/${encodeURIComponent(params.key)}?expires=${params.expiresSeconds}`
 	}
 
 	async openReadStream(
 		bucket: QlegalFileBucket,
 		key: string
 	): Promise<FileStorageOpenStreamResult> {
-		const hit = this.objects.get(this.mapKey(bucket, key))
-		if (!hit) {
-			throw new BadGatewayException("Object not found in memory storage")
+		const src = this.objectPath(bucket, key)
+		let stats
+		try {
+			stats = await fs.stat(src)
+		} catch {
+			throw new BadGatewayException("Object not found in local disk storage")
+		}
+		let contentType = "application/octet-stream"
+		try {
+			const raw = await fs.readFile(`${src}.meta.json`, "utf8")
+			const parsed = JSON.parse(raw) as { contentType?: unknown }
+			if (typeof parsed.contentType === "string") contentType = parsed.contentType
+		} catch {
+			// Missing or unreadable sidecar — fall back to octet-stream.
 		}
 		return {
-			stream: Readable.from(hit.body),
-			contentType: hit.contentType,
-			contentLength: hit.body.length,
+			stream: createReadStream(src),
+			contentType,
+			contentLength: stats.size,
 		}
 	}
 }
@@ -173,5 +196,8 @@ export function createFileStorageAdapter(e: Env): FileStorageAdapter {
 			"S3 storage is required in production (set S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_REGION)"
 		)
 	}
-	return new InMemoryFileStorageAdapter()
+	// Default to a stable path inside the backend workspace so uploads survive restarts
+	// during local development. Override with `LOCAL_FILE_STORAGE_DIR` if needed.
+	const rootDir = e.LOCAL_FILE_STORAGE_DIR ?? path.resolve(process.cwd(), ".local-storage")
+	return new DiskFileStorageAdapter(rootDir)
 }
