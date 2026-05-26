@@ -81,6 +81,10 @@ export const AppointmentAttachmentSchema = z.object({
 	/** Latest meeting signing project for this file (ENP-owned), when present */
 	quicksignProjectId: z.string().nullable().optional(),
 	doconchainProjectUuid: z.string().nullable().optional(),
+	/** User id of who uploaded the file (ENP or principal). */
+	uploadedByUserId: z.string().optional(),
+	/** True when the upload originated from the principal/client during a session. */
+	uploadedByPrincipal: z.boolean().optional(),
 })
 
 export const LinkMeetingDocumentInputSchema = z
@@ -89,6 +93,13 @@ export const LinkMeetingDocumentInputSchema = z
 		fileObjectId: z.string().min(1),
 		documentName: z.string().min(1).max(255),
 		documentType: z.string().min(1).max(120),
+	})
+	.strict()
+
+export const CreateMeetingDocumentProjectInputSchema = z
+	.object({
+		id: z.coerce.string(),
+		fileObjectId: z.string().min(1),
 	})
 	.strict()
 
