@@ -20,6 +20,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useAppointmentQuery,
 	useAppointmentStatusMutation,
@@ -34,8 +35,6 @@ import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
-
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 import { storeJoinPayload } from "../lib/livekit-join-storage"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
@@ -316,8 +315,8 @@ export function AppointmentLobbyContent({
 
 			{meetingNotStartedYet && (
 				<p className="text-muted-foreground bg-muted/40 rounded-md p-3 text-sm leading-snug">
-					Waiting for {enpLabel} to start this meeting. The Enter button will activate
-					automatically once they open the session.
+					Waiting for {enpLabel} to start this meeting. The Enter button will activate automatically
+					once they open the session.
 				</p>
 			)}
 

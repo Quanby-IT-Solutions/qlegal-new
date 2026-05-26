@@ -15,12 +15,7 @@ import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-re
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
-import {
-	formatBytes,
-	formatSlotIso,
-	notarizationLabel,
-	sessionModeLabel,
-} from "../lib/constants"
+import { formatBytes, formatSlotIso, notarizationLabel, sessionModeLabel } from "../lib/constants"
 import { DetailsStep, type DetailsFormValue } from "./details-step"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 import { NotaryPickerStep } from "./notary-picker-step"
@@ -130,10 +125,7 @@ export function UploadDocumentWizard() {
 				</CardHeader>
 				<CardContent className="space-y-4">
 					{currentStep.key === "notary" && (
-						<NotaryPickerStep
-							selectedId={notary?.id ?? null}
-							onSelect={n => setNotary(n)}
-						/>
+						<NotaryPickerStep selectedId={notary?.id ?? null} onSelect={n => setNotary(n)} />
 					)}
 					{currentStep.key === "documents" && (
 						<DocumentsUploadStep
@@ -142,9 +134,7 @@ export function UploadDocumentWizard() {
 							onChange={setDocuments}
 						/>
 					)}
-					{currentStep.key === "details" && (
-						<DetailsStep value={details} onChange={setDetails} />
-					)}
+					{currentStep.key === "details" && <DetailsStep value={details} onChange={setDetails} />}
 					{currentStep.key === "review" && notary && (
 						<ReviewSummary notary={notary} documents={documents} details={details} />
 					)}
@@ -161,11 +151,7 @@ export function UploadDocumentWizard() {
 					Back
 				</Button>
 				{currentStep.key !== "review" ? (
-					<Button
-						type="button"
-						onClick={next}
-						disabled={!canAdvanceFrom[currentStep.key]}
-					>
+					<Button type="button" onClick={next} disabled={!canAdvanceFrom[currentStep.key]}>
 						Continue
 					</Button>
 				) : (
@@ -207,12 +193,7 @@ function StepIndicator({ activeIndex }: { activeIndex: number }) {
 							</p>
 						</div>
 						{i < STEPS.length - 1 && (
-							<div
-								className={cn(
-									"h-px flex-1",
-									isComplete ? "bg-primary/40" : "bg-border"
-								)}
-							/>
+							<div className={cn("h-px flex-1", isComplete ? "bg-primary/40" : "bg-border")} />
 						)}
 					</li>
 				)
@@ -230,14 +211,12 @@ function ReviewSummary({
 	documents: UploadedDocument[]
 	details: DetailsFormValue
 }) {
-	const slots = details.slots
-		.map(s => slotToIso(s))
-		.filter((v): v is string => Boolean(v))
+	const slots = details.slots.map(s => slotToIso(s)).filter((v): v is string => Boolean(v))
 
 	return (
 		<div className="space-y-4 text-sm">
 			<section>
-				<p className="text-muted-foreground text-xs uppercase tracking-wide">Notary</p>
+				<p className="text-muted-foreground text-xs tracking-wide uppercase">Notary</p>
 				<p className="mt-1 font-medium">
 					{notary.firstName} {notary.lastName}
 				</p>
@@ -248,7 +227,7 @@ function ReviewSummary({
 			</section>
 
 			<section>
-				<p className="text-muted-foreground text-xs uppercase tracking-wide">Documents</p>
+				<p className="text-muted-foreground text-xs tracking-wide uppercase">Documents</p>
 				<ul className="mt-1 space-y-1">
 					{documents.map(d => (
 						<li key={d.fileObjectId} className="flex justify-between gap-3">
@@ -261,21 +240,23 @@ function ReviewSummary({
 
 			<section className="grid gap-3 sm:grid-cols-2">
 				<div>
-					<p className="text-muted-foreground text-xs uppercase tracking-wide">Title</p>
+					<p className="text-muted-foreground text-xs tracking-wide uppercase">Title</p>
 					<p className="mt-1 font-medium">{details.title || "—"}</p>
 				</div>
 				<div>
-					<p className="text-muted-foreground text-xs uppercase tracking-wide">Session Mode</p>
+					<p className="text-muted-foreground text-xs tracking-wide uppercase">Session Mode</p>
 					<p className="mt-1 font-medium">{sessionModeLabel(details.sessionMode)}</p>
 				</div>
 				<div>
-					<p className="text-muted-foreground text-xs uppercase tracking-wide">Notarization</p>
+					<p className="text-muted-foreground text-xs tracking-wide uppercase">Notarization</p>
 					<p className="mt-1 font-medium">
-						{details.notarizationType ? notarizationLabel(details.notarizationType) : "Let notary decide"}
+						{details.notarizationType
+							? notarizationLabel(details.notarizationType)
+							: "Let notary decide"}
 					</p>
 				</div>
 				<div>
-					<p className="text-muted-foreground text-xs uppercase tracking-wide">Preferred Times</p>
+					<p className="text-muted-foreground text-xs tracking-wide uppercase">Preferred Times</p>
 					<div className="mt-1 flex flex-wrap gap-1.5">
 						{slots.length === 0 ? (
 							<span className="text-muted-foreground text-xs">No preference</span>
@@ -292,8 +273,8 @@ function ReviewSummary({
 
 			{details.note && (
 				<section>
-					<p className="text-muted-foreground text-xs uppercase tracking-wide">Notes</p>
-					<p className="mt-1 whitespace-pre-wrap text-sm">{details.note}</p>
+					<p className="text-muted-foreground text-xs tracking-wide uppercase">Notes</p>
+					<p className="mt-1 text-sm whitespace-pre-wrap">{details.note}</p>
 				</section>
 			)}
 		</div>

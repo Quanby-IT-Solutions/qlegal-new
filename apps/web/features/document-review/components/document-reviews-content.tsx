@@ -12,20 +12,15 @@ import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
 	useCancelDocumentReviewRequestMutation,
 	useDocumentReviewRequestsQuery,
 	type DocumentReviewRequest,
 } from "../api/document-review.hooks"
-import {
-	formatBytes,
-	formatSlotIso,
-	notarizationLabel,
-	sessionModeLabel,
-} from "../lib/constants"
+import { formatBytes, formatSlotIso, notarizationLabel, sessionModeLabel } from "../lib/constants"
 import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
 import { ApproveReviewDialog } from "./approve-review-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
@@ -70,9 +65,10 @@ export function DocumentReviewsContent() {
 	const [activeTab, setActiveTab] = React.useState<StatusTab>("all")
 	const [approveTarget, setApproveTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [rejectTarget, setRejectTarget] = React.useState<DocumentReviewRequest | null>(null)
-	const [fileBusy, setFileBusy] = React.useState<{ id: string; action: "view" | "download" } | null>(
-		null
-	)
+	const [fileBusy, setFileBusy] = React.useState<{
+		id: string
+		action: "view" | "download"
+	} | null>(null)
 
 	React.useEffect(() => {
 		const offPending = subscribeQlegalEvent("document-review:pending", () => {
@@ -188,11 +184,7 @@ export function DocumentReviewsContent() {
 											)}
 											{isEnp && r.status === "pending" && (
 												<>
-													<Button
-														size="sm"
-														variant="outline"
-														onClick={() => setRejectTarget(r)}
-													>
+													<Button size="sm" variant="outline" onClick={() => setRejectTarget(r)}>
 														Reject
 													</Button>
 													<Button size="sm" onClick={() => setApproveTarget(r)}>
@@ -228,8 +220,7 @@ export function DocumentReviewsContent() {
 												const isViewBusy =
 													fileBusy?.id === f.fileObjectId && fileBusy.action === "view"
 												const isDownloadBusy =
-													fileBusy?.id === f.fileObjectId &&
-													fileBusy.action === "download"
+													fileBusy?.id === f.fileObjectId && fileBusy.action === "download"
 												const anyBusy = fileBusy !== null
 												return (
 													<div
@@ -237,12 +228,8 @@ export function DocumentReviewsContent() {
 														className="bg-muted/40 flex flex-wrap items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs"
 													>
 														<div className="min-w-0 flex-1">
-															<p className="truncate font-medium">
-																{f.displayName ?? "Document"}
-															</p>
-															<p className="text-muted-foreground">
-																{formatBytes(f.sizeBytes)}
-															</p>
+															<p className="truncate font-medium">{f.displayName ?? "Document"}</p>
+															<p className="text-muted-foreground">{formatBytes(f.sizeBytes)}</p>
 														</div>
 														{isEnp && (
 															<div className="flex shrink-0 items-center gap-1">
@@ -260,22 +247,16 @@ export function DocumentReviewsContent() {
 																		className="size-3.5"
 																		strokeWidth={2}
 																	/>
-																	<span className="ml-1">
-																		{isViewBusy ? "Opening…" : "View"}
-																	</span>
+																	<span className="ml-1">{isViewBusy ? "Opening…" : "View"}</span>
 																</Button>
 																<Button
 																	type="button"
 																	size="sm"
 																	variant="ghost"
 																	className="h-7 px-2"
-																	onClick={() =>
-																		void downloadFile(f.fileObjectId, f.displayName)
-																	}
+																	onClick={() => void downloadFile(f.fileObjectId, f.displayName)}
 																	disabled={anyBusy}
-																	aria-label={`Download ${
-																		f.displayName ?? "document"
-																	}`}
+																	aria-label={`Download ${f.displayName ?? "document"}`}
 																>
 																	<HugeiconsIcon
 																		icon={Download04FreeIcons}
@@ -312,7 +293,7 @@ export function DocumentReviewsContent() {
 									{r.note && (
 										<div>
 											<p className="text-muted-foreground text-xs uppercase">Notes</p>
-											<p className="mt-0.5 whitespace-pre-wrap text-xs">{r.note}</p>
+											<p className="mt-0.5 text-xs whitespace-pre-wrap">{r.note}</p>
 										</div>
 									)}
 

@@ -424,9 +424,8 @@ export function AppointmentMeetingContent({
 				</p>
 
 				<div className="border-border/60 bg-muted/40 text-muted-foreground rounded-md border px-3 py-2 text-xs leading-relaxed">
-					<span className="text-foreground font-medium">Note:</span> A stable internet speed
-					of at least{" "}
-					<span className="text-foreground font-medium">2 Mbps</span> is recommended for a
+					<span className="text-foreground font-medium">Note:</span> A stable internet speed of at
+					least <span className="text-foreground font-medium">2 Mbps</span> is recommended for a
 					smooth session and video recording.
 				</div>
 

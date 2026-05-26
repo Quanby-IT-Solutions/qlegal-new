@@ -390,10 +390,7 @@ export function QuickSignContent() {
 
 			<div className="flex min-h-[60vh] w-full flex-col items-center justify-center gap-6">
 				{sessionReady && !state.meetingCreated && (
-					<nav
-						aria-label="Wizard progress"
-						className="flex w-full max-w-3xl items-center gap-2"
-					>
+					<nav aria-label="Wizard progress" className="flex w-full max-w-3xl items-center gap-2">
 						{WIZARD_STEPS.map((ws, i) => {
 							const isCurrent = ws.key === state.step
 							const isCompleted = i < stepIndex

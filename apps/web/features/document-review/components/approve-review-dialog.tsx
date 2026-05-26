@@ -3,6 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
+import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
 	DialogContent,
@@ -11,7 +12,6 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
-import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -57,7 +57,8 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 	const [date, setDate] = React.useState("")
 	const [time, setTime] = React.useState("")
 	const [duration, setDuration] = React.useState(60)
-	const [notarizationType, setNotarizationType] = React.useState<WizardNotarizationType>("acknowledgment")
+	const [notarizationType, setNotarizationType] =
+		React.useState<WizardNotarizationType>("acknowledgment")
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode>("remote")
 	const [location, setLocation] = React.useState("")
 	const [meetingUrl, setMeetingUrl] = React.useState("")
@@ -242,7 +243,11 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 				)}
 
 				<DialogFooter>
-					<Button variant="outline" onClick={() => onOpenChange(false)} disabled={approve.isPending}>
+					<Button
+						variant="outline"
+						onClick={() => onOpenChange(false)}
+						disabled={approve.isPending}
+					>
 						Cancel
 					</Button>
 					<Button onClick={() => void submit()} disabled={!canSubmit || approve.isPending}>

@@ -247,8 +247,8 @@ export function AppointmentsContent() {
 									</p>
 									{a.status === "pending" ? (
 										<p className="text-muted-foreground text-xs leading-snug">
-											Join appears after your notary confirms this booking (not when the
-											calendar time alone passes).
+											Join appears after your notary confirms this booking (not when the calendar
+											time alone passes).
 										</p>
 									) : meetingConfirmed && kycVerified ? (
 										<p className="text-muted-foreground text-xs leading-snug">

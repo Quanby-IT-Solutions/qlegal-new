@@ -117,7 +117,9 @@ export class DocumentReviewRequestsService {
 			}
 		}
 		if (!canSendAsClient) {
-			throw new ORPCError("FORBIDDEN", { message: "Only clients can send document review requests" })
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only clients can send document review requests",
+			})
 		}
 
 		const kyc = await assertProfileKycVerified(ctx.userId, "client", "booking")
@@ -397,10 +399,7 @@ export class DocumentReviewRequestsService {
 		return (await this.shapeMany([updated]))[0]!
 	}
 
-	async cancel(
-		ctx: QlegalSessionContext | null,
-		id: string
-	): Promise<DocumentReviewRequest> {
+	async cancel(ctx: QlegalSessionContext | null, id: string): Promise<DocumentReviewRequest> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const [row] = await db

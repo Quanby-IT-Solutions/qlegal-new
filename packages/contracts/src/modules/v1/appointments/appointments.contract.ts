@@ -89,8 +89,7 @@ export const appointmentsContract = {
 		.route({
 			method: "POST",
 			path: "/appointments/{id}/meeting-documents/{fileObjectId}/create-project",
-			summary:
-				"Provision DocOnChain project for a previously-linked meeting document (ENP only)",
+			summary: "Provision DocOnChain project for a previously-linked meeting document (ENP only)",
 			tags: ["Appointments"],
 		})
 		.input(CreateMeetingDocumentProjectInputSchema)

@@ -3,6 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
+import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
 	DialogContent,
@@ -11,7 +12,6 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
-import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 
@@ -53,7 +53,8 @@ export function RejectReviewDialog({ request, open, onOpenChange }: RejectReview
 				<DialogHeader>
 					<DialogTitle>Reject Review Request</DialogTitle>
 					<DialogDescription>
-						Tell the client why this document needs changes. They will see your reason in their inbox.
+						Tell the client why this document needs changes. They will see your reason in their
+						inbox.
 					</DialogDescription>
 				</DialogHeader>
 

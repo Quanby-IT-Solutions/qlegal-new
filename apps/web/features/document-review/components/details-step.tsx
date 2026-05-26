@@ -93,8 +93,7 @@ export function DetailsStep({ value, onChange }: DetailsStepProps) {
 					value={value.notarizationType || "__unset__"}
 					onValueChange={v =>
 						patch({
-							notarizationType:
-								v === "__unset__" ? "" : (v as WizardNotarizationType),
+							notarizationType: v === "__unset__" ? "" : (v as WizardNotarizationType),
 						})
 					}
 				>
@@ -173,12 +172,7 @@ export function DetailsStep({ value, onChange }: DetailsStepProps) {
 										onChange={e => patchSlot(i, { time: e.target.value })}
 									/>
 								</div>
-								<Button
-									type="button"
-									variant="ghost"
-									size="sm"
-									onClick={() => removeSlot(i)}
-								>
+								<Button type="button" variant="ghost" size="sm" onClick={() => removeSlot(i)}>
 									Remove
 								</Button>
 							</div>
