@@ -363,6 +363,7 @@ export class AppointmentsService {
 					linkedAt: appointmentDocuments.createdAt,
 					sizeBytes: fileObjects.sizeBytes,
 					s3Key: fileObjects.s3Key,
+					ownerUserId: fileObjects.ownerUserId,
 					displayName: appointmentDocuments.displayName,
 					documentType: appointmentDocuments.documentType,
 				})
@@ -434,6 +435,10 @@ export class AppointmentsService {
 				if (qs) {
 					out.quicksignProjectId = qs.id
 					out.doconchainProjectUuid = qs.doconchainProjectUuid
+				}
+				if (r.ownerUserId) {
+					out.uploadedByUserId = r.ownerUserId
+					out.uploadedByPrincipal = r.ownerUserId !== row.enpUserId
 				}
 				return out
 			})
@@ -525,6 +530,218 @@ export class AppointmentsService {
 			})
 		}
 		return linked
+	}
+
+	/**
+	 * Resolve the ENP's sub-org id for the given appointment. Used when a principal/client
+	 * uploads a meeting document — the file goes to the ENP's tenant so that downstream
+	 * DocOnChain provisioning (initiated by the ENP) has the right tenancy context.
+	 */
+	async resolveEnpSubOrgIdForAppointment(appointmentId: string): Promise<{
+		appointment: typeof appointments.$inferSelect
+		enpSubOrgId: string
+	}> {
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, row.enpUserId))
+			.limit(1)
+		if (!enp?.subOrgId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "ENP for this appointment has no organization context yet",
+			})
+		}
+		return { appointment: row, enpSubOrgId: enp.subOrgId }
+	}
+
+	/**
+	 * Link a file uploaded by the principal/client during a live session.
+	 * No DocOnChain project is created here — the ENP must call
+	 * {@link createMeetingDocumentProject} explicitly before adding signers.
+	 */
+	async linkPrincipalMeetingDocument(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		input: { fileObjectId: string; documentName: string; documentType: string }
+	): Promise<AppointmentAttachment> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+		if (row.clientUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the booking client may upload as the principal",
+			})
+		}
+		if (row.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Documents can only be uploaded while the meeting is in session",
+			})
+		}
+
+		const [file] = await db
+			.select({ id: fileObjects.id, ownerUserId: fileObjects.ownerUserId })
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, input.fileObjectId),
+					eq(fileObjects.ownerUserId, ctx.userId),
+					eq(fileObjects.purpose, "appointment_attachment"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!file) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "File is missing, not owned by you, or not marked as an appointment attachment",
+			})
+		}
+
+		const displayName = input.documentName.trim()
+		const documentType = input.documentType.trim()
+		const now = new Date()
+
+		const existing = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					eq(appointmentDocuments.fileObjectId, input.fileObjectId)
+				)
+			)
+			.limit(1)
+
+		if (!existing.length) {
+			await db.insert(appointmentDocuments).values({
+				appointmentId,
+				fileObjectId: input.fileObjectId,
+				displayName,
+				documentType,
+				createdAt: now,
+			})
+		} else {
+			await db
+				.update(appointmentDocuments)
+				.set({ displayName, documentType })
+				.where(
+					and(
+						eq(appointmentDocuments.appointmentId, appointmentId),
+						eq(appointmentDocuments.fileObjectId, input.fileObjectId)
+					)
+				)
+		}
+
+		this.events.emitToUser(row.enpUserId, "appointments:meeting-document-added", {
+			appointmentId,
+			fileObjectId: input.fileObjectId,
+			uploadedByUserId: ctx.userId,
+		})
+
+		const list = await this.listAttachments(ctx, appointmentId)
+		const linked = list.find(a => a.fileObjectId === input.fileObjectId)
+		if (!linked) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Document linked but could not be loaded",
+			})
+		}
+		return linked
+	}
+
+	/**
+	 * Provision a DocOnChain project for a meeting document that was already linked
+	 * (e.g. uploaded by the principal). Only the ENP for the appointment may call this.
+	 */
+	async createMeetingDocumentProject(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		fileObjectId: string
+	): Promise<AppointmentAttachment> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+		if (row.enpUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the ENP for this appointment may create the signing project",
+			})
+		}
+		if (row.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Signing projects can only be created while the meeting is in session",
+			})
+		}
+
+		const [link] = await db
+			.select({
+				fileObjectId: appointmentDocuments.fileObjectId,
+				displayName: appointmentDocuments.displayName,
+				documentType: appointmentDocuments.documentType,
+				s3Key: fileObjects.s3Key,
+			})
+			.from(appointmentDocuments)
+			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					eq(appointmentDocuments.fileObjectId, fileObjectId),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+
+		if (!link) {
+			throw new ORPCError("NOT_FOUND", {
+				message: "Document is not linked to this appointment",
+			})
+		}
+
+		const displayName =
+			(typeof link.displayName === "string" && link.displayName.trim().length > 0
+				? link.displayName.trim()
+				: undefined) ??
+			(typeof link.s3Key === "string" ? fileNameFromS3Key(link.s3Key) : "document.pdf")
+		const documentType =
+			typeof link.documentType === "string" && link.documentType.trim().length > 0
+				? link.documentType.trim()
+				: "SIGNATURE_WITNESSING"
+
+		await this.ensureDoconchainProjectForMeetingDocument({
+			enpUserId: ctx.userId,
+			ctx,
+			fileObjectId,
+			documentName: displayName,
+			documentType,
+		})
+
+		const list = await this.listAttachments(ctx, appointmentId)
+		const updated = list.find(a => a.fileObjectId === fileObjectId)
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Signing project created but document could not be loaded",
+			})
+		}
+		return updated
 	}
 
 	async create(ctx: QlegalSessionContext | null, input: CreateAppointment): Promise<Appointment> {
@@ -684,6 +901,7 @@ export class AppointmentsService {
 				})
 			}
 			if (row.status === "in_session") {
+				// Idempotent rejoin: either party can reach an already-open room.
 				await this.sessions.ensureRoomForAppointment(id)
 				return (await this.shapeMany([row]))[0]!
 			}
@@ -692,14 +910,15 @@ export class AppointmentsService {
 					message: "Only confirmed appointments can move to in session",
 				})
 			}
-			if (isAssignedEnp) {
-				const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
-				if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+			// Only the assigned ENP may transition confirmed → in_session.
+			// Clients can join only once the notary has opened the session.
+			if (!isAssignedEnp) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the notary can start this meeting",
+				})
 			}
-			if (isAssignedClient) {
-				const clientKyc = await assertProfileKycVerified(ctx.userId, "client")
-				if (!clientKyc.ok) throw new ORPCError("FORBIDDEN", { message: clientKyc.detail })
-			}
+			const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
+			if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
 		} else if (status === "ended") {
 			if (!isAssignedEnp) {
 				throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can end the session" })

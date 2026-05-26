@@ -9,10 +9,11 @@ import { SessionsModule } from "../sessions/sessions.module"
 import { AppointmentsCanStartCron } from "./appointments-can-start.cron"
 import { AppointmentsController } from "./appointments.controller"
 import { AppointmentsService } from "./appointments.service"
+import { MeetingDocumentsController } from "./meeting-documents.controller"
 
 @Module({
 	imports: [EventsModule, FilesModule, RegistryModule, forwardRef(() => SessionsModule)],
-	controllers: [AppointmentsController],
+	controllers: [AppointmentsController, MeetingDocumentsController],
 	providers: [AppointmentsService, AppointmentsCanStartCron, emailAdapterProvider],
 	exports: [AppointmentsService],
 })

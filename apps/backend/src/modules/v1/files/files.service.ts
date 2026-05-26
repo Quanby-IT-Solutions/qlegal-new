@@ -7,7 +7,7 @@ import { finished } from "node:stream/promises"
 import { and, eq, inArray, isNull } from "drizzle-orm"
 import type { Express } from "express"
 
-import { fileObjects } from "@repo/db/schema"
+import { enpProfiles, fileObjects, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
@@ -134,6 +134,43 @@ export class FilesService {
 				// temp file may already be removed
 			}
 		}
+	}
+
+	/**
+	 * Resolves the sub_org_id that a client document-review upload should land in
+	 * by looking up the picked notary's certified ENP profile. This lets clients
+	 * upload appointment attachments without having (or needing) a sub-org of
+	 * their own; the file lives under the notary who will review it.
+	 */
+	async uploadAppointmentAttachmentForNotary(args: {
+		notaryUserId: string
+		userId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const [notary] = await db
+			.select({
+				subOrgId: enpProfiles.subOrgId,
+				certificateStatus: enpProfiles.certificateStatus,
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(and(eq(enpProfiles.userId, args.notaryUserId), isNull(users.deletedAt)))
+			.limit(1)
+
+		if (!notary) {
+			throw new BadRequestException("Selected notary is not available")
+		}
+		if (notary.certificateStatus !== "certified") {
+			throw new BadRequestException("Selected notary is not certified")
+		}
+
+		return this.uploadMultipart({
+			subOrgId: notary.subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "appointment_attachment",
+		})
 	}
 
 	async getActiveRecordForTenant(fileId: string, subOrgIds: string[]) {

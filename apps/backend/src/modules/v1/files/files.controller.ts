@@ -88,6 +88,42 @@ export class FilesController {
 		})
 	}
 
+	/**
+	 * Client-friendly upload path for document-review attachments. The caller
+	 * supplies the picked notary's user id (`notary_id`) instead of a sub-org;
+	 * the server resolves the sub-org from the notary's ENP profile. This is
+	 * how clients can attach files without belonging to a sub-org themselves.
+	 */
+	@Post("for-notary")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	async uploadForNotary(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q) {
+			throw new BadRequestException("Missing session")
+		}
+		this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		const body = req.body as Record<string, unknown>
+		const rawNotaryId = body["notary_id"] ?? req.query["notary_id"]
+		if (typeof rawNotaryId !== "string" || rawNotaryId.trim().length === 0) {
+			throw new BadRequestException("Form field `notary_id` is required")
+		}
+		return this.filesService.uploadAppointmentAttachmentForNotary({
+			notaryUserId: rawNotaryId.trim(),
+			userId: q.userId,
+			file,
+		})
+	}
+
 	@Get(":id")
 	@UseInterceptors(SessionContextInterceptor)
 	@UseGuards(FileObjectTenancyGuard)

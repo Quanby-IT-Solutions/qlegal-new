@@ -20,6 +20,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useAppointmentQuery,
 	useAppointmentStatusMutation,
@@ -72,6 +73,17 @@ export function AppointmentLobbyContent({
 
 	const apt = q.data as Appointment | undefined
 	const lobbyOk = lobbyCheck?.kind === "ok" ? lobbyCheck : null
+
+	React.useEffect(() => {
+		if (isGuestInvite) return
+		const off = subscribeQlegalEvent("appointments:updated", payload => {
+			if (payload.appointmentId !== appointmentId) return
+			void queryClient.invalidateQueries({
+				queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+			})
+		})
+		return off
+	}, [isGuestInvite, appointmentId, queryClient])
 
 	React.useEffect(() => {
 		if (sessionPending || session?.user?.id) return
@@ -193,6 +205,24 @@ export function AppointmentLobbyContent({
 		: (meetingApt?.enpName ?? "Electronic Notary Public")
 	const clientLabel = isGuestInvite ? "Invited guest (you)" : (meetingApt?.clientName ?? "Client")
 	const busy = startSession.isPending || issueJoin.isPending || issueGuestJoin.isPending
+	const currentUserId = session?.user?.id
+	const isEnpForAppointment = Boolean(
+		!isGuestInvite && meetingApt && currentUserId && meetingApt.enpId === currentUserId
+	)
+	const isClientForAppointment = Boolean(
+		!isGuestInvite && meetingApt && currentUserId && meetingApt.clientId === currentUserId
+	)
+	const meetingNotStartedYet =
+		!isGuestInvite && meetingApt?.status === "confirmed" && isClientForAppointment
+	const canEnterMeeting =
+		isGuestInvite ||
+		isEnpForAppointment ||
+		(isClientForAppointment && meetingApt?.status === "in_session" && meetingApt.canRejoin)
+	const enterButtonLabel = busy
+		? "Preparing meeting…"
+		: isEnpForAppointment && meetingApt?.status === "confirmed"
+			? "Start encrypted meeting"
+			: "Enter encrypted meeting"
 
 	async function enterMeeting() {
 		try {
@@ -208,6 +238,11 @@ export function AppointmentLobbyContent({
 			}
 			if (!meetingApt) return
 			if (meetingApt.status === "confirmed") {
+				// Only the assigned ENP can transition confirmed → in_session. Clients must wait.
+				if (!isEnpForAppointment) {
+					setMeetErr("The notary hasn't started this meeting yet. Please wait.")
+					return
+				}
 				await startSession.mutateAsync({ id: appointmentId, status: "in_session" })
 				await queryClient.fetchQuery({
 					...api.appointment.get.queryOptions({ input: { id: appointmentId } }),
@@ -278,15 +313,27 @@ export function AppointmentLobbyContent({
 
 			<LobbyGeolocationCheck onVerifiedChange={setGeoOk} />
 
+			{meetingNotStartedYet && (
+				<p className="text-muted-foreground bg-muted/40 rounded-md p-3 text-sm leading-snug">
+					Waiting for {enpLabel} to start this meeting. The Enter button will activate automatically
+					once they open the session.
+				</p>
+			)}
+
 			{meetErr && <p className="text-destructive text-sm">{meetErr}</p>}
 
 			<div className="flex flex-wrap gap-3">
 				<Button
-					disabled={busy || !geoOk || !identityOk}
+					disabled={busy || !geoOk || !identityOk || !canEnterMeeting}
 					type="button"
 					onClick={() => void enterMeeting()}
+					title={
+						!canEnterMeeting && meetingNotStartedYet
+							? "The notary hasn't started this meeting yet"
+							: undefined
+					}
 				>
-					{busy ? "Preparing meeting…" : "Enter encrypted meeting"}
+					{enterButtonLabel}
 				</Button>
 			</div>
 		</div>
