@@ -53,6 +53,9 @@ services:
       - BETTER_AUTH_COOKIE_DOMAIN=${BETTER_AUTH_COOKIE_DOMAIN}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      # Lobby location verification (reverse geocoding)
+      - GOOGLE_MAPS_API_KEY=${GOOGLE_MAPS_API_KEY}
+      - PROXYCHECK_API_KEY=${PROXYCHECK_API_KEY}
     healthcheck:
       test:
         [
