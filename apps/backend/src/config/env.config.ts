@@ -193,6 +193,30 @@ export const env = createEnv({
 
 		/** When `true`, enables POST /cert-exam/dev-perfect for automated perfect exam submission (local/staging only). */
 		CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),
+
+		/**
+		 * Location verification (lobby gate). Reverse-geocodes the caller's coordinates via Google Maps
+		 * and cross-checks the originating IP via ip-api.com + proxycheck.io. Required in production for
+		 * the session lobby `Enter encrypted meeting` button to unlock.
+		 */
+		GOOGLE_MAPS_API_KEY: z.string().optional(),
+		/** Optional. Without it, VPN detection falls back to ip-api advisory signals only (warned in prod). */
+		PROXYCHECK_API_KEY: z.string().optional(),
+		/** When `true`, location dialogs surface technical detail bodies (`requestId`, status codes, etc). */
+		LOCATION_VERIFICATION_DEBUG: z.enum(["true", "false"]).optional(),
+		/**
+		 * When `true` and NODE_ENV is `development`, skip the lobby location gate at the join-token mint
+		 * step (UI gate still runs). Only intended for local testing on machines without GPS.
+		 */
+		SESSION_DEV_RELAX_LOCATION: z.enum(["true", "false"]).optional(),
+		/** Max age (minutes) of a successful `session_location_verify` audit row to satisfy the token gate. */
+		SESSION_LOCATION_TOKEN_TTL_MIN: z.coerce.number().int().min(1).max(120).default(5),
+		/** ISO-2 country code the lobby requires (defaults to PH). */
+		SESSION_REQUIRE_COUNTRY: z.string().length(2).default("PH"),
+		/** Radius (km) around a recognised PH embassy that satisfies PRINCIPAL location rule. */
+		SESSION_EMBASSY_RADIUS_KM: z.coerce.number().positive().default(1),
+		/** Max GPS accuracy (metres) accepted before the lobby returns `gps_accuracy_low`. */
+		SESSION_GPS_MAX_ACCURACY_M: z.coerce.number().positive().default(200),
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",

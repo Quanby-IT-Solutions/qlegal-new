@@ -8,6 +8,8 @@ import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 
 import { AppointmentsModule } from "../appointments/appointments.module"
 import { EventsModule } from "../events/events.module"
+import { LocationVerificationController } from "./location-verification.controller"
+import { LocationVerificationService } from "./location-verification.service"
 import { MeetingDocumentNotarizedController } from "./meeting-document-notarized.controller"
 import { MeetingSignersService } from "./meeting-signers.service"
 import { SessionLivenessService } from "./session-liveness.service"
@@ -16,7 +18,11 @@ import { SessionsService } from "./sessions.service"
 
 @Module({
 	imports: [EventsModule, NotarizedPdfDeliveryModule, forwardRef(() => AppointmentsModule)],
-	controllers: [SessionsController, MeetingDocumentNotarizedController],
+	controllers: [
+		SessionsController,
+		MeetingDocumentNotarizedController,
+		LocationVerificationController,
+	],
 	providers: [
 		SessionsService,
 		SessionLivenessService,
@@ -24,6 +30,7 @@ import { SessionsService } from "./sessions.service"
 		HypervergeKycLogsService,
 		MeetingSignersService,
 		LiveKitTokenService,
+		LocationVerificationService,
 		emailAdapterProvider,
 	],
 	exports: [SessionsService, MeetingSignersService],

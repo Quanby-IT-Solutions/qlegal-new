@@ -38,6 +38,7 @@ import { env, publicAppUrl } from "@/config/env.config"
 import { AppointmentsService } from "../appointments/appointments.service"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { EventsService } from "../events/events.service"
+import { hasRecentAllowedLocationAudit } from "./location-verification.service"
 
 function sha256Hex(value: string): string {
 	return createHash("sha256").update(value, "utf8").digest("hex")
@@ -197,6 +198,7 @@ export class SessionsService {
 				message: "Use the guest join-token endpoint for guest signers",
 			})
 		}
+		await this.assertRecentAllowedLocation(ctx!.userId, appointmentId)
 		return this.mintJoinPayload(ctx!.userId, lobby)
 	}
 
@@ -227,12 +229,32 @@ export class SessionsService {
 			.limit(1)
 		if (!room) throw new ORPCError("NOT_FOUND", { message: "Session room not found" })
 
+		await this.assertRecentAllowedLocation(ctx!.userId, input.appointmentId)
+
 		await db
 			.insert(sessionRoomGuests)
 			.values({ sessionRoomId: room.id, userId: ctx!.userId, createdAt: new Date() })
 			.onConflictDoNothing()
 
 		return this.mintJoinPayload(ctx!.userId, lobby)
+	}
+
+	/**
+	 * Refuse the LiveKit token unless the lobby location pipeline produced a
+	 * recent allowed audit row for this user/appointment, so a client cannot
+	 * skip the in-browser check by calling the mint directly. Honors
+	 * `SESSION_DEV_RELAX_LOCATION=true` in development.
+	 */
+	private async assertRecentAllowedLocation(
+		userId: string,
+		appointmentId: string
+	): Promise<void> {
+		const ok = await hasRecentAllowedLocationAudit(userId, appointmentId)
+		if (ok) return
+		throw new ORPCError("FORBIDDEN", {
+			message:
+				"Location not verified. Complete the lobby location check, then try again.",
+		})
 	}
 
 	async enableGuestSigner(
