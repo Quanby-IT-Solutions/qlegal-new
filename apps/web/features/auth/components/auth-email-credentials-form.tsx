@@ -3,12 +3,7 @@
 import { useForm } from "@tanstack/react-form"
 
 import { Button } from "@/core/components/ui/button"
-import {
-	Field,
-	FieldError,
-	FieldGroup,
-	FieldLabel,
-} from "@/core/components/ui/field"
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
 import { cn } from "@/core/lib/utils"
 import { PasswordInput } from "@/features/auth/components/password-input"
@@ -23,13 +18,7 @@ interface AuthEmailCredentialsFormProps {
 	className?: string
 }
 
-function AuthFormError({
-	error,
-	isError,
-}: {
-	error: unknown
-	isError: boolean
-}) {
+function AuthFormError({ error, isError }: { error: unknown; isError: boolean }) {
 	if (!isError) return null
 	return (
 		<div

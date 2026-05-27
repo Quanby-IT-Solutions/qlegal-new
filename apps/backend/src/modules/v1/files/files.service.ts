@@ -7,11 +7,16 @@ import { finished } from "node:stream/promises"
 import { and, eq, inArray, isNull } from "drizzle-orm"
 import type { Express } from "express"
 
-import { appointmentDocuments, appointments, enpProfiles, fileObjects, users } from "@repo/db/schema"
-
-import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import {
+	appointmentDocuments,
+	appointments,
+	enpProfiles,
+	fileObjects,
+	users,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 
 import {
 	assertFileSizeForBucket,
@@ -233,11 +238,7 @@ export class FilesService {
 		return (await this.getActiveRecordForUser(fileId, ctx)) !== null
 	}
 
-	async getSignedDownloadUrl(
-		fileId: string,
-		ctx: QlegalSessionContext,
-		expiresSeconds: number
-	) {
+	async getSignedDownloadUrl(fileId: string, ctx: QlegalSessionContext, expiresSeconds: number) {
 		const row = await this.getActiveRecordForUser(fileId, ctx)
 		if (!row) {
 			throw new NotFoundException()
@@ -250,11 +251,7 @@ export class FilesService {
 		return { url, expiresInSeconds: expiresSeconds }
 	}
 
-	async getSignedDownloadUrlForTenant(
-		fileId: string,
-		subOrgIds: string[],
-		expiresSeconds: number
-	) {
+	async getSignedDownloadUrlForTenant(fileId: string, subOrgIds: string[], expiresSeconds: number) {
 		const row = await this.getActiveRecordForTenant(fileId, subOrgIds)
 		if (!row) {
 			throw new NotFoundException()

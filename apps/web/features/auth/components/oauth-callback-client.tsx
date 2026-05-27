@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation"
 import { motion } from "framer-motion"
 
 import { authClient } from "@/services/better-auth/auth-client"
-import { clearPendingOAuthRole } from "@/features/auth/lib/oauth-pending-role"
 import { navigateAfterAuth } from "@/features/auth/lib/navigate-after-auth"
+import { clearPendingOAuthRole } from "@/features/auth/lib/oauth-pending-role"
 
 export function OAuthCallbackClient() {
 	const router = useRouter()

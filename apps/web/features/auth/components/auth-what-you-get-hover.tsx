@@ -46,7 +46,11 @@ function FeatureIcon({ id }: { id: (typeof FEATURES)[number]["id"] }) {
 				strokeLinejoin="round"
 				aria-hidden
 			>
-				<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="currentColor" fillOpacity={0.15} />
+				<path
+					d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"
+					fill="currentColor"
+					fillOpacity={0.15}
+				/>
 				<path d="M9 11l2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
 			</svg>
 		)
@@ -85,7 +89,16 @@ function FeatureIcon({ id }: { id: (typeof FEATURES)[number]["id"] }) {
 			strokeLinejoin="round"
 			aria-hidden
 		>
-			<rect x="3" y="4" width="18" height="18" rx="2" ry="2" fill="currentColor" fillOpacity={0.15} />
+			<rect
+				x="3"
+				y="4"
+				width="18"
+				height="18"
+				rx="2"
+				ry="2"
+				fill="currentColor"
+				fillOpacity={0.15}
+			/>
 			<line x1="16" y1="2" x2="16" y2="6" />
 			<line x1="8" y1="2" x2="8" y2="6" />
 			<line x1="3" y1="10" x2="21" y2="10" />
@@ -112,10 +125,7 @@ export function AuthWhatYouGetHover({ className }: { className?: string }) {
 	}, [pinned])
 
 	return (
-		<div
-			ref={rootRef}
-			className={cn("group/what-you-get relative flex justify-center", className)}
-		>
+		<div ref={rootRef} className={cn("group/what-you-get relative flex justify-center", className)}>
 			<button
 				type="button"
 				aria-label="What you get with qLegal"
@@ -134,12 +144,12 @@ export function AuthWhatYouGetHover({ className }: { className?: string }) {
 				className={cn(
 					"absolute bottom-full left-1/2 z-50 mb-1 w-[min(calc(100vw-2rem),18.5rem)] -translate-x-1/2 rounded-lg border border-[var(--border)] bg-[var(--card)] shadow-xl",
 					"pointer-events-none invisible opacity-0 transition-[opacity,visibility] duration-150",
-					"group-hover/what-you-get:visible group-hover/what-you-get:pointer-events-auto group-hover/what-you-get:opacity-100",
-					pinned && "visible pointer-events-auto opacity-100"
+					"group-hover/what-you-get:pointer-events-auto group-hover/what-you-get:visible group-hover/what-you-get:opacity-100",
+					pinned && "pointer-events-auto visible opacity-100"
 				)}
 			>
 				<div className="border-b border-[var(--border)] px-4 py-2.5">
-					<p className="font-mono text-center text-[10px] tracking-widest text-[var(--muted-foreground)] uppercase">
+					<p className="text-center font-mono text-[10px] tracking-widest text-[var(--muted-foreground)] uppercase">
 						What you get
 					</p>
 				</div>

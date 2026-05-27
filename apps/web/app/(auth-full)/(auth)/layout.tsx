@@ -15,11 +15,7 @@ function AuthShell() {
 /** Keeps login/register UI mounted when toggling between /login and /register. */
 export default function AuthRoutesLayout({ children }: { children: React.ReactNode }) {
 	return (
-		<Suspense
-			fallback={
-				<p className="text-muted-foreground p-8 text-center text-sm">Loading…</p>
-			}
-		>
+		<Suspense fallback={<p className="text-muted-foreground p-8 text-center text-sm">Loading…</p>}>
 			<div className="min-h-dvh">
 				<AuthShell />
 			</div>

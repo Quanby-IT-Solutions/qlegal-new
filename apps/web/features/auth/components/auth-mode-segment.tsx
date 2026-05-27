@@ -47,7 +47,7 @@ export function AuthModeSegment({ mode, onChange, className }: AuthModeSegmentPr
 								transition={{ type: "spring", stiffness: 400, damping: 30 }}
 							/>
 						)}
-						<span className="relative z-10 font-montserrat">
+						<span className="font-montserrat relative z-10">
 							{option === "login" ? "Sign in" : "Sign up"}
 						</span>
 					</button>

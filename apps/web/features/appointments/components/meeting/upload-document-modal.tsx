@@ -23,8 +23,8 @@ import {
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 import { MEETING_DOCUMENT_TYPE_PRESETS } from "@/features/appointments/lib/meeting-document-types"
-import type { NotarizationType } from "@/features/quicksign/lib/fixtures"
 import { validateMeetingDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
+import type { NotarizationType } from "@/features/quicksign/lib/fixtures"
 
 const CUSTOM_TYPE_VALUE = "__custom__"
 

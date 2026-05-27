@@ -62,10 +62,7 @@ export function AuthSignInCard({
 				<CardContent className="flex flex-col gap-3 px-4 py-4 sm:gap-4 sm:px-5 sm:py-6 lg:gap-6 lg:px-6 lg:py-8">
 					<AuthModeSegment mode={viewMode} onChange={onSwitchMode} />
 
-					<AuthEmailCredentialsForm
-						mode={viewMode}
-						postAuthRedirectPath={postAuthRedirectPath}
-					/>
+					<AuthEmailCredentialsForm mode={viewMode} postAuthRedirectPath={postAuthRedirectPath} />
 
 					<div className="flex items-center gap-3 font-mono text-[10px] tracking-widest text-[var(--muted-foreground)] uppercase">
 						<div className="h-px flex-1 bg-[var(--border)] opacity-70" />

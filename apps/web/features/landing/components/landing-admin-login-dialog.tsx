@@ -4,7 +4,6 @@ import * as React from "react"
 import type { VariantProps } from "class-variance-authority"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import { cn } from "@/core/lib/utils"
 import {
 	Dialog,
 	DialogContent,
@@ -13,6 +12,7 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "@/core/components/ui/dialog"
+import { cn } from "@/core/lib/utils"
 import { LandingAdminLoginForm } from "@/features/landing/components/landing-admin-login-form"
 
 export function LandingAdminLoginDialog({
@@ -39,9 +39,7 @@ export function LandingAdminLoginDialog({
 							size={compact ? "sm" : "lg"}
 							className={cn(
 								"flex w-full cursor-pointer items-center justify-between rounded-xl border border-dashed border-amber-500/35 bg-amber-500/5 font-mono tracking-wider text-amber-400 uppercase transition-all duration-200 select-none hover:border-amber-500/60 hover:bg-amber-500/10 hover:shadow-md hover:shadow-amber-500/5 active:scale-[0.98]",
-								compact
-									? "h-9 px-3 text-[10px]"
-									: "h-12 px-4 text-[11px]"
+								compact ? "h-9 px-3 text-[10px]" : "h-12 px-4 text-[11px]"
 							)}
 						>
 							<div className="flex items-center gap-2">

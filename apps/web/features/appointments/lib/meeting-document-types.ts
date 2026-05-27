@@ -1,7 +1,4 @@
-import {
-	NOTARIZATION_TYPE_OPTIONS,
-	type NotarizationType,
-} from "@/features/quicksign/lib/fixtures"
+import { NOTARIZATION_TYPE_OPTIONS, type NotarizationType } from "@/features/quicksign/lib/fixtures"
 
 /** Same presets as QuickSign upload / create project. */
 export type MeetingDocumentTypePreset = NotarizationType
