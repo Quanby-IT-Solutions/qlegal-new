@@ -245,15 +245,11 @@ export class SessionsService {
 	 * skip the in-browser check by calling the mint directly. Honors
 	 * `SESSION_DEV_RELAX_LOCATION=true` in development.
 	 */
-	private async assertRecentAllowedLocation(
-		userId: string,
-		appointmentId: string
-	): Promise<void> {
+	private async assertRecentAllowedLocation(userId: string, appointmentId: string): Promise<void> {
 		const ok = await hasRecentAllowedLocationAudit(userId, appointmentId)
 		if (ok) return
 		throw new ORPCError("FORBIDDEN", {
-			message:
-				"Location not verified. Complete the lobby location check, then try again.",
+			message: "Location not verified. Complete the lobby location check, then try again.",
 		})
 	}
 

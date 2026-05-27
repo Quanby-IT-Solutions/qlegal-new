@@ -3,11 +3,7 @@
 import { useCallback, useState } from "react"
 import { useMutation, useQuery } from "@tanstack/react-query"
 
-import type {
-	CheckVpnResult,
-	VerifyLocationInput,
-	VerifyLocationResult,
-} from "@repo/contracts"
+import type { CheckVpnResult, VerifyLocationInput, VerifyLocationResult } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 
@@ -31,9 +27,9 @@ interface LocationVerificationClient {
 export function useLocationVerification() {
 	const verifyLocation = useMutation({
 		mutationFn: async (input: VerifyLocationInput) =>
-			(orpcClient as unknown as LocationVerificationClient).session.locationVerification.verifyLocation(
-				input
-			),
+			(
+				orpcClient as unknown as LocationVerificationClient
+			).session.locationVerification.verifyLocation(input),
 	})
 
 	const checkVpn = useQuery<CheckVpnResult>({

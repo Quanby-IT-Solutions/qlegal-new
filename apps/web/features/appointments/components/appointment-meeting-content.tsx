@@ -25,7 +25,6 @@ import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/sess
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
-
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
 
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"

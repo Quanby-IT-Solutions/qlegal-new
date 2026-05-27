@@ -25,8 +25,6 @@ import {
 } from "@/core/components/ui/card"
 import { useGeolocation } from "@/core/hooks/use-geolocation"
 import { useWebrtcLeakDetection } from "@/core/hooks/use-webrtc-leak-detection"
-import { env } from "@/env"
-
 import {
 	useLocationVerification,
 	useQuickVpnCheck,
@@ -34,6 +32,7 @@ import {
 import { LocationErrorDialog } from "@/features/sessions/components/dialogs/location-error-dialog"
 import { VpnDetectedDialog } from "@/features/sessions/components/dialogs/vpn-detected-dialog"
 import { formatDistance } from "@/features/sessions/lib/location-reverification-copy"
+import { env } from "@/env"
 
 type LobbyUserRole = UserRole | "guest_signer" | "none"
 
@@ -80,8 +79,9 @@ export function LobbyLocationBlocker({
 	const { vpnCheckResult, isChecking: isVpnChecking, performVpnCheck } = useQuickVpnCheck()
 
 	const [locationStatus, setLocationStatus] = React.useState<LocationStatus>("checking_vpn")
-	const [verificationResult, setVerificationResult] =
-		React.useState<VerifyLocationResult | null>(null)
+	const [verificationResult, setVerificationResult] = React.useState<VerifyLocationResult | null>(
+		null
+	)
 	const [vpnInfo, setVpnInfo] = React.useState<VpnInfo | null>(null)
 	const [expectedIp, setExpectedIp] = React.useState<string | null>(null)
 	const [isClientValidationPending, setIsClientValidationPending] = React.useState(false)
@@ -247,8 +247,7 @@ export function LobbyLocationBlocker({
 						debugInfo: {
 							errorCode: "LOCATION_VERIFICATION_MUTATION_ERROR",
 							errorMessage: error instanceof Error ? error.message : String(error),
-							userMessage:
-								"We could not complete location verification due to a server error.",
+							userMessage: "We could not complete location verification due to a server error.",
 							suggestedAction: "Please retry. If this keeps happening, contact support.",
 							timestamp: new Date().toISOString(),
 						},
@@ -304,13 +303,14 @@ export function LobbyLocationBlocker({
 		locationStatus === "timeout"
 	const errorDetails: LocationVerificationDetails | undefined = verificationResult?.details
 	const errorDebug: LocationDebugInfo | undefined = verificationResult?.debugInfo
-	const errorReason = locationStatus === "permission_denied"
-		? "permission_denied"
-		: locationStatus === "unavailable"
-			? "unavailable"
-			: locationStatus === "timeout"
-				? "timeout"
-				: (verificationResult?.reason ?? "location_unknown")
+	const errorReason =
+		locationStatus === "permission_denied"
+			? "permission_denied"
+			: locationStatus === "unavailable"
+				? "unavailable"
+				: locationStatus === "timeout"
+					? "timeout"
+					: (verificationResult?.reason ?? "location_unknown")
 
 	let statusLabel = "Preparing location check…"
 	if (locationStatus === "checking_vpn") {

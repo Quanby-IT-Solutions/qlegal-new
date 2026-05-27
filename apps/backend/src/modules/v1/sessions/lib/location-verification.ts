@@ -138,12 +138,7 @@ export interface LocationVerificationResult {
  * q-legal-new role union from `QlegalSessionContext` (note: `none` and
  * `guest_signer` go through different lobby paths and are not expected here).
  */
-export type QlegalRoleForLocation =
-	| "enp"
-	| "client"
-	| "admin"
-	| "sub_org_admin"
-	| "guest_signer"
+export type QlegalRoleForLocation = "enp" | "client" | "admin" | "sub_org_admin" | "guest_signer"
 
 /**
  * Verify a coordinate for the given q-legal role.

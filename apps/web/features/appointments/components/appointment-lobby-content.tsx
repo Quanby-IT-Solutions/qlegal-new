@@ -35,7 +35,6 @@ import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
-
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
 
 import { storeJoinPayload } from "../lib/livekit-join-storage"

@@ -91,8 +91,7 @@ export function useWebrtcLeakDetection(expectedIp: string | null): WebrtcLeakDet
 	// Treat the scan as still loading until we receive a result for this specific
 	// expectedIp — that way a stale result from a previous IP doesn't unblock the
 	// lobby. Derived state avoids setState-in-effect rule violations.
-	const isLoading =
-		expectedIp !== null && (scanResult === null || scanResult.forIp !== expectedIp)
+	const isLoading = expectedIp !== null && (scanResult === null || scanResult.forIp !== expectedIp)
 
 	const leakedIps = useMemo(() => {
 		if (!scanResult || scanResult.forIp !== expectedIp) return []

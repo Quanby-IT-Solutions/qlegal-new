@@ -4,11 +4,7 @@ import { ORPCError } from "@orpc/server"
 import { and, eq, gte } from "drizzle-orm"
 import type { Request } from "express"
 
-import type {
-	CheckVpnResult,
-	VerifyLocationInput,
-	VerifyLocationResult,
-} from "@repo/contracts"
+import type { CheckVpnResult, VerifyLocationInput, VerifyLocationResult } from "@repo/contracts"
 import { appointments, auditEvents } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -160,9 +156,7 @@ export class LocationVerificationService {
 				}
 
 				if (!ipApiData.checked && !vpnCheck.checked) {
-					this.log.warn(
-						`VPN_CHECK_UNAVAILABLE userId=${userId} appointmentId=${appointmentId}`
-					)
+					this.log.warn(`VPN_CHECK_UNAVAILABLE userId=${userId} appointmentId=${appointmentId}`)
 				}
 			}
 
@@ -195,9 +189,12 @@ export class LocationVerificationService {
 				return result
 			}
 
-			const ipCountryCode = (
-				ipData?.country ?? (ipApiData?.authoritative ? ipApiData.countryCode : null) ?? null
-			)?.toUpperCase() ?? null
+			const ipCountryCode =
+				(
+					ipData?.country ??
+					(ipApiData?.authoritative ? ipApiData.countryCode : null) ??
+					null
+				)?.toUpperCase() ?? null
 
 			if (ipCountryCode && ipCountryCode !== countryCode.toUpperCase()) {
 				this.log.warn(

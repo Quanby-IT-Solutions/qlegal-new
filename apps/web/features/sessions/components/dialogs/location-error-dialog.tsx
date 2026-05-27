@@ -31,12 +31,11 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
-import { env } from "@/env"
-
 import {
 	formatDistance,
 	getLocationRequirementMessage,
 } from "@/features/sessions/lib/location-reverification-copy"
+import { env } from "@/env"
 
 type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
 
@@ -238,7 +237,11 @@ export function LocationErrorDialog({
 					<div
 						className={`mx-auto mb-4 flex size-16 items-center justify-center rounded-full ${config.iconBgColor}`}
 					>
-						<HugeiconsIcon icon={config.icon} className={`size-8 ${config.iconColor}`} strokeWidth={2} />
+						<HugeiconsIcon
+							icon={config.icon}
+							className={`size-8 ${config.iconColor}`}
+							strokeWidth={2}
+						/>
 					</div>
 					<DialogTitle className="text-xl">{config.title}</DialogTitle>
 					<DialogDescription className="text-center">
