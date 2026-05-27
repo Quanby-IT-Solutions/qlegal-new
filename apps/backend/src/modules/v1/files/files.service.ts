@@ -7,7 +7,9 @@ import { finished } from "node:stream/promises"
 import { and, eq, inArray, isNull } from "drizzle-orm"
 import type { Express } from "express"
 
-import { enpProfiles, fileObjects, users } from "@repo/db/schema"
+import { appointmentDocuments, appointments, enpProfiles, fileObjects, users } from "@repo/db/schema"
+
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 
 import { db } from "@/common/database/database.client"
 
@@ -189,7 +191,70 @@ export class FilesService {
 		return row ?? null
 	}
 
-	async getSignedDownloadUrl(fileId: string, subOrgIds: string[], expiresSeconds: number) {
+	/** Sub-org member, file owner, or appointment ENP/client linked to this file. */
+	async getActiveRecordForUser(fileId: string, ctx: QlegalSessionContext) {
+		const [row] = await db
+			.select()
+			.from(fileObjects)
+			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
+			.limit(1)
+
+		if (!row) {
+			return null
+		}
+		if (ctx.subOrgIds.includes(row.subOrgId)) {
+			return row
+		}
+		if (row.ownerUserId === ctx.userId) {
+			return row
+		}
+
+		const [appointment] = await db
+			.select({
+				clientUserId: appointments.clientUserId,
+				enpUserId: appointments.enpUserId,
+			})
+			.from(appointmentDocuments)
+			.innerJoin(appointments, eq(appointments.id, appointmentDocuments.appointmentId))
+			.where(eq(appointmentDocuments.fileObjectId, fileId))
+			.limit(1)
+
+		if (
+			appointment &&
+			(appointment.clientUserId === ctx.userId || appointment.enpUserId === ctx.userId)
+		) {
+			return row
+		}
+
+		return null
+	}
+
+	async userCanAccessFile(fileId: string, ctx: QlegalSessionContext): Promise<boolean> {
+		return (await this.getActiveRecordForUser(fileId, ctx)) !== null
+	}
+
+	async getSignedDownloadUrl(
+		fileId: string,
+		ctx: QlegalSessionContext,
+		expiresSeconds: number
+	) {
+		const row = await this.getActiveRecordForUser(fileId, ctx)
+		if (!row) {
+			throw new NotFoundException()
+		}
+		const url = await this.storage.getSignedGetUrl({
+			bucket: row.bucket,
+			key: row.s3Key,
+			expiresSeconds,
+		})
+		return { url, expiresInSeconds: expiresSeconds }
+	}
+
+	async getSignedDownloadUrlForTenant(
+		fileId: string,
+		subOrgIds: string[],
+		expiresSeconds: number
+	) {
 		const row = await this.getActiveRecordForTenant(fileId, subOrgIds)
 		if (!row) {
 			throw new NotFoundException()
@@ -202,7 +267,15 @@ export class FilesService {
 		return { url, expiresInSeconds: expiresSeconds }
 	}
 
-	async openDownloadStream(fileId: string, subOrgIds: string[]) {
+	async openDownloadStream(fileId: string, ctx: QlegalSessionContext) {
+		const row = await this.getActiveRecordForUser(fileId, ctx)
+		if (!row) {
+			throw new NotFoundException()
+		}
+		return this.storage.openReadStream(row.bucket, row.s3Key)
+	}
+
+	async openDownloadStreamForTenant(fileId: string, subOrgIds: string[]) {
 		const row = await this.getActiveRecordForTenant(fileId, subOrgIds)
 		if (!row) {
 			throw new NotFoundException()
@@ -210,17 +283,15 @@ export class FilesService {
 		return this.storage.openReadStream(row.bucket, row.s3Key)
 	}
 
-	async softDelete(fileId: string, subOrgIds: string[]): Promise<void> {
+	async softDelete(fileId: string, ctx: QlegalSessionContext): Promise<void> {
+		const row = await this.getActiveRecordForUser(fileId, ctx)
+		if (!row) {
+			throw new NotFoundException()
+		}
 		const updated = await db
 			.update(fileObjects)
 			.set({ deletedAt: new Date() })
-			.where(
-				and(
-					eq(fileObjects.id, fileId),
-					isNull(fileObjects.deletedAt),
-					inArray(fileObjects.subOrgId, subOrgIds)
-				)
-			)
+			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
 			.returning({ id: fileObjects.id })
 
 		if (updated.length === 0) {

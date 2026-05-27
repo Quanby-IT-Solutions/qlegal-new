@@ -15,6 +15,7 @@ import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { getNavItemsByRole, type SiteRole } from "@/features/navigation/nav-config"
+import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 // Premium Inline SVGs for Visual Identity
 const LogoIcon = () => (
@@ -399,6 +400,7 @@ export function SiteNav({ user, role, children }: SiteNavProps & { children?: Re
 
 	return (
 		<div className="bg-background text-foreground relative flex min-h-screen flex-col transition-colors duration-300">
+			<SiteRealtimeClient />
 			{/* Fixed Premium Header */}
 			<header className="border-border bg-background/85 sticky top-0 z-50 w-full border-b backdrop-blur-md">
 				<div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
@@ -428,7 +430,7 @@ export function SiteNav({ user, role, children }: SiteNavProps & { children?: Re
 									key={item.href}
 									href={item.href as Route}
 									className={cn(
-										"font-poppins relative py-1 text-[15px] font-medium tracking-wide transition-colors duration-200 outline-none",
+										"font-poppins relative py-1 text-[13px] font-medium tracking-wide transition-colors duration-200 outline-none",
 										isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
 									)}
 								>

@@ -35,6 +35,11 @@ const dmTypingSchema = z.object({
 	isTyping: z.boolean(),
 })
 
+const sessionRecordingNoticeSchema = z.object({
+	roomId: z.string().uuid(),
+	status: z.enum(["started", "acknowledged", "stopped"]),
+})
+
 export type QlegalSocketData = {
 	userId?: string
 }
@@ -137,6 +142,44 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		await client.leave(sessionRoom(parsed.data.roomId))
 	}
 
+	@SubscribeMessage("session:recording-notice")
+	async handleSessionRecordingNotice(client: Socket, raw: unknown): Promise<void> {
+		const parsed = sessionRecordingNoticeSchema.safeParse(raw)
+		if (!parsed.success) {
+			client.emit("ws:error", {
+				code: "invalid_payload",
+				message:
+					"session:recording-notice expects { roomId: uuid, status: 'started' | 'acknowledged' | 'stopped' }",
+			})
+			return
+		}
+		const userId = client.data.userId
+		if (!userId) {
+			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
+			return
+		}
+		const isEnp = await verifySessionRoomEnp(userId, parsed.data.roomId)
+		if (!isEnp) {
+			client.emit("ws:error", {
+				code: "session_forbidden",
+				message: "Only the ENP may start or stop session recording notices",
+			})
+			return
+		}
+		const allowed = await verifySessionRoomMembership(userId, parsed.data.roomId)
+		if (!allowed) {
+			client.emit("ws:error", {
+				code: "session_forbidden",
+				message: "You are not allowed to broadcast to this session room",
+			})
+			return
+		}
+		this.eventsService.emitToSession(parsed.data.roomId, "session:recording-notice", {
+			sessionRoomId: parsed.data.roomId,
+			status: parsed.data.status,
+		})
+	}
+
 	@SubscribeMessage("join-dm")
 	async handleJoinDm(client: Socket, raw: unknown): Promise<void> {
 		const parsed = joinDmSchema.safeParse(raw)
@@ -234,6 +277,16 @@ async function verifySessionRoomMembership(userId: string, roomId: string): Prom
 		.limit(1)
 
 	return !!guest
+}
+
+async function verifySessionRoomEnp(userId: string, roomId: string): Promise<boolean> {
+	const [row] = await db
+		.select({ enpId: appointments.enpUserId })
+		.from(sessionRooms)
+		.innerJoin(appointments, eq(appointments.id, sessionRooms.appointmentId))
+		.where(eq(sessionRooms.id, roomId))
+		.limit(1)
+	return !!row && row.enpId === userId
 }
 
 async function verifyDmMembership(userId: string, conversationId: string): Promise<boolean> {

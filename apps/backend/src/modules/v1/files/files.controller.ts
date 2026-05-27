@@ -135,14 +135,11 @@ export class FilesController {
 		const variant = typeof req.query["variant"] === "string" ? req.query["variant"] : undefined
 		const q = req.qlegalSessionContext!
 		if (variant === "signed") {
-			const payload = await this.filesService.getSignedDownloadUrl(id, q.subOrgIds, 3600)
+			const payload = await this.filesService.getSignedDownloadUrl(id, q, 3600)
 			res.status(200).json(payload)
 			return
 		}
-		const { stream, contentType, contentLength } = await this.filesService.openDownloadStream(
-			id,
-			q.subOrgIds
-		)
+		const { stream, contentType, contentLength } = await this.filesService.openDownloadStream(id, q)
 		res.setHeader("Content-Type", contentType)
 		if (contentLength > 0) {
 			res.setHeader("Content-Length", String(contentLength))
@@ -157,6 +154,6 @@ export class FilesController {
 	@AuditEvent({ eventType: "files.soft_deleted", targetTable: "file_objects" })
 	async remove(@Param("id") id: string, @Req() req: Request): Promise<void> {
 		const q = req.qlegalSessionContext!
-		await this.filesService.softDelete(id, q.subOrgIds)
+		await this.filesService.softDelete(id, q)
 	}
 }

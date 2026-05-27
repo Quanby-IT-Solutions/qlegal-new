@@ -187,7 +187,7 @@ function DocumentInstrumentCard({
 								disabled={isCreatingProjectThis}
 								onClick={() => void handleCreateProject()}
 							>
-								{isCreatingProjectThis ? "Creating project…" : "Create signing project"}
+								{isCreatingProjectThis ? "Creating project…" : "Initiate Signing Process"}
 							</Button>
 						</div>
 					) : (

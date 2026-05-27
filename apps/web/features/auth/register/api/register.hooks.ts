@@ -5,10 +5,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { authClient } from "@/services/better-auth/auth-client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
+import { navigateAfterAuth } from "@/features/auth/lib/navigate-after-auth"
 
 import type { Register } from "./register.schema"
 
-export function useRegisterMutation() {
+export function useRegisterMutation(options?: { postAuthRedirectPath?: string | null }) {
 	const router = useRouter()
 	const queryClient = useQueryClient()
 
@@ -20,10 +21,9 @@ export function useRegisterMutation() {
 			}
 			return result
 		},
-		onSuccess: () => {
+		onSuccess: async () => {
 			queryClient.invalidateQueries({ queryKey: sessionKeys.all })
-			router.push("/")
-			router.refresh()
+			await navigateAfterAuth(router, options?.postAuthRedirectPath)
 		},
 	})
 }

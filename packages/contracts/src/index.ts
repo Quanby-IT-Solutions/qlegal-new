@@ -45,6 +45,7 @@ export type {
 	MeetingSignerParticipant,
 	NotarialSession,
 	SessionChatMessage,
+	SessionRecordingNotice,
 	SessionGuestIntendedRole,
 	SessionStatus,
 } from "./modules/v1/sessions/sessions.schema.js"

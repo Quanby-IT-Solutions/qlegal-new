@@ -14,11 +14,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
-import {
-	emitQlegalClientEvent,
-	ensureQlegalSocketConnected,
-	subscribeQlegalEvent,
-} from "@/services/ws/ws-client"
+import { joinSessionRoom, subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 import { useSendSessionChatMutation, useSessionChatQuery } from "../../api/meeting.hooks"
 
@@ -42,15 +38,13 @@ export function SessionChatPanel({
 	}, [messages.length])
 
 	React.useEffect(() => {
-		ensureQlegalSocketConnected()
-		emitQlegalClientEvent("join-session", { roomId: sessionRoomId })
+		void joinSessionRoom(sessionRoomId).catch(() => undefined)
 		const off = subscribeQlegalEvent("session:chat", payload => {
 			if (payload.sessionRoomId !== sessionRoomId) return
 			void refetch()
 		})
 		return () => {
 			off()
-			emitQlegalClientEvent("leave-session", { roomId: sessionRoomId })
 		}
 	}, [sessionRoomId, refetch])
 

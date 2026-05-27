@@ -91,7 +91,10 @@ export class DoconchainProjectProvisionService {
 			throw new Error("No sub-organization context for file access")
 		}
 
-		const { stream } = await this.files.openDownloadStream(args.fileObjectId, args.subOrgIds)
+		const { stream } = await this.files.openDownloadStreamForTenant(
+			args.fileObjectId,
+			args.subOrgIds
+		)
 		const pdf = await readableToBuffer(stream)
 		const docStamp = buildDoconchainStampJsonFromEnpRow(enp)
 		const devMock = doconchainDevMockOnFailure()

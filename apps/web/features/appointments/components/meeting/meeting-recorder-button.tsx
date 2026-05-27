@@ -6,9 +6,13 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import { Button } from "@/core/components/ui/button"
+import { emitQlegalClientEvent } from "@/services/ws/ws-client"
+
+import { RecordingConsentDialog } from "./dialogs/recording-consent-dialog"
 
 interface MeetingRecorderButtonProps {
 	appointmentId: string
+	sessionRoomId: string
 	/** Optional extra slug appended to the downloaded filename. */
 	filenameSuffix?: string
 }
@@ -50,10 +54,12 @@ function safeAppointmentSlug(appointmentId: string) {
 
 export function MeetingRecorderButton({
 	appointmentId,
+	sessionRoomId,
 	filenameSuffix,
 }: MeetingRecorderButtonProps) {
 	const [isRecording, setIsRecording] = React.useState(false)
 	const [isStarting, setIsStarting] = React.useState(false)
+	const [consentOpen, setConsentOpen] = React.useState(false)
 	const [elapsed, setElapsed] = React.useState(0)
 
 	const recorderRef = React.useRef<MediaRecorder | null>(null)
@@ -91,6 +97,16 @@ export function MeetingRecorderButton({
 		}
 	}, [])
 
+	const broadcastRecordingStatus = React.useCallback(
+		(status: "started" | "acknowledged" | "stopped") => {
+			emitQlegalClientEvent("session:recording-notice", {
+				roomId: sessionRoomId,
+				status,
+			})
+		},
+		[sessionRoomId]
+	)
+
 	const stop = React.useCallback(() => {
 		const rec = recorderRef.current
 		if (!rec || rec.state === "inactive") return
@@ -100,6 +116,13 @@ export function MeetingRecorderButton({
 			/* state transitioned underneath us */
 		}
 	}, [])
+
+	const stopAndNotify = React.useCallback(() => {
+		if (isRecording) {
+			broadcastRecordingStatus("stopped")
+		}
+		stop()
+	}, [broadcastRecordingStatus, isRecording, stop])
 
 	const start = React.useCallback(async () => {
 		if (typeof navigator === "undefined" || !navigator.mediaDevices?.getDisplayMedia) {
@@ -220,10 +243,12 @@ export function MeetingRecorderButton({
 			} else {
 				toast.success("Recording started. It will save to your device when you stop.")
 			}
+			broadcastRecordingStatus("acknowledged")
 		} catch (e) {
 			cleanupStreams()
 			recorderRef.current = null
 			chunksRef.current = []
+			broadcastRecordingStatus("stopped")
 			const name = (e as DOMException | null)?.name
 			if (name === "NotAllowedError" || name === "SecurityError") {
 				toast.error("Screen capture permission was denied.")
@@ -236,7 +261,7 @@ export function MeetingRecorderButton({
 		} finally {
 			setIsStarting(false)
 		}
-	}, [appointmentId, cleanupStreams, filenameSuffix])
+	}, [appointmentId, broadcastRecordingStatus, cleanupStreams, filenameSuffix])
 
 	React.useEffect(() => {
 		mountedRef.current = true
@@ -244,6 +269,7 @@ export function MeetingRecorderButton({
 			mountedRef.current = false
 			const rec = recorderRef.current
 			if (rec && rec.state !== "inactive") {
+				broadcastRecordingStatus("stopped")
 				try {
 					rec.stop()
 				} catch {
@@ -253,7 +279,7 @@ export function MeetingRecorderButton({
 				cleanupStreams()
 			}
 		}
-	}, [cleanupStreams])
+	}, [broadcastRecordingStatus, cleanupStreams])
 
 	if (isRecording) {
 		return (
@@ -261,7 +287,7 @@ export function MeetingRecorderButton({
 				type="button"
 				variant="destructive"
 				size="sm"
-				onClick={stop}
+				onClick={stopAndNotify}
 				title="Stop recording and download the video file to your device"
 			>
 				<span
@@ -275,16 +301,29 @@ export function MeetingRecorderButton({
 	}
 
 	return (
-		<Button
-			type="button"
-			variant="secondary"
-			size="sm"
-			onClick={() => void start()}
-			disabled={isStarting}
-			title="Record this session to a video file saved on your device (required for notarial record)"
-		>
-			<HugeiconsIcon icon={CameraVideoFreeIcons} className="mr-1.5 size-3.5" strokeWidth={2} />
-			{isStarting ? "Starting…" : "Record meeting"}
-		</Button>
+		<>
+			<Button
+				type="button"
+				variant="secondary"
+				size="sm"
+				onClick={() => setConsentOpen(true)}
+				disabled={isStarting}
+				title="Record this session to a video file saved on your device (required for notarial record)"
+			>
+				<HugeiconsIcon icon={CameraVideoFreeIcons} className="mr-1.5 size-3.5" strokeWidth={2} />
+				{isStarting ? "Starting…" : "Record meeting"}
+			</Button>
+			<RecordingConsentDialog
+				open={consentOpen}
+				onOpenChange={setConsentOpen}
+				isStarting={isStarting}
+				onCancel={() => setConsentOpen(false)}
+				onContinue={() => {
+					setConsentOpen(false)
+					broadcastRecordingStatus("started")
+					void start()
+				}}
+			/>
+		</>
 	)
 }

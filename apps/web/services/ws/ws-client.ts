@@ -2,7 +2,7 @@
 
 import { io, type Socket } from "socket.io-client"
 
-import type { SessionChatMessage } from "@repo/contracts"
+import type { SessionChatMessage, SessionRecordingNotice } from "@repo/contracts"
 
 import { env } from "@/env"
 
@@ -32,6 +32,8 @@ export type QlegalServerToClientEvents = {
 	}) => void
 	/** LiveKit session room: persisted chat mirrored over WebSocket */
 	"session:chat": (payload: SessionChatMessage) => void
+	/** LiveKit session room: ENP started or stopped local session recording */
+	"session:recording-notice": (payload: SessionRecordingNotice) => void
 	/** DM thread: new message (payload matches {@link Message} from contracts) */
 	"dm:message": (payload: Record<string, unknown>) => void
 	"dm:conversation-updated": (payload: {
@@ -121,6 +123,69 @@ export function ensureQlegalSocketConnected(): void {
 	}
 }
 
+function whenSocketConnected(): Promise<void> {
+	const client = getQlegalSocket()
+	if (client.connected) {
+		return Promise.resolve()
+	}
+	return new Promise(resolve => {
+		client.once("connect", () => resolve())
+	})
+}
+
+const joinedSessionRooms = new Set<string>()
+
+/** Join a LiveKit session room for real-time events (chat, recording notices). */
+export async function joinSessionRoom(roomId: string): Promise<void> {
+	ensureQlegalSocketConnected()
+	await whenSocketConnected()
+	if (joinedSessionRooms.has(roomId)) {
+		return
+	}
+
+	const client = getQlegalSocket()
+	await new Promise<void>((resolve, reject) => {
+		const timeout = window.setTimeout(() => {
+			client.off("ws:joined", onJoined)
+			client.off("ws:error", onError)
+			reject(new Error("Timed out joining session room"))
+		}, 10_000)
+
+		const onJoined = (payload: { kind: string; roomId?: string }) => {
+			if (payload.kind !== "session" || payload.roomId !== roomId) {
+				return
+			}
+			window.clearTimeout(timeout)
+			client.off("ws:joined", onJoined)
+			client.off("ws:error", onError)
+			joinedSessionRooms.add(roomId)
+			resolve()
+		}
+
+		const onError = (payload: { code: string; message: string }) => {
+			if (payload.code !== "session_forbidden") {
+				return
+			}
+			window.clearTimeout(timeout)
+			client.off("ws:joined", onJoined)
+			client.off("ws:error", onError)
+			reject(new Error(payload.message))
+		}
+
+		client.on("ws:joined", onJoined)
+		client.on("ws:error", onError)
+		client.emit("join-session", { roomId })
+	})
+}
+
+export function leaveSessionRoom(roomId: string): void {
+	if (!joinedSessionRooms.has(roomId)) {
+		return
+	}
+	joinedSessionRooms.delete(roomId)
+	emitQlegalClientEvent("leave-session", { roomId })
+}
+
 export function destroyQlegalSocket(): void {
 	if (!socket) {
 		return
@@ -143,7 +208,14 @@ export function subscribeQlegalEvent<K extends keyof QlegalServerToClientEvents>
 }
 
 export function emitQlegalClientEvent(
-	event: "ping" | "join-session" | "leave-session" | "join-dm" | "leave-dm" | "dm:typing",
+	event:
+		| "ping"
+		| "join-session"
+		| "leave-session"
+		| "join-dm"
+		| "leave-dm"
+		| "dm:typing"
+		| "session:recording-notice",
 	payload?: unknown
 ): void {
 	const client = getQlegalSocket()

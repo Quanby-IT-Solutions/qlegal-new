@@ -4,6 +4,7 @@ import * as React from "react"
 import type { VariantProps } from "class-variance-authority"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import {
 	Dialog,
 	DialogContent,
@@ -18,10 +19,12 @@ export function LandingAdminLoginDialog({
 	variant = "ghost",
 	size = "sm",
 	isDevAccess = false,
+	compact = false,
 }: {
 	variant?: VariantProps<typeof buttonVariants>["variant"]
 	size?: VariantProps<typeof buttonVariants>["size"]
 	isDevAccess?: boolean
+	compact?: boolean
 }) {
 	const [open, setOpen] = React.useState(false)
 
@@ -33,8 +36,13 @@ export function LandingAdminLoginDialog({
 						<Button
 							type="button"
 							variant="outline"
-							size="lg"
-							className="flex h-12 w-full cursor-pointer items-center justify-between rounded-xl border border-dashed border-amber-500/35 bg-amber-500/5 px-4 font-mono text-[11px] tracking-wider text-amber-400 uppercase transition-all duration-200 select-none hover:border-amber-500/60 hover:bg-amber-500/10 hover:shadow-md hover:shadow-amber-500/5 active:scale-[0.98]"
+							size={compact ? "sm" : "lg"}
+							className={cn(
+								"flex w-full cursor-pointer items-center justify-between rounded-xl border border-dashed border-amber-500/35 bg-amber-500/5 font-mono tracking-wider text-amber-400 uppercase transition-all duration-200 select-none hover:border-amber-500/60 hover:bg-amber-500/10 hover:shadow-md hover:shadow-amber-500/5 active:scale-[0.98]",
+								compact
+									? "h-9 px-3 text-[10px]"
+									: "h-12 px-4 text-[11px]"
+							)}
 						>
 							<div className="flex items-center gap-2">
 								<span className="relative flex size-2 shrink-0">

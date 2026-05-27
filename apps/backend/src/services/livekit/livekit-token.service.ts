@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common"
-import { AccessToken } from "livekit-server-sdk"
+import { AccessToken, TrackSource } from "livekit-server-sdk"
 
 import { env } from "@/config/env.config"
 
@@ -35,6 +35,13 @@ export class LiveKitTokenService {
 			canPublish: true,
 			canSubscribe: true,
 			canPublishData: true,
+			// Explicit sources so principals/clients always get screen share (not only camera/mic).
+			canPublishSources: [
+				TrackSource.CAMERA,
+				TrackSource.MICROPHONE,
+				TrackSource.SCREEN_SHARE,
+				TrackSource.SCREEN_SHARE_AUDIO,
+			],
 		})
 		return token.toJwt()
 	}

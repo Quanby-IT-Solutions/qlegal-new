@@ -15,7 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/t
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { joinSessionRoom, leaveSessionRoom, subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useAppointmentQuery,
 	useAppointmentStatusMutation,
@@ -31,6 +31,7 @@ import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../l
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
 import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
+import { MeetingRecordingNoticeOverlay } from "./meeting/meeting-recording-notice-overlay"
 import { MeetingRecorderButton } from "./meeting/meeting-recorder-button"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
@@ -68,6 +69,17 @@ export function AppointmentMeetingContent({
 	const isEnp = payload?.participantRole === "enp"
 	const documentSigning = useDocumentSigning(appointmentId, isEnp)
 	const plotDialogOpen = Boolean(documentSigning.plotConfirmDocumentId)
+
+	React.useEffect(() => {
+		if (!payload?.sessionRoomId) return undefined
+		const roomId = payload.sessionRoomId
+		void joinSessionRoom(roomId).catch(() => {
+			/* chat/recording notices degrade gracefully if WS join fails */
+		})
+		return () => {
+			leaveSessionRoom(roomId)
+		}
+	}, [payload?.sessionRoomId])
 
 	React.useEffect(() => {
 		const off = subscribeQlegalEvent("appointments:updated", p => {
@@ -341,7 +353,7 @@ export function AppointmentMeetingContent({
 			? "ENP"
 			: payload.participantRole === "guest_signer"
 				? "Guest"
-				: "Client"
+				: "Principal"
 
 	return (
 		<div className="mx-[calc(50%-50vw)] w-screen max-w-[100vw] min-w-0 shrink-0 overflow-x-hidden px-4 pb-6 sm:px-6 lg:px-8">
@@ -383,6 +395,7 @@ export function AppointmentMeetingContent({
 						{isEnp ? (
 							<MeetingRecorderButton
 								appointmentId={appointmentId}
+								sessionRoomId={payload.sessionRoomId}
 								filenameSuffix={apt?.title ? apt.title.slice(0, 32) : undefined}
 							/>
 						) : null}
@@ -445,7 +458,7 @@ export function AppointmentMeetingContent({
 						<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-x-hidden lg:flex-row">
 							<div
 								data-lk-theme="default"
-								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative min-h-[320px] max-w-full min-w-0 flex-1 overflow-x-hidden bg-black lg:min-h-0 [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:max-w-full [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:py-2 [&_.lk-track-toggle]:rounded-md"
+								className="relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden bg-black lg:min-h-0 [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:bg-background/95 [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-participant-tile]:h-full [&_.lk-participant-tile]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference]:h-full [&_.lk-video-conference-inner]:h-full"
 							>
 								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[10px] text-white/70">
 									<span title="Camera and screen share in a single grid">Conference view</span>
@@ -520,6 +533,8 @@ export function AppointmentMeetingContent({
 					onOpenChange={setInviteOpen}
 				/>
 			) : null}
+
+			<MeetingRecordingNoticeOverlay sessionRoomId={payload.sessionRoomId} isEnp={isEnp} />
 		</div>
 	)
 }

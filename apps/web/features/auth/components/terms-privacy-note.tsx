@@ -6,7 +6,7 @@ import { cn } from "@/core/lib/utils"
 
 export function TermsPrivacyNote() {
 	return (
-		<FieldDescription className="px-6 text-center">
+		<FieldDescription className="px-1 text-center text-[11px] leading-snug sm:px-4 sm:text-xs">
 			By clicking continue, you agree to our{" "}
 			<Link
 				className={cn(buttonVariants({ variant: "link" }), "text-muted-foreground h-auto px-0")}
