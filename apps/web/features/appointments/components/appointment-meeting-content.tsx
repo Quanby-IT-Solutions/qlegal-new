@@ -421,7 +421,7 @@ export function AppointmentMeetingContent({
 					</div>
 				</div>
 
-				<p className="text-muted-foreground text-xs">
+				{/* <p className="text-muted-foreground text-xs">
 					Camera/mic/screen and in-room controls use the LiveKit bar (tooltips appear on hover).
 					Session chat below is persisted on the server.
 					{isEnp ? (
@@ -434,7 +434,7 @@ export function AppointmentMeetingContent({
 							record.
 						</>
 					) : null}
-				</p>
+				</p> */}
 
 				<div className="border-border/60 bg-muted/40 text-muted-foreground rounded-md border px-3 py-2 text-xs leading-relaxed">
 					<span className="text-foreground font-medium">Note:</span> A stable internet speed of at

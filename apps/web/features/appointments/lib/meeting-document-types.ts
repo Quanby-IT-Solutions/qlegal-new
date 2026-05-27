@@ -1,22 +1,28 @@
-export type MeetingDocumentTypePreset = "SIGNATURE_WITNESSING" | "JURAT" | "AFFIRMATION"
+import {
+	NOTARIZATION_TYPE_OPTIONS,
+	type NotarizationType,
+} from "@/features/quicksign/lib/fixtures"
 
-export const MEETING_DOCUMENT_TYPE_PRESETS: {
-	value: MeetingDocumentTypePreset
-	label: string
-}[] = [
-	{ value: "SIGNATURE_WITNESSING", label: "Signature Witnessing" },
-	{ value: "JURAT", label: "Jurat" },
-	{ value: "AFFIRMATION", label: "Affirmation" },
-]
+/** Same presets as QuickSign upload / create project. */
+export type MeetingDocumentTypePreset = NotarizationType
 
-const PRESET_LABELS: Record<MeetingDocumentTypePreset, string> = {
+export const MEETING_DOCUMENT_TYPE_PRESETS = NOTARIZATION_TYPE_OPTIONS
+
+/** Legacy meeting uploads (uppercase) before QuickSign alignment. */
+const LEGACY_PRESET_LABELS: Record<string, string> = {
 	SIGNATURE_WITNESSING: "Signature Witnessing",
 	JURAT: "Jurat",
-	AFFIRMATION: "Affirmation",
+	AFFIRMATION: "Oath / Affirmation",
+	OATH_AFFIRMATION: "Oath / Affirmation",
+	ACKNOWLEDGMENT: "Acknowledgment",
+	COPY_CERTIFICATION: "Copy Certification",
 }
 
 export function formatMeetingDocumentType(value: string | undefined): string {
 	if (!value?.trim()) return "—"
-	const preset = value.trim() as MeetingDocumentTypePreset
-	return PRESET_LABELS[preset] ?? value.trim()
+	const trimmed = value.trim()
+	const snake = trimmed.toLowerCase().replace(/\s+/g, "_")
+	const fromQuickSign = NOTARIZATION_TYPE_OPTIONS.find(o => o.value === snake)
+	if (fromQuickSign) return fromQuickSign.label
+	return LEGACY_PRESET_LABELS[trimmed.toUpperCase()] ?? trimmed
 }

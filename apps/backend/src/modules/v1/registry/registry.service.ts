@@ -59,11 +59,27 @@ function scActTypeForRegistryRow(
 	registryActType: string,
 	meetingDocumentType: string | null | undefined
 ): string {
-	const preset = meetingDocumentType?.trim().toUpperCase()
-	if (preset === "SIGNATURE_WITNESSING") return "signature_witnessing"
-	if (preset === "JURAT") return "jurat"
-	if (preset === "AFFIRMATION" || preset === "OATH") return "oath"
-	if (preset === "COPY_CERTIFICATION") return "certification"
+	const raw = meetingDocumentType?.trim()
+	const preset = raw?.toUpperCase()
+	const snake = raw?.toLowerCase().replace(/\s+/g, "_") ?? ""
+
+	if (preset === "SIGNATURE_WITNESSING" || snake === "signature_witnessing") {
+		return "signature_witnessing"
+	}
+	if (preset === "JURAT" || snake === "jurat") return "jurat"
+	if (
+		preset === "AFFIRMATION" ||
+		preset === "OATH_AFFIRMATION" ||
+		preset === "OATH" ||
+		snake === "oath_affirmation" ||
+		snake === "affirmation"
+	) {
+		return "oath"
+	}
+	if (preset === "COPY_CERTIFICATION" || snake === "copy_certification") {
+		return "certification"
+	}
+	if (preset === "ACKNOWLEDGMENT" || snake === "acknowledgment") return "acknowledgment"
 	return registryActType
 }
 
@@ -72,10 +88,26 @@ function mapMeetingDocumentTypeToActType(
 	projectDescription: string | null | undefined,
 	projectTitle: string
 ): RegistryAct["actType"] {
-	const preset = documentType?.trim().toUpperCase()
-	if (preset === "JURAT") return "jurat"
-	if (preset === "AFFIRMATION") return "oath"
-	if (preset === "SIGNATURE_WITNESSING") return "acknowledgment"
+	const raw = documentType?.trim()
+	const preset = raw?.toUpperCase()
+	const snake = raw?.toLowerCase().replace(/\s+/g, "_") ?? ""
+
+	if (preset === "JURAT" || snake === "jurat") return "jurat"
+	if (
+		preset === "AFFIRMATION" ||
+		preset === "OATH_AFFIRMATION" ||
+		snake === "oath_affirmation" ||
+		snake === "affirmation"
+	) {
+		return "oath"
+	}
+	if (preset === "SIGNATURE_WITNESSING" || snake === "signature_witnessing") {
+		return "acknowledgment"
+	}
+	if (preset === "ACKNOWLEDGMENT" || snake === "acknowledgment") return "acknowledgment"
+	if (preset === "COPY_CERTIFICATION" || snake === "copy_certification") {
+		return "certification"
+	}
 
 	const fromDesc = projectDescription?.replace(/^Meeting\s*·\s*/i, "").trim()
 	if (fromDesc) return mapNotarizationLabelToActType(fromDesc)

@@ -22,10 +22,8 @@ import {
 } from "@/core/components/ui/select"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
-import {
-	MEETING_DOCUMENT_TYPE_PRESETS,
-	type MeetingDocumentTypePreset,
-} from "@/features/appointments/lib/meeting-document-types"
+import { MEETING_DOCUMENT_TYPE_PRESETS } from "@/features/appointments/lib/meeting-document-types"
+import type { NotarizationType } from "@/features/quicksign/lib/fixtures"
 import { validateMeetingDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 
 const CUSTOM_TYPE_VALUE = "__custom__"
@@ -50,8 +48,8 @@ export function UploadDocumentModal({
 	const [file, setFile] = React.useState<File | null>(null)
 	const [documentName, setDocumentName] = React.useState("")
 	const [typeSelection, setTypeSelection] = React.useState<
-		MeetingDocumentTypePreset | typeof CUSTOM_TYPE_VALUE
-	>("SIGNATURE_WITNESSING")
+		NotarizationType | typeof CUSTOM_TYPE_VALUE
+	>("acknowledgment")
 	const [customType, setCustomType] = React.useState("")
 	const [fileError, setFileError] = React.useState<string | null>(null)
 	const [formError, setFormError] = React.useState<string | null>(null)
@@ -60,7 +58,7 @@ export function UploadDocumentModal({
 	function resetForm() {
 		setFile(null)
 		setDocumentName("")
-		setTypeSelection("SIGNATURE_WITNESSING")
+		setTypeSelection("acknowledgment")
 		setCustomType("")
 		setFileError(null)
 		setFormError(null)
@@ -198,11 +196,11 @@ export function UploadDocumentModal({
 					</div>
 
 					<div className="space-y-1.5">
-						<Label htmlFor="meeting-doc-type">Document type</Label>
+						<Label htmlFor="meeting-doc-type">Notarization type</Label>
 						<Select
 							value={typeSelection}
 							onValueChange={v =>
-								setTypeSelection(v as MeetingDocumentTypePreset | typeof CUSTOM_TYPE_VALUE)
+								setTypeSelection(v as NotarizationType | typeof CUSTOM_TYPE_VALUE)
 							}
 						>
 							<SelectTrigger id="meeting-doc-type">
