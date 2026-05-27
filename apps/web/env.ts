@@ -44,6 +44,8 @@ export const env = createEnv({
 		NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),
 		/** When `"true"`, the lobby location dialog renders technical details (request ID, etc.). */
 		NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG: z.enum(["true", "false"]).optional(),
+		/** When `"true"`, certification onboarding redirects to QLearn instead of the in-app read-through course. */
+		NEXT_PUBLIC_ENABLE_LMS_INTEGRATION: z.enum(["true", "false"]).optional(),
 	},
 
 	/**
@@ -64,6 +66,7 @@ export const env = createEnv({
 		NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST: process.env.NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST,
 		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY,
 		NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG: process.env.NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG,
+		NEXT_PUBLIC_ENABLE_LMS_INTEGRATION: process.env.NEXT_PUBLIC_ENABLE_LMS_INTEGRATION,
 	},
 
 	/**

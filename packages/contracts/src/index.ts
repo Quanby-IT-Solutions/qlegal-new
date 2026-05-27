@@ -90,4 +90,12 @@ export type {
 	HypervergeWorkflowKind,
 	OnboardingProgress,
 	StartHypervergeAttemptResponse,
+	StartQLearnCourseResponse,
 } from "./modules/v1/onboarding/onboarding.schema.js"
+export type {
+	LmsDemoCredentials,
+	LmsTrainingCertificate,
+	LmsTrainingProgress,
+	StartLmsTrainingResponse,
+	SyncAccountToLmsResponse,
+} from "./modules/v1/integration/integration.schema.js"

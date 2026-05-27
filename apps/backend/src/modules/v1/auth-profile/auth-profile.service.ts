@@ -10,6 +10,7 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalRole } from "@/common/session/qlegal-session.types"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
@@ -115,7 +116,10 @@ function readTxnMeta(raw: unknown): {
 export class AuthProfileService {
 	private readonly log = new Logger(AuthProfileService.name)
 
-	constructor(private readonly dc: DoconchainAdapterService) {}
+	constructor(
+		private readonly dc: DoconchainAdapterService,
+		private readonly lms: LmsSyncService
+	) {}
 
 	private async tryAutoJoinDoconchainOrganization(user: typeof users.$inferSelect): Promise<void> {
 		const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
@@ -188,6 +192,7 @@ export class AuthProfileService {
 			.limit(1)
 		if (enpBefore) {
 			await this.tryAutoJoinDoconchainOrganization(userRow)
+			await this.lms.syncEnpLearnerSilently(userId)
 			const [clientRow] = await db
 				.select()
 				.from(clientProfiles)
@@ -228,6 +233,7 @@ export class AuthProfileService {
 		})
 
 		await this.tryAutoJoinDoconchainOrganization(userRow)
+		await this.lms.syncEnpLearnerSilently(userId)
 		const [enpAfter] = await db
 			.select()
 			.from(enpProfiles)
@@ -578,6 +584,12 @@ export class AuthProfileService {
 			.from(users)
 			.where(eq(users.id, userId))
 			.limit(1)
+
+		// Draft §1 upsert is idempotent — keep QLearn in sync whenever ENP profile data changes,
+		// not only on the certification_course step (existing accounts may never re-hit that gate).
+		if (enpAfter) {
+			await this.lms.syncEnpLearnerSilently(userId)
+		}
 
 		return this.getProfile(
 			userId,

@@ -1,6 +1,14 @@
 "use client"
 
+import * as React from "react"
+import { useRouter } from "next/navigation"
 import { toast } from "sonner"
+
+import type {
+	LmsDemoCredentials,
+	LmsTrainingProgress,
+	StartLmsTrainingResponse,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -10,10 +18,246 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { Input } from "@/core/components/ui/input"
+import { Separator } from "@/core/components/ui/separator"
+import { env } from "@/env"
 import { useCompleteCertificationCourseMutation } from "@/features/onboarding/api/onboarding.hooks"
+import {
+	useLmsTrainingProgressQuery,
+	useSimulateLmsCompletionMutation,
+	useStartQLearnCourseMutation,
+	useSyncAccountToLmsMutation,
+	useSyncLmsCourseCompletionMutation,
+} from "@/features/onboarding/api/lms-training.hooks"
 import { CERTIFICATION_MODULES } from "@/features/onboarding/lib/certification-course-content"
 
-export function CertificationCourseStep() {
+const lmsIntegrationEnabled = env.NEXT_PUBLIC_ENABLE_LMS_INTEGRATION === "true"
+
+function errMessage(e: unknown): string {
+	if (
+		e &&
+		typeof e === "object" &&
+		"message" in e &&
+		typeof (e as { message: unknown }).message === "string"
+	) {
+		return (e as { message: string }).message
+	}
+	return "Could not open QLearn. Please try again."
+}
+
+function QLearnCertificationCourseStep() {
+	const router = useRouter()
+	const progressQ = useLmsTrainingProgressQuery()
+	const start = useStartQLearnCourseMutation()
+	const syncAccount = useSyncAccountToLmsMutation()
+	const syncCompletion = useSyncLmsCourseCompletionMutation()
+	const complete = useCompleteCertificationCourseMutation()
+	const simulate = useSimulateLmsCompletionMutation()
+	const [demoCreds, setDemoCreds] = React.useState<LmsDemoCredentials | null>(null)
+
+	const devAssistEnabled = React.useMemo(() => {
+		if (typeof window === "undefined") return env.NODE_ENV !== "production"
+		const host = window.location.hostname
+		return env.NODE_ENV !== "production" || host === "localhost" || host === "127.0.0.1"
+	}, [])
+
+	const openQLearn = () => {
+		void start
+			.mutateAsync(undefined)
+			.then(res => {
+				const data = res as StartLmsTrainingResponse
+				toast.success(
+					data.alreadyEnrolled
+						? "Opening your QLearn class…"
+						: "Enrolled — opening QLearn (sign-in link expires soon)"
+				)
+				if (data.demoCredentials) setDemoCreds(data.demoCredentials)
+				const opened = window.open(data.redirectUrl, "_blank", "noopener,noreferrer")
+				if (!opened) window.location.href = data.redirectUrl
+			})
+			.catch((e: unknown) => toast.error(errMessage(e)))
+	}
+
+	const onSyncAccountOnly = () => {
+		void syncAccount
+			.mutateAsync(undefined)
+			.then(() => {
+				toast.success(
+					"QLearn account updated (profile + class enrollment). Use “Open course” to sign in automatically when SSO is live."
+				)
+				void progressQ.refetch()
+			})
+			.catch((e: unknown) => toast.error(errMessage(e)))
+	}
+
+	const copyToClipboard = (value: string, label: string) => {
+		if (!navigator?.clipboard) {
+			toast.error("Clipboard not available")
+			return
+		}
+		void navigator.clipboard
+			.writeText(value)
+			.then(() => toast.success(`${label} copied`))
+			.catch(() => toast.error("Could not copy"))
+	}
+
+	const onSyncFromQlearn = () => {
+		void syncCompletion
+			.mutateAsync(undefined)
+			.then(r => {
+				if ((r as { completed?: boolean }).completed) {
+					toast.success("Course complete — continuing onboarding")
+					router.refresh()
+					return
+				}
+				toast.message("QLearn has not marked this course complete yet")
+			})
+			.catch((e: unknown) => toast.error(errMessage(e)))
+	}
+
+	const progress = progressQ.data as LmsTrainingProgress | undefined
+	const completed =
+		progress?.completion === "completed" || progress?.passed || progress?.progressPercent === 100
+
+	return (
+		<Card className="border-border/80 w-full shadow-md">
+			<CardHeader className="space-y-1">
+				<CardTitle className="text-xl">Certification course on QLearn</CardTitle>
+				<CardDescription>
+					<strong>Auto sign-in</strong> happens only when QLearn redeems the one-time link we open
+					from “Open course” (draft §3). If you still see the QLearn login screen, their SSO handler
+					may not be deployed yet — you can still sign in manually after using “Sync account”.
+					<br />
+					<br />
+					We upsert your learner profile and enroll you in the ENP class, then open the sign-in URL.
+					Complete the course on{" "}
+					<a
+						href="https://qlearn.quanbyit.com"
+						target="_blank"
+						rel="noopener noreferrer"
+						className="text-primary underline-offset-4 hover:underline"
+					>
+						qlearn.quanbyit.com
+					</a>{" "}
+					and return here to sync progress.
+				</CardDescription>
+			</CardHeader>
+			<CardContent className="space-y-5">
+				{progress ? (
+					<p className="text-muted-foreground text-sm">
+						QLearn progress: {progress.progressPercent}% · {progress.completion}
+						{progress.passed ? " · passed" : ""}
+					</p>
+				) : null}
+
+				<Button
+					type="button"
+					size="lg"
+					className="min-h-11 w-full sm:w-auto"
+					disabled={start.isPending}
+					onClick={openQLearn}
+				>
+					{start.isPending ? "Connecting to QLearn…" : "Open course on QLearn"}
+				</Button>
+
+				<Button
+					type="button"
+					variant="outline"
+					className="min-h-11 w-full sm:w-auto"
+					disabled={syncAccount.isPending || start.isPending}
+					onClick={onSyncAccountOnly}
+				>
+					{syncAccount.isPending ? "Syncing…" : "Sync my account to QLearn (no new tab)"}
+				</Button>
+
+				<Button
+					type="button"
+					variant="secondary"
+					className="min-h-11 w-full sm:w-auto"
+					disabled={syncCompletion.isPending}
+					onClick={onSyncFromQlearn}
+				>
+					{syncCompletion.isPending ? "Checking QLearn…" : "I finished on QLearn — sync progress"}
+				</Button>
+
+				{demoCreds ? (
+					<div className="border-border space-y-3 rounded-lg border p-4">
+						<p className="text-sm font-medium">Demo QLearn login (staging only)</p>
+						<div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+							<Input readOnly value={demoCreds.email} aria-label="Demo email" />
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								onClick={() => copyToClipboard(demoCreds.email, "Email")}
+							>
+								Copy email
+							</Button>
+						</div>
+						<div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+							<Input readOnly value={demoCreds.password} aria-label="Demo password" />
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								onClick={() => copyToClipboard(demoCreds.password, "Password")}
+							>
+								Copy password
+							</Button>
+						</div>
+					</div>
+				) : null}
+
+				<Separator />
+
+				{(completed || devAssistEnabled) && (
+					<details className="group">
+						<summary className="text-muted-foreground marker:text-muted-foreground cursor-pointer text-xs font-medium outline-none">
+							Advanced / manual completion
+						</summary>
+						<div className="mt-3 flex flex-wrap gap-2">
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								disabled={complete.isPending}
+								onClick={() =>
+									void complete
+										.mutateAsync(undefined)
+										.then(() => toast.success("Course marked complete"))
+										.catch(() => toast.error("Could not update course status"))
+								}
+							>
+								Mark course complete manually
+							</Button>
+							{devAssistEnabled ? (
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									disabled={simulate.isPending}
+									onClick={() =>
+										void simulate
+											.mutateAsync(undefined)
+											.then(() => {
+												toast.success("Dev: training marked complete")
+												router.refresh()
+											})
+											.catch((e: unknown) => toast.error(errMessage(e)))
+									}
+								>
+									Dev: simulate QLearn pass
+								</Button>
+							) : null}
+						</div>
+					</details>
+				)}
+			</CardContent>
+		</Card>
+	)
+}
+
+function InlineCertificationCourseStep() {
 	const complete = useCompleteCertificationCourseMutation()
 
 	return (
@@ -21,8 +265,8 @@ export function CertificationCourseStep() {
 			<CardHeader className="space-y-1">
 				<CardTitle className="text-xl">Certification course</CardTitle>
 				<CardDescription>
-					Five modules · nine lessons · read-through only (no lesson quizzes). When you&apos;ve
-					reviewed the material, mark the course complete to unlock the Philippine ENP exam.
+					Five modules · nine lessons · read-through only. Mark complete when finished to unlock the
+					ENP exam.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
@@ -62,4 +306,11 @@ export function CertificationCourseStep() {
 			</CardContent>
 		</Card>
 	)
+}
+
+export function CertificationCourseStep() {
+	if (lmsIntegrationEnabled) {
+		return <QLearnCertificationCourseStep />
+	}
+	return <InlineCertificationCourseStep />
 }

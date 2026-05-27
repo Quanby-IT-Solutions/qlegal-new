@@ -7,14 +7,14 @@ import { doconchainDevMockOnFailure, doconchainOrgEmailFallback, env } from "@/c
 import {
 	parseDoconchainProjectDetailsBody,
 	type DoconchainProjectDetailsSnapshot,
-} from "./doconchain-project-details.js"
+} from "./doconchain-project-details"
 import {
 	readNotarizedPdfBytesCache,
 	writeNotarizedPdfBytesCache,
 } from "./notarized-pdf-bytes-cache.js"
 
-export type { DoconchainProjectDetailsSnapshot } from "./doconchain-project-details.js"
-export { isDoconchainProjectCompleted } from "./doconchain-project-details.js"
+export type { DoconchainProjectDetailsSnapshot } from "./doconchain-project-details"
+export { isDoconchainProjectCompleted } from "./doconchain-project-details"
 
 interface TokenCacheEntry {
 	token: string

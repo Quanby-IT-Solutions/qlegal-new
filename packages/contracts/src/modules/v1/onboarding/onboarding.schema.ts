@@ -51,6 +51,9 @@ export const HypervergeSdkCallbackResponseSchema = z.object({
 	ok: z.literal(true),
 })
 
+export { StartLmsTrainingResponseSchema as StartQLearnCourseResponseSchema } from "../integration/integration.schema.js"
+export type { StartLmsTrainingResponse as StartQLearnCourseResponse } from "../integration/integration.schema.js"
+
 export type OnboardingProgress = z.infer<typeof OnboardingProgressSchema>
 export type SubmitOnboardingStep = z.infer<typeof SubmitOnboardingStepSchema>
 export type OnboardingStepResult = z.infer<typeof OnboardingStepResultSchema>

@@ -33,7 +33,7 @@ import {
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-adapter.service"
-import { defaultScAddress } from "@/services/sc-registry/supreme-court-client.js"
+import { defaultScAddress } from "@/services/sc-registry/supreme-court-client"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 

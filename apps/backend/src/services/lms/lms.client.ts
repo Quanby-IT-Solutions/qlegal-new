@@ -1,0 +1,465 @@
+import { Injectable, Logger } from "@nestjs/common"
+import { createHmac } from "node:crypto"
+
+import { env } from "@/config/env.config"
+
+/**
+ * TTL for HMAC-signed SSO tokens. The signature is the credential — keep it short.
+ * QLearn rejects tokens past `exp`, so an interception window is ~minutes max.
+ */
+const SSO_TOKEN_TTL_SECONDS = 120
+
+/**
+ * Thin HTTP client for the QLearn LMS integration API (draft §1, §2, §4, §5).
+ *
+ * Modes:
+ *   - **Real mode** (when `LMS_INTEGRATION_BASE_URL` is set): POSTs JSON to
+ *     `{baseUrl}/integration/{users/upsert|course-enrollments|progress/query|certificates/query}`
+ *     with an optional `Authorization: Bearer ${LMS_INTEGRATION_API_KEY}` header.
+ *   - **Stub mode** (when unset): returns deterministic responses so QLegal's
+ *     onboarding flow runs end-to-end without a live QLearn deployment.
+ *
+ * Body shapes mirror the QLearn integration draft exactly. Responses are parsed
+ * defensively (we accept common field-name variants: `lmsUserId`/`userId`/`id`,
+ * camelCase or snake_case) since the draft documents request bodies only.
+ *
+ * The HMAC SSO redirect (`createSsoCode`) is independent of the base URL — see
+ * `docs/integrations/lms-sso-handshake-spec.md` for the QLearn-side contract.
+ */
+
+/** From draft §1: KYC status reported to LMS for audit. */
+export type LmsKycStatus = "UNVERIFIED" | "PENDING" | "VERIFIED" | "REJECTED"
+
+/** From draft §1 body. */
+export interface LmsUpsertUserInput {
+	/** QLegal user id; LMS uses it as the universal identifier in subsequent calls. */
+	id: string
+	email: string
+	firstName: string
+	middleName: string | null
+	lastName: string
+	phoneNumber: string | null
+	/** Single-line concatenation for display; LMS also stores the broken-down parts below. */
+	address: string | null
+	homeStreet: string | null
+	barangay: string | null
+	cityProvince: string | null
+	/** QLegal source role for audit only — QLearn must persist the user as learner `student`. */
+	role: "ENP" | "PRINCIPAL" | "CLIENT" | "ADMIN"
+	kycStatus: LmsKycStatus
+	kycVerifiedAt: string | null
+}
+
+export interface LmsUpsertUserResult {
+	lmsUserId: string
+	action: "created" | "updated"
+}
+
+/** From draft §2 body. */
+export interface LmsEnrollInput {
+	id: string
+	classCode: string
+	courseId?: string
+}
+
+export interface LmsEnrollResult {
+	classId: string
+	courseId: string
+	alreadyEnrolled: boolean
+}
+
+/** From draft §3 body. */
+export interface LmsCreateSsoCodeInput {
+	id: string
+	email: string
+	redirectUri: string
+	classCode: string
+}
+
+export interface LmsCreateSsoCodeResult {
+	/** One-time, single-use, bound to user + redirectUri. */
+	code: string
+	/** Pre-constructed URL the browser should navigate to. */
+	redirectUrl: string
+	expiresInSeconds: number
+}
+
+/** From draft §4 body. */
+export interface LmsProgressInput {
+	id: string
+	classCode: string
+}
+
+export interface LmsProgressResult {
+	progressPercent: number
+	completion: "not_started" | "in_progress" | "completed"
+	passed: boolean
+	lastAccessedAt: string | null
+}
+
+/** From draft §5 body. */
+export interface LmsCertificateInput {
+	id: string
+	classCode: string
+}
+
+export interface LmsCertificateResult {
+	issued: boolean
+	certificateNumber?: string
+	issuedAt?: string
+	downloadUrl?: string
+	verifyUrl?: string
+}
+
+/** From draft §6 body — public certificate authenticity check (no user id required). */
+export interface LmsValidateCertificateInput {
+	certificateNumber: string
+	classCode: string
+}
+
+export interface LmsValidateCertificateResult {
+	valid: boolean
+	owner?: { firstName?: string; lastName?: string; email?: string }
+	courseTitle?: string
+	issuedAt?: string
+}
+
+/** Common response wrapper QLearn uses on errors per the screenshots: `{ success, error: { code, message } }`. */
+interface LmsErrorEnvelope {
+	success?: false
+	error?: { code?: string; message?: string }
+	timestamp?: string
+}
+
+@Injectable()
+export class LmsClient {
+	private readonly logger = new Logger(LmsClient.name)
+	private readonly baseUrl = env.LMS_INTEGRATION_BASE_URL?.replace(/\/+$/, "") ?? null
+
+	/** True when configured against a real LMS; false = deterministic stubs for local dev. */
+	get isStubMode(): boolean {
+		return !this.baseUrl
+	}
+
+	/**
+	 * Internal helper: POST JSON to `{baseUrl}{path}` with the optional API key header,
+	 * and return parsed JSON. Throws with QLearn's error envelope when the response isn't 2xx.
+	 */
+	private async post<T>(path: string, body: unknown): Promise<T> {
+		if (!this.baseUrl) {
+			throw new Error(`LmsClient.post called in stub mode (path=${path})`)
+		}
+		const url = `${this.baseUrl}${path}`
+		const headers: Record<string, string> = {
+			"content-type": "application/json",
+			accept: "application/json",
+		}
+		const apiKey = env.LMS_INTEGRATION_API_KEY?.trim()
+		if (apiKey) headers.authorization = `Bearer ${apiKey}`
+
+		let res: Response
+		try {
+			res = await fetch(url, {
+				method: "POST",
+				headers,
+				body: JSON.stringify(body),
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.logger.error(`[lms] POST ${path} network error: ${msg}`)
+			throw new Error(`LMS network error on ${path}: ${msg}`)
+		}
+
+		const text = await res.text()
+		let parsed: unknown = null
+		try {
+			parsed = text ? JSON.parse(text) : null
+		} catch {
+			// Non-JSON response — keep the raw text for diagnostics
+		}
+
+		if (!res.ok) {
+			const envelope = parsed as LmsErrorEnvelope | null
+			const code = envelope?.error?.code ?? `HTTP_${res.status}`
+			const message =
+				envelope?.error?.message ?? (text.slice(0, 500) || res.statusText)
+			this.logger.warn(`[lms] POST ${path} -> ${res.status} ${code}: ${message}`)
+			throw new Error(`LMS ${path} failed (${res.status} ${code}): ${message}`)
+		}
+
+		this.logger.debug(`[lms] POST ${path} -> ${res.status}`)
+		return parsed as T
+	}
+
+	async upsertUser(input: LmsUpsertUserInput): Promise<LmsUpsertUserResult> {
+		if (this.isStubMode) {
+			this.logger.debug(`[stub] users/upsert ${input.id} (${input.email})`)
+			return {
+				lmsUserId: `lms_${input.id}`,
+				action: "created",
+			}
+		}
+		// Per draft §1. Response shape isn't documented; we tolerate the common field-name
+		// variants QLearn might return (`lmsUserId` | `userId` | `id`, `action` | `result`).
+		const raw = await this.post<Record<string, unknown> | null>(
+			"/integration/users/upsert",
+			input
+		)
+		const data = (raw ?? {}) as {
+			lmsUserId?: string
+			userId?: string
+			id?: string
+			action?: "created" | "updated"
+			result?: "created" | "updated"
+		}
+		const lmsUserId = data.lmsUserId ?? data.userId ?? data.id
+		const action = data.action ?? data.result ?? "updated"
+		if (!lmsUserId) {
+			throw new Error(
+				`LMS users/upsert: missing user id in response. Got keys: ${Object.keys(data).join(",")}`
+			)
+		}
+		return { lmsUserId, action }
+	}
+
+	async enroll(input: LmsEnrollInput): Promise<LmsEnrollResult> {
+		if (this.isStubMode) {
+			this.logger.debug(`[stub] course-enrollments ${input.id} -> ${input.classCode}`)
+			return {
+				classId: `cls_stub_${input.classCode}`,
+				courseId: input.courseId ?? "crs_stub_default",
+				alreadyEnrolled: false,
+			}
+		}
+		const raw = await this.post<Record<string, unknown> | null>(
+			"/integration/course-enrollments",
+			input
+		)
+		const data = (raw ?? {}) as {
+			classId?: string
+			class_id?: string
+			courseId?: string
+			course_id?: string
+			alreadyEnrolled?: boolean
+			already_enrolled?: boolean
+		}
+		const classId = data.classId ?? data.class_id
+		const courseId = data.courseId ?? data.course_id ?? input.courseId ?? ""
+		const alreadyEnrolled = data.alreadyEnrolled ?? data.already_enrolled ?? false
+		if (!classId) {
+			throw new Error(
+				`LMS course-enrollments: missing classId in response. Got keys: ${Object.keys(data).join(",")}`
+			)
+		}
+		return { classId, courseId, alreadyEnrolled }
+	}
+
+	/**
+	 * Generate an SSO handoff to QLearn (draft §3 or HMAC spec).
+	 *
+	 * **create_code (default):** When `LMS_INTEGRATION_BASE_URL` is set and
+	 * `LMS_INTEGRATION_SSO_HANDOFF_MODE=create_code`, POSTs `/integration/sso/create-code` and uses
+	 * the returned `redirectUrl` when present; otherwise appends `?code=…&class=…` via
+	 * {@link buildCodeRedirectUrl}.
+	 *
+	 * **hmac / stub:** Stub mode (no base URL) always uses a local HMAC URL. With a live base URL,
+	 * set `LMS_INTEGRATION_SSO_HANDOFF_MODE=hmac` to skip §3 and append `email`/`exp`/`sig`/`class`
+	 * to `LMS_INTEGRATION_COURSE_URL`. See `docs/integrations/lms-sso-handshake-spec.md`.
+	 */
+	async createSsoCode(input: LmsCreateSsoCodeInput): Promise<LmsCreateSsoCodeResult> {
+		if (this.isStubMode) {
+			return this.buildLocalHmacFallback(input)
+		}
+
+		if (env.LMS_INTEGRATION_SSO_HANDOFF_MODE === "hmac") {
+			return this.buildLocalHmacFallback(input)
+		}
+
+		// Real mode (create_code): ask QLearn to mint the code.
+		const raw = await this.post<Record<string, unknown> | null>(
+			"/integration/sso/create-code",
+			input
+		)
+		const data = (raw ?? {}) as {
+			code?: string
+			ssoCode?: string
+			redirectUrl?: string
+			redirect_url?: string
+			expiresIn?: number
+			expires_in?: number
+			expiresInSeconds?: number
+		}
+		const code = data.code ?? data.ssoCode
+		if (!code) {
+			throw new Error(
+				`LMS sso/create-code: missing code in response. Got keys: ${Object.keys(data).join(",")}`
+			)
+		}
+		const expiresInSeconds =
+			data.expiresInSeconds ?? data.expiresIn ?? data.expires_in ?? SSO_TOKEN_TTL_SECONDS
+		const redirectUrl =
+			data.redirectUrl ?? data.redirect_url ?? this.buildCodeRedirectUrl(code, input.classCode)
+
+		this.logger.debug(`[lms] sso/create-code ${input.id} code=${code.slice(0, 8)}…`)
+		return { code, redirectUrl, expiresInSeconds }
+	}
+
+	/** Local HMAC fallback used when QLearn's `/sso/create-code` isn't reachable. */
+	private buildLocalHmacFallback(input: LmsCreateSsoCodeInput): LmsCreateSsoCodeResult {
+		const exp = Math.floor(Date.now() / 1000) + SSO_TOKEN_TTL_SECONDS
+		const secret = env.LMS_INTEGRATION_SHARED_SECRET?.trim()
+		const sig = secret
+			? createHmac("sha256", secret).update(`${input.email}:${exp}`).digest("hex")
+			: null
+		const redirectUrl = this.buildSsoRedirectUrl({
+			email: input.email,
+			exp,
+			sig,
+			classCode: input.classCode,
+			redirectUri: input.redirectUri,
+		})
+		this.logger.debug(`[sso-fallback] ${input.id} signed=${!!sig} -> ${redirectUrl}`)
+		return {
+			code: sig ?? `unsigned-${exp}`,
+			redirectUrl,
+			expiresInSeconds: SSO_TOKEN_TTL_SECONDS,
+		}
+	}
+
+	/** Build the browser redirect when QLearn returns `code` without a pre-built `redirectUrl`. */
+	private buildCodeRedirectUrl(code: string, classCode: string): string {
+		const redeemBase =
+			env.LMS_INTEGRATION_SSO_REDEEM_URL?.trim() ??
+			"https://qlearn.quanbyit.com/sso/login"
+		const url = new URL(redeemBase)
+		url.searchParams.set("code", code)
+		url.searchParams.set("class", classCode)
+		const returnTo = env.LMS_INTEGRATION_COURSE_URL?.trim()
+		if (returnTo) {
+			url.searchParams.set("redirect", returnTo)
+		}
+		return url.toString()
+	}
+
+	async getProgress(input: LmsProgressInput): Promise<LmsProgressResult> {
+		if (this.isStubMode) {
+			this.logger.debug(`[stub] progress/query ${input.id} ${input.classCode}`)
+			return {
+				progressPercent: 0,
+				completion: "not_started",
+				passed: false,
+				lastAccessedAt: null,
+			}
+		}
+		const raw = await this.post<Record<string, unknown> | null>(
+			"/integration/progress/query",
+			input
+		)
+		const data = (raw ?? {}) as {
+			progressPercent?: number
+			progress_percent?: number
+			completion?: "not_started" | "in_progress" | "completed"
+			passed?: boolean
+			lastAccessedAt?: string | null
+			last_accessed_at?: string | null
+		}
+		return {
+			progressPercent: data.progressPercent ?? data.progress_percent ?? 0,
+			completion: data.completion ?? "not_started",
+			passed: data.passed ?? false,
+			lastAccessedAt: data.lastAccessedAt ?? data.last_accessed_at ?? null,
+		}
+	}
+
+	async validateCertificate(
+		input: LmsValidateCertificateInput
+	): Promise<LmsValidateCertificateResult> {
+		if (this.isStubMode) {
+			this.logger.debug(
+				`[stub] certificates/validate ${input.certificateNumber} (${input.classCode})`
+			)
+			return { valid: false }
+		}
+		const raw = await this.post<Record<string, unknown> | null>(
+			"/integration/certificates/validate",
+			input
+		)
+		const data = (raw ?? {}) as {
+			valid?: boolean
+			owner?: { firstName?: string; lastName?: string; email?: string }
+			courseTitle?: string
+			course_title?: string
+			issuedAt?: string
+			issued_at?: string
+		}
+		return {
+			valid: data.valid ?? false,
+			owner: data.owner,
+			courseTitle: data.courseTitle ?? data.course_title,
+			issuedAt: data.issuedAt ?? data.issued_at,
+		}
+	}
+
+	async getCertificate(input: LmsCertificateInput): Promise<LmsCertificateResult> {
+		if (this.isStubMode) {
+			this.logger.debug(`[stub] certificates/query ${input.id} ${input.classCode}`)
+			return { issued: false }
+		}
+		// Per draft §5 this is the only endpoint Kenneth has already marked Done, so it's
+		// the safest one to validate the base URL + auth setup against first.
+		const raw = await this.post<Record<string, unknown> | null>(
+			"/integration/certificates/query",
+			input
+		)
+		const data = (raw ?? {}) as {
+			issued?: boolean
+			certificateNumber?: string
+			certificate_number?: string
+			issuedAt?: string
+			issued_at?: string
+			downloadUrl?: string
+			download_url?: string
+			verifyUrl?: string
+			verify_url?: string
+		}
+		const issued = data.issued ?? false
+		if (!issued) return { issued: false }
+		return {
+			issued: true,
+			certificateNumber: data.certificateNumber ?? data.certificate_number,
+			issuedAt: data.issuedAt ?? data.issued_at,
+			downloadUrl: data.downloadUrl ?? data.download_url,
+			verifyUrl: data.verifyUrl ?? data.verify_url,
+		}
+	}
+
+	/**
+	 * Build the browser-facing redirect URL with HMAC SSO params.
+	 *
+	 * Appended query params (consumed by QLearn's `/sso/auto` handler — see spec doc):
+	 *   - `email` — QLegal-verified user email
+	 *   - `exp`   — unix-seconds expiry
+	 *   - `sig`   — HMAC-SHA256(LMS_INTEGRATION_SHARED_SECRET, `${email}:${exp}`)
+	 *   - `class` — enrollment context (for QLearn to pick the right course post-login)
+	 *
+	 * When the shared secret is unset (purely local dev with no QLearn coordination yet),
+	 * `sig` is omitted but email/exp/class are still appended so QLearn's login page can
+	 * at least pre-fill the email field while we wait on the handler to ship.
+	 */
+	private buildSsoRedirectUrl(input: {
+		email: string
+		exp: number
+		sig: string | null
+		classCode: string
+		redirectUri: string
+	}): string {
+		const override = env.LMS_INTEGRATION_COURSE_URL?.trim()
+		const base = override || input.redirectUri || `http://localhost:4001/sso/receive`
+		const url = new URL(base)
+		url.searchParams.set("email", input.email)
+		url.searchParams.set("exp", String(input.exp))
+		if (input.sig) url.searchParams.set("sig", input.sig)
+		url.searchParams.set("class", input.classCode)
+		return url.toString()
+	}
+}
