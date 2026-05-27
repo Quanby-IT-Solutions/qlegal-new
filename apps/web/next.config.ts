@@ -15,23 +15,15 @@ const config: NextConfig = {
 	outputFileTracingRoot: path.resolve(import.meta.dirname, "../../"),
 
 	/**
-	 * Local dev: proxy `/api/*` through Next so the browser stays same-origin (`:3001`).
-	 * Session cookies set by Better Auth on `localhost` then attach to `fetch("/api/...")`.
+	 * Proxy `/api/*` and `/socket.io/*` through Next so the browser stays same-origin (`:3001`).
+	 * Session cookies set by Better Auth on the same host then attach to `fetch("/api/...")`.
+	 * Runs in dev AND prod (`pnpm start`) — set `BACKEND_PROXY_ORIGIN` to point at the Nest origin.
 	 */
 	async rewrites() {
-		if (process.env.NODE_ENV !== "development") {
-			return []
-		}
+		const backend = DEV_BACKEND_ORIGIN.replace(/\/$/, "")
 		return [
-			{
-				source: "/api/:path*",
-				destination: `${DEV_BACKEND_ORIGIN.replace(/\/$/, "")}/api/:path*`,
-			},
-			// Socket.IO rides on Nest (same host as BACKEND_PROXY_ORIGIN); browser stays same-origin via :3001.
-			{
-				source: "/socket.io/:path*",
-				destination: `${DEV_BACKEND_ORIGIN.replace(/\/$/, "")}/socket.io/:path*`,
-			},
+			{ source: "/api/:path*", destination: `${backend}/api/:path*` },
+			{ source: "/socket.io/:path*", destination: `${backend}/socket.io/:path*` },
 		]
 	},
 

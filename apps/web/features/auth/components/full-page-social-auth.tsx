@@ -14,7 +14,6 @@ import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
 import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { LandingAdminLoginDialog } from "@/features/landing/components/landing-admin-login-dialog"
-import { env } from "@/env"
 
 interface SSOErrorDetails {
 	message: string
@@ -541,7 +540,48 @@ export function FullPageSocialAuth({
 
 					<div className="w-full shrink-0 pt-1">
 						<TermsPrivacyNote />
-					</div>
+					</motion.div>
+
+					{/* Mode Toggle Link */}
+					<motion.p
+						initial={{ opacity: 0 }}
+						animate={{ opacity: 1 }}
+						transition={{ duration: 0.5, delay: 1.2 }}
+						className="font-montserrat text-center text-sm text-[var(--muted-foreground)]"
+					>
+						{mode === "register" ? (
+							<>
+								Already have an account?{" "}
+								<Link
+									href={
+										(postAuthRedirectPath
+											? `/login?redirect=${encodeURIComponent(postAuthRedirectPath)}`
+											: "/login") as Route
+									}
+									className="font-semibold text-[var(--foreground)] underline-offset-4 transition-colors hover:text-[var(--primary)] hover:underline"
+								>
+									Sign in
+								</Link>
+							</>
+						) : (
+							<>
+								New to qLegal?{" "}
+								<Link
+									href={
+										(postAuthRedirectPath
+											? `/register?redirect=${encodeURIComponent(postAuthRedirectPath)}`
+											: "/register") as Route
+									}
+									className="font-semibold text-[var(--foreground)] underline-offset-4 transition-colors hover:text-[var(--primary)] hover:underline"
+								>
+									Create an account
+								</Link>
+							</>
+						)}
+					</motion.p>
+
+					{/* Quick Access Panel */}
+					<LandingAdminLoginDialog isDevAccess />
 				</div>
 
 				{/* DEV ONLY — pinned to bottom on small screens */}
