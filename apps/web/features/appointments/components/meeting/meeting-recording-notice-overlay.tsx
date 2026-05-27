@@ -44,12 +44,8 @@ export function MeetingRecordingNoticeOverlay({
 	}
 
 	return (
-		<Dialog open onOpenChange={() => undefined}>
-			<DialogContent
-				className="z-[250] max-w-sm"
-				onPointerDownOutside={e => e.preventDefault()}
-				onEscapeKeyDown={e => e.preventDefault()}
-			>
+		<Dialog open disablePointerDismissal>
+			<DialogContent className="z-[250] max-w-sm" showCloseButton={false}>
 				<DialogHeader>
 					<DialogTitle className="text-center text-sm font-semibold">
 						The Session is being recorded

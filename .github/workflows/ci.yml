@@ -300,10 +300,13 @@ jobs:
         if: steps.should-run.outputs.run == 'true'
         run: |
           node apps/web/.next/standalone/apps/web/server.js &
-          npx wait-on http://localhost:3001 --timeout 30000
+          npx wait-on http://localhost:3001/login --timeout 60000
         env:
           PORT: 3001
           HOSTNAME: 0.0.0.0
+          BETTER_AUTH_SECRET: e2e-ci-placeholder-secret-min-32-chars-long
+          NEXT_PUBLIC_APP_URL: http://localhost:3001
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:3001/api
 
       - name: Run Playwright E2E tests
         if: steps.should-run.outputs.run == 'true'

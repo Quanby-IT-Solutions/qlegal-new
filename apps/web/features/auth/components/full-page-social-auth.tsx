@@ -3,11 +3,13 @@
 import * as React from "react"
 import type { Route } from "next"
 import Image from "next/image"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { motion } from "framer-motion"
 import { useTheme } from "next-themes"
 
 import { getApiUrl, getAppUrl } from "@/core/lib/utils"
+import { env } from "@/env"
 import { authClient } from "@/services/better-auth/auth-client"
 import { AuthSignInCard } from "@/features/auth/components/auth-sign-in-card"
 import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
@@ -549,7 +551,7 @@ export function FullPageSocialAuth({
 						transition={{ duration: 0.5, delay: 1.2 }}
 						className="font-montserrat text-center text-sm text-[var(--muted-foreground)]"
 					>
-						{mode === "register" ? (
+						{viewMode === "register" ? (
 							<>
 								Already have an account?{" "}
 								<Link

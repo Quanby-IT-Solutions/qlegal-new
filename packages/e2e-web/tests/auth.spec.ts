@@ -1,27 +1,35 @@
 import { expect, test } from "@playwright/test"
 
+import {
+	continueWithGoogleButton,
+	expectLoginPageReady,
+	expectRegisterPageReady,
+	loginHeading,
+	registerHeading,
+} from "./auth-helpers"
+
 test.describe("login page", () => {
 	test.beforeEach(async ({ page }) => {
 		await page.goto("/login")
 	})
 
 	test("displays the login heading", async ({ page }) => {
-		await expect(page.getByRole("heading", { name: /welcome back/i })).toBeVisible()
+		await expect(loginHeading(page)).toBeVisible()
 	})
 
 	test("has a Continue with Google button", async ({ page }) => {
-		await expect(page.getByRole("button", { name: /continue with google/i })).toBeVisible()
+		await expect(continueWithGoogleButton(page)).toBeVisible()
 	})
 
 	test("has a link to the register page", async ({ page }) => {
-		const link = page.getByRole("link", { name: /create an account/i })
+		const link = page.getByRole("link", { name: /^create an account$/i })
 		await expect(link).toBeVisible()
 		await expect(link).toHaveAttribute("href", "/register")
 	})
 
 	test("navigates to register when Create an account is clicked", async ({ page }) => {
-		await page.getByRole("link", { name: /create an account/i }).click()
-		await expect(page).toHaveURL(/\/register/)
+		await page.getByRole("link", { name: /^create an account$/i }).click()
+		await expectRegisterPageReady(page)
 	})
 })
 
@@ -31,21 +39,21 @@ test.describe("register page", () => {
 	})
 
 	test("displays the register heading", async ({ page }) => {
-		await expect(page.getByRole("heading", { name: /create your.*account/i })).toBeVisible()
+		await expect(registerHeading(page)).toBeVisible()
 	})
 
 	test("has a Continue with Google button", async ({ page }) => {
-		await expect(page.getByRole("button", { name: /continue with google/i })).toBeVisible()
+		await expect(continueWithGoogleButton(page)).toBeVisible()
 	})
 
 	test("has a link back to the login page", async ({ page }) => {
-		const link = page.getByRole("link", { name: /sign in/i })
+		const link = page.getByRole("link", { name: /^sign in$/i })
 		await expect(link).toBeVisible()
 		await expect(link).toHaveAttribute("href", "/login")
 	})
 
 	test("navigates to login when Sign in is clicked", async ({ page }) => {
-		await page.getByRole("link", { name: /sign in/i }).click()
-		await expect(page).toHaveURL(/\/login/)
+		await page.getByRole("link", { name: /^sign in$/i }).click()
+		await expectLoginPageReady(page)
 	})
 })

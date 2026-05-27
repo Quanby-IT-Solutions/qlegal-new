@@ -19,7 +19,7 @@ test.describe("authenticated home page", () => {
 	test("login page is reachable when already authenticated", async ({ page }) => {
 		await page.goto("/login")
 		await expect(page).toHaveURL(/\/login/)
-		await expect(page.getByRole("heading", { name: /welcome back/i })).toBeVisible()
+		await expect(page.getByRole("heading", { name: /welcome back to qlegal/i })).toBeVisible()
 	})
 
 	test("logout returns to logged-out state", async ({ page }) => {
