@@ -26,6 +26,8 @@ import { useDocumentSigning } from "@/features/appointments/api/use-document-sig
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
+import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
+
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
@@ -58,6 +60,7 @@ export function AppointmentMeetingContent({
 	const [error, setError] = React.useState<string | null>(null)
 	const [guestNeedsIdentity, setGuestNeedsIdentity] = React.useState(false)
 	const [guestIdentityOk, setGuestIdentityOk] = React.useState(false)
+	const [guestGeoOk, setGuestGeoOk] = React.useState(false)
 	const authRedirectedRef = React.useRef(false)
 	const guestPreparedRef = React.useRef(false)
 	const endedLocallyRef = React.useRef(false)
@@ -127,6 +130,7 @@ export function AppointmentMeetingContent({
 		if (isGuestInvite) {
 			if (sessionPending || !session?.user?.id) return undefined
 			if (guestNeedsIdentity && !guestIdentityOk) return undefined
+			if (!guestGeoOk) return undefined
 			if (guestPreparedRef.current) return undefined
 			guestPreparedRef.current = true
 			;(async () => {
@@ -187,6 +191,7 @@ export function AppointmentMeetingContent({
 		appointmentId,
 		apt?.id,
 		apt?.status,
+		guestGeoOk,
 		guestIdentityOk,
 		guestInviteToken,
 		guestNeedsIdentity,
@@ -199,7 +204,7 @@ export function AppointmentMeetingContent({
 		if (!isGuestInvite || !guestIdentityOk || !session?.user?.id) return
 		if (readJoinPayload(appointmentId)) return
 		guestPreparedRef.current = false
-	}, [appointmentId, guestIdentityOk, isGuestInvite, session?.user?.id])
+	}, [appointmentId, guestGeoOk, guestIdentityOk, isGuestInvite, session?.user?.id])
 
 	function onLeave() {
 		clearJoinPayload(appointmentId)
@@ -236,17 +241,24 @@ export function AppointmentMeetingContent({
 		return <p className="text-muted-foreground text-sm">Redirecting to sign in…</p>
 	}
 
-	if (isGuestInvite && guestNeedsIdentity && !guestIdentityOk) {
+	if (isGuestInvite && ((guestNeedsIdentity && !guestIdentityOk) || !guestGeoOk)) {
 		return (
 			<div className="mx-auto max-w-lg space-y-4 px-4 py-8">
 				<h1 className="text-lg font-semibold tracking-tight">Join live session</h1>
 				<p className="text-muted-foreground text-sm">
-					Complete a quick identity check, then you will enter the meeting automatically.
+					Complete the checks below, then you will enter the meeting automatically.
 				</p>
-				<LobbyHypervergeLivenessCheck
+				{guestNeedsIdentity && !guestIdentityOk ? (
+					<LobbyHypervergeLivenessCheck
+						appointmentId={appointmentId}
+						guestInviteToken={guestInviteToken}
+						onVerifiedChange={setGuestIdentityOk}
+					/>
+				) : null}
+				<LobbyLocationBlocker
 					appointmentId={appointmentId}
-					guestInviteToken={guestInviteToken}
-					onVerifiedChange={setGuestIdentityOk}
+					role="guest_signer"
+					onVerifiedChange={setGuestGeoOk}
 				/>
 				{error ? <p className="text-destructive text-sm">{error}</p> : null}
 			</div>

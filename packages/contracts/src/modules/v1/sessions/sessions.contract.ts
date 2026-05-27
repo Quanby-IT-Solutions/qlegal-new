@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
+import { locationVerificationContract } from "./location-verification.contract.js"
 import {
 	CompleteSessionLivenessInputSchema,
 	CompleteSessionLivenessResponseSchema,
@@ -259,4 +260,6 @@ export const sessionsContract = {
 		})
 		.input(MarkSignedForCurrentUserInputSchema)
 		.output(MarkSignedForCurrentUserResultSchema),
+
+	locationVerification: locationVerificationContract,
 }

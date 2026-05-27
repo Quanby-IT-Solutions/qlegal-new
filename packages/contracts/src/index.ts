@@ -49,6 +49,15 @@ export type {
 	SessionStatus,
 } from "./modules/v1/sessions/sessions.schema.js"
 export type {
+	CheckVpnResult,
+	EmbassyLocation,
+	LocationDebugInfo,
+	LocationReason,
+	LocationVerificationDetails,
+	VerifyLocationInput,
+	VerifyLocationResult,
+} from "./modules/v1/sessions/location-verification.schema.js"
+export type {
 	QuicksignErrorCode,
 	QuicksignProject,
 } from "./modules/v1/quicksign/quicksign.schema.js"

@@ -36,9 +36,10 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
+import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
+
 import { storeJoinPayload } from "../lib/livekit-join-storage"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
-import { LobbyGeolocationCheck } from "./lobby-geolocation-check"
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
@@ -311,7 +312,11 @@ export function AppointmentLobbyContent({
 				onVerifiedChange={setIdentityOk}
 			/>
 
-			<LobbyGeolocationCheck onVerifiedChange={setGeoOk} />
+			<LobbyLocationBlocker
+				appointmentId={appointmentId}
+				role={isGuestInvite ? "guest_signer" : (profile?.role ?? "client")}
+				onVerifiedChange={setGeoOk}
+			/>
 
 			{meetingNotStartedYet && (
 				<p className="text-muted-foreground bg-muted/40 rounded-md p-3 text-sm leading-snug">

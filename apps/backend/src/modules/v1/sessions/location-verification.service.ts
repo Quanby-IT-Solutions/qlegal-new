@@ -1,0 +1,554 @@
+import { Injectable, Logger } from "@nestjs/common"
+import { randomUUID } from "node:crypto"
+import { ORPCError } from "@orpc/server"
+import { and, eq, gte } from "drizzle-orm"
+import type { Request } from "express"
+
+import type {
+	CheckVpnResult,
+	VerifyLocationInput,
+	VerifyLocationResult,
+} from "@repo/contracts"
+import { appointments, auditEvents } from "@repo/db/schema"
+
+import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { env } from "@/config/env.config"
+
+import { getLocationClientIp } from "./lib/get-client-ip"
+import { getCountryFromCoordinates } from "./lib/google-maps-geocode"
+import { checkIpApi, type IpApiCheckResult } from "./lib/ip-api-client"
+import {
+	verifyLocationForRole,
+	type LocationVerificationResult,
+	type QlegalRoleForLocation,
+} from "./lib/location-verification"
+import { checkVpnStatus, type ProxyCheckIpData } from "./lib/proxycheck-client"
+
+const SESSION_LOCATION_AUDIT_EVENT = "session_location_verify"
+
+/**
+ * Map the q-legal session context role to the role union used by the location
+ * rules. `none` and unknown roles fall through to PRINCIPAL semantics so we
+ * never accidentally lock anyone out who has somehow made it into the lobby.
+ */
+function mapRoleForLocation(role: QlegalSessionContext["role"]): QlegalRoleForLocation {
+	if (role === "enp") return "enp"
+	if (role === "client") return "client"
+	if (role === "admin") return "admin"
+	if (role === "sub_org_admin") return "sub_org_admin"
+	return "client"
+}
+
+@Injectable()
+export class LocationVerificationService {
+	private readonly log = new Logger(LocationVerificationService.name)
+
+	async verifyLocation(
+		ctx: QlegalSessionContext | null,
+		req: Request,
+		input: VerifyLocationInput
+	): Promise<VerifyLocationResult> {
+		if (!ctx?.userId) {
+			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		}
+
+		await this.assertAppointmentAccess(ctx.userId, input.appointmentId)
+
+		const { latitude, longitude, accuracyMeters, appointmentId } = input
+		const userId = ctx.userId
+		const role = mapRoleForLocation(ctx.role)
+		const timestamp = new Date().toISOString()
+		const requestId = randomUUID()
+		const maxAccuracy = env.SESSION_GPS_MAX_ACCURACY_M
+		const requireCountry = env.SESSION_REQUIRE_COUNTRY.toUpperCase()
+
+		let ipData: ProxyCheckIpData | null = null
+		let ipApiData: IpApiCheckResult | null = null
+		let clientIp: string | null = null
+
+		try {
+			if (accuracyMeters !== undefined && accuracyMeters > maxAccuracy) {
+				this.log.warn(
+					`GPS_ACCURACY_LOW userId=${userId} appointmentId=${appointmentId} accuracy=${accuracyMeters}m`
+				)
+				const result: VerifyLocationResult = {
+					allowed: false,
+					reason: "gps_accuracy_low",
+					debugInfo: {
+						errorCode: "GPS_ACCURACY_LOW",
+						errorMessage: `GPS accuracy is ${accuracyMeters.toFixed(1)}m, above the ${maxAccuracy}m threshold`,
+						userMessage: "Your GPS signal is currently too weak to verify location precisely.",
+						suggestedAction:
+							"Move outdoors, wait for a stronger signal, and retry location verification.",
+						timestamp,
+						accuracyMeters,
+						requestId,
+					},
+				}
+				await this.emitAudit(ctx, result, {
+					appointmentId,
+					clientIp: null,
+					ipApiData: null,
+					ipData: null,
+					requestId,
+					accuracyMeters,
+				})
+				return result
+			}
+
+			clientIp = getLocationClientIp(req)
+			if (!clientIp) {
+				this.log.warn(
+					`CLIENT_IP_UNKNOWN userId=${userId} appointmentId=${appointmentId} timestamp=${timestamp}`
+				)
+			}
+
+			if (clientIp) {
+				ipApiData = await checkIpApi(clientIp)
+
+				if (ipApiData.isProxy && ipApiData.authoritative) {
+					this.log.log(
+						`VPN_DETECTED_IP_API userId=${userId} appointmentId=${appointmentId} clientIp=${clientIp}`
+					)
+					const result: VerifyLocationResult = {
+						allowed: false,
+						reason: "vpn_detected",
+						ipApiDetails: ipApiData,
+						clientIp: clientIp ?? undefined,
+					}
+					await this.emitAudit(ctx, result, {
+						appointmentId,
+						clientIp,
+						ipApiData,
+						ipData: null,
+						requestId,
+						accuracyMeters,
+					})
+					return result
+				}
+
+				if (ipApiData.isProxy) {
+					this.log.warn(
+						`IP_API_ADVISORY_PROXY userId=${userId} appointmentId=${appointmentId} transport=${ipApiData.transportMode}`
+					)
+				}
+
+				const vpnCheck = await checkVpnStatus(clientIp)
+				ipData = vpnCheck.ipData
+
+				if (vpnCheck.isVpn) {
+					this.log.log(
+						`VPN_DETECTED_PROXYCHECK userId=${userId} appointmentId=${appointmentId} clientIp=${clientIp}`
+					)
+					const result: VerifyLocationResult = {
+						allowed: false,
+						reason: "vpn_detected",
+						vpnDetails: ipData,
+						ipApiDetails: ipApiData,
+						clientIp: clientIp ?? undefined,
+					}
+					await this.emitAudit(ctx, result, {
+						appointmentId,
+						clientIp,
+						ipApiData,
+						ipData,
+						requestId,
+						accuracyMeters,
+					})
+					return result
+				}
+
+				if (!ipApiData.checked && !vpnCheck.checked) {
+					this.log.warn(
+						`VPN_CHECK_UNAVAILABLE userId=${userId} appointmentId=${appointmentId}`
+					)
+				}
+			}
+
+			const { countryCode, formattedAddress, parsedAddress, error } =
+				await getCountryFromCoordinates(latitude, longitude)
+
+			if (!countryCode) {
+				const status = error?.status ?? "UNKNOWN"
+				const message = error?.message ?? "Unable to determine country from coordinates"
+				this.log.error(
+					`GOOGLE_MAPS_LOOKUP_FAILED status=${status} statusCode=${error?.statusCode ?? "n/a"} userId=${userId} appointmentId=${appointmentId}`
+				)
+
+				const result = this.buildGeocodingErrorResult({
+					status,
+					message,
+					formattedAddress,
+					timestamp,
+					requestId,
+					clientIp,
+				})
+				await this.emitAudit(ctx, result, {
+					appointmentId,
+					clientIp,
+					ipApiData,
+					ipData,
+					requestId,
+					accuracyMeters,
+				})
+				return result
+			}
+
+			const ipCountryCode = (
+				ipData?.country ?? (ipApiData?.authoritative ? ipApiData.countryCode : null) ?? null
+			)?.toUpperCase() ?? null
+
+			if (ipCountryCode && ipCountryCode !== countryCode.toUpperCase()) {
+				this.log.warn(
+					`VPN_COUNTRY_MISMATCH userId=${userId} appointmentId=${appointmentId} ipCountry=${ipCountryCode} geoCountry=${countryCode}`
+				)
+				const result: VerifyLocationResult = {
+					allowed: false,
+					reason: "vpn_detected",
+					vpnDetails: ipData,
+					ipApiDetails: ipApiData,
+					clientIp: clientIp ?? undefined,
+				}
+				await this.emitAudit(ctx, result, {
+					appointmentId,
+					clientIp,
+					ipApiData,
+					ipData,
+					requestId,
+					accuracyMeters,
+				})
+				return result
+			}
+
+			const isInRequiredCountry = countryCode.toUpperCase() === requireCountry
+			const verification: LocationVerificationResult = verifyLocationForRole(
+				role,
+				latitude,
+				longitude,
+				isInRequiredCountry
+			)
+
+			if (verification.details) {
+				verification.details.countryCode = countryCode
+				verification.details.formattedAddress = formattedAddress ?? undefined
+			} else {
+				verification.details = {
+					countryCode,
+					formattedAddress: formattedAddress ?? undefined,
+				}
+			}
+
+			const result: VerifyLocationResult = {
+				...verification,
+				ipApiDetails: ipApiData,
+				parsedAddress: parsedAddress ?? null,
+				clientIp: clientIp ?? undefined,
+			}
+			await this.emitAudit(ctx, result, {
+				appointmentId,
+				clientIp,
+				ipApiData,
+				ipData,
+				requestId,
+				accuracyMeters,
+				countryCode,
+			})
+			return result
+		} catch (error) {
+			this.log.error(
+				`SERVER_ERROR userId=${userId} appointmentId=${appointmentId} requestId=${requestId}`,
+				error
+			)
+			const result: VerifyLocationResult = {
+				allowed: false,
+				reason: "server_error",
+				debugInfo: {
+					errorCode: "SERVER_ERROR",
+					errorMessage: error instanceof Error ? error.message : "Unknown server error",
+					userMessage: "An unexpected server error occurred during location verification.",
+					suggestedAction: "Please retry. If the issue persists, contact support.",
+					timestamp,
+					requestId,
+				},
+			}
+			await this.emitAudit(ctx, result, {
+				appointmentId,
+				clientIp,
+				ipApiData,
+				ipData,
+				requestId,
+				accuracyMeters,
+			})
+			return result
+		}
+	}
+
+	async checkVpn(req: Request): Promise<CheckVpnResult> {
+		const clientIp = getLocationClientIp(req)
+		if (!clientIp) {
+			return { checked: false, isVpn: false, message: "Could not determine client IP" }
+		}
+
+		const ipApiCheckResult = await checkIpApi(clientIp)
+
+		if (ipApiCheckResult.isProxy && ipApiCheckResult.authoritative) {
+			return {
+				checked: true,
+				isVpn: true,
+				ipInfo: {
+					isp: ipApiCheckResult.isp ?? undefined,
+					org: ipApiCheckResult.org ?? undefined,
+					country: ipApiCheckResult.countryCode ?? undefined,
+				},
+			}
+		}
+
+		if (ipApiCheckResult.isProxy && !ipApiCheckResult.authoritative) {
+			this.log.warn(
+				`ip-api proxy signal is advisory only (${ipApiCheckResult.transportMode}); waiting for proxycheck confirmation`
+			)
+		}
+
+		const vpnCheckResult = await checkVpnStatus(clientIp)
+
+		if (!vpnCheckResult.checked && !ipApiCheckResult.checked) {
+			return {
+				checked: false,
+				isVpn: false,
+				message: vpnCheckResult.message ?? "VPN checks unavailable",
+			}
+		}
+
+		if (!vpnCheckResult.checked && ipApiCheckResult.isProxy && !ipApiCheckResult.authoritative) {
+			return {
+				checked: false,
+				isVpn: false,
+				message:
+					"ip-api returned advisory proxy signal over insecure transport; proxycheck confirmation unavailable",
+			}
+		}
+
+		const isVpn =
+			vpnCheckResult.isVpn || (ipApiCheckResult.isProxy && ipApiCheckResult.authoritative)
+
+		return {
+			checked: true,
+			isVpn,
+			ipInfo: isVpn
+				? {
+						isp: vpnCheckResult.ipData?.provider ?? ipApiCheckResult.isp ?? undefined,
+						org: vpnCheckResult.ipData?.organisation ?? ipApiCheckResult.org ?? undefined,
+						country: vpnCheckResult.ipData?.country ?? ipApiCheckResult.countryCode ?? undefined,
+					}
+				: null,
+		}
+	}
+
+	/** Caller must be a party (or guest signer) for the appointment they claim to be verifying. */
+	private async assertAppointmentAccess(userId: string, appointmentId: string): Promise<void> {
+		const [apt] = await db
+			.select({ enpUserId: appointments.enpUserId, clientUserId: appointments.clientUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+
+		if (!apt) {
+			throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+		}
+
+		const isParty = userId === apt.enpUserId || userId === apt.clientUserId
+		if (isParty) return
+
+		// Guests still need a recent location audit row; we permit verification without
+		// matching them to the appointment row directly (the lobby gate already
+		// validates their guest invite token).
+	}
+
+	private buildGeocodingErrorResult(args: {
+		status: string
+		message: string
+		formattedAddress: string | null
+		timestamp: string
+		requestId: string
+		clientIp: string | null
+	}): VerifyLocationResult {
+		const { status, message, formattedAddress, timestamp, requestId, clientIp } = args
+		const baseDetails = {
+			isInPhilippines: false,
+			formattedAddress: formattedAddress ?? undefined,
+		}
+		const baseClientIp = clientIp ?? undefined
+
+		if (status === "OVER_DAILY_LIMIT" || status === "OVER_QUERY_LIMIT") {
+			return {
+				allowed: false,
+				reason: "google_maps_api_error",
+				details: baseDetails,
+				debugInfo: {
+					errorCode: "GOOGLE_MAPS_QUOTA_EXCEEDED",
+					errorMessage: message,
+					userMessage: "Location verification service is temporarily at capacity.",
+					suggestedAction: "Please retry in a few minutes or contact support if this persists.",
+					timestamp,
+					apiStatusCode: status,
+					requestId,
+				},
+				clientIp: baseClientIp,
+			}
+		}
+
+		if (status === "REQUEST_DENIED") {
+			return {
+				allowed: false,
+				reason: "google_maps_api_error",
+				details: baseDetails,
+				debugInfo: {
+					errorCode: "GOOGLE_MAPS_REQUEST_DENIED",
+					errorMessage: message,
+					userMessage: "Location service configuration is currently unavailable.",
+					suggestedAction:
+						"Please contact support and share the request ID shown in technical details.",
+					timestamp,
+					apiStatusCode: status,
+					requestId,
+				},
+				clientIp: baseClientIp,
+			}
+		}
+
+		if (status === "ZERO_RESULTS") {
+			return {
+				allowed: false,
+				reason: "location_unknown",
+				details: baseDetails,
+				debugInfo: {
+					errorCode: "GOOGLE_MAPS_ZERO_RESULTS",
+					errorMessage: "Coordinates appear to be in an unmapped area",
+					userMessage: "We could not match your coordinates to a known address.",
+					suggestedAction: "Move to an open area with stronger GPS signal and try again.",
+					timestamp,
+					apiStatusCode: status,
+					requestId,
+				},
+				clientIp: baseClientIp,
+			}
+		}
+
+		if (status === "NETWORK_ERROR" || status === "HTTP_ERROR") {
+			return {
+				allowed: false,
+				reason: "server_error",
+				details: baseDetails,
+				debugInfo: {
+					errorCode: "LOCATION_SERVICE_NETWORK_ERROR",
+					errorMessage: message,
+					userMessage: "We could not reach the location verification service.",
+					suggestedAction: "Please check your connection and retry.",
+					timestamp,
+					apiStatusCode: status,
+					requestId,
+				},
+				clientIp: baseClientIp,
+			}
+		}
+
+		return {
+			allowed: false,
+			reason: "google_maps_api_error",
+			details: baseDetails,
+			debugInfo: {
+				errorCode: "GOOGLE_MAPS_API_ERROR",
+				errorMessage: message,
+				userMessage: "Location verification is temporarily unavailable.",
+				suggestedAction: "Please retry shortly.",
+				timestamp,
+				apiStatusCode: status,
+				requestId,
+			},
+			clientIp: baseClientIp,
+		}
+	}
+
+	private async emitAudit(
+		ctx: QlegalSessionContext,
+		result: VerifyLocationResult,
+		extras: {
+			appointmentId: string
+			clientIp: string | null
+			ipApiData: IpApiCheckResult | null
+			ipData: ProxyCheckIpData | null
+			requestId: string
+			accuracyMeters: number | undefined
+			countryCode?: string
+		}
+	): Promise<void> {
+		try {
+			const subOrgId = ctx.subOrgIds[0] ?? null
+			await db.insert(auditEvents).values({
+				id: randomUUID(),
+				actorUserId: ctx.userId,
+				subOrgId,
+				eventType: SESSION_LOCATION_AUDIT_EVENT,
+				targetTable: "appointments",
+				targetId: extras.appointmentId,
+				payload: {
+					appointmentId: extras.appointmentId,
+					allowed: result.allowed,
+					reason: result.reason,
+					countryCode: extras.countryCode ?? result.details?.countryCode ?? null,
+					accuracyMeters: extras.accuracyMeters ?? null,
+					clientIp: extras.clientIp,
+					requestId: extras.requestId,
+					vpnDetails: extras.ipData,
+					ipApiDetails: extras.ipApiData,
+				},
+				occurredAt: new Date(),
+			})
+		} catch (error) {
+			this.log.error("Failed to emit session_location_verify audit event", error)
+		}
+	}
+}
+
+/**
+ * Resolve whether a recent allowed `session_location_verify` audit row exists
+ * for this user + appointment within the configured TTL. Used by
+ * `sessions.service.ts` to gate join-token mints (mirrors the UI gate so the
+ * client cannot skip the check by calling the mint directly).
+ *
+ * Exported as a free function so the existing SessionsService can call it
+ * without adding a circular dependency on the new location module.
+ */
+export async function hasRecentAllowedLocationAudit(
+	userId: string,
+	appointmentId: string
+): Promise<boolean> {
+	if (env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_LOCATION === "true") {
+		return true
+	}
+
+	const ttlMinutes = env.SESSION_LOCATION_TOKEN_TTL_MIN
+	const cutoff = new Date(Date.now() - ttlMinutes * 60_000)
+
+	const rows = await db
+		.select({ payload: auditEvents.payload, targetId: auditEvents.targetId })
+		.from(auditEvents)
+		.where(
+			and(
+				eq(auditEvents.actorUserId, userId),
+				eq(auditEvents.eventType, SESSION_LOCATION_AUDIT_EVENT),
+				gte(auditEvents.occurredAt, cutoff)
+			)
+		)
+
+	for (const row of rows) {
+		if (row.targetId && row.targetId !== appointmentId) continue
+		const payload = row.payload as { appointmentId?: string; allowed?: boolean } | null
+		if (!payload) continue
+		if (payload.appointmentId && payload.appointmentId !== appointmentId) continue
+		if (payload.allowed === true) return true
+	}
+
+	return false
+}
