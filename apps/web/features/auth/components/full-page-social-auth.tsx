@@ -540,7 +540,7 @@ export function FullPageSocialAuth({
 
 					<div className="w-full shrink-0 pt-1">
 						<TermsPrivacyNote />
-					</motion.div>
+					</div>
 
 					{/* Mode Toggle Link */}
 					<motion.p
