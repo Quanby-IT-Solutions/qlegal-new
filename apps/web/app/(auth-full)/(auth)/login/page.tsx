@@ -12,9 +12,6 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 	if (redirectParam) query.set("redirect", redirectParam)
 
 	return (
-		<AuthPageClient
-			mode="login"
-			postAuthRedirectPath={readPostLoginRedirectFromQuery(query)}
-		/>
+		<AuthPageClient mode="login" postAuthRedirectPath={readPostLoginRedirectFromQuery(query)} />
 	)
 }

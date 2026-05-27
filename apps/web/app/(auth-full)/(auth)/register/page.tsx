@@ -12,9 +12,6 @@ export default async function RegisterPage({ searchParams }: RegisterPageProps) 
 	if (redirectParam) query.set("redirect", redirectParam)
 
 	return (
-		<AuthPageClient
-			mode="register"
-			postAuthRedirectPath={readPostLoginRedirectFromQuery(query)}
-		/>
+		<AuthPageClient mode="register" postAuthRedirectPath={readPostLoginRedirectFromQuery(query)} />
 	)
 }

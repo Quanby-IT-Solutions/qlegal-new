@@ -9,13 +9,13 @@ import { motion } from "framer-motion"
 import { useTheme } from "next-themes"
 
 import { getApiUrl, getAppUrl } from "@/core/lib/utils"
-import { env } from "@/env"
 import { authClient } from "@/services/better-auth/auth-client"
 import { AuthSignInCard } from "@/features/auth/components/auth-sign-in-card"
 import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
 import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { LandingAdminLoginDialog } from "@/features/landing/components/landing-admin-login-dialog"
+import { env } from "@/env"
 
 interface SSOErrorDetails {
 	message: string
