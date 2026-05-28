@@ -20,6 +20,16 @@ All paths are under `{LMS_INTEGRATION_BASE_URL}` (e.g. `https://qlearn.example.c
 
 The client also implements **`POST /integration/certificates/validate`** for public verify flows; nothing in QLegal calls it yet.
 
+**Request bodies** (built in `apps/backend/src/services/lms/lms.client.ts`; `id` = QLegal user id, `classCode` / `courseId` from env):
+
+| Route | JSON body |
+|-------|-----------|
+| `/integration/users/upsert` | `{ id, email, firstName, middleName, lastName, phoneNumber, address, homeStreet, barangay, cityProvince, role: "PRINCIPAL", kycStatus, kycVerifiedAt? }` |
+| `/integration/course-enrollments` | `{ id, classCode, courseId }` |
+| `/integration/progress/query` | `{ id, classCode }` |
+| `/integration/sso/create-code` | `{ id, email, redirectUri, classCode }` |
+| `/integration/certificates/query` | `{ id, classCode }` |
+
 **SSO handoff (browser) — auto login:**
 
 - **`hmac` (default):** After §1 upsert + §2 enroll, QLegal builds a signed URL (`email`, `exp`, `sig`, `class`) to QLearn **`/sso/auto`** with `redirect` = `LMS_INTEGRATION_COURSE_URL`. QLearn verifies `QLEGAL_SSO_SHARED_SECRET` (= `LMS_INTEGRATION_SHARED_SECRET`), mints a session, then sends the learner to the course. See [lms-sso-handshake-spec.md](./lms-sso-handshake-spec.md).

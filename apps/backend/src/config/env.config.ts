@@ -234,9 +234,11 @@ export const env = createEnv({
 		 * `hmac` (default) — signed URL with `email`, `exp`, `sig`, `class`; QLearn `/sso/auto` mints session (see docs/integrations/lms-sso-handshake-spec.md).
 		 * `create_code` — POST `/integration/sso/create-code` (draft §3); falls back to HMAC when the call fails and a shared secret is set.
 		 */
-		LMS_INTEGRATION_SSO_HANDOFF_MODE: z.enum(["create_code", "hmac"]).default("hmac"),
+		LMS_INTEGRATION_SSO_HANDOFF_MODE: z.enum(["create_code", "hmac"]).default("create_code"),
 		/** Browser opens this URL with `?code=&class=` when create-code omits `redirectUrl`. */
 		LMS_INTEGRATION_SSO_REDEEM_URL: z.string().url().optional(),
+		/** When `create_code` fails, fall back to HMAC `/sso/auto` only if QLearn has deployed that route. */
+		LMS_INTEGRATION_SSO_HMAC_FALLBACK: z.enum(["true", "false"]).optional(),
 		/** Stub-mode HMAC fallback only; must match QLearn `QLEGAL_SSO_SHARED_SECRET`. */
 		LMS_INTEGRATION_SHARED_SECRET: z.string().optional(),
 		LMS_INTEGRATION_DEFAULT_CLASS_CODE: z.string().optional(),

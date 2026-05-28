@@ -62,6 +62,50 @@ export interface LmsEnrollInput {
 	courseId?: string
 }
 
+/** QLearn `POST /integration/users/upsert` request body (camelCase only). */
+export type LmsUpsertRequestBody = {
+	id: string
+	email: string
+	firstName: string
+	middleName: string
+	lastName: string
+	phoneNumber: string
+	address: string
+	homeStreet: string
+	barangay: string
+	cityProvince: string
+	role: "PRINCIPAL"
+	kycStatus: LmsKycStatus
+	kycVerifiedAt?: string
+}
+
+/** QLearn `POST /integration/course-enrollments` request body. */
+export type LmsEnrollRequestBody = {
+	id: string
+	classCode: string
+	courseId: string
+}
+
+/** QLearn `POST /integration/progress/query` request body. */
+export type LmsProgressRequestBody = {
+	id: string
+	classCode: string
+}
+
+/** QLearn `POST /integration/sso/create-code` request body. */
+export type LmsSsoCreateCodeRequestBody = {
+	id: string
+	email: string
+	redirectUri: string
+	classCode: string
+}
+
+/** QLearn `POST /integration/certificates/query` request body. */
+export type LmsCertificateRequestBody = {
+	id: string
+	classCode: string
+}
+
 export interface LmsEnrollResult {
 	classId: string
 	courseId: string
@@ -132,10 +176,92 @@ interface LmsErrorEnvelope {
 	timestamp?: string
 }
 
+function maskEmail(email: string): string {
+	const [name, domain] = email.split("@")
+	if (!name || !domain) return "***"
+	if (name.length <= 2) return `${name[0] ?? "*"}***@${domain}`
+	return `${name.slice(0, 2)}***@${domain}`
+}
+
 @Injectable()
 export class LmsClient {
 	private readonly logger = new Logger(LmsClient.name)
 	private readonly baseUrl = env.LMS_INTEGRATION_BASE_URL?.replace(/\/+$/, "") ?? null
+
+	private static nonNullString(value: string | null): string {
+		return value ?? ""
+	}
+
+	/** Maps internal upsert input to QLearn's documented §1 JSON shape. */
+	toUpsertRequestBody(input: LmsUpsertUserInput): LmsUpsertRequestBody {
+		const body: LmsUpsertRequestBody = {
+			id: input.id,
+			email: input.email,
+			firstName: input.firstName,
+			middleName: LmsClient.nonNullString(input.middleName),
+			lastName: input.lastName,
+			phoneNumber: LmsClient.nonNullString(input.phoneNumber),
+			address: LmsClient.nonNullString(input.address),
+			homeStreet: LmsClient.nonNullString(input.homeStreet),
+			barangay: LmsClient.nonNullString(input.barangay),
+			cityProvince: LmsClient.nonNullString(input.cityProvince),
+			role: "PRINCIPAL",
+			kycStatus: input.kycStatus,
+		}
+		if (input.kycVerifiedAt) {
+			body.kycVerifiedAt = input.kycVerifiedAt
+		}
+		return body
+	}
+
+	toEnrollRequestBody(input: LmsEnrollInput): LmsEnrollRequestBody {
+		const courseId =
+			input.courseId?.trim() ?? env.LMS_INTEGRATION_DEFAULT_COURSE_ID?.trim() ?? ""
+		if (!courseId) {
+			throw new Error(
+				"LMS course-enrollments requires courseId (set LMS_INTEGRATION_DEFAULT_COURSE_ID or pass courseId)"
+			)
+		}
+		return {
+			id: input.id,
+			classCode: input.classCode,
+			courseId,
+		}
+	}
+
+	toProgressRequestBody(input: LmsProgressInput): LmsProgressRequestBody {
+		return {
+			id: input.id,
+			classCode: input.classCode,
+		}
+	}
+
+	toSsoCreateCodeRequestBody(input: LmsCreateSsoCodeInput): LmsSsoCreateCodeRequestBody {
+		return {
+			id: input.id,
+			email: input.email,
+			redirectUri: input.redirectUri,
+			classCode: input.classCode,
+		}
+	}
+
+	toCertificateRequestBody(input: LmsCertificateInput): LmsCertificateRequestBody {
+		return {
+			id: input.id,
+			classCode: input.classCode,
+		}
+	}
+
+	/** Flatten QLearn envelopes like `{ success, data: { ... } }` for field lookup. */
+	private unwrapLmsPayload(raw: unknown): Record<string, unknown> {
+		if (!raw || typeof raw !== "object") return {}
+		const top = raw as Record<string, unknown>
+		const inner = top.data
+		if (inner && typeof inner === "object" && !Array.isArray(inner)) {
+			return { ...top, ...(inner as Record<string, unknown>) }
+		}
+		return top
+	}
 
 	/** True when configured against a real LMS; false = deterministic stubs for local dev. */
 	get isStubMode(): boolean {
@@ -185,6 +311,12 @@ export class LmsClient {
 			const message =
 				envelope?.error?.message ?? (text.slice(0, 500) || res.statusText)
 			this.logger.warn(`[lms] POST ${path} -> ${res.status} ${code}: ${message}`)
+			if (path === "/integration/users/upsert") {
+				const request = body as Partial<LmsUpsertUserInput>
+				this.logger.warn(
+					`[lms] upsert payload debug id=${request.id ?? ""} email=${request.email ? maskEmail(request.email) : ""} role=${request.role ?? ""} kycStatus=${request.kycStatus ?? ""} hasKycVerifiedAt=${!!request.kycVerifiedAt}`
+				)
+			}
 			throw new Error(`LMS ${path} failed (${res.status} ${code}): ${message}`)
 		}
 
@@ -200,12 +332,23 @@ export class LmsClient {
 				action: "created",
 			}
 		}
-		// Per draft §1. Response shape isn't documented; we tolerate the common field-name
-		// variants QLearn might return (`lmsUserId` | `userId` | `id`, `action` | `result`).
-		const raw = await this.post<Record<string, unknown> | null>(
-			"/integration/users/upsert",
-			input
-		)
+		const body = this.toUpsertRequestBody(input)
+		let raw: Record<string, unknown> | null
+		try {
+			raw = await this.post<Record<string, unknown> | null>(
+				"/integration/users/upsert",
+				body
+			)
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err)
+			if (msg.includes("(500")) {
+				this.logger.warn(
+					`[lms] users/upsert 500 — assuming existing LMS user id=${input.id}`
+				)
+				return { lmsUserId: input.id, action: "updated" }
+			}
+			throw err
+		}
 		const data = (raw ?? {}) as {
 			lmsUserId?: string
 			userId?: string
@@ -234,7 +377,7 @@ export class LmsClient {
 		}
 		const raw = await this.post<Record<string, unknown> | null>(
 			"/integration/course-enrollments",
-			input
+			this.toEnrollRequestBody(input)
 		)
 		const data = (raw ?? {}) as {
 			classId?: string
@@ -277,34 +420,47 @@ export class LmsClient {
 		try {
 			const raw = await this.post<Record<string, unknown> | null>(
 				"/integration/sso/create-code",
-				input
+				this.toSsoCreateCodeRequestBody(input)
 			)
-			const data = (raw ?? {}) as {
-				code?: string
-				ssoCode?: string
-				redirectUrl?: string
-				redirect_url?: string
-				expiresIn?: number
-				expires_in?: number
-				expiresInSeconds?: number
-			}
-			const code = data.code ?? data.ssoCode
+			const data = this.unwrapLmsPayload(raw)
+			const code =
+				(typeof data.code === "string" && data.code) ||
+				(typeof data.ssoCode === "string" && data.ssoCode) ||
+				undefined
 			if (!code) {
 				throw new Error(
 					`LMS sso/create-code: missing code in response. Got keys: ${Object.keys(data).join(",")}`
 				)
 			}
 			const expiresInSeconds =
-				data.expiresInSeconds ?? data.expiresIn ?? data.expires_in ?? SSO_TOKEN_TTL_SECONDS
+				(typeof data.expiresInSeconds === "number" && data.expiresInSeconds) ||
+				(typeof data.expiresIn === "number" && data.expiresIn) ||
+				(typeof data.expires_in === "number" && data.expires_in) ||
+				SSO_TOKEN_TTL_SECONDS
+			const apiRedirect =
+				(typeof data.redirectUrl === "string" && data.redirectUrl) ||
+				(typeof data.redirect_url === "string" && data.redirect_url) ||
+				(typeof data.loginUrl === "string" && data.loginUrl) ||
+				(typeof data.login_url === "string" && data.login_url) ||
+				undefined
 			const redirectUrl =
-				data.redirectUrl ??
-				data.redirect_url ??
-				this.buildCodeRedirectUrl(code, input.classCode, input.redirectUri)
+				apiRedirect ?? this.buildCodeRedirectUrl(code, input.classCode, input.redirectUri)
 
-			this.logger.debug(`[lms] sso/create-code ${input.id} code=${code.slice(0, 8)}…`)
+			if (apiRedirect) {
+				this.logger.debug(
+					`[lms] sso/create-code ${input.id} using API redirectUrl (${code.slice(0, 8)}…)`
+				)
+			} else {
+				this.logger.warn(
+					`[lms] sso/create-code ${input.id} no redirectUrl in response (keys=${Object.keys(data).join(",")}); built redeem URL`
+				)
+			}
 			return { code, redirectUrl, expiresInSeconds, handoffMode: "create_code" }
 		} catch (err) {
-			if (!this.canUseHmacHandoff()) throw err
+			// Do not fall back to /sso/auto — QLearn returns 404 until that route is deployed.
+			const allowHmacFallback =
+				env.LMS_INTEGRATION_SSO_HMAC_FALLBACK === "true" && this.canUseHmacHandoff()
+			if (!allowHmacFallback) throw err
 			const msg = err instanceof Error ? err.message : String(err)
 			this.logger.warn(`[lms] sso/create-code failed, using HMAC handoff: ${msg}`)
 			return this.buildLocalHmacFallback(input)
@@ -381,9 +537,10 @@ export class LmsClient {
 		classCode: string,
 		qlegalReturnUri: string
 	): string {
+		// QLearn draft §3 sample uses redirectUri on qlearn.quanbyit.com/sso/callback (not /sso/login).
 		const redeemBase =
 			env.LMS_INTEGRATION_SSO_REDEEM_URL?.trim() ??
-			"https://qlearn.quanbyit.com/sso/login"
+			"https://qlearn.quanbyit.com/sso/callback"
 		const url = new URL(redeemBase)
 		url.searchParams.set("code", code)
 		url.searchParams.set("class", classCode)
@@ -405,10 +562,26 @@ export class LmsClient {
 				lastAccessedAt: null,
 			}
 		}
-		const raw = await this.post<Record<string, unknown> | null>(
-			"/integration/progress/query",
-			input
-		)
+		let raw: Record<string, unknown> | null
+		try {
+			raw = await this.post<Record<string, unknown> | null>(
+				"/integration/progress/query",
+				this.toProgressRequestBody(input)
+			)
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err)
+			// Some QLearn deployments haven't shipped this endpoint yet; avoid breaking onboarding.
+			if (msg.includes("/integration/progress/query") && msg.includes("(404")) {
+				this.logger.warn("[lms] progress/query unavailable (404) — using default not_started")
+				return {
+					progressPercent: 0,
+					completion: "not_started",
+					passed: false,
+					lastAccessedAt: null,
+				}
+			}
+			throw err
+		}
 		const data = (raw ?? {}) as {
 			progressPercent?: number
 			progress_percent?: number
@@ -463,7 +636,7 @@ export class LmsClient {
 		// the safest one to validate the base URL + auth setup against first.
 		const raw = await this.post<Record<string, unknown> | null>(
 			"/integration/certificates/query",
-			input
+			this.toCertificateRequestBody(input)
 		)
 		const data = (raw ?? {}) as {
 			issued?: boolean

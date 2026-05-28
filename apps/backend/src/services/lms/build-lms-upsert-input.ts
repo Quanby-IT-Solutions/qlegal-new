@@ -46,7 +46,7 @@ function splitName(full: string): { firstName: string; lastName: string } {
 /**
  * Build draft §1 upsert body from QLegal user + ENP profile rows.
  *
- * **Role:** We send QLegal's source role (`ENP` today) for LMS **audit only**. QLearn must
+ * **Role:** We send an integration marker role for LMS **audit only**. QLearn must
  * persist the user as a **student** learner and must not create teacher/admin/dean roles from
  * this integration (see product rules for `/integration/users/upsert`).
  */
@@ -69,7 +69,8 @@ export function buildLmsUpsertInput(user: UserRow, enp: EnpRow): LmsUpsertUserIn
 		homeStreet: enp.homeStreet?.trim() ?? null,
 		barangay: enp.barangay?.trim() ?? null,
 		cityProvince: enp.cityProvince?.trim() ?? null,
-		role: "ENP",
+		// QLearn's current integration sample accepts "PRINCIPAL" for this flow.
+		role: "PRINCIPAL",
 		kycStatus: mapKycStatus(enp.identityStatus),
 		kycVerifiedAt: enp.identityVerifiedAt
 			? new Date(enp.identityVerifiedAt).toISOString()

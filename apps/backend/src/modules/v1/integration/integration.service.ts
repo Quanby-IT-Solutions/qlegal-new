@@ -106,8 +106,11 @@ export class IntegrationService {
 			`startTraining user=${userId} lms=${upsert.lmsUserId} action=${upsert.action} class=${classCode} alreadyEnrolled=${enrollment.alreadyEnrolled} stub=${this.lms.isStubMode}`
 		)
 
+		// Demo login is only for stub mode; live LMS uses upsert + SSO for the signed-in ENP.
 		const demoCredentials =
-			env.LMS_INTEGRATION_DEMO_EMAIL && env.LMS_INTEGRATION_DEMO_PASSWORD
+			this.lms.isStubMode &&
+			env.LMS_INTEGRATION_DEMO_EMAIL &&
+			env.LMS_INTEGRATION_DEMO_PASSWORD
 				? {
 						email: env.LMS_INTEGRATION_DEMO_EMAIL,
 						password: env.LMS_INTEGRATION_DEMO_PASSWORD,
