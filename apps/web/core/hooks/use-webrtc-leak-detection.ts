@@ -16,18 +16,51 @@ interface ScanResult {
 }
 
 /**
- * RFC1918 + loopback ranges. We exclude these from the leak comparison so a
- * router-issued private address never trips the dialog.
+ * Exclude RFC1918, loopback, link-local, multicast, reserved, documentation,
+ * and unspecified ranges. Only globally routable IPv4 addresses are useful for
+ * the WebRTC-vs-HTTP comparison.
  */
-function isPrivateIpv4(ip: string): boolean {
+export function isPublicRoutableIpv4(ip: string): boolean {
 	const octets = ip.split(".")
-	if (octets.length !== 4) return true
+	if (octets.length !== 4) return false
 
-	const a = Number(octets[0])
-	const b = Number(octets[1])
-	if (!Number.isFinite(a) || !Number.isFinite(b)) return true
+	const nums = octets.map((octet): number | null => {
+		if (!/^(0|[1-9]\d{0,2})$/.test(octet)) return null
 
-	return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31)
+		const parsed = Number(octet)
+		return parsed <= 255 ? parsed : null
+	})
+
+	if (nums.some(octet => octet === null)) {
+		return false
+	}
+
+	const [a, b, c] = nums as [number, number, number, number]
+
+	return !(
+		a === 0 ||
+		a === 10 ||
+		a === 127 ||
+		a >= 224 ||
+		(a === 100 && b >= 64 && b <= 127) ||
+		(a === 169 && b === 254) ||
+		(a === 172 && b >= 16 && b <= 31) ||
+		(a === 192 && b === 0 && c === 0) ||
+		(a === 192 && b === 0 && c === 2) ||
+		(a === 192 && b === 168) ||
+		(a === 198 && (b === 18 || b === 19)) ||
+		(a === 198 && b === 51 && c === 100) ||
+		(a === 203 && b === 0 && c === 113)
+	)
+}
+
+export function parseCandidateIpv4(candidate: string): string | null {
+	const parts = candidate.trim().split(/\s+/)
+	const typIndex = parts.indexOf("typ")
+	if (!candidate.startsWith("candidate:") || typIndex < 0 || parts.length <= 4) return null
+
+	const address = parts[4]
+	return address && isPublicRoutableIpv4(address) ? address : null
 }
 
 /**
@@ -54,7 +87,6 @@ export function useWebrtcLeakDetection(expectedIp: string | null): WebrtcLeakDet
 
 		const discoveredIps = new Set<string>()
 		const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] })
-		const ipv4Regex = /candidate:.*\s((?:\d{1,3}\.){3}\d{1,3})\s/i
 
 		const stop = () => {
 			setScanResult({ ips: Array.from(discoveredIps), complete: true, forIp: expectedIp })
@@ -65,8 +97,8 @@ export function useWebrtcLeakDetection(expectedIp: string | null): WebrtcLeakDet
 			const candidate = event.candidate?.candidate
 			if (!candidate) return
 
-			const match = candidate.match(ipv4Regex)
-			if (match?.[1]) discoveredIps.add(match[1])
+			const ip = parseCandidateIpv4(candidate)
+			if (ip) discoveredIps.add(ip)
 		}
 
 		const timeoutId = window.setTimeout(stop, 3000)
@@ -101,7 +133,7 @@ export function useWebrtcLeakDetection(expectedIp: string | null): WebrtcLeakDet
 	const isLeaking = useMemo(() => {
 		if (!expectedIp || leakedIps.length === 0) return false
 
-		const publicIps = leakedIps.filter(ip => !isPrivateIpv4(ip))
+		const publicIps = leakedIps.filter(isPublicRoutableIpv4)
 		if (publicIps.length === 0) return false
 
 		return !publicIps.includes(expectedIp)

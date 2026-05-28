@@ -92,7 +92,7 @@ export function LobbyHypervergeLivenessCheck({
 				</div>
 				{isVerified && (
 					<p className="text-sm text-emerald-600 dark:text-emerald-400">
-						Liveness check complete for this booking. You can continue once geolocation is verified.
+						Liveness check complete for this booking. Confirm your location below to continue.
 					</p>
 				)}
 				{lastError ? <p className="text-destructive text-sm break-words">{lastError}</p> : null}
