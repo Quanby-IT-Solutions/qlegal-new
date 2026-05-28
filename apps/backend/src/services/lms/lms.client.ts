@@ -183,6 +183,15 @@ function maskEmail(email: string): string {
 	return `${name.slice(0, 2)}***@${domain}`
 }
 
+function isGatewayFailure(message: string): boolean {
+	return (
+		message.includes("(502") ||
+		message.includes("(504") ||
+		message.includes("HTTP_502") ||
+		message.includes("HTTP_504")
+	)
+}
+
 @Injectable()
 export class LmsClient {
 	private readonly logger = new Logger(LmsClient.name)
@@ -341,9 +350,9 @@ export class LmsClient {
 			)
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err)
-			if (msg.includes("(500")) {
+			if (msg.includes("(500") || isGatewayFailure(msg)) {
 				this.logger.warn(
-					`[lms] users/upsert 500 — assuming existing LMS user id=${input.id}`
+					`[lms] users/upsert transient failure — assuming existing LMS user id=${input.id}`
 				)
 				return { lmsUserId: input.id, action: "updated" }
 			}
@@ -375,10 +384,26 @@ export class LmsClient {
 				alreadyEnrolled: false,
 			}
 		}
-		const raw = await this.post<Record<string, unknown> | null>(
-			"/integration/course-enrollments",
-			this.toEnrollRequestBody(input)
-		)
+		let raw: Record<string, unknown> | null
+		try {
+			raw = await this.post<Record<string, unknown> | null>(
+				"/integration/course-enrollments",
+				this.toEnrollRequestBody(input)
+			)
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err)
+			if (isGatewayFailure(msg)) {
+				this.logger.warn(
+					`[lms] course-enrollments gateway failure (502/504) — assuming already enrolled class=${input.classCode}`
+				)
+				return {
+					classId: `gw_fallback_${input.classCode}`,
+					courseId: input.courseId ?? env.LMS_INTEGRATION_DEFAULT_COURSE_ID?.trim() ?? "",
+					alreadyEnrolled: true,
+				}
+			}
+			throw err
+		}
 		const data = (raw ?? {}) as {
 			classId?: string
 			class_id?: string
@@ -573,6 +598,16 @@ export class LmsClient {
 			// Some QLearn deployments haven't shipped this endpoint yet; avoid breaking onboarding.
 			if (msg.includes("/integration/progress/query") && msg.includes("(404")) {
 				this.logger.warn("[lms] progress/query unavailable (404) — using default not_started")
+				return {
+					progressPercent: 0,
+					completion: "not_started",
+					passed: false,
+					lastAccessedAt: null,
+				}
+			}
+			// QLearn intermittently returns nginx 502/504. Keep dashboard usable with a safe fallback.
+			if (msg.includes("/integration/progress/query") && isGatewayFailure(msg)) {
+				this.logger.warn("[lms] progress/query gateway failure (502/504) — using default not_started")
 				return {
 					progressPercent: 0,
 					completion: "not_started",
