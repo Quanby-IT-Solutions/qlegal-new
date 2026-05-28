@@ -58,4 +58,15 @@ export class LocationVerificationController {
 			return this.service.checkVpn(req)
 		})
 	}
+
+	@Implement(v1.session.locationVerification.getLobbyStatus)
+	async getLobbyStatus(@Session() session: UserSession) {
+		return implement(v1.session.locationVerification.getLobbyStatus).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.getLobbyStatus(qlegal, input.appointmentId)
+			}
+		)
+	}
 }

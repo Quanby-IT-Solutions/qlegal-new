@@ -314,6 +314,7 @@ export function AppointmentLobbyContent({
 			<LobbyLocationBlocker
 				appointmentId={appointmentId}
 				role={isGuestInvite ? "guest_signer" : (profile?.role ?? "client")}
+				livenessVerified={identityOk}
 				onVerifiedChange={setGeoOk}
 			/>
 

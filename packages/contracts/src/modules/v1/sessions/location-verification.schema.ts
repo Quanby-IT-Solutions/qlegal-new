@@ -119,6 +119,17 @@ export const CheckVpnResultSchema = z.object({
 		.optional(),
 })
 
+/** Restore lobby UI after HyperVerge redirect without re-prompting GPS. */
+export const LobbyLocationStatusInputSchema = z.object({
+	appointmentId: z.string().uuid(),
+})
+
+export const LobbyLocationStatusResultSchema = z.object({
+	verified: z.boolean(),
+	verifiedAt: z.string().datetime().optional(),
+	result: VerifyLocationResultSchema.optional(),
+})
+
 export type EmbassyLocation = z.infer<typeof EmbassyLocationSchema>
 export type LocationReason = z.infer<typeof LocationReasonEnum>
 export type LocationVerificationDetails = z.infer<typeof LocationVerificationDetailsSchema>
@@ -126,3 +137,5 @@ export type LocationDebugInfo = z.infer<typeof LocationDebugInfoSchema>
 export type VerifyLocationInput = z.infer<typeof VerifyLocationInputSchema>
 export type VerifyLocationResult = z.infer<typeof VerifyLocationResultSchema>
 export type CheckVpnResult = z.infer<typeof CheckVpnResultSchema>
+export type LobbyLocationStatusInput = z.infer<typeof LobbyLocationStatusInputSchema>
+export type LobbyLocationStatusResult = z.infer<typeof LobbyLocationStatusResultSchema>
