@@ -6,7 +6,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import { Button } from "@/core/components/ui/button"
-import { emitQlegalClientEvent } from "@/services/ws/ws-client"
+import { emitQlegalClientEventAsync } from "@/services/ws/ws-client"
 
 import { RecordingConsentDialog } from "./dialogs/recording-consent-dialog"
 
@@ -69,6 +69,7 @@ export function MeetingRecorderButton({
 	const audioCtxRef = React.useRef<AudioContext | null>(null)
 	const tickerRef = React.useRef<number | null>(null)
 	const mountedRef = React.useRef(true)
+	const continuingConsentRef = React.useRef(false)
 
 	const cleanupStreams = React.useCallback(() => {
 		displayStreamRef.current?.getTracks().forEach(t => {
@@ -99,9 +100,11 @@ export function MeetingRecorderButton({
 
 	const broadcastRecordingStatus = React.useCallback(
 		(status: "started" | "acknowledged" | "stopped") => {
-			emitQlegalClientEvent("session:recording-notice", {
+			void emitQlegalClientEventAsync("session:recording-notice", {
 				roomId: sessionRoomId,
 				status,
+			}).catch(() => {
+				/* recording notices degrade gracefully if WS is unavailable */
 			})
 		},
 		[sessionRoomId]
@@ -306,7 +309,10 @@ export function MeetingRecorderButton({
 				type="button"
 				variant="secondary"
 				size="sm"
-				onClick={() => setConsentOpen(true)}
+				onClick={() => {
+					setConsentOpen(true)
+					broadcastRecordingStatus("started")
+				}}
 				disabled={isStarting}
 				title="Record this session to a video file saved on your device (required for notarial record)"
 			>
@@ -315,13 +321,23 @@ export function MeetingRecorderButton({
 			</Button>
 			<RecordingConsentDialog
 				open={consentOpen}
-				onOpenChange={setConsentOpen}
+				onOpenChange={open => {
+					setConsentOpen(open)
+					if (!open && !continuingConsentRef.current && !isRecording) {
+						broadcastRecordingStatus("stopped")
+					}
+				}}
 				isStarting={isStarting}
-				onCancel={() => setConsentOpen(false)}
-				onContinue={() => {
+				onCancel={() => {
 					setConsentOpen(false)
-					broadcastRecordingStatus("started")
-					void start()
+					broadcastRecordingStatus("stopped")
+				}}
+				onContinue={() => {
+					continuingConsentRef.current = true
+					setConsentOpen(false)
+					void start().finally(() => {
+						continuingConsentRef.current = false
+					})
 				}}
 			/>
 		</>

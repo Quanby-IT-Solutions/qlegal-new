@@ -65,23 +65,14 @@ function backendOrigin(): string {
 	if (env.NEXT_PUBLIC_WS_ORIGIN) {
 		return env.NEXT_PUBLIC_WS_ORIGIN.replace(/\/$/, "")
 	}
-	// Dev: connect directly to the Nest backend. Next.js HTTP rewrites do not
-	// reliably proxy Socket.IO traffic — trailing-slash normalization breaks
-	// the polling endpoint and WebSocket upgrades are not handled.
-	if (typeof window !== "undefined" && env.NODE_ENV === "development") {
-		return "http://localhost:3000"
+	// Default: same-origin. Next.js rewrites proxy `/socket.io/*` to the Nest backend.
+	// This avoids hardcoding ports (your backend might run on :3080, not :3000).
+	if (typeof window !== "undefined") {
+		return window.location.origin.replace(/\/$/, "")
 	}
-	const base = (env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3001/api").replace(/\/$/, "")
-	const withoutApi = base.replace(/\/api\/?$/, "")
-	try {
-		const u = new URL(withoutApi)
-		if (u.port === "3001") {
-			return `${u.protocol}//${u.hostname}:3000`
-		}
-		return withoutApi
-	} catch {
-		return withoutApi
-	}
+
+	// Fallback for non-browser contexts (should not happen because this module is `"use client"`).
+	return env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "http://localhost:3001"
 }
 
 /**
@@ -220,4 +211,21 @@ export function emitQlegalClientEvent(
 ): void {
 	const client = getQlegalSocket()
 	client.emit(event, payload)
+}
+
+/** Like {@link emitQlegalClientEvent} but waits until the socket is connected first. */
+export async function emitQlegalClientEventAsync(
+	event:
+		| "ping"
+		| "join-session"
+		| "leave-session"
+		| "join-dm"
+		| "leave-dm"
+		| "dm:typing"
+		| "session:recording-notice",
+	payload?: unknown
+): Promise<void> {
+	ensureQlegalSocketConnected()
+	await whenSocketConnected()
+	emitQlegalClientEvent(event, payload)
 }
