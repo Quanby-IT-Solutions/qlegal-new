@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { useForm } from "@tanstack/react-form"
@@ -25,6 +26,7 @@ import { RegisterSchema } from "../api/register.schema"
 
 export function RegisterForm({ className, ...props }: React.ComponentProps<"div">) {
 	const { mutateAsync: register, isPending, isError, error } = useRegisterMutation()
+	const [hasConsented, setHasConsented] = React.useState(false)
 
 	const form = useForm({
 		defaultValues: {
@@ -48,6 +50,7 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 						className="p-6 md:p-8"
 						onSubmit={e => {
 							e.preventDefault()
+							if (!hasConsented) return
 							form.handleSubmit()
 						}}
 					>
@@ -139,7 +142,11 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 							/>
 
 							<Field>
-								<Button type="submit" disabled={isPending} className="w-full hover:cursor-pointer">
+								<Button
+									type="submit"
+									disabled={isPending || !hasConsented}
+									className="w-full hover:cursor-pointer"
+								>
 									{isPending ? "Creating account..." : "Create account"}
 								</Button>
 							</Field>
@@ -148,7 +155,7 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 								Or continue with
 							</FieldSeparator>
 
-							<SocialLoginButtons action="signup" />
+							<SocialLoginButtons action="signup" disabled={!hasConsented} />
 
 							<FieldDescription className="text-center">
 								Already have an account?{" "}
@@ -174,7 +181,11 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 					</div>
 				</CardContent>
 			</Card>
-			<TermsPrivacyNote />
+			<TermsPrivacyNote
+				consentRequired
+				consented={hasConsented}
+				onConsented={() => setHasConsented(true)}
+			/>
 		</div>
 	)
 }

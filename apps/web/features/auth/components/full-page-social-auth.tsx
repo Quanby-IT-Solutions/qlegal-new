@@ -539,9 +539,9 @@ export function FullPageSocialAuth({
 						onGoogleSignIn={() => void handleContinueWithGoogle()}
 					/>
 
-					<div className="w-full shrink-0 pt-1">
+					{/* <div className="w-full shrink-0 pt-1">
 						<TermsPrivacyNote />
-					</div>
+					</div> */}
 
 					{/* Mode Toggle Link */}
 					<motion.p

@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import { useForm } from "@tanstack/react-form"
 
 import { Button } from "@/core/components/ui/button"
@@ -7,6 +8,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/
 import { Input } from "@/core/components/ui/input"
 import { cn } from "@/core/lib/utils"
 import { PasswordInput } from "@/features/auth/components/password-input"
+import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
 import { useLoginMutation } from "@/features/auth/login/api/login.hooks"
 import { LoginSchema } from "@/features/auth/login/api/login.schema"
 import { useRegisterMutation } from "@/features/auth/register/api/register.hooks"
@@ -16,6 +18,10 @@ interface AuthEmailCredentialsFormProps {
 	mode: "login" | "register"
 	postAuthRedirectPath?: string | null
 	className?: string
+	consented?: boolean
+	onConsented?: () => void
+	termsUrl?: string | null
+	privacyUrl?: string | null
 }
 
 function AuthFormError({ error, isError }: { error: unknown; isError: boolean }) {
@@ -36,8 +42,20 @@ export function AuthEmailCredentialsForm({
 	mode,
 	postAuthRedirectPath,
 	className,
+	consented,
+	onConsented,
+	termsUrl,
+	privacyUrl,
 }: AuthEmailCredentialsFormProps) {
 	const isRegister = mode === "register"
+	const isConsentControlled = typeof consented === "boolean" && typeof onConsented === "function"
+	const [localHasConsented, setLocalHasConsented] = React.useState(false)
+	const hasConsented = isConsentControlled ? consented : localHasConsented
+
+	React.useEffect(() => {
+		if (!isRegister) setLocalHasConsented(false)
+	}, [isRegister])
+
 	const loginMutation = useLoginMutation({ postAuthRedirectPath })
 	const registerMutation = useRegisterMutation({ postAuthRedirectPath })
 	const isPending = isRegister ? registerMutation.isPending : loginMutation.isPending
@@ -72,6 +90,7 @@ export function AuthEmailCredentialsForm({
 			className={cn("flex flex-col gap-2.5 sm:gap-3", className)}
 			onSubmit={e => {
 				e.preventDefault()
+				if (isRegister && !hasConsented) return
 				void form.handleSubmit()
 			}}
 		>
@@ -161,7 +180,7 @@ export function AuthEmailCredentialsForm({
 
 				<Button
 					type="submit"
-					disabled={isPending}
+					disabled={isPending || (isRegister && !hasConsented)}
 					className="font-montserrat h-10 w-full cursor-pointer rounded-lg border-0 text-sm font-semibold text-white shadow-md sm:h-11"
 					style={{
 						background:
@@ -176,6 +195,22 @@ export function AuthEmailCredentialsForm({
 							? "Create account"
 							: "Sign in with email"}
 				</Button>
+
+				{isRegister ? (
+					<TermsPrivacyNote
+						consentRequired
+						consented={hasConsented}
+						onConsented={
+							isConsentControlled
+								? onConsented
+								: () => {
+										setLocalHasConsented(true)
+									}
+						}
+						termsUrl={termsUrl}
+						privacyUrl={privacyUrl}
+					/>
+				) : null}
 			</FieldGroup>
 		</form>
 	)

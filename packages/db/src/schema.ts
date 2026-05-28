@@ -314,7 +314,7 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 		.text("directory_offered_modes")
 		.array()
 		.notNull()
-		.default(sql`ARRAY['remote','in_person']::text[]`),
+		.default(sql`ARRAY['remote'::text, 'in_person'::text]`),
 	/** SHA-256 hex of the active booking invite token (nullable = no invite) */
 	bookingInviteTokenHash: t.text("booking_invite_token_hash").unique(),
 	bookingInviteExpiresAt: t.timestamp("booking_invite_expires_at"),

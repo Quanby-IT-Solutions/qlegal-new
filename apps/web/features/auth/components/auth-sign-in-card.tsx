@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import { AnimatePresence, motion } from "framer-motion"
 
 import { Button } from "@/core/components/ui/button"
@@ -35,6 +36,13 @@ export function AuthSignInCard({
 	isPending,
 	onGoogleSignIn,
 }: AuthSignInCardProps) {
+	const isRegister = viewMode === "register"
+	const [hasConsented, setHasConsented] = React.useState(false)
+
+	React.useEffect(() => {
+		if (!isRegister) setHasConsented(false)
+	}, [isRegister])
+
 	return (
 		<motion.div
 			animate={errorDetails ? { x: [0, -6, 6, -4, 4, 0] } : { x: 0 }}
@@ -62,7 +70,12 @@ export function AuthSignInCard({
 				<CardContent className="flex flex-col gap-3 px-4 py-4 sm:gap-4 sm:px-5 sm:py-6 lg:gap-6 lg:px-6 lg:py-8">
 					<AuthModeSegment mode={viewMode} onChange={onSwitchMode} />
 
-					<AuthEmailCredentialsForm mode={viewMode} postAuthRedirectPath={postAuthRedirectPath} />
+					<AuthEmailCredentialsForm
+						mode={viewMode}
+						postAuthRedirectPath={postAuthRedirectPath}
+						consented={hasConsented}
+						onConsented={() => setHasConsented(true)}
+					/>
 
 					<div className="flex items-center gap-3 font-mono text-[10px] tracking-widest text-[var(--muted-foreground)] uppercase">
 						<div className="h-px flex-1 bg-[var(--border)] opacity-70" />
@@ -115,7 +128,7 @@ export function AuthSignInCard({
 									"linear-gradient(135deg, var(--primary) 0%, var(--accent) 40%, var(--secondary) 75%, var(--chart-4) 100%)",
 								backgroundSize: "150% 150%",
 							}}
-							disabled={isPending}
+							disabled={isPending || (isRegister && !hasConsented)}
 							onClick={onGoogleSignIn}
 						>
 							<span className="z-10 flex size-5 shrink-0 items-center justify-center">
