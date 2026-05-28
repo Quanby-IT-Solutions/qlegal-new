@@ -3,6 +3,7 @@
 import * as React from "react"
 import type { Route } from "next"
 import Image from "next/image"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { motion } from "framer-motion"
 import { useTheme } from "next-themes"
@@ -540,7 +541,7 @@ export function FullPageSocialAuth({
 
 					<div className="w-full shrink-0 pt-1">
 						<TermsPrivacyNote />
-					</motion.div>
+					</div>
 
 					{/* Mode Toggle Link */}
 					<motion.p
@@ -585,7 +586,7 @@ export function FullPageSocialAuth({
 				</div>
 
 				{/* DEV ONLY — pinned to bottom on small screens */}
-				{env.NODE_ENV === "development" && (
+				{process.env.NODE_ENV === "development" && (
 					<div className="mx-auto w-full max-w-md shrink-0 pt-2 pb-1 sm:pt-3">
 						<LandingAdminLoginDialog isDevAccess compact />
 					</div>
