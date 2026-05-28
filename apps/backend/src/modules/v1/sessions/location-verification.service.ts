@@ -6,8 +6,8 @@ import type { Request } from "express"
 
 import type {
 	CheckVpnResult,
-	LocationReason,
 	LobbyLocationStatusResult,
+	LocationReason,
 	VerifyLocationInput,
 	VerifyLocationResult,
 } from "@repo/contracts"

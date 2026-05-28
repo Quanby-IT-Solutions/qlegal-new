@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import {
-	isPublicRoutableIpv4,
-	parseCandidateIpv4,
-} from "@/core/hooks/use-webrtc-leak-detection"
+import { isPublicRoutableIpv4, parseCandidateIpv4 } from "@/core/hooks/use-webrtc-leak-detection"
 
 describe("WebRTC leak detection helpers", () => {
 	it("extracts only the ICE candidate address", () => {

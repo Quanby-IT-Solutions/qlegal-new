@@ -303,7 +303,8 @@ export function LobbyLocationBlocker({
 		if (!pipelineActive || !isClientValidationPending || webrtcLeak.isLoading) return
 
 		const verifiedCountryCode = verificationResult?.details?.countryCode?.toUpperCase()
-		const serverAcceptedPhilippineLocation = verificationResult?.allowed && verifiedCountryCode === "PH"
+		const serverAcceptedPhilippineLocation =
+			verificationResult?.allowed && verifiedCountryCode === "PH"
 
 		if (webrtcLeak.isLeaking && !serverAcceptedPhilippineLocation) {
 			setLocationStatus("vpn_detected")
@@ -405,9 +406,9 @@ export function LobbyLocationBlocker({
 				<CardHeader>
 					<CardTitle className="text-base">Confirm your location</CardTitle>
 					<CardDescription>
-						After identity liveness is complete, we verify your location before opening the encrypted
-						meeting room. This includes a quick VPN check, a GPS fix, and a server-side country
-						lookup.
+						After identity liveness is complete, we verify your location before opening the
+						encrypted meeting room. This includes a quick VPN check, a GPS fix, and a server-side
+						country lookup.
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
