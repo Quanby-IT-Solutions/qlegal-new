@@ -269,6 +269,7 @@ export function AppointmentMeetingContent({
 				<LobbyLocationBlocker
 					appointmentId={appointmentId}
 					role="guest_signer"
+					livenessVerified={!guestNeedsIdentity || guestIdentityOk}
 					onVerifiedChange={setGuestGeoOk}
 				/>
 				{error ? <p className="text-destructive text-sm">{error}</p> : null}

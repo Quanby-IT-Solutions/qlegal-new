@@ -2,6 +2,8 @@ import { oc } from "@orpc/contract"
 
 import {
 	CheckVpnResultSchema,
+	LobbyLocationStatusInputSchema,
+	LobbyLocationStatusResultSchema,
 	VerifyLocationInputSchema,
 	VerifyLocationResultSchema,
 } from "./location-verification.schema.js"
@@ -33,4 +35,14 @@ export const locationVerificationContract = {
 			tags: ["Sessions"],
 		})
 		.output(CheckVpnResultSchema),
+
+	getLobbyStatus: oc
+		.route({
+			method: "GET",
+			path: "/sessions/location/lobby-status",
+			summary: "Whether lobby location was verified recently for this appointment",
+			tags: ["Sessions"],
+		})
+		.input(LobbyLocationStatusInputSchema)
+		.output(LobbyLocationStatusResultSchema),
 }

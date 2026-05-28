@@ -1,10 +1,16 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, eq, gte } from "drizzle-orm"
+import { and, desc, eq, gte } from "drizzle-orm"
 import type { Request } from "express"
 
-import type { CheckVpnResult, VerifyLocationInput, VerifyLocationResult } from "@repo/contracts"
+import type {
+	CheckVpnResult,
+	LobbyLocationStatusResult,
+	LocationReason,
+	VerifyLocationInput,
+	VerifyLocationResult,
+} from "@repo/contracts"
 import { appointments, auditEvents } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -22,6 +28,17 @@ import {
 import { checkVpnStatus, type ProxyCheckIpData } from "./lib/proxycheck-client"
 
 const SESSION_LOCATION_AUDIT_EVENT = "session_location_verify"
+
+interface SessionLocationAuditPayload {
+	appointmentId?: string
+	allowed?: boolean
+	reason?: string
+	countryCode?: string | null
+	accuracyMeters?: number | null
+	clientIp?: string | null
+	requestId?: string
+	details?: VerifyLocationResult["details"]
+}
 
 /**
  * Map the q-legal session context role to the role union used by the location
@@ -281,6 +298,43 @@ export class LocationVerificationService {
 		}
 	}
 
+	/**
+	 * Returns whether this user already passed lobby location verification for the
+	 * appointment within the configured TTL (survives HyperVerge full-page redirect).
+	 */
+	async getLobbyStatus(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<LobbyLocationStatusResult> {
+		if (!ctx?.userId) {
+			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		}
+
+		await this.assertAppointmentAccess(ctx.userId, appointmentId)
+
+		const recent = await getRecentAllowedLocationAudit(ctx.userId, appointmentId)
+		if (!recent) {
+			return { verified: false }
+		}
+
+		const payload = recent.payload
+		const reason = (payload.reason as LocationReason | undefined) ?? "in_philippines"
+
+		return {
+			verified: true,
+			verifiedAt: recent.occurredAt.toISOString(),
+			result: {
+				allowed: true,
+				reason,
+				details: payload.details ?? {
+					countryCode: payload.countryCode ?? undefined,
+					isInPhilippines: payload.countryCode?.toUpperCase() === "PH",
+				},
+				clientIp: payload.clientIp ?? undefined,
+			},
+		}
+	}
+
 	async checkVpn(req: Request): Promise<CheckVpnResult> {
 		const clientIp = getLocationClientIp(req)
 		if (!clientIp) {
@@ -497,6 +551,7 @@ export class LocationVerificationService {
 					accuracyMeters: extras.accuracyMeters ?? null,
 					clientIp: extras.clientIp,
 					requestId: extras.requestId,
+					details: result.details ?? null,
 					vpnDetails: extras.ipData,
 					ipApiDetails: extras.ipApiData,
 				},
@@ -509,27 +564,34 @@ export class LocationVerificationService {
 }
 
 /**
- * Resolve whether a recent allowed `session_location_verify` audit row exists
- * for this user + appointment within the configured TTL. Used by
- * `sessions.service.ts` to gate join-token mints (mirrors the UI gate so the
- * client cannot skip the check by calling the mint directly).
- *
- * Exported as a free function so the existing SessionsService can call it
- * without adding a circular dependency on the new location module.
+ * Most recent allowed `session_location_verify` audit row for this user +
+ * appointment within the configured TTL, if any.
  */
-export async function hasRecentAllowedLocationAudit(
+export async function getRecentAllowedLocationAudit(
 	userId: string,
 	appointmentId: string
-): Promise<boolean> {
+): Promise<{ payload: SessionLocationAuditPayload; occurredAt: Date } | null> {
 	if (env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_LOCATION === "true") {
-		return true
+		return {
+			occurredAt: new Date(),
+			payload: {
+				appointmentId,
+				allowed: true,
+				reason: "in_philippines",
+				details: { isInPhilippines: true, countryCode: "PH" },
+			},
+		}
 	}
 
 	const ttlMinutes = env.SESSION_LOCATION_TOKEN_TTL_MIN
 	const cutoff = new Date(Date.now() - ttlMinutes * 60_000)
 
 	const rows = await db
-		.select({ payload: auditEvents.payload, targetId: auditEvents.targetId })
+		.select({
+			payload: auditEvents.payload,
+			targetId: auditEvents.targetId,
+			occurredAt: auditEvents.occurredAt,
+		})
 		.from(auditEvents)
 		.where(
 			and(
@@ -538,14 +600,31 @@ export async function hasRecentAllowedLocationAudit(
 				gte(auditEvents.occurredAt, cutoff)
 			)
 		)
+		.orderBy(desc(auditEvents.occurredAt))
+		.limit(32)
 
 	for (const row of rows) {
 		if (row.targetId && row.targetId !== appointmentId) continue
-		const payload = row.payload as { appointmentId?: string; allowed?: boolean } | null
+		const payload = row.payload as SessionLocationAuditPayload | null
 		if (!payload) continue
 		if (payload.appointmentId && payload.appointmentId !== appointmentId) continue
-		if (payload.allowed === true) return true
+		if (payload.allowed === true) {
+			return { payload, occurredAt: row.occurredAt }
+		}
 	}
 
-	return false
+	return null
+}
+
+/**
+ * Resolve whether a recent allowed `session_location_verify` audit row exists
+ * for this user + appointment within the configured TTL. Used by
+ * `sessions.service.ts` to gate join-token mints (mirrors the UI gate so the
+ * client cannot skip the check by calling the mint directly).
+ */
+export async function hasRecentAllowedLocationAudit(
+	userId: string,
+	appointmentId: string
+): Promise<boolean> {
+	return (await getRecentAllowedLocationAudit(userId, appointmentId)) !== null
 }

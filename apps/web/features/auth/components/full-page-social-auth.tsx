@@ -15,6 +15,7 @@ import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
 import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { LandingAdminLoginDialog } from "@/features/landing/components/landing-admin-login-dialog"
+import { env } from "@/env"
 
 interface SSOErrorDetails {
 	message: string
@@ -541,7 +542,9 @@ export function FullPageSocialAuth({
 
 					{/* <div className="w-full shrink-0 pt-1">
 						<TermsPrivacyNote />
+
 					</div> */}
+
 
 					{/* Mode Toggle Link */}
 					<motion.p
@@ -550,7 +553,7 @@ export function FullPageSocialAuth({
 						transition={{ duration: 0.5, delay: 1.2 }}
 						className="font-montserrat text-center text-sm text-[var(--muted-foreground)]"
 					>
-						{mode === "register" ? (
+						{viewMode === "register" ? (
 							<>
 								Already have an account?{" "}
 								<Link

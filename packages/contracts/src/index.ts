@@ -52,6 +52,8 @@ export type {
 export type {
 	CheckVpnResult,
 	EmbassyLocation,
+	LobbyLocationStatusInput,
+	LobbyLocationStatusResult,
 	LocationDebugInfo,
 	LocationReason,
 	LocationVerificationDetails,
