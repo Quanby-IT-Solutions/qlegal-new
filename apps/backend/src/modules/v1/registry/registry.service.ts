@@ -227,6 +227,7 @@ function parseRegistryActDescription(description: string | null | undefined): {
 
 function rowToAct(row: typeof registryActs.$inferSelect): RegistryAct {
 	const parties = row.parties as { name: string; role: string }[]
+	const { documentFileObjectId, doconchainProjectUuid } = parseRegistryActDescription(row.description)
 
 	return {
 		id: row.id,
@@ -237,7 +238,8 @@ function rowToAct(row: typeof registryActs.$inferSelect): RegistryAct {
 		parties,
 		executedAt: executedAtToIso(row.executedAt),
 		documentUrl: row.documentUrl ?? null,
-		documentFileObjectId: parseRegistryActDescription(row.description).documentFileObjectId,
+		documentFileObjectId,
+		doconchainProjectUuid,
 		scStatus: row.scStatus,
 		scSubmittedAt: toIso(row.scSubmittedAt),
 		scSyncedAt: toIso(row.scSyncedAt),

@@ -61,6 +61,7 @@ export function RegistryContent() {
 					a.registryNo.toLowerCase().includes(q) ||
 					a.documentTitle.toLowerCase().includes(q) ||
 					a.nrid.toLowerCase().includes(q) ||
+					(a.projectUuid?.toLowerCase().includes(q) ?? false) ||
 					a.principals.some(p => p.name.toLowerCase().includes(q))
 			)
 		}
