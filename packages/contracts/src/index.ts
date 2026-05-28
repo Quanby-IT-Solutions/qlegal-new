@@ -13,6 +13,7 @@ export type { ContractRouter } from "@orpc/contract"
 export type {
 	Appointment,
 	AppointmentAttachment,
+	MeetingRecording,
 	MeetingDocumentTypePreset,
 	CreateAppointment,
 	DirectorySearchInput,
@@ -77,6 +78,11 @@ export type {
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
 export type { AdminRegistryOversightEntry, AdminUser } from "./modules/v1/admin/admin.schema.js"
+export type {
+	MaintenanceAudience,
+	MaintenanceWindow,
+	CreateMaintenanceWindowInput,
+} from "./modules/v1/maintenance/maintenance.schema.js"
 export type {
 	ApproveDocumentReviewRequest,
 	ApproveDocumentReviewRequestResponse,

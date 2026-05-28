@@ -363,6 +363,29 @@ export function SessionDocumentsPanel({
 						? "Upload instruments for this live session. Everyone in the meeting can view them here."
 						: "Upload documents for this session. The ENP will create the signing project."}
 				</p>
+				<details className="bg-muted/40 rounded-md border px-3 py-2">
+					<summary className="cursor-pointer list-none text-xs font-medium">
+						Signing flow (4 steps)
+					</summary>
+					<ol className="mt-2 space-y-1.5 pl-4 text-xs leading-relaxed">
+						<li>
+							<span className="font-medium">Upload document:</span> add the exact PDF/DOCX to be signed
+							and set the correct document type.
+						</li>
+						<li>
+							<span className="font-medium">Add signers:</span> assign each signer to the document and
+							verify the participant identity/email before proceeding.
+						</li>
+						<li>
+							<span className="font-medium">Plot signatures:</span> place each signature/initial field on
+							the right page and map it to the correct signer.
+						</li>
+						<li>
+							<span className="font-medium">Sign and finalize:</span> complete signing in order, confirm
+							all signers are done, then view/download the notarized PDF.
+						</li>
+					</ol>
+				</details>
 				<Button
 					type="button"
 					variant="outline"

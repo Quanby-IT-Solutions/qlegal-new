@@ -74,7 +74,7 @@ export function assertMimeAllowedForBucket(bucket: QlegalFileBucket, mime: strin
 		}
 	}
 	if (bucket === "qlegal-sessions") {
-		if (isVideoMime(m) || isAudioMime(m)) {
+		if (isVideoMime(m) || isAudioMime(m) || m === "application/octet-stream") {
 			return
 		}
 	}

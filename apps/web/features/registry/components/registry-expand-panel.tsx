@@ -63,6 +63,11 @@ export function RegistryExpandPanel({ act }: RegistryExpandPanelProps) {
 						{act.nrid} · Registry entry {act.nrn}
 					</p>
 				</div>
+
+				<div>
+					<h4 className="mb-1 text-xs font-semibold tracking-wide uppercase">Project UUID</h4>
+					<p className="font-mono text-sm break-all">{act.projectUuid ?? "—"}</p>
+				</div>
 			</div>
 
 			{act.scSync === "failed" && act.scFailureReason && (

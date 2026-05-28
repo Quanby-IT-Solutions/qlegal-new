@@ -59,6 +59,7 @@ export function RegistryTable({ acts, runSync, emptyMessage }: RegistryTableProp
 					<TableHead className="text-right">Fee</TableHead>
 					<TableHead>SC Sync</TableHead>
 					<TableHead>NRID</TableHead>
+					<TableHead className="min-w-[8rem]">Project UUID</TableHead>
 					<TableHead className="min-w-[11rem]">Notarized PDF</TableHead>
 					<TableHead className="w-24">Sync</TableHead>
 				</TableRow>
@@ -84,6 +85,9 @@ export function RegistryTable({ acts, runSync, emptyMessage }: RegistryTableProp
 								</Badge>
 							</TableCell>
 							<TableCell className="text-xs">{act.nrid}</TableCell>
+							<TableCell className="max-w-40 font-mono text-xs break-all">
+								{act.projectUuid ?? "—"}
+							</TableCell>
 							<TableCell onClick={e => e.stopPropagation()} className="align-top">
 								<RegistryNotarizedPdfCell act={act} />
 							</TableCell>
@@ -93,7 +97,7 @@ export function RegistryTable({ acts, runSync, emptyMessage }: RegistryTableProp
 						</TableRow>
 						{expandedId === act.id && (
 							<TableRow>
-								<TableCell colSpan={10} className="bg-muted/30 p-0">
+								<TableCell colSpan={11} className="bg-muted/30 p-0">
 									<RegistryExpandPanel act={act} />
 								</TableCell>
 							</TableRow>

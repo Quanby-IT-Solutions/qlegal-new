@@ -10,6 +10,7 @@ import { emailMfaContract } from "./email-mfa/email-mfa.contract.js"
 import { emailVerificationContract } from "./email-verification/email-verification.contract.js"
 import { v1Example } from "./examples/v1.example.js"
 import { healthContract } from "./health/health.contract.js"
+import { maintenanceContract } from "./maintenance/maintenance.contract.js"
 import { messagesContract } from "./messages/messages.contract.js"
 import { onboardingContract } from "./onboarding/onboarding.contract.js"
 import { paymentsContract } from "./payments/payments.contract.js"
@@ -30,6 +31,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		health: healthContract,
 		example: v1Example,
 		ticket: ticketContract,
+		maintenance: maintenanceContract,
 		authProfile: authProfileContract,
 		emailMfa: emailMfaContract,
 		emailVerification: emailVerificationContract,

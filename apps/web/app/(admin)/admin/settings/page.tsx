@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
+import { AdminMaintenanceSettings } from "@/features/admin/components/admin-maintenance-settings"
 
 export const metadata: Metadata = {
 	title: "Settings",
@@ -9,10 +10,11 @@ export const metadata: Metadata = {
 export default function AdminSettingsPage() {
 	return (
 		<div className="space-y-6">
-			<PageHeader title="Settings" description="Configure platform settings and preferences." />
-			<div className="text-muted-foreground rounded-lg border border-dashed p-12 text-center text-sm">
-				Admin settings coming soon.
-			</div>
+			<PageHeader
+				title="Settings"
+				description="Configure platform settings and schedule maintenance notices."
+			/>
+			<AdminMaintenanceSettings />
 		</div>
 	)
 }

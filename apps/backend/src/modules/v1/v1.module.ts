@@ -13,6 +13,7 @@ import { ExamplesModule } from "./examples/examples.module"
 import { FilesModule } from "./files/files.module"
 import { HealthModule } from "./health/health.module"
 import { MessagesModule } from "./messages/messages.module"
+import { MaintenanceModule } from "./maintenance/maintenance.module"
 import { OnboardingModule } from "./onboarding/onboarding.module"
 import { PaymentsModule } from "./payments/payments.module"
 import { QuicksignModule } from "./quicksign/quicksign.module"
@@ -41,6 +42,7 @@ import { VerifyModule } from "./verify/verify.module"
 		RegistryModule,
 		SignedModule,
 		MessagesModule,
+		MaintenanceModule,
 		ContractAiModule,
 		AdminModule,
 		VerifyModule,

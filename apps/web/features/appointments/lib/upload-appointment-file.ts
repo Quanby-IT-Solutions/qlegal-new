@@ -59,6 +59,37 @@ export async function uploadAppointmentAttachmentFile(args: {
 	return { fileObjectId: data.fileObjectId }
 }
 
+export async function uploadMeetingRecordingFile(args: {
+	file: File
+	appointmentId: string
+	fileName: string
+}): Promise<unknown> {
+	if (!args.file.type.toLowerCase().startsWith("video/")) {
+		throw new Error("Only video recording files are allowed.")
+	}
+	if (args.file.size <= 0) {
+		throw new Error("Recording file is empty.")
+	}
+
+	const form = new FormData()
+	form.append("file", args.file)
+	form.append("file_name", args.fileName)
+
+	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const url = `${base}/v1/appointments/${encodeURIComponent(args.appointmentId)}/meeting-recordings/upload`
+	const res = await fetch(url, {
+		method: "POST",
+		body: form,
+		credentials: "include",
+	})
+
+	if (!res.ok) {
+		throw new Error(await readUploadErrorMessage(res))
+	}
+
+	return (await res.json()) as unknown
+}
+
 /**
  * Upload a document-review attachment for a specific notary. Clients use this
  * to attach files without needing a sub-org on their own profile — the server

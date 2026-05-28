@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type { AdminRegistryOversightEntry, AdminUser, SubOrg, UserRole } from "@repo/contracts"
+import type {
+	AdminRegistryOversightEntry,
+	AdminUser,
+	CreateMaintenanceWindowInput,
+	MaintenanceWindow,
+	SubOrg,
+	UserRole,
+} from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 
@@ -75,5 +82,31 @@ export function useAdminRegistryOversightQuery() {
 		...api.admin.registryOversight.queryOptions({
 			staleTime: 30 * 1000,
 		}),
+	})
+}
+
+export function useAdminMaintenanceWindowsQuery(includePast = false) {
+	return useQuery<MaintenanceWindow[]>({
+		...api.maintenance.listForAdmin.queryOptions({
+			input: { includePast },
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useCreateMaintenanceWindowMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: CreateMaintenanceWindowInput) =>
+			(
+				orpcClient as {
+					maintenance: {
+						createForAdmin: (input: CreateMaintenanceWindowInput) => Promise<MaintenanceWindow>
+					}
+				}
+			).maintenance.createForAdmin(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.maintenance.listForAdmin.key() })
+		},
 	})
 }
