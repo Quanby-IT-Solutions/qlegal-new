@@ -40,6 +40,19 @@ const multerOptions = {
 	limits: { fileSize: 50 * 1024 * 1024 },
 }
 
+const recordingMulterOptions = {
+	storage: diskStorage({
+		destination: (_req: Request, _file: Express.Multer.File, cb) => {
+			cb(null, os.tmpdir())
+		},
+		filename: (_req: Request, file: Express.Multer.File, cb) => {
+			const ext = path.extname(file.originalname) || ".bin"
+			cb(null, `${randomUUID()}${ext}`)
+		},
+	}),
+	limits: { fileSize: 2 * 1024 * 1024 * 1024 },
+}
+
 @Controller({ path: "appointments", version: "1" })
 @UseGuards(QlegalSessionGuard)
 export class MeetingDocumentsController {
@@ -103,6 +116,55 @@ export class MeetingDocumentsController {
 			fileObjectId,
 			documentName,
 			documentType,
+		})
+	}
+
+	@Post(":id/meeting-recordings/upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", recordingMulterOptions))
+	async uploadMeetingRecording(
+		@Param("id") appointmentId: string,
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	) {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q?.userId) {
+			throw new ForbiddenException("Authentication required")
+		}
+
+		this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+
+		const body = (req.body ?? {}) as Record<string, unknown>
+		const fileName = String(body["file_name"] ?? file.originalname ?? "meeting-recording.webm").trim()
+
+		const { appointment, enpSubOrgId } =
+			await this.appointments.resolveEnpSubOrgIdForAppointment(appointmentId)
+		if (appointment.enpUserId !== q.userId) {
+			throw new ForbiddenException("Only the assigned ENP may upload meeting recordings")
+		}
+		if (appointment.status !== "in_session") {
+			throw new BadRequestException(
+				"Recordings can only be uploaded while the meeting is in session"
+			)
+		}
+
+		const { fileObjectId } = await this.files.uploadMultipart({
+			subOrgId: enpSubOrgId,
+			userId: q.userId,
+			file,
+			rawBucket: "qlegal-sessions",
+			rawPurpose: "session_recording",
+		})
+
+		return this.appointments.linkMeetingRecording(q, appointmentId, {
+			fileObjectId,
+			fileName,
 		})
 	}
 }

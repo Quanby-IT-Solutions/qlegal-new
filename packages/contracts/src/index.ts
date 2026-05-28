@@ -13,6 +13,7 @@ export type { ContractRouter } from "@orpc/contract"
 export type {
 	Appointment,
 	AppointmentAttachment,
+	MeetingRecording,
 	MeetingDocumentTypePreset,
 	CreateAppointment,
 	DirectorySearchInput,

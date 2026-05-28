@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type { AppointmentAttachment, SessionChatMessage } from "@repo/contracts"
+import type { AppointmentAttachment, MeetingRecording, SessionChatMessage } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { uploadPrincipalMeetingDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
@@ -60,6 +60,82 @@ export function useLinkMeetingDocumentMutation(appointmentId: string) {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({
 				queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
+			})
+		},
+	})
+}
+
+export function useMeetingRecordingsQuery(appointmentId: string | undefined) {
+	return useQuery({
+		...api.appointment.listMeetingRecordings.queryOptions({
+			input: { id: appointmentId ?? "__skip__" },
+		}),
+		enabled: Boolean(appointmentId),
+		staleTime: 15 * 1000,
+		retry: 1,
+	})
+}
+
+export function useAllMeetingRecordingsQuery() {
+	return useQuery({
+		...api.appointment.listAllMeetingRecordings.queryOptions({ input: {} }),
+		staleTime: 15 * 1000,
+		retry: 1,
+	})
+}
+
+export function useLinkMeetingRecordingMutation(appointmentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { fileObjectId: string; fileName: string }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).appointment.linkMeetingRecording({
+				id: appointmentId,
+				...input,
+			}) as Promise<MeetingRecording>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listMeetingRecordings.key({ input: { id: appointmentId } }),
+			})
+		},
+	})
+}
+
+export function useDeleteMeetingRecordingMutation(appointmentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { fileObjectId: string }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).appointment.deleteMeetingRecording({
+				id: appointmentId,
+				fileObjectId: input.fileObjectId,
+			}) as Promise<{ ok: boolean }>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listMeetingRecordings.key({ input: { id: appointmentId } }),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAllMeetingRecordings.key({ input: {} }),
+			})
+		},
+	})
+}
+
+export function useDeleteMeetingRecordingGlobalMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { appointmentId: string; fileObjectId: string }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).appointment.deleteMeetingRecording({
+				id: input.appointmentId,
+				fileObjectId: input.fileObjectId,
+			}) as Promise<{ ok: boolean }>,
+		onSuccess: async (_data, variables) => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listMeetingRecordings.key({ input: { id: variables.appointmentId } }),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAllMeetingRecordings.key({ input: {} }),
 			})
 		},
 	})
@@ -162,6 +238,7 @@ export function useListMeetingDocumentSignersQuery(
 export function useGenerateMeetingDocumentPlotLinkMutation(meetingId: string, documentId: string) {
 	return useMutation({
 		mutationFn: async () =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).session.generateMeetingDocumentPlotLink({
 				meetingId,
 				documentId,
@@ -173,6 +250,7 @@ export function useMarkMeetingDocumentPlottedMutation(meetingId: string, documen
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async () =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).session.markMeetingDocumentPlotted({
 				meetingId,
 				documentId,
@@ -193,6 +271,7 @@ export function useSetMeetingDocumentSignersMutation(meetingId: string, document
 		mutationFn: async (input: {
 			signers: { userId: string; role: "notary" | "principal" | "witness" }[]
 		}) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).session.setMeetingDocumentSigners({
 				meetingId,
 				documentId,

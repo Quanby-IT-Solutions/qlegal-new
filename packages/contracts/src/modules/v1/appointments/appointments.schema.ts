@@ -87,6 +87,17 @@ export const AppointmentAttachmentSchema = z.object({
 	uploadedByPrincipal: z.boolean().optional(),
 })
 
+export const MeetingRecordingSchema = z.object({
+	id: z.string(),
+	appointmentId: z.string(),
+	appointmentTitle: z.string(),
+	fileObjectId: z.string(),
+	mimeType: z.string(),
+	linkedAt: z.string(),
+	fileName: z.string(),
+	sizeBytes: z.number().int().nonnegative().optional(),
+})
+
 export const LinkMeetingDocumentInputSchema = z
 	.object({
 		id: z.coerce.string(),
@@ -97,6 +108,21 @@ export const LinkMeetingDocumentInputSchema = z
 	.strict()
 
 export const CreateMeetingDocumentProjectInputSchema = z
+	.object({
+		id: z.coerce.string(),
+		fileObjectId: z.string().min(1),
+	})
+	.strict()
+
+export const LinkMeetingRecordingInputSchema = z
+	.object({
+		id: z.coerce.string(),
+		fileObjectId: z.string().min(1),
+		fileName: z.string().min(1).max(255),
+	})
+	.strict()
+
+export const DeleteMeetingRecordingInputSchema = z
 	.object({
 		id: z.coerce.string(),
 		fileObjectId: z.string().min(1),
@@ -149,6 +175,7 @@ export const RotateBookingInviteResponseSchema = z.object({
 })
 
 export type AppointmentAttachment = z.infer<typeof AppointmentAttachmentSchema>
+export type MeetingRecording = z.infer<typeof MeetingRecordingSchema>
 export type MeetingDocumentTypePreset = z.infer<typeof MeetingDocumentTypePresetEnum>
 export type Appointment = z.infer<typeof AppointmentSchema>
 export type CreateAppointment = z.infer<typeof CreateAppointmentSchema>
