@@ -119,6 +119,7 @@ export class IntegrationService {
 			classCode,
 			alreadyEnrolled: enrollment.alreadyEnrolled,
 			codeExpiresInSeconds: sso.expiresInSeconds,
+			ssoHandoffMode: sso.handoffMode,
 			demoCredentials,
 		}
 	}

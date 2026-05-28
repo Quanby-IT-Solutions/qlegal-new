@@ -231,10 +231,10 @@ export const env = createEnv({
 		LMS_INTEGRATION_SSO_REDIRECT_URI: z.string().url().optional(),
 		/**
 		 * After upsert + enroll: how QLegal sends the learner to QLearn.
-		 * `create_code` — POST `/integration/sso/create-code` (draft §3).
-		 * `hmac` — no LMS network call; browser opens URL with `email`, `exp`, `sig`, `class` (see docs/integrations/lms-sso-handshake-spec.md). Requires LMS_INTEGRATION_SHARED_SECRET + LMS_INTEGRATION_COURSE_URL when using a live LMS_BASE_URL.
+		 * `hmac` (default) — signed URL with `email`, `exp`, `sig`, `class`; QLearn `/sso/auto` mints session (see docs/integrations/lms-sso-handshake-spec.md).
+		 * `create_code` — POST `/integration/sso/create-code` (draft §3); falls back to HMAC when the call fails and a shared secret is set.
 		 */
-		LMS_INTEGRATION_SSO_HANDOFF_MODE: z.enum(["create_code", "hmac"]).default("create_code"),
+		LMS_INTEGRATION_SSO_HANDOFF_MODE: z.enum(["create_code", "hmac"]).default("hmac"),
 		/** Browser opens this URL with `?code=&class=` when create-code omits `redirectUrl`. */
 		LMS_INTEGRATION_SSO_REDEEM_URL: z.string().url().optional(),
 		/** Stub-mode HMAC fallback only; must match QLearn `QLEGAL_SSO_SHARED_SECRET`. */

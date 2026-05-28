@@ -71,7 +71,7 @@ instead** — same security properties, fewer moving parts, ~40 lines of code on
    ```
 4. **Browser redirects to that URL.**
 
-Set **`LMS_INTEGRATION_SSO_HANDOFF_MODE=hmac`** in QLegal (defaults to `create_code` for deployments that still use draft §3).
+Set **`LMS_INTEGRATION_SSO_HANDOFF_MODE=hmac`** in QLegal (default). Use `create_code` only if QLearn still requires draft §3.
 
 When `hmac` + live `LMS_INTEGRATION_BASE_URL`, also set **`LMS_INTEGRATION_COURSE_URL`** (QLearn landing page) and **`LMS_INTEGRATION_SHARED_SECRET`** (same secret as QLearn `QLEGAL_SSO_SHARED_SECRET`).
 
@@ -283,5 +283,5 @@ no expiry concern)? Either works on our side.
 
 ## Contact
 
-QLegal side: see `apps/backend/src/modules/v1/integration/lms.client.ts` (`createSsoCode`)
+QLegal side: see `apps/backend/src/services/lms/lms.client.ts` (`createSsoCode`)
 QLearn side: TBD (Rob's call on where this lives in your codebase)

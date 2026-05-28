@@ -66,14 +66,19 @@ function QLearnCertificationCourseStep() {
 			.mutateAsync(undefined)
 			.then(res => {
 				const data = res as StartLmsTrainingResponse
+				const hmac = data.ssoHandoffMode === "hmac"
 				toast.success(
 					data.alreadyEnrolled
-						? "Opening your QLearn class…"
-						: "Enrolled — opening QLearn (sign-in link expires soon)"
+						? hmac
+							? "Opening QLearn (auto sign-in)…"
+							: "Opening your QLearn class…"
+						: hmac
+							? "Enrolled — opening QLearn with auto sign-in (link expires in ~2 min)"
+							: "Enrolled — opening QLearn (sign-in link expires soon)"
 				)
 				if (data.demoCredentials) setDemoCreds(data.demoCredentials)
-				const opened = window.open(data.redirectUrl, "_blank", "noopener,noreferrer")
-				if (!opened) window.location.href = data.redirectUrl
+				// Same-tab navigation so QLearn session cookies attach reliably after SSO.
+				window.location.assign(data.redirectUrl)
 			})
 			.catch((e: unknown) => toast.error(errMessage(e)))
 	}
@@ -124,12 +129,15 @@ function QLearnCertificationCourseStep() {
 			<CardHeader className="space-y-1">
 				<CardTitle className="text-xl">Certification course on QLearn</CardTitle>
 				<CardDescription>
-					<strong>Auto sign-in</strong> happens only when QLearn redeems the one-time link we open
-					from “Open course” (draft §3). If you still see the QLearn login screen, their SSO handler
-					may not be deployed yet — you can still sign in manually after using “Sync account”.
+					<strong>Auto sign-in</strong> uses a short-lived signed link (HMAC) to QLearn&apos;s{" "}
+					<code className="text-xs">/sso/auto</code> handler. You should land in the course without
+					typing a password. If you still see the login screen, QLearn may not have deployed SSO yet —
+					use “Sync account” then sign in manually, or ask ops to set{" "}
+					<code className="text-xs">QLEGAL_SSO_SHARED_SECRET</code> on QLearn to match QLegal.
 					<br />
 					<br />
-					We upsert your learner profile and enroll you in the ENP class, then open the sign-in URL.
+					We upsert your learner profile, enroll you in the ENP class, then redirect your browser to
+					QLearn.
 					Complete the course on{" "}
 					<a
 						href="https://qlearn.quanbyit.com"

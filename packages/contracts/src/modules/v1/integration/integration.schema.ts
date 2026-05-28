@@ -15,6 +15,8 @@ export const StartLmsTrainingResponseSchema = z.object({
 	classCode: z.string(),
 	alreadyEnrolled: z.boolean(),
 	codeExpiresInSeconds: z.number().int().positive(),
+	/** Actual browser handoff used (`hmac` = signed auto-login URL). */
+	ssoHandoffMode: z.enum(["hmac", "create_code"]),
 	demoCredentials: LmsDemoCredentialsSchema.nullable(),
 })
 

@@ -20,10 +20,17 @@ All paths are under `{LMS_INTEGRATION_BASE_URL}` (e.g. `https://qlearn.example.c
 
 The client also implements **`POST /integration/certificates/validate`** for public verify flows; nothing in QLegal calls it yet.
 
-**SSO handoff (browser):**
+**SSO handoff (browser) — auto login:**
 
-- **`create_code` (default):** QLegal uses §3 response (or builds a redeem URL with `code`/`class`) and sends the user to QLearn’s login/redeem URL (`LMS_INTEGRATION_SSO_REDEEM_URL`).
-- **`hmac`:** QLegal **does not** call `/integration/sso/create-code`. It redirects to `LMS_INTEGRATION_COURSE_URL` with `email`, `exp`, `sig`, `class` (see SSO spec). QLearn must verify the shared secret (`QLEGAL_SSO_SHARED_SECRET` on QLearn = `LMS_INTEGRATION_SHARED_SECRET` on QLegal).
+- **`hmac` (default):** After §1 upsert + §2 enroll, QLegal builds a signed URL (`email`, `exp`, `sig`, `class`) to QLearn **`/sso/auto`** with `redirect` = `LMS_INTEGRATION_COURSE_URL`. QLearn verifies `QLEGAL_SSO_SHARED_SECRET` (= `LMS_INTEGRATION_SHARED_SECRET`), mints a session, then sends the learner to the course. See [lms-sso-handshake-spec.md](./lms-sso-handshake-spec.md).
+- **`create_code`:** POST `/integration/sso/create-code` (§3). On failure, QLegal falls back to HMAC when secret + course URL are set.
+
+**Enable auto login (staging/prod checklist):**
+
+1. QLegal: `LMS_INTEGRATION_BASE_URL`, `LMS_INTEGRATION_SHARED_SECRET`, `LMS_INTEGRATION_COURSE_URL` (student course view), `LMS_INTEGRATION_SSO_HANDOFF_MODE=hmac` (or omit — default).
+2. QLearn: implement `GET /sso/auto` (or middleware on the course URL) per the spec; set `QLEGAL_SSO_SHARED_SECRET` to the same value.
+3. QLearn: honor upsert `kycStatus=VERIFIED` to skip `/first-login` for QLegal learners.
+4. Web: `NEXT_PUBLIC_ENABLE_LMS_INTEGRATION=true`.
 
 ---
 

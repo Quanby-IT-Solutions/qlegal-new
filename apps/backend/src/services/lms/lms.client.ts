@@ -82,6 +82,7 @@ export interface LmsCreateSsoCodeResult {
 	/** Pre-constructed URL the browser should navigate to. */
 	redirectUrl: string
 	expiresInSeconds: number
+	handoffMode: "hmac" | "create_code"
 }
 
 /** From draft §4 body. */
@@ -257,14 +258,11 @@ export class LmsClient {
 	/**
 	 * Generate an SSO handoff to QLearn (draft §3 or HMAC spec).
 	 *
-	 * **create_code (default):** When `LMS_INTEGRATION_BASE_URL` is set and
-	 * `LMS_INTEGRATION_SSO_HANDOFF_MODE=create_code`, POSTs `/integration/sso/create-code` and uses
-	 * the returned `redirectUrl` when present; otherwise appends `?code=…&class=…` via
-	 * {@link buildCodeRedirectUrl}.
+	 * **hmac (default):** Signs `email:exp` locally and opens QLearn `/sso/auto` (or course URL with
+	 * middleware). See `docs/integrations/lms-sso-handshake-spec.md`.
 	 *
-	 * **hmac / stub:** Stub mode (no base URL) always uses a local HMAC URL. With a live base URL,
-	 * set `LMS_INTEGRATION_SSO_HANDOFF_MODE=hmac` to skip §3 and append `email`/`exp`/`sig`/`class`
-	 * to `LMS_INTEGRATION_COURSE_URL`. See `docs/integrations/lms-sso-handshake-spec.md`.
+	 * **create_code:** POSTs `/integration/sso/create-code` when mode is `create_code`; on failure,
+	 * falls back to HMAC when {@link canUseHmacHandoff} is true.
 	 */
 	async createSsoCode(input: LmsCreateSsoCodeInput): Promise<LmsCreateSsoCodeResult> {
 		if (this.isStubMode) {
@@ -276,35 +274,48 @@ export class LmsClient {
 		}
 
 		// Real mode (create_code): ask QLearn to mint the code.
-		const raw = await this.post<Record<string, unknown> | null>(
-			"/integration/sso/create-code",
-			input
-		)
-		const data = (raw ?? {}) as {
-			code?: string
-			ssoCode?: string
-			redirectUrl?: string
-			redirect_url?: string
-			expiresIn?: number
-			expires_in?: number
-			expiresInSeconds?: number
-		}
-		const code = data.code ?? data.ssoCode
-		if (!code) {
-			throw new Error(
-				`LMS sso/create-code: missing code in response. Got keys: ${Object.keys(data).join(",")}`
+		try {
+			const raw = await this.post<Record<string, unknown> | null>(
+				"/integration/sso/create-code",
+				input
 			)
-		}
-		const expiresInSeconds =
-			data.expiresInSeconds ?? data.expiresIn ?? data.expires_in ?? SSO_TOKEN_TTL_SECONDS
-		const redirectUrl =
-			data.redirectUrl ?? data.redirect_url ?? this.buildCodeRedirectUrl(code, input.classCode)
+			const data = (raw ?? {}) as {
+				code?: string
+				ssoCode?: string
+				redirectUrl?: string
+				redirect_url?: string
+				expiresIn?: number
+				expires_in?: number
+				expiresInSeconds?: number
+			}
+			const code = data.code ?? data.ssoCode
+			if (!code) {
+				throw new Error(
+					`LMS sso/create-code: missing code in response. Got keys: ${Object.keys(data).join(",")}`
+				)
+			}
+			const expiresInSeconds =
+				data.expiresInSeconds ?? data.expiresIn ?? data.expires_in ?? SSO_TOKEN_TTL_SECONDS
+			const redirectUrl =
+				data.redirectUrl ??
+				data.redirect_url ??
+				this.buildCodeRedirectUrl(code, input.classCode, input.redirectUri)
 
-		this.logger.debug(`[lms] sso/create-code ${input.id} code=${code.slice(0, 8)}…`)
-		return { code, redirectUrl, expiresInSeconds }
+			this.logger.debug(`[lms] sso/create-code ${input.id} code=${code.slice(0, 8)}…`)
+			return { code, redirectUrl, expiresInSeconds, handoffMode: "create_code" }
+		} catch (err) {
+			if (!this.canUseHmacHandoff()) throw err
+			const msg = err instanceof Error ? err.message : String(err)
+			this.logger.warn(`[lms] sso/create-code failed, using HMAC handoff: ${msg}`)
+			return this.buildLocalHmacFallback(input)
+		}
 	}
 
-	/** Local HMAC fallback used when QLearn's `/sso/create-code` isn't reachable. */
+	private canUseHmacHandoff(): boolean {
+		return !!env.LMS_INTEGRATION_SHARED_SECRET?.trim()
+	}
+
+	/** Local HMAC handoff — QLearn `/sso/auto` (or course middleware) verifies `sig` and mints session. */
 	private buildLocalHmacFallback(input: LmsCreateSsoCodeInput): LmsCreateSsoCodeResult {
 		const exp = Math.floor(Date.now() / 1000) + SSO_TOKEN_TTL_SECONDS
 		const secret = env.LMS_INTEGRATION_SHARED_SECRET?.trim()
@@ -316,28 +327,71 @@ export class LmsClient {
 			exp,
 			sig,
 			classCode: input.classCode,
-			redirectUri: input.redirectUri,
+			qlegalReturnUri: input.redirectUri,
 		})
-		this.logger.debug(`[sso-fallback] ${input.id} signed=${!!sig} -> ${redirectUrl}`)
+		this.logger.debug(`[sso-hmac] ${input.id} signed=${!!sig} -> ${redirectUrl}`)
 		return {
 			code: sig ?? `unsigned-${exp}`,
 			redirectUrl,
 			expiresInSeconds: SSO_TOKEN_TTL_SECONDS,
+			handoffMode: "hmac",
 		}
 	}
 
+	/**
+	 * Browser entry for HMAC SSO. Prefer `LMS_INTEGRATION_COURSE_URL` when it is already `/sso/auto`;
+	 * otherwise open `/sso/auto` on the QLearn host with `redirect` = course view (post-login landing).
+	 */
+	private resolveHmacEntryUrl(qlegalReturnUri?: string): string {
+		const course = env.LMS_INTEGRATION_COURSE_URL?.trim()
+		const redeem = env.LMS_INTEGRATION_SSO_REDEEM_URL?.trim()
+
+		if (course) {
+			const courseUrl = new URL(course)
+			if (courseUrl.pathname.includes("/sso/auto")) {
+				return course
+			}
+			const origin = redeem ? new URL(redeem).origin : courseUrl.origin
+			const entry = new URL("/sso/auto", origin)
+			entry.searchParams.set("redirect", course)
+			if (qlegalReturnUri?.trim()) {
+				entry.searchParams.set("returnTo", qlegalReturnUri.trim())
+			}
+			return entry.toString()
+		}
+
+		if (redeem) {
+			const entry = new URL(redeem.replace(/\/sso\/login\/?$/i, "/sso/auto"))
+			if (qlegalReturnUri?.trim()) {
+				entry.searchParams.set("returnTo", qlegalReturnUri.trim())
+			}
+			return entry.toString()
+		}
+
+		const entry = new URL("https://qlearn.quanbyit.com/sso/auto")
+		if (qlegalReturnUri?.trim()) {
+			entry.searchParams.set("returnTo", qlegalReturnUri.trim())
+		}
+		return entry.toString()
+	}
+
 	/** Build the browser redirect when QLearn returns `code` without a pre-built `redirectUrl`. */
-	private buildCodeRedirectUrl(code: string, classCode: string): string {
+	private buildCodeRedirectUrl(
+		code: string,
+		classCode: string,
+		qlegalReturnUri: string
+	): string {
 		const redeemBase =
 			env.LMS_INTEGRATION_SSO_REDEEM_URL?.trim() ??
 			"https://qlearn.quanbyit.com/sso/login"
 		const url = new URL(redeemBase)
 		url.searchParams.set("code", code)
 		url.searchParams.set("class", classCode)
-		const returnTo = env.LMS_INTEGRATION_COURSE_URL?.trim()
-		if (returnTo) {
-			url.searchParams.set("redirect", returnTo)
+		const course = env.LMS_INTEGRATION_COURSE_URL?.trim()
+		if (course) {
+			url.searchParams.set("redirect", course)
 		}
+		url.searchParams.set("returnTo", qlegalReturnUri)
 		return url.toString()
 	}
 
@@ -451,11 +505,9 @@ export class LmsClient {
 		exp: number
 		sig: string | null
 		classCode: string
-		redirectUri: string
+		qlegalReturnUri?: string
 	}): string {
-		const override = env.LMS_INTEGRATION_COURSE_URL?.trim()
-		const base = override || input.redirectUri || `http://localhost:4001/sso/receive`
-		const url = new URL(base)
+		const url = new URL(this.resolveHmacEntryUrl(input.qlegalReturnUri))
 		url.searchParams.set("email", input.email)
 		url.searchParams.set("exp", String(input.exp))
 		if (input.sig) url.searchParams.set("sig", input.sig)
