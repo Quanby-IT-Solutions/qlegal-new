@@ -19,7 +19,7 @@ function installMockRTCPeerConnection(
 	options: {
 		createOfferRejects?: boolean
 		onInstance?: (pc: MockPeerConnection) => void
-	} = {},
+	} = {}
 ) {
 	const instances: MockPeerConnection[] = []
 
@@ -139,7 +139,7 @@ describe("useWebrtcLeakDetection", () => {
 
 		const { result, rerender } = renderHook(
 			({ expectedIp }: { expectedIp: string | null }) => useWebrtcLeakDetection(expectedIp),
-			{ initialProps: { expectedIp: "8.8.8.8" as string | null } },
+			{ initialProps: { expectedIp: "8.8.8.8" as string | null } }
 		)
 
 		await finishWebrtcScan(getLatest)
