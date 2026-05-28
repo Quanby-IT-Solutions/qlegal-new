@@ -57,6 +57,8 @@ const wsCorsOrigins = env.CORS_ORIGINS.split(",").map(origin => origin.trim())
  */
 @WebSocketGateway({
 	namespace: "/events",
+	path: "/socket.io",
+	addTrailingSlash: false,
 	cors: { origin: wsCorsOrigins, credentials: true },
 })
 export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {

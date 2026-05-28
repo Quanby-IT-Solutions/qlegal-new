@@ -27,6 +27,7 @@ function resolveQlegalContext(context: unknown, session: UserSession): QlegalSes
 		// Sessions endpoints should still work based on authenticated session user.
 		return {
 			userId: session.user!.id,
+			sessionId: "unknown",
 			role: "none",
 			subOrgIds: [],
 		}

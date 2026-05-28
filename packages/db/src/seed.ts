@@ -45,7 +45,7 @@ async function seedDatabase() {
 			id: "seed-user-sam",
 			name: "Sam Rivera",
 			email: "sam@turbo-template.local",
-			emailVerified: false,
+			emailVerified: true,
 			image: null,
 			platformRole: "none",
 			deletedAt: null,

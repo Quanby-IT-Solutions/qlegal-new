@@ -86,6 +86,7 @@ export function getQlegalSocket(): Socket {
 
 	const instance = io(`${backendOrigin()}/events`, {
 		path: "/socket.io",
+		addTrailingSlash: false,
 		autoConnect: false,
 		withCredentials: true,
 		reconnection: true,

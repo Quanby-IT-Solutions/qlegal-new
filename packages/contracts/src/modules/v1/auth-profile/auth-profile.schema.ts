@@ -12,6 +12,7 @@ import { TimestampFields } from "../shared/schemas.js"
 export const UserProfileSchema = z.object({
 	id: z.string(),
 	email: z.string().email(),
+	emailVerified: z.boolean(),
 	name: z.string(),
 	role: UserRoleEnum,
 	avatarUrl: z.string().nullable(),

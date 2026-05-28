@@ -49,7 +49,8 @@ export class SessionContextService {
 			return null
 		}
 		const userId = session?.user?.id
-		if (!userId) {
+		const sessionId = (session as { session?: { id?: string } } | null)?.session?.id
+		if (!userId || !sessionId) {
 			return null
 		}
 
@@ -114,6 +115,7 @@ export class SessionContextService {
 
 		return {
 			userId,
+			sessionId,
 			role,
 			subOrgIds: [...subOrgIdSet],
 		}

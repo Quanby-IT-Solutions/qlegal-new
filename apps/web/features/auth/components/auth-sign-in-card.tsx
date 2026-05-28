@@ -3,11 +3,22 @@
 import * as React from "react"
 import { AnimatePresence, motion } from "framer-motion"
 
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import { AuthEmailCredentialsForm } from "@/features/auth/components/auth-email-credentials-form"
 import { AuthModeSegment } from "@/features/auth/components/auth-mode-segment"
 import { AuthWhatYouGetHover } from "@/features/auth/components/auth-what-you-get-hover"
+import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
 
 import { GoogleIcon } from "./social-icons"
 
@@ -37,11 +48,37 @@ export function AuthSignInCard({
 	onGoogleSignIn,
 }: AuthSignInCardProps) {
 	const isRegister = viewMode === "register"
-	const [hasConsented, setHasConsented] = React.useState(false)
+	const [emailRegisterConsented, setEmailRegisterConsented] = React.useState(false)
+	const [googleRegisterConsented, setGoogleRegisterConsented] = React.useState(false)
+	const [googleConsentDialogOpen, setGoogleConsentDialogOpen] = React.useState(false)
 
 	React.useEffect(() => {
-		if (!isRegister) setHasConsented(false)
+		if (!isRegister) {
+			setEmailRegisterConsented(false)
+			setGoogleRegisterConsented(false)
+			setGoogleConsentDialogOpen(false)
+		}
 	}, [isRegister])
+
+	const handleGoogleButtonClick = React.useCallback(() => {
+		if (!isRegister) {
+			onGoogleSignIn()
+			return
+		}
+
+		if (googleRegisterConsented) {
+			onGoogleSignIn()
+			return
+		}
+
+		setGoogleConsentDialogOpen(true)
+	}, [googleRegisterConsented, isRegister, onGoogleSignIn])
+
+	const handleConfirmGoogleConsent = React.useCallback(() => {
+		setGoogleRegisterConsented(true)
+		setGoogleConsentDialogOpen(false)
+		onGoogleSignIn()
+	}, [onGoogleSignIn])
 
 	return (
 		<motion.div
@@ -73,8 +110,9 @@ export function AuthSignInCard({
 					<AuthEmailCredentialsForm
 						mode={viewMode}
 						postAuthRedirectPath={postAuthRedirectPath}
-						consented={hasConsented}
-						onConsented={() => setHasConsented(true)}
+						consented={emailRegisterConsented}
+						onConsentChange={setEmailRegisterConsented}
+						onConsented={() => setEmailRegisterConsented(true)}
 					/>
 
 					<div className="flex items-center gap-3 font-mono text-[10px] tracking-widest text-[var(--muted-foreground)] uppercase">
@@ -128,8 +166,8 @@ export function AuthSignInCard({
 									"linear-gradient(135deg, var(--primary) 0%, var(--accent) 40%, var(--secondary) 75%, var(--chart-4) 100%)",
 								backgroundSize: "150% 150%",
 							}}
-							disabled={isPending || (isRegister && !hasConsented)}
-							onClick={onGoogleSignIn}
+							disabled={isPending}
+							onClick={handleGoogleButtonClick}
 						>
 							<span className="z-10 flex size-5 shrink-0 items-center justify-center">
 								<GoogleIcon />
@@ -140,6 +178,41 @@ export function AuthSignInCard({
 							<span className="pointer-events-none absolute inset-0 bg-white/0 transition-colors duration-200 hover:bg-white/10" />
 						</Button>
 					</div>
+
+					<AlertDialog open={googleConsentDialogOpen} onOpenChange={setGoogleConsentDialogOpen}>
+						<AlertDialogContent>
+							<AlertDialogHeader>
+								<AlertDialogTitle>Agree to continue</AlertDialogTitle>
+								<AlertDialogDescription>
+									To create an account with Google, you need to agree to our Terms of Service and
+									Privacy Policy.
+								</AlertDialogDescription>
+							</AlertDialogHeader>
+
+							<div className="-mt-1">
+								<TermsPrivacyNote
+									id="google-terms-privacy-consent"
+									consentRequired
+									consented={googleRegisterConsented}
+									onConsentChange={setGoogleRegisterConsented}
+									onConsented={() => setGoogleRegisterConsented(true)}
+								/>
+							</div>
+
+							<AlertDialogFooter>
+								<AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
+								<AlertDialogAction
+									disabled={isPending || !googleRegisterConsented}
+									onClick={e => {
+										e.preventDefault()
+										handleConfirmGoogleConsent()
+									}}
+								>
+									Continue with Google
+								</AlertDialogAction>
+							</AlertDialogFooter>
+						</AlertDialogContent>
+					</AlertDialog>
 
 					<AuthWhatYouGetHover className="-mt-1 sm:-mt-2" />
 				</CardContent>

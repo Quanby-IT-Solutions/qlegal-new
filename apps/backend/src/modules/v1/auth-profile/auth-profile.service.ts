@@ -6,6 +6,7 @@ import {
 	enpProfiles,
 	hypervergeTransactions,
 	subOrgs,
+	accounts,
 	users,
 } from "@repo/db/schema"
 
@@ -295,6 +296,20 @@ export class AuthProfileService {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
+		// Google OAuth users should be treated as verified.
+		let emailVerified = userRow.emailVerified
+		if (!emailVerified) {
+			const [google] = await db
+				.select({ id: accounts.accountId })
+				.from(accounts)
+				.where(and(eq(accounts.userId, userId), eq(accounts.providerId, "google")))
+				.limit(1)
+			if (google) {
+				emailVerified = true
+				await db.update(users).set({ emailVerified: true, updatedAt: new Date() }).where(eq(users.id, userId))
+			}
+		}
+
 		let [enpRow] = await db
 			.select()
 			.from(enpProfiles)
@@ -346,6 +361,7 @@ export class AuthProfileService {
 			return {
 				id: userRow.id,
 				email: userRow.email,
+				emailVerified,
 				name: userRow.name,
 				role,
 				avatarUrl: userRow.image ?? null,
@@ -381,6 +397,7 @@ export class AuthProfileService {
 			return {
 				id: userRow.id,
 				email: userRow.email,
+				emailVerified,
 				name: userRow.name,
 				role,
 				avatarUrl: userRow.image ?? null,
@@ -417,6 +434,7 @@ export class AuthProfileService {
 		return {
 			id: userRow.id,
 			email: userRow.email,
+			emailVerified,
 			name: userRow.name,
 			role: "client",
 			avatarUrl: userRow.image ?? null,

@@ -4,14 +4,16 @@ import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { authClient } from "@/services/better-auth/auth-client"
+import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
-import { navigateAfterAuth } from "@/features/auth/lib/navigate-after-auth"
+import { navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
 
 import type { Register } from "./register.schema"
 
 export function useRegisterMutation(options?: { postAuthRedirectPath?: string | null }) {
 	const router = useRouter()
 	const queryClient = useQueryClient()
+	void options
 
 	return useMutation({
 		mutationFn: async (data: Register) => {
@@ -22,8 +24,16 @@ export function useRegisterMutation(options?: { postAuthRedirectPath?: string | 
 			return result
 		},
 		onSuccess: async () => {
-			queryClient.invalidateQueries({ queryKey: sessionKeys.all })
-			await navigateAfterAuth(router, options?.postAuthRedirectPath)
+			queryClient.removeQueries()
+			await queryClient.invalidateQueries({ queryKey: sessionKeys.all })
+			// Fire-and-forget: request OTP after registration so the email arrives quickly.
+			try {
+				// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI inference gap
+				await (orpcClient as any).emailMfa.requestOtp()
+			} catch {
+				// Ignore (e.g. rate limit) — the verify page can request when needed.
+			}
+			await navigateToMfa(router)
 		},
 	})
 }

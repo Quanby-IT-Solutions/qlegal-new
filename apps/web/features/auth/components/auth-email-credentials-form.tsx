@@ -20,6 +20,7 @@ interface AuthEmailCredentialsFormProps {
 	className?: string
 	consented?: boolean
 	onConsented?: () => void
+	onConsentChange?: (next: boolean) => void
 	termsUrl?: string | null
 	privacyUrl?: string | null
 }
@@ -44,11 +45,14 @@ export function AuthEmailCredentialsForm({
 	className,
 	consented,
 	onConsented,
+	onConsentChange,
 	termsUrl,
 	privacyUrl,
 }: AuthEmailCredentialsFormProps) {
 	const isRegister = mode === "register"
-	const isConsentControlled = typeof consented === "boolean" && typeof onConsented === "function"
+	const isConsentControlled =
+		typeof consented === "boolean" &&
+		(typeof onConsentChange === "function" || typeof onConsented === "function")
 	const [localHasConsented, setLocalHasConsented] = React.useState(false)
 	const hasConsented = isConsentControlled ? consented : localHasConsented
 
@@ -178,6 +182,31 @@ export function AuthEmailCredentialsForm({
 					}}
 				/>
 
+				{isRegister ? (
+					<div className="mt-2 sm:mt-2.5">
+						<TermsPrivacyNote
+							consentRequired
+							consented={hasConsented}
+							onConsentChange={
+								isConsentControlled
+									? onConsentChange
+									: next => {
+											setLocalHasConsented(next)
+										}
+							}
+							onConsented={
+								isConsentControlled
+									? onConsented
+									: () => {
+											setLocalHasConsented(true)
+										}
+							}
+							termsUrl={termsUrl}
+							privacyUrl={privacyUrl}
+						/>
+					</div>
+				) : null}
+
 				<Button
 					type="submit"
 					disabled={isPending || (isRegister && !hasConsented)}
@@ -195,22 +224,6 @@ export function AuthEmailCredentialsForm({
 							? "Create account"
 							: "Sign in with email"}
 				</Button>
-
-				{isRegister ? (
-					<TermsPrivacyNote
-						consentRequired
-						consented={hasConsented}
-						onConsented={
-							isConsentControlled
-								? onConsented
-								: () => {
-										setLocalHasConsented(true)
-									}
-						}
-						termsUrl={termsUrl}
-						privacyUrl={privacyUrl}
-					/>
-				) : null}
 			</FieldGroup>
 		</form>
 	)

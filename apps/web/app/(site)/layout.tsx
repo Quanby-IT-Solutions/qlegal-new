@@ -2,6 +2,7 @@ import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
+import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { SiteNavServer } from "@/features/navigation/components/site-nav-server"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
@@ -14,6 +15,14 @@ export default async function SiteLayout({
 
 	if (auth.kind === "unauthenticated") {
 		redirect("/")
+	}
+
+	// Enforce MFA for every login session (backend guard will also block API calls).
+	if (auth.kind === "authenticated") {
+		const mfa = await loadEmailMfaStatus()
+		if (mfa && mfa.mfaVerified === false) {
+			redirect("/mfa")
+		}
 	}
 
 	const shell = (
