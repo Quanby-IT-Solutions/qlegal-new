@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 
-import type { UserProfile } from "@repo/contracts"
+import type { MaintenanceWindow, UserProfile } from "@repo/contracts"
 
 import { orpc } from "@/services/orpc/client"
 
@@ -15,5 +15,14 @@ export function useAuthProfileMeQuery(initialProfile?: UserProfile | null) {
 		...(initialProfile !== null && initialProfile !== undefined
 			? { initialData: initialProfile }
 			: {}),
+	})
+}
+
+export function useMaintenanceNoticesQuery(lookaheadDays = 14) {
+	return useQuery<MaintenanceWindow[]>({
+		...api.maintenance.listForUser.queryOptions({
+			input: { lookaheadDays },
+			staleTime: 60 * 1000,
+		}),
 	})
 }

@@ -1,0 +1,168 @@
+"use client"
+
+import * as React from "react"
+import { format } from "date-fns"
+import { toast } from "sonner"
+
+import type { CreateMaintenanceWindowInput, MaintenanceWindow } from "@repo/contracts"
+
+import { Button } from "@/core/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
+import { Textarea } from "@/core/components/ui/textarea"
+import {
+	useAdminMaintenanceWindowsQuery,
+	useCreateMaintenanceWindowMutation,
+} from "@/features/admin/api/admin.hooks"
+
+function toIsoFromLocal(value: string): string {
+	return new Date(value).toISOString()
+}
+
+function toLocalDefault(date: Date): string {
+	const pad = (n: number) => String(n).padStart(2, "0")
+	const y = date.getFullYear()
+	const m = pad(date.getMonth() + 1)
+	const d = pad(date.getDate())
+	const h = pad(date.getHours())
+	const mm = pad(date.getMinutes())
+	return `${y}-${m}-${d}T${h}:${mm}`
+}
+
+function formatWindow(item: MaintenanceWindow): string {
+	const starts = format(new Date(item.startsAt), "PPp")
+	const ends = format(new Date(item.endsAt), "PPp")
+	return `${starts} - ${ends} (${item.durationMinutes} min)`
+}
+
+export function AdminMaintenanceSettings() {
+	const maintenanceQ = useAdminMaintenanceWindowsQuery()
+	const create = useCreateMaintenanceWindowMutation()
+
+	const now = new Date()
+	const oneWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
+	const [title, setTitle] = React.useState("Scheduled Maintenance")
+	const [message, setMessage] = React.useState(
+		"We'll perform scheduled maintenance. Some platform features may be unavailable during this window."
+	)
+	const [audience, setAudience] = React.useState<"all" | "enp" | "client">("all")
+	const [startsAt, setStartsAt] = React.useState(toLocalDefault(oneWeek))
+	const [endsAt, setEndsAt] = React.useState(toLocalDefault(new Date(oneWeek.getTime() + 60 * 60000)))
+
+	const onSubmit = (e: React.FormEvent) => {
+		e.preventDefault()
+		const input: CreateMaintenanceWindowInput = {
+			title,
+			message,
+			audience,
+			startsAt: toIsoFromLocal(startsAt),
+			endsAt: toIsoFromLocal(endsAt),
+		}
+		void create
+			.mutateAsync(input)
+			.then(() => {
+				toast.success("Maintenance notice scheduled")
+			})
+			.catch((err: unknown) => {
+				const text = err instanceof Error ? err.message : "Could not schedule maintenance"
+				toast.error(text)
+			})
+	}
+
+	return (
+		<div className="space-y-6">
+			<Card>
+				<CardHeader>
+					<CardTitle>Schedule Maintenance Notice</CardTitle>
+					<CardDescription>
+						Create an upcoming maintenance window. Users will see this notice on their dashboard.
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<form className="space-y-4" onSubmit={onSubmit}>
+						<div className="space-y-2">
+							<Label htmlFor="maintenance-title">Title</Label>
+							<Input
+								id="maintenance-title"
+								value={title}
+								onChange={e => setTitle(e.target.value)}
+								maxLength={120}
+								required
+							/>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="maintenance-message">Message</Label>
+							<Textarea
+								id="maintenance-message"
+								value={message}
+								onChange={e => setMessage(e.target.value)}
+								maxLength={2000}
+								rows={3}
+								required
+							/>
+						</div>
+						<div className="grid gap-4 sm:grid-cols-3">
+							<div className="space-y-2">
+								<Label htmlFor="maintenance-audience">Audience</Label>
+								<select
+									id="maintenance-audience"
+									value={audience}
+									onChange={e => setAudience(e.target.value as "all" | "enp" | "client")}
+									className="border-input bg-background w-full rounded-md border px-3 py-2 text-sm"
+								>
+									<option value="all">All users (ENP + Client)</option>
+									<option value="enp">ENP only</option>
+									<option value="client">Client only</option>
+								</select>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="maintenance-starts">Starts</Label>
+								<Input
+									id="maintenance-starts"
+									type="datetime-local"
+									value={startsAt}
+									onChange={e => setStartsAt(e.target.value)}
+									required
+								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="maintenance-ends">Ends</Label>
+								<Input
+									id="maintenance-ends"
+									type="datetime-local"
+									value={endsAt}
+									onChange={e => setEndsAt(e.target.value)}
+									required
+								/>
+							</div>
+						</div>
+						<Button type="submit" disabled={create.isPending}>
+							{create.isPending ? "Scheduling..." : "Schedule maintenance"}
+						</Button>
+					</form>
+				</CardContent>
+			</Card>
+
+			<Card>
+				<CardHeader>
+					<CardTitle>Upcoming Maintenance Windows</CardTitle>
+				</CardHeader>
+				<CardContent className="space-y-3">
+					{maintenanceQ.isPending ? <p className="text-sm">Loading...</p> : null}
+					{(maintenanceQ.data as MaintenanceWindow[] | undefined)?.length ? (
+						(maintenanceQ.data as MaintenanceWindow[]).map(item => (
+							<div key={item.id} className="rounded-md border p-3">
+								<p className="text-sm font-semibold">{item.title}</p>
+								<p className="text-muted-foreground text-xs">{formatWindow(item)}</p>
+								<p className="text-sm">{item.message}</p>
+							</div>
+						))
+					) : (
+						<p className="text-muted-foreground text-sm">No upcoming maintenance scheduled.</p>
+					)}
+				</CardContent>
+			</Card>
+		</div>
+	)
+}

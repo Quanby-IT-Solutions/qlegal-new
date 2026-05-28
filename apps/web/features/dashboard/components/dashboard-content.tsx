@@ -31,7 +31,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { format } from "date-fns"
 import { toast } from "sonner"
 
-import type { Appointment, UserProfile } from "@repo/contracts"
+import type { Appointment, MaintenanceWindow, UserProfile } from "@repo/contracts"
 
 import { ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
@@ -47,11 +47,47 @@ import {
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useAppointmentsQuery } from "@/features/appointments/api/appointments.hooks"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	useAuthProfileMeQuery,
+	useMaintenanceNoticesQuery,
+} from "@/features/dashboard/api/dashboard.hooks"
 import { BecomeEnpCard } from "@/features/dashboard/components/become-enp-card"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
 
 const SC_EFILING_URL = "https://efiling.sc.judiciary.gov.ph"
+function maintenanceNoticeCopy(window: MaintenanceWindow): string {
+	const starts = format(new Date(window.startsAt), "PPp")
+	const ends = format(new Date(window.endsAt), "PPp")
+	const duration =
+		window.durationMinutes >= 60
+			? `${Math.floor(window.durationMinutes / 60)}h ${window.durationMinutes % 60}m`
+			: `${window.durationMinutes}m`
+	return `${starts} to ${ends} (${duration})`
+}
+
+function MaintenanceNoticesBanner({ notices }: { notices: MaintenanceWindow[] }) {
+	if (notices.length === 0) return null
+	return (
+		<Card className="border-amber-500/40 bg-amber-500/5 shadow-sm">
+			<CardHeader className="pb-3">
+				<CardTitle className="text-base">Scheduled Maintenance Notice</CardTitle>
+				<CardDescription>
+					Advance notice for upcoming platform maintenance windows.
+				</CardDescription>
+			</CardHeader>
+			<CardContent className="space-y-3">
+				{notices.map(notice => (
+					<div key={notice.id} className="rounded-md border border-amber-500/30 p-3">
+						<p className="text-sm font-semibold">{notice.title}</p>
+						<p className="text-muted-foreground text-xs">{maintenanceNoticeCopy(notice)}</p>
+						<p className="text-sm">{notice.message}</p>
+					</div>
+				))}
+			</CardContent>
+		</Card>
+	)
+}
+
 
 type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
 
@@ -317,6 +353,7 @@ function ProfileHeaderCard({ profile }: { profile: UserProfile }) {
 
 function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const apptQ = useAppointmentsQuery()
+	const maintenanceQ = useMaintenanceNoticesQuery()
 	const pendingAppointments = React.useMemo(() => {
 		const rows = apptQ.data
 		if (!Array.isArray(rows)) return []
@@ -371,6 +408,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 
 	return (
 		<div className="space-y-8">
+			<MaintenanceNoticesBanner notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []} />
 			<ProfileHeaderCard profile={profile} />
 
 			{/* Status tiles — onboarding through SC commission */}
@@ -608,6 +646,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 
 function ClientDashboard({ profile }: { profile: UserProfile }) {
 	const apptQ = useAppointmentsQuery()
+	const maintenanceQ = useMaintenanceNoticesQuery()
 	const upcomingCount = React.useMemo(() => {
 		const rows = apptQ.data
 		if (!Array.isArray(rows)) return 0
@@ -627,6 +666,7 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 
 	return (
 		<div className="space-y-8">
+			<MaintenanceNoticesBanner notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []} />
 			<ProfileHeaderCard profile={profile} />
 
 			<BecomeEnpCard profile={profile} />

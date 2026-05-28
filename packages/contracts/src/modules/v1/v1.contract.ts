@@ -8,6 +8,7 @@ import { contractAiContract } from "./contract-ai/contract-ai.contract.js"
 import { documentReviewRequestsContract } from "./document-review-requests/document-review-requests.contract.js"
 import { v1Example } from "./examples/v1.example.js"
 import { healthContract } from "./health/health.contract.js"
+import { maintenanceContract } from "./maintenance/maintenance.contract.js"
 import { messagesContract } from "./messages/messages.contract.js"
 import { onboardingContract } from "./onboarding/onboarding.contract.js"
 import { paymentsContract } from "./payments/payments.contract.js"
@@ -28,6 +29,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		health: healthContract,
 		example: v1Example,
 		ticket: ticketContract,
+		maintenance: maintenanceContract,
 		authProfile: authProfileContract,
 		onboarding: onboardingContract,
 		certExam: certExamContract,
