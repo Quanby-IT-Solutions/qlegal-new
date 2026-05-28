@@ -115,6 +115,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Fetch PR base for Turborepo affected tasks
+        if: github.event_name == 'pull_request'
+        run: git fetch --no-tags origin "${{ github.event.pull_request.base.sha }}"
+
       - name: Run tests (affected on PRs, full suite on branch pushes)
         id: run-tests
         run: |
@@ -124,6 +128,7 @@ jobs:
             pnpm turbo test:cov
           fi
         env:
+          TURBO_SCM_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
 
