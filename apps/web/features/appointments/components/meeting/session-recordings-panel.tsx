@@ -68,10 +68,7 @@ export function SessionRecordingsPanel({
 											Preview
 										</Button>
 									</a>
-									<a
-										href={getRecordingHref(recording.fileObjectId)}
-										download={recording.fileName}
-									>
+									<a href={getRecordingHref(recording.fileObjectId)} download={recording.fileName}>
 										<Button type="button" size="sm" variant="outline">
 											Download again
 										</Button>
@@ -84,9 +81,7 @@ export function SessionRecordingsPanel({
 											disabled={Boolean(isDeletingRecording?.(recording.fileObjectId))}
 											onClick={() => onDeleteRecording(recording.fileObjectId)}
 										>
-											{isDeletingRecording?.(recording.fileObjectId)
-												? "Deleting..."
-												: "Delete"}
+											{isDeletingRecording?.(recording.fileObjectId) ? "Deleting..." : "Delete"}
 										</Button>
 									) : null}
 								</div>

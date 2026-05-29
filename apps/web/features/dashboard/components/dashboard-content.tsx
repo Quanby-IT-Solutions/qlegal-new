@@ -71,9 +71,7 @@ function MaintenanceNoticesBanner({ notices }: { notices: MaintenanceWindow[] })
 		<Card className="border-amber-500/40 bg-amber-500/5 shadow-sm">
 			<CardHeader className="pb-3">
 				<CardTitle className="text-base">Scheduled Maintenance Notice</CardTitle>
-				<CardDescription>
-					Advance notice for upcoming platform maintenance windows.
-				</CardDescription>
+				<CardDescription>Advance notice for upcoming platform maintenance windows.</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">
 				{notices.map(notice => (
@@ -87,7 +85,6 @@ function MaintenanceNoticesBanner({ notices }: { notices: MaintenanceWindow[] })
 		</Card>
 	)
 }
-
 
 type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
 
@@ -408,7 +405,9 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 
 	return (
 		<div className="space-y-8">
-			<MaintenanceNoticesBanner notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []} />
+			<MaintenanceNoticesBanner
+				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
+			/>
 			<ProfileHeaderCard profile={profile} />
 
 			{/* Status tiles — onboarding through SC commission */}
@@ -666,7 +665,9 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 
 	return (
 		<div className="space-y-8">
-			<MaintenanceNoticesBanner notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []} />
+			<MaintenanceNoticesBanner
+				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
+			/>
 			<ProfileHeaderCard profile={profile} />
 
 			<BecomeEnpCard profile={profile} />

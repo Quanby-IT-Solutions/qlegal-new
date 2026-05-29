@@ -151,7 +151,9 @@ export function useDeleteMeetingRecordingGlobalMutation() {
 			}) as Promise<{ ok: boolean }>,
 		onSuccess: async (_data, variables) => {
 			await queryClient.invalidateQueries({
-				queryKey: api.appointment.listMeetingRecordings.key({ input: { id: variables.appointmentId } }),
+				queryKey: api.appointment.listMeetingRecordings.key({
+					input: { id: variables.appointmentId },
+				}),
 			})
 			await queryClient.invalidateQueries({
 				queryKey: api.appointment.listAllMeetingRecordings.key({ input: {} }),

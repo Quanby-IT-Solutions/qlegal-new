@@ -7,7 +7,13 @@ import { toast } from "sonner"
 import type { CreateMaintenanceWindowInput, MaintenanceWindow } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
@@ -48,7 +54,9 @@ export function AdminMaintenanceSettings() {
 	)
 	const [audience, setAudience] = React.useState<"all" | "enp" | "client">("all")
 	const [startsAt, setStartsAt] = React.useState(toLocalDefault(oneWeek))
-	const [endsAt, setEndsAt] = React.useState(toLocalDefault(new Date(oneWeek.getTime() + 60 * 60000)))
+	const [endsAt, setEndsAt] = React.useState(
+		toLocalDefault(new Date(oneWeek.getTime() + 60 * 60000))
+	)
 
 	const onSubmit = (e: React.FormEvent) => {
 		e.preventDefault()

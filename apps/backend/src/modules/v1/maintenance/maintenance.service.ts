@@ -106,15 +106,9 @@ export class MaintenanceService {
 					isNull(maintenanceWindows.cancelledAt),
 					or(
 						// Upcoming within lookahead window.
-						and(
-							gte(maintenanceWindows.startsAt, now),
-							lte(maintenanceWindows.startsAt, upper)
-						),
+						and(gte(maintenanceWindows.startsAt, now), lte(maintenanceWindows.startsAt, upper)),
 						// Currently active window.
-						and(
-							lte(maintenanceWindows.startsAt, now),
-							gte(maintenanceWindows.endsAt, now)
-						)
+						and(lte(maintenanceWindows.startsAt, now), gte(maintenanceWindows.endsAt, now))
 					),
 					inArray(maintenanceWindows.audience, roleScopes)
 				)

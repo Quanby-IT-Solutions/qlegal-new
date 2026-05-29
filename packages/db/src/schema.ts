@@ -357,11 +357,7 @@ export const maintenanceWindows = createTable(
 			.default(sql`gen_random_uuid()::text`),
 		title: t.text("title").notNull(),
 		message: t.text("message").notNull(),
-		audience: t
-			.text("audience")
-			.notNull()
-			.default("all")
-			.$type<"all" | "enp" | "client">(),
+		audience: t.text("audience").notNull().default("all").$type<"all" | "enp" | "client">(),
 		startsAt: t.timestamp("starts_at").notNull(),
 		endsAt: t.timestamp("ends_at").notNull(),
 		createdByUserId: t.text("created_by_user_id").references(() => users.id, {

@@ -141,7 +141,9 @@ export class MeetingDocumentsController {
 		})
 
 		const body = (req.body ?? {}) as Record<string, unknown>
-		const fileName = String(body["file_name"] ?? file.originalname ?? "meeting-recording.webm").trim()
+		const fileName = String(
+			body["file_name"] ?? file.originalname ?? "meeting-recording.webm"
+		).trim()
 
 		const { appointment, enpSubOrgId } =
 			await this.appointments.resolveEnpSubOrgIdForAppointment(appointmentId)

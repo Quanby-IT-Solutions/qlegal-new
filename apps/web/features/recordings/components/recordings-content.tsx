@@ -22,9 +22,9 @@ export function RecordingsContent() {
 		void deleteMutation
 			.mutateAsync({ appointmentId: recording.appointmentId, fileObjectId: recording.fileObjectId })
 			.then(
-			() => toast.success("Recording deleted."),
-			e => toast.error(getOrpcMutationErrorMessage(e, "Could not delete recording."))
-		)
+				() => toast.success("Recording deleted."),
+				e => toast.error(getOrpcMutationErrorMessage(e, "Could not delete recording."))
+			)
 	}
 
 	return (

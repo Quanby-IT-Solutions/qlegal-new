@@ -1146,7 +1146,8 @@ export class AppointmentsService {
 
 		if (!file) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Recording file is missing, not owned by you, or not marked as a session recording",
+				message:
+					"Recording file is missing, not owned by you, or not marked as a session recording",
 			})
 		}
 
