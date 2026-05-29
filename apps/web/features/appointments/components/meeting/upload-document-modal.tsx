@@ -89,7 +89,7 @@ export function UploadDocumentModal({
 
 	React.useEffect(() => {
 		if (!open || !isEnp) return
-		if (defaultFeePhp != null && defaultFeePhp > 0) {
+		if (defaultFeePhp !== null && defaultFeePhp !== undefined && defaultFeePhp > 0) {
 			setFees(String(defaultFeePhp))
 		}
 	}, [open, isEnp, defaultFeePhp])
@@ -293,7 +293,7 @@ export function UploadDocumentModal({
 								</p>
 							) : (
 								<p className="text-muted-foreground text-xs">
-									{defaultFeePhp != null && defaultFeePhp > 0
+									{defaultFeePhp !== null && defaultFeePhp !== undefined && defaultFeePhp > 0
 										? "Pre-filled from your directory base fee — you can change it for this document."
 										: "Enter the fee for this instrument. It is recorded for the notarial book."}
 								</p>

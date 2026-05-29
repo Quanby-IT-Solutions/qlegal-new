@@ -144,7 +144,7 @@ function DocumentInstrumentCard({
 	const [feeInput, setFeeInput] = React.useState("")
 	const [feeInputError, setFeeInputError] = React.useState<string | null>(null)
 	const [feeDraft, setFeeDraft] = React.useState(
-		attachment.feePhp != null ? String(attachment.feePhp) : ""
+		attachment.feePhp !== null && attachment.feePhp !== undefined ? String(attachment.feePhp) : ""
 	)
 	const [feeDraftError, setFeeDraftError] = React.useState<string | null>(null)
 	const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false)
@@ -173,12 +173,14 @@ function DocumentInstrumentCard({
 	const feeIsDirty = draftFeePhp !== null && draftFeePhp !== savedFeePhp
 
 	React.useEffect(() => {
-		setFeeDraft(attachment.feePhp != null ? String(attachment.feePhp) : "")
+		setFeeDraft(
+			attachment.feePhp !== null && attachment.feePhp !== undefined ? String(attachment.feePhp) : ""
+		)
 		setFeeDraftError(null)
 	}, [attachment.feePhp])
 
 	function openCreateProjectFlow() {
-		if (attachment.feePhp != null && attachment.feePhp > 0) {
+		if (attachment.feePhp !== null && attachment.feePhp !== undefined && attachment.feePhp > 0) {
 			void submitCreateProject(attachment.feePhp)
 			return
 		}
@@ -334,13 +336,13 @@ function DocumentInstrumentCard({
 							</p>
 						) : (
 							<p className="text-muted-foreground text-xs">
-								{savedFeePhp != null && savedFeePhp > 0
+								{savedFeePhp !== null && savedFeePhp !== undefined && savedFeePhp > 0
 									? `Saved: ₱${savedFeePhp.toLocaleString()}. You can change this until signing is underway.`
 									: "Set the fee for this instrument (required before creating the signing project)."}
 							</p>
 						)}
 					</div>
-				) : savedFeePhp != null && savedFeePhp > 0 ? (
+				) : savedFeePhp !== null && savedFeePhp !== undefined && savedFeePhp > 0 ? (
 					<p className="text-muted-foreground text-xs">
 						<span className="font-medium">Fee:</span> ₱{savedFeePhp.toLocaleString()}
 					</p>
@@ -587,7 +589,7 @@ export function SessionDocumentsPanel({
 					)
 					return
 				}
-				if (payload.feePhp == null || payload.feePhp <= 0) {
+				if (payload.feePhp === null || payload.feePhp === undefined || payload.feePhp <= 0) {
 					toast.error("Enter a notarization fee greater than zero (PHP).")
 					return
 				}
