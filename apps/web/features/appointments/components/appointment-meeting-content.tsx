@@ -5,6 +5,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ConnectionStateToast, LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { Appointment, JoinTokenPayload, MeetingRecording } from "@repo/contracts"
@@ -15,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/t
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
+import { orpc } from "@/services/orpc/client"
 import { joinSessionRoom, leaveSessionRoom, subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useAppointmentQuery,
@@ -40,6 +42,7 @@ import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
 import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
 import { MeetingRecorderButton } from "./meeting/meeting-recorder-button"
 import { MeetingRecordingNoticeOverlay } from "./meeting/meeting-recording-notice-overlay"
+import { MeetingRecordingStatusBanner } from "./meeting/meeting-recording-status-banner"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionDocumentsPanel } from "./meeting/session-documents-panel"
@@ -54,6 +57,7 @@ export function AppointmentMeetingContent({
 	guestInviteToken?: string | null
 }) {
 	const router = useRouter()
+	const queryClient = useQueryClient()
 	const isGuestInvite = Boolean(guestInviteToken)
 	const { data: session, isPending: sessionPending } = authClient.useSession()
 	const [payload, setPayload] = React.useState<JoinTokenPayload | null>(() =>
@@ -408,6 +412,12 @@ export function AppointmentMeetingContent({
 							</p>
 						</div>
 						<Badge variant="secondary">{roleLabel}</Badge>
+						{payload.sessionRoomId ? (
+							<MeetingRecordingStatusBanner
+								sessionRoomId={payload.sessionRoomId}
+								isEnp={isEnp}
+							/>
+						) : null}
 						<span className="text-muted-foreground truncate text-xs" title={payload.displayName}>
 							{payload.displayName}
 						</span>
@@ -431,11 +441,18 @@ export function AppointmentMeetingContent({
 								onRecordingSaved={({ filename, blob }) => {
 									void (async () => {
 										try {
-											const file = new File([blob], filename, { type: blob.type || "video/webm" })
+											const file = new File([blob], filename, {
+												type: blob.type || "video/webm",
+											})
 											await uploadMeetingRecordingFile({
 												file,
 												appointmentId,
 												fileName: filename,
+											})
+											await queryClient.invalidateQueries({
+												queryKey: orpc.appointment.listMeetingRecordings.key({
+													input: { id: appointmentId },
+												}),
 											})
 											toast.success("Recording uploaded to storage.")
 										} catch (e) {
@@ -552,9 +569,9 @@ export function AppointmentMeetingContent({
 									</TabsContent>
 									<TabsContent
 										value="docs"
-										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pt-0.5 pb-2"
 									>
-										<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
+										<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-3 pb-8 [scrollbar-gutter:stable]">
 											<SessionDocumentsPanel
 												appointmentId={appointmentId}
 												isEnp={isEnp}

@@ -261,28 +261,31 @@ function DocumentInstrumentCard({
 		}
 	}
 
+	const metaLine = [typeLabel, sizeText, mimeLabel(attachment.mimeType)].join(" · ")
+	const showFeeEditor = isEnp && !signingComplete
+	const showFeeReadOnly =
+		!showFeeEditor &&
+		savedFeePhp !== null &&
+		savedFeePhp !== undefined &&
+		savedFeePhp > 0
+
 	return (
-		<Card className="flex min-h-0 flex-col overflow-visible shadow-sm">
-			<CardHeader className="space-y-2 px-3 pt-4 pb-3">
-				<CardTitle className="flex flex-col gap-2 text-sm leading-snug font-semibold sm:flex-row sm:items-start">
-					<div className="flex shrink-0 items-start gap-2">
-						<span className="text-muted-foreground mt-0.5 text-xs">≡</span>
-						<span className="bg-muted inline-flex size-7 shrink-0 items-center justify-center rounded-md text-sm">
-							📄
-						</span>
-					</div>
-					<div className="min-w-0 flex-1 space-y-1.5">
-						<p className="text-sm leading-snug font-medium break-words">{docName}</p>
-						<p className="text-muted-foreground text-xs">
-							<span className="font-medium">Type:</span> {typeLabel}
-						</p>
+		<Card
+			data-size="sm"
+			className="flex min-h-0 flex-col gap-3 overflow-visible py-3 shadow-sm"
+		>
+			<CardHeader className="gap-1 px-3 pb-0">
+				<div className="flex items-start justify-between gap-2">
+					<div className="min-w-0 flex-1">
+						<CardTitle className="text-sm leading-snug font-semibold break-words">{docName}</CardTitle>
+						<CardDescription className="text-xs leading-relaxed">{metaLine}</CardDescription>
 					</div>
 					{isEnp ? (
 						<Button
 							type="button"
 							variant="ghost"
 							size="sm"
-							className="text-destructive hover:text-destructive ms-auto shrink-0"
+							className="text-destructive hover:text-destructive h-8 shrink-0 px-2 text-xs"
 							disabled={!canDeleteDocument || isDeletingThis}
 							onClick={() => setDeleteDialogOpen(true)}
 							title={
@@ -294,25 +297,22 @@ function DocumentInstrumentCard({
 							{isDeletingThis ? "Deleting…" : "Delete"}
 						</Button>
 					) : null}
-				</CardTitle>
-				<CardDescription className="text-muted-foreground text-xs leading-relaxed">
-					{isPrincipalUpload
-						? "Uploaded by the principal during this session."
-						: "Uploaded for this session."}
-				</CardDescription>
+				</div>
 			</CardHeader>
 			<CardContent className="flex flex-1 flex-col gap-3 px-3 pt-0 pb-4">
-				{isEnp ? (
-					<div className="space-y-1.5 rounded-md border border-dashed p-3">
-						<Label htmlFor={`fee-edit-${attachment.fileObjectId}`}>Notarization fee (PHP)</Label>
-						<div className="flex flex-wrap items-end gap-2">
+				{showFeeEditor ? (
+					<div className="space-y-2 rounded-md border border-dashed p-2.5">
+						<Label htmlFor={`fee-edit-${attachment.fileObjectId}`} className="text-xs">
+							Notarization fee (PHP)
+						</Label>
+						<div className="flex flex-wrap items-center gap-2">
 							<Input
 								id={`fee-edit-${attachment.fileObjectId}`}
 								type="number"
 								min={1}
 								step={1}
 								inputMode="numeric"
-								className="max-w-[10rem]"
+								className="h-8 max-w-[7.5rem] text-xs"
 								value={feeDraft}
 								onChange={e => {
 									setFeeDraft(e.target.value)
@@ -324,35 +324,26 @@ function DocumentInstrumentCard({
 								type="button"
 								size="sm"
 								variant="secondary"
+								className="h-8 text-xs"
 								disabled={!feeIsDirty || isUpdatingFeeThis}
 								onClick={() => void saveDocumentFee()}
 							>
-								{isUpdatingFeeThis ? "Saving…" : "Save fee"}
+								{isUpdatingFeeThis ? "Saving…" : "Save"}
 							</Button>
 						</div>
 						{feeDraftError ? (
 							<p className="text-destructive text-xs" role="alert">
 								{feeDraftError}
 							</p>
-						) : (
-							<p className="text-muted-foreground text-xs">
-								{savedFeePhp !== null && savedFeePhp !== undefined && savedFeePhp > 0
-									? `Saved: ₱${savedFeePhp.toLocaleString()}. You can change this until signing is underway.`
-									: "Set the fee for this instrument (required before creating the signing project)."}
+						) : savedFeePhp !== null && savedFeePhp !== undefined && savedFeePhp > 0 ? (
+							<p className="text-muted-foreground text-[11px]">
+								Saved: ₱{savedFeePhp.toLocaleString()}
 							</p>
-						)}
+						) : null}
 					</div>
-				) : savedFeePhp !== null && savedFeePhp !== undefined && savedFeePhp > 0 ? (
+				) : showFeeReadOnly ? (
 					<p className="text-muted-foreground text-xs">
-						<span className="font-medium">Fee:</span> ₱{savedFeePhp.toLocaleString()}
-					</p>
-				) : null}
-				<p className="text-muted-foreground text-xs">
-					{sizeText} • {mimeLabel(attachment.mimeType)}
-				</p>
-				{isEnp && !canDeleteDocument && assignmentsQ.isSuccess && assignedSignerCount > 0 ? (
-					<p className="text-muted-foreground text-xs">
-						This document cannot be deleted after signers have been assigned.
+						Fee: ₱{savedFeePhp.toLocaleString()}
 					</p>
 				) : null}
 				{!hasDoconchainProject ? (
@@ -379,46 +370,44 @@ function DocumentInstrumentCard({
 						</p>
 					)
 				) : null}
-				<div className="flex flex-col gap-2">
+				<div className="flex flex-wrap items-center gap-2">
 					{signersStatusLoading ? (
-						<p className="text-muted-foreground text-xs">Loading document status…</p>
+						<p className="text-muted-foreground text-xs">Loading…</p>
 					) : signingComplete ? (
 						<>
-							<p className="text-xs font-medium text-green-600 dark:text-green-500">
-								{notarizedPdfOpening
-									? "Loading notarized PDF…"
-									: "All signers signed — use View or Download for the notarized PDF"}
-							</p>
-							<div className="flex flex-wrap gap-2">
-								<Button
-									type="button"
-									size="sm"
-									title="Sealed notarized PDF from DocOnChain"
-									disabled={notarizedPdfOpening}
-									onClick={() => void handleViewNotarizedPdf()}
-								>
-									{notarizedPdfOpening ? "Loading PDF…" : "View"}
-								</Button>
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									title="Sealed notarized PDF from DocOnChain"
-									disabled={notarizedPdfOpening}
-									onClick={() => void handleDownloadNotarizedPdf()}
-								>
-									Download
-								</Button>
-							</div>
+							<Button
+								type="button"
+								size="sm"
+								className="h-8 text-xs"
+								title="Sealed notarized PDF from DocOnChain"
+								disabled={notarizedPdfOpening}
+								onClick={() => void handleViewNotarizedPdf()}
+							>
+								{notarizedPdfOpening ? "Loading…" : "View notarized"}
+							</Button>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								className="h-8 text-xs"
+								title="Sealed notarized PDF from DocOnChain"
+								disabled={notarizedPdfOpening}
+								onClick={() => void handleDownloadNotarizedPdf()}
+							>
+								Download
+							</Button>
 						</>
 					) : (
-						<div className="flex flex-wrap gap-2">
+						<>
 							<a
 								href={originalHref}
 								target="_blank"
 								rel="noopener noreferrer"
 								title="Original upload (requires sign-in)"
-								className={cn(buttonVariants({ variant: "outline", size: "sm" }), "inline-flex")}
+								className={cn(
+									buttonVariants({ variant: "outline", size: "sm" }),
+									"inline-flex h-8 text-xs"
+								)}
 							>
 								View
 							</a>
@@ -426,11 +415,14 @@ function DocumentInstrumentCard({
 								href={originalHref}
 								download={downloadName}
 								title="Original upload (requires sign-in)"
-								className={cn(buttonVariants({ variant: "outline", size: "sm" }), "inline-flex")}
+								className={cn(
+									buttonVariants({ variant: "outline", size: "sm" }),
+									"inline-flex h-8 text-xs"
+								)}
 							>
 								Download
 							</a>
-						</div>
+						</>
 					)}
 				</div>
 				<AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
@@ -505,31 +497,34 @@ function DocumentInstrumentCard({
 					</DialogContent>
 				</Dialog>
 
-				<DocumentActions
-					meetingId={meetingId}
-					documentId={attachment.fileObjectId}
-					projectUuid={attachment.doconchainProjectUuid?.trim() || null}
-					hasDoconchainProject={Boolean(attachment.doconchainProjectUuid?.trim())}
-					participants={participants}
-					participantsLoaded={participantsLoaded}
-					isEnp={isEnp}
-					enpUserId={enpUserId}
-					currentUserId={currentUserId}
-					currentUserEmail={currentUserEmail}
-					onPlotSignature={documentId => {
-						const uuid = attachment.doconchainProjectUuid?.trim() ?? ""
-						const email = currentUserEmail ?? ""
-						void documentSigning.handleSignClick(uuid, email, documentId, true)
-					}}
-					onSignClick={documentSigning.handleSignClick}
-					onPreGenerateSignLink={documentSigning.preGenerateSignLink}
-					isLocallySigned={documentSigning.isLocallySigned}
-					isPlottingThisDocument={documentSigning.plottingDocumentId === attachment.fileObjectId}
-					isSigningThisDocument={documentSigning.signingDocumentId === attachment.fileObjectId}
-					isSigningPending={documentSigning.isSigningPending}
-					isPlottingAction={documentSigning.isPlottingAction}
-					isDocumentPlotted={isPlotted}
-				/>
+				{hasDoconchainProject ? (
+					<DocumentActions
+						meetingId={meetingId}
+						documentId={attachment.fileObjectId}
+						projectUuid={attachment.doconchainProjectUuid?.trim() || null}
+						hasDoconchainProject={Boolean(attachment.doconchainProjectUuid?.trim())}
+						participants={participants}
+						participantsLoaded={participantsLoaded}
+						isEnp={isEnp}
+						enpUserId={enpUserId}
+						currentUserId={currentUserId}
+						currentUserEmail={currentUserEmail}
+						signingComplete={signingComplete}
+						onPlotSignature={documentId => {
+							const uuid = attachment.doconchainProjectUuid?.trim() ?? ""
+							const email = currentUserEmail ?? ""
+							void documentSigning.handleSignClick(uuid, email, documentId, true)
+						}}
+						onSignClick={documentSigning.handleSignClick}
+						onPreGenerateSignLink={documentSigning.preGenerateSignLink}
+						isLocallySigned={documentSigning.isLocallySigned}
+						isPlottingThisDocument={documentSigning.plottingDocumentId === attachment.fileObjectId}
+						isSigningThisDocument={documentSigning.signingDocumentId === attachment.fileObjectId}
+						isSigningPending={documentSigning.isSigningPending}
+						isPlottingAction={documentSigning.isPlottingAction}
+						isDocumentPlotted={isPlotted}
+					/>
+				) : null}
 			</CardContent>
 		</Card>
 	)
@@ -620,7 +615,7 @@ export function SessionDocumentsPanel({
 	const isUploadSubmitting = isEnp ? linkDoc.isPending : principalUpload.isPending
 
 	return (
-		<div className="space-y-4 pb-1">
+		<div className="space-y-4 pb-6">
 			<div className="space-y-2">
 				<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
 				<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
@@ -676,7 +671,7 @@ export function SessionDocumentsPanel({
 					</CardContent>
 				</Card>
 			) : null}
-			<div className="flex flex-col gap-4">
+			<div className="flex flex-col gap-4 pb-2">
 				{items.map((att, idx) => (
 					<DocumentInstrumentCard
 						key={att.id}

@@ -100,11 +100,16 @@ export function MeetingRecorderButton({
 		}
 	}, [])
 
+	const recordingStartedAtRef = React.useRef<string | null>(null)
+
 	const broadcastRecordingStatus = React.useCallback(
 		(status: "started" | "acknowledged" | "stopped") => {
 			void emitQlegalClientEventAsync("session:recording-notice", {
 				roomId: sessionRoomId,
 				status,
+				...(status === "acknowledged" && recordingStartedAtRef.current
+					? { startedAt: recordingStartedAtRef.current }
+					: {}),
 			}).catch(() => {
 				/* recording notices degrade gracefully if WS is unavailable */
 			})
@@ -223,6 +228,7 @@ export function MeetingRecorderButton({
 				} finally {
 					chunksRef.current = []
 					recorderRef.current = null
+					recordingStartedAtRef.current = null
 					cleanupStreams()
 					if (mountedRef.current) {
 						setIsRecording(false)
@@ -246,6 +252,7 @@ export function MeetingRecorderButton({
 			}
 
 			recorder.start(1000) // gather data in 1-second chunks
+			recordingStartedAtRef.current = new Date().toISOString()
 			setIsRecording(true)
 			if (!hasAudio) {
 				toast.warning(
@@ -256,6 +263,7 @@ export function MeetingRecorderButton({
 			}
 			broadcastRecordingStatus("acknowledged")
 		} catch (e) {
+			recordingStartedAtRef.current = null
 			cleanupStreams()
 			recorderRef.current = null
 			chunksRef.current = []
