@@ -26,14 +26,31 @@ export const getAppUrl = cache(() => {
 })
 
 /**
+ * OpenAPI / oRPC link base (`…/api`, without version). Server and build-time fetches use env.
+ */
+export const getApiBaseUrl = cache(() => {
+	return (env.NEXT_PUBLIC_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/$/, "")
+})
+
+/**
+ * Browser oRPC/fetch base — tab origin so Better Auth session cookies attach.
+ * Env may point at nip.io while the tab is on localhost (or the reverse).
+ */
+export function resolveClientApiBaseUrl(): string {
+	if (typeof window !== "undefined") {
+		return `${window.location.origin}/api`
+	}
+	return getApiBaseUrl()
+}
+
+/**
  * Get the API URL
  * @returns The API URL
  */
 export const getApiUrl = cache(() => {
-	const baseUrl = (env.NEXT_PUBLIC_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/$/, "")
 	const version = (env.NEXT_PUBLIC_API_VERSION || DEFAULT_API_VERSION).replace(/^\//, "")
 
-	return `${baseUrl}/${version}`
+	return `${getApiBaseUrl()}/${version}`
 })
 
 /**

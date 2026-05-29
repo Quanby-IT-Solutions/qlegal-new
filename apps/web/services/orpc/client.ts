@@ -5,13 +5,13 @@ import { createTanstackQueryUtils } from "@orpc/tanstack-query"
 import { v1Contract } from "@repo/contracts"
 
 import { getMockScenarioHeader } from "@/core/lib/mock-scenario-header"
-import { env } from "@/env"
+import { resolveClientApiBaseUrl } from "@/core/lib/utils"
 
 export function createOrpcLink(options?: {
 	getCookieHeader?: () => string | undefined | Promise<string | undefined>
 }) {
 	return new OpenAPILink(v1Contract, {
-		url: env.NEXT_PUBLIC_API_BASE_URL,
+		url: resolveClientApiBaseUrl(),
 		fetch: async (url, init) => {
 			const base = (init ?? {}) as RequestInit
 			const headers = new Headers(base.headers)
