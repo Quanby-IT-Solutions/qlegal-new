@@ -14,12 +14,12 @@ import {
 	LinkMeetingRecordingInputSchema,
 	MeetingDocumentFileInputSchema,
 	MeetingRecordingSchema,
-	UpdateMeetingDocumentFeeInputSchema,
 	NotaryDirectoryEntrySchema,
 	ResolveBookingInviteInputSchema,
 	ResolvedBookingInviteSchema,
 	RotateBookingInviteResponseSchema,
 	UpdateAppointmentStatusSchema,
+	UpdateMeetingDocumentFeeInputSchema,
 } from "./appointments.schema.js"
 
 export const appointmentsContract = {

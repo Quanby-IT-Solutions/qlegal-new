@@ -93,7 +93,7 @@ function fileNameFromS3Key(key: string): string {
 /** Matches {@link RegistryService} `parseFeesFromDescription` for notarial book entries. */
 function meetingQuickSignDescription(documentType: string, feePhp?: number): string {
 	const base = `Meeting · ${documentType}`
-	if (feePhp != null && feePhp > 0) return `${base} | Fees: PHP ${feePhp}`
+	if (feePhp !== undefined && feePhp > 0) return `${base} | Fees: PHP ${feePhp}`
 	return base
 }
 
@@ -889,8 +889,7 @@ export class AppointmentsService {
 				? link.documentType.trim()
 				: "SIGNATURE_WITNESSING"
 
-		let feePhp =
-			typeof link.feePhp === "number" && link.feePhp > 0 ? link.feePhp : undefined
+		let feePhp = typeof link.feePhp === "number" && link.feePhp > 0 ? link.feePhp : undefined
 		if (input.feePhp !== undefined) {
 			const nextFee = Math.floor(input.feePhp)
 			if (!Number.isFinite(nextFee) || nextFee <= 0) {

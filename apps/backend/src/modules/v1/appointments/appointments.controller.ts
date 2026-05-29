@@ -140,16 +140,18 @@ export class AppointmentsController {
 
 	@Implement(v1.appointment.updateMeetingDocumentFee)
 	async updateMeetingDocumentFee(@Session() session: UserSession) {
-		return implement(v1.appointment.updateMeetingDocumentFee).handler(async ({ input, context }) => {
-			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
-			return this.service.updateMeetingDocumentFee(
-				qlegal,
-				input.id,
-				input.fileObjectId,
-				input.feePhp
-			)
-		})
+		return implement(v1.appointment.updateMeetingDocumentFee).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.updateMeetingDocumentFee(
+					qlegal,
+					input.id,
+					input.fileObjectId,
+					input.feePhp
+				)
+			}
+		)
 	}
 
 	@Implement(v1.appointment.deleteMeetingDocument)
