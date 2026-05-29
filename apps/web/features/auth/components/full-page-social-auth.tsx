@@ -256,8 +256,6 @@ export function FullPageSocialAuth({
 					</>
 				)}
 			</motion.p>
-
-			<LandingAdminLoginDialog isDevAccess />
 		</AuthBrandShell>
 	)
 }

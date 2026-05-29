@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common"
+import { Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomInt } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
@@ -28,6 +28,8 @@ function otpHash(userId: string, otp: string): string {
 
 @Injectable()
 export class EmailVerificationService {
+	private readonly log = new Logger(EmailVerificationService.name)
+
 	constructor(@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter) {}
 
 	private async loadUser(userId: string) {
@@ -86,6 +88,12 @@ export class EmailVerificationService {
 			createdAt: now,
 			updatedAt: now,
 		})
+
+		if (env.NODE_ENV !== "production") {
+			this.log.log(
+				`[dev-otp] purpose=email_verification email=${user.email} userId=${opts.userId} otp=${otp} expiresAt=${expiresAt.toISOString()}`
+			)
+		}
 
 		await this.email.sendTransactional(user.email, "email_verification_otp", {
 			otp,
