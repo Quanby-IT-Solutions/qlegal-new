@@ -65,16 +65,18 @@ function backendOrigin(): string {
 	if (env.NEXT_PUBLIC_WS_ORIGIN) {
 		return env.NEXT_PUBLIC_WS_ORIGIN.replace(/\/$/, "")
 	}
-	// Dev: connect directly to the Nest backend. Next.js HTTP rewrites do not
-	// reliably proxy Socket.IO traffic — trailing-slash normalization breaks
-	// the polling endpoint and WebSocket upgrades are not handled.
-	if (typeof window !== "undefined" && env.NODE_ENV === "development") {
-		return "http://localhost:3000"
-	}
 	const base = (env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3001/api").replace(/\/$/, "")
 	const withoutApi = base.replace(/\/api\/?$/, "")
 	try {
 		const u = new URL(withoutApi)
+		// Dev: connect directly to Nest. Next rewrites are unreliable for Socket.IO.
+		// When API points at Nest (e.g. :3080), use that port — not hardcoded :3000.
+		if (typeof window !== "undefined" && env.NODE_ENV === "development") {
+			if (u.port && u.port !== "3001") {
+				return withoutApi
+			}
+			return `${u.protocol}//${u.hostname}:3000`
+		}
 		if (u.port === "3001") {
 			return `${u.protocol}//${u.hostname}:3000`
 		}

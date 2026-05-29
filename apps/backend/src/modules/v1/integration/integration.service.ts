@@ -19,8 +19,21 @@ type SimulateDto = V1Outputs["integration"]["simulateCompletion"]
 
 const DEFAULT_CLASS_CODE = "ENP-BATCH-DEFAULT"
 
-function lmsSsoRedirectUri(): string {
+/** QLearn create-code body: where the learner lands on QLearn after SSO (course view). */
+function lmsCreateCodeRedirectUri(): string {
 	const explicit = env.LMS_INTEGRATION_SSO_REDIRECT_URI?.trim()
+	if (explicit) return explicit
+	const course = env.LMS_INTEGRATION_COURSE_URL?.trim()
+	if (course) return course
+	throw new ORPCError("BAD_REQUEST", {
+		message:
+			"Set LMS_INTEGRATION_COURSE_URL or LMS_INTEGRATION_SSO_REDIRECT_URI (QLearn course URL for create-code redirectUri).",
+	})
+}
+
+/** QLegal page after the learner returns from QLearn (fallback redeem URL `returnTo` only). */
+function lmsQlegalReturnUri(): string {
+	const explicit = env.LMS_INTEGRATION_QLEGAL_RETURN_URI?.trim()
 	if (explicit) return explicit
 	return `${publicAppUrl()}/sso/callback`
 }
@@ -31,8 +44,12 @@ export class IntegrationService {
 
 	constructor(private readonly lms: LmsClient) {}
 
+	private shouldCallEnrollment(): boolean {
+		return env.LMS_INTEGRATION_ENROLLMENT_MODE !== "skip"
+	}
+
 	/**
-	 * Draft flow §1 → §2 → §3: upsert, enroll, mint SSO code, return browser redirect URL.
+	 * QLearn flow: upsert → create-code SSO → browser `redirectUrl` (enroll optional via env).
 	 */
 	async startTraining(userId: string): Promise<StartTrainingDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
@@ -52,7 +69,8 @@ export class IntegrationService {
 		}
 
 		const classCode = env.LMS_INTEGRATION_DEFAULT_CLASS_CODE?.trim() ?? DEFAULT_CLASS_CODE
-		const redirectUri = lmsSsoRedirectUri()
+		const redirectUri = lmsCreateCodeRedirectUri()
+		const qlegalReturnUri = lmsQlegalReturnUri()
 
 		const liveBase = env.LMS_INTEGRATION_BASE_URL?.trim()
 		if (
@@ -80,18 +98,34 @@ export class IntegrationService {
 		let enrollment
 		let sso
 		try {
+			const enrollmentMode = this.shouldCallEnrollment() ? "required" : "skip"
+			this.log.log(
+				`[lms-flow] startTraining user=${userId} enrollmentMode=${enrollmentMode} handoff=${env.LMS_INTEGRATION_SSO_HANDOFF_MODE} class=${classCode} redirectUri=${redirectUri}`
+			)
 			upsert = await this.lms.upsertUser(buildLmsUpsertInput(userRow, enp))
-			enrollment = await this.lms.enroll({
-				id: userId,
-				classCode,
-				...(env.LMS_INTEGRATION_DEFAULT_COURSE_ID?.trim()
-					? { courseId: env.LMS_INTEGRATION_DEFAULT_COURSE_ID.trim() }
-					: {}),
-			})
+			if (this.shouldCallEnrollment()) {
+				enrollment = await this.lms.enroll({
+					id: userId,
+					classCode,
+					...(env.LMS_INTEGRATION_DEFAULT_COURSE_ID?.trim()
+						? { courseId: env.LMS_INTEGRATION_DEFAULT_COURSE_ID.trim() }
+						: {}),
+				})
+			} else {
+				enrollment = {
+					classId: `skip_${classCode}`,
+					courseId: env.LMS_INTEGRATION_DEFAULT_COURSE_ID?.trim() ?? "",
+					alreadyEnrolled: true,
+				}
+				this.log.log(
+					`[lms-flow] startTraining enroll skipped (QLearn flow: upsert + SSO only) user=${userId} class=${classCode}`
+				)
+			}
 			sso = await this.lms.createSsoCode({
 				id: userId,
 				email: userRow.email,
 				redirectUri,
+				qlegalReturnUri,
 				classCode,
 			})
 		} catch (err) {
@@ -102,9 +136,16 @@ export class IntegrationService {
 			})
 		}
 
-		this.log.log(
-			`startTraining user=${userId} lms=${upsert.lmsUserId} action=${upsert.action} class=${classCode} alreadyEnrolled=${enrollment.alreadyEnrolled} stub=${this.lms.isStubMode}`
-		)
+		try {
+			const handoff = new URL(sso.redirectUrl)
+			this.log.log(
+				`startTraining user=${userId} lms=${upsert.lmsUserId} action=${upsert.action} class=${classCode} alreadyEnrolled=${enrollment.alreadyEnrolled} handoffPath=${handoff.pathname} handoffHasCode=${handoff.searchParams.has("code")} mode=${sso.handoffMode}`
+			)
+		} catch {
+			this.log.log(
+				`startTraining user=${userId} lms=${upsert.lmsUserId} action=${upsert.action} class=${classCode} alreadyEnrolled=${enrollment.alreadyEnrolled} stub=${this.lms.isStubMode}`
+			)
+		}
 
 		// Demo login is only for stub mode; live LMS uses upsert + SSO for the signed-in ENP.
 		const demoCredentials =
@@ -150,14 +191,29 @@ export class IntegrationService {
 		let upsert
 		let enrollment
 		try {
+			const enrollmentMode = this.shouldCallEnrollment() ? "required" : "skip"
+			this.log.log(
+				`[lms-flow] syncAccount user=${userId} enrollmentMode=${enrollmentMode} class=${classCode}`
+			)
 			upsert = await this.lms.upsertUser(buildLmsUpsertInput(userRow, enp))
-			enrollment = await this.lms.enroll({
-				id: userId,
-				classCode,
-				...(env.LMS_INTEGRATION_DEFAULT_COURSE_ID?.trim()
-					? { courseId: env.LMS_INTEGRATION_DEFAULT_COURSE_ID.trim() }
-					: {}),
-			})
+			if (this.shouldCallEnrollment()) {
+				enrollment = await this.lms.enroll({
+					id: userId,
+					classCode,
+					...(env.LMS_INTEGRATION_DEFAULT_COURSE_ID?.trim()
+						? { courseId: env.LMS_INTEGRATION_DEFAULT_COURSE_ID.trim() }
+						: {}),
+				})
+			} else {
+				enrollment = {
+					classId: `skip_${classCode}`,
+					courseId: env.LMS_INTEGRATION_DEFAULT_COURSE_ID?.trim() ?? "",
+					alreadyEnrolled: true,
+				}
+				this.log.log(
+					`[lms-flow] syncAccount enroll skipped (QLearn flow: upsert only) user=${userId} class=${classCode}`
+				)
+			}
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err)
 			this.log.warn(`syncAccount LMS call failed for user=${userId}: ${msg}`)

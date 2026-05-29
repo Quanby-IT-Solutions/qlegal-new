@@ -116,7 +116,10 @@ export interface LmsEnrollResult {
 export interface LmsCreateSsoCodeInput {
 	id: string
 	email: string
+	/** Post-SSO landing on QLearn (course view) — sent as create-code `redirectUri`. */
 	redirectUri: string
+	/** QLegal return URL (`returnTo` on locally built redeem URLs only). */
+	qlegalReturnUri?: string
 	classCode: string
 }
 
@@ -190,6 +193,20 @@ function isGatewayFailure(message: string): boolean {
 		message.includes("HTTP_502") ||
 		message.includes("HTTP_504")
 	)
+}
+
+/** True when QLearn's redirectUrl is safe to open (has code, not bare /login). */
+function isUsableSsoRedirectUrl(url: string, code: string): boolean {
+	try {
+		const u = new URL(url)
+		if (/\/login\/?$/i.test(u.pathname) && !u.searchParams.has("code")) {
+			return false
+		}
+		const param = u.searchParams.get("code")
+		return param === code || u.searchParams.has("code")
+	} catch {
+		return false
+	}
 }
 
 @Injectable()
@@ -392,6 +409,16 @@ export class LmsClient {
 			)
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err)
+			if (msg.includes("/integration/course-enrollments") && msg.includes("(404")) {
+				this.logger.warn(
+					`[lms] course-enrollments unavailable (404) — continuing without enrollment class=${input.classCode}`
+				)
+				return {
+					classId: `no_route_${input.classCode}`,
+					courseId: input.courseId ?? env.LMS_INTEGRATION_DEFAULT_COURSE_ID?.trim() ?? "",
+					alreadyEnrolled: false,
+				}
+			}
 			if (isGatewayFailure(msg)) {
 				this.logger.warn(
 					`[lms] course-enrollments gateway failure (502/504) — assuming already enrolled class=${input.classCode}`
@@ -465,15 +492,24 @@ export class LmsClient {
 			const apiRedirect =
 				(typeof data.redirectUrl === "string" && data.redirectUrl) ||
 				(typeof data.redirect_url === "string" && data.redirect_url) ||
-				(typeof data.loginUrl === "string" && data.loginUrl) ||
-				(typeof data.login_url === "string" && data.login_url) ||
 				undefined
-			const redirectUrl =
-				apiRedirect ?? this.buildCodeRedirectUrl(code, input.classCode, input.redirectUri)
-
-			if (apiRedirect) {
-				this.logger.debug(
-					`[lms] sso/create-code ${input.id} using API redirectUrl (${code.slice(0, 8)}…)`
+			const builtRedirect = this.buildCodeRedirectUrl(
+				code,
+				input.classCode,
+				input.redirectUri,
+				input.qlegalReturnUri
+			)
+			let redirectUrl = builtRedirect
+			if (apiRedirect && isUsableSsoRedirectUrl(apiRedirect, code)) {
+				redirectUrl = apiRedirect
+				const u = new URL(apiRedirect)
+				this.logger.log(
+					`[lms] sso/create-code ${input.id} using API redirect path=${u.pathname} hasCode=true`
+				)
+			} else if (apiRedirect) {
+				const u = new URL(apiRedirect)
+				this.logger.warn(
+					`[lms] sso/create-code ${input.id} ignoring API redirect path=${u.pathname} hasCode=${u.searchParams.has("code")} — using /sso/callback redeem URL`
 				)
 			} else {
 				this.logger.warn(
@@ -508,7 +544,7 @@ export class LmsClient {
 			exp,
 			sig,
 			classCode: input.classCode,
-			qlegalReturnUri: input.redirectUri,
+			qlegalReturnUri: input.qlegalReturnUri ?? input.redirectUri,
 		})
 		this.logger.debug(`[sso-hmac] ${input.id} signed=${!!sig} -> ${redirectUrl}`)
 		return {
@@ -560,21 +596,28 @@ export class LmsClient {
 	private buildCodeRedirectUrl(
 		code: string,
 		classCode: string,
-		qlegalReturnUri: string
+		/** Post-SSO course landing on QLearn (matches create-code `redirectUri`). */
+		qlearnPostLoginUri: string,
+		qlegalReturnUri?: string
 	): string {
-		// QLearn draft §3 sample uses redirectUri on qlearn.quanbyit.com/sso/callback (not /sso/login).
 		const redeemBase =
 			env.LMS_INTEGRATION_SSO_REDEEM_URL?.trim() ??
 			"https://qlearn.quanbyit.com/sso/callback"
 		const url = new URL(redeemBase)
 		url.searchParams.set("code", code)
-		url.searchParams.set("class", classCode)
-		const course = env.LMS_INTEGRATION_COURSE_URL?.trim()
-		if (course) {
-			url.searchParams.set("redirect", course)
+		url.searchParams.set("classCode", classCode)
+		url.searchParams.set("redirect", qlearnPostLoginUri)
+		if (qlegalReturnUri?.trim()) {
+			url.searchParams.set("returnTo", qlegalReturnUri.trim())
 		}
-		url.searchParams.set("returnTo", qlegalReturnUri)
 		return url.toString()
+	}
+
+	/** QLearn `GET /integration/certificates/:certificateNumber/download?classCode=…` */
+	buildCertificateDownloadUrl(certificateNumber: string, classCode: string): string | null {
+		if (!this.baseUrl) return null
+		const params = new URLSearchParams({ classCode })
+		return `${this.baseUrl}/integration/certificates/${encodeURIComponent(certificateNumber)}/download?${params}`
 	}
 
 	async getProgress(input: LmsProgressInput): Promise<LmsProgressResult> {
@@ -686,11 +729,18 @@ export class LmsClient {
 		}
 		const issued = data.issued ?? false
 		if (!issued) return { issued: false }
+		const certificateNumber = data.certificateNumber ?? data.certificate_number
+		const downloadUrl =
+			data.downloadUrl ??
+			data.download_url ??
+			(certificateNumber
+				? (this.buildCertificateDownloadUrl(certificateNumber, input.classCode) ?? undefined)
+				: undefined)
 		return {
 			issued: true,
-			certificateNumber: data.certificateNumber ?? data.certificate_number,
+			certificateNumber,
 			issuedAt: data.issuedAt ?? data.issued_at,
-			downloadUrl: data.downloadUrl ?? data.download_url,
+			downloadUrl,
 			verifyUrl: data.verifyUrl ?? data.verify_url,
 		}
 	}

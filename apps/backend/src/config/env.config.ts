@@ -225,10 +225,15 @@ export const env = createEnv({
 		LMS_INTEGRATION_BASE_URL: z.string().url().optional(),
 		/** Optional bearer token for QLearn integration routes. */
 		LMS_INTEGRATION_API_KEY: z.string().optional(),
-		/** Where the learner lands after SSO (student course view). */
+		/** Where the learner lands on QLearn after SSO (student course view). */
 		LMS_INTEGRATION_COURSE_URL: z.string().url().optional(),
-		/** Draft §3 `redirectUri` — QLearn returns here after code redemption (default: `{PUBLIC_APP_URL}/sso/callback`). */
+		/**
+		 * `redirectUri` sent to `POST /integration/sso/create-code` (QLearn post-login landing).
+		 * Defaults to `LMS_INTEGRATION_COURSE_URL` when unset.
+		 */
 		LMS_INTEGRATION_SSO_REDIRECT_URI: z.string().url().optional(),
+		/** Optional `returnTo` on QLegal-built redeem URLs; default `{PUBLIC_APP_URL}/sso/callback`. */
+		LMS_INTEGRATION_QLEGAL_RETURN_URI: z.string().url().optional(),
 		/**
 		 * After upsert + enroll: how QLegal sends the learner to QLearn.
 		 * `hmac` (default) — signed URL with `email`, `exp`, `sig`, `class`; QLearn `/sso/auto` mints session (see docs/integrations/lms-sso-handshake-spec.md).
@@ -243,6 +248,12 @@ export const env = createEnv({
 		LMS_INTEGRATION_SHARED_SECRET: z.string().optional(),
 		LMS_INTEGRATION_DEFAULT_CLASS_CODE: z.string().optional(),
 		LMS_INTEGRATION_DEFAULT_COURSE_ID: z.string().optional(),
+		/**
+		 * Enrollment step (legacy draft §2). QLearn current flow is upsert + create-code only.
+		 * - `skip` (default): do not call `/integration/course-enrollments`
+		 * - `required`: call enroll when QLearn restores that route
+		 */
+		LMS_INTEGRATION_ENROLLMENT_MODE: z.enum(["required", "skip"]).default("skip"),
 		/** Dev-only: surfaced in onboarding when real per-learner SSO is unavailable. */
 		LMS_INTEGRATION_DEMO_EMAIL: z.string().email().optional(),
 		LMS_INTEGRATION_DEMO_PASSWORD: z.string().optional(),

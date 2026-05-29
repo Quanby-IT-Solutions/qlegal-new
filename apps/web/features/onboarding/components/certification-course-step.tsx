@@ -88,7 +88,7 @@ function QLearnCertificationCourseStep() {
 			.mutateAsync(undefined)
 			.then(() => {
 				toast.success(
-					"QLearn account updated (profile + class enrollment). Use “Open course” to sign in automatically when SSO is live."
+					"QLearn account updated. Use “Open course on QLearn” for automatic sign-in."
 				)
 				void progressQ.refetch()
 			})
@@ -129,15 +129,13 @@ function QLearnCertificationCourseStep() {
 			<CardHeader className="space-y-1">
 				<CardTitle className="text-xl">Certification course on QLearn</CardTitle>
 				<CardDescription>
-					<strong>Auto sign-in</strong> uses a short-lived signed link (HMAC) to QLearn&apos;s{" "}
-					<code className="text-xs">/sso/auto</code> handler. You should land in the course without
-					typing a password. If you still see the login screen, QLearn may not have deployed SSO yet —
-					use “Sync account” then sign in manually, or ask ops to set{" "}
-					<code className="text-xs">QLEGAL_SSO_SHARED_SECRET</code> on QLearn to match QLegal.
+					<strong>Auto sign-in</strong> opens QLearn with a short-lived SSO code (
+					<code className="text-xs">/sso/callback</code>). You should land in the course without
+					typing a password. If you still see the login screen, QLearn&apos;s SSO redeem handler may
+					not be working — try “Sync account” or contact support.
 					<br />
 					<br />
-					We upsert your learner profile, enroll you in the ENP class, then redirect your browser to
-					QLearn.
+					We register your learner profile on QLearn, then redirect your browser to the course.
 					Complete the course on{" "}
 					<a
 						href="https://qlearn.quanbyit.com"
