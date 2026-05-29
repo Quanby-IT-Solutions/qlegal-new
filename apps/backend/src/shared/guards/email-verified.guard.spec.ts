@@ -51,6 +51,14 @@ describe("EmailVerifiedGuard", () => {
 		expect(mockSelect).not.toHaveBeenCalled()
 	})
 
+	it("allows dev bootstrap endpoints without DB checks", async () => {
+		const guard = new EmailVerifiedGuard()
+		await expect(
+			guard.canActivate(makeContext({ originalUrl: "/api/v1/dev/sync-admin-role" }))
+		).resolves.toBe(true)
+		expect(mockSelect).not.toHaveBeenCalled()
+	})
+
 	it("allows sessions that do not require MFA", async () => {
 		mockLimit
 			.mockResolvedValueOnce([{ mfaRequiredAt: null, mfaVerifiedAt: null }])

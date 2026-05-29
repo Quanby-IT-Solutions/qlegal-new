@@ -23,6 +23,9 @@ function isAllowedPath(url: string): boolean {
 	// Allow profile/me so the frontend can decide redirects.
 	if (/^\/api\/v\d+\/profile\/me\b/.test(url)) return true
 
+	// Dev utilities (controller enforces NODE_ENV !== production).
+	if (/^\/api\/v\d+\/dev\b/.test(url)) return true
+
 	return false
 }
 
