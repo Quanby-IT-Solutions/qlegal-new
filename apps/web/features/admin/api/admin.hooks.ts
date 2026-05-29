@@ -9,6 +9,7 @@ import type {
 	UserRole,
 } from "@repo/contracts"
 
+import { invalidateAndBroadcastMaintenanceCache } from "@/core/lib/maintenance-cache-sync"
 import { orpc, orpcClient } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -94,6 +95,10 @@ export function useAdminMaintenanceWindowsQuery(includePast = false) {
 	})
 }
 
+async function invalidateMaintenanceQueries(queryClient: ReturnType<typeof useQueryClient>) {
+	await invalidateAndBroadcastMaintenanceCache(queryClient)
+}
+
 export function useCreateMaintenanceWindowMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -106,7 +111,37 @@ export function useCreateMaintenanceWindowMutation() {
 				}
 			).maintenance.createForAdmin(input),
 		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.maintenance.listForAdmin.key() })
+			await invalidateMaintenanceQueries(queryClient)
+		},
+	})
+}
+
+export function useCancelMaintenanceWindowMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) =>
+			(
+				orpcClient as {
+					maintenance: { cancelForAdmin: (input: { id: string }) => Promise<{ ok: true }> }
+				}
+			).maintenance.cancelForAdmin({ id }),
+		onSuccess: async () => {
+			await invalidateMaintenanceQueries(queryClient)
+		},
+	})
+}
+
+export function useCompleteMaintenanceWindowMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) =>
+			(
+				orpcClient as {
+					maintenance: { completeForAdmin: (input: { id: string }) => Promise<{ ok: true }> }
+				}
+			).maintenance.completeForAdmin({ id }),
+		onSuccess: async () => {
+			await invalidateMaintenanceQueries(queryClient)
 		},
 	})
 }

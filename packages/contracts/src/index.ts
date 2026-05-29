@@ -13,10 +13,13 @@ export type { ContractRouter } from "@orpc/contract"
 export type {
 	Appointment,
 	AppointmentAttachment,
+	AppointmentListResponse,
+	AppointmentStatusCounts,
 	MeetingRecording,
 	MeetingDocumentTypePreset,
 	CreateAppointment,
 	DirectorySearchInput,
+	ListAppointmentsInput,
 	NotaryDirectoryEntry,
 	ResolvedBookingInvite,
 } from "./modules/v1/appointments/appointments.schema.js"

@@ -30,7 +30,7 @@ import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { AppointmentsService } from "./appointments.service"
 
 function orpcErrorToHttpException(error: InstanceType<typeof ORPCError>): HttpException {
-	const status =
+	const status = 
 		error.code === "BAD_REQUEST"
 			? 400
 			: error.code === "UNAUTHORIZED"

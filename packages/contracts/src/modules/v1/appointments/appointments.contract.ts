@@ -4,6 +4,7 @@ import { z } from "zod"
 import {
 	AppointmentAttachmentSchema,
 	AppointmentIdSchema,
+	AppointmentListResponseSchema,
 	AppointmentSchema,
 	CreateAppointmentSchema,
 	CreateMeetingDocumentProjectInputSchema,
@@ -12,6 +13,7 @@ import {
 	DirectorySearchSchema,
 	LinkMeetingDocumentInputSchema,
 	LinkMeetingRecordingInputSchema,
+	ListAppointmentsInputSchema,
 	MeetingDocumentFileInputSchema,
 	MeetingRecordingSchema,
 	NotaryDirectoryEntrySchema,
@@ -56,10 +58,11 @@ export const appointmentsContract = {
 		.route({
 			method: "GET",
 			path: "/appointments",
-			summary: "List appointments",
+			summary: "List appointments (paginated)",
 			tags: ["Appointments"],
 		})
-		.output(z.array(AppointmentSchema)),
+		.input(ListAppointmentsInputSchema.optional())
+		.output(AppointmentListResponseSchema),
 
 	listAllMeetingRecordings: oc
 		.route({

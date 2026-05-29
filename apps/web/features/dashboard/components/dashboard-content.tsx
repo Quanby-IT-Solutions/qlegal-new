@@ -46,7 +46,10 @@ import {
 } from "@/core/components/ui/card"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { cn, getInitials } from "@/core/lib/utils"
-import { useAppointmentsQuery } from "@/features/appointments/api/appointments.hooks"
+import {
+	selectAppointmentList,
+	useAppointmentsQuery,
+} from "@/features/appointments/api/appointments.hooks"
 import {
 	useAuthProfileMeQuery,
 	useMaintenanceNoticesQuery,
@@ -68,17 +71,19 @@ function maintenanceNoticeCopy(window: MaintenanceWindow): string {
 function MaintenanceNoticesBanner({ notices }: { notices: MaintenanceWindow[] }) {
 	if (notices.length === 0) return null
 	return (
-		<Card className="border-amber-500/40 bg-amber-500/5 shadow-sm">
+		<Card className="border-border shadow-sm">
 			<CardHeader className="pb-3">
-				<CardTitle className="text-base">Scheduled Maintenance Notice</CardTitle>
-				<CardDescription>Advance notice for upcoming platform maintenance windows.</CardDescription>
+				<CardTitle className="text-base">Upcoming Maintenance Windows</CardTitle>
+				<CardDescription>
+					Scheduled platform maintenance. Some features may be unavailable during these windows.
+				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">
 				{notices.map(notice => (
-					<div key={notice.id} className="rounded-md border border-amber-500/30 p-3">
+					<div key={notice.id} className="border-border rounded-md border p-3">
 						<p className="text-sm font-semibold">{notice.title}</p>
 						<p className="text-muted-foreground text-xs">{maintenanceNoticeCopy(notice)}</p>
-						<p className="text-sm">{notice.message}</p>
+						<p className="text-sm leading-relaxed">{notice.message}</p>
 					</div>
 				))}
 			</CardContent>
@@ -349,17 +354,13 @@ function ProfileHeaderCard({ profile }: { profile: UserProfile }) {
 }
 
 function EnpDashboard({ profile }: { profile: UserProfile }) {
-	const apptQ = useAppointmentsQuery()
+	const apptQ = useAppointmentsQuery({ page: 1, limit: 1 })
 	const maintenanceQ = useMaintenanceNoticesQuery()
-	const pendingAppointments = React.useMemo(() => {
-		const rows = apptQ.data
-		if (!Array.isArray(rows)) return []
-		return (rows as Appointment[]).filter(a => a.status === "pending")
-	}, [apptQ.data])
+	const pendingCount = selectAppointmentList(apptQ.data)?.statusCounts.pending ?? 0
 	const pendingLabel =
-		pendingAppointments.length === 0
+		pendingCount === 0
 			? "No pending requests"
-			: `${pendingAppointments.length} pending request${pendingAppointments.length === 1 ? "" : "s"}`
+			: `${pendingCount} pending request${pendingCount === 1 ? "" : "s"}`
 
 	const ob = onboardingCopy(profile.onboardingStep)
 	const kyc = kycCopy(profile.identityStatus)
@@ -644,15 +645,12 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 }
 
 function ClientDashboard({ profile }: { profile: UserProfile }) {
-	const apptQ = useAppointmentsQuery()
+	const apptQ = useAppointmentsQuery({ page: 1, limit: 1 })
 	const maintenanceQ = useMaintenanceNoticesQuery()
-	const upcomingCount = React.useMemo(() => {
-		const rows = apptQ.data
-		if (!Array.isArray(rows)) return 0
-		return (rows as Appointment[]).filter(
-			a => a.status === "pending" || a.status === "confirmed" || a.status === "in_session"
-		).length
-	}, [apptQ.data])
+	const statusCounts = selectAppointmentList(apptQ.data)?.statusCounts
+	const upcomingCount = statusCounts
+		? statusCounts.pending + statusCounts.confirmed + statusCounts.in_session
+		: 0
 
 	const kyc = kycCopy(profile.identityStatus)
 	const idRows = identityKycRows(profile)
