@@ -85,6 +85,8 @@ export const AppointmentAttachmentSchema = z.object({
 	uploadedByUserId: z.string().optional(),
 	/** True when the upload originated from the principal/client during a session. */
 	uploadedByPrincipal: z.boolean().optional(),
+	/** Notarial fee in PHP when set by the ENP. */
+	feePhp: z.number().int().positive().optional(),
 })
 
 export const MeetingRecordingSchema = z.object({
@@ -104,10 +106,19 @@ export const LinkMeetingDocumentInputSchema = z
 		fileObjectId: z.string().min(1),
 		documentName: z.string().min(1).max(255),
 		documentType: z.string().min(1).max(120),
+		feePhp: z.number().int().positive(),
 	})
 	.strict()
 
 export const CreateMeetingDocumentProjectInputSchema = z
+	.object({
+		id: z.coerce.string(),
+		fileObjectId: z.string().min(1),
+		feePhp: z.number().int().positive().optional(),
+	})
+	.strict()
+
+export const MeetingDocumentFileInputSchema = z
 	.object({
 		id: z.coerce.string(),
 		fileObjectId: z.string().min(1),
@@ -128,6 +139,15 @@ export const DeleteMeetingRecordingInputSchema = z
 		fileObjectId: z.string().min(1),
 	})
 	.strict()
+
+export const UpdateMeetingDocumentFeeInputSchema = MeetingDocumentFileInputSchema.extend({
+	feePhp: z.number().int().positive(),
+}).strict()
+
+export const DeleteMeetingDocumentResultSchema = z.object({
+	ok: z.literal(true),
+	fileObjectId: z.string(),
+})
 
 export const UpdateAppointmentStatusSchema = z.object({
 	id: z.coerce.string(),

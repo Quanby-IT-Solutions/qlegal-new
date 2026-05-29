@@ -7,11 +7,14 @@ import {
 	AppointmentSchema,
 	CreateAppointmentSchema,
 	CreateMeetingDocumentProjectInputSchema,
+	DeleteMeetingDocumentResultSchema,
 	DeleteMeetingRecordingInputSchema,
 	DirectorySearchSchema,
 	LinkMeetingRecordingInputSchema,
 	LinkMeetingDocumentInputSchema,
+	MeetingDocumentFileInputSchema,
 	MeetingRecordingSchema,
+	UpdateMeetingDocumentFeeInputSchema,
 	NotaryDirectoryEntrySchema,
 	ResolveBookingInviteInputSchema,
 	ResolvedBookingInviteSchema,
@@ -117,6 +120,26 @@ export const appointmentsContract = {
 		})
 		.input(CreateMeetingDocumentProjectInputSchema)
 		.output(AppointmentAttachmentSchema),
+
+	updateMeetingDocumentFee: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/{id}/meeting-documents/{fileObjectId}/fee",
+			summary: "Update notarization fee for a meeting document (ENP only)",
+			tags: ["Appointments"],
+		})
+		.input(UpdateMeetingDocumentFeeInputSchema)
+		.output(AppointmentAttachmentSchema),
+
+	deleteMeetingDocument: oc
+		.route({
+			method: "DELETE",
+			path: "/appointments/{id}/meeting-documents/{fileObjectId}",
+			summary: "Remove a meeting document before signers are assigned (ENP only)",
+			tags: ["Appointments"],
+		})
+		.input(MeetingDocumentFileInputSchema)
+		.output(DeleteMeetingDocumentResultSchema),
 
 	linkMeetingRecording: oc
 		.route({

@@ -51,11 +51,30 @@ export function useLinkMeetingDocumentMutation(appointmentId: string) {
 			fileObjectId: string
 			documentName: string
 			documentType: string
+			feePhp: number
 		}) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).appointment.linkMeetingDocument({
 				id: appointmentId,
 				...input,
+			}) as Promise<AppointmentAttachment>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
+			})
+		},
+	})
+}
+
+export function useUpdateMeetingDocumentFeeMutation(appointmentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { fileObjectId: string; feePhp: number }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).appointment.updateMeetingDocumentFee({
+				id: appointmentId,
+				fileObjectId: input.fileObjectId,
+				feePhp: input.feePhp,
 			}) as Promise<AppointmentAttachment>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({
@@ -141,14 +160,32 @@ export function useDeleteMeetingRecordingGlobalMutation() {
 	})
 }
 
-export function useCreateMeetingDocumentProjectMutation(appointmentId: string) {
+export function useDeleteMeetingDocumentMutation(appointmentId: string) {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: { fileObjectId: string }) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).appointment.deleteMeetingDocument({
+				id: appointmentId,
+				fileObjectId: input.fileObjectId,
+			}) as Promise<{ ok: true; fileObjectId: string }>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
+			})
+		},
+	})
+}
+
+export function useCreateMeetingDocumentProjectMutation(appointmentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { fileObjectId: string; feePhp?: number }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).appointment.createMeetingDocumentProject({
 				id: appointmentId,
 				fileObjectId: input.fileObjectId,
+				...(input.feePhp !== undefined ? { feePhp: input.feePhp } : {}),
 			}) as Promise<AppointmentAttachment>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({

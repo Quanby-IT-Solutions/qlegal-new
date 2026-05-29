@@ -5,11 +5,22 @@ import { toast } from "sonner"
 
 import type {
 	AppointmentAttachment,
+	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
 	MeetingSignerParticipant,
 	UserProfile,
 } from "@repo/contracts"
 
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
 	Card,
@@ -18,6 +29,16 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { formatMeetingDocumentType } from "@/features/appointments/lib/meeting-document-types"
@@ -33,10 +54,13 @@ import { env } from "@/env"
 import {
 	useAppointmentAttachmentsQuery,
 	useCreateMeetingDocumentProjectMutation,
+	useDeleteMeetingDocumentMutation,
 	useLinkMeetingDocumentMutation,
+	useListMeetingDocumentSignerAssignmentsQuery,
 	useListMeetingDocumentSignersQuery,
 	useMeetingSignerParticipantsQuery,
 	usePrincipalMeetingDocumentUploadMutation,
+	useUpdateMeetingDocumentFeeMutation,
 } from "../../api/meeting.hooks"
 import type { useDocumentSigning } from "../../api/use-document-signing"
 import { DocumentActions } from "./document/document-actions"
@@ -93,7 +117,14 @@ function DocumentInstrumentCard({
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, attachment.fileObjectId, {
 		pollWhileSigning: true,
 	})
+	const assignmentsQ = useListMeetingDocumentSignerAssignmentsQuery(
+		meetingId,
+		attachment.fileObjectId
+	)
+	const updateFee = useUpdateMeetingDocumentFeeMutation(meetingId)
+	const deleteDocument = useDeleteMeetingDocumentMutation(meetingId)
 	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined
+	const assignments = assignmentsQ.data as ListMeetingDocumentSignerAssignmentsResult | undefined
 	const signersStatusLoading = signersQ.isPending && signersResult === undefined
 	const plotCompletedAt = signersResult?.plotCompletedAt
 	const isPlotted = documentSigning.isDocumentPlotted(attachment.fileObjectId, plotCompletedAt)
@@ -109,17 +140,100 @@ function DocumentInstrumentCard({
 	const sizeText = formatBytes(attachment.sizeBytes)
 
 	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
+	const [feeDialogOpen, setFeeDialogOpen] = React.useState(false)
+	const [feeInput, setFeeInput] = React.useState("")
+	const [feeInputError, setFeeInputError] = React.useState<string | null>(null)
+	const [feeDraft, setFeeDraft] = React.useState(
+		attachment.feePhp != null ? String(attachment.feePhp) : ""
+	)
+	const [feeDraftError, setFeeDraftError] = React.useState<string | null>(null)
+	const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false)
 	const hasDoconchainProject = Boolean(attachment.doconchainProjectUuid?.trim())
 	const isPrincipalUpload = attachment.uploadedByPrincipal === true
 	const isCreatingProjectThis =
 		createProject.isPending && createProject.variables?.fileObjectId === attachment.fileObjectId
+	const assignedSignerCount = assignments?.signers.length ?? 0
+	const canDeleteDocument =
+		isEnp && assignmentsQ.isSuccess && assignedSignerCount === 0 && !signingComplete
+	const isUpdatingFeeThis =
+		updateFee.isPending && updateFee.variables?.fileObjectId === attachment.fileObjectId
+	const isDeletingThis =
+		deleteDocument.isPending && deleteDocument.variables?.fileObjectId === attachment.fileObjectId
 
-	async function handleCreateProject() {
+	function parseFeePhp(raw: string): number | null {
+		const trimmed = raw.trim().replace(/,/g, "")
+		if (!trimmed) return null
+		const n = Number.parseFloat(trimmed)
+		if (!Number.isFinite(n) || n <= 0) return null
+		return Math.round(n)
+	}
+
+	const savedFeePhp = attachment.feePhp ?? null
+	const draftFeePhp = parseFeePhp(feeDraft)
+	const feeIsDirty = draftFeePhp !== null && draftFeePhp !== savedFeePhp
+
+	React.useEffect(() => {
+		setFeeDraft(attachment.feePhp != null ? String(attachment.feePhp) : "")
+		setFeeDraftError(null)
+	}, [attachment.feePhp])
+
+	function openCreateProjectFlow() {
+		if (attachment.feePhp != null && attachment.feePhp > 0) {
+			void submitCreateProject(attachment.feePhp)
+			return
+		}
+		setFeeInput("")
+		setFeeInputError(null)
+		setFeeDialogOpen(true)
+	}
+
+	async function submitCreateProject(feePhp: number) {
 		try {
-			await createProject.mutateAsync({ fileObjectId: attachment.fileObjectId })
+			await createProject.mutateAsync({
+				fileObjectId: attachment.fileObjectId,
+				feePhp,
+			})
+			setFeeDialogOpen(false)
 			toast.success("Signing project created. You can now add signers.")
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not create the signing project."))
+		}
+	}
+
+	async function confirmFeeAndCreateProject() {
+		const feePhp = parseFeePhp(feeInput)
+		if (feePhp === null) {
+			setFeeInputError("Enter a fee greater than zero (PHP).")
+			return
+		}
+		await submitCreateProject(feePhp)
+	}
+
+	async function saveDocumentFee() {
+		const feePhp = parseFeePhp(feeDraft)
+		if (feePhp === null) {
+			setFeeDraftError("Enter a fee greater than zero (PHP).")
+			return
+		}
+		setFeeDraftError(null)
+		try {
+			await updateFee.mutateAsync({
+				fileObjectId: attachment.fileObjectId,
+				feePhp,
+			})
+			toast.success("Notarization fee updated.")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not update the fee."))
+		}
+	}
+
+	async function handleDeleteDocument() {
+		try {
+			await deleteDocument.mutateAsync({ fileObjectId: attachment.fileObjectId })
+			setDeleteDialogOpen(false)
+			toast.success("Document removed from this session.")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not delete the document."))
 		}
 	}
 
@@ -161,6 +275,23 @@ function DocumentInstrumentCard({
 							<span className="font-medium">Type:</span> {typeLabel}
 						</p>
 					</div>
+					{isEnp ? (
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							className="text-destructive hover:text-destructive ms-auto shrink-0"
+							disabled={!canDeleteDocument || isDeletingThis}
+							onClick={() => setDeleteDialogOpen(true)}
+							title={
+								canDeleteDocument
+									? "Remove this document from the session"
+									: "Delete is only available before signers are assigned"
+							}
+						>
+							{isDeletingThis ? "Deleting…" : "Delete"}
+						</Button>
+					) : null}
 				</CardTitle>
 				<CardDescription className="text-muted-foreground text-xs leading-relaxed">
 					{isPrincipalUpload
@@ -169,9 +300,59 @@ function DocumentInstrumentCard({
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-1 flex-col gap-3 px-3 pt-0 pb-4">
+				{isEnp ? (
+					<div className="space-y-1.5 rounded-md border border-dashed p-3">
+						<Label htmlFor={`fee-edit-${attachment.fileObjectId}`}>Notarization fee (PHP)</Label>
+						<div className="flex flex-wrap items-end gap-2">
+							<Input
+								id={`fee-edit-${attachment.fileObjectId}`}
+								type="number"
+								min={1}
+								step={1}
+								inputMode="numeric"
+								className="max-w-[10rem]"
+								value={feeDraft}
+								onChange={e => {
+									setFeeDraft(e.target.value)
+									setFeeDraftError(null)
+								}}
+								disabled={isUpdatingFeeThis}
+							/>
+							<Button
+								type="button"
+								size="sm"
+								variant="secondary"
+								disabled={!feeIsDirty || isUpdatingFeeThis}
+								onClick={() => void saveDocumentFee()}
+							>
+								{isUpdatingFeeThis ? "Saving…" : "Save fee"}
+							</Button>
+						</div>
+						{feeDraftError ? (
+							<p className="text-destructive text-xs" role="alert">
+								{feeDraftError}
+							</p>
+						) : (
+							<p className="text-muted-foreground text-xs">
+								{savedFeePhp != null && savedFeePhp > 0
+									? `Saved: ₱${savedFeePhp.toLocaleString()}. You can change this until signing is underway.`
+									: "Set the fee for this instrument (required before creating the signing project)."}
+							</p>
+						)}
+					</div>
+				) : savedFeePhp != null && savedFeePhp > 0 ? (
+					<p className="text-muted-foreground text-xs">
+						<span className="font-medium">Fee:</span> ₱{savedFeePhp.toLocaleString()}
+					</p>
+				) : null}
 				<p className="text-muted-foreground text-xs">
 					{sizeText} • {mimeLabel(attachment.mimeType)}
 				</p>
+				{isEnp && !canDeleteDocument && assignmentsQ.isSuccess && assignedSignerCount > 0 ? (
+					<p className="text-muted-foreground text-xs">
+						This document cannot be deleted after signers have been assigned.
+					</p>
+				) : null}
 				{!hasDoconchainProject ? (
 					isEnp ? (
 						<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
@@ -185,7 +366,7 @@ function DocumentInstrumentCard({
 								size="sm"
 								className="w-full sm:w-auto"
 								disabled={isCreatingProjectThis}
-								onClick={() => void handleCreateProject()}
+								onClick={() => openCreateProjectFlow()}
 							>
 								{isCreatingProjectThis ? "Creating project…" : "Initiate Signing Process"}
 							</Button>
@@ -250,6 +431,78 @@ function DocumentInstrumentCard({
 						</div>
 					)}
 				</div>
+				<AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+					<AlertDialogContent size="sm">
+						<AlertDialogHeader>
+							<AlertDialogTitle>Delete document?</AlertDialogTitle>
+							<AlertDialogDescription>
+								Remove &quot;{docName}&quot; from this session. This cannot be undone. You can only
+								delete documents that do not have signers assigned yet.
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<AlertDialogFooter>
+							<AlertDialogCancel disabled={isDeletingThis}>Cancel</AlertDialogCancel>
+							<AlertDialogAction
+								variant="destructive"
+								disabled={isDeletingThis}
+								onClick={() => void handleDeleteDocument()}
+							>
+								{isDeletingThis ? "Deleting…" : "Delete document"}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+
+				<Dialog open={feeDialogOpen} onOpenChange={setFeeDialogOpen}>
+					<DialogContent className="max-w-sm">
+						<DialogHeader>
+							<DialogTitle>Notarization fee</DialogTitle>
+							<DialogDescription>
+								Set the fee for this instrument before creating the signing project. It is recorded
+								for the notarial book.
+							</DialogDescription>
+						</DialogHeader>
+						<div className="space-y-1.5">
+							<Label htmlFor={`fee-php-${attachment.fileObjectId}`}>Fee (PHP)</Label>
+							<Input
+								id={`fee-php-${attachment.fileObjectId}`}
+								type="number"
+								min={1}
+								step={1}
+								inputMode="numeric"
+								value={feeInput}
+								onChange={e => {
+									setFeeInput(e.target.value)
+									setFeeInputError(null)
+								}}
+								placeholder="e.g. 500"
+							/>
+							{feeInputError ? (
+								<p className="text-destructive text-xs" role="alert">
+									{feeInputError}
+								</p>
+							) : null}
+						</div>
+						<DialogFooter className="gap-2 sm:gap-0">
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => setFeeDialogOpen(false)}
+								disabled={isCreatingProjectThis}
+							>
+								Cancel
+							</Button>
+							<Button
+								type="button"
+								disabled={isCreatingProjectThis}
+								onClick={() => void confirmFeeAndCreateProject()}
+							>
+								{isCreatingProjectThis ? "Creating…" : "Continue"}
+							</Button>
+						</DialogFooter>
+					</DialogContent>
+				</Dialog>
+
 				<DocumentActions
 					meetingId={meetingId}
 					documentId={attachment.fileObjectId}
@@ -320,13 +573,22 @@ export function SessionDocumentsPanel({
 	const participantsLoaded = participantsQ.isSuccess
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 
-	async function handleUpload(payload: { file: File; documentName: string; documentType: string }) {
+	async function handleUpload(payload: {
+		file: File
+		documentName: string
+		documentType: string
+		feePhp?: number
+	}) {
 		try {
 			if (isEnp) {
 				if (!subOrgId) {
 					toast.error(
 						"Your profile is missing an organization context. Complete ENP setup and try again."
 					)
+					return
+				}
+				if (payload.feePhp == null || payload.feePhp <= 0) {
+					toast.error("Enter a notarization fee greater than zero (PHP).")
 					return
 				}
 				const { fileObjectId } = await uploadAppointmentAttachmentFile({
@@ -337,6 +599,7 @@ export function SessionDocumentsPanel({
 					fileObjectId,
 					documentName: payload.documentName,
 					documentType: payload.documentType,
+					feePhp: payload.feePhp,
 				})
 			} else {
 				await principalUpload.mutateAsync({
@@ -435,6 +698,7 @@ export function SessionDocumentsPanel({
 				open={uploadOpen}
 				onOpenChange={setUploadOpen}
 				isSubmitting={isUploadSubmitting}
+				isEnp={isEnp}
 				onSubmit={handleUpload}
 			/>
 		</div>

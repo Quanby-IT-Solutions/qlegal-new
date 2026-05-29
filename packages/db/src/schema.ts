@@ -808,6 +808,8 @@ export const appointmentDocuments = createTable(
 		displayName: t.text("display_name"),
 		/** Preset (e.g. JURAT) or custom act type entered by ENP */
 		documentType: t.text("document_type"),
+		/** Notarial fee in PHP (ENP sets at upload or when initiating signing). */
+		feePhp: t.integer("fee_php"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [

@@ -28,14 +28,27 @@ import type { NotarizationType } from "@/features/quicksign/lib/fixtures"
 
 const CUSTOM_TYPE_VALUE = "__custom__"
 
+function parseFeePhpInput(raw: string): number | null {
+	const trimmed = raw.trim().replace(/,/g, "")
+	if (!trimmed) return null
+	const n = Number.parseFloat(trimmed)
+	if (!Number.isFinite(n) || n <= 0) return null
+	return Math.round(n)
+}
+
 interface UploadDocumentModalProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	isSubmitting: boolean
+	/** When true, ENP must enter an editable notarization fee (PHP). */
+	isEnp?: boolean
+	/** Suggested default fee when the ENP opens the modal (e.g. directory base fee). */
+	defaultFeePhp?: number
 	onSubmit: (payload: {
 		file: File
 		documentName: string
 		documentType: string
+		feePhp?: number
 	}) => void | Promise<void>
 }
 
@@ -43,6 +56,8 @@ export function UploadDocumentModal({
 	open,
 	onOpenChange,
 	isSubmitting,
+	isEnp = false,
+	defaultFeePhp,
 	onSubmit,
 }: UploadDocumentModalProps) {
 	const [file, setFile] = React.useState<File | null>(null)
@@ -51,6 +66,8 @@ export function UploadDocumentModal({
 		NotarizationType | typeof CUSTOM_TYPE_VALUE
 	>("acknowledgment")
 	const [customType, setCustomType] = React.useState("")
+	const [fees, setFees] = React.useState("")
+	const [feesError, setFeesError] = React.useState<string | null>(null)
 	const [fileError, setFileError] = React.useState<string | null>(null)
 	const [formError, setFormError] = React.useState<string | null>(null)
 	const inputRef = React.useRef<HTMLInputElement>(null)
@@ -60,6 +77,8 @@ export function UploadDocumentModal({
 		setDocumentName("")
 		setTypeSelection("acknowledgment")
 		setCustomType("")
+		setFees("")
+		setFeesError(null)
 		setFileError(null)
 		setFormError(null)
 	}
@@ -67,6 +86,13 @@ export function UploadDocumentModal({
 	React.useEffect(() => {
 		if (!open) resetForm()
 	}, [open])
+
+	React.useEffect(() => {
+		if (!open || !isEnp) return
+		if (defaultFeePhp != null && defaultFeePhp > 0) {
+			setFees(String(defaultFeePhp))
+		}
+	}, [open, isEnp, defaultFeePhp])
 
 	function applyFile(next: File | null) {
 		setFileError(null)
@@ -107,6 +133,7 @@ export function UploadDocumentModal({
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
 		setFormError(null)
+		setFeesError(null)
 		if (!file) {
 			setFileError("Select a document file to upload.")
 			return
@@ -121,13 +148,28 @@ export function UploadDocumentModal({
 			setFormError("Enter a custom document type or choose a preset.")
 			return
 		}
-		await onSubmit({ file, documentName: name, documentType: docType })
+
+		let feePhp: number | undefined
+		if (isEnp) {
+			const parsed = parseFeePhpInput(fees)
+			if (parsed === null) {
+				setFeesError(
+					"Enter the notarization fee in PHP (greater than zero). This is required for the notarial book."
+				)
+				return
+			}
+			feePhp = parsed
+		}
+
+		await onSubmit({ file, documentName: name, documentType: docType, feePhp })
 	}
 
+	const feePhpValid = !isEnp || parseFeePhpInput(fees) !== null
 	const canSubmit =
 		Boolean(file) &&
 		documentName.trim().length > 0 &&
 		Boolean(resolvedDocumentType()) &&
+		feePhpValid &&
 		!fileError &&
 		!isSubmitting
 
@@ -224,6 +266,40 @@ export function UploadDocumentModal({
 							/>
 						) : null}
 					</div>
+
+					{isEnp ? (
+						<div className="space-y-1.5">
+							<Label htmlFor="meeting-doc-fees">
+								Notarization fee (PHP) <span className="text-destructive">*</span>
+							</Label>
+							<Input
+								id="meeting-doc-fees"
+								type="number"
+								step="1"
+								min={1}
+								inputMode="numeric"
+								placeholder="e.g. 500"
+								value={fees}
+								onChange={e => {
+									setFees(e.target.value)
+									setFeesError(null)
+								}}
+								aria-invalid={feesError ? true : undefined}
+								aria-describedby={feesError ? "meeting-doc-fees-error" : undefined}
+							/>
+							{feesError ? (
+								<p id="meeting-doc-fees-error" className="text-destructive text-xs" role="alert">
+									{feesError}
+								</p>
+							) : (
+								<p className="text-muted-foreground text-xs">
+									{defaultFeePhp != null && defaultFeePhp > 0
+										? "Pre-filled from your directory base fee — you can change it for this document."
+										: "Enter the fee for this instrument. It is recorded for the notarial book."}
+								</p>
+							)}
+						</div>
+					) : null}
 
 					{formError ? (
 						<p className="text-destructive text-xs" role="alert">

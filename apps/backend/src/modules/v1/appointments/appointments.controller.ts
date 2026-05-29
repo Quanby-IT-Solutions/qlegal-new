@@ -119,6 +119,7 @@ export class AppointmentsController {
 				fileObjectId: input.fileObjectId,
 				documentName: input.documentName,
 				documentType: input.documentType,
+				feePhp: input.feePhp,
 			})
 		})
 	}
@@ -129,9 +130,35 @@ export class AppointmentsController {
 			async ({ input, context }) => {
 				requireAuthSession(session)
 				const qlegal = resolveQlegalContext(context, session)
-				return this.service.createMeetingDocumentProject(qlegal, input.id, input.fileObjectId)
+				return this.service.createMeetingDocumentProject(qlegal, input.id, {
+					fileObjectId: input.fileObjectId,
+					feePhp: input.feePhp,
+				})
 			}
 		)
+	}
+
+	@Implement(v1.appointment.updateMeetingDocumentFee)
+	async updateMeetingDocumentFee(@Session() session: UserSession) {
+		return implement(v1.appointment.updateMeetingDocumentFee).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.updateMeetingDocumentFee(
+				qlegal,
+				input.id,
+				input.fileObjectId,
+				input.feePhp
+			)
+		})
+	}
+
+	@Implement(v1.appointment.deleteMeetingDocument)
+	async deleteMeetingDocument(@Session() session: UserSession) {
+		return implement(v1.appointment.deleteMeetingDocument).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.deleteMeetingDocument(qlegal, input.id, input.fileObjectId)
+		})
 	}
 
 	@Implement(v1.appointment.linkMeetingRecording)
