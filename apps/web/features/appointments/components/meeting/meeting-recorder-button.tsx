@@ -15,6 +15,7 @@ interface MeetingRecorderButtonProps {
 	sessionRoomId: string
 	/** Optional extra slug appended to the downloaded filename. */
 	filenameSuffix?: string
+	onRecordingSaved?: (recording: { filename: string; blob: Blob; durationSeconds: number }) => void
 }
 
 function pad2(n: number) {
@@ -56,6 +57,7 @@ export function MeetingRecorderButton({
 	appointmentId,
 	sessionRoomId,
 	filenameSuffix,
+	onRecordingSaved,
 }: MeetingRecorderButtonProps) {
 	const [isRecording, setIsRecording] = React.useState(false)
 	const [isStarting, setIsStarting] = React.useState(false)
@@ -200,12 +202,18 @@ export function MeetingRecorderButton({
 						const suffix = filenameSuffix
 							? `-${filenameSuffix.replace(/[^a-zA-Z0-9_-]+/g, "")}`
 							: ""
+						const filename = `qlegal-meeting-${safeAppointmentSlug(appointmentId)}${suffix}-${stamp}.webm`
 						a.href = url
-						a.download = `qlegal-meeting-${safeAppointmentSlug(appointmentId)}${suffix}-${stamp}.webm`
+						a.download = filename
 						document.body.appendChild(a)
 						a.click()
 						a.remove()
 						window.setTimeout(() => URL.revokeObjectURL(url), 1500)
+						onRecordingSaved?.({
+							filename,
+							blob,
+							durationSeconds: Math.max(1, Math.floor((Date.now() - startedAt) / 1000)),
+						})
 						toast.success("Meeting recording saved to your device.")
 					} else {
 						toast.warning("Recording stopped before any data was captured.")
@@ -264,7 +272,7 @@ export function MeetingRecorderButton({
 		} finally {
 			setIsStarting(false)
 		}
-	}, [appointmentId, broadcastRecordingStatus, cleanupStreams, filenameSuffix])
+	}, [appointmentId, broadcastRecordingStatus, cleanupStreams, filenameSuffix, onRecordingSaved])
 
 	React.useEffect(() => {
 		mountedRef.current = true

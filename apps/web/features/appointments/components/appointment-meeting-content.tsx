@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation"
 import { ConnectionStateToast, LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react"
 import { toast } from "sonner"
 
-import type { Appointment, JoinTokenPayload } from "@repo/contracts"
+import type { Appointment, JoinTokenPayload, MeetingRecording } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -16,14 +16,20 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { joinSessionRoom, leaveSessionRoom, subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { env } from "@/env"
 import {
 	useAppointmentQuery,
 	useAppointmentStatusMutation,
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
+import {
+	useDeleteMeetingRecordingMutation,
+	useMeetingRecordingsQuery,
+} from "@/features/appointments/api/meeting.hooks"
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
+import { uploadMeetingRecordingFile } from "@/features/appointments/lib/upload-appointment-file"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
 
@@ -38,6 +44,7 @@ import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionDocumentsPanel } from "./meeting/session-documents-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
+import { SessionRecordingsPanel } from "./meeting/session-recordings-panel"
 
 export function AppointmentMeetingContent({
 	appointmentId,
@@ -57,6 +64,10 @@ export function AppointmentMeetingContent({
 	const issueJoin = useIssueJoinTokenMutation()
 	const issueGuestJoin = useIssueGuestJoinTokenMutation()
 	const startSession = useAppointmentStatusMutation()
+	const recordingsQ = useMeetingRecordingsQuery(
+		payload?.participantRole === "enp" ? appointmentId : undefined
+	)
+	const deleteRecording = useDeleteMeetingRecordingMutation(appointmentId)
 	const [error, setError] = React.useState<string | null>(null)
 	const [guestNeedsIdentity, setGuestNeedsIdentity] = React.useState(false)
 	const [guestIdentityOk, setGuestIdentityOk] = React.useState(false)
@@ -69,8 +80,16 @@ export function AppointmentMeetingContent({
 
 	const apt = aptQ.data as Appointment | undefined
 	const isEnp = payload?.participantRole === "enp"
+	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
 	const documentSigning = useDocumentSigning(appointmentId, isEnp)
 	const plotDialogOpen = Boolean(documentSigning.plotConfirmDocumentId)
+
+	function handleDeleteRecording(fileObjectId: string) {
+		void deleteRecording.mutateAsync({ fileObjectId }).then(
+			() => toast.success("Recording deleted."),
+			e => toast.error(getOrpcMutationErrorMessage(e, "Could not delete recording."))
+		)
+	}
 
 	React.useEffect(() => {
 		if (!payload?.sessionRoomId) return undefined
@@ -409,6 +428,26 @@ export function AppointmentMeetingContent({
 								appointmentId={appointmentId}
 								sessionRoomId={payload.sessionRoomId}
 								filenameSuffix={apt?.title ? apt.title.slice(0, 32) : undefined}
+								onRecordingSaved={({ filename, blob }) => {
+									void (async () => {
+										try {
+											const file = new File([blob], filename, { type: blob.type || "video/webm" })
+											await uploadMeetingRecordingFile({
+												file,
+												appointmentId,
+												fileName: filename,
+											})
+											toast.success("Recording uploaded to storage.")
+										} catch (e) {
+											toast.error(
+												getOrpcMutationErrorMessage(
+													e,
+													"Recording saved locally, but upload to storage failed."
+												)
+											)
+										}
+									})()
+								}}
 							/>
 						) : null}
 						{isEnp ? (
@@ -450,7 +489,7 @@ export function AppointmentMeetingContent({
 
 				<div className="border-border/60 bg-muted/40 text-muted-foreground rounded-md border px-3 py-2 text-xs leading-relaxed">
 					<span className="text-foreground font-medium">Note:</span> A stable internet speed of at
-					least <span className="text-foreground font-medium">2 Mbps</span> is recommended for a
+					least <span className="text-foreground font-medium">2 Mbps</span> and <span className="text-foreground font-medium">HD (1280×720) video</span> is recommended for a
 					smooth session and video recording.
 				</div>
 
@@ -479,7 +518,7 @@ export function AppointmentMeetingContent({
 							</div>
 							<div className="bg-background border-border flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-t px-3 py-3 lg:w-[22rem] lg:border-t-0 lg:border-l xl:w-[23rem]">
 								<Tabs defaultValue="participants" className="flex min-h-0 flex-1 flex-col gap-2">
-									<TabsList className="grid h-auto w-full shrink-0 grid-cols-3 gap-1 p-1">
+									<TabsList className="grid h-auto w-full shrink-0 grid-cols-4 gap-1 p-1">
 										<TabsTrigger value="participants" className="text-xs">
 											Participants
 										</TabsTrigger>
@@ -488,6 +527,9 @@ export function AppointmentMeetingContent({
 										</TabsTrigger>
 										<TabsTrigger value="docs" className="text-xs">
 											Docs
+										</TabsTrigger>
+										<TabsTrigger value="recordings" className="text-xs">
+											Recordings
 										</TabsTrigger>
 									</TabsList>
 									<TabsContent
@@ -516,6 +558,29 @@ export function AppointmentMeetingContent({
 												appointmentId={appointmentId}
 												isEnp={isEnp}
 												documentSigning={documentSigning}
+											/>
+										</div>
+									</TabsContent>
+									<TabsContent
+										value="recordings"
+										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+									>
+										<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
+											<SessionRecordingsPanel
+												recordings={recordings}
+												getRecordingHref={fileObjectId =>
+													`${env.NEXT_PUBLIC_API_BASE_URL.replace(
+														/\/$/,
+														""
+													)}/v1/files/${encodeURIComponent(
+														fileObjectId
+													)}`
+												}
+												onDeleteRecording={isEnp ? handleDeleteRecording : undefined}
+												isDeletingRecording={fileObjectId =>
+													deleteRecording.isPending &&
+													deleteRecording.variables?.fileObjectId === fileObjectId
+												}
 											/>
 										</div>
 									</TabsContent>

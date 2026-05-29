@@ -348,6 +348,35 @@ export const auditEvents = createTable(
 	]
 )
 
+export const maintenanceWindows = createTable(
+	"maintenance_windows",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		title: t.text("title").notNull(),
+		message: t.text("message").notNull(),
+		audience: t
+			.text("audience")
+			.notNull()
+			.default("all")
+			.$type<"all" | "enp" | "client">(),
+		startsAt: t.timestamp("starts_at").notNull(),
+		endsAt: t.timestamp("ends_at").notNull(),
+		createdByUserId: t.text("created_by_user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		cancelledAt: t.timestamp("cancelled_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("maintenance_windows_starts_at_idx").on(t.startsAt),
+		index("maintenance_windows_cancelled_at_idx").on(t.cancelledAt),
+	]
+)
+
 // ============================================================================
 // CERT EXAM + PAYMENTS (E3)
 // ============================================================================
@@ -1046,6 +1075,7 @@ export const relations = defineRelations(
 		clientProfiles,
 		enpProfiles,
 		auditEvents,
+		maintenanceWindows,
 		paymentIntents,
 		examVersions,
 		examQuestions,
@@ -1421,6 +1451,7 @@ export const schema = Object.assign(
 		clientProfiles,
 		enpProfiles,
 		auditEvents,
+		maintenanceWindows,
 		paymentIntents,
 		examVersions,
 		examQuestions,

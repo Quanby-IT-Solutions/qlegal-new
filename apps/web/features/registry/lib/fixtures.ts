@@ -47,6 +47,8 @@ export interface RegistryAct {
 	documentUrl: string
 	/** Meeting-sourced acts: file object id used to resolve DocOnChain notarized PDF. */
 	documentFileObjectId: string | null
+	/** DocOnChain project UUID when the act was created from a meeting signing flow. */
+	projectUuid: string | null
 	scFailureReason: string | null
 	scFailureTimestamp: string | null
 	pdfUploadPending: boolean
@@ -65,10 +67,10 @@ export function notarizedPdfDownloadFilename(
 }
 
 export function generateCsvContent(acts: RegistryAct[]): string {
-	const header = "Registry No.,Date,Document,Act Type,Fee,SC Sync,NRID"
+	const header = "Registry No.,Date,Document,Act Type,Fee,SC Sync,NRID,Project UUID"
 	const rows = acts.map(
 		a =>
-			`"${a.registryNo}","${a.date}","${a.documentTitle}","${REGISTRY_ACT_TYPE_LABELS[a.actType]}","${a.fee}","${SC_SYNC_LABELS[a.scSync]}","${a.nrid}"`
+			`"${a.registryNo}","${a.date}","${a.documentTitle}","${REGISTRY_ACT_TYPE_LABELS[a.actType]}","${a.fee}","${SC_SYNC_LABELS[a.scSync]}","${a.nrid}","${a.projectUuid ?? ""}"`
 	)
 	return [header, ...rows].join("\n")
 }

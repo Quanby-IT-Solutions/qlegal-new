@@ -92,6 +92,24 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.listMeetingRecordings)
+	async listMeetingRecordings(@Session() session: UserSession) {
+		return implement(v1.appointment.listMeetingRecordings).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.listMeetingRecordings(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.appointment.listAllMeetingRecordings)
+	async listAllMeetingRecordings(@Session() session: UserSession) {
+		return implement(v1.appointment.listAllMeetingRecordings).handler(async ({ context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.listAllMeetingRecordings(qlegal)
+		})
+	}
+
 	@Implement(v1.appointment.linkMeetingDocument)
 	async linkMeetingDocument(@Session() session: UserSession) {
 		return implement(v1.appointment.linkMeetingDocument).handler(async ({ input, context }) => {
@@ -140,6 +158,27 @@ export class AppointmentsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
 			return this.service.deleteMeetingDocument(qlegal, input.id, input.fileObjectId)
+		})
+	}
+
+	@Implement(v1.appointment.linkMeetingRecording)
+	async linkMeetingRecording(@Session() session: UserSession) {
+		return implement(v1.appointment.linkMeetingRecording).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.linkMeetingRecording(qlegal, input.id, {
+				fileObjectId: input.fileObjectId,
+				fileName: input.fileName,
+			})
+		})
+	}
+
+	@Implement(v1.appointment.deleteMeetingRecording)
+	async deleteMeetingRecording(@Session() session: UserSession) {
+		return implement(v1.appointment.deleteMeetingRecording).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.deleteMeetingRecording(qlegal, input.id, input.fileObjectId)
 		})
 	}
 

@@ -8,9 +8,12 @@ import {
 	CreateAppointmentSchema,
 	CreateMeetingDocumentProjectInputSchema,
 	DeleteMeetingDocumentResultSchema,
+	DeleteMeetingRecordingInputSchema,
 	DirectorySearchSchema,
+	LinkMeetingRecordingInputSchema,
 	LinkMeetingDocumentInputSchema,
 	MeetingDocumentFileInputSchema,
+	MeetingRecordingSchema,
 	UpdateMeetingDocumentFeeInputSchema,
 	NotaryDirectoryEntrySchema,
 	ResolveBookingInviteInputSchema,
@@ -78,6 +81,26 @@ export const appointmentsContract = {
 		.input(AppointmentIdSchema)
 		.output(z.array(AppointmentAttachmentSchema)),
 
+	listMeetingRecordings: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/meeting-recordings",
+			summary: "List stored meeting recordings for this appointment",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(z.array(MeetingRecordingSchema)),
+
+	listAllMeetingRecordings: oc
+		.route({
+			method: "GET",
+			path: "/appointments/meeting-recordings",
+			summary: "List all stored meeting recordings accessible to the current user",
+			tags: ["Appointments"],
+		})
+		.input(z.object({}).optional())
+		.output(z.array(MeetingRecordingSchema)),
+
 	linkMeetingDocument: oc
 		.route({
 			method: "POST",
@@ -117,6 +140,26 @@ export const appointmentsContract = {
 		})
 		.input(MeetingDocumentFileInputSchema)
 		.output(DeleteMeetingDocumentResultSchema),
+
+	linkMeetingRecording: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting-recordings",
+			summary: "Link an uploaded session recording to this appointment (ENP only)",
+			tags: ["Appointments"],
+		})
+		.input(LinkMeetingRecordingInputSchema)
+		.output(MeetingRecordingSchema),
+
+	deleteMeetingRecording: oc
+		.route({
+			method: "DELETE",
+			path: "/appointments/{id}/meeting-recordings/{fileObjectId}",
+			summary: "Delete a stored meeting recording (ENP only)",
+			tags: ["Appointments"],
+		})
+		.input(DeleteMeetingRecordingInputSchema)
+		.output(z.object({ ok: z.boolean() })),
 
 	create: oc
 		.route({

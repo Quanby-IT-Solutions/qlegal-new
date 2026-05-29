@@ -8,6 +8,7 @@ import type {
 	AppointmentAttachment,
 	CreateAppointment,
 	DirectorySearchInput,
+	MeetingRecording,
 	NotaryDirectoryEntry,
 	ResolvedBookingInvite,
 } from "@repo/contracts"
@@ -379,7 +380,11 @@ export class AppointmentsService {
 				.from(appointmentDocuments)
 				.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
 				.where(
-					and(eq(appointmentDocuments.appointmentId, appointmentId), isNull(fileObjects.deletedAt))
+					and(
+						eq(appointmentDocuments.appointmentId, appointmentId),
+						eq(fileObjects.purpose, "appointment_attachment"),
+						isNull(fileObjects.deletedAt)
+					)
 				)
 				.orderBy(desc(appointmentDocuments.createdAt))
 
@@ -457,6 +462,138 @@ export class AppointmentsService {
 			this.log.error(`listAttachments failed appointmentId=${appointmentId}: ${msg}`)
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to list attachments" })
 		}
+	}
+
+	async listMeetingRecordings(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<MeetingRecording[]> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		this.assertAppointmentAccess(ctx, row)
+
+		const links = await db
+			.select({
+				fileObjectId: appointmentDocuments.fileObjectId,
+				mime: fileObjects.mime,
+				linkedAt: appointmentDocuments.createdAt,
+				sizeBytes: fileObjects.sizeBytes,
+				s3Key: fileObjects.s3Key,
+				displayName: appointmentDocuments.displayName,
+			})
+			.from(appointmentDocuments)
+			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					eq(fileObjects.purpose, "session_recording"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.orderBy(desc(appointmentDocuments.createdAt))
+
+		return links.map((r, idx) => {
+			const mimeRaw = r.mime
+			const mimeType =
+				typeof mimeRaw === "string" && mimeRaw.trim().length > 0
+					? mimeRaw.trim()
+					: "application/octet-stream"
+			const key = typeof r.s3Key === "string" ? r.s3Key.trim() : ""
+			const displayName =
+				typeof r.displayName === "string" && r.displayName.trim().length > 0
+					? r.displayName.trim()
+					: undefined
+			const fileName = displayName ?? (key ? fileNameFromS3Key(key) : "recording.webm")
+			const sz = r.sizeBytes
+			const sizeBytes =
+				typeof sz === "number" && Number.isFinite(sz) && sz >= 0 ? Math.floor(sz) : undefined
+
+			const out: MeetingRecording = {
+				id: `${appointmentId}:${r.fileObjectId}:${idx}`,
+				appointmentId,
+				appointmentTitle: row.title,
+				fileObjectId: r.fileObjectId,
+				mimeType,
+				linkedAt: dateToIsoOrEpoch(r.linkedAt),
+				fileName,
+			}
+			if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
+			return out
+		})
+	}
+
+	async listAllMeetingRecordings(ctx: QlegalSessionContext | null): Promise<MeetingRecording[]> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const appointmentRows = await db
+			.select({
+				id: appointments.id,
+				title: appointments.title,
+			})
+			.from(appointments)
+			.where(or(eq(appointments.enpUserId, ctx.userId), eq(appointments.clientUserId, ctx.userId)))
+
+		if (!appointmentRows.length) return []
+		const appointmentIds = appointmentRows.map(a => a.id)
+		const titleByAppointmentId = new Map(appointmentRows.map(a => [a.id, a.title]))
+
+		const links = await db
+			.select({
+				appointmentId: appointmentDocuments.appointmentId,
+				fileObjectId: appointmentDocuments.fileObjectId,
+				mime: fileObjects.mime,
+				linkedAt: appointmentDocuments.createdAt,
+				sizeBytes: fileObjects.sizeBytes,
+				s3Key: fileObjects.s3Key,
+				displayName: appointmentDocuments.displayName,
+			})
+			.from(appointmentDocuments)
+			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+			.where(
+				and(
+					inArray(appointmentDocuments.appointmentId, appointmentIds),
+					eq(fileObjects.purpose, "session_recording"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.orderBy(desc(appointmentDocuments.createdAt))
+
+		return links.map((r, idx) => {
+			const mimeRaw = r.mime
+			const mimeType =
+				typeof mimeRaw === "string" && mimeRaw.trim().length > 0
+					? mimeRaw.trim()
+					: "application/octet-stream"
+			const key = typeof r.s3Key === "string" ? r.s3Key.trim() : ""
+			const displayName =
+				typeof r.displayName === "string" && r.displayName.trim().length > 0
+					? r.displayName.trim()
+					: undefined
+			const fileName = displayName ?? (key ? fileNameFromS3Key(key) : "recording.webm")
+			const sz = r.sizeBytes
+			const sizeBytes =
+				typeof sz === "number" && Number.isFinite(sz) && sz >= 0 ? Math.floor(sz) : undefined
+			const appointmentTitle = titleByAppointmentId.get(r.appointmentId) ?? "Appointment"
+
+			const out: MeetingRecording = {
+				id: `${r.appointmentId}:${r.fileObjectId}:${idx}`,
+				appointmentId: r.appointmentId,
+				appointmentTitle,
+				fileObjectId: r.fileObjectId,
+				mimeType,
+				linkedAt: dateToIsoOrEpoch(r.linkedAt),
+				fileName,
+			}
+			if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
+			return out
+		})
 	}
 
 	async linkMeetingDocument(
@@ -966,6 +1103,135 @@ export class AppointmentsService {
 		}
 
 		return { ok: true as const, fileObjectId }
+	}
+
+	async linkMeetingRecording(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		input: { fileObjectId: string; fileName: string }
+	): Promise<MeetingRecording> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+		if (row.enpUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the ENP for this appointment may link session recordings",
+			})
+		}
+		if (row.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Recordings can only be linked while the meeting is in session",
+			})
+		}
+
+		const [file] = await db
+			.select({ id: fileObjects.id })
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, input.fileObjectId),
+					eq(fileObjects.ownerUserId, ctx.userId),
+					eq(fileObjects.purpose, "session_recording"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+
+		if (!file) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Recording file is missing, not owned by you, or not marked as a session recording",
+			})
+		}
+
+		const displayName = input.fileName.trim()
+		const now = new Date()
+		const existing = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					eq(appointmentDocuments.fileObjectId, input.fileObjectId)
+				)
+			)
+			.limit(1)
+
+		if (!existing.length) {
+			await db.insert(appointmentDocuments).values({
+				appointmentId,
+				fileObjectId: input.fileObjectId,
+				displayName,
+				documentType: "SESSION_RECORDING",
+				createdAt: now,
+			})
+		} else {
+			await db
+				.update(appointmentDocuments)
+				.set({ displayName, documentType: "SESSION_RECORDING" })
+				.where(
+					and(
+						eq(appointmentDocuments.appointmentId, appointmentId),
+						eq(appointmentDocuments.fileObjectId, input.fileObjectId)
+					)
+				)
+		}
+
+		const list = await this.listMeetingRecordings(ctx, appointmentId)
+		const linked = list.find(r => r.fileObjectId === input.fileObjectId)
+		if (!linked) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Recording linked but could not be loaded",
+			})
+		}
+		return linked
+	}
+
+	async deleteMeetingRecording(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		fileObjectId: string
+	): Promise<{ ok: boolean }> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (row.enpUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the ENP for this appointment may delete meeting recordings",
+			})
+		}
+
+		const [link] = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					eq(appointmentDocuments.fileObjectId, fileObjectId),
+					eq(fileObjects.purpose, "session_recording"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!link) {
+			throw new ORPCError("NOT_FOUND", { message: "Recording not found for this appointment" })
+		}
+
+		await this.files.softDelete(fileObjectId, ctx)
+		return { ok: true }
 	}
 
 	async create(ctx: QlegalSessionContext | null, input: CreateAppointment): Promise<Appointment> {
