@@ -2,7 +2,7 @@ import { Logger, type INestApplication } from "@nestjs/common"
 import type { IncomingMessage, ServerResponse } from "http"
 import { toNodeHandler } from "better-auth/node"
 
-import { AUTH_BASE_PATH, getAuth } from "@repo/auth"
+import { AUTH_BASE_PATH, ensureBrowserOriginOnProxiedRequest, getAuthForRequest } from "@repo/auth"
 
 import { getVersionKeys } from "@/config/api-versions.config"
 import { generateBetterAuthSchema } from "@/utils/openapi"
@@ -20,15 +20,14 @@ interface JsonResponse {
  * This allows the same Better Auth instance to handle all API versions.
  */
 function createAuthMiddleware(versionedAuthPaths: string[]) {
-	const handler = toNodeHandler(getAuth())
-
 	return (req: IncomingMessage, res: ServerResponse, next: () => void) => {
 		const url = req.url ?? ""
 		const matchedPath = versionedAuthPaths.find(path => url.startsWith(path))
 
 		if (matchedPath) {
 			req.url = url.replace(matchedPath, AUTH_BASE_PATH)
-			return handler(req, res)
+			ensureBrowserOriginOnProxiedRequest(req)
+			return toNodeHandler(getAuthForRequest(req))(req, res)
 		}
 
 		next()

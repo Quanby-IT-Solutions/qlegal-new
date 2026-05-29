@@ -45,9 +45,9 @@ async function createApplication(): Promise<INestApplication> {
  */
 async function startApplication(app: INestApplication): Promise<void> {
 	const port = env.PORT
-	await app.listen(port)
+	await app.listen(port, "0.0.0.0")
 
-	logger.log(`Application is running on: http://localhost:${port}`)
+	logger.log(`Application is running on: http://localhost:${port} (LAN: use your machine IPv4 + port ${port})`)
 	logger.log(`Environment: ${env.NODE_ENV}`)
 }
 

@@ -150,7 +150,10 @@ export function FullPageSocialAuth({
 			if (postAuthRedirectPath) {
 				savePostLoginRedirect(postAuthRedirectPath)
 			}
-			const callbackURL = `${getAppUrl()}/oauth/callback`
+			const callbackURL =
+				typeof window !== "undefined"
+					? `${window.location.origin}/oauth/callback`
+					: `${getAppUrl()}/oauth/callback`
 			console.info("[SSO] starting Google sign-in", {
 				endpoint,
 				callbackURL,
