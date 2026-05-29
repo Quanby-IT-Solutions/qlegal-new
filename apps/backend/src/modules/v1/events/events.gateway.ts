@@ -38,6 +38,7 @@ const dmTypingSchema = z.object({
 const sessionRecordingNoticeSchema = z.object({
 	roomId: z.string().uuid(),
 	status: z.enum(["started", "acknowledged", "stopped"]),
+	startedAt: z.string().datetime().optional(),
 })
 
 export type QlegalSocketData = {
@@ -177,6 +178,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		this.eventsService.emitToSession(parsed.data.roomId, "session:recording-notice", {
 			sessionRoomId: parsed.data.roomId,
 			status: parsed.data.status,
+			startedAt: parsed.data.startedAt,
 		})
 	}
 

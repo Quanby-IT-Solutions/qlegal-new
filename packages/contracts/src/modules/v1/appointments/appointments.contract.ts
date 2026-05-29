@@ -61,6 +61,16 @@ export const appointmentsContract = {
 		})
 		.output(z.array(AppointmentSchema)),
 
+	listAllMeetingRecordings: oc
+		.route({
+			method: "GET",
+			path: "/appointments/meeting-recordings",
+			summary: "List all stored meeting recordings accessible to the current user",
+			tags: ["Appointments"],
+		})
+		.input(z.object({}).optional())
+		.output(z.array(MeetingRecordingSchema)),
+
 	get: oc
 		.route({
 			method: "GET",
@@ -89,16 +99,6 @@ export const appointmentsContract = {
 			tags: ["Appointments"],
 		})
 		.input(AppointmentIdSchema)
-		.output(z.array(MeetingRecordingSchema)),
-
-	listAllMeetingRecordings: oc
-		.route({
-			method: "GET",
-			path: "/appointments/meeting-recordings",
-			summary: "List all stored meeting recordings accessible to the current user",
-			tags: ["Appointments"],
-		})
-		.input(z.object({}).optional())
 		.output(z.array(MeetingRecordingSchema)),
 
 	linkMeetingDocument: oc
