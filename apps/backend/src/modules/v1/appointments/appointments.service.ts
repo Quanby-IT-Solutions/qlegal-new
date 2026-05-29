@@ -19,6 +19,7 @@ import {
 	fileObjects,
 	meetingSignatureRequests,
 	quicksignProjects,
+	quicksignSigners,
 	users,
 } from "@repo/db/schema"
 
@@ -86,6 +87,13 @@ function splitDisplayName(name: string): { firstName: string; lastName: string }
 function fileNameFromS3Key(key: string): string {
 	const parts = key.split("/")
 	return parts[parts.length - 1] ?? key
+}
+
+/** Matches {@link RegistryService} `parseFeesFromDescription` for notarial book entries. */
+function meetingQuickSignDescription(documentType: string, feePhp?: number): string {
+	const base = `Meeting · ${documentType}`
+	if (feePhp != null && feePhp > 0) return `${base} | Fees: PHP ${feePhp}`
+	return base
 }
 
 @Injectable()
@@ -366,6 +374,7 @@ export class AppointmentsService {
 					ownerUserId: fileObjects.ownerUserId,
 					displayName: appointmentDocuments.displayName,
 					documentType: appointmentDocuments.documentType,
+					feePhp: appointmentDocuments.feePhp,
 				})
 				.from(appointmentDocuments)
 				.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
@@ -431,6 +440,7 @@ export class AppointmentsService {
 				}
 				if (documentName) out.documentName = documentName
 				if (docType) out.documentType = docType
+				if (typeof r.feePhp === "number" && r.feePhp > 0) out.feePhp = r.feePhp
 				if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 				if (qs) {
 					out.quicksignProjectId = qs.id
@@ -452,7 +462,12 @@ export class AppointmentsService {
 	async linkMeetingDocument(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
-		input: { fileObjectId: string; documentName: string; documentType: string }
+		input: {
+			fileObjectId: string
+			documentName: string
+			documentType: string
+			feePhp: number
+		}
 	): Promise<AppointmentAttachment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -481,13 +496,12 @@ export class AppointmentsService {
 		const displayName = input.documentName.trim()
 		const documentType = input.documentType.trim()
 
-		await this.ensureDoconchainProjectForMeetingDocument({
-			enpUserId: ctx.userId,
-			ctx,
-			fileObjectId: input.fileObjectId,
-			documentName: displayName,
-			documentType,
-		})
+		const feePhp = Math.floor(input.feePhp)
+		if (!Number.isFinite(feePhp) || feePhp <= 0) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Enter a notarization fee greater than zero (PHP).",
+			})
+		}
 
 		const now = new Date()
 
@@ -508,12 +522,13 @@ export class AppointmentsService {
 				fileObjectId: input.fileObjectId,
 				displayName,
 				documentType,
+				feePhp,
 				createdAt: now,
 			})
 		} else {
 			await db
 				.update(appointmentDocuments)
-				.set({ displayName, documentType })
+				.set({ displayName, documentType, feePhp })
 				.where(
 					and(
 						eq(appointmentDocuments.appointmentId, appointmentId),
@@ -521,6 +536,15 @@ export class AppointmentsService {
 					)
 				)
 		}
+
+		await this.ensureDoconchainProjectForMeetingDocument({
+			enpUserId: ctx.userId,
+			ctx,
+			fileObjectId: input.fileObjectId,
+			documentName: displayName,
+			documentType,
+			feePhp,
+		})
 
 		const list = await this.listAttachments(ctx, appointmentId)
 		const linked = list.find(a => a.fileObjectId === input.fileObjectId)
@@ -669,8 +693,9 @@ export class AppointmentsService {
 	async createMeetingDocumentProject(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
-		fileObjectId: string
+		input: { fileObjectId: string; feePhp?: number }
 	): Promise<AppointmentAttachment> {
+		const fileObjectId = input.fileObjectId
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const [row] = await db
@@ -697,6 +722,7 @@ export class AppointmentsService {
 				fileObjectId: appointmentDocuments.fileObjectId,
 				displayName: appointmentDocuments.displayName,
 				documentType: appointmentDocuments.documentType,
+				feePhp: appointmentDocuments.feePhp,
 				s3Key: fileObjects.s3Key,
 			})
 			.from(appointmentDocuments)
@@ -726,12 +752,39 @@ export class AppointmentsService {
 				? link.documentType.trim()
 				: "SIGNATURE_WITNESSING"
 
+		let feePhp =
+			typeof link.feePhp === "number" && link.feePhp > 0 ? link.feePhp : undefined
+		if (input.feePhp !== undefined) {
+			const nextFee = Math.floor(input.feePhp)
+			if (!Number.isFinite(nextFee) || nextFee <= 0) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Enter a notarization fee greater than zero (PHP).",
+				})
+			}
+			feePhp = nextFee
+			await db
+				.update(appointmentDocuments)
+				.set({ feePhp: nextFee })
+				.where(
+					and(
+						eq(appointmentDocuments.appointmentId, appointmentId),
+						eq(appointmentDocuments.fileObjectId, fileObjectId)
+					)
+				)
+		}
+		if (!feePhp) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Set a notarization fee (PHP) before creating the signing project.",
+			})
+		}
+
 		await this.ensureDoconchainProjectForMeetingDocument({
 			enpUserId: ctx.userId,
 			ctx,
 			fileObjectId,
 			documentName: displayName,
 			documentType,
+			feePhp,
 		})
 
 		const list = await this.listAttachments(ctx, appointmentId)
@@ -742,6 +795,177 @@ export class AppointmentsService {
 			})
 		}
 		return updated
+	}
+
+	async updateMeetingDocumentFee(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		fileObjectId: string,
+		feePhpInput: number
+	): Promise<AppointmentAttachment> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const row = await this.assertEnpInSessionForMeetingDocument(ctx, appointmentId)
+		const feePhp = Math.floor(feePhpInput)
+		if (!Number.isFinite(feePhp) || feePhp <= 0) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Enter a notarization fee greater than zero (PHP).",
+			})
+		}
+
+		const [link] = await db
+			.select({
+				displayName: appointmentDocuments.displayName,
+				documentType: appointmentDocuments.documentType,
+			})
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					eq(appointmentDocuments.fileObjectId, fileObjectId)
+				)
+			)
+			.limit(1)
+		if (!link) {
+			throw new ORPCError("NOT_FOUND", { message: "Document is not linked to this appointment" })
+		}
+
+		await db
+			.update(appointmentDocuments)
+			.set({ feePhp })
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					eq(appointmentDocuments.fileObjectId, fileObjectId)
+				)
+			)
+
+		const documentType =
+			typeof link.documentType === "string" && link.documentType.trim().length > 0
+				? link.documentType.trim()
+				: "signature_witnessing"
+
+		const [qs] = await db
+			.select({ id: quicksignProjects.id })
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.enpUserId, row.enpUserId),
+					eq(quicksignProjects.documentFileObjectId, fileObjectId)
+				)
+			)
+			.limit(1)
+
+		if (qs) {
+			await db
+				.update(quicksignProjects)
+				.set({
+					description: meetingQuickSignDescription(documentType, feePhp),
+					updatedAt: new Date(),
+				})
+				.where(eq(quicksignProjects.id, qs.id))
+		}
+
+		const list = await this.listAttachments(ctx, appointmentId)
+		const updated = list.find(a => a.fileObjectId === fileObjectId)
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Fee updated but document could not be loaded",
+			})
+		}
+		return updated
+	}
+
+	async deleteMeetingDocument(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		fileObjectId: string
+	): Promise<{ ok: true; fileObjectId: string }> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const row = await this.assertEnpInSessionForMeetingDocument(ctx, appointmentId)
+
+		const [link] = await db
+			.select({
+				fileObjectId: appointmentDocuments.fileObjectId,
+				ownerUserId: fileObjects.ownerUserId,
+			})
+			.from(appointmentDocuments)
+			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					eq(appointmentDocuments.fileObjectId, fileObjectId),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!link) {
+			throw new ORPCError("NOT_FOUND", { message: "Document is not linked to this appointment" })
+		}
+
+		const [signerCountRow] = await db
+			.select({ n: count() })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, fileObjectId)
+				)
+			)
+		const signerCount = Number(signerCountRow?.n ?? 0)
+		if (signerCount > 0) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Remove signers before deleting this document, or delete only documents with no signers assigned yet.",
+			})
+		}
+
+		const [qs] = await db
+			.select({ id: quicksignProjects.id })
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.enpUserId, row.enpUserId),
+					eq(quicksignProjects.documentFileObjectId, fileObjectId)
+				)
+			)
+			.limit(1)
+
+		if (qs) {
+			await db.delete(quicksignSigners).where(eq(quicksignSigners.projectId, qs.id))
+			await db.delete(quicksignProjects).where(eq(quicksignProjects.id, qs.id))
+		}
+
+		await db
+			.delete(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					eq(appointmentDocuments.fileObjectId, fileObjectId)
+				)
+			)
+
+		if (link.ownerUserId === row.enpUserId) {
+			try {
+				await this.files.softDelete(fileObjectId, ctx)
+			} catch {
+				// Unlink succeeded; storage row may already be gone.
+			}
+		}
+
+		this.events.emitToUser(row.enpUserId, "appointments:meeting-document-removed", {
+			appointmentId,
+			fileObjectId,
+		})
+		if (row.clientUserId) {
+			this.events.emitToUser(row.clientUserId, "appointments:meeting-document-removed", {
+				appointmentId,
+				fileObjectId,
+			})
+		}
+
+		return { ok: true as const, fileObjectId }
 	}
 
 	async create(ctx: QlegalSessionContext | null, input: CreateAppointment): Promise<Appointment> {
@@ -1070,6 +1294,7 @@ export class AppointmentsService {
 		fileObjectId: string
 		documentName: string
 		documentType: string
+		feePhp?: number
 	}): Promise<void> {
 		const [existingQs] = await db
 			.select({
@@ -1101,7 +1326,7 @@ export class AppointmentsService {
 			})
 
 			const now = new Date()
-			const qsDescription = `Meeting · ${args.documentType}`
+			const qsDescription = meetingQuickSignDescription(args.documentType, args.feePhp)
 			if (existingQs) {
 				await db
 					.update(quicksignProjects)
@@ -1135,6 +1360,30 @@ export class AppointmentsService {
 				message: `Could not create DocOnChain project: ${msg.slice(0, 280)}`,
 			})
 		}
+	}
+
+	private async assertEnpInSessionForMeetingDocument(
+		ctx: QlegalSessionContext,
+		appointmentId: string
+	): Promise<typeof appointments.$inferSelect> {
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (row.enpUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the ENP for this appointment may manage session documents",
+			})
+		}
+		if (row.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Documents can only be changed while the meeting is in session",
+			})
+		}
+		return row
 	}
 
 	private async assertEnpMeetingDocumentFile(enpUserId: string, fileId: string) {
