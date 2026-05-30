@@ -22,7 +22,7 @@ QLegal connects **ENP onboarding** to **QLearn** so learners can open the certif
 
 ### Step 2 — create-code request / response
 
-**Request** (`qlearn-core`):
+**Request** (`POST https://qlearn-core.quanbyit.com/api/v1/integration/sso/create-code`):
 
 ```json
 {
@@ -33,12 +33,13 @@ QLegal connects **ENP onboarding** to **QLearn** so learners can open the certif
 }
 ```
 
-**Response** → browser opens `redirectUrl` in a **new tab** (QLegal web):
+**Response** → browser opens `redirectUrl` on **qlearn.quanbyit.com**:
 
 ```json
 {
   "code": "one-time-code",
-  "redirectUrl": "https://qlearn.quanbyit.com/sso/callback?code=…&classCode=qlegal-12345&redirect=…",
+  "redirectUrl": "https://qlearn.quanbyit.com/sso/callback?code=one-time-code&classCode=qlegal-12345&redirect=https%3A%2F%2Fqlearn.quanbyit.com%2Fstudent%2Fcourses%2Fview%3Fid%3Dcrs_0bc482f1ea0b0eafb95d",
+  "expiresAt": "2026-05-28T08:05:00.000Z",
   "expiresInSeconds": 90
 }
 ```

@@ -1,7 +1,18 @@
-import { Injectable, Logger } from "@nestjs/common"
+import { Injectable, Logger, OnModuleInit } from "@nestjs/common"
 import { createHmac } from "node:crypto"
 
-import { env } from "@/config/env.config"
+import { env, publicAppUrl } from "@/config/env.config"
+
+import {
+	formatLmsMisconfigurationHint,
+	looksLikeQlegalOrpcErrorBody,
+	validateLmsIntegrationBaseUrl,
+} from "./lms-base-url"
+import {
+	buildLmsSsoCreateCodeRequestBody,
+	resolveSsoCodeExpiresInSeconds,
+	type LmsSsoCreateCodeRequestBody,
+} from "./lms-sso-contract"
 
 /**
  * TTL for HMAC-signed SSO tokens. The signature is the credential — keep it short.
@@ -90,16 +101,6 @@ export type LmsEnrollRequestBody = {
 export type LmsProgressRequestBody = {
 	id: string
 	classCode: string
-}
-
-/** QLearn `POST /integration/sso/create-code` request body. */
-export type LmsSsoCreateCodeRequestBody = {
-	id: string
-	email: string
-	redirectUri: string
-	classCode: string
-	/** Helps QLearn resolve the enrolled course after SSO / theme onboarding. */
-	courseId?: string
 }
 
 /** QLearn `POST /integration/certificates/query` request body. */
@@ -403,9 +404,25 @@ export function isLmsTrainingComplete(
 }
 
 @Injectable()
-export class LmsClient {
+export class LmsClient implements OnModuleInit {
 	private readonly logger = new Logger(LmsClient.name)
 	private readonly baseUrl = env.LMS_INTEGRATION_BASE_URL?.replace(/\/+$/, "") ?? null
+
+	onModuleInit(): void {
+		if (!this.baseUrl) {
+			this.logger.warn("[lms] LMS_INTEGRATION_BASE_URL unset — stub mode (no QLearn HTTP calls)")
+			return
+		}
+		validateLmsIntegrationBaseUrl(this.baseUrl, { publicAppOrigin: publicAppUrl() })
+		this.logger.log(`[lms] QLearn integration base URL host=${new URL(this.baseUrl).hostname}`)
+	}
+
+	private throwIfQlegalApiResponse(path: string, status: number, text: string): void {
+		if (!looksLikeQlegalOrpcErrorBody(text)) return
+		throw new Error(
+			`LMS ${path} failed (${status}): QLegal API responded instead of QLearn. ${formatLmsMisconfigurationHint(this.baseUrl)}`
+		)
+	}
 
 	private static nonNullString(value: string | null): string {
 		return value ?? ""
@@ -455,15 +472,7 @@ export class LmsClient {
 	}
 
 	toSsoCreateCodeRequestBody(input: LmsCreateSsoCodeInput): LmsSsoCreateCodeRequestBody {
-		const body: LmsSsoCreateCodeRequestBody = {
-			id: input.id,
-			email: input.email,
-			redirectUri: input.redirectUri,
-			classCode: input.classCode,
-		}
-		const courseId = resolveLmsCourseId(input.courseId)
-		if (courseId) body.courseId = courseId
-		return body
+		return buildLmsSsoCreateCodeRequestBody(input)
 	}
 
 	toCertificateRequestBody(input: LmsCertificateInput): LmsCertificateRequestBody {
@@ -528,6 +537,7 @@ export class LmsClient {
 
 		if (!res.ok) {
 			const envelope = parsed as LmsErrorEnvelope | null
+			this.throwIfQlegalApiResponse(path, res.status, text)
 			const code = envelope?.error?.code ?? `HTTP_${res.status}`
 			const message = envelope?.error?.message ?? (text.slice(0, 500) || res.statusText)
 			this.logger.warn(`[lms] POST ${path} -> ${res.status} ${code}: ${message}`)
@@ -535,6 +545,11 @@ export class LmsClient {
 				const request = body as Partial<LmsUpsertUserInput>
 				this.logger.warn(
 					`[lms] upsert payload debug id=${request.id ?? ""} email=${request.email ? maskEmail(request.email) : ""} role=${request.role ?? ""} kycStatus=${request.kycStatus ?? ""} hasKycVerifiedAt=${!!request.kycVerifiedAt}`
+				)
+			}
+			if (path === "/integration/sso/create-code") {
+				this.logger.warn(
+					`[lms] create-code base=${this.baseUrl} ${formatLmsMisconfigurationHint(this.baseUrl)}`
 				)
 			}
 			throw new Error(`LMS ${path} failed (${res.status} ${code}): ${message}`)
@@ -559,10 +574,12 @@ export class LmsClient {
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err)
 			if (msg.includes("(500") || isGatewayFailure(msg)) {
-				this.logger.warn(
-					`[lms] users/upsert transient failure — assuming existing LMS user id=${input.id}`
-				)
-				return { lmsUserId: input.id, action: "updated" }
+				if (env.NODE_ENV === "development") {
+					this.logger.warn(
+						`[lms] users/upsert transient failure — assuming existing LMS user id=${input.id} (development only)`
+					)
+					return { lmsUserId: input.id, action: "updated" }
+				}
 			}
 			throw err
 		}
@@ -675,11 +692,7 @@ export class LmsClient {
 					`LMS sso/create-code: missing code in response. Got keys: ${Object.keys(data).join(",")}`
 				)
 			}
-			const expiresInSeconds =
-				(typeof data.expiresInSeconds === "number" && data.expiresInSeconds) ||
-				(typeof data.expiresIn === "number" && data.expiresIn) ||
-				(typeof data.expires_in === "number" && data.expires_in) ||
-				SSO_TOKEN_TTL_SECONDS
+			const expiresInSeconds = resolveSsoCodeExpiresInSeconds(data, SSO_TOKEN_TTL_SECONDS)
 			const apiRedirect =
 				(typeof data.redirectUrl === "string" && data.redirectUrl) ||
 				(typeof data.redirect_url === "string" && data.redirect_url) ||
