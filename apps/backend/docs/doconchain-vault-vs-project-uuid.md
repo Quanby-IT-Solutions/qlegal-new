@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | **Project UUID** | `POST /api/v2/projects` → `data.uuid` on create | `quicksign_projects.doconchain_project_uuid` (`doconchainProjectUuid`) |
 | **Vault item UUID** | `GET /vault/items` list row `uuid`, or detail `GET /vault/items/{uuid}` | **Not stored** — resolved at runtime |
+| **Notarized PDF (S3)** | Fetched from DocOnChain after signing completes | `quicksign_projects.notarized_file_object_id` → `file_objects` (`purpose: qs_signed`) |
 
 Meeting uploads and QuickSign flows save only the **create-project** id. There is no `vaultUuid` column in Drizzle.
 

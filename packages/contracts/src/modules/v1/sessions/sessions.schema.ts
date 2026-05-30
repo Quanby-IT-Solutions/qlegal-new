@@ -146,6 +146,10 @@ export const SessionChatMessageSchema = z.object({
 export const SessionRecordingNoticeSchema = z.object({
 	sessionRoomId: z.string().uuid(),
 	status: z.enum(["started", "acknowledged", "stopped"]),
+	senderUserId: z.string().optional(),
+	senderRole: z.enum(["enp", "client", "guest_signer"]).optional(),
+	senderDisplayName: z.string().optional(),
+	startedAt: z.string().datetime().optional(),
 })
 
 export const SendSessionChatInputSchema = z.object({

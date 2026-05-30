@@ -5,6 +5,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ConnectionStateToast, LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type {
@@ -12,6 +13,7 @@ import type {
 	JoinTokenPayload,
 	MeetingPaymentStatus,
 	MeetingRecording,
+	SessionChatMessage,
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -20,6 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/t
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
+import { orpc } from "@/services/orpc/client"
 import { joinSessionRoom, leaveSessionRoom, subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useAppointmentQuery,
@@ -30,6 +33,7 @@ import {
 	useDeleteMeetingRecordingMutation,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
+	useSessionChatQuery,
 } from "@/features/appointments/api/meeting.hooks"
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
@@ -47,11 +51,15 @@ import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
 import { MeetingPaymentPanel } from "./meeting/meeting-payment-panel"
 import { MeetingRecorderButton } from "./meeting/meeting-recorder-button"
 import { MeetingRecordingNoticeOverlay } from "./meeting/meeting-recording-notice-overlay"
+import { MeetingRecordingStatusBanner } from "./meeting/meeting-recording-status-banner"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionDocumentsPanel } from "./meeting/session-documents-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
 import { SessionRecordingsPanel } from "./meeting/session-recordings-panel"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
+const api = orpc as any
 
 export function AppointmentMeetingContent({
 	appointmentId,
@@ -61,6 +69,7 @@ export function AppointmentMeetingContent({
 	guestInviteToken?: string | null
 }) {
 	const router = useRouter()
+	const queryClient = useQueryClient()
 	const isGuestInvite = Boolean(guestInviteToken)
 	const { data: session, isPending: sessionPending } = authClient.useSession()
 	const [payload, setPayload] = React.useState<JoinTokenPayload | null>(() =>
@@ -105,13 +114,29 @@ export function AppointmentMeetingContent({
 	React.useEffect(() => {
 		if (!payload?.sessionRoomId) return undefined
 		const roomId = payload.sessionRoomId
-		void joinSessionRoom(roomId).catch(() => {
-			/* chat/recording notices degrade gracefully if WS join fails */
+		void joinSessionRoom(roomId).catch(error => {
+			if (env.NODE_ENV === "development") {
+				// eslint-disable-next-line no-console
+				console.error("[qlegal-ws] Failed to join session room", { roomId, error })
+				toast.warning("Could not join the realtime session room. Check the browser console.")
+			}
 		})
 		return () => {
 			leaveSessionRoom(roomId)
 		}
 	}, [payload?.sessionRoomId])
+
+	const chatQ = useSessionChatQuery(payload?.sessionRoomId)
+
+	React.useEffect(() => {
+		if (!payload?.sessionRoomId) return undefined
+		const roomId = payload.sessionRoomId
+		const off = subscribeQlegalEvent("session:chat", event => {
+			if (event.sessionRoomId !== roomId) return
+			void chatQ.refetch()
+		})
+		return () => off()
+	}, [payload?.sessionRoomId, chatQ.refetch])
 
 	React.useEffect(() => {
 		const off = subscribeQlegalEvent("appointments:updated", p => {
@@ -439,6 +464,9 @@ export function AppointmentMeetingContent({
 							</p>
 						</div>
 						<Badge variant="secondary">{roleLabel}</Badge>
+						{payload.sessionRoomId ? (
+							<MeetingRecordingStatusBanner sessionRoomId={payload.sessionRoomId} isEnp={isEnp} />
+						) : null}
 						<span className="text-muted-foreground truncate text-xs" title={payload.displayName}>
 							{payload.displayName}
 						</span>
@@ -454,7 +482,7 @@ export function AppointmentMeetingContent({
 								Invite guest
 							</Button>
 						) : null}
-						{isEnp ? (
+						{isEnp || isGuestParticipant ? (
 							<MeetingRecorderButton
 								appointmentId={appointmentId}
 								sessionRoomId={payload.sessionRoomId}
@@ -462,11 +490,18 @@ export function AppointmentMeetingContent({
 								onRecordingSaved={({ filename, blob }) => {
 									void (async () => {
 										try {
-											const file = new File([blob], filename, { type: blob.type || "video/webm" })
+											const file = new File([blob], filename, {
+												type: blob.type || "video/webm",
+											})
 											await uploadMeetingRecordingFile({
 												file,
 												appointmentId,
 												fileName: filename,
+											})
+											await queryClient.invalidateQueries({
+												queryKey: api.appointment.listMeetingRecordings.key({
+													input: { id: appointmentId },
+												}),
 											})
 											toast.success("Recording uploaded to storage.")
 										} catch (e) {
@@ -599,16 +634,19 @@ export function AppointmentMeetingContent({
 									</TabsContent>
 									<TabsContent
 										value="chat"
+										keepMounted
 										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
 									>
 										<SessionChatPanel
 											sessionRoomId={payload.sessionRoomId}
 											selfDisplayHint={payload.displayName}
+											messages={(chatQ.data as SessionChatMessage[] | undefined) ?? []}
+											isLoading={chatQ.isLoading}
 										/>
 									</TabsContent>
 									<TabsContent
 										value="docs"
-										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-3 pt-0.5 pb-2"
 									>
 										<SessionDocumentsPanel
 											appointmentId={appointmentId}
@@ -679,7 +717,12 @@ export function AppointmentMeetingContent({
 				/>
 			) : null}
 
-			<MeetingRecordingNoticeOverlay sessionRoomId={payload.sessionRoomId} isEnp={isEnp} />
+			<MeetingRecordingNoticeOverlay
+				sessionRoomId={payload.sessionRoomId}
+				isEnp={isEnp}
+				selfUserId={session?.user?.id ?? null}
+				onLeave={onLeave}
+			/>
 		</div>
 	)
 }

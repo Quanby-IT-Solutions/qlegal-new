@@ -44,6 +44,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	enpUserId,
 	currentUserId,
 	currentUserEmail,
+	signingComplete = false,
 	onPlotSignature,
 	onSignClick,
 	onPreGenerateSignLink,
@@ -64,6 +65,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	enpUserId: string | undefined
 	currentUserId: string | undefined
 	currentUserEmail: string | undefined
+	signingComplete?: boolean
 	onPlotSignature: (documentId: string) => void
 	onSignClick: (projectUuid: string, email: string, documentId: string, isPlotting: boolean) => void
 	onPreGenerateSignLink: (documentId: string, projectUuid: string, email: string) => void
@@ -101,7 +103,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		if (!isLocallySigned(documentId) || !currentUserId) return rows
 		return rows.map(s => (s.userId === currentUserId ? { ...s, status: "signed" as const } : s))
 	}, [currentUserId, documentId, isLocallySigned, signersResult?.signers])
-	const allSignersDone = signersResult?.completed ?? false
+	const allSignersDone = signingComplete || (signersResult?.completed ?? false)
 
 	const currentUserIndex = React.useMemo(() => {
 		if (!currentUserId) return -1
@@ -152,18 +154,16 @@ export const DocumentActions = React.memo(function DocumentActions({
 		!currentUserSigned &&
 		!allSignersDone
 
-	const isStartSigningDisabled =
-		isSigningPending ||
-		currentUserSigned ||
-		allSignersDone ||
-		userNotInSignerList ||
-		isPrincipalWaitingForEnpToPlot ||
-		enpMustPlotFirst ||
-		(currentUserIndex > 0 && !internalPreviousSignersHaveSigned) ||
-		hasNoSignersSelected
-
 	const isSignButtonAvailableForPreGen =
-		showSignDocument && !isStartSigningDisabled && Boolean(projectUuid && currentUserEmail)
+		showSignDocument &&
+		!isSigningPending &&
+		!currentUserSigned &&
+		!allSignersDone &&
+		!userNotInSignerList &&
+		!isPrincipalWaitingForEnpToPlot &&
+		!enpMustPlotFirst &&
+		(currentUserIndex <= 0 || internalPreviousSignersHaveSigned) &&
+		Boolean(projectUuid && currentUserEmail)
 
 	const preGenKeyRef = React.useRef<string | null>(null)
 
@@ -218,24 +218,49 @@ export const DocumentActions = React.memo(function DocumentActions({
 		!isDocumentPlotted
 
 	const signLoading = isSigningThisDocument && !isPlottingAction
-	const helperText = (() => {
+
+	const statusMessage = React.useMemo(() => {
+		if (allSignersDone || signersStatusLoading) return null
 		if (userNotInSignerList && hasDoconchainProject && signerUserIds.length > 0) {
-			return "You must be added as a signer to sign this document."
+			return "Add yourself as a signer to sign this document."
 		}
-		if (isPrincipalWaitingForEnpToPlot) {
-			return "Waiting for ENP to plot your signature."
-		}
-		if (enpMustPlotFirst) {
-			return "Plot signature fields before signing."
-		}
+		if (isUsersTurnToSign) return "Your turn to sign."
+		if (isPrincipalWaitingForEnpToPlot) return "Waiting for ENP to plot signature fields."
+		if (enpMustPlotFirst) return "Plot signature fields before signing."
+		if (currentUserSigned) return "You signed — waiting on others."
 		if (currentUserIndex > 0 && !internalPreviousSignersHaveSigned) {
 			return "Wait for earlier signers to finish."
 		}
+		if (isDocumentPlotted && !showPlotSignature) {
+			return "Waiting for signers in order."
+		}
 		return null
-	})()
+	}, [
+		allSignersDone,
+		currentUserIndex,
+		currentUserSigned,
+		enpMustPlotFirst,
+		hasDoconchainProject,
+		internalPreviousSignersHaveSigned,
+		isDocumentPlotted,
+		isPrincipalWaitingForEnpToPlot,
+		isUsersTurnToSign,
+		showPlotSignature,
+		signerUserIds.length,
+		signersStatusLoading,
+		userNotInSignerList,
+	])
+
+	const statusTone = React.useMemo(() => {
+		if (isUsersTurnToSign) return "text-blue-600 dark:text-blue-500"
+		if (currentUserSigned) return "text-green-600 dark:text-green-500"
+		return "text-amber-600 dark:text-amber-500"
+	}, [currentUserSigned, isUsersTurnToSign])
+
+	if (!hasDoconchainProject && !showAddSigners) return null
 
 	return (
-		<div className="space-y-1.5">
+		<div className="space-y-2.5">
 			{signersStatusLoading ? (
 				<p className="text-muted-foreground text-xs">Loading signing status…</p>
 			) : null}
@@ -253,34 +278,12 @@ export const DocumentActions = React.memo(function DocumentActions({
 				</Button>
 			) : null}
 
-			{showAssignedList ? <AssignedSignerList signers={rosterSigners} /> : null}
-
-			{currentUserSigned ? (
-				<p className="text-xs font-medium text-green-600 dark:text-green-500">
-					You already signed this document
-				</p>
+			{showAssignedList ? (
+				<AssignedSignerList signers={rosterSigners} compact={allSignersDone} />
 			) : null}
 
-			{!signersStatusLoading &&
-			isCurrentUserSigner &&
-			!currentUserSigned &&
-			!internalPreviousSignersHaveSigned &&
-			!allSignersDone ? (
-				<p className="text-xs font-medium text-amber-600 dark:text-amber-500">
-					Wait for the other users to sign
-				</p>
-			) : null}
-
-			{isUsersTurnToSign ? (
-				<p className="text-xs font-medium text-blue-600 dark:text-blue-500">
-					It&apos;s your turn to sign
-				</p>
-			) : null}
-
-			{!signersStatusLoading && helperText ? (
-				<p className="text-[10px] leading-relaxed text-amber-600 dark:text-amber-500">
-					{helperText}
-				</p>
+			{statusMessage ? (
+				<p className={cn("text-xs leading-relaxed font-medium", statusTone)}>{statusMessage}</p>
 			) : null}
 
 			{showPlotSignature ? (
@@ -320,18 +323,6 @@ export const DocumentActions = React.memo(function DocumentActions({
 					)}
 					{signLoading ? "Signing…" : "Sign Document"}
 				</Button>
-			) : null}
-
-			{isDocumentPlotted && !showPlotSignature && !allSignersDone ? (
-				<p className="text-muted-foreground text-[10px] leading-relaxed">
-					Signature fields plotted. Waiting for signers in order.
-				</p>
-			) : null}
-
-			{allSignersDone ? (
-				<p className="text-muted-foreground text-[10px] leading-relaxed">
-					All assigned signers have signed. Use View / Download above for the notarized copy.
-				</p>
 			) : null}
 
 			{showAddSigners ? (

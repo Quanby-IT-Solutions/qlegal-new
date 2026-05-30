@@ -2,8 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
 	Appointment,
+	AppointmentListResponse,
 	CreateAppointment,
 	DirectorySearchInput,
+	ListAppointmentsInput,
 	NotaryDirectoryEntry,
 } from "@repo/contracts"
 
@@ -13,9 +15,20 @@ import { orpc, orpcClient } from "@/services/orpc/client"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
 
-export function useAppointmentsQuery() {
+export const APPOINTMENTS_PAGE_SIZE = 10
+
+export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {}) {
+	const page = input.page ?? 1
+	const limit = input.limit ?? APPOINTMENTS_PAGE_SIZE
+	const status = input.status
+
 	return useQuery({
 		...api.appointment.list.queryOptions({
+			input: {
+				page,
+				limit,
+				...(status ? { status } : {}),
+			},
 			// Short stale window + poll: when the notary confirms or starts the session, the client list must refresh quickly or "Join meeting" stays hidden.
 			staleTime: 5 * 1000,
 			refetchInterval: 12 * 1000,
@@ -23,6 +36,11 @@ export function useAppointmentsQuery() {
 			refetchOnWindowFocus: true,
 		}),
 	})
+}
+
+export function selectAppointmentList(data: unknown): AppointmentListResponse | undefined {
+	if (!data || typeof data !== "object" || !("items" in data)) return undefined
+	return data as AppointmentListResponse
 }
 
 export function useAppointmentQuery(appointmentId: string | undefined) {
@@ -78,5 +96,5 @@ export function useCreateAppointmentMutation() {
 	})
 }
 
-export type { Appointment }
+export type { Appointment, AppointmentListResponse }
 export type { NotaryDirectoryEntry }

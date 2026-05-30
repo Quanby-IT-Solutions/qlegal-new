@@ -4,6 +4,7 @@ import { z } from "zod"
 import {
 	AppointmentAttachmentSchema,
 	AppointmentIdSchema,
+	AppointmentListResponseSchema,
 	AppointmentSchema,
 	CreateAppointmentSchema,
 	CreateMeetingDocumentProjectInputSchema,
@@ -13,6 +14,7 @@ import {
 	DirectorySearchSchema,
 	LinkMeetingDocumentInputSchema,
 	LinkMeetingRecordingInputSchema,
+	ListAppointmentsInputSchema,
 	MeetingDocumentFileInputSchema,
 	MeetingPaymentStatusSchema,
 	MeetingRecordingSchema,
@@ -58,10 +60,21 @@ export const appointmentsContract = {
 		.route({
 			method: "GET",
 			path: "/appointments",
-			summary: "List appointments",
+			summary: "List appointments (paginated)",
 			tags: ["Appointments"],
 		})
-		.output(z.array(AppointmentSchema)),
+		.input(ListAppointmentsInputSchema.optional())
+		.output(AppointmentListResponseSchema),
+
+	listAllMeetingRecordings: oc
+		.route({
+			method: "GET",
+			path: "/appointments/meeting-recordings",
+			summary: "List all stored meeting recordings accessible to the current user",
+			tags: ["Appointments"],
+		})
+		.input(z.object({}).optional())
+		.output(z.array(MeetingRecordingSchema)),
 
 	get: oc
 		.route({
@@ -91,16 +104,6 @@ export const appointmentsContract = {
 			tags: ["Appointments"],
 		})
 		.input(AppointmentIdSchema)
-		.output(z.array(MeetingRecordingSchema)),
-
-	listAllMeetingRecordings: oc
-		.route({
-			method: "GET",
-			path: "/appointments/meeting-recordings",
-			summary: "List all stored meeting recordings accessible to the current user",
-			tags: ["Appointments"],
-		})
-		.input(z.object({}).optional())
 		.output(z.array(MeetingRecordingSchema)),
 
 	linkMeetingDocument: oc

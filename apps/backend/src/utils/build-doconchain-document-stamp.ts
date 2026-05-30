@@ -10,6 +10,7 @@ export type DoconchainEnpStampRow = {
 	suffix: string | null
 	email: string
 	rollNo: string | null
+	rollDate: Date | null
 	npnCommissionNo: string | null
 	commissionValidUntil: Date | null
 	ptrNo: string | null
@@ -43,9 +44,22 @@ function formatEnpDisplayName(
 	return full.toUpperCase().includes("ATTY") ? full : `ATTY. ${full}`
 }
 
+export type AppointmentSessionMode = "remote" | "in_person" | "hybrid"
+
+/**
+ * DocOnChain notarial seal footer: `REN` (remote) vs `IEN` (in-person).
+ * Hybrid sessions use REN (remote-capable), matching legacy booking `mode` semantics.
+ */
+export function resolveDoconchainModeOfNotarization(
+	sessionMode?: AppointmentSessionMode | null
+): "REN" | "IEN" {
+	if (sessionMode === "in_person") return "IEN"
+	return "REN"
+}
+
 export function buildDoconchainDocumentStampJson(
 	enp: DoconchainEnpStampRow,
-	options?: { modeOfNotarization?: string }
+	options?: { modeOfNotarization?: string; sessionMode?: AppointmentSessionMode | null }
 ): string {
 	const fullName = formatEnpDisplayName(enp)
 	const roll = str(enp.rollNo)
@@ -53,7 +67,8 @@ export function buildDoconchainDocumentStampJson(
 	/** Same ordering as current quanby `main.py`: roll / NPN / commission fallback */
 	const enpRoleNumber = roll || commission
 
-	const mode = str(options?.modeOfNotarization) || "REN"
+	const explicit = str(options?.modeOfNotarization)
+	const mode = explicit || resolveDoconchainModeOfNotarization(options?.sessionMode)
 
 	const stamp = {
 		seal: {
@@ -65,7 +80,7 @@ export function buildDoconchainDocumentStampJson(
 			type: "notary",
 			atty_name: fullName,
 			roll_no: roll,
-			roll_no_date: "",
+			roll_no_date: dcDate(enp.rollDate),
 			commission_no: commission,
 			commission_no_valid_until: dcDate(enp.commissionValidUntil),
 			PTR_no: str(enp.ptrNo),
@@ -93,6 +108,7 @@ export type EnpDoconchainStampDbRow = {
 	suffix: string | null
 	email: string
 	rollNo: string | null
+	rollDate: Date | null
 	npnCommissionNo: string | null
 	commissionValidUntil: Date | null
 	ptrNo: string | null
@@ -114,6 +130,7 @@ export function mapEnpRowToDoconchainStampRow(row: EnpDoconchainStampDbRow): Doc
 		suffix: row.suffix,
 		email: row.email,
 		rollNo: row.rollNo,
+		rollDate: row.rollDate,
 		npnCommissionNo: row.npnCommissionNo,
 		commissionValidUntil: row.commissionValidUntil,
 		ptrNo: row.ptrNo,
@@ -130,7 +147,7 @@ export function mapEnpRowToDoconchainStampRow(row: EnpDoconchainStampDbRow): Doc
 
 export function buildDoconchainStampJsonFromEnpRow(
 	row: EnpDoconchainStampDbRow,
-	options?: { modeOfNotarization?: string }
+	options?: { modeOfNotarization?: string; sessionMode?: AppointmentSessionMode | null }
 ): string {
 	return buildDoconchainDocumentStampJson(mapEnpRowToDoconchainStampRow(row), options)
 }

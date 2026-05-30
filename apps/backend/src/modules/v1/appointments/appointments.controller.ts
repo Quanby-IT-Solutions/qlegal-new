@@ -67,10 +67,19 @@ export class AppointmentsController {
 
 	@Implement(v1.appointment.list)
 	async list(@Session() session: UserSession) {
-		return implement(v1.appointment.list).handler(async ({ context }) => {
+		return implement(v1.appointment.list).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
-			return this.service.list(qlegal)
+			return this.service.list(qlegal, input ?? { page: 1, limit: 10 })
+		})
+	}
+
+	@Implement(v1.appointment.listAllMeetingRecordings)
+	async listAllMeetingRecordings(@Session() session: UserSession) {
+		return implement(v1.appointment.listAllMeetingRecordings).handler(async ({ context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.listAllMeetingRecordings(qlegal)
 		})
 	}
 
@@ -98,15 +107,6 @@ export class AppointmentsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
 			return this.service.listMeetingRecordings(qlegal, input.id)
-		})
-	}
-
-	@Implement(v1.appointment.listAllMeetingRecordings)
-	async listAllMeetingRecordings(@Session() session: UserSession) {
-		return implement(v1.appointment.listAllMeetingRecordings).handler(async ({ context }) => {
-			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
-			return this.service.listAllMeetingRecordings(qlegal)
 		})
 	}
 

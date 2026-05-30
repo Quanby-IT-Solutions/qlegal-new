@@ -6,7 +6,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import { Button } from "@/core/components/ui/button"
-import { emitQlegalClientEventAsync } from "@/services/ws/ws-client"
+import { emitQlegalClientEventAsync, joinSessionRoom } from "@/services/ws/ws-client"
 
 import { RecordingConsentDialog } from "./dialogs/recording-consent-dialog"
 
@@ -100,16 +100,33 @@ export function MeetingRecorderButton({
 		}
 	}, [])
 
+	const recordingStartedAtRef = React.useRef<string | null>(null)
+
 	const broadcastRecordingStatus = React.useCallback(
-		(status: "started" | "acknowledged" | "stopped") => {
-			void emitQlegalClientEventAsync("session:recording-notice", {
+		async (status: "started" | "acknowledged" | "stopped") => {
+			await joinSessionRoom(sessionRoomId)
+			await emitQlegalClientEventAsync("session:recording-notice", {
 				roomId: sessionRoomId,
 				status,
+				...(status === "acknowledged" && recordingStartedAtRef.current
+					? { startedAt: recordingStartedAtRef.current }
+					: {}),
 			}).catch(() => {
 				/* recording notices degrade gracefully if WS is unavailable */
 			})
 		},
 		[sessionRoomId]
+	)
+
+	const broadcastRecordingStatusSafely = React.useCallback(
+		(status: "started" | "acknowledged" | "stopped") => {
+			void broadcastRecordingStatus(status).catch(() => {
+				if (status !== "stopped") {
+					toast.warning("Recording started, but participants could not be notified in real time.")
+				}
+			})
+		},
+		[broadcastRecordingStatus]
 	)
 
 	const stop = React.useCallback(() => {
@@ -124,10 +141,10 @@ export function MeetingRecorderButton({
 
 	const stopAndNotify = React.useCallback(() => {
 		if (isRecording) {
-			broadcastRecordingStatus("stopped")
+			broadcastRecordingStatusSafely("stopped")
 		}
 		stop()
-	}, [broadcastRecordingStatus, isRecording, stop])
+	}, [broadcastRecordingStatusSafely, isRecording, stop])
 
 	const start = React.useCallback(async () => {
 		if (typeof navigator === "undefined" || !navigator.mediaDevices?.getDisplayMedia) {
@@ -223,6 +240,7 @@ export function MeetingRecorderButton({
 				} finally {
 					chunksRef.current = []
 					recorderRef.current = null
+					recordingStartedAtRef.current = null
 					cleanupStreams()
 					if (mountedRef.current) {
 						setIsRecording(false)
@@ -246,6 +264,7 @@ export function MeetingRecorderButton({
 			}
 
 			recorder.start(1000) // gather data in 1-second chunks
+			recordingStartedAtRef.current = new Date().toISOString()
 			setIsRecording(true)
 			if (!hasAudio) {
 				toast.warning(
@@ -254,12 +273,13 @@ export function MeetingRecorderButton({
 			} else {
 				toast.success("Recording started. It will save to your device when you stop.")
 			}
-			broadcastRecordingStatus("acknowledged")
+			broadcastRecordingStatusSafely("acknowledged")
 		} catch (e) {
+			recordingStartedAtRef.current = null
 			cleanupStreams()
 			recorderRef.current = null
 			chunksRef.current = []
-			broadcastRecordingStatus("stopped")
+			broadcastRecordingStatusSafely("stopped")
 			const name = (e as DOMException | null)?.name
 			if (name === "NotAllowedError" || name === "SecurityError") {
 				toast.error("Screen capture permission was denied.")
@@ -272,7 +292,13 @@ export function MeetingRecorderButton({
 		} finally {
 			setIsStarting(false)
 		}
-	}, [appointmentId, broadcastRecordingStatus, cleanupStreams, filenameSuffix, onRecordingSaved])
+	}, [
+		appointmentId,
+		broadcastRecordingStatusSafely,
+		cleanupStreams,
+		filenameSuffix,
+		onRecordingSaved,
+	])
 
 	React.useEffect(() => {
 		mountedRef.current = true
@@ -280,7 +306,7 @@ export function MeetingRecorderButton({
 			mountedRef.current = false
 			const rec = recorderRef.current
 			if (rec && rec.state !== "inactive") {
-				broadcastRecordingStatus("stopped")
+				broadcastRecordingStatusSafely("stopped")
 				try {
 					rec.stop()
 				} catch {
@@ -290,7 +316,7 @@ export function MeetingRecorderButton({
 				cleanupStreams()
 			}
 		}
-	}, [broadcastRecordingStatus, cleanupStreams])
+	}, [broadcastRecordingStatusSafely, cleanupStreams])
 
 	if (isRecording) {
 		return (
@@ -319,7 +345,7 @@ export function MeetingRecorderButton({
 				size="sm"
 				onClick={() => {
 					setConsentOpen(true)
-					broadcastRecordingStatus("started")
+					broadcastRecordingStatusSafely("started")
 				}}
 				disabled={isStarting}
 				title="Record this session to a video file saved on your device (required for notarial record)"
@@ -332,13 +358,13 @@ export function MeetingRecorderButton({
 				onOpenChange={open => {
 					setConsentOpen(open)
 					if (!open && !continuingConsentRef.current && !isRecording) {
-						broadcastRecordingStatus("stopped")
+						broadcastRecordingStatusSafely("stopped")
 					}
 				}}
 				isStarting={isStarting}
 				onCancel={() => {
 					setConsentOpen(false)
-					broadcastRecordingStatus("stopped")
+					broadcastRecordingStatusSafely("stopped")
 				}}
 				onContinue={() => {
 					continuingConsentRef.current = true

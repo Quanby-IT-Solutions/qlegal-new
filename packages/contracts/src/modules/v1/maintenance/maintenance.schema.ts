@@ -31,8 +31,15 @@ export const ListMaintenanceWindowsInputSchema = z.object({
 	includePast: z.coerce.boolean().optional().default(false),
 })
 
-export const UserMaintenanceNoticesInputSchema = z.object({
-	lookaheadDays: z.coerce.number().int().positive().max(30).optional().default(14),
+/** No filters — returns all active scheduled maintenance for the user's audience. */
+export const UserMaintenanceNoticesInputSchema = z.object({}).default({})
+
+export const MaintenanceWindowIdSchema = z.object({
+	id: z.string().min(1),
+})
+
+export const MaintenanceDismissResponseSchema = z.object({
+	ok: z.literal(true),
 })
 
 export type MaintenanceAudience = z.infer<typeof MaintenanceAudienceEnum>

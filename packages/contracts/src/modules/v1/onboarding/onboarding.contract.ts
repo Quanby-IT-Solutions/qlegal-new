@@ -8,6 +8,7 @@ import {
 	OnboardingStepResultSchema,
 	StartHypervergeAttemptInputSchema,
 	StartHypervergeAttemptResponseSchema,
+	StartQLearnCourseResponseSchema,
 	SubmitOnboardingStepSchema,
 } from "./onboarding.schema.js"
 
@@ -68,4 +69,14 @@ export const onboardingContract = {
 			tags: ["Onboarding"],
 		})
 		.output(EnpOnboardingGateResponseSchema),
+
+	startQLearnCourse: oc
+		.route({
+			method: "POST",
+			path: "/onboarding/enp/qlearn/start",
+			summary:
+				"Begin QLearn handoff: draft §1 upsert, §2 enroll, §3 SSO code — returns redirect URL",
+			tags: ["Onboarding"],
+		})
+		.output(StartQLearnCourseResponseSchema),
 }

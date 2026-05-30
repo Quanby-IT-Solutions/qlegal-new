@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import { AppointmentStatusEnum } from "../shared/enums.js"
-import { TimestampFields } from "../shared/schemas.js"
+import { PaginatedResponseMeta, PaginationInputSchema, TimestampFields } from "../shared/schemas.js"
 
 export const AppointmentNotarizationTypeEnum = z.enum([
 	"acknowledgment",
@@ -59,6 +59,27 @@ export const CreateAppointmentSchema = z.object({
 
 export const AppointmentIdSchema = z.object({
 	id: z.coerce.string(),
+})
+
+export const ListAppointmentsInputSchema = PaginationInputSchema.extend({
+	status: AppointmentStatusEnum.optional(),
+})
+
+/** Per-status totals for inbox tabs (independent of the current page filter). */
+export const AppointmentStatusCountsSchema = z.object({
+	all: z.number().int().nonnegative(),
+	pending: z.number().int().nonnegative(),
+	confirmed: z.number().int().nonnegative(),
+	in_session: z.number().int().nonnegative(),
+	ended: z.number().int().nonnegative(),
+	declined: z.number().int().nonnegative(),
+	cancelled: z.number().int().nonnegative(),
+})
+
+export const AppointmentListResponseSchema = z.object({
+	items: z.array(AppointmentSchema),
+	meta: PaginatedResponseMeta,
+	statusCounts: AppointmentStatusCountsSchema,
 })
 
 export const MeetingDocumentTypePresetEnum = z.enum([
@@ -220,7 +241,10 @@ export type AppointmentAttachment = z.infer<typeof AppointmentAttachmentSchema>
 export type MeetingRecording = z.infer<typeof MeetingRecordingSchema>
 export type MeetingDocumentTypePreset = z.infer<typeof MeetingDocumentTypePresetEnum>
 export type Appointment = z.infer<typeof AppointmentSchema>
+export type AppointmentListResponse = z.infer<typeof AppointmentListResponseSchema>
+export type AppointmentStatusCounts = z.infer<typeof AppointmentStatusCountsSchema>
 export type CreateAppointment = z.infer<typeof CreateAppointmentSchema>
+export type ListAppointmentsInput = z.infer<typeof ListAppointmentsInputSchema>
 export type DirectorySearchInput = z.infer<typeof DirectorySearchSchema>
 export type NotaryDirectoryEntry = z.infer<typeof NotaryDirectoryEntrySchema>
 export type ResolvedBookingInvite = z.infer<typeof ResolvedBookingInviteSchema>

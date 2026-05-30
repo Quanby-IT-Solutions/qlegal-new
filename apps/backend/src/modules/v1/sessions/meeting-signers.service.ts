@@ -32,9 +32,11 @@ import {
 } from "@/services/doconchain/doconchain-adapter.service"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
+import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback } from "@/config/env.config"
+import { FilesService } from "@/modules/v1/files/files.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
 
@@ -44,7 +46,9 @@ export class MeetingSignersService {
 
 	constructor(
 		private readonly dc: DoconchainAdapterService,
-		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService
+		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
+		private readonly notarizedArchive: NotarizedPdfArchiveService,
+		private readonly files: FilesService
 	) {}
 
 	async listMeetingSignerParticipants(
@@ -333,6 +337,7 @@ export class MeetingSignersService {
 
 		if (completed && qs?.id) {
 			this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
+			this.notarizedArchive.scheduleArchiveToS3(qs.id)
 		}
 
 		return {
@@ -522,8 +527,19 @@ export class MeetingSignersService {
 				.where(eq(quicksignProjects.id, qs.id))
 		}
 
-		if ((allSignedLocally || dcCompleted) && !qs.notarizedPdfEmailedAt) {
-			this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
+		if (allSignedLocally || dcCompleted) {
+			if (!qs.notarizedPdfEmailedAt) {
+				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
+			}
+			this.notarizedArchive.scheduleArchiveToS3(qs.id)
+		}
+
+		if (qs.notarizedFileObjectId) {
+			await this.files.pipeStoredFileToResponse(qs.notarizedFileObjectId, res, {
+				download: opts?.download === true,
+				filename: "notarized-document.pdf",
+			})
+			return
 		}
 
 		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
@@ -891,6 +907,7 @@ export class MeetingSignersService {
 				plotCompletedAt: quicksignProjects.plotCompletedAt,
 				status: quicksignProjects.status,
 				notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
+				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 			})
 			.from(quicksignProjects)
 			.where(

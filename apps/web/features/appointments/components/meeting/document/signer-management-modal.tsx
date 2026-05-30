@@ -35,6 +35,13 @@ import { getFullName, type SignerParticipant, type SignerRole } from "./meeting-
 
 type WizardStep = "select" | "roles" | "order"
 
+/** Non-ENP signers first (selection order), then notary last. Always includes ENP when known. */
+function buildSigningOrder(selectedIds: string[], enpUserId?: string): string[] {
+	if (!enpUserId) return [...selectedIds]
+	const nonEnp = selectedIds.filter(id => id !== enpUserId)
+	return [...nonEnp, enpUserId]
+}
+
 export type SignerManagementModalProps = {
 	participants: SignerParticipant[]
 	signerUserIds: string[]
@@ -70,8 +77,8 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		setStep("select")
 		setSelectedUserIds(signerUserIds.length ? [...signerUserIds] : [])
 		setRoles({ ...signerRoles })
-		setOrderedUserIds(signerUserIds.length ? [...signerUserIds] : [])
-	}, [isOpen, signerUserIds, signerRoles])
+		setOrderedUserIds(signerUserIds.length ? buildSigningOrder(signerUserIds, enpUserId) : [])
+	}, [isOpen, signerUserIds, signerRoles, enpUserId])
 
 	const selectedNonEnp = React.useMemo(
 		() => selectedUserIds.filter(id => id !== enpUserId),
@@ -99,12 +106,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			if (!nextRoles[id]) nextRoles[id] = "principal"
 		}
 		setRoles(nextRoles)
-		const order = selectedUserIds.includes(enpUserId ?? "")
-			? [...selectedUserIds]
-			: enpUserId
-				? [enpUserId, ...selectedUserIds]
-				: [...selectedUserIds]
-		setOrderedUserIds(order)
+		setOrderedUserIds(buildSigningOrder(selectedUserIds, enpUserId))
 		setStep("roles")
 	}, [selectedUserIds, selectedNonEnp, roles, enpUserId])
 
@@ -157,15 +159,15 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 
 	return (
 		<Dialog open={isOpen} onOpenChange={onOpenChange}>
-			<DialogContent className="max-w-md">
+			<DialogContent className="max-w-lg gap-5 p-6 sm:max-w-xl">
 				<DialogHeader>
-					<DialogTitle className="flex items-center gap-2 text-sm">
-						<HugeiconsIcon icon={UserMultiple02Icon} className="size-4" strokeWidth={2} />
+					<DialogTitle className="flex items-center gap-2.5 text-base">
+						<HugeiconsIcon icon={UserMultiple02Icon} className="size-5" strokeWidth={2} />
 						{step === "select" && "Select Signers"}
 						{step === "roles" && "Assign Roles"}
 						{step === "order" && "Set Signing Order"}
 					</DialogTitle>
-					<DialogDescription className="text-xs">
+					<DialogDescription className="text-sm">
 						{step === "select" && "Choose who must sign this instrument."}
 						{step === "roles" &&
 							"The ENP signs as notary and is excluded from this list. Assign Principal or Witness for everyone else."}
@@ -174,14 +176,14 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				</DialogHeader>
 
 				{step === "select" ? (
-					<div className="border-border max-h-[400px] space-y-1 overflow-y-auto rounded-md border p-1">
+					<div className="border-border max-h-[28rem] space-y-1 overflow-y-auto rounded-lg border p-2">
 						{participants.map(p => {
 							const checked = selectedUserIds.includes(p.userId)
 							return (
 								<label
 									key={p.userId}
 									className={cn(
-										"hover:bg-muted/50 flex cursor-pointer items-center gap-2 rounded-md px-2 py-2",
+										"hover:bg-muted/50 flex cursor-pointer items-center gap-3 rounded-md px-3 py-3",
 										checked && "bg-muted/60"
 									)}
 								>
@@ -191,15 +193,15 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 									/>
 									<HugeiconsIcon
 										icon={UserIcon}
-										className="text-muted-foreground size-4 shrink-0"
+										className="text-muted-foreground size-5 shrink-0"
 										strokeWidth={2}
 									/>
 									<div className="min-w-0 flex-1">
-										<p className="truncate text-xs font-medium">{getFullName(p)}</p>
-										<p className="text-muted-foreground truncate text-[10px]">{p.email}</p>
+										<p className="truncate text-sm font-medium">{getFullName(p)}</p>
+										<p className="text-muted-foreground truncate text-xs">{p.email}</p>
 									</div>
 									{p.role === "enp" ? (
-										<span className="text-muted-foreground text-[10px]">ENP</span>
+										<span className="text-muted-foreground text-xs">ENP</span>
 									) : null}
 								</label>
 							)
@@ -208,24 +210,24 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				) : null}
 
 				{step === "roles" ? (
-					<div className="border-border max-h-[400px] space-y-2 overflow-y-auto rounded-md border p-2">
+					<div className="border-border max-h-[28rem] space-y-2 overflow-y-auto rounded-lg border p-3">
 						{selectedNonEnp.map(userId => {
 							const p = participants.find(x => x.userId === userId)
 							if (!p) return null
 							return (
 								<div
 									key={userId}
-									className="bg-muted/30 flex items-center justify-between gap-2 rounded-md border px-2 py-2"
+									className="bg-muted/30 flex items-center justify-between gap-3 rounded-md border px-3 py-3"
 								>
 									<div className="min-w-0">
-										<p className="truncate text-xs font-medium">{getFullName(p)}</p>
-										<p className="text-muted-foreground truncate text-[10px]">{p.email}</p>
+										<p className="truncate text-sm font-medium">{getFullName(p)}</p>
+										<p className="text-muted-foreground truncate text-xs">{p.email}</p>
 									</div>
 									<Select
 										value={roles[userId] ?? "principal"}
 										onValueChange={v => setRoles(prev => ({ ...prev, [userId]: v as SignerRole }))}
 									>
-										<SelectTrigger className="h-8 w-[7.5rem] text-xs">
+										<SelectTrigger className="h-9 w-[8.5rem] text-sm">
 											<SelectValue />
 										</SelectTrigger>
 										<SelectContent>
@@ -240,21 +242,21 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				) : null}
 
 				{step === "order" ? (
-					<div className="border-border max-h-[400px] space-y-2 overflow-y-auto rounded-md border p-2">
+					<div className="border-border max-h-[28rem] space-y-2 overflow-y-auto rounded-lg border p-3">
 						{orderRows.map((p, index) => {
 							const isNotary = p.role === "enp"
 							const roleLabel = isNotary ? "notary" : (roles[p.userId] ?? "principal")
 							return (
 								<div
 									key={p.userId}
-									className="bg-muted/30 flex items-center gap-2 rounded-md border px-2 py-2"
+									className="bg-muted/30 flex items-center gap-3 rounded-md border px-3 py-3"
 								>
-									<span className="bg-primary text-primary-foreground flex size-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold">
+									<span className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
 										{index + 1}
 									</span>
 									<div className="min-w-0 flex-1">
-										<p className="truncate text-xs font-medium">{getFullName(p)}</p>
-										<p className="text-muted-foreground truncate text-[10px]">
+										<p className="truncate text-sm font-medium">{getFullName(p)}</p>
+										<p className="text-muted-foreground truncate text-xs">
 											{p.email} · {roleLabel}
 										</p>
 									</div>
@@ -264,27 +266,23 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 												type="button"
 												variant="ghost"
 												size="icon"
-												className="size-7"
+												className="size-8"
 												disabled={index === 0}
 												onClick={() => moveOrder(index, -1)}
 												aria-label="Move up"
 											>
-												<HugeiconsIcon icon={ArrowUp01Icon} className="size-3.5" strokeWidth={2} />
+												<HugeiconsIcon icon={ArrowUp01Icon} className="size-4" strokeWidth={2} />
 											</Button>
 											<Button
 												type="button"
 												variant="ghost"
 												size="icon"
-												className="size-7"
+												className="size-8"
 												disabled={index === orderRows.length - 1}
 												onClick={() => moveOrder(index, 1)}
 												aria-label="Move down"
 											>
-												<HugeiconsIcon
-													icon={ArrowDown01Icon}
-													className="size-3.5"
-													strokeWidth={2}
-												/>
+												<HugeiconsIcon icon={ArrowDown01Icon} className="size-4" strokeWidth={2} />
 											</Button>
 										</div>
 									) : null}
@@ -294,46 +292,41 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 					</div>
 				) : null}
 
-				<DialogFooter className="gap-2 sm:justify-between">
+				<DialogFooter className="gap-3 sm:justify-between">
 					{step === "select" ? (
 						<>
-							<Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+							<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 								Cancel
 							</Button>
-							<Button type="button" size="sm" onClick={goNextFromSelect}>
+							<Button type="button" onClick={goNextFromSelect}>
 								Next
-								<HugeiconsIcon icon={ArrowRight01Icon} className="ml-1 size-3.5" strokeWidth={2} />
+								<HugeiconsIcon icon={ArrowRight01Icon} className="ml-1 size-4" strokeWidth={2} />
 							</Button>
 						</>
 					) : null}
 					{step === "roles" ? (
 						<>
-							<Button type="button" variant="outline" size="sm" onClick={() => setStep("select")}>
-								<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-3.5" strokeWidth={2} />
+							<Button type="button" variant="outline" onClick={() => setStep("select")}>
+								<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-4" strokeWidth={2} />
 								Back
 							</Button>
-							<Button type="button" size="sm" onClick={goNextFromRoles}>
+							<Button type="button" onClick={goNextFromRoles}>
 								Next
-								<HugeiconsIcon icon={ArrowRight01Icon} className="ml-1 size-3.5" strokeWidth={2} />
+								<HugeiconsIcon icon={ArrowRight01Icon} className="ml-1 size-4" strokeWidth={2} />
 							</Button>
 						</>
 					) : null}
 					{step === "order" ? (
 						<>
-							<Button type="button" variant="outline" size="sm" onClick={() => setStep("roles")}>
-								<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-3.5" strokeWidth={2} />
+							<Button type="button" variant="outline" onClick={() => setStep("roles")}>
+								<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-4" strokeWidth={2} />
 								Back
 							</Button>
 							<div className="flex gap-2">
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									onClick={() => onOpenChange(false)}
-								>
+								<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 									Cancel
 								</Button>
-								<Button type="button" size="sm" disabled={saving} onClick={() => void handleSave()}>
+								<Button type="button" disabled={saving} onClick={() => void handleSave()}>
 									Save
 								</Button>
 							</div>

@@ -6,7 +6,7 @@ import path from "node:path"
 import "./env"
 
 /** Nest origin for dev API proxy (server-side only; default Nest listen address). */
-const DEV_BACKEND_ORIGIN = process.env.BACKEND_PROXY_ORIGIN ?? "http://localhost:3000"
+const DEV_BACKEND_ORIGIN = process.env.BACKEND_PROXY_ORIGIN ?? "http://localhost:3080"
 
 /** @type {import("next").NextConfig} */
 const config: NextConfig = {
@@ -23,6 +23,7 @@ const config: NextConfig = {
 		const backend = DEV_BACKEND_ORIGIN.replace(/\/$/, "")
 		return [
 			{ source: "/api/:path*", destination: `${backend}/api/:path*` },
+			{ source: "/socket.io", destination: `${backend}/socket.io` },
 			{ source: "/socket.io/:path*", destination: `${backend}/socket.io/:path*` },
 		]
 	},

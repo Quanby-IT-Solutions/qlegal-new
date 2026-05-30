@@ -13,10 +13,13 @@ export type { ContractRouter } from "@orpc/contract"
 export type {
 	Appointment,
 	AppointmentAttachment,
+	AppointmentListResponse,
+	AppointmentStatusCounts,
 	MeetingRecording,
 	MeetingDocumentTypePreset,
 	CreateAppointment,
 	DirectorySearchInput,
+	ListAppointmentsInput,
 	NotaryDirectoryEntry,
 	ResolvedBookingInvite,
 	MeetingPaymentStatus,
@@ -100,4 +103,12 @@ export type {
 	HypervergeWorkflowKind,
 	OnboardingProgress,
 	StartHypervergeAttemptResponse,
+	StartQLearnCourseResponse,
 } from "./modules/v1/onboarding/onboarding.schema.js"
+export type {
+	LmsDemoCredentials,
+	LmsTrainingCertificate,
+	LmsTrainingProgress,
+	StartLmsTrainingResponse,
+	SyncAccountToLmsResponse,
+} from "./modules/v1/integration/integration.schema.js"

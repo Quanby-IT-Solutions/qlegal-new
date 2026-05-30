@@ -101,7 +101,13 @@
       "Bash(pnpm test:e2e:web)",
       "Bash(node_modules/.bin/playwright test:*)",
       "PowerShell(Get-NetTCPConnection *)",
-      "PowerShell(Stop-Process *)"
+      "PowerShell(Stop-Process *)",
+      "Bash(rtk grep *)",
+      "Bash(rtk ls *)",
+      "Bash(pnpm *)",
+      "Bash(rtk read *)",
+      "Bash(rtk git *)",
+      "Bash(rtk find *)"
     ]
   }
 }
