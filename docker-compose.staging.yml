@@ -6,8 +6,8 @@
 # Containers bind to 0.0.0.0 so ALB health checks can reach them.
 #
 # Each app gets its own subdomain via ALB host-header rules:
-#   - stg-turbo.quanbyit.com      → web:3001
-#   - stg-turbo-be.quanbyit.com   → backend:3000
+#   - stg-qlegal.quanbyai.com      → web:3001 (API proxied via Next /api when same-origin)
+#   - stg-qlegal-be.quanbyai.com  → backend:3000 (optional separate API host)
 #
 # This file is stored in SSM Parameter Store (base64) and
 # pulled by EC2 instances on boot via the deploy script.
