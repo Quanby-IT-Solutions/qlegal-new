@@ -47,6 +47,20 @@ const sessionRecordingNoticeSchema = z.object({
 	startedAt: z.string().datetime().optional(),
 })
 
+type SessionParticipantInfo = {
+	role: "enp" | "client" | "guest_signer"
+	displayName: string
+}
+
+type SessionRecordingNoticePayload = {
+	sessionRoomId: string
+	status: "started" | "acknowledged" | "stopped"
+	senderUserId: string
+	senderRole: SessionParticipantInfo["role"]
+	senderDisplayName: string
+	startedAt?: string
+}
+
 export type QlegalSocketData = {
 	userId?: string
 }
@@ -187,7 +201,25 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			sessionRoomId: parsed.data.roomId,
 			status: parsed.data.status,
 			startedAt: parsed.data.startedAt,
-		})
+			senderUserId: userId,
+			senderRole: participantInfo.role,
+			senderDisplayName: participantInfo.displayName,
+		}
+
+		if (payload.status === "stopped") {
+			this.activeRecordingNotices.delete(parsed.data.roomId)
+		} else {
+			this.activeRecordingNotices.set(parsed.data.roomId, {
+				...payload,
+				status: payload.status,
+			})
+		}
+
+		this.eventsService.emitToSession(parsed.data.roomId, "session:recording-notice", payload)
+		const participantUserIds = await listSessionRoomParticipantUserIds(parsed.data.roomId)
+		for (const participantUserId of participantUserIds) {
+			this.eventsService.emitToUser(participantUserId, "session:recording-notice", payload)
+		}
 	}
 
 	@SubscribeMessage("join-dm")
