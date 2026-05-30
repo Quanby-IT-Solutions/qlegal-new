@@ -23,6 +23,7 @@ const config: NextConfig = {
 		const backend = DEV_BACKEND_ORIGIN.replace(/\/$/, "")
 		return [
 			{ source: "/api/:path*", destination: `${backend}/api/:path*` },
+			{ source: "/socket.io", destination: `${backend}/socket.io` },
 			{ source: "/socket.io/:path*", destination: `${backend}/socket.io/:path*` },
 		]
 	},

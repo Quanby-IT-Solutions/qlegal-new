@@ -108,6 +108,7 @@ export function LobbyLocationBlocker({
 
 	const webrtcLeak = useWebrtcLeakDetection(expectedIp)
 	const isDebug = env.NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG === "true"
+	const maxGpsAccuracyMeters = env.NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M
 
 	const geolocationOptions = React.useMemo<PositionOptions>(
 		() => ({ enableHighAccuracy: true, timeout: 30_000, maximumAge: 0 }),
@@ -219,14 +220,14 @@ export function LobbyLocationBlocker({
 		setLocationStatus("verifying")
 
 		const accuracy = position.coords.accuracy
-		if (accuracy > 200) {
+		if (accuracy > maxGpsAccuracyMeters) {
 			setLocationStatus("error")
 			setVerificationResult({
 				allowed: false,
 				reason: "gps_accuracy_low",
 				debugInfo: {
 					errorCode: "GPS_ACCURACY_LOW",
-					errorMessage: `GPS accuracy is ${accuracy.toFixed(1)}m, above the 200m threshold`,
+					errorMessage: `GPS accuracy is ${accuracy.toFixed(1)}m, above the ${maxGpsAccuracyMeters}m threshold`,
 					userMessage: "Your GPS signal is too weak to verify location accurately.",
 					suggestedAction: "Move outdoors, wait for stronger signal, then retry.",
 					timestamp: new Date().toISOString(),
@@ -296,7 +297,15 @@ export function LobbyLocationBlocker({
 				},
 			}
 		)
-	}, [position, hasAttemptedVerification, appointmentId, isDebug, verifyLocation, pipelineActive])
+	}, [
+		position,
+		hasAttemptedVerification,
+		appointmentId,
+		isDebug,
+		maxGpsAccuracyMeters,
+		verifyLocation,
+		pipelineActive,
+	])
 
 	// Step 4: WebRTC IP leak detection after the server returned an expected IP.
 	React.useEffect(() => {
