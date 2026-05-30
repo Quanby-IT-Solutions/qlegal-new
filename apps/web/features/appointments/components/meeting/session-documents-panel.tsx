@@ -7,6 +7,7 @@ import type {
 	AppointmentAttachment,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
+	MeetingPaymentStatus,
 	MeetingSignerParticipant,
 	UserProfile,
 } from "@repo/contracts"
@@ -65,6 +66,7 @@ import {
 import type { useDocumentSigning } from "../../api/use-document-signing"
 import { DocumentActions } from "./document/document-actions"
 import type { SignerParticipant } from "./document/meeting-signer-types"
+import { MeetingPaymentStatusStrip } from "./meeting-payment-status-strip"
 import { UploadDocumentModal } from "./upload-document-modal"
 
 function fallbackFileLabel(att: AppointmentAttachment, index: number): string {
@@ -119,14 +121,18 @@ function MeetingDocumentsPosTotal({
 	items,
 	isEnp,
 	isClient,
+	paymentStatus,
 	stickyFooter = false,
 }: {
 	items: AppointmentAttachment[]
 	isEnp: boolean
 	isClient: boolean
+	paymentStatus?: MeetingPaymentStatus
 	stickyFooter?: boolean
 }) {
 	const feeSummary = summarizeDocumentFees(items)
+	const showPaymentStatus =
+		paymentStatus?.required === true && (paymentStatus.totalFeePhp ?? 0) > 0
 
 	return (
 		<div
@@ -208,13 +214,21 @@ function MeetingDocumentsPosTotal({
 						{formatFeePhp(feeSummary.totalFeePhp)}
 					</span>
 				</div>
+				{showPaymentStatus && paymentStatus ? (
+					<div className="mt-2">
+						<MeetingPaymentStatusStrip
+							paymentStatus={paymentStatus}
+							role={isClient ? "client" : "enp"}
+						/>
+					</div>
+				) : null}
 				{feeSummary.unpricedCount > 0 ? (
 					<p className="text-muted-foreground mt-2 text-center font-sans text-[11px] leading-relaxed">
 						{isEnp
 							? "Total updates when every document has a notarization fee."
 							: "Total will update after the ENP sets fees on all documents."}
 					</p>
-				) : feeSummary.totalFeePhp > 0 ? (
+				) : feeSummary.totalFeePhp > 0 && !showPaymentStatus ? (
 					<p className="text-muted-foreground mt-2 text-center font-sans text-[11px] leading-relaxed">
 						{isClient
 							? "Pay this total in the Payment tab via QRPH."
@@ -667,11 +681,13 @@ export function SessionDocumentsPanel({
 	appointmentId,
 	isEnp,
 	isClient,
+	paymentStatus,
 	documentSigning,
 }: {
 	appointmentId: string
 	isEnp: boolean
 	isClient: boolean
+	paymentStatus?: MeetingPaymentStatus
 	documentSigning: ReturnType<typeof useDocumentSigning>
 }) {
 	const [uploadOpen, setUploadOpen] = React.useState(false)
@@ -834,6 +850,7 @@ export function SessionDocumentsPanel({
 						items={items}
 						isEnp={isEnp}
 						isClient={isClient}
+						paymentStatus={paymentStatus}
 						stickyFooter
 					/>
 				</div>

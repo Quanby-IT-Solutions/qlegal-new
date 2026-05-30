@@ -49,6 +49,7 @@ import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
 import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
 import { MeetingPaymentPanel } from "./meeting/meeting-payment-panel"
+import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
 import { MeetingRecorderButton } from "./meeting/meeting-recorder-button"
 import { MeetingRecordingNoticeOverlay } from "./meeting/meeting-recording-notice-overlay"
 import { MeetingRecordingStatusBanner } from "./meeting/meeting-recording-status-banner"
@@ -161,9 +162,12 @@ export function AppointmentMeetingContent({
 		const offPayment = subscribeQlegalEvent("appointments:payment-updated", p => {
 			if (p.appointmentId !== appointmentId) return
 			void paymentQ.refetch()
+			if (p.status === "succeeded" && payload?.participantRole === "enp") {
+				toast.success("Client payment received. You can end the session when ready.")
+			}
 		})
 		return () => offPayment()
-	}, [appointmentId, paymentQ])
+	}, [appointmentId, paymentQ, payload?.participantRole])
 
 	React.useEffect(() => {
 		if (!isGuestInvite || sessionPending || session?.user?.id) return
@@ -561,6 +565,10 @@ export function AppointmentMeetingContent({
 					) : null}
 				</p> */}
 
+				{isEnp && paymentStatus?.required && paymentStatus.totalFeePhp > 0 ? (
+					<MeetingPaymentStatusStrip paymentStatus={paymentStatus} role="enp" />
+				) : null}
+
 				<div className="border-border/60 bg-muted/40 text-muted-foreground rounded-md border px-3 py-2 text-xs leading-relaxed">
 					<span className="text-foreground font-medium">Note:</span> A stable internet speed of at
 					least <span className="text-foreground font-medium">2 Mbps</span> and{" "}
@@ -613,7 +621,25 @@ export function AppointmentMeetingContent({
 											Chat
 										</TabsTrigger>
 										<TabsTrigger value="docs" className="text-xs">
-											Docs
+											<span className="inline-flex items-center gap-1">
+												Docs
+												{isEnp &&
+												paymentStatus?.required &&
+												paymentStatus.totalFeePhp > 0 ? (
+													<span
+														className={cn(
+															"size-1.5 shrink-0 rounded-full",
+															paymentStatus.paid ? "bg-emerald-500" : "bg-amber-500"
+														)}
+														title={
+															paymentStatus.paid
+																? "Client payment received"
+																: "Awaiting client payment"
+														}
+														aria-hidden
+													/>
+												) : null}
+											</span>
 										</TabsTrigger>
 										{isClient ? (
 											<TabsTrigger value="payment" className="text-xs">
@@ -652,6 +678,7 @@ export function AppointmentMeetingContent({
 											appointmentId={appointmentId}
 											isEnp={isEnp}
 											isClient={isClient}
+											paymentStatus={paymentStatus}
 											documentSigning={documentSigning}
 										/>
 									</TabsContent>
