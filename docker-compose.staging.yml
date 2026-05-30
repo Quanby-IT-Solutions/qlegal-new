@@ -6,8 +6,8 @@
 # Containers bind to 0.0.0.0 so ALB health checks can reach them.
 #
 # Each app gets its own subdomain via ALB host-header rules:
-#   - stg-turbo.quanbyit.com      → web:3001
-#   - stg-turbo-be.quanbyit.com   → backend:3000
+#   - stg-qlegal.quanbyai.com      → web:3001 (API proxied via Next /api when same-origin)
+#   - stg-qlegal-be.quanbyai.com  → backend:3000 (optional separate API host)
 #
 # This file is stored in SSM Parameter Store (base64) and
 # pulled by EC2 instances on boot via the deploy script.
@@ -29,6 +29,8 @@ services:
       - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
       - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
       - NEXT_PUBLIC_API_VERSION=${NEXT_PUBLIC_API_VERSION}
+      - NEXT_PUBLIC_ENABLE_LMS_INTEGRATION=${NEXT_PUBLIC_ENABLE_LMS_INTEGRATION:-true}
+      - ONBOARDING_MANUAL_UNLOCK_PASSWORD=${ONBOARDING_MANUAL_UNLOCK_PASSWORD:-}
     depends_on:
       backend:
         condition: service_healthy
@@ -56,6 +58,18 @@ services:
       # Lobby location verification (reverse geocoding)
       - GOOGLE_MAPS_API_KEY=${GOOGLE_MAPS_API_KEY}
       - PROXYCHECK_API_KEY=${PROXYCHECK_API_KEY}
+      # QLearn LMS — ENP onboarding certification course handoff
+      - LMS_INTEGRATION_BASE_URL=${LMS_INTEGRATION_BASE_URL}
+      - LMS_INTEGRATION_API_KEY=${LMS_INTEGRATION_API_KEY}
+      - LMS_INTEGRATION_COURSE_URL=${LMS_INTEGRATION_COURSE_URL}
+      - LMS_INTEGRATION_SSO_REDIRECT_URI=${LMS_INTEGRATION_SSO_REDIRECT_URI:-}
+      - LMS_INTEGRATION_QLEGAL_RETURN_URI=${LMS_INTEGRATION_QLEGAL_RETURN_URI}
+      - LMS_INTEGRATION_SSO_HANDOFF_MODE=${LMS_INTEGRATION_SSO_HANDOFF_MODE:-create_code}
+      - LMS_INTEGRATION_SSO_REDEEM_URL=${LMS_INTEGRATION_SSO_REDEEM_URL:-}
+      - LMS_INTEGRATION_SHARED_SECRET=${LMS_INTEGRATION_SHARED_SECRET:-}
+      - LMS_INTEGRATION_DEFAULT_CLASS_CODE=${LMS_INTEGRATION_DEFAULT_CLASS_CODE}
+      - LMS_INTEGRATION_DEFAULT_COURSE_ID=${LMS_INTEGRATION_DEFAULT_COURSE_ID}
+      - LMS_INTEGRATION_ENROLLMENT_MODE=${LMS_INTEGRATION_ENROLLMENT_MODE:-skip}
     healthcheck:
       test:
         [

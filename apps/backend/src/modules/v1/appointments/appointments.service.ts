@@ -9,8 +9,10 @@ import type {
 	AppointmentListResponse,
 	AppointmentStatusCounts,
 	CreateAppointment,
+	CreateMeetingPaymentResult,
 	DirectorySearchInput,
 	ListAppointmentsInput,
+	MeetingPaymentStatus,
 	MeetingRecording,
 	NotaryDirectoryEntry,
 	ResolvedBookingInvite,
@@ -22,6 +24,7 @@ import {
 	enpProfiles,
 	fileObjects,
 	meetingSignatureRequests,
+	paymentIntents,
 	quicksignProjects,
 	quicksignSigners,
 	users,
@@ -29,6 +32,9 @@ import {
 
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import { isHitpayPaymentRequestCompleted } from "@/services/hitpay/hitpay-get-payment-request"
+import { hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
+import { HitpayService } from "@/services/hitpay/hitpay.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
@@ -110,6 +116,7 @@ export class AppointmentsService {
 		private readonly registry: RegistryService,
 		private readonly files: FilesService,
 		private readonly doconchainProvision: DoconchainProjectProvisionService,
+		private readonly hitpay: HitpayService,
 		@Inject(forwardRef(() => getSessionsService()))
 		private readonly sessions: SessionsService
 	) {}
@@ -726,6 +733,7 @@ export class AppointmentsService {
 		await this.ensureDoconchainProjectForMeetingDocument({
 			enpUserId: ctx.userId,
 			ctx,
+			sessionMode: row.sessionMode,
 			fileObjectId: input.fileObjectId,
 			documentName: displayName,
 			documentType,
@@ -739,6 +747,13 @@ export class AppointmentsService {
 				message: "Document linked but could not be loaded",
 			})
 		}
+
+		await this.invalidateMeetingPaymentAfterFeeChange(
+			appointmentId,
+			row.clientUserId,
+			row.enpUserId
+		)
+
 		return linked
 	}
 
@@ -966,6 +981,7 @@ export class AppointmentsService {
 		await this.ensureDoconchainProjectForMeetingDocument({
 			enpUserId: ctx.userId,
 			ctx,
+			sessionMode: row.sessionMode,
 			fileObjectId,
 			documentName: displayName,
 			documentType,
@@ -1058,6 +1074,13 @@ export class AppointmentsService {
 				message: "Fee updated but document could not be loaded",
 			})
 		}
+
+		await this.invalidateMeetingPaymentAfterFeeChange(
+			appointmentId,
+			row.clientUserId,
+			row.enpUserId
+		)
+
 		return updated
 	}
 
@@ -1149,6 +1172,12 @@ export class AppointmentsService {
 				fileObjectId,
 			})
 		}
+
+		await this.invalidateMeetingPaymentAfterFeeChange(
+			appointmentId,
+			row.clientUserId,
+			row.enpUserId
+		)
 
 		return { ok: true as const, fileObjectId }
 	}
@@ -1390,6 +1419,486 @@ export class AppointmentsService {
 		return shaped
 	}
 
+	async computeMeetingSessionFeeTotal(appointmentId: string): Promise<number> {
+		const rows = await db
+			.select({ feePhp: appointmentDocuments.feePhp })
+			.from(appointmentDocuments)
+			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					eq(fileObjects.purpose, "appointment_attachment"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+
+		let total = 0
+		for (const r of rows) {
+			if (typeof r.feePhp === "number" && r.feePhp > 0) total += Math.floor(r.feePhp)
+		}
+		return total
+	}
+
+	private async findSucceededMeetingPaymentIntent(appointmentId: string) {
+		const [row] = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					eq(paymentIntents.status, "succeeded")
+				)
+			)
+			.orderBy(desc(paymentIntents.paidAt))
+			.limit(1)
+		return row ?? null
+	}
+
+	private async findActiveMeetingPaymentIntent(appointmentId: string) {
+		const [row] = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					inArray(paymentIntents.status, ["pending", "processing"])
+				)
+			)
+			.orderBy(desc(paymentIntents.createdAt))
+			.limit(1)
+		return row ?? null
+	}
+
+	private meetingPaymentMetadata(row: typeof paymentIntents.$inferSelect): {
+		qrCode: string | null
+		checkoutUrl: string | null
+	} {
+		const meta = row.metadata
+		if (!meta || typeof meta !== "object") return { qrCode: null, checkoutUrl: null }
+		const m = meta as Record<string, unknown>
+		const qrCode = typeof m.qrCode === "string" ? m.qrCode : null
+		const checkoutUrl = typeof m.checkoutUrl === "string" ? m.checkoutUrl : null
+		return { qrCode, checkoutUrl }
+	}
+
+	private shapeMeetingPaymentStatus(
+		appointmentId: string,
+		totalFeePhp: number,
+		intent: typeof paymentIntents.$inferSelect | null
+	): MeetingPaymentStatus {
+		const required = totalFeePhp > 0
+		const paid = !required || intent?.status === "succeeded"
+		const meta = intent ? this.meetingPaymentMetadata(intent) : { qrCode: null, checkoutUrl: null }
+		const intentAmountPhp =
+			intent && typeof intent.amount === "number" ? Math.floor(intent.amount) : null
+		const qrStaleFinal =
+			!paid &&
+			intent !== null &&
+			intentAmountPhp !== null &&
+			intentAmountPhp !== totalFeePhp &&
+			(intent.status === "pending" || intent.status === "processing")
+
+		return {
+			appointmentId,
+			required,
+			totalFeePhp,
+			paid,
+			paymentIntentId: intent?.id ?? null,
+			status: intent?.status ?? null,
+			qrCode: paid || qrStaleFinal ? null : meta.qrCode,
+			checkoutUrl: paid || qrStaleFinal ? null : meta.checkoutUrl,
+			qrStale: qrStaleFinal,
+			sandboxTestMode: hitpayDevSandboxTestEnabled(),
+		}
+	}
+
+	private emitMeetingPaymentUpdated(
+		appointmentId: string,
+		clientUserId: string,
+		enpUserId: string
+	) {
+		const payloadEvent = { appointmentId, status: "succeeded" as const }
+		this.events.emitToUser(clientUserId, "appointments:payment-updated", payloadEvent)
+		if (enpUserId !== clientUserId) {
+			this.events.emitToUser(enpUserId, "appointments:payment-updated", payloadEvent)
+		}
+	}
+
+	private emitMeetingPaymentRefresh(
+		appointmentId: string,
+		clientUserId: string,
+		enpUserId: string
+	) {
+		const payloadEvent = { appointmentId, status: "refresh" as const }
+		this.events.emitToUser(clientUserId, "appointments:payment-updated", payloadEvent)
+		if (enpUserId !== clientUserId) {
+			this.events.emitToUser(enpUserId, "appointments:payment-updated", payloadEvent)
+		}
+	}
+
+	private async markMeetingPaymentIntentSucceeded(
+		intent: typeof paymentIntents.$inferSelect,
+		clientUserId: string,
+		enpUserId: string,
+		hitpayId?: string
+	): Promise<typeof paymentIntents.$inferSelect> {
+		if (intent.status === "succeeded") return intent
+
+		const appointmentId = intent.appointmentId
+		if (!appointmentId) return intent
+
+		const now = new Date()
+		const [updated] = await db
+			.update(paymentIntents)
+			.set({
+				status: "succeeded",
+				paidAt: now,
+				updatedAt: now,
+				...(hitpayId && !intent.externalId ? { externalId: hitpayId } : {}),
+			})
+			.where(eq(paymentIntents.id, intent.id))
+			.returning()
+
+		const finalRow = updated ?? intent
+		this.emitMeetingPaymentUpdated(appointmentId, clientUserId, enpUserId)
+		return finalRow
+	}
+
+	/**
+	 * HitPay marks payments completed immediately, but webhooks may not reach localhost
+	 * (or webhook URL was never set on the payment request). Poll HitPay when checking status.
+	 */
+	private async trySyncMeetingPaymentFromHitpay(
+		intent: typeof paymentIntents.$inferSelect,
+		apt: { clientUserId: string; enpUserId: string }
+	): Promise<typeof paymentIntents.$inferSelect | null> {
+		if (!this.hitpay.isConfigured()) return null
+		if (intent.purpose !== "meeting_session") return null
+		if (intent.status !== "pending" && intent.status !== "processing") return null
+
+		const externalId = intent.externalId?.trim()
+		if (!externalId) return null
+
+		try {
+			const remote = await this.hitpay.getPaymentRequest(externalId)
+			if (!isHitpayPaymentRequestCompleted(remote.status)) return null
+
+			if (remote.referenceNumber && remote.referenceNumber !== intent.id) {
+				this.log.warn(
+					`HitPay sync reference mismatch for intent ${intent.id}: expected ${intent.id}, got ${remote.referenceNumber}`
+				)
+				return null
+			}
+			if (Math.floor(intent.amount) !== remote.amountPhp) {
+				this.log.warn(
+					`HitPay sync amount mismatch for intent ${intent.id}: expected ${intent.amount}, got ${remote.amountPhp}`
+				)
+				return null
+			}
+
+			return await this.markMeetingPaymentIntentSucceeded(
+				intent,
+				apt.clientUserId,
+				apt.enpUserId,
+				remote.id
+			)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`HitPay payment sync failed for intent ${intent.id}: ${msg}`)
+			return null
+		}
+	}
+
+	/** Cancel in-flight HitPay requests when session document fees change. */
+	private async invalidateMeetingPaymentAfterFeeChange(
+		appointmentId: string,
+		clientUserId: string,
+		enpUserId: string
+	): Promise<void> {
+		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
+		if (!active) return
+
+		const totalFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
+		if (Math.floor(active.amount) === totalFeePhp) return
+
+		const now = new Date()
+		await db
+			.update(paymentIntents)
+			.set({ status: "cancelled", updatedAt: now })
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					inArray(paymentIntents.status, ["pending", "processing"])
+				)
+			)
+
+		this.emitMeetingPaymentRefresh(appointmentId, clientUserId, enpUserId)
+	}
+
+	async getMeetingPaymentStatus(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<MeetingPaymentStatus> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		this.assertAppointmentAccess(ctx, row)
+
+		const totalFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
+		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
+		if (succeeded) {
+			return this.shapeMeetingPaymentStatus(appointmentId, totalFeePhp, succeeded)
+		}
+		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
+		if (active) {
+			const synced = await this.trySyncMeetingPaymentFromHitpay(active, {
+				clientUserId: row.clientUserId,
+				enpUserId: row.enpUserId,
+			})
+			const intent = synced ?? active
+			return this.shapeMeetingPaymentStatus(appointmentId, totalFeePhp, intent)
+		}
+		return this.shapeMeetingPaymentStatus(appointmentId, totalFeePhp, null)
+	}
+
+	async createMeetingPayment(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<CreateMeetingPaymentResult> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+		if (ctx.userId !== row.clientUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client for this appointment can pay session fees",
+			})
+		}
+		if (row.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Payment is only available while the meeting is in session",
+			})
+		}
+
+		const totalFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
+		if (totalFeePhp <= 0) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "No session fees are set on uploaded documents",
+			})
+		}
+
+		const existingPaid = await this.findSucceededMeetingPaymentIntent(appointmentId)
+		if (existingPaid) {
+			const shaped = this.shapeMeetingPaymentStatus(appointmentId, totalFeePhp, existingPaid)
+			return { ...shaped, paymentIntentId: existingPaid.id, status: existingPaid.status }
+		}
+
+		if (!this.hitpay.isConfigured()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "HitPay is not configured on this server",
+			})
+		}
+
+		const now = new Date()
+		await db
+			.update(paymentIntents)
+			.set({ status: "cancelled", updatedAt: now })
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					inArray(paymentIntents.status, ["pending", "processing"])
+				)
+			)
+
+		const [clientUser] = await db
+			.select({ email: users.email, name: users.name })
+			.from(users)
+			.where(eq(users.id, row.clientUserId))
+			.limit(1)
+
+		const [intent] = await db
+			.insert(paymentIntents)
+			.values({
+				userId: row.clientUserId,
+				appointmentId,
+				amount: totalFeePhp,
+				currency: "PHP",
+				status: "pending",
+				description: `Meeting session fees · ${row.title}`,
+				purpose: "meeting_session",
+				provider: "hitpay",
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+
+		if (!intent) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create payment intent" })
+		}
+
+		try {
+			const hitpayResult = await this.hitpay.createQrphPaymentRequest({
+				amountPhp: totalFeePhp,
+				referenceNumber: intent.id,
+				purpose: `Meeting fees · ${row.title}`,
+				email: clientUser?.email ?? undefined,
+				name: clientUser?.name ?? undefined,
+			})
+
+			const [updated] = await db
+				.update(paymentIntents)
+				.set({
+					externalId: hitpayResult.id,
+					status: "processing",
+					metadata: {
+						qrCode: hitpayResult.qrCode,
+						checkoutUrl: hitpayResult.checkoutUrl ?? hitpayResult.url,
+						hitpayStatus: hitpayResult.status,
+					},
+					updatedAt: new Date(),
+				})
+				.where(eq(paymentIntents.id, intent.id))
+				.returning()
+
+			const finalRow = updated ?? intent
+			const shaped = this.shapeMeetingPaymentStatus(appointmentId, totalFeePhp, finalRow)
+			return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
+		} catch (e) {
+			await db
+				.update(paymentIntents)
+				.set({ status: "failed", updatedAt: new Date() })
+				.where(eq(paymentIntents.id, intent.id))
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new ORPCError("BAD_GATEWAY", { message: `HitPay payment request failed: ${msg}` })
+		}
+	}
+
+	/**
+	 * HitPay sandbox does not complete QRPH on hosted checkout ("Unknown error" on Pay).
+	 * Use this in local dev to unblock meeting end/leave gates after creating a payment intent.
+	 */
+	async simulateMeetingPayment(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<MeetingPaymentStatus> {
+		if (!hitpayDevSandboxTestEnabled()) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Meeting payment simulation is only available in development with HitPay sandbox",
+			})
+		}
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (ctx.userId !== row.clientUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client for this appointment can simulate session payment",
+			})
+		}
+		if (row.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Payment simulation is only available while the meeting is in session",
+			})
+		}
+
+		const totalFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
+		if (totalFeePhp <= 0) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "No session fees are set on uploaded documents",
+			})
+		}
+
+		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
+		if (succeeded) {
+			return this.shapeMeetingPaymentStatus(appointmentId, totalFeePhp, succeeded)
+		}
+
+		const now = new Date()
+		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
+		let finalIntent = active
+
+		if (active) {
+			const [updated] = await db
+				.update(paymentIntents)
+				.set({
+					status: "succeeded",
+					paidAt: now,
+					updatedAt: now,
+					metadata: {
+						...(typeof active.metadata === "object" && active.metadata
+							? (active.metadata as Record<string, unknown>)
+							: {}),
+						simulatedSandbox: true,
+					},
+				})
+				.where(eq(paymentIntents.id, active.id))
+				.returning()
+			finalIntent = updated ?? active
+		} else {
+			const [inserted] = await db
+				.insert(paymentIntents)
+				.values({
+					userId: row.clientUserId,
+					appointmentId,
+					amount: totalFeePhp,
+					currency: "PHP",
+					status: "succeeded",
+					paidAt: now,
+					description: `Meeting session fees · ${row.title} (sandbox simulated)`,
+					purpose: "meeting_session",
+					provider: "hitpay",
+					metadata: { simulatedSandbox: true },
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+			finalIntent = inserted ?? null
+		}
+
+		if (!finalIntent) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Could not record simulated payment",
+			})
+		}
+
+		this.emitMeetingPaymentUpdated(appointmentId, row.clientUserId, row.enpUserId)
+		return this.shapeMeetingPaymentStatus(appointmentId, totalFeePhp, finalIntent)
+	}
+
+	async assertMeetingPaymentCompleteForEnd(appointmentId: string): Promise<void> {
+		const totalFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
+		if (totalFeePhp <= 0) return
+
+		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
+		if (!succeeded) {
+			throw new ORPCError("FORBIDDEN", {
+				message:
+					"Client must complete QRPH payment for session document fees before ending the meeting",
+			})
+		}
+	}
+
 	async updateStatus(
 		ctx: QlegalSessionContext | null,
 		id: string,
@@ -1467,6 +1976,7 @@ export class AppointmentsService {
 					message: "Only an in-session appointment can be ended",
 				})
 			}
+			await this.assertMeetingPaymentCompleteForEnd(id)
 		} else {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Unsupported status transition via this endpoint",
@@ -1606,6 +2116,7 @@ export class AppointmentsService {
 	private async ensureDoconchainProjectForMeetingDocument(args: {
 		enpUserId: string
 		ctx: QlegalSessionContext
+		sessionMode: "remote" | "in_person" | "hybrid"
 		fileObjectId: string
 		documentName: string
 		documentType: string
@@ -1635,6 +2146,7 @@ export class AppointmentsService {
 			const uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
 				enpUserId: args.enpUserId,
 				subOrgIds,
+				sessionMode: args.sessionMode,
 				fileObjectId: args.fileObjectId,
 				documentName: args.documentName,
 				logContext: "meeting.upload",

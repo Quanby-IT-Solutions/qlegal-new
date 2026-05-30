@@ -8,6 +8,7 @@ import {
 	AppointmentSchema,
 	CreateAppointmentSchema,
 	CreateMeetingDocumentProjectInputSchema,
+	CreateMeetingPaymentResultSchema,
 	DeleteMeetingDocumentResultSchema,
 	DeleteMeetingRecordingInputSchema,
 	DirectorySearchSchema,
@@ -15,6 +16,7 @@ import {
 	LinkMeetingRecordingInputSchema,
 	ListAppointmentsInputSchema,
 	MeetingDocumentFileInputSchema,
+	MeetingPaymentStatusSchema,
 	MeetingRecordingSchema,
 	NotaryDirectoryEntrySchema,
 	ResolveBookingInviteInputSchema,
@@ -163,6 +165,37 @@ export const appointmentsContract = {
 		})
 		.input(DeleteMeetingRecordingInputSchema)
 		.output(z.object({ ok: z.boolean() })),
+
+	getMeetingPaymentStatus: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/meeting-payment",
+			summary: "Meeting session payment status (QRPH total for uploaded documents)",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(MeetingPaymentStatusSchema),
+
+	createMeetingPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting-payment",
+			summary: "Create or refresh HitPay QRPH payment for meeting session fees (client only)",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(CreateMeetingPaymentResultSchema),
+
+	simulateMeetingPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting-payment/simulate",
+			summary:
+				"Development only: mark meeting session payment succeeded (HitPay sandbox QRPH cannot be completed on hosted checkout)",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(MeetingPaymentStatusSchema),
 
 	create: oc
 		.route({

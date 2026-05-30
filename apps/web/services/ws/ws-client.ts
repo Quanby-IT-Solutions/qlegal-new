@@ -22,6 +22,10 @@ export type QlegalServerToClientEvents = {
 	"appointments:pending": (payload: { appointmentId: string; clientId: string }) => void
 	/** Client: confirm / decline / other updates */
 	"appointments:updated": (payload: { appointmentId: string; status: string }) => void
+	"appointments:payment-updated": (payload: {
+		appointmentId: string
+		status: "succeeded" | string
+	}) => void
 	/** ENP inbox: a client uploaded a document for review */
 	"document-review:pending": (payload: { reviewRequestId: string; clientId: string }) => void
 	/** Client: ENP approved, rejected, or the request was cancelled */
@@ -50,6 +54,11 @@ export type QlegalServerToClientEvents = {
 }
 
 let socket: Socket | null = null
+const qlegalEventHandlers = new Map<
+	keyof QlegalServerToClientEvents,
+	Set<(payload: unknown) => void>
+>()
+let bufferedRecordingNotice: SessionRecordingNotice | null = null
 
 function logWsLifecycle(message: string, detail: unknown): void {
 	if (env.NODE_ENV !== "development") {
@@ -95,16 +104,54 @@ export function getQlegalSocket(): Socket {
 		transports: ["polling", "websocket"],
 	})
 
-	instance.on("reconnect", attempt => {
+	instance.io.on("reconnect", attempt => {
 		logWsLifecycle("reconnect", { attempt })
+		// Socket.IO room memberships are per-connection — re-join after reconnect.
+		const rooms = [...joinedSessionRooms]
+		joinedSessionRooms.clear()
+		for (const roomId of rooms) {
+			void joinSessionRoom(roomId).catch(() => undefined)
+		}
 	})
 
 	instance.io.on("reconnect_attempt", attempt => {
 		logWsLifecycle("reconnect_attempt", { attempt })
 	})
 
+	attachBufferedEventForwarders(instance)
 	socket = instance
 	return instance
+}
+
+function attachBufferedEventForwarders(instance: Socket): void {
+	const forward = <K extends keyof QlegalServerToClientEvents>(event: K) => {
+		instance.on(
+			event as never,
+			((payload: unknown) => {
+				if (event === "session:recording-notice") {
+					const notice = payload as SessionRecordingNotice
+					bufferedRecordingNotice = notice.status === "stopped" ? null : notice
+				}
+				for (const handler of qlegalEventHandlers.get(event) ?? []) {
+					handler(payload)
+				}
+			}) as never
+		)
+	}
+
+	forward("pong")
+	forward("ws:error")
+	forward("ws:joined")
+	forward("appointments:pending")
+	forward("appointments:updated")
+	forward("document-review:pending")
+	forward("document-review:updated")
+	forward("session:chat")
+	forward("session:recording-notice")
+	forward("dm:message")
+	forward("dm:conversation-updated")
+	forward("dm:read")
+	forward("dm:typing")
 }
 
 export function ensureQlegalSocketConnected(): void {
@@ -184,17 +231,27 @@ export function destroyQlegalSocket(): void {
 	socket.removeAllListeners()
 	socket.disconnect()
 	socket = null
+	qlegalEventHandlers.clear()
+	bufferedRecordingNotice = null
 }
 
 export function subscribeQlegalEvent<K extends keyof QlegalServerToClientEvents>(
 	event: K,
 	handler: QlegalServerToClientEvents[K]
 ): () => void {
-	const client = getQlegalSocket()
 	const listener = handler as (payload: unknown) => void
-	client.on(event as never, listener as never)
+	let handlers = qlegalEventHandlers.get(event)
+	if (!handlers) {
+		handlers = new Set()
+		qlegalEventHandlers.set(event, handlers)
+	}
+	handlers.add(listener)
+	if (event === "session:recording-notice" && bufferedRecordingNotice) {
+		window.setTimeout(() => listener(bufferedRecordingNotice), 0)
+	}
+	getQlegalSocket()
 	return () => {
-		client.off(event as never, listener as never)
+		handlers?.delete(listener)
 	}
 }
 

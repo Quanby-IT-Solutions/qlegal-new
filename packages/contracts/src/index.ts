@@ -22,6 +22,8 @@ export type {
 	ListAppointmentsInput,
 	NotaryDirectoryEntry,
 	ResolvedBookingInvite,
+	MeetingPaymentStatus,
+	CreateMeetingPaymentResult,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	DirectorySearchSchema,

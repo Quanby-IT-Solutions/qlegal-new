@@ -12,6 +12,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/c
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
+import { Textarea } from "@/core/components/ui/textarea"
+import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { orpc } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
@@ -19,9 +21,11 @@ import {
 	isLmsCertificateDownloadAvailable,
 } from "@/features/integration/lib/lms-certificate-download"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
+import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
 
 import { EditableCard } from "./editable-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
+import { NotarialFieldLabel } from "./notarial-field-label"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -57,11 +61,17 @@ type ProfileFormState = {
 	email: string
 	phone: string
 	rollNumber: string
+	rollDate: string
 	npn: string
 	commissionExpiry: string
 	ptrNumber: string
+	ptrLocation: string
+	ptrDate: string
 	ibpNumber: string
+	ibpDate: string
+	mclePeriod: string
 	mcleNumber: string
+	mcleDate: string
 	officeAddress: string
 	residentialAddress: string
 	commissionArea: string
@@ -75,11 +85,17 @@ function emptyProfileForm(): ProfileFormState {
 		email: "",
 		phone: "",
 		rollNumber: "",
+		rollDate: "",
 		npn: "",
 		commissionExpiry: "",
 		ptrNumber: "",
+		ptrLocation: "",
+		ptrDate: "",
 		ibpNumber: "",
+		ibpDate: "",
+		mclePeriod: "",
 		mcleNumber: "",
+		mcleDate: "",
 		officeAddress: "",
 		residentialAddress: "",
 		commissionArea: "",
@@ -95,11 +111,17 @@ function profileToForm(profile: UserProfile): ProfileFormState {
 		email: profile.email,
 		phone: profile.phone ?? "",
 		rollNumber: profile.rollNumber ?? "",
+		rollDate: profile.rollDate ?? "",
 		npn: profile.commissionNumber ?? "",
 		commissionExpiry: profile.commissionExpiry ?? "",
 		ptrNumber: profile.ptrNumber ?? "",
+		ptrLocation: profile.ptrLocation ?? "",
+		ptrDate: profile.ptrDate ?? "",
 		ibpNumber: profile.ibpNumber ?? "",
+		ibpDate: profile.ibpDate ?? "",
+		mclePeriod: profile.mclePeriod ?? "",
 		mcleNumber: profile.mcleNumber ?? "",
+		mcleDate: profile.mcleDate ?? "",
 		officeAddress: profile.officeAddress ?? "",
 		residentialAddress: profile.residentialAddress ?? "",
 		commissionArea: profile.commissionArea ?? profile.regionProvinceCity ?? "",
@@ -156,11 +178,17 @@ export function ProfilePageContent() {
 		void updateProfile
 			.mutateAsync({
 				rollNumber: form.rollNumber.trim() || undefined,
+				rollDate: form.rollDate.trim() || undefined,
 				commissionNumber: form.npn.trim() || undefined,
 				commissionExpiry: form.commissionExpiry.trim() || undefined,
 				ptrNumber: form.ptrNumber.trim() || undefined,
+				ptrLocation: form.ptrLocation.trim() || undefined,
+				ptrDate: form.ptrDate.trim() || undefined,
 				ibpNumber: form.ibpNumber.trim() || undefined,
+				ibpDate: form.ibpDate.trim() || undefined,
+				mclePeriod: form.mclePeriod.trim() || undefined,
 				mcleNumber: form.mcleNumber.trim() || undefined,
+				mcleDate: form.mcleDate.trim() || undefined,
 				officeAddress: form.officeAddress.trim() || undefined,
 				residentialAddress: form.residentialAddress.trim() || undefined,
 				commissionArea: form.commissionArea.trim() || undefined,
@@ -258,99 +286,229 @@ export function ProfilePageContent() {
 			{/* Notarial credentials — ENP only */}
 			{isEnp && (
 				<div id="profile-notarial-credentials" className="scroll-mt-24">
-					<EditableCard title="Notarial Credentials" onSave={saveNotarial}>
-						{editing =>
-							editing ? (
-								<div className="grid gap-4 sm:grid-cols-2">
-									<div className="space-y-1.5">
-										<Label htmlFor="nc-roll">Roll Number</Label>
-										<Input
-											id="nc-roll"
-											value={form.rollNumber}
-											onChange={e => update("rollNumber", e.target.value)}
-										/>
+					<TooltipProvider delay={200}>
+						<EditableCard title="Notarial Credentials" onSave={saveNotarial}>
+							{editing =>
+								editing ? (
+									<div className="space-y-4">
+										<p className="text-muted-foreground text-sm leading-relaxed">
+											These details are sent to DocOnChain when you create a signing project and
+											appear on your electronic notarial seal. Hover the{" "}
+											<span className="font-medium">?</span> beside each field for an example.
+										</p>
+										<div className="grid gap-4 sm:grid-cols-2">
+											<div className="space-y-1.5">
+												<NotarialFieldLabel
+													htmlFor="nc-roll"
+													label="Roll of Attorneys no."
+													sample={NOTARIAL_FIELD_HINTS.rollNumber}
+												/>
+												<Input
+													id="nc-roll"
+													value={form.rollNumber}
+													onChange={e => update("rollNumber", e.target.value)}
+												/>
+											</div>
+											<div className="space-y-1.5">
+												<NotarialFieldLabel
+													htmlFor="nc-roll-date"
+													label="Roll date"
+													sample={NOTARIAL_FIELD_HINTS.rollDate}
+												/>
+												<Input
+													id="nc-roll-date"
+													type="date"
+													value={form.rollDate}
+													onChange={e => update("rollDate", e.target.value)}
+												/>
+											</div>
+											<div className="space-y-1.5">
+												<NotarialFieldLabel
+													htmlFor="nc-npn"
+													label="Commission no."
+													sample={NOTARIAL_FIELD_HINTS.commissionNumber}
+												/>
+												<Input
+													id="nc-npn"
+													value={form.npn}
+													onChange={e => update("npn", e.target.value)}
+												/>
+											</div>
+											<div className="space-y-1.5">
+												<NotarialFieldLabel
+													htmlFor="nc-expiry"
+													label="Commission valid until"
+													sample={NOTARIAL_FIELD_HINTS.commissionExpiry}
+												/>
+												<Input
+													id="nc-expiry"
+													type="date"
+													value={form.commissionExpiry}
+													onChange={e => update("commissionExpiry", e.target.value)}
+												/>
+											</div>
+											<div className="space-y-1.5">
+												<NotarialFieldLabel
+													htmlFor="nc-ptr"
+													label="PTR no."
+													sample={NOTARIAL_FIELD_HINTS.ptrNumber}
+												/>
+												<Input
+													id="nc-ptr"
+													value={form.ptrNumber}
+													onChange={e => update("ptrNumber", e.target.value)}
+												/>
+											</div>
+											<div className="space-y-1.5">
+												<NotarialFieldLabel
+													htmlFor="nc-ptr-loc"
+													label="PTR place of issuance"
+													sample={NOTARIAL_FIELD_HINTS.ptrLocation}
+												/>
+												<Input
+													id="nc-ptr-loc"
+													value={form.ptrLocation}
+													onChange={e => update("ptrLocation", e.target.value)}
+												/>
+											</div>
+											<div className="space-y-1.5">
+												<NotarialFieldLabel
+													htmlFor="nc-ptr-date"
+													label="PTR date of issuance"
+													sample={NOTARIAL_FIELD_HINTS.ptrDate}
+												/>
+												<Input
+													id="nc-ptr-date"
+													type="date"
+													value={form.ptrDate}
+													onChange={e => update("ptrDate", e.target.value)}
+												/>
+											</div>
+											<div className="space-y-1.5">
+												<NotarialFieldLabel
+													htmlFor="nc-ibp"
+													label="IBP membership no."
+													sample={NOTARIAL_FIELD_HINTS.ibpNumber}
+												/>
+												<Input
+													id="nc-ibp"
+													value={form.ibpNumber}
+													onChange={e => update("ibpNumber", e.target.value)}
+												/>
+											</div>
+											<div className="space-y-1.5">
+												<NotarialFieldLabel
+													htmlFor="nc-ibp-date"
+													label="IBP date"
+													sample={NOTARIAL_FIELD_HINTS.ibpDate}
+												/>
+												<Input
+													id="nc-ibp-date"
+													value={form.ibpDate}
+													onChange={e => update("ibpDate", e.target.value)}
+													placeholder="Dec 18, 2024 (for 2025)"
+												/>
+											</div>
+											<div className="space-y-1.5 sm:col-span-2">
+												<NotarialFieldLabel
+													htmlFor="nc-mcle-period"
+													label="MCLE period / compliance note"
+													sample={NOTARIAL_FIELD_HINTS.mclePeriod}
+												/>
+												<Textarea
+													id="nc-mcle-period"
+													rows={2}
+													value={form.mclePeriod}
+													onChange={e => update("mclePeriod", e.target.value)}
+													placeholder="e.g. VIII or MCLE Exempt — Admitted to the Bar on …"
+												/>
+											</div>
+											<div className="space-y-1.5">
+												<NotarialFieldLabel
+													htmlFor="nc-mcle"
+													label="MCLE compliance no."
+													sample={NOTARIAL_FIELD_HINTS.mcleNumber}
+												/>
+												<Input
+													id="nc-mcle"
+													value={form.mcleNumber}
+													onChange={e => update("mcleNumber", e.target.value)}
+												/>
+											</div>
+											<div className="space-y-1.5">
+												<NotarialFieldLabel
+													htmlFor="nc-mcle-date"
+													label="MCLE date"
+													sample={NOTARIAL_FIELD_HINTS.mcleDate}
+												/>
+												<Input
+													id="nc-mcle-date"
+													type="date"
+													value={form.mcleDate}
+													onChange={e => update("mcleDate", e.target.value)}
+												/>
+											</div>
+											<div className="space-y-1.5 sm:col-span-2">
+												<NotarialFieldLabel
+													htmlFor="nc-office"
+													label="Business / notary address"
+													sample={NOTARIAL_FIELD_HINTS.officeAddress}
+												/>
+												<Textarea
+													id="nc-office"
+													rows={2}
+													value={form.officeAddress}
+													onChange={e => update("officeAddress", e.target.value)}
+												/>
+											</div>
+											<div className="space-y-1.5">
+												<NotarialFieldLabel
+													htmlFor="nc-res"
+													label="Residential address"
+													sample={NOTARIAL_FIELD_HINTS.residentialAddress}
+												/>
+												<Input
+													id="nc-res"
+													value={form.residentialAddress}
+													onChange={e => update("residentialAddress", e.target.value)}
+												/>
+											</div>
+											<div className="space-y-1.5">
+												<NotarialFieldLabel
+													htmlFor="nc-commission"
+													label="Commission area"
+													sample={NOTARIAL_FIELD_HINTS.commissionArea}
+												/>
+												<Input
+													id="nc-commission"
+													value={form.commissionArea}
+													onChange={e => update("commissionArea", e.target.value)}
+												/>
+											</div>
+										</div>
 									</div>
-									<div className="space-y-1.5">
-										<Label htmlFor="nc-npn">NPN</Label>
-										<Input
-											id="nc-npn"
-											value={form.npn}
-											onChange={e => update("npn", e.target.value)}
-										/>
+								) : (
+									<div className="grid gap-4 sm:grid-cols-2">
+										<ReadOnlyField label="Roll of Attorneys no." value={form.rollNumber} />
+										<ReadOnlyField label="Roll date" value={form.rollDate} />
+										<ReadOnlyField label="Commission no." value={form.npn} />
+										<ReadOnlyField label="Commission valid until" value={form.commissionExpiry} />
+										<ReadOnlyField label="PTR no." value={form.ptrNumber} />
+										<ReadOnlyField label="PTR place" value={form.ptrLocation} />
+										<ReadOnlyField label="PTR date" value={form.ptrDate} />
+										<ReadOnlyField label="IBP membership no." value={form.ibpNumber} />
+										<ReadOnlyField label="IBP date" value={form.ibpDate} />
+										<ReadOnlyField label="MCLE period / compliance" value={form.mclePeriod} />
+										<ReadOnlyField label="MCLE compliance no." value={form.mcleNumber} />
+										<ReadOnlyField label="MCLE date" value={form.mcleDate} />
+										<ReadOnlyField label="Business / notary address" value={form.officeAddress} />
+										<ReadOnlyField label="Residential address" value={form.residentialAddress} />
+										<ReadOnlyField label="Commission area" value={form.commissionArea} />
 									</div>
-									<div className="space-y-1.5">
-										<Label htmlFor="nc-expiry">Commission valid until</Label>
-										<Input
-											id="nc-expiry"
-											type="date"
-											value={form.commissionExpiry}
-											onChange={e => update("commissionExpiry", e.target.value)}
-										/>
-									</div>
-									<div className="space-y-1.5">
-										<Label htmlFor="nc-ptr">PTR Number</Label>
-										<Input
-											id="nc-ptr"
-											value={form.ptrNumber}
-											onChange={e => update("ptrNumber", e.target.value)}
-										/>
-									</div>
-									<div className="space-y-1.5">
-										<Label htmlFor="nc-ibp">IBP Number</Label>
-										<Input
-											id="nc-ibp"
-											value={form.ibpNumber}
-											onChange={e => update("ibpNumber", e.target.value)}
-										/>
-									</div>
-									<div className="space-y-1.5 sm:col-span-2">
-										<Label htmlFor="nc-mcle">MCLE Number</Label>
-										<Input
-											id="nc-mcle"
-											value={form.mcleNumber}
-											onChange={e => update("mcleNumber", e.target.value)}
-										/>
-									</div>
-									<div className="space-y-1.5">
-										<Label htmlFor="nc-office">Office Address</Label>
-										<Input
-											id="nc-office"
-											value={form.officeAddress}
-											onChange={e => update("officeAddress", e.target.value)}
-										/>
-									</div>
-									<div className="space-y-1.5">
-										<Label htmlFor="nc-res">Residential Address</Label>
-										<Input
-											id="nc-res"
-											value={form.residentialAddress}
-											onChange={e => update("residentialAddress", e.target.value)}
-										/>
-									</div>
-									<div className="space-y-1.5 sm:col-span-2">
-										<Label htmlFor="nc-commission">Commission Area</Label>
-										<Input
-											id="nc-commission"
-											value={form.commissionArea}
-											onChange={e => update("commissionArea", e.target.value)}
-										/>
-									</div>
-								</div>
-							) : (
-								<div className="grid gap-4 sm:grid-cols-2">
-									<ReadOnlyField label="Roll Number" value={form.rollNumber} />
-									<ReadOnlyField label="NPN" value={form.npn} />
-									<ReadOnlyField label="Commission valid until" value={form.commissionExpiry} />
-									<ReadOnlyField label="PTR Number" value={form.ptrNumber} />
-									<ReadOnlyField label="IBP Number" value={form.ibpNumber} />
-									<ReadOnlyField label="MCLE Number" value={form.mcleNumber} />
-									<ReadOnlyField label="Office Address" value={form.officeAddress} />
-									<ReadOnlyField label="Residential Address" value={form.residentialAddress} />
-									<ReadOnlyField label="Commission Area" value={form.commissionArea} />
-								</div>
-							)
-						}
-					</EditableCard>
+								)
+							}
+						</EditableCard>
+					</TooltipProvider>
 				</div>
 			)}
 
