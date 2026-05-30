@@ -23,6 +23,8 @@ export const UserProfileSchema = z.object({
 	namePrefix: z.string().nullable(),
 	/** IBP roll number (ENP onboarding) */
 	rollNumber: z.string().nullable(),
+	/** Roll of Attorneys admission date (`YYYY-MM-DD`) for notarial seal */
+	rollDate: z.string().nullable(),
 	/** Region / province / city (ENP) */
 	regionProvinceCity: z.string().nullable(),
 	/** Full office address for notarial practice (ENP) */
@@ -34,10 +36,20 @@ export const UserProfileSchema = z.object({
 	commissionExpiry: z.string().nullable(),
 	/** Professional Tax Receipt number (ENP) */
 	ptrNumber: z.string().nullable(),
+	/** PTR place of issuance (ENP notarial seal) */
+	ptrLocation: z.string().nullable(),
+	/** PTR date of issuance (`YYYY-MM-DD`) */
+	ptrDate: z.string().nullable(),
 	/** Integrated Bar of the Philippines membership number (ENP) */
 	ibpNumber: z.string().nullable(),
+	/** IBP membership date or validity note for notarial seal */
+	ibpDate: z.string().nullable(),
+	/** MCLE compliance period (e.g. VIII) or exempt wording for notarial seal */
+	mclePeriod: z.string().nullable(),
 	/** MCLE compliance number (ENP) */
 	mcleNumber: z.string().nullable(),
+	/** MCLE compliance date (`YYYY-MM-DD`) */
+	mcleDate: z.string().nullable(),
 	/** Home / residential address (ENP) */
 	residentialAddress: z.string().nullable(),
 	/** Notarial commission jurisdiction (ENP); stored with region/city */
@@ -62,6 +74,10 @@ export const UpdateProfileSchema = z.object({
 	position: z.string().max(255).optional(),
 	namePrefix: z.string().max(64).optional(),
 	rollNumber: z.string().max(128).optional(),
+	rollDate: z
+		.string()
+		.regex(/^\d{4}-\d{2}-\d{2}$/)
+		.optional(),
 	commissionNumber: z.string().max(128).optional(),
 	commissionExpiry: z
 		.string()
@@ -70,8 +86,22 @@ export const UpdateProfileSchema = z.object({
 	regionProvinceCity: z.string().max(500).optional(),
 	officeAddress: z.string().max(2000).optional(),
 	ptrNumber: z.string().max(128).optional(),
+	ptrLocation: z.string().max(255).optional(),
+	ptrDate: z
+		.string()
+		.regex(/^\d{4}-\d{2}-\d{2}$/)
+		.optional(),
 	ibpNumber: z.string().max(128).optional(),
+	ibpDate: z
+		.string()
+		.regex(/^\d{4}-\d{2}-\d{2}$/)
+		.optional(),
+	mclePeriod: z.string().max(255).optional(),
 	mcleNumber: z.string().max(128).optional(),
+	mcleDate: z
+		.string()
+		.regex(/^\d{4}-\d{2}-\d{2}$/)
+		.optional(),
 	residentialAddress: z.string().max(2000).optional(),
 	commissionArea: z.string().max(500).optional(),
 })

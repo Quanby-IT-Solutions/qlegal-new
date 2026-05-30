@@ -726,6 +726,7 @@ export class AppointmentsService {
 		await this.ensureDoconchainProjectForMeetingDocument({
 			enpUserId: ctx.userId,
 			ctx,
+			sessionMode: row.sessionMode,
 			fileObjectId: input.fileObjectId,
 			documentName: displayName,
 			documentType,
@@ -966,6 +967,7 @@ export class AppointmentsService {
 		await this.ensureDoconchainProjectForMeetingDocument({
 			enpUserId: ctx.userId,
 			ctx,
+			sessionMode: row.sessionMode,
 			fileObjectId,
 			documentName: displayName,
 			documentType,
@@ -1606,6 +1608,7 @@ export class AppointmentsService {
 	private async ensureDoconchainProjectForMeetingDocument(args: {
 		enpUserId: string
 		ctx: QlegalSessionContext
+		sessionMode: "remote" | "in_person" | "hybrid"
 		fileObjectId: string
 		documentName: string
 		documentType: string
@@ -1635,6 +1638,7 @@ export class AppointmentsService {
 			const uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
 				enpUserId: args.enpUserId,
 				subOrgIds,
+				sessionMode: args.sessionMode,
 				fileObjectId: args.fileObjectId,
 				documentName: args.documentName,
 				logContext: "meeting.upload",

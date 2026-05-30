@@ -7,7 +7,10 @@ import { enpProfiles, fileObjects, users } from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
 import { doconchainDevMockOnFailure, env } from "@/config/env.config"
 import { FilesService } from "@/modules/v1/files/files.service"
-import { buildDoconchainStampJsonFromEnpRow } from "@/utils/build-doconchain-document-stamp"
+import {
+	buildDoconchainStampJsonFromEnpRow,
+	type AppointmentSessionMode,
+} from "@/utils/build-doconchain-document-stamp"
 
 import { DoconchainAdapterService } from "./doconchain-adapter.service"
 
@@ -45,6 +48,7 @@ export class DoconchainProjectProvisionService {
 				suffix: enpProfiles.suffix,
 				email: users.email,
 				rollNo: enpProfiles.rollNo,
+				rollDate: enpProfiles.rollDate,
 				npnCommissionNo: enpProfiles.npnCommissionNo,
 				commissionValidUntil: enpProfiles.commissionValidUntil,
 				ptrNo: enpProfiles.ptrNo,
@@ -69,6 +73,8 @@ export class DoconchainProjectProvisionService {
 		subOrgIds: string[]
 		fileObjectId: string
 		documentName: string
+		/** Appointment `session_mode` — drives REN vs IEN on the notarial seal. */
+		sessionMode?: AppointmentSessionMode | null
 		logContext: "meeting.upload" | "quicksign.createProject" | "quicksign.retryDcProject"
 	}): Promise<string> {
 		const [fileRow] = await db
@@ -96,7 +102,9 @@ export class DoconchainProjectProvisionService {
 			args.subOrgIds
 		)
 		const pdf = await readableToBuffer(stream)
-		const docStamp = buildDoconchainStampJsonFromEnpRow(enp)
+		const docStamp = buildDoconchainStampJsonFromEnpRow(enp, {
+			sessionMode: args.sessionMode,
+		})
 		const devMock = doconchainDevMockOnFailure()
 		const token = await this.dc.getAccessToken(enp.email, {
 			allowOrgFallback: true,

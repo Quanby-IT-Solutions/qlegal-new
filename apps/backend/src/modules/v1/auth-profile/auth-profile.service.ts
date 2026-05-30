@@ -43,6 +43,27 @@ type CertificateStatusApi = UserProfileDto["certificateStatus"]
 type UserRoleApi = UserProfileDto["role"]
 type HypervergeStatusApi = HypervergeTransactionDto["status"]
 
+function parseOptionalProfileDate(ymd?: string): Date | null {
+	if (!ymd?.trim()) return null
+	return new Date(`${ymd.trim()}T12:00:00.000Z`)
+}
+
+function mapEnpNotarialSealProfileFields(
+	enp: Pick<
+		typeof enpProfiles.$inferSelect,
+		"rollDate" | "ptrLocation" | "ptrDate" | "ibpDate" | "mclePeriod" | "mcleDate"
+	>
+) {
+	return {
+		rollDate: calendarYmdFromDate(enp.rollDate ?? undefined),
+		ptrLocation: enp.ptrLocation ?? null,
+		ptrDate: calendarYmdFromDate(enp.ptrDate ?? undefined),
+		ibpDate: calendarYmdFromDate(enp.ibpDate ?? undefined),
+		mclePeriod: enp.mclePeriod ?? null,
+		mcleDate: calendarYmdFromDate(enp.mcleDate ?? undefined),
+	}
+}
+
 function mapIdentityFromEnp(
 	dbStatus: "unverified" | "pending" | "verified" | "failed"
 ): IdentityStatusApi {
@@ -354,6 +375,7 @@ export class AuthProfileService {
 				position: null,
 				namePrefix: enpRow.prefix ?? null,
 				rollNumber: enpRow.rollNo ?? null,
+				...mapEnpNotarialSealProfileFields(enpRow),
 				regionProvinceCity: enpRow.cityProvince ?? null,
 				officeAddress: enpRow.notaryAddress ?? null,
 				ptrNumber: enpRow.ptrNo ?? null,
@@ -378,6 +400,17 @@ export class AuthProfileService {
 
 		if (clientRow) {
 			const enpInProgress = Boolean(enpRow && !isEnpOnboardingComplete(enpRow))
+			const sealFields =
+				enpInProgress && enpRow
+					? mapEnpNotarialSealProfileFields(enpRow)
+					: {
+							rollDate: null,
+							ptrLocation: null,
+							ptrDate: null,
+							ibpDate: null,
+							mclePeriod: null,
+							mcleDate: null,
+						}
 			return {
 				id: userRow.id,
 				email: userRow.email,
@@ -389,6 +422,7 @@ export class AuthProfileService {
 				position: clientRow.position ?? null,
 				namePrefix: enpInProgress ? (enpRow?.prefix ?? null) : null,
 				rollNumber: enpInProgress ? (enpRow?.rollNo ?? null) : null,
+				...sealFields,
 				regionProvinceCity: enpInProgress ? (enpRow?.cityProvince ?? null) : null,
 				officeAddress: enpInProgress ? (enpRow?.notaryAddress ?? null) : null,
 				ptrNumber: enpInProgress ? (enpRow?.ptrNo ?? null) : null,
@@ -425,11 +459,17 @@ export class AuthProfileService {
 			position: null,
 			namePrefix: null,
 			rollNumber: null,
+			rollDate: null,
 			regionProvinceCity: null,
 			officeAddress: null,
 			ptrNumber: null,
+			ptrLocation: null,
+			ptrDate: null,
 			ibpNumber: null,
+			ibpDate: null,
+			mclePeriod: null,
 			mcleNumber: null,
+			mcleDate: null,
 			residentialAddress: null,
 			commissionArea: null,
 			identityStatus: "unverified",
@@ -536,16 +576,40 @@ export class AuthProfileService {
 				enpPatch.notaryAddress = data.officeAddress || null
 				dirty = true
 			}
+			if (data.rollDate !== undefined) {
+				enpPatch.rollDate = parseOptionalProfileDate(data.rollDate)
+				dirty = true
+			}
 			if (data.ptrNumber !== undefined) {
 				enpPatch.ptrNo = data.ptrNumber || null
+				dirty = true
+			}
+			if (data.ptrLocation !== undefined) {
+				enpPatch.ptrLocation = data.ptrLocation || null
+				dirty = true
+			}
+			if (data.ptrDate !== undefined) {
+				enpPatch.ptrDate = parseOptionalProfileDate(data.ptrDate)
 				dirty = true
 			}
 			if (data.ibpNumber !== undefined) {
 				enpPatch.ibpNo = data.ibpNumber || null
 				dirty = true
 			}
+			if (data.ibpDate !== undefined) {
+				enpPatch.ibpDate = parseOptionalProfileDate(data.ibpDate)
+				dirty = true
+			}
+			if (data.mclePeriod !== undefined) {
+				enpPatch.mclePeriod = data.mclePeriod || null
+				dirty = true
+			}
 			if (data.mcleNumber !== undefined) {
 				enpPatch.mcleNo = data.mcleNumber || null
+				dirty = true
+			}
+			if (data.mcleDate !== undefined) {
+				enpPatch.mcleDate = parseOptionalProfileDate(data.mcleDate)
 				dirty = true
 			}
 			if (data.residentialAddress !== undefined) {

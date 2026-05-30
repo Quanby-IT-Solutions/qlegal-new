@@ -269,6 +269,8 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 	suffix: t.text("suffix"),
 	phoneE164: t.text("phone_e164"),
 	rollNo: t.text("roll_no"),
+	/** Date admitted to the Roll of Attorneys (DocOnChain `roll_no_date`). */
+	rollDate: t.timestamp("roll_date"),
 	npnCommissionNo: t.text("npn_commission_no"),
 	commissionValidUntil: t.timestamp("commission_valid_until"),
 	ptrNo: t.text("ptr_no"),
@@ -301,6 +303,10 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 		.default("none")
 		.$type<"none" | "certified" | "revoked">(),
 	certificateId: t.text("certificate_id").unique(),
+	/** Stored ENP certification PDF (`file_objects`); legacy column — do not drop. */
+	certificateFileObjectId: t
+		.text("certificate_file_object_id")
+		.references(() => fileObjects.id, { onDelete: "set null" }),
 	retakeCount: t.integer("retake_count").notNull().default(0),
 	/** Public directory: base fee in PHP for “find a notary” filters */
 	directoryBaseFeePhp: t.integer("directory_base_fee_php").notNull().default(500),
