@@ -32,12 +32,9 @@ import {
 import { useCompleteCertificationCourseMutation } from "@/features/onboarding/api/onboarding.hooks"
 import { CERTIFICATION_MODULES } from "@/features/onboarding/lib/certification-course-content"
 import { verifyOnboardingManualUnlock } from "@/features/onboarding/server/verify-manual-unlock"
-import { env } from "@/env"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const api = orpc as any
-
-const lmsIntegrationEnabled = env.NEXT_PUBLIC_ENABLE_LMS_INTEGRATION === "true"
 const MANUAL_UNLOCK_SESSION_KEY = "onboarding-manual-complete-unlocked"
 
 function errMessage(e: unknown): string {
@@ -502,7 +499,7 @@ function InlineCertificationCourseStep() {
 	)
 }
 
-export function CertificationCourseStep() {
+export function CertificationCourseStep({ lmsIntegrationEnabled }: { lmsIntegrationEnabled: boolean }) {
 	if (lmsIntegrationEnabled) {
 		return <QLearnCertificationCourseStep />
 	}

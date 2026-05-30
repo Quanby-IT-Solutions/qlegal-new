@@ -25,6 +25,7 @@ import {
 import {
 	deriveOnboardingStep,
 	isEnpOnboardingComplete,
+	isLmsCertificationPath,
 } from "@/modules/v1/onboarding/derive-onboarding-step"
 import {
 	calendarYmdFromDate,
@@ -362,6 +363,7 @@ export class AuthProfileService {
 		const validityDays = env.KYC_VERIFICATION_VALIDITY_DAYS
 		const onboardingStep = deriveOnboardingStep(enpRow, clientRow)
 		const hasEnpProfile = Boolean(enpRow)
+		const lmsCertificationEnabled = isLmsCertificationPath()
 
 		if (role === "enp" && enpRow) {
 			return {
@@ -393,6 +395,7 @@ export class AuthProfileService {
 				identityLastExpiredAt: dateToIsoOrNull(enpRow.identityLastExpiredAt ?? undefined),
 				identityVerificationValidityDays: validityDays,
 				hasEnpProfile,
+				lmsCertificationEnabled,
 				createdAt: ensureSerializableDate(userRow.createdAt),
 				updatedAt: ensureSerializableDate(userRow.updatedAt),
 			}
@@ -443,6 +446,7 @@ export class AuthProfileService {
 				identityLastExpiredAt: dateToIsoOrNull(clientRow.identityLastExpiredAt ?? undefined),
 				identityVerificationValidityDays: validityDays,
 				hasEnpProfile,
+				lmsCertificationEnabled,
 				createdAt: ensureSerializableDate(userRow.createdAt),
 				updatedAt: ensureSerializableDate(userRow.updatedAt),
 			}
@@ -482,6 +486,7 @@ export class AuthProfileService {
 			identityLastExpiredAt: null,
 			identityVerificationValidityDays: validityDays,
 			hasEnpProfile: false,
+			lmsCertificationEnabled,
 			createdAt: ensureSerializableDate(userRow.createdAt),
 			updatedAt: ensureSerializableDate(userRow.updatedAt),
 		}
