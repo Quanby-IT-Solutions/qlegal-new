@@ -22,6 +22,10 @@ export type QlegalServerToClientEvents = {
 	"appointments:pending": (payload: { appointmentId: string; clientId: string }) => void
 	/** Client: confirm / decline / other updates */
 	"appointments:updated": (payload: { appointmentId: string; status: string }) => void
+	"appointments:payment-updated": (payload: {
+		appointmentId: string
+		status: "succeeded" | string
+	}) => void
 	/** ENP inbox: a client uploaded a document for review */
 	"document-review:pending": (payload: { reviewRequestId: string; clientId: string }) => void
 	/** Client: ENP approved, rejected, or the request was cancelled */

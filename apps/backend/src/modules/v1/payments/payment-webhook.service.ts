@@ -2,18 +2,22 @@ import { BadRequestException, Injectable, UnauthorizedException } from "@nestjs/
 import { createHmac, timingSafeEqual } from "node:crypto"
 import { eq } from "drizzle-orm"
 
-import { paymentIntents, users } from "@repo/db/schema"
+import { appointments, paymentIntents, users } from "@repo/db/schema"
 
 import type { EmailAdapter } from "@/services/email/email-adapter"
 import { createEmailAdapter } from "@/services/email/email-adapter.provider"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
+import { EventsService } from "../events/events.service"
+
 const SIG_HEADER = "x-qlegal-payment-signature"
 
 @Injectable()
 export class PaymentWebhookService {
 	private readonly email: EmailAdapter = createEmailAdapter()
+
+	constructor(private readonly events: EventsService) {}
 
 	assertValidSignature(headers: Record<string, unknown>, rawBody: Buffer) {
 		const secret = env.PAYMENT_WEBHOOK_SECRET
@@ -75,6 +79,21 @@ export class PaymentWebhookService {
 					intentId: row.id,
 					amount: String(row.amount),
 				})
+			}
+		}
+
+		if (status === "succeeded" && row.purpose === "meeting_session" && row.appointmentId) {
+			const [apt] = await db
+				.select({ clientUserId: appointments.clientUserId, enpUserId: appointments.enpUserId })
+				.from(appointments)
+				.where(eq(appointments.id, row.appointmentId))
+				.limit(1)
+			if (apt) {
+				const payloadEvent = { appointmentId: row.appointmentId, status: "succeeded" as const }
+				this.events.emitToUser(apt.clientUserId, "appointments:payment-updated", payloadEvent)
+				if (apt.enpUserId !== apt.clientUserId) {
+					this.events.emitToUser(apt.enpUserId, "appointments:payment-updated", payloadEvent)
+				}
 			}
 		}
 	}

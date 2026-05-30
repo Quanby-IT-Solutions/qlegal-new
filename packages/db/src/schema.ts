@@ -396,8 +396,18 @@ export const paymentIntents = createTable(
 			.default("pending")
 			.$type<"pending" | "processing" | "succeeded" | "failed" | "refunded" | "cancelled">(),
 		description: t.text("description").notNull(),
-		purpose: t.text("purpose").notNull().$type<"exam_retake" | "other">(),
-		provider: t.text("provider").notNull().default("stub").$type<"stub" | "paymongo">(),
+		purpose: t
+			.text("purpose")
+			.notNull()
+			.$type<"exam_retake" | "meeting_session" | "other">(),
+		provider: t
+			.text("provider")
+			.notNull()
+			.default("stub")
+			.$type<"stub" | "paymongo" | "hitpay">(),
+		appointmentId: t
+			.text("appointment_id")
+			.references(() => appointments.id, { onDelete: "set null" }),
 		externalId: t.text("external_id"),
 		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
 		paidAt: t.timestamp("paid_at"),
@@ -411,6 +421,7 @@ export const paymentIntents = createTable(
 		index("payment_intents_user_id_idx").on(t.userId),
 		index("payment_intents_status_idx").on(t.status),
 		index("payment_intents_purpose_idx").on(t.purpose),
+		index("payment_intents_appointment_id_idx").on(t.appointmentId),
 	]
 )
 
@@ -1232,6 +1243,10 @@ export const relations = defineRelations(
 				from: r.paymentIntents.adminActorId,
 				to: r.users.id,
 			}),
+			appointment: r.one.appointments({
+				from: r.paymentIntents.appointmentId,
+				to: r.appointments.id,
+			}),
 		},
 		examVersions: {
 			questions: r.many.examQuestions(),
@@ -1296,6 +1311,10 @@ export const relations = defineRelations(
 			registryActs: r.many.registryActs({
 				from: r.appointments.id,
 				to: r.registryActs.appointmentId,
+			}),
+			paymentIntents: r.many.paymentIntents({
+				from: r.appointments.id,
+				to: r.paymentIntents.appointmentId,
 			}),
 		},
 		quicksignProjects: {

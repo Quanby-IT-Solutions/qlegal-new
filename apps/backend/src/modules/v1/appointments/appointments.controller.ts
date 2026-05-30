@@ -184,6 +184,33 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.getMeetingPaymentStatus)
+	async getMeetingPaymentStatus(@Session() session: UserSession) {
+		return implement(v1.appointment.getMeetingPaymentStatus).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.getMeetingPaymentStatus(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.appointment.createMeetingPayment)
+	async createMeetingPayment(@Session() session: UserSession) {
+		return implement(v1.appointment.createMeetingPayment).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.createMeetingPayment(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.appointment.simulateMeetingPayment)
+	async simulateMeetingPayment(@Session() session: UserSession) {
+		return implement(v1.appointment.simulateMeetingPayment).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.simulateMeetingPayment(qlegal, input.id)
+		})
+	}
+
 	@Implement(v1.appointment.create)
 	async create(@Session() session: UserSession) {
 		return implement(v1.appointment.create).handler(async ({ input, context }) => {

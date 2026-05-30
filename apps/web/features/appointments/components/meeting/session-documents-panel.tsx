@@ -87,6 +87,145 @@ function mimeLabel(mime: string): string {
 	return mime.split("/").pop()?.toUpperCase() ?? "File"
 }
 
+function formatFeePhp(amount: number): string {
+	return `₱${amount.toLocaleString("en-PH")}`
+}
+
+function documentDisplayName(att: AppointmentAttachment, index: number): string {
+	return att.documentName?.trim() || fallbackFileLabel(att, index)
+}
+
+function summarizeDocumentFees(items: AppointmentAttachment[]): {
+	totalFeePhp: number
+	pricedCount: number
+	unpricedCount: number
+} {
+	let totalFeePhp = 0
+	let pricedCount = 0
+	for (const item of items) {
+		if (typeof item.feePhp === "number" && item.feePhp > 0) {
+			totalFeePhp += item.feePhp
+			pricedCount += 1
+		}
+	}
+	return {
+		totalFeePhp,
+		pricedCount,
+		unpricedCount: items.length - pricedCount,
+	}
+}
+
+function MeetingDocumentsPosTotal({
+	items,
+	isEnp,
+	isClient,
+	stickyFooter = false,
+}: {
+	items: AppointmentAttachment[]
+	isEnp: boolean
+	isClient: boolean
+	stickyFooter?: boolean
+}) {
+	const feeSummary = summarizeDocumentFees(items)
+
+	return (
+		<div
+			className={cn(
+				"border-foreground/15 bg-card overflow-hidden rounded-lg border",
+				stickyFooter ? "shadow-none" : "shadow-sm"
+			)}
+			aria-label="Session fees total"
+		>
+			<div
+				className={cn(
+					"border-foreground/10 bg-muted/50 border-b px-3",
+					stickyFooter ? "py-1.5" : "px-4 py-2"
+				)}
+			>
+				<p className="text-center text-[10px] font-semibold tracking-[0.2em] uppercase">
+					Session charges
+				</p>
+			</div>
+			<div
+				className={cn(
+					"space-y-0 font-mono text-xs",
+					stickyFooter ? "px-3 py-2" : "px-4 py-3"
+				)}
+			>
+				<ul
+					className={cn(
+						"space-y-2",
+						stickyFooter && items.length > 2 && "max-h-20 overflow-y-auto overscroll-y-contain pr-1"
+					)}
+				>
+					{items.map((att, idx) => {
+						const name = documentDisplayName(att, idx)
+						const fee =
+							typeof att.feePhp === "number" && att.feePhp > 0 ? att.feePhp : null
+						return (
+							<li
+								key={att.id}
+								className="flex items-start justify-between gap-3 border-b border-dashed border-border/80 pb-2 last:border-0 last:pb-0"
+							>
+								<span className="line-clamp-2 min-w-0 flex-1 break-words leading-snug font-sans text-foreground">
+									{name}
+								</span>
+								<span
+									className={cn(
+										"shrink-0 tabular-nums",
+										fee !== null ? "font-medium text-foreground" : "text-muted-foreground"
+									)}
+								>
+									{fee !== null ? formatFeePhp(fee) : isEnp ? "—" : "Pending"}
+								</span>
+							</li>
+						)
+					})}
+				</ul>
+				<div className="border-foreground/20 my-3 border-t border-double" />
+				<div className="flex items-center justify-between gap-4 font-sans text-xs text-muted-foreground">
+					<span>
+						{items.length} item{items.length === 1 ? "" : "s"}
+						{feeSummary.pricedCount < items.length
+							? ` · ${feeSummary.pricedCount} priced`
+							: ""}
+					</span>
+					<span className="tabular-nums">
+						{feeSummary.pricedCount === items.length && items.length > 0
+							? "All priced"
+							: feeSummary.pricedCount > 0
+								? `${feeSummary.unpricedCount} awaiting fee`
+								: isEnp
+									? "Set fees above"
+									: "Awaiting ENP"}
+					</span>
+				</div>
+				<div className="border-foreground/15 mt-2 flex items-baseline justify-between gap-3 border-t pt-2.5">
+					<span className="font-sans text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+						Total
+					</span>
+					<span className="text-base font-semibold tabular-nums">
+						{formatFeePhp(feeSummary.totalFeePhp)}
+					</span>
+				</div>
+				{feeSummary.unpricedCount > 0 ? (
+					<p className="text-muted-foreground mt-2 text-center font-sans text-[11px] leading-relaxed">
+						{isEnp
+							? "Total updates when every document has a notarization fee."
+							: "Total will update after the ENP sets fees on all documents."}
+					</p>
+				) : feeSummary.totalFeePhp > 0 ? (
+					<p className="text-muted-foreground mt-2 text-center font-sans text-[11px] leading-relaxed">
+						{isClient
+							? "Pay this total in the Payment tab via QRPH."
+							: "The client pays this total in their Payment tab."}
+					</p>
+				) : null}
+			</div>
+		</div>
+	)
+}
+
 function DocumentInstrumentCard({
 	attachment,
 	index,
@@ -133,7 +272,7 @@ function DocumentInstrumentCard({
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
 	const originalHref = `${apiBaseWithoutSlash}/v1/files/${attachment.fileObjectId}`
-	const docName = attachment.documentName?.trim() || fallbackFileLabel(attachment, index)
+	const docName = documentDisplayName(attachment, index)
 	const downloadName = docName.toLowerCase().endsWith(".pdf") ? docName : `${docName}.pdf`
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
 	const typeLabel = formatMeetingDocumentType(attachment.documentType)
@@ -538,10 +677,12 @@ function DocumentInstrumentCard({
 export function SessionDocumentsPanel({
 	appointmentId,
 	isEnp,
+	isClient,
 	documentSigning,
 }: {
 	appointmentId: string
 	isEnp: boolean
+	isClient: boolean
 	documentSigning: ReturnType<typeof useDocumentSigning>
 }) {
 	const [uploadOpen, setUploadOpen] = React.useState(false)
@@ -620,7 +761,8 @@ export function SessionDocumentsPanel({
 	const isUploadSubmitting = isEnp ? linkDoc.isPending : principalUpload.isPending
 
 	return (
-		<div className="space-y-4 pb-1">
+		<div className="flex min-h-0 flex-1 flex-col">
+			<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-y-contain pb-2">
 			<div className="space-y-2">
 				<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
 				<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
@@ -695,6 +837,18 @@ export function SessionDocumentsPanel({
 					/>
 				))}
 			</div>
+			</div>
+
+			{!q.isLoading && items.length > 0 ? (
+				<div className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/85 z-10 shrink-0 border-t pt-2 shadow-[0_-6px_16px_-6px_rgba(0,0,0,0.25)] backdrop-blur-sm">
+					<MeetingDocumentsPosTotal
+						items={items}
+						isEnp={isEnp}
+						isClient={isClient}
+						stickyFooter
+					/>
+				</div>
+			) : null}
 
 			<UploadDocumentModal
 				open={uploadOpen}
