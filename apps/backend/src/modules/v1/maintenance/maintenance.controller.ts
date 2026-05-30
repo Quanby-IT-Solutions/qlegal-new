@@ -34,6 +34,24 @@ export class MaintenanceController {
 		})
 	}
 
+	@Implement(v1.maintenance.cancelForAdmin)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("admin")
+	async cancelForAdmin() {
+		return implement(v1.maintenance.cancelForAdmin).handler(async ({ input }) => {
+			return this.service.dismissForAdmin(input.id)
+		})
+	}
+
+	@Implement(v1.maintenance.completeForAdmin)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("admin")
+	async completeForAdmin() {
+		return implement(v1.maintenance.completeForAdmin).handler(async ({ input }) => {
+			return this.service.dismissForAdmin(input.id)
+		})
+	}
+
 	@Implement(v1.maintenance.listForUser)
 	@UseGuards(QlegalSessionGuard)
 	async listForUser(@Session() session: UserSession) {

@@ -2,6 +2,9 @@ import { env } from "@/env"
 
 const MAX_BYTES = 20 * 1024 * 1024
 
+/** Keep in sync with `SESSION_RECORDING_MAX_BYTES` in apps/backend file-buckets.ts */
+const MAX_RECORDING_BYTES = 4 * 1024 * 1024 * 1024
+
 export function validateMeetingDocumentFile(file: File): string | null {
 	const mime = file.type.toLowerCase()
 	if (mime !== "application/pdf") {
@@ -16,15 +19,34 @@ export function validateMeetingDocumentFile(file: File): string | null {
 	return null
 }
 
+function formatUploadMiB(bytes: number): string {
+	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
 async function readUploadErrorMessage(res: Response): Promise<string> {
 	try {
-		const body = (await res.json()) as { message?: string | string[] }
-		if (typeof body.message === "string") return body.message
-		if (Array.isArray(body.message)) return body.message.join(", ")
+		const body = (await res.json()) as {
+			message?: string | string[]
+			error?: { message?: string | string[] }
+		}
+		const nested = body.error?.message
+		if (typeof nested === "string" && nested.trim()) return nested.trim()
+		if (Array.isArray(nested) && nested.length > 0) return nested.join(", ")
+		if (typeof body.message === "string" && body.message.trim()) return body.message.trim()
+		if (Array.isArray(body.message) && body.message.length > 0) return body.message.join(", ")
 	} catch {
 		/* ignore parse errors */
 	}
-	return "Upload failed"
+	return `Upload failed (${res.status})`
+}
+
+function normalizeRecordingFileType(blob: Blob, filename: string): string {
+	const raw = (blob.type ?? "").trim().toLowerCase()
+	const base = raw.split(";")[0]?.trim() ?? ""
+	if (base.startsWith("video/") || base.startsWith("audio/")) return base
+	if (base === "application/webm") return "video/webm"
+	if (filename.toLowerCase().endsWith(".mp4")) return "video/mp4"
+	return "video/webm"
 }
 
 export async function uploadAppointmentAttachmentFile(args: {
@@ -64,15 +86,30 @@ export async function uploadMeetingRecordingFile(args: {
 	appointmentId: string
 	fileName: string
 }): Promise<unknown> {
-	if (!args.file.type.toLowerCase().startsWith("video/")) {
+	const mimeType = normalizeRecordingFileType(args.file, args.fileName)
+	if (!mimeType.startsWith("video/") && !mimeType.startsWith("audio/")) {
 		throw new Error("Only video recording files are allowed.")
 	}
 	if (args.file.size <= 0) {
 		throw new Error("Recording file is empty.")
 	}
+	if (args.file.size > MAX_RECORDING_BYTES) {
+		const maxGb = (MAX_RECORDING_BYTES / (1024 * 1024 * 1024)).toFixed(0)
+		throw new Error(
+			`Recording is too large (${formatUploadMiB(args.file.size)}). Maximum size is ${maxGb} GB — try a shorter capture or lower screen resolution.`
+		)
+	}
+
+	const uploadFile =
+		args.file.type === mimeType
+			? args.file
+			: new File([args.file], args.fileName, {
+					type: mimeType,
+					lastModified: args.file.lastModified,
+				})
 
 	const form = new FormData()
-	form.append("file", args.file)
+	form.append("file", uploadFile, args.fileName)
 	form.append("file_name", args.fileName)
 
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")

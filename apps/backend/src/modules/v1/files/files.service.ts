@@ -1,11 +1,12 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream } from "node:fs"
-import { unlink } from "node:fs/promises"
-import { basename } from "node:path"
+import { unlink, writeFile } from "node:fs/promises"
+import * as os from "node:os"
+import { basename, join } from "node:path"
 import { finished } from "node:stream/promises"
 import { and, eq, inArray, isNull } from "drizzle-orm"
-import type { Express } from "express"
+import type { Express, Response } from "express"
 
 import {
 	appointmentDocuments,
@@ -278,6 +279,68 @@ export class FilesService {
 			throw new NotFoundException()
 		}
 		return this.storage.openReadStream(row.bucket, row.s3Key)
+	}
+
+	async openDownloadStreamById(fileId: string) {
+		const [row] = await db
+			.select()
+			.from(fileObjects)
+			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
+			.limit(1)
+		if (!row) {
+			throw new NotFoundException()
+		}
+		return this.storage.openReadStream(row.bucket, row.s3Key)
+	}
+
+	/** Persist a sealed notarized PDF (from DocOnChain) under the ENP sub-org. */
+	async uploadNotarizedPdfBuffer(args: {
+		subOrgId: string
+		ownerUserId: string
+		buffer: Buffer
+		originalName: string
+	}): Promise<{ fileObjectId: string }> {
+		const tmpPath = join(os.tmpdir(), `notarized-${randomUUID()}.pdf`)
+		const file = {
+			path: tmpPath,
+			mimetype: "application/pdf",
+			size: args.buffer.length,
+			originalname: safeOriginalName(
+				args.originalName.endsWith(".pdf") ? args.originalName : `${args.originalName}.pdf`
+			),
+		} as Express.Multer.File
+		await writeFile(tmpPath, args.buffer)
+		return this.uploadMultipart({
+			subOrgId: args.subOrgId,
+			userId: args.ownerUserId,
+			file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "qs_signed",
+		})
+	}
+
+	async pipeStoredFileToResponse(
+		fileId: string,
+		res: Response,
+		opts?: { download?: boolean; filename?: string }
+	): Promise<void> {
+		const { stream, contentType, contentLength } = await this.openDownloadStreamById(fileId)
+		const filename = opts?.filename ?? "notarized-document.pdf"
+		res.setHeader("Content-Type", contentType || "application/pdf")
+		if (contentLength > 0) {
+			res.setHeader("Content-Length", String(contentLength))
+		}
+		const disposition = opts?.download ? "attachment" : "inline"
+		res.setHeader("Content-Disposition", `${disposition}; filename="${filename.replace(/"/g, "")}"`)
+		await finished(stream.pipe(res))
+	}
+
+	/** Remove an unlinked duplicate upload (system-only; no user session). */
+	async softDeleteById(fileId: string): Promise<void> {
+		await db
+			.update(fileObjects)
+			.set({ deletedAt: new Date() })
+			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
 	}
 
 	async softDelete(fileId: string, ctx: QlegalSessionContext): Promise<void> {

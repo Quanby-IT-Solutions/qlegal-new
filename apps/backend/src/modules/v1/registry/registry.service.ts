@@ -32,10 +32,12 @@ import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
+import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-adapter.service"
 import { defaultScAddress } from "@/services/sc-registry/supreme-court-client.js"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
+import { FilesService } from "@/modules/v1/files/files.service"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
 	"deed_of_sale",
@@ -262,7 +264,9 @@ export class RegistryService {
 
 	constructor(
 		private readonly scRegistry: ScRegistryAdapterService,
-		private readonly dc: DoconchainAdapterService
+		private readonly dc: DoconchainAdapterService,
+		private readonly files: FilesService,
+		private readonly notarizedArchive: NotarizedPdfArchiveService
 	) {}
 
 	async userHasEnpProfile(userId: string): Promise<boolean> {
@@ -684,6 +688,7 @@ export class RegistryService {
 				id: quicksignProjects.id,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 				status: quicksignProjects.status,
+				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 			})
 			.from(quicksignProjects)
 			.where(
@@ -752,6 +757,14 @@ export class RegistryService {
 			return { available: Boolean(row.documentUrl?.trim()), documentUrl: row.documentUrl ?? null }
 		}
 
+		const qs = await this.loadQuicksignProjectForDocument(enpUserId, documentFileObjectId)
+		if (qs?.notarizedFileObjectId) {
+			return { available: true, documentUrl: row.documentUrl ?? null }
+		}
+		if (qs?.id) {
+			this.notarizedArchive.scheduleArchiveToS3(qs.id)
+		}
+
 		if (row.documentUrl?.trim()) {
 			return { available: true, documentUrl: row.documentUrl }
 		}
@@ -788,6 +801,16 @@ export class RegistryService {
 		if (!qs?.doconchainProjectUuid?.trim()) {
 			throw new BadRequestException("DocOnChain project is required")
 		}
+
+		if (qs.notarizedFileObjectId) {
+			await this.files.pipeStoredFileToResponse(qs.notarizedFileObjectId, res, {
+				download: opts?.download === true,
+				filename: "notarized-document.pdf",
+			})
+			return
+		}
+
+		this.notarizedArchive.scheduleArchiveToS3(qs.id)
 
 		const enpEmail = await this.loadEnpEmail(enpUserId)
 		if (!enpEmail) {
