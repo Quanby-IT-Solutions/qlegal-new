@@ -1,3 +1,5 @@
+import { OnboardingService } from "./onboarding.service"
+
 jest.mock("@orpc/server", () => ({
 	__esModule: true,
 	ORPCError: class ORPCError extends Error {
@@ -35,8 +37,6 @@ jest.mock("@/common/database/database.client", () => ({
 		transaction: jest.fn(),
 	},
 }))
-
-import { OnboardingService } from "./onboarding.service"
 
 jest.mock("@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed", () => ({
 	expireEnpIdentityIfNeeded: jest.fn(async () => {}),

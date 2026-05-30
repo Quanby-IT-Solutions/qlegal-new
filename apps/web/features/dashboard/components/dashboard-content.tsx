@@ -31,7 +31,12 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { format } from "date-fns"
 import { toast } from "sonner"
 
-import type { Appointment, LmsTrainingCertificate, MaintenanceWindow, UserProfile } from "@repo/contracts"
+import type {
+	Appointment,
+	LmsTrainingCertificate,
+	MaintenanceWindow,
+	UserProfile,
+} from "@repo/contracts"
 
 import { ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
