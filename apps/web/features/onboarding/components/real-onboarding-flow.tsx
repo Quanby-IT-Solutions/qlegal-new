@@ -22,41 +22,35 @@ import { CertificationCourseStep } from "@/features/onboarding/components/certif
 import { EnpCertExamStep } from "@/features/onboarding/components/enp-cert-exam-step"
 import { EnpProfessionalProfileStep } from "@/features/onboarding/components/enp-professional-profile-step"
 import { HorizontalStepper } from "@/features/onboarding/components/horizontal-stepper"
+import { isLmsOnboardingEnabled } from "@/features/onboarding/lib/lms-onboarding-enabled"
 import {
 	onboardingCurrentHeadline,
 	onboardingCurrentSupportingCopy,
 	resolveOnboardingStepper,
 } from "@/features/onboarding/lib/onboarding-step-labels"
-import { env } from "@/env"
-
-const lmsOnboarding = env.NEXT_PUBLIC_ENABLE_LMS_INTEGRATION === "true"
-const lmsStepperOptions = { lmsIntegration: lmsOnboarding } as const
 
 function OnboardingFrame({
 	profile,
+	lmsOnboarding,
 	children,
 }: {
 	profile: UserProfile
+	lmsOnboarding: boolean
 	children: React.ReactNode
 }) {
 	if (profile.onboardingStep === "complete") {
 		return <div className="mx-auto w-full max-w-2xl md:max-w-3xl">{children}</div>
 	}
 
-	const { steps, currentIndex, stepCountLabel } = resolveOnboardingStepper(
-		profile,
-		lmsStepperOptions
-	)
-	const headline = onboardingCurrentHeadline(
-		profile.onboardingStep,
-		profile.role,
-		lmsStepperOptions
-	)
-	const supporting = onboardingCurrentSupportingCopy(
-		profile.onboardingStep,
-		profile.role,
-		lmsStepperOptions
-	)
+	const { steps, currentIndex, stepCountLabel } = resolveOnboardingStepper(profile, {
+		lmsIntegration: lmsOnboarding,
+	})
+	const headline = onboardingCurrentHeadline(profile.onboardingStep, profile.role, {
+		lmsIntegration: lmsOnboarding,
+	})
+	const supporting = onboardingCurrentSupportingCopy(profile.onboardingStep, profile.role, {
+		lmsIntegration: lmsOnboarding,
+	})
 
 	return (
 		<div className="mx-auto w-full max-w-2xl space-y-10 md:max-w-3xl">
@@ -209,8 +203,9 @@ export function RealOnboardingFlow() {
 	}
 
 	if (profile.onboardingStep === "complete") {
+		const lmsOnboarding = isLmsOnboardingEnabled(profile)
 		return (
-			<OnboardingFrame profile={profile}>
+			<OnboardingFrame profile={profile} lmsOnboarding={lmsOnboarding}>
 				<EnpOnboardingComplete />
 			</OnboardingFrame>
 		)
@@ -227,15 +222,22 @@ export function RealOnboardingFlow() {
 	}
 
 	const step = profile.onboardingStep
+	const lmsOnboarding = isLmsOnboardingEnabled(profile)
 
 	return (
-		<OnboardingFrame profile={profile}>
+		<OnboardingFrame profile={profile} lmsOnboarding={lmsOnboarding}>
 			{step === "professional_profile" && <EnpProfessionalProfileStep profile={profile} />}
 
-			{step === "certification_course" && <CertificationCourseStep />}
+			{step === "certification_course" && (
+				<CertificationCourseStep lmsIntegrationEnabled={lmsOnboarding} />
+			)}
 
 			{step === "certificate_upload" &&
-				(lmsOnboarding ? <CertificationCourseStep /> : <EnpCertExamStep />)}
+				(lmsOnboarding ? (
+					<CertificationCourseStep lmsIntegrationEnabled={lmsOnboarding} />
+				) : (
+					<EnpCertExamStep />
+				))}
 
 			{step === "commission_details" && <EnpCommissionStep />}
 

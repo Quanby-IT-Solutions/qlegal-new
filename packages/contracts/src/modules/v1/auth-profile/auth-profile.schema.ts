@@ -63,6 +63,8 @@ export const UserProfileSchema = z.object({
 	identityVerificationValidityDays: z.number().int().positive(),
 	/** True when `enp_profiles` exists (ENP setup started or complete) */
 	hasEnpProfile: z.boolean(),
+	/** True when backend QLearn LMS integration is configured (`LMS_INTEGRATION_BASE_URL`). */
+	lmsCertificationEnabled: z.boolean(),
 	...TimestampFields,
 })
 

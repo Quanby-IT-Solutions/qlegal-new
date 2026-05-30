@@ -1,6 +1,5 @@
 import { Injectable } from "@nestjs/common"
 
-import { hitpayConfigured } from "./hitpay.client"
 import {
 	getHitpayPaymentRequest,
 	type HitpayPaymentRequestStatus,
@@ -11,6 +10,7 @@ import {
 	type HitpayPaymentRequestResult,
 } from "./hitpay-payment-request"
 import { assertHitpayWebhookSignature } from "./hitpay-webhook"
+import { hitpayConfigured } from "./hitpay.client"
 
 @Injectable()
 export class HitpayService {
@@ -18,7 +18,9 @@ export class HitpayService {
 		return hitpayConfigured()
 	}
 
-	createQrphPaymentRequest(params: CreateHitpayQrphPaymentParams): Promise<HitpayPaymentRequestResult> {
+	createQrphPaymentRequest(
+		params: CreateHitpayQrphPaymentParams
+	): Promise<HitpayPaymentRequestResult> {
 		return createHitpayQrphPaymentRequest(params)
 	}
 

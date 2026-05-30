@@ -607,11 +607,7 @@ export function AppointmentMeetingContent({
 									<TabsList
 										className={cn(
 											"grid h-auto w-full shrink-0 gap-1 p-1",
-											isGuestParticipant
-												? "grid-cols-4"
-												: isClient
-													? "grid-cols-5"
-													: "grid-cols-4"
+											isGuestParticipant ? "grid-cols-4" : isClient ? "grid-cols-5" : "grid-cols-4"
 										)}
 									>
 										<TabsTrigger value="participants" className="text-xs">

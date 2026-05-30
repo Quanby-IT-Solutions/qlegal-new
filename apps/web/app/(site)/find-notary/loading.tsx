@@ -1,5 +1,5 @@
-import { LoadingState } from "@/core/components/shared-states"
 import { PageHeader } from "@/core/components/page-header"
+import { LoadingState } from "@/core/components/shared-states"
 
 export default function FindNotaryLoading() {
 	return (
