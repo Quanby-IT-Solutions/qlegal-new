@@ -1,13 +1,3 @@
-import { OnboardingService } from "./onboarding.service"
-
-// ---- DB + side-effect mocks (module-level, before importing service) ----
-const mockDb = {
-	select: jest.fn(),
-	insert: jest.fn(),
-	update: jest.fn(),
-	transaction: jest.fn(),
-}
-
 jest.mock("@orpc/server", () => ({
 	__esModule: true,
 	ORPCError: class ORPCError extends Error {
@@ -38,8 +28,15 @@ jest.mock("@/services/hyperverge/hyperverge.client", () => ({
 }))
 
 jest.mock("@/common/database/database.client", () => ({
-	db: mockDb,
+	db: {
+		select: jest.fn(),
+		insert: jest.fn(),
+		update: jest.fn(),
+		transaction: jest.fn(),
+	},
 }))
+
+import { OnboardingService } from "./onboarding.service"
 
 jest.mock("@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed", () => ({
 	expireEnpIdentityIfNeeded: jest.fn(async () => {}),
@@ -55,9 +52,16 @@ describe("OnboardingService", () => {
 	}
 
 	let service: OnboardingService
+	let mockDb: {
+		select: jest.Mock
+		insert: jest.Mock
+		update: jest.Mock
+		transaction: jest.Mock
+	}
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		mockDb = require("@/common/database/database.client").db
 		service = new OnboardingService(hypervergeClient as never, integration as never)
 	})
 
