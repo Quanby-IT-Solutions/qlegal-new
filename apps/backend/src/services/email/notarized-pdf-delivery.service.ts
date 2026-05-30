@@ -11,6 +11,7 @@ import {
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { isDoconchainProjectCompleted } from "@/services/doconchain/doconchain-project-details"
+import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "./email-adapter"
@@ -43,7 +44,8 @@ export class NotarizedPdfDeliveryService {
 
 	constructor(
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
-		private readonly dc: DoconchainAdapterService
+		private readonly dc: DoconchainAdapterService,
+		private readonly notarizedArchive: NotarizedPdfArchiveService
 	) {}
 
 	/** Fire-and-forget with idempotent background retries (safe to call from meeting polls). */
@@ -127,6 +129,11 @@ export class NotarizedPdfDeliveryService {
 			tryVault: opts.tryVault,
 		})
 		if (!pdf) return "retry"
+
+		await this.notarizedArchive.archiveQuicksignProjectPdf(projectId, pdf).catch(e => {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`Notarized PDF S3 archive during email job: ${msg.slice(0, 200)}`)
+		})
 
 		const enpName = formatEnpName(enp)
 		const mail = buildNotarizedPdfDeliveryEmail({

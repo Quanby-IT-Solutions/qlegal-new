@@ -1,5 +1,5 @@
-import { Injectable } from "@nestjs/common"
-import { and, asc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm"
+import { Injectable, NotFoundException } from "@nestjs/common"
+import { and, asc, eq, gte, inArray, isNull } from "drizzle-orm"
 
 import { clientProfiles, enpProfiles, maintenanceWindows, users } from "@repo/db/schema"
 
@@ -70,6 +70,21 @@ export class MaintenanceService {
 		return this.toDto(row!)
 	}
 
+	async dismissForAdmin(id: string): Promise<{ ok: true }> {
+		const now = new Date()
+		const [row] = await db
+			.update(maintenanceWindows)
+			.set({ cancelledAt: now, updatedAt: now })
+			.where(and(eq(maintenanceWindows.id, id), isNull(maintenanceWindows.cancelledAt)))
+			.returning({ id: maintenanceWindows.id })
+
+		if (!row) {
+			throw new NotFoundException("Maintenance window not found or already dismissed")
+		}
+
+		return { ok: true }
+	}
+
 	private async getUserRole(userId: string): Promise<"enp" | "client" | "admin" | "sub_org_admin"> {
 		const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!u) return "client"
@@ -84,12 +99,9 @@ export class MaintenanceService {
 		return role
 	}
 
-	async listForUser(userId: string, input: ListUserInput): Promise<Array<MaintenanceWindowDto>> {
+	async listForUser(userId: string, _input: ListUserInput): Promise<Array<MaintenanceWindowDto>> {
 		const role = await this.getUserRole(userId)
 		const now = new Date()
-		const lookaheadDays = Number(input.lookaheadDays ?? 14)
-		const lookaheadMs = lookaheadDays * 24 * 60 * 60 * 1000
-		const upper = new Date(now.getTime() + lookaheadMs)
 
 		const roleScopes: Array<"all" | "enp" | "client"> =
 			role === "enp"
@@ -98,18 +110,15 @@ export class MaintenanceService {
 					? ["all", "client"]
 					: ["all", "enp", "client"]
 
+		// Match admin "upcoming" list: any non-cancelled window that has not ended yet,
+		// regardless of how far in the future it starts.
 		const rows = await db
 			.select()
 			.from(maintenanceWindows)
 			.where(
 				and(
 					isNull(maintenanceWindows.cancelledAt),
-					or(
-						// Upcoming within lookahead window.
-						and(gte(maintenanceWindows.startsAt, now), lte(maintenanceWindows.startsAt, upper)),
-						// Currently active window.
-						and(lte(maintenanceWindows.startsAt, now), gte(maintenanceWindows.endsAt, now))
-					),
+					gte(maintenanceWindows.endsAt, now),
 					inArray(maintenanceWindows.audience, roleScopes)
 				)
 			)

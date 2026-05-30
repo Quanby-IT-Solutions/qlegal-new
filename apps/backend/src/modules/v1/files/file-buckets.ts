@@ -29,10 +29,13 @@ const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = 
 	"qlegal-sessions": ["session_recording"],
 }
 
+/** Long screen captures (20–30+ min) can exceed 2GB; keep in sync with meeting-recording multer limits. */
+export const SESSION_RECORDING_MAX_BYTES = 4 * 1024 * 1024 * 1024
+
 const BUCKET_MAX_BYTES: Record<QlegalFileBucket, number> = {
 	"qlegal-kyc": 10 * 1024 * 1024,
 	"qlegal-documents": 50 * 1024 * 1024,
-	"qlegal-sessions": 2 * 1024 * 1024 * 1024,
+	"qlegal-sessions": SESSION_RECORDING_MAX_BYTES,
 }
 
 export function assertPurposeForBucket(bucket: QlegalFileBucket, purpose: QlegalFilePurpose): void {

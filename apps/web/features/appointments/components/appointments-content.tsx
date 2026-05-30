@@ -23,10 +23,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/t
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
+	APPOINTMENTS_PAGE_SIZE,
+	selectAppointmentList,
 	useAppointmentsQuery,
 	useAppointmentStatusMutation,
 	type Appointment,
 } from "@/features/appointments/api/appointments.hooks"
+import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/profile-kyc-gate"
 import { env } from "@/env"
@@ -87,20 +90,30 @@ export type AppointmentRowModel = ReturnType<typeof toRowAppointment>
 
 export function AppointmentsContent() {
 	const queryClient = useQueryClient()
-	const listQuery = useAppointmentsQuery()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isClientView = profile?.role === "client"
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
-	const appointments: Appointment[] = React.useMemo(
-		() => (listQuery.data as Appointment[] | undefined) ?? [],
-		[listQuery.data]
-	)
 	const updateStatus = useAppointmentStatusMutation()
 
 	const [activeTab, setActiveTab] = React.useState<TabKey>("all")
+	const [page, setPage] = React.useState(1)
 	const [declineTarget, setDeclineTarget] = React.useState<string | null>(null)
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
+
+	const listStatus = activeTab === "all" ? undefined : activeTab
+	const listQuery = useAppointmentsQuery({
+		page,
+		limit: APPOINTMENTS_PAGE_SIZE,
+		status: isClientView ? undefined : listStatus,
+	})
+	const listResponse = selectAppointmentList(listQuery.data)
+	const appointments: Appointment[] = listResponse?.items ?? []
+	const meta = listResponse?.meta
+
+	React.useEffect(() => {
+		setPage(1)
+	}, [activeTab, isClientView])
 
 	React.useEffect(() => {
 		try {
@@ -126,24 +139,29 @@ export function AppointmentsContent() {
 		}
 	}, [queryClient])
 
-	const counts = React.useMemo(() => {
-		const c: Record<TabKey, number> = {
-			pending: 0,
-			confirmed: 0,
-			in_session: 0,
-			ended: 0,
-			declined: 0,
-			cancelled: 0,
-			all: appointments.length,
+	const counts: Record<TabKey, number> = React.useMemo(() => {
+		const sc = listResponse?.statusCounts
+		if (!sc) {
+			return {
+				pending: 0,
+				confirmed: 0,
+				in_session: 0,
+				ended: 0,
+				declined: 0,
+				cancelled: 0,
+				all: 0,
+			}
 		}
-		for (const a of appointments) c[a.status]++
-		return c
-	}, [appointments])
-
-	const filtered = React.useMemo(
-		() => (activeTab === "all" ? appointments : appointments.filter(a => a.status === activeTab)),
-		[appointments, activeTab]
-	)
+		return {
+			pending: sc.pending,
+			confirmed: sc.confirmed,
+			in_session: sc.in_session,
+			ended: sc.ended,
+			declined: sc.declined,
+			cancelled: sc.cancelled,
+			all: sc.all,
+		}
+	}, [listResponse?.statusCounts])
 
 	function handleConfirm(id: string) {
 		if (!isClientView && !kycVerified) {
@@ -187,7 +205,8 @@ export function AppointmentsContent() {
 						No appointments yet.
 					</div>
 				) : (
-					appointments.map(a => {
+					<>
+					{appointments.map(a => {
 						const meetingStarted = a.status === "in_session" && a.canRejoin
 						const meetingConfirmed = a.status === "confirmed"
 						const showJoinSlot = (meetingStarted || meetingConfirmed) && kycVerified
@@ -258,7 +277,16 @@ export function AppointmentsContent() {
 								</CardContent>
 							</Card>
 						)
-					})
+					})}
+					<AppointmentsListPagination
+						page={page}
+						limit={meta?.limit ?? APPOINTMENTS_PAGE_SIZE}
+						total={meta?.total ?? 0}
+						totalPages={meta?.totalPages ?? 0}
+						onPageChange={setPage}
+						disabled={listQuery.isFetching}
+					/>
+					</>
 				)}
 			</div>
 		)
@@ -271,7 +299,14 @@ export function AppointmentsContent() {
 					Could not load appointments. Is the API running at {env.NEXT_PUBLIC_API_BASE_URL}?
 				</p>
 			)}
-			<Tabs value={activeTab} onValueChange={v => setActiveTab(v as TabKey)} className="w-full">
+			<Tabs
+				value={activeTab}
+				onValueChange={v => {
+					setActiveTab(v as TabKey)
+					setPage(1)
+				}}
+				className="w-full"
+			>
 				<TabsList className="h-auto w-full max-w-full flex-wrap justify-start gap-1">
 					{TAB_ORDER.map(t => (
 						<TabsTrigger key={t.key} value={t.key} className="shrink-0">
@@ -286,21 +321,31 @@ export function AppointmentsContent() {
 				<TabsContent value={activeTab} className="mx-auto w-full max-w-3xl space-y-3 pt-4">
 					{listQuery.isLoading ? (
 						<div className="text-muted-foreground text-sm">Loading…</div>
-					) : filtered.length === 0 ? (
+					) : appointments.length === 0 ? (
 						<div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
 							No {TAB_ORDER.find(t => t.key === activeTab)?.label.toLowerCase() ?? activeTab}{" "}
 							appointments.
 						</div>
 					) : (
-						filtered.map(a => (
-							<AppointmentRow
-								key={a.id}
-								appointment={toRowAppointment(a)}
-								onConfirm={handleConfirm}
-								onDecline={handleDeclineRequest}
-								kycVerified={kycVerified}
+						<>
+							{appointments.map(a => (
+								<AppointmentRow
+									key={a.id}
+									appointment={toRowAppointment(a)}
+									onConfirm={handleConfirm}
+									onDecline={handleDeclineRequest}
+									kycVerified={kycVerified}
+								/>
+							))}
+							<AppointmentsListPagination
+								page={page}
+								limit={meta?.limit ?? APPOINTMENTS_PAGE_SIZE}
+								total={meta?.total ?? 0}
+								totalPages={meta?.totalPages ?? 0}
+								onPageChange={setPage}
+								disabled={listQuery.isFetching}
 							/>
-						))
+						</>
 					)}
 				</TabsContent>
 			</Tabs>

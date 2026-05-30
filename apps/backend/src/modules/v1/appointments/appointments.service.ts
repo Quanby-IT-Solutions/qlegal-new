@@ -6,8 +6,11 @@ import { and, count, desc, eq, ilike, inArray, isNull, lte, ne, or, sql } from "
 import type {
 	Appointment,
 	AppointmentAttachment,
+	AppointmentListResponse,
+	AppointmentStatusCounts,
 	CreateAppointment,
 	DirectorySearchInput,
+	ListAppointmentsInput,
 	MeetingRecording,
 	NotaryDirectoryEntry,
 	ResolvedBookingInvite,
@@ -309,34 +312,83 @@ export class AppointmentsService {
 		return { token, expiresAt: expiresAt.toISOString() }
 	}
 
-	async list(ctx: QlegalSessionContext | null): Promise<Appointment[]> {
+	private appointmentsScopeWhere(ctx: QlegalSessionContext) {
+		if (ctx.role === "enp") return eq(appointments.enpUserId, ctx.userId)
+		if (ctx.role === "client") return eq(appointments.clientUserId, ctx.userId)
+		return or(
+			eq(appointments.enpUserId, ctx.userId),
+			eq(appointments.clientUserId, ctx.userId)
+		)!
+	}
+
+	private async countAppointmentsByStatus(
+		scopeWhere: ReturnType<AppointmentsService["appointmentsScopeWhere"]>
+	): Promise<AppointmentStatusCounts> {
+		const grouped = await db
+			.select({
+				status: appointments.status,
+				total: count(),
+			})
+			.from(appointments)
+			.where(scopeWhere)
+			.groupBy(appointments.status)
+
+		const counts: AppointmentStatusCounts = {
+			all: 0,
+			pending: 0,
+			confirmed: 0,
+			in_session: 0,
+			ended: 0,
+			declined: 0,
+			cancelled: 0,
+		}
+		for (const row of grouped) {
+			const n = Number(row.total)
+			counts[row.status] = n
+			counts.all += n
+		}
+		return counts
+	}
+
+	async list(
+		ctx: QlegalSessionContext | null,
+		input: ListAppointmentsInput = { page: 1, limit: 10 }
+	): Promise<AppointmentListResponse> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
-		const rows =
-			ctx.role === "enp"
-				? await db
-						.select()
-						.from(appointments)
-						.where(eq(appointments.enpUserId, ctx.userId))
-						.orderBy(desc(appointments.createdAt))
-				: ctx.role === "client"
-					? await db
-							.select()
-							.from(appointments)
-							.where(eq(appointments.clientUserId, ctx.userId))
-							.orderBy(desc(appointments.createdAt))
-					: await db
-							.select()
-							.from(appointments)
-							.where(
-								or(
-									eq(appointments.enpUserId, ctx.userId),
-									eq(appointments.clientUserId, ctx.userId)
-								)
-							)
-							.orderBy(desc(appointments.createdAt))
+		const page = input.page ?? 1
+		const limit = input.limit ?? 10
+		const offset = (page - 1) * limit
+		const scopeWhere = this.appointmentsScopeWhere(ctx)
+		const listWhere = input.status
+			? and(scopeWhere, eq(appointments.status, input.status))
+			: scopeWhere
 
-		return this.shapeMany(rows)
+		const [rows, totalRow, statusCounts] = await Promise.all([
+			db
+				.select()
+				.from(appointments)
+				.where(listWhere)
+				.orderBy(desc(appointments.createdAt))
+				.limit(limit)
+				.offset(offset),
+			db.select({ total: count() }).from(appointments).where(listWhere),
+			this.countAppointmentsByStatus(scopeWhere),
+		])
+
+		const total = Number(totalRow[0]?.total ?? 0)
+		const items = await this.shapeMany(rows)
+
+		return {
+			items,
+			meta: {
+				page,
+				limit,
+				total,
+				totalPages: total > 0 ? Math.ceil(total / limit) : 0,
+			},
+			statusCounts,
+		}
 	}
 
 	async getOne(ctx: QlegalSessionContext | null, id: string): Promise<Appointment> {
@@ -1124,9 +1176,10 @@ export class AppointmentsService {
 				message: "Only the ENP for this appointment may link session recordings",
 			})
 		}
-		if (row.status !== "in_session") {
+		if (row.status !== "in_session" && row.status !== "ended") {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Recordings can only be linked while the meeting is in session",
+				message:
+					"Recordings can only be linked during or immediately after a live session",
 			})
 		}
 
@@ -1150,7 +1203,7 @@ export class AppointmentsService {
 			})
 		}
 
-		const displayName = input.fileName.trim()
+		const displayName = input.fileName.trim().slice(0, 255)
 		const now = new Date()
 		const existing = await db
 			.select({ fileObjectId: appointmentDocuments.fileObjectId })

@@ -9,6 +9,7 @@ import { getAuth } from "@repo/auth"
 
 import { BootstrapModule } from "@/common/bootstrap/bootstrap.module"
 import { HttpExceptionFilter } from "@/common/filters/http-exception.filter"
+import { MulterExceptionFilter } from "@/common/filters/multer-exception.filter"
 import { RateLimitModule } from "@/common/rate-limit/rate-limit.module"
 import { V1Module } from "@/modules/v1/v1.module"
 
@@ -61,6 +62,10 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 		{
 			provide: APP_FILTER,
 			useClass: HttpExceptionFilter,
+		},
+		{
+			provide: APP_FILTER,
+			useClass: MulterExceptionFilter,
 		},
 	],
 })

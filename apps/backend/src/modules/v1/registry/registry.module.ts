@@ -1,10 +1,15 @@
 import { Module } from "@nestjs/common"
 
+import { FilesModule } from "@/modules/v1/files/files.module"
+import { DoconchainModule } from "@/services/doconchain/doconchain.module"
+import { NotarizedPdfArchiveModule } from "@/services/notarized-pdf/notarized-pdf-archive.module"
+
 import { RegistryActNotarizedController } from "./registry-act-notarized.controller"
 import { RegistryController } from "./registry.controller"
 import { RegistryService } from "./registry.service"
 
 @Module({
+	imports: [DoconchainModule, FilesModule, NotarizedPdfArchiveModule],
 	controllers: [RegistryController, RegistryActNotarizedController],
 	providers: [RegistryService],
 	exports: [RegistryService],

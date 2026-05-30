@@ -19,6 +19,8 @@ import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import {
 	useAdminMaintenanceWindowsQuery,
+	useCancelMaintenanceWindowMutation,
+	useCompleteMaintenanceWindowMutation,
 	useCreateMaintenanceWindowMutation,
 } from "@/features/admin/api/admin.hooks"
 
@@ -40,6 +42,66 @@ function formatWindow(item: MaintenanceWindow): string {
 	const starts = format(new Date(item.startsAt), "PPp")
 	const ends = format(new Date(item.endsAt), "PPp")
 	return `${starts} - ${ends} (${item.durationMinutes} min)`
+}
+
+function MaintenanceWindowRow({ item }: { item: MaintenanceWindow }) {
+	const cancel = useCancelMaintenanceWindowMutation()
+	const complete = useCompleteMaintenanceWindowMutation()
+	const busy = cancel.isPending || complete.isPending
+
+	return (
+		<div className="rounded-md border p-3">
+			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+				<div className="min-w-0 space-y-1">
+					<p className="text-sm font-semibold">{item.title}</p>
+					<p className="text-muted-foreground text-xs">{formatWindow(item)}</p>
+					<p className="text-sm">{item.message}</p>
+					<p className="text-muted-foreground text-xs capitalize">
+						Audience: {item.audience === "client" ? "Client / Principal" : item.audience}
+					</p>
+				</div>
+				<div className="flex shrink-0 flex-wrap gap-2">
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						disabled={busy}
+						onClick={() => {
+							void complete
+								.mutateAsync(item.id)
+								.then(() => toast.success("Maintenance marked as done"))
+								.catch((err: unknown) => {
+									const text =
+										err instanceof Error ? err.message : "Could not mark maintenance as done"
+									toast.error(text)
+								})
+						}}
+					>
+						Mark as done
+					</Button>
+					<Button
+						type="button"
+						variant="destructive"
+						size="sm"
+						disabled={busy}
+						onClick={() => {
+							if (!window.confirm("Delete this scheduled maintenance window?")) return
+							void cancel
+								.mutateAsync(item.id)
+								.then(() => toast.success("Maintenance window deleted"))
+								.catch((err: unknown) => {
+									const text =
+										err instanceof Error ? err.message : "Could not delete maintenance window"
+									toast.error(text)
+								})
+						}}
+					>
+						Delete
+					</Button>
+				</div>
+			</div>
+		</div>
+	)
 }
 
 export function AdminMaintenanceSettings() {
@@ -160,11 +222,7 @@ export function AdminMaintenanceSettings() {
 					{maintenanceQ.isPending ? <p className="text-sm">Loading...</p> : null}
 					{(maintenanceQ.data as MaintenanceWindow[] | undefined)?.length ? (
 						(maintenanceQ.data as MaintenanceWindow[]).map(item => (
-							<div key={item.id} className="rounded-md border p-3">
-								<p className="text-sm font-semibold">{item.title}</p>
-								<p className="text-muted-foreground text-xs">{formatWindow(item)}</p>
-								<p className="text-sm">{item.message}</p>
-							</div>
+							<MaintenanceWindowRow key={item.id} item={item} />
 						))
 					) : (
 						<p className="text-muted-foreground text-sm">No upcoming maintenance scheduled.</p>
