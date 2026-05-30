@@ -32,9 +32,7 @@ export function listNotarialCredentialFields(profile: UserProfile): NotarialCred
 	]
 }
 
-export function missingNotarialCredentialFields(
-	profile: UserProfile
-): NotarialCredentialField[] {
+export function missingNotarialCredentialFields(profile: UserProfile): NotarialCredentialField[] {
 	return listNotarialCredentialFields(profile).filter(f => !nonEmpty(f.value))
 }
 

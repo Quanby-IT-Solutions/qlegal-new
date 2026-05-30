@@ -92,10 +92,7 @@ export const UpdateProfileSchema = z.object({
 		.regex(/^\d{4}-\d{2}-\d{2}$/)
 		.optional(),
 	ibpNumber: z.string().max(128).optional(),
-	ibpDate: z
-		.string()
-		.regex(/^\d{4}-\d{2}-\d{2}$/)
-		.optional(),
+	ibpDate: z.string().max(128).optional(),
 	mclePeriod: z.string().max(255).optional(),
 	mcleNumber: z.string().max(128).optional(),
 	mcleDate: z

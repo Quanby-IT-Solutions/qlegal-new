@@ -8,7 +8,7 @@ export const NOTARIAL_FIELD_HINTS = {
 	ptrLocation: "Mandaluyong City",
 	ptrDate: "Jan 5, 2026",
 	ibpNumber: "583375",
-	ibpDate: "Dec 18, 2024",
+	ibpDate: "Dec 18, 2024 (for 2025)",
 	mclePeriod: "MCLE Exempt — Admitted to the Bar on 24 January 2025",
 	mcleNumber: "1234567",
 	mcleDate: "Jun 12, 2024",

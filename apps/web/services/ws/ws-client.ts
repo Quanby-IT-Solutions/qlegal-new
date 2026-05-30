@@ -125,15 +125,18 @@ export function getQlegalSocket(): Socket {
 
 function attachBufferedEventForwarders(instance: Socket): void {
 	const forward = <K extends keyof QlegalServerToClientEvents>(event: K) => {
-		instance.on(event as never, ((payload: unknown) => {
-			if (event === "session:recording-notice") {
-				const notice = payload as SessionRecordingNotice
-				bufferedRecordingNotice = notice.status === "stopped" ? null : notice
-			}
-			for (const handler of qlegalEventHandlers.get(event) ?? []) {
-				handler(payload)
-			}
-		}) as never)
+		instance.on(
+			event as never,
+			((payload: unknown) => {
+				if (event === "session:recording-notice") {
+					const notice = payload as SessionRecordingNotice
+					bufferedRecordingNotice = notice.status === "stopped" ? null : notice
+				}
+				for (const handler of qlegalEventHandlers.get(event) ?? []) {
+					handler(payload)
+				}
+			}) as never
+		)
 	}
 
 	forward("pong")

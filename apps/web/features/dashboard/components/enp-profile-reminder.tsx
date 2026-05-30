@@ -11,11 +11,6 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { UserProfile } from "@repo/contracts"
 
-import {
-	isNotarialCredentialsComplete,
-	missingNotarialCredentialFields,
-} from "@/features/profile/lib/notarial-credentials-complete"
-
 import { buttonVariants } from "@/core/components/ui/button"
 import {
 	Card,
@@ -24,6 +19,10 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import {
+	isNotarialCredentialsComplete,
+	missingNotarialCredentialFields,
+} from "@/features/profile/lib/notarial-credentials-complete"
 
 export function EnpProfileReminder({ profile }: { profile: UserProfile }) {
 	if (profile.role !== "enp") return null

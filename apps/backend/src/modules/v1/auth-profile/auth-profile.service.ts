@@ -58,7 +58,7 @@ function mapEnpNotarialSealProfileFields(
 		rollDate: calendarYmdFromDate(enp.rollDate ?? undefined),
 		ptrLocation: enp.ptrLocation ?? null,
 		ptrDate: calendarYmdFromDate(enp.ptrDate ?? undefined),
-		ibpDate: calendarYmdFromDate(enp.ibpDate ?? undefined),
+		ibpDate: enp.ibpDate ?? null,
 		mclePeriod: enp.mclePeriod ?? null,
 		mcleDate: calendarYmdFromDate(enp.mcleDate ?? undefined),
 	}
@@ -597,7 +597,7 @@ export class AuthProfileService {
 				dirty = true
 			}
 			if (data.ibpDate !== undefined) {
-				enpPatch.ibpDate = parseOptionalProfileDate(data.ibpDate)
+				enpPatch.ibpDate = data.ibpDate?.trim() || null
 				dirty = true
 			}
 			if (data.mclePeriod !== undefined) {
