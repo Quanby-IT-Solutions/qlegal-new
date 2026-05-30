@@ -13,7 +13,13 @@ import { Server, Socket } from "socket.io"
 import { z } from "zod"
 
 import { getAuth } from "@repo/auth"
-import { appointments, dmConversations, sessionRoomGuests, sessionRooms } from "@repo/db/schema"
+import {
+	appointments,
+	dmConversations,
+	sessionRoomGuests,
+	sessionRooms,
+	users,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
@@ -40,6 +46,19 @@ const sessionRecordingNoticeSchema = z.object({
 	status: z.enum(["started", "acknowledged", "stopped"]),
 })
 
+type SessionParticipantInfo = {
+	role: "enp" | "client" | "guest_signer"
+	displayName: string
+}
+
+type SessionRecordingNoticePayload = {
+	sessionRoomId: string
+	status: "started" | "acknowledged" | "stopped"
+	senderUserId: string
+	senderRole: SessionParticipantInfo["role"]
+	senderDisplayName: string
+}
+
 export type QlegalSocketData = {
 	userId?: string
 }
@@ -57,6 +76,8 @@ const wsCorsOrigins = env.CORS_ORIGINS.split(",").map(origin => origin.trim())
  */
 @WebSocketGateway({
 	namespace: "/events",
+	path: "/socket.io",
+	addTrailingSlash: false,
 	cors: { origin: wsCorsOrigins, credentials: true },
 })
 export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
@@ -64,6 +85,10 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 	server!: Server
 
 	private readonly logger = new Logger(EventsGateway.name)
+	private readonly activeRecordingNotices = new Map<
+		string,
+		Omit<SessionRecordingNoticePayload, "status"> & { status: "started" | "acknowledged" }
+	>()
 
 	constructor(
 		private readonly eventsService: EventsService,
@@ -131,6 +156,10 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		}
 		await client.join(sessionRoom(parsed.data.roomId))
 		client.emit("ws:joined", { kind: "session", roomId: parsed.data.roomId })
+		const activeRecording = this.activeRecordingNotices.get(parsed.data.roomId)
+		if (activeRecording) {
+			client.emit("session:recording-notice", activeRecording)
+		}
 	}
 
 	@SubscribeMessage("leave-session")
@@ -158,26 +187,36 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
 			return
 		}
-		const isEnp = await verifySessionRoomEnp(userId, parsed.data.roomId)
-		if (!isEnp) {
-			client.emit("ws:error", {
-				code: "session_forbidden",
-				message: "Only the ENP may start or stop session recording notices",
-			})
-			return
-		}
-		const allowed = await verifySessionRoomMembership(userId, parsed.data.roomId)
-		if (!allowed) {
+		const participantInfo = await getSessionRoomParticipantInfo(userId, parsed.data.roomId)
+		if (!participantInfo) {
 			client.emit("ws:error", {
 				code: "session_forbidden",
 				message: "You are not allowed to broadcast to this session room",
 			})
 			return
 		}
-		this.eventsService.emitToSession(parsed.data.roomId, "session:recording-notice", {
+		const payload: SessionRecordingNoticePayload = {
 			sessionRoomId: parsed.data.roomId,
 			status: parsed.data.status,
-		})
+			senderUserId: userId,
+			senderRole: participantInfo.role,
+			senderDisplayName: participantInfo.displayName,
+		}
+
+		if (payload.status === "stopped") {
+			this.activeRecordingNotices.delete(parsed.data.roomId)
+		} else {
+			this.activeRecordingNotices.set(parsed.data.roomId, {
+				...payload,
+				status: payload.status,
+			})
+		}
+
+		this.eventsService.emitToSession(parsed.data.roomId, "session:recording-notice", payload)
+		const participantUserIds = await listSessionRoomParticipantUserIds(parsed.data.roomId)
+		for (const participantUserId of participantUserIds) {
+			this.eventsService.emitToUser(participantUserId, "session:recording-notice", payload)
+		}
 	}
 
 	@SubscribeMessage("join-dm")
@@ -248,6 +287,76 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			isTyping: parsed.data.isTyping,
 		})
 	}
+}
+
+async function getSessionRoomParticipantInfo(
+	userId: string,
+	roomId: string,
+): Promise<SessionParticipantInfo | null> {
+	const [row] = await db
+		.select({
+			clientId: appointments.clientUserId,
+			enpId: appointments.enpUserId,
+			endedAt: sessionRooms.endedAt,
+			aptStatus: appointments.status,
+		})
+		.from(sessionRooms)
+		.innerJoin(appointments, eq(appointments.id, sessionRooms.appointmentId))
+		.where(eq(sessionRooms.id, roomId))
+		.limit(1)
+
+	if (!row || row.endedAt || row.aptStatus !== "in_session") return null
+
+	const role: "enp" | "client" | "guest_signer" | null =
+		userId === row.enpId ? "enp" : userId === row.clientId ? "client" : null
+
+	if (role) {
+		const [userRow] = await db
+			.select({ name: users.name })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		return userRow ? { role, displayName: userRow.name } : null
+	}
+
+	const [guestRow] = await db
+		.select({ name: users.name })
+		.from(sessionRoomGuests)
+		.innerJoin(users, eq(users.id, sessionRoomGuests.userId))
+		.where(and(eq(sessionRoomGuests.sessionRoomId, roomId), eq(sessionRoomGuests.userId, userId)))
+		.limit(1)
+
+	return guestRow ? { role: "guest_signer", displayName: guestRow.name } : null
+}
+
+async function listSessionRoomParticipantUserIds(roomId: string): Promise<string[]> {
+	const [row] = await db
+		.select({
+			clientId: appointments.clientUserId,
+			enpId: appointments.enpUserId,
+			endedAt: sessionRooms.endedAt,
+			aptStatus: appointments.status,
+		})
+		.from(sessionRooms)
+		.innerJoin(appointments, eq(appointments.id, sessionRooms.appointmentId))
+		.where(eq(sessionRooms.id, roomId))
+		.limit(1)
+
+	if (!row || row.endedAt || row.aptStatus !== "in_session") {
+		return []
+	}
+
+	const participantUserIds = new Set([row.clientId, row.enpId])
+	const guestRows = await db
+		.select({ userId: sessionRoomGuests.userId })
+		.from(sessionRoomGuests)
+		.where(eq(sessionRoomGuests.sessionRoomId, roomId))
+
+	for (const guestRow of guestRows) {
+		participantUserIds.add(guestRow.userId)
+	}
+
+	return [...participantUserIds]
 }
 
 async function verifySessionRoomMembership(userId: string, roomId: string): Promise<boolean> {

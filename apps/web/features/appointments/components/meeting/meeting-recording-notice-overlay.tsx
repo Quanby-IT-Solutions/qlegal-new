@@ -14,60 +14,103 @@ import {
 } from "@/core/components/ui/dialog"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
-/**
- * Shown to principals/guests when the notary opens the record consent flow or is actively recording.
- * Dismisses when the notary cancels recording or stops the capture.
- */
+function resolveRoleLabel(role?: string | null): string {
+	if (role === "enp") return "The notary"
+	if (role === "guest_signer") return "A session guest"
+	if (role === "client") return "The principal"
+	return "A participant"
+}
+
+function resolveDescription(role?: string | null): string {
+	if (role === "enp") {
+		return "The notary has started recording this session. You may stay or leave — your choice will not affect the notarial record."
+	}
+	if (role === "guest_signer") {
+		return "A session guest has started recording. You may stay or leave the meeting."
+	}
+	return "A participant has started recording this session. You may stay or leave the meeting."
+}
+
 export function MeetingRecordingNoticeOverlay({
 	sessionRoomId,
 	isEnp,
+	selfUserId,
+	onLeave,
 }: {
 	sessionRoomId: string
 	isEnp: boolean
+	selfUserId?: string | null
+	onLeave: () => void
 }) {
 	const [open, setOpen] = React.useState(false)
+	const [senderRole, setSenderRole] = React.useState<string | null>(null)
+	const [senderDisplayName, setSenderDisplayName] = React.useState<string | null>(null)
 	const toastShownRef = React.useRef(false)
 
 	React.useEffect(() => {
-		if (isEnp) return undefined
 		const off = subscribeQlegalEvent("session:recording-notice", payload => {
-			if (payload.sessionRoomId !== sessionRoomId) return
-			if (payload.status === "started" || payload.status === "acknowledged") {
+			const notice = payload as typeof payload & { senderUserId?: string }
+			if (notice.sessionRoomId !== sessionRoomId) return
+
+			if (notice.status === "stopped") {
+				setOpen(false)
+				toastShownRef.current = false
+				return
+			}
+
+			if (notice.senderUserId && notice.senderUserId === selfUserId) return
+			if (isEnp && (!notice.senderRole || notice.senderRole === "enp")) return
+
+			if (notice.status === "started" || notice.status === "acknowledged") {
+				setSenderRole(notice.senderRole ?? null)
+				setSenderDisplayName(notice.senderDisplayName ?? null)
 				setOpen(true)
 				if (!toastShownRef.current) {
 					toastShownRef.current = true
-					toast.info("This meeting session is being recorded.", {
-						duration: 10_000,
-					})
+					const who = notice.senderDisplayName ?? resolveRoleLabel(notice.senderRole)
+					toast.info(`${who} is recording this meeting session.`, { duration: 10_000 })
 				}
-			}
-			if (payload.status === "stopped") {
-				setOpen(false)
-				toastShownRef.current = false
 			}
 		})
 		return () => off()
-	}, [isEnp, sessionRoomId])
+	}, [isEnp, selfUserId, sessionRoomId])
 
-	if (isEnp || !open) {
-		return null
-	}
+	if (!open) return null
+
+	const recorderLabel = senderDisplayName ?? resolveRoleLabel(senderRole)
 
 	return (
 		<Dialog open disablePointerDismissal>
 			<DialogContent className="z-[250] max-w-sm" showCloseButton={false}>
 				<DialogHeader>
 					<DialogTitle className="text-center text-sm font-semibold">
-						This meeting session is being recorded
+						This meeting is being recorded
 					</DialogTitle>
 					<DialogDescription className="text-center text-xs leading-relaxed">
-						The notary has started or is preparing to record this session. By staying in the
-						meeting, you acknowledge that the session may be recorded for the notarial record.
+						<span className="font-medium text-foreground">{recorderLabel}</span>{" "}
+						{resolveDescription(senderRole)}
 					</DialogDescription>
 				</DialogHeader>
-				<DialogFooter className="sm:justify-center">
-					<Button type="button" size="sm" className="text-xs" onClick={() => setOpen(false)}>
-						OK
+				<DialogFooter className="flex-col gap-2 sm:flex-col">
+					<Button
+						type="button"
+						size="sm"
+						className="w-full text-xs"
+						onClick={() => setOpen(false)}
+					>
+						Join anyway
+					</Button>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className="w-full text-xs"
+						onClick={() => {
+							setOpen(false)
+							onLeave()
+						}}
+					>
+						Leave meeting
 					</Button>
 				</DialogFooter>
 			</DialogContent>

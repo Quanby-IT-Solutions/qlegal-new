@@ -14,39 +14,27 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
-import { joinSessionRoom, subscribeQlegalEvent } from "@/services/ws/ws-client"
 
-import { useSendSessionChatMutation, useSessionChatQuery } from "../../api/meeting.hooks"
+import { useSendSessionChatMutation } from "../../api/meeting.hooks"
 
 export function SessionChatPanel({
 	sessionRoomId,
 	selfDisplayHint,
+	messages,
+	isLoading,
 }: {
 	sessionRoomId: string
 	selfDisplayHint: string | undefined
+	messages: SessionChatMessage[]
+	isLoading: boolean
 }) {
-	const listQ = useSessionChatQuery(sessionRoomId)
 	const send = useSendSessionChatMutation()
 	const [draft, setDraft] = React.useState("")
 	const bottomRef = React.useRef<HTMLDivElement>(null)
 
-	const messages = (listQ.data as SessionChatMessage[] | undefined) ?? []
-	const { refetch } = listQ
-
 	React.useEffect(() => {
 		bottomRef.current?.scrollIntoView({ behavior: "smooth" })
 	}, [messages.length])
-
-	React.useEffect(() => {
-		void joinSessionRoom(sessionRoomId).catch(() => undefined)
-		const off = subscribeQlegalEvent("session:chat", payload => {
-			if (payload.sessionRoomId !== sessionRoomId) return
-			void refetch()
-		})
-		return () => {
-			off()
-		}
-	}, [sessionRoomId, refetch])
 
 	function submit() {
 		const body = draft.trim()
@@ -67,8 +55,8 @@ export function SessionChatPanel({
 			<CardContent className="flex min-h-0 flex-1 flex-col gap-2">
 				<div className="border-input bg-muted/30 flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border">
 					<div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-y-contain p-2">
-						{listQ.isLoading && <p className="text-muted-foreground text-xs">Loading chat…</p>}
-						{!listQ.isLoading && messages.length === 0 && (
+						{isLoading && <p className="text-muted-foreground text-xs">Loading chat…</p>}
+						{!isLoading && messages.length === 0 && (
 							<p className="text-muted-foreground text-xs">Say hello — this thread is persisted.</p>
 						)}
 						{messages.map(m => (
