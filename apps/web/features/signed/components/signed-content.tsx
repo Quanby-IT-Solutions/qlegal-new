@@ -90,8 +90,10 @@ export function SignedContent() {
 		})
 		return off
 	}, [isClient, queryClient])
-	const docs = Array.isArray(listQ.data) ? (listQ.data as SignedDocument[]) : []
-	const grouped = React.useMemo(() => groupByAppointment(docs), [docs])
+	const grouped = React.useMemo(() => {
+		const docs = Array.isArray(listQ.data) ? (listQ.data as SignedDocument[]) : []
+		return groupByAppointment(docs)
+	}, [listQ.data])
 
 	if (profileQ.isPending) {
 		return (

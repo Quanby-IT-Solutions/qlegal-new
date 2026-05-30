@@ -139,10 +139,18 @@ export function AppointmentsContent() {
 		}
 	}, [queryClient])
 
-	const counts: Record<TabKey, number> = React.useMemo(() => {
-		const sc = listResponse?.statusCounts
-		if (!sc) {
-			return {
+	const sc = listResponse?.statusCounts
+	const counts: Record<TabKey, number> = sc
+		? {
+				pending: sc.pending,
+				confirmed: sc.confirmed,
+				in_session: sc.in_session,
+				ended: sc.ended,
+				declined: sc.declined,
+				cancelled: sc.cancelled,
+				all: sc.all,
+			}
+		: {
 				pending: 0,
 				confirmed: 0,
 				in_session: 0,
@@ -151,17 +159,6 @@ export function AppointmentsContent() {
 				cancelled: 0,
 				all: 0,
 			}
-		}
-		return {
-			pending: sc.pending,
-			confirmed: sc.confirmed,
-			in_session: sc.in_session,
-			ended: sc.ended,
-			declined: sc.declined,
-			cancelled: sc.cancelled,
-			all: sc.all,
-		}
-	}, [listResponse?.statusCounts])
 
 	function handleConfirm(id: string) {
 		if (!isClientView && !kycVerified) {
