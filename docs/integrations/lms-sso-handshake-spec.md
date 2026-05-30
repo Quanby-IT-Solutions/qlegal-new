@@ -157,6 +157,27 @@ export async function ssoAutoLogin(req, res, next) {
 
 ---
 
+## Companion requirement: preserve course redirect after theme onboarding
+
+**Problem:** SSO auto-login works, but first-time learners hit QLearn's theme picker and are
+sent to the **student dashboard** instead of the course URL QLegal passed in `redirect`.
+
+**Expected flow:**
+
+1. Browser opens `/sso/callback?code=…&redirect=/student/courses/view?id=crs_…&courseId=crs_…`
+2. QLearn redeems the code, stores `redirect` (and `courseId`) in session
+3. If theme onboarding is required, show it — then **302 to the stored `redirect` URL**, not `/dashboard`
+4. Enrolled learners should land directly on the course view
+
+**Acceptance criteria:**
+
+- [ ] After theme onboarding completes, user lands on the SSO `redirect` URL (course view)
+- [ ] When `courseId` is present and the user is enrolled in that class, QLearn may resolve the
+      course URL even if `redirect` was lost (defensive fallback)
+- [ ] Repeat SSO visits (theme already done) skip onboarding and open the course immediately
+
+---
+
 ## Security properties
 
 | Concern | How this scheme handles it |

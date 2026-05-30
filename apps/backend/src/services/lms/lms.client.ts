@@ -98,6 +98,8 @@ export type LmsSsoCreateCodeRequestBody = {
 	email: string
 	redirectUri: string
 	classCode: string
+	/** Helps QLearn resolve the enrolled course after SSO / theme onboarding. */
+	courseId?: string
 }
 
 /** QLearn `POST /integration/certificates/query` request body. */
@@ -121,6 +123,7 @@ export interface LmsCreateSsoCodeInput {
 	/** QLegal return URL (`returnTo` on locally built redeem URLs only). */
 	qlegalReturnUri?: string
 	classCode: string
+	courseId?: string
 }
 
 export interface LmsCreateSsoCodeResult {
@@ -209,6 +212,196 @@ function isUsableSsoRedirectUrl(url: string, code: string): boolean {
 	}
 }
 
+/** True when a post-SSO redirect target is missing or points at QLearn home/dashboard. */
+function shouldOverridePostLoginRedirect(redirectTarget: string | null): boolean {
+	if (!redirectTarget?.trim()) return true
+	try {
+		const u = new URL(redirectTarget)
+		if (/\/dashboard\/?$/i.test(u.pathname)) return true
+		if (u.pathname === "/" || u.pathname === "") return true
+		return false
+	} catch {
+		return true
+	}
+}
+
+function resolveLmsCourseId(explicit?: string): string | undefined {
+	const id = explicit?.trim() ?? env.LMS_INTEGRATION_DEFAULT_COURSE_ID?.trim()
+	return id || undefined
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+	if (!value || typeof value !== "object" || Array.isArray(value)) return null
+	return value as Record<string, unknown>
+}
+
+function asNumber(value: unknown): number | undefined {
+	if (typeof value === "number" && Number.isFinite(value)) return value
+	if (typeof value === "string" && value.trim()) {
+		const n = Number(value)
+		if (Number.isFinite(n)) return n
+	}
+	return undefined
+}
+
+function asBool(value: unknown): boolean | undefined {
+	if (typeof value === "boolean") return value
+	if (value === "true" || value === 1 || value === "1") return true
+	if (value === "false" || value === 0 || value === "0") return false
+	return undefined
+}
+
+/** Merge nested QLearn shapes like `{ progress: { … } }` or `{ certificate: { … } }`. */
+function flattenLmsFields(data: Record<string, unknown>): Record<string, unknown> {
+	const nestedProgress = asRecord(data.progress)
+	const nestedResult = asRecord(data.result)
+	const nestedCertificate = asRecord(data.certificate)
+	return {
+		...data,
+		...(nestedProgress ?? {}),
+		...(nestedResult ?? {}),
+		...(nestedCertificate ?? {}),
+	}
+}
+
+function normalizeLmsCompletion(
+	raw: unknown,
+	progressPercent: number,
+	passed?: boolean
+): LmsProgressResult["completion"] {
+	if (passed || progressPercent >= 100) return "completed"
+	if (typeof raw === "string") {
+		const s = raw.toLowerCase().replace(/[\s-]+/g, "_")
+		if (["completed", "complete", "done", "passed", "finished"].includes(s)) {
+			return "completed"
+		}
+		if (["in_progress", "inprogress", "started", "ongoing"].includes(s)) {
+			return "in_progress"
+		}
+	}
+	if (progressPercent > 0) return "in_progress"
+	return "not_started"
+}
+
+function parseLmsProgressPayload(raw: unknown): LmsProgressResult {
+	const top = asRecord(raw) ?? {}
+	const inner = asRecord(top.data)
+	const merged = flattenLmsFields({ ...top, ...(inner ?? {}) })
+
+	const progressPercent =
+		asNumber(
+			merged.progressPercent ??
+				merged.progress_percent ??
+				merged.percent ??
+				merged.percentComplete ??
+				merged.percent_complete ??
+				merged.completionPercent
+		) ?? 0
+
+	const passed =
+		asBool(
+			merged.passed ??
+				merged.isPassed ??
+				merged.examPassed ??
+				merged.quizPassed ??
+				merged.finalQuizPassed ??
+				merged.hasPassed
+		) ??
+		((typeof merged.successStatus === "string" &&
+			["passed", "complete", "completed", "success"].includes(
+				merged.successStatus.toLowerCase()
+			)) ||
+			(typeof merged.success_status === "string" &&
+				["passed", "complete", "completed", "success"].includes(
+					merged.success_status.toLowerCase()
+				)) ||
+			false)
+
+	const completion = normalizeLmsCompletion(
+		merged.completion ??
+			merged.status ??
+			merged.completionStatus ??
+			merged.completion_status ??
+			merged.state,
+		progressPercent,
+		passed
+	)
+
+	const lastAccessedAt =
+		(typeof merged.lastAccessedAt === "string" && merged.lastAccessedAt) ||
+		(typeof merged.last_accessed_at === "string" && merged.last_accessed_at) ||
+		(typeof merged.lastAccessAt === "string" && merged.lastAccessAt) ||
+		null
+
+	return {
+		progressPercent,
+		completion,
+		passed: passed || completion === "completed",
+		lastAccessedAt,
+	}
+}
+
+function parseLmsCertificatePayload(
+	raw: unknown,
+	classCode: string,
+	buildDownloadUrl: (certificateNumber: string, classCode: string) => string | null
+): LmsCertificateResult {
+	const top = asRecord(raw) ?? {}
+	const inner = asRecord(top.data)
+	const merged = flattenLmsFields({ ...top, ...(inner ?? {}) })
+
+	const certificateNumber =
+		(typeof merged.certificateNumber === "string" && merged.certificateNumber) ||
+		(typeof merged.certificate_number === "string" && merged.certificate_number) ||
+		(typeof merged.number === "string" && merged.number) ||
+		undefined
+
+	const issued =
+		asBool(merged.issued ?? merged.isIssued ?? merged.available ?? merged.hasCertificate) ??
+		Boolean(certificateNumber)
+
+	if (!issued) return { issued: false }
+
+	const issuedAt =
+		(typeof merged.issuedAt === "string" && merged.issuedAt) ||
+		(typeof merged.issued_at === "string" && merged.issued_at) ||
+		undefined
+
+	const downloadUrl =
+		(typeof merged.downloadUrl === "string" && merged.downloadUrl) ||
+		(typeof merged.download_url === "string" && merged.download_url) ||
+		(certificateNumber ? (buildDownloadUrl(certificateNumber, classCode) ?? undefined) : undefined)
+
+	const verifyUrl =
+		(typeof merged.verifyUrl === "string" && merged.verifyUrl) ||
+		(typeof merged.verify_url === "string" && merged.verify_url) ||
+		(typeof merged.viewUrl === "string" && merged.viewUrl) ||
+		(typeof merged.view_url === "string" && merged.view_url) ||
+		(typeof merged.qrVerificationUrl === "string" && merged.qrVerificationUrl) ||
+		(typeof merged.qr_verification_url === "string" && merged.qr_verification_url) ||
+		undefined
+
+	return {
+		issued: true,
+		certificateNumber,
+		issuedAt,
+		downloadUrl,
+		verifyUrl,
+	}
+}
+
+/** True when QLearn progress/certificate APIs indicate the learner finished the course + Final Quiz. */
+export function isLmsTrainingComplete(
+	progress: LmsProgressResult,
+	certificate?: LmsCertificateResult | null
+): boolean {
+	if (certificate?.issued) return true
+	if (progress.passed) return true
+	if (progress.completion === "completed") return true
+	if (progress.progressPercent >= 100) return true
+	return false
+}
+
 @Injectable()
 export class LmsClient {
 	private readonly logger = new Logger(LmsClient.name)
@@ -263,12 +456,15 @@ export class LmsClient {
 	}
 
 	toSsoCreateCodeRequestBody(input: LmsCreateSsoCodeInput): LmsSsoCreateCodeRequestBody {
-		return {
+		const body: LmsSsoCreateCodeRequestBody = {
 			id: input.id,
 			email: input.email,
 			redirectUri: input.redirectUri,
 			classCode: input.classCode,
 		}
+		const courseId = resolveLmsCourseId(input.courseId)
+		if (courseId) body.courseId = courseId
+		return body
 	}
 
 	toCertificateRequestBody(input: LmsCertificateInput): LmsCertificateRequestBody {
@@ -497,7 +693,8 @@ export class LmsClient {
 				code,
 				input.classCode,
 				input.redirectUri,
-				input.qlegalReturnUri
+				input.qlegalReturnUri,
+				input.courseId
 			)
 			let redirectUrl = builtRedirect
 			if (apiRedirect && isUsableSsoRedirectUrl(apiRedirect, code)) {
@@ -516,6 +713,7 @@ export class LmsClient {
 					`[lms] sso/create-code ${input.id} no redirectUrl in response (keys=${Object.keys(data).join(",")}); built redeem URL`
 				)
 			}
+			redirectUrl = this.normalizeSsoHandoffUrl(redirectUrl, input)
 			return { code, redirectUrl, expiresInSeconds, handoffMode: "create_code" }
 		} catch (err) {
 			// Do not fall back to /sso/auto — QLearn returns 404 until that route is deployed.
@@ -592,13 +790,42 @@ export class LmsClient {
 		return entry.toString()
 	}
 
+	/**
+	 * Ensure SSO handoff URLs always carry the course landing target QLearn should use after
+	 * login and first-time theme onboarding (not the student dashboard).
+	 */
+	private normalizeSsoHandoffUrl(handoffUrl: string, input: LmsCreateSsoCodeInput): string {
+		const url = new URL(handoffUrl)
+		const existingRedirect = url.searchParams.get("redirect")
+		if (shouldOverridePostLoginRedirect(existingRedirect)) {
+			url.searchParams.set("redirect", input.redirectUri)
+			if (existingRedirect) {
+				this.logger.warn(
+					`[lms] sso/create-code ${input.id} replaced post-login redirect ${existingRedirect} -> ${input.redirectUri}`
+				)
+			}
+		}
+		const courseId = resolveLmsCourseId(input.courseId)
+		if (courseId && !url.searchParams.get("courseId")) {
+			url.searchParams.set("courseId", courseId)
+		}
+		if (!url.searchParams.get("classCode")) {
+			url.searchParams.set("classCode", input.classCode)
+		}
+		if (input.qlegalReturnUri?.trim() && !url.searchParams.get("returnTo")) {
+			url.searchParams.set("returnTo", input.qlegalReturnUri.trim())
+		}
+		return url.toString()
+	}
+
 	/** Build the browser redirect when QLearn returns `code` without a pre-built `redirectUrl`. */
 	private buildCodeRedirectUrl(
 		code: string,
 		classCode: string,
 		/** Post-SSO course landing on QLearn (matches create-code `redirectUri`). */
 		qlearnPostLoginUri: string,
-		qlegalReturnUri?: string
+		qlegalReturnUri?: string,
+		courseId?: string
 	): string {
 		const redeemBase =
 			env.LMS_INTEGRATION_SSO_REDEEM_URL?.trim() ??
@@ -607,17 +834,70 @@ export class LmsClient {
 		url.searchParams.set("code", code)
 		url.searchParams.set("classCode", classCode)
 		url.searchParams.set("redirect", qlearnPostLoginUri)
+		const resolvedCourseId = resolveLmsCourseId(courseId)
+		if (resolvedCourseId) {
+			url.searchParams.set("courseId", resolvedCourseId)
+		}
 		if (qlegalReturnUri?.trim()) {
 			url.searchParams.set("returnTo", qlegalReturnUri.trim())
 		}
 		return url.toString()
 	}
 
-	/** QLearn `GET /integration/certificates/:certificateNumber/download?classCode=…` */
+	/** QLearn `GET /integration/certificates/:certificateNumber/download?classCode=…` (server-to-server only). */
 	buildCertificateDownloadUrl(certificateNumber: string, classCode: string): string | null {
 		if (!this.baseUrl) return null
 		const params = new URLSearchParams({ classCode })
 		return `${this.baseUrl}/integration/certificates/${encodeURIComponent(certificateNumber)}/download?${params}`
+	}
+
+	/** Fetch certificate PDF bytes from QLearn using integration API credentials. */
+	async downloadCertificateFile(input: {
+		certificateNumber: string
+		classCode: string
+	}): Promise<{ buffer: Buffer; contentType: string }> {
+		if (this.isStubMode) {
+			throw new Error("LMS certificate download unavailable in stub mode")
+		}
+		const params = new URLSearchParams({ classCode: input.classCode })
+		const path = `/integration/certificates/${encodeURIComponent(input.certificateNumber)}/download?${params}`
+		return this.getBinary(path)
+	}
+
+	private async getBinary(path: string): Promise<{ buffer: Buffer; contentType: string }> {
+		if (!this.baseUrl) {
+			throw new Error(`LmsClient.getBinary called in stub mode (path=${path})`)
+		}
+		const url = `${this.baseUrl}${path}`
+		const headers: Record<string, string> = {
+			accept: "application/pdf, application/octet-stream, */*",
+		}
+		const apiKey = env.LMS_INTEGRATION_API_KEY?.trim()
+		if (apiKey) headers.authorization = `Bearer ${apiKey}`
+
+		let res: Response
+		try {
+			res = await fetch(url, { method: "GET", headers, redirect: "follow" })
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.logger.error(`[lms] GET ${path} network error: ${msg}`)
+			throw new Error(`LMS network error on GET ${path}: ${msg}`)
+		}
+
+		if (!res.ok) {
+			const text = await res.text().catch(() => "")
+			this.logger.warn(
+				`[lms] GET ${path} -> ${res.status}: ${text.slice(0, 500) || res.statusText}`
+			)
+			throw new Error(
+				`LMS GET ${path} failed (${res.status}): ${text.slice(0, 500) || res.statusText}`
+			)
+		}
+
+		const buffer = Buffer.from(await res.arrayBuffer())
+		const contentType = res.headers.get("content-type")?.split(";")[0]?.trim() ?? "application/pdf"
+		this.logger.debug(`[lms] GET ${path} -> ${res.status} ${buffer.byteLength} bytes`)
+		return { buffer, contentType }
 	}
 
 	async getProgress(input: LmsProgressInput): Promise<LmsProgressResult> {
@@ -660,20 +940,12 @@ export class LmsClient {
 			}
 			throw err
 		}
-		const data = (raw ?? {}) as {
-			progressPercent?: number
-			progress_percent?: number
-			completion?: "not_started" | "in_progress" | "completed"
-			passed?: boolean
-			lastAccessedAt?: string | null
-			last_accessed_at?: string | null
-		}
-		return {
-			progressPercent: data.progressPercent ?? data.progress_percent ?? 0,
-			completion: data.completion ?? "not_started",
-			passed: data.passed ?? false,
-			lastAccessedAt: data.lastAccessedAt ?? data.last_accessed_at ?? null,
-		}
+		const data = this.unwrapLmsPayload(raw)
+		const parsed = parseLmsProgressPayload(data)
+		this.logger.debug(
+			`[lms] progress/query ${input.id} class=${input.classCode} -> ${parsed.progressPercent}% ${parsed.completion} passed=${parsed.passed}`
+		)
+		return parsed
 	}
 
 	async validateCertificate(
@@ -716,33 +988,13 @@ export class LmsClient {
 			"/integration/certificates/query",
 			this.toCertificateRequestBody(input)
 		)
-		const data = (raw ?? {}) as {
-			issued?: boolean
-			certificateNumber?: string
-			certificate_number?: string
-			issuedAt?: string
-			issued_at?: string
-			downloadUrl?: string
-			download_url?: string
-			verifyUrl?: string
-			verify_url?: string
-		}
-		const issued = data.issued ?? false
-		if (!issued) return { issued: false }
-		const certificateNumber = data.certificateNumber ?? data.certificate_number
-		const downloadUrl =
-			data.downloadUrl ??
-			data.download_url ??
-			(certificateNumber
-				? (this.buildCertificateDownloadUrl(certificateNumber, input.classCode) ?? undefined)
-				: undefined)
-		return {
-			issued: true,
-			certificateNumber,
-			issuedAt: data.issuedAt ?? data.issued_at,
-			downloadUrl,
-			verifyUrl: data.verifyUrl ?? data.verify_url,
-		}
+		const parsed = parseLmsCertificatePayload(raw, input.classCode, (num, code) =>
+			this.buildCertificateDownloadUrl(num, code)
+		)
+		this.logger.debug(
+			`[lms] certificates/query ${input.id} class=${input.classCode} -> issued=${parsed.issued}${parsed.issued && parsed.certificateNumber ? ` number=${parsed.certificateNumber}` : ""}`
+		)
+		return parsed
 	}
 
 	/**

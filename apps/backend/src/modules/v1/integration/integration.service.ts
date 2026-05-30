@@ -2,6 +2,7 @@ import { Injectable, Logger } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { eq } from "drizzle-orm"
+import type { Response } from "express"
 
 import { enpProfiles, users } from "@repo/db/schema"
 
@@ -9,7 +10,7 @@ import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { buildLmsUpsertInput } from "@/services/lms/build-lms-upsert-input"
-import { LmsClient } from "@/services/lms/lms.client"
+import { isLmsTrainingComplete, LmsClient } from "@/services/lms/lms.client"
 
 type StartTrainingDto = V1Outputs["integration"]["startTraining"]
 type SyncAccountDto = V1Outputs["integration"]["syncAccount"]
@@ -18,6 +19,17 @@ type CertificateDto = V1Outputs["integration"]["certificate"]
 type SimulateDto = V1Outputs["integration"]["simulateCompletion"]
 
 const DEFAULT_CLASS_CODE = "ENP-BATCH-DEFAULT"
+
+function isLmsIntegrationConfigured(): boolean {
+	return Boolean(env.LMS_INTEGRATION_BASE_URL?.trim())
+}
+
+/** True when a stored id was invented locally — not issued by QLearn. */
+function isLocallyGeneratedCertificateId(certificateId: string | null | undefined): boolean {
+	if (!certificateId?.trim()) return false
+	const id = certificateId.trim().toUpperCase()
+	return id.startsWith("QL-ENP-") || id.startsWith("QL-LMS-")
+}
 
 /** QLearn create-code body: where the learner lands on QLearn after SSO (course view). */
 function lmsCreateCodeRedirectUri(): string {
@@ -38,11 +50,45 @@ function lmsQlegalReturnUri(): string {
 	return `${publicAppUrl()}/sso/callback`
 }
 
+/** Browser-facing download route (proxies QLearn integration API with server credentials). */
+function qlegalLmsCertificateDownloadUrl(asAttachment = true): string {
+	const base = `${publicAppUrl()}/api/v1/integration/lms/training/certificate/download`
+	return asAttachment ? `${base}?download=1` : base
+}
+
 @Injectable()
 export class IntegrationService {
 	private readonly log = new Logger(IntegrationService.name)
 
 	constructor(private readonly lms: LmsClient) {}
+
+	/** Persist QLearn `certificateNumber` on the ENP profile (never a locally invented id). */
+	private async reconcileQlearnCertificateId(
+		userId: string,
+		certificateNumber: string
+	): Promise<void> {
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		if (!enp) return
+		if (
+			enp.certificateId === certificateNumber &&
+			enp.certificateStatus === "certified" &&
+			!isLocallyGeneratedCertificateId(enp.certificateId)
+		) {
+			return
+		}
+		await db
+			.update(enpProfiles)
+			.set({
+				certificateId: certificateNumber,
+				certificateStatus: "certified",
+				updatedAt: new Date(),
+			})
+			.where(eq(enpProfiles.userId, userId))
+	}
 
 	private shouldCallEnrollment(): boolean {
 		return env.LMS_INTEGRATION_ENROLLMENT_MODE !== "skip"
@@ -71,6 +117,7 @@ export class IntegrationService {
 		const classCode = env.LMS_INTEGRATION_DEFAULT_CLASS_CODE?.trim() ?? DEFAULT_CLASS_CODE
 		const redirectUri = lmsCreateCodeRedirectUri()
 		const qlegalReturnUri = lmsQlegalReturnUri()
+		const courseId = env.LMS_INTEGRATION_DEFAULT_COURSE_ID?.trim() || undefined
 
 		const liveBase = env.LMS_INTEGRATION_BASE_URL?.trim()
 		if (
@@ -127,6 +174,7 @@ export class IntegrationService {
 				redirectUri,
 				qlegalReturnUri,
 				classCode,
+				courseId,
 			})
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err)
@@ -270,6 +318,22 @@ export class IntegrationService {
 
 		try {
 			const progress = await this.lms.getProgress({ id: userId, classCode })
+			let cert: Awaited<ReturnType<LmsClient["getCertificate"]>> | null = null
+			try {
+				cert = await this.lms.getCertificate({ id: userId, classCode })
+			} catch {
+				// certificate optional for progress display
+			}
+			if (isLmsTrainingComplete(progress, cert)) {
+				return {
+					enrolled: true,
+					classCode,
+					progressPercent: Math.max(progress.progressPercent, 100),
+					completion: "completed",
+					passed: true,
+					lastAccessedAt: progress.lastAccessedAt,
+				}
+			}
 			return {
 				enrolled: true,
 				classCode,
@@ -299,28 +363,70 @@ export class IntegrationService {
 		}
 
 		const cert = await this.lms.getCertificate({ id: userId, classCode })
-		if (
-			!cert.issued ||
-			!cert.certificateNumber ||
-			!cert.issuedAt ||
-			!cert.downloadUrl ||
-			!cert.verifyUrl
-		) {
+		if (!cert.issued || !cert.certificateNumber) {
 			return { issued: false }
+		}
+		if (isLmsIntegrationConfigured()) {
+			await this.reconcileQlearnCertificateId(userId, cert.certificateNumber)
 		}
 		return {
 			issued: true,
 			certificateNumber: cert.certificateNumber,
-			issuedAt: cert.issuedAt,
-			downloadUrl: cert.downloadUrl,
-			verifyUrl: cert.verifyUrl,
+			issuedAt: cert.issuedAt ?? new Date().toISOString(),
+			downloadUrl: qlegalLmsCertificateDownloadUrl(true),
+			verifyUrl:
+				cert.verifyUrl ??
+				`https://qlearn.quanbyit.com/student/certificates`,
 		}
+	}
+
+	/** Stream QLearn certificate PDF through qLegal (session auth → integration API key). */
+	async streamCertificateDownload(
+		userId: string,
+		res: Response,
+		opts?: { download?: boolean }
+	): Promise<void> {
+		const classCode = env.LMS_INTEGRATION_DEFAULT_CLASS_CODE?.trim()
+		if (!classCode) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "LMS integration class code is not configured.",
+			})
+		}
+
+		const cert = await this.lms.getCertificate({ id: userId, classCode })
+		if (!cert.issued || !cert.certificateNumber) {
+			throw new ORPCError("NOT_FOUND", {
+				message: "QLearn certificate is not issued yet.",
+			})
+		}
+
+		const file = await this.lms.downloadCertificateFile({
+			certificateNumber: cert.certificateNumber,
+			classCode,
+		})
+
+		const filename = `qlearn-certificate-${cert.certificateNumber}.pdf`
+		res.setHeader("Content-Type", file.contentType)
+		res.setHeader(
+			"Content-Disposition",
+			opts?.download
+				? `attachment; filename="${filename}"`
+				: `inline; filename="${filename}"`
+		)
+		res.setHeader("Cache-Control", "private, max-age=300")
+		res.status(200).send(file.buffer)
 	}
 
 	async simulateCompletion(userId: string): Promise<SimulateDto> {
 		if (env.NODE_ENV === "production") {
 			throw new ORPCError("FORBIDDEN", {
 				message: "simulateCompletion is disabled in production.",
+			})
+		}
+		if (isLmsIntegrationConfigured()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"simulateCompletion is disabled when QLearn LMS integration is active. Complete the course on QLearn and sync progress.",
 			})
 		}
 		const [enp] = await db
@@ -333,7 +439,8 @@ export class IntegrationService {
 		}
 
 		const now = new Date()
-		const certificateId = enp.certificateId ?? `QL-LMS-${randomUUID().slice(0, 8).toUpperCase()}`
+		const certificateId =
+			enp.certificateId ?? `QL-LMS-DEV-${randomUUID().slice(0, 8).toUpperCase()}`
 
 		await db
 			.update(enpProfiles)
@@ -348,10 +455,25 @@ export class IntegrationService {
 		return { success: true, certificateId }
 	}
 
-	/** Used by onboarding: mark course complete when QLearn reports completion. */
+	/** Used by onboarding: mark course + QLearn Final Quiz complete when progress reports passed/completed. */
 	async syncCourseCompletionFromLms(userId: string): Promise<{ completed: boolean }> {
+		const classCode = env.LMS_INTEGRATION_DEFAULT_CLASS_CODE?.trim()
 		const progress = await this.getProgress(userId)
-		if (progress.completion !== "completed" && !progress.passed) {
+
+		let certificate: Awaited<ReturnType<LmsClient["getCertificate"]>> | null = null
+		if (classCode) {
+			try {
+				certificate = await this.lms.getCertificate({ id: userId, classCode })
+			} catch (err) {
+				const msg = err instanceof Error ? err.message : String(err)
+				this.log.warn(`syncCourseCompletion certificate lookup failed user=${userId}: ${msg}`)
+			}
+		}
+
+		if (!isLmsTrainingComplete(progress, certificate)) {
+			this.log.warn(
+				`syncCourseCompletion not ready user=${userId} progressPercent=${progress.progressPercent} completion=${progress.completion} passed=${progress.passed} certIssued=${certificate?.issued ?? false}`
+			)
 			return { completed: false }
 		}
 
@@ -360,14 +482,28 @@ export class IntegrationService {
 			.from(enpProfiles)
 			.where(eq(enpProfiles.userId, userId))
 			.limit(1)
-		if (!enp || enp.courseCompletedAt) {
-			return { completed: Boolean(enp?.courseCompletedAt) }
+		if (!enp) {
+			return { completed: false }
+		}
+
+		if (enp.courseCompletedAt && enp.certificateStatus !== "none") {
+			if (certificate?.issued && certificate.certificateNumber) {
+				await this.reconcileQlearnCertificateId(userId, certificate.certificateNumber)
+			}
+			return { completed: true }
 		}
 
 		const now = new Date()
 		await db
 			.update(enpProfiles)
-			.set({ courseCompletedAt: now, updatedAt: now })
+			.set({
+				courseCompletedAt: enp.courseCompletedAt ?? now,
+				certificateStatus: "certified",
+				...(certificate?.issued && certificate.certificateNumber
+					? { certificateId: certificate.certificateNumber }
+					: {}),
+				updatedAt: now,
+			})
 			.where(eq(enpProfiles.userId, userId))
 
 		return { completed: true }

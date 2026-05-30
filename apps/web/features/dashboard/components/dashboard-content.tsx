@@ -53,6 +53,17 @@ import {
 } from "@/features/dashboard/api/dashboard.hooks"
 import { BecomeEnpCard } from "@/features/dashboard/components/become-enp-card"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
+import { env } from "@/env"
+import {
+	downloadLmsCertificate,
+	isLocallyGeneratedCertificateId,
+	isLmsCertificateDownloadAvailable,
+	isQlearnCertificateId,
+} from "@/features/integration/lib/lms-certificate-download"
+import {
+	useLmsTrainingCertificateQuery,
+	useSyncLmsCourseCompletionMutation,
+} from "@/features/onboarding/api/lms-training.hooks"
 
 const SC_EFILING_URL = "https://efiling.sc.judiciary.gov.ph"
 function maintenanceNoticeCopy(window: MaintenanceWindow): string {
@@ -158,7 +169,9 @@ function certRefForTile(profile: UserProfile): string {
 }
 
 function displayCertificateId(profile: UserProfile): string {
-	if (profile.certificateId) return profile.certificateId
+	if (profile.certificateId && !isLocallyGeneratedCertificateId(profile.certificateId)) {
+		return profile.certificateId
+	}
 	try {
 		const created =
 			profile.createdAt instanceof Date ? profile.createdAt : new Date(profile.createdAt)
@@ -364,8 +377,23 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const ob = onboardingCopy(profile.onboardingStep)
 	const kyc = kycCopy(profile.identityStatus)
 	const cert = certificationCopy(profile.certificateStatus)
-	const certId = displayCertificateId(profile)
+	const lmsEnabled = env.NEXT_PUBLIC_ENABLE_LMS_INTEGRATION === "true"
 	const certified = profile.certificateStatus === "active"
+	const qlearnCertQ = useLmsTrainingCertificateQuery(lmsEnabled && certified)
+	const syncFromQlearn = useSyncLmsCourseCompletionMutation()
+	const qlearnCert =
+		qlearnCertQ.data && "issued" in qlearnCertQ.data && qlearnCertQ.data.issued
+			? qlearnCertQ.data
+			: null
+	const profileCertId =
+		profile.certificateId && !isLocallyGeneratedCertificateId(profile.certificateId)
+			? profile.certificateId
+			: null
+	const certId = lmsEnabled
+		? (qlearnCert?.certificateNumber ??
+			(isQlearnCertificateId(profileCertId) ? profileCertId : null) ??
+			(qlearnCertQ.isLoading ? "Loading from QLearn…" : "Not issued by QLearn yet"))
+		: displayCertificateId(profile)
 	const certRef = certRefForTile(profile)
 	const scTop = scCommissionBadge(profile)
 	const scDetail = scCommissionDetail(profile)
@@ -378,6 +406,32 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 		} catch {
 			toast.error("Could not copy to clipboard")
 		}
+	}
+
+	const onDownloadCertificate = () => {
+		if (lmsEnabled || isQlearnCertificateId(certId) || isQlearnCertificateId(profileCertId)) {
+			void downloadLmsCertificate()
+			return
+		}
+		if (isLmsCertificateDownloadAvailable(profileCertId)) {
+			void downloadLmsCertificate()
+			return
+		}
+		toast.message("Certificate PDF", {
+			description: "Download will be available from your certification record.",
+		})
+	}
+
+	const onRefreshQlearnCertificate = () => {
+		void syncFromQlearn
+			.mutateAsync(undefined)
+			.then(() => {
+				void qlearnCertQ.refetch()
+				toast.success("Refreshed certificate from QLearn")
+			})
+			.catch((e: unknown) =>
+				toast.error(e instanceof Error ? e.message : "Could not refresh from QLearn")
+			)
 	}
 
 	const certSubtitle =
@@ -456,43 +510,81 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			{/* Certificate */}
 			<Card className="border-border shadow-sm">
 				<CardHeader>
-					<CardTitleWithIcon icon={LicenseFreeIcons}>Your Certificate</CardTitleWithIcon>
+					<CardTitleWithIcon icon={LicenseFreeIcons}>
+						{lmsEnabled ? "Your QLearn Certificate" : "Your Certificate"}
+					</CardTitleWithIcon>
+					{lmsEnabled ? (
+						<CardDescription className="pl-[42px]">
+							Issued by QLearn after you pass the Final Quiz on{" "}
+							<strong>Mastering Quanby Legal</strong>.
+						</CardDescription>
+					) : null}
 				</CardHeader>
 				<CardContent className="space-y-4">
 					<div className="bg-muted/40 border-border/60 rounded-md border px-3 py-2.5 font-mono text-sm break-all">
 						{certId}
 					</div>
+					{qlearnCert ? (
+						<p className="text-muted-foreground text-sm">
+							Issued {new Date(qlearnCert.issuedAt).toLocaleDateString()} · download pulls the PDF
+							from QLearn ({qlearnCert.certificateNumber})
+						</p>
+					) : lmsEnabled && certified && !qlearnCertQ.isLoading ? (
+						<p className="text-muted-foreground text-sm">
+							QLearn has not returned a certificate yet. Click refresh after completing the Final
+							Quiz on QLearn.
+						</p>
+					) : null}
 					<div className="flex flex-wrap gap-2">
 						<Button
 							type="button"
 							size="lg"
-							disabled={!certified}
-							onClick={() =>
-								toast.message("Certificate PDF", {
-									description: "Download will be available from your certification record.",
-								})
-							}
+							disabled={!certified || (lmsEnabled && !qlearnCert && qlearnCertQ.isLoading)}
+							onClick={onDownloadCertificate}
 						>
 							<HugeiconsIcon icon={Download04FreeIcons} className="mr-2 size-4" strokeWidth={2} />
-							Download Certificate
+							{lmsEnabled ? "Download QLearn Certificate" : "Download Certificate"}
 						</Button>
+						{lmsEnabled ? (
+							<Button
+								type="button"
+								variant="outline"
+								size="lg"
+								disabled={syncFromQlearn.isPending}
+								onClick={onRefreshQlearnCertificate}
+							>
+								<HugeiconsIcon icon={Refresh01FreeIcons} className="mr-2 size-4" strokeWidth={2} />
+								{syncFromQlearn.isPending ? "Refreshing…" : "Refresh from QLearn"}
+							</Button>
+						) : null}
 						<Button type="button" variant="outline" size="lg" onClick={copyId}>
 							<HugeiconsIcon icon={Copy01FreeIcons} className="mr-2 size-4" strokeWidth={2} />
 							Copy Certificate ID
 						</Button>
-						<Button
-							type="button"
-							variant="outline"
-							size="lg"
-							onClick={() =>
-								toast.message("Regenerate certificate", {
-									description: "Contact support if you need a certificate re-issued.",
-								})
-							}
-						>
-							<HugeiconsIcon icon={Refresh01FreeIcons} className="mr-2 size-4" strokeWidth={2} />
-							Regenerate Certificate
-						</Button>
+						{qlearnCert?.verifyUrl ? (
+							<a
+								href={qlearnCert.verifyUrl}
+								target="_blank"
+								rel="noopener noreferrer"
+								className={buttonVariants({ variant: "outline", size: "lg" })}
+							>
+								View on QLearn
+							</a>
+						) : !lmsEnabled ? (
+							<Button
+								type="button"
+								variant="outline"
+								size="lg"
+								onClick={() =>
+									toast.message("Regenerate certificate", {
+										description: "Contact support if you need a certificate re-issued.",
+									})
+								}
+							>
+								<HugeiconsIcon icon={Refresh01FreeIcons} className="mr-2 size-4" strokeWidth={2} />
+								Regenerate Certificate
+							</Button>
+						) : null}
 					</div>
 				</CardContent>
 			</Card>
@@ -590,11 +682,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 									type="button"
 									variant="outline"
 									disabled={!certified}
-									onClick={() =>
-										toast.message("Certificate for SC", {
-											description: "Use Download Certificate above for your submission package.",
-										})
-									}
+									onClick={onDownloadCertificate}
 								>
 									Download Certificate for SC Submission
 								</Button>

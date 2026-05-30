@@ -24,6 +24,8 @@ export const env = createEnv({
 		INTERNAL_API_BASE_URL: z.url().optional(),
 		/** Nest origin for Next dev rewrites + RSC server-to-server fetches (must match apps/backend PORT). */
 		BACKEND_PROXY_ORIGIN: z.url().optional(),
+		/** Staff password for onboarding manual-completion unlock (server-only). */
+		ONBOARDING_MANUAL_UNLOCK_PASSWORD: z.string().min(1).optional(),
 	},
 
 	/**
@@ -57,6 +59,7 @@ export const env = createEnv({
 		NODE_ENV: process.env.NODE_ENV,
 		INTERNAL_API_BASE_URL: process.env.INTERNAL_API_BASE_URL,
 		BACKEND_PROXY_ORIGIN: process.env.BACKEND_PROXY_ORIGIN,
+		ONBOARDING_MANUAL_UNLOCK_PASSWORD: process.env.ONBOARDING_MANUAL_UNLOCK_PASSWORD,
 
 		// Client-side variables
 		NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,

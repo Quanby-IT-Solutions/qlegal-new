@@ -15,8 +15,8 @@ QLegal connects **ENP onboarding** to **QLearn** so learners can open the certif
 | 3 | Learner takes course | (QLearn UI) | — |
 | 4 | Progress | `POST /api/v1/integration/progress/query` `{ id, classCode }` | `getProgress`, `syncCourseCompletion` |
 | 5 | Certificate | `POST /api/v1/integration/certificates/query` `{ id, classCode }` | `getCertificate` |
-| 5b | Download cert | `GET /api/v1/integration/certificates/:certificateNumber/download?classCode=…` | `downloadUrl` from query or `buildCertificateDownloadUrl` |
-| 6 | Reflect in QLegal | — | `syncCourseCompletion` → `courseCompletedAt` |
+| 5b | Download cert | `GET /api/v1/integration/certificates/:certificateNumber/download?classCode=…` | qLegal proxy: `GET /api/v1/integration/lms/training/certificate/download?download=1` (session auth → integration API key) |
+| 6 | Reflect in QLegal | — | `syncCourseCompletion` → `courseCompletedAt` + certified (QLearn Final Quiz replaces the legacy in-app 50-question exam) |
 
 **Legacy (removed on QLearn):** `POST /integration/course-enrollments` — QLegal skips when `LMS_INTEGRATION_ENROLLMENT_MODE=skip` (default).
 
@@ -33,7 +33,7 @@ QLegal connects **ENP onboarding** to **QLearn** so learners can open the certif
 }
 ```
 
-**Response** → browser navigates to `redirectUrl`:
+**Response** → browser opens `redirectUrl` in a **new tab** (QLegal web):
 
 ```json
 {
@@ -82,4 +82,8 @@ QLegal connects **ENP onboarding** to **QLearn** so learners can open the certif
 
 1. **Upsert** creates the learner (visible in user management).
 2. **`/sso/callback` on qlearn.quanbyit.com** redeems `code`, sets session cookie, redirects to `redirect` (course). Without this, users land on `/login` even when create-code returns 200.
-3. **Progress / certificates** APIs return accurate data for sync.
+3. **First-time theme onboarding** must honor the `redirect` query param (and optional `courseId`) from the SSO handoff — after the learner picks a theme, send them to the course URL (e.g. `/student/courses/view?id=crs_…`), **not** the student dashboard. QLegal always sends:
+   ```
+   /sso/callback?code=…&classCode=…&redirect=https://qlearn.quanbyit.com/student/courses/view?id=crs_…&courseId=crs_…
+   ```
+4. **Progress / certificates** APIs return accurate data for sync.

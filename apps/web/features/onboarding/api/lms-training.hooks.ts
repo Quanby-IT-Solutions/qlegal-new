@@ -37,6 +37,14 @@ export function useStartQLearnCourseMutation() {
 	})
 }
 
+export function useLmsTrainingCertificateQuery(enabled = true) {
+	return useQuery({
+		...api.integration.certificate.queryOptions(),
+		enabled,
+		staleTime: 60 * 1000,
+	})
+}
+
 export function useSyncLmsCourseCompletionMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -50,6 +58,9 @@ export function useSyncLmsCourseCompletionMutation() {
 			})
 			void queryClient.invalidateQueries({
 				queryKey: api.integration.progress.queryOptions().queryKey,
+			})
+			void queryClient.invalidateQueries({
+				queryKey: api.integration.certificate.queryOptions().queryKey,
 			})
 		},
 	})

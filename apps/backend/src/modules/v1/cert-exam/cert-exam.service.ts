@@ -508,7 +508,7 @@ export class CertExamService {
 			.limit(1)
 		const email = urow?.email
 
-		if (passed && enp) {
+		if (passed && enp && !env.LMS_INTEGRATION_BASE_URL?.trim()) {
 			const certificateId = `QL-ENP-${randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`
 			const fullName = `${enp.firstName} ${enp.lastName}`.trim()
 			const pdfBytes = await this.buildCertificatePdf({ name: fullName, certificateId })
