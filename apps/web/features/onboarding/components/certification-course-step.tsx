@@ -499,7 +499,11 @@ function InlineCertificationCourseStep() {
 	)
 }
 
-export function CertificationCourseStep({ lmsIntegrationEnabled }: { lmsIntegrationEnabled: boolean }) {
+export function CertificationCourseStep({
+	lmsIntegrationEnabled,
+}: {
+	lmsIntegrationEnabled: boolean
+}) {
 	if (lmsIntegrationEnabled) {
 		return <QLearnCertificationCourseStep />
 	}

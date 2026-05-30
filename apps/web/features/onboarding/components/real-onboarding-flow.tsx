@@ -22,12 +22,12 @@ import { CertificationCourseStep } from "@/features/onboarding/components/certif
 import { EnpCertExamStep } from "@/features/onboarding/components/enp-cert-exam-step"
 import { EnpProfessionalProfileStep } from "@/features/onboarding/components/enp-professional-profile-step"
 import { HorizontalStepper } from "@/features/onboarding/components/horizontal-stepper"
+import { isLmsOnboardingEnabled } from "@/features/onboarding/lib/lms-onboarding-enabled"
 import {
 	onboardingCurrentHeadline,
 	onboardingCurrentSupportingCopy,
 	resolveOnboardingStepper,
 } from "@/features/onboarding/lib/onboarding-step-labels"
-import { isLmsOnboardingEnabled } from "@/features/onboarding/lib/lms-onboarding-enabled"
 
 function OnboardingFrame({
 	profile,
