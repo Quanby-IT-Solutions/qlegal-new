@@ -28,7 +28,6 @@ import {
 	onboardingCurrentSupportingCopy,
 	resolveOnboardingStepper,
 } from "@/features/onboarding/lib/onboarding-step-labels"
-import { isLmsOnboardingEnabled } from "@/features/onboarding/lib/lms-onboarding-enabled"
 
 function OnboardingFrame({
 	profile,
