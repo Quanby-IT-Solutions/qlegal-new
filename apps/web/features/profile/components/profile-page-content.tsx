@@ -405,9 +405,9 @@ export function ProfilePageContent() {
 												/>
 												<Input
 													id="nc-ibp-date"
-													type="date"
 													value={form.ibpDate}
 													onChange={e => update("ibpDate", e.target.value)}
+													placeholder="Dec 18, 2024 (for 2025)"
 												/>
 											</div>
 											<div className="space-y-1.5 sm:col-span-2">

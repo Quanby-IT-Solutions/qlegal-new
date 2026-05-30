@@ -277,7 +277,8 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 	ptrLocation: t.text("ptr_location"),
 	ptrDate: t.timestamp("ptr_date"),
 	ibpNo: t.text("ibp_no"),
-	ibpDate: t.timestamp("ibp_date"),
+	/** Display string for DocOnChain seal, e.g. `Dec 18, 2024 (for 2025)` */
+	ibpDate: t.text("ibp_date"),
 	mcleNo: t.text("mcle_no"),
 	mclePeriod: t.text("mcle_period"),
 	mcleDate: t.timestamp("mcle_date"),
