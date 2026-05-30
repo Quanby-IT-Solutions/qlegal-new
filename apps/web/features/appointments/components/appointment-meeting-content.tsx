@@ -8,7 +8,12 @@ import { ConnectionStateToast, LiveKitRoom, RoomAudioRenderer } from "@livekit/c
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { Appointment, JoinTokenPayload, MeetingRecording } from "@repo/contracts"
+import type {
+	Appointment,
+	JoinTokenPayload,
+	MeetingRecording,
+	SessionChatMessage,
+} from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -26,6 +31,7 @@ import {
 import {
 	useDeleteMeetingRecordingMutation,
 	useMeetingRecordingsQuery,
+	useSessionChatQuery,
 } from "@/features/appointments/api/meeting.hooks"
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
@@ -101,13 +107,29 @@ export function AppointmentMeetingContent({
 	React.useEffect(() => {
 		if (!payload?.sessionRoomId) return undefined
 		const roomId = payload.sessionRoomId
-		void joinSessionRoom(roomId).catch(() => {
-			/* chat/recording notices degrade gracefully if WS join fails */
+		void joinSessionRoom(roomId).catch(error => {
+			if (env.NODE_ENV === "development") {
+				// eslint-disable-next-line no-console
+				console.error("[qlegal-ws] Failed to join session room", { roomId, error })
+				toast.warning("Could not join the realtime session room. Check the browser console.")
+			}
 		})
 		return () => {
 			leaveSessionRoom(roomId)
 		}
 	}, [payload?.sessionRoomId])
+
+	const chatQ = useSessionChatQuery(payload?.sessionRoomId)
+
+	React.useEffect(() => {
+		if (!payload?.sessionRoomId) return undefined
+		const roomId = payload.sessionRoomId
+		const off = subscribeQlegalEvent("session:chat", event => {
+			if (event.sessionRoomId !== roomId) return
+			void chatQ.refetch()
+		})
+		return () => off()
+	}, [payload?.sessionRoomId, chatQ.refetch])
 
 	React.useEffect(() => {
 		const off = subscribeQlegalEvent("appointments:updated", p => {
@@ -433,7 +455,7 @@ export function AppointmentMeetingContent({
 								Invite guest
 							</Button>
 						) : null}
-						{isEnp ? (
+						{isEnp || isGuestParticipant ? (
 							<MeetingRecorderButton
 								appointmentId={appointmentId}
 								sessionRoomId={payload.sessionRoomId}
@@ -560,11 +582,14 @@ export function AppointmentMeetingContent({
 									</TabsContent>
 									<TabsContent
 										value="chat"
+										keepMounted
 										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
 									>
 										<SessionChatPanel
 											sessionRoomId={payload.sessionRoomId}
 											selfDisplayHint={payload.displayName}
+											messages={(chatQ.data as SessionChatMessage[] | undefined) ?? []}
+											isLoading={chatQ.isLoading}
 										/>
 									</TabsContent>
 									<TabsContent
@@ -627,7 +652,12 @@ export function AppointmentMeetingContent({
 				/>
 			) : null}
 
-			<MeetingRecordingNoticeOverlay sessionRoomId={payload.sessionRoomId} isEnp={isEnp} />
+			<MeetingRecordingNoticeOverlay
+				sessionRoomId={payload.sessionRoomId}
+				isEnp={isEnp}
+				selfUserId={session?.user?.id ?? null}
+				onLeave={onLeave}
+			/>
 		</div>
 	)
 }
