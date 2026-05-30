@@ -1,16 +1,13 @@
 import type { UserProfile } from "@repo/contracts"
 import type { clientProfiles, enpProfiles } from "@repo/db/schema"
 
-import { env } from "@/config/env.config"
-
 type OnboardingStep = UserProfile["onboardingStep"]
 type EnpRow = typeof enpProfiles.$inferSelect
 
 /** QLearn hosts course + Final Quiz; in-app cert exam is for non-LMS onboarding only. */
 function isLmsCertificationPath(): boolean {
-	return Boolean(env.LMS_INTEGRATION_BASE_URL?.trim())
+	return Boolean(process.env.LMS_INTEGRATION_BASE_URL?.trim())
 }
-
 function isEnpPracticeProfileComplete(enp: EnpRow): boolean {
 	return (
 		Boolean(enp.phoneE164?.trim()) &&
