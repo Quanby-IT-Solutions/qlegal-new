@@ -131,8 +131,7 @@ function MeetingDocumentsPosTotal({
 	stickyFooter?: boolean
 }) {
 	const feeSummary = summarizeDocumentFees(items)
-	const showPaymentStatus =
-		paymentStatus?.required === true && (paymentStatus.totalFeePhp ?? 0) > 0
+	const showPaymentStatus = paymentStatus?.required === true && (paymentStatus.totalFeePhp ?? 0) > 0
 
 	return (
 		<div

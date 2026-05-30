@@ -13,8 +13,7 @@ export function looksLikeQlegalOrpcErrorBody(text: string): boolean {
 	const t = text.trim()
 	if (!t.startsWith("{")) return false
 	return (
-		t.includes('"defined"') &&
-		(t.includes("INTERNAL_SERVER_ERROR") || t.includes('"status":500'))
+		t.includes('"defined"') && (t.includes("INTERNAL_SERVER_ERROR") || t.includes('"status":500'))
 	)
 }
 

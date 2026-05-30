@@ -35,9 +35,7 @@ export function resolveSsoCodeExpiresInSeconds(
 	fallbackSeconds: number
 ): number {
 	const direct =
-		asNumber(data.expiresInSeconds) ??
-		asNumber(data.expiresIn) ??
-		asNumber(data.expires_in)
+		asNumber(data.expiresInSeconds) ?? asNumber(data.expiresIn) ?? asNumber(data.expires_in)
 	if (direct !== undefined && direct > 0) return direct
 
 	const expiresAt =

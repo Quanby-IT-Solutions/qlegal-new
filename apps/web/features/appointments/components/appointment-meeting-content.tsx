@@ -619,9 +619,7 @@ export function AppointmentMeetingContent({
 										<TabsTrigger value="docs" className="text-xs">
 											<span className="inline-flex items-center gap-1">
 												Docs
-												{isEnp &&
-												paymentStatus?.required &&
-												paymentStatus.totalFeePhp > 0 ? (
+												{isEnp && paymentStatus?.required && paymentStatus.totalFeePhp > 0 ? (
 													<span
 														className={cn(
 															"size-1.5 shrink-0 rounded-full",

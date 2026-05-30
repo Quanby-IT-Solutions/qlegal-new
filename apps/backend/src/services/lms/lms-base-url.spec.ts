@@ -13,15 +13,13 @@ describe("validateLmsIntegrationBaseUrl", () => {
 	})
 
 	it("rejects QLegal staging host", () => {
-		expect(() =>
-			validateLmsIntegrationBaseUrl("https://stg-qlegal.quanbyai.com/api/v1")
-		).toThrow(/must not point at the QLegal app/)
+		expect(() => validateLmsIntegrationBaseUrl("https://stg-qlegal.quanbyai.com/api/v1")).toThrow(
+			/must not point at the QLegal app/
+		)
 	})
 
 	it("rejects docker internal backend alias", () => {
-		expect(() => validateLmsIntegrationBaseUrl("http://backend:3000/api/v1")).toThrow(
-			/qlearn-core/
-		)
+		expect(() => validateLmsIntegrationBaseUrl("http://backend:3000/api/v1")).toThrow(/qlearn-core/)
 	})
 
 	it("rejects same host as public app", () => {
@@ -45,9 +43,7 @@ describe("looksLikeQlegalOrpcErrorBody", () => {
 
 describe("misconfiguredLmsBaseUrlMessage", () => {
 	it("returns null for valid QLearn URL", () => {
-		expect(
-			misconfiguredLmsBaseUrlMessage("https://qlearn-core.quanbyit.com/api/v1")
-		).toBeNull()
+		expect(misconfiguredLmsBaseUrlMessage("https://qlearn-core.quanbyit.com/api/v1")).toBeNull()
 	})
 })
 
