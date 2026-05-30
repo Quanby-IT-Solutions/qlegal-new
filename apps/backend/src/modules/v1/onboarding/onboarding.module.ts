@@ -1,7 +1,7 @@
 import { Module } from "@nestjs/common"
 
-import { IntegrationModule } from "@/modules/v1/integration/integration.module"
 import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
+import { IntegrationModule } from "@/modules/v1/integration/integration.module"
 
 import { HypervergeWebhookController } from "./hyperverge-webhook.controller"
 import { HypervergeWebhookService } from "./hyperverge-webhook.service"

@@ -206,86 +206,86 @@ export function AppointmentsContent() {
 					</div>
 				) : (
 					<>
-					{appointments.map(a => {
-						const meetingStarted = a.status === "in_session" && a.canRejoin
-						const meetingConfirmed = a.status === "confirmed"
-						const showJoinSlot = (meetingStarted || meetingConfirmed) && kycVerified
-						const showKycHint = canAccessMeetingLobby(a) && !kycVerified
-						return (
-							<Card key={a.id}>
-								<CardContent className="space-y-3 py-4">
-									<div className="flex items-center justify-between gap-3">
-										<div>
-											<p className="text-sm font-semibold">{a.enpName}</p>
-											<p className="text-muted-foreground text-xs">
-												{a.title} ·{" "}
-												{a.sessionMode === "in_person"
-													? SESSION_MODE_LABELS.in_person
-													: SESSION_MODE_LABELS[a.sessionMode]}
+						{appointments.map(a => {
+							const meetingStarted = a.status === "in_session" && a.canRejoin
+							const meetingConfirmed = a.status === "confirmed"
+							const showJoinSlot = (meetingStarted || meetingConfirmed) && kycVerified
+							const showKycHint = canAccessMeetingLobby(a) && !kycVerified
+							return (
+								<Card key={a.id}>
+									<CardContent className="space-y-3 py-4">
+										<div className="flex items-center justify-between gap-3">
+											<div>
+												<p className="text-sm font-semibold">{a.enpName}</p>
+												<p className="text-muted-foreground text-xs">
+													{a.title} ·{" "}
+													{a.sessionMode === "in_person"
+														? SESSION_MODE_LABELS.in_person
+														: SESSION_MODE_LABELS[a.sessionMode]}
+												</p>
+											</div>
+											<div className="flex shrink-0 items-center gap-2">
+												<Badge variant={STATUS_VARIANT[a.status]}>{STATUS_LABELS[a.status]}</Badge>
+												{showJoinSlot &&
+													(meetingStarted ? (
+														<Link
+															href={`/appointments/${a.id}/lobby` as Route}
+															className={cn(
+																buttonVariants({ size: "sm", variant: "default" }),
+																"inline-flex"
+															)}
+														>
+															Join meeting
+														</Link>
+													) : (
+														<button
+															type="button"
+															disabled
+															aria-disabled="true"
+															title="The notary hasn't started this meeting yet"
+															className={cn(
+																buttonVariants({ size: "sm", variant: "default" }),
+																"inline-flex cursor-not-allowed opacity-50"
+															)}
+														>
+															Join meeting
+														</button>
+													))}
+												{showKycHint && (
+													<span
+														className="text-muted-foreground text-xs"
+														title="Complete identity verification on your Profile first."
+													>
+														Verify identity on Profile to join
+													</span>
+												)}
+											</div>
+										</div>
+										<p className="text-muted-foreground text-xs">
+											{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
+										</p>
+										{a.status === "pending" ? (
+											<p className="text-muted-foreground text-xs leading-snug">
+												Join appears after your notary confirms this booking (not when the calendar
+												time alone passes).
 											</p>
-										</div>
-										<div className="flex shrink-0 items-center gap-2">
-											<Badge variant={STATUS_VARIANT[a.status]}>{STATUS_LABELS[a.status]}</Badge>
-											{showJoinSlot &&
-												(meetingStarted ? (
-													<Link
-														href={`/appointments/${a.id}/lobby` as Route}
-														className={cn(
-															buttonVariants({ size: "sm", variant: "default" }),
-															"inline-flex"
-														)}
-													>
-														Join meeting
-													</Link>
-												) : (
-													<button
-														type="button"
-														disabled
-														aria-disabled="true"
-														title="The notary hasn't started this meeting yet"
-														className={cn(
-															buttonVariants({ size: "sm", variant: "default" }),
-															"inline-flex cursor-not-allowed opacity-50"
-														)}
-													>
-														Join meeting
-													</button>
-												))}
-											{showKycHint && (
-												<span
-													className="text-muted-foreground text-xs"
-													title="Complete identity verification on your Profile first."
-												>
-													Verify identity on Profile to join
-												</span>
-											)}
-										</div>
-									</div>
-									<p className="text-muted-foreground text-xs">
-										{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
-									</p>
-									{a.status === "pending" ? (
-										<p className="text-muted-foreground text-xs leading-snug">
-											Join appears after your notary confirms this booking (not when the calendar
-											time alone passes).
-										</p>
-									) : meetingConfirmed && kycVerified ? (
-										<p className="text-muted-foreground text-xs leading-snug">
-											Join will be enabled once the notary starts this meeting.
-										</p>
-									) : null}
-								</CardContent>
-							</Card>
-						)
-					})}
-					<AppointmentsListPagination
-						page={page}
-						limit={meta?.limit ?? APPOINTMENTS_PAGE_SIZE}
-						total={meta?.total ?? 0}
-						totalPages={meta?.totalPages ?? 0}
-						onPageChange={setPage}
-						disabled={listQuery.isFetching}
-					/>
+										) : meetingConfirmed && kycVerified ? (
+											<p className="text-muted-foreground text-xs leading-snug">
+												Join will be enabled once the notary starts this meeting.
+											</p>
+										) : null}
+									</CardContent>
+								</Card>
+							)
+						})}
+						<AppointmentsListPagination
+							page={page}
+							limit={meta?.limit ?? APPOINTMENTS_PAGE_SIZE}
+							total={meta?.total ?? 0}
+							totalPages={meta?.totalPages ?? 0}
+							onPageChange={setPage}
+							disabled={listQuery.isFetching}
+						/>
 					</>
 				)}
 			</div>

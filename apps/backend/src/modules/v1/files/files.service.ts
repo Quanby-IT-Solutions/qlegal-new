@@ -1,5 +1,4 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common"
-import type { Response } from "express"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream } from "node:fs"
 import { unlink, writeFile } from "node:fs/promises"
@@ -7,7 +6,7 @@ import * as os from "node:os"
 import { basename, join } from "node:path"
 import { finished } from "node:stream/promises"
 import { and, eq, inArray, isNull } from "drizzle-orm"
-import type { Express } from "express"
+import type { Express, Response } from "express"
 
 import {
 	appointmentDocuments,
@@ -306,7 +305,9 @@ export class FilesService {
 			path: tmpPath,
 			mimetype: "application/pdf",
 			size: args.buffer.length,
-			originalname: safeOriginalName(args.originalName.endsWith(".pdf") ? args.originalName : `${args.originalName}.pdf`),
+			originalname: safeOriginalName(
+				args.originalName.endsWith(".pdf") ? args.originalName : `${args.originalName}.pdf`
+			),
 		} as Express.Multer.File
 		await writeFile(tmpPath, args.buffer)
 		return this.uploadMultipart({

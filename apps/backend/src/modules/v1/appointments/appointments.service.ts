@@ -315,10 +315,7 @@ export class AppointmentsService {
 	private appointmentsScopeWhere(ctx: QlegalSessionContext) {
 		if (ctx.role === "enp") return eq(appointments.enpUserId, ctx.userId)
 		if (ctx.role === "client") return eq(appointments.clientUserId, ctx.userId)
-		return or(
-			eq(appointments.enpUserId, ctx.userId),
-			eq(appointments.clientUserId, ctx.userId)
-		)!
+		return or(eq(appointments.enpUserId, ctx.userId), eq(appointments.clientUserId, ctx.userId))!
 	}
 
 	private async countAppointmentsByStatus(
@@ -1178,8 +1175,7 @@ export class AppointmentsService {
 		}
 		if (row.status !== "in_session" && row.status !== "ended") {
 			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Recordings can only be linked during or immediately after a live session",
+				message: "Recordings can only be linked during or immediately after a live session",
 			})
 		}
 

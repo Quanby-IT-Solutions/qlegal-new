@@ -77,9 +77,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		setStep("select")
 		setSelectedUserIds(signerUserIds.length ? [...signerUserIds] : [])
 		setRoles({ ...signerRoles })
-		setOrderedUserIds(
-			signerUserIds.length ? buildSigningOrder(signerUserIds, enpUserId) : []
-		)
+		setOrderedUserIds(signerUserIds.length ? buildSigningOrder(signerUserIds, enpUserId) : [])
 	}, [isOpen, signerUserIds, signerRoles, enpUserId])
 
 	const selectedNonEnp = React.useMemo(
@@ -284,11 +282,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 												onClick={() => moveOrder(index, 1)}
 												aria-label="Move down"
 											>
-												<HugeiconsIcon
-													icon={ArrowDown01Icon}
-													className="size-4"
-													strokeWidth={2}
-												/>
+												<HugeiconsIcon icon={ArrowDown01Icon} className="size-4" strokeWidth={2} />
 											</Button>
 										</div>
 									) : null}

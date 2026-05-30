@@ -434,8 +434,7 @@ export class LmsClient {
 	}
 
 	toEnrollRequestBody(input: LmsEnrollInput): LmsEnrollRequestBody {
-		const courseId =
-			input.courseId?.trim() ?? env.LMS_INTEGRATION_DEFAULT_COURSE_ID?.trim() ?? ""
+		const courseId = input.courseId?.trim() ?? env.LMS_INTEGRATION_DEFAULT_COURSE_ID?.trim() ?? ""
 		if (!courseId) {
 			throw new Error(
 				"LMS course-enrollments requires courseId (set LMS_INTEGRATION_DEFAULT_COURSE_ID or pass courseId)"
@@ -501,7 +500,7 @@ export class LmsClient {
 		const url = `${this.baseUrl}${path}`
 		const headers: Record<string, string> = {
 			"content-type": "application/json",
-			accept: "application/json",
+			"accept": "application/json",
 		}
 		const apiKey = env.LMS_INTEGRATION_API_KEY?.trim()
 		if (apiKey) headers.authorization = `Bearer ${apiKey}`
@@ -530,8 +529,7 @@ export class LmsClient {
 		if (!res.ok) {
 			const envelope = parsed as LmsErrorEnvelope | null
 			const code = envelope?.error?.code ?? `HTTP_${res.status}`
-			const message =
-				envelope?.error?.message ?? (text.slice(0, 500) || res.statusText)
+			const message = envelope?.error?.message ?? (text.slice(0, 500) || res.statusText)
 			this.logger.warn(`[lms] POST ${path} -> ${res.status} ${code}: ${message}`)
 			if (path === "/integration/users/upsert") {
 				const request = body as Partial<LmsUpsertUserInput>
@@ -557,10 +555,7 @@ export class LmsClient {
 		const body = this.toUpsertRequestBody(input)
 		let raw: Record<string, unknown> | null
 		try {
-			raw = await this.post<Record<string, unknown> | null>(
-				"/integration/users/upsert",
-				body
-			)
+			raw = await this.post<Record<string, unknown> | null>("/integration/users/upsert", body)
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err)
 			if (msg.includes("(500") || isGatewayFailure(msg)) {
@@ -828,8 +823,7 @@ export class LmsClient {
 		courseId?: string
 	): string {
 		const redeemBase =
-			env.LMS_INTEGRATION_SSO_REDEEM_URL?.trim() ??
-			"https://qlearn.quanbyit.com/sso/callback"
+			env.LMS_INTEGRATION_SSO_REDEEM_URL?.trim() ?? "https://qlearn.quanbyit.com/sso/callback"
 		const url = new URL(redeemBase)
 		url.searchParams.set("code", code)
 		url.searchParams.set("classCode", classCode)
@@ -930,7 +924,9 @@ export class LmsClient {
 			}
 			// QLearn intermittently returns nginx 502/504. Keep dashboard usable with a safe fallback.
 			if (msg.includes("/integration/progress/query") && isGatewayFailure(msg)) {
-				this.logger.warn("[lms] progress/query gateway failure (502/504) — using default not_started")
+				this.logger.warn(
+					"[lms] progress/query gateway failure (502/504) — using default not_started"
+				)
 				return {
 					progressPercent: 0,
 					completion: "not_started",

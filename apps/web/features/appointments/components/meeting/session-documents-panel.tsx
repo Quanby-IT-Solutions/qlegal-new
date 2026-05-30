@@ -264,20 +264,16 @@ function DocumentInstrumentCard({
 	const metaLine = [typeLabel, sizeText, mimeLabel(attachment.mimeType)].join(" · ")
 	const showFeeEditor = isEnp && !signingComplete
 	const showFeeReadOnly =
-		!showFeeEditor &&
-		savedFeePhp !== null &&
-		savedFeePhp !== undefined &&
-		savedFeePhp > 0
+		!showFeeEditor && savedFeePhp !== null && savedFeePhp !== undefined && savedFeePhp > 0
 
 	return (
-		<Card
-			data-size="sm"
-			className="flex min-h-0 flex-col gap-3 overflow-visible py-3 shadow-sm"
-		>
+		<Card data-size="sm" className="flex min-h-0 flex-col gap-3 overflow-visible py-3 shadow-sm">
 			<CardHeader className="gap-1 px-3 pb-0">
 				<div className="flex items-start justify-between gap-2">
 					<div className="min-w-0 flex-1">
-						<CardTitle className="text-sm leading-snug font-semibold break-words">{docName}</CardTitle>
+						<CardTitle className="text-sm leading-snug font-semibold break-words">
+							{docName}
+						</CardTitle>
 						<CardDescription className="text-xs leading-relaxed">{metaLine}</CardDescription>
 					</div>
 					{isEnp ? (
@@ -342,9 +338,7 @@ function DocumentInstrumentCard({
 						) : null}
 					</div>
 				) : showFeeReadOnly ? (
-					<p className="text-muted-foreground text-xs">
-						Fee: ₱{savedFeePhp.toLocaleString()}
-					</p>
+					<p className="text-muted-foreground text-xs">Fee: ₱{savedFeePhp.toLocaleString()}</p>
 				) : null}
 				{!hasDoconchainProject ? (
 					isEnp ? (

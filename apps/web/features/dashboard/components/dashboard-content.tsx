@@ -56,17 +56,17 @@ import {
 } from "@/features/dashboard/api/dashboard.hooks"
 import { BecomeEnpCard } from "@/features/dashboard/components/become-enp-card"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
-import { env } from "@/env"
 import {
 	downloadLmsCertificate,
-	isLocallyGeneratedCertificateId,
 	isLmsCertificateDownloadAvailable,
+	isLocallyGeneratedCertificateId,
 	isQlearnCertificateId,
 } from "@/features/integration/lib/lms-certificate-download"
 import {
 	useLmsTrainingCertificateQuery,
 	useSyncLmsCourseCompletionMutation,
 } from "@/features/onboarding/api/lms-training.hooks"
+import { env } from "@/env"
 
 const SC_EFILING_URL = "https://efiling.sc.judiciary.gov.ph"
 function maintenanceNoticeCopy(window: MaintenanceWindow): string {

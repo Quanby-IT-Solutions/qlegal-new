@@ -9,7 +9,6 @@ import {
 	workflowKindFromTxnRaw,
 	type HypervergeWorkflowKind,
 } from "@/services/hyperverge/hyperverge-workflow"
-import { IntegrationService } from "@/modules/v1/integration/integration.service"
 import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
@@ -17,6 +16,7 @@ import {
 	expireClientIdentityIfNeeded,
 	expireEnpIdentityIfNeeded,
 } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+import { IntegrationService } from "@/modules/v1/integration/integration.service"
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"

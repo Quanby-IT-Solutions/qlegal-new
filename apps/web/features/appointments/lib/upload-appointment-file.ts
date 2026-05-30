@@ -103,7 +103,10 @@ export async function uploadMeetingRecordingFile(args: {
 	const uploadFile =
 		args.file.type === mimeType
 			? args.file
-			: new File([args.file], args.fileName, { type: mimeType, lastModified: args.file.lastModified })
+			: new File([args.file], args.fileName, {
+					type: mimeType,
+					lastModified: args.file.lastModified,
+				})
 
 	const form = new FormData()
 	form.append("file", uploadFile, args.fileName)

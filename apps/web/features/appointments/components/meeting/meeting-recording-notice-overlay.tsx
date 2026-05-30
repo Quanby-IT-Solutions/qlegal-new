@@ -62,8 +62,8 @@ export function MeetingRecordingNoticeOverlay({
 					</DialogTitle>
 					<DialogDescription className="text-center text-xs leading-relaxed">
 						The notary has started or is preparing to record this session. By staying in the
-						meeting, you acknowledge that the session may be recorded for the notarial record.
-						Look for the red &quot;Recording&quot; timer in the header while capture is active.
+						meeting, you acknowledge that the session may be recorded for the notarial record. Look
+						for the red &quot;Recording&quot; timer in the header while capture is active.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter className="sm:justify-center">

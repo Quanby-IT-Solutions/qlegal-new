@@ -131,7 +131,12 @@ function EnpCommissionStep() {
 					stay accurate. You can update this anytime — your dashboard is ready now.
 				</p>
 				<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-					<Button type="button" size="lg" className="min-h-11" onClick={() => router.push("/dashboard")}>
+					<Button
+						type="button"
+						size="lg"
+						className="min-h-11"
+						onClick={() => router.push("/dashboard")}
+					>
 						Open dashboard
 					</Button>
 					<Link href="/profile" className={buttonVariants({ variant: "outline", size: "lg" })}>

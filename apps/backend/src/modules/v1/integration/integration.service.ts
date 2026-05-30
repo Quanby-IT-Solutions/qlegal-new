@@ -6,11 +6,11 @@ import type { Response } from "express"
 
 import { enpProfiles, users } from "@repo/db/schema"
 
+import { buildLmsUpsertInput } from "@/services/lms/build-lms-upsert-input"
+import { isLmsTrainingComplete, LmsClient } from "@/services/lms/lms.client"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
-import { buildLmsUpsertInput } from "@/services/lms/build-lms-upsert-input"
-import { isLmsTrainingComplete, LmsClient } from "@/services/lms/lms.client"
 
 type StartTrainingDto = V1Outputs["integration"]["startTraining"]
 type SyncAccountDto = V1Outputs["integration"]["syncAccount"]
@@ -67,11 +67,7 @@ export class IntegrationService {
 		userId: string,
 		certificateNumber: string
 	): Promise<void> {
-		const [enp] = await db
-			.select()
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
-			.limit(1)
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		if (!enp) return
 		if (
 			enp.certificateId === certificateNumber &&
@@ -103,11 +99,7 @@ export class IntegrationService {
 			throw new ORPCError("UNAUTHORIZED", { message: "User not found" })
 		}
 
-		const [enp] = await db
-			.select()
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
-			.limit(1)
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		if (!enp) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Only ENP users can start LMS training.",
@@ -197,9 +189,7 @@ export class IntegrationService {
 
 		// Demo login is only for stub mode; live LMS uses upsert + SSO for the signed-in ENP.
 		const demoCredentials =
-			this.lms.isStubMode &&
-			env.LMS_INTEGRATION_DEMO_EMAIL &&
-			env.LMS_INTEGRATION_DEMO_PASSWORD
+			this.lms.isStubMode && env.LMS_INTEGRATION_DEMO_EMAIL && env.LMS_INTEGRATION_DEMO_PASSWORD
 				? {
 						email: env.LMS_INTEGRATION_DEMO_EMAIL,
 						password: env.LMS_INTEGRATION_DEMO_PASSWORD,
@@ -223,11 +213,7 @@ export class IntegrationService {
 			throw new ORPCError("UNAUTHORIZED", { message: "User not found" })
 		}
 
-		const [enp] = await db
-			.select()
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
-			.limit(1)
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		if (!enp) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Only ENP users can sync to QLearn.",
@@ -374,9 +360,7 @@ export class IntegrationService {
 			certificateNumber: cert.certificateNumber,
 			issuedAt: cert.issuedAt ?? new Date().toISOString(),
 			downloadUrl: qlegalLmsCertificateDownloadUrl(true),
-			verifyUrl:
-				cert.verifyUrl ??
-				`https://qlearn.quanbyit.com/student/certificates`,
+			verifyUrl: cert.verifyUrl ?? `https://qlearn.quanbyit.com/student/certificates`,
 		}
 	}
 
@@ -409,9 +393,7 @@ export class IntegrationService {
 		res.setHeader("Content-Type", file.contentType)
 		res.setHeader(
 			"Content-Disposition",
-			opts?.download
-				? `attachment; filename="${filename}"`
-				: `inline; filename="${filename}"`
+			opts?.download ? `attachment; filename="${filename}"` : `inline; filename="${filename}"`
 		)
 		res.setHeader("Cache-Control", "private, max-age=300")
 		res.status(200).send(file.buffer)
@@ -429,11 +411,7 @@ export class IntegrationService {
 					"simulateCompletion is disabled when QLearn LMS integration is active. Complete the course on QLearn and sync progress.",
 			})
 		}
-		const [enp] = await db
-			.select()
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
-			.limit(1)
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		if (!enp) {
 			throw new ORPCError("FORBIDDEN", { message: "ENP profile required." })
 		}
@@ -477,11 +455,7 @@ export class IntegrationService {
 			return { completed: false }
 		}
 
-		const [enp] = await db
-			.select()
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
-			.limit(1)
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		if (!enp) {
 			return { completed: false }
 		}

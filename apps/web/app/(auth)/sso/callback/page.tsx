@@ -45,8 +45,8 @@ export default function SsoCallbackPage() {
 				<CardHeader>
 					<CardTitle>Returned from QLearn</CardTitle>
 					<CardDescription>
-						If you finished the certification course, we&apos;ll sync your progress and send you back
-						to onboarding.
+						If you finished the certification course, we&apos;ll sync your progress and send you
+						back to onboarding.
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="flex flex-wrap gap-3">

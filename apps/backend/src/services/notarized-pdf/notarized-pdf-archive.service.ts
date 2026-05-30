@@ -3,9 +3,9 @@ import { and, eq, isNull } from "drizzle-orm"
 
 import { enpProfiles, quicksignProjects, users } from "@repo/db/schema"
 
+import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
 import { FilesService } from "@/modules/v1/files/files.service"
-import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 
 const ARCHIVE_RETRY_DELAYS_MS = [0, 3_000, 8_000, 20_000, 45_000, 90_000]
 
@@ -14,7 +14,10 @@ function sleep(ms: number): Promise<void> {
 }
 
 function safePdfName(title: string): string {
-	const base = title.trim().replace(/[^\w.\- ]+/g, "_").slice(0, 120)
+	const base = title
+		.trim()
+		.replace(/[^\w.\- ]+/g, "_")
+		.slice(0, 120)
 	return base.length > 0 ? `${base}.pdf` : "notarized-document.pdf"
 }
 
@@ -69,10 +72,7 @@ export class NotarizedPdfArchiveService {
 	 * Copy sealed PDF bytes into `file_objects` / S3 and link on `quicksign_projects.notarized_file_object_id`.
 	 * Returns the file object id when stored (existing or new).
 	 */
-	async archiveQuicksignProjectPdf(
-		projectId: string,
-		pdf?: Buffer
-	): Promise<string | null> {
+	async archiveQuicksignProjectPdf(projectId: string, pdf?: Buffer): Promise<string | null> {
 		const [row] = await db
 			.select({
 				id: quicksignProjects.id,

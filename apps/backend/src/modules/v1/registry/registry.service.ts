@@ -28,7 +28,6 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { FilesService } from "@/modules/v1/files/files.service"
 import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
@@ -38,6 +37,7 @@ import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-ada
 import { defaultScAddress } from "@/services/sc-registry/supreme-court-client.js"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
+import { FilesService } from "@/modules/v1/files/files.service"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
 	"deed_of_sale",

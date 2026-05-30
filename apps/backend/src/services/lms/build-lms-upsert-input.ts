@@ -72,8 +72,6 @@ export function buildLmsUpsertInput(user: UserRow, enp: EnpRow): LmsUpsertUserIn
 		// QLearn's current integration sample accepts "PRINCIPAL" for this flow.
 		role: "PRINCIPAL",
 		kycStatus: mapKycStatus(enp.identityStatus),
-		kycVerifiedAt: enp.identityVerifiedAt
-			? new Date(enp.identityVerifiedAt).toISOString()
-			: null,
+		kycVerifiedAt: enp.identityVerifiedAt ? new Date(enp.identityVerifiedAt).toISOString() : null,
 	}
 }

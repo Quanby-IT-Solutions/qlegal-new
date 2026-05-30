@@ -21,8 +21,7 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Separator } from "@/core/components/ui/separator"
-import { env } from "@/env"
-import { useCompleteCertificationCourseMutation } from "@/features/onboarding/api/onboarding.hooks"
+import { orpc } from "@/services/orpc/client"
 import {
 	useLmsTrainingProgressQuery,
 	useSimulateLmsCompletionMutation,
@@ -30,9 +29,10 @@ import {
 	useSyncAccountToLmsMutation,
 	useSyncLmsCourseCompletionMutation,
 } from "@/features/onboarding/api/lms-training.hooks"
+import { useCompleteCertificationCourseMutation } from "@/features/onboarding/api/onboarding.hooks"
 import { CERTIFICATION_MODULES } from "@/features/onboarding/lib/certification-course-content"
 import { verifyOnboardingManualUnlock } from "@/features/onboarding/server/verify-manual-unlock"
-import { orpc } from "@/services/orpc/client"
+import { env } from "@/env"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const api = orpc as any
@@ -217,9 +217,7 @@ function QLearnCertificationCourseStep() {
 		void syncAccount
 			.mutateAsync(undefined)
 			.then(() => {
-				toast.success(
-					"QLearn account updated. Use “Open course on QLearn” for automatic sign-in."
-				)
+				toast.success("QLearn account updated. Use “Open course on QLearn” for automatic sign-in.")
 				void progressQ.refetch()
 			})
 			.catch((e: unknown) => toast.error(errMessage(e)))
@@ -290,7 +288,9 @@ function QLearnCertificationCourseStep() {
 
 				{courseComplete ? (
 					<div className="border-primary/30 bg-primary/5 space-y-3 rounded-lg border p-4">
-						<p className="text-sm font-medium">Course &amp; Final Quiz complete — what&apos;s next?</p>
+						<p className="text-sm font-medium">
+							Course &amp; Final Quiz complete — what&apos;s next?
+						</p>
 						<ol className="text-muted-foreground list-decimal space-y-1.5 pl-5 text-sm leading-relaxed">
 							<li>
 								View and download the certificate in{" "}
@@ -382,7 +382,9 @@ function QLearnCertificationCourseStep() {
 							here after theme setup instead of the course page.
 						</li>
 						<li>
-							<span className="text-foreground font-medium">Go to &quot;Course&quot; in the sidebar</span>{" "}
+							<span className="text-foreground font-medium">
+								Go to &quot;Course&quot; in the sidebar
+							</span>{" "}
 							— open the Course section from the left navigation.
 						</li>
 						<li>

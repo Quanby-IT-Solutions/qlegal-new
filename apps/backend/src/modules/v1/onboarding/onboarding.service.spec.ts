@@ -1,3 +1,5 @@
+import { OnboardingService } from "./onboarding.service"
+
 // ---- DB + side-effect mocks (module-level, before importing service) ----
 const mockDb = {
 	select: jest.fn(),
@@ -44,8 +46,6 @@ jest.mock("@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed", () => (
 	expireClientIdentityIfNeeded: jest.fn(async () => {}),
 }))
 
-import { OnboardingService } from "./onboarding.service"
-
 describe("OnboardingService", () => {
 	const hypervergeClient = {
 		startAttempt: jest.fn(),
@@ -74,7 +74,7 @@ describe("OnboardingService", () => {
 			})
 		})
 
-		it('rejects when submitting a step that is not the current step', async () => {
+		it("rejects when submitting a step that is not the current step", async () => {
 			;(service as any).getProgress = jest.fn(async () => ({
 				currentStep: "client_profile",
 				completedSteps: [],
@@ -137,4 +137,3 @@ describe("OnboardingService", () => {
 		})
 	})
 })
-

@@ -1,7 +1,7 @@
 import { Global, Module } from "@nestjs/common"
 
-import { LmsClient } from "./lms.client"
 import { LmsSyncService } from "./lms-sync.service"
+import { LmsClient } from "./lms.client"
 
 @Global()
 @Module({

@@ -413,10 +413,7 @@ export function AppointmentMeetingContent({
 						</div>
 						<Badge variant="secondary">{roleLabel}</Badge>
 						{payload.sessionRoomId ? (
-							<MeetingRecordingStatusBanner
-								sessionRoomId={payload.sessionRoomId}
-								isEnp={isEnp}
-							/>
+							<MeetingRecordingStatusBanner sessionRoomId={payload.sessionRoomId} isEnp={isEnp} />
 						) : null}
 						<span className="text-muted-foreground truncate text-xs" title={payload.displayName}>
 							{payload.displayName}

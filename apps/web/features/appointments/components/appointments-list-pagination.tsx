@@ -41,9 +41,7 @@ export function AppointmentsListPagination({
 						<PaginationPrevious
 							href="#"
 							text="Previous"
-							className={
-								page <= 1 || disabled ? "pointer-events-none opacity-50" : undefined
-							}
+							className={page <= 1 || disabled ? "pointer-events-none opacity-50" : undefined}
 							onClick={e => {
 								e.preventDefault()
 								if (page > 1 && !disabled) onPageChange(page - 1)
@@ -60,9 +58,7 @@ export function AppointmentsListPagination({
 							href="#"
 							text="Next"
 							className={
-								page >= totalPages || disabled
-									? "pointer-events-none opacity-50"
-									: undefined
+								page >= totalPages || disabled ? "pointer-events-none opacity-50" : undefined
 							}
 							onClick={e => {
 								e.preventDefault()
