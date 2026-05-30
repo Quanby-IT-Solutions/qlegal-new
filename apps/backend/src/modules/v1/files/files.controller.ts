@@ -30,9 +30,10 @@ import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { RoleGuard } from "@/shared/guards/role.guard"
 import { TenancyGuard } from "@/shared/guards/tenancy.guard"
 
+import { SESSION_RECORDING_MAX_BYTES } from "./file-buckets"
 import { FilesService } from "./files.service"
 
-const uploadLimitsBytes = 2 * 1024 * 1024 * 1024
+const uploadLimitsBytes = SESSION_RECORDING_MAX_BYTES
 
 const multerOptions = {
 	storage: diskStorage({

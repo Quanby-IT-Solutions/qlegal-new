@@ -24,13 +24,14 @@ import type { AppointmentAttachment } from "@repo/contracts"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { SessionContextInterceptor } from "@/common/session/session-context.interceptor"
 import { env } from "@/config/env.config"
+import { SESSION_RECORDING_MAX_BYTES } from "@/modules/v1/files/file-buckets"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 
 import { AppointmentsService } from "./appointments.service"
 
 function orpcErrorToHttpException(error: InstanceType<typeof ORPCError>): HttpException {
-	const status = 
+	const status =
 		error.code === "BAD_REQUEST"
 			? 400
 			: error.code === "UNAUTHORIZED"
@@ -39,8 +40,21 @@ function orpcErrorToHttpException(error: InstanceType<typeof ORPCError>): HttpEx
 					? 403
 					: error.code === "NOT_FOUND"
 						? 404
-						: 500
+						: error.code === "TOO_MANY_REQUESTS"
+							? 429
+							: error.code === "INTERNAL_SERVER_ERROR"
+								? 500
+								: 500
 	return new HttpException({ message: error.message, statusCode: status }, status)
+}
+
+function assertCanUploadMeetingRecording(status: string): void {
+	if (status === "in_session" || status === "ended") {
+		return
+	}
+	throw new BadRequestException(
+		"Recordings can only be uploaded during or immediately after a live session"
+	)
 }
 
 /** Browsers and multer often send empty or non-standard MIME types for WebM captures. */
@@ -94,7 +108,7 @@ const recordingMulterOptions = {
 			cb(null, `${randomUUID()}${ext}`)
 		},
 	}),
-	limits: { fileSize: 2 * 1024 * 1024 * 1024 },
+	limits: { fileSize: SESSION_RECORDING_MAX_BYTES },
 }
 
 @Controller({ path: "appointments", version: "1" })
@@ -178,16 +192,24 @@ export class MeetingDocumentsController {
 			throw new ForbiddenException("Authentication required")
 		}
 
-		this.rateLimit.check(`file-upload:${q.userId}`, {
-			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
-			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
-			message: "File upload rate limit exceeded. Try again later.",
-		})
+		try {
+			this.rateLimit.check(`file-upload:${q.userId}`, {
+				limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+				windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+				message: "File upload rate limit exceeded. Try again later.",
+			})
+		} catch (e) {
+			if (e instanceof ORPCError) throw orpcErrorToHttpException(e)
+			throw e
+		}
 
 		const body = (req.body ?? {}) as Record<string, unknown>
 		const fileName = String(
 			body["file_name"] ?? file.originalname ?? "meeting-recording.webm"
 		).trim()
+		if (fileName.length > 255) {
+			throw new BadRequestException("file_name must be 255 characters or fewer")
+		}
 
 		let appointment: Awaited<
 			ReturnType<AppointmentsService["resolveEnpSubOrgIdForAppointment"]>
@@ -205,11 +227,7 @@ export class MeetingDocumentsController {
 		if (appointment.enpUserId !== q.userId) {
 			throw new ForbiddenException("Only the assigned ENP may upload meeting recordings")
 		}
-		if (appointment.status !== "in_session") {
-			throw new BadRequestException(
-				"Recordings can only be uploaded while the meeting is in session"
-			)
-		}
+		assertCanUploadMeetingRecording(appointment.status)
 
 		const normalizedFile = normalizeRecordingUpload(file)
 

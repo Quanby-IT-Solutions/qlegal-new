@@ -1,7 +1,9 @@
 import { forwardRef, Module } from "@nestjs/common"
 
 import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
+import { FilesModule } from "../files/files.module"
 import { NotarizedPdfDeliveryModule } from "@/services/email/notarized-pdf-delivery.module"
+import { NotarizedPdfArchiveModule } from "@/services/notarized-pdf/notarized-pdf-archive.module"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { HypervergeLivenessService } from "@/services/hyperverge/hyperverge-liveness.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
@@ -17,7 +19,13 @@ import { SessionsController } from "./sessions.controller"
 import { SessionsService } from "./sessions.service"
 
 @Module({
-	imports: [EventsModule, NotarizedPdfDeliveryModule, forwardRef(() => AppointmentsModule)],
+	imports: [
+		EventsModule,
+		FilesModule,
+		NotarizedPdfDeliveryModule,
+		NotarizedPdfArchiveModule,
+		forwardRef(() => AppointmentsModule),
+	],
 	controllers: [
 		SessionsController,
 		MeetingDocumentNotarizedController,

@@ -2,6 +2,9 @@ import { env } from "@/env"
 
 const MAX_BYTES = 20 * 1024 * 1024
 
+/** Keep in sync with `SESSION_RECORDING_MAX_BYTES` in apps/backend file-buckets.ts */
+const MAX_RECORDING_BYTES = 4 * 1024 * 1024 * 1024
+
 export function validateMeetingDocumentFile(file: File): string | null {
 	const mime = file.type.toLowerCase()
 	if (mime !== "application/pdf") {
@@ -14,6 +17,10 @@ export function validateMeetingDocumentFile(file: File): string | null {
 		return "File is empty."
 	}
 	return null
+}
+
+function formatUploadMiB(bytes: number): string {
+	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 async function readUploadErrorMessage(res: Response): Promise<string> {
@@ -85,6 +92,12 @@ export async function uploadMeetingRecordingFile(args: {
 	}
 	if (args.file.size <= 0) {
 		throw new Error("Recording file is empty.")
+	}
+	if (args.file.size > MAX_RECORDING_BYTES) {
+		const maxGb = (MAX_RECORDING_BYTES / (1024 * 1024 * 1024)).toFixed(0)
+		throw new Error(
+			`Recording is too large (${formatUploadMiB(args.file.size)}). Maximum size is ${maxGb} GB — try a shorter capture or lower screen resolution.`
+		)
 	}
 
 	const uploadFile =

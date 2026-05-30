@@ -1176,9 +1176,10 @@ export class AppointmentsService {
 				message: "Only the ENP for this appointment may link session recordings",
 			})
 		}
-		if (row.status !== "in_session") {
+		if (row.status !== "in_session" && row.status !== "ended") {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Recordings can only be linked while the meeting is in session",
+				message:
+					"Recordings can only be linked during or immediately after a live session",
 			})
 		}
 
@@ -1202,7 +1203,7 @@ export class AppointmentsService {
 			})
 		}
 
-		const displayName = input.fileName.trim()
+		const displayName = input.fileName.trim().slice(0, 255)
 		const now = new Date()
 		const existing = await db
 			.select({ fileObjectId: appointmentDocuments.fileObjectId })
