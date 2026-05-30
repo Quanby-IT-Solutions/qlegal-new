@@ -5,7 +5,7 @@ type OnboardingStep = UserProfile["onboardingStep"]
 type EnpRow = typeof enpProfiles.$inferSelect
 
 /** QLearn hosts course + Final Quiz; in-app cert exam is for non-LMS onboarding only. */
-function isLmsCertificationPath(): boolean {
+export function isLmsCertificationPath(): boolean {
 	return Boolean(process.env.LMS_INTEGRATION_BASE_URL?.trim())
 }
 function isEnpPracticeProfileComplete(enp: EnpRow): boolean {
