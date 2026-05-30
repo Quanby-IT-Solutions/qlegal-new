@@ -135,16 +135,17 @@ export function MeetingPaymentPanel({
 				) : (
 					<>
 						{sandboxTestMode ? (
-							<p className="text-muted-foreground border-amber-500/30 bg-amber-500/10 rounded-md border px-3 py-2 text-center text-xs leading-relaxed">
+							<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
 								HitPay sandbox cannot finish PHP payments on the hosted page—QRPh, GCash, and Pay
-								all return &quot;Unknown error&quot; (500 on HitPay&apos;s API). That is expected. Use
-								&quot;Mark paid (sandbox test)&quot; in this panel, or switch to production HitPay keys
-								in apps/backend/.env to test a real charge like the Transactions dashboard.
+								all return &quot;Unknown error&quot; (500 on HitPay&apos;s API). That is expected.
+								Use &quot;Mark paid (sandbox test)&quot; in this panel, or switch to production
+								HitPay keys in apps/backend/.env to test a real charge like the Transactions
+								dashboard.
 							</p>
 						) : null}
 
 						{qrStale ? (
-							<p className="text-muted-foreground border-amber-500/30 bg-amber-500/10 rounded-md border px-3 py-2 text-center text-xs leading-relaxed">
+							<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
 								{isClient
 									? "Document fees changed. Tap Update QRPH QR so HitPay uses the new total above."
 									: "Document fees changed. Ask the client to tap Update QRPH QR for the new total."}

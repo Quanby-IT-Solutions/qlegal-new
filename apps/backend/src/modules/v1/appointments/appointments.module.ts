@@ -13,7 +13,13 @@ import { AppointmentsService } from "./appointments.service"
 import { MeetingDocumentsController } from "./meeting-documents.controller"
 
 @Module({
-	imports: [EventsModule, FilesModule, HitpayModule, RegistryModule, forwardRef(() => SessionsModule)],
+	imports: [
+		EventsModule,
+		FilesModule,
+		HitpayModule,
+		RegistryModule,
+		forwardRef(() => SessionsModule),
+	],
 	controllers: [AppointmentsController, MeetingDocumentsController],
 	providers: [AppointmentsService, AppointmentsCanStartCron, emailAdapterProvider],
 	exports: [AppointmentsService],

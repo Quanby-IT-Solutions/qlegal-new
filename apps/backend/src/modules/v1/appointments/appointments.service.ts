@@ -31,10 +31,10 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
-import { hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
-import { isHitpayPaymentRequestCompleted } from "@/services/hitpay/hitpay-get-payment-request"
-import { HitpayService } from "@/services/hitpay/hitpay.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import { isHitpayPaymentRequestCompleted } from "@/services/hitpay/hitpay-get-payment-request"
+import { hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
+import { HitpayService } from "@/services/hitpay/hitpay.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
@@ -1514,7 +1514,11 @@ export class AppointmentsService {
 		}
 	}
 
-	private emitMeetingPaymentUpdated(appointmentId: string, clientUserId: string, enpUserId: string) {
+	private emitMeetingPaymentUpdated(
+		appointmentId: string,
+		clientUserId: string,
+		enpUserId: string
+	) {
 		const payloadEvent = { appointmentId, status: "succeeded" as const }
 		this.events.emitToUser(clientUserId, "appointments:payment-updated", payloadEvent)
 		if (enpUserId !== clientUserId) {
@@ -1522,7 +1526,11 @@ export class AppointmentsService {
 		}
 	}
 
-	private emitMeetingPaymentRefresh(appointmentId: string, clientUserId: string, enpUserId: string) {
+	private emitMeetingPaymentRefresh(
+		appointmentId: string,
+		clientUserId: string,
+		enpUserId: string
+	) {
 		const payloadEvent = { appointmentId, status: "refresh" as const }
 		this.events.emitToUser(clientUserId, "appointments:payment-updated", payloadEvent)
 		if (enpUserId !== clientUserId) {
@@ -1590,7 +1598,12 @@ export class AppointmentsService {
 				return null
 			}
 
-			return await this.markMeetingPaymentIntentSucceeded(intent, apt.clientUserId, apt.enpUserId, remote.id)
+			return await this.markMeetingPaymentIntentSucceeded(
+				intent,
+				apt.clientUserId,
+				apt.enpUserId,
+				remote.id
+			)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`HitPay payment sync failed for intent ${intent.id}: ${msg}`)

@@ -146,12 +146,7 @@ function MeetingDocumentsPosTotal({
 					Session charges
 				</p>
 			</div>
-			<div
-				className={cn(
-					"space-y-0 font-mono text-xs",
-					stickyFooter ? "px-3 py-2" : "px-4 py-3"
-				)}
-			>
+			<div className={cn("space-y-0 font-mono text-xs", stickyFooter ? "px-3 py-2" : "px-4 py-3")}>
 				<ul
 					className={cn(
 						"space-y-2",
@@ -160,20 +155,19 @@ function MeetingDocumentsPosTotal({
 				>
 					{items.map((att, idx) => {
 						const name = documentDisplayName(att, idx)
-						const fee =
-							typeof att.feePhp === "number" && att.feePhp > 0 ? att.feePhp : null
+						const fee = typeof att.feePhp === "number" && att.feePhp > 0 ? att.feePhp : null
 						return (
 							<li
 								key={att.id}
-								className="flex items-start justify-between gap-3 border-b border-dashed border-border/80 pb-2 last:border-0 last:pb-0"
+								className="border-border/80 flex items-start justify-between gap-3 border-b border-dashed pb-2 last:border-0 last:pb-0"
 							>
-								<span className="line-clamp-2 min-w-0 flex-1 break-words leading-snug font-sans text-foreground">
+								<span className="text-foreground line-clamp-2 min-w-0 flex-1 font-sans leading-snug break-words">
 									{name}
 								</span>
 								<span
 									className={cn(
 										"shrink-0 tabular-nums",
-										fee !== null ? "font-medium text-foreground" : "text-muted-foreground"
+										fee !== null ? "text-foreground font-medium" : "text-muted-foreground"
 									)}
 								>
 									{fee !== null ? formatFeePhp(fee) : isEnp ? "—" : "Pending"}
@@ -183,12 +177,10 @@ function MeetingDocumentsPosTotal({
 					})}
 				</ul>
 				<div className="border-foreground/20 my-3 border-t border-double" />
-				<div className="flex items-center justify-between gap-4 font-sans text-xs text-muted-foreground">
+				<div className="text-muted-foreground flex items-center justify-between gap-4 font-sans text-xs">
 					<span>
 						{items.length} item{items.length === 1 ? "" : "s"}
-						{feeSummary.pricedCount < items.length
-							? ` · ${feeSummary.pricedCount} priced`
-							: ""}
+						{feeSummary.pricedCount < items.length ? ` · ${feeSummary.pricedCount} priced` : ""}
 					</span>
 					<span className="tabular-nums">
 						{feeSummary.pricedCount === items.length && items.length > 0
@@ -201,7 +193,7 @@ function MeetingDocumentsPosTotal({
 					</span>
 				</div>
 				<div className="border-foreground/15 mt-2 flex items-baseline justify-between gap-3 border-t pt-2.5">
-					<span className="font-sans text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+					<span className="text-muted-foreground font-sans text-xs font-semibold tracking-wide uppercase">
 						Total
 					</span>
 					<span className="text-base font-semibold tabular-nums">
@@ -752,90 +744,86 @@ export function SessionDocumentsPanel({
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-y-contain pb-2 [scrollbar-gutter:stable]">
-			<div className="space-y-2">
-				<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
-				<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
-					{isEnp
-						? "Upload instruments for this live session. Everyone in the meeting can view them here."
-						: "Upload documents for this session. The ENP will create the signing project."}
-				</p>
-				<details className="bg-muted/40 rounded-md border px-3 py-2">
-					<summary className="cursor-pointer list-none text-xs font-medium">
-						Signing flow (4 steps)
-					</summary>
-					<ol className="mt-2 space-y-1.5 pl-4 text-xs leading-relaxed">
-						<li>
-							<span className="font-medium">Upload document:</span> add the exact PDF/DOCX to be
-							signed and set the correct document type.
-						</li>
-						<li>
-							<span className="font-medium">Add signers:</span> assign each signer to the document
-							and verify the participant identity/email before proceeding.
-						</li>
-						<li>
-							<span className="font-medium">Plot signatures:</span> place each signature/initial
-							field on the right page and map it to the correct signer.
-						</li>
-						<li>
-							<span className="font-medium">Sign and finalize:</span> complete signing in order,
-							confirm all signers are done, then view/download the notarized PDF.
-						</li>
-					</ol>
-				</details>
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
-					className="w-full sm:w-auto"
-					onClick={() => setUploadOpen(true)}
-				>
-					+ Upload document
-				</Button>
-			</div>
+				<div className="space-y-2">
+					<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
+					<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
+						{isEnp
+							? "Upload instruments for this live session. Everyone in the meeting can view them here."
+							: "Upload documents for this session. The ENP will create the signing project."}
+					</p>
+					<details className="bg-muted/40 rounded-md border px-3 py-2">
+						<summary className="cursor-pointer list-none text-xs font-medium">
+							Signing flow (4 steps)
+						</summary>
+						<ol className="mt-2 space-y-1.5 pl-4 text-xs leading-relaxed">
+							<li>
+								<span className="font-medium">Upload document:</span> add the exact PDF/DOCX to be
+								signed and set the correct document type.
+							</li>
+							<li>
+								<span className="font-medium">Add signers:</span> assign each signer to the document
+								and verify the participant identity/email before proceeding.
+							</li>
+							<li>
+								<span className="font-medium">Plot signatures:</span> place each signature/initial
+								field on the right page and map it to the correct signer.
+							</li>
+							<li>
+								<span className="font-medium">Sign and finalize:</span> complete signing in order,
+								confirm all signers are done, then view/download the notarized PDF.
+							</li>
+						</ol>
+					</details>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className="w-full sm:w-auto"
+						onClick={() => setUploadOpen(true)}
+					>
+						+ Upload document
+					</Button>
+				</div>
 
-			{q.isError ? (
-				<p className="text-destructive text-xs leading-relaxed" role="alert">
-					Could not load documents ({q.error instanceof Error ? q.error.message : "request failed"}
-					).
-				</p>
-			) : null}
-			{q.isLoading ? <p className="text-muted-foreground text-xs">Loading documents…</p> : null}
-			{!q.isLoading && items.length === 0 ? (
-				<Card className="shadow-sm">
-					<CardContent className="text-muted-foreground px-3 py-6 text-xs leading-relaxed">
-						No documents uploaded yet. Use Upload document to add one.
-					</CardContent>
-				</Card>
-			) : null}
-			<div className="flex flex-col gap-4 pb-2">
-				{items.map((att, idx) => (
-					<DocumentInstrumentCard
-						key={att.id}
-						attachment={att}
-						index={idx}
-						apiBaseWithoutSlash={base}
-						meetingId={appointmentId}
-						participants={participants}
-						participantsLoaded={participantsLoaded}
-						isEnp={isEnp}
-						enpUserId={enpUserId}
-						currentUserId={currentUserId}
-						currentUserEmail={currentUserEmail}
-						documentSigning={documentSigning}
-						createProject={createProject}
-					/>
-				))}
-			</div>
+				{q.isError ? (
+					<p className="text-destructive text-xs leading-relaxed" role="alert">
+						Could not load documents (
+						{q.error instanceof Error ? q.error.message : "request failed"}
+						).
+					</p>
+				) : null}
+				{q.isLoading ? <p className="text-muted-foreground text-xs">Loading documents…</p> : null}
+				{!q.isLoading && items.length === 0 ? (
+					<Card className="shadow-sm">
+						<CardContent className="text-muted-foreground px-3 py-6 text-xs leading-relaxed">
+							No documents uploaded yet. Use Upload document to add one.
+						</CardContent>
+					</Card>
+				) : null}
+				<div className="flex flex-col gap-4 pb-2">
+					{items.map((att, idx) => (
+						<DocumentInstrumentCard
+							key={att.id}
+							attachment={att}
+							index={idx}
+							apiBaseWithoutSlash={base}
+							meetingId={appointmentId}
+							participants={participants}
+							participantsLoaded={participantsLoaded}
+							isEnp={isEnp}
+							enpUserId={enpUserId}
+							currentUserId={currentUserId}
+							currentUserEmail={currentUserEmail}
+							documentSigning={documentSigning}
+							createProject={createProject}
+						/>
+					))}
+				</div>
 			</div>
 
 			{!q.isLoading && items.length > 0 ? (
 				<div className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/85 z-10 shrink-0 border-t pt-2 shadow-[0_-6px_16px_-6px_rgba(0,0,0,0.25)] backdrop-blur-sm">
-					<MeetingDocumentsPosTotal
-						items={items}
-						isEnp={isEnp}
-						isClient={isClient}
-						stickyFooter
-					/>
+					<MeetingDocumentsPosTotal items={items} isEnp={isEnp} isClient={isClient} stickyFooter />
 				</div>
 			) : null}
 

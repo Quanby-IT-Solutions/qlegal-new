@@ -82,8 +82,7 @@ async function postPaymentRequest(
 function shapePaymentResult(response: HitpayPaymentRequestResponse): HitpayPaymentRequestResult {
 	const checkoutUrl = response.url?.trim() || null
 	const qrRaw = response.qr_code_data?.qr_code
-	const embeddedQr =
-		typeof qrRaw === "string" && qrRaw.trim().length > 0 ? qrRaw.trim() : null
+	const embeddedQr = typeof qrRaw === "string" && qrRaw.trim().length > 0 ? qrRaw.trim() : null
 	// Sandbox often rejects generate_qr for qrph_netbank; encode hosted checkout as scannable QR.
 	const qrCode = embeddedQr ?? checkoutUrl
 
