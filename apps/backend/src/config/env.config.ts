@@ -58,6 +58,12 @@ export const env = createEnv({
 
 		/** HMAC-SHA256 hex of raw body; payment gateway webhook must match */
 		PAYMENT_WEBHOOK_SECRET: z.string().optional(),
+
+		/** HitPay (QRPH meeting payments). Sandbox: https://api.sandbox.hit-pay.com */
+		HITPAY_API_KEY: z.string().optional(),
+		HITPAY_API_URL: z.string().url().optional(),
+		/** HMAC-SHA256 of raw JSON body; Hitpay-Signature header on webhooks */
+		HITPAY_WEBHOOK_SALT: z.string().optional(),
 		/** Optional Resend transactional email */
 		RESEND_API_KEY: z.string().optional(),
 		RESEND_FROM_EMAIL: z.string().min(3).optional(),

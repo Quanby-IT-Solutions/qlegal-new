@@ -170,6 +170,28 @@ export const DeleteMeetingDocumentResultSchema = z.object({
 	fileObjectId: z.string(),
 })
 
+export const MeetingPaymentStatusSchema = z.object({
+	appointmentId: z.string(),
+	required: z.boolean(),
+	totalFeePhp: z.number().int().nonnegative(),
+	paid: z.boolean(),
+	paymentIntentId: z.string().nullable(),
+	status: z
+		.enum(["pending", "processing", "succeeded", "failed", "refunded", "cancelled"])
+		.nullable(),
+	qrCode: z.string().nullable(),
+	checkoutUrl: z.string().nullable(),
+	/** True when document fees changed after the QR was generated; client must refresh payment. */
+	qrStale: z.boolean().optional(),
+	/** True in local dev when HitPay sandbox is configured (QRPH checkout may not complete). */
+	sandboxTestMode: z.boolean().optional(),
+})
+
+export const CreateMeetingPaymentResultSchema = MeetingPaymentStatusSchema.extend({
+	paymentIntentId: z.string(),
+	status: z.enum(["pending", "processing", "succeeded", "failed", "refunded", "cancelled"]),
+})
+
 export const UpdateAppointmentStatusSchema = z.object({
 	id: z.coerce.string(),
 	status: AppointmentStatusEnum,
@@ -226,3 +248,5 @@ export type ListAppointmentsInput = z.infer<typeof ListAppointmentsInputSchema>
 export type DirectorySearchInput = z.infer<typeof DirectorySearchSchema>
 export type NotaryDirectoryEntry = z.infer<typeof NotaryDirectoryEntrySchema>
 export type ResolvedBookingInvite = z.infer<typeof ResolvedBookingInviteSchema>
+export type MeetingPaymentStatus = z.infer<typeof MeetingPaymentStatusSchema>
+export type CreateMeetingPaymentResult = z.infer<typeof CreateMeetingPaymentResultSchema>

@@ -1,6 +1,7 @@
 import { forwardRef, Module } from "@nestjs/common"
 
 import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
+import { HitpayModule } from "@/services/hitpay/hitpay.module"
 
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
@@ -12,7 +13,7 @@ import { AppointmentsService } from "./appointments.service"
 import { MeetingDocumentsController } from "./meeting-documents.controller"
 
 @Module({
-	imports: [EventsModule, FilesModule, RegistryModule, forwardRef(() => SessionsModule)],
+	imports: [EventsModule, FilesModule, HitpayModule, RegistryModule, forwardRef(() => SessionsModule)],
 	controllers: [AppointmentsController, MeetingDocumentsController],
 	providers: [AppointmentsService, AppointmentsCanStartCron, emailAdapterProvider],
 	exports: [AppointmentsService],

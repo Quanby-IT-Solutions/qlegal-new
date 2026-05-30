@@ -11,6 +11,7 @@ import { toast } from "sonner"
 import type {
 	Appointment,
 	JoinTokenPayload,
+	MeetingPaymentStatus,
 	MeetingRecording,
 	SessionChatMessage,
 } from "@repo/contracts"
@@ -30,6 +31,7 @@ import {
 } from "@/features/appointments/api/appointments.hooks"
 import {
 	useDeleteMeetingRecordingMutation,
+	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
 	useSessionChatQuery,
 } from "@/features/appointments/api/meeting.hooks"
@@ -46,6 +48,7 @@ import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../l
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
 import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
+import { MeetingPaymentPanel } from "./meeting/meeting-payment-panel"
 import { MeetingRecorderButton } from "./meeting/meeting-recorder-button"
 import { MeetingRecordingNoticeOverlay } from "./meeting/meeting-recording-notice-overlay"
 import { MeetingRecordingStatusBanner } from "./meeting/meeting-recording-status-banner"
@@ -93,6 +96,10 @@ export function AppointmentMeetingContent({
 
 	const apt = aptQ.data as Appointment | undefined
 	const isEnp = payload?.participantRole === "enp"
+	const isClient = payload?.participantRole === "client"
+	const paymentQ = useMeetingPaymentStatusQuery(isGuestParticipant ? undefined : appointmentId)
+	const paymentStatus = paymentQ.data as MeetingPaymentStatus | undefined
+	const paymentBlocked = Boolean(paymentStatus?.required && !paymentStatus.paid)
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
 	const documentSigning = useDocumentSigning(appointmentId, isEnp)
 	const plotDialogOpen = Boolean(documentSigning.plotConfirmDocumentId)
@@ -149,6 +156,14 @@ export function AppointmentMeetingContent({
 		})
 		return () => off()
 	}, [appointmentId, isGuestParticipant, router])
+
+	React.useEffect(() => {
+		const offPayment = subscribeQlegalEvent("appointments:payment-updated", p => {
+			if (p.appointmentId !== appointmentId) return
+			void paymentQ.refetch()
+		})
+		return () => offPayment()
+	}, [appointmentId, paymentQ])
 
 	React.useEffect(() => {
 		if (!isGuestInvite || sessionPending || session?.user?.id) return
@@ -266,6 +281,14 @@ export function AppointmentMeetingContent({
 	}, [appointmentId, guestGeoOk, guestIdentityOk, isGuestInvite, session?.user?.id])
 
 	function onLeave() {
+		if (!isGuestParticipant && paymentBlocked && isClient) {
+			toast.error("Complete QRPH payment in the Payment tab before leaving the meeting.")
+			return
+		}
+		if (!isGuestParticipant && paymentBlocked && isEnp) {
+			toast.error("The client must complete QRPH payment before you can leave the meeting.")
+			return
+		}
 		clearJoinPayload(appointmentId)
 		router.push((isGuestParticipant ? "/dashboard" : "/appointments") as Route)
 	}
@@ -276,6 +299,10 @@ export function AppointmentMeetingContent({
 	}
 
 	async function onEndSessionForEnp() {
+		if (paymentBlocked) {
+			toast.error("The client must complete QRPH payment before you can end the session.")
+			return
+		}
 		endedLocallyRef.current = true
 		sessionEndedRef.current = true
 		try {
@@ -493,9 +520,13 @@ export function AppointmentMeetingContent({
 							<Button
 								variant="destructive"
 								size="sm"
-								disabled={startSession.isPending}
+								disabled={startSession.isPending || paymentBlocked}
 								onClick={() => void onEndSessionForEnp()}
-								title="End the meeting for everyone and register completed acts"
+								title={
+									paymentBlocked
+										? "Client must complete QRPH payment before ending the session"
+										: "End the meeting for everyone and register completed acts"
+								}
 							>
 								End session
 							</Button>
@@ -504,7 +535,11 @@ export function AppointmentMeetingContent({
 							variant="outline"
 							size="sm"
 							onClick={onLeave}
-							title="Leave and clear join credentials"
+							title={
+								!isGuestParticipant && paymentBlocked && (isClient || isEnp)
+									? "Complete QRPH payment before leaving"
+									: "Leave and clear join credentials"
+							}
 						>
 							Leave meeting
 						</Button>
@@ -557,8 +592,20 @@ export function AppointmentMeetingContent({
 								<MeetingVideoStage />
 							</div>
 							<div className="bg-background border-border flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-t px-3 py-3 lg:w-[22rem] lg:border-t-0 lg:border-l xl:w-[23rem]">
-								<Tabs defaultValue="participants" className="flex min-h-0 flex-1 flex-col gap-2">
-									<TabsList className="grid h-auto w-full shrink-0 grid-cols-4 gap-1 p-1">
+								<Tabs
+									defaultValue={paymentBlocked && isClient ? "payment" : "participants"}
+									className="flex min-h-0 flex-1 flex-col gap-2"
+								>
+									<TabsList
+										className={cn(
+											"grid h-auto w-full shrink-0 gap-1 p-1",
+											isGuestParticipant
+												? "grid-cols-4"
+												: isClient
+													? "grid-cols-5"
+													: "grid-cols-4"
+										)}
+									>
 										<TabsTrigger value="participants" className="text-xs">
 											Participants
 										</TabsTrigger>
@@ -568,6 +615,11 @@ export function AppointmentMeetingContent({
 										<TabsTrigger value="docs" className="text-xs">
 											Docs
 										</TabsTrigger>
+										{isClient ? (
+											<TabsTrigger value="payment" className="text-xs">
+												Payment
+											</TabsTrigger>
+										) : null}
 										<TabsTrigger value="recordings" className="text-xs">
 											Recordings
 										</TabsTrigger>
@@ -594,16 +646,29 @@ export function AppointmentMeetingContent({
 									</TabsContent>
 									<TabsContent
 										value="docs"
-										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pt-0.5 pb-2"
+										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-3 pt-0.5 pb-2"
 									>
-										<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-3 pb-8 [scrollbar-gutter:stable]">
-											<SessionDocumentsPanel
-												appointmentId={appointmentId}
-												isEnp={isEnp}
-												documentSigning={documentSigning}
-											/>
-										</div>
+										<SessionDocumentsPanel
+											appointmentId={appointmentId}
+											isEnp={isEnp}
+											isClient={isClient}
+											documentSigning={documentSigning}
+										/>
 									</TabsContent>
+									{isClient ? (
+										<TabsContent
+											value="payment"
+											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+										>
+											<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
+												<MeetingPaymentPanel
+													appointmentId={appointmentId}
+													isClient={isClient}
+													isEnp={isEnp}
+												/>
+											</div>
+										</TabsContent>
+									) : null}
 									<TabsContent
 										value="recordings"
 										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"

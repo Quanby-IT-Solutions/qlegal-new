@@ -337,6 +337,15 @@ export function SiteNav({ user, role, children }: SiteNavProps & { children?: Re
 		setMounted(true)
 	}, [])
 
+	React.useEffect(() => {
+		const mq = window.matchMedia("(min-width: 1024px)")
+		const closeMobileMenu = () => {
+			if (mq.matches) setMobileMenuOpen(false)
+		}
+		mq.addEventListener("change", closeMobileMenu)
+		return () => mq.removeEventListener("change", closeMobileMenu)
+	}, [])
+
 	const activeRole: SiteRole = role || "client"
 	const visibleNavItems = getNavItemsByRole(activeRole)
 
@@ -737,7 +746,7 @@ export function SiteNav({ user, role, children }: SiteNavProps & { children?: Re
 						animate={{ opacity: 1, y: 0 }}
 						exit={{ opacity: 0, y: -20 }}
 						transition={{ duration: 0.25 }}
-						className="bg-background fixed inset-0 z-50 flex flex-col p-6"
+						className="bg-background fixed inset-0 z-50 flex flex-col p-6 lg:hidden"
 					>
 						<div className="border-border/60 flex items-center justify-between border-b pb-6">
 							<Link
@@ -845,21 +854,18 @@ export function SiteNav({ user, role, children }: SiteNavProps & { children?: Re
 				/>
 			</div>
 
-			{/* Main Content Area with Page Transitions */}
+			{/* Main Content Area — avoid AnimatePresence mode="wait" (blocks Next.js route transitions) */}
 			<main className="flex flex-1 flex-col">
 				<div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-					<AnimatePresence mode="wait">
-						<motion.div
-							key={pathname}
-							initial={{ opacity: 0, y: 8 }}
-							animate={{ opacity: 1, y: 0 }}
-							exit={{ opacity: 0, y: -8 }}
-							transition={{ duration: 0.2, ease: "easeInOut" }}
-							className="space-y-8"
-						>
-							{children}
-						</motion.div>
-					</AnimatePresence>
+					<motion.div
+						key={pathname}
+						initial={{ opacity: 0, y: 6 }}
+						animate={{ opacity: 1, y: 0 }}
+						transition={{ duration: 0.15, ease: "easeOut" }}
+						className="space-y-8"
+					>
+						{children}
+					</motion.div>
 				</div>
 			</main>
 		</div>
