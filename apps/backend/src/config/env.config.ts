@@ -217,6 +217,32 @@ export const env = createEnv({
 		SESSION_EMBASSY_RADIUS_KM: z.coerce.number().positive().default(1),
 		/** Max GPS accuracy (metres) accepted before the lobby returns `gps_accuracy_low`. */
 		SESSION_GPS_MAX_ACCURACY_M: z.coerce.number().positive().default(200),
+
+		/**
+		 * QLearn LMS ENP integration. QLegal calls QLearn's `/integration/*` APIs.
+		 */
+		/** e.g. `https://qlearn-core.quanbyit.com/api/v1` */
+		LMS_INTEGRATION_BASE_URL: z.string().url().optional(),
+		LMS_INTEGRATION_API_KEY: z.string().optional(),
+		/** Where the learner lands on QLearn after SSO (student course view). */
+		LMS_INTEGRATION_COURSE_URL: z.string().url().optional(),
+		/**
+		 * `redirectUri` for `POST /integration/sso/create-code`.
+		 * Defaults to `LMS_INTEGRATION_COURSE_URL` when unset.
+		 */
+		LMS_INTEGRATION_SSO_REDIRECT_URI: z.string().url().optional(),
+		/** QLegal `returnTo` after QLearn SSO; default `{PUBLIC_APP_URL}/sso/callback`. */
+		LMS_INTEGRATION_QLEGAL_RETURN_URI: z.string().url().optional(),
+		LMS_INTEGRATION_SSO_HANDOFF_MODE: z.enum(["create_code", "hmac"]).default("create_code"),
+		LMS_INTEGRATION_SSO_REDEEM_URL: z.string().url().optional(),
+		LMS_INTEGRATION_SSO_HMAC_FALLBACK: z.enum(["true", "false"]).optional(),
+		LMS_INTEGRATION_SHARED_SECRET: z.string().optional(),
+		LMS_INTEGRATION_DEFAULT_CLASS_CODE: z.string().optional(),
+		LMS_INTEGRATION_DEFAULT_COURSE_ID: z.string().optional(),
+		/** `skip` (default): upsert + create-code only; `required`: also call course-enrollments. */
+		LMS_INTEGRATION_ENROLLMENT_MODE: z.enum(["required", "skip"]).default("skip"),
+		LMS_INTEGRATION_DEMO_EMAIL: z.string().email().optional(),
+		LMS_INTEGRATION_DEMO_PASSWORD: z.string().optional(),
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",

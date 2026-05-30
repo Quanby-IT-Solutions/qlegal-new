@@ -14,6 +14,10 @@ import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
 import { orpc } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	downloadLmsCertificate,
+	isLmsCertificateDownloadAvailable,
+} from "@/features/integration/lib/lms-certificate-download"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 
 import { EditableCard } from "./editable-card"
@@ -362,7 +366,18 @@ export function ProfilePageContent() {
 							<p className="text-muted-foreground flex-1 text-sm">
 								Your ENP certificate is available for download.
 							</p>
-							<Button variant="outline" onClick={() => alert("Download PDF (fixture)")}>
+							<Button
+								variant="outline"
+								onClick={() => {
+									if (isLmsCertificateDownloadAvailable(profile.certificateId)) {
+										void downloadLmsCertificate()
+										return
+									}
+									toast.message("Certificate PDF", {
+										description: "Download will be available from your certification record.",
+									})
+								}}
+							>
 								Download my certificate
 							</Button>
 						</CardContent>

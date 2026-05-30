@@ -9,6 +9,7 @@ import {
 	workflowKindFromTxnRaw,
 	type HypervergeWorkflowKind,
 } from "@/services/hyperverge/hyperverge-workflow"
+import { IntegrationService } from "@/modules/v1/integration/integration.service"
 import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
@@ -64,7 +65,10 @@ function completedStepsBefore(
 
 @Injectable()
 export class OnboardingService {
-	constructor(private readonly hypervergeClient: HypervergeClient) {}
+	constructor(
+		private readonly hypervergeClient: HypervergeClient,
+		private readonly integration: IntegrationService
+	) {}
 
 	async getProgress(userId: string): Promise<OnboardingProgressDto> {
 		let [enpRow] = await db
@@ -409,5 +413,22 @@ export class OnboardingService {
 			undefined
 		) as OnboardingStepKey
 		return { success: true as const, onboardingStep: next }
+	}
+
+	/** Draft §1–§3 via `IntegrationService.startTraining`. */
+	async startQLearnCourse(userId: string) {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		if (!enp) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only ENP accounts can start the QLearn certification course.",
+			})
+		}
+		const step = deriveOnboardingStep(enp, undefined)
+		if (step !== "certification_course") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `QLearn course is only available on the certification course step (current: ${step}).`,
+			})
+		}
+		return this.integration.startTraining(userId)
 	}
 }
