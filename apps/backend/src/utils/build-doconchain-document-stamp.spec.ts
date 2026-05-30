@@ -11,9 +11,7 @@ describe("DocOnChain seal date formatting", () => {
 	})
 
 	it("formats commission validity like DocOnChain sample", () => {
-		expect(formatDcCommissionValidUntil(new Date("2025-12-31T12:00:00.000Z"))).toBe(
-			"Dec 31, 2025"
-		)
+		expect(formatDcCommissionValidUntil(new Date("2025-12-31T12:00:00.000Z"))).toBe("Dec 31, 2025")
 	})
 
 	it("formats PTR / MCLE dates like DocOnChain sample", () => {

@@ -294,7 +294,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 
 async function getSessionRoomParticipantInfo(
 	userId: string,
-	roomId: string,
+	roomId: string
 ): Promise<SessionParticipantInfo | null> {
 	const [row] = await db
 		.select({

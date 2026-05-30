@@ -21,7 +21,6 @@ import {
 	isLmsCertificateDownloadAvailable,
 } from "@/features/integration/lib/lms-certificate-download"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
-
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
 
 import { EditableCard } from "./editable-card"
@@ -493,29 +492,17 @@ export function ProfilePageContent() {
 										<ReadOnlyField label="Roll of Attorneys no." value={form.rollNumber} />
 										<ReadOnlyField label="Roll date" value={form.rollDate} />
 										<ReadOnlyField label="Commission no." value={form.npn} />
-										<ReadOnlyField
-											label="Commission valid until"
-											value={form.commissionExpiry}
-										/>
+										<ReadOnlyField label="Commission valid until" value={form.commissionExpiry} />
 										<ReadOnlyField label="PTR no." value={form.ptrNumber} />
 										<ReadOnlyField label="PTR place" value={form.ptrLocation} />
 										<ReadOnlyField label="PTR date" value={form.ptrDate} />
 										<ReadOnlyField label="IBP membership no." value={form.ibpNumber} />
 										<ReadOnlyField label="IBP date" value={form.ibpDate} />
-										<ReadOnlyField
-											label="MCLE period / compliance"
-											value={form.mclePeriod}
-										/>
+										<ReadOnlyField label="MCLE period / compliance" value={form.mclePeriod} />
 										<ReadOnlyField label="MCLE compliance no." value={form.mcleNumber} />
 										<ReadOnlyField label="MCLE date" value={form.mcleDate} />
-										<ReadOnlyField
-											label="Business / notary address"
-											value={form.officeAddress}
-										/>
-										<ReadOnlyField
-											label="Residential address"
-											value={form.residentialAddress}
-										/>
+										<ReadOnlyField label="Business / notary address" value={form.officeAddress} />
+										<ReadOnlyField label="Residential address" value={form.residentialAddress} />
 										<ReadOnlyField label="Commission area" value={form.commissionArea} />
 									</div>
 								)
