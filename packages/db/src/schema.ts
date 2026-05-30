@@ -634,6 +634,10 @@ export const quicksignProjects = createTable(
 				"draft" | "pending_signatures" | "partially_signed" | "completed" | "expired" | "cancelled"
 			>(),
 		doconchainProjectUuid: t.text("doconchain_project_uuid"),
+		/** Sealed notarized PDF copied from DocOnChain vault into our object storage. */
+		notarizedFileObjectId: t
+			.text("notarized_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
 		plotCompletedAt: t.timestamp("plot_completed_at"),
 		appointmentId: t
 			.text("appointment_id")
@@ -649,6 +653,7 @@ export const quicksignProjects = createTable(
 	t => [
 		index("quicksign_projects_enp_user_id_idx").on(t.enpUserId),
 		index("quicksign_projects_doconchain_uuid_idx").on(t.doconchainProjectUuid),
+		index("quicksign_projects_notarized_file_object_id_idx").on(t.notarizedFileObjectId),
 	]
 )
 

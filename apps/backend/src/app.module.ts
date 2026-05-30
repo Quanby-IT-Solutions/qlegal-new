@@ -9,6 +9,7 @@ import { getAuth } from "@repo/auth"
 
 import { BootstrapModule } from "@/common/bootstrap/bootstrap.module"
 import { HttpExceptionFilter } from "@/common/filters/http-exception.filter"
+import { MulterExceptionFilter } from "@/common/filters/multer-exception.filter"
 import { RateLimitModule } from "@/common/rate-limit/rate-limit.module"
 import { V1Module } from "@/modules/v1/v1.module"
 
@@ -16,6 +17,7 @@ import { ORPCCommonModule } from "./common/orpc/orpc.module"
 import { SessionModule } from "./common/session/session.module"
 import { env } from "./config/env.config"
 import { DoconchainModule } from "./services/doconchain/doconchain.module"
+import { LmsModule } from "./services/lms/lms.module"
 import { ScRegistryModule } from "./services/sc-registry/sc-registry.module"
 import { RoleGuard } from "./shared/guards/role.guard"
 import { TenancyGuard } from "./shared/guards/tenancy.guard"
@@ -36,6 +38,7 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 		BootstrapModule,
 		SessionModule,
 		DoconchainModule,
+		LmsModule,
 		ScRegistryModule,
 		// oRPC setup
 		ORPCCommonModule,
@@ -61,6 +64,10 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 		{
 			provide: APP_FILTER,
 			useClass: HttpExceptionFilter,
+		},
+		{
+			provide: APP_FILTER,
+			useClass: MulterExceptionFilter,
 		},
 	],
 })

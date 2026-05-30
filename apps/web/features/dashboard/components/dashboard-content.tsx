@@ -31,7 +31,12 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { format } from "date-fns"
 import { toast } from "sonner"
 
-import type { Appointment, MaintenanceWindow, UserProfile } from "@repo/contracts"
+import type {
+	Appointment,
+	LmsTrainingCertificate,
+	MaintenanceWindow,
+	UserProfile,
+} from "@repo/contracts"
 
 import { ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
@@ -46,13 +51,27 @@ import {
 } from "@/core/components/ui/card"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { cn, getInitials } from "@/core/lib/utils"
-import { useAppointmentsQuery } from "@/features/appointments/api/appointments.hooks"
+import {
+	selectAppointmentList,
+	useAppointmentsQuery,
+} from "@/features/appointments/api/appointments.hooks"
 import {
 	useAuthProfileMeQuery,
 	useMaintenanceNoticesQuery,
 } from "@/features/dashboard/api/dashboard.hooks"
 import { BecomeEnpCard } from "@/features/dashboard/components/become-enp-card"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
+import {
+	downloadLmsCertificate,
+	isLmsCertificateDownloadAvailable,
+	isLocallyGeneratedCertificateId,
+	isQlearnCertificateId,
+} from "@/features/integration/lib/lms-certificate-download"
+import {
+	useLmsTrainingCertificateQuery,
+	useSyncLmsCourseCompletionMutation,
+} from "@/features/onboarding/api/lms-training.hooks"
+import { env } from "@/env"
 
 const SC_EFILING_URL = "https://efiling.sc.judiciary.gov.ph"
 function maintenanceNoticeCopy(window: MaintenanceWindow): string {
@@ -68,17 +87,19 @@ function maintenanceNoticeCopy(window: MaintenanceWindow): string {
 function MaintenanceNoticesBanner({ notices }: { notices: MaintenanceWindow[] }) {
 	if (notices.length === 0) return null
 	return (
-		<Card className="border-amber-500/40 bg-amber-500/5 shadow-sm">
+		<Card className="border-border shadow-sm">
 			<CardHeader className="pb-3">
-				<CardTitle className="text-base">Scheduled Maintenance Notice</CardTitle>
-				<CardDescription>Advance notice for upcoming platform maintenance windows.</CardDescription>
+				<CardTitle className="text-base">Upcoming Maintenance Windows</CardTitle>
+				<CardDescription>
+					Scheduled platform maintenance. Some features may be unavailable during these windows.
+				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">
 				{notices.map(notice => (
-					<div key={notice.id} className="rounded-md border border-amber-500/30 p-3">
+					<div key={notice.id} className="border-border rounded-md border p-3">
 						<p className="text-sm font-semibold">{notice.title}</p>
 						<p className="text-muted-foreground text-xs">{maintenanceNoticeCopy(notice)}</p>
-						<p className="text-sm">{notice.message}</p>
+						<p className="text-sm leading-relaxed">{notice.message}</p>
 					</div>
 				))}
 			</CardContent>
@@ -158,7 +179,9 @@ function certRefForTile(profile: UserProfile): string {
 }
 
 function displayCertificateId(profile: UserProfile): string {
-	if (profile.certificateId) return profile.certificateId
+	if (profile.certificateId && !isLocallyGeneratedCertificateId(profile.certificateId)) {
+		return profile.certificateId
+	}
 	try {
 		const created =
 			profile.createdAt instanceof Date ? profile.createdAt : new Date(profile.createdAt)
@@ -348,24 +371,38 @@ function ProfileHeaderCard({ profile }: { profile: UserProfile }) {
 	)
 }
 
+function issuedLmsCertificate(
+	data: LmsTrainingCertificate | undefined
+): Extract<LmsTrainingCertificate, { issued: true }> | null {
+	return data?.issued === true ? data : null
+}
+
 function EnpDashboard({ profile }: { profile: UserProfile }) {
-	const apptQ = useAppointmentsQuery()
+	const apptQ = useAppointmentsQuery({ page: 1, limit: 1 })
 	const maintenanceQ = useMaintenanceNoticesQuery()
-	const pendingAppointments = React.useMemo(() => {
-		const rows = apptQ.data
-		if (!Array.isArray(rows)) return []
-		return (rows as Appointment[]).filter(a => a.status === "pending")
-	}, [apptQ.data])
+	const pendingCount = selectAppointmentList(apptQ.data)?.statusCounts.pending ?? 0
 	const pendingLabel =
-		pendingAppointments.length === 0
+		pendingCount === 0
 			? "No pending requests"
-			: `${pendingAppointments.length} pending request${pendingAppointments.length === 1 ? "" : "s"}`
+			: `${pendingCount} pending request${pendingCount === 1 ? "" : "s"}`
 
 	const ob = onboardingCopy(profile.onboardingStep)
 	const kyc = kycCopy(profile.identityStatus)
 	const cert = certificationCopy(profile.certificateStatus)
-	const certId = displayCertificateId(profile)
+	const lmsEnabled = env.NEXT_PUBLIC_ENABLE_LMS_INTEGRATION === "true"
 	const certified = profile.certificateStatus === "active"
+	const qlearnCertQ = useLmsTrainingCertificateQuery(lmsEnabled && certified)
+	const syncFromQlearn = useSyncLmsCourseCompletionMutation()
+	const qlearnCert = issuedLmsCertificate(qlearnCertQ.data as LmsTrainingCertificate | undefined)
+	const profileCertId =
+		profile.certificateId && !isLocallyGeneratedCertificateId(profile.certificateId)
+			? profile.certificateId
+			: null
+	const certId = lmsEnabled
+		? (qlearnCert?.certificateNumber ??
+			(isQlearnCertificateId(profileCertId) ? profileCertId : null) ??
+			(qlearnCertQ.isLoading ? "Loading from QLearn…" : "Not issued by QLearn yet"))
+		: displayCertificateId(profile)
 	const certRef = certRefForTile(profile)
 	const scTop = scCommissionBadge(profile)
 	const scDetail = scCommissionDetail(profile)
@@ -378,6 +415,32 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 		} catch {
 			toast.error("Could not copy to clipboard")
 		}
+	}
+
+	const onDownloadCertificate = () => {
+		if (lmsEnabled || isQlearnCertificateId(certId) || isQlearnCertificateId(profileCertId)) {
+			void downloadLmsCertificate()
+			return
+		}
+		if (isLmsCertificateDownloadAvailable(profileCertId)) {
+			void downloadLmsCertificate()
+			return
+		}
+		toast.message("Certificate PDF", {
+			description: "Download will be available from your certification record.",
+		})
+	}
+
+	const onRefreshQlearnCertificate = () => {
+		void syncFromQlearn
+			.mutateAsync(undefined)
+			.then(() => {
+				void qlearnCertQ.refetch()
+				toast.success("Refreshed certificate from QLearn")
+			})
+			.catch((e: unknown) =>
+				toast.error(e instanceof Error ? e.message : "Could not refresh from QLearn")
+			)
 	}
 
 	const certSubtitle =
@@ -456,43 +519,81 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			{/* Certificate */}
 			<Card className="border-border shadow-sm">
 				<CardHeader>
-					<CardTitleWithIcon icon={LicenseFreeIcons}>Your Certificate</CardTitleWithIcon>
+					<CardTitleWithIcon icon={LicenseFreeIcons}>
+						{lmsEnabled ? "Your QLearn Certificate" : "Your Certificate"}
+					</CardTitleWithIcon>
+					{lmsEnabled ? (
+						<CardDescription className="pl-[42px]">
+							Issued by QLearn after you pass the Final Quiz on{" "}
+							<strong>Mastering Quanby Legal</strong>.
+						</CardDescription>
+					) : null}
 				</CardHeader>
 				<CardContent className="space-y-4">
 					<div className="bg-muted/40 border-border/60 rounded-md border px-3 py-2.5 font-mono text-sm break-all">
 						{certId}
 					</div>
+					{qlearnCert ? (
+						<p className="text-muted-foreground text-sm">
+							Issued {new Date(qlearnCert.issuedAt).toLocaleDateString()} · download pulls the PDF
+							from QLearn ({qlearnCert.certificateNumber})
+						</p>
+					) : lmsEnabled && certified && !qlearnCertQ.isLoading ? (
+						<p className="text-muted-foreground text-sm">
+							QLearn has not returned a certificate yet. Click refresh after completing the Final
+							Quiz on QLearn.
+						</p>
+					) : null}
 					<div className="flex flex-wrap gap-2">
 						<Button
 							type="button"
 							size="lg"
-							disabled={!certified}
-							onClick={() =>
-								toast.message("Certificate PDF", {
-									description: "Download will be available from your certification record.",
-								})
-							}
+							disabled={!certified || (lmsEnabled && !qlearnCert && qlearnCertQ.isLoading)}
+							onClick={onDownloadCertificate}
 						>
 							<HugeiconsIcon icon={Download04FreeIcons} className="mr-2 size-4" strokeWidth={2} />
-							Download Certificate
+							{lmsEnabled ? "Download QLearn Certificate" : "Download Certificate"}
 						</Button>
+						{lmsEnabled ? (
+							<Button
+								type="button"
+								variant="outline"
+								size="lg"
+								disabled={syncFromQlearn.isPending}
+								onClick={onRefreshQlearnCertificate}
+							>
+								<HugeiconsIcon icon={Refresh01FreeIcons} className="mr-2 size-4" strokeWidth={2} />
+								{syncFromQlearn.isPending ? "Refreshing…" : "Refresh from QLearn"}
+							</Button>
+						) : null}
 						<Button type="button" variant="outline" size="lg" onClick={copyId}>
 							<HugeiconsIcon icon={Copy01FreeIcons} className="mr-2 size-4" strokeWidth={2} />
 							Copy Certificate ID
 						</Button>
-						<Button
-							type="button"
-							variant="outline"
-							size="lg"
-							onClick={() =>
-								toast.message("Regenerate certificate", {
-									description: "Contact support if you need a certificate re-issued.",
-								})
-							}
-						>
-							<HugeiconsIcon icon={Refresh01FreeIcons} className="mr-2 size-4" strokeWidth={2} />
-							Regenerate Certificate
-						</Button>
+						{qlearnCert?.verifyUrl ? (
+							<a
+								href={qlearnCert.verifyUrl}
+								target="_blank"
+								rel="noopener noreferrer"
+								className={buttonVariants({ variant: "outline", size: "lg" })}
+							>
+								View on QLearn
+							</a>
+						) : !lmsEnabled ? (
+							<Button
+								type="button"
+								variant="outline"
+								size="lg"
+								onClick={() =>
+									toast.message("Regenerate certificate", {
+										description: "Contact support if you need a certificate re-issued.",
+									})
+								}
+							>
+								<HugeiconsIcon icon={Refresh01FreeIcons} className="mr-2 size-4" strokeWidth={2} />
+								Regenerate Certificate
+							</Button>
+						) : null}
 					</div>
 				</CardContent>
 			</Card>
@@ -590,11 +691,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 									type="button"
 									variant="outline"
 									disabled={!certified}
-									onClick={() =>
-										toast.message("Certificate for SC", {
-											description: "Use Download Certificate above for your submission package.",
-										})
-									}
+									onClick={onDownloadCertificate}
 								>
 									Download Certificate for SC Submission
 								</Button>
@@ -644,15 +741,12 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 }
 
 function ClientDashboard({ profile }: { profile: UserProfile }) {
-	const apptQ = useAppointmentsQuery()
+	const apptQ = useAppointmentsQuery({ page: 1, limit: 1 })
 	const maintenanceQ = useMaintenanceNoticesQuery()
-	const upcomingCount = React.useMemo(() => {
-		const rows = apptQ.data
-		if (!Array.isArray(rows)) return 0
-		return (rows as Appointment[]).filter(
-			a => a.status === "pending" || a.status === "confirmed" || a.status === "in_session"
-		).length
-	}, [apptQ.data])
+	const statusCounts = selectAppointmentList(apptQ.data)?.statusCounts
+	const upcomingCount = statusCounts
+		? statusCounts.pending + statusCounts.confirmed + statusCounts.in_session
+		: 0
 
 	const kyc = kycCopy(profile.identityStatus)
 	const idRows = identityKycRows(profile)

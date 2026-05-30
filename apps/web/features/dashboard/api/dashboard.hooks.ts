@@ -18,11 +18,12 @@ export function useAuthProfileMeQuery(initialProfile?: UserProfile | null) {
 	})
 }
 
-export function useMaintenanceNoticesQuery(lookaheadDays = 14) {
+export function useMaintenanceNoticesQuery() {
 	return useQuery<MaintenanceWindow[]>({
 		...api.maintenance.listForUser.queryOptions({
-			input: { lookaheadDays },
-			staleTime: 60 * 1000,
+			input: {},
+			staleTime: 0,
+			refetchOnWindowFocus: true,
 		}),
 	})
 }

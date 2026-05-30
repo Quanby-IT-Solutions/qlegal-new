@@ -24,6 +24,8 @@ export const env = createEnv({
 		INTERNAL_API_BASE_URL: z.url().optional(),
 		/** Nest origin for Next dev rewrites + RSC server-to-server fetches (must match apps/backend PORT). */
 		BACKEND_PROXY_ORIGIN: z.url().optional(),
+		/** Staff password for onboarding manual-completion unlock (server-only). */
+		ONBOARDING_MANUAL_UNLOCK_PASSWORD: z.string().min(1).optional(),
 	},
 
 	/**
@@ -44,8 +46,8 @@ export const env = createEnv({
 		NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),
 		/** When `"true"`, the lobby location dialog renders technical details (request ID, etc.). */
 		NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG: z.enum(["true", "false"]).optional(),
-		/** Max browser-reported GPS accuracy (metres) accepted by the session lobby UI gate. */
-		NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M: z.coerce.number().positive().default(200),
+		/** When `"true"`, ENP onboarding uses QLearn course handoff instead of inline read-through only. */
+		NEXT_PUBLIC_ENABLE_LMS_INTEGRATION: z.enum(["true", "false"]).optional(),
 	},
 
 	/**
@@ -57,6 +59,7 @@ export const env = createEnv({
 		NODE_ENV: process.env.NODE_ENV,
 		INTERNAL_API_BASE_URL: process.env.INTERNAL_API_BASE_URL,
 		BACKEND_PROXY_ORIGIN: process.env.BACKEND_PROXY_ORIGIN,
+		ONBOARDING_MANUAL_UNLOCK_PASSWORD: process.env.ONBOARDING_MANUAL_UNLOCK_PASSWORD,
 
 		// Client-side variables
 		NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
@@ -66,7 +69,7 @@ export const env = createEnv({
 		NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST: process.env.NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST,
 		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY,
 		NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG: process.env.NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG,
-		NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M: process.env.NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M,
+		NEXT_PUBLIC_ENABLE_LMS_INTEGRATION: process.env.NEXT_PUBLIC_ENABLE_LMS_INTEGRATION,
 	},
 
 	/**

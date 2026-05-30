@@ -87,17 +87,13 @@ export function MeetingRecordingNoticeOverlay({
 						This meeting is being recorded
 					</DialogTitle>
 					<DialogDescription className="text-center text-xs leading-relaxed">
-						<span className="font-medium text-foreground">{recorderLabel}</span>{" "}
-						{resolveDescription(senderRole)}
+						The notary has started or is preparing to record this session. By staying in the
+						meeting, you acknowledge that the session may be recorded for the notarial record. Look
+						for the red &quot;Recording&quot; timer in the header while capture is active.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter className="flex-col gap-2 sm:flex-col">
-					<Button
-						type="button"
-						size="sm"
-						className="w-full text-xs"
-						onClick={() => setOpen(false)}
-					>
+					<Button type="button" size="sm" className="w-full text-xs" onClick={() => setOpen(false)}>
 						Join anyway
 					</Button>
 					<Button

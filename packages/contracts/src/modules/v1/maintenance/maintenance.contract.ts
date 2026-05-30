@@ -4,6 +4,8 @@ import { z } from "zod"
 import {
 	CreateMaintenanceWindowSchema,
 	ListMaintenanceWindowsInputSchema,
+	MaintenanceDismissResponseSchema,
+	MaintenanceWindowIdSchema,
 	MaintenanceWindowSchema,
 	UserMaintenanceNoticesInputSchema,
 } from "./maintenance.schema.js"
@@ -28,6 +30,26 @@ export const maintenanceContract = {
 		})
 		.input(CreateMaintenanceWindowSchema)
 		.output(MaintenanceWindowSchema),
+
+	cancelForAdmin: oc
+		.route({
+			method: "DELETE",
+			path: "/admin/maintenance/{id}",
+			summary: "Cancel scheduled maintenance window (admin)",
+			tags: ["Maintenance"],
+		})
+		.input(MaintenanceWindowIdSchema)
+		.output(MaintenanceDismissResponseSchema),
+
+	completeForAdmin: oc
+		.route({
+			method: "POST",
+			path: "/admin/maintenance/{id}/complete",
+			summary: "Mark maintenance window as done (admin)",
+			tags: ["Maintenance"],
+		})
+		.input(MaintenanceWindowIdSchema)
+		.output(MaintenanceDismissResponseSchema),
 
 	listForUser: oc
 		.route({

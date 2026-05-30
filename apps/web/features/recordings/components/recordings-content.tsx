@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import type { MeetingRecording } from "@repo/contracts"
 
 import { PageHeader } from "@/core/components/page-header"
+import { Card, CardContent } from "@/core/components/ui/card"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	useAllMeetingRecordingsQuery,
@@ -37,12 +38,16 @@ export function RecordingsContent() {
 			{recordingsQ.isLoading ? (
 				<p className="text-muted-foreground text-sm">Loading recordings…</p>
 			) : recordingsQ.isError ? (
-				<p className="text-destructive text-sm">
-					Could not load recordings (
-					{recordingsQ.error instanceof Error ? recordingsQ.error.message : "request failed"}).
-				</p>
+				<Card className="shadow-sm">
+					<CardContent className="text-destructive px-4 py-6 text-sm leading-relaxed">
+						Could not load recordings.{" "}
+						{recordingsQ.error instanceof Error ? recordingsQ.error.message : "Please try again."}
+					</CardContent>
+				</Card>
 			) : (
 				<SessionRecordingsPanel
+					variant="library"
+					showHeader={false}
 					recordings={recordings}
 					getRecordingHref={fileObjectId =>
 						`${env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")}/v1/files/${encodeURIComponent(
