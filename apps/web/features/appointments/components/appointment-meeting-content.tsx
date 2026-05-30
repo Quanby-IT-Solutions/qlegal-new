@@ -17,6 +17,9 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc } from "@/services/orpc/client"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
+const api = orpc as any
 import { joinSessionRoom, leaveSessionRoom, subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useAppointmentQuery,
@@ -447,7 +450,7 @@ export function AppointmentMeetingContent({
 												fileName: filename,
 											})
 											await queryClient.invalidateQueries({
-												queryKey: orpc.appointment.listMeetingRecordings.key({
+												queryKey: api.appointment.listMeetingRecordings.key({
 													input: { id: appointmentId },
 												}),
 											})

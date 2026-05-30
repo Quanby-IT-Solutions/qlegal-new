@@ -4,7 +4,7 @@ import * as React from "react"
 
 import type { MeetingRecording } from "@repo/contracts"
 
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import {
 	Dialog,
@@ -70,11 +70,13 @@ function RecordingCard({
 					<Button type="button" size="sm" variant="default" onClick={onView}>
 						View
 					</Button>
-					<Button type="button" size="sm" variant="outline" asChild>
-						<a href={href} download={recording.fileName}>
-							Download
-						</a>
-					</Button>
+					<a
+						href={href}
+						download={recording.fileName}
+						className={buttonVariants({ variant: "outline", size: "sm" })}
+					>
+						Download
+					</a>
 					{onDeleteRecording ? (
 						<Button
 							type="button"

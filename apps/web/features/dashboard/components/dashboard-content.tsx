@@ -31,7 +31,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { format } from "date-fns"
 import { toast } from "sonner"
 
-import type { Appointment, MaintenanceWindow, UserProfile } from "@repo/contracts"
+import type { Appointment, LmsTrainingCertificate, MaintenanceWindow, UserProfile } from "@repo/contracts"
 
 import { ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
@@ -366,6 +366,12 @@ function ProfileHeaderCard({ profile }: { profile: UserProfile }) {
 	)
 }
 
+function issuedLmsCertificate(
+	data: LmsTrainingCertificate | undefined
+): Extract<LmsTrainingCertificate, { issued: true }> | null {
+	return data?.issued === true ? data : null
+}
+
 function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const apptQ = useAppointmentsQuery({ page: 1, limit: 1 })
 	const maintenanceQ = useMaintenanceNoticesQuery()
@@ -382,10 +388,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const certified = profile.certificateStatus === "active"
 	const qlearnCertQ = useLmsTrainingCertificateQuery(lmsEnabled && certified)
 	const syncFromQlearn = useSyncLmsCourseCompletionMutation()
-	const qlearnCert =
-		qlearnCertQ.data && "issued" in qlearnCertQ.data && qlearnCertQ.data.issued
-			? qlearnCertQ.data
-			: null
+	const qlearnCert = issuedLmsCertificate(qlearnCertQ.data as LmsTrainingCertificate | undefined)
 	const profileCertId =
 		profile.certificateId && !isLocallyGeneratedCertificateId(profile.certificateId)
 			? profile.certificateId
