@@ -26,7 +26,8 @@ export class EmailVerificationHttpController {
 	@Post("request")
 	async requestOtp(@Req() req: Request, @Session() session: UserSession) {
 		const userId = session.user?.id
-		if (!userId) return { expiresAt: new Date(0).toISOString(), resendAvailableAt: new Date(0).toISOString() }
+		if (!userId)
+			return { expiresAt: new Date(0).toISOString(), resendAvailableAt: new Date(0).toISOString() }
 		return this.service.requestOtp({ userId, requestIp: getClientIp(req) })
 	}
 
@@ -37,4 +38,3 @@ export class EmailVerificationHttpController {
 		return this.service.verifyOtp({ userId, otp: String(body?.otp ?? "") })
 	}
 }
-

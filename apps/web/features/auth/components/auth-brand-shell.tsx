@@ -22,11 +22,7 @@ interface AuthBrandShellProps {
  * email verification). Provides the dark brand panel on the left and a
  * scrollable right column that hosts the page-specific content via `children`.
  */
-export function AuthBrandShell({
-	children,
-	footer,
-	desktopAlign = "start",
-}: AuthBrandShellProps) {
+export function AuthBrandShell({ children, footer, desktopAlign = "start" }: AuthBrandShellProps) {
 	const { theme, setTheme } = useTheme()
 	const [mounted, setMounted] = React.useState(false)
 

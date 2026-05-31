@@ -11,13 +11,13 @@ import {
 	subscribeQlegalEvent,
 } from "@/services/ws/ws-client"
 import {
+	DM_MESSAGE_MAX_LENGTH,
 	flattenMessagePages,
 	useConversationMessagesQuery,
 	useConversationsQuery,
 	useMarkConversationReadMutation,
 	useOpenDmConversationMutation,
 	useSendMessageMutation,
-	DM_MESSAGE_MAX_LENGTH,
 	type Conversation,
 	type Message,
 } from "@/features/messages/api/messages.hooks"
@@ -68,10 +68,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const [draft, setDraft] = React.useState("")
 
 	const messagesQuery = useConversationMessagesQuery(selectedId || null)
-	const thread = React.useMemo(
-		() => flattenMessagePages(messagesQuery.data),
-		[messagesQuery.data]
-	)
+	const thread = React.useMemo(() => flattenMessagePages(messagesQuery.data), [messagesQuery.data])
 	const hasOlderMessages = messagesQuery.hasNextPage ?? false
 	const loadingOlderMessages = messagesQuery.isFetchingNextPage
 

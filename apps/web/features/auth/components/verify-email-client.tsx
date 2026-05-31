@@ -7,11 +7,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { motion } from "framer-motion"
 
 import { authClient } from "@/services/better-auth/auth-client"
+import { orpc, orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { AuthOtpCard } from "@/features/auth/components/auth-otp-card"
 import { AuthStepHeading } from "@/features/auth/components/auth-step-heading"
-import { orpc, orpcClient } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
 const api = orpc as any

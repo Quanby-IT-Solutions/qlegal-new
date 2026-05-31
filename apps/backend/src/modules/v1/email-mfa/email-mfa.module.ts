@@ -10,4 +10,3 @@ import { EmailMfaService } from "./email-mfa.service"
 	providers: [EmailMfaService, emailAdapterProvider],
 })
 export class EmailMfaModule {}
-

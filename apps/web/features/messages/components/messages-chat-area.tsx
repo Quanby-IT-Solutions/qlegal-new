@@ -13,10 +13,10 @@ import { Input } from "@/core/components/ui/input"
 import { Separator } from "@/core/components/ui/separator"
 import { getInitials } from "@/core/lib/utils"
 import {
+	DM_MESSAGE_MAX_LENGTH,
 	getPeerName,
 	getPeerVerified,
 	useDmPeerProfileQuery,
-	DM_MESSAGE_MAX_LENGTH,
 	type DmPeerProfile,
 	type Message,
 } from "@/features/messages/api/messages.hooks"

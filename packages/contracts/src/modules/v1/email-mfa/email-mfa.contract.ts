@@ -36,4 +36,3 @@ export const emailMfaContract = {
 		.input(VerifyEmailMfaOtpInputSchema)
 		.output(VerifyEmailMfaOtpResultSchema),
 }
-

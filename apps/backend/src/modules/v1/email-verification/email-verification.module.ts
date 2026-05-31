@@ -11,4 +11,3 @@ import { EmailVerificationService } from "./email-verification.service"
 	providers: [EmailVerificationService, emailAdapterProvider],
 })
 export class EmailVerificationModule {}
-

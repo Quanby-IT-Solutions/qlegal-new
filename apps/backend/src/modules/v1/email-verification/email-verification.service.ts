@@ -5,9 +5,9 @@ import { and, desc, eq, isNull } from "drizzle-orm"
 
 import { emailVerificationOtps, users } from "@repo/db/schema"
 
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
-import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 
 const OTP_TTL_MS = 5 * 60_000
 
@@ -61,7 +61,9 @@ export class EmailVerificationService {
 		const [latest] = await db
 			.select()
 			.from(emailVerificationOtps)
-			.where(and(eq(emailVerificationOtps.userId, opts.userId), isNull(emailVerificationOtps.consumedAt)))
+			.where(
+				and(eq(emailVerificationOtps.userId, opts.userId), isNull(emailVerificationOtps.consumedAt))
+			)
 			.orderBy(desc(emailVerificationOtps.createdAt))
 			.limit(1)
 
@@ -116,7 +118,9 @@ export class EmailVerificationService {
 		const [latest] = await db
 			.select()
 			.from(emailVerificationOtps)
-			.where(and(eq(emailVerificationOtps.userId, opts.userId), isNull(emailVerificationOtps.consumedAt)))
+			.where(
+				and(eq(emailVerificationOtps.userId, opts.userId), isNull(emailVerificationOtps.consumedAt))
+			)
 			.orderBy(desc(emailVerificationOtps.createdAt))
 			.limit(1)
 
@@ -144,12 +148,16 @@ export class EmailVerificationService {
 		const [row] = await db
 			.select()
 			.from(emailVerificationOtps)
-			.where(and(eq(emailVerificationOtps.userId, opts.userId), isNull(emailVerificationOtps.consumedAt)))
+			.where(
+				and(eq(emailVerificationOtps.userId, opts.userId), isNull(emailVerificationOtps.consumedAt))
+			)
 			.orderBy(desc(emailVerificationOtps.createdAt))
 			.limit(1)
 
 		if (!row) {
-			throw new ORPCError("BAD_REQUEST", { message: "No active OTP found. Please request a new code." })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "No active OTP found. Please request a new code.",
+			})
 		}
 		if (now > row.expiresAt) {
 			throw new ORPCError("BAD_REQUEST", { message: "OTP has expired. Please request a new code." })
@@ -177,10 +185,12 @@ export class EmailVerificationService {
 					)
 				)
 
-			await tx.update(users).set({ emailVerified: true, updatedAt: now }).where(eq(users.id, opts.userId))
+			await tx
+				.update(users)
+				.set({ emailVerified: true, updatedAt: now })
+				.where(eq(users.id, opts.userId))
 		})
 
 		return { ok: true as const }
 	}
 }
-

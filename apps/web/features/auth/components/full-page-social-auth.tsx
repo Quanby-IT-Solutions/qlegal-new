@@ -7,13 +7,13 @@ import { useRouter } from "next/navigation"
 import { motion } from "framer-motion"
 
 import { getApiUrl, getAppUrl } from "@/core/lib/utils"
-import { env } from "@/env"
 import { authClient } from "@/services/better-auth/auth-client"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { AuthSignInCard } from "@/features/auth/components/auth-sign-in-card"
 import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { LandingAdminLoginDialog } from "@/features/landing/components/landing-admin-login-dialog"
+import { env } from "@/env"
 
 interface SSOErrorDetails {
 	message: string
@@ -204,9 +204,7 @@ export function FullPageSocialAuth({
 	return (
 		<AuthBrandShell
 			footer={
-				env.NODE_ENV === "development" ? (
-					<LandingAdminLoginDialog isDevAccess compact />
-				) : null
+				env.NODE_ENV === "development" ? <LandingAdminLoginDialog isDevAccess compact /> : null
 			}
 		>
 			<AuthColumnHeading isRegister={isRegister} heading={heading} subtitle={subtitle} />

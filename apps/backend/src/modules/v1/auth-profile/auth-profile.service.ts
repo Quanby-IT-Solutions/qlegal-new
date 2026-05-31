@@ -2,11 +2,11 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from "@nes
 import { and, desc, eq, isNull } from "drizzle-orm"
 
 import {
+	accounts,
 	clientProfiles,
 	enpProfiles,
 	hypervergeTransactions,
 	subOrgs,
-	accounts,
 	users,
 } from "@repo/db/schema"
 
@@ -328,7 +328,10 @@ export class AuthProfileService {
 				.limit(1)
 			if (google) {
 				emailVerified = true
-				await db.update(users).set({ emailVerified: true, updatedAt: new Date() }).where(eq(users.id, userId))
+				await db
+					.update(users)
+					.set({ emailVerified: true, updatedAt: new Date() })
+					.where(eq(users.id, userId))
 			}
 		}
 

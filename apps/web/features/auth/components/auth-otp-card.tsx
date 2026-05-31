@@ -160,9 +160,7 @@ export function AuthOtpCard({
 									</span>
 									<div className="min-w-0 flex-1">
 										<p className="font-montserrat text-xs font-semibold text-[var(--destructive)]">
-											{verifyError instanceof Error
-												? verifyError.message
-												: "Verification failed."}
+											{verifyError instanceof Error ? verifyError.message : "Verification failed."}
 										</p>
 									</div>
 								</motion.div>

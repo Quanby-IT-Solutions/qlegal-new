@@ -23,4 +23,3 @@ export type RequestEmailMfaOtpResult = z.infer<typeof RequestEmailMfaOtpResultSc
 export type EmailMfaStatus = z.infer<typeof EmailMfaStatusSchema>
 export type VerifyEmailMfaOtpInput = z.infer<typeof VerifyEmailMfaOtpInputSchema>
 export type VerifyEmailMfaOtpResult = z.infer<typeof VerifyEmailMfaOtpResultSchema>
-

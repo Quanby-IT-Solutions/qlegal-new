@@ -30,7 +30,8 @@ export const messagesContract = {
 		.route({
 			method: "GET",
 			path: "/messages/conversations/{id}",
-			summary: "Get paginated messages for a conversation (newest page first; use before for older)",
+			summary:
+				"Get paginated messages for a conversation (newest page first; use before for older)",
 			tags: ["Messages"],
 		})
 		.input(GetMessagesInputSchema)

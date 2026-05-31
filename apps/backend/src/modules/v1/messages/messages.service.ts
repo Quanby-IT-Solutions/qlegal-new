@@ -2,10 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/commo
 import { ORPCError } from "@orpc/server"
 import { and, count, desc, eq, gt, ilike, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
 
-import {
-	DM_MESSAGES_DEFAULT_PAGE_SIZE,
-} from "@repo/contracts"
-
+import { DM_MESSAGES_DEFAULT_PAGE_SIZE } from "@repo/contracts"
 import { clientProfiles, dmConversations, dmMessages, enpProfiles, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
