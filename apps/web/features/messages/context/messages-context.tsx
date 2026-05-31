@@ -4,17 +4,20 @@ import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 
 import { authClient } from "@/services/better-auth/auth-client"
+import { orpc } from "@/services/orpc/client"
 import {
 	emitQlegalClientEvent,
 	ensureQlegalSocketConnected,
 	subscribeQlegalEvent,
 } from "@/services/ws/ws-client"
 import {
+	flattenMessagePages,
 	useConversationMessagesQuery,
 	useConversationsQuery,
 	useMarkConversationReadMutation,
 	useOpenDmConversationMutation,
 	useSendMessageMutation,
+	DM_MESSAGE_MAX_LENGTH,
 	type Conversation,
 	type Message,
 } from "@/features/messages/api/messages.hooks"
@@ -22,6 +25,8 @@ import {
 type MessagesContextValue = {
 	loadingConversations: boolean
 	loadingMessages: boolean
+	loadingOlderMessages: boolean
+	hasOlderMessages: boolean
 	conversations: Conversation[]
 	thread: Message[]
 	selectedId: string
@@ -36,6 +41,7 @@ type MessagesContextValue = {
 	setDraft: React.Dispatch<React.SetStateAction<string>>
 	clearSelectedConversation: () => void
 	setTyping: (isTyping: boolean) => void
+	loadOlderMessages: () => void
 	sendMessage: () => void
 	startConversationWithPeer: (
 		peerUserId: string,
@@ -44,6 +50,9 @@ type MessagesContextValue = {
 }
 
 const MessagesContext = React.createContext<MessagesContextValue | null>(null)
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
 
 export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const queryClient = useQueryClient()
@@ -60,9 +69,11 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 
 	const messagesQuery = useConversationMessagesQuery(selectedId || null)
 	const thread = React.useMemo(
-		() => (messagesQuery.data as Message[] | undefined) ?? [],
+		() => flattenMessagePages(messagesQuery.data),
 		[messagesQuery.data]
 	)
+	const hasOlderMessages = messagesQuery.hasNextPage ?? false
+	const loadingOlderMessages = messagesQuery.isFetchingNextPage
 
 	const send = useSendMessageMutation()
 	const markRead = useMarkConversationReadMutation()
@@ -88,13 +99,15 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		ensureQlegalSocketConnected()
 
 		const offMessage = subscribeQlegalEvent("dm:message", () => {
-			void queryClient.invalidateQueries()
+			void queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
+			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
 		})
 		const offConversation = subscribeQlegalEvent("dm:conversation-updated", () => {
-			void queryClient.invalidateQueries()
+			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
 		})
 		const offRead = subscribeQlegalEvent("dm:read", () => {
-			void queryClient.invalidateQueries()
+			void queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
+			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
 		})
 		const offTyping = subscribeQlegalEvent("dm:typing", payload => {
 			if (!payload.conversationId || payload.senderUserId === userId) return
@@ -157,6 +170,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const sendMessage = React.useCallback(() => {
 		const text = draft.trim()
 		if (!text || !selectedId) return
+		if (text.length > DM_MESSAGE_MAX_LENGTH) return
 
 		send.mutate(
 			{ conversationId: selectedId, content: text, type: "text" },
@@ -166,6 +180,11 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		)
 	}, [draft, selectedId, send])
 
+	const loadOlderMessages = React.useCallback(() => {
+		if (!hasOlderMessages || loadingOlderMessages) return
+		void messagesQuery.fetchNextPage()
+	}, [hasOlderMessages, loadingOlderMessages, messagesQuery])
+
 	const clearSelectedConversation = React.useCallback(() => {
 		setSelectedId("")
 	}, [])
@@ -173,16 +192,11 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const startConversationWithPeer = React.useCallback(
 		async (
 			peerUserId: string,
-			existingConversationId?: string | null
+			_existingConversationId?: string | null
 		): Promise<{ ok: boolean; message?: string }> => {
 			if (!peerUserId) return { ok: false, message: "Invalid user selected." }
 
 			try {
-				if (existingConversationId) {
-					setSelectedId(existingConversationId)
-					return { ok: true }
-				}
-
 				const conversation = await openConversation.mutateAsync(peerUserId)
 				setSelectedId(conversation.id)
 				return { ok: true }
@@ -214,6 +228,8 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		() => ({
 			loadingConversations: listQuery.isLoading,
 			loadingMessages: messagesQuery.isLoading,
+			loadingOlderMessages,
+			hasOlderMessages,
 			conversations,
 			thread,
 			selectedId,
@@ -228,12 +244,15 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			setDraft,
 			clearSelectedConversation,
 			setTyping,
+			loadOlderMessages,
 			sendMessage,
 			startConversationWithPeer,
 		}),
 		[
 			listQuery.isLoading,
 			messagesQuery.isLoading,
+			loadingOlderMessages,
+			hasOlderMessages,
 			conversations,
 			thread,
 			selectedId,
@@ -246,6 +265,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			typingParticipantName,
 			clearSelectedConversation,
 			setTyping,
+			loadOlderMessages,
 			sendMessage,
 			startConversationWithPeer,
 		]

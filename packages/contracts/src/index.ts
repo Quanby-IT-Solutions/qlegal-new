@@ -33,9 +33,15 @@ export type {
 	Conversation,
 	DmPeer,
 	DmPeerProfile,
+	GetMessagesInput,
 	Message,
+	MessageListResponse,
 	SearchDmPeersInput,
 	SendMessage,
+} from "./modules/v1/messages/messages.schema.js"
+export {
+	DM_MESSAGE_MAX_LENGTH,
+	DM_MESSAGES_DEFAULT_PAGE_SIZE,
 } from "./modules/v1/messages/messages.schema.js"
 export type {
 	DocoChainPlotLinkResult,
