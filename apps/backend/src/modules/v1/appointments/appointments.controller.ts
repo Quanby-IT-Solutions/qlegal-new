@@ -24,6 +24,7 @@ function resolveQlegalContext(context: unknown, session: UserSession): QlegalSes
 		// Fallback for requests where middleware/context hydration races or is absent.
 		return {
 			userId: session.user!.id,
+			sessionId: "unknown",
 			role: "none",
 			subOrgIds: [],
 		}

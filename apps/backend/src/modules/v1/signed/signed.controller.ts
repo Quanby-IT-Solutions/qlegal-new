@@ -39,6 +39,7 @@ function resolveQlegalAuth(
 
 	return {
 		userId: sessionUserId,
+		sessionId: "unknown",
 		role: "none",
 		subOrgIds: [],
 	}

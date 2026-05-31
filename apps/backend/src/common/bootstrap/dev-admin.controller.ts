@@ -2,7 +2,7 @@ import { Controller, ForbiddenException, Post, Req } from "@nestjs/common"
 import { eq } from "drizzle-orm"
 import type { Request } from "express"
 
-import { users } from "@repo/db/schema"
+import { sessions, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { SessionContextService } from "@/common/session/session-context.service"
@@ -38,10 +38,19 @@ export class DevAdminController {
 			throw new ForbiddenException("Not an admin account")
 		}
 
+		const now = new Date()
 		await db
 			.update(users)
-			.set({ platformRole: "admin", updatedAt: new Date() })
+			.set({ platformRole: "admin", updatedAt: now })
 			.where(eq(users.id, ctx.userId))
+
+		// Email/password sign-in marks MFA required; skip it for local admin bootstrap.
+		if (ctx.sessionId) {
+			await db
+				.update(sessions)
+				.set({ mfaVerifiedAt: now, updatedAt: now })
+				.where(eq(sessions.id, ctx.sessionId))
+		}
 
 		return { ok: true, role: "admin" }
 	}

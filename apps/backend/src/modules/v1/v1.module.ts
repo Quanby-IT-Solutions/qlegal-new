@@ -6,6 +6,8 @@ import { AuthProfileModule } from "./auth-profile/auth-profile.module"
 import { CertExamModule } from "./cert-exam/cert-exam.module"
 import { ContractAiModule } from "./contract-ai/contract-ai.module"
 import { DocumentReviewRequestsModule } from "./document-review-requests/document-review-requests.module"
+import { EmailMfaModule } from "./email-mfa/email-mfa.module"
+import { EmailVerificationModule } from "./email-verification/email-verification.module"
 import { EventsModule } from "./events/events.module"
 import { ExamplesModule } from "./examples/examples.module"
 import { FilesModule } from "./files/files.module"
@@ -30,6 +32,8 @@ import { VerifyModule } from "./verify/verify.module"
 		IntegrationModule,
 		TicketsModule,
 		AuthProfileModule,
+		EmailMfaModule,
+		EmailVerificationModule,
 		OnboardingModule,
 		CertExamModule,
 		PaymentsModule,

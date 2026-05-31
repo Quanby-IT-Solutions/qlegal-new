@@ -3,7 +3,7 @@
 import * as React from "react"
 import type { VariantProps } from "class-variance-authority"
 
-import { Button, buttonVariants } from "@/core/components/ui/button"
+import { Button, type buttonVariants } from "@/core/components/ui/button"
 import {
 	Dialog,
 	DialogContent,
@@ -20,17 +20,22 @@ export function LandingAdminLoginDialog({
 	size = "sm",
 	isDevAccess = false,
 	compact = false,
+	triggerId,
 }: {
 	variant?: VariantProps<typeof buttonVariants>["variant"]
 	size?: VariantProps<typeof buttonVariants>["size"]
 	isDevAccess?: boolean
 	compact?: boolean
+	triggerId?: string
 }) {
 	const [open, setOpen] = React.useState(false)
+	const stableTriggerId =
+		triggerId ?? (isDevAccess ? "auth-dev-admin-login-trigger" : "landing-admin-login-trigger")
 
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
 			<DialogTrigger
+				id={stableTriggerId}
 				render={
 					isDevAccess ? (
 						<Button

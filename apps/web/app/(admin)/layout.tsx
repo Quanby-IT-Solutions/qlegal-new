@@ -4,6 +4,7 @@ import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { AdminHeader } from "@/features/admin/components/admin-header"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
+import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { AdminSidebar } from "@/features/navigation/components/admin-sidebar"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
@@ -30,6 +31,11 @@ export default async function AdminLayout({
 	}
 
 	const session = auth.session
+	const mfa = await loadEmailMfaStatus()
+	if (mfa?.mfaVerified === false) {
+		redirect("/mfa")
+	}
+
 	const profile = await loadDashboardProfile()
 
 	if (profile?.role !== "admin") {

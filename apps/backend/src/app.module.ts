@@ -1,6 +1,6 @@
 import { Module } from "@nestjs/common"
 import { ConfigModule } from "@nestjs/config"
-import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from "@nestjs/core"
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from "@nestjs/core"
 import { ScheduleModule } from "@nestjs/schedule"
 import { AuthModule } from "@thallesp/nestjs-better-auth"
 import { ZodSerializerInterceptor, ZodValidationPipe } from "nestjs-zod"
@@ -19,6 +19,7 @@ import { env } from "./config/env.config"
 import { DoconchainModule } from "./services/doconchain/doconchain.module"
 import { LmsModule } from "./services/lms/lms.module"
 import { ScRegistryModule } from "./services/sc-registry/sc-registry.module"
+import { EmailVerifiedGuard } from "./shared/guards/email-verified.guard"
 import { RoleGuard } from "./shared/guards/role.guard"
 import { TenancyGuard } from "./shared/guards/tenancy.guard"
 import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
@@ -49,6 +50,10 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 		TenancyGuard,
 		RoleGuard,
 		// Global providers
+		{
+			provide: APP_GUARD,
+			useClass: EmailVerifiedGuard,
+		},
 		{
 			provide: APP_PIPE,
 			useClass: ZodValidationPipe,

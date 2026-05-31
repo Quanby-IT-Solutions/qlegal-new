@@ -11,7 +11,7 @@ export const users = createTable("users", t => ({
 	id: t.text("id").primaryKey(),
 	name: t.text("name").notNull(),
 	email: t.text("email").notNull().unique(),
-	emailVerified: t.boolean("email_verified").default(false).notNull(),
+	emailVerified: t.boolean("email_verified").default(true).notNull(),
 	image: t.text("image"),
 	/** Platform operators; ENP/client roles still come from profiles */
 	platformRole: t
@@ -34,6 +34,10 @@ export const sessions = createTable("sessions", t => ({
 	expiresAt: t.timestamp("expires_at").notNull(),
 	ipAddress: t.text("ip_address"),
 	userAgent: t.text("user_agent"),
+	/** Set when this session must complete email OTP MFA before app access. */
+	mfaRequiredAt: t.timestamp("mfa_required_at"),
+	/** Set after email OTP MFA succeeds for this session. */
+	mfaVerifiedAt: t.timestamp("mfa_verified_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
@@ -78,6 +82,48 @@ export const verifications = createTable(
 	t => [
 		// Composite primary key on identifier and value
 		primaryKey({ columns: [t.identifier, t.value] }),
+	]
+)
+
+export const emailVerificationOtps = createTable(
+	"email_verification_otps",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		email: t.text("email").notNull(),
+		/** SHA-256 hex of the 6-digit OTP (never store raw codes). */
+		codeHash: t.text("code_hash").notNull(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		/** Non-null once an OTP is successfully used. */
+		consumedAt: t.timestamp("consumed_at"),
+		/** When the OTP email was last sent for this row. */
+		lastSentAt: t.timestamp("last_sent_at").notNull().defaultNow(),
+		/** Next time a resend is allowed (5 min window to match frontend timer). */
+		resendAvailableAt: t.timestamp("resend_available_at").notNull(),
+		sendCount: t.integer("send_count").notNull().default(1),
+		requestIp: t.text("request_ip"),
+		/** Purpose of the OTP (email verification vs login MFA). */
+		purpose: t
+			.text("purpose")
+			.notNull()
+			.default("email_verification")
+			.$type<"email_verification" | "login_mfa">(),
+		sessionId: t.text("session_id"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("email_verification_otps_user_id_idx").on(t.userId),
+		index("email_verification_otps_email_idx").on(t.email),
+		index("email_verification_otps_expires_at_idx").on(t.expiresAt),
+		index("email_verification_otps_purpose_idx").on(t.purpose),
+		index("email_verification_otps_session_id_idx").on(t.sessionId),
 	]
 )
 
@@ -321,7 +367,7 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 		.text("directory_offered_modes")
 		.array()
 		.notNull()
-		.default(sql`ARRAY['remote','in_person']::text[]`),
+		.default(sql`ARRAY['remote'::text, 'in_person'::text]`),
 	/** SHA-256 hex of the active booking invite token (nullable = no invite) */
 	bookingInviteTokenHash: t.text("booking_invite_token_hash").unique(),
 	bookingInviteExpiresAt: t.timestamp("booking_invite_expires_at"),
@@ -1079,6 +1125,7 @@ export const relations = defineRelations(
 		sessions,
 		accounts,
 		verifications,
+		emailVerificationOtps,
 		todos,
 		tickets,
 		subOrgs,
@@ -1148,6 +1195,12 @@ export const relations = defineRelations(
 		accounts: {
 			user: r.one.users({
 				from: r.accounts.userId,
+				to: r.users.id,
+			}),
+		},
+		emailVerificationOtps: {
+			user: r.one.users({
+				from: r.emailVerificationOtps.userId,
 				to: r.users.id,
 			}),
 		},
@@ -1463,6 +1516,7 @@ export const schema = Object.assign(
 		sessions,
 		accounts,
 		verifications,
+		emailVerificationOtps,
 		todos,
 		tickets,
 		subOrgs,

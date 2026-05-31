@@ -22,6 +22,8 @@ function InputOTP({
 				containerClassName
 			)}
 			spellCheck={false}
+			inputMode="numeric"
+			autoComplete="one-time-code"
 			className={cn("disabled:cursor-not-allowed", className)}
 			{...props}
 		/>

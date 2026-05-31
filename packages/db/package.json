@@ -42,6 +42,7 @@
 		"seed:exam": "tsx src/seed-exam-content.ts"
 	},
 	"dependencies": {
+		"better-auth": "catalog:",
 		"drizzle-orm": "catalog:",
 		"pg": "catalog:"
 	},
