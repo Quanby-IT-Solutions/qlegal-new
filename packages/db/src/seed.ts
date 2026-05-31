@@ -43,6 +43,16 @@ const ENP_NAME = "Atty. Elena Reyes"
 const ENP_EMAIL = "lawyer@qlegal.local"
 const ENP_PASSWORD = "lawyer12345"
 
+/** DocOnChain seal display string — matches `enp_profiles.ibp_date` text column. */
+function formatIbpDateDisplay(date: Date): string {
+	const label = date.toLocaleDateString("en-US", {
+		month: "short",
+		day: "numeric",
+		year: "numeric",
+	})
+	return `${label} (for ${date.getFullYear() + 1})`
+}
+
 async function seedDatabase() {
 	const connectionString = process.env.DATABASE_URL
 
@@ -227,7 +237,7 @@ async function seedDatabase() {
 			ptrLocation: "Makati City",
 			ptrDate: now,
 			ibpNo: "IBP-QL-0001",
-			ibpDate: now,
+			ibpDate: formatIbpDateDisplay(now),
 			mcleNo: "MCLE-QL-0001",
 			mclePeriod: "2026-2029",
 			mcleDate: now,
