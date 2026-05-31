@@ -31,9 +31,12 @@ export class MessagesController {
 			const userId = session.user?.id
 			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			const scenario = getMockScenario(req)
-			if (scenario === "empty") return []
+			if (scenario === "empty") return { items: [], hasMore: false, nextCursor: null }
 			applyCommonScenario(scenario, "Messages")
-			return this.service.getMessages(userId, input.id)
+			return this.service.getMessages(userId, input.id, {
+				limit: input.limit,
+				before: input.before,
+			})
 		})
 	}
 
