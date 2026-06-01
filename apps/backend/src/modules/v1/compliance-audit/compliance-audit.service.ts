@@ -42,6 +42,13 @@ function fullName(row: Pick<typeof enpProfiles.$inferSelect, "firstName" | "last
 	return [row.prefix, row.firstName, row.lastName].filter(Boolean).join(" ")
 }
 
+function pagination(filter: ComplianceFilter): { limit: number; offset: number } {
+	return {
+		limit: Number(filter.limit ?? 50),
+		offset: Number(filter.offset ?? 0),
+	}
+}
+
 /** Read-only compliance datasets for GF-16/GF-26 data sharing. */
 @Injectable()
 export class ComplianceAuditService {
@@ -50,8 +57,7 @@ export class ComplianceAuditService {
 	async listCommissionRecords(filter: ComplianceFilter): Promise<CommissionRecord[]> {
 		const conditions = []
 		if (filter.enpUserId) conditions.push(eq(enpProfiles.userId, filter.enpUserId))
-		const limit = filter.limit ?? 50
-		const offset = filter.offset ?? 0
+		const { limit, offset } = pagination(filter)
 
 		const rows = await db
 			.select({
@@ -88,8 +94,7 @@ export class ComplianceAuditService {
 		const conditions = [isNotNull(registryActs.bookNo)]
 		if (filter.enpUserId) conditions.push(eq(registryActs.enpUserId, filter.enpUserId))
 		if (filter.bookNo) conditions.push(eq(registryActs.bookNo, filter.bookNo))
-		const limit = filter.limit ?? 50
-		const offset = filter.offset ?? 0
+		const { limit, offset } = pagination(filter)
 
 		const rows = await db
 			.select({
@@ -128,8 +133,7 @@ export class ComplianceAuditService {
 		if (filter.enpUserId) conditions.push(eq(registryActs.enpUserId, filter.enpUserId))
 		if (filter.bookNo) conditions.push(eq(registryActs.bookNo, filter.bookNo))
 		if (filter.scStatus) conditions.push(eq(registryActs.scStatus, filter.scStatus))
-		const limit = filter.limit ?? 50
-		const offset = filter.offset ?? 0
+		const { limit, offset } = pagination(filter)
 
 		const rows = await db
 			.select({
@@ -207,8 +211,7 @@ export class ComplianceAuditService {
 			isNull(fileObjects.deletedAt),
 		]
 		if (filter.enpUserId) conditions.push(eq(fileObjects.ownerUserId, filter.enpUserId))
-		const limit = filter.limit ?? 50
-		const offset = filter.offset ?? 0
+		const { limit, offset } = pagination(filter)
 
 		const rows = await db
 			.select({

@@ -58,8 +58,8 @@ export const ComplianceListFilterSchema = z.object({
 	bookNo: z.string().optional(),
 	scStatus: ScStatusEnum.optional(),
 	dateRange: ComplianceDateRangeSchema.optional(),
-	limit: z.number().int().min(1).max(200).default(50),
-	offset: z.number().int().min(0).default(0),
+	limit: z.coerce.number().int().min(1).max(200).default(50),
+	offset: z.coerce.number().int().min(0).default(0),
 })
 
 export const IdParamSchema = z.object({ id: z.string().min(1) })
