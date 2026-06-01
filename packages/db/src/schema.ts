@@ -231,6 +231,7 @@ export const fileObjects = createTable(
 				| "generated_certificate"
 				| "registry_pdf"
 				| "appointment_attachment"
+				| "compliance_export"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")
@@ -400,6 +401,78 @@ export const auditEvents = createTable(
 		index("audit_events_actor_user_id_idx").on(t.actorUserId),
 		index("audit_events_sub_org_id_idx").on(t.subOrgId),
 		index("audit_events_event_type_idx").on(t.eventType),
+	]
+)
+
+// ============================================================================
+// COMPLIANCE AUDIT — tamper-evident data-sharing access trail (GF-16, GF-26)
+// Electronic Notarization Data Sharing Guidelines
+// ============================================================================
+
+/** Append-only, hash-chained. rowHash = sha256(prevHash || canonicalJson(core)). */
+export const complianceAccessLog = createTable(
+	"compliance_access_log",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		actorUserId: t
+			.text("actor_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		/** Session role at access time: admin | sub_org_admin | client | none. */
+		actorRole: t.text("actor_role"),
+		/** view_commission | view_enb | view_document | view_recording | list_query | export | verify_chain */
+		action: t.text("action").notNull(),
+		/** enp_profile | registry_act | file_object | enb | compliance_export */
+		targetType: t.text("target_type"),
+		targetId: t.text("target_id"),
+		/** filters, ip, userAgent, exportId, format, etc. */
+		context: t.jsonb("context"),
+		prevHash: t.text("prev_hash"),
+		rowHash: t.text("row_hash").notNull().unique(),
+		occurredAt: t.timestamp("occurred_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("compliance_access_log_actor_idx").on(t.actorUserId),
+		index("compliance_access_log_action_idx").on(t.action),
+		index("compliance_access_log_occurred_at_idx").on(t.occurredAt),
+	]
+)
+
+/** One row per export job (S-02). The export action is also appended to the access log. */
+export const complianceExports = createTable(
+	"compliance_exports",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		actorUserId: t
+			.text("actor_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		/** commission_records | enb | notarized_documents | av_recordings */
+		dataset: t.text("dataset").notNull(),
+		format: t.text("format").notNull().$type<"csv" | "json">(),
+		filter: t.jsonb("filter"),
+		rowCount: t.integer("row_count").notNull().default(0),
+		fileObjectId: t.text("file_object_id").references(() => fileObjects.id, {
+			onDelete: "set null",
+		}),
+		/** sha256 of the export artifact bytes */
+		exportSha256: t.text("export_sha256").notNull(),
+		/** access-log head rowHash at export time (binds export to the trail) */
+		chainHeadHash: t.text("chain_head_hash"),
+		/** HMAC of the manifest (admissibility) */
+		manifestSignature: t.text("manifest_signature"),
+		manifest: t.jsonb("manifest"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("compliance_exports_actor_idx").on(t.actorUserId),
+		index("compliance_exports_dataset_idx").on(t.dataset),
 	]
 )
 
@@ -1138,6 +1211,8 @@ export const relations = defineRelations(
 		clientProfiles,
 		enpProfiles,
 		auditEvents,
+		complianceAccessLog,
+		complianceExports,
 		maintenanceWindows,
 		paymentIntents,
 		examVersions,
@@ -1294,6 +1369,22 @@ export const relations = defineRelations(
 			subOrg: r.one.subOrgs({
 				from: r.auditEvents.subOrgId,
 				to: r.subOrgs.id,
+			}),
+		},
+		complianceAccessLog: {
+			actor: r.one.users({
+				from: r.complianceAccessLog.actorUserId,
+				to: r.users.id,
+			}),
+		},
+		complianceExports: {
+			actor: r.one.users({
+				from: r.complianceExports.actorUserId,
+				to: r.users.id,
+			}),
+			fileObject: r.one.fileObjects({
+				from: r.complianceExports.fileObjectId,
+				to: r.fileObjects.id,
 			}),
 		},
 		paymentIntents: {
@@ -1529,6 +1620,8 @@ export const schema = Object.assign(
 		clientProfiles,
 		enpProfiles,
 		auditEvents,
+		complianceAccessLog,
+		complianceExports,
 		maintenanceWindows,
 		paymentIntents,
 		examVersions,
