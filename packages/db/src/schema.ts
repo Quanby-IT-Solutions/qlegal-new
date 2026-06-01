@@ -980,6 +980,8 @@ export const sessionRooms = createTable(
 		livekitRoomName: t.text("livekit_room_name").notNull().unique(),
 		guestInviteTokenHash: t.text("guest_invite_token_hash"),
 		guestInviteExpiresAt: t.timestamp("guest_invite_expires_at"),
+		/** principal | witness — set when ENP mints a session guest invite link */
+		guestInviteIntendedRole: t.text("guest_invite_intended_role").$type<"principal" | "witness">(),
 		startedAt: t.timestamp("started_at").notNull().defaultNow(),
 		endedAt: t.timestamp("ended_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),

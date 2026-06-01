@@ -31,6 +31,8 @@ export const UpdateSessionStatusSchema = z.object({
 	notes: z.string().optional(),
 })
 
+export const SessionGuestIntendedRoleSchema = z.enum(["principal", "witness"])
+
 export const LobbyCheckInputSchema = z.object({
 	appointmentId: z.string().uuid(),
 	guestInviteToken: z.string().min(8).optional(),
@@ -54,10 +56,14 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 		displayName: z.string(),
 		appointmentTitle: z.string(),
 		enpName: z.string(),
+		/** Present for guest_signer lobby checks when the ENP chose a role at invite time. */
+		guestIntendedRole: SessionGuestIntendedRoleSchema.optional(),
+		/** HyperVerge onboarding completed (successful transaction on file). */
+		guestKycComplete: z.boolean().optional(),
+		/** Session-scoped liveness passed for this appointment. */
+		guestLivenessComplete: z.boolean().optional(),
 	}),
 ])
-
-export const SessionGuestIntendedRoleSchema = z.enum(["principal", "witness"])
 
 export const InviteSessionGuestInputSchema = z.object({
 	appointmentId: z.string().uuid(),
