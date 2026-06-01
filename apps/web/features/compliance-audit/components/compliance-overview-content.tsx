@@ -1,0 +1,74 @@
+"use client"
+
+import Link from "next/link"
+import * as React from "react"
+
+import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { useVerifyChainQuery } from "@/features/compliance-audit/api/compliance-audit.hooks"
+
+const datasetLinks = [
+	{ title: "Commission records", href: "/compliance/commission-records", detail: "ENP notarial credentials" },
+	{ title: "Electronic notarial books", href: "/compliance/enbs", detail: "Book-level act summaries" },
+	{ title: "Notarized documents", href: "/compliance/documents", detail: "Registry act document index" },
+	{ title: "AV recordings", href: "/compliance/recordings", detail: "Session recordings with hashes" },
+	{ title: "Exports", href: "/compliance/exports", detail: "CSV/JSON with signed manifests" },
+	{ title: "Access log", href: "/compliance/access-log", detail: "Your tamper-evident trail" },
+] as const
+
+export function ComplianceOverviewContent() {
+	const verify = useVerifyChainQuery()
+
+	React.useEffect(() => {
+		void verify.refetch()
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- run once when dashboard opens
+	}, [])
+
+	const result = verify.data
+
+	return (
+		<div className="space-y-6">
+			<Card>
+				<CardHeader>
+					<CardTitle>Audit Trail Integrity</CardTitle>
+				</CardHeader>
+				<CardContent className="flex flex-wrap items-center justify-between gap-3">
+					<div className="space-y-1">
+						{verify.isFetching && <p className="text-muted-foreground text-sm">Verifying trail...</p>}
+						{result?.intact === true && (
+							<Badge variant="default">Trail intact ({result.checkedRows} rows)</Badge>
+						)}
+						{result?.intact === false && (
+							<Badge variant="destructive">
+								Trail integrity failed - broken at {result.firstBrokenRowId}
+							</Badge>
+						)}
+						<p className="text-muted-foreground text-sm">
+							Access under GF-16 and GF-26 is logged for admissible review.
+						</p>
+					</div>
+					<Button variant="outline" onClick={() => verify.refetch()} disabled={verify.isFetching}>
+						{verify.isFetching ? "Verifying..." : "Verify"}
+					</Button>
+				</CardContent>
+			</Card>
+
+			<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+				{datasetLinks.map(item => (
+					<Card key={item.href}>
+						<CardHeader>
+							<CardTitle className="text-base">{item.title}</CardTitle>
+						</CardHeader>
+						<CardContent className="space-y-4">
+							<p className="text-muted-foreground text-sm">{item.detail}</p>
+							<Button variant="outline" size="sm" render={<Link href={item.href} />}>
+								Open
+							</Button>
+						</CardContent>
+					</Card>
+				))}
+			</div>
+		</div>
+	)
+}
