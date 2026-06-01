@@ -1,7 +1,13 @@
 import { Injectable, NotFoundException } from "@nestjs/common"
 import { and, count, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm"
 
-import { appointments, enpProfiles, fileObjects, registryActs, users } from "@repo/db/schema"
+import {
+	appointmentDocuments,
+	enpProfiles,
+	fileObjects,
+	registryActs,
+	users,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
@@ -216,15 +222,20 @@ export class ComplianceAuditService {
 		const rows = await db
 			.select({
 				id: fileObjects.id,
-				appointmentId: appointments.id,
+				appointmentId: appointmentDocuments.appointmentId,
 				enpUserId: fileObjects.ownerUserId,
+				enpName: sql<
+					string | null
+				>`coalesce(nullif(concat_ws(' ', ${enpProfiles.prefix}, ${enpProfiles.firstName}, ${enpProfiles.lastName}), ''), ${users.name})`,
 				sha256: fileObjects.sha256,
 				sizeBytes: fileObjects.sizeBytes,
 				mime: fileObjects.mime,
 				createdAt: fileObjects.createdAt,
 			})
 			.from(fileObjects)
-			.leftJoin(appointments, eq(appointments.enpUserId, fileObjects.ownerUserId))
+			.leftJoin(appointmentDocuments, eq(appointmentDocuments.fileObjectId, fileObjects.id))
+			.leftJoin(enpProfiles, eq(enpProfiles.userId, fileObjects.ownerUserId))
+			.leftJoin(users, eq(users.id, fileObjects.ownerUserId))
 			.where(and(...conditions))
 			.limit(limit)
 			.offset(offset)
@@ -234,6 +245,7 @@ export class ComplianceAuditService {
 			sessionId: null,
 			appointmentId: row.appointmentId,
 			enpUserId: row.enpUserId,
+			enpName: row.enpName,
 			sha256: row.sha256,
 			sizeBytes: row.sizeBytes,
 			mime: row.mime,

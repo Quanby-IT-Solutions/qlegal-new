@@ -47,6 +47,7 @@ export const AvRecordingSchema = z.object({
 	sessionId: z.string().nullable(),
 	appointmentId: z.string().nullable(),
 	enpUserId: z.string().nullable(),
+	enpName: z.string().nullable(),
 	sha256: z.string(),
 	sizeBytes: z.number(),
 	mime: z.string(),

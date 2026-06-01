@@ -53,6 +53,7 @@ export const FIXTURE_AV_RECORDINGS: AvRecording[] = [
 		sessionId: "session-001",
 		appointmentId: "appt-001",
 		enpUserId: "enp-001",
+		enpName: "Atty. Maria Cruz",
 		sha256: "8f14e45fceea167a5a36dedd4bea2543f8f14e45fceea167a5a36dedd4bea2543",
 		sizeBytes: 84531200,
 		mime: "video/webm",
