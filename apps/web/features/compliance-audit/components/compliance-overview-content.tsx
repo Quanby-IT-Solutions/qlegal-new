@@ -82,9 +82,6 @@ export function ComplianceOverviewContent() {
 								<p className="text-muted-foreground text-sm">No verification result yet.</p>
 							)}
 						</div>
-						<p className="text-muted-foreground text-sm">
-							Access under GF-16 and GF-26 is logged for admissible review.
-						</p>
 					</div>
 					<Button
 						variant="outline"
