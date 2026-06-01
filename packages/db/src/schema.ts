@@ -941,6 +941,10 @@ export const appointmentDocuments = createTable(
 		displayName: t.text("display_name"),
 		/** Preset (e.g. JURAT) or custom act type entered by ENP */
 		documentType: t.text("document_type"),
+		/** Booked ENP service type this instrument belongs to (from client booking). */
+		enpDocumentTypeId: t
+			.text("enp_document_type_id")
+			.references(() => enpDocumentTypes.id, { onDelete: "restrict" }),
 		/** Notarial fee in PHP (ENP sets at upload or when initiating signing). */
 		feePhp: t.integer("fee_php"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
@@ -948,6 +952,7 @@ export const appointmentDocuments = createTable(
 	t => [
 		primaryKey({ columns: [t.appointmentId, t.fileObjectId] }),
 		index("appointment_documents_file_object_id_idx").on(t.fileObjectId),
+		index("appointment_documents_enp_document_type_id_idx").on(t.enpDocumentTypeId),
 	]
 )
 
@@ -1034,6 +1039,77 @@ export const documentReviewRequestFiles = createTable(
 	t => [
 		primaryKey({ columns: [t.reviewRequestId, t.fileObjectId] }),
 		index("document_review_request_files_file_object_id_idx").on(t.fileObjectId),
+	]
+)
+
+// ============================================================================
+// ENP DOCUMENT TYPES (custom catalog + pricing)
+// ============================================================================
+
+export const enpDocumentTypes = createTable(
+	"enp_document_types",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		name: t.text("name").notNull(),
+		pricePhp: t.integer("price_php").notNull(),
+		isActive: t.boolean("is_active").notNull().default(true),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("enp_document_types_enp_user_id_idx").on(t.enpUserId),
+		index("enp_document_types_is_active_idx").on(t.isActive),
+	]
+)
+
+export const appointmentDocumentTypes = createTable(
+	"appointment_document_types",
+	t => ({
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		enpDocumentTypeId: t
+			.text("enp_document_type_id")
+			.notNull()
+			.references(() => enpDocumentTypes.id, { onDelete: "restrict" }),
+		/** Freeze the price at booking time for auditability. */
+		pricePhpSnapshot: t.integer("price_php_snapshot").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.appointmentId, t.enpDocumentTypeId] }),
+		index("appointment_document_types_appointment_id_idx").on(t.appointmentId),
+		index("appointment_document_types_enp_document_type_id_idx").on(t.enpDocumentTypeId),
+	]
+)
+
+export const documentReviewRequestDocumentTypes = createTable(
+	"document_review_request_document_types",
+	t => ({
+		reviewRequestId: t
+			.text("review_request_id")
+			.notNull()
+			.references(() => documentReviewRequests.id, { onDelete: "cascade" }),
+		enpDocumentTypeId: t
+			.text("enp_document_type_id")
+			.notNull()
+			.references(() => enpDocumentTypes.id, { onDelete: "restrict" }),
+		/** Freeze the price at request time for auditability. */
+		pricePhpSnapshot: t.integer("price_php_snapshot").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.reviewRequestId, t.enpDocumentTypeId] }),
+		index("document_review_request_document_types_review_request_id_idx").on(t.reviewRequestId),
+		index("document_review_request_document_types_enp_document_type_id_idx").on(t.enpDocumentTypeId),
 	]
 )
 

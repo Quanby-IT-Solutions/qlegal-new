@@ -1,10 +1,13 @@
 import { Module } from "@nestjs/common"
 
-import { VerifyController } from "./verify.controller"
+import { DoconchainModule } from "@/services/doconchain/doconchain.module"
+
+import { VerifyHttpController } from "./verify.http.controller"
 import { VerifyService } from "./verify.service"
 
 @Module({
-	controllers: [VerifyController],
+	imports: [DoconchainModule],
+	controllers: [VerifyHttpController],
 	providers: [VerifyService],
 })
 export class VerifyModule {}

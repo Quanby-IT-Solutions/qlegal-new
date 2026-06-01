@@ -74,6 +74,7 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 	return {
 		id: api.id,
 		registryNo: api.actNumber,
+		executedAt: api.executedAt,
 		date: api.executedAt.slice(0, 10),
 		documentTitle: api.title,
 		actType: api.actType,
@@ -81,12 +82,16 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		scSync,
 		nrid,
 		nrn,
+		bookNo: api.bookNo ?? null,
+		pageNo: api.pageNo ?? null,
+		sessionMode: api.sessionMode ?? null,
 		principals,
 		witnesses,
 		location: formatLocation(api),
 		documentUrl: api.documentUrl ?? "",
 		documentFileObjectId: api.documentFileObjectId ?? null,
 		projectUuid: api.doconchainProjectUuid?.trim() || null,
+		documentCode: api.doconchainDocumentCode?.trim() || null,
 		scFailureReason: api.scRejectionReason,
 		scFailureTimestamp:
 			scSync === "failed"

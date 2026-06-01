@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 
 import type { RegistryAct as RegistryActApi, UserProfile } from "@repo/contracts"
 
@@ -23,7 +23,13 @@ import {
 	type RegistryAct,
 	type RegistryActType,
 } from "../lib/fixtures"
+import {
+	buildNotarialRegisterHtml,
+	openNotarialRegisterPrintWindow,
+} from "../lib/notarial-register-export"
 import { mapApiRegistryActToRow } from "../lib/map-api-registry-act"
+import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
+
 import { BulkSyncDialog } from "./bulk-sync-dialog"
 import { RegistryKpiTiles } from "./registry-kpi-tiles"
 import { RegistryTable } from "./registry-table"
@@ -111,15 +117,18 @@ export function RegistryContent() {
 	}, [filtered])
 
 	const handleExportPdf = React.useCallback(() => {
-		const csv = generateCsvContent(filtered)
-		const blob = new Blob([`Registry Export (PDF placeholder)\n\n${csv}`], { type: "text/plain" })
-		const url = URL.createObjectURL(blob)
-		const a = document.createElement("a")
-		a.href = url
-		a.download = `registry-export-${new Date().toISOString().slice(0, 10)}.txt`
-		a.click()
-		URL.revokeObjectURL(url)
-	}, [filtered])
+		if (!profile || filtered.length === 0) return
+		try {
+			const html = buildNotarialRegisterHtml(filtered, {
+				profile,
+				assetOrigin: window.location.origin,
+			})
+			openNotarialRegisterPrintWindow(html)
+		} catch (e) {
+			const message = e instanceof Error ? e.message : "Could not open PDF export"
+			toast.error(message)
+		}
+	}, [filtered, profile])
 
 	if (profileQ.isPending) {
 		return <p className="text-muted-foreground text-sm">Loading…</p>
@@ -159,6 +168,18 @@ export function RegistryContent() {
 
 			<RegistryKpiTiles total={kpis.total} monthly={kpis.monthly} pendingSync={kpis.pendingSync} />
 
+			<div className="bg-muted/40 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
+				<p className="text-muted-foreground max-w-2xl">
+					Registry entries follow the Supreme Court Electronic Notarial Register (16 columns).
+					<strong className="text-foreground font-medium">Export PDF</strong> opens the landscape SC
+					register in a new tab — use <strong className="text-foreground font-medium">Save as PDF</strong>{" "}
+					in the print dialog. Third parties can verify
+					notarized PDFs via
+					DOC Verify.
+				</p>
+				<VerifyDocumentLink variant="secondary">Open document verifier</VerifyDocumentLink>
+			</div>
+
 			<div className="flex flex-wrap items-center gap-3">
 				<Input
 					placeholder="Search registry…"
@@ -192,7 +213,12 @@ export function RegistryContent() {
 					<Button size="sm" variant="outline" onClick={handleExportCsv}>
 						Export CSV
 					</Button>
-					<Button size="sm" variant="outline" onClick={handleExportPdf}>
+					<Button
+						size="sm"
+						variant="outline"
+						onClick={handleExportPdf}
+						disabled={filtered.length === 0}
+					>
 						Export PDF
 					</Button>
 				</div>

@@ -20,6 +20,7 @@ import {
 	useMeetingPaymentStatusQuery,
 	useSimulateMeetingPaymentMutation,
 } from "../../api/meeting.hooks"
+import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
 
 function formatFeePhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -127,8 +128,14 @@ export function MeetingPaymentPanel({
 							: "Pay the total below via QRPH before leaving or before the notary ends the session."}
 				</CardDescription>
 			</CardHeader>
-			<CardContent className="flex flex-col items-center gap-3 px-3 pt-0 pb-4">
-				<p className="text-xl font-semibold tabular-nums">{formatFeePhp(totalFeePhp)}</p>
+			<CardContent className="flex w-full flex-col items-stretch gap-3 px-3 pt-0 pb-4">
+				{status?.breakdown ? (
+					<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
+				) : (
+					<p className="text-center text-xl font-semibold tabular-nums">
+						{formatFeePhp(totalFeePhp)}
+					</p>
+				)}
 
 				{paid ? (
 					<p className="text-center text-xs font-medium text-emerald-600">Payment complete</p>

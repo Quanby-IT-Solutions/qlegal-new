@@ -103,6 +103,15 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.listBookedDocumentTypes)
+	async listBookedDocumentTypes(@Session() session: UserSession) {
+		return implement(v1.appointment.listBookedDocumentTypes).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.listBookedDocumentTypes(qlegal, input.id)
+		})
+	}
+
 	@Implement(v1.appointment.listMeetingRecordings)
 	async listMeetingRecordings(@Session() session: UserSession) {
 		return implement(v1.appointment.listMeetingRecordings).handler(async ({ input, context }) => {
@@ -121,6 +130,7 @@ export class AppointmentsController {
 				fileObjectId: input.fileObjectId,
 				documentName: input.documentName,
 				documentType: input.documentType,
+				enpDocumentTypeId: input.enpDocumentTypeId,
 				feePhp: input.feePhp,
 			})
 		})

@@ -13,6 +13,7 @@ import {
 	appointments,
 	clientProfiles,
 	documentReviewRequestFiles,
+	documentReviewRequestDocumentTypes,
 	documentReviewRequests,
 	enpProfiles,
 	fileObjects,
@@ -25,6 +26,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
+import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 
 function splitDisplayName(name: string): { firstName: string; lastName: string } {
@@ -51,7 +53,8 @@ export class DocumentReviewRequestsService {
 
 	constructor(
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
-		private readonly events: EventsService
+		private readonly events: EventsService,
+		private readonly enpDocTypes: EnpDocumentTypesService
 	) {}
 
 	async list(ctx: QlegalSessionContext | null): Promise<DocumentReviewRequest[]> {
@@ -136,6 +139,11 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 		}
 
+		const selectedDocTypes = await this.enpDocTypes.resolveAndValidateSelection({
+			enpId: input.enpId,
+			documentTypeIds: input.documentTypeIds,
+		})
+
 		await this.assertClientUploadFiles(ctx.userId, input.fileObjectIds)
 
 		const proposedSlots = (input.proposedSlots ?? []).map(iso => {
@@ -173,6 +181,15 @@ export class DocumentReviewRequestsService {
 			createdAt: now,
 		}))
 		await db.insert(documentReviewRequestFiles).values(fileRows)
+
+		await db.insert(documentReviewRequestDocumentTypes).values(
+			selectedDocTypes.map(t => ({
+				reviewRequestId: inserted.id,
+				enpDocumentTypeId: t.id,
+				pricePhpSnapshot: Math.floor(t.pricePhp),
+				createdAt: now,
+			}))
+		)
 
 		this.events.emitToUser(input.enpId, "document-review:pending", {
 			reviewRequestId: inserted.id,

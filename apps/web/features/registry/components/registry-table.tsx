@@ -12,12 +12,9 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 
-import {
-	REGISTRY_ACT_TYPE_LABELS,
-	SC_SYNC_LABELS,
-	type RegistryAct,
-	type SCSyncStatus,
-} from "../lib/fixtures"
+import { SC_SYNC_LABELS, type RegistryAct, type SCSyncStatus } from "../lib/fixtures"
+import { formatScEntryNo } from "../lib/sc-entry-number"
+import { scNotarialActLabel } from "../lib/sc-notarial-act-labels"
 import { RegistryExpandPanel } from "./registry-expand-panel"
 import { RegistryNotarizedPdfCell } from "./registry-notarized-pdf-cell"
 import { ScSyncButton } from "./sc-sync-button"
@@ -52,10 +49,10 @@ export function RegistryTable({ acts, runSync, emptyMessage }: RegistryTableProp
 			<TableHeader>
 				<TableRow>
 					<TableHead className="w-8" />
-					<TableHead>Registry No.</TableHead>
+					<TableHead>Entry no.</TableHead>
 					<TableHead>Date</TableHead>
 					<TableHead>Document</TableHead>
-					<TableHead>Act Type</TableHead>
+					<TableHead>Notarial act</TableHead>
 					<TableHead className="text-right">Fee</TableHead>
 					<TableHead>SC Sync</TableHead>
 					<TableHead>NRID</TableHead>
@@ -74,10 +71,12 @@ export function RegistryTable({ acts, runSync, emptyMessage }: RegistryTableProp
 							<TableCell className="text-muted-foreground text-xs">
 								{expandedId === act.id ? "▾" : "▸"}
 							</TableCell>
-							<TableCell className="font-medium">{act.registryNo}</TableCell>
+							<TableCell className="font-mono text-xs">
+								<span title={act.registryNo}>{formatScEntryNo(act)}</span>
+							</TableCell>
 							<TableCell>{act.date}</TableCell>
 							<TableCell className="max-w-48 truncate">{act.documentTitle}</TableCell>
-							<TableCell>{REGISTRY_ACT_TYPE_LABELS[act.actType]}</TableCell>
+							<TableCell className="text-xs">{scNotarialActLabel(act.actType)}</TableCell>
 							<TableCell className="text-right tabular-nums">₱{act.fee.toLocaleString()}</TableCell>
 							<TableCell>
 								<Badge variant={SC_VARIANT[act.scSync]} className="text-[10px]">
@@ -88,7 +87,10 @@ export function RegistryTable({ acts, runSync, emptyMessage }: RegistryTableProp
 							<TableCell className="max-w-40 font-mono text-xs break-all">
 								{act.projectUuid ?? "—"}
 							</TableCell>
-							<TableCell onClick={e => e.stopPropagation()} className="align-top">
+							<TableCell
+								onClick={e => e.stopPropagation()}
+								className="min-w-[9.5rem] align-top whitespace-normal"
+							>
 								<RegistryNotarizedPdfCell act={act} />
 							</TableCell>
 							<TableCell onClick={e => e.stopPropagation()}>
@@ -96,8 +98,8 @@ export function RegistryTable({ acts, runSync, emptyMessage }: RegistryTableProp
 							</TableCell>
 						</TableRow>
 						{expandedId === act.id && (
-							<TableRow>
-								<TableCell colSpan={11} className="bg-muted/30 p-0">
+							<TableRow className="hover:bg-transparent">
+								<TableCell colSpan={11} className="bg-muted/30 p-0 whitespace-normal">
 									<RegistryExpandPanel act={act} />
 								</TableCell>
 							</TableRow>

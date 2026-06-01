@@ -54,7 +54,7 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 
 	if (canProxyNotarizedPdf) {
 		return (
-			<div className="flex flex-wrap gap-1.5 py-0.5">
+			<div className="flex flex-wrap items-center gap-2">
 				<Button
 					type="button"
 					size="sm"
@@ -79,7 +79,7 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 
 	if (storedUrl) {
 		return (
-			<div className="flex flex-wrap gap-1.5 py-0.5">
+			<div className="flex flex-wrap items-center gap-2">
 				<a
 					href={storedUrl}
 					target="_blank"

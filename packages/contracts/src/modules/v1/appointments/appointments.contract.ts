@@ -3,6 +3,7 @@ import { z } from "zod"
 
 import {
 	AppointmentAttachmentSchema,
+	AppointmentBookedDocumentTypeSchema,
 	AppointmentIdSchema,
 	AppointmentListResponseSchema,
 	AppointmentSchema,
@@ -95,6 +96,16 @@ export const appointmentsContract = {
 		})
 		.input(AppointmentIdSchema)
 		.output(z.array(AppointmentAttachmentSchema)),
+
+	listBookedDocumentTypes: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/booked-document-types",
+			summary: "List ENP document types selected when this appointment was booked",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(z.array(AppointmentBookedDocumentTypeSchema)),
 
 	listMeetingRecordings: oc
 		.route({

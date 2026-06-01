@@ -6,21 +6,25 @@ import { and, count, desc, eq, ilike, inArray, isNull, lte, ne, or, sql } from "
 import type {
 	Appointment,
 	AppointmentAttachment,
+	AppointmentBookedDocumentType,
 	AppointmentListResponse,
 	AppointmentStatusCounts,
 	CreateAppointment,
 	CreateMeetingPaymentResult,
 	DirectorySearchInput,
 	ListAppointmentsInput,
+	MeetingFeeBreakdown,
 	MeetingPaymentStatus,
 	MeetingRecording,
 	NotaryDirectoryEntry,
 	ResolvedBookingInvite,
 } from "@repo/contracts"
 import {
+	appointmentDocumentTypes,
 	appointmentDocuments,
 	appointments,
 	clientProfiles,
+	enpDocumentTypes,
 	enpProfiles,
 	fileObjects,
 	meetingSignatureRequests,
@@ -41,6 +45,8 @@ import { env } from "@/config/env.config"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
+import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
+import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { RegistryService } from "../registry/registry.service"
@@ -115,6 +121,7 @@ export class AppointmentsService {
 		private readonly events: EventsService,
 		private readonly registry: RegistryService,
 		private readonly files: FilesService,
+		private readonly enpDocTypes: EnpDocumentTypesService,
 		private readonly doconchainProvision: DoconchainProjectProvisionService,
 		private readonly hitpay: HitpayService,
 		@Inject(forwardRef(() => getSessionsService()))
@@ -405,6 +412,74 @@ export class AppointmentsService {
 		return (await this.shapeMany([row]))[0]!
 	}
 
+	async listBookedDocumentTypes(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<AppointmentBookedDocumentType[]> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		this.assertAppointmentAccess(ctx, row)
+
+		return this.loadBookedDocumentTypes(appointmentId)
+	}
+
+	private async loadBookedDocumentTypes(
+		appointmentId: string
+	): Promise<AppointmentBookedDocumentType[]> {
+		const rows = await db
+			.select({
+				id: enpDocumentTypes.id,
+				name: enpDocumentTypes.name,
+				pricePhpSnapshot: appointmentDocumentTypes.pricePhpSnapshot,
+			})
+			.from(appointmentDocumentTypes)
+			.innerJoin(
+				enpDocumentTypes,
+				eq(enpDocumentTypes.id, appointmentDocumentTypes.enpDocumentTypeId)
+			)
+			.where(eq(appointmentDocumentTypes.appointmentId, appointmentId))
+			.orderBy(enpDocumentTypes.name)
+
+		return rows.map(r => ({
+			id: r.id,
+			name: r.name.trim(),
+			pricePhpSnapshot: Math.floor(r.pricePhpSnapshot),
+		}))
+	}
+
+	private async resolveBookedDocumentTypeForUpload(
+		appointmentId: string,
+		enpDocumentTypeId: string | undefined
+	): Promise<{ enpDocumentTypeId: string; pricePhpSnapshot: number } | null> {
+		const booked = await this.loadBookedDocumentTypes(appointmentId)
+		if (booked.length === 0) {
+			return null
+		}
+		const id = enpDocumentTypeId?.trim()
+		if (!id) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Select which booked document type this upload is for",
+			})
+		}
+		const match = booked.find(t => t.id === id)
+		if (!match) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Document type is not part of this appointment booking",
+			})
+		}
+		return {
+			enpDocumentTypeId: match.id,
+			pricePhpSnapshot: match.pricePhpSnapshot,
+		}
+	}
+
 	async listAttachments(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string
@@ -431,6 +506,7 @@ export class AppointmentsService {
 					ownerUserId: fileObjects.ownerUserId,
 					displayName: appointmentDocuments.displayName,
 					documentType: appointmentDocuments.documentType,
+					enpDocumentTypeId: appointmentDocuments.enpDocumentTypeId,
 					feePhp: appointmentDocuments.feePhp,
 				})
 				.from(appointmentDocuments)
@@ -501,6 +577,9 @@ export class AppointmentsService {
 				}
 				if (documentName) out.documentName = documentName
 				if (docType) out.documentType = docType
+				if (typeof r.enpDocumentTypeId === "string" && r.enpDocumentTypeId.trim().length > 0) {
+					out.enpDocumentTypeId = r.enpDocumentTypeId.trim()
+				}
 				if (typeof r.feePhp === "number" && r.feePhp > 0) out.feePhp = r.feePhp
 				if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 				if (qs) {
@@ -659,6 +738,7 @@ export class AppointmentsService {
 			fileObjectId: string
 			documentName: string
 			documentType: string
+			enpDocumentTypeId?: string
 			feePhp: number
 		}
 	): Promise<AppointmentAttachment> {
@@ -688,6 +768,10 @@ export class AppointmentsService {
 
 		const displayName = input.documentName.trim()
 		const documentType = input.documentType.trim()
+		const bookedType = await this.resolveBookedDocumentTypeForUpload(
+			appointmentId,
+			input.enpDocumentTypeId
+		)
 
 		const feePhp = Math.floor(input.feePhp)
 		if (!Number.isFinite(feePhp) || feePhp <= 0) {
@@ -709,19 +793,24 @@ export class AppointmentsService {
 			)
 			.limit(1)
 
+		const docValues = {
+			displayName,
+			documentType,
+			feePhp,
+			...(bookedType ? { enpDocumentTypeId: bookedType.enpDocumentTypeId } : {}),
+		}
+
 		if (!existing.length) {
 			await db.insert(appointmentDocuments).values({
 				appointmentId,
 				fileObjectId: input.fileObjectId,
-				displayName,
-				documentType,
-				feePhp,
+				...docValues,
 				createdAt: now,
 			})
 		} else {
 			await db
 				.update(appointmentDocuments)
-				.set({ displayName, documentType, feePhp })
+				.set(docValues)
 				.where(
 					and(
 						eq(appointmentDocuments.appointmentId, appointmentId),
@@ -795,7 +884,12 @@ export class AppointmentsService {
 	async linkPrincipalMeetingDocument(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
-		input: { fileObjectId: string; documentName: string; documentType: string }
+		input: {
+			fileObjectId: string
+			documentName: string
+			documentType: string
+			enpDocumentTypeId?: string
+		}
 	): Promise<AppointmentAttachment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -838,6 +932,10 @@ export class AppointmentsService {
 
 		const displayName = input.documentName.trim()
 		const documentType = input.documentType.trim()
+		const bookedType = await this.resolveBookedDocumentTypeForUpload(
+			appointmentId,
+			input.enpDocumentTypeId
+		)
 		const now = new Date()
 
 		const existing = await db
@@ -851,24 +949,42 @@ export class AppointmentsService {
 			)
 			.limit(1)
 
+		const docValues = {
+			displayName,
+			documentType,
+			...(bookedType
+				? {
+						enpDocumentTypeId: bookedType.enpDocumentTypeId,
+						feePhp: bookedType.pricePhpSnapshot,
+					}
+				: {}),
+		}
+
 		if (!existing.length) {
 			await db.insert(appointmentDocuments).values({
 				appointmentId,
 				fileObjectId: input.fileObjectId,
-				displayName,
-				documentType,
+				...docValues,
 				createdAt: now,
 			})
 		} else {
 			await db
 				.update(appointmentDocuments)
-				.set({ displayName, documentType })
+				.set(docValues)
 				.where(
 					and(
 						eq(appointmentDocuments.appointmentId, appointmentId),
 						eq(appointmentDocuments.fileObjectId, input.fileObjectId)
 					)
 				)
+		}
+
+		if (bookedType) {
+			await this.invalidateMeetingPaymentAfterFeeChange(
+				appointmentId,
+				row.clientUserId,
+				row.enpUserId
+			)
 		}
 
 		this.events.emitToUser(row.enpUserId, "appointments:meeting-document-added", {
@@ -1366,6 +1482,11 @@ export class AppointmentsService {
 			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 		}
 
+		const selectedDocTypes = await this.enpDocTypes.resolveAndValidateSelection({
+			enpId: input.enpId,
+			documentTypeIds: input.documentTypeIds,
+		})
+
 		if (input.bookingInviteToken) {
 			await this.assertValidBookingInvite(input.enpId, input.bookingInviteToken)
 		}
@@ -1409,6 +1530,15 @@ export class AppointmentsService {
 			)
 		}
 
+		await db.insert(appointmentDocumentTypes).values(
+			selectedDocTypes.map(t => ({
+				appointmentId: inserted.id,
+				enpDocumentTypeId: t.id,
+				pricePhpSnapshot: Math.floor(t.pricePhp),
+				createdAt: now,
+			}))
+		)
+
 		const shaped = (await this.shapeMany([inserted]))[0]!
 
 		this.events.emitToUser(input.enpId, "appointments:pending", {
@@ -1437,6 +1567,15 @@ export class AppointmentsService {
 			if (typeof r.feePhp === "number" && r.feePhp > 0) total += Math.floor(r.feePhp)
 		}
 		return total
+	}
+
+	private async resolveMeetingPaymentFees(appointmentId: string): Promise<{
+		notarialFeePhp: number
+		breakdown: MeetingFeeBreakdown
+	}> {
+		const notarialFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
+		const breakdown = computeMeetingPaymentBreakdown(notarialFeePhp)
+		return { notarialFeePhp, breakdown }
 	}
 
 	private async findSucceededMeetingPaymentIntent(appointmentId: string) {
@@ -1485,10 +1624,11 @@ export class AppointmentsService {
 
 	private shapeMeetingPaymentStatus(
 		appointmentId: string,
-		totalFeePhp: number,
+		breakdown: MeetingFeeBreakdown,
 		intent: typeof paymentIntents.$inferSelect | null
 	): MeetingPaymentStatus {
-		const required = totalFeePhp > 0
+		const totalFeePhp = breakdown.totalPhp
+		const required = breakdown.notarialFeePhp > 0
 		const paid = !required || intent?.status === "succeeded"
 		const meta = intent ? this.meetingPaymentMetadata(intent) : { qrCode: null, checkoutUrl: null }
 		const intentAmountPhp =
@@ -1504,6 +1644,7 @@ export class AppointmentsService {
 			appointmentId,
 			required,
 			totalFeePhp,
+			breakdown,
 			paid,
 			paymentIntentId: intent?.id ?? null,
 			status: intent?.status ?? null,
@@ -1620,8 +1761,8 @@ export class AppointmentsService {
 		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 		if (!active) return
 
-		const totalFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
-		if (Math.floor(active.amount) === totalFeePhp) return
+		const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId)
+		if (Math.floor(active.amount) === breakdown.totalPhp) return
 
 		const now = new Date()
 		await db
@@ -1653,10 +1794,10 @@ export class AppointmentsService {
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 		this.assertAppointmentAccess(ctx, row)
 
-		const totalFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
+		const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId)
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		if (succeeded) {
-			return this.shapeMeetingPaymentStatus(appointmentId, totalFeePhp, succeeded)
+			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded)
 		}
 		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 		if (active) {
@@ -1665,9 +1806,9 @@ export class AppointmentsService {
 				enpUserId: row.enpUserId,
 			})
 			const intent = synced ?? active
-			return this.shapeMeetingPaymentStatus(appointmentId, totalFeePhp, intent)
+			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent)
 		}
-		return this.shapeMeetingPaymentStatus(appointmentId, totalFeePhp, null)
+		return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null)
 	}
 
 	async createMeetingPayment(
@@ -1695,8 +1836,8 @@ export class AppointmentsService {
 			})
 		}
 
-		const totalFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
-		if (totalFeePhp <= 0) {
+		const { notarialFeePhp, breakdown } = await this.resolveMeetingPaymentFees(appointmentId)
+		if (notarialFeePhp <= 0) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "No session fees are set on uploaded documents",
 			})
@@ -1704,7 +1845,7 @@ export class AppointmentsService {
 
 		const existingPaid = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		if (existingPaid) {
-			const shaped = this.shapeMeetingPaymentStatus(appointmentId, totalFeePhp, existingPaid)
+			const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, existingPaid)
 			return { ...shaped, paymentIntentId: existingPaid.id, status: existingPaid.status }
 		}
 
@@ -1737,7 +1878,7 @@ export class AppointmentsService {
 			.values({
 				userId: row.clientUserId,
 				appointmentId,
-				amount: totalFeePhp,
+				amount: breakdown.totalPhp,
 				currency: "PHP",
 				status: "pending",
 				description: `Meeting session fees · ${row.title}`,
@@ -1754,7 +1895,7 @@ export class AppointmentsService {
 
 		try {
 			const hitpayResult = await this.hitpay.createQrphPaymentRequest({
-				amountPhp: totalFeePhp,
+				amountPhp: breakdown.totalPhp,
 				referenceNumber: intent.id,
 				purpose: `Meeting fees · ${row.title}`,
 				email: clientUser?.email ?? undefined,
@@ -1767,6 +1908,7 @@ export class AppointmentsService {
 					externalId: hitpayResult.id,
 					status: "processing",
 					metadata: {
+						feeBreakdown: breakdown,
 						qrCode: hitpayResult.qrCode,
 						checkoutUrl: hitpayResult.checkoutUrl ?? hitpayResult.url,
 						hitpayStatus: hitpayResult.status,
@@ -1777,7 +1919,7 @@ export class AppointmentsService {
 				.returning()
 
 			const finalRow = updated ?? intent
-			const shaped = this.shapeMeetingPaymentStatus(appointmentId, totalFeePhp, finalRow)
+			const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalRow)
 			return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
 		} catch (e) {
 			await db
@@ -1822,8 +1964,8 @@ export class AppointmentsService {
 			})
 		}
 
-		const totalFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
-		if (totalFeePhp <= 0) {
+		const { notarialFeePhp, breakdown } = await this.resolveMeetingPaymentFees(appointmentId)
+		if (notarialFeePhp <= 0) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "No session fees are set on uploaded documents",
 			})
@@ -1831,7 +1973,7 @@ export class AppointmentsService {
 
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		if (succeeded) {
-			return this.shapeMeetingPaymentStatus(appointmentId, totalFeePhp, succeeded)
+			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded)
 		}
 
 		const now = new Date()
@@ -1849,6 +1991,7 @@ export class AppointmentsService {
 						...(typeof active.metadata === "object" && active.metadata
 							? (active.metadata as Record<string, unknown>)
 							: {}),
+						feeBreakdown: breakdown,
 						simulatedSandbox: true,
 					},
 				})
@@ -1861,14 +2004,14 @@ export class AppointmentsService {
 				.values({
 					userId: row.clientUserId,
 					appointmentId,
-					amount: totalFeePhp,
+					amount: breakdown.totalPhp,
 					currency: "PHP",
 					status: "succeeded",
 					paidAt: now,
 					description: `Meeting session fees · ${row.title} (sandbox simulated)`,
 					purpose: "meeting_session",
 					provider: "hitpay",
-					metadata: { simulatedSandbox: true },
+					metadata: { feeBreakdown: breakdown, simulatedSandbox: true },
 					createdAt: now,
 					updatedAt: now,
 				})
@@ -1883,12 +2026,12 @@ export class AppointmentsService {
 		}
 
 		this.emitMeetingPaymentUpdated(appointmentId, row.clientUserId, row.enpUserId)
-		return this.shapeMeetingPaymentStatus(appointmentId, totalFeePhp, finalIntent)
+		return this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalIntent)
 	}
 
 	async assertMeetingPaymentCompleteForEnd(appointmentId: string): Promise<void> {
-		const totalFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
-		if (totalFeePhp <= 0) return
+		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
+		if (notarialFeePhp <= 0) return
 
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		if (!succeeded) {

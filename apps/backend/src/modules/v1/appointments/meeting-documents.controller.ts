@@ -144,6 +144,8 @@ export class MeetingDocumentsController {
 		const body = (req.body ?? {}) as Record<string, unknown>
 		const documentName = String(body["document_name"] ?? "").trim()
 		const documentType = String(body["document_type"] ?? "").trim()
+		const enpDocumentTypeIdRaw = String(body["enp_document_type_id"] ?? "").trim()
+		const enpDocumentTypeId = enpDocumentTypeIdRaw.length > 0 ? enpDocumentTypeIdRaw : undefined
 		if (!documentName) {
 			throw new BadRequestException("Multipart field `document_name` is required")
 		}
@@ -174,6 +176,7 @@ export class MeetingDocumentsController {
 			fileObjectId,
 			documentName,
 			documentType,
+			enpDocumentTypeId,
 		})
 	}
 

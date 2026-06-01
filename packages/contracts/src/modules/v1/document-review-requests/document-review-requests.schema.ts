@@ -48,6 +48,8 @@ export const CreateDocumentReviewRequestSchema = z.object({
 	note: z.string().max(2000).optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	sessionMode: AppointmentSessionModeEnum.default("remote"),
+	/** ENP-configured document type IDs selected by the client (1+ required). */
+	documentTypeIds: z.array(z.string().min(1)).min(1).max(10),
 	/** File IDs already uploaded as `appointment_attachment` in `qlegal-documents` */
 	fileObjectIds: z.array(z.string().min(1)).min(1).max(10),
 	/** Optional ISO timestamps the client suggests (0–3 allowed) */
