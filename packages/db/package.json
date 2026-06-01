@@ -29,10 +29,11 @@
 		}
 	},
 	"scripts": {
-		"build": "tsc",
+		"clean": "rm -rf dist .cache/tsbuildinfo.json",
+		"build": "pnpm clean && tsc",
 		"dev": "tsc --watch",
 		"format": "prettier --write \"src/**/*.ts\"",
-		"lint": "eslint --flag unstable_native_nodejs_ts_config \"src/**/*.ts\" --fix",
+		"lint": "eslint --flag unstable_native_nodejs_ts_config . --fix",
 		"typecheck": "tsc --noEmit",
 		"push": "pnpm build && drizzle-kit push",
 		"studio": "pnpm build && drizzle-kit studio",

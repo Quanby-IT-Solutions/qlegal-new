@@ -8,6 +8,7 @@ import { contractAiContract } from "./contract-ai/contract-ai.contract.js"
 import { documentReviewRequestsContract } from "./document-review-requests/document-review-requests.contract.js"
 import { emailMfaContract } from "./email-mfa/email-mfa.contract.js"
 import { emailVerificationContract } from "./email-verification/email-verification.contract.js"
+import { enpDocumentTypesContract } from "./enp-document-types/enp-document-types.contract.js"
 import { v1Example } from "./examples/v1.example.js"
 import { healthContract } from "./health/health.contract.js"
 import { integrationContract } from "./integration/integration.contract.js"
@@ -50,6 +51,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		admin: adminContract,
 		verify: verifyContract,
 		documentReviewRequest: documentReviewRequestsContract,
+		enpDocumentType: enpDocumentTypesContract,
 		integration: integrationContract,
 	})
 )

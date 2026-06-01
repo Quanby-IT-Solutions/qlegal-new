@@ -24,6 +24,7 @@ import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
 
 import { EditableCard } from "./editable-card"
+import { EnpDocumentTypesCard } from "./enp-document-types-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
 import { NotarialFieldLabel } from "./notarial-field-label"
 
@@ -510,6 +511,13 @@ export function ProfilePageContent() {
 						</EditableCard>
 					</TooltipProvider>
 				</div>
+			)}
+
+			{isEnp && (
+				<>
+					<Separator />
+					<EnpDocumentTypesCard />
+				</>
 			)}
 
 			{/* Download certificate — for certified ENPs */}
