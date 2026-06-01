@@ -270,7 +270,8 @@ function mergeDocumentCodeIntoDescription(
 
 function rowToAct(
 	row: typeof registryActs.$inferSelect,
-	sessionMode: "remote" | "in_person" | "hybrid" | null = null
+	sessionMode: "remote" | "in_person" | "hybrid" | null = null,
+	appointmentPurpose: string | null = null
 ): RegistryAct {
 	const parties = row.parties as { name: string; role: string }[]
 	const { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode } =
@@ -294,6 +295,7 @@ function rowToAct(
 		scRejectionReason: row.scRejectionReason ?? null,
 		scExternalRef: row.scExternalRef ?? null,
 		appointmentId: row.appointmentId ?? null,
+		appointmentPurpose: appointmentPurpose?.trim() || null,
 		sessionMode,
 		bookNo: row.bookNo ?? null,
 		pageNo: row.pageNo ?? null,
@@ -722,17 +724,20 @@ export class RegistryService {
 			.select({
 				row: registryActs,
 				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.description,
 			})
 			.from(registryActs)
 			.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
 			.where(eq(registryActs.enpUserId, enpUserId))
 			.orderBy(desc(registryActs.executedAt), desc(registryActs.createdAt))
-		return rows.map(({ row, sessionMode }) => rowToAct(row, sessionMode ?? null))
+		return rows.map(({ row, sessionMode, appointmentPurpose }) =>
+			rowToAct(row, sessionMode ?? null, appointmentPurpose)
+		)
 	}
 
 	async findOneForEnp(enpUserId: string, id: string): Promise<RegistryAct> {
 		const loaded = await this.loadActRowForEnp(enpUserId, id)
-		return rowToAct(loaded.row, loaded.sessionMode)
+		return rowToAct(loaded.row, loaded.sessionMode, loaded.appointmentPurpose)
 	}
 
 	private async loadActRowForEnp(
@@ -741,18 +746,24 @@ export class RegistryService {
 	): Promise<{
 		row: typeof registryActs.$inferSelect
 		sessionMode: "remote" | "in_person" | "hybrid" | null
+		appointmentPurpose: string | null
 	}> {
 		const [result] = await db
 			.select({
 				row: registryActs,
 				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.description,
 			})
 			.from(registryActs)
 			.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
 			.where(and(eq(registryActs.id, id), eq(registryActs.enpUserId, enpUserId)))
 			.limit(1)
 		if (!result) throw new NotFoundException(`Registry act ${id} not found`)
-		return { row: result.row, sessionMode: result.sessionMode ?? null }
+		return {
+			row: result.row,
+			sessionMode: result.sessionMode ?? null,
+			appointmentPurpose: result.appointmentPurpose ?? null,
+		}
 	}
 
 	private async loadQuicksignProjectForDocument(enpUserId: string, documentFileObjectId: string) {
@@ -1033,7 +1044,8 @@ export class RegistryService {
 			.returning()
 		if (!row) throw new NotFoundException("Failed to create registry act")
 		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
-		return rowToAct(row, sessionMode)
+		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
+		return rowToAct(row, sessionMode, appointmentPurpose)
 	}
 
 	private async resolveAppointmentId(
@@ -1092,7 +1104,8 @@ export class RegistryService {
 			.returning()
 		if (!row) throw new NotFoundException("Failed to finalize draft")
 		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
-		return rowToAct(row, sessionMode)
+		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
+		return rowToAct(row, sessionMode, appointmentPurpose)
 	}
 
 	private async loadEnpCredentialsForScSync(enpUserId: string) {
@@ -1199,6 +1212,18 @@ export class RegistryService {
 			.where(eq(appointments.id, appointmentId.trim()))
 			.limit(1)
 		return appt?.sessionMode ?? null
+	}
+
+	private async loadAppointmentPurposeForAct(
+		appointmentId: string | null | undefined
+	): Promise<string | null> {
+		if (!appointmentId?.trim()) return null
+		const [appt] = await db
+			.select({ description: appointments.description })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId.trim()))
+			.limit(1)
+		return appt?.description?.trim() || null
 	}
 
 	private async loadMeetingDocumentTypeForAct(

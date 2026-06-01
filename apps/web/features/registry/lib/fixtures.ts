@@ -47,6 +47,8 @@ export interface RegistryAct {
 	nrn: string
 	bookNo: string | null
 	pageNo: string | null
+	/** Client purpose / notes from linked appointment booking. */
+	appointmentPurpose: string | null
 	/** From linked appointment when available (IEN vs REN). */
 	sessionMode: "remote" | "in_person" | "hybrid" | null
 	principals: RegistryPrincipal[]

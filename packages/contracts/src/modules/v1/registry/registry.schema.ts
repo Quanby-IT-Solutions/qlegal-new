@@ -25,6 +25,8 @@ export const RegistryActSchema = z.object({
 	scRejectionReason: z.string().nullable(),
 	scExternalRef: z.string().nullable(),
 	appointmentId: z.string().nullable(),
+	/** Client booking purpose / notes from the linked appointment, when any. */
+	appointmentPurpose: z.string().nullable(),
 	/** Linked appointment session mode (IEN vs REN on export). */
 	sessionMode: AppointmentSessionModeEnum.nullable(),
 	bookNo: z.string().nullable(),

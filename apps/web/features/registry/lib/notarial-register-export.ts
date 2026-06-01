@@ -109,6 +109,38 @@ function resolveLocation(act: RegistryAct, profile: UserProfile): string {
 	return "Within the Philippines (geolocation on file)"
 }
 
+/** SC col. 14 — mainly for notarial requests; for acts we use appointment purpose/notes when present. */
+function resolvePurposeOfRequest(act: RegistryAct): string {
+	const purpose = act.appointmentPurpose?.trim()
+	if (purpose) return purpose
+	return "—"
+}
+
+/** SC col. 15 — month/year, document type, principals & witnesses (auto-filled summary for acts). */
+function resolveDocumentInformationSpecified(act: RegistryAct): string {
+	const d = new Date(act.executedAt || act.date)
+	if (Number.isNaN(d.getTime())) return "—"
+
+	const month = d.toLocaleString("en-PH", { month: "long" })
+	const year = String(d.getFullYear())
+	const typeLabel = scNotarialActLabel(act.actType)
+	const principalNames =
+		act.principals.map(p => p.name.trim()).filter(Boolean).join(", ") || "None"
+	const witnessNames = act.witnesses.map(w => w.trim()).filter(Boolean).join(", ") || "None"
+
+	return `${month}, ${year}; ${typeLabel}; Principals: ${principalNames}; Witnesses: ${witnessNames}`
+}
+
+function resolveDocumentReferenceNo(act: RegistryAct): string {
+	if (act.nrid !== "—" && !act.nrid.startsWith("NRID-STUB-")) return act.nrid
+	if (act.nrn !== "—") return act.nrn
+	const code = act.documentCode?.trim()
+	if (code) return code
+	const project = act.projectUuid?.trim()
+	if (project) return project
+	return "—"
+}
+
 function resolveRemarks(act: RegistryAct): string {
 	if (act.scFailureReason?.trim()) return act.scFailureReason.trim()
 	if (act.scSync === "pending" || act.scSync === "not_started") {
@@ -144,9 +176,9 @@ function registerRowCells(act: RegistryAct, profile: UserProfile): string[] {
 		manual(resolveLocation(act, profile)),
 		auto(scNotarizationMode(act.sessionMode)),
 		auto(resolveRemarks(act)),
-		auto(act.nrid !== "—" ? act.nrid : act.nrn !== "—" ? act.nrn : "—"),
-		auto("—"),
-		manual("—"),
+		auto(resolveDocumentReferenceNo(act)),
+		act.appointmentPurpose?.trim() ? manual(resolvePurposeOfRequest(act)) : auto(resolvePurposeOfRequest(act)),
+		auto(resolveDocumentInformationSpecified(act)),
 		statusHtml,
 	]
 }
