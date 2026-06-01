@@ -41,6 +41,14 @@ import { storeJoinPayload } from "../lib/livekit-join-storage"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 
+function useIsClient() {
+	return React.useSyncExternalStore(
+		() => () => {},
+		() => true,
+		() => false
+	)
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
 const api = orpc as any
 
@@ -70,6 +78,7 @@ export function AppointmentLobbyContent({
 	const [lobbyCheckErr, setLobbyCheckErr] = React.useState<string | null>(null)
 	const authRedirectedRef = React.useRef(false)
 	const lobbyCheckedRef = React.useRef(false)
+	const isClient = useIsClient()
 
 	const apt = q.data as Appointment | undefined
 	const lobbyOk = lobbyCheck?.kind === "ok" ? lobbyCheck : null
@@ -125,6 +134,10 @@ export function AppointmentLobbyContent({
 			cancelled = true
 		}
 	}, [isGuestInvite, session?.user?.id, appointmentId, guestInviteToken])
+
+	if (!isClient) {
+		return <p className="text-muted-foreground text-sm">Loading…</p>
+	}
 
 	if (sessionPending) {
 		return <p className="text-muted-foreground text-sm">Checking sign-in…</p>

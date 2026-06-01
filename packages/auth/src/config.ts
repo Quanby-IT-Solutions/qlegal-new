@@ -3,6 +3,7 @@ import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { createAuthMiddleware } from "better-auth/api"
 import { openAPI } from "better-auth/plugins"
+import { eq } from "drizzle-orm"
 import { z } from "zod"
 
 import { createDBClient } from "@repo/db/client"
@@ -52,6 +53,10 @@ export const authEnv = createEnv({
 export const AUTH_BASE_PATH = "/api/v1/auth"
 
 const DEV_DEFAULT_PUBLIC_ORIGIN = "http://localhost:3001"
+
+function isEmailPasswordAuthPath(path?: string): boolean {
+	return path === "/sign-in/email" || path === "/sign-up/email"
+}
 
 function oauthStateCleanupPlugin() {
 	return {
@@ -121,6 +126,37 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		...(baseURL ? { baseURL } : {}),
 		basePath: AUTH_BASE_PATH,
 		secret: authEnv.BETTER_AUTH_SECRET,
+		databaseHooks: {
+			user: {
+				create: {
+					before: async user => ({
+						data: {
+							...user,
+							emailVerified: true,
+						},
+					}),
+					after: async user => {
+						if (user.emailVerified) return
+						await db
+							.update(users)
+							.set({ emailVerified: true, updatedAt: new Date() })
+							.where(eq(users.id, user.id))
+					},
+				},
+			},
+			session: {
+				create: {
+					after: async (session, context) => {
+						if (!isEmailPasswordAuthPath(context?.path)) return
+						const now = new Date()
+						await db
+							.update(sessions)
+							.set({ mfaRequiredAt: now, mfaVerifiedAt: null, updatedAt: now })
+							.where(eq(sessions.id, session.id))
+					},
+				},
+			},
+		},
 		emailAndPassword: {
 			enabled: true,
 			requireEmailVerification: false,
@@ -137,6 +173,15 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		trustedOrigins: authEnv.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? [],
 		advanced: {
 			useSecureCookies,
+			// IMPORTANT: our app calls non-auth API routes (e.g. /api/v1/email/*).
+			// Ensure the Better Auth session cookie is sent for all /api/* routes.
+			cookies: {
+				session_token: {
+					attributes: {
+						path: "/",
+					},
+				},
+			},
 			...(authEnv.BETTER_AUTH_COOKIE_DOMAIN && {
 				/**
 				 * Only enable when web and API run on different subdomains of the same parent

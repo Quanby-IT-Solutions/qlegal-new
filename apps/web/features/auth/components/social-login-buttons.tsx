@@ -11,6 +11,7 @@ interface SocialLoginButtonsProps {
 	onAppleClick?: () => void
 	onGoogleClick?: () => void
 	onMetaClick?: () => void
+	disabled?: boolean
 }
 
 export function SocialLoginButtons({
@@ -18,6 +19,7 @@ export function SocialLoginButtons({
 	onAppleClick,
 	onGoogleClick,
 	onMetaClick,
+	disabled = false,
 }: SocialLoginButtonsProps) {
 	const actionText = action === "login" ? "Login" : "Sign up"
 
@@ -32,6 +34,7 @@ export function SocialLoginButtons({
 			<Button
 				variant="outline"
 				type="button"
+				disabled={disabled}
 				onClick={onAppleClick}
 				className="hover:cursor-pointer"
 			>
@@ -41,6 +44,7 @@ export function SocialLoginButtons({
 			<Button
 				variant="outline"
 				type="button"
+				disabled={disabled}
 				onClick={onGoogleClick ?? handleGoogleClick}
 				className="hover:cursor-pointer"
 			>
@@ -50,6 +54,7 @@ export function SocialLoginButtons({
 			<Button
 				variant="outline"
 				type="button"
+				disabled={disabled}
 				onClick={onMetaClick}
 				className="hover:cursor-pointer"
 			>

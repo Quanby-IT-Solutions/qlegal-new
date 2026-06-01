@@ -24,6 +24,7 @@ function resolveQlegalContext(context: unknown, session: UserSession): QlegalSes
 	if (!qlegal?.userId) {
 		return {
 			userId: session.user!.id,
+			sessionId: "unknown",
 			role: "none",
 			subOrgIds: [],
 		}

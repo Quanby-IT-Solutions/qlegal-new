@@ -61,7 +61,9 @@ export function MessagesNewChatDialog() {
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
 					<DialogTitle>Start a new conversation</DialogTitle>
-					<DialogDescription>Search for someone by name to start chatting.</DialogDescription>
+					<DialogDescription>
+						Search for someone by name or email to start chatting.
+					</DialogDescription>
 				</DialogHeader>
 				<div className="relative">
 					<HugeiconsIcon
@@ -70,7 +72,7 @@ export function MessagesNewChatDialog() {
 					/>
 					<Input
 						autoFocus
-						placeholder="Type a name…"
+						placeholder="Type a name or email…"
 						className="pl-8"
 						value={query}
 						onChange={event => setQuery(event.target.value)}
@@ -81,6 +83,8 @@ export function MessagesNewChatDialog() {
 						<p className="text-muted-foreground px-1 py-2 text-xs">Enter at least 2 characters.</p>
 					) : peerSearch.isLoading ? (
 						<p className="text-muted-foreground px-1 py-2 text-xs">Searching…</p>
+					) : peerSearch.isError ? (
+						<p className="text-destructive px-1 py-2 text-xs">Search failed. Please try again.</p>
 					) : peers.length === 0 ? (
 						<p className="text-muted-foreground px-1 py-2 text-xs">No people found.</p>
 					) : (

@@ -108,8 +108,14 @@ function FeatureIcon({ id }: { id: (typeof FEATURES)[number]["id"] }) {
 	)
 }
 
-export function AuthWhatYouGetHover({ className }: { className?: string }) {
-	const panelId = React.useId()
+export function AuthWhatYouGetHover({
+	className,
+	id = "auth-what-you-get-tooltip",
+}: {
+	className?: string
+	id?: string
+}) {
+	const panelId = id
 	const rootRef = React.useRef<HTMLDivElement>(null)
 	const [pinned, setPinned] = React.useState(false)
 

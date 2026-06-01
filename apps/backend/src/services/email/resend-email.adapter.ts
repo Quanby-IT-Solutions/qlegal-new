@@ -6,6 +6,8 @@ import type { EmailAdapter, TransactionalEmailTemplate } from "./email-adapter"
 
 const SUBJECTS: Record<TransactionalEmailTemplate, string> = {
 	welcome: "Welcome to qLegal",
+	login_mfa_otp: "Your qLegal login code",
+	email_verification_otp: "Verify your email — qLegal",
 	exam_pass: "Congratulations — you passed the certification exam",
 	exam_fail: "Certification exam results",
 	certificate_issued: "Your ENP certificate is ready",
@@ -46,6 +48,7 @@ export class ResendEmailAdapter implements EmailAdapter {
 		if (!res.ok) {
 			const t = await res.text()
 			this.log.error(`Resend error ${res.status}: ${t}`)
+			throw new Error(`Resend transactional email failed with status ${res.status}`)
 		}
 	}
 

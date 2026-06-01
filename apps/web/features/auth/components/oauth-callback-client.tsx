@@ -28,7 +28,7 @@ export function OAuthCallbackClient() {
 	}, [sessionPending, session?.user?.id, router])
 
 	return (
-		<div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden bg-[var(--background)]">
+		<div className="bg-background relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden">
 			{/* Ambient background decoration */}
 			<div
 				className="pointer-events-none absolute inset-0 opacity-[0.1]"
@@ -43,10 +43,10 @@ export function OAuthCallbackClient() {
 				animate={{ opacity: 1, scale: 1 }}
 				transition={{ duration: 0.5, ease: "easeOut" }}
 			>
-				<div className="relative flex size-20 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-[var(--primary)]/10 shadow-2xl">
+				<div className="border-border bg-card relative flex size-20 items-center justify-center rounded-2xl border shadow-(--primary)/10 shadow-2xl">
 					{/* Custom brand-colored spinner */}
 					<motion.svg
-						className="size-8 text-[var(--primary)]"
+						className="text-primary size-8"
 						animate={{ rotate: 360 }}
 						transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
 						fill="none"
@@ -67,7 +67,7 @@ export function OAuthCallbackClient() {
 						/>
 					</motion.svg>
 				</div>
-				<p className="font-montserrat text-sm font-medium tracking-wide text-[var(--muted-foreground)]">
+				<p className="font-montserrat text-muted-foreground text-sm font-medium tracking-wide">
 					Authenticating securely…
 				</p>
 			</motion.div>

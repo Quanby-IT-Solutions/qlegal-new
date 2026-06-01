@@ -1,7 +1,8 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, gt, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm"
+import { and, count, desc, eq, gt, ilike, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
 
+import { DM_MESSAGES_DEFAULT_PAGE_SIZE } from "@repo/contracts"
 import { clientProfiles, dmConversations, dmMessages, enpProfiles, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -133,7 +134,11 @@ export class MessagesService {
 		)
 	}
 
-	async getMessages(viewerUserId: string, conversationId: string) {
+	async getMessages(
+		viewerUserId: string,
+		conversationId: string,
+		options: { limit?: number; before?: string } = {}
+	) {
 		const [conv] = await db
 			.select()
 			.from(dmConversations)
@@ -144,13 +149,46 @@ export class MessagesService {
 			throw new ForbiddenException("You are not a participant in this conversation")
 		}
 
-		const msgs = await db
+		const limit = Math.min(options.limit ?? DM_MESSAGES_DEFAULT_PAGE_SIZE, 100)
+		let beforeCreatedAt: Date | null = null
+		let beforeId: string | null = null
+
+		if (options.before) {
+			const [cursor] = await db
+				.select({ createdAt: dmMessages.createdAt, id: dmMessages.id })
+				.from(dmMessages)
+				.where(
+					and(eq(dmMessages.id, options.before), eq(dmMessages.conversationId, conversationId))
+				)
+				.limit(1)
+			if (cursor) {
+				beforeCreatedAt = cursor.createdAt
+				beforeId = cursor.id
+			}
+		}
+
+		const whereParts = [eq(dmMessages.conversationId, conversationId)]
+		if (beforeCreatedAt && beforeId) {
+			whereParts.push(
+				or(
+					lt(dmMessages.createdAt, beforeCreatedAt),
+					and(eq(dmMessages.createdAt, beforeCreatedAt), lt(dmMessages.id, beforeId))
+				)!
+			)
+		}
+
+		const rows = await db
 			.select()
 			.from(dmMessages)
-			.where(eq(dmMessages.conversationId, conversationId))
-			.orderBy(dmMessages.createdAt)
+			.where(and(...whereParts))
+			.orderBy(desc(dmMessages.createdAt), desc(dmMessages.id))
+			.limit(limit + 1)
 
-		const senderIds = [...new Set(msgs.map(m => m.senderUserId))]
+		const hasMore = rows.length > limit
+		const pageRows = hasMore ? rows.slice(0, limit) : rows
+		const chronological = [...pageRows].reverse()
+
+		const senderIds = [...new Set(chronological.map(m => m.senderUserId))]
 		const senders =
 			senderIds.length === 0
 				? []
@@ -167,7 +205,7 @@ export class MessagesService {
 			(viewerUserId === conv.lowUserId ? conv.highUserLastReadAt : conv.lowUserLastReadAt) ??
 			new Date(0)
 
-		return msgs.map(m => ({
+		const items = chronological.map(m => ({
 			id: m.id,
 			conversationId,
 			senderId: m.senderUserId,
@@ -182,6 +220,12 @@ export class MessagesService {
 			createdAt: m.createdAt.toISOString(),
 			updatedAt: m.createdAt.toISOString(),
 		}))
+
+		return {
+			items,
+			hasMore,
+			nextCursor: hasMore ? (pageRows[pageRows.length - 1]?.id ?? null) : null,
+		}
 	}
 
 	async openConversation(viewerUserId: string, peerUserId: string) {
@@ -274,8 +318,11 @@ export class MessagesService {
 		const normalized = query.trim()
 		if (!normalized) return []
 
+		const pattern = `%${normalized}%`
+		const emailPattern = `%${normalized.toLowerCase()}%`
+
 		const peers = await db
-			.select({
+			.selectDistinct({
 				id: users.id,
 				name: users.name,
 				email: users.email,
@@ -289,9 +336,18 @@ export class MessagesService {
 			.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
 			.where(
 				and(
-					ilike(users.name, `%${normalized}%`),
 					isNull(users.deletedAt),
-					ne(users.id, viewerUserId)
+					ne(users.id, viewerUserId),
+					or(
+						ilike(users.name, pattern),
+						ilike(users.email, emailPattern),
+						ilike(clientProfiles.firstName, pattern),
+						ilike(clientProfiles.lastName, pattern),
+						ilike(enpProfiles.firstName, pattern),
+						ilike(enpProfiles.lastName, pattern),
+						sql`concat(${clientProfiles.firstName}, ' ', ${clientProfiles.lastName}) ilike ${pattern}`,
+						sql`concat(${enpProfiles.firstName}, ' ', ${enpProfiles.lastName}) ilike ${pattern}`
+					)
 				)
 			)
 			.orderBy(users.name)

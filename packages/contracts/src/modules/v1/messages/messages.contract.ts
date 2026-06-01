@@ -7,6 +7,8 @@ import {
 	DmPeerIdSchema,
 	DmPeerProfileSchema,
 	DmPeerSchema,
+	GetMessagesInputSchema,
+	MessageListResponseSchema,
 	MessageSchema,
 	OpenDmConversationSchema,
 	ResolveDmPeerByEmailSchema,
@@ -28,11 +30,12 @@ export const messagesContract = {
 		.route({
 			method: "GET",
 			path: "/messages/conversations/{id}",
-			summary: "Get messages for a conversation",
+			summary:
+				"Get paginated messages for a conversation (newest page first; use before for older)",
 			tags: ["Messages"],
 		})
-		.input(ConversationIdSchema)
-		.output(z.array(MessageSchema)),
+		.input(GetMessagesInputSchema)
+		.output(MessageListResponseSchema),
 
 	send: oc
 		.route({
@@ -68,7 +71,7 @@ export const messagesContract = {
 		.route({
 			method: "POST",
 			path: "/messages/peers/search",
-			summary: "Search DM peers by name",
+			summary: "Search DM peers by name or email",
 			tags: ["Messages"],
 		})
 		.input(SearchDmPeersSchema)

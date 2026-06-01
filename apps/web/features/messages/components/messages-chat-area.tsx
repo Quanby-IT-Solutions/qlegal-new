@@ -13,6 +13,7 @@ import { Input } from "@/core/components/ui/input"
 import { Separator } from "@/core/components/ui/separator"
 import { getInitials } from "@/core/lib/utils"
 import {
+	DM_MESSAGE_MAX_LENGTH,
 	getPeerName,
 	getPeerVerified,
 	useDmPeerProfileQuery,
@@ -72,6 +73,8 @@ export function MessagesChatArea() {
 		selectedConversation,
 		thread,
 		loadingMessages,
+		loadingOlderMessages,
+		hasOlderMessages,
 		userId,
 		draft,
 		setDraft,
@@ -81,8 +84,10 @@ export function MessagesChatArea() {
 		isPeerTyping,
 		typingParticipantName,
 		setTyping,
+		loadOlderMessages,
 	} = useMessagesContext()
 	const scrollRef = React.useRef<HTMLDivElement>(null)
+	const pendingScrollRestoreRef = React.useRef<number | null>(null)
 
 	const peerId = React.useMemo(() => {
 		if (!selectedConversation || !userId) return null
@@ -93,8 +98,26 @@ export function MessagesChatArea() {
 	const peerProfile = peerProfileQuery.data as DmPeerProfile | null | undefined
 
 	React.useEffect(() => {
-		scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })
-	}, [thread.length, isPeerTyping])
+		const container = scrollRef.current
+		if (!container) return
+
+		if (pendingScrollRestoreRef.current !== null) {
+			const delta = container.scrollHeight - pendingScrollRestoreRef.current
+			container.scrollTop = delta
+			pendingScrollRestoreRef.current = null
+			return
+		}
+
+		container.scrollTo({ top: container.scrollHeight, behavior: "smooth" })
+	}, [thread.length, isPeerTyping, loadingOlderMessages])
+
+	function handleLoadOlderMessages() {
+		const container = scrollRef.current
+		if (container) {
+			pendingScrollRestoreRef.current = container.scrollHeight
+		}
+		loadOlderMessages()
+	}
 
 	React.useEffect(() => {
 		if (!selectedConversation) return
@@ -164,6 +187,20 @@ export function MessagesChatArea() {
 					<p className="text-muted-foreground text-xs">Loading messages…</p>
 				) : (
 					<Chat.List className="space-y-0">
+						{hasOlderMessages ? (
+							<div className="mb-3 flex justify-center">
+								<Button
+									type="button"
+									variant="ghost"
+									size="sm"
+									className="text-muted-foreground h-7 text-xs"
+									onClick={handleLoadOlderMessages}
+									disabled={loadingOlderMessages}
+								>
+									{loadingOlderMessages ? "Loading older messages…" : "Load older messages"}
+								</Button>
+							</div>
+						) : null}
 						{thread.map((message, index) => {
 							const previous = thread[index - 1]
 							const next = thread[index + 1]
@@ -220,6 +257,7 @@ export function MessagesChatArea() {
 				<Input
 					placeholder="Type a message…"
 					value={draft}
+					maxLength={DM_MESSAGE_MAX_LENGTH}
 					onChange={event => setDraft(event.target.value)}
 					className="flex-1"
 				/>
@@ -227,7 +265,7 @@ export function MessagesChatArea() {
 					type="submit"
 					size="icon"
 					className="size-9 shrink-0"
-					disabled={!draft.trim() || isSending}
+					disabled={!draft.trim() || isSending || draft.length > DM_MESSAGE_MAX_LENGTH}
 					aria-label="Send message"
 				>
 					<HugeiconsIcon icon={Sent02Icon} className="size-4" />
