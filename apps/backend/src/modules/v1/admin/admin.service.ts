@@ -199,6 +199,7 @@ export class AdminService {
 			email: string
 			name: string
 			role: "enp" | "client" | "admin" | "sub_org_admin"
+			complianceAuditAccess: boolean
 			identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired"
 			certificateStatus:
 				| "none"
@@ -239,6 +240,7 @@ export class AdminService {
 				email: u.email,
 				name: u.name,
 				role,
+				complianceAuditAccess: u.complianceAuditAccess ?? false,
 				identityStatus,
 				certificateStatus,
 				isActive: u.deletedAt === null,
@@ -302,6 +304,63 @@ export class AdminService {
 			email: after!.email,
 			name: after!.name,
 			role: r,
+			complianceAuditAccess: after!.complianceAuditAccess ?? false,
+			identityStatus,
+			certificateStatus,
+			isActive: after!.deletedAt === null,
+			createdAt: after!.createdAt.toISOString(),
+		}
+	}
+
+	async setComplianceAccess(userId: string, granted: boolean, actorUserId: string) {
+		const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
+		if (!u) throw new NotFoundException(`User ${userId} not found`)
+
+		await db
+			.update(users)
+			.set({ complianceAuditAccess: granted, updatedAt: new Date() })
+			.where(eq(users.id, userId))
+
+		await this.insertAudit(actorUserId, "admin_compliance_access_changed", "users", userId, {
+			granted,
+			actorId: actorUserId,
+		})
+
+		const [after] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		const r = this.deriveAppRole(after!.platformRole ?? "none", Boolean(enp), Boolean(client))
+
+		let identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired" =
+			"unverified"
+		let certificateStatus:
+			| "none"
+			| "studying"
+			| "scheduled"
+			| "failed"
+			| "passed"
+			| "active"
+			| "expired"
+			| "revoked" = "none"
+		if (enp) {
+			if (enp.identityStatus === "pending") identityStatus = "pending"
+			else if (enp.identityStatus === "verified") identityStatus = "verified"
+			else if (enp.identityStatus === "failed") identityStatus = "rejected"
+			if (enp.certificateStatus === "none") certificateStatus = "none"
+			else if (enp.certificateStatus === "certified") certificateStatus = "active"
+			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
+		}
+
+		return {
+			id: after!.id,
+			email: after!.email,
+			name: after!.name,
+			role: r,
+			complianceAuditAccess: after!.complianceAuditAccess ?? false,
 			identityStatus,
 			certificateStatus,
 			isActive: after!.deletedAt === null,

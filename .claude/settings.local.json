@@ -107,7 +107,12 @@
       "Bash(pnpm *)",
       "Bash(rtk read *)",
       "Bash(rtk git *)",
-      "Bash(rtk find *)"
+      "Bash(rtk find *)",
+      "Bash(rtk wc *)",
+      "Bash(git checkout *)",
+      "Bash(git reset *)",
+      "Bash(sed -n '6,27p' apps/backend/src/modules/v1/auth-profile/lib/effective-app-role.ts)",
+      "Bash(sed -n '10,26p' packages/db/src/schema.ts)"
     ]
   }
 }

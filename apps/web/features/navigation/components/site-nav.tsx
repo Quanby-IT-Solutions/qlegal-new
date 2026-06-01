@@ -202,6 +202,7 @@ interface Notification {
 interface SiteNavProps {
 	user: { name: string; email: string; image?: string | null } | null
 	role: SiteRole | null
+	complianceAuditAccess?: boolean
 }
 
 const mockNotifications: Record<string, Notification[]> = {
@@ -321,7 +322,12 @@ const mockQuickActions: Record<string, QuickAction[]> = {
 	witness: [{ label: "Join Active Session" }],
 }
 
-export function SiteNav({ user, role, children }: SiteNavProps & { children?: React.ReactNode }) {
+export function SiteNav({
+	user,
+	role,
+	complianceAuditAccess = false,
+	children,
+}: SiteNavProps & { children?: React.ReactNode }) {
 	const pathname = usePathname()
 	const [mounted, setMounted] = React.useState(false)
 	const [bellOpen, setBellOpen] = React.useState(false)
@@ -347,7 +353,11 @@ export function SiteNav({ user, role, children }: SiteNavProps & { children?: Re
 	}, [])
 
 	const activeRole: SiteRole = role || "client"
-	const visibleNavItems = getNavItemsByRole(activeRole)
+	const baseNavItems = getNavItemsByRole(activeRole)
+	const visibleNavItems =
+		complianceAuditAccess && !baseNavItems.some(item => item.href === "/compliance")
+			? [...baseNavItems, { label: "Compliance Audit", href: "/compliance" as Route }]
+			: baseNavItems
 
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
