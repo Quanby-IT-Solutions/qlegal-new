@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { AppointmentSessionModeEnum } from "../appointments/appointments.schema.js"
 import { ActTypeEnum, ScStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
 
@@ -24,6 +25,8 @@ export const RegistryActSchema = z.object({
 	scRejectionReason: z.string().nullable(),
 	scExternalRef: z.string().nullable(),
 	appointmentId: z.string().nullable(),
+	/** Linked appointment session mode (IEN vs REN on export). */
+	sessionMode: AppointmentSessionModeEnum.nullable(),
 	bookNo: z.string().nullable(),
 	pageNo: z.string().nullable(),
 	feePhp: z.number().int().nullable(),
