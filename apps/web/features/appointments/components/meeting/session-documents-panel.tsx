@@ -4,6 +4,7 @@ import * as React from "react"
 import { toast } from "sonner"
 
 import type {
+	Appointment,
 	AppointmentAttachment,
 	AppointmentBookedDocumentType,
 	ListMeetingDocumentSignerAssignmentsResult,
@@ -53,6 +54,7 @@ import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upl
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { env } from "@/env"
 
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import {
 	useAppointmentAttachmentsQuery,
 	useAppointmentBookedDocumentTypesQuery,
@@ -716,6 +718,8 @@ export function SessionDocumentsPanel({
 	const [uploadTarget, setUploadTarget] = React.useState<
 		AppointmentBookedDocumentType | undefined
 	>(undefined)
+	const aptQ = useAppointmentQuery(appointmentId)
+	const appointment = aptQ.data as Appointment | undefined
 	const q = useAppointmentAttachmentsQuery(appointmentId)
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointmentId)
 	const linkDoc = useLinkMeetingDocumentMutation(appointmentId)
@@ -837,8 +841,8 @@ export function SessionDocumentsPanel({
 						</summary>
 						<ol className="mt-2 space-y-1.5 pl-4 text-xs leading-relaxed">
 							<li>
-								<span className="font-medium">Upload document:</span> add the exact PDF/DOCX to be
-								signed and set the correct document type.
+								<span className="font-medium">Upload document:</span> add the PDF for each booked
+								document type section.
 							</li>
 							<li>
 								<span className="font-medium">Add signers:</span> assign each signer to the document
@@ -860,6 +864,7 @@ export function SessionDocumentsPanel({
 							variant="outline"
 							size="sm"
 							className="w-full sm:w-auto"
+							disabled={!appointment}
 							onClick={() => {
 								setUploadTarget(undefined)
 								setUploadOpen(true)
@@ -912,6 +917,7 @@ export function SessionDocumentsPanel({
 											variant="outline"
 											size="sm"
 											className="shrink-0"
+											disabled={!appointment}
 											onClick={() => {
 												setUploadTarget(section.type)
 												setUploadOpen(true)
@@ -963,18 +969,21 @@ export function SessionDocumentsPanel({
 				</div>
 			) : null}
 
-			<UploadDocumentModal
-				open={uploadOpen}
-				onOpenChange={open => {
-					setUploadOpen(open)
-					if (!open) setUploadTarget(undefined)
-				}}
-				isSubmitting={isUploadSubmitting}
-				isEnp={isEnp}
-				bookedDocumentType={uploadTarget ?? undefined}
-				defaultFeePhp={uploadTarget?.pricePhpSnapshot}
-				onSubmit={handleUpload}
-			/>
+			{appointment ? (
+				<UploadDocumentModal
+					open={uploadOpen}
+					onOpenChange={open => {
+						setUploadOpen(open)
+						if (!open) setUploadTarget(undefined)
+					}}
+					isSubmitting={isUploadSubmitting}
+					isEnp={isEnp}
+					bookedDocumentType={uploadTarget}
+					defaultFeePhp={uploadTarget?.pricePhpSnapshot}
+					notarizationType={appointment.notarizationType}
+					onSubmit={handleUpload}
+				/>
+			) : null}
 		</div>
 	)
 }

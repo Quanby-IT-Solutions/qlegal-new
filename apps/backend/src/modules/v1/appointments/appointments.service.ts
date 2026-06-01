@@ -455,10 +455,10 @@ export class AppointmentsService {
 	private async resolveBookedDocumentTypeForUpload(
 		appointmentId: string,
 		enpDocumentTypeId: string | undefined
-	): Promise<string | null> {
+	): Promise<{ enpDocumentTypeId: string; pricePhpSnapshot: number } | null> {
 		const booked = await this.loadBookedDocumentTypes(appointmentId)
 		if (booked.length === 0) {
-			return enpDocumentTypeId?.trim() || null
+			return null
 		}
 		const id = enpDocumentTypeId?.trim()
 		if (!id) {
@@ -466,12 +466,16 @@ export class AppointmentsService {
 				message: "Select which booked document type this upload is for",
 			})
 		}
-		if (!booked.some(t => t.id === id)) {
+		const match = booked.find(t => t.id === id)
+		if (!match) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Document type is not part of this appointment booking",
 			})
 		}
-		return id
+		return {
+			enpDocumentTypeId: match.id,
+			pricePhpSnapshot: match.pricePhpSnapshot,
+		}
 	}
 
 	async listAttachments(
@@ -762,7 +766,7 @@ export class AppointmentsService {
 
 		const displayName = input.documentName.trim()
 		const documentType = input.documentType.trim()
-		const enpDocumentTypeId = await this.resolveBookedDocumentTypeForUpload(
+		const bookedType = await this.resolveBookedDocumentTypeForUpload(
 			appointmentId,
 			input.enpDocumentTypeId
 		)
@@ -791,7 +795,7 @@ export class AppointmentsService {
 			displayName,
 			documentType,
 			feePhp,
-			...(enpDocumentTypeId ? { enpDocumentTypeId } : {}),
+			...(bookedType ? { enpDocumentTypeId: bookedType.enpDocumentTypeId } : {}),
 		}
 
 		if (!existing.length) {
@@ -926,7 +930,7 @@ export class AppointmentsService {
 
 		const displayName = input.documentName.trim()
 		const documentType = input.documentType.trim()
-		const enpDocumentTypeId = await this.resolveBookedDocumentTypeForUpload(
+		const bookedType = await this.resolveBookedDocumentTypeForUpload(
 			appointmentId,
 			input.enpDocumentTypeId
 		)
@@ -946,7 +950,12 @@ export class AppointmentsService {
 		const docValues = {
 			displayName,
 			documentType,
-			...(enpDocumentTypeId ? { enpDocumentTypeId } : {}),
+			...(bookedType
+				? {
+						enpDocumentTypeId: bookedType.enpDocumentTypeId,
+						feePhp: bookedType.pricePhpSnapshot,
+					}
+				: {}),
 		}
 
 		if (!existing.length) {
@@ -966,6 +975,14 @@ export class AppointmentsService {
 						eq(appointmentDocuments.fileObjectId, input.fileObjectId)
 					)
 				)
+		}
+
+		if (bookedType) {
+			await this.invalidateMeetingPaymentAfterFeeChange(
+				appointmentId,
+				row.clientUserId,
+				row.enpUserId
+			)
 		}
 
 		this.events.emitToUser(row.enpUserId, "appointments:meeting-document-added", {
