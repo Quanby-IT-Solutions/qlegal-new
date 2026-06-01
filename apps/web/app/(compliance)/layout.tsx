@@ -4,8 +4,8 @@ import { SessionRecoveryShell } from "@/features/auth/components/session-recover
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { ComplianceForbidden } from "@/features/compliance-audit/components/compliance-forbidden"
 import { ComplianceHeader } from "@/features/compliance-audit/components/compliance-header"
-import { ComplianceSidebar } from "@/features/compliance-audit/components/compliance-sidebar"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { AdminSidebar } from "@/features/navigation/components/admin-sidebar"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 
@@ -43,7 +43,7 @@ export default async function ComplianceLayout({
 
 	return (
 		<div className="flex min-h-screen">
-			<ComplianceSidebar isAdmin={profile.role === "admin"} />
+			{profile.role === "admin" && <AdminSidebar />}
 			<SiteRealtimeClient />
 			<div className="flex min-w-0 flex-1 flex-col">
 				<ComplianceHeader userName={session.user.name} userEmail={session.user.email} />
