@@ -17,6 +17,8 @@ import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
+import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
+
 import { useSignedDocumentsQuery } from "../api/signed.hooks"
 import { SignedDocumentActions } from "./signed-document-actions"
 
@@ -145,6 +147,14 @@ export function SignedContent() {
 
 	return (
 		<div className="space-y-3">
+			<div className="bg-muted/40 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
+				<p className="text-muted-foreground">
+					Received a notarized PDF? Upload it on our public verifier to check it is authentic and
+					untampered.
+				</p>
+				<VerifyDocumentLink variant="secondary">Verify a document</VerifyDocumentLink>
+			</div>
+
 			{grouped.map(group => (
 				<Collapsible key={group.appointmentId} defaultOpen>
 					<Card>

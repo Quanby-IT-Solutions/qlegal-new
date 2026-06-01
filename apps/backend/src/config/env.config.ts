@@ -137,6 +137,15 @@ export const env = createEnv({
 		 * `/api/v2/generate/token` fails (e.g. DocOnChain staging Redis MISCONF). Plot/sign still need a healthy DC.
 		 */
 		DOCONCHAIN_DEV_MOCK_ON_FAILURE: z.enum(["true", "false"]).optional(),
+		/**
+		 * Optional override for DOC Verify `user_uuid`. Normally resolved automatically via
+		 * `GET /api/v2/my/profile` (`data.uuid`) using the same Bearer token as verification.
+		 * Not the same as DOCONCHAIN_ORGANIZATION_UUID.
+		 */
+		DOCONCHAIN_VERIFY_USER_UUID: z.preprocess(
+			val => (typeof val === "string" && val.trim() === "" ? undefined : val),
+			z.string().min(6).optional()
+		),
 
 		/** Supreme Court eNotarization API (E7). Optional: sync returns stub NRID when unset. */
 		SUPREME_COURT_API_URL: z.string().url().optional(),

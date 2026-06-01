@@ -24,6 +24,8 @@ import {
 	type RegistryActType,
 } from "../lib/fixtures"
 import { mapApiRegistryActToRow } from "../lib/map-api-registry-act"
+import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
+
 import { BulkSyncDialog } from "./bulk-sync-dialog"
 import { RegistryKpiTiles } from "./registry-kpi-tiles"
 import { RegistryTable } from "./registry-table"
@@ -158,6 +160,13 @@ export function RegistryContent() {
 			) : null}
 
 			<RegistryKpiTiles total={kpis.total} monthly={kpis.monthly} pendingSync={kpis.pendingSync} />
+
+			<div className="bg-muted/40 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
+				<p className="text-muted-foreground">
+					Third parties can confirm a notarized PDF is authentic via DocOnChain DOC Verify.
+				</p>
+				<VerifyDocumentLink variant="secondary">Open document verifier</VerifyDocumentLink>
+			</div>
 
 			<div className="flex flex-wrap items-center gap-3">
 				<Input
