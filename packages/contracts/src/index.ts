@@ -13,6 +13,7 @@ export type { ContractRouter } from "@orpc/contract"
 export type {
 	Appointment,
 	AppointmentAttachment,
+	AppointmentBookedDocumentType,
 	AppointmentListResponse,
 	AppointmentStatusCounts,
 	MeetingRecording,
@@ -102,6 +103,12 @@ export type {
 	DocumentReviewRequestFile,
 	RejectDocumentReviewRequest,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export type {
+	CreateEnpDocumentType,
+	EnpDocumentType,
+	ListEnpDocumentTypesInput,
+	UpdateEnpDocumentType,
+} from "./modules/v1/enp-document-types/enp-document-types.schema.js"
 export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
 export type { UserRole } from "./modules/v1/shared/enums.js"
 export type {

@@ -4,6 +4,7 @@ import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 import { HitpayModule } from "@/services/hitpay/hitpay.module"
 
 import { EventsModule } from "../events/events.module"
+import { EnpDocumentTypesModule } from "../enp-document-types/enp-document-types.module"
 import { FilesModule } from "../files/files.module"
 import { RegistryModule } from "../registry/registry.module"
 import { SessionsModule } from "../sessions/sessions.module"
@@ -15,6 +16,7 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 @Module({
 	imports: [
 		EventsModule,
+		EnpDocumentTypesModule,
 		FilesModule,
 		HitpayModule,
 		RegistryModule,

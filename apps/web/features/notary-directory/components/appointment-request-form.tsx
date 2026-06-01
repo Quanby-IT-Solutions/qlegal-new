@@ -18,6 +18,8 @@ import {
 import { Textarea } from "@/core/components/ui/textarea"
 import { useCreateAppointmentMutation } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
+import { EnpDocumentTypeMultiSelect } from "@/features/enp-document-types/components/enp-document-type-multi-select"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
@@ -67,15 +69,18 @@ export function AppointmentRequestForm({
 	onSubmitted,
 }: AppointmentRequestFormProps) {
 	const [form, setForm] = React.useState<AppointmentRequest>(createEmptyRequest)
+	const [selectedTypeIds, setSelectedTypeIds] = React.useState<string[]>([])
 	const createAppointment = useCreateAppointmentMutation()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
+	const docTypesQ = useEnpDocumentTypesForEnpQuery(notary.id)
 
 	function patch(updates: Partial<AppointmentRequest>) {
 		setForm(prev => ({ ...prev, ...updates }))
 	}
-	const isValid = form.title.trim() !== "" && form.mode !== ""
+	const typeIds = selectedTypeIds.filter(Boolean)
+	const isValid = form.title.trim() !== "" && form.mode !== "" && typeIds.length > 0
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
@@ -94,6 +99,7 @@ export function AppointmentRequestForm({
 				/** Booking no longer collects act type; ENP sets act at document upload. */
 				notarizationType: "acknowledgment",
 				sessionMode: toApiSessionMode(mode),
+				documentTypeIds: typeIds,
 				documentFileIds: [],
 			},
 			{
@@ -187,6 +193,21 @@ export function AppointmentRequestForm({
 							rows={3}
 						/>
 					</div>
+
+					<EnpDocumentTypeMultiSelect
+						label="Document type(s)"
+						description={
+							<p className="text-muted-foreground text-xs">
+								Select at least one of the notary&apos;s priced document types.
+							</p>
+						}
+						types={docTypesQ.data}
+						isLoading={docTypesQ.isLoading}
+						isError={docTypesQ.isError}
+						emptyMessage="This notary is not accepting bookings yet."
+						selectedIds={selectedTypeIds}
+						onSelectedIdsChange={setSelectedTypeIds}
+					/>
 
 					{createAppointment.isError && (
 						<p className="text-destructive text-xs">

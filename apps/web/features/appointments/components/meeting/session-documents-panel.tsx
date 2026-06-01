@@ -5,6 +5,7 @@ import { toast } from "sonner"
 
 import type {
 	AppointmentAttachment,
+	AppointmentBookedDocumentType,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
 	MeetingPaymentStatus,
@@ -54,6 +55,7 @@ import { env } from "@/env"
 
 import {
 	useAppointmentAttachmentsQuery,
+	useAppointmentBookedDocumentTypesQuery,
 	useCreateMeetingDocumentProjectMutation,
 	useDeleteMeetingDocumentMutation,
 	useLinkMeetingDocumentMutation,
@@ -668,6 +670,35 @@ function DocumentInstrumentCard({
 	)
 }
 
+function groupAttachmentsByBookedType(
+	items: AppointmentAttachment[],
+	bookedTypes: AppointmentBookedDocumentType[]
+): {
+	sections: { type: AppointmentBookedDocumentType; items: AppointmentAttachment[] }[]
+	uncategorized: AppointmentAttachment[]
+} {
+	const byId = new Map<string, AppointmentAttachment[]>()
+	for (const t of bookedTypes) {
+		byId.set(t.id, [])
+	}
+	const uncategorized: AppointmentAttachment[] = []
+	for (const item of items) {
+		const typeId = item.enpDocumentTypeId
+		if (typeId && byId.has(typeId)) {
+			byId.get(typeId)!.push(item)
+		} else {
+			uncategorized.push(item)
+		}
+	}
+	return {
+		sections: bookedTypes.map(type => ({
+			type,
+			items: byId.get(type.id) ?? [],
+		})),
+		uncategorized,
+	}
+}
+
 export function SessionDocumentsPanel({
 	appointmentId,
 	isEnp,
@@ -682,7 +713,11 @@ export function SessionDocumentsPanel({
 	documentSigning: ReturnType<typeof useDocumentSigning>
 }) {
 	const [uploadOpen, setUploadOpen] = React.useState(false)
+	const [uploadTarget, setUploadTarget] = React.useState<
+		AppointmentBookedDocumentType | undefined
+	>(undefined)
 	const q = useAppointmentAttachmentsQuery(appointmentId)
+	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointmentId)
 	const linkDoc = useLinkMeetingDocumentMutation(appointmentId)
 	const principalUpload = usePrincipalMeetingDocumentUploadMutation(appointmentId)
 	const createProject = useCreateMeetingDocumentProjectMutation(appointmentId)
@@ -694,6 +729,12 @@ export function SessionDocumentsPanel({
 		const raw = (q.data as AppointmentAttachment[] | undefined) ?? []
 		return [...raw].sort((a, b) => new Date(b.linkedAt).getTime() - new Date(a.linkedAt).getTime())
 	}, [q.data])
+	const bookedTypes = (bookedTypesQ.data as AppointmentBookedDocumentType[] | undefined) ?? []
+	const hasBookedSections = bookedTypes.length > 0
+	const grouped = React.useMemo(
+		() => groupAttachmentsByBookedType(items, bookedTypes),
+		[items, bookedTypes]
+	)
 	const participants = React.useMemo((): SignerParticipant[] => {
 		const raw = (participantsQ.data as MeetingSignerParticipant[] | undefined) ?? []
 		return raw.map(p => ({
@@ -716,6 +757,7 @@ export function SessionDocumentsPanel({
 		file: File
 		documentName: string
 		documentType: string
+		enpDocumentTypeId?: string
 		feePhp?: number
 	}) {
 		try {
@@ -738,6 +780,7 @@ export function SessionDocumentsPanel({
 					fileObjectId,
 					documentName: payload.documentName,
 					documentType: payload.documentType,
+					enpDocumentTypeId: payload.enpDocumentTypeId,
 					feePhp: payload.feePhp,
 				})
 			} else {
@@ -745,16 +788,38 @@ export function SessionDocumentsPanel({
 					file: payload.file,
 					documentName: payload.documentName,
 					documentType: payload.documentType,
+					enpDocumentTypeId: payload.enpDocumentTypeId,
 				})
 			}
 			toast.success(`"${payload.documentName}" uploaded`)
 			setUploadOpen(false)
+			setUploadTarget(undefined)
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not upload the document."))
 		}
 	}
 
 	const isUploadSubmitting = isEnp ? linkDoc.isPending : principalUpload.isPending
+
+	function renderInstrumentCards(sectionItems: AppointmentAttachment[], indexOffset = 0) {
+		return sectionItems.map((att, idx) => (
+			<DocumentInstrumentCard
+				key={att.id}
+				attachment={att}
+				index={indexOffset + idx}
+				apiBaseWithoutSlash={base}
+				meetingId={appointmentId}
+				participants={participants}
+				participantsLoaded={participantsLoaded}
+				isEnp={isEnp}
+				enpUserId={enpUserId}
+				currentUserId={currentUserId}
+				currentUserEmail={currentUserEmail}
+				documentSigning={documentSigning}
+				createProject={createProject}
+			/>
+		))
+	}
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
@@ -789,16 +854,27 @@ export function SessionDocumentsPanel({
 							</li>
 						</ol>
 					</details>
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						className="w-full sm:w-auto"
-						onClick={() => setUploadOpen(true)}
-					>
-						+ Upload document
-					</Button>
+					{!hasBookedSections ? (
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							className="w-full sm:w-auto"
+							onClick={() => {
+								setUploadTarget(undefined)
+								setUploadOpen(true)
+							}}
+						>
+							+ Upload document
+						</Button>
+					) : null}
 				</div>
+
+				{bookedTypesQ.isError ? (
+					<p className="text-destructive text-xs" role="alert">
+						Could not load booked document types.
+					</p>
+				) : null}
 
 				{q.isError ? (
 					<p className="text-destructive text-xs leading-relaxed" role="alert">
@@ -807,32 +883,71 @@ export function SessionDocumentsPanel({
 						).
 					</p>
 				) : null}
-				{q.isLoading ? <p className="text-muted-foreground text-xs">Loading documents…</p> : null}
-				{!q.isLoading && items.length === 0 ? (
+				{q.isLoading || bookedTypesQ.isLoading ? (
+					<p className="text-muted-foreground text-xs">Loading documents…</p>
+				) : null}
+
+				{!q.isLoading && !bookedTypesQ.isLoading && items.length === 0 && !hasBookedSections ? (
 					<Card className="shadow-sm">
 						<CardContent className="text-muted-foreground px-3 py-6 text-xs leading-relaxed">
 							No documents uploaded yet. Use Upload document to add one.
 						</CardContent>
 					</Card>
 				) : null}
-				<div className="flex flex-col gap-4 pb-2">
-					{items.map((att, idx) => (
-						<DocumentInstrumentCard
-							key={att.id}
-							attachment={att}
-							index={idx}
-							apiBaseWithoutSlash={base}
-							meetingId={appointmentId}
-							participants={participants}
-							participantsLoaded={participantsLoaded}
-							isEnp={isEnp}
-							enpUserId={enpUserId}
-							currentUserId={currentUserId}
-							currentUserEmail={currentUserEmail}
-							documentSigning={documentSigning}
-							createProject={createProject}
-						/>
-					))}
+
+				<div className="flex flex-col gap-6 pb-2">
+					{hasBookedSections
+						? grouped.sections.map(section => (
+								<section key={section.type.id} className="space-y-3">
+									<div className="flex flex-wrap items-start justify-between gap-2">
+										<div className="min-w-0">
+											<h4 className="text-sm font-semibold">{section.type.name}</h4>
+											<p className="text-muted-foreground text-xs">
+												Booked at ₱{section.type.pricePhpSnapshot.toLocaleString()} — upload the
+												PDF(s) for this type.
+											</p>
+										</div>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											className="shrink-0"
+											onClick={() => {
+												setUploadTarget(section.type)
+												setUploadOpen(true)
+											}}
+										>
+											+ Upload
+										</Button>
+									</div>
+									{section.items.length === 0 ? (
+										<p className="text-muted-foreground border-border rounded-md border border-dashed px-3 py-4 text-xs">
+											No files uploaded for this type yet.
+										</p>
+									) : (
+										<div className="flex flex-col gap-4">
+											{renderInstrumentCards(section.items)}
+										</div>
+									)}
+								</section>
+							))
+						: renderInstrumentCards(items)}
+
+					{grouped.uncategorized.length > 0 ? (
+						<section className="space-y-3">
+							{hasBookedSections ? (
+								<div>
+									<h4 className="text-sm font-semibold">Other documents</h4>
+									<p className="text-muted-foreground text-xs">
+										Uploaded before document types were assigned to sections.
+									</p>
+								</div>
+							) : null}
+							<div className="flex flex-col gap-4">
+								{renderInstrumentCards(grouped.uncategorized)}
+							</div>
+						</section>
+					) : null}
 				</div>
 			</div>
 
@@ -850,9 +965,14 @@ export function SessionDocumentsPanel({
 
 			<UploadDocumentModal
 				open={uploadOpen}
-				onOpenChange={setUploadOpen}
+				onOpenChange={open => {
+					setUploadOpen(open)
+					if (!open) setUploadTarget(undefined)
+				}}
 				isSubmitting={isUploadSubmitting}
 				isEnp={isEnp}
+				bookedDocumentType={uploadTarget ?? undefined}
+				defaultFeePhp={uploadTarget?.pricePhpSnapshot}
 				onSubmit={handleUpload}
 			/>
 		</div>

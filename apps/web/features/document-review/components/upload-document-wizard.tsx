@@ -11,6 +11,8 @@ import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
+import { EnpDocumentTypeMultiSelect } from "@/features/enp-document-types/components/enp-document-type-multi-select"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
@@ -20,10 +22,11 @@ import { DetailsStep, type DetailsFormValue } from "./details-step"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 import { NotaryPickerStep } from "./notary-picker-step"
 
-type StepKey = "notary" | "documents" | "details" | "review"
+type StepKey = "notary" | "types" | "documents" | "details" | "review"
 
 const STEPS: { key: StepKey; label: string; description: string }[] = [
 	{ key: "notary", label: "Notary", description: "Pick who will review your document" },
+	{ key: "types", label: "Types", description: "Select the document type(s) for pricing" },
 	{ key: "documents", label: "Documents", description: "Upload the file(s) to be reviewed" },
 	{ key: "details", label: "Details", description: "Title, notes, and preferred times" },
 	{ key: "review", label: "Review", description: "Confirm and send the request" },
@@ -64,15 +67,18 @@ export function UploadDocumentWizard() {
 
 	const [stepIndex, setStepIndex] = React.useState(0)
 	const [notary, setNotary] = React.useState<NotaryDirectoryEntry | null>(null)
+	const [documentTypeIds, setDocumentTypeIds] = React.useState<string[]>([])
 	const [documents, setDocuments] = React.useState<UploadedDocument[]>([])
 	const [details, setDetails] = React.useState<DetailsFormValue>(emptyDetails)
 
 	const createMutation = useCreateDocumentReviewRequestMutation()
+	const docTypesQ = useEnpDocumentTypesForEnpQuery(notary?.id ?? null)
 
 	const currentStep = STEPS[stepIndex]!
 
 	const canAdvanceFrom: Record<StepKey, boolean> = {
 		notary: Boolean(notary),
+		types: documentTypeIds.length > 0,
 		documents: documents.length > 0,
 		details: details.title.trim().length > 0 && details.sessionMode.length > 0,
 		review: true,
@@ -97,6 +103,7 @@ export function UploadDocumentWizard() {
 				note: details.note.trim() || undefined,
 				notarizationType: details.notarizationType || undefined,
 				sessionMode: details.sessionMode,
+				documentTypeIds,
 				fileObjectIds: documents.map(d => d.fileObjectId),
 				proposedSlots: slotIsos,
 			})
@@ -125,7 +132,32 @@ export function UploadDocumentWizard() {
 				</CardHeader>
 				<CardContent className="space-y-4">
 					{currentStep.key === "notary" && (
-						<NotaryPickerStep selectedId={notary?.id ?? null} onSelect={n => setNotary(n)} />
+						<NotaryPickerStep
+							selectedId={notary?.id ?? null}
+							onSelect={n => {
+								setNotary(n)
+								setDocumentTypeIds([])
+							}}
+						/>
+					)}
+					{currentStep.key === "types" && (
+						<div className="space-y-3">
+							<div>
+								<p className="text-sm font-medium">Document type(s)</p>
+								<p className="text-muted-foreground text-sm">
+									Choose one or more types provided by the notary. This controls pricing.
+								</p>
+							</div>
+
+							<EnpDocumentTypeMultiSelect
+								types={docTypesQ.data}
+								isLoading={docTypesQ.isLoading}
+								isError={docTypesQ.isError}
+								emptyMessage="This notary is not accepting requests yet."
+								selectedIds={documentTypeIds}
+								onSelectedIdsChange={setDocumentTypeIds}
+							/>
+						</div>
 					)}
 					{currentStep.key === "documents" && (
 						<DocumentsUploadStep

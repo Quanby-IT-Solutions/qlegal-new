@@ -2,6 +2,8 @@
 
 import * as React from "react"
 
+import type { AppointmentBookedDocumentType } from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -44,10 +46,13 @@ interface UploadDocumentModalProps {
 	isEnp?: boolean
 	/** Suggested default fee when the ENP opens the modal (e.g. directory base fee). */
 	defaultFeePhp?: number
+	/** Booked ENP service type section this upload belongs to. */
+	bookedDocumentType?: AppointmentBookedDocumentType
 	onSubmit: (payload: {
 		file: File
 		documentName: string
 		documentType: string
+		enpDocumentTypeId?: string
 		feePhp?: number
 	}) => void | Promise<void>
 }
@@ -58,6 +63,7 @@ export function UploadDocumentModal({
 	isSubmitting,
 	isEnp = false,
 	defaultFeePhp,
+	bookedDocumentType,
 	onSubmit,
 }: UploadDocumentModalProps) {
 	const [file, setFile] = React.useState<File | null>(null)
@@ -87,12 +93,15 @@ export function UploadDocumentModal({
 		if (!open) resetForm()
 	}, [open])
 
+	const suggestedFeePhp =
+		bookedDocumentType?.pricePhpSnapshot ?? defaultFeePhp ?? undefined
+
 	React.useEffect(() => {
 		if (!open || !isEnp) return
-		if (defaultFeePhp !== null && defaultFeePhp !== undefined && defaultFeePhp > 0) {
-			setFees(String(defaultFeePhp))
+		if (suggestedFeePhp !== null && suggestedFeePhp !== undefined && suggestedFeePhp > 0) {
+			setFees(String(suggestedFeePhp))
 		}
-	}, [open, isEnp, defaultFeePhp])
+	}, [open, isEnp, suggestedFeePhp])
 
 	function applyFile(next: File | null) {
 		setFileError(null)
@@ -161,7 +170,13 @@ export function UploadDocumentModal({
 			feePhp = parsed
 		}
 
-		await onSubmit({ file, documentName: name, documentType: docType, feePhp })
+		await onSubmit({
+			file,
+			documentName: name,
+			documentType: docType,
+			enpDocumentTypeId: bookedDocumentType?.id,
+			feePhp,
+		})
 	}
 
 	const feePhpValid = !isEnp || parseFeePhpInput(fees) !== null
@@ -177,9 +192,13 @@ export function UploadDocumentModal({
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="max-w-lg">
 				<DialogHeader>
-					<DialogTitle>Upload document</DialogTitle>
+					<DialogTitle>
+						{bookedDocumentType ? `Upload — ${bookedDocumentType.name}` : "Upload document"}
+					</DialogTitle>
 					<DialogDescription>
-						Add an instrument for this session. Participants will see it in the Docs panel.
+						{bookedDocumentType
+							? `Add a PDF for ${bookedDocumentType.name} (booked at ₱${bookedDocumentType.pricePhpSnapshot.toLocaleString()}).`
+							: "Add an instrument for this session. Participants will see it in the Docs panel."}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -293,9 +312,11 @@ export function UploadDocumentModal({
 								</p>
 							) : (
 								<p className="text-muted-foreground text-xs">
-									{defaultFeePhp !== null && defaultFeePhp !== undefined && defaultFeePhp > 0
-										? "Pre-filled from your directory base fee — you can change it for this document."
-										: "Enter the fee for this instrument. It is recorded for the notarial book."}
+									{bookedDocumentType
+										? "Pre-filled from the booked type price — you can change it for this document."
+										: suggestedFeePhp !== null && suggestedFeePhp !== undefined && suggestedFeePhp > 0
+											? "Pre-filled from your directory base fee — you can change it for this document."
+											: "Enter the fee for this instrument. It is recorded for the notarial book."}
 								</p>
 							)}
 						</div>

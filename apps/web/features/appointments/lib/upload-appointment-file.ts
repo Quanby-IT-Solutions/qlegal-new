@@ -172,6 +172,7 @@ export async function uploadPrincipalMeetingDocumentFile(args: {
 	appointmentId: string
 	documentName: string
 	documentType: string
+	enpDocumentTypeId?: string
 }): Promise<unknown> {
 	const err = validateMeetingDocumentFile(args.file)
 	if (err) throw new Error(err)
@@ -180,6 +181,9 @@ export async function uploadPrincipalMeetingDocumentFile(args: {
 	form.append("file", args.file)
 	form.append("document_name", args.documentName)
 	form.append("document_type", args.documentType)
+	if (args.enpDocumentTypeId) {
+		form.append("enp_document_type_id", args.enpDocumentTypeId)
+	}
 
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const url = `${base}/v1/appointments/${encodeURIComponent(

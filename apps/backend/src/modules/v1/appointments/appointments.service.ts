@@ -6,6 +6,7 @@ import { and, count, desc, eq, ilike, inArray, isNull, lte, ne, or, sql } from "
 import type {
 	Appointment,
 	AppointmentAttachment,
+	AppointmentBookedDocumentType,
 	AppointmentListResponse,
 	AppointmentStatusCounts,
 	CreateAppointment,
@@ -18,9 +19,11 @@ import type {
 	ResolvedBookingInvite,
 } from "@repo/contracts"
 import {
+	appointmentDocumentTypes,
 	appointmentDocuments,
 	appointments,
 	clientProfiles,
+	enpDocumentTypes,
 	enpProfiles,
 	fileObjects,
 	meetingSignatureRequests,
@@ -41,6 +44,7 @@ import { env } from "@/config/env.config"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
+import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { RegistryService } from "../registry/registry.service"
@@ -115,6 +119,7 @@ export class AppointmentsService {
 		private readonly events: EventsService,
 		private readonly registry: RegistryService,
 		private readonly files: FilesService,
+		private readonly enpDocTypes: EnpDocumentTypesService,
 		private readonly doconchainProvision: DoconchainProjectProvisionService,
 		private readonly hitpay: HitpayService,
 		@Inject(forwardRef(() => getSessionsService()))
@@ -405,6 +410,70 @@ export class AppointmentsService {
 		return (await this.shapeMany([row]))[0]!
 	}
 
+	async listBookedDocumentTypes(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<AppointmentBookedDocumentType[]> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		this.assertAppointmentAccess(ctx, row)
+
+		return this.loadBookedDocumentTypes(appointmentId)
+	}
+
+	private async loadBookedDocumentTypes(
+		appointmentId: string
+	): Promise<AppointmentBookedDocumentType[]> {
+		const rows = await db
+			.select({
+				id: enpDocumentTypes.id,
+				name: enpDocumentTypes.name,
+				pricePhpSnapshot: appointmentDocumentTypes.pricePhpSnapshot,
+			})
+			.from(appointmentDocumentTypes)
+			.innerJoin(
+				enpDocumentTypes,
+				eq(enpDocumentTypes.id, appointmentDocumentTypes.enpDocumentTypeId)
+			)
+			.where(eq(appointmentDocumentTypes.appointmentId, appointmentId))
+			.orderBy(enpDocumentTypes.name)
+
+		return rows.map(r => ({
+			id: r.id,
+			name: r.name.trim(),
+			pricePhpSnapshot: Math.floor(r.pricePhpSnapshot),
+		}))
+	}
+
+	private async resolveBookedDocumentTypeForUpload(
+		appointmentId: string,
+		enpDocumentTypeId: string | undefined
+	): Promise<string | null> {
+		const booked = await this.loadBookedDocumentTypes(appointmentId)
+		if (booked.length === 0) {
+			return enpDocumentTypeId?.trim() || null
+		}
+		const id = enpDocumentTypeId?.trim()
+		if (!id) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Select which booked document type this upload is for",
+			})
+		}
+		if (!booked.some(t => t.id === id)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Document type is not part of this appointment booking",
+			})
+		}
+		return id
+	}
+
 	async listAttachments(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string
@@ -431,6 +500,7 @@ export class AppointmentsService {
 					ownerUserId: fileObjects.ownerUserId,
 					displayName: appointmentDocuments.displayName,
 					documentType: appointmentDocuments.documentType,
+					enpDocumentTypeId: appointmentDocuments.enpDocumentTypeId,
 					feePhp: appointmentDocuments.feePhp,
 				})
 				.from(appointmentDocuments)
@@ -501,6 +571,9 @@ export class AppointmentsService {
 				}
 				if (documentName) out.documentName = documentName
 				if (docType) out.documentType = docType
+				if (typeof r.enpDocumentTypeId === "string" && r.enpDocumentTypeId.trim().length > 0) {
+					out.enpDocumentTypeId = r.enpDocumentTypeId.trim()
+				}
 				if (typeof r.feePhp === "number" && r.feePhp > 0) out.feePhp = r.feePhp
 				if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 				if (qs) {
@@ -659,6 +732,7 @@ export class AppointmentsService {
 			fileObjectId: string
 			documentName: string
 			documentType: string
+			enpDocumentTypeId?: string
 			feePhp: number
 		}
 	): Promise<AppointmentAttachment> {
@@ -688,6 +762,10 @@ export class AppointmentsService {
 
 		const displayName = input.documentName.trim()
 		const documentType = input.documentType.trim()
+		const enpDocumentTypeId = await this.resolveBookedDocumentTypeForUpload(
+			appointmentId,
+			input.enpDocumentTypeId
+		)
 
 		const feePhp = Math.floor(input.feePhp)
 		if (!Number.isFinite(feePhp) || feePhp <= 0) {
@@ -709,19 +787,24 @@ export class AppointmentsService {
 			)
 			.limit(1)
 
+		const docValues = {
+			displayName,
+			documentType,
+			feePhp,
+			...(enpDocumentTypeId ? { enpDocumentTypeId } : {}),
+		}
+
 		if (!existing.length) {
 			await db.insert(appointmentDocuments).values({
 				appointmentId,
 				fileObjectId: input.fileObjectId,
-				displayName,
-				documentType,
-				feePhp,
+				...docValues,
 				createdAt: now,
 			})
 		} else {
 			await db
 				.update(appointmentDocuments)
-				.set({ displayName, documentType, feePhp })
+				.set(docValues)
 				.where(
 					and(
 						eq(appointmentDocuments.appointmentId, appointmentId),
@@ -795,7 +878,12 @@ export class AppointmentsService {
 	async linkPrincipalMeetingDocument(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
-		input: { fileObjectId: string; documentName: string; documentType: string }
+		input: {
+			fileObjectId: string
+			documentName: string
+			documentType: string
+			enpDocumentTypeId?: string
+		}
 	): Promise<AppointmentAttachment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -838,6 +926,10 @@ export class AppointmentsService {
 
 		const displayName = input.documentName.trim()
 		const documentType = input.documentType.trim()
+		const enpDocumentTypeId = await this.resolveBookedDocumentTypeForUpload(
+			appointmentId,
+			input.enpDocumentTypeId
+		)
 		const now = new Date()
 
 		const existing = await db
@@ -851,18 +943,23 @@ export class AppointmentsService {
 			)
 			.limit(1)
 
+		const docValues = {
+			displayName,
+			documentType,
+			...(enpDocumentTypeId ? { enpDocumentTypeId } : {}),
+		}
+
 		if (!existing.length) {
 			await db.insert(appointmentDocuments).values({
 				appointmentId,
 				fileObjectId: input.fileObjectId,
-				displayName,
-				documentType,
+				...docValues,
 				createdAt: now,
 			})
 		} else {
 			await db
 				.update(appointmentDocuments)
-				.set({ displayName, documentType })
+				.set(docValues)
 				.where(
 					and(
 						eq(appointmentDocuments.appointmentId, appointmentId),
@@ -1366,6 +1463,11 @@ export class AppointmentsService {
 			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 		}
 
+		const selectedDocTypes = await this.enpDocTypes.resolveAndValidateSelection({
+			enpId: input.enpId,
+			documentTypeIds: input.documentTypeIds,
+		})
+
 		if (input.bookingInviteToken) {
 			await this.assertValidBookingInvite(input.enpId, input.bookingInviteToken)
 		}
@@ -1408,6 +1510,15 @@ export class AppointmentsService {
 				}))
 			)
 		}
+
+		await db.insert(appointmentDocumentTypes).values(
+			selectedDocTypes.map(t => ({
+				appointmentId: inserted.id,
+				enpDocumentTypeId: t.id,
+				pricePhpSnapshot: Math.floor(t.pricePhp),
+				createdAt: now,
+			}))
+		)
 
 		const shaped = (await this.shapeMany([inserted]))[0]!
 
