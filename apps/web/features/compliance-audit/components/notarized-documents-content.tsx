@@ -1,0 +1,122 @@
+"use client"
+
+import * as React from "react"
+
+import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/core/components/ui/dialog"
+import { Input } from "@/core/components/ui/input"
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@/core/components/ui/table"
+import {
+	useNotarizedDocumentQuery,
+	useNotarizedDocumentsQuery,
+} from "@/features/compliance-audit/api/compliance-audit.hooks"
+
+export function NotarizedDocumentsContent({
+	initialEnpUserId,
+	initialBookNo,
+}: {
+	initialEnpUserId?: string
+	initialBookNo?: string
+}) {
+	const [enpUserId, setEnpUserId] = React.useState(initialEnpUserId ?? "")
+	const [bookNo, setBookNo] = React.useState(initialBookNo ?? "")
+	const [scStatus, setScStatus] = React.useState("")
+	const [selectedId, setSelectedId] = React.useState<string | null>(null)
+	const [offset, setOffset] = React.useState(0)
+	const limit = 50
+	const filter = React.useMemo(
+		() => ({
+			enpUserId: enpUserId.trim() || undefined,
+			bookNo: bookNo.trim() || undefined,
+			scStatus: scStatus.trim() ? (scStatus.trim() as never) : undefined,
+			limit,
+			offset,
+		}),
+		[bookNo, enpUserId, offset, scStatus]
+	)
+	const docs = useNotarizedDocumentsQuery(filter)
+	const detail = useNotarizedDocumentQuery(selectedId)
+	const rows = docs.data ?? []
+
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>Notarized Documents</CardTitle>
+			</CardHeader>
+			<CardContent className="space-y-4">
+				<div className="flex flex-wrap gap-3">
+					<Input placeholder="ENP user ID" aria-label="Filter by ENP user ID" value={enpUserId} onChange={e => setEnpUserId(e.target.value)} className="max-w-xs" />
+					<Input placeholder="Book no." aria-label="Filter by book number" value={bookNo} onChange={e => setBookNo(e.target.value)} className="max-w-xs" />
+					<Input placeholder="SC status" aria-label="Filter by SC status" value={scStatus} onChange={e => setScStatus(e.target.value)} className="max-w-xs" />
+				</div>
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Act</TableHead>
+							<TableHead>Type</TableHead>
+							<TableHead>Title</TableHead>
+							<TableHead>Book/Page</TableHead>
+							<TableHead>Executed</TableHead>
+							<TableHead>SC Status</TableHead>
+							<TableHead>Document</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{docs.isPending && (
+							<TableRow>
+								<TableCell colSpan={7} className="text-muted-foreground text-center">Loading documents…</TableCell>
+							</TableRow>
+						)}
+						{!docs.isPending && rows.map(doc => (
+							<TableRow key={doc.id}>
+								<TableCell className="font-medium">{doc.actNumber}</TableCell>
+								<TableCell className="text-sm">{doc.actType}</TableCell>
+								<TableCell className="max-w-xs truncate">{doc.title}</TableCell>
+								<TableCell className="text-muted-foreground text-sm">{doc.bookNo ?? "-"} / {doc.pageNo ?? "-"}</TableCell>
+								<TableCell className="text-sm">{new Date(doc.executedAt).toISOString().slice(0, 10)}</TableCell>
+								<TableCell><Badge variant="secondary">{doc.scStatus}</Badge></TableCell>
+								<TableCell>
+									<Button variant="outline" size="sm" onClick={() => setSelectedId(doc.id)}>Open</Button>
+								</TableCell>
+							</TableRow>
+						))}
+						{!docs.isPending && !docs.isError && rows.length === 0 && (
+							<TableRow>
+								<TableCell colSpan={7} className="text-muted-foreground text-center">No documents match the current filters.</TableCell>
+							</TableRow>
+						)}
+					</TableBody>
+				</Table>
+				<div className="flex justify-end gap-2">
+					<Button variant="outline" size="sm" disabled={offset === 0 || docs.isPending} onClick={() => setOffset(Math.max(0, offset - limit))}>Previous</Button>
+					<Button variant="outline" size="sm" disabled={rows.length < limit || docs.isPending} onClick={() => setOffset(offset + limit)}>Next</Button>
+				</div>
+			</CardContent>
+			<Dialog open={Boolean(selectedId)} onOpenChange={open => !open && setSelectedId(null)}>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>Document detail</DialogTitle>
+					</DialogHeader>
+					{detail.isPending && <p className="text-muted-foreground text-sm">Loading logged detail…</p>}
+					{detail.data && (
+						<div className="space-y-2 text-sm">
+							<p className="font-medium">{detail.data.title}</p>
+							<p>Act {detail.data.actNumber} - {detail.data.actType}</p>
+							<p className="text-muted-foreground">ENP: {detail.data.enpName}</p>
+							<p className="text-muted-foreground">Document present: {detail.data.hasDocument ? "Yes" : "No"}</p>
+						</div>
+					)}
+				</DialogContent>
+			</Dialog>
+		</Card>
+	)
+}

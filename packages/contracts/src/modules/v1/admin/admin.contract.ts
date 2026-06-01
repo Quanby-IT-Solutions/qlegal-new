@@ -13,6 +13,7 @@ import {
 	AdminRegistryOversightEntrySchema,
 	AdminReviewIdentitySchema,
 	AdminScSyncStatusSchema,
+	AdminSetComplianceAccessSchema,
 	AdminSubOrgCreateSchema,
 	AdminSubOrgUpdateSchema,
 	AdminUpdateUserRoleSchema,
@@ -47,6 +48,16 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.input(AdminUpdateUserRoleSchema)
+		.output(AdminUserSchema),
+
+	setComplianceAccess: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/compliance-access",
+			summary: "Grant or revoke compliance audit access (audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminSetComplianceAccessSchema)
 		.output(AdminUserSchema),
 
 	identityAudits: oc

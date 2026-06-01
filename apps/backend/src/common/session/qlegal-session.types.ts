@@ -5,4 +5,5 @@ export interface QlegalSessionContext {
 	sessionId: string
 	role: QlegalRole
 	subOrgIds: string[]
+	complianceAuditAccess: boolean
 }
