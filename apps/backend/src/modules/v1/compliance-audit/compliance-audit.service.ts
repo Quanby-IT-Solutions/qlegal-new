@@ -1,0 +1,259 @@
+import { Injectable, NotFoundException } from "@nestjs/common"
+import { and, count, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm"
+
+import { appointments, enpProfiles, fileObjects, registryActs, users } from "@repo/db/schema"
+
+import { db } from "@/common/database/database.client"
+import type { V1Inputs, V1Outputs } from "@/config/contract-types"
+import { FilesService } from "@/modules/v1/files/files.service"
+
+type ComplianceFilter = V1Inputs["complianceAudit"]["listCommissionRecords"]
+type CommissionRecord = V1Outputs["complianceAudit"]["listCommissionRecords"][number]
+type EnbSummary = V1Outputs["complianceAudit"]["listEnbs"][number]
+type NotarizedDocument = V1Outputs["complianceAudit"]["listNotarizedDocuments"][number]
+type AvRecording = V1Outputs["complianceAudit"]["listAvRecordings"][number]
+
+function iso(value: Date | string | null | undefined): string | null {
+	if (!value) return null
+	if (value instanceof Date) return value.toISOString()
+	return new Date(value).toISOString()
+}
+
+function deriveCommissionStatus(
+	row: Pick<typeof enpProfiles.$inferSelect, "certificateStatus" | "commissionValidUntil">
+): CommissionRecord["commissionStatus"] {
+	if (row.certificateStatus === "revoked") return "suspended"
+	const until = row.commissionValidUntil
+	if (!until) return "expired"
+	return until.getTime() > Date.now() ? "active" : "expired"
+}
+
+function dateRangeConditions(
+	filter: Pick<ComplianceFilter, "dateRange">,
+	column: typeof registryActs.executedAt
+) {
+	const conditions = []
+	if (filter.dateRange?.from) conditions.push(gte(column, new Date(filter.dateRange.from)))
+	if (filter.dateRange?.to) conditions.push(lte(column, new Date(filter.dateRange.to)))
+	return conditions
+}
+
+function fullName(row: Pick<typeof enpProfiles.$inferSelect, "firstName" | "lastName" | "prefix">) {
+	return [row.prefix, row.firstName, row.lastName].filter(Boolean).join(" ")
+}
+
+/** Read-only compliance datasets for GF-16/GF-26 data sharing. */
+@Injectable()
+export class ComplianceAuditService {
+	constructor(private readonly files: FilesService) {}
+
+	async listCommissionRecords(filter: ComplianceFilter): Promise<CommissionRecord[]> {
+		const conditions = []
+		if (filter.enpUserId) conditions.push(eq(enpProfiles.userId, filter.enpUserId))
+		const limit = filter.limit ?? 50
+		const offset = filter.offset ?? 0
+
+		const rows = await db
+			.select({
+				enpUserId: enpProfiles.userId,
+				enpName: sql<string>`concat_ws(' ', ${enpProfiles.prefix}, ${enpProfiles.firstName}, ${enpProfiles.lastName})`,
+				email: users.email,
+				npnCommissionNo: enpProfiles.npnCommissionNo,
+				commissionValidUntil: enpProfiles.commissionValidUntil,
+				ptrNo: enpProfiles.ptrNo,
+				ibpNo: enpProfiles.ibpNo,
+				notaryAddress: enpProfiles.notaryAddress,
+				certificateStatus: enpProfiles.certificateStatus,
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(conditions.length ? and(...conditions) : undefined)
+			.limit(limit)
+			.offset(offset)
+
+		return rows.map(row => ({
+			enpUserId: row.enpUserId,
+			enpName: row.enpName,
+			email: row.email,
+			npnCommissionNo: row.npnCommissionNo,
+			commissionValidUntil: iso(row.commissionValidUntil),
+			ptrNo: row.ptrNo,
+			ibpNo: row.ibpNo,
+			notaryAddress: row.notaryAddress,
+			commissionStatus: deriveCommissionStatus(row),
+		}))
+	}
+
+	async listEnbs(filter: ComplianceFilter): Promise<EnbSummary[]> {
+		const conditions = [isNotNull(registryActs.bookNo)]
+		if (filter.enpUserId) conditions.push(eq(registryActs.enpUserId, filter.enpUserId))
+		if (filter.bookNo) conditions.push(eq(registryActs.bookNo, filter.bookNo))
+		const limit = filter.limit ?? 50
+		const offset = filter.offset ?? 0
+
+		const rows = await db
+			.select({
+				enpUserId: registryActs.enpUserId,
+				enpName: sql<string>`concat_ws(' ', ${enpProfiles.prefix}, ${enpProfiles.firstName}, ${enpProfiles.lastName})`,
+				bookNo: registryActs.bookNo,
+				actCount: count(registryActs.id),
+				firstActAt: sql<Date | null>`min(${registryActs.executedAt})`,
+				lastActAt: sql<Date | null>`max(${registryActs.executedAt})`,
+			})
+			.from(registryActs)
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, registryActs.enpUserId))
+			.where(and(...conditions))
+			.groupBy(
+				registryActs.enpUserId,
+				enpProfiles.prefix,
+				enpProfiles.firstName,
+				enpProfiles.lastName,
+				registryActs.bookNo
+			)
+			.limit(limit)
+			.offset(offset)
+
+		return rows.map(row => ({
+			enpUserId: row.enpUserId,
+			enpName: row.enpName,
+			bookNo: row.bookNo ?? "",
+			actCount: Number(row.actCount),
+			firstActAt: iso(row.firstActAt),
+			lastActAt: iso(row.lastActAt),
+		}))
+	}
+
+	async listNotarizedDocuments(filter: ComplianceFilter): Promise<NotarizedDocument[]> {
+		const conditions = [...dateRangeConditions(filter, registryActs.executedAt)]
+		if (filter.enpUserId) conditions.push(eq(registryActs.enpUserId, filter.enpUserId))
+		if (filter.bookNo) conditions.push(eq(registryActs.bookNo, filter.bookNo))
+		if (filter.scStatus) conditions.push(eq(registryActs.scStatus, filter.scStatus))
+		const limit = filter.limit ?? 50
+		const offset = filter.offset ?? 0
+
+		const rows = await db
+			.select({
+				id: registryActs.id,
+				enpUserId: registryActs.enpUserId,
+				enpName: sql<string>`concat_ws(' ', ${enpProfiles.prefix}, ${enpProfiles.firstName}, ${enpProfiles.lastName})`,
+				actNumber: registryActs.actNumber,
+				actType: registryActs.actType,
+				title: registryActs.title,
+				bookNo: registryActs.bookNo,
+				pageNo: registryActs.pageNo,
+				executedAt: registryActs.executedAt,
+				scStatus: registryActs.scStatus,
+				documentUrl: registryActs.documentUrl,
+			})
+			.from(registryActs)
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, registryActs.enpUserId))
+			.where(conditions.length ? and(...conditions) : undefined)
+			.limit(limit)
+			.offset(offset)
+
+		return rows.map(row => ({
+			id: row.id,
+			enpUserId: row.enpUserId,
+			enpName: row.enpName,
+			actNumber: row.actNumber,
+			actType: row.actType,
+			title: row.title,
+			bookNo: row.bookNo,
+			pageNo: row.pageNo,
+			executedAt: row.executedAt.toISOString(),
+			scStatus: row.scStatus,
+			hasDocument: Boolean(row.documentUrl),
+		}))
+	}
+
+	async getNotarizedDocument(id: string): Promise<NotarizedDocument> {
+		const [row] = await db
+			.select({
+				id: registryActs.id,
+				enpUserId: registryActs.enpUserId,
+				enpName: sql<string>`concat_ws(' ', ${enpProfiles.prefix}, ${enpProfiles.firstName}, ${enpProfiles.lastName})`,
+				actNumber: registryActs.actNumber,
+				actType: registryActs.actType,
+				title: registryActs.title,
+				bookNo: registryActs.bookNo,
+				pageNo: registryActs.pageNo,
+				executedAt: registryActs.executedAt,
+				scStatus: registryActs.scStatus,
+				documentUrl: registryActs.documentUrl,
+			})
+			.from(registryActs)
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, registryActs.enpUserId))
+			.where(eq(registryActs.id, id))
+			.limit(1)
+		if (!row) throw new NotFoundException("Notarized document not found")
+		return {
+			id: row.id,
+			enpUserId: row.enpUserId,
+			enpName: row.enpName,
+			actNumber: row.actNumber,
+			actType: row.actType,
+			title: row.title,
+			bookNo: row.bookNo,
+			pageNo: row.pageNo,
+			executedAt: row.executedAt.toISOString(),
+			scStatus: row.scStatus,
+			hasDocument: Boolean(row.documentUrl),
+		}
+	}
+
+	async listAvRecordings(filter: ComplianceFilter): Promise<AvRecording[]> {
+		const conditions = [
+			eq(fileObjects.purpose, "session_recording" as const),
+			isNull(fileObjects.deletedAt),
+		]
+		if (filter.enpUserId) conditions.push(eq(fileObjects.ownerUserId, filter.enpUserId))
+		const limit = filter.limit ?? 50
+		const offset = filter.offset ?? 0
+
+		const rows = await db
+			.select({
+				id: fileObjects.id,
+				appointmentId: appointments.id,
+				enpUserId: fileObjects.ownerUserId,
+				sha256: fileObjects.sha256,
+				sizeBytes: fileObjects.sizeBytes,
+				mime: fileObjects.mime,
+				createdAt: fileObjects.createdAt,
+			})
+			.from(fileObjects)
+			.leftJoin(appointments, eq(appointments.enpUserId, fileObjects.ownerUserId))
+			.where(and(...conditions))
+			.limit(limit)
+			.offset(offset)
+
+		return rows.map(row => ({
+			id: row.id,
+			sessionId: null,
+			appointmentId: row.appointmentId,
+			enpUserId: row.enpUserId,
+			sha256: row.sha256,
+			sizeBytes: row.sizeBytes,
+			mime: row.mime,
+			createdAt: row.createdAt.toISOString(),
+		}))
+	}
+
+	async getAvRecordingUrl(id: string): Promise<{ url: string; expiresAt: string }> {
+		const [row] = await db
+			.select({ id: fileObjects.id })
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, id),
+					eq(fileObjects.purpose, "session_recording" as const),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!row) throw new NotFoundException("AV recording not found")
+
+		const expiresSeconds = 15 * 60
+		const { url } = await this.files.getSignedDownloadUrlById(id, expiresSeconds)
+		return { url, expiresAt: new Date(Date.now() + expiresSeconds * 1000).toISOString() }
+	}
+}
