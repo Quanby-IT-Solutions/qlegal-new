@@ -5,6 +5,7 @@ import * as React from "react"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Spinner } from "@/core/components/ui/spinner"
 import {
 	Table,
 	TableBody,
@@ -42,7 +43,7 @@ export function AccessLogContent() {
 					<CardTitle>Chain Integrity</CardTitle>
 				</CardHeader>
 				<CardContent className="flex flex-wrap items-center justify-between gap-3">
-					<div>
+					<div className="min-h-7 min-w-0">
 						{verify.data?.intact === true && (
 							<Badge variant="default">Trail intact ({verify.data.checkedRows} rows)</Badge>
 						)}
@@ -51,10 +52,18 @@ export function AccessLogContent() {
 								Integrity failed - first broken row {verify.data.firstBrokenRowId}
 							</Badge>
 						)}
-						{!verify.data && <p className="text-muted-foreground text-sm">No verification result yet.</p>}
+						{!verify.data && (
+							<p className="text-muted-foreground text-sm">No verification result yet.</p>
+						)}
 					</div>
-					<Button variant="outline" disabled={verify.isFetching} onClick={() => verify.refetch()}>
-						{verify.isFetching ? "Verifying…" : "Re-verify"}
+					<Button
+						variant="outline"
+						className="min-w-28"
+						disabled={verify.isFetching}
+						onClick={() => verify.refetch()}
+					>
+						{verify.isFetching && <Spinner className="mr-1 size-4" />}
+						Re-verify
 					</Button>
 				</CardContent>
 			</Card>

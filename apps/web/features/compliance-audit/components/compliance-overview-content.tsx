@@ -6,6 +6,7 @@ import * as React from "react"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Spinner } from "@/core/components/ui/spinner"
 import { useVerifyChainQuery } from "@/features/compliance-audit/api/compliance-audit.hooks"
 
 const datasetLinks = [
@@ -34,22 +35,32 @@ export function ComplianceOverviewContent() {
 					<CardTitle>Audit Trail Integrity</CardTitle>
 				</CardHeader>
 				<CardContent className="flex flex-wrap items-center justify-between gap-3">
-					<div className="space-y-1">
-						{verify.isFetching && <p className="text-muted-foreground text-sm">Verifying trail…</p>}
-						{result?.intact === true && (
-							<Badge variant="default">Trail intact ({result.checkedRows} rows)</Badge>
-						)}
-						{result?.intact === false && (
-							<Badge variant="destructive">
-								Trail integrity failed - broken at {result.firstBrokenRowId}
-							</Badge>
-						)}
+					<div className="min-w-0 space-y-1">
+						<div className="min-h-7">
+							{result?.intact === true && (
+								<Badge variant="default">Trail intact ({result.checkedRows} rows)</Badge>
+							)}
+							{result?.intact === false && (
+								<Badge variant="destructive">
+									Trail integrity failed - broken at {result.firstBrokenRowId}
+								</Badge>
+							)}
+							{!result && (
+								<p className="text-muted-foreground text-sm">No verification result yet.</p>
+							)}
+						</div>
 						<p className="text-muted-foreground text-sm">
 							Access under GF-16 and GF-26 is logged for admissible review.
 						</p>
 					</div>
-					<Button variant="outline" onClick={() => verify.refetch()} disabled={verify.isFetching}>
-						{verify.isFetching ? "Verifying…" : "Verify"}
+					<Button
+						variant="outline"
+						className="min-w-24"
+						onClick={() => verify.refetch()}
+						disabled={verify.isFetching}
+					>
+						{verify.isFetching && <Spinner className="mr-1 size-4" />}
+						Verify
 					</Button>
 				</CardContent>
 			</Card>
