@@ -64,6 +64,15 @@ export const env = createEnv({
 		HITPAY_API_URL: z.string().url().optional(),
 		/** HMAC-SHA256 of raw JSON body; Hitpay-Signature header on webhooks */
 		HITPAY_WEBHOOK_SALT: z.string().optional(),
+
+		/** Meeting session payment: convenience fee on notarial subtotal (basis points; 500 = 5%). */
+		MEETING_CONVENIENCE_FEE_BPS: z.coerce.number().int().nonnegative().default(500),
+		/** VAT on notarial + convenience + processing (basis points; 1200 = 12%). */
+		MEETING_VAT_BPS: z.coerce.number().int().nonnegative().default(1200),
+		/** HitPay QRPH pass-through estimate (basis points; 100 = 1%). */
+		MEETING_HITPAY_QRPH_FEE_BPS: z.coerce.number().int().nonnegative().default(100),
+		/** Minimum HitPay QRPH fee in PHP when percent is lower. */
+		MEETING_HITPAY_QRPH_FEE_MIN_PHP: z.coerce.number().int().nonnegative().default(20),
 		/** Optional Resend transactional email */
 		RESEND_API_KEY: z.string().optional(),
 		RESEND_FROM_EMAIL: z.string().min(3).optional(),

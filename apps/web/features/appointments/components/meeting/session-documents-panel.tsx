@@ -70,6 +70,7 @@ import {
 import type { useDocumentSigning } from "../../api/use-document-signing"
 import { DocumentActions } from "./document/document-actions"
 import type { SignerParticipant } from "./document/meeting-signer-types"
+import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
 import { MeetingPaymentStatusStrip } from "./meeting-payment-status-strip"
 import { UploadDocumentModal } from "./upload-document-modal"
 
@@ -201,14 +202,22 @@ function MeetingDocumentsPosTotal({
 									: "Awaiting ENP"}
 					</span>
 				</div>
-				<div className="border-foreground/15 mt-2 flex items-baseline justify-between gap-3 border-t pt-2.5">
-					<span className="text-muted-foreground font-sans text-xs font-semibold tracking-wide uppercase">
-						Total
-					</span>
-					<span className="text-base font-semibold tabular-nums">
-						{formatFeePhp(feeSummary.totalFeePhp)}
-					</span>
-				</div>
+				{paymentStatus?.breakdown &&
+				feeSummary.pricedCount === items.length &&
+				items.length > 0 ? (
+					<div className="border-foreground/15 mt-2 border-t pt-2.5">
+						<MeetingFeeBreakdownView breakdown={paymentStatus.breakdown} compact />
+					</div>
+				) : (
+					<div className="border-foreground/15 mt-2 flex items-baseline justify-between gap-3 border-t pt-2.5">
+						<span className="text-muted-foreground font-sans text-xs font-semibold tracking-wide uppercase">
+							Notarial subtotal
+						</span>
+						<span className="text-base font-semibold tabular-nums">
+							{formatFeePhp(feeSummary.totalFeePhp)}
+						</span>
+					</div>
+				)}
 				{showPaymentStatus && paymentStatus ? (
 					<div className="mt-2">
 						<MeetingPaymentStatusStrip
@@ -223,7 +232,8 @@ function MeetingDocumentsPosTotal({
 							? "Total updates when every document has a notarization fee."
 							: "Total will update after the ENP sets fees on all documents."}
 					</p>
-				) : feeSummary.totalFeePhp > 0 && !showPaymentStatus ? (
+				) : (paymentStatus?.breakdown?.totalPhp ?? feeSummary.totalFeePhp) > 0 &&
+				  !showPaymentStatus ? (
 					<p className="text-muted-foreground mt-2 text-center font-sans text-[11px] leading-relaxed">
 						{isClient
 							? "Pay this total in the Payment tab via QRPH."
