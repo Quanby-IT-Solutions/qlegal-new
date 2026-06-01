@@ -53,8 +53,8 @@ export function EnbsContent() {
 					</div>
 				)}
 				<div className="flex flex-wrap gap-3">
-					<Input placeholder="ENP user ID" value={enpUserId} onChange={e => setEnpUserId(e.target.value)} className="max-w-xs" />
-					<Input placeholder="Book no." value={bookNo} onChange={e => setBookNo(e.target.value)} className="max-w-xs" />
+					<Input placeholder="ENP user ID" aria-label="Filter by ENP user ID" value={enpUserId} onChange={e => setEnpUserId(e.target.value)} className="max-w-xs" />
+					<Input placeholder="Book no." aria-label="Filter by book number" value={bookNo} onChange={e => setBookNo(e.target.value)} className="max-w-xs" />
 				</div>
 				<Table>
 					<TableHeader>
@@ -71,7 +71,7 @@ export function EnbsContent() {
 						{isPending && (
 							<TableRow>
 								<TableCell colSpan={6} className="text-muted-foreground text-center">
-									Loading ENBs...
+									Loading ENBs…
 								</TableCell>
 							</TableRow>
 						)}

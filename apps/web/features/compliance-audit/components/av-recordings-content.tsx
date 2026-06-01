@@ -19,7 +19,7 @@ import {
 } from "@/features/compliance-audit/api/compliance-audit.hooks"
 
 function shortHash(hash: string): string {
-	return hash.length > 18 ? `${hash.slice(0, 10)}...${hash.slice(-6)}` : hash
+	return hash.length > 18 ? `${hash.slice(0, 10)}…${hash.slice(-6)}` : hash
 }
 
 export function AvRecordingsContent() {
@@ -46,7 +46,7 @@ export function AvRecordingsContent() {
 			</CardHeader>
 			<CardContent className="space-y-4">
 				<p className="text-muted-foreground text-sm">Opening a recording is logged.</p>
-				<Input placeholder="ENP user ID" value={enpUserId} onChange={e => setEnpUserId(e.target.value)} className="max-w-xs" />
+				<Input placeholder="ENP user ID" aria-label="Filter by ENP user ID" value={enpUserId} onChange={e => setEnpUserId(e.target.value)} className="max-w-xs" />
 				<Table>
 					<TableHeader>
 						<TableRow>
@@ -63,7 +63,7 @@ export function AvRecordingsContent() {
 					<TableBody>
 						{recordings.isPending && (
 							<TableRow>
-								<TableCell colSpan={8} className="text-muted-foreground text-center">Loading recordings...</TableCell>
+								<TableCell colSpan={8} className="text-muted-foreground text-center">Loading recordings…</TableCell>
 							</TableRow>
 						)}
 						{!recordings.isPending && rows.map(row => (

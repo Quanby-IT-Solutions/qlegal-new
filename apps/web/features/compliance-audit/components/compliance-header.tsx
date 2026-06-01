@@ -41,7 +41,7 @@ export function ComplianceHeader({
 					onClick={() => signOut.mutate()}
 					disabled={signOut.isPending}
 				>
-					{signOut.isPending ? "Signing out..." : "Sign out"}
+					{signOut.isPending ? "Signing out…" : "Sign out"}
 				</Button>
 			</div>
 			<div className="border-t px-6 py-4">

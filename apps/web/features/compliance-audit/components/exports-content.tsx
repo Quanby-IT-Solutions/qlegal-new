@@ -79,13 +79,13 @@ export function ExportsContent() {
 								<SelectItem value="json">JSON</SelectItem>
 							</SelectContent>
 						</Select>
-						<Input placeholder="ENP user ID" value={enpUserId} onChange={e => setEnpUserId(e.target.value)} />
+						<Input placeholder="ENP user ID" aria-label="Filter by ENP user ID" value={enpUserId} onChange={e => setEnpUserId(e.target.value)} />
 						<div className="grid gap-3 sm:grid-cols-2">
 							<Input type="date" value={from} onChange={e => setFrom(e.target.value)} aria-label="From date" />
 							<Input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label="To date" />
 						</div>
 						<Button type="submit" disabled={createExport.isPending}>
-							{createExport.isPending ? "Creating..." : "Create export"}
+							{createExport.isPending ? "Creating…" : "Create export"}
 						</Button>
 					</form>
 				</CardContent>

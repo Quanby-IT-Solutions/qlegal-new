@@ -58,9 +58,10 @@ export function CommissionRecordsContent() {
 				)}
 
 				<div className="flex flex-wrap items-center gap-3">
-					<Input
-						placeholder="Filter by ENP user ID"
-						value={enpUserId}
+						<Input
+							placeholder="Filter by ENP user ID"
+							aria-label="Filter by ENP user ID"
+							value={enpUserId}
 						onChange={event => {
 							setEnpUserId(event.target.value)
 							setOffset(0)
@@ -85,7 +86,7 @@ export function CommissionRecordsContent() {
 						{isPending && (
 							<TableRow>
 								<TableCell colSpan={7} className="text-muted-foreground text-center">
-									Loading commission records...
+									Loading commission records…
 								</TableCell>
 							</TableRow>
 						)}

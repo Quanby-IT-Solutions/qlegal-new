@@ -54,9 +54,9 @@ export function NotarizedDocumentsContent({
 			</CardHeader>
 			<CardContent className="space-y-4">
 				<div className="flex flex-wrap gap-3">
-					<Input placeholder="ENP user ID" value={enpUserId} onChange={e => setEnpUserId(e.target.value)} className="max-w-xs" />
-					<Input placeholder="Book no." value={bookNo} onChange={e => setBookNo(e.target.value)} className="max-w-xs" />
-					<Input placeholder="SC status" value={scStatus} onChange={e => setScStatus(e.target.value)} className="max-w-xs" />
+					<Input placeholder="ENP user ID" aria-label="Filter by ENP user ID" value={enpUserId} onChange={e => setEnpUserId(e.target.value)} className="max-w-xs" />
+					<Input placeholder="Book no." aria-label="Filter by book number" value={bookNo} onChange={e => setBookNo(e.target.value)} className="max-w-xs" />
+					<Input placeholder="SC status" aria-label="Filter by SC status" value={scStatus} onChange={e => setScStatus(e.target.value)} className="max-w-xs" />
 				</div>
 				<Table>
 					<TableHeader>
@@ -73,7 +73,7 @@ export function NotarizedDocumentsContent({
 					<TableBody>
 						{docs.isPending && (
 							<TableRow>
-								<TableCell colSpan={7} className="text-muted-foreground text-center">Loading documents...</TableCell>
+								<TableCell colSpan={7} className="text-muted-foreground text-center">Loading documents…</TableCell>
 							</TableRow>
 						)}
 						{!docs.isPending && rows.map(doc => (
@@ -106,7 +106,7 @@ export function NotarizedDocumentsContent({
 					<DialogHeader>
 						<DialogTitle>Document detail</DialogTitle>
 					</DialogHeader>
-					{detail.isPending && <p className="text-muted-foreground text-sm">Loading logged detail...</p>}
+					{detail.isPending && <p className="text-muted-foreground text-sm">Loading logged detail…</p>}
 					{detail.data && (
 						<div className="space-y-2 text-sm">
 							<p className="font-medium">{detail.data.title}</p>

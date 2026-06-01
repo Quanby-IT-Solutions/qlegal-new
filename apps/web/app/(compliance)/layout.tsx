@@ -23,7 +23,7 @@ export default async function ComplianceLayout({
 		return (
 			<SessionRecoveryShell>
 				<div className="flex min-h-screen items-center justify-center p-8">
-					<p className="text-muted-foreground text-sm">Restoring compliance session...</p>
+					<p className="text-muted-foreground text-sm">Restoring compliance session…</p>
 				</div>
 			</SessionRecoveryShell>
 		)

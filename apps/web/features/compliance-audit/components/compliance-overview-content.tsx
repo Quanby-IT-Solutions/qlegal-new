@@ -35,7 +35,7 @@ export function ComplianceOverviewContent() {
 				</CardHeader>
 				<CardContent className="flex flex-wrap items-center justify-between gap-3">
 					<div className="space-y-1">
-						{verify.isFetching && <p className="text-muted-foreground text-sm">Verifying trail...</p>}
+						{verify.isFetching && <p className="text-muted-foreground text-sm">Verifying trail…</p>}
 						{result?.intact === true && (
 							<Badge variant="default">Trail intact ({result.checkedRows} rows)</Badge>
 						)}
@@ -49,7 +49,7 @@ export function ComplianceOverviewContent() {
 						</p>
 					</div>
 					<Button variant="outline" onClick={() => verify.refetch()} disabled={verify.isFetching}>
-						{verify.isFetching ? "Verifying..." : "Verify"}
+						{verify.isFetching ? "Verifying…" : "Verify"}
 					</Button>
 				</CardContent>
 			</Card>

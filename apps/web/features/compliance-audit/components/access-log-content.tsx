@@ -20,7 +20,7 @@ import {
 
 function shortHash(hash: string | null): string {
 	if (!hash) return "-"
-	return hash.length > 18 ? `${hash.slice(0, 10)}...${hash.slice(-6)}` : hash
+	return hash.length > 18 ? `${hash.slice(0, 10)}…${hash.slice(-6)}` : hash
 }
 
 export function AccessLogContent() {
@@ -54,7 +54,7 @@ export function AccessLogContent() {
 						{!verify.data && <p className="text-muted-foreground text-sm">No verification result yet.</p>}
 					</div>
 					<Button variant="outline" disabled={verify.isFetching} onClick={() => verify.refetch()}>
-						{verify.isFetching ? "Verifying..." : "Re-verify"}
+						{verify.isFetching ? "Verifying…" : "Re-verify"}
 					</Button>
 				</CardContent>
 			</Card>
@@ -77,7 +77,7 @@ export function AccessLogContent() {
 						<TableBody>
 							{log.isPending && (
 								<TableRow>
-									<TableCell colSpan={5} className="text-muted-foreground text-center">Loading access log...</TableCell>
+									<TableCell colSpan={5} className="text-muted-foreground text-center">Loading access log…</TableCell>
 								</TableRow>
 							)}
 							{!log.isPending && rows.map(row => (
