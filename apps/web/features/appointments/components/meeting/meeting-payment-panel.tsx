@@ -3,7 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { MeetingPaymentStatus } from "@repo/contracts"
+import type { AppointmentAttachment, MeetingPaymentStatus } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -16,11 +16,16 @@ import {
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import {
+	lineItemsFromAttachments,
+} from "@/features/appointments/lib/export-session-charges"
+import {
+	useAppointmentAttachmentsQuery,
 	useCreateMeetingPaymentMutation,
 	useMeetingPaymentStatusQuery,
 	useSimulateMeetingPaymentMutation,
 } from "../../api/meeting.hooks"
 import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
+import { SessionChargesExportButtons } from "./session-charges-export-buttons"
 
 function formatFeePhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -56,6 +61,7 @@ export function MeetingPaymentPanel({
 	isEnp: boolean
 }) {
 	const statusQ = useMeetingPaymentStatusQuery(appointmentId)
+	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
 	const createPayment = useCreateMeetingPaymentMutation(appointmentId)
 	const simulatePayment = useSimulateMeetingPaymentMutation(appointmentId)
 
@@ -115,6 +121,14 @@ export function MeetingPaymentPanel({
 
 	const qrPayload = status?.qrCode?.trim() ?? ""
 	const checkoutUrl = status?.checkoutUrl?.trim() ?? ""
+	const attachments = (attachmentsQ.data ?? []) as AppointmentAttachment[]
+	const chargesExportInput = status?.breakdown
+		? {
+				appointmentId,
+				lineItems: lineItemsFromAttachments(attachments),
+				breakdown: status.breakdown,
+			}
+		: null
 
 	return (
 		<Card className="border-primary/25 shadow-sm" id="meeting-payment-panel">
@@ -130,7 +144,15 @@ export function MeetingPaymentPanel({
 			</CardHeader>
 			<CardContent className="flex w-full flex-col items-stretch gap-3 px-3 pt-0 pb-4">
 				{status?.breakdown ? (
-					<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
+					<div className="space-y-2">
+						<div className="flex items-center justify-between gap-2">
+							<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>
+							{chargesExportInput ? (
+								<SessionChargesExportButtons exportInput={chargesExportInput} size="sm" />
+							) : null}
+						</div>
+						<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
+					</div>
 				) : (
 					<p className="text-center text-xl font-semibold tabular-nums">
 						{formatFeePhp(totalFeePhp)}
