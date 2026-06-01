@@ -182,10 +182,19 @@ export const DeleteMeetingDocumentResultSchema = z.object({
 	fileObjectId: z.string(),
 })
 
+export const MeetingFeeBreakdownSchema = z.object({
+	notarialFeePhp: z.number().int().nonnegative(),
+	convenienceFeePhp: z.number().int().nonnegative(),
+	processingFeePhp: z.number().int().nonnegative(),
+	vatPhp: z.number().int().nonnegative(),
+	totalPhp: z.number().int().nonnegative(),
+})
+
 export const MeetingPaymentStatusSchema = z.object({
 	appointmentId: z.string(),
 	required: z.boolean(),
 	totalFeePhp: z.number().int().nonnegative(),
+	breakdown: MeetingFeeBreakdownSchema,
 	paid: z.boolean(),
 	paymentIntentId: z.string().nullable(),
 	status: z
@@ -261,5 +270,6 @@ export type ListAppointmentsInput = z.infer<typeof ListAppointmentsInputSchema>
 export type DirectorySearchInput = z.infer<typeof DirectorySearchSchema>
 export type NotaryDirectoryEntry = z.infer<typeof NotaryDirectoryEntrySchema>
 export type ResolvedBookingInvite = z.infer<typeof ResolvedBookingInviteSchema>
+export type MeetingFeeBreakdown = z.infer<typeof MeetingFeeBreakdownSchema>
 export type MeetingPaymentStatus = z.infer<typeof MeetingPaymentStatusSchema>
 export type CreateMeetingPaymentResult = z.infer<typeof CreateMeetingPaymentResultSchema>
