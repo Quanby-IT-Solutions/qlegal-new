@@ -16,6 +16,8 @@ export const RegistryActSchema = z.object({
 	documentFileObjectId: z.string().nullable(),
 	/** DocOnChain project UUID (`description` includes `qlegal-dc:{uuid}`). */
 	doconchainProjectUuid: z.string().nullable(),
+	/** DOC Verify code from DocOnChain vault (`description` may include `qlegal-dc-code:{code}`). */
+	doconchainDocumentCode: z.string().nullable(),
 	scStatus: ScStatusEnum,
 	scSubmittedAt: z.string().nullable(),
 	scSyncedAt: z.string().nullable(),
@@ -80,6 +82,7 @@ export type FinalizeSessionDraftInput = z.infer<typeof FinalizeSessionDraftInput
 export const RefreshRegistryNotarizedDocumentResultSchema = z.object({
 	available: z.boolean(),
 	documentUrl: z.string().nullable(),
+	documentCode: z.string().nullable(),
 })
 
 export type RefreshRegistryNotarizedDocumentResult = z.infer<

@@ -88,7 +88,10 @@ export function RegistryTable({ acts, runSync, emptyMessage }: RegistryTableProp
 							<TableCell className="max-w-40 font-mono text-xs break-all">
 								{act.projectUuid ?? "—"}
 							</TableCell>
-							<TableCell onClick={e => e.stopPropagation()} className="align-top">
+							<TableCell
+								onClick={e => e.stopPropagation()}
+								className="min-w-[9.5rem] align-top whitespace-normal"
+							>
 								<RegistryNotarizedPdfCell act={act} />
 							</TableCell>
 							<TableCell onClick={e => e.stopPropagation()}>
@@ -96,8 +99,8 @@ export function RegistryTable({ acts, runSync, emptyMessage }: RegistryTableProp
 							</TableCell>
 						</TableRow>
 						{expandedId === act.id && (
-							<TableRow>
-								<TableCell colSpan={11} className="bg-muted/30 p-0">
+							<TableRow className="hover:bg-transparent">
+								<TableCell colSpan={11} className="bg-muted/30 p-0 whitespace-normal">
 									<RegistryExpandPanel act={act} />
 								</TableCell>
 							</TableRow>

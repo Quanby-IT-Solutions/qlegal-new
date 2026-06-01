@@ -9,6 +9,7 @@ import {
 	notarizedPdfOpenErrorMessage,
 	openNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
+import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 import { env } from "@/env"
 
 interface SignedDocumentActionsProps {
@@ -75,6 +76,9 @@ export function SignedDocumentActions({
 			>
 				Download
 			</Button>
+			<VerifyDocumentLink variant="ghost" size="sm">
+				Verify
+			</VerifyDocumentLink>
 		</div>
 	)
 }

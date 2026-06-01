@@ -49,6 +49,8 @@ export interface RegistryAct {
 	documentFileObjectId: string | null
 	/** DocOnChain project UUID when the act was created from a meeting signing flow. */
 	projectUuid: string | null
+	/** DOC Verify code from DocOnChain vault (on sealed PDF / QR). */
+	documentCode: string | null
 	scFailureReason: string | null
 	scFailureTimestamp: string | null
 	pdfUploadPending: boolean
