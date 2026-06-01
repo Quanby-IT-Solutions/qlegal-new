@@ -27,6 +27,7 @@ function resolveQlegalContext(context: unknown, session: UserSession): QlegalSes
 			sessionId: "unknown",
 			role: "none",
 			subOrgIds: [],
+			complianceAuditAccess: false,
 		}
 	}
 	if (qlegal.userId !== session.user!.id) {
