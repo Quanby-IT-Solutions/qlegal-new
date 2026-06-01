@@ -115,7 +115,13 @@ export function ExportsContent() {
 								Signature: {result.manifestSignature ? "present" : "not configured"}
 							</p>
 							{result.downloadUrl && (
-								<Button variant="outline" render={<a href={result.downloadUrl} download={`compliance-export.${format}`} />}>
+								<Button
+									variant="outline"
+									nativeButton={false}
+									render={
+										<a href={result.downloadUrl} download={`compliance-export.${format}`} />
+									}
+								>
 									Download
 								</Button>
 							)}

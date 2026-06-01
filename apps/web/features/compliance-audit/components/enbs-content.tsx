@@ -87,6 +87,7 @@ export function EnbsContent() {
 										<Button
 											variant="outline"
 											size="sm"
+											nativeButton={false}
 											render={
 												<Link
 													href={`/compliance/documents?enpUserId=${encodeURIComponent(enb.enpUserId)}&bookNo=${encodeURIComponent(enb.bookNo)}`}

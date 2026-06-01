@@ -15,7 +15,7 @@ export function ComplianceForbidden() {
 						grant.
 					</p>
 					<div className="mt-6">
-						<Button variant="outline" render={<Link href="/dashboard" />}>
+						<Button variant="outline" nativeButton={false} render={<Link href="/dashboard" />}>
 							Return to dashboard
 						</Button>
 					</div>

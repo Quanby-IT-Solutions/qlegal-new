@@ -62,7 +62,12 @@ export function ComplianceOverviewContent() {
 						</CardHeader>
 						<CardContent className="space-y-4">
 							<p className="text-muted-foreground text-sm">{item.detail}</p>
-							<Button variant="outline" size="sm" render={<Link href={item.href} />}>
+							<Button
+								variant="outline"
+								size="sm"
+								nativeButton={false}
+								render={<Link href={item.href} />}
+							>
 								Open
 							</Button>
 						</CardContent>
