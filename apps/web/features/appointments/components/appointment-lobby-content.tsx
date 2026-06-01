@@ -39,6 +39,7 @@ import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-locat
 
 import { storeJoinPayload } from "../lib/livekit-join-storage"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
+import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 
 function useIsClient() {
@@ -72,6 +73,7 @@ export function AppointmentLobbyContent({
 	const issueGuestJoin = useIssueGuestJoinTokenMutation()
 	const [geoOk, setGeoOk] = React.useState(false)
 	const [identityOk, setIdentityOk] = React.useState(false)
+	const [guestPrejoinReady, setGuestPrejoinReady] = React.useState(false)
 	const [meetErr, setMeetErr] = React.useState<string | null>(null)
 	const [lobbyCheck, setLobbyCheck] = React.useState<LobbyCheckResult | null>(null)
 	const [lobbyCheckPending, setLobbyCheckPending] = React.useState(isGuestInvite)
@@ -82,6 +84,32 @@ export function AppointmentLobbyContent({
 
 	const apt = q.data as Appointment | undefined
 	const lobbyOk = lobbyCheck?.kind === "ok" ? lobbyCheck : null
+
+	const enterGuestMeeting = React.useCallback(async () => {
+		if (!guestInviteToken) return
+		try {
+			setMeetErr(null)
+			const join = (await issueGuestJoin.mutateAsync({
+				appointmentId,
+				guestInviteToken,
+			})) as JoinTokenPayload
+			storeJoinPayload(appointmentId, join)
+			router.push(`/appointments/${appointmentId}/meeting` as Route)
+		} catch (e) {
+			setMeetErr(
+				getOrpcMutationErrorMessage(
+					e,
+					"Could not open the meeting. Check identity, liveness, and location, then try again."
+				)
+			)
+			setGuestPrejoinReady(false)
+		}
+	}, [appointmentId, guestInviteToken, issueGuestJoin, router])
+
+	React.useEffect(() => {
+		if (!isGuestInvite || !guestPrejoinReady) return
+		void enterGuestMeeting()
+	}, [enterGuestMeeting, guestPrejoinReady, isGuestInvite])
 
 	React.useEffect(() => {
 		if (isGuestInvite) return
@@ -149,6 +177,19 @@ export function AppointmentLobbyContent({
 
 	if (isGuestInvite && lobbyCheckPending) {
 		return <p className="text-muted-foreground text-sm">Verifying your invite…</p>
+	}
+
+	if (isGuestInvite && guestInviteToken && !guestPrejoinReady) {
+		return (
+			<GuestMeetingPrejoinChecks
+				appointmentId={appointmentId}
+				guestInviteToken={guestInviteToken}
+				geoOk={geoOk}
+				errorMessage={meetErr}
+				onGeoVerifiedChange={setGeoOk}
+				onAllStepsReady={setGuestPrejoinReady}
+			/>
+		)
 	}
 
 	if (isGuestInvite && (lobbyCheckErr || lobbyCheckErrorMessage(lobbyCheck ?? undefined))) {
@@ -318,18 +359,22 @@ export function AppointmentLobbyContent({
 				</CardContent>
 			</Card>
 
-			<LobbyHypervergeLivenessCheck
-				appointmentId={appointmentId}
-				guestInviteToken={guestInviteToken}
-				onVerifiedChange={setIdentityOk}
-			/>
+			{!isGuestInvite ? (
+				<LobbyHypervergeLivenessCheck
+					appointmentId={appointmentId}
+					guestInviteToken={guestInviteToken}
+					onVerifiedChange={setIdentityOk}
+				/>
+			) : null}
 
-			<LobbyLocationBlocker
-				appointmentId={appointmentId}
-				role={isGuestInvite ? "guest_signer" : (profile?.role ?? "client")}
-				livenessVerified={identityOk}
-				onVerifiedChange={setGeoOk}
-			/>
+			{!isGuestInvite ? (
+				<LobbyLocationBlocker
+					appointmentId={appointmentId}
+					role={profile?.role ?? "client"}
+					livenessVerified={identityOk}
+					onVerifiedChange={setGeoOk}
+				/>
+			) : null}
 
 			{meetingNotStartedYet && (
 				<p className="text-muted-foreground bg-muted/40 rounded-md p-3 text-sm leading-snug">
@@ -342,7 +387,13 @@ export function AppointmentLobbyContent({
 
 			<div className="flex flex-wrap gap-3">
 				<Button
-					disabled={busy || !geoOk || !identityOk || !canEnterMeeting}
+					disabled={
+						busy ||
+						!geoOk ||
+						!identityOk ||
+						!canEnterMeeting ||
+						(isGuestInvite && !guestPrejoinReady)
+					}
 					type="button"
 					onClick={() => void enterMeeting()}
 					title={
