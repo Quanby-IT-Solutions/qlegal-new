@@ -180,6 +180,14 @@ export const env = createEnv({
 			.max(24 * 60 * 60_000)
 			.default(60 * 60_000),
 
+		/** HMAC key for compliance export manifests; required in production. */
+		COMPLIANCE_EXPORT_SIGNING_KEY: z
+			.string()
+			.optional()
+			.refine(value => process.env.NODE_ENV !== "production" || Boolean(value?.trim()), {
+				message: "COMPLIANCE_EXPORT_SIGNING_KEY is required in production",
+			}),
+
 		/** G1: Multipart file uploads — max per authenticated user per window. */
 		FILE_UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
 		FILE_UPLOAD_RATE_LIMIT_WINDOW_MS: z.coerce

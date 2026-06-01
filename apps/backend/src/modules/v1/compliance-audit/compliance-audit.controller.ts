@@ -10,6 +10,7 @@ import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 
 import { ComplianceAccessLogService } from "./access-log.service"
 import { ComplianceAuditService } from "./compliance-audit.service"
+import { ComplianceExportService } from "./compliance-export.service"
 
 function actorFrom(req: Request, session: UserSession) {
 	const actorUserId = session.user?.id
@@ -26,7 +27,8 @@ function actorFrom(req: Request, session: UserSession) {
 export class ComplianceAuditController {
 	constructor(
 		private readonly service: ComplianceAuditService,
-		private readonly accessLog: ComplianceAccessLogService
+		private readonly accessLog: ComplianceAccessLogService,
+		private readonly exports: ComplianceExportService
 	) {}
 
 	@Implement(v1.complianceAudit.listCommissionRecords)
@@ -110,6 +112,50 @@ export class ComplianceAuditController {
 				targetId: input.id,
 			})
 			return this.service.getAvRecordingUrl(input.id)
+		})
+	}
+
+	@Implement(v1.complianceAudit.createExport)
+	async createExport(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.complianceAudit.createExport).handler(async ({ input }) => {
+			actorFrom(req, session)
+			const ctx = req.qlegalSessionContext
+			if (!ctx) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.exports.createExport(input, ctx)
+		})
+	}
+
+	@Implement(v1.complianceAudit.listMyAccessLog)
+	async listMyAccessLog(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.complianceAudit.listMyAccessLog).handler(async ({ input }) => {
+			const actor = actorFrom(req, session)
+			const rows = await this.accessLog.listForActor(actor.actorUserId, input.limit, input.offset)
+			return rows.map(row => ({
+				id: row.id,
+				actorUserId: row.actorUserId,
+				actorRole: row.actorRole,
+				action: row.action,
+				targetType: row.targetType,
+				targetId: row.targetId,
+				prevHash: row.prevHash,
+				rowHash: row.rowHash,
+				occurredAt: row.occurredAt.toISOString(),
+			}))
+		})
+	}
+
+	@Implement(v1.complianceAudit.verifyChain)
+	async verifyChain(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.complianceAudit.verifyChain).handler(async () => {
+			const actor = actorFrom(req, session)
+			const result = await this.accessLog.verify()
+			await this.accessLog.append({
+				...actor,
+				action: "verify_chain",
+				targetType: "compliance_access_log",
+				context: result,
+			})
+			return result
 		})
 	}
 }
