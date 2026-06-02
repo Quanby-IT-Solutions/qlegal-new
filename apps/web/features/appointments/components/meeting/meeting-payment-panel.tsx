@@ -16,14 +16,14 @@ import {
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import {
-	lineItemsFromAttachments,
-} from "@/features/appointments/lib/export-session-charges"
-import {
 	useAppointmentAttachmentsQuery,
 	useCreateMeetingPaymentMutation,
 	useMeetingPaymentStatusQuery,
 	useSimulateMeetingPaymentMutation,
 } from "../../api/meeting.hooks"
+import {
+	buildSessionChargesExportInput,
+} from "@/features/appointments/lib/export-session-charges"
 import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
 import { SessionChargesExportButtons } from "./session-charges-export-buttons"
 
@@ -122,13 +122,12 @@ export function MeetingPaymentPanel({
 	const qrPayload = status?.qrCode?.trim() ?? ""
 	const checkoutUrl = status?.checkoutUrl?.trim() ?? ""
 	const attachments = (attachmentsQ.data ?? []) as AppointmentAttachment[]
-	const chargesExportInput = status?.breakdown
-		? {
-				appointmentId,
-				lineItems: lineItemsFromAttachments(attachments),
-				breakdown: status.breakdown,
-			}
-		: null
+	const chargesExportInput = buildSessionChargesExportInput(
+		appointmentId,
+		undefined,
+		attachments,
+		status
+	)
 
 	return (
 		<Card className="border-primary/25 shadow-sm" id="meeting-payment-panel">
@@ -148,7 +147,11 @@ export function MeetingPaymentPanel({
 						<div className="flex items-center justify-between gap-2">
 							<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>
 							{chargesExportInput ? (
-								<SessionChargesExportButtons exportInput={chargesExportInput} size="sm" />
+								<SessionChargesExportButtons
+									exportInput={chargesExportInput}
+									paymentStatus={status}
+									size="sm"
+								/>
 							) : null}
 						</div>
 						<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />

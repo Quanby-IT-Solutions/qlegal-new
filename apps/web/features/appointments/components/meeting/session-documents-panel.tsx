@@ -82,6 +82,7 @@ import {
 	lineItemsFromAttachments,
 	meetingDocumentDisplayName,
 	type SessionChargesExportInput,
+	canDownloadSessionChargesReceipt,
 } from "@/features/appointments/lib/export-session-charges"
 import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
 import { MeetingPaymentStatusStrip } from "./meeting-payment-status-strip"
@@ -183,11 +184,14 @@ function MeetingDocumentsPosTotal({
 						) : null}
 					</p>
 				</div>
-				<SessionChargesExportButtons
-					exportInput={exportInput}
-					size="xs"
-					onPointerDown={stopToggle}
-				/>
+				{canDownloadSessionChargesReceipt(paymentStatus) ? (
+					<SessionChargesExportButtons
+						exportInput={exportInput}
+						paymentStatus={paymentStatus}
+						size="xs"
+						onPointerDown={stopToggle}
+					/>
+				) : null}
 				<HugeiconsIcon
 					icon={ArrowDown01Icon}
 					strokeWidth={2}
