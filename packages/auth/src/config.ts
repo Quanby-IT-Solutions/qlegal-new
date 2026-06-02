@@ -53,9 +53,30 @@ export const authEnv = createEnv({
 export const AUTH_BASE_PATH = "/api/v1/auth"
 
 const DEV_DEFAULT_PUBLIC_ORIGIN = "http://localhost:3001"
+const PLACEHOLDER_MARKERS = ["your-", "placeholder", "example", "change_me", "todo"] as const
 
-function isEmailPasswordAuthPath(path?: string): boolean {
-	return path === "/sign-in/email" || path === "/sign-up/email"
+function isMfaRequiredAuthPath(path?: string): boolean {
+	if (!path) return false
+	if (path === "/sign-in/email" || path === "/sign-up/email") return true
+
+	// Social sign-in sessions are created during Better Auth's provider callback.
+	return path === "/callback/google" || path.startsWith("/callback/")
+}
+
+function isPlaceholderValue(value: string): boolean {
+	const normalized = value.trim().toLowerCase()
+	return PLACEHOLDER_MARKERS.some(marker => normalized.includes(marker))
+}
+
+function resolveGoogleOAuthCredentials(): { clientId: string; clientSecret: string } | null {
+	const clientId = authEnv.GOOGLE_CLIENT_ID?.trim()
+	const clientSecret = authEnv.GOOGLE_CLIENT_SECRET?.trim()
+
+	if (!clientId || !clientSecret) return null
+	if (isPlaceholderValue(clientId) || isPlaceholderValue(clientSecret)) return null
+	if (!clientId.endsWith(".apps.googleusercontent.com")) return null
+
+	return { clientId, clientSecret }
 }
 
 function oauthStateCleanupPlugin() {
@@ -105,9 +126,7 @@ function resolveBetterAuthBaseURL(): string | undefined {
 export function createAuth(): ReturnType<typeof betterAuth> {
 	const db = createDBClient()
 
-	const googleClientId = authEnv.GOOGLE_CLIENT_ID
-	const googleClientSecret = authEnv.GOOGLE_CLIENT_SECRET
-	const googleOAuthEnabled = Boolean(googleClientId && googleClientSecret)
+	const googleOAuthCredentials = resolveGoogleOAuthCredentials()
 
 	const baseURL = resolveBetterAuthBaseURL()
 	const useSecureCookies = baseURL?.startsWith("https://") ?? false
@@ -147,7 +166,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			session: {
 				create: {
 					after: async (session, context) => {
-						if (!isEmailPasswordAuthPath(context?.path)) return
+						if (!isMfaRequiredAuthPath(context?.path)) return
 						const now = new Date()
 						await db
 							.update(sessions)
@@ -161,12 +180,12 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			enabled: true,
 			requireEmailVerification: false,
 		},
-		...(googleOAuthEnabled && {
+		...(googleOAuthCredentials && {
 			socialProviders: {
 				google: {
 					prompt: "select_account",
-					clientId: googleClientId!,
-					clientSecret: googleClientSecret!,
+					clientId: googleOAuthCredentials.clientId,
+					clientSecret: googleOAuthCredentials.clientSecret,
 				},
 			},
 		}),
