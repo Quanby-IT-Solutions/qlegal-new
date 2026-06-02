@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { Csv01Icon, Pdf01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import type { RegistryAct as RegistryActApi, UserProfile } from "@repo/contracts"
@@ -211,6 +213,7 @@ export function RegistryContent() {
 						</Button>
 					)}
 					<Button size="sm" variant="outline" onClick={handleExportCsv}>
+						<HugeiconsIcon icon={Csv01Icon} className="size-3.5" strokeWidth={2} />
 						Export CSV
 					</Button>
 					<Button
@@ -219,6 +222,7 @@ export function RegistryContent() {
 						onClick={handleExportPdf}
 						disabled={filtered.length === 0}
 					>
+						<HugeiconsIcon icon={Pdf01Icon} className="size-3.5" strokeWidth={2} />
 						Export PDF
 					</Button>
 				</div>

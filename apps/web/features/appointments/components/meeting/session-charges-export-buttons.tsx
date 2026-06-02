@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { Csv01Icon, Loading03Icon, Pdf01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import type { MeetingPaymentStatus } from "@repo/contracts"
@@ -31,6 +33,7 @@ export function SessionChargesExportButtons({
 }) {
 	const [exporting, setExporting] = React.useState<"csv" | "pdf" | null>(null)
 	const canDownload = canDownloadSessionChargesReceipt(paymentStatus)
+	const iconClassName = size === "xs" ? "size-3" : "size-3.5"
 
 	if (!canDownload) return null
 
@@ -78,8 +81,18 @@ export function SessionChargesExportButtons({
 				size={size}
 				disabled={exporting !== null}
 				onClick={() => handleCsv()}
+				aria-label="Download session charges as CSV"
 			>
-				{exporting === "csv" ? "…" : "CSV"}
+				{exporting === "csv" ? (
+					<HugeiconsIcon
+						icon={Loading03Icon}
+						className={cn(iconClassName, "animate-spin")}
+						strokeWidth={2}
+					/>
+				) : (
+					<HugeiconsIcon icon={Csv01Icon} className={iconClassName} strokeWidth={2} />
+				)}
+				CSV
 			</Button>
 			<Button
 				type="button"
@@ -87,8 +100,18 @@ export function SessionChargesExportButtons({
 				size={size}
 				disabled={exporting !== null}
 				onClick={() => void handlePdf()}
+				aria-label="Download payment receipt as PDF"
 			>
-				{exporting === "pdf" ? "…" : "PDF"}
+				{exporting === "pdf" ? (
+					<HugeiconsIcon
+						icon={Loading03Icon}
+						className={cn(iconClassName, "animate-spin")}
+						strokeWidth={2}
+					/>
+				) : (
+					<HugeiconsIcon icon={Pdf01Icon} className={iconClassName} strokeWidth={2} />
+				)}
+				PDF
 			</Button>
 		</div>
 	)
