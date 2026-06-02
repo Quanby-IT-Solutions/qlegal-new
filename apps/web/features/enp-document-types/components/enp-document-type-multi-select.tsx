@@ -67,7 +67,8 @@ export function EnpDocumentTypeMultiSelect({
 			{((label !== null && label !== undefined) ||
 				(description !== null && description !== undefined)) && (
 				<div>
-					{label !== null && label !== undefined &&
+					{label !== null &&
+						label !== undefined &&
 						(typeof label === "string" ? <Label>{label}</Label> : <div>{label}</div>)}
 					{description}
 				</div>
