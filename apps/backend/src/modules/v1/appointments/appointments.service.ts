@@ -52,6 +52,7 @@ import { RegistryService } from "../registry/registry.service"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { SessionsService } from "../sessions/sessions.service"
 import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
+import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 
 // Lazy require to break the circular value dependency between
 // AppointmentsService and SessionsService at module evaluation time.
@@ -1795,7 +1796,7 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		this.assertAppointmentAccess(ctx, row)
+		await assertMeetingParticipantAccess(ctx, row)
 
 		const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId)
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)

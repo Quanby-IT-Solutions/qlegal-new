@@ -96,7 +96,7 @@ export function AppointmentMeetingContent({
 	const apt = aptQ.data as Appointment | undefined
 	const isEnp = payload?.participantRole === "enp"
 	const isClient = payload?.participantRole === "client"
-	const paymentQ = useMeetingPaymentStatusQuery(isGuestParticipant ? undefined : appointmentId)
+	const paymentQ = useMeetingPaymentStatusQuery(appointmentId)
 	const paymentStatus = paymentQ.data as MeetingPaymentStatus | undefined
 	const paymentBlocked = Boolean(paymentStatus?.required && !paymentStatus.paid)
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
@@ -163,9 +163,12 @@ export function AppointmentMeetingContent({
 			if (p.status === "succeeded" && payload?.participantRole === "enp") {
 				toast.success("Client payment received. You can end the session when ready.")
 			}
+			if (p.status === "succeeded" && isGuestParticipant) {
+				toast.success("Session payment received. Notarized documents are now available.")
+			}
 		})
 		return () => offPayment()
-	}, [appointmentId, paymentQ, payload?.participantRole])
+	}, [appointmentId, paymentQ, payload?.participantRole, isGuestParticipant])
 
 	React.useEffect(() => {
 		if (!isGuestInvite || sessionPending || session?.user?.id) return
