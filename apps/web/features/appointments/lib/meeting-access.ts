@@ -1,4 +1,4 @@
-import type { Appointment } from "@repo/contracts"
+import type { Appointment, MeetingPaymentStatus } from "@repo/contracts"
 
 /** `sessionStorage` key: client was redirected because the ENP ended the meeting (toast on appointments list). */
 export const MEETING_ENDED_BY_NOTARY_STORAGE_KEY = "qlegal-meeting-ended-by-notary"
@@ -9,4 +9,12 @@ export const MEETING_ENDED_BY_NOTARY_STORAGE_KEY = "qlegal-meeting-ended-by-nota
  */
 export function canAccessMeetingLobby(apt: Appointment): boolean {
 	return apt.status === "confirmed" || (apt.status === "in_session" && apt.canRejoin)
+}
+
+/** True when session fees were paid and no further meeting documents may be uploaded. */
+export function isMeetingDocumentUploadLocked(
+	paymentStatus?: MeetingPaymentStatus | null
+): boolean {
+	if (!paymentStatus?.required) return false
+	return paymentStatus.paid === true && paymentStatus.status === "succeeded"
 }

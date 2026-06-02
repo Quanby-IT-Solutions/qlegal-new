@@ -14,12 +14,15 @@ import { uploadPrincipalMeetingDocumentFile } from "@/features/appointments/lib/
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
 const api = orpc as any
 
-export function useAppointmentAttachmentsQuery(appointmentId: string | undefined) {
+export function useAppointmentAttachmentsQuery(
+	appointmentId: string | undefined,
+	options?: { enabled?: boolean }
+) {
 	return useQuery({
 		...api.appointment.listAttachments.queryOptions({
 			input: { id: appointmentId ?? "__skip__" },
 		}),
-		enabled: Boolean(appointmentId),
+		enabled: Boolean(appointmentId) && options?.enabled !== false,
 		staleTime: 15 * 1000,
 		retry: 1,
 	})
