@@ -93,6 +93,18 @@ export type {
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
 export type { AdminRegistryOversightEntry, AdminUser } from "./modules/v1/admin/admin.schema.js"
 export type {
+	AccessLogEntry,
+	AvRecording,
+	ChainVerifyResult,
+	CommissionRecord,
+	ComplianceDateRange,
+	ComplianceExportRequest,
+	ComplianceExportResult,
+	ComplianceListFilter,
+	EnbSummary,
+	NotarizedDocument,
+} from "./modules/v1/compliance-audit/compliance-audit.schema.js"
+export type {
 	MaintenanceAudience,
 	MaintenanceWindow,
 	CreateMaintenanceWindowInput,

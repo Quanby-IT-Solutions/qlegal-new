@@ -31,6 +31,7 @@ function splitParties(api: RegistryActApi): {
 	const principals: RegistryPrincipal[] = []
 	const witnesses: string[] = []
 	for (const p of api.parties) {
+		if (/\bnotary\b/i.test(p.role)) continue
 		if (/\bwitness\b/i.test(p.role)) witnesses.push(p.name)
 		else principals.push({ name: p.name, role: p.role })
 	}
@@ -74,6 +75,7 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 	return {
 		id: api.id,
 		registryNo: api.actNumber,
+		executedAt: api.executedAt,
 		date: api.executedAt.slice(0, 10),
 		documentTitle: api.title,
 		actType: api.actType,
@@ -81,6 +83,10 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		scSync,
 		nrid,
 		nrn,
+		bookNo: api.bookNo ?? null,
+		pageNo: api.pageNo ?? null,
+		appointmentPurpose: api.appointmentPurpose ?? null,
+		sessionMode: api.sessionMode ?? null,
 		principals,
 		witnesses,
 		location: formatLocation(api),

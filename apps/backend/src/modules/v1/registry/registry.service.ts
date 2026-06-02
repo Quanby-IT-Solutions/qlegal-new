@@ -268,7 +268,11 @@ function mergeDocumentCodeIntoDescription(
 	return base ? `${base}|${MEETING_DC_CODE_PREFIX}${code}` : `${MEETING_DC_CODE_PREFIX}${code}`
 }
 
-function rowToAct(row: typeof registryActs.$inferSelect): RegistryAct {
+function rowToAct(
+	row: typeof registryActs.$inferSelect,
+	sessionMode: "remote" | "in_person" | "hybrid" | null = null,
+	appointmentPurpose: string | null = null
+): RegistryAct {
 	const parties = row.parties as { name: string; role: string }[]
 	const { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode } =
 		parseRegistryActDescription(row.description)
@@ -291,6 +295,8 @@ function rowToAct(row: typeof registryActs.$inferSelect): RegistryAct {
 		scRejectionReason: row.scRejectionReason ?? null,
 		scExternalRef: row.scExternalRef ?? null,
 		appointmentId: row.appointmentId ?? null,
+		appointmentPurpose: appointmentPurpose?.trim() || null,
+		sessionMode,
 		bookNo: row.bookNo ?? null,
 		pageNo: row.pageNo ?? null,
 		feePhp: row.feePhp ?? null,
@@ -715,29 +721,49 @@ export class RegistryService {
 
 	async findAllForEnp(enpUserId: string): Promise<RegistryAct[]> {
 		const rows = await db
-			.select()
+			.select({
+				row: registryActs,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.description,
+			})
 			.from(registryActs)
+			.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
 			.where(eq(registryActs.enpUserId, enpUserId))
 			.orderBy(desc(registryActs.executedAt), desc(registryActs.createdAt))
-		return rows.map(r => rowToAct(r))
+		return rows.map(({ row, sessionMode, appointmentPurpose }) =>
+			rowToAct(row, sessionMode ?? null, appointmentPurpose)
+		)
 	}
 
 	async findOneForEnp(enpUserId: string, id: string): Promise<RegistryAct> {
-		const row = await this.loadActRowForEnp(enpUserId, id)
-		return rowToAct(row)
+		const loaded = await this.loadActRowForEnp(enpUserId, id)
+		return rowToAct(loaded.row, loaded.sessionMode, loaded.appointmentPurpose)
 	}
 
 	private async loadActRowForEnp(
 		enpUserId: string,
 		id: string
-	): Promise<typeof registryActs.$inferSelect> {
-		const [row] = await db
-			.select()
+	): Promise<{
+		row: typeof registryActs.$inferSelect
+		sessionMode: "remote" | "in_person" | "hybrid" | null
+		appointmentPurpose: string | null
+	}> {
+		const [result] = await db
+			.select({
+				row: registryActs,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.description,
+			})
 			.from(registryActs)
+			.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
 			.where(and(eq(registryActs.id, id), eq(registryActs.enpUserId, enpUserId)))
 			.limit(1)
-		if (!row) throw new NotFoundException(`Registry act ${id} not found`)
-		return row
+		if (!result) throw new NotFoundException(`Registry act ${id} not found`)
+		return {
+			row: result.row,
+			sessionMode: result.sessionMode ?? null,
+			appointmentPurpose: result.appointmentPurpose ?? null,
+		}
 	}
 
 	private async loadQuicksignProjectForDocument(enpUserId: string, documentFileObjectId: string) {
@@ -809,7 +835,7 @@ export class RegistryService {
 		enpUserId: string,
 		actId: string
 	): Promise<{ available: boolean; documentUrl: string | null; documentCode: string | null }> {
-		const row = await this.loadActRowForEnp(enpUserId, actId)
+		const { row } = await this.loadActRowForEnp(enpUserId, actId)
 		const parsed = parseRegistryActDescription(row.description)
 		const documentFileObjectId = parsed.documentFileObjectId
 		let documentCode = parsed.doconchainDocumentCode
@@ -881,7 +907,7 @@ export class RegistryService {
 		res: Response,
 		opts?: { download?: boolean }
 	): Promise<void> {
-		const row = await this.loadActRowForEnp(enpUserId, actId)
+		const { row } = await this.loadActRowForEnp(enpUserId, actId)
 		const documentFileObjectId = parseRegistryActDescription(row.description).documentFileObjectId
 		if (!documentFileObjectId) {
 			throw new BadRequestException(
@@ -1017,7 +1043,9 @@ export class RegistryService {
 			})
 			.returning()
 		if (!row) throw new NotFoundException("Failed to create registry act")
-		return rowToAct(row)
+		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
+		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
+		return rowToAct(row, sessionMode, appointmentPurpose)
 	}
 
 	private async resolveAppointmentId(
@@ -1075,7 +1103,9 @@ export class RegistryService {
 			})
 			.returning()
 		if (!row) throw new NotFoundException("Failed to finalize draft")
-		return rowToAct(row)
+		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
+		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
+		return rowToAct(row, sessionMode, appointmentPurpose)
 	}
 
 	private async loadEnpCredentialsForScSync(enpUserId: string) {
@@ -1182,6 +1212,18 @@ export class RegistryService {
 			.where(eq(appointments.id, appointmentId.trim()))
 			.limit(1)
 		return appt?.sessionMode ?? null
+	}
+
+	private async loadAppointmentPurposeForAct(
+		appointmentId: string | null | undefined
+	): Promise<string | null> {
+		if (!appointmentId?.trim()) return null
+		const [appt] = await db
+			.select({ description: appointments.description })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId.trim()))
+			.limit(1)
+		return appt?.description?.trim() || null
 	}
 
 	private async loadMeetingDocumentTypeForAct(

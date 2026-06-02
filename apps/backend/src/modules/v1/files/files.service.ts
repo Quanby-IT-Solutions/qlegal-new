@@ -58,6 +58,7 @@ const PURPOSES = [
 	"generated_certificate",
 	"registry_pdf",
 	"appointment_attachment",
+	"compliance_export",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
 
@@ -254,6 +255,23 @@ export class FilesService {
 
 	async getSignedDownloadUrlForTenant(fileId: string, subOrgIds: string[], expiresSeconds: number) {
 		const row = await this.getActiveRecordForTenant(fileId, subOrgIds)
+		if (!row) {
+			throw new NotFoundException()
+		}
+		const url = await this.storage.getSignedGetUrl({
+			bucket: row.bucket,
+			key: row.s3Key,
+			expiresSeconds,
+		})
+		return { url, expiresInSeconds: expiresSeconds }
+	}
+
+	async getSignedDownloadUrlById(fileId: string, expiresSeconds: number) {
+		const [row] = await db
+			.select()
+			.from(fileObjects)
+			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
+			.limit(1)
 		if (!row) {
 			throw new NotFoundException()
 		}

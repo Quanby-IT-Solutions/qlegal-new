@@ -48,6 +48,17 @@ export class AdminController {
 		})
 	}
 
+	@Implement(v1.admin.setComplianceAccess)
+	async setComplianceAccess(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.admin.setComplianceAccess).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Compliance Access")
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setComplianceAccess(input.userId, input.granted, actorId)
+		})
+	}
+
 	@Implement(v1.admin.identityAudits)
 	async identityAudits(@Req() req: Request) {
 		return implement(v1.admin.identityAudits).handler(async () => {
