@@ -22,8 +22,7 @@ export default function AppointmentLivenessCallbackPage() {
 	const redirectUrl = searchParams.get("redirect")
 	const appointmentId = searchParams.get("appointmentId")
 	const guestInviteToken =
-		readGuestInviteTokenFromSearchParams(searchParams) ??
-		readGuestInviteTokenFromUrl(redirectUrl)
+		readGuestInviteTokenFromSearchParams(searchParams) ?? readGuestInviteTokenFromUrl(redirectUrl)
 	const toastShownRef = useRef(false)
 
 	const { data, isLoading, error } = useSessionLivenessResult({

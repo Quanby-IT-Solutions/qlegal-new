@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation"
 
+import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { ComplianceForbidden } from "@/features/compliance-audit/components/compliance-forbidden"
@@ -7,7 +8,6 @@ import { ComplianceHeader } from "@/features/compliance-audit/components/complia
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { AdminSidebar } from "@/features/navigation/components/admin-sidebar"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
-import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 
 export default async function ComplianceLayout({
 	children,

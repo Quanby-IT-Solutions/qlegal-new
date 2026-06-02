@@ -135,8 +135,7 @@ export function extractHttpsUrlFromPassportPayload(value: unknown): string | nul
 
 	walk(value)
 	const prefer =
-		urls.find(u => /\.pdf(\?|$)/i.test(u) || /certificate|passport|completion/i.test(u)) ??
-		urls[0]
+		urls.find(u => /\.pdf(\?|$)/i.test(u) || /certificate|passport|completion/i.test(u)) ?? urls[0]
 	return prefer?.trim() || null
 }
 

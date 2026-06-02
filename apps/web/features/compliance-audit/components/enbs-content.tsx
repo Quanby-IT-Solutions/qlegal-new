@@ -1,7 +1,7 @@
 "use client"
 
-import Link from "next/link"
 import * as React from "react"
+import Link from "next/link"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -53,8 +53,20 @@ export function EnbsContent() {
 					</div>
 				)}
 				<div className="flex flex-wrap gap-3">
-					<Input placeholder="ENP user ID" aria-label="Filter by ENP user ID" value={enpUserId} onChange={e => setEnpUserId(e.target.value)} className="max-w-xs" />
-					<Input placeholder="Book no." aria-label="Filter by book number" value={bookNo} onChange={e => setBookNo(e.target.value)} className="max-w-xs" />
+					<Input
+						placeholder="ENP user ID"
+						aria-label="Filter by ENP user ID"
+						value={enpUserId}
+						onChange={e => setEnpUserId(e.target.value)}
+						className="max-w-xs"
+					/>
+					<Input
+						placeholder="Book no."
+						aria-label="Filter by book number"
+						value={bookNo}
+						onChange={e => setBookNo(e.target.value)}
+						className="max-w-xs"
+					/>
 				</div>
 				<Table>
 					<TableHeader>
@@ -81,8 +93,12 @@ export function EnbsContent() {
 									<TableCell className="font-medium">{enb.enpName}</TableCell>
 									<TableCell>{enb.bookNo}</TableCell>
 									<TableCell>{enb.actCount}</TableCell>
-									<TableCell className="text-muted-foreground text-sm">{fmt(enb.firstActAt)}</TableCell>
-									<TableCell className="text-muted-foreground text-sm">{fmt(enb.lastActAt)}</TableCell>
+									<TableCell className="text-muted-foreground text-sm">
+										{fmt(enb.firstActAt)}
+									</TableCell>
+									<TableCell className="text-muted-foreground text-sm">
+										{fmt(enb.lastActAt)}
+									</TableCell>
 									<TableCell className="text-right">
 										<Button
 											variant="outline"
@@ -109,8 +125,22 @@ export function EnbsContent() {
 					</TableBody>
 				</Table>
 				<div className="flex justify-end gap-2">
-					<Button variant="outline" size="sm" disabled={offset === 0 || isPending} onClick={() => setOffset(Math.max(0, offset - limit))}>Previous</Button>
-					<Button variant="outline" size="sm" disabled={enbs.length < limit || isPending} onClick={() => setOffset(offset + limit)}>Next</Button>
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={offset === 0 || isPending}
+						onClick={() => setOffset(Math.max(0, offset - limit))}
+					>
+						Previous
+					</Button>
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={enbs.length < limit || isPending}
+						onClick={() => setOffset(offset + limit)}
+					>
+						Next
+					</Button>
 				</div>
 			</CardContent>
 		</Card>

@@ -9,4 +9,3 @@ import { EnpDocumentTypesService } from "./enp-document-types.service"
 	exports: [EnpDocumentTypesService],
 })
 export class EnpDocumentTypesModule {}
-

@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import type {
@@ -24,15 +26,7 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/core/components/ui/alert-dialog"
-import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
-
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import {
-	Collapsible,
-	CollapsibleContent,
-	CollapsibleTrigger,
-} from "@/core/components/ui/collapsible"
 import {
 	Card,
 	CardContent,
@@ -40,6 +34,11 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleTrigger,
+} from "@/core/components/ui/collapsible"
 import {
 	Dialog,
 	DialogContent,
@@ -52,6 +51,13 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import {
+	canDownloadSessionChargesReceipt,
+	lineItemsFromAttachments,
+	meetingDocumentDisplayName,
+	type SessionChargesExportInput,
+} from "@/features/appointments/lib/export-session-charges"
 import { formatMeetingDocumentType } from "@/features/appointments/lib/meeting-document-types"
 import {
 	downloadNotarizedPdfFromApiUrl,
@@ -62,7 +68,6 @@ import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upl
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { env } from "@/env"
 
-import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import {
 	useAppointmentAttachmentsQuery,
 	useAppointmentBookedDocumentTypesQuery,
@@ -76,18 +81,12 @@ import {
 	useUpdateMeetingDocumentFeeMutation,
 } from "../../api/meeting.hooks"
 import type { useDocumentSigning } from "../../api/use-document-signing"
+import { isMeetingDocumentUploadLocked } from "../../lib/meeting-access"
 import { DocumentActions } from "./document/document-actions"
 import type { SignerParticipant } from "./document/meeting-signer-types"
-import {
-	lineItemsFromAttachments,
-	meetingDocumentDisplayName,
-	type SessionChargesExportInput,
-	canDownloadSessionChargesReceipt,
-} from "@/features/appointments/lib/export-session-charges"
 import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
 import { MeetingPaymentStatusStrip } from "./meeting-payment-status-strip"
 import { SessionChargesExportButtons } from "./session-charges-export-buttons"
-import { isMeetingDocumentUploadLocked } from "../../lib/meeting-access"
 import { UploadDocumentModal } from "./upload-document-modal"
 
 function formatBytes(bytes: number | undefined): string {
@@ -207,89 +206,91 @@ function MeetingDocumentsPosTotal({
 					)}
 					aria-label="Session fees total"
 				>
-				<ul
-					className={cn(
-						"space-y-2",
-						stickyFooter && items.length > 2 && "max-h-20 overflow-y-auto overscroll-y-contain pr-1"
-					)}
-				>
-					{items.map((att, idx) => {
-						const name = meetingDocumentDisplayName(att, idx)
-						const fee = typeof att.feePhp === "number" && att.feePhp > 0 ? att.feePhp : null
-						return (
-							<li
-								key={att.id}
-								className="border-border/80 flex items-start justify-between gap-3 border-b border-dashed pb-2 last:border-0 last:pb-0"
-							>
-								<span className="text-foreground line-clamp-2 min-w-0 flex-1 font-sans leading-snug break-words">
-									{name}
-								</span>
-								<span
-									className={cn(
-										"shrink-0 tabular-nums",
-										fee !== null ? "text-foreground font-medium" : "text-muted-foreground"
-									)}
+					<ul
+						className={cn(
+							"space-y-2",
+							stickyFooter &&
+								items.length > 2 &&
+								"max-h-20 overflow-y-auto overscroll-y-contain pr-1"
+						)}
+					>
+						{items.map((att, idx) => {
+							const name = meetingDocumentDisplayName(att, idx)
+							const fee = typeof att.feePhp === "number" && att.feePhp > 0 ? att.feePhp : null
+							return (
+								<li
+									key={att.id}
+									className="border-border/80 flex items-start justify-between gap-3 border-b border-dashed pb-2 last:border-0 last:pb-0"
 								>
-									{fee !== null ? formatFeePhp(fee) : isEnp ? "—" : "Pending"}
-								</span>
-							</li>
-						)
-					})}
-				</ul>
-				<div className="border-foreground/20 my-3 border-t border-double" />
-				<div className="text-muted-foreground flex items-center justify-between gap-4 font-sans text-xs">
-					<span>
-						{items.length} item{items.length === 1 ? "" : "s"}
-						{feeSummary.pricedCount < items.length ? ` · ${feeSummary.pricedCount} priced` : ""}
-					</span>
-					<span className="tabular-nums">
-						{feeSummary.pricedCount === items.length && items.length > 0
-							? "All priced"
-							: feeSummary.pricedCount > 0
-								? `${feeSummary.unpricedCount} awaiting fee`
-								: isEnp
-									? "Set fees above"
-									: "Awaiting ENP"}
-					</span>
-				</div>
-				{paymentStatus?.breakdown &&
-				feeSummary.pricedCount === items.length &&
-				items.length > 0 ? (
-					<div className="border-foreground/15 mt-2 border-t pt-2.5">
-						<MeetingFeeBreakdownView breakdown={paymentStatus.breakdown} compact />
-					</div>
-				) : (
-					<div className="border-foreground/15 mt-2 flex items-baseline justify-between gap-3 border-t pt-2.5">
-						<span className="text-muted-foreground font-sans text-xs font-semibold tracking-wide uppercase">
-							Notarial subtotal
+									<span className="text-foreground line-clamp-2 min-w-0 flex-1 font-sans leading-snug break-words">
+										{name}
+									</span>
+									<span
+										className={cn(
+											"shrink-0 tabular-nums",
+											fee !== null ? "text-foreground font-medium" : "text-muted-foreground"
+										)}
+									>
+										{fee !== null ? formatFeePhp(fee) : isEnp ? "—" : "Pending"}
+									</span>
+								</li>
+							)
+						})}
+					</ul>
+					<div className="border-foreground/20 my-3 border-t border-double" />
+					<div className="text-muted-foreground flex items-center justify-between gap-4 font-sans text-xs">
+						<span>
+							{items.length} item{items.length === 1 ? "" : "s"}
+							{feeSummary.pricedCount < items.length ? ` · ${feeSummary.pricedCount} priced` : ""}
 						</span>
-						<span className="text-base font-semibold tabular-nums">
-							{formatFeePhp(feeSummary.totalFeePhp)}
+						<span className="tabular-nums">
+							{feeSummary.pricedCount === items.length && items.length > 0
+								? "All priced"
+								: feeSummary.pricedCount > 0
+									? `${feeSummary.unpricedCount} awaiting fee`
+									: isEnp
+										? "Set fees above"
+										: "Awaiting ENP"}
 						</span>
 					</div>
-				)}
-				{showPaymentStatus && paymentStatus ? (
-					<div className="mt-2">
-						<MeetingPaymentStatusStrip
-							paymentStatus={paymentStatus}
-							role={isClient ? "client" : "enp"}
-						/>
-					</div>
-				) : null}
-				{feeSummary.unpricedCount > 0 ? (
-					<p className="text-muted-foreground mt-2 text-center font-sans text-[11px] leading-relaxed">
-						{isEnp
-							? "Total updates when every document has a notarization fee."
-							: "Total will update after the ENP sets fees on all documents."}
-					</p>
-				) : (paymentStatus?.breakdown?.totalPhp ?? feeSummary.totalFeePhp) > 0 &&
-				  !showPaymentStatus ? (
-					<p className="text-muted-foreground mt-2 text-center font-sans text-[11px] leading-relaxed">
-						{isClient
-							? "Pay this total in the Payment tab via QRPH."
-							: "The client pays this total in their Payment tab."}
-					</p>
-				) : null}
+					{paymentStatus?.breakdown &&
+					feeSummary.pricedCount === items.length &&
+					items.length > 0 ? (
+						<div className="border-foreground/15 mt-2 border-t pt-2.5">
+							<MeetingFeeBreakdownView breakdown={paymentStatus.breakdown} compact />
+						</div>
+					) : (
+						<div className="border-foreground/15 mt-2 flex items-baseline justify-between gap-3 border-t pt-2.5">
+							<span className="text-muted-foreground font-sans text-xs font-semibold tracking-wide uppercase">
+								Notarial subtotal
+							</span>
+							<span className="text-base font-semibold tabular-nums">
+								{formatFeePhp(feeSummary.totalFeePhp)}
+							</span>
+						</div>
+					)}
+					{showPaymentStatus && paymentStatus ? (
+						<div className="mt-2">
+							<MeetingPaymentStatusStrip
+								paymentStatus={paymentStatus}
+								role={isClient ? "client" : "enp"}
+							/>
+						</div>
+					) : null}
+					{feeSummary.unpricedCount > 0 ? (
+						<p className="text-muted-foreground mt-2 text-center font-sans text-[11px] leading-relaxed">
+							{isEnp
+								? "Total updates when every document has a notarization fee."
+								: "Total will update after the ENP sets fees on all documents."}
+						</p>
+					) : (paymentStatus?.breakdown?.totalPhp ?? feeSummary.totalFeePhp) > 0 &&
+					  !showPaymentStatus ? (
+						<p className="text-muted-foreground mt-2 text-center font-sans text-[11px] leading-relaxed">
+							{isClient
+								? "Pay this total in the Payment tab via QRPH."
+								: "The client pays this total in their Payment tab."}
+						</p>
+					) : null}
 				</div>
 			</CollapsibleContent>
 		</Collapsible>
@@ -778,9 +779,9 @@ export function SessionDocumentsPanel({
 	documentSigning: ReturnType<typeof useDocumentSigning>
 }) {
 	const [uploadOpen, setUploadOpen] = React.useState(false)
-	const [uploadTarget, setUploadTarget] = React.useState<
-		AppointmentBookedDocumentType | undefined
-	>(undefined)
+	const [uploadTarget, setUploadTarget] = React.useState<AppointmentBookedDocumentType | undefined>(
+		undefined
+	)
 	const aptQ = useAppointmentQuery(appointmentId)
 	const appointment = aptQ.data as Appointment | undefined
 	const q = useAppointmentAttachmentsQuery(appointmentId)

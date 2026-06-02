@@ -1,5 +1,5 @@
-import type { Metadata } from "next"
 import { Suspense } from "react"
+import type { Metadata } from "next"
 
 import { VerifyDocumentContent } from "@/features/document-verification/components/verify-document-content"
 

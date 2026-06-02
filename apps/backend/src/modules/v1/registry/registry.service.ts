@@ -245,11 +245,7 @@ function mergeDocumentCodeIntoDescription(
 	const code = documentCode.trim()
 	if (!code) return description?.trim() ?? ""
 	if (parsed.doconchainProjectUuid && parsed.documentFileObjectId) {
-		return registryActDescription(
-			parsed.doconchainProjectUuid,
-			parsed.documentFileObjectId,
-			code
-		)
+		return registryActDescription(parsed.doconchainProjectUuid, parsed.documentFileObjectId, code)
 	}
 	if (parsed.doconchainProjectUuid) {
 		return `${MEETING_DC_DEDUPE_PREFIX}${parsed.doconchainProjectUuid}|${MEETING_DC_CODE_PREFIX}${code}`
@@ -258,9 +254,7 @@ function mergeDocumentCodeIntoDescription(
 		return description
 			.split("|")
 			.map(part =>
-				part.trim().startsWith(MEETING_DC_CODE_PREFIX)
-					? `${MEETING_DC_CODE_PREFIX}${code}`
-					: part
+				part.trim().startsWith(MEETING_DC_CODE_PREFIX) ? `${MEETING_DC_CODE_PREFIX}${code}` : part
 			)
 			.join("|")
 	}

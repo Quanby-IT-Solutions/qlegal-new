@@ -1,3 +1,5 @@
+import { canonical, ComplianceAccessLogService } from "./access-log.service"
+
 const rows: Array<{
 	id: string
 	actorUserId: string
@@ -53,8 +55,6 @@ jest.mock("@repo/db/schema", () => ({
 		occurredAt: "occurredAt",
 	},
 }))
-
-import { canonical, ComplianceAccessLogService } from "./access-log.service"
 
 describe("ComplianceAccessLogService", () => {
 	beforeEach(() => {

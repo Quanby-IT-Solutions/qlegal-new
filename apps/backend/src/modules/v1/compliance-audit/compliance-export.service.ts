@@ -5,8 +5,8 @@ import { complianceExports } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { env } from "@/config/env.config"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
+import { env } from "@/config/env.config"
 
 import { canonical, ComplianceAccessLogService } from "./access-log.service"
 import { ComplianceAuditService } from "./compliance-audit.service"
@@ -74,8 +74,7 @@ export class ComplianceExportService {
 	async createExport(input: ExportInput, ctx: QlegalSessionContext): Promise<ExportResult> {
 		const rows = await this.collectRows(input)
 		const mime = input.format === "csv" ? "text/csv" : "application/json"
-		const body =
-			input.format === "csv" ? toCsv(rows) : `${JSON.stringify(rows, null, 2)}\n`
+		const body = input.format === "csv" ? toCsv(rows) : `${JSON.stringify(rows, null, 2)}\n`
 		const bytes = Buffer.from(body, "utf8")
 		const exportSha256 = createHash("sha256").update(bytes).digest("hex")
 		const chainHeadHash = await this.accessLog.headHash()

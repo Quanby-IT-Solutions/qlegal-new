@@ -895,7 +895,9 @@ export class LmsClient implements OnModuleInit {
 	}
 
 	/** Fetch certificate PDF from a public URL returned by certificates/query (e.g. S3 pdfUrl). */
-	async downloadCertificateFromUrl(pdfUrl: string): Promise<{ buffer: Buffer; contentType: string }> {
+	async downloadCertificateFromUrl(
+		pdfUrl: string
+	): Promise<{ buffer: Buffer; contentType: string }> {
 		if (!pdfUrl.trim()) {
 			throw new Error("Certificate PDF URL is empty")
 		}
@@ -1050,13 +1052,17 @@ export class LmsClient implements OnModuleInit {
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err)
 			if (msg.includes("/integration/certificates/query") && isGatewayFailure(msg)) {
-				this.logger.warn("[lms] certificates/query gateway failure (502/504) — treating as not issued")
+				this.logger.warn(
+					"[lms] certificates/query gateway failure (502/504) — treating as not issued"
+				)
 				return { issued: false }
 			}
 			throw err
 		}
-		const parsed = parseLmsCertificatePayload(this.unwrapLmsPayload(raw), input.classCode, (num, code) =>
-			this.buildCertificateDownloadUrl(num, code)
+		const parsed = parseLmsCertificatePayload(
+			this.unwrapLmsPayload(raw),
+			input.classCode,
+			(num, code) => this.buildCertificateDownloadUrl(num, code)
 		)
 		this.logger.debug(
 			`[lms] certificates/query ${input.id} class=${input.classCode} -> issued=${parsed.issued}${parsed.issued && parsed.certificateNumber ? ` number=${parsed.certificateNumber}` : ""}`

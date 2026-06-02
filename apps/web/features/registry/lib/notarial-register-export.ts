@@ -125,8 +125,15 @@ function resolveDocumentInformationSpecified(act: RegistryAct): string {
 	const year = String(d.getFullYear())
 	const typeLabel = scNotarialActLabel(act.actType)
 	const principalNames =
-		act.principals.map(p => p.name.trim()).filter(Boolean).join(", ") || "None"
-	const witnessNames = act.witnesses.map(w => w.trim()).filter(Boolean).join(", ") || "None"
+		act.principals
+			.map(p => p.name.trim())
+			.filter(Boolean)
+			.join(", ") || "None"
+	const witnessNames =
+		act.witnesses
+			.map(w => w.trim())
+			.filter(Boolean)
+			.join(", ") || "None"
 
 	return `${month}, ${year}; ${typeLabel}; Principals: ${principalNames}; Witnesses: ${witnessNames}`
 }
@@ -177,7 +184,9 @@ function registerRowCells(act: RegistryAct, profile: UserProfile): string[] {
 		auto(scNotarizationMode(act.sessionMode)),
 		auto(resolveRemarks(act)),
 		auto(resolveDocumentReferenceNo(act)),
-		act.appointmentPurpose?.trim() ? manual(resolvePurposeOfRequest(act)) : auto(resolvePurposeOfRequest(act)),
+		act.appointmentPurpose?.trim()
+			? manual(resolvePurposeOfRequest(act))
+			: auto(resolvePurposeOfRequest(act)),
 		auto(resolveDocumentInformationSpecified(act)),
 		statusHtml,
 	]

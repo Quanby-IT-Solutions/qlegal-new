@@ -19,9 +19,7 @@ export async function isSessionRoomGuestForAppointment(
 	const [guest] = await db
 		.select({ userId: sessionRoomGuests.userId })
 		.from(sessionRoomGuests)
-		.where(
-			and(eq(sessionRoomGuests.sessionRoomId, room.id), eq(sessionRoomGuests.userId, userId))
-		)
+		.where(and(eq(sessionRoomGuests.sessionRoomId, room.id), eq(sessionRoomGuests.userId, userId)))
 		.limit(1)
 
 	return !!guest

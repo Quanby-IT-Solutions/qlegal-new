@@ -14,6 +14,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { buildSessionChargesExportInput } from "@/features/appointments/lib/export-session-charges"
 
 import {
 	useAppointmentAttachmentsQuery,
@@ -21,9 +22,6 @@ import {
 	useMeetingPaymentStatusQuery,
 	useSimulateMeetingPaymentMutation,
 } from "../../api/meeting.hooks"
-import {
-	buildSessionChargesExportInput,
-} from "@/features/appointments/lib/export-session-charges"
 import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
 import { SessionChargesExportButtons } from "./session-charges-export-buttons"
 

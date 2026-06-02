@@ -201,9 +201,7 @@ export function AdminUsersContent() {
 													<Switch
 														checked={user.complianceAuditAccess}
 														disabled={complianceAccess.isPending || !user.isActive}
-														onCheckedChange={checked =>
-															void handleComplianceToggle(user, checked)
-														}
+														onCheckedChange={checked => void handleComplianceToggle(user, checked)}
 														aria-label={`Toggle compliance access for ${user.name}`}
 													/>
 													<Badge variant={user.complianceAuditAccess ? "default" : "secondary"}>

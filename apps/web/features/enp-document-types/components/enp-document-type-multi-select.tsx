@@ -1,9 +1,10 @@
 "use client"
 
 import * as React from "react"
-import type { EnpDocumentType } from "@repo/contracts"
 import { UnfoldMoreIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+
+import type { EnpDocumentType } from "@repo/contracts"
 
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Label } from "@/core/components/ui/label"

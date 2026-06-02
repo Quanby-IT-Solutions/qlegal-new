@@ -54,9 +54,27 @@ export function NotarizedDocumentsContent({
 			</CardHeader>
 			<CardContent className="space-y-4">
 				<div className="flex flex-wrap gap-3">
-					<Input placeholder="ENP user ID" aria-label="Filter by ENP user ID" value={enpUserId} onChange={e => setEnpUserId(e.target.value)} className="max-w-xs" />
-					<Input placeholder="Book no." aria-label="Filter by book number" value={bookNo} onChange={e => setBookNo(e.target.value)} className="max-w-xs" />
-					<Input placeholder="SC status" aria-label="Filter by SC status" value={scStatus} onChange={e => setScStatus(e.target.value)} className="max-w-xs" />
+					<Input
+						placeholder="ENP user ID"
+						aria-label="Filter by ENP user ID"
+						value={enpUserId}
+						onChange={e => setEnpUserId(e.target.value)}
+						className="max-w-xs"
+					/>
+					<Input
+						placeholder="Book no."
+						aria-label="Filter by book number"
+						value={bookNo}
+						onChange={e => setBookNo(e.target.value)}
+						className="max-w-xs"
+					/>
+					<Input
+						placeholder="SC status"
+						aria-label="Filter by SC status"
+						value={scStatus}
+						onChange={e => setScStatus(e.target.value)}
+						className="max-w-xs"
+					/>
 				</div>
 				<Table>
 					<TableHeader>
@@ -73,32 +91,59 @@ export function NotarizedDocumentsContent({
 					<TableBody>
 						{docs.isPending && (
 							<TableRow>
-								<TableCell colSpan={7} className="text-muted-foreground text-center">Loading documents…</TableCell>
-							</TableRow>
-						)}
-						{!docs.isPending && rows.map(doc => (
-							<TableRow key={doc.id}>
-								<TableCell className="font-medium">{doc.actNumber}</TableCell>
-								<TableCell className="text-sm">{doc.actType}</TableCell>
-								<TableCell className="max-w-xs truncate">{doc.title}</TableCell>
-								<TableCell className="text-muted-foreground text-sm">{doc.bookNo ?? "-"} / {doc.pageNo ?? "-"}</TableCell>
-								<TableCell className="text-sm">{new Date(doc.executedAt).toISOString().slice(0, 10)}</TableCell>
-								<TableCell><Badge variant="secondary">{doc.scStatus}</Badge></TableCell>
-								<TableCell>
-									<Button variant="outline" size="sm" onClick={() => setSelectedId(doc.id)}>Open</Button>
+								<TableCell colSpan={7} className="text-muted-foreground text-center">
+									Loading documents…
 								</TableCell>
 							</TableRow>
-						))}
+						)}
+						{!docs.isPending &&
+							rows.map(doc => (
+								<TableRow key={doc.id}>
+									<TableCell className="font-medium">{doc.actNumber}</TableCell>
+									<TableCell className="text-sm">{doc.actType}</TableCell>
+									<TableCell className="max-w-xs truncate">{doc.title}</TableCell>
+									<TableCell className="text-muted-foreground text-sm">
+										{doc.bookNo ?? "-"} / {doc.pageNo ?? "-"}
+									</TableCell>
+									<TableCell className="text-sm">
+										{new Date(doc.executedAt).toISOString().slice(0, 10)}
+									</TableCell>
+									<TableCell>
+										<Badge variant="secondary">{doc.scStatus}</Badge>
+									</TableCell>
+									<TableCell>
+										<Button variant="outline" size="sm" onClick={() => setSelectedId(doc.id)}>
+											Open
+										</Button>
+									</TableCell>
+								</TableRow>
+							))}
 						{!docs.isPending && !docs.isError && rows.length === 0 && (
 							<TableRow>
-								<TableCell colSpan={7} className="text-muted-foreground text-center">No documents match the current filters.</TableCell>
+								<TableCell colSpan={7} className="text-muted-foreground text-center">
+									No documents match the current filters.
+								</TableCell>
 							</TableRow>
 						)}
 					</TableBody>
 				</Table>
 				<div className="flex justify-end gap-2">
-					<Button variant="outline" size="sm" disabled={offset === 0 || docs.isPending} onClick={() => setOffset(Math.max(0, offset - limit))}>Previous</Button>
-					<Button variant="outline" size="sm" disabled={rows.length < limit || docs.isPending} onClick={() => setOffset(offset + limit)}>Next</Button>
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={offset === 0 || docs.isPending}
+						onClick={() => setOffset(Math.max(0, offset - limit))}
+					>
+						Previous
+					</Button>
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={rows.length < limit || docs.isPending}
+						onClick={() => setOffset(offset + limit)}
+					>
+						Next
+					</Button>
 				</div>
 			</CardContent>
 			<Dialog open={Boolean(selectedId)} onOpenChange={open => !open && setSelectedId(null)}>
@@ -106,13 +151,19 @@ export function NotarizedDocumentsContent({
 					<DialogHeader>
 						<DialogTitle>Document detail</DialogTitle>
 					</DialogHeader>
-					{detail.isPending && <p className="text-muted-foreground text-sm">Loading logged detail…</p>}
+					{detail.isPending && (
+						<p className="text-muted-foreground text-sm">Loading logged detail…</p>
+					)}
 					{detail.data && (
 						<div className="space-y-2 text-sm">
 							<p className="font-medium">{detail.data.title}</p>
-							<p>Act {detail.data.actNumber} - {detail.data.actType}</p>
+							<p>
+								Act {detail.data.actNumber} - {detail.data.actType}
+							</p>
 							<p className="text-muted-foreground">ENP: {detail.data.enpName}</p>
-							<p className="text-muted-foreground">Document present: {detail.data.hasDocument ? "Yes" : "No"}</p>
+							<p className="text-muted-foreground">
+								Document present: {detail.data.hasDocument ? "Yes" : "No"}
+							</p>
 						</div>
 					)}
 				</DialogContent>

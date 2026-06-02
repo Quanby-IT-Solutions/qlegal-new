@@ -20,8 +20,8 @@ import type {
 	ResolvedBookingInvite,
 } from "@repo/contracts"
 import {
-	appointmentDocumentTypes,
 	appointmentDocuments,
+	appointmentDocumentTypes,
 	appointments,
 	clientProfiles,
 	enpDocumentTypes,
@@ -45,13 +45,13 @@ import { env } from "@/config/env.config"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
-import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
-import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import { FilesService } from "../files/files.service"
 import { RegistryService } from "../registry/registry.service"
+import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { SessionsService } from "../sessions/sessions.service"
+import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
 
 // Lazy require to break the circular value dependency between
 // AppointmentsService and SessionsService at module evaluation time.

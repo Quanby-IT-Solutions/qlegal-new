@@ -17,6 +17,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 
 import { useRegistryActsQuery, useRegistryBulkScSyncMutation } from "../api/registry.hooks"
 import {
@@ -25,13 +26,11 @@ import {
 	type RegistryAct,
 	type RegistryActType,
 } from "../lib/fixtures"
+import { mapApiRegistryActToRow } from "../lib/map-api-registry-act"
 import {
 	buildNotarialRegisterHtml,
 	openNotarialRegisterPrintWindow,
 } from "../lib/notarial-register-export"
-import { mapApiRegistryActToRow } from "../lib/map-api-registry-act"
-import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
-
 import { BulkSyncDialog } from "./bulk-sync-dialog"
 import { RegistryKpiTiles } from "./registry-kpi-tiles"
 import { RegistryTable } from "./registry-table"
@@ -174,10 +173,9 @@ export function RegistryContent() {
 				<p className="text-muted-foreground max-w-2xl">
 					Registry entries follow the Supreme Court Electronic Notarial Register (16 columns).
 					<strong className="text-foreground font-medium">Export PDF</strong> opens the landscape SC
-					register in a new tab — use <strong className="text-foreground font-medium">Save as PDF</strong>{" "}
-					in the print dialog. Third parties can verify
-					notarized PDFs via
-					DOC Verify.
+					register in a new tab — use{" "}
+					<strong className="text-foreground font-medium">Save as PDF</strong> in the print dialog.
+					Third parties can verify notarized PDFs via DOC Verify.
 				</p>
 				<VerifyDocumentLink variant="secondary">Open document verifier</VerifyDocumentLink>
 			</div>

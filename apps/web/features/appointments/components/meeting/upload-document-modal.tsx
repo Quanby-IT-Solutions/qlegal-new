@@ -80,8 +80,7 @@ export function UploadDocumentModal({
 		if (!open) resetForm()
 	}, [open])
 
-	const suggestedFeePhp =
-		bookedDocumentType?.pricePhpSnapshot ?? defaultFeePhp ?? undefined
+	const suggestedFeePhp = bookedDocumentType?.pricePhpSnapshot ?? defaultFeePhp ?? undefined
 
 	React.useEffect(() => {
 		if (!open || !isEnp) return
@@ -154,11 +153,7 @@ export function UploadDocumentModal({
 
 	const feePhpValid = !isEnp || parseFeePhpInput(fees) !== null
 	const canSubmit =
-		Boolean(file) &&
-		documentName.trim().length > 0 &&
-		feePhpValid &&
-		!fileError &&
-		!isSubmitting
+		Boolean(file) && documentName.trim().length > 0 && feePhpValid && !fileError && !isSubmitting
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -269,7 +264,9 @@ export function UploadDocumentModal({
 								<p className="text-muted-foreground text-xs">
 									{bookedDocumentType
 										? "Pre-filled from the booked type price — you can change it for this document."
-										: suggestedFeePhp !== null && suggestedFeePhp !== undefined && suggestedFeePhp > 0
+										: suggestedFeePhp !== null &&
+											  suggestedFeePhp !== undefined &&
+											  suggestedFeePhp > 0
 											? "Pre-filled from your directory base fee — you can change it for this document."
 											: "Enter the fee for this instrument. It is recorded for the notarial book."}
 								</p>

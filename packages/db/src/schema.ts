@@ -1109,7 +1109,9 @@ export const documentReviewRequestDocumentTypes = createTable(
 	t => [
 		primaryKey({ columns: [t.reviewRequestId, t.enpDocumentTypeId] }),
 		index("document_review_request_document_types_review_request_id_idx").on(t.reviewRequestId),
-		index("document_review_request_document_types_enp_document_type_id_idx").on(t.enpDocumentTypeId),
+		index("document_review_request_document_types_enp_document_type_id_idx").on(
+			t.enpDocumentTypeId
+		),
 	]
 )
 

@@ -5,7 +5,6 @@ import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-
 import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 
 import { useRegistryRefreshNotarizedDocumentMutation } from "../api/registry.hooks"
@@ -58,8 +57,7 @@ export function RegistryExpandPanel({ act }: RegistryExpandPanelProps) {
 						<ul className="space-y-1 text-sm">
 							{act.principals.map((p, i) => (
 								<li key={i}>
-									{p.name}{" "}
-									<span className="text-muted-foreground text-xs">({p.role})</span>
+									{p.name} <span className="text-muted-foreground text-xs">({p.role})</span>
 								</li>
 							))}
 						</ul>
@@ -144,7 +142,7 @@ export function RegistryExpandPanel({ act }: RegistryExpandPanelProps) {
 			</div>
 
 			{act.scSync === "failed" && act.scFailureReason && (
-				<div className="bg-destructive/10 rounded-lg border border-destructive/20 p-4">
+				<div className="bg-destructive/10 border-destructive/20 rounded-lg border p-4">
 					<div className="flex flex-wrap items-center gap-2">
 						<Badge variant="destructive" className="text-[10px]">
 							SC Sync Failed

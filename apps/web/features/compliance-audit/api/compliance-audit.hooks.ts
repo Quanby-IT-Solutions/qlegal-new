@@ -73,7 +73,9 @@ export function useAvRecordingUrlMutation() {
 			(
 				orpcClient as {
 					complianceAudit: {
-						getAvRecordingUrl: (input: { id: string }) => Promise<{ url: string; expiresAt: string }>
+						getAvRecordingUrl: (input: {
+							id: string
+						}) => Promise<{ url: string; expiresAt: string }>
 					}
 				}
 			).complianceAudit.getAvRecordingUrl({ id }),

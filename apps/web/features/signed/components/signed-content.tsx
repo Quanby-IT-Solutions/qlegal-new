@@ -16,7 +16,6 @@ import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-
 import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 
 import { useSignedDocumentsQuery } from "../api/signed.hooks"

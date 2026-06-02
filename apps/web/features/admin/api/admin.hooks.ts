@@ -62,10 +62,7 @@ export function useSetComplianceAccessMutation() {
 			(
 				orpcClient as {
 					admin: {
-						setComplianceAccess: (input: {
-							userId: string
-							granted: boolean
-						}) => Promise<AdminUser>
+						setComplianceAccess: (input: { userId: string; granted: boolean }) => Promise<AdminUser>
 					}
 				}
 			).admin.setComplianceAccess(input),

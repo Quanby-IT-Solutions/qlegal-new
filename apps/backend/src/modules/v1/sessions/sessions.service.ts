@@ -175,8 +175,9 @@ export class SessionsService {
 
 		const displayName = await this.loadDisplayName(ctx.userId)
 		const guestKycComplete = await this.hasSuccessfulHyperverge(ctx.userId)
-		const guestLivenessComplete = (await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId))
-			.ok
+		const guestLivenessComplete = (
+			await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId)
+		).ok
 		const guestIntendedRole = room.guestInviteIntendedRole ?? undefined
 
 		return {

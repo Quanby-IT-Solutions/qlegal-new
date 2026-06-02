@@ -4,9 +4,10 @@ import * as React from "react"
 import type { Route } from "next"
 
 import type { LobbyCheckResult, UserProfile } from "@repo/contracts"
+
 import { useLobbyCheckQuery } from "@/features/appointments/api/session-guest.hooks"
-import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
 
 import { LobbyGuestKycCheck } from "./lobby-guest-kyc-check"

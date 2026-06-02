@@ -40,8 +40,7 @@ export function LobbyGuestKycCheck({
 	})
 
 	const profile = profileQ.data
-	const verified =
-		serverKycComplete === true || isProfileKycVerified(profile?.identityStatus)
+	const verified = serverKycComplete === true || isProfileKycVerified(profile?.identityStatus)
 
 	React.useEffect(() => {
 		onVerifiedChange(verified)

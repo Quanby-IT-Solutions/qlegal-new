@@ -32,9 +32,7 @@ export class EnpDocumentTypesService {
 			.from(enpDocumentTypes)
 			.where(and(eq(enpDocumentTypes.enpUserId, enpId), eq(enpDocumentTypes.isActive, true)))
 			.orderBy(desc(enpDocumentTypes.updatedAt), desc(enpDocumentTypes.createdAt))
-		return rows
-			.filter(r => typeof r.pricePhp === "number" && r.pricePhp > 0)
-			.map(shape)
+		return rows.filter(r => typeof r.pricePhp === "number" && r.pricePhp > 0).map(shape)
 	}
 
 	async listMine(ctx: QlegalSessionContext | null): Promise<EnpDocumentType[]> {
@@ -48,7 +46,10 @@ export class EnpDocumentTypesService {
 		return rows.map(shape)
 	}
 
-	async create(ctx: QlegalSessionContext | null, input: CreateEnpDocumentType): Promise<EnpDocumentType> {
+	async create(
+		ctx: QlegalSessionContext | null,
+		input: CreateEnpDocumentType
+	): Promise<EnpDocumentType> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertHasEnpProfile(ctx.userId)
 
@@ -69,7 +70,9 @@ export class EnpDocumentTypesService {
 			)
 			.limit(1)
 		if (dup) {
-			throw new ORPCError("BAD_REQUEST", { message: "A document type with this name already exists" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "A document type with this name already exists",
+			})
 		}
 
 		const now = new Date()
@@ -88,7 +91,10 @@ export class EnpDocumentTypesService {
 		return shape(inserted)
 	}
 
-	async update(ctx: QlegalSessionContext | null, input: UpdateEnpDocumentType): Promise<EnpDocumentType> {
+	async update(
+		ctx: QlegalSessionContext | null,
+		input: UpdateEnpDocumentType
+	): Promise<EnpDocumentType> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertHasEnpProfile(ctx.userId)
 
@@ -185,4 +191,3 @@ export class EnpDocumentTypesService {
 		if (!enp) throw new ORPCError("FORBIDDEN", { message: "ENP profile required" })
 	}
 }
-

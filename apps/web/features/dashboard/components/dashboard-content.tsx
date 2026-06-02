@@ -28,6 +28,7 @@ import {
 	UserShieldFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useQueryClient } from "@tanstack/react-query"
 import { format } from "date-fns"
 import { toast } from "sonner"
 
@@ -59,7 +60,6 @@ import {
 	useAuthProfileMeQuery,
 	useMaintenanceNoticesQuery,
 } from "@/features/dashboard/api/dashboard.hooks"
-import { useQueryClient } from "@tanstack/react-query"
 import { BecomeEnpCard } from "@/features/dashboard/components/become-enp-card"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
 import {

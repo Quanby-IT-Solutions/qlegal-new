@@ -12,8 +12,8 @@ import { cn } from "@/core/lib/utils"
 
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
-import type { AppointmentRowModel } from "./appointments-content"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
+import type { AppointmentRowModel } from "./appointments-content"
 
 type RowMode = AppointmentRowModel["mode"]
 

@@ -39,4 +39,3 @@ export type EnpDocumentType = z.infer<typeof EnpDocumentTypeSchema>
 export type ListEnpDocumentTypesInput = z.infer<typeof ListEnpDocumentTypesInputSchema>
 export type CreateEnpDocumentType = z.infer<typeof CreateEnpDocumentTypeSchema>
 export type UpdateEnpDocumentType = z.infer<typeof UpdateEnpDocumentTypeSchema>
-
