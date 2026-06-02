@@ -81,7 +81,10 @@ import {
 	useUpdateMeetingDocumentFeeMutation,
 } from "../../api/meeting.hooks"
 import type { useDocumentSigning } from "../../api/use-document-signing"
-import { isMeetingDocumentUploadLocked } from "../../lib/meeting-access"
+import {
+	isMeetingDocumentUploadLocked,
+	isMeetingNotarizedPdfLocked,
+} from "../../lib/meeting-access"
 import { DocumentActions } from "./document/document-actions"
 import type { SignerParticipant } from "./document/meeting-signer-types"
 import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
@@ -310,6 +313,8 @@ function DocumentInstrumentCard({
 	currentUserEmail,
 	documentSigning,
 	createProject,
+	notarizedPdfLocked,
+	isClientViewer,
 }: {
 	attachment: AppointmentAttachment
 	index: number
@@ -323,6 +328,9 @@ function DocumentInstrumentCard({
 	currentUserEmail: string | undefined
 	documentSigning: ReturnType<typeof useDocumentSigning>
 	createProject: ReturnType<typeof useCreateMeetingDocumentProjectMutation>
+	/** Clients/witnesses: hide notarized view/download until session payment succeeds. */
+	notarizedPdfLocked: boolean
+	isClientViewer: boolean
 }) {
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, attachment.fileObjectId, {
 		pollWhileSigning: true,
@@ -578,29 +586,37 @@ function DocumentInstrumentCard({
 					{signersStatusLoading ? (
 						<p className="text-muted-foreground text-xs">Loading…</p>
 					) : signingComplete ? (
-						<>
-							<Button
-								type="button"
-								size="sm"
-								className="h-8 text-xs"
-								title="Sealed notarized PDF from DocOnChain"
-								disabled={notarizedPdfOpening}
-								onClick={() => void handleViewNotarizedPdf()}
-							>
-								{notarizedPdfOpening ? "Loading…" : "View notarized"}
-							</Button>
-							<Button
-								type="button"
-								variant="outline"
-								size="sm"
-								className="h-8 text-xs"
-								title="Sealed notarized PDF from DocOnChain"
-								disabled={notarizedPdfOpening}
-								onClick={() => void handleDownloadNotarizedPdf()}
-							>
-								Download
-							</Button>
-						</>
+						notarizedPdfLocked ? (
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								{isClientViewer
+									? "Complete session fee payment in the Payment tab to view or download notarized documents."
+									: "Notarized PDF is available after the client completes session fee payment."}
+							</p>
+						) : (
+							<>
+								<Button
+									type="button"
+									size="sm"
+									className="h-8 text-xs"
+									title="Sealed notarized PDF from DocOnChain"
+									disabled={notarizedPdfOpening}
+									onClick={() => void handleViewNotarizedPdf()}
+								>
+									{notarizedPdfOpening ? "Loading…" : "View notarized"}
+								</Button>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									className="h-8 text-xs"
+									title="Sealed notarized PDF from DocOnChain"
+									disabled={notarizedPdfOpening}
+									onClick={() => void handleDownloadNotarizedPdf()}
+								>
+									Download
+								</Button>
+							</>
+						)
 					) : (
 						<>
 							<a
@@ -822,6 +838,7 @@ export function SessionDocumentsPanel({
 	const participantsLoaded = participantsQ.isSuccess
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const uploadsLocked = isMeetingDocumentUploadLocked(paymentStatus)
+	const notarizedPdfLocked = isMeetingNotarizedPdfLocked(paymentStatus, isEnp)
 
 	React.useEffect(() => {
 		if (uploadsLocked && uploadOpen) {
@@ -898,6 +915,8 @@ export function SessionDocumentsPanel({
 				currentUserEmail={currentUserEmail}
 				documentSigning={documentSigning}
 				createProject={createProject}
+				notarizedPdfLocked={notarizedPdfLocked}
+				isClientViewer={isClient}
 			/>
 		))
 	}
