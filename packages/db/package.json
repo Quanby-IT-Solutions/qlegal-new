@@ -29,7 +29,7 @@
 		}
 	},
 	"scripts": {
-		"clean": "rm -rf dist .cache/tsbuildinfo.json",
+		"clean": "node -e \"const fs=require('fs');fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('.cache/tsbuildinfo.json',{force:true})\"",
 		"build": "pnpm clean && tsc",
 		"dev": "tsc --watch",
 		"format": "prettier --write \"src/**/*.ts\"",
