@@ -8,16 +8,18 @@ const rpc = orpcClient as any
 interface UseSessionLivenessResultOptions {
 	appointmentId: string | null
 	transactionId: string | null
+	guestInviteToken?: string | null
 	enabled?: boolean
 }
 
 export function useSessionLivenessResult({
 	appointmentId,
 	transactionId,
+	guestInviteToken,
 	enabled = true,
 }: UseSessionLivenessResultOptions) {
 	return useQuery({
-		queryKey: ["session-liveness-result", appointmentId, transactionId],
+		queryKey: ["session-liveness-result", appointmentId, transactionId, guestInviteToken ?? null],
 		queryFn: async () => {
 			if (!appointmentId || !transactionId) {
 				throw new Error("Appointment and transaction ID are required")
@@ -25,6 +27,7 @@ export function useSessionLivenessResult({
 			return rpc.session.completeSessionLiveness({
 				appointmentId,
 				transactionId,
+				...(guestInviteToken ? { guestInviteToken } : {}),
 			})
 		},
 		enabled: enabled && Boolean(appointmentId && transactionId),

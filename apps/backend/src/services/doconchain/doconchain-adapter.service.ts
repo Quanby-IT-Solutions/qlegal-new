@@ -324,6 +324,8 @@ export class DoconchainAdapterService {
     filename: string
     documentStampJson: string
     userListJson?: string
+    /** When true, project creator is not auto-queued as a signer until explicitly added. */
+    creatorAsViewer?: boolean
     allowMock?: boolean
   }): Promise<{ uuid: string }> {
     const allowMock = args.allowMock ?? true
@@ -341,7 +343,7 @@ export class DoconchainAdapterService {
     const fields: Record<string, string> = {
       document_stamp: args.documentStampJson,
       user_list_editable: "true",
-      creator_as_viewer: "false",
+      creator_as_viewer: args.creatorAsViewer === true ? "true" : "false",
     }
     if (args.userListJson) fields.user_list = args.userListJson
 

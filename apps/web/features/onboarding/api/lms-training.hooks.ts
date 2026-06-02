@@ -1,9 +1,15 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 
 import { orpc } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
+
+export function invalidateAuthProfileQuery(queryClient: QueryClient): void {
+	void queryClient.invalidateQueries({
+		queryKey: api.authProfile.me.queryOptions().queryKey,
+	})
+}
 
 export function useLmsTrainingProgressQuery(enabled = true) {
 	return useQuery({
@@ -42,6 +48,7 @@ export function useLmsTrainingCertificateQuery(enabled = true) {
 		...api.integration.certificate.queryOptions(),
 		enabled,
 		staleTime: 60 * 1000,
+		refetchOnWindowFocus: true,
 	})
 }
 

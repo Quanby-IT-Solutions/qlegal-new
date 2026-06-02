@@ -76,7 +76,7 @@ export function AppointmentMeetingContent({
 		readJoinPayload(appointmentId)
 	)
 	const isGuestParticipant = isGuestInvite || payload?.participantRole === "guest_signer"
-	const aptQ = useAppointmentQuery(isGuestParticipant ? undefined : appointmentId)
+	const aptQ = useAppointmentQuery(appointmentId)
 	const issueJoin = useIssueJoinTokenMutation()
 	const issueGuestJoin = useIssueGuestJoinTokenMutation()
 	const startSession = useAppointmentStatusMutation()
@@ -650,6 +650,7 @@ export function AppointmentMeetingContent({
 											appointmentId={appointmentId}
 											isEnp={isEnp}
 											isClient={isClient}
+											isGuestParticipant={isGuestParticipant}
 											paymentStatus={paymentStatus}
 											documentSigning={documentSigning}
 										/>

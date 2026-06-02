@@ -160,7 +160,11 @@ export interface LmsCertificateResult {
 	certificateNumber?: string
 	issuedAt?: string
 	downloadUrl?: string
+	/** Direct PDF link from QLearn (often S3) when integration download route is unavailable. */
+	pdfUrl?: string
 	verifyUrl?: string
+	courseTitle?: string
+	studentName?: string
 }
 
 /** From draft §6 body — public certificate authenticity check (no user id required). */
@@ -368,9 +372,15 @@ function parseLmsCertificatePayload(
 		(typeof merged.issued_at === "string" && merged.issued_at) ||
 		undefined
 
+	const pdfUrl =
+		(typeof merged.pdfUrl === "string" && merged.pdfUrl) ||
+		(typeof merged.pdf_url === "string" && merged.pdf_url) ||
+		undefined
+
 	const downloadUrl =
 		(typeof merged.downloadUrl === "string" && merged.downloadUrl) ||
 		(typeof merged.download_url === "string" && merged.download_url) ||
+		pdfUrl ||
 		(certificateNumber ? (buildDownloadUrl(certificateNumber, classCode) ?? undefined) : undefined)
 
 	const verifyUrl =
@@ -382,12 +392,25 @@ function parseLmsCertificatePayload(
 		(typeof merged.qr_verification_url === "string" && merged.qr_verification_url) ||
 		undefined
 
+	const courseTitle =
+		(typeof merged.courseTitle === "string" && merged.courseTitle) ||
+		(typeof merged.course_title === "string" && merged.course_title) ||
+		undefined
+
+	const studentName =
+		(typeof merged.studentName === "string" && merged.studentName) ||
+		(typeof merged.student_name === "string" && merged.student_name) ||
+		undefined
+
 	return {
 		issued: true,
 		certificateNumber,
 		issuedAt,
 		downloadUrl,
+		pdfUrl: pdfUrl ?? downloadUrl,
 		verifyUrl,
+		courseTitle,
+		studentName,
 	}
 }
 
@@ -871,6 +894,31 @@ export class LmsClient implements OnModuleInit {
 		return this.getBinary(path)
 	}
 
+	/** Fetch certificate PDF from a public URL returned by certificates/query (e.g. S3 pdfUrl). */
+	async downloadCertificateFromUrl(pdfUrl: string): Promise<{ buffer: Buffer; contentType: string }> {
+		if (!pdfUrl.trim()) {
+			throw new Error("Certificate PDF URL is empty")
+		}
+		let res: Response
+		try {
+			res = await fetch(pdfUrl, { method: "GET", redirect: "follow" })
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.logger.error(`[lms] GET certificate pdfUrl network error: ${msg}`)
+			throw new Error(`LMS certificate PDF fetch failed: ${msg}`)
+		}
+		if (!res.ok) {
+			const text = await res.text().catch(() => "")
+			throw new Error(
+				`LMS certificate PDF fetch failed (${res.status}): ${text.slice(0, 500) || res.statusText}`
+			)
+		}
+		const buffer = Buffer.from(await res.arrayBuffer())
+		const contentType = res.headers.get("content-type")?.split(";")[0]?.trim() ?? "application/pdf"
+		this.logger.debug(`[lms] GET certificate pdfUrl -> ${res.status} ${buffer.byteLength} bytes`)
+		return { buffer, contentType }
+	}
+
 	private async getBinary(path: string): Promise<{ buffer: Buffer; contentType: string }> {
 		if (!this.baseUrl) {
 			throw new Error(`LmsClient.getBinary called in stub mode (path=${path})`)
@@ -993,11 +1041,21 @@ export class LmsClient implements OnModuleInit {
 		}
 		// Per draft §5 this is the only endpoint Kenneth has already marked Done, so it's
 		// the safest one to validate the base URL + auth setup against first.
-		const raw = await this.post<Record<string, unknown> | null>(
-			"/integration/certificates/query",
-			this.toCertificateRequestBody(input)
-		)
-		const parsed = parseLmsCertificatePayload(raw, input.classCode, (num, code) =>
+		let raw: Record<string, unknown> | null
+		try {
+			raw = await this.post<Record<string, unknown> | null>(
+				"/integration/certificates/query",
+				this.toCertificateRequestBody(input)
+			)
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err)
+			if (msg.includes("/integration/certificates/query") && isGatewayFailure(msg)) {
+				this.logger.warn("[lms] certificates/query gateway failure (502/504) — treating as not issued")
+				return { issued: false }
+			}
+			throw err
+		}
+		const parsed = parseLmsCertificatePayload(this.unwrapLmsPayload(raw), input.classCode, (num, code) =>
 			this.buildCertificateDownloadUrl(num, code)
 		)
 		this.logger.debug(

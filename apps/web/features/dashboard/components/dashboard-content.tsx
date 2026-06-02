@@ -59,6 +59,7 @@ import {
 	useAuthProfileMeQuery,
 	useMaintenanceNoticesQuery,
 } from "@/features/dashboard/api/dashboard.hooks"
+import { useQueryClient } from "@tanstack/react-query"
 import { BecomeEnpCard } from "@/features/dashboard/components/become-enp-card"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
 import {
@@ -68,6 +69,7 @@ import {
 	isQlearnCertificateId,
 } from "@/features/integration/lib/lms-certificate-download"
 import {
+	invalidateAuthProfileQuery,
 	useLmsTrainingCertificateQuery,
 	useSyncLmsCourseCompletionMutation,
 } from "@/features/onboarding/api/lms-training.hooks"
@@ -378,6 +380,7 @@ function issuedLmsCertificate(
 }
 
 function EnpDashboard({ profile }: { profile: UserProfile }) {
+	const queryClient = useQueryClient()
 	const apptQ = useAppointmentsQuery({ page: 1, limit: 1 })
 	const maintenanceQ = useMaintenanceNoticesQuery()
 	const pendingCount = selectAppointmentList(apptQ.data)?.statusCounts.pending ?? 0
@@ -391,9 +394,23 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const cert = certificationCopy(profile.certificateStatus)
 	const lmsEnabled = env.NEXT_PUBLIC_ENABLE_LMS_INTEGRATION === "true"
 	const certified = profile.certificateStatus === "active"
-	const qlearnCertQ = useLmsTrainingCertificateQuery(lmsEnabled && certified)
+	const qlearnCertQ = useLmsTrainingCertificateQuery(lmsEnabled)
 	const syncFromQlearn = useSyncLmsCourseCompletionMutation()
 	const qlearnCert = issuedLmsCertificate(qlearnCertQ.data as LmsTrainingCertificate | undefined)
+	const hasQlearnCertificate = Boolean(qlearnCert)
+
+	React.useEffect(() => {
+		if (!lmsEnabled || !qlearnCert?.certificateNumber) return
+		invalidateAuthProfileQuery(queryClient)
+	}, [lmsEnabled, qlearnCert?.certificateNumber, queryClient])
+
+	React.useEffect(() => {
+		if (!lmsEnabled || certified || syncFromQlearn.isPending) return
+		void syncFromQlearn.mutateAsync(undefined).then(() => {
+			void qlearnCertQ.refetch()
+		})
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-time sync when dashboard loads for uncertified ENPs
+	}, [lmsEnabled])
 	const profileCertId =
 		profile.certificateId && !isLocallyGeneratedCertificateId(profile.certificateId)
 			? profile.certificateId
@@ -401,7 +418,9 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const certId = lmsEnabled
 		? (qlearnCert?.certificateNumber ??
 			(isQlearnCertificateId(profileCertId) ? profileCertId : null) ??
-			(qlearnCertQ.isLoading ? "Loading from QLearn…" : "Not issued by QLearn yet"))
+			(qlearnCertQ.isLoading || qlearnCertQ.isFetching
+				? "Loading from QLearn…"
+				: "Not issued by QLearn yet"))
 		: displayCertificateId(profile)
 	const certRef = certRefForTile(profile)
 	const scTop = scCommissionBadge(profile)
@@ -538,17 +557,23 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 							Issued {new Date(qlearnCert.issuedAt).toLocaleDateString()} · download pulls the PDF
 							from QLearn ({qlearnCert.certificateNumber})
 						</p>
-					) : lmsEnabled && certified && !qlearnCertQ.isLoading ? (
+					) : lmsEnabled && !qlearnCertQ.isLoading && !qlearnCertQ.isFetching ? (
 						<p className="text-muted-foreground text-sm">
-							QLearn has not returned a certificate yet. Click refresh after completing the Final
-							Quiz on QLearn.
+							QLearn has not returned a certificate yet. Finish the Final Quiz on QLearn, then click
+							Refresh from QLearn.
 						</p>
 					) : null}
 					<div className="flex flex-wrap gap-2">
 						<Button
 							type="button"
 							size="lg"
-							disabled={!certified || (lmsEnabled && !qlearnCert && qlearnCertQ.isLoading)}
+							disabled={
+								lmsEnabled
+									? !hasQlearnCertificate &&
+										!isQlearnCertificateId(profileCertId) &&
+										(qlearnCertQ.isLoading || qlearnCertQ.isFetching)
+									: !certified
+							}
 							onClick={onDownloadCertificate}
 						>
 							<HugeiconsIcon icon={Download04FreeIcons} className="mr-2 size-4" strokeWidth={2} />

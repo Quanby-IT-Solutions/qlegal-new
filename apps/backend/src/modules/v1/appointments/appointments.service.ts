@@ -48,6 +48,7 @@ import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc
 import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
+import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import { FilesService } from "../files/files.service"
 import { RegistryService } from "../registry/registry.service"
 import type { SessionsService } from "../sessions/sessions.service"
@@ -408,7 +409,7 @@ export class AppointmentsService {
 		const [row] = await db.select().from(appointments).where(eq(appointments.id, id)).limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${id} not found` })
 
-		this.assertAppointmentAccess(ctx, row)
+		await this.assertAppointmentParticipantAccess(ctx, row)
 		return (await this.shapeMany([row]))[0]!
 	}
 
@@ -425,7 +426,7 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		this.assertAppointmentAccess(ctx, row)
+		await this.assertAppointmentParticipantAccess(ctx, row)
 
 		return this.loadBookedDocumentTypes(appointmentId)
 	}
@@ -493,7 +494,7 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		this.assertAppointmentAccess(ctx, row)
+		await this.assertAppointmentParticipantAccess(ctx, row)
 
 		try {
 			const links = await db
@@ -612,7 +613,7 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		this.assertAppointmentAccess(ctx, row)
+		await this.assertAppointmentParticipantAccess(ctx, row)
 
 		const links = await db
 			.select({
@@ -2200,6 +2201,15 @@ export class AppointmentsService {
 		}
 
 		return shaped
+	}
+
+	private async assertAppointmentParticipantAccess(
+		ctx: QlegalSessionContext,
+		row: typeof appointments.$inferSelect
+	) {
+		if (ctx.userId === row.enpUserId || ctx.userId === row.clientUserId) return
+		if (await isSessionRoomGuestForAppointment(row.id, ctx.userId)) return
+		throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
 	}
 
 	private assertAppointmentAccess(

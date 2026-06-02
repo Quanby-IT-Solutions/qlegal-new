@@ -715,12 +715,14 @@ export function SessionDocumentsPanel({
 	appointmentId,
 	isEnp,
 	isClient,
+	isGuestParticipant = false,
 	paymentStatus,
 	documentSigning,
 }: {
 	appointmentId: string
 	isEnp: boolean
 	isClient: boolean
+	isGuestParticipant?: boolean
 	paymentStatus?: MeetingPaymentStatus
 	documentSigning: ReturnType<typeof useDocumentSigning>
 }) {
@@ -764,6 +766,7 @@ export function SessionDocumentsPanel({
 	)
 	const currentUserId = profile?.id
 	const currentUserEmail = profile?.email
+	const canUploadDocuments = isEnp || (isClient && !isGuestParticipant)
 	const participantsLoaded = participantsQ.isSuccess
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 
@@ -843,7 +846,9 @@ export function SessionDocumentsPanel({
 					<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
 						{isEnp
 							? "Upload instruments for this live session. Everyone in the meeting can view them here."
-							: "Upload documents for this session. The ENP will create the signing project."}
+							: isGuestParticipant
+								? "Documents for this session appear here. Sign when the notary assigns you as a witness."
+								: "Upload documents for this session. The ENP will create the signing project."}
 					</p>
 					<details className="bg-muted/40 rounded-md border px-3 py-2">
 						<summary className="cursor-pointer list-none text-xs font-medium">
@@ -868,7 +873,7 @@ export function SessionDocumentsPanel({
 							</li>
 						</ol>
 					</details>
-					{!hasBookedSections ? (
+					{canUploadDocuments && !hasBookedSections ? (
 						<Button
 							type="button"
 							variant="outline"
@@ -905,7 +910,9 @@ export function SessionDocumentsPanel({
 				{!q.isLoading && !bookedTypesQ.isLoading && items.length === 0 && !hasBookedSections ? (
 					<Card className="shadow-sm">
 						<CardContent className="text-muted-foreground px-3 py-6 text-xs leading-relaxed">
-							No documents uploaded yet. Use Upload document to add one.
+							{isGuestParticipant
+								? "No documents in this session yet. The notary will upload instruments for signing."
+								: "No documents uploaded yet. Use Upload document to add one."}
 						</CardContent>
 					</Card>
 				) : null}
@@ -922,19 +929,21 @@ export function SessionDocumentsPanel({
 												PDF(s) for this type.
 											</p>
 										</div>
-										<Button
-											type="button"
-											variant="outline"
-											size="sm"
-											className="shrink-0"
-											disabled={!appointment}
-											onClick={() => {
-												setUploadTarget(section.type)
-												setUploadOpen(true)
-											}}
-										>
-											+ Upload
-										</Button>
+										{canUploadDocuments ? (
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												className="shrink-0"
+												disabled={!appointment}
+												onClick={() => {
+													setUploadTarget(section.type)
+													setUploadOpen(true)
+												}}
+											>
+												+ Upload
+											</Button>
+										) : null}
 									</div>
 									{section.items.length === 0 ? (
 										<p className="text-muted-foreground border-border rounded-md border border-dashed px-3 py-4 text-xs">
