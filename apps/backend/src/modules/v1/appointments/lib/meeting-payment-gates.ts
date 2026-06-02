@@ -58,8 +58,7 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 	const succeeded = await findSucceededMeetingPaymentIntent(appointmentId)
 	if (!succeeded) {
 		throw new ORPCError("FORBIDDEN", {
-			message:
-				"Complete session fee payment before viewing or downloading notarized documents",
+			message: "Complete session fee payment before viewing or downloading notarized documents",
 		})
 	}
 }

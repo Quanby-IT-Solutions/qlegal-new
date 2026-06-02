@@ -12,7 +12,6 @@ import type {
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import { Spinner } from "@/core/components/ui/spinner"
 import {
 	Card,
 	CardContent,
@@ -22,6 +21,7 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Separator } from "@/core/components/ui/separator"
+import { Spinner } from "@/core/components/ui/spinner"
 import { orpc } from "@/services/orpc/client"
 import {
 	useLmsTrainingProgressQuery,
