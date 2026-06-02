@@ -31,15 +31,17 @@ export async function SiteNavServer({ children }: { children?: React.ReactNode }
 		: null
 
 	let role: SiteRole | null = null
+	let complianceAuditAccess = false
 	if (session) {
 		const profile = await loadDashboardProfile()
 		if (profile) {
 			role = siteRoleFromUserProfile(profile.role)
+			complianceAuditAccess = profile.role === "admin" || profile.complianceAuditAccess === true
 		}
 	}
 
 	return (
-		<SiteNav user={user} role={role}>
+		<SiteNav user={user} role={role} complianceAuditAccess={complianceAuditAccess}>
 			{children}
 		</SiteNav>
 	)

@@ -58,11 +58,16 @@ export class SessionContextService {
 			| {
 					deletedAt: (typeof users.deletedAt)["_"]["data"] | null
 					platformRole: (typeof users.platformRole)["_"]["data"]
+					complianceAuditAccess: (typeof users.complianceAuditAccess)["_"]["data"]
 			  }
 			| undefined
 		try {
 			;[userRow] = await db
-				.select({ deletedAt: users.deletedAt, platformRole: users.platformRole })
+				.select({
+					deletedAt: users.deletedAt,
+					platformRole: users.platformRole,
+					complianceAuditAccess: users.complianceAuditAccess,
+				})
 				.from(users)
 				.where(eq(users.id, userId))
 				.limit(1)
@@ -118,6 +123,7 @@ export class SessionContextService {
 			sessionId,
 			role,
 			subOrgIds: [...subOrgIdSet],
+			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 		}
 	}
 }

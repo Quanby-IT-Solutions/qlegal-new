@@ -40,12 +40,11 @@ import { useDocumentSigning } from "@/features/appointments/api/use-document-sig
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { uploadMeetingRecordingFile } from "@/features/appointments/lib/upload-appointment-file"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
-import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
 import { env } from "@/env"
 
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
-import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
+import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
 import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
 import { MeetingPaymentPanel } from "./meeting/meeting-payment-panel"
@@ -77,7 +76,7 @@ export function AppointmentMeetingContent({
 		readJoinPayload(appointmentId)
 	)
 	const isGuestParticipant = isGuestInvite || payload?.participantRole === "guest_signer"
-	const aptQ = useAppointmentQuery(isGuestParticipant ? undefined : appointmentId)
+	const aptQ = useAppointmentQuery(appointmentId)
 	const issueJoin = useIssueJoinTokenMutation()
 	const issueGuestJoin = useIssueGuestJoinTokenMutation()
 	const startSession = useAppointmentStatusMutation()
@@ -86,9 +85,8 @@ export function AppointmentMeetingContent({
 	)
 	const deleteRecording = useDeleteMeetingRecordingMutation(appointmentId)
 	const [error, setError] = React.useState<string | null>(null)
-	const [guestNeedsIdentity, setGuestNeedsIdentity] = React.useState(false)
-	const [guestIdentityOk, setGuestIdentityOk] = React.useState(false)
 	const [guestGeoOk, setGuestGeoOk] = React.useState(false)
+	const [guestPrejoinReady, setGuestPrejoinReady] = React.useState(false)
 	const authRedirectedRef = React.useRef(false)
 	const guestPreparedRef = React.useRef(false)
 	const endedLocallyRef = React.useRef(false)
@@ -98,7 +96,7 @@ export function AppointmentMeetingContent({
 	const apt = aptQ.data as Appointment | undefined
 	const isEnp = payload?.participantRole === "enp"
 	const isClient = payload?.participantRole === "client"
-	const paymentQ = useMeetingPaymentStatusQuery(isGuestParticipant ? undefined : appointmentId)
+	const paymentQ = useMeetingPaymentStatusQuery(appointmentId)
 	const paymentStatus = paymentQ.data as MeetingPaymentStatus | undefined
 	const paymentBlocked = Boolean(paymentStatus?.required && !paymentStatus.paid)
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
@@ -165,9 +163,12 @@ export function AppointmentMeetingContent({
 			if (p.status === "succeeded" && payload?.participantRole === "enp") {
 				toast.success("Client payment received. You can end the session when ready.")
 			}
+			if (p.status === "succeeded" && isGuestParticipant) {
+				toast.success("Session payment received. Notarized documents are now available.")
+			}
 		})
 		return () => offPayment()
-	}, [appointmentId, paymentQ, payload?.participantRole])
+	}, [appointmentId, paymentQ, payload?.participantRole, isGuestParticipant])
 
 	React.useEffect(() => {
 		if (!isGuestInvite || sessionPending || session?.user?.id) return
@@ -187,7 +188,6 @@ export function AppointmentMeetingContent({
 	async function prepareGuestJoin() {
 		if (!guestInviteToken) return
 		setError(null)
-		setGuestNeedsIdentity(false)
 		const join = (await issueGuestJoin.mutateAsync({
 			appointmentId,
 			guestInviteToken,
@@ -207,8 +207,7 @@ export function AppointmentMeetingContent({
 
 		if (isGuestInvite) {
 			if (sessionPending || !session?.user?.id) return undefined
-			if (guestNeedsIdentity && !guestIdentityOk) return undefined
-			if (!guestGeoOk) return undefined
+			if (!guestPrejoinReady) return undefined
 			if (guestPreparedRef.current) return undefined
 			guestPreparedRef.current = true
 			;(async () => {
@@ -217,14 +216,12 @@ export function AppointmentMeetingContent({
 				} catch (e) {
 					guestPreparedRef.current = false
 					if (cancelled) return
-					const msg = getOrpcMutationErrorMessage(
-						e,
-						"Could not join this meeting. Ask the notary to confirm the session is live."
+					setError(
+						getOrpcMutationErrorMessage(
+							e,
+							"Could not join this meeting. Ask the notary to confirm the session is live."
+						)
 					)
-					if (/identity|hyperverge|liveness|google/i.test(msg)) {
-						setGuestNeedsIdentity(true)
-					}
-					setError(msg)
 				}
 			})()
 			return () => {
@@ -269,20 +266,18 @@ export function AppointmentMeetingContent({
 		appointmentId,
 		apt?.id,
 		apt?.status,
-		guestGeoOk,
-		guestIdentityOk,
 		guestInviteToken,
-		guestNeedsIdentity,
+		guestPrejoinReady,
 		isGuestInvite,
 		session?.user?.id,
 		sessionPending,
 	])
 
 	React.useEffect(() => {
-		if (!isGuestInvite || !guestIdentityOk || !session?.user?.id) return
+		if (!isGuestInvite || !guestPrejoinReady || !session?.user?.id) return
 		if (readJoinPayload(appointmentId)) return
 		guestPreparedRef.current = false
-	}, [appointmentId, guestGeoOk, guestIdentityOk, isGuestInvite, session?.user?.id])
+	}, [appointmentId, guestPrejoinReady, isGuestInvite, session?.user?.id])
 
 	function onLeave() {
 		if (!isGuestParticipant && paymentBlocked && isClient) {
@@ -331,28 +326,16 @@ export function AppointmentMeetingContent({
 		return <p className="text-muted-foreground text-sm">Redirecting to sign in…</p>
 	}
 
-	if (isGuestInvite && ((guestNeedsIdentity && !guestIdentityOk) || !guestGeoOk)) {
+	if (isGuestInvite && guestInviteToken && !guestPrejoinReady) {
 		return (
-			<div className="mx-auto max-w-lg space-y-4 px-4 py-8">
-				<h1 className="text-lg font-semibold tracking-tight">Join live session</h1>
-				<p className="text-muted-foreground text-sm">
-					Complete the checks below, then you will enter the meeting automatically.
-				</p>
-				{guestNeedsIdentity && !guestIdentityOk ? (
-					<LobbyHypervergeLivenessCheck
-						appointmentId={appointmentId}
-						guestInviteToken={guestInviteToken}
-						onVerifiedChange={setGuestIdentityOk}
-					/>
-				) : null}
-				<LobbyLocationBlocker
-					appointmentId={appointmentId}
-					role="guest_signer"
-					livenessVerified={!guestNeedsIdentity || guestIdentityOk}
-					onVerifiedChange={setGuestGeoOk}
-				/>
-				{error ? <p className="text-destructive text-sm">{error}</p> : null}
-			</div>
+			<GuestMeetingPrejoinChecks
+				appointmentId={appointmentId}
+				guestInviteToken={guestInviteToken}
+				geoOk={guestGeoOk}
+				errorMessage={error}
+				onGeoVerifiedChange={setGuestGeoOk}
+				onAllStepsReady={setGuestPrejoinReady}
+			/>
 		)
 	}
 
@@ -422,13 +405,11 @@ export function AppointmentMeetingContent({
 						variant="outline"
 						onClick={() => {
 							guestPreparedRef.current = false
+							setGuestPrejoinReady(false)
+							setGuestGeoOk(false)
 							setError(null)
 							void prepareGuestJoin().catch(e => {
-								const msg = getOrpcMutationErrorMessage(e, "Could not join the meeting.")
-								if (/identity|hyperverge|liveness|google/i.test(msg)) {
-									setGuestNeedsIdentity(true)
-								}
-								setError(msg)
+								setError(getOrpcMutationErrorMessage(e, "Could not join the meeting."))
 							})
 						}}
 					>
@@ -672,6 +653,7 @@ export function AppointmentMeetingContent({
 											appointmentId={appointmentId}
 											isEnp={isEnp}
 											isClient={isClient}
+											isGuestParticipant={isGuestParticipant}
 											paymentStatus={paymentStatus}
 											documentSigning={documentSigning}
 										/>

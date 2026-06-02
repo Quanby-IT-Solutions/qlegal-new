@@ -9,6 +9,7 @@ import type {
 	LobbyCheckResult,
 	NotarialSession,
 	SessionChatMessage,
+	SessionGuestIntendedRole,
 	SessionStatus,
 } from "@repo/contracts"
 import {
@@ -166,18 +167,28 @@ export class SessionsService {
 			if (!hv) {
 				return {
 					kind: "identity_required",
-					detail: "Complete Hyperverge liveness verification in the lobby before joining.",
+					detail:
+						"Complete identity verification (government ID), session liveness, and location on the join screen before entering the meeting.",
 				}
 			}
 		}
 
 		const displayName = await this.loadDisplayName(ctx.userId)
+		const guestKycComplete = await this.hasSuccessfulHyperverge(ctx.userId)
+		const guestLivenessComplete = (
+			await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId)
+		).ok
+		const guestIntendedRole = room.guestInviteIntendedRole ?? undefined
+
 		return {
 			kind: "ok",
 			sessionRoomId: room.id,
 			livekitRoomName: room.livekitRoomName,
 			participantRole: "guest_signer",
 			displayName,
+			guestIntendedRole,
+			guestKycComplete,
+			guestLivenessComplete,
 			...lobbyMeta,
 		}
 	}
@@ -278,7 +289,7 @@ export class SessionsService {
 			throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		}
 
-		const { token, expiresAt } = await this.mintGuestInviteToken(room.id)
+		const { token, expiresAt } = await this.mintGuestInviteToken(room.id, input.intendedRole)
 		const joinMeetingUrl = this.buildGuestMeetingUrl(input.appointmentId, token)
 
 		if (input.sendEmail) {
@@ -477,7 +488,8 @@ export class SessionsService {
 	}
 
 	private async mintGuestInviteToken(
-		sessionRoomId: string
+		sessionRoomId: string,
+		intendedRole?: SessionGuestIntendedRole
 	): Promise<{ token: string; expiresAt: Date }> {
 		const token = randomBytes(24).toString("base64url")
 		const hash = sha256Hex(token)
@@ -489,6 +501,7 @@ export class SessionsService {
 			.set({
 				guestInviteTokenHash: hash,
 				guestInviteExpiresAt: expiresAt,
+				guestInviteIntendedRole: intendedRole ?? null,
 				updatedAt: now,
 			})
 			.where(eq(sessionRooms.id, sessionRoomId))

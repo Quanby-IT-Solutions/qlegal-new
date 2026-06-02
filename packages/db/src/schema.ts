@@ -19,6 +19,8 @@ export const users = createTable("users", t => ({
 		.notNull()
 		.default("none")
 		.$type<"none" | "admin" | "sub_org_admin">(),
+	/** Grant for read-only data-sharing audit access (GF-16, GF-26). NOT a role. */
+	complianceAuditAccess: t.boolean("compliance_audit_access").notNull().default(false),
 	deletedAt: t.timestamp("deleted_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -229,6 +231,7 @@ export const fileObjects = createTable(
 				| "generated_certificate"
 				| "registry_pdf"
 				| "appointment_attachment"
+				| "compliance_export"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")
@@ -398,6 +401,78 @@ export const auditEvents = createTable(
 		index("audit_events_actor_user_id_idx").on(t.actorUserId),
 		index("audit_events_sub_org_id_idx").on(t.subOrgId),
 		index("audit_events_event_type_idx").on(t.eventType),
+	]
+)
+
+// ============================================================================
+// COMPLIANCE AUDIT — tamper-evident data-sharing access trail (GF-16, GF-26)
+// Electronic Notarization Data Sharing Guidelines
+// ============================================================================
+
+/** Append-only, hash-chained. rowHash = sha256(prevHash || canonicalJson(core)). */
+export const complianceAccessLog = createTable(
+	"compliance_access_log",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		actorUserId: t
+			.text("actor_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		/** Session role at access time: admin | sub_org_admin | client | none. */
+		actorRole: t.text("actor_role"),
+		/** view_commission | view_enb | view_document | view_recording | list_query | export | verify_chain */
+		action: t.text("action").notNull(),
+		/** enp_profile | registry_act | file_object | enb | compliance_export */
+		targetType: t.text("target_type"),
+		targetId: t.text("target_id"),
+		/** filters, ip, userAgent, exportId, format, etc. */
+		context: t.jsonb("context"),
+		prevHash: t.text("prev_hash"),
+		rowHash: t.text("row_hash").notNull().unique(),
+		occurredAt: t.timestamp("occurred_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("compliance_access_log_actor_idx").on(t.actorUserId),
+		index("compliance_access_log_action_idx").on(t.action),
+		index("compliance_access_log_occurred_at_idx").on(t.occurredAt),
+	]
+)
+
+/** One row per export job (S-02). The export action is also appended to the access log. */
+export const complianceExports = createTable(
+	"compliance_exports",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		actorUserId: t
+			.text("actor_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		/** commission_records | enb | notarized_documents | av_recordings */
+		dataset: t.text("dataset").notNull(),
+		format: t.text("format").notNull().$type<"csv" | "json">(),
+		filter: t.jsonb("filter"),
+		rowCount: t.integer("row_count").notNull().default(0),
+		fileObjectId: t.text("file_object_id").references(() => fileObjects.id, {
+			onDelete: "set null",
+		}),
+		/** sha256 of the export artifact bytes */
+		exportSha256: t.text("export_sha256").notNull(),
+		/** access-log head rowHash at export time (binds export to the trail) */
+		chainHeadHash: t.text("chain_head_hash"),
+		/** HMAC of the manifest (admissibility) */
+		manifestSignature: t.text("manifest_signature"),
+		manifest: t.jsonb("manifest"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("compliance_exports_actor_idx").on(t.actorUserId),
+		index("compliance_exports_dataset_idx").on(t.dataset),
 	]
 )
 
@@ -866,6 +941,10 @@ export const appointmentDocuments = createTable(
 		displayName: t.text("display_name"),
 		/** Preset (e.g. JURAT) or custom act type entered by ENP */
 		documentType: t.text("document_type"),
+		/** Booked ENP service type this instrument belongs to (from client booking). */
+		enpDocumentTypeId: t
+			.text("enp_document_type_id")
+			.references(() => enpDocumentTypes.id, { onDelete: "restrict" }),
 		/** Notarial fee in PHP (ENP sets at upload or when initiating signing). */
 		feePhp: t.integer("fee_php"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
@@ -873,6 +952,7 @@ export const appointmentDocuments = createTable(
 	t => [
 		primaryKey({ columns: [t.appointmentId, t.fileObjectId] }),
 		index("appointment_documents_file_object_id_idx").on(t.fileObjectId),
+		index("appointment_documents_enp_document_type_id_idx").on(t.enpDocumentTypeId),
 	]
 )
 
@@ -963,6 +1043,79 @@ export const documentReviewRequestFiles = createTable(
 )
 
 // ============================================================================
+// ENP DOCUMENT TYPES (custom catalog + pricing)
+// ============================================================================
+
+export const enpDocumentTypes = createTable(
+	"enp_document_types",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		name: t.text("name").notNull(),
+		pricePhp: t.integer("price_php").notNull(),
+		isActive: t.boolean("is_active").notNull().default(true),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("enp_document_types_enp_user_id_idx").on(t.enpUserId),
+		index("enp_document_types_is_active_idx").on(t.isActive),
+	]
+)
+
+export const appointmentDocumentTypes = createTable(
+	"appointment_document_types",
+	t => ({
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		enpDocumentTypeId: t
+			.text("enp_document_type_id")
+			.notNull()
+			.references(() => enpDocumentTypes.id, { onDelete: "restrict" }),
+		/** Freeze the price at booking time for auditability. */
+		pricePhpSnapshot: t.integer("price_php_snapshot").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.appointmentId, t.enpDocumentTypeId] }),
+		index("appointment_document_types_appointment_id_idx").on(t.appointmentId),
+		index("appointment_document_types_enp_document_type_id_idx").on(t.enpDocumentTypeId),
+	]
+)
+
+export const documentReviewRequestDocumentTypes = createTable(
+	"document_review_request_document_types",
+	t => ({
+		reviewRequestId: t
+			.text("review_request_id")
+			.notNull()
+			.references(() => documentReviewRequests.id, { onDelete: "cascade" }),
+		enpDocumentTypeId: t
+			.text("enp_document_type_id")
+			.notNull()
+			.references(() => enpDocumentTypes.id, { onDelete: "restrict" }),
+		/** Freeze the price at request time for auditability. */
+		pricePhpSnapshot: t.integer("price_php_snapshot").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.reviewRequestId, t.enpDocumentTypeId] }),
+		index("document_review_request_document_types_review_request_id_idx").on(t.reviewRequestId),
+		index("document_review_request_document_types_enp_document_type_id_idx").on(
+			t.enpDocumentTypeId
+		),
+	]
+)
+
+// ============================================================================
 // NOTARIAL VIDEO SESSIONS + IN-SESSION CHAT (E5)
 // ============================================================================
 
@@ -980,6 +1133,8 @@ export const sessionRooms = createTable(
 		livekitRoomName: t.text("livekit_room_name").notNull().unique(),
 		guestInviteTokenHash: t.text("guest_invite_token_hash"),
 		guestInviteExpiresAt: t.timestamp("guest_invite_expires_at"),
+		/** principal | witness — set when ENP mints a session guest invite link */
+		guestInviteIntendedRole: t.text("guest_invite_intended_role").$type<"principal" | "witness">(),
 		startedAt: t.timestamp("started_at").notNull().defaultNow(),
 		endedAt: t.timestamp("ended_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
@@ -1134,6 +1289,8 @@ export const relations = defineRelations(
 		clientProfiles,
 		enpProfiles,
 		auditEvents,
+		complianceAccessLog,
+		complianceExports,
 		maintenanceWindows,
 		paymentIntents,
 		examVersions,
@@ -1290,6 +1447,22 @@ export const relations = defineRelations(
 			subOrg: r.one.subOrgs({
 				from: r.auditEvents.subOrgId,
 				to: r.subOrgs.id,
+			}),
+		},
+		complianceAccessLog: {
+			actor: r.one.users({
+				from: r.complianceAccessLog.actorUserId,
+				to: r.users.id,
+			}),
+		},
+		complianceExports: {
+			actor: r.one.users({
+				from: r.complianceExports.actorUserId,
+				to: r.users.id,
+			}),
+			fileObject: r.one.fileObjects({
+				from: r.complianceExports.fileObjectId,
+				to: r.fileObjects.id,
 			}),
 		},
 		paymentIntents: {
@@ -1525,6 +1698,8 @@ export const schema = Object.assign(
 		clientProfiles,
 		enpProfiles,
 		auditEvents,
+		complianceAccessLog,
+		complianceExports,
 		maintenanceWindows,
 		paymentIntents,
 		examVersions,

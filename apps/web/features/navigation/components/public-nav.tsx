@@ -33,6 +33,12 @@ export function PublicNav({ user }: { user: PublicNavUser | null }) {
 					) : (
 						<>
 							<Link
+								href={"/verify/document" as Route}
+								className={buttonVariants({ variant: "ghost", size: "sm" })}
+							>
+								Verify document
+							</Link>
+							<Link
 								href={"/login" as Route}
 								className={buttonVariants({ variant: "ghost", size: "sm" })}
 							>

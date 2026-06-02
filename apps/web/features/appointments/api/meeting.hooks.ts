@@ -14,13 +14,27 @@ import { uploadPrincipalMeetingDocumentFile } from "@/features/appointments/lib/
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
 const api = orpc as any
 
-export function useAppointmentAttachmentsQuery(appointmentId: string | undefined) {
+export function useAppointmentAttachmentsQuery(
+	appointmentId: string | undefined,
+	options?: { enabled?: boolean }
+) {
 	return useQuery({
 		...api.appointment.listAttachments.queryOptions({
 			input: { id: appointmentId ?? "__skip__" },
 		}),
-		enabled: Boolean(appointmentId),
+		enabled: Boolean(appointmentId) && options?.enabled !== false,
 		staleTime: 15 * 1000,
+		retry: 1,
+	})
+}
+
+export function useAppointmentBookedDocumentTypesQuery(appointmentId: string | undefined) {
+	return useQuery({
+		...api.appointment.listBookedDocumentTypes.queryOptions({
+			input: { id: appointmentId ?? "__skip__" },
+		}),
+		enabled: Boolean(appointmentId),
+		staleTime: 30 * 1000,
 		retry: 1,
 	})
 }
@@ -107,6 +121,7 @@ export function useLinkMeetingDocumentMutation(appointmentId: string) {
 			fileObjectId: string
 			documentName: string
 			documentType: string
+			enpDocumentTypeId?: string
 			feePhp: number
 		}) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -273,12 +288,18 @@ export function useCreateMeetingDocumentProjectMutation(appointmentId: string) {
 export function usePrincipalMeetingDocumentUploadMutation(appointmentId: string) {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { file: File; documentName: string; documentType: string }) =>
+		mutationFn: async (input: {
+			file: File
+			documentName: string
+			documentType: string
+			enpDocumentTypeId?: string
+		}) =>
 			uploadPrincipalMeetingDocumentFile({
 				file: input.file,
 				appointmentId,
 				documentName: input.documentName,
 				documentType: input.documentType,
+				enpDocumentTypeId: input.enpDocumentTypeId,
 			}),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({

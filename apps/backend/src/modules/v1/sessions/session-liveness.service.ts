@@ -24,7 +24,7 @@ import {
 import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
-import { env } from "@/config/env.config"
+import { env, publicAppUrl } from "@/config/env.config"
 
 type StartDto = V1Outputs["session"]["startHostedLiveness"]
 type StatusDto = V1Outputs["session"]["getSessionLivenessStatus"]
@@ -119,6 +119,18 @@ export class SessionLivenessService {
 		client: typeof clientProfiles.$inferSelect | undefined
 	): boolean {
 		return enp?.identityStatus === "verified" || client?.identityStatus === "verified"
+	}
+
+	private async hasSuccessfulHyperverge(userId: string): Promise<boolean> {
+		const [row] = await db
+			.select({ id: hypervergeTransactions.id })
+			.from(hypervergeTransactions)
+			.where(
+				and(eq(hypervergeTransactions.userId, userId), eq(hypervergeTransactions.status, "success"))
+			)
+			.orderBy(desc(hypervergeTransactions.createdAt))
+			.limit(1)
+		return !!row
 	}
 
 	private async fetchReferenceFromTransaction(hvTransactionId: string): Promise<string | null> {
@@ -228,12 +240,19 @@ export class SessionLivenessService {
 		await this.assertLobbyLivenessAccess(userId, appointmentId, guestInviteToken)
 
 		const transactionId = generateLivenessTransactionId(userId)
-		const lobbyParams = new URLSearchParams()
 		const trimmedGuest = guestInviteToken?.trim()
-		if (trimmedGuest) lobbyParams.set("guest", trimmedGuest)
-		const lobbyQuery = lobbyParams.toString()
-		const lobbyUrl = `${webAppBaseUrl()}/appointments/${appointmentId}/lobby${lobbyQuery ? `?${lobbyQuery}` : ""}`
-		const callbackUrl = `${webAppBaseUrl()}/appointments/liveness/callback?redirect=${encodeURIComponent(lobbyUrl)}&appointmentId=${encodeURIComponent(appointmentId)}`
+		const returnParams = new URLSearchParams()
+		if (trimmedGuest) returnParams.set("guest", trimmedGuest)
+		const returnQuery = returnParams.toString()
+		const returnPath = trimmedGuest
+			? `${publicAppUrl().replace(/\/$/, "")}/appointments/${appointmentId}/meeting${returnQuery ? `?${returnQuery}` : ""}`
+			: `${webAppBaseUrl()}/appointments/${appointmentId}/lobby`
+		const callbackParams = new URLSearchParams({
+			redirect: returnPath,
+			appointmentId,
+		})
+		if (trimmedGuest) callbackParams.set("guest", trimmedGuest)
+		const callbackUrl = `${webAppBaseUrl()}/appointments/liveness/callback?${callbackParams.toString()}`
 
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		const [client] = await db
@@ -242,10 +261,12 @@ export class SessionLivenessService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 		const identityVerified = this.isIdentityVerified(enp, client)
-		if (!identityVerified) {
+		const guestKycComplete = trimmedGuest ? await this.hasSuccessfulHyperverge(userId) : false
+		if (!identityVerified && !(trimmedGuest && guestKycComplete)) {
 			throw new ORPCError("PRECONDITION_FAILED", {
-				message:
-					"Complete identity verification on your Profile first, then run the session liveness check.",
+				message: trimmedGuest
+					? "Complete identity verification (government ID) in this session first, then run the liveness check."
+					: "Complete identity verification on your Profile first, then run the session liveness check.",
 			})
 		}
 

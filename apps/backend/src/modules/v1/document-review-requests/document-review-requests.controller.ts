@@ -21,7 +21,13 @@ function requireAuthSession(session: UserSession): string {
 function resolveQlegalContext(context: unknown, session: UserSession): QlegalSessionContext {
 	const qlegal = readQlegal(context)
 	if (!qlegal?.userId) {
-		return { userId: session.user!.id, sessionId: "unknown", role: "none", subOrgIds: [] }
+		return {
+			userId: session.user!.id,
+			sessionId: "unknown",
+			role: "none",
+			subOrgIds: [],
+			complianceAuditAccess: false,
+		}
 	}
 	if (qlegal.userId !== session.user!.id) {
 		throw new ORPCError("FORBIDDEN", {

@@ -51,6 +51,8 @@ export const CreateAppointmentSchema = z.object({
 	notes: z.string().optional(),
 	notarizationType: AppointmentNotarizationTypeEnum,
 	sessionMode: AppointmentSessionModeEnum,
+	/** ENP-configured document type IDs selected by the client (1+ required). */
+	documentTypeIds: z.array(z.string().min(1)).min(1).max(10),
 	/** File IDs already uploaded as `appointment_attachment` in `qlegal-documents` */
 	documentFileIds: z.array(z.string().min(1)).max(20).optional().default([]),
 	/** Plaintext invite token when booking via an ENP share link */
@@ -88,6 +90,13 @@ export const MeetingDocumentTypePresetEnum = z.enum([
 	"AFFIRMATION",
 ])
 
+export const AppointmentBookedDocumentTypeSchema = z.object({
+	/** ENP document type id selected at booking */
+	id: z.string(),
+	name: z.string(),
+	pricePhpSnapshot: z.number().int().positive(),
+})
+
 export const AppointmentAttachmentSchema = z.object({
 	/** Synthetic id for stable React keys */
 	id: z.string(),
@@ -98,6 +107,8 @@ export const AppointmentAttachmentSchema = z.object({
 	documentName: z.string().optional(),
 	/** Preset code or custom act type label */
 	documentType: z.string().optional(),
+	/** Booked ENP service type this instrument belongs to */
+	enpDocumentTypeId: z.string().optional(),
 	sizeBytes: z.number().int().nonnegative().optional(),
 	/** Latest meeting signing project for this file (ENP-owned), when present */
 	quicksignProjectId: z.string().nullable().optional(),
@@ -127,6 +138,7 @@ export const LinkMeetingDocumentInputSchema = z
 		fileObjectId: z.string().min(1),
 		documentName: z.string().min(1).max(255),
 		documentType: z.string().min(1).max(120),
+		enpDocumentTypeId: z.string().min(1).optional(),
 		feePhp: z.number().int().positive(),
 	})
 	.strict()
@@ -170,10 +182,19 @@ export const DeleteMeetingDocumentResultSchema = z.object({
 	fileObjectId: z.string(),
 })
 
+export const MeetingFeeBreakdownSchema = z.object({
+	notarialFeePhp: z.number().int().nonnegative(),
+	convenienceFeePhp: z.number().int().nonnegative(),
+	processingFeePhp: z.number().int().nonnegative(),
+	vatPhp: z.number().int().nonnegative(),
+	totalPhp: z.number().int().nonnegative(),
+})
+
 export const MeetingPaymentStatusSchema = z.object({
 	appointmentId: z.string(),
 	required: z.boolean(),
 	totalFeePhp: z.number().int().nonnegative(),
+	breakdown: MeetingFeeBreakdownSchema,
 	paid: z.boolean(),
 	paymentIntentId: z.string().nullable(),
 	status: z
@@ -237,6 +258,7 @@ export const RotateBookingInviteResponseSchema = z.object({
 	expiresAt: z.string(),
 })
 
+export type AppointmentBookedDocumentType = z.infer<typeof AppointmentBookedDocumentTypeSchema>
 export type AppointmentAttachment = z.infer<typeof AppointmentAttachmentSchema>
 export type MeetingRecording = z.infer<typeof MeetingRecordingSchema>
 export type MeetingDocumentTypePreset = z.infer<typeof MeetingDocumentTypePresetEnum>
@@ -248,5 +270,6 @@ export type ListAppointmentsInput = z.infer<typeof ListAppointmentsInputSchema>
 export type DirectorySearchInput = z.infer<typeof DirectorySearchSchema>
 export type NotaryDirectoryEntry = z.infer<typeof NotaryDirectoryEntrySchema>
 export type ResolvedBookingInvite = z.infer<typeof ResolvedBookingInviteSchema>
+export type MeetingFeeBreakdown = z.infer<typeof MeetingFeeBreakdownSchema>
 export type MeetingPaymentStatus = z.infer<typeof MeetingPaymentStatusSchema>
 export type CreateMeetingPaymentResult = z.infer<typeof CreateMeetingPaymentResultSchema>

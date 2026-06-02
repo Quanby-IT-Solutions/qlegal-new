@@ -10,6 +10,10 @@ import { buttonVariants } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 import { useSessionLivenessResult } from "@/features/appointments/hooks/use-session-liveness-result"
+import {
+	readGuestInviteTokenFromSearchParams,
+	readGuestInviteTokenFromUrl,
+} from "@/features/appointments/lib/guest-session-url"
 
 export default function AppointmentLivenessCallbackPage() {
 	const searchParams = useSearchParams()
@@ -17,11 +21,14 @@ export default function AppointmentLivenessCallbackPage() {
 	const transactionId = searchParams.get("transactionId")
 	const redirectUrl = searchParams.get("redirect")
 	const appointmentId = searchParams.get("appointmentId")
+	const guestInviteToken =
+		readGuestInviteTokenFromSearchParams(searchParams) ?? readGuestInviteTokenFromUrl(redirectUrl)
 	const toastShownRef = useRef(false)
 
 	const { data, isLoading, error } = useSessionLivenessResult({
 		appointmentId,
 		transactionId,
+		guestInviteToken,
 		enabled: Boolean(transactionId && appointmentId),
 	})
 

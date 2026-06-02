@@ -55,6 +55,23 @@ export function useUpdateUserRoleMutation() {
 	})
 }
 
+export function useSetComplianceAccessMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { userId: string; granted: boolean }) =>
+			(
+				orpcClient as {
+					admin: {
+						setComplianceAccess: (input: { userId: string; granted: boolean }) => Promise<AdminUser>
+					}
+				}
+			).admin.setComplianceAccess(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
+		},
+	})
+}
+
 export function useSoftDeleteUserMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({

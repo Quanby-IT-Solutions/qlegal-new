@@ -36,6 +36,7 @@ import { env } from "@/env"
 
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
+import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
 import { AppointmentRow } from "./appointment-row"
 import { DeclineDialog } from "./decline-dialog"
 
@@ -271,6 +272,11 @@ export function AppointmentsContent() {
 												Join will be enabled once the notary starts this meeting.
 											</p>
 										) : null}
+										<AppointmentPaymentReceiptDisclosure
+											appointmentId={a.id}
+											appointmentTitle={a.title}
+											status={a.status}
+										/>
 									</CardContent>
 								</Card>
 							)

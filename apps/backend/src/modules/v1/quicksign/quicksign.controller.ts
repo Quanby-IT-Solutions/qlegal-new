@@ -49,6 +49,7 @@ function resolveQlegalAuth(
 		sessionId: "unknown",
 		role: "none",
 		subOrgIds: [],
+		complianceAuditAccess: false,
 	}
 }
 
