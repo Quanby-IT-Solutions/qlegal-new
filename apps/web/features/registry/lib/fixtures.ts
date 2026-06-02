@@ -1,5 +1,8 @@
 import type { RegistryAct as RegistryActApi } from "@repo/contracts"
 
+import { formatScEntryNo } from "./sc-entry-number"
+import { scNotarialActLabel } from "./sc-notarial-act-labels"
+
 export type RegistryActType = RegistryActApi["actType"]
 
 export const REGISTRY_ACT_TYPE_LABELS: Record<RegistryActType, string> = {
@@ -33,6 +36,8 @@ export interface RegistryPrincipal {
 export interface RegistryAct {
 	id: string
 	registryNo: string
+	/** ISO timestamp of notarization (SC date & time column). */
+	executedAt: string
 	date: string
 	documentTitle: string
 	actType: RegistryActType
@@ -40,6 +45,12 @@ export interface RegistryAct {
 	scSync: SCSyncStatus
 	nrid: string
 	nrn: string
+	bookNo: string | null
+	pageNo: string | null
+	/** Client purpose / notes from linked appointment booking. */
+	appointmentPurpose: string | null
+	/** From linked appointment when available (IEN vs REN). */
+	sessionMode: "remote" | "in_person" | "hybrid" | null
 	principals: RegistryPrincipal[]
 	witnesses: string[]
 	location: string
@@ -49,6 +60,8 @@ export interface RegistryAct {
 	documentFileObjectId: string | null
 	/** DocOnChain project UUID when the act was created from a meeting signing flow. */
 	projectUuid: string | null
+	/** DOC Verify code from DocOnChain vault (on sealed PDF / QR). */
+	documentCode: string | null
 	scFailureReason: string | null
 	scFailureTimestamp: string | null
 	pdfUploadPending: boolean
@@ -67,10 +80,42 @@ export function notarizedPdfDownloadFilename(
 }
 
 export function generateCsvContent(acts: RegistryAct[]): string {
-	const header = "Registry No.,Date,Document,Act Type,Fee,SC Sync,NRID,Project UUID"
-	const rows = acts.map(
-		a =>
-			`"${a.registryNo}","${a.date}","${a.documentTitle}","${REGISTRY_ACT_TYPE_LABELS[a.actType]}","${a.fee}","${SC_SYNC_LABELS[a.scSync]}","${a.nrid}","${a.projectUuid ?? ""}"`
-	)
+	const header = [
+		"Entry No.",
+		"Notarial Act",
+		"Date & Time",
+		"Document Title",
+		"Principals",
+		"Witnesses",
+		"Fees (PHP)",
+		"Location",
+		"Mode (IEN/REN)",
+		"ENP Remarks",
+		"Document Reference No.",
+		"Status",
+	].join(",")
+	const rows = acts.map(a => {
+		const principals = a.principals.map(p => `${p.name} (${p.role})`).join("; ")
+		const witnesses = a.witnesses.join("; ")
+		const mode = a.sessionMode === "in_person" ? "IEN" : "REN"
+		const status =
+			a.scSync === "synced" ? "Notarized" : a.scFailureReason?.trim() ? "Not completed" : "Pending"
+		return [
+			formatScEntryNo(a),
+			scNotarialActLabel(a.actType),
+			a.executedAt,
+			a.documentTitle,
+			principals,
+			witnesses,
+			String(a.fee),
+			a.location,
+			mode,
+			a.scFailureReason ?? "",
+			a.nrid,
+			status,
+		]
+			.map(cell => `"${String(cell).replace(/"/g, '""')}"`)
+			.join(",")
+	})
 	return [header, ...rows].join("\n")
 }

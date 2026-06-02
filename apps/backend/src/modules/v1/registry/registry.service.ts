@@ -193,45 +193,83 @@ function formatEnpPartyName(row: {
 
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
 const MEETING_DC_DEDUPE_PREFIX = "qlegal-dc:"
+const MEETING_DC_CODE_PREFIX = "qlegal-dc-code:"
 
-function registryActDescription(doconchainProjectUuid: string, fileObjectId: string): string {
-	return `${MEETING_DC_DEDUPE_PREFIX}${doconchainProjectUuid.trim()}|${MEETING_FILE_DEDUPE_PREFIX}${fileObjectId}`
+function registryActDescription(
+	doconchainProjectUuid: string,
+	fileObjectId: string,
+	doconchainDocumentCode?: string | null
+): string {
+	const parts = [
+		`${MEETING_DC_DEDUPE_PREFIX}${doconchainProjectUuid.trim()}`,
+		`${MEETING_FILE_DEDUPE_PREFIX}${fileObjectId}`,
+	]
+	const code = doconchainDocumentCode?.trim()
+	if (code) parts.push(`${MEETING_DC_CODE_PREFIX}${code}`)
+	return parts.join("|")
 }
 
 function parseRegistryActDescription(description: string | null | undefined): {
 	documentFileObjectId: string | null
 	doconchainProjectUuid: string | null
+	doconchainDocumentCode: string | null
 } {
 	if (!description?.trim()) {
-		return { documentFileObjectId: null, doconchainProjectUuid: null }
+		return { documentFileObjectId: null, doconchainProjectUuid: null, doconchainDocumentCode: null }
 	}
 	let documentFileObjectId: string | null = null
 	let doconchainProjectUuid: string | null = null
+	let doconchainDocumentCode: string | null = null
 
-	if (description.includes("|")) {
-		for (const part of description.split("|")) {
-			const segment = part.trim()
-			if (segment.startsWith(MEETING_FILE_DEDUPE_PREFIX)) {
-				documentFileObjectId = segment.slice(MEETING_FILE_DEDUPE_PREFIX.length).trim() || null
-			}
-			if (segment.startsWith(MEETING_DC_DEDUPE_PREFIX)) {
-				doconchainProjectUuid = segment.slice(MEETING_DC_DEDUPE_PREFIX.length).trim() || null
-			}
+	const segments = description.includes("|") ? description.split("|") : [description]
+	for (const part of segments) {
+		const segment = part.trim()
+		if (segment.startsWith(MEETING_FILE_DEDUPE_PREFIX)) {
+			documentFileObjectId = segment.slice(MEETING_FILE_DEDUPE_PREFIX.length).trim() || null
 		}
-	} else if (description.startsWith(MEETING_FILE_DEDUPE_PREFIX)) {
-		documentFileObjectId = description.slice(MEETING_FILE_DEDUPE_PREFIX.length).trim() || null
-	} else if (description.startsWith(MEETING_DC_DEDUPE_PREFIX)) {
-		doconchainProjectUuid = description.slice(MEETING_DC_DEDUPE_PREFIX.length).trim() || null
+		if (segment.startsWith(MEETING_DC_CODE_PREFIX)) {
+			doconchainDocumentCode = segment.slice(MEETING_DC_CODE_PREFIX.length).trim() || null
+		} else if (segment.startsWith(MEETING_DC_DEDUPE_PREFIX)) {
+			doconchainProjectUuid = segment.slice(MEETING_DC_DEDUPE_PREFIX.length).trim() || null
+		}
 	}
 
-	return { documentFileObjectId, doconchainProjectUuid }
+	return { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode }
 }
 
-function rowToAct(row: typeof registryActs.$inferSelect): RegistryAct {
+function mergeDocumentCodeIntoDescription(
+	description: string | null | undefined,
+	documentCode: string
+): string {
+	const parsed = parseRegistryActDescription(description)
+	const code = documentCode.trim()
+	if (!code) return description?.trim() ?? ""
+	if (parsed.doconchainProjectUuid && parsed.documentFileObjectId) {
+		return registryActDescription(parsed.doconchainProjectUuid, parsed.documentFileObjectId, code)
+	}
+	if (parsed.doconchainProjectUuid) {
+		return `${MEETING_DC_DEDUPE_PREFIX}${parsed.doconchainProjectUuid}|${MEETING_DC_CODE_PREFIX}${code}`
+	}
+	if (description?.includes(MEETING_DC_CODE_PREFIX)) {
+		return description
+			.split("|")
+			.map(part =>
+				part.trim().startsWith(MEETING_DC_CODE_PREFIX) ? `${MEETING_DC_CODE_PREFIX}${code}` : part
+			)
+			.join("|")
+	}
+	const base = description?.trim()
+	return base ? `${base}|${MEETING_DC_CODE_PREFIX}${code}` : `${MEETING_DC_CODE_PREFIX}${code}`
+}
+
+function rowToAct(
+	row: typeof registryActs.$inferSelect,
+	sessionMode: "remote" | "in_person" | "hybrid" | null = null,
+	appointmentPurpose: string | null = null
+): RegistryAct {
 	const parties = row.parties as { name: string; role: string }[]
-	const { documentFileObjectId, doconchainProjectUuid } = parseRegistryActDescription(
-		row.description
-	)
+	const { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode } =
+		parseRegistryActDescription(row.description)
 
 	return {
 		id: row.id,
@@ -244,12 +282,15 @@ function rowToAct(row: typeof registryActs.$inferSelect): RegistryAct {
 		documentUrl: row.documentUrl ?? null,
 		documentFileObjectId,
 		doconchainProjectUuid,
+		doconchainDocumentCode,
 		scStatus: row.scStatus,
 		scSubmittedAt: toIso(row.scSubmittedAt),
 		scSyncedAt: toIso(row.scSyncedAt),
 		scRejectionReason: row.scRejectionReason ?? null,
 		scExternalRef: row.scExternalRef ?? null,
 		appointmentId: row.appointmentId ?? null,
+		appointmentPurpose: appointmentPurpose?.trim() || null,
+		sessionMode,
 		bookNo: row.bookNo ?? null,
 		pageNo: row.pageNo ?? null,
 		feePhp: row.feePhp ?? null,
@@ -541,6 +582,19 @@ export class RegistryService {
 				// Registry "Date" column reflects when the meeting ended, not DocOnChain's first completed_at stamp.
 				const executedAt = meetingEndedAt
 
+				let doconchainDocumentCode: string | null = null
+				try {
+					doconchainDocumentCode = await this.dc.fetchVaultDocumentCode({
+						token: dcToken,
+						projectUuid,
+					})
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.debug(
+						`Registry populate: vault document code skipped for ${projectUuid.slice(0, 8)}… — ${msg.slice(0, 120)}`
+					)
+				}
+
 				candidates.push({
 					link,
 					project,
@@ -551,7 +605,11 @@ export class RegistryService {
 					actType,
 					feePhp,
 					parties,
-					description: registryActDescription(projectUuid, link.fileObjectId),
+					description: registryActDescription(
+						projectUuid,
+						link.fileObjectId,
+						doconchainDocumentCode
+					),
 				})
 			}
 
@@ -657,29 +715,49 @@ export class RegistryService {
 
 	async findAllForEnp(enpUserId: string): Promise<RegistryAct[]> {
 		const rows = await db
-			.select()
+			.select({
+				row: registryActs,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.description,
+			})
 			.from(registryActs)
+			.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
 			.where(eq(registryActs.enpUserId, enpUserId))
 			.orderBy(desc(registryActs.executedAt), desc(registryActs.createdAt))
-		return rows.map(r => rowToAct(r))
+		return rows.map(({ row, sessionMode, appointmentPurpose }) =>
+			rowToAct(row, sessionMode ?? null, appointmentPurpose)
+		)
 	}
 
 	async findOneForEnp(enpUserId: string, id: string): Promise<RegistryAct> {
-		const row = await this.loadActRowForEnp(enpUserId, id)
-		return rowToAct(row)
+		const loaded = await this.loadActRowForEnp(enpUserId, id)
+		return rowToAct(loaded.row, loaded.sessionMode, loaded.appointmentPurpose)
 	}
 
 	private async loadActRowForEnp(
 		enpUserId: string,
 		id: string
-	): Promise<typeof registryActs.$inferSelect> {
-		const [row] = await db
-			.select()
+	): Promise<{
+		row: typeof registryActs.$inferSelect
+		sessionMode: "remote" | "in_person" | "hybrid" | null
+		appointmentPurpose: string | null
+	}> {
+		const [result] = await db
+			.select({
+				row: registryActs,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.description,
+			})
 			.from(registryActs)
+			.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
 			.where(and(eq(registryActs.id, id), eq(registryActs.enpUserId, enpUserId)))
 			.limit(1)
-		if (!row) throw new NotFoundException(`Registry act ${id} not found`)
-		return row
+		if (!result) throw new NotFoundException(`Registry act ${id} not found`)
+		return {
+			row: result.row,
+			sessionMode: result.sessionMode ?? null,
+			appointmentPurpose: result.appointmentPurpose ?? null,
+		}
 	}
 
 	private async loadQuicksignProjectForDocument(enpUserId: string, documentFileObjectId: string) {
@@ -750,28 +828,62 @@ export class RegistryService {
 	async refreshActNotarizedDocument(
 		enpUserId: string,
 		actId: string
-	): Promise<{ available: boolean; documentUrl: string | null }> {
-		const row = await this.loadActRowForEnp(enpUserId, actId)
-		const documentFileObjectId = parseRegistryActDescription(row.description).documentFileObjectId
+	): Promise<{ available: boolean; documentUrl: string | null; documentCode: string | null }> {
+		const { row } = await this.loadActRowForEnp(enpUserId, actId)
+		const parsed = parseRegistryActDescription(row.description)
+		const documentFileObjectId = parsed.documentFileObjectId
+		let documentCode = parsed.doconchainDocumentCode
+
 		if (!documentFileObjectId) {
-			return { available: Boolean(row.documentUrl?.trim()), documentUrl: row.documentUrl ?? null }
+			return {
+				available: Boolean(row.documentUrl?.trim()),
+				documentUrl: row.documentUrl ?? null,
+				documentCode,
+			}
 		}
 
 		const qs = await this.loadQuicksignProjectForDocument(enpUserId, documentFileObjectId)
+		const projectUuid = qs?.doconchainProjectUuid?.trim() || parsed.doconchainProjectUuid?.trim()
+
+		if (!documentCode && projectUuid) {
+			const enpEmail = await this.loadEnpEmail(enpUserId)
+			if (enpEmail) {
+				try {
+					const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+					documentCode = await this.dc.fetchVaultDocumentCode({ token, projectUuid })
+					if (documentCode) {
+						const now = new Date()
+						await db
+							.update(registryActs)
+							.set({
+								description: mergeDocumentCodeIntoDescription(row.description, documentCode),
+								updatedAt: now,
+							})
+							.where(eq(registryActs.id, actId))
+					}
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.debug(
+						`Registry refresh: vault document code failed for act ${actId.slice(0, 8)}… — ${msg.slice(0, 120)}`
+					)
+				}
+			}
+		}
+
 		if (qs?.notarizedFileObjectId) {
-			return { available: true, documentUrl: row.documentUrl ?? null }
+			return { available: true, documentUrl: row.documentUrl ?? null, documentCode }
 		}
 		if (qs?.id) {
 			this.notarizedArchive.scheduleArchiveToS3(qs.id)
 		}
 
 		if (row.documentUrl?.trim()) {
-			return { available: true, documentUrl: row.documentUrl }
+			return { available: true, documentUrl: row.documentUrl, documentCode }
 		}
 
 		const url = await this.resolveNotarizedPdfUrlForRegistryAct(enpUserId, documentFileObjectId)
 		if (!url) {
-			return { available: false, documentUrl: null }
+			return { available: false, documentUrl: null, documentCode }
 		}
 
 		const now = new Date()
@@ -780,7 +892,7 @@ export class RegistryService {
 			.set({ documentUrl: url, updatedAt: now })
 			.where(eq(registryActs.id, actId))
 
-		return { available: true, documentUrl: url }
+		return { available: true, documentUrl: url, documentCode }
 	}
 
 	async streamActNotarizedPdf(
@@ -789,7 +901,7 @@ export class RegistryService {
 		res: Response,
 		opts?: { download?: boolean }
 	): Promise<void> {
-		const row = await this.loadActRowForEnp(enpUserId, actId)
+		const { row } = await this.loadActRowForEnp(enpUserId, actId)
 		const documentFileObjectId = parseRegistryActDescription(row.description).documentFileObjectId
 		if (!documentFileObjectId) {
 			throw new BadRequestException(
@@ -925,7 +1037,9 @@ export class RegistryService {
 			})
 			.returning()
 		if (!row) throw new NotFoundException("Failed to create registry act")
-		return rowToAct(row)
+		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
+		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
+		return rowToAct(row, sessionMode, appointmentPurpose)
 	}
 
 	private async resolveAppointmentId(
@@ -983,7 +1097,9 @@ export class RegistryService {
 			})
 			.returning()
 		if (!row) throw new NotFoundException("Failed to finalize draft")
-		return rowToAct(row)
+		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
+		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
+		return rowToAct(row, sessionMode, appointmentPurpose)
 	}
 
 	private async loadEnpCredentialsForScSync(enpUserId: string) {
@@ -1090,6 +1206,18 @@ export class RegistryService {
 			.where(eq(appointments.id, appointmentId.trim()))
 			.limit(1)
 		return appt?.sessionMode ?? null
+	}
+
+	private async loadAppointmentPurposeForAct(
+		appointmentId: string | null | undefined
+	): Promise<string | null> {
+		if (!appointmentId?.trim()) return null
+		const [appt] = await db
+			.select({ description: appointments.description })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId.trim()))
+			.limit(1)
+		return appt?.description?.trim() || null
 	}
 
 	private async loadMeetingDocumentTypeForAct(

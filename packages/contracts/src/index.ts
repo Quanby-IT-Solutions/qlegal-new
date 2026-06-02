@@ -13,6 +13,7 @@ export type { ContractRouter } from "@orpc/contract"
 export type {
 	Appointment,
 	AppointmentAttachment,
+	AppointmentBookedDocumentType,
 	AppointmentListResponse,
 	AppointmentStatusCounts,
 	MeetingRecording,
@@ -22,6 +23,7 @@ export type {
 	ListAppointmentsInput,
 	NotaryDirectoryEntry,
 	ResolvedBookingInvite,
+	MeetingFeeBreakdown,
 	MeetingPaymentStatus,
 	CreateMeetingPaymentResult,
 } from "./modules/v1/appointments/appointments.schema.js"
@@ -77,6 +79,7 @@ export type {
 	QuicksignProject,
 } from "./modules/v1/quicksign/quicksign.schema.js"
 export type { SignedDocument } from "./modules/v1/signed/signed.schema.js"
+export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
 export type {
 	BulkScSyncResult,
 	CreateRegistryAct,
@@ -90,6 +93,18 @@ export type {
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
 export type { AdminRegistryOversightEntry, AdminUser } from "./modules/v1/admin/admin.schema.js"
 export type {
+	AccessLogEntry,
+	AvRecording,
+	ChainVerifyResult,
+	CommissionRecord,
+	ComplianceDateRange,
+	ComplianceExportRequest,
+	ComplianceExportResult,
+	ComplianceListFilter,
+	EnbSummary,
+	NotarizedDocument,
+} from "./modules/v1/compliance-audit/compliance-audit.schema.js"
+export type {
 	MaintenanceAudience,
 	MaintenanceWindow,
 	CreateMaintenanceWindowInput,
@@ -102,6 +117,12 @@ export type {
 	DocumentReviewRequestFile,
 	RejectDocumentReviewRequest,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export type {
+	CreateEnpDocumentType,
+	EnpDocumentType,
+	ListEnpDocumentTypesInput,
+	UpdateEnpDocumentType,
+} from "./modules/v1/enp-document-types/enp-document-types.schema.js"
 export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
 export type { UserRole } from "./modules/v1/shared/enums.js"
 export type {

@@ -144,6 +144,8 @@ export class MeetingDocumentsController {
 		const body = (req.body ?? {}) as Record<string, unknown>
 		const documentName = String(body["document_name"] ?? "").trim()
 		const documentType = String(body["document_type"] ?? "").trim()
+		const enpDocumentTypeIdRaw = String(body["enp_document_type_id"] ?? "").trim()
+		const enpDocumentTypeId = enpDocumentTypeIdRaw.length > 0 ? enpDocumentTypeIdRaw : undefined
 		if (!documentName) {
 			throw new BadRequestException("Multipart field `document_name` is required")
 		}
@@ -162,6 +164,15 @@ export class MeetingDocumentsController {
 			)
 		}
 
+		try {
+			await this.appointments.assertMeetingDocumentUploadAllowed(appointmentId)
+		} catch (error) {
+			if (error instanceof ORPCError) {
+				throw orpcErrorToHttpException(error)
+			}
+			throw error
+		}
+
 		const { fileObjectId } = await this.files.uploadMultipart({
 			subOrgId: enpSubOrgId,
 			userId: q.userId,
@@ -174,6 +185,7 @@ export class MeetingDocumentsController {
 			fileObjectId,
 			documentName,
 			documentType,
+			enpDocumentTypeId,
 		})
 	}
 

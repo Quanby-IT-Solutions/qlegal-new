@@ -34,7 +34,11 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
-import { useAdminUsersQuery, useRevokeCertificateMutation } from "@/features/admin/api/admin.hooks"
+import {
+	useAdminUsersQuery,
+	useRevokeCertificateMutation,
+	useSetComplianceAccessMutation,
+} from "@/features/admin/api/admin.hooks"
 
 const ROLE_LABELS: Record<UserRole, string> = {
 	admin: "Admin",
@@ -69,6 +73,7 @@ function isCertificateRevoked(user: AdminUser): boolean {
 export function AdminUsersContent() {
 	const { data: users = [], isPending, isError, error, refetch } = useAdminUsersQuery()
 	const revokeCert = useRevokeCertificateMutation()
+	const complianceAccess = useSetComplianceAccessMutation()
 
 	const [search, setSearch] = React.useState("")
 	const [roleFilter, setRoleFilter] = React.useState<UserRole | "all">("all")
@@ -102,6 +107,10 @@ export function AdminUsersContent() {
 		} catch {
 			// Error surfaced via mutation state if needed
 		}
+	}
+
+	const handleComplianceToggle = async (user: AdminUser, granted: boolean) => {
+		await complianceAccess.mutateAsync({ userId: user.id, granted })
 	}
 
 	return (
@@ -160,6 +169,7 @@ export function AdminUsersContent() {
 								<TableHead>Email</TableHead>
 								<TableHead>Role</TableHead>
 								<TableHead>Status</TableHead>
+								<TableHead>Compliance Access</TableHead>
 								<TableHead>Identity</TableHead>
 								<TableHead>Created</TableHead>
 								<TableHead className="text-right">Actions</TableHead>
@@ -168,7 +178,7 @@ export function AdminUsersContent() {
 						<TableBody>
 							{isPending && (
 								<TableRow>
-									<TableCell colSpan={7} className="text-muted-foreground text-center">
+									<TableCell colSpan={8} className="text-muted-foreground text-center">
 										Loading users…
 									</TableCell>
 								</TableRow>
@@ -185,6 +195,19 @@ export function AdminUsersContent() {
 											</TableCell>
 											<TableCell>
 												<Badge variant={STATUS_BADGE[status]}>{status}</Badge>
+											</TableCell>
+											<TableCell>
+												<div className="flex items-center gap-2">
+													<Switch
+														checked={user.complianceAuditAccess}
+														disabled={complianceAccess.isPending || !user.isActive}
+														onCheckedChange={checked => void handleComplianceToggle(user, checked)}
+														aria-label={`Toggle compliance access for ${user.name}`}
+													/>
+													<Badge variant={user.complianceAuditAccess ? "default" : "secondary"}>
+														{user.complianceAuditAccess ? "Granted" : "Off"}
+													</Badge>
+												</div>
 											</TableCell>
 											<TableCell className="text-muted-foreground text-sm capitalize">
 												{user.identityStatus}
@@ -212,7 +235,7 @@ export function AdminUsersContent() {
 								})}
 							{!isPending && !isError && filtered.length === 0 && (
 								<TableRow>
-									<TableCell colSpan={7} className="text-muted-foreground text-center">
+									<TableCell colSpan={8} className="text-muted-foreground text-center">
 										No users match the current filters.
 									</TableCell>
 								</TableRow>

@@ -30,6 +30,7 @@ import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
+import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
@@ -46,6 +47,7 @@ export class MeetingSignersService {
 
 	constructor(
 		private readonly dc: DoconchainAdapterService,
+		private readonly doconchainProvision: DoconchainProjectProvisionService,
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly files: FilesService
@@ -57,7 +59,7 @@ export class MeetingSignersService {
 	): Promise<MeetingSignerParticipant[]> {
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		this.assertAuthenticated(ctx)
-		this.assertCanViewMeeting(ctx, apt)
+		await this.assertCanParticipateInMeeting(ctx, apt)
 
 		const [room] = await db
 			.select({ id: sessionRooms.id })
@@ -102,7 +104,7 @@ export class MeetingSignersService {
 	): Promise<ListMeetingDocumentSignerAssignmentsResult> {
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		this.assertAuthenticated(ctx)
-		this.assertCanViewMeeting(ctx, apt)
+		await this.assertCanParticipateInMeeting(ctx, apt)
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 
 		const rows = await db
@@ -180,9 +182,18 @@ export class MeetingSignersService {
 		}
 
 		try {
+			const projectUuid = await this.ensureDoconchainProjectForSignerAssignment({
+				apt,
+				documentId,
+				qs,
+				subOrgIds: await this.resolveEnpSubOrgIds(apt.enpUserId),
+				enpUserId: apt.enpUserId,
+				signers,
+				userMeta,
+			})
 			await this.syncDoconchainProjectSigners({
 				enpUserId: apt.enpUserId,
-				projectUuid: qs.doconchainProjectUuid,
+				projectUuid,
 				signers,
 				userMeta,
 			})
@@ -253,7 +264,7 @@ export class MeetingSignersService {
 	): Promise<ListMeetingDocumentSignersResult> {
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		this.assertAuthenticated(ctx)
-		this.assertCanViewMeeting(ctx, apt)
+		await this.assertCanParticipateInMeeting(ctx, apt)
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 
 		const rows = await db
@@ -762,7 +773,7 @@ export class MeetingSignersService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
-		this.assertCanViewMeeting(ctx, apt)
+		await this.assertCanParticipateInMeeting(ctx, apt)
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 
 		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId)
@@ -850,12 +861,6 @@ export class MeetingSignersService {
 		return row
 	}
 
-	private assertCanViewMeeting(ctx: QlegalSessionContext, apt: typeof appointments.$inferSelect) {
-		const ok = ctx.userId === apt.enpUserId || ctx.userId === apt.clientUserId
-		if (!ok) throw new ORPCError("FORBIDDEN", { message: "You cannot access this meeting" })
-	}
-
-	/** ENP, client, or active session-room guest (witness / guest signer). */
 	private async assertCanParticipateInMeeting(
 		ctx: QlegalSessionContext,
 		apt: typeof appointments.$inferSelect
@@ -976,8 +981,18 @@ export class MeetingSignersService {
 	}
 
 	/**
-	 * Registers signers on the DocOnChain draft project in signing order (1-based `sequence`).
-	 * Array position must match the UI signing order.
+	 * DocOnChain `sequence` is a signing **group**. For meetings we keep every signer in group 1
+	 * (UI shows 1, 1 for two signers; 1, 1, 1 for three). Turn order is enforced by registration
+	 * order (non-notary parties first, notary last) and our `signingOrder` in the DB — not by
+	 * bumping witness to group 2, which blocked them behind the auto-added project creator.
+	 */
+	private doconchainSequenceForSigner(): number {
+		return 1
+	}
+
+	/**
+	 * Registers signers on the DocOnChain draft project (all group 1; non-notary first, notary last).
+	 * ENP is already the project creator/signer when `creatorAsViewer` is false; addSigner may 409 for ME.
 	 */
 	private async syncDoconchainProjectSigners(args: {
 		enpUserId: string
@@ -990,16 +1005,20 @@ export class MeetingSignersService {
 			throw new Error("ENP profile email is required for DocOnChain signer registration")
 		}
 
-		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-		let sequence = 1
+		const nonEnp = args.signers.filter(s => s.userId !== args.enpUserId)
+		const enpSigner = args.signers.find(s => s.userId === args.enpUserId)
+		const dcOrder = enpSigner ? [...nonEnp, enpSigner] : nonEnp
 
-		for (const signer of args.signers) {
+		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+
+		for (const signer of dcOrder) {
 			const meta = args.userMeta.get(signer.userId)
 			if (!meta) {
 				throw new Error(`Missing signer metadata for user ${signer.userId}`)
 			}
 
 			const isEnpSigner = signer.userId === args.enpUserId
+			const sequence = this.doconchainSequenceForSigner()
 			await this.dc.addSigner({
 				token,
 				projectUuid: args.projectUuid,
@@ -1013,8 +1032,107 @@ export class MeetingSignersService {
 			this.log.debug(
 				`DC addSigner project=${args.projectUuid.slice(0, 8)}… seq=${sequence} email=${meta.email} type=${isEnpSigner ? "ME" : "GUEST"}`
 			)
-			sequence += 1
 		}
+	}
+
+	/** Before first plot, mint a fresh DC project so signer order matches the ENP UI (creator is a signer, not viewer). */
+	private async ensureDoconchainProjectForSignerAssignment(args: {
+		apt: typeof appointments.$inferSelect
+		documentId: string
+		qs: {
+			id: string
+			doconchainProjectUuid: string | null
+			plotCompletedAt: Date | null
+		}
+		subOrgIds: string[]
+		enpUserId: string
+		signers: { userId: string; role: MeetingSignerRole }[]
+		userMeta: Map<string, { firstName: string; lastName: string; email: string }>
+	}): Promise<string> {
+		const existingUuid = args.qs.doconchainProjectUuid?.trim()
+		if (!existingUuid) {
+			throw new Error("DocOnChain project UUID is missing")
+		}
+		if (args.qs.plotCompletedAt) {
+			return existingUuid
+		}
+
+		const [docLink] = await db
+			.select({ displayName: appointmentDocuments.displayName })
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, args.apt.id),
+					eq(appointmentDocuments.fileObjectId, args.documentId)
+				)
+			)
+			.limit(1)
+
+		const documentName = docLink?.displayName?.trim() || "document.pdf"
+		const userListJson = this.buildDoconchainUserListJson(
+			args.enpUserId,
+			args.signers,
+			args.userMeta
+		)
+		const uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
+			enpUserId: args.apt.enpUserId,
+			subOrgIds: args.subOrgIds,
+			fileObjectId: args.documentId,
+			documentName,
+			sessionMode: args.apt.sessionMode,
+			logContext: "meeting.upload",
+			creatorAsViewer: false,
+			userListJson,
+		})
+
+		const now = new Date()
+		await db
+			.update(quicksignProjects)
+			.set({ doconchainProjectUuid: uuid, plotCompletedAt: null, updatedAt: now })
+			.where(eq(quicksignProjects.id, args.qs.id))
+
+		this.log.debug(
+			`Recreated DC project for signer assignment appointment=${args.apt.id} document=${args.documentId} uuid=…${uuid.slice(-12)}`
+		)
+		return uuid
+	}
+
+	/**
+	 * DocOnChain `user_list`: guests only at group 1. ENP is the project creator/signer
+	 * (`creator_as_viewer: false`); including ME here duplicates the creator row.
+	 */
+	private buildDoconchainUserListJson(
+		enpUserId: string,
+		signers: { userId: string; role: MeetingSignerRole }[],
+		userMeta: Map<string, { firstName: string; lastName: string; email: string }>
+	): string {
+		const nonEnp = signers.filter(s => s.userId !== enpUserId)
+
+		const entries = nonEnp.map(signer => {
+			const meta = userMeta.get(signer.userId)
+			if (!meta) {
+				throw new Error(`Missing signer metadata for user ${signer.userId}`)
+			}
+			return {
+				email: meta.email.trim(),
+				first_name: meta.firstName.trim(),
+				last_name: meta.lastName.trim(),
+				type: "GUEST" as const,
+				signer_role: "Signer",
+				sequence: this.doconchainSequenceForSigner(),
+			}
+		})
+
+		return JSON.stringify(entries)
+	}
+
+	private async resolveEnpSubOrgIds(enpUserId: string): Promise<string[]> {
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		return enp?.subOrgId ? [enp.subOrgId] : []
 	}
 
 	private async loadEnpRow(enpUserId: string) {

@@ -18,6 +18,7 @@ import {
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 
 import {
 	assertFileSizeForBucket,
@@ -58,6 +59,7 @@ const PURPOSES = [
 	"generated_certificate",
 	"registry_pdf",
 	"appointment_attachment",
+	"compliance_export",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
 
@@ -217,6 +219,7 @@ export class FilesService {
 
 		const [appointment] = await db
 			.select({
+				appointmentId: appointmentDocuments.appointmentId,
 				clientUserId: appointments.clientUserId,
 				enpUserId: appointments.enpUserId,
 			})
@@ -225,11 +228,15 @@ export class FilesService {
 			.where(eq(appointmentDocuments.fileObjectId, fileId))
 			.limit(1)
 
-		if (
-			appointment &&
-			(appointment.clientUserId === ctx.userId || appointment.enpUserId === ctx.userId)
-		) {
-			return row
+		if (appointment) {
+			const isParty =
+				appointment.clientUserId === ctx.userId || appointment.enpUserId === ctx.userId
+			const isGuest = isParty
+				? false
+				: await isSessionRoomGuestForAppointment(appointment.appointmentId, ctx.userId)
+			if (isParty || isGuest) {
+				return row
+			}
 		}
 
 		return null
@@ -254,6 +261,23 @@ export class FilesService {
 
 	async getSignedDownloadUrlForTenant(fileId: string, subOrgIds: string[], expiresSeconds: number) {
 		const row = await this.getActiveRecordForTenant(fileId, subOrgIds)
+		if (!row) {
+			throw new NotFoundException()
+		}
+		const url = await this.storage.getSignedGetUrl({
+			bucket: row.bucket,
+			key: row.s3Key,
+			expiresSeconds,
+		})
+		return { url, expiresInSeconds: expiresSeconds }
+	}
+
+	async getSignedDownloadUrlById(fileId: string, expiresSeconds: number) {
+		const [row] = await db
+			.select()
+			.from(fileObjects)
+			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
+			.limit(1)
 		if (!row) {
 			throw new NotFoundException()
 		}

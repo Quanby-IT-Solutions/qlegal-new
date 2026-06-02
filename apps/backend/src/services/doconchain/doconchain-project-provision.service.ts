@@ -76,6 +76,10 @@ export class DoconchainProjectProvisionService {
 		/** Appointment `session_mode` — drives REN vs IEN on the notarial seal. */
 		sessionMode?: AppointmentSessionMode | null
 		logContext: "meeting.upload" | "quicksign.createProject" | "quicksign.retryDcProject"
+		/** Meeting sessions: defer ENP as signer until explicit add-signers (correct DC order). */
+		creatorAsViewer?: boolean
+		/** Pre-register signers at project creation (legacy v2 `user_list` JSON). */
+		userListJson?: string
 	}): Promise<string> {
 		const [fileRow] = await db
 			.select({ mime: fileObjects.mime })
@@ -118,6 +122,8 @@ export class DoconchainProjectProvisionService {
 			pdf,
 			filename: pdfFilenameForDoconchain(args.documentName),
 			documentStampJson: docStamp,
+			creatorAsViewer: args.creatorAsViewer ?? false,
+			userListJson: args.userListJson,
 			allowMock: devMock || !this.dc.isConfigured() || token.startsWith("mock_dc_token_"),
 		})
 		if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {

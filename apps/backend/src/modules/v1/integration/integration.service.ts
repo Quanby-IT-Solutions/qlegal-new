@@ -69,9 +69,11 @@ export class IntegrationService {
 	): Promise<void> {
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		if (!enp) return
+		const now = new Date()
 		if (
 			enp.certificateId === certificateNumber &&
 			enp.certificateStatus === "certified" &&
+			enp.courseCompletedAt &&
 			!isLocallyGeneratedCertificateId(enp.certificateId)
 		) {
 			return
@@ -81,7 +83,8 @@ export class IntegrationService {
 			.set({
 				certificateId: certificateNumber,
 				certificateStatus: "certified",
-				updatedAt: new Date(),
+				courseCompletedAt: enp.courseCompletedAt ?? now,
+				updatedAt: now,
 			})
 			.where(eq(enpProfiles.userId, userId))
 	}
@@ -348,7 +351,14 @@ export class IntegrationService {
 			return { issued: false }
 		}
 
-		const cert = await this.lms.getCertificate({ id: userId, classCode })
+		let cert: Awaited<ReturnType<LmsClient["getCertificate"]>>
+		try {
+			cert = await this.lms.getCertificate({ id: userId, classCode })
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err)
+			this.log.warn(`getCertificate failed for user=${userId}: ${msg}`)
+			return { issued: false }
+		}
 		if (!cert.issued || !cert.certificateNumber) {
 			return { issued: false }
 		}
@@ -384,10 +394,26 @@ export class IntegrationService {
 			})
 		}
 
-		const file = await this.lms.downloadCertificateFile({
-			certificateNumber: cert.certificateNumber,
-			classCode,
-		})
+		let file: { buffer: Buffer; contentType: string }
+		try {
+			file = await this.lms.downloadCertificateFile({
+				certificateNumber: cert.certificateNumber,
+				classCode,
+			})
+		} catch (err) {
+			const pdfUrl = cert.pdfUrl ?? cert.downloadUrl
+			if (pdfUrl?.startsWith("http")) {
+				this.log.warn(
+					`streamCertificateDownload integration download failed user=${userId}, falling back to pdfUrl`
+				)
+				file = await this.lms.downloadCertificateFromUrl(pdfUrl)
+			} else {
+				const msg = err instanceof Error ? err.message : String(err)
+				throw new ORPCError("BAD_GATEWAY", {
+					message: `Could not download QLearn certificate: ${msg}`,
+				})
+			}
+		}
 
 		const filename = `qlearn-certificate-${cert.certificateNumber}.pdf`
 		res.setHeader("Content-Type", file.contentType)

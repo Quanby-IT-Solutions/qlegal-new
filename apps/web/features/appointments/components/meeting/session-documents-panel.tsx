@@ -1,10 +1,14 @@
 "use client"
 
 import * as React from "react"
+import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import type {
+	Appointment,
 	AppointmentAttachment,
+	AppointmentBookedDocumentType,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
 	MeetingPaymentStatus,
@@ -31,6 +35,11 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleTrigger,
+} from "@/core/components/ui/collapsible"
+import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
@@ -42,6 +51,13 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import {
+	canDownloadSessionChargesReceipt,
+	lineItemsFromAttachments,
+	meetingDocumentDisplayName,
+	type SessionChargesExportInput,
+} from "@/features/appointments/lib/export-session-charges"
 import { formatMeetingDocumentType } from "@/features/appointments/lib/meeting-document-types"
 import {
 	downloadNotarizedPdfFromApiUrl,
@@ -54,6 +70,7 @@ import { env } from "@/env"
 
 import {
 	useAppointmentAttachmentsQuery,
+	useAppointmentBookedDocumentTypesQuery,
 	useCreateMeetingDocumentProjectMutation,
 	useDeleteMeetingDocumentMutation,
 	useLinkMeetingDocumentMutation,
@@ -64,16 +81,13 @@ import {
 	useUpdateMeetingDocumentFeeMutation,
 } from "../../api/meeting.hooks"
 import type { useDocumentSigning } from "../../api/use-document-signing"
+import { isMeetingDocumentUploadLocked } from "../../lib/meeting-access"
 import { DocumentActions } from "./document/document-actions"
 import type { SignerParticipant } from "./document/meeting-signer-types"
+import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
 import { MeetingPaymentStatusStrip } from "./meeting-payment-status-strip"
+import { SessionChargesExportButtons } from "./session-charges-export-buttons"
 import { UploadDocumentModal } from "./upload-document-modal"
-
-function fallbackFileLabel(att: AppointmentAttachment, index: number): string {
-	if (att.mimeType.includes("pdf")) return `Document ${index + 1}.pdf`
-	if (att.mimeType.startsWith("image/")) return `Image ${index + 1}`
-	return `Attachment ${index + 1}`
-}
 
 function formatBytes(bytes: number | undefined): string {
 	if (!bytes || bytes <= 0) return "Unknown size"
@@ -91,10 +105,6 @@ function mimeLabel(mime: string): string {
 
 function formatFeePhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
-}
-
-function documentDisplayName(att: AppointmentAttachment, index: number): string {
-	return att.documentName?.trim() || fallbackFileLabel(att, index)
 }
 
 function summarizeDocumentFees(items: AppointmentAttachment[]): {
@@ -118,12 +128,16 @@ function summarizeDocumentFees(items: AppointmentAttachment[]): {
 }
 
 function MeetingDocumentsPosTotal({
+	appointmentId,
+	appointmentTitle,
 	items,
 	isEnp,
 	isClient,
 	paymentStatus,
 	stickyFooter = false,
 }: {
+	appointmentId: string
+	appointmentTitle?: string
 	items: AppointmentAttachment[]
 	isEnp: boolean
 	isClient: boolean
@@ -132,102 +146,154 @@ function MeetingDocumentsPosTotal({
 }) {
 	const feeSummary = summarizeDocumentFees(items)
 	const showPaymentStatus = paymentStatus?.required === true && (paymentStatus.totalFeePhp ?? 0) > 0
+	const headerTotalPhp = paymentStatus?.breakdown?.totalPhp ?? feeSummary.totalFeePhp
+
+	const exportInput: SessionChargesExportInput = {
+		appointmentId,
+		appointmentTitle,
+		lineItems: lineItemsFromAttachments(items, meetingDocumentDisplayName),
+		breakdown: paymentStatus?.breakdown,
+	}
+
+	const stopToggle = (e: React.PointerEvent) => {
+		e.preventDefault()
+		e.stopPropagation()
+	}
 
 	return (
-		<div
+		<Collapsible
+			defaultOpen={!stickyFooter}
 			className={cn(
 				"border-foreground/15 bg-card overflow-hidden rounded-lg border",
 				stickyFooter ? "shadow-none" : "shadow-sm"
 			)}
-			aria-label="Session fees total"
 		>
-			<div
+			<CollapsibleTrigger
 				className={cn(
-					"border-foreground/10 bg-muted/50 border-b px-3",
-					stickyFooter ? "py-1.5" : "px-4 py-2"
+					"group hover:bg-muted/40 flex w-full items-center gap-2 px-3 text-left transition-colors",
+					stickyFooter ? "py-2" : "px-4 py-2.5"
 				)}
+				aria-label="Toggle session charges"
 			>
-				<p className="text-center text-[10px] font-semibold tracking-[0.2em] uppercase">
-					Session charges
-				</p>
-			</div>
-			<div className={cn("space-y-0 font-mono text-xs", stickyFooter ? "px-3 py-2" : "px-4 py-3")}>
-				<ul
+				<div className="min-w-0 flex-1">
+					<p className="text-[10px] font-semibold tracking-[0.2em] uppercase">Session charges</p>
+					<p className="mt-0.5 text-sm font-semibold tabular-nums">
+						{formatFeePhp(headerTotalPhp)}
+						{paymentStatus?.paid ? (
+							<span className="text-muted-foreground ml-2 text-xs font-normal">· Paid</span>
+						) : null}
+					</p>
+				</div>
+				{canDownloadSessionChargesReceipt(paymentStatus) ? (
+					<SessionChargesExportButtons
+						exportInput={exportInput}
+						paymentStatus={paymentStatus}
+						size="xs"
+						onPointerDown={stopToggle}
+					/>
+				) : null}
+				<HugeiconsIcon
+					icon={ArrowDown01Icon}
+					strokeWidth={2}
+					className="text-muted-foreground size-4 shrink-0 transition-transform duration-200 group-data-panel-open:rotate-180"
+				/>
+			</CollapsibleTrigger>
+			<CollapsibleContent>
+				<div
 					className={cn(
-						"space-y-2",
-						stickyFooter && items.length > 2 && "max-h-20 overflow-y-auto overscroll-y-contain pr-1"
+						"border-foreground/10 space-y-0 border-t font-mono text-xs",
+						stickyFooter ? "px-3 py-2" : "px-4 py-3"
 					)}
+					aria-label="Session fees total"
 				>
-					{items.map((att, idx) => {
-						const name = documentDisplayName(att, idx)
-						const fee = typeof att.feePhp === "number" && att.feePhp > 0 ? att.feePhp : null
-						return (
-							<li
-								key={att.id}
-								className="border-border/80 flex items-start justify-between gap-3 border-b border-dashed pb-2 last:border-0 last:pb-0"
-							>
-								<span className="text-foreground line-clamp-2 min-w-0 flex-1 font-sans leading-snug break-words">
-									{name}
-								</span>
-								<span
-									className={cn(
-										"shrink-0 tabular-nums",
-										fee !== null ? "text-foreground font-medium" : "text-muted-foreground"
-									)}
+					<ul
+						className={cn(
+							"space-y-2",
+							stickyFooter &&
+								items.length > 2 &&
+								"max-h-20 overflow-y-auto overscroll-y-contain pr-1"
+						)}
+					>
+						{items.map((att, idx) => {
+							const name = meetingDocumentDisplayName(att, idx)
+							const fee = typeof att.feePhp === "number" && att.feePhp > 0 ? att.feePhp : null
+							return (
+								<li
+									key={att.id}
+									className="border-border/80 flex items-start justify-between gap-3 border-b border-dashed pb-2 last:border-0 last:pb-0"
 								>
-									{fee !== null ? formatFeePhp(fee) : isEnp ? "—" : "Pending"}
-								</span>
-							</li>
-						)
-					})}
-				</ul>
-				<div className="border-foreground/20 my-3 border-t border-double" />
-				<div className="text-muted-foreground flex items-center justify-between gap-4 font-sans text-xs">
-					<span>
-						{items.length} item{items.length === 1 ? "" : "s"}
-						{feeSummary.pricedCount < items.length ? ` · ${feeSummary.pricedCount} priced` : ""}
-					</span>
-					<span className="tabular-nums">
-						{feeSummary.pricedCount === items.length && items.length > 0
-							? "All priced"
-							: feeSummary.pricedCount > 0
-								? `${feeSummary.unpricedCount} awaiting fee`
-								: isEnp
-									? "Set fees above"
-									: "Awaiting ENP"}
-					</span>
-				</div>
-				<div className="border-foreground/15 mt-2 flex items-baseline justify-between gap-3 border-t pt-2.5">
-					<span className="text-muted-foreground font-sans text-xs font-semibold tracking-wide uppercase">
-						Total
-					</span>
-					<span className="text-base font-semibold tabular-nums">
-						{formatFeePhp(feeSummary.totalFeePhp)}
-					</span>
-				</div>
-				{showPaymentStatus && paymentStatus ? (
-					<div className="mt-2">
-						<MeetingPaymentStatusStrip
-							paymentStatus={paymentStatus}
-							role={isClient ? "client" : "enp"}
-						/>
+									<span className="text-foreground line-clamp-2 min-w-0 flex-1 font-sans leading-snug break-words">
+										{name}
+									</span>
+									<span
+										className={cn(
+											"shrink-0 tabular-nums",
+											fee !== null ? "text-foreground font-medium" : "text-muted-foreground"
+										)}
+									>
+										{fee !== null ? formatFeePhp(fee) : isEnp ? "—" : "Pending"}
+									</span>
+								</li>
+							)
+						})}
+					</ul>
+					<div className="border-foreground/20 my-3 border-t border-double" />
+					<div className="text-muted-foreground flex items-center justify-between gap-4 font-sans text-xs">
+						<span>
+							{items.length} item{items.length === 1 ? "" : "s"}
+							{feeSummary.pricedCount < items.length ? ` · ${feeSummary.pricedCount} priced` : ""}
+						</span>
+						<span className="tabular-nums">
+							{feeSummary.pricedCount === items.length && items.length > 0
+								? "All priced"
+								: feeSummary.pricedCount > 0
+									? `${feeSummary.unpricedCount} awaiting fee`
+									: isEnp
+										? "Set fees above"
+										: "Awaiting ENP"}
+						</span>
 					</div>
-				) : null}
-				{feeSummary.unpricedCount > 0 ? (
-					<p className="text-muted-foreground mt-2 text-center font-sans text-[11px] leading-relaxed">
-						{isEnp
-							? "Total updates when every document has a notarization fee."
-							: "Total will update after the ENP sets fees on all documents."}
-					</p>
-				) : feeSummary.totalFeePhp > 0 && !showPaymentStatus ? (
-					<p className="text-muted-foreground mt-2 text-center font-sans text-[11px] leading-relaxed">
-						{isClient
-							? "Pay this total in the Payment tab via QRPH."
-							: "The client pays this total in their Payment tab."}
-					</p>
-				) : null}
-			</div>
-		</div>
+					{paymentStatus?.breakdown &&
+					feeSummary.pricedCount === items.length &&
+					items.length > 0 ? (
+						<div className="border-foreground/15 mt-2 border-t pt-2.5">
+							<MeetingFeeBreakdownView breakdown={paymentStatus.breakdown} compact />
+						</div>
+					) : (
+						<div className="border-foreground/15 mt-2 flex items-baseline justify-between gap-3 border-t pt-2.5">
+							<span className="text-muted-foreground font-sans text-xs font-semibold tracking-wide uppercase">
+								Notarial subtotal
+							</span>
+							<span className="text-base font-semibold tabular-nums">
+								{formatFeePhp(feeSummary.totalFeePhp)}
+							</span>
+						</div>
+					)}
+					{showPaymentStatus && paymentStatus ? (
+						<div className="mt-2">
+							<MeetingPaymentStatusStrip
+								paymentStatus={paymentStatus}
+								role={isClient ? "client" : "enp"}
+							/>
+						</div>
+					) : null}
+					{feeSummary.unpricedCount > 0 ? (
+						<p className="text-muted-foreground mt-2 text-center font-sans text-[11px] leading-relaxed">
+							{isEnp
+								? "Total updates when every document has a notarization fee."
+								: "Total will update after the ENP sets fees on all documents."}
+						</p>
+					) : (paymentStatus?.breakdown?.totalPhp ?? feeSummary.totalFeePhp) > 0 &&
+					  !showPaymentStatus ? (
+						<p className="text-muted-foreground mt-2 text-center font-sans text-[11px] leading-relaxed">
+							{isClient
+								? "Pay this total in the Payment tab via QRPH."
+								: "The client pays this total in their Payment tab."}
+						</p>
+					) : null}
+				</div>
+			</CollapsibleContent>
+		</Collapsible>
 	)
 }
 
@@ -277,7 +343,7 @@ function DocumentInstrumentCard({
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
 	const originalHref = `${apiBaseWithoutSlash}/v1/files/${attachment.fileObjectId}`
-	const docName = documentDisplayName(attachment, index)
+	const docName = meetingDocumentDisplayName(attachment, index)
 	const downloadName = docName.toLowerCase().endsWith(".pdf") ? docName : `${docName}.pdf`
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
 	const typeLabel = formatMeetingDocumentType(attachment.documentType)
@@ -668,21 +734,58 @@ function DocumentInstrumentCard({
 	)
 }
 
+function groupAttachmentsByBookedType(
+	items: AppointmentAttachment[],
+	bookedTypes: AppointmentBookedDocumentType[]
+): {
+	sections: { type: AppointmentBookedDocumentType; items: AppointmentAttachment[] }[]
+	uncategorized: AppointmentAttachment[]
+} {
+	const byId = new Map<string, AppointmentAttachment[]>()
+	for (const t of bookedTypes) {
+		byId.set(t.id, [])
+	}
+	const uncategorized: AppointmentAttachment[] = []
+	for (const item of items) {
+		const typeId = item.enpDocumentTypeId
+		if (typeId && byId.has(typeId)) {
+			byId.get(typeId)!.push(item)
+		} else {
+			uncategorized.push(item)
+		}
+	}
+	return {
+		sections: bookedTypes.map(type => ({
+			type,
+			items: byId.get(type.id) ?? [],
+		})),
+		uncategorized,
+	}
+}
+
 export function SessionDocumentsPanel({
 	appointmentId,
 	isEnp,
 	isClient,
+	isGuestParticipant = false,
 	paymentStatus,
 	documentSigning,
 }: {
 	appointmentId: string
 	isEnp: boolean
 	isClient: boolean
+	isGuestParticipant?: boolean
 	paymentStatus?: MeetingPaymentStatus
 	documentSigning: ReturnType<typeof useDocumentSigning>
 }) {
 	const [uploadOpen, setUploadOpen] = React.useState(false)
+	const [uploadTarget, setUploadTarget] = React.useState<AppointmentBookedDocumentType | undefined>(
+		undefined
+	)
+	const aptQ = useAppointmentQuery(appointmentId)
+	const appointment = aptQ.data as Appointment | undefined
 	const q = useAppointmentAttachmentsQuery(appointmentId)
+	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointmentId)
 	const linkDoc = useLinkMeetingDocumentMutation(appointmentId)
 	const principalUpload = usePrincipalMeetingDocumentUploadMutation(appointmentId)
 	const createProject = useCreateMeetingDocumentProjectMutation(appointmentId)
@@ -694,6 +797,12 @@ export function SessionDocumentsPanel({
 		const raw = (q.data as AppointmentAttachment[] | undefined) ?? []
 		return [...raw].sort((a, b) => new Date(b.linkedAt).getTime() - new Date(a.linkedAt).getTime())
 	}, [q.data])
+	const bookedTypes = (bookedTypesQ.data as AppointmentBookedDocumentType[] | undefined) ?? []
+	const hasBookedSections = bookedTypes.length > 0
+	const grouped = React.useMemo(
+		() => groupAttachmentsByBookedType(items, bookedTypes),
+		[items, bookedTypes]
+	)
 	const participants = React.useMemo((): SignerParticipant[] => {
 		const raw = (participantsQ.data as MeetingSignerParticipant[] | undefined) ?? []
 		return raw.map(p => ({
@@ -709,15 +818,29 @@ export function SessionDocumentsPanel({
 	)
 	const currentUserId = profile?.id
 	const currentUserEmail = profile?.email
+	const canUploadDocuments = isEnp || (isClient && !isGuestParticipant)
 	const participantsLoaded = participantsQ.isSuccess
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const uploadsLocked = isMeetingDocumentUploadLocked(paymentStatus)
+
+	React.useEffect(() => {
+		if (uploadsLocked && uploadOpen) {
+			setUploadOpen(false)
+			setUploadTarget(undefined)
+		}
+	}, [uploadsLocked, uploadOpen])
 
 	async function handleUpload(payload: {
 		file: File
 		documentName: string
 		documentType: string
+		enpDocumentTypeId?: string
 		feePhp?: number
 	}) {
+		if (uploadsLocked) {
+			toast.error("Session payment is complete. No further documents can be uploaded.")
+			return
+		}
 		try {
 			if (isEnp) {
 				if (!subOrgId) {
@@ -738,6 +861,7 @@ export function SessionDocumentsPanel({
 					fileObjectId,
 					documentName: payload.documentName,
 					documentType: payload.documentType,
+					enpDocumentTypeId: payload.enpDocumentTypeId,
 					feePhp: payload.feePhp,
 				})
 			} else {
@@ -745,10 +869,12 @@ export function SessionDocumentsPanel({
 					file: payload.file,
 					documentName: payload.documentName,
 					documentType: payload.documentType,
+					enpDocumentTypeId: payload.enpDocumentTypeId,
 				})
 			}
 			toast.success(`"${payload.documentName}" uploaded`)
 			setUploadOpen(false)
+			setUploadTarget(undefined)
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not upload the document."))
 		}
@@ -756,24 +882,53 @@ export function SessionDocumentsPanel({
 
 	const isUploadSubmitting = isEnp ? linkDoc.isPending : principalUpload.isPending
 
+	function renderInstrumentCards(sectionItems: AppointmentAttachment[], indexOffset = 0) {
+		return sectionItems.map((att, idx) => (
+			<DocumentInstrumentCard
+				key={att.id}
+				attachment={att}
+				index={indexOffset + idx}
+				apiBaseWithoutSlash={base}
+				meetingId={appointmentId}
+				participants={participants}
+				participantsLoaded={participantsLoaded}
+				isEnp={isEnp}
+				enpUserId={enpUserId}
+				currentUserId={currentUserId}
+				currentUserEmail={currentUserEmail}
+				documentSigning={documentSigning}
+				createProject={createProject}
+			/>
+		))
+	}
+
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-y-contain pb-2 [scrollbar-gutter:stable]">
 				<div className="space-y-2">
 					<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
 					<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
-						{isEnp
-							? "Upload instruments for this live session. Everyone in the meeting can view them here."
-							: "Upload documents for this session. The ENP will create the signing project."}
+						{uploadsLocked
+							? "Session payment is complete. Document uploads are closed; you can continue signing and reviewing uploaded files."
+							: isEnp
+								? "Upload instruments for this live session. Everyone in the meeting can view them here."
+								: isGuestParticipant
+									? "Documents for this session appear here. Sign when the notary assigns you as a witness."
+									: "Upload documents for this session. The ENP will create the signing project."}
 					</p>
+					{uploadsLocked ? (
+						<p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-emerald-800 dark:text-emerald-200">
+							Payment received — uploads are locked for this session.
+						</p>
+					) : null}
 					<details className="bg-muted/40 rounded-md border px-3 py-2">
 						<summary className="cursor-pointer list-none text-xs font-medium">
 							Signing flow (4 steps)
 						</summary>
 						<ol className="mt-2 space-y-1.5 pl-4 text-xs leading-relaxed">
 							<li>
-								<span className="font-medium">Upload document:</span> add the exact PDF/DOCX to be
-								signed and set the correct document type.
+								<span className="font-medium">Upload document:</span> add the PDF for each booked
+								document type section.
 							</li>
 							<li>
 								<span className="font-medium">Add signers:</span> assign each signer to the document
@@ -789,16 +944,28 @@ export function SessionDocumentsPanel({
 							</li>
 						</ol>
 					</details>
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						className="w-full sm:w-auto"
-						onClick={() => setUploadOpen(true)}
-					>
-						+ Upload document
-					</Button>
+					{canUploadDocuments && !hasBookedSections && !uploadsLocked ? (
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							className="w-full sm:w-auto"
+							disabled={!appointment}
+							onClick={() => {
+								setUploadTarget(undefined)
+								setUploadOpen(true)
+							}}
+						>
+							+ Upload document
+						</Button>
+					) : null}
 				</div>
+
+				{bookedTypesQ.isError ? (
+					<p className="text-destructive text-xs" role="alert">
+						Could not load booked document types.
+					</p>
+				) : null}
 
 				{q.isError ? (
 					<p className="text-destructive text-xs leading-relaxed" role="alert">
@@ -807,38 +974,86 @@ export function SessionDocumentsPanel({
 						).
 					</p>
 				) : null}
-				{q.isLoading ? <p className="text-muted-foreground text-xs">Loading documents…</p> : null}
-				{!q.isLoading && items.length === 0 ? (
+				{q.isLoading || bookedTypesQ.isLoading ? (
+					<p className="text-muted-foreground text-xs">Loading documents…</p>
+				) : null}
+
+				{!q.isLoading && !bookedTypesQ.isLoading && items.length === 0 && !hasBookedSections ? (
 					<Card className="shadow-sm">
 						<CardContent className="text-muted-foreground px-3 py-6 text-xs leading-relaxed">
-							No documents uploaded yet. Use Upload document to add one.
+							{uploadsLocked
+								? "No documents uploaded yet. Uploads are closed after payment."
+								: isGuestParticipant
+									? "No documents in this session yet. The notary will upload instruments for signing."
+									: "No documents uploaded yet. Use Upload document to add one."}
 						</CardContent>
 					</Card>
 				) : null}
-				<div className="flex flex-col gap-4 pb-2">
-					{items.map((att, idx) => (
-						<DocumentInstrumentCard
-							key={att.id}
-							attachment={att}
-							index={idx}
-							apiBaseWithoutSlash={base}
-							meetingId={appointmentId}
-							participants={participants}
-							participantsLoaded={participantsLoaded}
-							isEnp={isEnp}
-							enpUserId={enpUserId}
-							currentUserId={currentUserId}
-							currentUserEmail={currentUserEmail}
-							documentSigning={documentSigning}
-							createProject={createProject}
-						/>
-					))}
+
+				<div className="flex flex-col gap-6 pb-2">
+					{hasBookedSections
+						? grouped.sections.map(section => (
+								<section key={section.type.id} className="space-y-3">
+									<div className="flex flex-wrap items-start justify-between gap-2">
+										<div className="min-w-0">
+											<h4 className="text-sm font-semibold">{section.type.name}</h4>
+											<p className="text-muted-foreground text-xs">
+												Booked at ₱{section.type.pricePhpSnapshot.toLocaleString()} — upload the
+												PDF(s) for this type.
+											</p>
+										</div>
+										{canUploadDocuments && !uploadsLocked ? (
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												className="shrink-0"
+												disabled={!appointment}
+												onClick={() => {
+													setUploadTarget(section.type)
+													setUploadOpen(true)
+												}}
+											>
+												+ Upload
+											</Button>
+										) : null}
+									</div>
+									{section.items.length === 0 ? (
+										<p className="text-muted-foreground border-border rounded-md border border-dashed px-3 py-4 text-xs">
+											No files uploaded for this type yet.
+										</p>
+									) : (
+										<div className="flex flex-col gap-4">
+											{renderInstrumentCards(section.items)}
+										</div>
+									)}
+								</section>
+							))
+						: renderInstrumentCards(items)}
+
+					{grouped.uncategorized.length > 0 ? (
+						<section className="space-y-3">
+							{hasBookedSections ? (
+								<div>
+									<h4 className="text-sm font-semibold">Other documents</h4>
+									<p className="text-muted-foreground text-xs">
+										Uploaded before document types were assigned to sections.
+									</p>
+								</div>
+							) : null}
+							<div className="flex flex-col gap-4">
+								{renderInstrumentCards(grouped.uncategorized)}
+							</div>
+						</section>
+					) : null}
 				</div>
 			</div>
 
 			{!q.isLoading && items.length > 0 ? (
 				<div className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/85 z-10 shrink-0 border-t pt-2 shadow-[0_-6px_16px_-6px_rgba(0,0,0,0.25)] backdrop-blur-sm">
 					<MeetingDocumentsPosTotal
+						appointmentId={appointmentId}
+						appointmentTitle={appointment?.title}
 						items={items}
 						isEnp={isEnp}
 						isClient={isClient}
@@ -848,13 +1063,21 @@ export function SessionDocumentsPanel({
 				</div>
 			) : null}
 
-			<UploadDocumentModal
-				open={uploadOpen}
-				onOpenChange={setUploadOpen}
-				isSubmitting={isUploadSubmitting}
-				isEnp={isEnp}
-				onSubmit={handleUpload}
-			/>
+			{appointment && !uploadsLocked ? (
+				<UploadDocumentModal
+					open={uploadOpen}
+					onOpenChange={open => {
+						setUploadOpen(open)
+						if (!open) setUploadTarget(undefined)
+					}}
+					isSubmitting={isUploadSubmitting}
+					isEnp={isEnp}
+					bookedDocumentType={uploadTarget}
+					defaultFeePhp={uploadTarget?.pricePhpSnapshot}
+					notarizationType={appointment.notarizationType}
+					onSubmit={handleUpload}
+				/>
+			) : null}
 		</div>
 	)
 }

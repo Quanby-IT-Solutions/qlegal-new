@@ -64,6 +64,15 @@ export const env = createEnv({
 		HITPAY_API_URL: z.string().url().optional(),
 		/** HMAC-SHA256 of raw JSON body; Hitpay-Signature header on webhooks */
 		HITPAY_WEBHOOK_SALT: z.string().optional(),
+
+		/** Meeting session payment: convenience fee on notarial subtotal (basis points; 500 = 5%). */
+		MEETING_CONVENIENCE_FEE_BPS: z.coerce.number().int().nonnegative().default(500),
+		/** VAT on notarial + convenience + processing (basis points; 1200 = 12%). */
+		MEETING_VAT_BPS: z.coerce.number().int().nonnegative().default(1200),
+		/** HitPay QRPH pass-through estimate (basis points; 100 = 1%). */
+		MEETING_HITPAY_QRPH_FEE_BPS: z.coerce.number().int().nonnegative().default(100),
+		/** Minimum HitPay QRPH fee in PHP when percent is lower. */
+		MEETING_HITPAY_QRPH_FEE_MIN_PHP: z.coerce.number().int().nonnegative().default(20),
 		/** Optional Resend transactional email */
 		RESEND_API_KEY: z.string().optional(),
 		RESEND_FROM_EMAIL: z.string().min(3).optional(),
@@ -137,6 +146,15 @@ export const env = createEnv({
 		 * `/api/v2/generate/token` fails (e.g. DocOnChain staging Redis MISCONF). Plot/sign still need a healthy DC.
 		 */
 		DOCONCHAIN_DEV_MOCK_ON_FAILURE: z.enum(["true", "false"]).optional(),
+		/**
+		 * Optional override for DOC Verify `user_uuid`. Normally resolved automatically via
+		 * `GET /api/v2/my/profile` (`data.uuid`) using the same Bearer token as verification.
+		 * Not the same as DOCONCHAIN_ORGANIZATION_UUID.
+		 */
+		DOCONCHAIN_VERIFY_USER_UUID: z.preprocess(
+			val => (typeof val === "string" && val.trim() === "" ? undefined : val),
+			z.string().min(6).optional()
+		),
 
 		/** Supreme Court eNotarization API (E7). Optional: sync returns stub NRID when unset. */
 		SUPREME_COURT_API_URL: z.string().url().optional(),
@@ -179,6 +197,14 @@ export const env = createEnv({
 			.min(60_000)
 			.max(24 * 60 * 60_000)
 			.default(60 * 60_000),
+
+		/** HMAC key for compliance export manifests; required in production. */
+		COMPLIANCE_EXPORT_SIGNING_KEY: z
+			.string()
+			.optional()
+			.refine(value => process.env.NODE_ENV !== "production" || Boolean(value?.trim()), {
+				message: "COMPLIANCE_EXPORT_SIGNING_KEY is required in production",
+			}),
 
 		/** G1: Multipart file uploads — max per authenticated user per window. */
 		FILE_UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),

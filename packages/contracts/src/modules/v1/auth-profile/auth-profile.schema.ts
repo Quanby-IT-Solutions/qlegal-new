@@ -15,6 +15,7 @@ export const UserProfileSchema = z.object({
 	emailVerified: z.boolean(),
 	name: z.string(),
 	role: UserRoleEnum,
+	complianceAuditAccess: z.boolean(),
 	avatarUrl: z.string().nullable(),
 	phone: z.string().nullable(),
 	/** Client-only; null when not a client or unset */

@@ -13,6 +13,7 @@ export const AdminUserSchema = z.object({
 	email: z.string(),
 	name: z.string(),
 	role: UserRoleEnum,
+	complianceAuditAccess: z.boolean(),
 	identityStatus: IdentityStatusEnum,
 	certificateStatus: CertificateStatusEnum,
 	isActive: z.boolean(),
@@ -53,6 +54,11 @@ export const AdminScSyncStatusSchema = z.object({
 export const AdminUpdateUserRoleSchema = z.object({
 	userId: z.string(),
 	role: UserRoleEnum,
+})
+
+export const AdminSetComplianceAccessSchema = z.object({
+	userId: z.string().min(1),
+	granted: z.boolean(),
 })
 
 export const AdminReviewIdentitySchema = z.object({
