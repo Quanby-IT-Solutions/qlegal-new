@@ -36,6 +36,7 @@ export class EmailVerificationService {
 		const [row] = await db
 			.select({
 				id: users.id,
+				name: users.name,
 				email: users.email,
 				emailVerified: users.emailVerified,
 			})
@@ -100,6 +101,7 @@ export class EmailVerificationService {
 		await this.email.sendTransactional(user.email, "email_verification_otp", {
 			otp,
 			expiresMinutes: "5",
+			name: user.name ?? "",
 		})
 
 		return {
