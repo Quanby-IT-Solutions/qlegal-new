@@ -87,6 +87,7 @@ import {
 import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
 import { MeetingPaymentStatusStrip } from "./meeting-payment-status-strip"
 import { SessionChargesExportButtons } from "./session-charges-export-buttons"
+import { isMeetingDocumentUploadLocked } from "../../lib/meeting-access"
 import { UploadDocumentModal } from "./upload-document-modal"
 
 function formatBytes(bytes: number | undefined): string {
@@ -816,6 +817,14 @@ export function SessionDocumentsPanel({
 	const currentUserEmail = profile?.email
 	const participantsLoaded = participantsQ.isSuccess
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const uploadsLocked = isMeetingDocumentUploadLocked(paymentStatus)
+
+	React.useEffect(() => {
+		if (uploadsLocked && uploadOpen) {
+			setUploadOpen(false)
+			setUploadTarget(undefined)
+		}
+	}, [uploadsLocked, uploadOpen])
 
 	async function handleUpload(payload: {
 		file: File
@@ -824,6 +833,10 @@ export function SessionDocumentsPanel({
 		enpDocumentTypeId?: string
 		feePhp?: number
 	}) {
+		if (uploadsLocked) {
+			toast.error("Session payment is complete. No further documents can be uploaded.")
+			return
+		}
 		try {
 			if (isEnp) {
 				if (!subOrgId) {
@@ -891,10 +904,17 @@ export function SessionDocumentsPanel({
 				<div className="space-y-2">
 					<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
 					<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
-						{isEnp
-							? "Upload instruments for this live session. Everyone in the meeting can view them here."
-							: "Upload documents for this session. The ENP will create the signing project."}
+						{uploadsLocked
+							? "Session payment is complete. Document uploads are closed; you can continue signing and reviewing uploaded files."
+							: isEnp
+								? "Upload instruments for this live session. Everyone in the meeting can view them here."
+								: "Upload documents for this session. The ENP will create the signing project."}
 					</p>
+					{uploadsLocked ? (
+						<p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-emerald-800 dark:text-emerald-200">
+							Payment received — uploads are locked for this session.
+						</p>
+					) : null}
 					<details className="bg-muted/40 rounded-md border px-3 py-2">
 						<summary className="cursor-pointer list-none text-xs font-medium">
 							Signing flow (4 steps)
@@ -918,7 +938,7 @@ export function SessionDocumentsPanel({
 							</li>
 						</ol>
 					</details>
-					{!hasBookedSections ? (
+					{!hasBookedSections && !uploadsLocked ? (
 						<Button
 							type="button"
 							variant="outline"
@@ -955,7 +975,9 @@ export function SessionDocumentsPanel({
 				{!q.isLoading && !bookedTypesQ.isLoading && items.length === 0 && !hasBookedSections ? (
 					<Card className="shadow-sm">
 						<CardContent className="text-muted-foreground px-3 py-6 text-xs leading-relaxed">
-							No documents uploaded yet. Use Upload document to add one.
+							{uploadsLocked
+								? "No documents uploaded yet. Uploads are closed after payment."
+								: "No documents uploaded yet. Use Upload document to add one."}
 						</CardContent>
 					</Card>
 				) : null}
@@ -972,19 +994,21 @@ export function SessionDocumentsPanel({
 												PDF(s) for this type.
 											</p>
 										</div>
-										<Button
-											type="button"
-											variant="outline"
-											size="sm"
-											className="shrink-0"
-											disabled={!appointment}
-											onClick={() => {
-												setUploadTarget(section.type)
-												setUploadOpen(true)
-											}}
-										>
-											+ Upload
-										</Button>
+										{!uploadsLocked ? (
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												className="shrink-0"
+												disabled={!appointment}
+												onClick={() => {
+													setUploadTarget(section.type)
+													setUploadOpen(true)
+												}}
+											>
+												+ Upload
+											</Button>
+										) : null}
 									</div>
 									{section.items.length === 0 ? (
 										<p className="text-muted-foreground border-border rounded-md border border-dashed px-3 py-4 text-xs">
@@ -1031,7 +1055,7 @@ export function SessionDocumentsPanel({
 				</div>
 			) : null}
 
-			{appointment ? (
+			{appointment && !uploadsLocked ? (
 				<UploadDocumentModal
 					open={uploadOpen}
 					onOpenChange={open => {

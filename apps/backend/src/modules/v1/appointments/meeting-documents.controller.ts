@@ -164,6 +164,15 @@ export class MeetingDocumentsController {
 			)
 		}
 
+		try {
+			await this.appointments.assertMeetingDocumentUploadAllowed(appointmentId)
+		} catch (error) {
+			if (error instanceof ORPCError) {
+				throw orpcErrorToHttpException(error)
+			}
+			throw error
+		}
+
 		const { fileObjectId } = await this.files.uploadMultipart({
 			subOrgId: enpSubOrgId,
 			userId: q.userId,

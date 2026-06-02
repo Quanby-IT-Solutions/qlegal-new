@@ -763,6 +763,7 @@ export class AppointmentsService {
 				message: "Documents can only be uploaded while the meeting is in session",
 			})
 		}
+		await this.assertMeetingDocumentUploadAllowed(appointmentId)
 
 		await this.assertEnpMeetingDocumentFile(ctx.userId, input.fileObjectId)
 
@@ -911,6 +912,7 @@ export class AppointmentsService {
 				message: "Documents can only be uploaded while the meeting is in session",
 			})
 		}
+		await this.assertMeetingDocumentUploadAllowed(appointmentId)
 
 		const [file] = await db
 			.select({ id: fileObjects.id, ownerUserId: fileObjects.ownerUserId })
@@ -2038,6 +2040,20 @@ export class AppointmentsService {
 			throw new ORPCError("FORBIDDEN", {
 				message:
 					"Client must complete QRPH payment for session document fees before ending the meeting",
+			})
+		}
+	}
+
+	/** Blocks new meeting document uploads after the client has paid session fees. */
+	async assertMeetingDocumentUploadAllowed(appointmentId: string): Promise<void> {
+		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
+		if (notarialFeePhp <= 0) return
+
+		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
+		if (succeeded) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Session payment is complete. No further documents can be uploaded for this meeting.",
 			})
 		}
 	}
