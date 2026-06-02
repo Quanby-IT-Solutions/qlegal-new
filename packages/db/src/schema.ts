@@ -525,7 +525,11 @@ export const paymentIntents = createTable(
 			.$type<"pending" | "processing" | "succeeded" | "failed" | "refunded" | "cancelled">(),
 		description: t.text("description").notNull(),
 		purpose: t.text("purpose").notNull().$type<"exam_retake" | "meeting_session" | "other">(),
-		provider: t.text("provider").notNull().default("stub").$type<"stub" | "paymongo" | "hitpay">(),
+		provider: t
+			.text("provider")
+			.notNull()
+			.default("stub")
+			.$type<"stub" | "paymongo" | "hitpay" | "tlpe">(),
 		appointmentId: t
 			.text("appointment_id")
 			.references(() => appointments.id, { onDelete: "set null" }),

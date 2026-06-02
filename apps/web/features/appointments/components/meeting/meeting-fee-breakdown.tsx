@@ -49,7 +49,7 @@ export function MeetingFeeBreakdownView({
 			<BreakdownRow
 				label="Processing fee"
 				amount={breakdown.processingFeePhp}
-				hint="HitPay QRPH"
+				hint="QRPH"
 			/>
 			<BreakdownRow label="VAT (12%)" amount={breakdown.vatPhp} />
 			<div

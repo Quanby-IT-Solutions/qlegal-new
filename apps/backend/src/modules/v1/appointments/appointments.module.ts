@@ -2,6 +2,7 @@ import { forwardRef, Module } from "@nestjs/common"
 
 import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 import { HitpayModule } from "@/services/hitpay/hitpay.module"
+import { TlpeModule } from "@/services/tlpe/tlpe.module"
 
 import { EventsModule } from "../events/events.module"
 import { EnpDocumentTypesModule } from "../enp-document-types/enp-document-types.module"
@@ -19,6 +20,7 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 		EnpDocumentTypesModule,
 		FilesModule,
 		HitpayModule,
+		TlpeModule,
 		RegistryModule,
 		forwardRef(() => SessionsModule),
 	],

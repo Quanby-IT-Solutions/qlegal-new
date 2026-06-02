@@ -69,16 +69,21 @@ export function MeetingPaymentPanel({
 	const required = status?.required ?? false
 	const paid = status?.paid ?? !required
 	const totalFeePhp = status?.totalFeePhp ?? 0
+	const paymentProvider = status?.paymentProvider ?? "tlpe"
 	const sandboxTestMode = status?.sandboxTestMode ?? false
+	const tlpeTestMode = status?.tlpeTestMode ?? false
+	const devTestMode = sandboxTestMode || tlpeTestMode
 	const qrStale = status?.qrStale ?? false
 
 	async function handleCreatePayment() {
 		try {
 			await createPayment.mutateAsync()
 			toast.success(
-				sandboxTestMode
-					? "Payment link ready. HitPay sandbox cannot complete QRPH on the hosted page—use “Mark paid (sandbox test)” below."
-					: "QRPH payment ready. Scan with your banking app."
+				devTestMode
+					? paymentProvider === "hitpay"
+						? "Payment link ready. HitPay sandbox cannot complete QRPH on the hosted page—use “Mark paid (sandbox test)” below."
+						: "Payment link ready. Use “Mark paid (sandbox test)” below when testing with TLPE test API."
+					: "QRPH payment ready. Scan with your banking app or open the payment link."
 			)
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not start QRPH payment."))
@@ -166,7 +171,7 @@ export function MeetingPaymentPanel({
 					<p className="text-center text-xs font-medium text-emerald-600">Payment complete</p>
 				) : (
 					<>
-						{sandboxTestMode ? (
+						{sandboxTestMode && paymentProvider === "hitpay" ? (
 							<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
 								HitPay sandbox cannot finish PHP payments on the hosted page—QRPh, GCash, and Pay
 								all return &quot;Unknown error&quot; (500 on HitPay&apos;s API). That is expected.
@@ -175,18 +180,24 @@ export function MeetingPaymentPanel({
 								dashboard.
 							</p>
 						) : null}
+						{tlpeTestMode && paymentProvider === "tlpe" ? (
+							<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
+								TLPE test API: use &quot;Mark paid (sandbox test)&quot; to unblock session gates
+								without a real charge, or pay on the hosted payment link when configured.
+							</p>
+						) : null}
 
 						{qrStale ? (
 							<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
 								{isClient
-									? "Document fees changed. Tap Update QRPH QR so HitPay uses the new total above."
+									? "Document fees changed. Tap Update QRPH QR to refresh the payment link for the new total above."
 									: "Document fees changed. Ask the client to tap Update QRPH QR for the new total."}
 							</p>
 						) : null}
 
 						{isClient ? (
 							<div className="flex w-full flex-col items-center gap-2 sm:flex-row sm:justify-center">
-								{sandboxTestMode ? (
+								{devTestMode ? (
 									<Button
 										type="button"
 										size="sm"
@@ -214,7 +225,7 @@ export function MeetingPaymentPanel({
 							</div>
 						) : null}
 
-						{isClient && !sandboxTestMode && !qrStale && qrPayload ? (
+						{isClient && !devTestMode && !qrStale && qrPayload ? (
 							<div className="flex flex-col items-center gap-2">
 								<MeetingQrImage key={`${totalFeePhp}-${qrPayload}`} payload={qrPayload} />
 								{qrPayload.startsWith("http") ? (
@@ -224,13 +235,13 @@ export function MeetingPaymentPanel({
 										rel="noopener noreferrer"
 										className="text-primary text-center text-xs underline"
 									>
-										Open HitPay checkout in browser
+										Open payment page in browser
 									</a>
 								) : null}
 							</div>
 						) : null}
 
-						{isClient && !sandboxTestMode && !qrStale && !qrPayload && checkoutUrl ? (
+						{isClient && !devTestMode && !qrStale && !qrPayload && checkoutUrl ? (
 							<div className="flex flex-col items-center gap-2">
 								<MeetingQrImage key={`${totalFeePhp}-${checkoutUrl}`} payload={checkoutUrl} />
 								<a
@@ -239,21 +250,21 @@ export function MeetingPaymentPanel({
 									rel="noopener noreferrer"
 									className="text-primary text-center text-xs underline"
 								>
-									Open HitPay checkout
+									Open payment link
 								</a>
 							</div>
 						) : null}
 
-						{!sandboxTestMode && !qrPayload && !checkoutUrl && isClient ? (
+						{!devTestMode && !qrPayload && !checkoutUrl && isClient ? (
 							<p className="text-muted-foreground text-center text-xs">
 								Tap &quot;Show QRPH QR&quot; to generate a code for this session total.
 							</p>
 						) : null}
 
-						{isClient && !sandboxTestMode && !paid && (qrPayload || checkoutUrl) ? (
+						{isClient && !devTestMode && !paid && (qrPayload || checkoutUrl) ? (
 							<p className="text-muted-foreground text-center text-xs">
-								Already paid via your bank? This page checks HitPay every few seconds and will show
-								paid once your bank confirms.
+								Already paid via your bank? This page checks payment status every few seconds and
+								will show paid once your bank confirms.
 							</p>
 						) : null}
 

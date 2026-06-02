@@ -204,8 +204,12 @@ export const MeetingPaymentStatusSchema = z.object({
 	checkoutUrl: z.string().nullable(),
 	/** True when document fees changed after the QR was generated; client must refresh payment. */
 	qrStale: z.boolean().optional(),
+	/** Active or intent payment provider for meeting session fees. */
+	paymentProvider: z.enum(["hitpay", "tlpe"]).optional(),
 	/** True in local dev when HitPay sandbox is configured (QRPH checkout may not complete). */
 	sandboxTestMode: z.boolean().optional(),
+	/** True in local dev when TLPE test API is configured. */
+	tlpeTestMode: z.boolean().optional(),
 })
 
 export const CreateMeetingPaymentResultSchema = MeetingPaymentStatusSchema.extend({

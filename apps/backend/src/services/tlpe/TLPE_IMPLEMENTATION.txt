@@ -1,0 +1,58 @@
+AltPayNet TLPE — meeting session payments (Easy Payment Link)
+================================================================
+
+Docs: https://developers.tlpe.io/
+
+Provider switch
+---------------
+Meeting payments use MEETING_PAYMENT_PROVIDER (default: tlpe).
+
+  MEETING_PAYMENT_PROVIDER=tlpe   # AltPayNet TLPE (production default)
+  MEETING_PAYMENT_PROVIDER=hitpay # Roll back to HitPay without code changes
+
+Restart the API after changing the provider.
+
+Environment (apps/backend/.env)
+-------------------------------
+TLPE_AUTHORIZATION=        # Authorization header value from AltPayNet
+TLPE_SECRET=               # HMAC secret for JWT (Easy Link key + notify webhook)
+TLPE_API_URL=              # https://test-api.tlpe.io (test) or live API URL
+TLPE_PAYMENT_LINK_URL=     # Dynamic Easy Payment Link URL from AltPayNet
+TLPE_CALLBACK_URL=         # Optional redirect after hosted payment
+
+Fee breakdown env vars still use MEETING_HITPAY_QRPH_FEE_* names (processing fee estimate).
+
+Flow
+----
+1. Client POST meeting-payment → payment_intents row (provider=tlpe, pending).
+2. Backend POST Easy Payment Link → { link } stored as metadata.checkoutUrl.
+3. Client scans QR (QuickChart on link) or opens hosted page.
+4. TLPE POST notify → POST /api/v1/payments/tlpe/webhook (JWT body).
+5. Fallback: POST /sync on status poll while unpaid.
+
+Webhook registration (AltPayNet)
+--------------------------------
+  POST https://<api-host>/api/v1/payments/tlpe/webhook
+
+Also whitelist server egress IP per AltPayNet API reference.
+
+Code layout
+-----------
+  apps/backend/src/services/tlpe/
+    tlpe.client.ts
+    tlpe-jwt.ts
+    tlpe-easy-payment-link.ts
+    tlpe-customer-mapper.ts
+    tlpe-sync.ts
+    tlpe-notify.ts
+    tlpe.service.ts
+    tlpe.module.ts
+
+  apps/backend/src/modules/v1/appointments/lib/meeting-payment-provider.ts
+
+Tests: tlpe-notify.spec.ts
+
+Rollback to HitPay
+------------------
+Set MEETING_PAYMENT_PROVIDER=hitpay and configure HITPAY_* (see HITPAY_IMPLEMENTATION.txt).
+In-flight HitPay intents still complete via /api/v1/payments/hitpay/webhook.

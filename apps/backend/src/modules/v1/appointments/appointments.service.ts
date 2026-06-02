@@ -39,6 +39,7 @@ import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter
 import { isHitpayPaymentRequestCompleted } from "@/services/hitpay/hitpay-get-payment-request"
 import { hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
 import { HitpayService } from "@/services/hitpay/hitpay.service"
+import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
@@ -46,6 +47,13 @@ import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
+import {
+	getMeetingPaymentProvider,
+	isMeetingPaymentDevSimulateAllowed,
+	isMeetingPaymentProviderConfigured,
+	meetingPaymentProviderLabel,
+	type MeetingPaymentProviderName,
+} from "./lib/meeting-payment-provider"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
@@ -124,6 +132,7 @@ export class AppointmentsService {
 		private readonly enpDocTypes: EnpDocumentTypesService,
 		private readonly doconchainProvision: DoconchainProjectProvisionService,
 		private readonly hitpay: HitpayService,
+		private readonly tlpe: TlpeService,
 		@Inject(forwardRef(() => getSessionsService()))
 		private readonly sessions: SessionsService
 	) {}
@@ -1624,6 +1633,15 @@ export class AppointmentsService {
 		return { qrCode, checkoutUrl }
 	}
 
+	private intentPaymentProvider(
+		intent: typeof paymentIntents.$inferSelect | null
+	): MeetingPaymentProviderName {
+		if (intent?.provider === "hitpay" || intent?.provider === "tlpe") {
+			return intent.provider
+		}
+		return getMeetingPaymentProvider()
+	}
+
 	private shapeMeetingPaymentStatus(
 		appointmentId: string,
 		breakdown: MeetingFeeBreakdown,
@@ -1641,6 +1659,7 @@ export class AppointmentsService {
 			intentAmountPhp !== null &&
 			intentAmountPhp !== totalFeePhp &&
 			(intent.status === "pending" || intent.status === "processing")
+		const paymentProvider = this.intentPaymentProvider(intent)
 
 		return {
 			appointmentId,
@@ -1653,7 +1672,10 @@ export class AppointmentsService {
 			qrCode: paid || qrStaleFinal ? null : meta.qrCode,
 			checkoutUrl: paid || qrStaleFinal ? null : meta.checkoutUrl,
 			qrStale: qrStaleFinal,
-			sandboxTestMode: hitpayDevSandboxTestEnabled(),
+			paymentProvider,
+			sandboxTestMode:
+				paymentProvider === "hitpay" ? hitpayDevSandboxTestEnabled() : undefined,
+			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
 		}
 	}
 
@@ -1710,16 +1732,29 @@ export class AppointmentsService {
 	}
 
 	/**
-	 * HitPay marks payments completed immediately, but webhooks may not reach localhost
-	 * (or webhook URL was never set on the payment request). Poll HitPay when checking status.
+	 * Poll remote provider when webhooks may not reach localhost.
 	 */
+	private async trySyncMeetingPaymentFromRemote(
+		intent: typeof paymentIntents.$inferSelect,
+		apt: { clientUserId: string; enpUserId: string }
+	): Promise<typeof paymentIntents.$inferSelect | null> {
+		if (intent.purpose !== "meeting_session") return null
+		if (intent.status !== "pending" && intent.status !== "processing") return null
+
+		if (intent.provider === "tlpe") {
+			return this.trySyncMeetingPaymentFromTlpe(intent, apt)
+		}
+		if (intent.provider === "hitpay") {
+			return this.trySyncMeetingPaymentFromHitpay(intent, apt)
+		}
+		return null
+	}
+
 	private async trySyncMeetingPaymentFromHitpay(
 		intent: typeof paymentIntents.$inferSelect,
 		apt: { clientUserId: string; enpUserId: string }
 	): Promise<typeof paymentIntents.$inferSelect | null> {
 		if (!this.hitpay.isConfigured()) return null
-		if (intent.purpose !== "meeting_session") return null
-		if (intent.status !== "pending" && intent.status !== "processing") return null
 
 		const externalId = intent.externalId?.trim()
 		if (!externalId) return null
@@ -1750,6 +1785,32 @@ export class AppointmentsService {
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`HitPay payment sync failed for intent ${intent.id}: ${msg}`)
+			return null
+		}
+	}
+
+	private async trySyncMeetingPaymentFromTlpe(
+		intent: typeof paymentIntents.$inferSelect,
+		apt: { clientUserId: string; enpUserId: string }
+	): Promise<typeof paymentIntents.$inferSelect | null> {
+		if (!this.tlpe.isConfigured()) return null
+
+		const transactionId = (intent.externalId?.trim() || intent.id).trim()
+		if (!transactionId) return null
+
+		try {
+			const remote = await this.tlpe.syncPayment(transactionId)
+			if (!remote.paid) return null
+
+			return await this.markMeetingPaymentIntentSucceeded(
+				intent,
+				apt.clientUserId,
+				apt.enpUserId,
+				remote.transactionId
+			)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`TLPE payment sync failed for intent ${intent.id}: ${msg}`)
 			return null
 		}
 	}
@@ -1803,7 +1864,7 @@ export class AppointmentsService {
 		}
 		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 		if (active) {
-			const synced = await this.trySyncMeetingPaymentFromHitpay(active, {
+			const synced = await this.trySyncMeetingPaymentFromRemote(active, {
 				clientUserId: row.clientUserId,
 				enpUserId: row.enpUserId,
 			})
@@ -1851,9 +1912,10 @@ export class AppointmentsService {
 			return { ...shaped, paymentIntentId: existingPaid.id, status: existingPaid.status }
 		}
 
-		if (!this.hitpay.isConfigured()) {
+		const provider = getMeetingPaymentProvider()
+		if (!isMeetingPaymentProviderConfigured(provider)) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "HitPay is not configured on this server",
+				message: `${meetingPaymentProviderLabel(provider)} is not configured on this server`,
 			})
 		}
 
@@ -1885,7 +1947,7 @@ export class AppointmentsService {
 				status: "pending",
 				description: `Meeting session fees · ${row.title}`,
 				purpose: "meeting_session",
-				provider: "hitpay",
+				provider,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -1896,6 +1958,37 @@ export class AppointmentsService {
 		}
 
 		try {
+			if (provider === "tlpe") {
+				const tlpeResult = await this.tlpe.createEasyPaymentLink({
+					amountPhp: breakdown.totalPhp,
+					transactionId: intent.id,
+					description: `Meeting fees · ${row.title}`,
+					customer: {
+						email: clientUser?.email,
+						name: clientUser?.name,
+					},
+					convenienceFixedFeePhp: breakdown.processingFeePhp,
+				})
+
+				const [updated] = await db
+					.update(paymentIntents)
+					.set({
+						externalId: tlpeResult.transactionId,
+						status: "processing",
+						metadata: {
+							feeBreakdown: breakdown,
+							checkoutUrl: tlpeResult.link,
+						},
+						updatedAt: new Date(),
+					})
+					.where(eq(paymentIntents.id, intent.id))
+					.returning()
+
+				const finalRow = updated ?? intent
+				const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalRow)
+				return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
+			}
+
 			const hitpayResult = await this.hitpay.createQrphPaymentRequest({
 				amountPhp: breakdown.totalPhp,
 				referenceNumber: intent.id,
@@ -1929,7 +2022,9 @@ export class AppointmentsService {
 				.set({ status: "failed", updatedAt: new Date() })
 				.where(eq(paymentIntents.id, intent.id))
 			const msg = e instanceof Error ? e.message : String(e)
-			throw new ORPCError("BAD_GATEWAY", { message: `HitPay payment request failed: ${msg}` })
+			throw new ORPCError("BAD_GATEWAY", {
+				message: `${meetingPaymentProviderLabel(provider)} payment request failed: ${msg}`,
+			})
 		}
 	}
 
@@ -1941,9 +2036,13 @@ export class AppointmentsService {
 		ctx: QlegalSessionContext | null,
 		appointmentId: string
 	): Promise<MeetingPaymentStatus> {
-		if (!hitpayDevSandboxTestEnabled()) {
+		const provider = getMeetingPaymentProvider()
+		if (!isMeetingPaymentDevSimulateAllowed(provider)) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "Meeting payment simulation is only available in development with HitPay sandbox",
+				message:
+					provider === "hitpay"
+						? "Meeting payment simulation is only available in development with HitPay sandbox"
+						: "Meeting payment simulation is only available in development with TLPE test API",
 			})
 		}
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
@@ -2012,7 +2111,7 @@ export class AppointmentsService {
 					paidAt: now,
 					description: `Meeting session fees · ${row.title} (sandbox simulated)`,
 					purpose: "meeting_session",
-					provider: "hitpay",
+					provider,
 					metadata: { feeBreakdown: breakdown, simulatedSandbox: true },
 					createdAt: now,
 					updatedAt: now,
