@@ -49,7 +49,7 @@ export function extractPdfBufferFromDoconchainPayload(value: unknown): Buffer | 
 	]
 
 	const walk = (node: unknown): Buffer | null => {
-		if (node == null) return null
+		if (node === null || node === undefined) return null
 		if (typeof node === "string") {
 			const s = node.trim()
 			if (s.startsWith("%PDF") && s.length > 100) {
@@ -99,7 +99,7 @@ export function extractHttpsUrlFromPassportPayload(value: unknown): string | nul
 	const seen = new Set<unknown>()
 
 	const walk = (node: unknown): void => {
-		if (node == null) return
+		if (node === null || node === undefined) return
 		if (typeof node === "string") {
 			const s = node.trim()
 			if (/^https?:\/\//i.test(s)) urls.push(s)

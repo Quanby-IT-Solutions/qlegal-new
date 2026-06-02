@@ -64,9 +64,11 @@ export function EnpDocumentTypeMultiSelect({
 
 	return (
 		<div className="space-y-2">
-			{(label != null || description != null) && (
+			{((label !== null && label !== undefined) ||
+				(description !== null && description !== undefined)) && (
 				<div>
-					{label != null &&
+					{label !== null &&
+						label !== undefined &&
 						(typeof label === "string" ? <Label>{label}</Label> : <div>{label}</div>)}
 					{description}
 				</div>
