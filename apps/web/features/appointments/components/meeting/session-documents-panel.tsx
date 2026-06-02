@@ -24,7 +24,15 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/core/components/ui/alert-dialog"
+import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+
 import { Button, buttonVariants } from "@/core/components/ui/button"
+import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleTrigger,
+} from "@/core/components/ui/collapsible"
 import {
 	Card,
 	CardContent,
@@ -70,15 +78,16 @@ import {
 import type { useDocumentSigning } from "../../api/use-document-signing"
 import { DocumentActions } from "./document/document-actions"
 import type { SignerParticipant } from "./document/meeting-signer-types"
+import {
+	lineItemsFromAttachments,
+	meetingDocumentDisplayName,
+	type SessionChargesExportInput,
+	canDownloadSessionChargesReceipt,
+} from "@/features/appointments/lib/export-session-charges"
 import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
 import { MeetingPaymentStatusStrip } from "./meeting-payment-status-strip"
+import { SessionChargesExportButtons } from "./session-charges-export-buttons"
 import { UploadDocumentModal } from "./upload-document-modal"
-
-function fallbackFileLabel(att: AppointmentAttachment, index: number): string {
-	if (att.mimeType.includes("pdf")) return `Document ${index + 1}.pdf`
-	if (att.mimeType.startsWith("image/")) return `Image ${index + 1}`
-	return `Attachment ${index + 1}`
-}
 
 function formatBytes(bytes: number | undefined): string {
 	if (!bytes || bytes <= 0) return "Unknown size"
@@ -96,10 +105,6 @@ function mimeLabel(mime: string): string {
 
 function formatFeePhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
-}
-
-function documentDisplayName(att: AppointmentAttachment, index: number): string {
-	return att.documentName?.trim() || fallbackFileLabel(att, index)
 }
 
 function summarizeDocumentFees(items: AppointmentAttachment[]): {
@@ -123,12 +128,16 @@ function summarizeDocumentFees(items: AppointmentAttachment[]): {
 }
 
 function MeetingDocumentsPosTotal({
+	appointmentId,
+	appointmentTitle,
 	items,
 	isEnp,
 	isClient,
 	paymentStatus,
 	stickyFooter = false,
 }: {
+	appointmentId: string
+	appointmentTitle?: string
 	items: AppointmentAttachment[]
 	isEnp: boolean
 	isClient: boolean
@@ -137,26 +146,66 @@ function MeetingDocumentsPosTotal({
 }) {
 	const feeSummary = summarizeDocumentFees(items)
 	const showPaymentStatus = paymentStatus?.required === true && (paymentStatus.totalFeePhp ?? 0) > 0
+	const headerTotalPhp = paymentStatus?.breakdown?.totalPhp ?? feeSummary.totalFeePhp
+
+	const exportInput: SessionChargesExportInput = {
+		appointmentId,
+		appointmentTitle,
+		lineItems: lineItemsFromAttachments(items, meetingDocumentDisplayName),
+		breakdown: paymentStatus?.breakdown,
+	}
+
+	const stopToggle = (e: React.PointerEvent) => {
+		e.preventDefault()
+		e.stopPropagation()
+	}
 
 	return (
-		<div
+		<Collapsible
+			defaultOpen={!stickyFooter}
 			className={cn(
 				"border-foreground/15 bg-card overflow-hidden rounded-lg border",
 				stickyFooter ? "shadow-none" : "shadow-sm"
 			)}
-			aria-label="Session fees total"
 		>
-			<div
+			<CollapsibleTrigger
 				className={cn(
-					"border-foreground/10 bg-muted/50 border-b px-3",
-					stickyFooter ? "py-1.5" : "px-4 py-2"
+					"group hover:bg-muted/40 flex w-full items-center gap-2 px-3 text-left transition-colors",
+					stickyFooter ? "py-2" : "px-4 py-2.5"
 				)}
+				aria-label="Toggle session charges"
 			>
-				<p className="text-center text-[10px] font-semibold tracking-[0.2em] uppercase">
-					Session charges
-				</p>
-			</div>
-			<div className={cn("space-y-0 font-mono text-xs", stickyFooter ? "px-3 py-2" : "px-4 py-3")}>
+				<div className="min-w-0 flex-1">
+					<p className="text-[10px] font-semibold tracking-[0.2em] uppercase">Session charges</p>
+					<p className="mt-0.5 text-sm font-semibold tabular-nums">
+						{formatFeePhp(headerTotalPhp)}
+						{paymentStatus?.paid ? (
+							<span className="text-muted-foreground ml-2 text-xs font-normal">· Paid</span>
+						) : null}
+					</p>
+				</div>
+				{canDownloadSessionChargesReceipt(paymentStatus) ? (
+					<SessionChargesExportButtons
+						exportInput={exportInput}
+						paymentStatus={paymentStatus}
+						size="xs"
+						onPointerDown={stopToggle}
+					/>
+				) : null}
+				<HugeiconsIcon
+					icon={ArrowDown01Icon}
+					strokeWidth={2}
+					className="text-muted-foreground size-4 shrink-0 transition-transform duration-200 group-data-panel-open:rotate-180"
+				/>
+			</CollapsibleTrigger>
+			<CollapsibleContent>
+				<div
+					className={cn(
+						"border-foreground/10 space-y-0 border-t font-mono text-xs",
+						stickyFooter ? "px-3 py-2" : "px-4 py-3"
+					)}
+					aria-label="Session fees total"
+				>
 				<ul
 					className={cn(
 						"space-y-2",
@@ -164,7 +213,7 @@ function MeetingDocumentsPosTotal({
 					)}
 				>
 					{items.map((att, idx) => {
-						const name = documentDisplayName(att, idx)
+						const name = meetingDocumentDisplayName(att, idx)
 						const fee = typeof att.feePhp === "number" && att.feePhp > 0 ? att.feePhp : null
 						return (
 							<li
@@ -240,8 +289,9 @@ function MeetingDocumentsPosTotal({
 							: "The client pays this total in their Payment tab."}
 					</p>
 				) : null}
-			</div>
-		</div>
+				</div>
+			</CollapsibleContent>
+		</Collapsible>
 	)
 }
 
@@ -291,7 +341,7 @@ function DocumentInstrumentCard({
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
 	const originalHref = `${apiBaseWithoutSlash}/v1/files/${attachment.fileObjectId}`
-	const docName = documentDisplayName(attachment, index)
+	const docName = meetingDocumentDisplayName(attachment, index)
 	const downloadName = docName.toLowerCase().endsWith(".pdf") ? docName : `${docName}.pdf`
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
 	const typeLabel = formatMeetingDocumentType(attachment.documentType)
@@ -970,6 +1020,8 @@ export function SessionDocumentsPanel({
 			{!q.isLoading && items.length > 0 ? (
 				<div className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/85 z-10 shrink-0 border-t pt-2 shadow-[0_-6px_16px_-6px_rgba(0,0,0,0.25)] backdrop-blur-sm">
 					<MeetingDocumentsPosTotal
+						appointmentId={appointmentId}
+						appointmentTitle={appointment?.title}
 						items={items}
 						isEnp={isEnp}
 						isClient={isClient}
