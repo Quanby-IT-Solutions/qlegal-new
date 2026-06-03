@@ -38,8 +38,14 @@ export function useStartLmsTrainingMutation() {
 }
 
 export function useStartQLearnCourseMutation() {
+	const queryClient = useQueryClient()
 	return useMutation({
 		...api.onboarding.startQLearnCourse.mutationOptions(),
+		onSettled: () => {
+			void queryClient.invalidateQueries({
+				queryKey: api.integration.progress.queryOptions().queryKey,
+			})
+		},
 	})
 }
 

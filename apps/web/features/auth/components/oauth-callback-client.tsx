@@ -5,8 +5,15 @@ import { useRouter } from "next/navigation"
 import { motion } from "framer-motion"
 
 import { authClient } from "@/services/better-auth/auth-client"
-import { navigateAfterAuth } from "@/features/auth/lib/navigate-after-auth"
+import { orpcClient } from "@/services/orpc/client"
+import { navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
 import { clearPendingOAuthRole } from "@/features/auth/lib/oauth-pending-role"
+
+interface OAuthCallbackMfaClient {
+	emailMfa: {
+		requestOtp: () => Promise<{ expiresAt: string; resendAvailableAt: string }>
+	}
+}
 
 export function OAuthCallbackClient() {
 	const router = useRouter()
@@ -23,7 +30,12 @@ export function OAuthCallbackClient() {
 
 		void (async () => {
 			clearPendingOAuthRole()
-			await navigateAfterAuth(router)
+			try {
+				await (orpcClient as unknown as OAuthCallbackMfaClient).emailMfa.requestOtp()
+			} catch (error) {
+				console.error("[OAuth] MFA OTP request failed after Google sign-in", error)
+			}
+			await navigateToMfa(router)
 		})()
 	}, [sessionPending, session?.user?.id, router])
 
