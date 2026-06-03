@@ -26,31 +26,36 @@ export function lmsCertificateDownloadHref(asAttachment = true): string {
 	return asAttachment ? `${path}?download=1` : path
 }
 
+export async function fetchLmsCertificatePdf(): Promise<{ blob: Blob; filename: string }> {
+	const url = lmsCertificateDownloadHref(true)
+	const res = await fetch(url, { credentials: "include" })
+	if (!res.ok) {
+		let message = `Download failed (${res.status})`
+		try {
+			const json = (await res.json()) as { message?: string }
+			if (json.message?.trim()) message = json.message.trim()
+		} catch {
+			const text = await res.text().catch(() => "")
+			if (text.trim()) message = text.trim().slice(0, 240)
+		}
+		throw new Error(message)
+	}
+
+	const blob = await res.blob()
+	if (blob.size < 256) {
+		throw new Error("Certificate file is empty or not ready yet.")
+	}
+
+	const disposition = res.headers.get("content-disposition") ?? ""
+	const match = /filename="?([^";]+)"?/i.exec(disposition)
+	const filename = match?.[1] ?? "qlearn-certificate.pdf"
+	return { blob, filename }
+}
+
 /** Download QLearn certificate PDF via qLegal proxy (session cookie + integration API key). */
 export async function downloadLmsCertificate(): Promise<void> {
-	const url = lmsCertificateDownloadHref(true)
 	try {
-		const res = await fetch(url, { credentials: "include" })
-		if (!res.ok) {
-			let message = `Download failed (${res.status})`
-			try {
-				const json = (await res.json()) as { message?: string }
-				if (json.message?.trim()) message = json.message.trim()
-			} catch {
-				const text = await res.text().catch(() => "")
-				if (text.trim()) message = text.trim().slice(0, 240)
-			}
-			throw new Error(message)
-		}
-
-		const blob = await res.blob()
-		if (blob.size < 256) {
-			throw new Error("Certificate file is empty or not ready yet.")
-		}
-
-		const disposition = res.headers.get("content-disposition") ?? ""
-		const match = /filename="?([^";]+)"?/i.exec(disposition)
-		const filename = match?.[1] ?? "qlearn-certificate.pdf"
+		const { blob, filename } = await fetchLmsCertificatePdf()
 		const blobUrl = URL.createObjectURL(blob)
 		const anchor = document.createElement("a")
 		anchor.href = blobUrl
@@ -60,7 +65,7 @@ export async function downloadLmsCertificate(): Promise<void> {
 		anchor.click()
 		anchor.remove()
 		URL.revokeObjectURL(blobUrl)
-		toast.success("QLearn certificate downloaded")
+		toast.success("Certificate downloaded")
 	} catch (e) {
 		toast.error(e instanceof Error ? e.message : "Could not download certificate")
 	}

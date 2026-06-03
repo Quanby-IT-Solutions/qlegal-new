@@ -7,7 +7,6 @@ import {
 	Calendar03FreeIcons,
 	CalendarUserFreeIcons,
 	CheckmarkCircleFreeIcons,
-	Copy01FreeIcons,
 	CourtHouseFreeIcons,
 	Download04FreeIcons,
 	IdentificationFreeIcons,
@@ -26,6 +25,7 @@ import {
 	TaskDoneFreeIcons,
 	UserCircleFreeIcons,
 	UserShieldFreeIcons,
+	ViewFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -61,6 +61,7 @@ import {
 	useMaintenanceNoticesQuery,
 } from "@/features/dashboard/api/dashboard.hooks"
 import { BecomeEnpCard } from "@/features/dashboard/components/become-enp-card"
+import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-certificate-view-modal"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
 import {
 	downloadLmsCertificate,
@@ -381,6 +382,7 @@ function issuedLmsCertificate(
 
 function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const queryClient = useQueryClient()
+	const [certificateModalOpen, setCertificateModalOpen] = React.useState(false)
 	const apptQ = useAppointmentsQuery({ page: 1, limit: 1 })
 	const maintenanceQ = useMaintenanceNoticesQuery()
 	const pendingCount = selectAppointmentList(apptQ.data)?.statusCounts.pending ?? 0
@@ -427,14 +429,13 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const scDetail = scCommissionDetail(profile)
 	const idRows = identityKycRows(profile)
 
-	const copyId = async () => {
-		try {
-			await navigator.clipboard.writeText(certId)
-			toast.success("Certificate ID copied")
-		} catch {
-			toast.error("Could not copy to clipboard")
-		}
-	}
+	const canViewCertificate = lmsEnabled
+		? hasQlearnCertificate || isQlearnCertificateId(profileCertId)
+		: certified && isLmsCertificateDownloadAvailable(profileCertId ?? profile.certificateId)
+
+	const certificateViewDisabled =
+		!canViewCertificate ||
+		(lmsEnabled && !hasQlearnCertificate && (qlearnCertQ.isLoading || qlearnCertQ.isFetching))
 
 	const onDownloadCertificate = () => {
 		if (lmsEnabled || isQlearnCertificateId(certId) || isQlearnCertificateId(profileCertId)) {
@@ -554,30 +555,33 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 					</div>
 					{qlearnCert ? (
 						<p className="text-muted-foreground text-sm">
-							Issued {new Date(qlearnCert.issuedAt).toLocaleDateString()} · download pulls the PDF
-							from QLearn ({qlearnCert.certificateNumber})
+							Issued {new Date(qlearnCert.issuedAt).toLocaleDateString()} ·{" "}
+							{qlearnCert.certificateNumber}
 						</p>
 					) : lmsEnabled && !qlearnCertQ.isLoading && !qlearnCertQ.isFetching ? (
 						<p className="text-muted-foreground text-sm">
-							QLearn has not returned a certificate yet. Finish the Final Quiz on QLearn, then click
-							Refresh from QLearn.
+							Certificate not available yet. Finish the Final Quiz on QLearn, then click Refresh.
 						</p>
 					) : null}
 					<div className="flex flex-wrap gap-2">
 						<Button
 							type="button"
 							size="lg"
-							disabled={
-								lmsEnabled
-									? !hasQlearnCertificate &&
-										!isQlearnCertificateId(profileCertId) &&
-										(qlearnCertQ.isLoading || qlearnCertQ.isFetching)
-									: !certified
-							}
+							disabled={certificateViewDisabled}
+							onClick={() => setCertificateModalOpen(true)}
+						>
+							<HugeiconsIcon icon={ViewFreeIcons} className="mr-2 size-4" strokeWidth={2} />
+							View Certificate
+						</Button>
+						<Button
+							type="button"
+							variant="outline"
+							size="lg"
+							disabled={certificateViewDisabled}
 							onClick={onDownloadCertificate}
 						>
 							<HugeiconsIcon icon={Download04FreeIcons} className="mr-2 size-4" strokeWidth={2} />
-							{lmsEnabled ? "Download QLearn Certificate" : "Download Certificate"}
+							Download Certificate
 						</Button>
 						{lmsEnabled ? (
 							<Button
@@ -588,38 +592,15 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 								onClick={onRefreshQlearnCertificate}
 							>
 								<HugeiconsIcon icon={Refresh01FreeIcons} className="mr-2 size-4" strokeWidth={2} />
-								{syncFromQlearn.isPending ? "Refreshing…" : "Refresh from QLearn"}
-							</Button>
-						) : null}
-						<Button type="button" variant="outline" size="lg" onClick={copyId}>
-							<HugeiconsIcon icon={Copy01FreeIcons} className="mr-2 size-4" strokeWidth={2} />
-							Copy Certificate ID
-						</Button>
-						{qlearnCert?.verifyUrl ? (
-							<a
-								href={qlearnCert.verifyUrl}
-								target="_blank"
-								rel="noopener noreferrer"
-								className={buttonVariants({ variant: "outline", size: "lg" })}
-							>
-								View on QLearn
-							</a>
-						) : !lmsEnabled ? (
-							<Button
-								type="button"
-								variant="outline"
-								size="lg"
-								onClick={() =>
-									toast.message("Regenerate certificate", {
-										description: "Contact support if you need a certificate re-issued.",
-									})
-								}
-							>
-								<HugeiconsIcon icon={Refresh01FreeIcons} className="mr-2 size-4" strokeWidth={2} />
-								Regenerate Certificate
+								{syncFromQlearn.isPending ? "Refreshing…" : "Refresh"}
 							</Button>
 						) : null}
 					</div>
+					<EnpCertificateViewModal
+						open={certificateModalOpen}
+						onOpenChange={setCertificateModalOpen}
+						certificateId={certId}
+					/>
 				</CardContent>
 			</Card>
 
