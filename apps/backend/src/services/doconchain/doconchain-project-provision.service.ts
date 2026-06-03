@@ -7,6 +7,7 @@ import { enpProfiles, fileObjects, users } from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
 import { doconchainDevMockOnFailure, env } from "@/config/env.config"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
+import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { FilesService } from "@/modules/v1/files/files.service"
 import {
 	buildDoconchainStampJsonFromEnpRow,
@@ -97,6 +98,10 @@ export class DoconchainProjectProvisionService {
 		const enp = await this.loadEnpForDoconchain(args.enpUserId)
 		if (!enp?.email?.trim()) {
 			throw new Error("ENP profile email is required for DocOnChain")
+		}
+		const govId = await assertGovernmentIdAllowsNotarialActs(args.enpUserId)
+		if (!govId.ok) {
+			throw new Error(govId.detail)
 		}
 		const commission = await assertEnpCommissionAllowsNotarialActs(args.enpUserId)
 		if (!commission.ok) {

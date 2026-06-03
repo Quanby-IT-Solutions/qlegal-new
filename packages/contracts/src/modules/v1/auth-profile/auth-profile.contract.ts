@@ -5,6 +5,8 @@ import {
 	BootstrapRoleSchema,
 	DismissCommissionExpiryWarningSchema,
 	SnoozeCommissionExpiryWarningSchema,
+	DismissGovernmentIdExpiryWarningSchema,
+	SnoozeGovernmentIdExpiryWarningSchema,
 	HypervergeTransactionSchema,
 	UpdateProfileSchema,
 	UserProfileSchema,
@@ -95,5 +97,25 @@ export const authProfileContract = {
 			tags: ["Auth Profile"],
 		})
 		.input(SnoozeCommissionExpiryWarningSchema)
+		.output(UserProfileSchema),
+
+	dismissGovernmentIdExpiryWarning: oc
+		.route({
+			method: "POST",
+			path: "/profile/me/government-id-expiry-dismiss",
+			summary: "Dismiss proactive government ID expiry warning for the current tier",
+			tags: ["Auth Profile"],
+		})
+		.input(DismissGovernmentIdExpiryWarningSchema)
+		.output(UserProfileSchema),
+
+	snoozeGovernmentIdExpiryWarning: oc
+		.route({
+			method: "POST",
+			path: "/profile/me/government-id-expiry-snooze",
+			summary: "Snooze proactive government ID expiry warning (Remind me later)",
+			tags: ["Auth Profile"],
+		})
+		.input(SnoozeGovernmentIdExpiryWarningSchema)
 		.output(UserProfileSchema),
 }

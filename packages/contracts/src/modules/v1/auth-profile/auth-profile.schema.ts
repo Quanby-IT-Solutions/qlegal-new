@@ -88,6 +88,26 @@ export const UserProfileSchema = z.object({
 			commissionExpiry: z.string().nullable(),
 		})
 		.nullable(),
+	/** Government-issued ID expiration (`YYYY-MM-DD`); ENP and client (principal/witness) profiles. */
+	governmentIdExpiry: z.string().nullable(),
+	/** Proactive government ID expiry warnings and notarial-act blocking; null when no expiry on file. */
+	governmentIdValidation: z
+		.object({
+			status: z.enum(["active", "expiring", "blocked"]),
+			daysRemaining: z.number().int().nullable(),
+			warningTier: z.union([
+				z.literal(30),
+				z.literal(20),
+				z.literal(10),
+				z.literal(5),
+				z.literal(3),
+				z.literal(1),
+			]).nullable(),
+			blocked: z.boolean(),
+			blockReason: z.string().nullable(),
+			governmentIdExpiry: z.string().nullable(),
+		})
+		.nullable(),
 	...TimestampFields,
 })
 
@@ -110,6 +130,12 @@ export const SnoozeCommissionExpiryWarningSchema = z.object({
 })
 
 export type SnoozeCommissionExpiryWarning = z.infer<typeof SnoozeCommissionExpiryWarningSchema>
+
+export const DismissGovernmentIdExpiryWarningSchema = DismissCommissionExpiryWarningSchema
+export type DismissGovernmentIdExpiryWarning = z.infer<typeof DismissGovernmentIdExpiryWarningSchema>
+
+export const SnoozeGovernmentIdExpiryWarningSchema = SnoozeCommissionExpiryWarningSchema
+export type SnoozeGovernmentIdExpiryWarning = z.infer<typeof SnoozeGovernmentIdExpiryWarningSchema>
 
 export const UpdateProfileSchema = z.object({
 	name: z.string().min(1).max(255).optional(),
@@ -146,6 +172,10 @@ export const UpdateProfileSchema = z.object({
 		.optional(),
 	residentialAddress: z.string().max(2000).optional(),
 	commissionArea: z.string().max(500).optional(),
+	governmentIdExpiry: z
+		.string()
+		.regex(/^\d{4}-\d{2}-\d{2}$/)
+		.optional(),
 })
 
 /** First-time OAuth: create ENP or client profile when none exists yet. */

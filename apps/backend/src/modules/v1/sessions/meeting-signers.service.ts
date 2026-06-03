@@ -32,6 +32,7 @@ import {
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
+import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
@@ -857,6 +858,10 @@ export class MeetingSignersService {
 	}
 
 	private async assertEnpCommissionActiveForNotarialActs(enpUserId: string): Promise<void> {
+		const govId = await assertGovernmentIdAllowsNotarialActs(enpUserId)
+		if (!govId.ok) {
+			throw new ORPCError("FORBIDDEN", { message: govId.detail })
+		}
 		const commission = await assertEnpCommissionAllowsNotarialActs(enpUserId)
 		if (!commission.ok) {
 			throw new ORPCError("FORBIDDEN", { message: commission.detail })

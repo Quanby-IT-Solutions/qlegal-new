@@ -142,4 +142,26 @@ export class AuthProfileController {
 			return this.service.snoozeCommissionExpiryWarning(userId, input)
 		})
 	}
+
+	@Implement(v1.authProfile.dismissGovernmentIdExpiryWarning)
+	async dismissGovernmentIdExpiryWarning(@Session() session: UserSession) {
+		return implement(v1.authProfile.dismissGovernmentIdExpiryWarning).handler(async ({ input }) => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return this.service.dismissGovernmentIdExpiryWarning(userId, input)
+		})
+	}
+
+	@Implement(v1.authProfile.snoozeGovernmentIdExpiryWarning)
+	async snoozeGovernmentIdExpiryWarning(@Session() session: UserSession) {
+		return implement(v1.authProfile.snoozeGovernmentIdExpiryWarning).handler(async ({ input }) => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return this.service.snoozeGovernmentIdExpiryWarning(userId, input)
+		})
+	}
 }

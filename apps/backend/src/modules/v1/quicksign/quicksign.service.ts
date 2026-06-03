@@ -29,6 +29,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
 
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
+import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { RegistryService } from "../registry/registry.service"
@@ -94,6 +95,10 @@ export class QuicksignService {
 	}
 
 	private async assertCommissionForNotarialActs(ctx: QlegalSessionContext): Promise<void> {
+		const govId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+		if (!govId.ok) {
+			throw new ORPCError("FORBIDDEN", { message: govId.detail })
+		}
 		const commission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
 		if (!commission.ok) {
 			throw new ORPCError("FORBIDDEN", { message: commission.detail })

@@ -46,6 +46,7 @@ import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
+import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
@@ -1477,6 +1478,10 @@ export class AppointmentsService {
 		if (!clientKyc.ok) {
 			throw new ORPCError("FORBIDDEN", { message: clientKyc.detail })
 		}
+		const clientGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+		if (!clientGovId.ok) {
+			throw new ORPCError("FORBIDDEN", { message: clientGovId.detail })
+		}
 
 		const [enp] = await db
 			.select()
@@ -2092,6 +2097,8 @@ export class AppointmentsService {
 			}
 			const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
 			if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+			const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+			if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
 			const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
 			if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 		} else if (status === "cancelled") {
@@ -2131,6 +2138,8 @@ export class AppointmentsService {
 			}
 			const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
 			if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+			const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+			if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
 			const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
 			if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 		} else if (status === "ended") {

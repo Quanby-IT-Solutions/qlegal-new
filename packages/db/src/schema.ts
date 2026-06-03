@@ -294,6 +294,14 @@ export const clientProfiles = createTable("client_profiles", t => ({
 		.$type<"unverified" | "pending" | "verified" | "failed">(),
 	identityVerifiedAt: t.timestamp("identity_verified_at"),
 	identityLastExpiredAt: t.timestamp("identity_last_expired_at"),
+	/** Expiration date of the government-issued ID on file (`YYYY-MM-DD` in profile). */
+	governmentIdValidUntil: t.timestamp("government_id_valid_until"),
+	governmentIdExpiryNoticeDismissals: t
+		.text("government_id_expiry_notice_dismissals")
+		.array()
+		.notNull()
+		.default(sql`ARRAY[]::text[]`),
+	governmentIdExpiryNoticeSnoozeUntil: t.timestamp("government_id_expiry_notice_snooze_until"),
 	latestHypervergeTxnId: t
 		.text("latest_hyperverge_txn_id")
 		.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
@@ -354,6 +362,13 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 	identityVerifiedAt: t.timestamp("identity_verified_at"),
 	/** Post-expiry notice flag (quanby kycLastExpiredAt parity); cleared on dismiss or new verification. */
 	identityLastExpiredAt: t.timestamp("identity_last_expired_at"),
+	governmentIdValidUntil: t.timestamp("government_id_valid_until"),
+	governmentIdExpiryNoticeDismissals: t
+		.text("government_id_expiry_notice_dismissals")
+		.array()
+		.notNull()
+		.default(sql`ARRAY[]::text[]`),
+	governmentIdExpiryNoticeSnoozeUntil: t.timestamp("government_id_expiry_notice_snooze_until"),
 	latestHypervergeTxnId: t
 		.text("latest_hyperverge_txn_id")
 		.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
