@@ -1,28 +1,29 @@
 "use client"
 
 import { useCallback, useState } from "react"
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation } from "@tanstack/react-query"
 
-import type { CheckVpnResult, VerifyLocationInput, VerifyLocationResult } from "@repo/contracts"
+import type {
+	CheckVpnInput,
+	CheckVpnResult,
+	VerifyLocationInput,
+	VerifyLocationResult,
+} from "@repo/contracts"
 
-import { orpc, orpcClient } from "@/services/orpc/client"
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
-const api = orpc as any
+import { discoverBrowserPublicIpv4 } from "@/features/sessions/lib/discover-browser-public-ipv4"
+import { orpcClient } from "@/services/orpc/client"
 
 interface LocationVerificationClient {
 	session: {
 		locationVerification: {
 			verifyLocation: (p: VerifyLocationInput) => Promise<VerifyLocationResult>
-			checkVpn: () => Promise<CheckVpnResult>
+			checkVpn: (p: CheckVpnInput) => Promise<CheckVpnResult>
 		}
 	}
 }
 
 /**
- * Returns the two mutating/reading helpers the lobby blocker needs. Mirrors the
- * shape of quanby-legal's `useLocationVerification` (verifyLocation mutation +
- * checkVpn query) but wired to the oRPC client instead of trpc.
+ * Returns the mutating helpers the lobby blocker needs.
  */
 export function useLocationVerification() {
 	const verifyLocation = useMutation({
@@ -32,54 +33,62 @@ export function useLocationVerification() {
 			).session.locationVerification.verifyLocation(input),
 	})
 
-	const checkVpn = useQuery<CheckVpnResult>({
-		...api.session.locationVerification.checkVpn.queryOptions(),
-		retry: false,
-		refetchOnWindowFocus: false,
-	})
-
 	return {
 		verifyLocation,
-		checkVpn,
 	}
 }
 
 /**
- * One-shot VPN check that does not subscribe to the query (used as the first
- * gate before requesting the geolocation prompt). Exposes `performVpnCheck()`
- * which always resolves to a terminal state, even when the server returns no
- * data or an error.
+ * One-shot VPN check before geolocation. Discovers browser egress IP first so
+ * VPN detection works even when API traffic is proxied via localhost.
  */
 export function useQuickVpnCheck() {
 	const [vpnCheckResult, setVpnCheckResult] = useState<CheckVpnResult | null>(null)
+	const [browserPublicIp, setBrowserPublicIp] = useState<string | null>(null)
 	const [isChecking, setIsChecking] = useState(false)
 
 	const performVpnCheck = useCallback(async () => {
 		setIsChecking(true)
 		try {
+			const discoveredIp = await discoverBrowserPublicIpv4()
+			setBrowserPublicIp(discoveredIp)
+
 			const result = await (
 				orpcClient as unknown as LocationVerificationClient
-			).session.locationVerification.checkVpn()
+			).session.locationVerification.checkVpn({
+				browserPublicIp: discoveredIp ?? undefined,
+			})
 			setVpnCheckResult(result)
+			return result
 		} catch (error) {
 			// eslint-disable-next-line no-console
 			console.error("[Quick VPN Check] Error:", error)
-			setVpnCheckResult({
+			const fallback: CheckVpnResult = {
 				checked: false,
 				isVpn: false,
 				message:
 					error instanceof Error
 						? error.message
 						: "VPN check failed. Proceeding with location-only verification.",
-			})
+			}
+			setVpnCheckResult(fallback)
+			return fallback
 		} finally {
 			setIsChecking(false)
 		}
 	}, [])
 
+	const resetVpnCheck = useCallback(() => {
+		setVpnCheckResult(null)
+		setBrowserPublicIp(null)
+		setIsChecking(false)
+	}, [])
+
 	return {
 		vpnCheckResult,
+		browserPublicIp,
 		isChecking,
 		performVpnCheck,
+		resetVpnCheck,
 	}
 }
