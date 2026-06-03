@@ -21,49 +21,30 @@ import {
 	useSnoozeGovernmentIdExpiryWarningMutation,
 } from "@/features/dashboard/api/government-id-validation.hooks"
 
-type WarningUrgency = "moderate" | "high" | "critical"
+const WARNING_THRESHOLD_DAYS = 10
 
-function warningUrgency(tier: number): WarningUrgency {
-	if (tier <= 3) return "critical"
-	if (tier <= 10) return "high"
-	return "moderate"
-}
-
-function urgencyStyles(urgency: WarningUrgency) {
-	switch (urgency) {
-		case "critical":
-			return {
-				shell: "border-destructive/50 ring-destructive/20",
-				header: "border-destructive/30 bg-destructive/10",
-				iconWrap: "bg-destructive/15 text-destructive",
-				badge: "text-destructive",
-				countdown: "text-destructive",
-				callout: "border-destructive/30 bg-destructive/5",
-				calloutTitle: "text-destructive",
-				calloutBody: "text-destructive/90",
-			}
-		case "high":
-			return {
-				shell: "border-orange-500/50 ring-orange-500/15",
-				header: "border-orange-500/30 bg-orange-500/10",
-				iconWrap: "bg-orange-500/15 text-orange-600 dark:text-orange-400",
-				badge: "text-orange-700 dark:text-orange-300",
-				countdown: "text-orange-600 dark:text-orange-400",
-				callout: "border-orange-500/30 bg-orange-500/5",
-				calloutTitle: "text-orange-800 dark:text-orange-200",
-				calloutBody: "text-orange-700/90 dark:text-orange-300/90",
-			}
-		default:
-			return {
-				shell: "border-amber-500/50 ring-amber-500/15",
-				header: "border-amber-500/30 bg-amber-500/10",
-				iconWrap: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
-				badge: "text-amber-700 dark:text-amber-300",
-				countdown: "text-amber-600 dark:text-amber-400",
-				callout: "border-amber-500/30 bg-amber-500/5",
-				calloutTitle: "text-amber-900 dark:text-amber-100",
-				calloutBody: "text-amber-800/90 dark:text-amber-200/90",
-			}
+function urgencyStyles(daysRemaining: number | null) {
+	if (daysRemaining !== null && daysRemaining <= 3) {
+		return {
+			shell: "border-destructive/50 ring-destructive/20",
+			header: "border-destructive/30 bg-destructive/10",
+			iconWrap: "bg-destructive/15 text-destructive",
+			badge: "text-destructive",
+			countdown: "text-destructive",
+			callout: "border-destructive/30 bg-destructive/5",
+			calloutTitle: "text-destructive",
+			calloutBody: "text-destructive/90",
+		}
+	}
+	return {
+		shell: "border-amber-500/50 ring-amber-500/15",
+		header: "border-amber-500/30 bg-amber-500/10",
+		iconWrap: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+		badge: "text-amber-700 dark:text-amber-300",
+		countdown: "text-amber-600 dark:text-amber-400",
+		callout: "border-amber-500/30 bg-amber-500/5",
+		calloutTitle: "text-amber-900 dark:text-amber-100",
+		calloutBody: "text-amber-800/90 dark:text-amber-200/90",
 	}
 }
 
@@ -101,13 +82,16 @@ export function GovernmentIdExpiryNotice() {
 	if (!validation?.governmentIdExpiry) return null
 
 	const warningTier = validation.warningTier
-	const urgency = warningTier !== null ? warningUrgency(warningTier) : "moderate"
-	const styles = urgencyStyles(urgency)
-	const expiryLabel = validation.governmentIdExpiry
 	const daysRemaining = validation.daysRemaining ?? warningTier
+	const styles = urgencyStyles(daysRemaining)
+	const expiryLabel = validation.governmentIdExpiry
 	const blockedBody =
 		validation.blockReason ??
-		"Your government-issued ID has expired. Update your profile before participating in notarial acts."
+		"Your government-issued ID has expired. Complete identity verification again with your renewed ID."
+	const needsKycAgain =
+		profile.identityStatus === "unverified" ||
+		profile.identityStatus === "rejected" ||
+		profile.identityStatus === "expired"
 
 	return (
 		<>
@@ -149,21 +133,19 @@ export function GovernmentIdExpiryNotice() {
 									<span
 										className={cn("text-3xl leading-none font-bold tabular-nums", styles.countdown)}
 									>
-										{warningTier ?? "—"}
+										{daysRemaining ?? "—"}
 									</span>
 									<span className="text-foreground text-sm font-semibold">
-										day{(warningTier ?? 0) === 1 ? "" : "s"} remaining
+										day{(daysRemaining ?? 0) === 1 ? "" : "s"} remaining
 									</span>
 								</div>
 								<h2 id="government-id-warning-title" className="text-foreground text-sm font-semibold">
-									Government ID expiring soon
+									Government ID expiring within {WARNING_THRESHOLD_DAYS} days
 								</h2>
 								<p id="government-id-warning-desc" className="text-foreground/80 text-sm leading-relaxed">
-									Valid until <span className="font-semibold">{expiryLabel}</span>
-									{daysRemaining !== null && daysRemaining !== warningTier ? (
-										<> · ~{daysRemaining} calendar days left</>
-									) : null}
-									. Renew your ID and update your profile before it expires.
+									Your ID is valid until <span className="font-semibold">{expiryLabel}</span>. Renew your
+									physical ID before it expires, then complete identity verification again so we can
+									capture the new expiration date.
 								</p>
 							</div>
 						</div>
@@ -177,13 +159,14 @@ export function GovernmentIdExpiryNotice() {
 									aria-hidden
 								/>
 								<div className="min-w-0 text-sm">
-									<p className={cn("font-semibold", styles.calloutTitle)}>Action required</p>
+									<p className={cn("font-semibold", styles.calloutTitle)}>Before your ID expires</p>
 									<ol
 										className={cn("mt-1.5 ml-4 list-decimal space-y-1 leading-relaxed", styles.calloutBody)}
 									>
-										<li>Renew your government-issued ID.</li>
-										<li>Update the validity date on your profile.</li>
-										<li>Complete identity verification if prompted.</li>
+										<li>Renew your government-issued ID at the issuing agency.</li>
+										<li>
+											After renewal, complete HyperVerge identity verification with your new card.
+										</li>
 									</ol>
 								</div>
 							</div>
@@ -192,8 +175,8 @@ export function GovernmentIdExpiryNotice() {
 
 					<div className="space-y-3 px-5 py-4">
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							You can still browse the platform during this warning period. Notarial participation is
-							blocked once your ID expires.
+							Notarial participation and related actions are blocked once your saved ID expiration date
+							passes until you verify again with a valid ID.
 						</p>
 						<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
 							<Link
@@ -201,7 +184,7 @@ export function GovernmentIdExpiryNotice() {
 								className={cn(buttonVariants({ size: "default" }), "h-9 w-full sm:w-auto")}
 								onClick={() => setWarningOpen(false)}
 							>
-								Update profile
+								Identity verification
 							</Link>
 							<AlertDialogCancel
 								disabled={snooze.isPending || dismiss.isPending}
@@ -230,8 +213,8 @@ export function GovernmentIdExpiryNotice() {
 							</AlertDialogAction>
 						</div>
 						<p className="text-muted-foreground text-[0.65rem] leading-snug">
-							Remind me later hides this notice for 24 hours. Dismiss for now hides it until the next
-							warning milestone (or until you update your government ID expiry date).
+							Remind me later hides this notice for 24 hours. Dismiss for now hides it until your ID
+							expiration date changes after a new verification.
 						</p>
 					</div>
 				</AlertDialogContent>
@@ -253,7 +236,7 @@ export function GovernmentIdExpiryNotice() {
 							</span>
 							<div className="min-w-0 flex-1 space-y-1">
 								<p className="text-destructive text-[0.65rem] font-semibold tracking-wider uppercase">
-									Notarial participation blocked
+									{needsKycAgain ? "Identity verification required" : "Notarial participation blocked"}
 								</p>
 								<h2 id="government-id-blocked-title" className="text-destructive text-base font-bold">
 									Government ID expired
@@ -264,10 +247,11 @@ export function GovernmentIdExpiryNotice() {
 							</div>
 						</div>
 						<div className="border-destructive/30 bg-destructive/5 rounded-lg border px-4 py-3 text-sm">
-							<p className="text-destructive font-semibold">You cannot join or perform notarial acts</p>
+							<p className="text-destructive font-semibold">Complete HyperVerge KYC again</p>
 							<p className="text-destructive/90 mt-1 leading-relaxed">
-								Meetings, appointments, signing, and related actions are unavailable until a valid
-								government ID expiry date is saved on your profile.
+								Use your renewed government-issued ID in identity verification. Your new expiration date
+								will be saved automatically. Meetings, appointments, and notarial actions stay unavailable
+								until verification succeeds.
 							</p>
 						</div>
 					</div>
@@ -278,7 +262,7 @@ export function GovernmentIdExpiryNotice() {
 							className={cn(buttonVariants({ size: "default" }), "h-9 w-full sm:w-auto")}
 							onClick={() => setBlockedOpen(false)}
 						>
-							Go to profile
+							{needsKycAgain ? "Start identity verification" : "Go to profile"}
 						</Link>
 					</div>
 				</AlertDialogContent>

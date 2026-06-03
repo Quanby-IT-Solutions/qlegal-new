@@ -1,20 +1,16 @@
 import { calendarYmdFromDate } from "@/utils/safe-timestamp"
 
-import {
-	COMMISSION_EXPIRY_REMIND_SNOOZE_HOURS,
-	COMMISSION_WARNING_DAYS,
-	commissionWarningDismissKey,
-	daysUntilCommissionExpiry,
-	pickCommissionWarningTier,
-	type CommissionWarningDay,
-} from "./enp-commission-validation"
+import { daysUntilCommissionExpiry } from "./enp-commission-validation"
 
-export {
-	COMMISSION_WARNING_DAYS as GOVERNMENT_ID_WARNING_DAYS,
-	COMMISSION_EXPIRY_REMIND_SNOOZE_HOURS as GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
-}
+/** Warn when government ID expires within this many calendar days (inclusive). */
+export const GOVERNMENT_ID_EXPIRY_WARNING_THRESHOLD_DAYS = 10
 
-export type GovernmentIdWarningDay = CommissionWarningDay
+export const GOVERNMENT_ID_WARNING_DAYS = [GOVERNMENT_ID_EXPIRY_WARNING_THRESHOLD_DAYS] as const
+
+/** Default snooze for "Remind me later" (hours). */
+export const GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS = 24
+
+export type GovernmentIdWarningDay = (typeof GOVERNMENT_ID_WARNING_DAYS)[number]
 
 export type GovernmentIdValidationStatus = "active" | "expiring" | "blocked"
 
@@ -37,11 +33,27 @@ export function governmentIdWarningDismissKey(
 	expiryYmd: string,
 	tier: GovernmentIdWarningDay
 ): string {
-	return commissionWarningDismissKey(expiryYmd, tier)
+	return `${expiryYmd}:${tier}`
+}
+
+export function daysUntilGovernmentIdExpiry(
+	governmentIdValidUntil: Date | null,
+	now = new Date()
+): number | null {
+	return daysUntilCommissionExpiry(governmentIdValidUntil, now)
+}
+
+export function pickGovernmentIdWarningTier(
+	daysRemaining: number
+): GovernmentIdWarningDay | null {
+	if (daysRemaining <= 0 || daysRemaining > GOVERNMENT_ID_EXPIRY_WARNING_THRESHOLD_DAYS) {
+		return null
+	}
+	return GOVERNMENT_ID_EXPIRY_WARNING_THRESHOLD_DAYS
 }
 
 function blockReasonExpired(): string {
-	return "Your government-issued ID has expired. Update your profile with a valid ID before participating in notarial acts."
+	return "Your government-issued ID has expired. Complete identity verification again with your renewed ID."
 }
 
 export function deriveGovernmentIdValidation(
@@ -49,7 +61,7 @@ export function deriveGovernmentIdValidation(
 	now = new Date()
 ): GovernmentIdValidation {
 	const governmentIdExpiry = calendarYmdFromDate(row.governmentIdValidUntil ?? undefined)
-	const daysRemaining = daysUntilCommissionExpiry(row.governmentIdValidUntil, now)
+	const daysRemaining = daysUntilGovernmentIdExpiry(row.governmentIdValidUntil, now)
 
 	if (!row.governmentIdValidUntil) {
 		return {
@@ -73,7 +85,7 @@ export function deriveGovernmentIdValidation(
 		}
 	}
 
-	const tier = pickCommissionWarningTier(daysRemaining)
+	const tier = pickGovernmentIdWarningTier(daysRemaining)
 	const snoozed =
 		row.governmentIdExpiryNoticeSnoozeUntil !== null &&
 		row.governmentIdExpiryNoticeSnoozeUntil.getTime() > now.getTime()

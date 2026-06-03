@@ -22,6 +22,7 @@ import {
 import {
 	expireClientIdentityIfNeeded,
 	expireEnpIdentityIfNeeded,
+	expireIdentityIfGovernmentIdExpired,
 } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import {
 	COMMISSION_EXPIRY_REMIND_SNOOZE_HOURS,
@@ -409,6 +410,7 @@ export class AuthProfileService {
 				.limit(1)
 		}
 
+		await expireIdentityIfGovernmentIdExpired(userId)
 		if (enpRow) {
 			await expireEnpIdentityIfNeeded(userId)
 			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
@@ -625,6 +627,12 @@ export class AuthProfileService {
 			}
 		}
 
+		if (data.governmentIdExpiry !== undefined && (enpRow || clientRow)) {
+			throw new BadRequestException(
+				"Government ID expiration is set from identity verification and cannot be edited manually."
+			)
+		}
+
 		if (clientRow) {
 			const clientPatch: Partial<typeof clientProfiles.$inferInsert> = { updatedAt: now }
 			let clientDirty = false
@@ -634,18 +642,6 @@ export class AuthProfileService {
 			}
 			if (data.position !== undefined) {
 				clientPatch.position = data.position || null
-				clientDirty = true
-			}
-			if (data.governmentIdExpiry !== undefined) {
-				const nextUntil = data.governmentIdExpiry
-					? new Date(`${data.governmentIdExpiry}T12:00:00.000Z`)
-					: null
-				const prevYmd = calendarYmdFromDate(clientRow.governmentIdValidUntil ?? undefined)
-				if (prevYmd !== (data.governmentIdExpiry || null)) {
-					clientPatch.governmentIdExpiryNoticeDismissals = []
-					clientPatch.governmentIdExpiryNoticeSnoozeUntil = null
-				}
-				clientPatch.governmentIdValidUntil = nextUntil
 				clientDirty = true
 			}
 			if (clientDirty) {
@@ -730,18 +726,6 @@ export class AuthProfileService {
 					enpPatch.commissionExpiryNoticeSnoozeUntil = null
 				}
 				enpPatch.commissionValidUntil = nextUntil
-				dirty = true
-			}
-			if (data.governmentIdExpiry !== undefined) {
-				const nextUntil = data.governmentIdExpiry
-					? new Date(`${data.governmentIdExpiry}T12:00:00.000Z`)
-					: null
-				const prevYmd = calendarYmdFromDate(enpRow?.governmentIdValidUntil ?? undefined)
-				if (prevYmd !== (data.governmentIdExpiry || null)) {
-					enpPatch.governmentIdExpiryNoticeDismissals = []
-					enpPatch.governmentIdExpiryNoticeSnoozeUntil = null
-				}
-				enpPatch.governmentIdValidUntil = nextUntil
 				dirty = true
 			}
 			if (dirty) {
