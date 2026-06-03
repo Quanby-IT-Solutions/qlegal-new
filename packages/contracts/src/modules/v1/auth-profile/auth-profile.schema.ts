@@ -46,7 +46,7 @@ export const UserProfileSchema = z.object({
 	ibpNumber: z.string().nullable(),
 	/** IBP membership date or validity note for notarial seal */
 	ibpDate: z.string().nullable(),
-	/** MCLE compliance period (e.g. VIII) or exempt wording for notarial seal */
+	/** MCLE compliance note for notarial seal (e.g. `Valid until 12/30/2026`) */
 	mclePeriod: z.string().nullable(),
 	/** MCLE compliance number (ENP) */
 	mcleNumber: z.string().nullable(),
