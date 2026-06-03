@@ -21,7 +21,7 @@ export function listNotarialCredentialFields(profile: UserProfile): NotarialCred
 		{ label: "PTR date", value: profile.ptrDate },
 		{ label: "IBP membership no.", value: profile.ibpNumber },
 		{ label: "IBP date", value: profile.ibpDate },
-		{ label: "MCLE period / compliance", value: profile.mclePeriod },
+		{ label: "MCLE compliance note", value: profile.mclePeriod },
 		{ label: "MCLE compliance no.", value: profile.mcleNumber },
 		{ label: "MCLE date", value: profile.mcleDate },
 		{ label: "Business / notary address", value: profile.officeAddress },

@@ -246,9 +246,17 @@ export async function checkNotaryCommissionStatus(args: {
 		)
 		const status = String(resp.commissionStatus ?? resp.status ?? "").trim()
 		const lower = status.toLowerCase()
-		if (lower === "inactive") {
+		const blocked = new Set([
+			"inactive",
+			"cancelled",
+			"canceled",
+			"revoked",
+			"disqualified",
+			"suspended",
+		])
+		if (blocked.has(lower)) {
 			throw new Error(
-				`Supreme Court reports commission status: ${status || "Inactive"}. Sync is not allowed.`
+				`Supreme Court reports commission status: ${status || "Inactive"}. Notarial acts are not allowed.`
 			)
 		}
 		if (lower && lower !== "active" && lower !== "unknown") {

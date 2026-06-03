@@ -27,6 +27,7 @@ interface AuthOtpCardProps {
 	resendLoading: boolean
 	onResend: () => void
 	preparingLabel: string
+	noActiveCodeMessage?: string
 }
 
 function formatSeconds(totalSeconds: number): string {
@@ -59,8 +60,10 @@ export function AuthOtpCard({
 	resendLoading,
 	onResend,
 	preparingLabel,
+	noActiveCodeMessage,
 }: AuthOtpCardProps) {
 	const hasError = Boolean(verifyError) || expired
+	const hasActiveCode = Boolean(expiresAtIso)
 	return (
 		<motion.div
 			animate={hasError ? { x: [0, -6, 6, -4, 4, 0] } : { x: 0 }}
@@ -88,16 +91,22 @@ export function AuthOtpCard({
 				<CardContent className="flex flex-col gap-4 px-4 py-5 sm:gap-5 sm:px-5 sm:py-6 lg:gap-6 lg:px-6 lg:py-7">
 					<div className="space-y-1.5">
 						<p className="font-montserrat text-sm leading-relaxed text-[var(--muted-foreground)]">
-							Enter the 6-digit code we sent to your email. The code expires in{" "}
-							<span
-								className={cn(
-									"font-mono font-medium tabular-nums",
-									expired ? "text-[var(--destructive)]" : "text-[var(--foreground)]"
-								)}
-							>
-								{expiresAtIso ? formatSeconds(secondsLeft) : "05:00"}
-							</span>
-							.
+							{!hasActiveCode && noActiveCodeMessage ? (
+								noActiveCodeMessage
+							) : (
+								<>
+									Enter the 6-digit code we sent to your email. The code expires in{" "}
+									<span
+										className={cn(
+											"font-mono font-medium tabular-nums",
+											expired ? "text-[var(--destructive)]" : "text-[var(--foreground)]"
+										)}
+									>
+										{expiresAtIso ? formatSeconds(secondsLeft) : "05:00"}
+									</span>
+									.
+								</>
+							)}
 						</p>
 					</div>
 

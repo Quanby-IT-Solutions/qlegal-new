@@ -37,6 +37,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { env, publicAppUrl } from "@/config/env.config"
 
 import { AppointmentsService } from "../appointments/appointments.service"
+import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { EventsService } from "../events/events.service"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
@@ -138,6 +139,8 @@ export class SessionsService {
 			const role = isEnp ? "enp" : "client"
 			const profileKyc = await assertProfileKycVerified(ctx.userId, role)
 			if (!profileKyc.ok) return { kind: "identity_required", detail: profileKyc.detail }
+			const govId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+			if (!govId.ok) return { kind: "identity_required", detail: govId.detail }
 			const liveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId)
 			if (!liveness.ok) return { kind: "identity_required", detail: liveness.detail }
 			const displayName = await this.loadDisplayName(ctx.userId)

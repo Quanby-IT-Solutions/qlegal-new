@@ -3,11 +3,12 @@ import { Injectable, Logger } from "@nestjs/common"
 import { env } from "@/config/env.config"
 
 import type { EmailAdapter, TransactionalEmailTemplate } from "./email-adapter"
+import { renderTransactionalEmail } from "./transactional-templates"
 
 const SUBJECTS: Record<TransactionalEmailTemplate, string> = {
-	welcome: "Welcome to qLegal",
-	login_mfa_otp: "Your qLegal login code",
-	email_verification_otp: "Verify your email — qLegal",
+	welcome: "Welcome to QLegal",
+	login_mfa_otp: "Your QLegal Login Code",
+	email_verification_otp: "Verify your email — QLegal Code",
 	exam_pass: "Congratulations — you passed the certification exam",
 	exam_fail: "Certification exam results",
 	certificate_issued: "Your ENP certificate is ready",
@@ -32,17 +33,18 @@ export class ResendEmailAdapter implements EmailAdapter {
 			return
 		}
 		const from = env.RESEND_FROM_EMAIL ?? "onboarding@resend.dev"
-		const body = `${template}\n\n${Object.entries(vars)
-			.map(([k, v]) => `${k}: ${v}`)
-			.join("\n")}`
+		const rendered = renderTransactionalEmail(template, vars, {
+			subjectFallback: SUBJECTS[template],
+		})
 		const res = await fetch("https://api.resend.com/emails", {
 			method: "POST",
 			headers: { "Authorization": `Bearer ${key}`, "Content-Type": "application/json" },
 			body: JSON.stringify({
 				from,
 				to: [to],
-				subject: SUBJECTS[template],
-				text: body,
+				subject: rendered.subject,
+				text: rendered.text,
+				...(rendered.html ? { html: rendered.html } : {}),
 			}),
 		})
 		if (!res.ok) {

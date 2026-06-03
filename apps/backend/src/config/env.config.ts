@@ -16,6 +16,10 @@ export const env = createEnv({
 		/** Public web app origin for links in emails (defaults to BETTER_AUTH_URL). */
 		PUBLIC_APP_URL: z.string().url().optional(),
 
+		/** Footer links used in transactional emails. Mirror the web app's values. */
+		NEXT_PUBLIC_TERMS_URL: z.string().url().optional(),
+		NEXT_PUBLIC_PRIVACY_URL: z.string().url().optional(),
+
 		// Database
 		DATABASE_URL: z.string(),
 
@@ -287,6 +291,16 @@ export function publicAppUrl(): string {
 	const auth = process.env.BETTER_AUTH_URL?.trim()
 	if (auth) return auth.replace(/\/$/, "")
 	return "http://localhost:3001"
+}
+
+/** Terms of Service URL for email footers; falls back to `{PUBLIC_APP_URL}/terms`. */
+export function termsUrl(): string {
+	return env.NEXT_PUBLIC_TERMS_URL?.trim() || `${publicAppUrl()}/terms`
+}
+
+/** Privacy Policy URL for email footers; falls back to `{PUBLIC_APP_URL}/privacy`. */
+export function privacyPolicyUrl(): string {
+	return env.NEXT_PUBLIC_PRIVACY_URL?.trim() || `${publicAppUrl()}/privacy`
 }
 
 export function doconchainOrgEmailFallback(): string | undefined {

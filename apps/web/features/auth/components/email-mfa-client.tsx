@@ -19,6 +19,11 @@ import { navigateAfterAuth } from "@/features/auth/lib/navigate-after-auth"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
 const api = orpc as any
 
+type EmailMfaOtpWindow = {
+	expiresAt: string
+	resendAvailableAt: string
+}
+
 interface EmailMfaClientApi {
 	emailMfa: {
 		status: () => Promise<{
@@ -42,10 +47,7 @@ export function EmailMfaClient() {
 	const queryClient = useQueryClient()
 	const [otp, setOtp] = React.useState("")
 	const [nowMs, setNowMs] = React.useState(() => Date.now())
-	const [requestedOtpWindow, setRequestedOtpWindow] = React.useState<{
-		expiresAt: string
-		resendAvailableAt: string
-	} | null>(null)
+	const [lastKnownOtpWindow, setLastKnownOtpWindow] = React.useState<EmailMfaOtpWindow | null>(null)
 	const navigatedAfterVerificationRef = React.useRef(false)
 
 	React.useEffect(() => {
@@ -57,15 +59,6 @@ export function EmailMfaClient() {
 		...api.emailMfa.status.queryOptions(),
 		retry: false,
 		refetchOnWindowFocus: true,
-	})
-
-	const requestOtp = useMutation({
-		mutationFn: async () => (orpcClient as unknown as EmailMfaClientApi).emailMfa.requestOtp(),
-		onSuccess: async result => {
-			setRequestedOtpWindow(result)
-			setNowMs(Date.now())
-			await statusQuery.refetch()
-		},
 	})
 
 	const navigateAfterVerification = React.useCallback(async () => {
@@ -84,30 +77,54 @@ export function EmailMfaClient() {
 		},
 	})
 
+	const requestOtp = useMutation({
+		mutationFn: async () => (orpcClient as unknown as EmailMfaClientApi).emailMfa.requestOtp(),
+		onSuccess: async result => {
+			setOtp("")
+			verifyOtp.reset()
+			setLastKnownOtpWindow(result)
+			setNowMs(Date.now())
+			await statusQuery.refetch()
+		},
+	})
+
 	const status = statusQuery.data as
 		| { mfaVerified: boolean; expiresAt: string | null; resendAvailableAt: string | null }
 		| undefined
-	const expiresAtIso = status?.expiresAt ?? requestedOtpWindow?.expiresAt ?? null
+	const expiresAtIso = status?.expiresAt ?? lastKnownOtpWindow?.expiresAt ?? null
 	const resendAvailableAtIso =
-		status?.resendAvailableAt ?? requestedOtpWindow?.resendAvailableAt ?? null
+		status?.resendAvailableAt ?? lastKnownOtpWindow?.resendAvailableAt ?? null
 
 	React.useEffect(() => {
 		if (!status || statusQuery.isPending) return
 		if (status.mfaVerified) {
 			void navigateAfterVerification()
-			return
 		}
-		if (!status.expiresAt && !requestOtp.isPending && !requestOtp.isSuccess) {
-			requestOtp.mutate()
-		}
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [status?.mfaVerified, status?.expiresAt, statusQuery.isPending, navigateAfterVerification])
+	}, [status?.mfaVerified, statusQuery.isPending, navigateAfterVerification])
+
+	React.useEffect(() => {
+		const expiresAt = status?.expiresAt
+		const resendAvailableAt = status?.resendAvailableAt
+		if (!expiresAt || !resendAvailableAt) return
+
+		const latestOtpWindow: EmailMfaOtpWindow = { expiresAt, resendAvailableAt }
+		setLastKnownOtpWindow(current => {
+			if (
+				current?.expiresAt === latestOtpWindow.expiresAt &&
+				current.resendAvailableAt === latestOtpWindow.resendAvailableAt
+			) {
+				return current
+			}
+			return latestOtpWindow
+		})
+	}, [status?.expiresAt, status?.resendAvailableAt])
 
 	const secondsLeft = expiresAtIso ? Math.ceil(msUntilFrom(expiresAtIso, nowMs) / 1000) : 0
 	const resendMs = resendAvailableAtIso ? msUntilFrom(resendAvailableAtIso, nowMs) : 0
 	const canResend = resendMs <= 0 && !requestOtp.isPending
 	const expired = Boolean(status && !status.mfaVerified && expiresAtIso && secondsLeft <= 0)
 	const busy = statusQuery.isPending || requestOtp.isPending
+	const hasKnownOtpWindow = Boolean(expiresAtIso)
 
 	const handleSignOut = React.useCallback(async () => {
 		try {
@@ -143,17 +160,20 @@ export function EmailMfaClient() {
 				secondsLeft={secondsLeft}
 				expired={expired}
 				busy={busy}
-				verifyDisabled={otp.trim().length !== 6 || verifyOtp.isPending || expired}
+				verifyDisabled={
+					otp.trim().length !== 6 || verifyOtp.isPending || expired || !hasKnownOtpWindow
+				}
 				verifyLoading={verifyOtp.isPending}
 				verifyLabel="Continue"
 				verifyingLabel="Verifying…"
 				onVerify={() => verifyOtp.mutate({ otp })}
-				verifyError={verifyOtp.error}
+				verifyError={expired ? null : verifyOtp.error}
 				canResend={canResend}
 				resendMs={resendMs}
 				resendLoading={requestOtp.isPending}
 				onResend={() => requestOtp.mutate()}
 				preparingLabel="Preparing your MFA code…"
+				noActiveCodeMessage="No active code is available. Select Resend code to receive a new one."
 			/>
 
 			<motion.p
