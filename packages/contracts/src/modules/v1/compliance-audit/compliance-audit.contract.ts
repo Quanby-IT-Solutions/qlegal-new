@@ -9,8 +9,12 @@ import {
 	ComplianceExportRequestSchema,
 	ComplianceExportResultSchema,
 	ComplianceListFilterSchema,
+	EnbInspectFilterSchema,
+	EnbInspectResultSchema,
 	EnbSummarySchema,
 	IdParamSchema,
+	RequestEnbCopyInputSchema,
+	RequestEnbCopyResultSchema,
 	NotarizedDocumentSchema,
 } from "./compliance-audit.schema.js"
 
@@ -36,6 +40,26 @@ export const complianceAuditContract = {
 		})
 		.input(ComplianceListFilterSchema)
 		.output(z.array(EnbSummarySchema)),
+
+	inspectEnb: oc
+		.route({
+			method: "GET",
+			path: "/compliance/enbs/entries",
+			tags,
+			summary: "Virtually inspect ENB entries (read-only copy through ENF)",
+		})
+		.input(EnbInspectFilterSchema)
+		.output(EnbInspectResultSchema),
+
+	requestEnbCopy: oc
+		.route({
+			method: "POST",
+			path: "/compliance/enbs/request-copy",
+			tags,
+			summary: "Virtually request a copy of ENB entries (logged, read-only)",
+		})
+		.input(RequestEnbCopyInputSchema)
+		.output(RequestEnbCopyResultSchema),
 
 	listNotarizedDocuments: oc
 		.route({

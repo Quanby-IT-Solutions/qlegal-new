@@ -18,7 +18,7 @@ const datasetLinks = [
 	{
 		title: "Electronic notarial books",
 		href: "/compliance/enbs",
-		detail: "Book-level act summaries",
+		detail: "Inspect entries and request virtual copies through the ENF",
 	},
 	{
 		title: "Notarized documents",

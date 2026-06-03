@@ -448,7 +448,7 @@ export const complianceAccessLog = createTable(
 			.references(() => users.id, { onDelete: "restrict" }),
 		/** Session role at access time: admin | sub_org_admin | client | none. */
 		actorRole: t.text("actor_role"),
-		/** view_commission | view_enb | view_document | view_recording | list_query | export | verify_chain */
+		/** view_commission | view_enb | request_enb_copy | view_document | view_recording | list_query | export | verify_chain */
 		action: t.text("action").notNull(),
 		/** enp_profile | registry_act | file_object | enb | compliance_export */
 		targetType: t.text("target_type"),

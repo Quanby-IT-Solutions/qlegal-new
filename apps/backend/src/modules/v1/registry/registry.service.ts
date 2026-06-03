@@ -6,7 +6,7 @@ import {
 	Logger,
 	NotFoundException,
 } from "@nestjs/common"
-import { and, asc, count, desc, eq, gte, inArray, like, lt } from "drizzle-orm"
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, like, lt, or } from "drizzle-orm"
 import type { Response } from "express"
 
 import type {
@@ -36,6 +36,7 @@ import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-p
 import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-adapter.service"
 import { defaultScAddress } from "@/services/sc-registry/supreme-court-client.js"
 import { db } from "@/common/database/database.client"
+import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
 import { env } from "@/config/env.config"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -309,8 +310,13 @@ export class RegistryService {
 		private readonly scRegistry: ScRegistryAdapterService,
 		private readonly dc: DoconchainAdapterService,
 		private readonly files: FilesService,
-		private readonly notarizedArchive: NotarizedPdfArchiveService
+		private readonly notarizedArchive: NotarizedPdfArchiveService,
+		private readonly enbBackup: EnbBackupService
 	) {}
+
+	private scheduleEnbBackup(actId: string): void {
+		this.enbBackup.scheduleSyncActById(actId)
+	}
 
 	async userHasEnpProfile(userId: string): Promise<boolean> {
 		const [row] = await db
@@ -621,9 +627,14 @@ export class RegistryService {
 				return a.link.createdAt.getTime() - b.link.createdAt.getTime()
 			})
 
+			const bookNo = await this.resolveEnbBookNo(args.enpUserId, meetingEndedAt)
+			let nextPage = await this.nextEnbPageNo(args.enpUserId, bookNo, 0)
+
 			for (const candidate of candidates) {
 				const actNumber = await this.nextActNumber(args.enpUserId)
 				const now = new Date()
+				nextPage += 1
+				const pageNo = this.formatEnbPageNo(nextPage)
 				const [inserted] = await db
 					.insert(registryActs)
 					.values({
@@ -635,8 +646,8 @@ export class RegistryService {
 						parties: candidate.parties,
 						executedAt: candidate.executedAt,
 						documentUrl: null,
-						bookNo: null,
-						pageNo: null,
+						bookNo,
+						pageNo,
 						feePhp: candidate.feePhp,
 						description: candidate.description,
 						scStatus: "draft",
@@ -650,6 +661,7 @@ export class RegistryService {
 					.returning()
 				created++
 				if (inserted) {
+					this.scheduleEnbBackup(inserted.id)
 					void this.tryScSyncRegistryActAfterInsert({
 						enpUserId: args.enpUserId,
 						row: inserted,
@@ -658,6 +670,8 @@ export class RegistryService {
 					})
 				}
 			}
+
+			await this.backfillMissingEnbBookPages(args.enpUserId, meetingEndedAt)
 
 			this.log.log(
 				`Ended meeting ${args.appointmentId}: ${created} registry act(s) created, ${skipped} document(s) skipped`
@@ -683,6 +697,7 @@ export class RegistryService {
 				.update(registryActs)
 				.set({ documentUrl: url, updatedAt: new Date() })
 				.where(eq(registryActs.id, actId))
+			this.scheduleEnbBackup(actId)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.debug(`Notarized PDF backfill skipped for act ${actId}: ${msg.slice(0, 160)}`)
@@ -862,6 +877,7 @@ export class RegistryService {
 								updatedAt: now,
 							})
 							.where(eq(registryActs.id, actId))
+						this.scheduleEnbBackup(actId)
 					}
 				} catch (e) {
 					const msg = e instanceof Error ? e.message : String(e)
@@ -893,6 +909,7 @@ export class RegistryService {
 			.update(registryActs)
 			.set({ documentUrl: url, updatedAt: now })
 			.where(eq(registryActs.id, actId))
+		this.scheduleEnbBackup(actId)
 
 		return { available: true, documentUrl: url, documentCode }
 	}
@@ -975,6 +992,7 @@ export class RegistryService {
 						.update(registryActs)
 						.set({ documentUrl: url, updatedAt: new Date() })
 						.where(eq(registryActs.id, actId))
+					this.scheduleEnbBackup(actId)
 				}
 				return
 			}
@@ -1011,6 +1029,100 @@ export class RegistryService {
 		return `ACT-${year}-${String(n).padStart(3, "0")}`
 	}
 
+	/** Reuse the ENP's latest book or start `ENB-{year}-01` for the calendar year. */
+	private async resolveEnbBookNo(enpUserId: string, referenceDate: Date): Promise<string> {
+		const [latest] = await db
+			.select({ bookNo: registryActs.bookNo })
+			.from(registryActs)
+			.where(
+				and(eq(registryActs.enpUserId, enpUserId), isNotNull(registryActs.bookNo))
+			)
+			.orderBy(desc(registryActs.executedAt), desc(registryActs.createdAt))
+			.limit(1)
+
+		const existing = latest?.bookNo?.trim()
+		if (existing) return existing
+
+		const year = referenceDate.getFullYear()
+		return `ENB-${year}-01`
+	}
+
+	private parsePageNumber(pageNo: string | null | undefined): number {
+		const digits = (pageNo ?? "").replace(/\D/g, "")
+		const n = Number.parseInt(digits, 10)
+		return Number.isFinite(n) && n > 0 ? n : 0
+	}
+
+	/** Next page number for an ENP book (1-based), optionally reserving a run of pages. */
+	private async nextEnbPageNo(
+		enpUserId: string,
+		bookNo: string,
+		reserveCount = 1
+	): Promise<number> {
+		const rows = await db
+			.select({ pageNo: registryActs.pageNo })
+			.from(registryActs)
+			.where(
+				and(
+					eq(registryActs.enpUserId, enpUserId),
+					eq(registryActs.bookNo, bookNo),
+					isNotNull(registryActs.pageNo)
+				)
+			)
+
+		let maxPage = 0
+		for (const row of rows) {
+			maxPage = Math.max(maxPage, this.parsePageNumber(row.pageNo))
+		}
+		return maxPage + reserveCount
+	}
+
+	private formatEnbPageNo(page: number): string {
+		return String(Math.max(1, page))
+	}
+
+	/** Assign book/page to legacy rows so compliance ENB and SC export stay consistent. */
+	private async backfillMissingEnbBookPages(enpUserId: string, referenceDate: Date): Promise<void> {
+		const defaultBookNo = await this.resolveEnbBookNo(enpUserId, referenceDate)
+		const rows = await db
+			.select({
+				id: registryActs.id,
+				bookNo: registryActs.bookNo,
+				pageNo: registryActs.pageNo,
+			})
+			.from(registryActs)
+			.where(eq(registryActs.enpUserId, enpUserId))
+			.orderBy(asc(registryActs.executedAt), asc(registryActs.createdAt))
+
+		let runningPage = 0
+		let updated = 0
+
+		for (const row of rows) {
+			const hasBook = Boolean(row.bookNo?.trim())
+			const hasPage = Boolean(row.pageNo?.trim())
+			if (hasBook && hasPage) {
+				runningPage = Math.max(runningPage, this.parsePageNumber(row.pageNo))
+				continue
+			}
+
+			runningPage += 1
+			const bookNo = row.bookNo?.trim() || defaultBookNo
+			const pageNo = this.formatEnbPageNo(runningPage)
+			await db
+				.update(registryActs)
+				.set({ bookNo, pageNo, updatedAt: new Date() })
+				.where(eq(registryActs.id, row.id))
+			this.scheduleEnbBackup(row.id)
+			updated++
+		}
+
+		if (updated > 0) {
+			this.log.log(
+				`Backfilled ENB book/page for ${updated} registry act(s) (ENP ${enpUserId.slice(0, 8)}…)`
+			)
+		}
+	}
+
 	async create(enpUserId: string, data: CreateRegistryAct): Promise<RegistryAct> {
 		const govId = await assertGovernmentIdAllowsNotarialActs(enpUserId)
 		if (!govId.ok) {
@@ -1020,8 +1132,11 @@ export class RegistryService {
 		if (!commission.ok) {
 			throw new ForbiddenException(commission.detail)
 		}
+		const executedAt = new Date(data.executedAt)
 		const now = new Date()
 		const actNumber = await this.nextActNumber(enpUserId)
+		const bookNo = await this.resolveEnbBookNo(enpUserId, executedAt)
+		const pageNo = this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, bookNo))
 		const [row] = await db
 			.insert(registryActs)
 			.values({
@@ -1031,10 +1146,10 @@ export class RegistryService {
 				actType: data.actType,
 				title: data.title,
 				parties: data.parties,
-				executedAt: new Date(data.executedAt),
+				executedAt,
 				documentUrl: data.documentUrl ?? null,
-				bookNo: null,
-				pageNo: null,
+				bookNo,
+				pageNo,
 				feePhp: null,
 				description: null,
 				scStatus: "draft",
@@ -1047,6 +1162,7 @@ export class RegistryService {
 			})
 			.returning()
 		if (!row) throw new NotFoundException("Failed to create registry act")
+		this.scheduleEnbBackup(row.id)
 		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
 		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
 		return rowToAct(row, sessionMode, appointmentPurpose)
@@ -1081,6 +1197,12 @@ export class RegistryService {
 		const now = new Date()
 		const actNumber = await this.nextActNumber(enpUserId)
 		const desc = input.draft.description?.trim() || null
+		const draftBook = input.draft.bookNo.trim()
+		const draftPage = input.draft.pageNo.trim()
+		const bookNo = draftBook || (await this.resolveEnbBookNo(enpUserId, now))
+		const pageNo =
+			draftPage ||
+			this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, bookNo))
 
 		const [row] = await db
 			.insert(registryActs)
@@ -1093,8 +1215,8 @@ export class RegistryService {
 				parties,
 				executedAt: now,
 				documentUrl: null,
-				bookNo: input.draft.bookNo.trim(),
-				pageNo: input.draft.pageNo.trim(),
+				bookNo,
+				pageNo,
 				feePhp,
 				description: desc,
 				scStatus: "draft",
@@ -1107,6 +1229,7 @@ export class RegistryService {
 			})
 			.returning()
 		if (!row) throw new NotFoundException("Failed to finalize draft")
+		this.scheduleEnbBackup(row.id)
 		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
 		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
 		return rowToAct(row, sessionMode, appointmentPurpose)
@@ -1184,6 +1307,7 @@ export class RegistryService {
 						updatedAt: now,
 					})
 					.where(eq(registryActs.id, args.row.id))
+				this.scheduleEnbBackup(args.row.id)
 				return
 			}
 
@@ -1200,6 +1324,7 @@ export class RegistryService {
 					updatedAt: now,
 				})
 				.where(eq(registryActs.id, args.row.id))
+			this.scheduleEnbBackup(args.row.id)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`SC auto-sync after registry insert ${args.row.id}: ${msg.slice(0, 240)}`)
@@ -1367,6 +1492,7 @@ export class RegistryService {
 								updatedAt: now,
 							})
 							.where(eq(registryActs.id, actId))
+						this.scheduleEnbBackup(actId)
 						return { actId, success: false, error: submit.error ?? "SC sync failed" } as const
 					}
 
@@ -1383,6 +1509,7 @@ export class RegistryService {
 							updatedAt: now,
 						})
 						.where(eq(registryActs.id, actId))
+					this.scheduleEnbBackup(actId)
 
 					return { actId, success: true, error: null } as const
 				} catch (e) {
@@ -1397,6 +1524,7 @@ export class RegistryService {
 								updatedAt: now,
 							})
 							.where(eq(registryActs.id, actId))
+						this.scheduleEnbBackup(actId)
 					} catch {
 						/* ignore secondary DB failure */
 					}

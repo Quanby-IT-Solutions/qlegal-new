@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common"
-import { and, count, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm"
+import { randomUUID } from "node:crypto"
+import { and, asc, count, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm"
 
 import {
 	appointmentDocuments,
@@ -16,6 +17,10 @@ import { FilesService } from "@/modules/v1/files/files.service"
 type ComplianceFilter = V1Inputs["complianceAudit"]["listCommissionRecords"]
 type CommissionRecord = V1Outputs["complianceAudit"]["listCommissionRecords"][number]
 type EnbSummary = V1Outputs["complianceAudit"]["listEnbs"][number]
+type EnbInspectFilter = V1Inputs["complianceAudit"]["inspectEnb"]
+type EnbInspectResult = V1Outputs["complianceAudit"]["inspectEnb"]
+type RequestEnbCopyInput = V1Inputs["complianceAudit"]["requestEnbCopy"]
+type RequestEnbCopyResult = V1Outputs["complianceAudit"]["requestEnbCopy"]
 type NotarizedDocument = V1Outputs["complianceAudit"]["listNotarizedDocuments"][number]
 type AvRecording = V1Outputs["complianceAudit"]["listAvRecordings"][number]
 
@@ -52,6 +57,52 @@ function pagination(filter: ComplianceFilter): { limit: number; offset: number }
 	return {
 		limit: Number(filter.limit ?? 50),
 		offset: Number(filter.offset ?? 0),
+	}
+}
+
+const MEETING_FILE_PREFIX = "qlegal-file:"
+
+function meetingFileIdFromDescription(description: string | null | undefined): string | null {
+	if (!description?.trim()) return null
+	for (const segment of description.split("|")) {
+		const trimmed = segment.trim()
+		if (trimmed.startsWith(MEETING_FILE_PREFIX)) {
+			return trimmed.slice(MEETING_FILE_PREFIX.length).trim() || null
+		}
+	}
+	return null
+}
+
+function mapNotarizedDocumentRow(
+	row: {
+		id: string
+		enpUserId: string
+		enpName: string
+		actNumber: string
+		actType: NotarizedDocument["actType"]
+		title: string
+		bookNo: string | null
+		pageNo: string | null
+		executedAt: Date
+		scStatus: NotarizedDocument["scStatus"]
+		documentUrl: string | null
+		description: string | null
+	}
+): NotarizedDocument {
+	const documentFileObjectId = meetingFileIdFromDescription(row.description)
+	return {
+		id: row.id,
+		enpUserId: row.enpUserId,
+		enpName: row.enpName,
+		actNumber: row.actNumber,
+		actType: row.actType,
+		title: row.title,
+		bookNo: row.bookNo,
+		pageNo: row.pageNo,
+		executedAt: row.executedAt.toISOString(),
+		scStatus: row.scStatus,
+		hasDocument: Boolean(row.documentUrl?.trim()) || Boolean(documentFileObjectId),
+		documentFileObjectId,
 	}
 }
 
@@ -94,6 +145,107 @@ export class ComplianceAuditService {
 			notaryAddress: row.notaryAddress,
 			commissionStatus: deriveCommissionStatus(row),
 		}))
+	}
+
+	async inspectEnb(filter: EnbInspectFilter): Promise<EnbInspectResult> {
+		const summary = await this.resolveEnbBook(filter.enpUserId, filter.bookNo)
+		if (!summary) {
+			throw new NotFoundException(
+				`Electronic Notarial Book not found for ENP ${filter.enpUserId} book ${filter.bookNo}`
+			)
+		}
+
+		const conditions = [
+			eq(registryActs.enpUserId, filter.enpUserId),
+			eq(registryActs.bookNo, filter.bookNo),
+			...dateRangeConditions(filter, registryActs.executedAt),
+		]
+		const { limit, offset } = pagination(filter)
+
+		const rows = await db
+			.select({
+				id: registryActs.id,
+				actNumber: registryActs.actNumber,
+				actType: registryActs.actType,
+				title: registryActs.title,
+				parties: registryActs.parties,
+				executedAt: registryActs.executedAt,
+				bookNo: registryActs.bookNo,
+				pageNo: registryActs.pageNo,
+				feePhp: registryActs.feePhp,
+				scStatus: registryActs.scStatus,
+				documentUrl: registryActs.documentUrl,
+			})
+			.from(registryActs)
+			.where(and(...conditions))
+			.orderBy(asc(registryActs.executedAt), asc(registryActs.actNumber))
+			.limit(limit)
+			.offset(offset)
+
+		return {
+			...summary,
+			entries: rows.map(row => ({
+				id: row.id,
+				actNumber: row.actNumber,
+				actType: row.actType,
+				title: row.title,
+				parties: row.parties,
+				executedAt: row.executedAt.toISOString(),
+				bookNo: row.bookNo,
+				pageNo: row.pageNo,
+				feePhp: row.feePhp,
+				scStatus: row.scStatus,
+				hasDocument: Boolean(row.documentUrl),
+			})),
+		}
+	}
+
+	async requestEnbCopy(input: RequestEnbCopyInput): Promise<RequestEnbCopyResult> {
+		const inspect = await this.inspectEnb(input)
+		return {
+			...inspect,
+			requestId: randomUUID(),
+			requestedAt: new Date().toISOString(),
+			virtualCopy: true,
+		}
+	}
+
+	private async resolveEnbBook(enpUserId: string, bookNo: string) {
+		const conditions = [
+			eq(registryActs.enpUserId, enpUserId),
+			eq(registryActs.bookNo, bookNo),
+			isNotNull(registryActs.bookNo),
+		]
+		const [row] = await db
+			.select({
+				enpUserId: registryActs.enpUserId,
+				enpName: sql<string>`concat_ws(' ', ${enpProfiles.prefix}, ${enpProfiles.firstName}, ${enpProfiles.lastName})`,
+				bookNo: registryActs.bookNo,
+				actCount: count(registryActs.id),
+				firstActAt: sql<Date | null>`min(${registryActs.executedAt})`,
+				lastActAt: sql<Date | null>`max(${registryActs.executedAt})`,
+			})
+			.from(registryActs)
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, registryActs.enpUserId))
+			.where(and(...conditions))
+			.groupBy(
+				registryActs.enpUserId,
+				enpProfiles.prefix,
+				enpProfiles.firstName,
+				enpProfiles.lastName,
+				registryActs.bookNo
+			)
+			.limit(1)
+
+		if (!row?.bookNo) return null
+		return {
+			enpUserId: row.enpUserId,
+			enpName: row.enpName,
+			bookNo: row.bookNo,
+			actCount: Number(row.actCount),
+			firstActAt: iso(row.firstActAt),
+			lastActAt: iso(row.lastActAt),
+		}
 	}
 
 	async listEnbs(filter: ComplianceFilter): Promise<EnbSummary[]> {
@@ -154,6 +306,7 @@ export class ComplianceAuditService {
 				executedAt: registryActs.executedAt,
 				scStatus: registryActs.scStatus,
 				documentUrl: registryActs.documentUrl,
+				description: registryActs.description,
 			})
 			.from(registryActs)
 			.innerJoin(enpProfiles, eq(enpProfiles.userId, registryActs.enpUserId))
@@ -161,19 +314,7 @@ export class ComplianceAuditService {
 			.limit(limit)
 			.offset(offset)
 
-		return rows.map(row => ({
-			id: row.id,
-			enpUserId: row.enpUserId,
-			enpName: row.enpName,
-			actNumber: row.actNumber,
-			actType: row.actType,
-			title: row.title,
-			bookNo: row.bookNo,
-			pageNo: row.pageNo,
-			executedAt: row.executedAt.toISOString(),
-			scStatus: row.scStatus,
-			hasDocument: Boolean(row.documentUrl),
-		}))
+		return rows.map(row => mapNotarizedDocumentRow(row))
 	}
 
 	async getNotarizedDocument(id: string): Promise<NotarizedDocument> {
@@ -190,25 +331,14 @@ export class ComplianceAuditService {
 				executedAt: registryActs.executedAt,
 				scStatus: registryActs.scStatus,
 				documentUrl: registryActs.documentUrl,
+				description: registryActs.description,
 			})
 			.from(registryActs)
 			.innerJoin(enpProfiles, eq(enpProfiles.userId, registryActs.enpUserId))
 			.where(eq(registryActs.id, id))
 			.limit(1)
 		if (!row) throw new NotFoundException("Notarized document not found")
-		return {
-			id: row.id,
-			enpUserId: row.enpUserId,
-			enpName: row.enpName,
-			actNumber: row.actNumber,
-			actType: row.actType,
-			title: row.title,
-			bookNo: row.bookNo,
-			pageNo: row.pageNo,
-			executedAt: row.executedAt.toISOString(),
-			scStatus: row.scStatus,
-			hasDocument: Boolean(row.documentUrl),
-		}
+		return mapNotarizedDocumentRow(row)
 	}
 
 	async listAvRecordings(filter: ComplianceFilter): Promise<AvRecording[]> {

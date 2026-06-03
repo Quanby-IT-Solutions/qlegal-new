@@ -9,6 +9,7 @@ import { db } from "@/common/database/database.client"
 export type AccessAction =
 	| "view_commission"
 	| "view_enb"
+	| "request_enb_copy"
 	| "view_document"
 	| "view_recording"
 	| "list_query"

@@ -22,6 +22,8 @@ export const env = createEnv({
 
 		// Database
 		DATABASE_URL: z.string(),
+		/** Separate PostgreSQL for Electronic Notarial Book backup (ENB mirror). Optional in dev. */
+		ENB_BACKUP_DATABASE_URL: z.string().optional(),
 
 		// Authentication
 		BETTER_AUTH_SECRET: z.string(),

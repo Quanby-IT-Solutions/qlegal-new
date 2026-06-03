@@ -59,6 +59,42 @@ export class ComplianceAuditController {
 		})
 	}
 
+	@Implement(v1.complianceAudit.inspectEnb)
+	async inspectEnb(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.complianceAudit.inspectEnb).handler(async ({ input }) => {
+			const actor = actorFrom(req, session)
+			await this.accessLog.append({
+				...actor,
+				action: "view_enb",
+				targetType: "enb",
+				targetId: `${input.enpUserId}:${input.bookNo}`,
+				context: { filter: input },
+			})
+			return this.service.inspectEnb(input)
+		})
+	}
+
+	@Implement(v1.complianceAudit.requestEnbCopy)
+	async requestEnbCopy(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.complianceAudit.requestEnbCopy).handler(async ({ input }) => {
+			const actor = actorFrom(req, session)
+			const result = await this.service.requestEnbCopy(input)
+			await this.accessLog.append({
+				...actor,
+				action: "request_enb_copy",
+				targetType: "enb",
+				targetId: `${input.enpUserId}:${input.bookNo}`,
+				context: {
+					requestId: result.requestId,
+					note: input.note ?? null,
+					entryCount: result.entries.length,
+					filter: input,
+				},
+			})
+			return result
+		})
+	}
+
 	@Implement(v1.complianceAudit.listNotarizedDocuments)
 	async listNotarizedDocuments(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.complianceAudit.listNotarizedDocuments).handler(async ({ input }) => {
