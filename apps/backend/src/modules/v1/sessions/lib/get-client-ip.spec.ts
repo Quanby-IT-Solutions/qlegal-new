@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest"
 import type { Request } from "express"
 
 import { resolveEffectiveClientIp } from "./get-client-ip"
@@ -22,7 +21,7 @@ describe("resolveEffectiveClientIp", () => {
 
 	it("flags mismatch when header and browser public IPs differ", () => {
 		const result = resolveEffectiveClientIp(
-			mockReq({ headers: { "x-forwarded-for": "198.51.100.10" } }),
+			mockReq({ headers: { "x-forwarded-for": "8.8.8.8" } }),
 			"203.0.114.50"
 		)
 		expect(result.ipPathMismatch).toBe(true)

@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest"
-
 import type { IpApiCheckResult } from "./ip-api-client"
 import type { VpnCheckResult } from "./proxycheck-client"
 import { isVpnOrProxyActive, resolveIpCountryCode } from "./vpn-detection"
