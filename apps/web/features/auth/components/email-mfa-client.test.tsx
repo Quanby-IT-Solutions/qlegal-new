@@ -32,13 +32,19 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("framer-motion", async () => {
 	const React = await import("react")
-	const createMotion = (tag: "div" | "p") =>
-		React.forwardRef<HTMLElement, Record<string, unknown> & { children?: React.ReactNode }>(
+	const createMotion = (tag: "div" | "p") => {
+		const Component = React.forwardRef<
+			HTMLElement,
+			Record<string, unknown> & { children?: React.ReactNode }
+		>(
 			(
 				{ animate, children, exit, initial, transition, variants, whileHover, whileTap, ...props },
 				ref
 			) => React.createElement(tag, { ...props, ref }, children as React.ReactNode)
 		)
+		Component.displayName = `Motion.${tag}`
+		return Component
+	}
 
 	return {
 		AnimatePresence: ({ children }: { children: React.ReactNode }) =>
