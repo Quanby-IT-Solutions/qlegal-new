@@ -92,7 +92,12 @@ export function AdminUsersContent() {
 		return users.filter(u => {
 			if (!showDeleted && !u.isActive) return false
 			if (roleFilter !== "all" && u.role !== roleFilter) return false
-			if (q && !u.name.toLowerCase().includes(q) && !u.email.toLowerCase().includes(q)) {
+			if (
+				q &&
+				!u.name.toLowerCase().includes(q) &&
+				!u.email.toLowerCase().includes(q) &&
+				!u.id.toLowerCase().includes(q)
+			) {
 				return false
 			}
 			return true
@@ -138,10 +143,10 @@ export function AdminUsersContent() {
 
 					<div className="flex flex-wrap items-center gap-3">
 						<Input
-							placeholder="Search by name or email…"
+							placeholder="Search by name, email, or user ID…"
 							value={search}
 							onChange={e => setSearch(e.target.value)}
-							className="max-w-xs"
+							className="max-w-sm"
 						/>
 						<Select value={roleFilter} onValueChange={v => setRoleFilter(v as UserRole | "all")}>
 							<SelectTrigger className="w-44">
@@ -166,10 +171,14 @@ export function AdminUsersContent() {
 						<TableHeader>
 							<TableRow>
 								<TableHead>Name</TableHead>
+								<TableHead>User ID</TableHead>
 								<TableHead>Email</TableHead>
 								<TableHead>Role</TableHead>
 								<TableHead>Status</TableHead>
-								<TableHead>Compliance Access</TableHead>
+								<TableHead>
+									<span className="block">Compliance audit</span>
+									<span className="text-muted-foreground font-normal">/compliance access</span>
+								</TableHead>
 								<TableHead>Identity</TableHead>
 								<TableHead>Created</TableHead>
 								<TableHead className="text-right">Actions</TableHead>
@@ -178,7 +187,7 @@ export function AdminUsersContent() {
 						<TableBody>
 							{isPending && (
 								<TableRow>
-									<TableCell colSpan={8} className="text-muted-foreground text-center">
+									<TableCell colSpan={9} className="text-muted-foreground text-center">
 										Loading users…
 									</TableCell>
 								</TableRow>
@@ -189,6 +198,14 @@ export function AdminUsersContent() {
 									return (
 										<TableRow key={user.id}>
 											<TableCell className="font-medium">{user.name}</TableCell>
+											<TableCell>
+												<code
+													className="bg-muted block max-w-[200px] truncate rounded px-1.5 py-0.5 text-xs"
+													title={user.id}
+												>
+													{user.id}
+												</code>
+											</TableCell>
 											<TableCell className="text-muted-foreground text-sm">{user.email}</TableCell>
 											<TableCell>
 												<Badge variant="secondary">{ROLE_LABELS[user.role]}</Badge>
@@ -200,12 +217,25 @@ export function AdminUsersContent() {
 												<div className="flex items-center gap-2">
 													<Switch
 														checked={user.complianceAuditAccess}
-														disabled={complianceAccess.isPending || !user.isActive}
-														onCheckedChange={checked => void handleComplianceToggle(user, checked)}
-														aria-label={`Toggle compliance access for ${user.name}`}
+														disabled={
+															complianceAccess.isPending ||
+															!user.isActive ||
+															user.role === "admin"
+														}
+														onCheckedChange={checked =>
+															void handleComplianceToggle(user, checked)
+														}
+														aria-label={`Toggle compliance audit access for ${user.name}`}
+														title={
+															user.role === "admin"
+																? "Admins already have compliance audit access"
+																: "Allows /compliance (ENB inspect, documents, access log). Does not change ENP notarial book data."
+														}
 													/>
 													<Badge variant={user.complianceAuditAccess ? "default" : "secondary"}>
-														{user.complianceAuditAccess ? "Granted" : "Off"}
+														{user.role === "admin" || user.complianceAuditAccess
+															? "Granted"
+															: "Off"}
 													</Badge>
 												</div>
 											</TableCell>
@@ -235,7 +265,7 @@ export function AdminUsersContent() {
 								})}
 							{!isPending && !isError && filtered.length === 0 && (
 								<TableRow>
-									<TableCell colSpan={8} className="text-muted-foreground text-center">
+									<TableCell colSpan={9} className="text-muted-foreground text-center">
 										No users match the current filters.
 									</TableCell>
 								</TableRow>

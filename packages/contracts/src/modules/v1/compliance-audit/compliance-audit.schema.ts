@@ -28,6 +28,49 @@ export const EnbSummarySchema = z.object({
 	lastActAt: z.string().nullable(),
 })
 
+/** Filter for virtual ENB inspect / copy request (ENF admin, read-only). */
+export const EnbInspectFilterSchema = z.object({
+	enpUserId: z.string().min(1),
+	bookNo: z.string().min(1),
+	dateRange: ComplianceDateRangeSchema.optional(),
+	limit: z.coerce.number().int().min(1).max(200).default(50),
+	offset: z.coerce.number().int().min(0).default(0),
+})
+
+export const EnbEntrySchema = z.object({
+	id: z.string(),
+	actNumber: z.string(),
+	actType: ActTypeEnum,
+	title: z.string(),
+	parties: z.array(z.object({ name: z.string(), role: z.string() })),
+	executedAt: z.string(),
+	bookNo: z.string().nullable(),
+	pageNo: z.string().nullable(),
+	feePhp: z.number().int().nullable(),
+	scStatus: ScStatusEnum,
+	hasDocument: z.boolean(),
+})
+
+export const EnbInspectResultSchema = z.object({
+	enpUserId: z.string(),
+	enpName: z.string(),
+	bookNo: z.string(),
+	actCount: z.number().int(),
+	firstActAt: z.string().nullable(),
+	lastActAt: z.string().nullable(),
+	entries: z.array(EnbEntrySchema),
+})
+
+export const RequestEnbCopyInputSchema = EnbInspectFilterSchema.extend({
+	note: z.string().max(500).optional(),
+})
+
+export const RequestEnbCopyResultSchema = EnbInspectResultSchema.extend({
+	requestId: z.string(),
+	requestedAt: z.string(),
+	virtualCopy: z.literal(true),
+})
+
 export const NotarizedDocumentSchema = z.object({
 	id: z.string(),
 	enpUserId: z.string(),
@@ -40,6 +83,8 @@ export const NotarizedDocumentSchema = z.object({
 	executedAt: z.string(),
 	scStatus: ScStatusEnum,
 	hasDocument: z.boolean(),
+	/** Meeting document linked from registry act description (`qlegal-file:{id}`). */
+	documentFileObjectId: z.string().nullable(),
 })
 
 export const AvRecordingSchema = z.object({
@@ -102,6 +147,11 @@ export const ChainVerifyResultSchema = z.object({
 export type ComplianceDateRange = z.infer<typeof ComplianceDateRangeSchema>
 export type CommissionRecord = z.infer<typeof CommissionRecordSchema>
 export type EnbSummary = z.infer<typeof EnbSummarySchema>
+export type EnbInspectFilter = z.infer<typeof EnbInspectFilterSchema>
+export type EnbEntry = z.infer<typeof EnbEntrySchema>
+export type EnbInspectResult = z.infer<typeof EnbInspectResultSchema>
+export type RequestEnbCopyInput = z.infer<typeof RequestEnbCopyInputSchema>
+export type RequestEnbCopyResult = z.infer<typeof RequestEnbCopyResultSchema>
 export type NotarizedDocument = z.infer<typeof NotarizedDocumentSchema>
 export type AvRecording = z.infer<typeof AvRecordingSchema>
 export type ComplianceListFilter = z.infer<typeof ComplianceListFilterSchema>

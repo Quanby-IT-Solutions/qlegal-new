@@ -101,8 +101,13 @@ export type {
 	ComplianceExportRequest,
 	ComplianceExportResult,
 	ComplianceListFilter,
+	EnbEntry,
+	EnbInspectFilter,
+	EnbInspectResult,
 	EnbSummary,
 	NotarizedDocument,
+	RequestEnbCopyInput,
+	RequestEnbCopyResult,
 } from "./modules/v1/compliance-audit/compliance-audit.schema.js"
 export type {
 	MaintenanceAudience,

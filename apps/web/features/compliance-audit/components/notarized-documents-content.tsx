@@ -1,12 +1,19 @@
 "use client"
 
 import * as React from "react"
+import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
+import {
+	downloadNotarizedPdfFromApiUrl,
+	notarizedPdfOpenErrorMessage,
+	openNotarizedPdfFromApiUrl,
+} from "@/features/appointments/lib/open-notarized-pdf"
+import { env } from "@/env"
 import {
 	Table,
 	TableBody,
@@ -46,6 +53,20 @@ export function NotarizedDocumentsContent({
 	const docs = useNotarizedDocumentsQuery(filter)
 	const detail = useNotarizedDocumentQuery(selectedId)
 	const rows = docs.data ?? []
+	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const [openingId, setOpeningId] = React.useState<string | null>(null)
+
+	async function handleViewPdf(actId: string) {
+		const viewHref = `${apiBase}/v1/compliance/documents/${actId}/notarized-pdf`
+		setOpeningId(actId)
+		try {
+			await openNotarizedPdfFromApiUrl(viewHref)
+		} catch (e) {
+			toast.error(notarizedPdfOpenErrorMessage(e))
+		} finally {
+			setOpeningId(null)
+		}
+	}
 
 	return (
 		<Card>
@@ -112,9 +133,27 @@ export function NotarizedDocumentsContent({
 										<Badge variant="secondary">{doc.scStatus}</Badge>
 									</TableCell>
 									<TableCell>
-										<Button variant="outline" size="sm" onClick={() => setSelectedId(doc.id)}>
-											Open
-										</Button>
+										<div className="flex flex-wrap gap-2">
+											{doc.documentFileObjectId ? (
+												<Button
+													variant="outline"
+													size="sm"
+													disabled={openingId === doc.id}
+													onClick={() => void handleViewPdf(doc.id)}
+												>
+													{openingId === doc.id ? "Loading…" : "View PDF"}
+												</Button>
+											) : (
+												<span className="text-muted-foreground text-xs">No PDF link</span>
+											)}
+											<Button
+												variant="ghost"
+												size="sm"
+												onClick={() => setSelectedId(doc.id)}
+											>
+												Details
+											</Button>
+										</div>
 									</TableCell>
 								</TableRow>
 							))}
@@ -162,8 +201,22 @@ export function NotarizedDocumentsContent({
 							</p>
 							<p className="text-muted-foreground">ENP: {detail.data.enpName}</p>
 							<p className="text-muted-foreground">
-								Document present: {detail.data.hasDocument ? "Yes" : "No"}
+								Linked file: {detail.data.documentFileObjectId ?? "—"}
 							</p>
+							<p className="text-muted-foreground">
+								Cached URL: {detail.data.hasDocument ? "Yes" : "No"}
+							</p>
+							{detail.data.documentFileObjectId && (
+								<Button
+									variant="outline"
+									size="sm"
+									className="mt-2"
+									disabled={openingId === detail.data.id}
+									onClick={() => void handleViewPdf(detail.data!.id)}
+								>
+									{openingId === detail.data.id ? "Loading…" : "View notarized PDF"}
+								</Button>
+							)}
 						</div>
 					)}
 				</DialogContent>
