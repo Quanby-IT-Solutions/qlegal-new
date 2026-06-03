@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
 	isPublicRoutableIpv4,
+	isTrustedServerIpForWebrtc,
+	normalizeIpv4,
 	parseCandidateIpv4,
 	useWebrtcLeakDetection,
 } from "@/core/hooks/use-webrtc-leak-detection"
@@ -134,6 +136,26 @@ describe("useWebrtcLeakDetection", () => {
 		expect(result.current.leakedIps).toEqual(["203.0.114.20"])
 	})
 
+	it("reports no leak when expectedIp uses IPv4-mapped IPv6 prefix", async () => {
+		const { getLatest } = installMockRTCPeerConnection()
+
+		const { result } = renderHook(() => useWebrtcLeakDetection("::ffff:203.0.114.20"))
+
+		await finishWebrtcScan(getLatest)
+
+		expect(result.current.isLeaking).toBe(false)
+	})
+
+	it("does not leak when server IP is loopback (untrusted for comparison)", async () => {
+		const { getLatest } = installMockRTCPeerConnection()
+
+		const { result } = renderHook(() => useWebrtcLeakDetection("127.0.0.1"))
+
+		await finishWebrtcScan(getLatest)
+
+		expect(result.current.isLeaking).toBe(false)
+	})
+
 	it("stays loading until scan results match the current expectedIp", async () => {
 		const { getLatest } = installMockRTCPeerConnection()
 
@@ -207,5 +229,15 @@ describe("WebRTC leak detection helpers", () => {
 		expect(isPublicRoutableIpv4("1.1.1.1")).toBe(true)
 		expect(isPublicRoutableIpv4("999.1.1.1")).toBe(false)
 		expect(isPublicRoutableIpv4("01.1.1.1")).toBe(false)
+	})
+
+	it("normalizes IPv4-mapped IPv6 addresses", () => {
+		expect(normalizeIpv4("::ffff:203.0.114.20")).toBe("203.0.114.20")
+	})
+
+	it("marks only public IPv4 server addresses as WebRTC-trusted", () => {
+		expect(isTrustedServerIpForWebrtc("203.0.114.20")).toBe(true)
+		expect(isTrustedServerIpForWebrtc("127.0.0.1")).toBe(false)
+		expect(isTrustedServerIpForWebrtc(null)).toBe(false)
 	})
 })

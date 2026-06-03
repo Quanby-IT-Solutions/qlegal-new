@@ -92,6 +92,12 @@ export const VerifyLocationInputSchema = z.object({
 	longitude: z.number().min(-180).max(180),
 	accuracyMeters: z.number().min(0).optional(),
 	appointmentId: z.string().uuid(),
+	/** Browser egress IPv4 from ipify/WebRTC — required when API is proxied via localhost. */
+	browserPublicIp: z.string().optional(),
+})
+
+export const CheckVpnInputSchema = z.object({
+	browserPublicIp: z.string().optional(),
 })
 
 export const VerifyLocationResultSchema = z.object({
@@ -135,6 +141,7 @@ export type LocationReason = z.infer<typeof LocationReasonEnum>
 export type LocationVerificationDetails = z.infer<typeof LocationVerificationDetailsSchema>
 export type LocationDebugInfo = z.infer<typeof LocationDebugInfoSchema>
 export type VerifyLocationInput = z.infer<typeof VerifyLocationInputSchema>
+export type CheckVpnInput = z.infer<typeof CheckVpnInputSchema>
 export type VerifyLocationResult = z.infer<typeof VerifyLocationResultSchema>
 export type CheckVpnResult = z.infer<typeof CheckVpnResultSchema>
 export type LobbyLocationStatusInput = z.infer<typeof LobbyLocationStatusInputSchema>
