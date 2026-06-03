@@ -26,6 +26,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
+import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 
@@ -222,6 +223,8 @@ export class DocumentReviewRequestsService {
 
 		const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
 		if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+		const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+		if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 
 		const scheduledAt = new Date(input.scheduledAt)
 		if (Number.isNaN(scheduledAt.getTime())) {

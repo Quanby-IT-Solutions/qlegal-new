@@ -28,6 +28,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
 
+import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { RegistryService } from "../registry/registry.service"
@@ -90,6 +91,13 @@ export class QuicksignService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		if (ctx.role !== "enp")
 			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can use QuickSign" })
+	}
+
+	private async assertCommissionForNotarialActs(ctx: QlegalSessionContext): Promise<void> {
+		const commission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+		if (!commission.ok) {
+			throw new ORPCError("FORBIDDEN", { message: commission.detail })
+		}
 	}
 
 	private async loadEnpRow(enpUserId: string) {
@@ -238,6 +246,7 @@ export class QuicksignService {
 		input: { title: string; description?: string; documentFileId: string }
 	) {
 		this.assertEnp(ctx)
+		await this.assertCommissionForNotarialActs(ctx)
 		const subOrgIds = await this.resolveSubOrgIds(ctx)
 		if (!subOrgIds.length) {
 			throw new ORPCError("BAD_REQUEST", { message: "No sub-organization context for QuickSign" })
@@ -299,6 +308,7 @@ export class QuicksignService {
 
 	async retryDcProject(ctx: QlegalSessionContext | null, id: string) {
 		this.assertEnp(ctx)
+		await this.assertCommissionForNotarialActs(ctx)
 		const subOrgIds = await this.resolveSubOrgIds(ctx)
 		const row = await this.loadProjectForEnp(id, ctx.userId)
 		await this.assertQsDocumentFile(row.documentFileObjectId, ctx.userId, subOrgIds)
@@ -333,6 +343,7 @@ export class QuicksignService {
 		input: { id: string; firstName: string; lastName: string; email: string; order?: number }
 	) {
 		this.assertEnp(ctx)
+		await this.assertCommissionForNotarialActs(ctx)
 		const row = await this.loadProjectForEnp(input.id, ctx.userId)
 		if (!row.doconchainProjectUuid) {
 			throwQuicksign("INVALID_STATE", "Create the DOCONCHAIN project before adding signers")
@@ -395,6 +406,7 @@ export class QuicksignService {
 		id: string
 	): Promise<{ plotLink: string; doconchainProjectUuid: string }> {
 		this.assertEnp(ctx)
+		await this.assertCommissionForNotarialActs(ctx)
 		const row = await this.loadProjectForEnp(id, ctx.userId)
 		if (!row.doconchainProjectUuid) {
 			throwQuicksign("INVALID_STATE", "DOCONCHAIN project is not ready yet")
@@ -423,6 +435,7 @@ export class QuicksignService {
 
 	async completePlotting(ctx: QlegalSessionContext | null, id: string) {
 		this.assertEnp(ctx)
+		await this.assertCommissionForNotarialActs(ctx)
 		await this.loadProjectForEnp(id, ctx.userId)
 		const now = new Date()
 		const [updated] = await db
@@ -717,6 +730,7 @@ export class QuicksignService {
 		}
 	) {
 		this.assertEnp(ctx)
+		await this.assertCommissionForNotarialActs(ctx)
 		const row = await this.loadProjectForEnp(input.id, ctx.userId)
 		if (!row.plotCompletedAt) {
 			throwQuicksign("INVALID_STATE", "Complete plotting before scheduling the QuickSign session")

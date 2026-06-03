@@ -45,6 +45,7 @@ import { env } from "@/config/env.config"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
+import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
@@ -2091,6 +2092,8 @@ export class AppointmentsService {
 			}
 			const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
 			if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+			const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+			if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 		} else if (status === "cancelled") {
 			if (!isAssignedClient) {
 				throw new ORPCError("FORBIDDEN", {
@@ -2128,6 +2131,8 @@ export class AppointmentsService {
 			}
 			const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
 			if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+			const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+			if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 		} else if (status === "ended") {
 			if (!isAssignedEnp) {
 				throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can end the session" })

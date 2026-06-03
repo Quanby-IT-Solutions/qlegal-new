@@ -37,6 +37,7 @@ import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-ada
 import { defaultScAddress } from "@/services/sc-registry/supreme-court-client.js"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
+import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { FilesService } from "@/modules/v1/files/files.service"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
@@ -1010,6 +1011,10 @@ export class RegistryService {
 	}
 
 	async create(enpUserId: string, data: CreateRegistryAct): Promise<RegistryAct> {
+		const commission = await assertEnpCommissionAllowsNotarialActs(enpUserId)
+		if (!commission.ok) {
+			throw new ForbiddenException(commission.detail)
+		}
 		const now = new Date()
 		const actNumber = await this.nextActNumber(enpUserId)
 		const [row] = await db

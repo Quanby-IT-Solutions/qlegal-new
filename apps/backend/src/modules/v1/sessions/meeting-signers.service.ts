@@ -31,6 +31,7 @@ import {
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
+import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
@@ -144,6 +145,7 @@ export class MeetingSignersService {
 		if (ctx.userId !== apt.enpUserId) {
 			throw new ORPCError("FORBIDDEN", { message: "Only the ENP may assign signers" })
 		}
+		await this.assertEnpCommissionActiveForNotarialActs(apt.enpUserId)
 		if (apt.status !== "in_session") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Signer assignment is only allowed during an active session",
@@ -598,6 +600,7 @@ export class MeetingSignersService {
 		if (ctx.userId !== apt.enpUserId) {
 			throw new ORPCError("FORBIDDEN", { message: "Only the ENP may plot signature fields" })
 		}
+		await this.assertEnpCommissionActiveForNotarialActs(apt.enpUserId)
 		if (apt.status !== "in_session") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Plotting is only allowed during an active session",
@@ -659,6 +662,7 @@ export class MeetingSignersService {
 		if (ctx.userId !== apt.enpUserId) {
 			throw new ORPCError("FORBIDDEN", { message: "Only the ENP may confirm plotting" })
 		}
+		await this.assertEnpCommissionActiveForNotarialActs(apt.enpUserId)
 		if (apt.status !== "in_session") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Plotting confirmation is only allowed during an active session",
@@ -849,6 +853,13 @@ export class MeetingSignersService {
 	): asserts ctx is QlegalSessionContext {
 		if (!ctx?.userId) {
 			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		}
+	}
+
+	private async assertEnpCommissionActiveForNotarialActs(enpUserId: string): Promise<void> {
+		const commission = await assertEnpCommissionAllowsNotarialActs(enpUserId)
+		if (!commission.ok) {
+			throw new ORPCError("FORBIDDEN", { message: commission.detail })
 		}
 	}
 

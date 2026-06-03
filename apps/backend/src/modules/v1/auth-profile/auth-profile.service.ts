@@ -24,6 +24,11 @@ import {
 	expireEnpIdentityIfNeeded,
 } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import {
+	COMMISSION_EXPIRY_REMIND_SNOOZE_HOURS,
+	commissionWarningDismissKey,
+	deriveEnpCommissionValidation,
+} from "@/modules/v1/auth-profile/lib/enp-commission-validation"
+import {
 	deriveOnboardingStep,
 	isEnpOnboardingComplete,
 	isLmsCertificationPath,
@@ -39,6 +44,7 @@ type HypervergeTransactionDto = V1Outputs["authProfile"]["identityHistory"][numb
 
 type UpdateProfileInput = V1Inputs["authProfile"]["update"]
 type BootstrapRoleInput = V1Inputs["authProfile"]["bootstrapRole"]
+type DismissCommissionExpiryWarningInput = V1Inputs["authProfile"]["dismissCommissionExpiryWarning"]
 
 type IdentityStatusApi = UserProfileDto["identityStatus"]
 type CertificateStatusApi = UserProfileDto["certificateStatus"]
@@ -102,6 +108,25 @@ function splitDisplayName(name: string): { firstName: string; lastName: string }
 	if (parts.length === 0) return { firstName: "User", lastName: "." }
 	if (parts.length === 1) return { firstName: parts[0]!, lastName: "." }
 	return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") }
+}
+
+function mapCommissionValidation(
+	enp: Pick<
+		typeof enpProfiles.$inferSelect,
+		| "certificateStatus"
+		| "commissionValidUntil"
+		| "commissionExpiryNoticeDismissals"
+		| "commissionExpiryNoticeSnoozeUntil"
+		| "scCommissionStatus"
+	>
+): UserProfileDto["commissionValidation"] {
+	return deriveEnpCommissionValidation({
+		certificateStatus: enp.certificateStatus,
+		commissionValidUntil: enp.commissionValidUntil,
+		commissionExpiryNoticeDismissals: enp.commissionExpiryNoticeDismissals ?? [],
+		commissionExpiryNoticeSnoozeUntil: enp.commissionExpiryNoticeSnoozeUntil ?? null,
+		scCommissionStatus: enp.scCommissionStatus ?? null,
+	})
 }
 
 function mapHypervergeStatus(
@@ -416,6 +441,7 @@ export class AuthProfileService {
 				identityVerificationValidityDays: validityDays,
 				hasEnpProfile,
 				lmsCertificationEnabled,
+				commissionValidation: mapCommissionValidation(enpRow),
 				createdAt: ensureSerializableDate(userRow.createdAt),
 				updatedAt: ensureSerializableDate(userRow.updatedAt),
 			}
@@ -469,6 +495,7 @@ export class AuthProfileService {
 				identityVerificationValidityDays: validityDays,
 				hasEnpProfile,
 				lmsCertificationEnabled,
+				commissionValidation: enpInProgress && enpRow ? mapCommissionValidation(enpRow) : null,
 				createdAt: ensureSerializableDate(userRow.createdAt),
 				updatedAt: ensureSerializableDate(userRow.updatedAt),
 			}
@@ -511,6 +538,7 @@ export class AuthProfileService {
 			identityVerificationValidityDays: validityDays,
 			hasEnpProfile: false,
 			lmsCertificationEnabled,
+			commissionValidation: null,
 			createdAt: ensureSerializableDate(userRow.createdAt),
 			updatedAt: ensureSerializableDate(userRow.updatedAt),
 		}
@@ -646,9 +674,15 @@ export class AuthProfileService {
 				dirty = true
 			}
 			if (data.commissionExpiry !== undefined) {
-				enpPatch.commissionValidUntil = data.commissionExpiry
+				const nextUntil = data.commissionExpiry
 					? new Date(`${data.commissionExpiry}T12:00:00.000Z`)
 					: null
+				const prevYmd = calendarYmdFromDate(enpRow?.commissionValidUntil ?? undefined)
+				if (prevYmd !== (data.commissionExpiry || null)) {
+					enpPatch.commissionExpiryNoticeDismissals = []
+					enpPatch.commissionExpiryNoticeSnoozeUntil = null
+				}
+				enpPatch.commissionValidUntil = nextUntil
 				dirty = true
 			}
 			if (dirty) {
@@ -701,6 +735,113 @@ export class AuthProfileService {
 			return { ok: true as const }
 		}
 		throw new NotFoundException("Profile not found")
+	}
+
+	async dismissCommissionExpiryWarning(
+		userId: string,
+		input: DismissCommissionExpiryWarningInput
+	): Promise<UserProfileDto> {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		if (!enp) throw new NotFoundException("ENP profile not found")
+
+		const validation = deriveEnpCommissionValidation({
+			certificateStatus: enp.certificateStatus,
+			commissionValidUntil: enp.commissionValidUntil,
+			commissionExpiryNoticeDismissals: enp.commissionExpiryNoticeDismissals ?? [],
+			commissionExpiryNoticeSnoozeUntil: enp.commissionExpiryNoticeSnoozeUntil ?? null,
+			scCommissionStatus: enp.scCommissionStatus ?? null,
+		})
+
+		if (!validation.commissionExpiry || validation.warningTier !== input.warningDay) {
+			throw new BadRequestException("No commission expiry warning is active for this tier.")
+		}
+
+		const key = commissionWarningDismissKey(validation.commissionExpiry, input.warningDay)
+		const dismissals = enp.commissionExpiryNoticeDismissals ?? []
+		if (!dismissals.includes(key)) {
+			const now = new Date()
+			await db
+				.update(enpProfiles)
+				.set({
+					commissionExpiryNoticeDismissals: [...dismissals, key],
+					updatedAt: now,
+				})
+				.where(eq(enpProfiles.userId, userId))
+		}
+
+		const [u] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const [enpAfter] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		const [clientAfter] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		return this.getProfile(
+			userId,
+			qlegalRoleFromProfiles(u?.platformRole ?? "none", enpAfter, clientAfter)
+		)
+	}
+
+	async snoozeCommissionExpiryWarning(
+		userId: string,
+		input?: { hours?: number }
+	): Promise<UserProfileDto> {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		if (!enp) throw new NotFoundException("ENP profile not found")
+
+		const validation = deriveEnpCommissionValidation({
+			certificateStatus: enp.certificateStatus,
+			commissionValidUntil: enp.commissionValidUntil,
+			commissionExpiryNoticeDismissals: enp.commissionExpiryNoticeDismissals ?? [],
+			commissionExpiryNoticeSnoozeUntil: enp.commissionExpiryNoticeSnoozeUntil ?? null,
+			scCommissionStatus: enp.scCommissionStatus ?? null,
+		})
+
+		if (validation.warningTier === null || validation.blocked) {
+			throw new BadRequestException("No commission expiry warning is active to snooze.")
+		}
+
+		const hours = input?.hours ?? COMMISSION_EXPIRY_REMIND_SNOOZE_HOURS
+		if (!Number.isFinite(hours) || hours <= 0 || hours > 24 * 14) {
+			throw new BadRequestException("Snooze hours must be between 1 and 336.")
+		}
+
+		const snoozeUntil = new Date(Date.now() + hours * 60 * 60 * 1000)
+		await db
+			.update(enpProfiles)
+			.set({
+				commissionExpiryNoticeSnoozeUntil: snoozeUntil,
+				updatedAt: new Date(),
+			})
+			.where(eq(enpProfiles.userId, userId))
+
+		const [u] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const [enpAfter] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		const [clientAfter] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		return this.getProfile(
+			userId,
+			qlegalRoleFromProfiles(u?.platformRole ?? "none", enpAfter, clientAfter)
+		)
 	}
 
 	async getIdentityHistory(userId: string): Promise<HypervergeTransactionDto[]> {

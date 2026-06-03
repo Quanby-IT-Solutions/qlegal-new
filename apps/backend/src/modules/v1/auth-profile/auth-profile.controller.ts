@@ -120,4 +120,26 @@ export class AuthProfileController {
 			return this.service.dismissIdentityExpiryNotice(userId)
 		})
 	}
+
+	@Implement(v1.authProfile.dismissCommissionExpiryWarning)
+	async dismissCommissionExpiryWarning(@Session() session: UserSession) {
+		return implement(v1.authProfile.dismissCommissionExpiryWarning).handler(async ({ input }) => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return this.service.dismissCommissionExpiryWarning(userId, input)
+		})
+	}
+
+	@Implement(v1.authProfile.snoozeCommissionExpiryWarning)
+	async snoozeCommissionExpiryWarning(@Session() session: UserSession) {
+		return implement(v1.authProfile.snoozeCommissionExpiryWarning).handler(async ({ input }) => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return this.service.snoozeCommissionExpiryWarning(userId, input)
+		})
+	}
 }

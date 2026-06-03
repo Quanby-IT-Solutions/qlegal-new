@@ -322,6 +322,16 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 	rollDate: t.timestamp("roll_date"),
 	npnCommissionNo: t.text("npn_commission_no"),
 	commissionValidUntil: t.timestamp("commission_valid_until"),
+	/** Dismissed commission expiry warnings keyed as `YYYY-MM-DD:tier`, e.g. `2027-03-13:30`. */
+	commissionExpiryNoticeDismissals: t
+		.text("commission_expiry_notice_dismissals")
+		.array()
+		.notNull()
+		.default(sql`ARRAY[]::text[]`),
+	/** Hide proactive expiry pop-ups until this time (`Remind me later`). */
+	commissionExpiryNoticeSnoozeUntil: t.timestamp("commission_expiry_notice_snooze_until"),
+	/** Last Supreme Court `/cs` commission status (active, inactive, cancelled, revoked, disqualified). */
+	scCommissionStatus: t.text("sc_commission_status"),
 	ptrNo: t.text("ptr_no"),
 	ptrLocation: t.text("ptr_location"),
 	ptrDate: t.timestamp("ptr_date"),

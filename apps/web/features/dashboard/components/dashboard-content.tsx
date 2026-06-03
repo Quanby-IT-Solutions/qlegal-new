@@ -218,6 +218,23 @@ function scCommissionBadge(profile: UserProfile): { label: string; hint: string 
 	if (profile.certificateStatus !== "active") {
 		return { label: "—", hint: "Complete certification first" }
 	}
+	const validation = profile.commissionValidation
+	if (validation?.blocked) {
+		return {
+			label: "Blocked",
+			hint: validation.blockReason ?? "Commission not active for notarial acts",
+		}
+	}
+	if (validation?.status === "expiring" && validation.warningTier !== null) {
+		const days = validation.daysRemaining
+		return {
+			label: `${validation.warningTier}-day notice`,
+			hint:
+				days !== null
+					? `Commission expires in ${days} day${days === 1 ? "" : "s"} — renew before expiry`
+					: "Commission expiring soon — renew with the Supreme Court",
+		}
+	}
 	if (!profile.commissionNumber || profile.onboardingStep !== "complete") {
 		return { label: "Pending", hint: "Awaiting SC activation" }
 	}
@@ -233,7 +250,26 @@ function scCommissionDetail(profile: UserProfile): {
 	if (profile.role !== "enp" || profile.certificateStatus !== "active") {
 		return null
 	}
+	const validation = profile.commissionValidation
 	const badge = scCommissionBadge(profile)
+	if (validation?.blocked) {
+		return {
+			headline: "Commission not active",
+			body:
+				validation.blockReason ??
+				"Your notarial commission is not active. Notarial acts are blocked until your commission is renewed and your profile is updated.",
+			showChecklist: true,
+			showPendingActions: true,
+		}
+	}
+	if (validation?.status === "expiring") {
+		return {
+			headline: "Commission expiring soon",
+			body: `Your commission is valid until ${validation.commissionExpiry ?? profile.commissionExpiry ?? "—"}. Renew with the Supreme Court and update your profile to avoid interruption.`,
+			showChecklist: false,
+			showPendingActions: false,
+		}
+	}
 	if (badge.label === "Active") {
 		return {
 			headline: "Commission active",

@@ -67,8 +67,49 @@ export const UserProfileSchema = z.object({
 	hasEnpProfile: z.boolean(),
 	/** True when backend QLearn LMS integration is configured (`LMS_INTEGRATION_BASE_URL`). */
 	lmsCertificationEnabled: z.boolean(),
+	/** ENP commission validation for expiry warnings and notarial-act blocking; null for clients. */
+	commissionValidation: z
+		.object({
+			status: z.enum(["active", "expiring", "blocked"]),
+			blockCategory: z
+				.enum(["expired", "revoked", "cancelled", "disqualified", "inactive"])
+				.nullable(),
+			daysRemaining: z.number().int().nullable(),
+			warningTier: z.union([
+				z.literal(30),
+				z.literal(20),
+				z.literal(10),
+				z.literal(5),
+				z.literal(3),
+				z.literal(1),
+			]).nullable(),
+			blocked: z.boolean(),
+			blockReason: z.string().nullable(),
+			commissionExpiry: z.string().nullable(),
+		})
+		.nullable(),
 	...TimestampFields,
 })
+
+export const DismissCommissionExpiryWarningSchema = z.object({
+	warningDay: z.union([
+		z.literal(30),
+		z.literal(20),
+		z.literal(10),
+		z.literal(5),
+		z.literal(3),
+		z.literal(1),
+	]),
+})
+
+export type DismissCommissionExpiryWarning = z.infer<typeof DismissCommissionExpiryWarningSchema>
+
+export const SnoozeCommissionExpiryWarningSchema = z.object({
+	/** Hours to hide the pop-up (default 24). */
+	hours: z.number().int().min(1).max(336).optional(),
+})
+
+export type SnoozeCommissionExpiryWarning = z.infer<typeof SnoozeCommissionExpiryWarningSchema>
 
 export const UpdateProfileSchema = z.object({
 	name: z.string().min(1).max(255).optional(),
