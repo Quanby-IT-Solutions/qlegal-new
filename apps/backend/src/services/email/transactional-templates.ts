@@ -66,7 +66,10 @@ function firstName(raw: string): string {
 	return trimmed.split(/\s+/)[0] ?? "there"
 }
 
-function renderOtpEmail(template: "email_verification_otp" | "login_mfa_otp", vars: Vars): RenderedEmail {
+function renderOtpEmail(
+	template: "email_verification_otp" | "login_mfa_otp",
+	vars: Vars
+): RenderedEmail {
 	const otp = String(vars.otp ?? "").trim()
 	const expiresMinutes = String(vars.expiresMinutes ?? "5").trim()
 	const safeOtp = otp.replace(/\s+/g, "")
@@ -248,4 +251,3 @@ export function renderTransactionalEmail(
 		.join("\n")}`
 	return { subject, text }
 }
-

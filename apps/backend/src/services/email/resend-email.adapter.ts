@@ -33,7 +33,9 @@ export class ResendEmailAdapter implements EmailAdapter {
 			return
 		}
 		const from = env.RESEND_FROM_EMAIL ?? "onboarding@resend.dev"
-		const rendered = renderTransactionalEmail(template, vars, { subjectFallback: SUBJECTS[template] })
+		const rendered = renderTransactionalEmail(template, vars, {
+			subjectFallback: SUBJECTS[template],
+		})
 		const res = await fetch("https://api.resend.com/emails", {
 			method: "POST",
 			headers: { "Authorization": `Bearer ${key}`, "Content-Type": "application/json" },

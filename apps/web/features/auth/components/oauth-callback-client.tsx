@@ -55,7 +55,7 @@ export function OAuthCallbackClient() {
 				animate={{ opacity: 1, scale: 1 }}
 				transition={{ duration: 0.5, ease: "easeOut" }}
 			>
-				<div className="border-border bg-card shadow-(--primary)/10 relative flex size-20 items-center justify-center rounded-2xl border shadow-2xl">
+				<div className="border-border bg-card relative flex size-20 items-center justify-center rounded-2xl border shadow-(--primary)/10 shadow-2xl">
 					{/* Custom brand-colored spinner */}
 					<motion.svg
 						className="text-primary size-8"

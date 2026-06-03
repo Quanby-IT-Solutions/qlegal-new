@@ -91,7 +91,12 @@ export class SmtpEmailAdapter implements EmailAdapter {
 		const rendered = renderTransactionalEmail(template, vars, {
 			subjectFallback: TRANSACTIONAL_SUBJECTS[template],
 		})
-		await this.deliver(to, rendered.subject, rendered.text, rendered.html ? { html: rendered.html } : {})
+		await this.deliver(
+			to,
+			rendered.subject,
+			rendered.text,
+			rendered.html ? { html: rendered.html } : {}
+		)
 	}
 
 	async sendQuicksignSessionInvite(

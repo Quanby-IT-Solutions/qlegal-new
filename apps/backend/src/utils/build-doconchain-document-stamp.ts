@@ -170,8 +170,7 @@ export function resolveDoconchainMcleStampFields(
 	enp: Pick<DoconchainEnpStampRow, "mcleNo" | "mclePeriod" | "mcleDate">
 ): DoconchainMcleStampFields {
 	if (isMcleExemptNote(enp.mclePeriod)) {
-		const admission =
-			parseAdmissionDateFromExemptNote(enp.mclePeriod) ?? toUtcDate(enp.mcleDate)
+		const admission = parseAdmissionDateFromExemptNote(enp.mclePeriod) ?? toUtcDate(enp.mcleDate)
 		return {
 			MCLE_no: "Exempt",
 			MCLE_no_date: formatDcPtrOrMcleDate(admission),
