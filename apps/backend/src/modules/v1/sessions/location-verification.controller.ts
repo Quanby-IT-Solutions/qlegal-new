@@ -55,9 +55,9 @@ export class LocationVerificationController {
 
 	@Implement(v1.session.locationVerification.checkVpn)
 	async checkVpn(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.session.locationVerification.checkVpn).handler(async () => {
+		return implement(v1.session.locationVerification.checkVpn).handler(async ({ input }) => {
 			requireAuthSession(session)
-			return this.service.checkVpn(req)
+			return this.service.checkVpn(req, input.browserPublicIp)
 		})
 	}
 

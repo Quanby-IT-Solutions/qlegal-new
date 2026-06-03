@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract"
 
 import {
+	CheckVpnInputSchema,
 	CheckVpnResultSchema,
 	LobbyLocationStatusInputSchema,
 	LobbyLocationStatusResultSchema,
@@ -29,11 +30,12 @@ export const locationVerificationContract = {
 
 	checkVpn: oc
 		.route({
-			method: "GET",
+			method: "POST",
 			path: "/sessions/location/vpn-check",
 			summary: "Quick VPN/proxy pre-check (no geolocation required)",
 			tags: ["Sessions"],
 		})
+		.input(CheckVpnInputSchema)
 		.output(CheckVpnResultSchema),
 
 	getLobbyStatus: oc
