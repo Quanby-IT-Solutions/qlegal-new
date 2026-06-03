@@ -318,16 +318,20 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * `data.uuid` from DocOnChain is the **only** project id to persist as `doconchainProjectUuid` (plot links, signers, vault `project_uuid` matching). It is not the vault list row `uuid`.
+	 * `POST /api/v2/projects?user_type=ENTERPRISE_API` — Create Project (multipart PDF upload).
+	 * `data.uuid` is the **only** project id to persist as `doconchainProjectUuid`.
 	 */
 	async createProjectFromPdf(args: {
 		token: string
 		pdf: Buffer
 		filename: string
 		documentStampJson: string
-		userListJson?: string
 		/** When true, project creator is not auto-queued as a signer until explicitly added. */
 		creatorAsViewer?: boolean
+		/** When false, recipients cannot be edited after creation (DocOnChain default). */
+		userListEditable?: boolean
+		/** `DOCUMENT` | `TEMPLATE` — defaults to `DOCUMENT`. */
+		projectType?: "DOCUMENT" | "TEMPLATE"
 		allowMock?: boolean
 	}): Promise<{ uuid: string }> {
 		const allowMock = args.allowMock ?? true
@@ -344,10 +348,10 @@ export class DoconchainAdapterService {
 		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
 		const fields: Record<string, string> = {
 			document_stamp: args.documentStampJson,
-			user_list_editable: "true",
+			user_list_editable: args.userListEditable === true ? "true" : "false",
 			creator_as_viewer: args.creatorAsViewer === true ? "true" : "false",
+			type: args.projectType ?? "DOCUMENT",
 		}
-		if (args.userListJson) fields.user_list = args.userListJson
 
 		const body = buildMultipartBody(boundary, fields, {
 			file: { filename: args.filename, contentType: "application/pdf", data: args.pdf },
@@ -1215,10 +1219,25 @@ export class DoconchainAdapterService {
 		try {
 			const parsed = JSON.parse(bodyText) as unknown
 			const hit = this.extractVaultDocumentUrlDeep(parsed, 12, vaultPublicRoot)
-			return hit?.startsWith("http") ? hit : undefined
+			if (!hit?.startsWith("http")) return undefined
+			if (
+				this.isLikelyPreSealVaultPdfUrl(hit) ||
+				this.isLikelyInterimSignedWithoutNotarialSeal(hit)
+			) {
+				return undefined
+			}
+			return hit
 		} catch {
 			return undefined
 		}
+	}
+
+	private isSealedNotarizedPdfUrl(url: string): boolean {
+		return (
+			url.trim().startsWith("http") &&
+			!this.isLikelyPreSealVaultPdfUrl(url) &&
+			!this.isLikelyInterimSignedWithoutNotarialSeal(url)
+		)
 	}
 
 	/**
@@ -1838,7 +1857,7 @@ export class DoconchainAdapterService {
 		const candidates = [`${apiPrefix}/projects/${enc}/download?${qs}`]
 		for (const url of candidates) {
 			const hit = await this.tryGetSealedPdfFromSingleDownloadUrl(token, url, listHost, diag)
-			if (hit?.startsWith("http")) return hit
+			if (hit?.startsWith("http") && this.isSealedNotarizedPdfUrl(hit)) return hit
 		}
 		return undefined
 	}
@@ -1880,7 +1899,7 @@ export class DoconchainAdapterService {
 			const candidates = this.vaultDownloadCandidateUrls(apiBaseUrl, vaultSlug, vaultRow)
 			for (const url of candidates) {
 				const hit = await this.tryGetSealedPdfFromSingleDownloadUrl(token, url, listHost, diag)
-				if (hit?.startsWith("http")) return hit
+				if (hit?.startsWith("http") && this.isSealedNotarizedPdfUrl(hit)) return hit
 			}
 		}
 		return undefined
@@ -2088,7 +2107,7 @@ export class DoconchainAdapterService {
 								detailBody,
 								vaultPublicRoot
 							)
-							if (fromEnvelope?.startsWith("http")) {
+							if (fromEnvelope?.startsWith("http") && this.isSealedNotarizedPdfUrl(fromEnvelope)) {
 								this.logResolvedNotarizedPdf(
 									"detail_json_envelope_https_scan",
 									projectUuid,
@@ -2109,7 +2128,7 @@ export class DoconchainAdapterService {
 								slugs,
 								data
 							)
-							if (fromDl?.startsWith("http")) {
+							if (fromDl?.startsWith("http") && this.isSealedNotarizedPdfUrl(fromDl)) {
 								this.logResolvedNotarizedPdf(
 									"detail_fallback_vault_item_download",
 									projectUuid,
@@ -2290,7 +2309,7 @@ export class DoconchainAdapterService {
 							slugs,
 							rowForPdf
 						)
-						if (fromDl?.startsWith("http")) {
+						if (fromDl?.startsWith("http") && this.isSealedNotarizedPdfUrl(fromDl)) {
 							this.logResolvedNotarizedPdf(
 								"list_row_fallback_vault_item_download",
 								projectUuid,
@@ -2603,6 +2622,8 @@ export class DoconchainAdapterService {
 		projectUuid: string
 		res: ExpressResponse
 		asAttachment?: boolean
+		/** User-initiated view/download: bypass vault list cooldown and scan more pages. */
+		forceVaultScan?: boolean
 	}): Promise<boolean> {
 		const disposition = args.asAttachment
 			? 'attachment; filename="notarized-document.pdf"'
@@ -2628,13 +2649,17 @@ export class DoconchainAdapterService {
 			disposition,
 		}
 
-		const isSealedPdfUrl = (u: string) =>
-			!this.isLikelyPreSealVaultPdfUrl(u) && !this.isLikelyInterimSignedWithoutNotarialSeal(u)
+		const isSealedPdfUrl = (u: string) => this.isSealedNotarizedPdfUrl(u)
 
 		const meetingCache = this.getMeetingNotarizedPdfCache(projectUuid)
 		const vaultOnCooldown =
+			!args.forceVaultScan &&
 			meetingCache?.lastVaultAttemptAt &&
 			Date.now() - meetingCache.lastVaultAttemptAt < MEETING_VAULT_RETRY_COOLDOWN_MS
+
+		const vaultListPages = args.forceVaultScan
+			? Math.min(VAULT_LIST_MAX_PAGES, MEETING_VAULT_LIST_MAX_PAGES * 3)
+			: MEETING_VAULT_LIST_MAX_PAGES
 
 		// Step 1 — vault list row first (staging often binds download to list `uuid`, not create-project id).
 		if (!vaultOnCooldown) {
@@ -2642,7 +2667,7 @@ export class DoconchainAdapterService {
 				args.token,
 				baseUrl,
 				projectUuid,
-				MEETING_VAULT_LIST_MAX_PAGES
+				vaultListPages
 			)
 			if (hit) {
 				for (const slug of this.buildVaultItemDownloadSlugs(projectUuid, hit.row)) {
@@ -2791,7 +2816,7 @@ export class DoconchainAdapterService {
 		}
 
 		const fromGet = await this.tryFetchSealedPdfUrlFromProjectGet(args.token, baseUrl, projectUuid)
-		if (fromGet?.startsWith("http")) {
+		if (fromGet?.startsWith("http") && this.isSealedNotarizedPdfUrl(fromGet)) {
 			this.logResolvedNotarizedPdf("meeting_fast_project_get", projectUuid, fromGet)
 			this.setMeetingNotarizedPdfCache(projectUuid, fromGet)
 			return fromGet

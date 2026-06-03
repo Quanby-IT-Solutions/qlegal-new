@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { SessionStatusEnum } from "../shared/enums.js"
+import { QuicksignStatusEnum, SessionStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
 
 export const SessionParticipantRoleSchema = z.enum(["enp", "client", "guest_signer"])
@@ -375,6 +375,12 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	 */
 	// Relaxed from `.url()`: DC occasionally returns odd-but-fetchable URLs; strict output validation surfaced as HTTP 500.
 	notarizedDocumentUrl: z.string().nullable(),
+	/** QuickSign project status for this meeting document (`quicksign_projects.status`). */
+	notarizationStatus: QuicksignStatusEnum.nullable(),
+	/** Sealed PDF copied from DocOnChain into our object storage (`notarized_file_object_id`). */
+	notarizedStoredInDb: z.boolean(),
+	/** View/Download enabled when DocOnChain notarization is finished (`status === completed`). */
+	notarizedPdfReady: z.boolean(),
 })
 
 export type NotarialSession = z.infer<typeof NotarialSessionSchema>

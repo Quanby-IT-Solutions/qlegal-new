@@ -354,10 +354,12 @@ export function SiteNav({
 
 	const activeRole: SiteRole = role || "client"
 	const baseNavItems = getNavItemsByRole(activeRole)
-	const visibleNavItems =
-		complianceAuditAccess && !baseNavItems.some(item => item.href === "/compliance")
-			? [...baseNavItems, { label: "Compliance Audit", href: "/compliance" as Route }]
-			: baseNavItems
+	// Compliance audit nav disabled while investigating meeting notarized PDF flow.
+	const visibleNavItems = baseNavItems
+	// const visibleNavItems =
+	// 	complianceAuditAccess && !baseNavItems.some(item => item.href === "/compliance")
+	// 		? [...baseNavItems, { label: "Compliance Audit", href: "/compliance" as Route }]
+	// 		: baseNavItems
 
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0

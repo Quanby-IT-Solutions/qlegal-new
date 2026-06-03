@@ -354,11 +354,16 @@ export function useListMeetingDocumentSignersQuery(
 		refetchInterval: query => {
 			if (!options?.pollWhileSigning) return false
 			const data = query.state.data as
-				| { completed?: boolean; plotCompletedAt?: string | null }
+				| {
+						completed?: boolean
+						plotCompletedAt?: string | null
+						notarizedPdfReady?: boolean
+				  }
 				| undefined
 			if (!data?.plotCompletedAt) return false
-			if (data.completed) return false
-			return 4_000
+			if (!data.completed) return 4_000
+			if (!data.notarizedPdfReady) return 4_000
+			return false
 		},
 	})
 }

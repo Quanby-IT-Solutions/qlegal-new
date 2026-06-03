@@ -80,8 +80,6 @@ export class DoconchainProjectProvisionService {
 		logContext: "meeting.upload" | "quicksign.createProject" | "quicksign.retryDcProject"
 		/** Meeting sessions: defer ENP as signer until explicit add-signers (correct DC order). */
 		creatorAsViewer?: boolean
-		/** Pre-register signers at project creation (legacy v2 `user_list` JSON). */
-		userListJson?: string
 	}): Promise<string> {
 		const [fileRow] = await db
 			.select({ mime: fileObjects.mime })
@@ -133,7 +131,8 @@ export class DoconchainProjectProvisionService {
 			filename: pdfFilenameForDoconchain(args.documentName),
 			documentStampJson: docStamp,
 			creatorAsViewer: args.creatorAsViewer ?? false,
-			userListJson: args.userListJson,
+			userListEditable: false,
+			projectType: "DOCUMENT",
 			allowMock: devMock || !this.dc.isConfigured() || token.startsWith("mock_dc_token_"),
 		})
 		if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {

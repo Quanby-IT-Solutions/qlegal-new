@@ -292,12 +292,13 @@ export class MeetingSignersService {
 		const emails = await this.loadEmails(userIds)
 		const names = await this.loadDisplayNames(userIds)
 
-		const [qs] = await db
+		let [qs] = await db
 			.select({
 				id: quicksignProjects.id,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 				plotCompletedAt: quicksignProjects.plotCompletedAt,
 				status: quicksignProjects.status,
+				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 			})
 			.from(quicksignProjects)
 			.where(
@@ -346,14 +347,50 @@ export class MeetingSignersService {
 		const totalCount = signers.length
 		const completed = totalCount > 0 && signedCount === totalCount
 
-		// Do not call DocOnChain here — vault resolution can take many seconds and blocks the
-		// meeting UI on re-entry. View/Download use GET …/notarized-pdf (proxy) on demand.
+		// Do not resolve vault PDF URLs here — that blocks the meeting UI. View/Download use
+		// GET …/notarized-pdf on demand; background job copies the sealed file into our storage.
 		const notarizedDocumentUrl: string | null = null
 
 		if (completed && qs?.id) {
-			this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
-			this.notarizedArchive.scheduleArchiveToS3(qs.id)
+			const quicksignProjectId = qs.id
+			const projectUuid = qs.doconchainProjectUuid?.trim()
+			if (projectUuid && qs.status !== "completed") {
+				const enp = await this.loadEnpRow(apt.enpUserId)
+				if (enp?.email) {
+					const dcCompleted = await this.syncMeetingSignaturesFromDoconchain(
+						apt.id,
+						documentId,
+						projectUuid,
+						enp.email
+					)
+					if (dcCompleted) {
+						const now = new Date()
+						await db
+							.update(quicksignProjects)
+							.set({ status: "completed", completedAt: now, updatedAt: now })
+							.where(eq(quicksignProjects.id, qs.id))
+						;[qs] = await db
+							.select({
+								id: quicksignProjects.id,
+								doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+								plotCompletedAt: quicksignProjects.plotCompletedAt,
+								status: quicksignProjects.status,
+								notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+							})
+							.from(quicksignProjects)
+							.where(eq(quicksignProjects.id, qs.id))
+							.limit(1)
+					}
+				}
+			}
+
+			this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(quicksignProjectId)
+			this.notarizedArchive.scheduleArchiveToS3(quicksignProjectId)
 		}
+
+		const notarizationStatus = qs?.status ?? null
+		const notarizedStoredInDb = Boolean(qs?.notarizedFileObjectId?.trim())
+		const notarizedPdfReady = notarizationStatus === "completed"
 
 		return {
 			signers,
@@ -363,6 +400,9 @@ export class MeetingSignersService {
 			completed,
 			plotCompletedAt: qs?.plotCompletedAt?.toISOString() ?? null,
 			notarizedDocumentUrl,
+			notarizationStatus,
+			notarizedStoredInDb,
+			notarizedPdfReady,
 		}
 	}
 
@@ -511,22 +551,22 @@ export class MeetingSignersService {
 			throw new ORPCError("BAD_REQUEST", { message: "No signers assigned for this document" })
 		}
 
-		const allSignedLocallyBefore = rowsBeforeSync.every(r => r.status === "signed")
-		const dcCompleted = allSignedLocallyBefore
-			? false
-			: await this.syncMeetingSignaturesFromDoconchain(apt.id, documentId, projectUuid, enp.email)
+		const dcCompleted = await this.syncMeetingSignaturesFromDoconchain(
+			apt.id,
+			documentId,
+			projectUuid,
+			enp.email
+		)
 
-		const rows = allSignedLocallyBefore
-			? rowsBeforeSync
-			: await db
-					.select({ status: meetingSignatureRequests.status })
-					.from(meetingSignatureRequests)
-					.where(
-						and(
-							eq(meetingSignatureRequests.appointmentId, apt.id),
-							eq(meetingSignatureRequests.documentFileObjectId, documentId)
-						)
-					)
+		const rows = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, apt.id),
+					eq(meetingSignatureRequests.documentFileObjectId, documentId)
+				)
+			)
 
 		const allSignedLocally = rows.every(r => r.status === "signed")
 		if (!allSignedLocally && !dcCompleted) {
@@ -535,12 +575,28 @@ export class MeetingSignersService {
 			})
 		}
 
-		if (dcCompleted && qs.status !== "completed") {
+		let notarizationStatus = qs.status
+		if (dcCompleted && notarizationStatus !== "completed") {
 			const now = new Date()
 			await db
 				.update(quicksignProjects)
 				.set({ status: "completed", completedAt: now, updatedAt: now })
 				.where(eq(quicksignProjects.id, qs.id))
+			notarizationStatus = "completed"
+		}
+
+		if (notarizationStatus !== "completed") {
+			throw new HttpException(
+				{
+					success: false,
+					error: {
+						code: "NOTARIZED_PDF_NOT_READY",
+						message:
+							"Notarization is still in progress on DocOnChain. Wait until the document status is completed, then try again.",
+					},
+				},
+				425
+			)
 		}
 
 		if (allSignedLocally || dcCompleted) {
@@ -550,31 +606,25 @@ export class MeetingSignersService {
 			this.notarizedArchive.scheduleArchiveToS3(qs.id)
 		}
 
+		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+
+		// Prefer live DocOnChain vault/project resolution so we do not serve a stale S3 copy
+		// archived before DocOnChain published the notarial seal (sign-only interim PDF).
+		const streamed = await this.dc.streamVaultNotarizedPdfToResponse({
+			token,
+			projectUuid,
+			res,
+			asAttachment: opts?.download === true,
+			forceVaultScan: true,
+		})
+		if (streamed) return
+
 		if (qs.notarizedFileObjectId) {
 			await this.files.pipeStoredFileToResponse(qs.notarizedFileObjectId, res, {
 				download: opts?.download === true,
 				filename: "notarized-document.pdf",
 			})
 			return
-		}
-
-		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-
-		const streamed = await this.dc.streamVaultNotarizedPdfToResponse({
-			token,
-			projectUuid,
-			res,
-			asAttachment: opts?.download === true,
-		})
-		if (streamed) return
-
-		const url = await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })
-		if (url?.startsWith("http")) {
-			const ok = await this.dc.pipeHttpsPdfToExpressResponse(url, token, res, {
-				asAttachment: opts?.download === true,
-				cacheProjectUuid: projectUuid,
-			})
-			if (ok) return
 		}
 
 		throw new HttpException(
@@ -1087,11 +1137,6 @@ export class MeetingSignersService {
 			.limit(1)
 
 		const documentName = docLink?.displayName?.trim() || "document.pdf"
-		const userListJson = this.buildDoconchainUserListJson(
-			args.enpUserId,
-			args.signers,
-			args.userMeta
-		)
 		const uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
 			enpUserId: args.apt.enpUserId,
 			subOrgIds: args.subOrgIds,
@@ -1100,7 +1145,6 @@ export class MeetingSignersService {
 			sessionMode: args.apt.sessionMode,
 			logContext: "meeting.upload",
 			creatorAsViewer: false,
-			userListJson,
 		})
 
 		const now = new Date()
@@ -1113,35 +1157,6 @@ export class MeetingSignersService {
 			`Recreated DC project for signer assignment appointment=${args.apt.id} document=${args.documentId} uuid=…${uuid.slice(-12)}`
 		)
 		return uuid
-	}
-
-	/**
-	 * DocOnChain `user_list`: guests only at group 1. ENP is the project creator/signer
-	 * (`creator_as_viewer: false`); including ME here duplicates the creator row.
-	 */
-	private buildDoconchainUserListJson(
-		enpUserId: string,
-		signers: { userId: string; role: MeetingSignerRole }[],
-		userMeta: Map<string, { firstName: string; lastName: string; email: string }>
-	): string {
-		const nonEnp = signers.filter(s => s.userId !== enpUserId)
-
-		const entries = nonEnp.map(signer => {
-			const meta = userMeta.get(signer.userId)
-			if (!meta) {
-				throw new Error(`Missing signer metadata for user ${signer.userId}`)
-			}
-			return {
-				email: meta.email.trim(),
-				first_name: meta.firstName.trim(),
-				last_name: meta.lastName.trim(),
-				type: "GUEST" as const,
-				signer_role: "Signer",
-				sequence: this.doconchainSequenceForSigner(),
-			}
-		})
-
-		return JSON.stringify(entries)
 	}
 
 	private async resolveEnpSubOrgIds(enpUserId: string): Promise<string[]> {
