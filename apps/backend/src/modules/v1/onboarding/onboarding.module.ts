@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common"
 
 import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { IntegrationModule } from "@/modules/v1/integration/integration.module"
 
 import { HypervergeWebhookController } from "./hyperverge-webhook.controller"
@@ -11,7 +12,12 @@ import { OnboardingService } from "./onboarding.service"
 @Module({
 	imports: [IntegrationModule],
 	controllers: [OnboardingController, HypervergeWebhookController],
-	providers: [OnboardingService, HypervergeClient, HypervergeWebhookService],
+	providers: [
+		OnboardingService,
+		HypervergeClient,
+		HypervergeKycLogsService,
+		HypervergeWebhookService,
+	],
 	exports: [OnboardingService, HypervergeClient],
 })
 export class OnboardingModule {}

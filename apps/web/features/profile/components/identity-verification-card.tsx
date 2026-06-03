@@ -1,14 +1,9 @@
 "use client"
 
-import * as React from "react"
-import { toast } from "sonner"
-
 import type { UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Input } from "@/core/components/ui/input"
-import { Label } from "@/core/components/ui/label"
 import {
 	Card,
 	CardContent,
@@ -18,7 +13,6 @@ import {
 } from "@/core/components/ui/card"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
 import { identityExpiryRenewalDescription } from "@/features/kyc/lib/identity-reverification-copy"
-import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 
 function statusLabel(status: UserProfile["identityStatus"]): string {
 	switch (status) {
@@ -45,7 +39,6 @@ function formatGovernmentIdExpiry(ymd: string): string {
 	})
 }
 
-/** Reminder/blocking status only — not a claim that the date was read from the physical ID. */
 function governmentIdExpiryReminderBadge(profile: UserProfile): {
 	label: string
 	variant: "destructive" | "secondary"
@@ -53,12 +46,15 @@ function governmentIdExpiryReminderBadge(profile: UserProfile): {
 	const validation = profile.governmentIdValidation
 	if (!profile.governmentIdExpiry || !validation) return null
 	if (validation.blocked) {
-		return { label: "Past saved date", variant: "destructive" }
+		return { label: "ID expired", variant: "destructive" }
 	}
 	if (validation.status === "expiring" && validation.daysRemaining !== null) {
 		const days = validation.daysRemaining
 		return {
-			label: days === 1 ? "1 day left (saved date)" : `${days} days left (saved date)`,
+			label:
+				days === 1
+					? "Expires in 1 day — renew ID & re-verify"
+					: `Expires in ${days} days — renew ID & re-verify`,
 			variant: "secondary",
 		}
 	}
@@ -72,13 +68,6 @@ export function IdentityVerificationCard({
 	profile: UserProfile
 	onRefetch: () => void
 }) {
-	const updateProfile = useUpdateAuthProfileMutation()
-	const [governmentIdExpiry, setGovernmentIdExpiry] = React.useState(profile.governmentIdExpiry ?? "")
-
-	React.useEffect(() => {
-		setGovernmentIdExpiry(profile.governmentIdExpiry ?? "")
-	}, [profile.governmentIdExpiry])
-
 	const hv = useHyperVergeSdk({ skipExpiryGate: true })
 	const renewalPending =
 		profile.identityStatus === "unverified" &&
@@ -86,10 +75,13 @@ export function IdentityVerificationCard({
 		profile.identityLastExpiredAt !== undefined &&
 		String(profile.identityLastExpiredAt).length > 0
 
+	const govIdBlocked = profile.governmentIdValidation?.blocked === true
 	const canStart =
 		profile.identityStatus === "unverified" ||
 		profile.identityStatus === "pending" ||
-		profile.identityStatus === "rejected"
+		profile.identityStatus === "rejected" ||
+		profile.identityStatus === "expired" ||
+		govIdBlocked
 
 	const description = renewalPending
 		? identityExpiryRenewalDescription(profile.identityVerificationValidityDays)
@@ -126,31 +118,22 @@ export function IdentityVerificationCard({
 						disabled={hv.isLoading}
 						onClick={() => void hv.launch().then(() => onRefetch())}
 					>
-						{hv.isLoading ? "Opening verification…" : "Start verification"}
+						{hv.isLoading
+							? "Opening verification…"
+							: govIdBlocked
+								? "Verify with renewed ID"
+								: "Start verification"}
 					</Button>
 				) : null}
 				{hv.error ? <p className="text-destructive text-xs break-words">{hv.error}</p> : null}
-				{managesGovernmentIdExpiry ? (
+				{managesGovernmentIdExpiry && identityVerified ? (
 					<div className="space-y-3 border-t pt-4">
-						<div className="space-y-1">
-							<p className="text-sm font-medium">Government ID expiration</p>
-							{identityVerified ? (
-								<p className="text-muted-foreground text-xs leading-relaxed">
-									HyperVerge verified your identity but does{" "}
-									<span className="text-foreground font-medium">not</span> copy the expiration date
-									from your driver&apos;s license or other ID. The date below is only what was saved
-									on your profile—for reminders and notarial checks.
-								</p>
-							) : (
-								<p className="text-muted-foreground text-xs leading-relaxed">
-									After verification, enter the expiration date printed on your Philippine
-									government-issued ID (driver&apos;s license, passport, etc.).
-								</p>
-							)}
-						</div>
-						{identityVerified && profile.governmentIdExpiry ? (
+						<p className="text-sm font-medium">Government ID expiration</p>
+						{profile.governmentIdExpiry ? (
 							<div className="bg-muted/40 rounded-md border px-3 py-2.5">
-								<p className="text-muted-foreground text-xs font-medium">Saved on profile</p>
+								<p className="text-muted-foreground text-xs font-medium">
+									Captured from verified ID
+								</p>
 								<div className="mt-1 flex flex-wrap items-center gap-2">
 									<p className="text-sm font-medium">
 										{formatGovernmentIdExpiry(profile.governmentIdExpiry)}
@@ -162,44 +145,16 @@ export function IdentityVerificationCard({
 									) : null}
 								</div>
 								<p className="text-muted-foreground mt-2 text-xs leading-relaxed">
-									If this does not match your license, update the date in the field below and save.
+									This date is set from your HyperVerge verification and cannot be edited here.
+									Complete verification again if it does not match your physical ID.
 								</p>
 							</div>
-						) : null}
-						<div className="space-y-2">
-							<Label htmlFor="profile-government-id-expiry">
-								{identityVerified
-									? "Expiration date on your ID (driver's license, etc.)"
-									: "Government ID valid until"}
-							</Label>
-							<div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-								<Input
-									id="profile-government-id-expiry"
-									type="date"
-									value={governmentIdExpiry}
-									onChange={e => setGovernmentIdExpiry(e.target.value)}
-									className="sm:max-w-xs"
-								/>
-								<Button
-									type="button"
-									variant="outline"
-									disabled={updateProfile.isPending}
-									onClick={() => {
-										void updateProfile
-											.mutateAsync({
-												governmentIdExpiry: governmentIdExpiry.trim() || undefined,
-											})
-											.then(() => {
-												toast.success("Government ID expiry saved")
-												onRefetch()
-											})
-											.catch(() => toast.error("Could not save government ID expiry"))
-									}}
-								>
-									{updateProfile.isPending ? "Saving…" : "Save expiry date"}
-								</Button>
-							</div>
-						</div>
+						) : (
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								We could not read an expiration date from your ID during verification. Run identity
+								verification again with a clear photo of your government-issued ID.
+							</p>
+						)}
 					</div>
 				) : null}
 			</CardContent>

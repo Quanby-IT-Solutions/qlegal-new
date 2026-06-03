@@ -10,16 +10,19 @@ import {
 	type HypervergeWorkflowKind,
 } from "@/services/hyperverge/hyperverge-workflow"
 import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import {
 	expireClientIdentityIfNeeded,
 	expireEnpIdentityIfNeeded,
+	expireIdentityIfGovernmentIdExpired,
 } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { IntegrationService } from "@/modules/v1/integration/integration.service"
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
 
 const STEP_ORDER = [
 	"profile",
@@ -67,7 +70,8 @@ function completedStepsBefore(
 export class OnboardingService {
 	constructor(
 		private readonly hypervergeClient: HypervergeClient,
-		private readonly integration: IntegrationService
+		private readonly integration: IntegrationService,
+		private readonly hypervergeKycLogs: HypervergeKycLogsService
 	) {}
 
 	async getProgress(userId: string): Promise<OnboardingProgressDto> {
@@ -82,6 +86,7 @@ export class OnboardingService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 
+		await expireIdentityIfGovernmentIdExpired(userId)
 		if (enpRow) {
 			await expireEnpIdentityIfNeeded(userId)
 			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
@@ -253,6 +258,9 @@ export class OnboardingService {
 		const now = new Date()
 
 		if (txn.sdkCallbackAt && txn.status === dbStatus) {
+			if (identityNext === "verified" && workflowKind !== "liveness") {
+				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
+			}
 			return { ok: true as const }
 		}
 
@@ -350,6 +358,10 @@ export class OnboardingService {
 				occurredAt: now,
 			})
 		})
+
+		if (identityNext === "verified" && workflowKind !== "liveness") {
+			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
+		}
 
 		return { ok: true as const }
 	}
