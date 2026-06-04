@@ -61,8 +61,7 @@ interface ErrorConfig {
 }
 
 function getErrorConfig(errorReason: LocationReason, userRole: LobbyUserRole): ErrorConfig {
-	const phOnlyRequirement =
-		"You must be located within the Philippines to join this meeting."
+	const phOnlyRequirement = "You must be located within the Philippines to join this meeting."
 	const enpRequirement =
 		"As a notary (ENP), you must be physically located within the Philippines to conduct notarization sessions."
 	const outsideDescription = userRole === "enp" ? enpRequirement : phOnlyRequirement

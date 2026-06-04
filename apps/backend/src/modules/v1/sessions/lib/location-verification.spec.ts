@@ -1,7 +1,4 @@
-import {
-	isNearPhilippineEmbassy,
-	verifyLocationForRole,
-} from "./location-verification"
+import { isNearPhilippineEmbassy, verifyLocationForRole } from "./location-verification"
 
 const MANILA_LAT = 14.5995
 const MANILA_LNG = 120.9842
@@ -37,9 +34,7 @@ describe("verifyLocationForRole", () => {
 	})
 
 	it("denies near a PH embassy abroad (no near_embassy allowance)", () => {
-		expect(
-			isNearPhilippineEmbassy(WASHINGTON_EMBASSY_LAT, WASHINGTON_EMBASSY_LNG)
-		).toBe(true)
+		expect(isNearPhilippineEmbassy(WASHINGTON_EMBASSY_LAT, WASHINGTON_EMBASSY_LNG)).toBe(true)
 
 		const result = verifyLocationForRole(
 			"client",

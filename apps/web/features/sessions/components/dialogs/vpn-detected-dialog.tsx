@@ -80,8 +80,8 @@ export function VpnDetectedDialog({
 								</p>
 								<p className="text-sm text-red-700 dark:text-red-300">
 									Philippine notarization laws require verification of your actual physical
-									location. VPN and proxy services mask your real location. Location is checked
-									only after VPN is turned off.
+									location. VPN and proxy services mask your real location. Location is checked only
+									after VPN is turned off.
 								</p>
 							</div>
 						</div>
