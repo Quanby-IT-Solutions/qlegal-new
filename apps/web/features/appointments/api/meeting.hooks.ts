@@ -394,6 +394,9 @@ export function useMarkMeetingDocumentPlottedMutation(meetingId: string, documen
 					input: { meetingId, documentId },
 				}),
 			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
+			})
 		},
 	})
 }
@@ -420,6 +423,9 @@ export function useSetMeetingDocumentSignersMutation(meetingId: string, document
 				queryKey: api.session.listMeetingDocumentSigners.key({
 					input: { meetingId, documentId },
 				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
 			})
 		},
 	})

@@ -7,6 +7,9 @@
  *
  * Accepted footer lines only:
  * ENP name · Roll no. · Commission no. & validity · PTR · IBP no. · Email · Address · MCLE · Mode
+ *
+ * DocOnChain `notary_info` keys: `email_address`, `business_address`, `MCLE_no`, `MCLE_no_date_valid`,
+ * `MCLE_no_date_until`, `MCLE_no_period` (plus legacy `email` / `address` / `MCLE_no_date`).
  */
 
 export type DoconchainEnpStampRow = {
@@ -32,8 +35,13 @@ export type DoconchainEnpStampRow = {
 
 export type DoconchainMcleStampFields = {
 	MCLE_no: string
+	/** Legacy single date key (some DC builds still read this). */
 	MCLE_no_date: string
 	MCLE_no_period: string
+	/** DocOnChain ENTERPRISE_API create-project: compliance date valid from. */
+	MCLE_no_date_valid: string
+	/** DocOnChain ENTERPRISE_API create-project: compliance valid until / admission (exempt). */
+	MCLE_no_date_until: string
 }
 
 function str(v: string | null | undefined): string {
@@ -104,6 +112,20 @@ export function isMcleExemptNote(value: string | null | undefined): boolean {
 	return /exempt/i.test(str(value))
 }
 
+/** Parses `Valid until MM/DD/YYYY` (or ISO) from MCLE compliance note for `MCLE_no_date_until`. */
+export function parseValidUntilFromMcleNote(value: string | null | undefined): string {
+	const raw = str(value)
+	if (!raw) return ""
+
+	const slash = raw.match(/valid until\s+(\d{1,2}\/\d{1,2}\/\d{4})/i)
+	if (slash?.[1]) return slash[1]
+
+	const iso = raw.match(/valid until\s+(\d{4}-\d{2}-\d{2})/i)
+	if (iso?.[1]) return formatDcPtrOrMcleDate(new Date(`${iso[1]}T12:00:00.000Z`))
+
+	return formatDcMcleComplianceNote(raw).replace(/^valid until\s+/i, "").trim()
+}
+
 const MONTH_NAME_TO_INDEX: Record<string, number> = {
 	january: 0,
 	february: 1,
@@ -162,26 +184,37 @@ export function truncateSealField(value: string, maxLength: number): string {
 }
 
 /**
- * MCLE footer is one combined line inside a fixed-width seal box.
- * Exempt: `Exempt & MM/DD/YYYY` (admission date) — full exempt note stays in profile only.
- * Compliant: number + date + `Valid until MM/DD/YYYY`.
+ * MCLE footer: DocOnChain combines `MCLE_no`, `MCLE_no_date_valid`, `MCLE_no_date_until`, and `MCLE_no_period`.
+ * Exempt: number `Exempt`, compliance date from profile, until/admission from exempt note, note in `MCLE_no_period`.
+ * Compliant: number + valid date + until date + optional period/note.
  */
 export function resolveDoconchainMcleStampFields(
 	enp: Pick<DoconchainEnpStampRow, "mcleNo" | "mclePeriod" | "mcleDate">
 ): DoconchainMcleStampFields {
+	const validFrom = formatDcPtrOrMcleDate(enp.mcleDate)
+
 	if (isMcleExemptNote(enp.mclePeriod)) {
 		const admission = parseAdmissionDateFromExemptNote(enp.mclePeriod) ?? toUtcDate(enp.mcleDate)
+		const until = formatDcPtrOrMcleDate(admission)
+		// DocOnChain footer: `{MCLE_no} & {MCLE_no_date_valid} & {MCLE_no_period}` (often also reads
+		// `MCLE_no_date_until`). Keep the third segment compact — full exempt prose stays in profile only.
+		const note = until ? `Valid until ${until}` : truncateSealField(str(enp.mclePeriod), 28)
 		return {
 			MCLE_no: "Exempt",
-			MCLE_no_date: formatDcPtrOrMcleDate(admission),
-			MCLE_no_period: "",
+			MCLE_no_date: validFrom || until,
+			MCLE_no_date_valid: validFrom,
+			MCLE_no_date_until: until,
+			MCLE_no_period: note,
 		}
 	}
 
 	const note = formatDcMcleComplianceNote(enp.mclePeriod)
+	const until = parseValidUntilFromMcleNote(enp.mclePeriod)
 	return {
 		MCLE_no: truncateSealField(str(enp.mcleNo), 16),
-		MCLE_no_date: formatDcPtrOrMcleDate(enp.mcleDate),
+		MCLE_no_date: validFrom || until,
+		MCLE_no_date_valid: validFrom,
+		MCLE_no_date_until: until,
 		MCLE_no_period: truncateSealField(note, 28),
 	}
 }
@@ -230,6 +263,8 @@ export function buildDoconchainDocumentStampJson(
 	const commission = str(enp.npnCommissionNo)
 	const enpRoleNumber = roll || commission
 	const mcle = resolveDoconchainMcleStampFields(enp)
+	const email = truncateSealField(str(enp.email), 48)
+	const businessAddress = truncateSealField(str(enp.notaryAddress), 56)
 
 	const explicit = str(options?.modeOfNotarization)
 	const mode = explicit || resolveDoconchainModeOfNotarization(options?.sessionMode)
@@ -254,11 +289,17 @@ export function buildDoconchainDocumentStampJson(
 			IBP_no: str(enp.ibpNo),
 			/** Not on accepted seal footer — must stay empty to avoid overlapping IBP line. */
 			IBP_no_date: "",
-			email: truncateSealField(str(enp.email), 32),
-			address: truncateSealField(str(enp.notaryAddress), 40),
+			/** DocOnChain ENTERPRISE_API canonical keys (footer: ENP email / business address). */
+			email_address: email,
+			business_address: businessAddress,
+			/** Legacy aliases retained for older DC portal builds. */
+			email,
+			address: businessAddress,
 			MCLE_no_period: mcle.MCLE_no_period,
 			MCLE_no: mcle.MCLE_no,
 			MCLE_no_date: mcle.MCLE_no_date,
+			MCLE_no_date_valid: mcle.MCLE_no_date_valid,
+			MCLE_no_date_until: mcle.MCLE_no_date_until,
 			mode_of_notarization: mode,
 		},
 	}

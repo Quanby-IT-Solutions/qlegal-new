@@ -7,6 +7,7 @@ import {
 	formatEnpSealName,
 	isMcleExemptNote,
 	parseAdmissionDateFromExemptNote,
+	parseValidUntilFromMcleNote,
 	resolveDoconchainMcleStampFields,
 	truncateSealField,
 } from "./build-doconchain-document-stamp"
@@ -44,9 +45,15 @@ describe("DocOnChain seal date formatting", () => {
 			})
 		).toEqual({
 			MCLE_no: "Exempt",
-			MCLE_no_date: "01/24/2025",
-			MCLE_no_period: "",
+			MCLE_no_date: "09/03/2026",
+			MCLE_no_date_valid: "09/03/2026",
+			MCLE_no_date_until: "01/24/2025",
+			MCLE_no_period: "Valid until 01/24/2025",
 		})
+	})
+
+	it("parses valid-until date from MCLE compliance note", () => {
+		expect(parseValidUntilFromMcleNote("Valid until 12/30/2026")).toBe("12/30/2026")
 	})
 
 	it("parses admission date from exempt note", () => {
@@ -102,10 +109,14 @@ describe("DocOnChain seal date formatting", () => {
 		expect(stamp.notary_info.roll_no_date).toBe("")
 		expect(stamp.notary_info.commission_no_valid_until).toBe("2025-03-13")
 		expect(stamp.notary_info.IBP_no_date).toBe("")
+		expect(stamp.notary_info.email_address).toBe("attyjocelyn@gmail.com")
+		expect(stamp.notary_info.business_address).toBe("Uranus St Dreamland, Mandaluyong City")
 		expect(stamp.notary_info.email).toBe("attyjocelyn@gmail.com")
+		expect(stamp.notary_info.address).toBe("Uranus St Dreamland, Mandaluyong City")
 		expect(stamp.notary_info.PTR_no_date).toBe("09/30/2025")
 		expect(stamp.notary_info.MCLE_no).toBe("123456")
-		expect(stamp.notary_info.MCLE_no_date).toBe("09/30/2025")
+		expect(stamp.notary_info.MCLE_no_date_valid).toBe("09/30/2025")
+		expect(stamp.notary_info.MCLE_no_date_until).toBe("12/30/2026")
 		expect(stamp.notary_info.MCLE_no_period).toBe("Valid until 12/30/2026")
 		expect(stamp.notary_info.mode_of_notarization).toBe("IEN")
 	})
@@ -135,11 +146,14 @@ describe("DocOnChain seal date formatting", () => {
 			{ sessionMode: "remote" }
 		)
 		const stamp = JSON.parse(json) as { notary_info: Record<string, string> }
+		expect(stamp.notary_info.email_address).toBe("mavismontesor@gmail.com")
+		expect(stamp.notary_info.business_address).toBe("DOSC Legazpi")
 		expect(stamp.notary_info.roll_no_date).toBe("")
 		expect(stamp.notary_info.IBP_no_date).toBe("")
 		expect(stamp.notary_info.MCLE_no).toBe("Exempt")
-		expect(stamp.notary_info.MCLE_no_date).toBe("01/24/2025")
-		expect(stamp.notary_info.MCLE_no_period).toBe("")
+		expect(stamp.notary_info.MCLE_no_date_valid).toBe("09/03/2026")
+		expect(stamp.notary_info.MCLE_no_date_until).toBe("01/24/2025")
+		expect(stamp.notary_info.MCLE_no_period).toBe("Valid until 01/24/2025")
 		expect(stamp.notary_info.mode_of_notarization).toBe("REN")
 	})
 })

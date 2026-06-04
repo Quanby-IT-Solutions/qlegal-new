@@ -399,6 +399,7 @@ export class MeetingSignersService {
 			totalCount,
 			completed,
 			plotCompletedAt: qs?.plotCompletedAt?.toISOString() ?? null,
+			doconchainProjectUuid: qs?.doconchainProjectUuid?.trim() ?? null,
 			notarizedDocumentUrl,
 			notarizationStatus,
 			notarizedStoredInDb,
@@ -765,25 +766,20 @@ export class MeetingSignersService {
 
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId)
+		const projectUuid = this.requireMeetingDoconchainProjectUuid(qs)
+		this.logClientProjectUuidMismatch(projectUuidInput, projectUuid)
 
 		if (isPlotting === true) {
-			const plot = await this.generateMeetingDocumentPlotLink(ctx, meetingId, documentId)
-			const projectUuid = qs?.doconchainProjectUuid ?? projectUuidInput?.trim()
-			if (!projectUuid) {
-				throw new ORPCError("BAD_REQUEST", { message: "DocOnChain project is required" })
+			if (ctx.userId !== apt.enpUserId) {
+				throw new ORPCError("FORBIDDEN", { message: "Only the ENP may plot signature fields" })
 			}
+			const plot = await this.generateMeetingDocumentPlotLink(ctx, meetingId, documentId)
 			return { projectUuid, link: plot.plotLink, kind: "plot" }
 		}
 
-		const projectUuid = projectUuidInput?.trim() || qs?.doconchainProjectUuid
-		if (!projectUuid) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "DocOnChain project is required before signing",
-			})
-		}
-
+		const signerEmail = email.trim()
 		const sessionEmail = (await this.loadEmails([ctx.userId])).get(ctx.userId)
-		if (!sessionEmail || sessionEmail.toLowerCase() !== email.trim().toLowerCase()) {
+		if (!sessionEmail || sessionEmail.toLowerCase() !== signerEmail.toLowerCase()) {
 			throw new ORPCError("FORBIDDEN", { message: "Signing email must match your account" })
 		}
 
@@ -793,11 +789,13 @@ export class MeetingSignersService {
 			throw new ORPCError("FORBIDDEN", { message: "You are not assigned to sign this document" })
 		}
 
-		if (!qs?.plotCompletedAt && ctx.userId !== apt.enpUserId) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Wait for the ENP to plot signature fields before signing",
-			})
-		}
+		await this.assertMeetingSignerCanSignNow({
+			appointmentId: apt.id,
+			documentId,
+			signerUserId: ctx.userId,
+			enpUserId: apt.enpUserId,
+			plotCompletedAt: qs?.plotCompletedAt,
+		})
 
 		const enp = await this.loadEnpRow(apt.enpUserId)
 		if (!enp?.email) {
@@ -807,10 +805,10 @@ export class MeetingSignersService {
 		}
 
 		try {
-			const link = await generateDoconchainSignLink(this.dc, {
+			const link = await this.mintFreshMeetingSignLink({
 				projectUuid,
-				signerEmail: email.trim(),
-				projectOwnerEmail: enp.email,
+				signerEmail,
+				enpEmail: enp.email,
 			})
 			return { projectUuid, link, kind: "sign" }
 		} catch (e) {
@@ -831,21 +829,47 @@ export class MeetingSignersService {
 
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		await this.assertCanParticipateInMeeting(ctx, apt)
+		if (apt.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Signing is only allowed during an active session",
+			})
+		}
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 
 		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId)
-		if (!qs?.doconchainProjectUuid) {
-			throw new ORPCError("BAD_REQUEST", { message: "DocOnChain project is required" })
-		}
+		const projectUuid = this.requireMeetingDoconchainProjectUuid(qs)
 
 		const email = signerEmail.trim()
-		this.dc.clearTokenCacheForEmail(email)
+		const sessionEmail = (await this.loadEmails([ctx.userId])).get(ctx.userId)
+		if (!sessionEmail || sessionEmail.toLowerCase() !== email.toLowerCase()) {
+			throw new ORPCError("FORBIDDEN", { message: "Signing email must match your account" })
+		}
+
+		const assignments = await this.listMeetingDocumentSignerAssignments(ctx, meetingId, documentId)
+		if (!assignments.signers.some(s => s.userId === ctx.userId)) {
+			throw new ORPCError("FORBIDDEN", { message: "You are not assigned to sign this document" })
+		}
+
+		await this.assertMeetingSignerCanSignNow({
+			appointmentId: apt.id,
+			documentId,
+			signerUserId: ctx.userId,
+			enpUserId: apt.enpUserId,
+			plotCompletedAt: qs?.plotCompletedAt,
+		})
+
+		const enp = await this.loadEnpRow(apt.enpUserId)
+		if (!enp?.email) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "ENP profile email is required for DocOnChain signing",
+			})
+		}
+
 		try {
-			const token = await this.dc.getAccessToken(email, { allowOrgFallback: false })
-			const signLink = await this.dc.getSignLink({
-				token,
-				projectUuid: qs.doconchainProjectUuid,
-				email,
+			const signLink = await this.mintFreshMeetingSignLink({
+				projectUuid,
+				signerEmail: email,
+				enpEmail: enp.email,
 			})
 			return { signLink }
 		} catch (e) {
@@ -905,6 +929,85 @@ export class MeetingSignersService {
 		if (!ctx?.userId) {
 			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		}
+	}
+
+	/** DocOnChain project id is server-owned — never trust a client-supplied UUID for signing/plotting. */
+	private requireMeetingDoconchainProjectUuid(
+		qs: { doconchainProjectUuid: string | null } | null | undefined
+	): string {
+		const uuid = qs?.doconchainProjectUuid?.trim()
+		if (!uuid) {
+			throw new ORPCError("BAD_REQUEST", { message: "DocOnChain project is required" })
+		}
+		return uuid
+	}
+
+	private logClientProjectUuidMismatch(clientUuid: string | undefined, serverUuid: string): void {
+		const client = clientUuid?.trim()
+		if (client && client !== serverUuid) {
+			this.log.warn(
+				`Ignoring stale client DocOnChain UUID ${client.slice(0, 8)}… — server project is ${serverUuid.slice(0, 8)}…`
+			)
+		}
+	}
+
+	/** Applies to principal, witness, guest, and notary — signing order is enforced for everyone. */
+	private async assertMeetingSignerCanSignNow(args: {
+		appointmentId: string
+		documentId: string
+		signerUserId: string
+		enpUserId: string
+		plotCompletedAt: Date | null | undefined
+	}): Promise<void> {
+		if (!args.plotCompletedAt && args.signerUserId !== args.enpUserId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Wait for the ENP to plot signature fields before signing",
+			})
+		}
+
+		const rows = await db
+			.select({
+				signerUserId: meetingSignatureRequests.signerUserId,
+				signingOrder: meetingSignatureRequests.signingOrder,
+				status: meetingSignatureRequests.status,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, args.appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, args.documentId)
+				)
+			)
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+
+		const mine = rows.find(r => r.signerUserId === args.signerUserId)
+		if (!mine) {
+			throw new ORPCError("FORBIDDEN", { message: "You are not assigned to sign this document" })
+		}
+		if (mine.status === "signed") {
+			throw new ORPCError("BAD_REQUEST", { message: "You have already signed this document" })
+		}
+
+		const earlierUnsigned = rows.some(
+			r => r.signingOrder < mine.signingOrder && r.status !== "signed"
+		)
+		if (earlierUnsigned) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Wait for earlier signers to finish before opening your signing link",
+			})
+		}
+	}
+
+	private mintFreshMeetingSignLink(args: {
+		projectUuid: string
+		signerEmail: string
+		enpEmail: string
+	}): Promise<string> {
+		return generateDoconchainSignLink(this.dc, {
+			projectUuid: args.projectUuid,
+			signerEmail: args.signerEmail,
+			projectOwnerEmail: args.enpEmail,
+		})
 	}
 
 	private async assertEnpCommissionActiveForNotarialActs(enpUserId: string): Promise<void> {
@@ -1049,18 +1152,9 @@ export class MeetingSignersService {
 	}
 
 	/**
-	 * DocOnChain `sequence` is a signing **group**. For meetings we keep every signer in group 1
-	 * (UI shows 1, 1 for two signers; 1, 1, 1 for three). Turn order is enforced by registration
-	 * order (non-notary parties first, notary last) and our `signingOrder` in the DB — not by
-	 * bumping witness to group 2, which blocked them behind the auto-added project creator.
-	 */
-	private doconchainSequenceForSigner(): number {
-		return 1
-	}
-
-	/**
-	 * Registers signers on the DocOnChain draft project (all group 1; non-notary first, notary last).
-	 * ENP is already the project creator/signer when `creatorAsViewer` is false; addSigner may 409 for ME.
+	 * Registers signers on the DocOnChain draft project (insertion order + 1-based sequence:
+	 * non-notary parties first, notary last). ENP is already the project creator when
+	 * `creatorAsViewer` is false; addSigner may 409 for ME.
 	 */
 	private async syncDoconchainProjectSigners(args: {
 		enpUserId: string
@@ -1079,14 +1173,15 @@ export class MeetingSignersService {
 
 		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
 
-		for (const signer of dcOrder) {
+		for (let i = 0; i < dcOrder.length; i++) {
+			const signer = dcOrder[i]!
 			const meta = args.userMeta.get(signer.userId)
 			if (!meta) {
 				throw new Error(`Missing signer metadata for user ${signer.userId}`)
 			}
 
 			const isEnpSigner = signer.userId === args.enpUserId
-			const sequence = this.doconchainSequenceForSigner()
+			const sequence = i + 1
 			await this.dc.addSigner({
 				token,
 				projectUuid: args.projectUuid,

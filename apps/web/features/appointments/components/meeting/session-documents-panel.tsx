@@ -369,7 +369,11 @@ function DocumentInstrumentCard({
 	)
 	const [feeDraftError, setFeeDraftError] = React.useState<string | null>(null)
 	const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false)
-	const hasDoconchainProject = Boolean(attachment.doconchainProjectUuid?.trim())
+	const serverProjectUuid =
+		signersResult?.doconchainProjectUuid?.trim() ??
+		attachment.doconchainProjectUuid?.trim() ??
+		null
+	const hasDoconchainProject = Boolean(serverProjectUuid)
 	const isPrincipalUpload = attachment.uploadedByPrincipal === true
 	const isCreatingProjectThis =
 		createProject.isPending && createProject.variables?.fileObjectId === attachment.fileObjectId
@@ -763,8 +767,7 @@ function DocumentInstrumentCard({
 					<DocumentActions
 						meetingId={meetingId}
 						documentId={attachment.fileObjectId}
-						projectUuid={attachment.doconchainProjectUuid?.trim() || null}
-						hasDoconchainProject={Boolean(attachment.doconchainProjectUuid?.trim())}
+						hasDoconchainProject={hasDoconchainProject}
 						participants={participants}
 						participantsLoaded={participantsLoaded}
 						isEnp={isEnp}
@@ -773,12 +776,10 @@ function DocumentInstrumentCard({
 						currentUserEmail={currentUserEmail}
 						signingComplete={signingComplete}
 						onPlotSignature={documentId => {
-							const uuid = attachment.doconchainProjectUuid?.trim() ?? ""
 							const email = currentUserEmail ?? ""
-							void documentSigning.handleSignClick(uuid, email, documentId, true)
+							void documentSigning.handleSignClick(email, documentId, true)
 						}}
 						onSignClick={documentSigning.handleSignClick}
-						onPreGenerateSignLink={documentSigning.preGenerateSignLink}
 						isLocallySigned={documentSigning.isLocallySigned}
 						isPlottingThisDocument={documentSigning.plottingDocumentId === attachment.fileObjectId}
 						isSigningThisDocument={documentSigning.signingDocumentId === attachment.fileObjectId}

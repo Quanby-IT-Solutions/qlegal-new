@@ -550,6 +550,7 @@ export class DoconchainAdapterService {
 		const root = json as Record<string, unknown>
 
 		const msg = root.message
+		if (typeof msg === "string" && /^https?:\/\//i.test(msg.trim())) return msg.trim()
 		if (msg && typeof msg === "object") {
 			const m = pickFromRecord(msg as Record<string, unknown>)
 			if (m) return m
@@ -590,7 +591,8 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * POST /api/v2/projects/:uuid/link/generate?email=… — recipient-specific signing URL.
+	 * POST /api/v2/projects/:uuid/link/generate?email=… — per-signer signing URL (DocOnChain docs).
+	 * Uses the ENP/owner bearer token; `email` query is the recipient signer.
 	 */
 	async getSignLink(args: { token: string; projectUuid: string; email: string }): Promise<string> {
 		const baseUrl = env.DOCONCHAIN_API_URL
@@ -599,42 +601,52 @@ export class DoconchainAdapterService {
 			return `${app.replace(/\/$/, "")}/sign-mock/${args.projectUuid}?email=${encodeURIComponent(args.email)}`
 		}
 
-		const base = baseUrl.replace(/\/$/, "")
-		const path = `/api/v2/projects/${args.projectUuid}/link/generate`
-		const emailQ = `email=${encodeURIComponent(args.email)}`
-		const urls = [`${base}${path}?${emailQ}&user_type=ENTERPRISE_API`, `${base}${path}?${emailQ}`]
+		const signerEmail = args.email.trim()
+		const projectUuid = args.projectUuid.trim()
+		const url = `${baseUrl.replace(/\/$/, "")}/api/v2/projects/${encodeURIComponent(projectUuid)}/link/generate?email=${encodeURIComponent(signerEmail)}`
 
-		let lastDetail = ""
-		for (const url of urls) {
-			const res = await fetch(url, {
-				method: "POST",
-				headers: { Authorization: `Bearer ${args.token}`, Accept: "application/json" },
-			})
-			const raw = await res.text()
-			let json: unknown
-			try {
-				json = JSON.parse(raw) as unknown
-			} catch {
-				lastDetail = `non-JSON (${res.status}): ${raw.slice(0, 400)}`
-				if (!res.ok) continue
-				throw new Error(`DC sign link ${lastDetail}`)
-			}
-			if (!res.ok) {
-				lastDetail = `${res.status}: ${typeof json === "object" ? JSON.stringify(json).slice(0, 500) : raw.slice(0, 400)}`
-				this.log.warn(
-					`DC sign link request failed (${url.includes("user_type") ? "with" : "without"} user_type): ${lastDetail}`
-				)
-				continue
-			}
-			const link = this.extractDoconchainLinkPayload(json)
-			if (link) return link
-			lastDetail = `200 but no URL in body: ${JSON.stringify(json).slice(0, 600)}`
-			this.log.warn(
-				`DC sign link parse miss (${url.includes("user_type") ? "with" : "without"} user_type): ${lastDetail}`
+		const res = await fetch(url, {
+			method: "POST",
+			headers: {
+				Authorization: `Bearer ${args.token}`,
+				Accept: "application/json",
+				"Content-Type": "application/json",
+			},
+		})
+		const raw = await res.text()
+		let json: unknown
+		try {
+			json = JSON.parse(raw) as unknown
+		} catch {
+			throw new Error(`DC sign link non-JSON (${res.status}): ${raw.slice(0, 400)}`)
+		}
+		if (!res.ok) {
+			throw new Error(
+				`DC sign link ${res.status}: ${typeof json === "object" ? JSON.stringify(json).slice(0, 500) : raw.slice(0, 400)}`
 			)
 		}
 
-		throw new Error(`DC sign link missing after retries: ${lastDetail}`)
+		const link = this.extractDoconchainLinkPayload(json)
+		if (!link) {
+			throw new Error(`DC sign link missing in response: ${JSON.stringify(json).slice(0, 600)}`)
+		}
+
+		this.logDcVerbose(
+			`DC sign link minted project=${projectUuid.slice(0, 8)}… signer=${signerEmail}`
+		)
+		return link
+	}
+
+	/**
+	 * Browser-ready signing URL: return the raw DC short link — never follow redirects server-side
+	 * (one-time token) and do not mutate query params (added signers hang on "SIGNING IN PROGRESS…").
+	 */
+	async getSignLinkForBrowser(args: {
+		token: string
+		projectUuid: string
+		email: string
+	}): Promise<string> {
+		return this.getSignLink(args)
 	}
 
 	/**

@@ -369,6 +369,8 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	completed: z.boolean(),
 	/** ISO8601 when ENP confirmed plotting finished in-meeting; null if not yet. */
 	plotCompletedAt: z.string().nullable(),
+	/** Authoritative DocOnChain create-project id — always read from server, never cached client UUID. */
+	doconchainProjectUuid: z.string().nullable(),
 	/**
 	 * Runtime HTTPS URL to the sealed PDF (from vault `files[].file_url` or project GET).
 	 * Resolved via `doconchainProjectUuid` only — DocOnChain vault list row `uuid` is never persisted.
