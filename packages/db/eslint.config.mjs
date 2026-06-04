@@ -8,9 +8,10 @@ export default defineConfig(
 			"eslint.config.mjs",
 			"dist/**",
 			"drizzle/**",
-			// Standalone seed scripts (excluded from tsconfig; run via tsx)
+			// Standalone scripts (excluded from tsconfig; run via tsx)
 			"src/seed.ts",
 			"src/seed-exam-content.ts",
+			"scripts/**",
 		],
 	},
 	packageConfig

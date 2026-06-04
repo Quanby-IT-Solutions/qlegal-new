@@ -44,7 +44,7 @@ export function VpnDetectedDialog({
 	const title = checkInconclusive ? "Turn off VPN or proxy" : "VPN/Proxy Detected"
 	const lead = checkInconclusive
 		? "We could not verify your network while VPN or proxy may be active. Turn it off completely, then try again."
-		: "Turn off your VPN or proxy to continue. VPN and proxy connections are not allowed during notarization sessions — even when you are at a Philippine embassy or consulate."
+		: "Turn off your VPN or proxy to continue. VPN and proxy connections are not allowed during notarization sessions."
 
 	return (
 		<Dialog open={open}>
@@ -80,8 +80,8 @@ export function VpnDetectedDialog({
 								</p>
 								<p className="text-sm text-red-700 dark:text-red-300">
 									Philippine notarization laws require verification of your actual physical
-									location. VPN and proxy services mask your real location. Location is checked only
-									after VPN is turned off — being near an embassy does not exempt you.
+									location. VPN and proxy services mask your real location. Location is checked
+									only after VPN is turned off.
 								</p>
 							</div>
 						</div>

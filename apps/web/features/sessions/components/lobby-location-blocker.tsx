@@ -104,7 +104,7 @@ function resetPipelineState() {
  * 4-gate lobby location pipeline (mirrors quanby-legal):
  *   1. Quick VPN check (`session.locationVerification.checkVpn`) before any prompt.
  *   2. High-accuracy geolocation via the browser's Geolocation API.
- *   3. Server `verifyLocation` (Google Maps reverse-geocode + role/embassy rules).
+ *   3. Server `verifyLocation` (Google Maps reverse-geocode + PH-only country check).
  *   4. WebRTC ICE candidate scan vs server-reported public IP.
  *
  * The pipeline runs only after `livenessVerified` is true so a HyperVerge redirect
@@ -241,7 +241,7 @@ export function LobbyLocationBlocker({
 		setHasAttemptedVerification(true)
 	}, [geoError, hasAttemptedVerification, isDebug, pipelineActive])
 
-	// Step 3: server reverse-geocode + role/embassy decision (only after VPN pre-check passed).
+	// Step 3: server reverse-geocode + PH-only decision (only after VPN pre-check passed).
 	React.useEffect(() => {
 		if (!pipelineActive) return
 		if (locationStatus === "vpn_detected") return
@@ -482,7 +482,7 @@ export function LobbyLocationBlocker({
 					<CardTitle className="text-base">Confirm your location</CardTitle>
 					<CardDescription>
 						After identity liveness is complete, we check for VPN or proxy first. Only when your
-						network is clear do we request GPS and verify your location (including embassy rules).
+						network is clear do we request GPS and verify you are in the Philippines.
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
