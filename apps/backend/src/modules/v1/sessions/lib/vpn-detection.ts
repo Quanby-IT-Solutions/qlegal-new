@@ -1,7 +1,7 @@
 import type { IpApiCheckResult } from "./ip-api-client"
 import type { ProxyCheckIpData, VpnCheckResult } from "./proxycheck-client"
 
-/** VPN/proxy must be off before location (including near-embassy) is evaluated. */
+/** VPN/proxy must be off before PH-only location verification runs. */
 export function isVpnOrProxyActive(
 	ipApi: IpApiCheckResult,
 	proxycheck: VpnCheckResult

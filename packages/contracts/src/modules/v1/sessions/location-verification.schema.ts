@@ -1,8 +1,8 @@
 import { z } from "zod"
 
 /**
- * Embassy/consulate metadata returned to the lobby UI when the user is allowed
- * via `near_embassy` (or denied via `enp_at_embassy_abroad`).
+ * Embassy/consulate metadata on verification details. New verifications are PH-only;
+ * `near_embassy` / `enp_at_embassy_abroad` remain on the reason enum for legacy audit replay.
  */
 export const EmbassyLocationSchema = z.object({
 	name: z.string(),
