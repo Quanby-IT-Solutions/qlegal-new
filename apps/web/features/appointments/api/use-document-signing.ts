@@ -18,17 +18,6 @@ const api = orpc as any
 
 const POLL_MS = 800
 const POPUP_MIN_OPEN_MS = 1500
-const PRE_GENERATED_LINK_MAX_AGE_MS = 2 * 60 * 1000
-const STALE_LINK_CHECK_INTERVAL_MS = 60 * 1000
-
-type PreGenKind = "sign" | "plot"
-
-interface PreGenEntry {
-	link: string
-	projectUuid: string
-	createdAt: number
-	kind: PreGenKind
-}
 
 export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 	const queryClient = useQueryClient()
@@ -58,9 +47,6 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 	const plotPopupWindowRef = React.useRef<Window | null>(null)
 	const signPopupWindowRef = React.useRef<Window | null>(null)
 	const signPopupOpenedAtRef = React.useRef(0)
-	const preGeneratedPlotLinksRef = React.useRef(new Map<string, string>())
-	const preGeneratedSignLinksRef = React.useRef(new Map<string, PreGenEntry>())
-	const preGenInFlightRef = React.useRef(new Set<string>())
 
 	const documents = React.useMemo(() => {
 		return ((attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []).map(att => ({
@@ -115,24 +101,11 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 
 			plotConfirmTriggeredRef.current = true
 			clearPlotWatchers()
-			preGeneratedPlotLinksRef.current.delete(documentId)
 			setPlotConfirmDocumentId(documentId)
 			plotPopupDocumentIdRef.current = null
 		},
 		[clearPlotWatchers]
 	)
-
-	React.useEffect(() => {
-		const id = setInterval(() => {
-			const now = Date.now()
-			for (const [key, entry] of preGeneratedSignLinksRef.current.entries()) {
-				if (now - entry.createdAt > PRE_GENERATED_LINK_MAX_AGE_MS) {
-					preGeneratedSignLinksRef.current.delete(key)
-				}
-			}
-		}, STALE_LINK_CHECK_INTERVAL_MS)
-		return () => clearInterval(id)
-	}, [])
 
 	const isDocumentPlotted = React.useCallback(
 		(documentId: string, serverPlotCompletedAt: string | null | undefined) => {
@@ -168,7 +141,6 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 
 			signMarkTriggeredRef.current = true
 			clearSignWatchers()
-			preGeneratedSignLinksRef.current.delete(documentId)
 			signPopupDocumentIdRef.current = null
 
 			void (async () => {
@@ -196,41 +168,14 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 		[clearSignWatchers, meetingId, refetchDocumentSigners]
 	)
 
-	const onPreGeneratedLink = React.useCallback(
-		(documentId: string, link: string, projectUuid: string, kind: PreGenKind) => {
-			if (kind === "plot") {
-				preGeneratedPlotLinksRef.current.set(documentId, link)
+	const handleSignClick = React.useCallback(
+		async (email: string, documentId: string, isPlotting: boolean) => {
+			const signerEmail = email?.trim()
+			if (!signerEmail) {
+				toast.error("Missing signer email.")
 				return
 			}
-			preGeneratedSignLinksRef.current.set(documentId, {
-				link,
-				projectUuid,
-				createdAt: Date.now(),
-				kind: "sign",
-			})
-		},
-		[]
-	)
 
-	const getCachedSignLink = React.useCallback(
-		(documentId: string, projectUuid: string): string | null => {
-			const entry = preGeneratedSignLinksRef.current.get(documentId)
-			if (!entry || entry.kind !== "sign") return null
-			if (entry.projectUuid !== projectUuid) {
-				preGeneratedSignLinksRef.current.delete(documentId)
-				return null
-			}
-			if (Date.now() - entry.createdAt > PRE_GENERATED_LINK_MAX_AGE_MS) {
-				preGeneratedSignLinksRef.current.delete(documentId)
-				return null
-			}
-			return entry.link
-		},
-		[]
-	)
-
-	const handleSignClick = React.useCallback(
-		async (projectUuid: string, email: string, documentId: string, isPlotting: boolean) => {
 			if (isPlotting) {
 				if (!isEnp) return
 
@@ -240,18 +185,13 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 				setPlottingDocumentId(documentId)
 
 				try {
-					let plotLink = preGeneratedPlotLinksRef.current.get(documentId)
-					if (!plotLink) {
-						const result = (await (orpcClient as any).session.initiateMeetingSigning({
-							meetingId,
-							documentId,
-							email,
-							projectUuid: projectUuid || undefined,
-							isPlotting: true,
-						})) as { link: string }
-						plotLink = extractDoconchainLink(result) ?? result.link
-						preGeneratedPlotLinksRef.current.set(documentId, plotLink)
-					}
+					const result = (await (orpcClient as any).session.initiateMeetingSigning({
+						meetingId,
+						documentId,
+						email: signerEmail,
+						isPlotting: true,
+					})) as { link: string }
+					const plotLink = extractDoconchainLink(result) ?? result.link
 
 					const plotTab = openDoconchainTab(plotLink)
 					if (!plotTab) {
@@ -288,46 +228,27 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 				return
 			}
 
-			const uuid = projectUuid?.trim()
-			const signerEmail = email?.trim()
-			if (!uuid || !signerEmail) {
-				toast.error("Missing DocOnChain project or signer email.")
-				return
-			}
-
 			clearSignWatchers()
 			signMarkTriggeredRef.current = false
 			setSigningDocumentId(documentId)
 
 			try {
-				let link = getCachedSignLink(documentId, uuid)
+				const data = (await (orpcClient as any).session.initiateMeetingSigning({
+					meetingId,
+					documentId,
+					email: signerEmail,
+					isPlotting: false,
+				})) as unknown
 
+				let link = extractDoconchainLink(data)
 				if (!link) {
-					const data = (await (orpcClient as any).session.initiateMeetingSigning({
+					const fallback = (await (orpcClient as any).session.generateMeetingDocumentSignLink({
 						meetingId,
 						documentId,
-						email: signerEmail,
-						projectUuid: uuid,
-						isPlotting: false,
-					})) as unknown
-
-					link = extractDoconchainLink(data)
-					if (!link) {
-						const fallback = (await (orpcClient as any).session.generateMeetingDocumentSignLink({
-							meetingId,
-							documentId,
-							signerEmail,
-						})) as { signLink: string }
-						link = fallback.signLink
-					}
+						signerEmail,
+					})) as { signLink: string }
+					link = fallback.signLink
 				}
-
-				preGeneratedSignLinksRef.current.set(documentId, {
-					link,
-					projectUuid: uuid,
-					createdAt: Date.now(),
-					kind: "sign",
-				})
 
 				const signTab = openDoconchainTab(link)
 				if (!signTab) {
@@ -365,40 +286,11 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 		[
 			clearPlotWatchers,
 			clearSignWatchers,
-			getCachedSignLink,
 			isEnp,
 			meetingId,
 			tryMarkSignedAfterSignTabClosed,
 			tryOpenPlotConfirmDialog,
 		]
-	)
-
-	const preGenerateSignLink = React.useCallback(
-		async (documentId: string, projectUuid: string, email: string) => {
-			const key = `sign-${documentId}-${projectUuid}`
-			if (preGenInFlightRef.current.has(key)) return
-			if (getCachedSignLink(documentId, projectUuid)) return
-
-			preGenInFlightRef.current.add(key)
-			try {
-				const data = (await (orpcClient as any).session.initiateMeetingSigning({
-					meetingId,
-					documentId,
-					email,
-					projectUuid,
-					isPlotting: false,
-				})) as unknown
-				const link = extractDoconchainLink(data)
-				if (link) {
-					onPreGeneratedLink(documentId, link, projectUuid, "sign")
-				}
-			} catch {
-				// Pre-generation is best-effort; click path will retry.
-			} finally {
-				preGenInFlightRef.current.delete(key)
-			}
-		},
-		[getCachedSignLink, meetingId, onPreGeneratedLink]
 	)
 
 	const handleConfirmPlotDone = React.useCallback(async () => {
@@ -451,8 +343,6 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 		handleSignClick,
 		handleConfirmPlotDone,
 		isDocumentPlotted,
-		onPreGeneratedLink,
-		preGenerateSignLink,
 		isLocallySigned,
 	}
 }

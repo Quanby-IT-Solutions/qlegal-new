@@ -77,7 +77,9 @@ export function EnpCertificateViewModal({
 			<DialogContent className="flex h-[min(92vh,900px)] w-[min(96vw,80rem)] max-w-[min(96vw,80rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-none">
 				<DialogHeader className="border-border shrink-0 border-b px-5 py-4 pr-14">
 					<DialogTitle>ENP Certificate</DialogTitle>
-					<DialogDescription className="font-mono text-xs break-all">{certificateId}</DialogDescription>
+					<DialogDescription className="font-mono text-xs break-all">
+						{certificateId}
+					</DialogDescription>
 				</DialogHeader>
 
 				<div className="bg-muted/30 min-h-0 flex-1 overflow-hidden">

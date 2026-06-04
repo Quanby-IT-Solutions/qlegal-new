@@ -1,7 +1,7 @@
 import { Module } from "@nestjs/common"
 
-import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
 import { IntegrationModule } from "@/modules/v1/integration/integration.module"
 
 import { HypervergeWebhookController } from "./hyperverge-webhook.controller"

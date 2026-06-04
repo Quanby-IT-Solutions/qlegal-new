@@ -25,7 +25,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
-import { Switch } from "@/core/components/ui/switch"
+// import { Switch } from "@/core/components/ui/switch"
 import {
 	Table,
 	TableBody,
@@ -37,7 +37,7 @@ import {
 import {
 	useAdminUsersQuery,
 	useRevokeCertificateMutation,
-	useSetComplianceAccessMutation,
+	// useSetComplianceAccessMutation,
 } from "@/features/admin/api/admin.hooks"
 
 const ROLE_LABELS: Record<UserRole, string> = {
@@ -73,7 +73,7 @@ function isCertificateRevoked(user: AdminUser): boolean {
 export function AdminUsersContent() {
 	const { data: users = [], isPending, isError, error, refetch } = useAdminUsersQuery()
 	const revokeCert = useRevokeCertificateMutation()
-	const complianceAccess = useSetComplianceAccessMutation()
+	// const complianceAccess = useSetComplianceAccessMutation()
 
 	const [search, setSearch] = React.useState("")
 	const [roleFilter, setRoleFilter] = React.useState<UserRole | "all">("all")
@@ -114,9 +114,9 @@ export function AdminUsersContent() {
 		}
 	}
 
-	const handleComplianceToggle = async (user: AdminUser, granted: boolean) => {
-		await complianceAccess.mutateAsync({ userId: user.id, granted })
-	}
+	// const handleComplianceToggle = async (user: AdminUser, granted: boolean) => {
+	// 	await complianceAccess.mutateAsync({ userId: user.id, granted })
+	// }
 
 	return (
 		<div className="space-y-6">
@@ -175,10 +175,12 @@ export function AdminUsersContent() {
 								<TableHead>Email</TableHead>
 								<TableHead>Role</TableHead>
 								<TableHead>Status</TableHead>
+								{/* Compliance audit grant disabled while feature is under review.
 								<TableHead>
 									<span className="block">Compliance audit</span>
 									<span className="text-muted-foreground font-normal">/compliance access</span>
 								</TableHead>
+								*/}
 								<TableHead>Identity</TableHead>
 								<TableHead>Created</TableHead>
 								<TableHead className="text-right">Actions</TableHead>
@@ -187,7 +189,7 @@ export function AdminUsersContent() {
 						<TableBody>
 							{isPending && (
 								<TableRow>
-									<TableCell colSpan={9} className="text-muted-foreground text-center">
+									<TableCell colSpan={8} className="text-muted-foreground text-center">
 										Loading users…
 									</TableCell>
 								</TableRow>
@@ -213,7 +215,7 @@ export function AdminUsersContent() {
 											<TableCell>
 												<Badge variant={STATUS_BADGE[status]}>{status}</Badge>
 											</TableCell>
-											<TableCell>
+											{/* <TableCell>
 												<div className="flex items-center gap-2">
 													<Switch
 														checked={user.complianceAuditAccess}
@@ -238,7 +240,7 @@ export function AdminUsersContent() {
 															: "Off"}
 													</Badge>
 												</div>
-											</TableCell>
+											</TableCell> */}
 											<TableCell className="text-muted-foreground text-sm capitalize">
 												{user.identityStatus}
 											</TableCell>
@@ -265,7 +267,7 @@ export function AdminUsersContent() {
 								})}
 							{!isPending && !isError && filtered.length === 0 && (
 								<TableRow>
-									<TableCell colSpan={9} className="text-muted-foreground text-center">
+									<TableCell colSpan={8} className="text-muted-foreground text-center">
 										No users match the current filters.
 									</TableCell>
 								</TableRow>

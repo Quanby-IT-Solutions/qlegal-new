@@ -5,7 +5,13 @@ describe("ComplianceAuditController source contract", () => {
 	const source = readFileSync(join(__dirname, "compliance-audit.controller.ts"), "utf8")
 
 	it("logs each read route through the access-log service", () => {
-		for (const action of ["list_query", "view_enb", "request_enb_copy", "view_document", "view_recording"]) {
+		for (const action of [
+			"list_query",
+			"view_enb",
+			"request_enb_copy",
+			"view_document",
+			"view_recording",
+		]) {
 			expect(source).toContain(`action: "${action}"`)
 		}
 		expect(source.match(/this\.accessLog\.append/g)?.length ?? 0).toBeGreaterThanOrEqual(9)

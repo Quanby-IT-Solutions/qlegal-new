@@ -10,8 +10,8 @@ import type {
 	VerifyLocationResult,
 } from "@repo/contracts"
 
-import { discoverBrowserPublicIpv4 } from "@/features/sessions/lib/discover-browser-public-ipv4"
 import { orpcClient } from "@/services/orpc/client"
+import { discoverBrowserPublicIpv4 } from "@/features/sessions/lib/discover-browser-public-ipv4"
 
 interface LocationVerificationClient {
 	session: {

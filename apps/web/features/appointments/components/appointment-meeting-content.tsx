@@ -92,6 +92,8 @@ export function AppointmentMeetingContent({
 	const endedLocallyRef = React.useRef(false)
 	const sessionEndedRef = React.useRef(false)
 	const [inviteOpen, setInviteOpen] = React.useState(false)
+	const [meetingSidebarTab, setMeetingSidebarTab] = React.useState("participants")
+	const autoPaymentTabAppliedRef = React.useRef(false)
 
 	const apt = aptQ.data as Appointment | undefined
 	const isEnp = payload?.participantRole === "enp"
@@ -183,7 +185,17 @@ export function AppointmentMeetingContent({
 	React.useEffect(() => {
 		preparedRef.current = false
 		guestPreparedRef.current = false
+		autoPaymentTabAppliedRef.current = false
+		setMeetingSidebarTab("participants")
 	}, [appointmentId])
+
+	React.useEffect(() => {
+		if (autoPaymentTabAppliedRef.current || !isClient || paymentQ.isPending) return
+		autoPaymentTabAppliedRef.current = true
+		if (paymentBlocked) {
+			setMeetingSidebarTab("payment")
+		}
+	}, [isClient, paymentBlocked, paymentQ.isPending])
 
 	async function prepareGuestJoin() {
 		if (!guestInviteToken) return
@@ -582,7 +594,8 @@ export function AppointmentMeetingContent({
 							</div>
 							<div className="bg-background border-border flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-t px-3 py-3 lg:w-[22rem] lg:border-t-0 lg:border-l xl:w-[23rem]">
 								<Tabs
-									defaultValue={paymentBlocked && isClient ? "payment" : "participants"}
+									value={meetingSidebarTab}
+									onValueChange={setMeetingSidebarTab}
 									className="flex min-h-0 flex-1 flex-col gap-2"
 								>
 									<TabsList

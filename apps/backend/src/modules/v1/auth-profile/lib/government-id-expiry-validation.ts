@@ -43,9 +43,7 @@ export function daysUntilGovernmentIdExpiry(
 	return daysUntilCommissionExpiry(governmentIdValidUntil, now)
 }
 
-export function pickGovernmentIdWarningTier(
-	daysRemaining: number
-): GovernmentIdWarningDay | null {
+export function pickGovernmentIdWarningTier(daysRemaining: number): GovernmentIdWarningDay | null {
 	if (daysRemaining <= 0 || daysRemaining > GOVERNMENT_ID_EXPIRY_WARNING_THRESHOLD_DAYS) {
 		return null
 	}

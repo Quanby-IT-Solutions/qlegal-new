@@ -354,11 +354,16 @@ export function useListMeetingDocumentSignersQuery(
 		refetchInterval: query => {
 			if (!options?.pollWhileSigning) return false
 			const data = query.state.data as
-				| { completed?: boolean; plotCompletedAt?: string | null }
+				| {
+						completed?: boolean
+						plotCompletedAt?: string | null
+						notarizedPdfReady?: boolean
+				  }
 				| undefined
 			if (!data?.plotCompletedAt) return false
-			if (data.completed) return false
-			return 4_000
+			if (!data.completed) return 4_000
+			if (!data.notarizedPdfReady) return 4_000
+			return false
 		},
 	})
 }
@@ -389,6 +394,9 @@ export function useMarkMeetingDocumentPlottedMutation(meetingId: string, documen
 					input: { meetingId, documentId },
 				}),
 			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
+			})
 		},
 	})
 }
@@ -415,6 +423,9 @@ export function useSetMeetingDocumentSignersMutation(meetingId: string, document
 				queryKey: api.session.listMeetingDocumentSigners.key({
 					input: { meetingId, documentId },
 				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
 			})
 		},
 	})

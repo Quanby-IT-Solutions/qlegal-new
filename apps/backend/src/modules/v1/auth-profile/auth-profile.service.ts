@@ -20,15 +20,15 @@ import {
 	qlegalRoleFromProfiles,
 } from "@/modules/v1/auth-profile/lib/effective-app-role"
 import {
-	expireClientIdentityIfNeeded,
-	expireEnpIdentityIfNeeded,
-	expireIdentityIfGovernmentIdExpired,
-} from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
-import {
 	COMMISSION_EXPIRY_REMIND_SNOOZE_HOURS,
 	commissionWarningDismissKey,
 	deriveEnpCommissionValidation,
 } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
+import {
+	expireClientIdentityIfNeeded,
+	expireEnpIdentityIfNeeded,
+	expireIdentityIfGovernmentIdExpired,
+} from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import {
 	deriveGovernmentIdValidation,
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
@@ -1005,7 +1005,11 @@ export class AuthProfileService {
 			.from(users)
 			.where(eq(users.id, userId))
 			.limit(1)
-		const [enpAfter] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [enpAfter] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
 		const [clientAfter] = await db
 			.select()
 			.from(clientProfiles)

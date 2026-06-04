@@ -78,7 +78,10 @@ export function EnbInspectContent() {
 
 	const handleRequestCopy = async () => {
 		if (!canQuery) return
-		const result = await requestCopy.mutateAsync({ ...filter, note: "Virtual copy via ENF compliance" })
+		const result = await requestCopy.mutateAsync({
+			...filter,
+			note: "Virtual copy via ENF compliance",
+		})
 		setCopyResult(result)
 	}
 
@@ -159,9 +162,7 @@ export function EnbInspectContent() {
 									<TableRow key={entry.id}>
 										<TableCell>{entry.actNumber}</TableCell>
 										<TableCell>{entry.pageNo ?? "—"}</TableCell>
-										<TableCell className="text-muted-foreground text-xs">
-											{entry.actType}
-										</TableCell>
+										<TableCell className="text-muted-foreground text-xs">{entry.actType}</TableCell>
 										<TableCell className="max-w-[240px] truncate">{entry.title}</TableCell>
 										<TableCell className="text-muted-foreground text-sm">
 											{fmt(entry.executedAt)}

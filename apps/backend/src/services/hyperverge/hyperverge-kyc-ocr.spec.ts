@@ -32,9 +32,7 @@ describe("hyperverge-kyc-ocr", () => {
 		it("reads common expiry field aliases", () => {
 			expect(extractExpiryDateFromOcr({ expiryDate: "2031-01-20" })).toBe("2031-01-20")
 			expect(extractExpiryDateFromOcr({ date_of_expiry: "15/06/2029" })).toBe("2029-06-15")
-			expect(extractExpiryDateFromOcr({ validUntil: { value: "2030-12-31" } })).toBe(
-				"2030-12-31"
-			)
+			expect(extractExpiryDateFromOcr({ validUntil: { value: "2030-12-31" } })).toBe("2030-12-31")
 		})
 
 		it("returns null when no expiry field", () => {

@@ -44,9 +44,9 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { env } from "@/config/env.config"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
-import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
+import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"

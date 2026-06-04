@@ -5,12 +5,12 @@ import { and, eq } from "drizzle-orm"
 
 import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	workflowKindFromTxnRaw,
 	type HypervergeWorkflowKind,
 } from "@/services/hyperverge/hyperverge-workflow"
 import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
-import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import {

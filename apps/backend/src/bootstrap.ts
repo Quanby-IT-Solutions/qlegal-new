@@ -38,7 +38,9 @@ async function createApplication(): Promise<INestApplication> {
 	await setupSwagger(app)
 
 	// Honor X-Forwarded-For / X-Real-IP from Next.js and edge proxies when resolving req.ip.
-	const expressApp = app.getHttpAdapter().getInstance() as { set?: (key: string, value: unknown) => void }
+	const expressApp = app.getHttpAdapter().getInstance() as {
+		set?: (key: string, value: unknown) => void
+	}
 	expressApp.set?.("trust proxy", true)
 
 	return app

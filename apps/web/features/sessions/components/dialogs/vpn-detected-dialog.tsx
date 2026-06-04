@@ -109,12 +109,7 @@ export function VpnDetectedDialog({
 
 				<DialogFooter className="flex-col gap-2 sm:flex-col">
 					{onRetry ? (
-						<Button
-							type="button"
-							className="w-full"
-							disabled={isRetrying}
-							onClick={onRetry}
-						>
+						<Button type="button" className="w-full" disabled={isRetrying} onClick={onRetry}>
 							{isRetrying ? "Checking connection…" : "Try again"}
 						</Button>
 					) : null}

@@ -131,7 +131,10 @@ export function EnbsContent() {
 							))}
 						{!isPending && !isError && enbs.length === 0 && (
 							<TableRow>
-								<TableCell colSpan={6} className="text-muted-foreground space-y-1 px-4 py-6 text-center text-sm">
+								<TableCell
+									colSpan={6}
+									className="text-muted-foreground space-y-1 px-4 py-6 text-center text-sm"
+								>
 									<p>No ENBs match the current filters.</p>
 									<p>
 										New registry acts receive an ENB book and page automatically. If this list is

@@ -65,8 +65,7 @@ export function resolveEffectiveClientIp(
 ): EffectiveClientIpResult {
 	const rawHeader = getLocationClientIp(req)
 	const headerIp = rawHeader ? normalizeIpv4(rawHeader) : null
-	const headerPublic =
-		headerIp && resolvePublicClientIpv4([headerIp]) ? headerIp : null
+	const headerPublic = headerIp && resolvePublicClientIpv4([headerIp]) ? headerIp : null
 
 	const browserRaw = browserPublicIp?.trim() ? normalizeIpv4(browserPublicIp.trim()) : null
 	const browserIp = browserRaw && resolvePublicClientIpv4([browserRaw]) ? browserRaw : null
