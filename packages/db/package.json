@@ -10,29 +10,35 @@
 	"types": "./dist/index.d.ts",
 	"exports": {
 		"./schema": {
-			"types": "./dist/schema.d.ts",
+			"types": "./src/schema.ts",
 			"default": "./dist/schema.js"
 		},
 		"./client": {
-			"types": "./dist/client.d.ts",
+			"types": "./src/client.ts",
 			"default": "./dist/client.js"
 		},
 		"./enb-backup/schema": {
-			"types": "./dist/enb-backup/schema.d.ts",
+			"types": "./src/enb-backup/schema.ts",
 			"default": "./dist/enb-backup/schema.js"
 		},
 		"./enb-backup/client": {
-			"types": "./dist/enb-backup/client.d.ts",
+			"types": "./src/enb-backup/client.ts",
 			"default": "./dist/enb-backup/client.js"
 		}
 	},
 	"typesVersions": {
 		"*": {
 			"schema": [
-				"./dist/schema.d.ts"
+				"./src/schema.ts"
 			],
 			"client": [
-				"./dist/client.d.ts"
+				"./src/client.ts"
+			],
+			"enb-backup/schema": [
+				"./src/enb-backup/schema.ts"
+			],
+			"enb-backup/client": [
+				"./src/enb-backup/client.ts"
 			]
 		}
 	},

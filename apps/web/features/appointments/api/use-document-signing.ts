@@ -24,7 +24,9 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 	const attachmentsQ = useAppointmentAttachmentsQuery(meetingId)
 
 	const [plotConfirmDocumentId, setPlotConfirmDocumentId] = React.useState<string | null>(null)
+	const [signConfirmDocumentId, setSignConfirmDocumentId] = React.useState<string | null>(null)
 	const [isConfirmingPlot, setIsConfirmingPlot] = React.useState(false)
+	const [isConfirmingSign, setIsConfirmingSign] = React.useState(false)
 	const [plottingDocumentId, setPlottingDocumentId] = React.useState<string | null>(null)
 	const [signingDocumentId, setSigningDocumentId] = React.useState<string | null>(null)
 	const [isPlottingAction, setIsPlottingAction] = React.useState(false)
@@ -60,6 +62,11 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 		if (!plotConfirmDocumentId) return null
 		return documents.find(d => d.fileObjectId === plotConfirmDocumentId)?.documentName ?? null
 	}, [plotConfirmDocumentId, documents])
+
+	const signConfirmDocumentName = React.useMemo(() => {
+		if (!signConfirmDocumentId) return null
+		return documents.find(d => d.fileObjectId === signConfirmDocumentId)?.documentName ?? null
+	}, [signConfirmDocumentId, documents])
 
 	const clearPlotWatchers = React.useCallback(() => {
 		if (plotPollIntervalRef.current) {
@@ -128,7 +135,7 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 		[meetingId, queryClient]
 	)
 
-	const tryMarkSignedAfterSignTabClosed = React.useCallback(
+	const tryOpenSignConfirmDialog = React.useCallback(
 		(documentId: string) => {
 			if (signMarkTriggeredRef.current) return
 			if (signPopupDocumentIdRef.current !== documentId) return
@@ -141,31 +148,10 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 
 			signMarkTriggeredRef.current = true
 			clearSignWatchers()
+			setSignConfirmDocumentId(documentId)
 			signPopupDocumentIdRef.current = null
-
-			void (async () => {
-				try {
-					await (orpcClient as any).session.markSignedForCurrentUser({
-						meetingId,
-						documentId,
-					})
-					setLocalSignedDocumentIds(prev => {
-						const next = new Set(prev)
-						next.add(documentId)
-						return next
-					})
-					await refetchDocumentSigners(documentId)
-					toast.success("Your signature was recorded. The next signer can proceed.")
-				} catch (e) {
-					signMarkTriggeredRef.current = false
-					const msg = getOrpcMutationErrorMessage(e, "")
-					if (!/not found|forbidden/i.test(msg) && msg.length > 0) {
-						toast.error(getOrpcMutationErrorMessage(e, "Could not update your signature status."))
-					}
-				}
-			})()
 		},
-		[clearSignWatchers, meetingId, refetchDocumentSigners]
+		[clearSignWatchers]
 	)
 
 	const handleSignClick = React.useCallback(
@@ -262,7 +248,7 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 				signPopupDocumentIdRef.current = documentId
 				signPopupOpenedAtRef.current = Date.now()
 
-				const onSignTabMaybeClosed = () => tryMarkSignedAfterSignTabClosed(documentId)
+				const onSignTabMaybeClosed = () => tryOpenSignConfirmDialog(documentId)
 
 				signPollIntervalRef.current = setInterval(onSignTabMaybeClosed, POLL_MS)
 
@@ -288,10 +274,42 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 			clearSignWatchers,
 			isEnp,
 			meetingId,
-			tryMarkSignedAfterSignTabClosed,
+			tryOpenSignConfirmDialog,
 			tryOpenPlotConfirmDialog,
 		]
 	)
+
+	const handleConfirmSignDone = React.useCallback(async () => {
+		const documentId = signConfirmDocumentId
+		if (!documentId || !meetingId) {
+			setSignConfirmDocumentId(null)
+			return
+		}
+
+		setIsConfirmingSign(true)
+		try {
+			await (orpcClient as any).session.markSignedForCurrentUser({
+				meetingId,
+				documentId,
+			})
+			setLocalSignedDocumentIds(prev => {
+				const next = new Set(prev)
+				next.add(documentId)
+				return next
+			})
+			await refetchDocumentSigners(documentId)
+			toast.success("Your signature was recorded. The next signer can proceed.")
+		} catch (e) {
+			const msg = getOrpcMutationErrorMessage(e, "")
+			if (!/not found|forbidden/i.test(msg) && msg.length > 0) {
+				toast.error(getOrpcMutationErrorMessage(e, "Could not update your signature status."))
+			}
+			signMarkTriggeredRef.current = false
+		} finally {
+			setIsConfirmingSign(false)
+			setSignConfirmDocumentId(null)
+		}
+	}, [meetingId, refetchDocumentSigners, signConfirmDocumentId])
 
 	const handleConfirmPlotDone = React.useCallback(async () => {
 		const documentId = plotConfirmDocumentId
@@ -335,13 +353,18 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 		plotConfirmDocumentId,
 		setPlotConfirmDocumentId,
 		plotConfirmDocumentName,
+		signConfirmDocumentId,
+		setSignConfirmDocumentId,
+		signConfirmDocumentName,
 		isConfirmingPlot,
+		isConfirmingSign,
 		plottingDocumentId,
 		signingDocumentId,
 		isSigningPending,
 		isPlottingAction,
 		handleSignClick,
 		handleConfirmPlotDone,
+		handleConfirmSignDone,
 		isDocumentPlotted,
 		isLocallySigned,
 	}

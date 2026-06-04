@@ -46,6 +46,7 @@ import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/live
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
+import { SignConfirmDialog } from "./meeting/dialogs/sign-confirm-dialog"
 import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
 import { MeetingPaymentPanel } from "./meeting/meeting-payment-panel"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
@@ -104,6 +105,7 @@ export function AppointmentMeetingContent({
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
 	const documentSigning = useDocumentSigning(appointmentId, isEnp)
 	const plotDialogOpen = Boolean(documentSigning.plotConfirmDocumentId)
+	const signDialogOpen = Boolean(documentSigning.signConfirmDocumentId)
 
 	function handleDeleteRecording(fileObjectId: string) {
 		void deleteRecording.mutateAsync({ fileObjectId }).then(
@@ -723,6 +725,18 @@ export function AppointmentMeetingContent({
 				documentName={documentSigning.plotConfirmDocumentName}
 				isConfirming={documentSigning.isConfirmingPlot}
 				onConfirm={() => void documentSigning.handleConfirmPlotDone()}
+			/>
+
+			<SignConfirmDialog
+				open={signDialogOpen}
+				onOpenChange={open => {
+					if (!open && !documentSigning.isConfirmingSign) {
+						documentSigning.setSignConfirmDocumentId(null)
+					}
+				}}
+				documentName={documentSigning.signConfirmDocumentName}
+				isConfirming={documentSigning.isConfirmingSign}
+				onConfirm={() => void documentSigning.handleConfirmSignDone()}
 			/>
 
 			{isEnp ? (
