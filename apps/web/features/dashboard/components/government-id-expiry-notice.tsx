@@ -110,7 +110,7 @@ export function GovernmentIdExpiryNotice() {
 					aria-labelledby="government-id-warning-title"
 					aria-describedby="government-id-warning-desc"
 					className={cn(
-						"!max-w-[34rem] sm:!max-w-[34rem] w-[calc(100vw-2rem)] gap-0 p-0 ring-2",
+						"w-[calc(100vw-2rem)] !max-w-[34rem] gap-0 p-0 ring-2 sm:!max-w-[34rem]",
 						styles.shell
 					)}
 				>
@@ -126,7 +126,12 @@ export function GovernmentIdExpiryNotice() {
 								<HugeiconsIcon icon={Alert02FreeIcons} className="size-5" strokeWidth={2} />
 							</span>
 							<div className="min-w-0 flex-1 space-y-1">
-								<p className={cn("text-[0.65rem] font-semibold tracking-wider uppercase", styles.badge)}>
+								<p
+									className={cn(
+										"text-[0.65rem] font-semibold tracking-wider uppercase",
+										styles.badge
+									)}
+								>
 									Government ID expiration
 								</p>
 								<div className="flex flex-wrap items-baseline gap-x-2">
@@ -139,13 +144,19 @@ export function GovernmentIdExpiryNotice() {
 										day{(daysRemaining ?? 0) === 1 ? "" : "s"} remaining
 									</span>
 								</div>
-								<h2 id="government-id-warning-title" className="text-foreground text-sm font-semibold">
+								<h2
+									id="government-id-warning-title"
+									className="text-foreground text-sm font-semibold"
+								>
 									Government ID expiring within {WARNING_THRESHOLD_DAYS} days
 								</h2>
-								<p id="government-id-warning-desc" className="text-foreground/80 text-sm leading-relaxed">
-									Your ID is valid until <span className="font-semibold">{expiryLabel}</span>. Renew your
-									physical ID before it expires, then complete identity verification again so we can
-									capture the new expiration date.
+								<p
+									id="government-id-warning-desc"
+									className="text-foreground/80 text-sm leading-relaxed"
+								>
+									Your ID is valid until <span className="font-semibold">{expiryLabel}</span>. Renew
+									your physical ID before it expires, then complete identity verification again so
+									we can capture the new expiration date.
 								</p>
 							</div>
 						</div>
@@ -161,7 +172,10 @@ export function GovernmentIdExpiryNotice() {
 								<div className="min-w-0 text-sm">
 									<p className={cn("font-semibold", styles.calloutTitle)}>Before your ID expires</p>
 									<ol
-										className={cn("mt-1.5 ml-4 list-decimal space-y-1 leading-relaxed", styles.calloutBody)}
+										className={cn(
+											"mt-1.5 ml-4 list-decimal space-y-1 leading-relaxed",
+											styles.calloutBody
+										)}
 									>
 										<li>Renew your government-issued ID at the issuing agency.</li>
 										<li>
@@ -175,8 +189,8 @@ export function GovernmentIdExpiryNotice() {
 
 					<div className="space-y-3 px-5 py-4">
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Notarial participation and related actions are blocked once your saved ID expiration date
-							passes until you verify again with a valid ID.
+							Notarial participation and related actions are blocked once your saved ID expiration
+							date passes until you verify again with a valid ID.
 						</p>
 						<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
 							<Link
@@ -224,24 +238,32 @@ export function GovernmentIdExpiryNotice() {
 				<AlertDialogContent
 					aria-labelledby="government-id-blocked-title"
 					aria-describedby="government-id-blocked-desc"
-					className="!max-w-[34rem] sm:!max-w-[34rem] w-[calc(100vw-2rem)] gap-0 p-0 ring-2 ring-destructive/25"
+					className="ring-destructive/25 w-[calc(100vw-2rem)] !max-w-[34rem] gap-0 p-0 ring-2 sm:!max-w-[34rem]"
 				>
 					<div className="border-destructive/30 bg-destructive/10 space-y-4 border-b px-5 py-5">
 						<div className="flex gap-3">
 							<span
-								className="bg-destructive/15 text-destructive inline-flex size-10 shrink-0 items-center justify-center rounded-full ring-2 ring-destructive/25"
+								className="bg-destructive/15 text-destructive ring-destructive/25 inline-flex size-10 shrink-0 items-center justify-center rounded-full ring-2"
 								aria-hidden
 							>
 								<HugeiconsIcon icon={Alert02FreeIcons} className="size-5" strokeWidth={2} />
 							</span>
 							<div className="min-w-0 flex-1 space-y-1">
 								<p className="text-destructive text-[0.65rem] font-semibold tracking-wider uppercase">
-									{needsKycAgain ? "Identity verification required" : "Notarial participation blocked"}
+									{needsKycAgain
+										? "Identity verification required"
+										: "Notarial participation blocked"}
 								</p>
-								<h2 id="government-id-blocked-title" className="text-destructive text-base font-bold">
+								<h2
+									id="government-id-blocked-title"
+									className="text-destructive text-base font-bold"
+								>
 									Government ID expired
 								</h2>
-								<p id="government-id-blocked-desc" className="text-foreground/85 text-sm leading-relaxed">
+								<p
+									id="government-id-blocked-desc"
+									className="text-foreground/85 text-sm leading-relaxed"
+								>
 									{blockedBody}
 								</p>
 							</div>
@@ -249,9 +271,9 @@ export function GovernmentIdExpiryNotice() {
 						<div className="border-destructive/30 bg-destructive/5 rounded-lg border px-4 py-3 text-sm">
 							<p className="text-destructive font-semibold">Complete HyperVerge KYC again</p>
 							<p className="text-destructive/90 mt-1 leading-relaxed">
-								Use your renewed government-issued ID in identity verification. Your new expiration date
-								will be saved automatically. Meetings, appointments, and notarial actions stay unavailable
-								until verification succeeds.
+								Use your renewed government-issued ID in identity verification. Your new expiration
+								date will be saved automatically. Meetings, appointments, and notarial actions stay
+								unavailable until verification succeeds.
 							</p>
 						</div>
 					</div>

@@ -348,8 +348,7 @@ function DocumentInstrumentCard({
 	const signingComplete = signersResult?.completed ?? false
 	const notarizedPdfReady = signersResult?.notarizedPdfReady ?? false
 	const notarizedStoredInDb = signersResult?.notarizedStoredInDb ?? false
-	const preparingNotarized =
-		signingComplete && !notarizedPdfReady && !signersStatusLoading
+	const preparingNotarized = signingComplete && !notarizedPdfReady && !signersStatusLoading
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -370,9 +369,7 @@ function DocumentInstrumentCard({
 	const [feeDraftError, setFeeDraftError] = React.useState<string | null>(null)
 	const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false)
 	const serverProjectUuid =
-		signersResult?.doconchainProjectUuid?.trim() ??
-		attachment.doconchainProjectUuid?.trim() ??
-		null
+		signersResult?.doconchainProjectUuid?.trim() ?? attachment.doconchainProjectUuid?.trim() ?? null
 	const hasDoconchainProject = Boolean(serverProjectUuid)
 	const isPrincipalUpload = attachment.uploadedByPrincipal === true
 	const isCreatingProjectThis =

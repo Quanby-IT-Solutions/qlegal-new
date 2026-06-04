@@ -15,11 +15,11 @@ import {
 } from "@/core/components/ui/alert-dialog"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	useDismissCommissionExpiryWarningMutation,
 	useSnoozeCommissionExpiryWarningMutation,
 } from "@/features/dashboard/api/commission-validation.hooks"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 type WarningUrgency = "moderate" | "high" | "critical"
 
@@ -133,7 +133,7 @@ export function EnpCommissionExpiryNotice() {
 					aria-labelledby="enp-commission-warning-title"
 					aria-describedby="enp-commission-warning-desc"
 					className={cn(
-						"!max-w-[34rem] sm:!max-w-[34rem] w-[calc(100vw-2rem)] gap-0 p-0 ring-2",
+						"w-[calc(100vw-2rem)] !max-w-[34rem] gap-0 p-0 ring-2 sm:!max-w-[34rem]",
 						styles.shell
 					)}
 				>
@@ -149,7 +149,12 @@ export function EnpCommissionExpiryNotice() {
 								<HugeiconsIcon icon={Alert02FreeIcons} className="size-5" strokeWidth={2} />
 							</span>
 							<div className="min-w-0 flex-1 space-y-1">
-								<p className={cn("text-[0.65rem] font-semibold tracking-wider uppercase", styles.badge)}>
+								<p
+									className={cn(
+										"text-[0.65rem] font-semibold tracking-wider uppercase",
+										styles.badge
+									)}
+								>
 									ENP Commission Status Validation
 								</p>
 								<div className="flex flex-wrap items-baseline gap-x-2">
@@ -162,10 +167,16 @@ export function EnpCommissionExpiryNotice() {
 										day{(warningTier ?? 0) === 1 ? "" : "s"} remaining
 									</span>
 								</div>
-								<h2 id="enp-commission-warning-title" className="text-foreground text-sm font-semibold">
+								<h2
+									id="enp-commission-warning-title"
+									className="text-foreground text-sm font-semibold"
+								>
 									Commission expiring soon
 								</h2>
-								<p id="enp-commission-warning-desc" className="text-foreground/80 text-sm leading-relaxed">
+								<p
+									id="enp-commission-warning-desc"
+									className="text-foreground/80 text-sm leading-relaxed"
+								>
 									Valid until <span className="font-semibold">{expiryLabel}</span>
 									{daysRemaining !== null && daysRemaining !== warningTier ? (
 										<> · ~{daysRemaining} calendar days left</>
@@ -186,7 +197,10 @@ export function EnpCommissionExpiryNotice() {
 								<div className="min-w-0 text-sm">
 									<p className={cn("font-semibold", styles.calloutTitle)}>Action required</p>
 									<ol
-										className={cn("mt-1.5 ml-4 list-decimal space-y-1 leading-relaxed", styles.calloutBody)}
+										className={cn(
+											"mt-1.5 ml-4 list-decimal space-y-1 leading-relaxed",
+											styles.calloutBody
+										)}
 									>
 										<li>Renew with the Supreme Court.</li>
 										<li>Update your ENP profile validity date.</li>
@@ -199,8 +213,8 @@ export function EnpCommissionExpiryNotice() {
 
 					<div className="space-y-3 px-5 py-4">
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							You can still use the platform during this warning period. Notarial acts will be blocked
-							once your commission expires.
+							You can still use the platform during this warning period. Notarial acts will be
+							blocked once your commission expires.
 						</p>
 						<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
 							<Link
@@ -237,8 +251,8 @@ export function EnpCommissionExpiryNotice() {
 							</AlertDialogAction>
 						</div>
 						<p className="text-muted-foreground text-[0.65rem] leading-snug">
-							Remind me later hides this notice for 24 hours. Dismiss for now hides it until the next
-							warning milestone (or until you update your commission expiry date).
+							Remind me later hides this notice for 24 hours. Dismiss for now hides it until the
+							next warning milestone (or until you update your commission expiry date).
 						</p>
 					</div>
 				</AlertDialogContent>
@@ -248,12 +262,12 @@ export function EnpCommissionExpiryNotice() {
 				<AlertDialogContent
 					aria-labelledby="enp-commission-blocked-title"
 					aria-describedby="enp-commission-blocked-desc"
-					className="!max-w-[34rem] sm:!max-w-[34rem] w-[calc(100vw-2rem)] gap-0 p-0 ring-2 ring-destructive/25"
+					className="ring-destructive/25 w-[calc(100vw-2rem)] !max-w-[34rem] gap-0 p-0 ring-2 sm:!max-w-[34rem]"
 				>
 					<div className="border-destructive/30 bg-destructive/10 space-y-4 border-b px-5 py-5">
 						<div className="flex gap-3">
 							<span
-								className="bg-destructive/15 text-destructive inline-flex size-10 shrink-0 items-center justify-center rounded-full ring-2 ring-destructive/25"
+								className="bg-destructive/15 text-destructive ring-destructive/25 inline-flex size-10 shrink-0 items-center justify-center rounded-full ring-2"
 								aria-hidden
 							>
 								<HugeiconsIcon icon={Alert02FreeIcons} className="size-5" strokeWidth={2} />
@@ -262,10 +276,16 @@ export function EnpCommissionExpiryNotice() {
 								<p className="text-destructive text-[0.65rem] font-semibold tracking-wider uppercase">
 									Notarial acts blocked
 								</p>
-								<h2 id="enp-commission-blocked-title" className="text-destructive text-base font-bold">
+								<h2
+									id="enp-commission-blocked-title"
+									className="text-destructive text-base font-bold"
+								>
 									Commission not active
 								</h2>
-								<p id="enp-commission-blocked-desc" className="text-foreground/85 text-sm leading-relaxed">
+								<p
+									id="enp-commission-blocked-desc"
+									className="text-foreground/85 text-sm leading-relaxed"
+								>
 									{commissionBlockedBody(profile)}
 								</p>
 							</div>
@@ -273,8 +293,8 @@ export function EnpCommissionExpiryNotice() {
 						<div className="border-destructive/30 bg-destructive/5 rounded-lg border px-4 py-3 text-sm">
 							<p className="text-destructive font-semibold">Notarial acts disabled</p>
 							<p className="text-destructive/90 mt-1 leading-relaxed">
-								Appointments, QuickSign, registry sync, and related ENP actions are unavailable until your
-								commission is renewed.
+								Appointments, QuickSign, registry sync, and related ENP actions are unavailable
+								until your commission is renewed.
 							</p>
 						</div>
 					</div>

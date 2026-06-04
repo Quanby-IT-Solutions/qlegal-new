@@ -1,8 +1,8 @@
 import { Module } from "@nestjs/common"
 
-import { EnbBackupModule } from "@/common/enb-backup/enb-backup.module"
 import { DoconchainModule } from "@/services/doconchain/doconchain.module"
 import { NotarizedPdfArchiveModule } from "@/services/notarized-pdf/notarized-pdf-archive.module"
+import { EnbBackupModule } from "@/common/enb-backup/enb-backup.module"
 import { FilesModule } from "@/modules/v1/files/files.module"
 
 import { RegistryActNotarizedController } from "./registry-act-notarized.controller"

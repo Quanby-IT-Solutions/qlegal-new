@@ -9,12 +9,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/c
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import {
-	downloadNotarizedPdfFromApiUrl,
-	notarizedPdfOpenErrorMessage,
-	openNotarizedPdfFromApiUrl,
-} from "@/features/appointments/lib/open-notarized-pdf"
-import { env } from "@/env"
-import {
 	Table,
 	TableBody,
 	TableCell,
@@ -23,9 +17,15 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import {
+	downloadNotarizedPdfFromApiUrl,
+	notarizedPdfOpenErrorMessage,
+	openNotarizedPdfFromApiUrl,
+} from "@/features/appointments/lib/open-notarized-pdf"
+import {
 	useNotarizedDocumentQuery,
 	useNotarizedDocumentsQuery,
 } from "@/features/compliance-audit/api/compliance-audit.hooks"
+import { env } from "@/env"
 
 export function NotarizedDocumentsContent({
 	initialEnpUserId,
@@ -146,11 +146,7 @@ export function NotarizedDocumentsContent({
 											) : (
 												<span className="text-muted-foreground text-xs">No PDF link</span>
 											)}
-											<Button
-												variant="ghost"
-												size="sm"
-												onClick={() => setSelectedId(doc.id)}
-											>
+											<Button variant="ghost" size="sm" onClick={() => setSelectedId(doc.id)}>
 												Details
 											</Button>
 										</div>

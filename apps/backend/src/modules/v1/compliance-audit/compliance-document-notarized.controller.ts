@@ -12,9 +12,9 @@ import {
 import type { UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request, Response } from "express"
 
-import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
-import { ComplianceAccessGuard } from "@/shared/guards/compliance-access.guard"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
+import { ComplianceAccessGuard } from "@/shared/guards/compliance-access.guard"
+import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 
 import { ComplianceAccessLogService } from "./access-log.service"
 import { ComplianceAuditService } from "./compliance-audit.service"

@@ -608,8 +608,8 @@ export class DoconchainAdapterService {
 		const res = await fetch(url, {
 			method: "POST",
 			headers: {
-				Authorization: `Bearer ${args.token}`,
-				Accept: "application/json",
+				"Authorization": `Bearer ${args.token}`,
+				"Accept": "application/json",
 				"Content-Type": "application/json",
 			},
 		})

@@ -130,8 +130,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		internalPreviousSignersHaveSigned &&
 		!allSignersDone
 
-	const isWaitingForEnpToPlot =
-		!isEnp && isCurrentUserSigner && !isDocumentPlotted
+	const isWaitingForEnpToPlot = !isEnp && isCurrentUserSigner && !isDocumentPlotted
 
 	const enpMustPlotFirst = isEnp && isCurrentUserSigner && !isDocumentPlotted
 

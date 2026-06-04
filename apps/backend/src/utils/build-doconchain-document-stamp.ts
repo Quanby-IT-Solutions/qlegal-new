@@ -123,7 +123,9 @@ export function parseValidUntilFromMcleNote(value: string | null | undefined): s
 	const iso = raw.match(/valid until\s+(\d{4}-\d{2}-\d{2})/i)
 	if (iso?.[1]) return formatDcPtrOrMcleDate(new Date(`${iso[1]}T12:00:00.000Z`))
 
-	return formatDcMcleComplianceNote(raw).replace(/^valid until\s+/i, "").trim()
+	return formatDcMcleComplianceNote(raw)
+		.replace(/^valid until\s+/i, "")
+		.trim()
 }
 
 const MONTH_NAME_TO_INDEX: Record<string, number> = {

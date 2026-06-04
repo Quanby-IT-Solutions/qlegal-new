@@ -21,15 +21,11 @@ const proxycheckUnavailable: VpnCheckResult = {
 
 describe("isVpnOrProxyActive", () => {
 	it("detects ip-api proxy flag", () => {
-		expect(
-			isVpnOrProxyActive({ ...ipApiBase, isProxy: true }, proxycheckUnavailable)
-		).toBe(true)
+		expect(isVpnOrProxyActive({ ...ipApiBase, isProxy: true }, proxycheckUnavailable)).toBe(true)
 	})
 
 	it("detects ip-api hosting when proxycheck is unavailable", () => {
-		expect(
-			isVpnOrProxyActive({ ...ipApiBase, isHosting: true }, proxycheckUnavailable)
-		).toBe(true)
+		expect(isVpnOrProxyActive({ ...ipApiBase, isHosting: true }, proxycheckUnavailable)).toBe(true)
 	})
 
 	it("does not treat hosting alone as VPN when proxycheck confirms clean", () => {

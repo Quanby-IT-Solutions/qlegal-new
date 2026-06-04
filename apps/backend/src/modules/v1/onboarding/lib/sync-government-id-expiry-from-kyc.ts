@@ -3,11 +3,11 @@ import { eq } from "drizzle-orm"
 
 import { clientProfiles, enpProfiles } from "@repo/db/schema"
 
+import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	extractExpiryDateFromLogs,
 	pickOcrFieldsFromLogs,
 } from "@/services/hyperverge/hyperverge-kyc-ocr"
-import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { db } from "@/common/database/database.client"
 
 const log = new Logger("SyncGovernmentIdExpiryFromKyc")

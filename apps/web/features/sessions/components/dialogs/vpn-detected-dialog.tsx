@@ -80,8 +80,8 @@ export function VpnDetectedDialog({
 								</p>
 								<p className="text-sm text-red-700 dark:text-red-300">
 									Philippine notarization laws require verification of your actual physical
-									location. VPN and proxy services mask your real location. Location is checked
-									only after VPN is turned off — being near an embassy does not exempt you.
+									location. VPN and proxy services mask your real location. Location is checked only
+									after VPN is turned off — being near an embassy does not exempt you.
 								</p>
 							</div>
 						</div>
@@ -109,12 +109,7 @@ export function VpnDetectedDialog({
 
 				<DialogFooter className="flex-col gap-2 sm:flex-col">
 					{onRetry ? (
-						<Button
-							type="button"
-							className="w-full"
-							disabled={isRetrying}
-							onClick={onRetry}
-						>
+						<Button type="button" className="w-full" disabled={isRetrying} onClick={onRetry}>
 							{isRetrying ? "Checking connection…" : "Try again"}
 						</Button>
 					) : null}

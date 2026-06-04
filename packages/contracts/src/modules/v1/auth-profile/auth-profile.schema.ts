@@ -75,14 +75,16 @@ export const UserProfileSchema = z.object({
 				.enum(["expired", "revoked", "cancelled", "disqualified", "inactive"])
 				.nullable(),
 			daysRemaining: z.number().int().nullable(),
-			warningTier: z.union([
-				z.literal(30),
-				z.literal(20),
-				z.literal(10),
-				z.literal(5),
-				z.literal(3),
-				z.literal(1),
-			]).nullable(),
+			warningTier: z
+				.union([
+					z.literal(30),
+					z.literal(20),
+					z.literal(10),
+					z.literal(5),
+					z.literal(3),
+					z.literal(1),
+				])
+				.nullable(),
 			blocked: z.boolean(),
 			blockReason: z.string().nullable(),
 			commissionExpiry: z.string().nullable(),
@@ -128,7 +130,9 @@ export type SnoozeCommissionExpiryWarning = z.infer<typeof SnoozeCommissionExpir
 export const DismissGovernmentIdExpiryWarningSchema = z.object({
 	warningDay: z.literal(10),
 })
-export type DismissGovernmentIdExpiryWarning = z.infer<typeof DismissGovernmentIdExpiryWarningSchema>
+export type DismissGovernmentIdExpiryWarning = z.infer<
+	typeof DismissGovernmentIdExpiryWarningSchema
+>
 
 export const SnoozeGovernmentIdExpiryWarningSchema = SnoozeCommissionExpiryWarningSchema
 export type SnoozeGovernmentIdExpiryWarning = z.infer<typeof SnoozeGovernmentIdExpiryWarningSchema>

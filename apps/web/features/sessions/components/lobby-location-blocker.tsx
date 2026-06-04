@@ -25,19 +25,22 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { useGeolocation } from "@/core/hooks/use-geolocation"
-import { useWebrtcLeakDetection, isTrustedServerIpForWebrtc } from "@/core/hooks/use-webrtc-leak-detection"
+import {
+	isTrustedServerIpForWebrtc,
+	useWebrtcLeakDetection,
+} from "@/core/hooks/use-webrtc-leak-detection"
 import {
 	useLocationVerification,
 	useQuickVpnCheck,
 } from "@/features/sessions/api/location-verification.hooks"
 import { LocationErrorDialog } from "@/features/sessions/components/dialogs/location-error-dialog"
 import { VpnDetectedDialog } from "@/features/sessions/components/dialogs/vpn-detected-dialog"
+import { formatDistance } from "@/features/sessions/lib/location-reverification-copy"
 import {
 	isQuickVpnCheckPassed,
 	shouldTreatAsVpnBlock,
 	vpnInfoFromCheckResult,
 } from "@/features/sessions/lib/vpn-block-ui"
-import { formatDistance } from "@/features/sessions/lib/location-reverification-copy"
 import { env } from "@/env"
 
 type LobbyUserRole = UserRole | "guest_signer" | "none"
@@ -114,8 +117,13 @@ export function LobbyLocationBlocker({
 	onVerifiedChange,
 }: LobbyLocationBlockerProps) {
 	const { verifyLocation } = useLocationVerification()
-	const { vpnCheckResult, browserPublicIp, isChecking: isVpnChecking, performVpnCheck, resetVpnCheck } =
-		useQuickVpnCheck()
+	const {
+		vpnCheckResult,
+		browserPublicIp,
+		isChecking: isVpnChecking,
+		performVpnCheck,
+		resetVpnCheck,
+	} = useQuickVpnCheck()
 
 	const [locationStatus, setLocationStatus] = React.useState<LocationStatus>("awaiting_liveness")
 	const [verificationResult, setVerificationResult] = React.useState<VerifyLocationResult | null>(
@@ -283,8 +291,7 @@ export function LobbyLocationBlocker({
 
 					if (shouldTreatAsVpnBlock(result)) {
 						setLocationStatus("vpn_detected")
-						const info =
-							vpnInfoFromCheckResult(result) ?? vpnInfoFromVerifyResult(result)
+						const info = vpnInfoFromCheckResult(result) ?? vpnInfoFromVerifyResult(result)
 						if (info) setVpnInfo(info)
 					} else if (result.allowed) {
 						if (result.clientIp) {
@@ -453,20 +460,20 @@ export function LobbyLocationBlocker({
 			? CheckmarkCircle02FreeIcons
 			: locationStatus === "vpn_detected"
 				? ShieldFreeIcons
-			: locationStatus === "verifying" || locationStatus === "checking_location"
-				? Loading01FreeIcons
-				: locationStatus === "checking_vpn"
-					? Clock01FreeIcons
-					: MapPinFreeIcons
+				: locationStatus === "verifying" || locationStatus === "checking_location"
+					? Loading01FreeIcons
+					: locationStatus === "checking_vpn"
+						? Clock01FreeIcons
+						: MapPinFreeIcons
 
 	const iconClass =
 		locationStatus === "verified"
 			? "text-emerald-600"
 			: locationStatus === "vpn_detected"
 				? "text-red-600"
-			: locationStatus === "verifying" || locationStatus === "checking_location"
-				? "text-muted-foreground animate-spin"
-				: "text-muted-foreground"
+				: locationStatus === "verifying" || locationStatus === "checking_location"
+					? "text-muted-foreground animate-spin"
+					: "text-muted-foreground"
 
 	return (
 		<>

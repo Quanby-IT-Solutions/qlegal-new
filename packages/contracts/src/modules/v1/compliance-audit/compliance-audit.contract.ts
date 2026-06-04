@@ -13,9 +13,9 @@ import {
 	EnbInspectResultSchema,
 	EnbSummarySchema,
 	IdParamSchema,
+	NotarizedDocumentSchema,
 	RequestEnbCopyInputSchema,
 	RequestEnbCopyResultSchema,
-	NotarizedDocumentSchema,
 } from "./compliance-audit.schema.js"
 
 const tags = ["Compliance Audit"]

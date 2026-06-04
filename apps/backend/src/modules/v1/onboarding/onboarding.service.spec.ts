@@ -1,3 +1,5 @@
+import { OnboardingService } from "./onboarding.service"
+
 jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => ({
 	__esModule: true,
 	HypervergeKycLogsService: class HypervergeKycLogsService {},
@@ -6,8 +8,6 @@ jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => ({
 jest.mock("./lib/sync-government-id-expiry-from-kyc", () => ({
 	syncGovernmentIdExpiryFromKyc: jest.fn(async () => ({ saved: false, expiryYmd: null })),
 }))
-
-import { OnboardingService } from "./onboarding.service"
 
 jest.mock("@orpc/server", () => ({
 	__esModule: true,
@@ -72,11 +72,7 @@ describe("OnboardingService", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 		mockDb = require("@/common/database/database.client").db
-		service = new OnboardingService(
-			hypervergeClient as never,
-			integration as never,
-			{} as never
-		)
+		service = new OnboardingService(hypervergeClient as never, integration as never, {} as never)
 	})
 
 	describe("submitStep", () => {

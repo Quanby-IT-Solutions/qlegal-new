@@ -1,5 +1,6 @@
-import { type DoconchainAdapterService } from "./doconchain-adapter.service"
 import { doconchainOrgEmailFallback } from "@/config/env.config"
+
+import { type DoconchainAdapterService } from "./doconchain-adapter.service"
 
 export async function generateDoconchainSignLink(
 	dc: DoconchainAdapterService,

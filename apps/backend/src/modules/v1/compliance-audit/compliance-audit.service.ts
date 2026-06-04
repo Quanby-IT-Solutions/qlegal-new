@@ -73,22 +73,20 @@ function meetingFileIdFromDescription(description: string | null | undefined): s
 	return null
 }
 
-function mapNotarizedDocumentRow(
-	row: {
-		id: string
-		enpUserId: string
-		enpName: string
-		actNumber: string
-		actType: NotarizedDocument["actType"]
-		title: string
-		bookNo: string | null
-		pageNo: string | null
-		executedAt: Date
-		scStatus: NotarizedDocument["scStatus"]
-		documentUrl: string | null
-		description: string | null
-	}
-): NotarizedDocument {
+function mapNotarizedDocumentRow(row: {
+	id: string
+	enpUserId: string
+	enpName: string
+	actNumber: string
+	actType: NotarizedDocument["actType"]
+	title: string
+	bookNo: string | null
+	pageNo: string | null
+	executedAt: Date
+	scStatus: NotarizedDocument["scStatus"]
+	documentUrl: string | null
+	description: string | null
+}): NotarizedDocument {
 	const documentFileObjectId = meetingFileIdFromDescription(row.description)
 	return {
 		id: row.id,

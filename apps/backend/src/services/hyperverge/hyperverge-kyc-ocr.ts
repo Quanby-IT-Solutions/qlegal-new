@@ -251,7 +251,9 @@ function findOcrFieldsDeep(node: unknown): Record<string, unknown> | null {
 }
 
 /** Extract ID OCR fields from HyperVerge Logs API response (link-kyc/results). */
-export function pickOcrFieldsFromLogs(logs: HyperVergeLogsApiResponse): Record<string, unknown> | null {
+export function pickOcrFieldsFromLogs(
+	logs: HyperVergeLogsApiResponse
+): Record<string, unknown> | null {
 	const result = logs.result
 	if (!isRecord(result)) return null
 

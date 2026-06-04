@@ -9,6 +9,7 @@ import { eq } from "drizzle-orm"
 
 import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	mergeTxnRawWithWebhook,
 	workflowKindFromTxnRaw,
@@ -16,10 +17,8 @@ import {
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
-import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
-
-import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
 
 function readHeader(headers: Record<string, unknown>, name: string): string | undefined {
 	const lower = name.toLowerCase()
@@ -113,11 +112,7 @@ export class HypervergeWebhookService {
 
 		if (idempotentSkip) {
 			if (identityNext === "verified" && workflowKind !== "liveness") {
-				await syncGovernmentIdExpiryFromKyc(
-					this.hypervergeKycLogs,
-					txn.userId,
-					transactionId
-				)
+				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 			}
 			return
 		}
@@ -209,11 +204,7 @@ export class HypervergeWebhookService {
 		})
 
 		if (identityNext === "verified" && workflowKind !== "liveness") {
-			await syncGovernmentIdExpiryFromKyc(
-				this.hypervergeKycLogs,
-				txn.userId,
-				transactionId
-			)
+			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 		}
 	}
 }

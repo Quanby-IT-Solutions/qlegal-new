@@ -88,9 +88,7 @@ export function scanWebRtcPublicIpv4(timeoutMs = 3000): Promise<string | null> {
 
 		const finish = () => {
 			pc.close()
-			const publicIps = Array.from(discoveredIps)
-				.map(normalizeIpv4)
-				.filter(isPublicRoutableIpv4)
+			const publicIps = Array.from(discoveredIps).map(normalizeIpv4).filter(isPublicRoutableIpv4)
 			resolve(publicIps[0] ?? null)
 		}
 

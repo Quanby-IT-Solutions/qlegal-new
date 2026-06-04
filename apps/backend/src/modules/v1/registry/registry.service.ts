@@ -6,7 +6,20 @@ import {
 	Logger,
 	NotFoundException,
 } from "@nestjs/common"
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, like, lt, or } from "drizzle-orm"
+import {
+	and,
+	asc,
+	count,
+	desc,
+	eq,
+	gte,
+	inArray,
+	isNotNull,
+	isNull,
+	like,
+	lt,
+	or,
+} from "drizzle-orm"
 import type { Response } from "express"
 
 import type {
@@ -1034,9 +1047,7 @@ export class RegistryService {
 		const [latest] = await db
 			.select({ bookNo: registryActs.bookNo })
 			.from(registryActs)
-			.where(
-				and(eq(registryActs.enpUserId, enpUserId), isNotNull(registryActs.bookNo))
-			)
+			.where(and(eq(registryActs.enpUserId, enpUserId), isNotNull(registryActs.bookNo)))
 			.orderBy(desc(registryActs.executedAt), desc(registryActs.createdAt))
 			.limit(1)
 
@@ -1200,9 +1211,7 @@ export class RegistryService {
 		const draftBook = input.draft.bookNo.trim()
 		const draftPage = input.draft.pageNo.trim()
 		const bookNo = draftBook || (await this.resolveEnbBookNo(enpUserId, now))
-		const pageNo =
-			draftPage ||
-			this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, bookNo))
+		const pageNo = draftPage || this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, bookNo))
 
 		const [row] = await db
 			.insert(registryActs)
