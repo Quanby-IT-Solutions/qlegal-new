@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common"
+import { Injectable, Logger, OnModuleInit } from "@nestjs/common"
 import { eq, sql } from "drizzle-orm"
 
 import { getEnbBackupDb } from "@repo/db/enb-backup/client"
@@ -11,8 +11,18 @@ import { env } from "@/config/env.config"
 type RegistryActRow = typeof registryActs.$inferSelect
 
 @Injectable()
-export class EnbBackupService {
+export class EnbBackupService implements OnModuleInit {
 	private readonly log = new Logger(EnbBackupService.name)
+
+	onModuleInit(): void {
+		if (this.isEnabled()) {
+			this.log.log("ENB backup database configured — registry writes will mirror to backup DB")
+		} else {
+			this.log.warn(
+				"ENB_BACKUP_DATABASE_URL is unset — registry backup is disabled. Set it in apps/backend/.env and restart."
+			)
+		}
+	}
 
 	isEnabled(): boolean {
 		return Boolean(env.ENB_BACKUP_DATABASE_URL?.trim())
