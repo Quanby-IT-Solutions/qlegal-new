@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from "@nestjs/common"
+import type { Response } from "express"
 import { randomUUID } from "node:crypto"
 import { and, asc, count, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm"
 
@@ -378,9 +379,9 @@ export class ComplianceAuditService {
 		}))
 	}
 
-	async getAvRecordingUrl(id: string): Promise<{ url: string; expiresAt: string }> {
+	private async assertAvRecordingFile(id: string): Promise<{ id: string; mime: string }> {
 		const [row] = await db
-			.select({ id: fileObjects.id })
+			.select({ id: fileObjects.id, mime: fileObjects.mime })
 			.from(fileObjects)
 			.where(
 				and(
@@ -391,6 +392,29 @@ export class ComplianceAuditService {
 			)
 			.limit(1)
 		if (!row) throw new NotFoundException("AV recording not found")
+		return row
+	}
+
+	private avRecordingFilename(id: string, mime: string): string {
+		if (mime.includes("webm")) return `av-recording-${id.slice(0, 8)}.webm`
+		if (mime.includes("mp4")) return `av-recording-${id.slice(0, 8)}.mp4`
+		return `av-recording-${id.slice(0, 8)}.bin`
+	}
+
+	async streamAvRecording(
+		id: string,
+		res: Response,
+		opts?: { download?: boolean }
+	): Promise<void> {
+		const row = await this.assertAvRecordingFile(id)
+		await this.files.pipeStoredFileToResponse(id, res, {
+			download: opts?.download,
+			filename: this.avRecordingFilename(row.id, row.mime),
+		})
+	}
+
+	async getAvRecordingUrl(id: string): Promise<{ url: string; expiresAt: string }> {
+		await this.assertAvRecordingFile(id)
 
 		const expiresSeconds = 15 * 60
 		const { url } = await this.files.getSignedDownloadUrlById(id, expiresSeconds)

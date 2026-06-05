@@ -61,6 +61,7 @@ import {
 	useMaintenanceNoticesQuery,
 } from "@/features/dashboard/api/dashboard.hooks"
 import { BecomeEnpCard } from "@/features/dashboard/components/become-enp-card"
+import { DocumentVerifierCard } from "@/features/dashboard/components/document-verifier-card"
 import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-certificate-view-modal"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
 import {
@@ -749,7 +750,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 					<HugeiconsIcon icon={StampFreeIcons} className="size-4" strokeWidth={2} />
 					Notarization Services
 				</div>
-				<div className="grid gap-4 md:grid-cols-2">
+				<div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
 					<Card className="border-border shadow-sm">
 						<CardHeader>
 							<CardTitleWithIcon icon={CalendarUserFreeIcons}>
@@ -776,6 +777,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 							</Link>
 						</CardContent>
 					</Card>
+					<DocumentVerifierCard />
 				</div>
 			</section>
 		</div>
@@ -926,6 +928,7 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 							</Link>
 						</CardContent>
 					</Card>
+					<DocumentVerifierCard />
 				</div>
 			</section>
 		</div>

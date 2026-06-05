@@ -12,6 +12,7 @@ export type AccessAction =
 	| "request_enb_copy"
 	| "view_document"
 	| "view_recording"
+	| "download_recording"
 	| "list_query"
 	| "export"
 	| "verify_chain"

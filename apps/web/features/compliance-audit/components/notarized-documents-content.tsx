@@ -3,13 +3,19 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { NotarizedDocument } from "@repo/contracts"
-
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@/core/components/ui/table"
 import {
 	notarizedPdfOpenErrorMessage,
 	openNotarizedPdfFromApiUrl,
@@ -30,89 +36,6 @@ function formatExecutedAt(iso: string): string {
 	return new Date(iso).toISOString().slice(0, 10)
 }
 
-function DocumentRowActions({
-	doc,
-	openingId,
-	onViewPdf,
-	onDetails,
-}: {
-	doc: NotarizedDocument
-	openingId: string | null
-	onViewPdf: (id: string) => void
-	onDetails: (id: string) => void
-}) {
-	return (
-		<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-			{doc.documentFileObjectId ? (
-				<Button
-					variant="outline"
-					size="sm"
-					className="w-full sm:w-auto"
-					disabled={openingId === doc.id}
-					onClick={() => void onViewPdf(doc.id)}
-				>
-					{openingId === doc.id ? "Loading…" : "View PDF"}
-				</Button>
-			) : (
-				<span className="text-muted-foreground text-xs">No PDF link</span>
-			)}
-			<Button variant="ghost" size="sm" className="w-full sm:w-auto" onClick={() => onDetails(doc.id)}>
-				Details
-			</Button>
-		</div>
-	)
-}
-
-function NotarizedDocumentCard({
-	doc,
-	openingId,
-	onViewPdf,
-	onDetails,
-}: {
-	doc: NotarizedDocument
-	openingId: string | null
-	onViewPdf: (id: string) => void
-	onDetails: (id: string) => void
-}) {
-	return (
-		<article className="rounded-lg border p-4">
-			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-				<div className="min-w-0 space-y-1">
-					<p className="font-medium break-all">{doc.actNumber}</p>
-					<p className="text-muted-foreground text-sm break-words">{doc.title}</p>
-				</div>
-				<Badge variant={scStatusBadgeVariant(doc.scStatus)} className="w-fit shrink-0">
-					{doc.scStatus}
-				</Badge>
-			</div>
-			<dl className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-				<div>
-					<dt className="text-muted-foreground text-xs">Type</dt>
-					<dd className="capitalize">{doc.actType}</dd>
-				</div>
-				<div>
-					<dt className="text-muted-foreground text-xs">Executed</dt>
-					<dd>{formatExecutedAt(doc.executedAt)}</dd>
-				</div>
-				<div className="sm:col-span-2">
-					<dt className="text-muted-foreground text-xs">Book / page</dt>
-					<dd>
-						{doc.bookNo ?? "—"} / {doc.pageNo ?? "—"}
-					</dd>
-				</div>
-			</dl>
-			<div className="mt-4 border-t pt-4">
-				<DocumentRowActions
-					doc={doc}
-					openingId={openingId}
-					onViewPdf={onViewPdf}
-					onDetails={onDetails}
-				/>
-			</div>
-		</article>
-	)
-}
-
 export function NotarizedDocumentsContent({
 	initialEnpUserId,
 	initialBookNo,
@@ -125,7 +48,7 @@ export function NotarizedDocumentsContent({
 	const [scStatus, setScStatus] = React.useState("")
 	const [selectedId, setSelectedId] = React.useState<string | null>(null)
 	const [offset, setOffset] = React.useState(0)
-	const limit = 50
+	const limit = 5
 	const filter = React.useMemo(
 		() => ({
 			enpUserId: enpUserId.trim() || undefined,
@@ -139,6 +62,10 @@ export function NotarizedDocumentsContent({
 	const docs = useNotarizedDocumentsQuery(filter)
 	const detail = useNotarizedDocumentQuery(selectedId)
 	const rows = docs.data ?? []
+
+	React.useEffect(() => {
+		setOffset(0)
+	}, [enpUserId, bookNo, scStatus])
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const [openingId, setOpeningId] = React.useState<string | null>(null)
 
@@ -189,18 +116,71 @@ export function NotarizedDocumentsContent({
 				)}
 
 				{!docs.isPending && rows.length > 0 && (
-					<ul className="space-y-3">
-						{rows.map(doc => (
-							<li key={doc.id}>
-								<NotarizedDocumentCard
-									doc={doc}
-									openingId={openingId}
-									onViewPdf={handleViewPdf}
-									onDetails={setSelectedId}
-								/>
-							</li>
-						))}
-					</ul>
+					<div className="overflow-x-auto rounded-lg border">
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead className="min-w-[9rem]">Act</TableHead>
+									<TableHead className="min-w-[10rem]">Document</TableHead>
+									<TableHead>Type</TableHead>
+									<TableHead>Book / page</TableHead>
+									<TableHead>Executed</TableHead>
+									<TableHead>SC status</TableHead>
+									<TableHead className="text-right">Actions</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{rows.map(doc => (
+									<TableRow key={doc.id} className="align-middle">
+										<TableCell className="font-mono text-xs">{doc.actNumber}</TableCell>
+										<TableCell className="max-w-[12rem] truncate text-xs" title={doc.title}>
+											{doc.title}
+										</TableCell>
+										<TableCell className="text-xs capitalize">{doc.actType}</TableCell>
+										<TableCell className="text-xs whitespace-nowrap">
+											{doc.bookNo ?? "—"} / {doc.pageNo ?? "—"}
+										</TableCell>
+										<TableCell className="text-xs whitespace-nowrap">
+											{formatExecutedAt(doc.executedAt)}
+										</TableCell>
+										<TableCell>
+											<Badge
+												variant={scStatusBadgeVariant(doc.scStatus)}
+												className="text-[10px] capitalize"
+											>
+												{doc.scStatus}
+											</Badge>
+										</TableCell>
+										<TableCell className="text-right">
+											<div className="flex justify-end gap-1.5">
+												{doc.documentFileObjectId ? (
+													<Button
+														variant="outline"
+														size="sm"
+														className="h-7 px-2 text-xs"
+														disabled={openingId === doc.id}
+														onClick={() => void handleViewPdf(doc.id)}
+													>
+														{openingId === doc.id ? "…" : "View PDF"}
+													</Button>
+												) : (
+													<span className="text-muted-foreground text-xs">No PDF</span>
+												)}
+												<Button
+													variant="ghost"
+													size="sm"
+													className="h-7 px-2 text-xs"
+													onClick={() => setSelectedId(doc.id)}
+												>
+													Details
+												</Button>
+											</div>
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					</div>
 				)}
 
 				{!docs.isPending && !docs.isError && rows.length === 0 && (
@@ -209,26 +189,33 @@ export function NotarizedDocumentsContent({
 					</p>
 				)}
 
-				<div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-					<Button
-						variant="outline"
-						size="sm"
-						className="w-full sm:w-auto"
-						disabled={offset === 0 || docs.isPending}
-						onClick={() => setOffset(Math.max(0, offset - limit))}
-					>
-						Previous
-					</Button>
-					<Button
-						variant="outline"
-						size="sm"
-						className="w-full sm:w-auto"
-						disabled={rows.length < limit || docs.isPending}
-						onClick={() => setOffset(offset + limit)}
-					>
-						Next
-					</Button>
-				</div>
+				{(rows.length > 0 || offset > 0) && (
+					<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+						<p className="text-muted-foreground text-xs">
+							{rows.length > 0
+								? `Showing ${offset + 1}–${offset + rows.length}`
+								: "No more documents on this page"}
+						</p>
+						<div className="flex gap-2">
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={offset === 0 || docs.isPending}
+								onClick={() => setOffset(Math.max(0, offset - limit))}
+							>
+								Previous
+							</Button>
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={rows.length < limit || docs.isPending}
+								onClick={() => setOffset(offset + limit)}
+							>
+								Next
+							</Button>
+						</div>
+					</div>
+				)}
 			</CardContent>
 			<Dialog open={Boolean(selectedId)} onOpenChange={open => !open && setSelectedId(null)}>
 				<DialogContent className="max-h-[min(90vh,640px)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto sm:w-full">

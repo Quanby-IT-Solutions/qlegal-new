@@ -17,7 +17,6 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 
 import { useRegistryActsQuery, useRegistryBulkScSyncMutation } from "../api/registry.hooks"
 import {
@@ -169,15 +168,13 @@ export function RegistryContent() {
 
 			<RegistryKpiTiles total={kpis.total} monthly={kpis.monthly} pendingSync={kpis.pendingSync} />
 
-			<div className="bg-muted/40 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
-				<p className="text-muted-foreground max-w-2xl">
+			<div className="bg-muted/40 rounded-lg border px-4 py-3 text-sm">
+				<p className="text-muted-foreground">
 					Registry entries follow the Supreme Court Electronic Notarial Register (16 columns).
-					<strong className="text-foreground font-medium">Export PDF</strong> opens the landscape SC
+					<strong className="text-foreground font-medium"> Export PDF</strong> opens the landscape SC
 					register in a new tab — use{" "}
 					<strong className="text-foreground font-medium">Save as PDF</strong> in the print dialog.
-					Third parties can verify notarized PDFs via DOC Verify.
 				</p>
-				<VerifyDocumentLink variant="secondary">Open document verifier</VerifyDocumentLink>
 			</div>
 
 			<div className="flex flex-wrap items-center gap-3">

@@ -39,6 +39,7 @@ function formatAction(action: string): string {
 		view_enb: "Viewed ENB",
 		view_document: "Opened document",
 		view_recording: "Opened recording",
+		download_recording: "Downloaded recording",
 		export: "Created export",
 		verify_chain: "Verified trail",
 	}
