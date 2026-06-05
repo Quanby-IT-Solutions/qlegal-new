@@ -5,7 +5,7 @@ import * as React from "react"
 import type { AdminUser, UserRole } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
@@ -17,6 +17,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Switch } from "@/core/components/ui/switch"
+import { cn } from "@/core/lib/utils"
 import {
 	Table,
 	TableBody,
@@ -363,15 +364,11 @@ function EnpScCommissionEditAction({
 
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
-			<PopoverTrigger asChild>
-				<Button
-					variant="outline"
-					size="sm"
-					className="h-8"
-					disabled={!user.isActive}
-				>
-					Edit SC status
-				</Button>
+			<PopoverTrigger
+				disabled={!user.isActive}
+				className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-8")}
+			>
+				Edit SC status
 			</PopoverTrigger>
 			<PopoverContent align="end" className="w-56 space-y-3 p-3">
 				<div className="space-y-1">
