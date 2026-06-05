@@ -1292,6 +1292,7 @@ export class RegistryService {
 		try {
 			const pdf = await this.loadPdfBytesForRegistryAct(args.enpUserId, args.row)
 			const submit = await this.scRegistry.submitAct({
+				enpUserId: args.enpUserId,
 				externalActId: args.row.id,
 				actNumber: args.row.actNumber,
 				actType: scActTypeForRegistryRow(args.row.actType, args.meetingDocumentType),
@@ -1478,6 +1479,7 @@ export class RegistryService {
 					)
 
 					const submit = await this.scRegistry.submitAct({
+						enpUserId,
 						externalActId: row.id,
 						actNumber: row.actNumber,
 						actType: scActTypeForRegistryRow(row.actType, meetingDocumentType),

@@ -4,6 +4,7 @@ import {
 	CertificateStatusEnum,
 	HypervergeStatusEnum,
 	IdentityStatusEnum,
+	ScCommissionStatusEnum,
 	ScStatusEnum,
 	UserRoleEnum,
 } from "../shared/enums.js"
@@ -16,8 +17,17 @@ export const AdminUserSchema = z.object({
 	complianceAuditAccess: z.boolean(),
 	identityStatus: IdentityStatusEnum,
 	certificateStatus: CertificateStatusEnum,
+	/** ENP only — last known SC commission status (synced or admin override). */
+	scCommissionStatus: ScCommissionStatusEnum.nullable().optional(),
+	/** ENP only — true when `scCommissionStatus` was set manually by admin. */
+	scCommissionStatusAdminOverride: z.boolean().optional(),
 	isActive: z.boolean(),
 	createdAt: z.string(),
+})
+
+export const AdminSetEnpScCommissionStatusSchema = z.object({
+	userId: z.string().min(1),
+	status: ScCommissionStatusEnum,
 })
 
 export const AdminDashboardStatsSchema = z.object({

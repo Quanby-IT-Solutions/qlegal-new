@@ -34,6 +34,7 @@ import {
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
+import { syncEnpScCommissionStatusIfStale } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
 import {
 	deriveOnboardingStep,
 	isEnpOnboardingComplete,
@@ -413,6 +414,11 @@ export class AuthProfileService {
 		await expireIdentityIfGovernmentIdExpired(userId)
 		if (enpRow) {
 			await expireEnpIdentityIfNeeded(userId)
+			try {
+				await syncEnpScCommissionStatusIfStale(userId)
+			} catch {
+				// SC sync is best-effort; profile load must not fail when SC is unreachable.
+			}
 			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		}
 		if (clientRow) {

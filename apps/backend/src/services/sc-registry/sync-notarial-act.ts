@@ -1,11 +1,14 @@
 import { Logger } from "@nestjs/common"
 
+import { isScCommissionStatusBlocked } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
+import { persistEnpScCommissionStatus } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
+
 import {
-	checkNotaryCommissionStatus,
 	formatScDate,
 	getSupremeCourtAccessToken,
 	mapRegistryActTypeToSc,
 	parseScAddress,
+	queryNotaryCommissionStatus,
 	resolveModeOfNotarization,
 	scNormalizeId,
 	submitConsolidatedNotarialAct,
@@ -35,6 +38,8 @@ export type SyncNotarialActInput = {
 	notaryFacilityNumber: string
 	notaryPublicNumber: string
 	rollNumber: string
+	/** When set, persists the live SC `/cs` status on successful commission check. */
+	enpUserId?: string
 	/** ENP address fields or free-text fallback for SC principals/witnesses. */
 	address?: ScAddress | string | null
 	documentFile?: Buffer | null
@@ -105,7 +110,15 @@ export async function syncNotarialActToSupremeCourt(
 		)
 	}
 
-	await checkNotaryCommissionStatus({ token, npn, rn })
+	const { rawStatus, normalizedStatus } = await queryNotaryCommissionStatus({ token, npn, rn })
+	if (isScCommissionStatusBlocked(normalizedStatus)) {
+		throw new Error(
+			`Supreme Court reports commission status: ${rawStatus || "Inactive"}. Notarial acts are not allowed.`
+		)
+	}
+	if (input.enpUserId) {
+		await persistEnpScCommissionStatus(input.enpUserId, normalizedStatus)
+	}
 
 	const address =
 		typeof input.address === "string"

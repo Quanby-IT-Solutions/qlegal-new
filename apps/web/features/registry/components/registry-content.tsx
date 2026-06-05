@@ -226,7 +226,9 @@ export function RegistryContent() {
 				</div>
 			</div>
 
-			<RegistryTable acts={paged} runSync={runSync} emptyMessage={tableEmptyMessage} />
+			<div className="overflow-x-auto rounded-lg border">
+				<RegistryTable acts={paged} runSync={runSync} emptyMessage={tableEmptyMessage} />
+			</div>
 
 			{filtered.length > 0 && (
 				<div className="flex items-center justify-between">

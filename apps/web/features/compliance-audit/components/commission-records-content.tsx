@@ -85,17 +85,18 @@ export function CommissionRecordsContent() {
 						<TableRow>
 							<TableHead>ENP</TableHead>
 							<TableHead>Email</TableHead>
-							<TableHead>Commission No.</TableHead>
+							<TableHead>NPN</TableHead>
 							<TableHead>Valid Until</TableHead>
 							<TableHead>PTR / IBP</TableHead>
 							<TableHead>Address</TableHead>
+							<TableHead>SC Status</TableHead>
 							<TableHead>Status</TableHead>
 						</TableRow>
 					</TableHeader>
 					<TableBody>
 						{isPending && (
 							<TableRow>
-								<TableCell colSpan={7} className="text-muted-foreground text-center">
+								<TableCell colSpan={8} className="text-muted-foreground text-center">
 									Loading commission records…
 								</TableCell>
 							</TableRow>
@@ -115,6 +116,9 @@ export function CommissionRecordsContent() {
 									<TableCell className="text-muted-foreground max-w-xs truncate text-sm">
 										{record.notaryAddress ?? "-"}
 									</TableCell>
+									<TableCell className="text-sm capitalize">
+										{record.scCommissionStatus ?? "—"}
+									</TableCell>
 									<TableCell>
 										<Badge variant={STATUS_BADGE[record.commissionStatus]}>
 											{record.commissionStatus}
@@ -124,7 +128,7 @@ export function CommissionRecordsContent() {
 							))}
 						{!isPending && !isError && records.length === 0 && (
 							<TableRow>
-								<TableCell colSpan={7} className="text-muted-foreground text-center">
+								<TableCell colSpan={8} className="text-muted-foreground text-center">
 									No commission records match the current filter.
 								</TableCell>
 							</TableRow>

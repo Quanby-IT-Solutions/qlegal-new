@@ -14,6 +14,7 @@ export type EnpCommissionBlockCategory =
 	| "cancelled"
 	| "disqualified"
 	| "inactive"
+	| "unknown"
 
 export type EnpCommissionValidationStatus = "active" | "expiring" | "blocked"
 
@@ -36,14 +37,28 @@ export type EnpCommissionValidation = {
 	commissionExpiry: string | null
 }
 
-const SC_BLOCKED_STATUSES = new Set([
+export const SC_BLOCKED_COMMISSION_STATUSES = new Set([
 	"inactive",
 	"cancelled",
 	"canceled",
 	"revoked",
 	"disqualified",
 	"suspended",
+	"unknown",
 ])
+
+const SC_BLOCKED_STATUSES = SC_BLOCKED_COMMISSION_STATUSES
+
+export function normalizeScCommissionStatus(value: string | null | undefined): string {
+	return String(value ?? "")
+		.trim()
+		.toLowerCase()
+}
+
+export function isScCommissionStatusBlocked(status: string | null | undefined): boolean {
+	const normalized = normalizeScCommissionStatus(status)
+	return normalized.length > 0 && SC_BLOCKED_COMMISSION_STATUSES.has(normalized)
+}
 
 export function commissionWarningDismissKey(expiryYmd: string, tier: CommissionWarningDay): string {
 	return `${expiryYmd}:${tier}`
@@ -83,6 +98,7 @@ function blockCategoryFromScStatus(scStatus: string): EnpCommissionBlockCategory
 	if (scStatus === "cancelled" || scStatus === "canceled") return "cancelled"
 	if (scStatus === "disqualified") return "disqualified"
 	if (scStatus === "revoked" || scStatus === "suspended") return "revoked"
+	if (scStatus === "unknown") return "unknown"
 	return null
 }
 
@@ -98,6 +114,8 @@ function blockReasonForCategory(category: EnpCommissionBlockCategory): string {
 			return "Your notarial commission is disqualified. You cannot perform notarial acts until this status is cleared."
 		case "inactive":
 			return "The Supreme Court reports your notarial commission as inactive. Update your commission before performing notarial acts."
+		case "unknown":
+			return "Your Supreme Court commission status is unknown. Sync or verify your commission before performing notarial acts."
 	}
 }
 

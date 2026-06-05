@@ -340,6 +340,13 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 	commissionExpiryNoticeSnoozeUntil: t.timestamp("commission_expiry_notice_snooze_until"),
 	/** Last Supreme Court `/cs` commission status (active, inactive, cancelled, revoked, disqualified). */
 	scCommissionStatus: t.text("sc_commission_status"),
+	/** When `sc_commission_status` was last fetched from SC or set by admin. */
+	scCommissionStatusSyncedAt: t.timestamp("sc_commission_status_synced_at"),
+	/** When true, skip automatic SC refresh so admin override is preserved. */
+	scCommissionStatusAdminOverride: t
+		.boolean("sc_commission_status_admin_override")
+		.notNull()
+		.default(false),
 	ptrNo: t.text("ptr_no"),
 	ptrLocation: t.text("ptr_location"),
 	ptrDate: t.timestamp("ptr_date"),

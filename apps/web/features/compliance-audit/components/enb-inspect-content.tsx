@@ -3,11 +3,18 @@
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
 
-import type { EnbEntry, EnbInspectResult, RequestEnbCopyResult } from "@repo/contracts"
+import type { EnbEntry, EnbInspectResult } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
+import {
+	Pagination,
+	PaginationContent,
+	PaginationItem,
+	PaginationNext,
+	PaginationPrevious,
+} from "@/core/components/ui/pagination"
 import {
 	Table,
 	TableBody,
@@ -16,10 +23,13 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
-import {
-	useInspectEnbQuery,
-	useRequestEnbCopyMutation,
-} from "@/features/compliance-audit/api/compliance-audit.hooks"
+import { useInspectEnbQuery } from "@/features/compliance-audit/api/compliance-audit.hooks"
+
+const ENB_PAGE_SIZE = 5
+
+function partyNames(entry: EnbEntry): string {
+	return entry.parties.length > 0 ? entry.parties.map(p => p.name).join(", ") : "—"
+}
 
 function fmt(iso: string | null): string {
 	if (!iso) return "—"
@@ -49,41 +59,39 @@ function BookSummary({ data }: { data: EnbInspectResult }) {
 
 export function EnbInspectContent() {
 	const searchParams = useSearchParams()
-	const [enpUserId, setEnpUserId] = React.useState(searchParams.get("enpUserId") ?? "")
-	const [bookNo, setBookNo] = React.useState(searchParams.get("bookNo") ?? "")
-	const [offset, setOffset] = React.useState(0)
-	const [copyResult, setCopyResult] = React.useState<RequestEnbCopyResult | null>(null)
-	const limit = 50
+	const [enpUserId, setEnpUserId] = React.useState("")
+	const [bookNo, setBookNo] = React.useState("")
+	const [page, setPage] = React.useState(1)
+
+	React.useEffect(() => {
+		const id = searchParams.get("enpUserId")?.trim()
+		const book = searchParams.get("bookNo")?.trim()
+		if (id) setEnpUserId(id)
+		if (book) setBookNo(book)
+	}, [searchParams])
 
 	const filter = React.useMemo(
 		() => ({
 			enpUserId: enpUserId.trim(),
 			bookNo: bookNo.trim(),
-			limit,
-			offset,
+			limit: ENB_PAGE_SIZE,
+			offset: (page - 1) * ENB_PAGE_SIZE,
 		}),
-		[bookNo, enpUserId, offset]
+		[bookNo, enpUserId, page]
 	)
 
 	const canQuery = Boolean(filter.enpUserId && filter.bookNo)
-	const { data, isPending, isError, error, refetch } = useInspectEnbQuery(filter, canQuery)
-	const requestCopy = useRequestEnbCopyMutation()
+	const { data, isPending, isFetching, isError, error } = useInspectEnbQuery(filter, canQuery)
 
-	const handleInspect = (event: React.FormEvent<HTMLFormElement>) => {
+	const handleLocate = (event: React.FormEvent<HTMLFormElement>) => {
 		event.preventDefault()
-		setOffset(0)
-		setCopyResult(null)
-		void refetch()
+		setPage(1)
 	}
 
-	const handleRequestCopy = async () => {
-		if (!canQuery) return
-		const result = await requestCopy.mutateAsync({
-			...filter,
-			note: "Virtual copy via ENF compliance",
-		})
-		setCopyResult(result)
-	}
+	const totalEntries = data?.actCount ?? 0
+	const totalPages = Math.max(1, Math.ceil(totalEntries / ENB_PAGE_SIZE))
+	const rangeStart = data && totalEntries > 0 ? (page - 1) * ENB_PAGE_SIZE + 1 : 0
+	const rangeEnd = data ? Math.min(page * ENB_PAGE_SIZE, totalEntries) : 0
 
 	return (
 		<div className="space-y-6">
@@ -92,12 +100,15 @@ export function EnbInspectContent() {
 					<CardTitle>Locate book</CardTitle>
 				</CardHeader>
 				<CardContent>
-					<form className="flex flex-wrap gap-3" onSubmit={handleInspect}>
+					<form className="flex flex-wrap gap-3" onSubmit={handleLocate}>
 						<Input
 							placeholder="ENP user ID"
 							aria-label="ENP user ID"
 							value={enpUserId}
-							onChange={e => setEnpUserId(e.target.value)}
+							onChange={e => {
+								setEnpUserId(e.target.value)
+								setPage(1)
+							}}
 							className="max-w-xs"
 							required
 						/>
@@ -105,16 +116,31 @@ export function EnbInspectContent() {
 							placeholder="Book no."
 							aria-label="Book number"
 							value={bookNo}
-							onChange={e => setBookNo(e.target.value)}
+							onChange={e => {
+								setBookNo(e.target.value)
+								setPage(1)
+							}}
 							className="max-w-xs"
 							required
 						/>
-						<Button type="submit" disabled={!canQuery || isPending}>
-							Inspect entries
+						<Button type="submit" disabled={!canQuery}>
+							Apply
 						</Button>
 					</form>
+					<p className="text-muted-foreground mt-3 text-sm">
+						Select a book from{" "}
+						<a href="/compliance/enbs" className="text-foreground font-medium underline">
+							Electronic Notarial Books
+						</a>{" "}
+						or enter ENP user ID and book number. Entries load automatically and access is logged for
+						the ENF.
+					</p>
 				</CardContent>
 			</Card>
+
+			{canQuery && (isPending || isFetching) && !data && (
+				<p className="text-muted-foreground text-sm">Loading ENB entries…</p>
+			)}
 
 			{isError && (
 				<div className="bg-destructive/10 text-destructive rounded-lg p-3 text-sm">
@@ -124,81 +150,118 @@ export function EnbInspectContent() {
 
 			{data && (
 				<Card>
-					<CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-						<div className="space-y-2">
-							<CardTitle>ENB entries (virtual copy)</CardTitle>
-							<BookSummary data={data} />
-						</div>
-						<Button
-							variant="secondary"
-							size="sm"
-							disabled={requestCopy.isPending}
-							onClick={() => void handleRequestCopy()}
-						>
-							{requestCopy.isPending ? "Requesting…" : "Request virtual copy"}
-						</Button>
+					<CardHeader className="space-y-2">
+						<CardTitle>ENB entries (ENF read-only view)</CardTitle>
+						<BookSummary data={data} />
+						<p className="text-muted-foreground text-sm">
+							Showing {rangeStart}–{rangeEnd} of {data.actCount} entries. Virtual inspect and copy
+							request are recorded in the access log when this book is opened.
+						</p>
 					</CardHeader>
 					<CardContent className="space-y-4">
-						{copyResult && (
-							<div className="bg-muted rounded-lg p-3 text-sm">
-								Virtual copy recorded. Request ID:{" "}
-								<code className="text-xs">{copyResult.requestId}</code> at{" "}
-								{new Date(copyResult.requestedAt).toLocaleString()}
-							</div>
-						)}
-						<Table>
+						<Table className="table-fixed min-w-[56rem]">
 							<TableHeader>
 								<TableRow>
-									<TableHead>Act #</TableHead>
-									<TableHead>Page</TableHead>
-									<TableHead>Type</TableHead>
-									<TableHead>Title</TableHead>
-									<TableHead>Executed</TableHead>
-									<TableHead>SC</TableHead>
+									<TableHead className="w-[7.5rem]">Act #</TableHead>
+									<TableHead className="w-14">Page</TableHead>
+									<TableHead className="w-28">Type</TableHead>
+									<TableHead className="w-[22%]">Title</TableHead>
+									<TableHead className="w-[26%]">Parties</TableHead>
+									<TableHead className="w-28">Executed</TableHead>
+									<TableHead className="w-16">Fee</TableHead>
+									<TableHead className="w-24">SC</TableHead>
+									<TableHead className="w-12">Doc</TableHead>
 								</TableRow>
 							</TableHeader>
 							<TableBody>
-								{data.entries.map((entry: EnbEntry) => (
-									<TableRow key={entry.id}>
-										<TableCell>{entry.actNumber}</TableCell>
-										<TableCell>{entry.pageNo ?? "—"}</TableCell>
-										<TableCell className="text-muted-foreground text-xs">{entry.actType}</TableCell>
-										<TableCell className="max-w-[240px] truncate">{entry.title}</TableCell>
-										<TableCell className="text-muted-foreground text-sm">
-											{fmt(entry.executedAt)}
-										</TableCell>
-										<TableCell className="text-muted-foreground text-xs">
-											{entry.scStatus}
-										</TableCell>
-									</TableRow>
-								))}
+								{data.entries.map((entry: EnbEntry) => {
+									const parties = partyNames(entry)
+									return (
+										<TableRow key={entry.id}>
+											<TableCell className="max-w-0 truncate font-medium">
+												{entry.actNumber}
+											</TableCell>
+											<TableCell>{entry.pageNo ?? "—"}</TableCell>
+											<TableCell className="text-muted-foreground max-w-0 truncate text-xs">
+												{entry.actType}
+											</TableCell>
+											<TableCell className="max-w-0 truncate" title={entry.title}>
+												{entry.title}
+											</TableCell>
+											<TableCell
+												className="text-muted-foreground max-w-0 truncate text-xs"
+												title={parties}
+											>
+												{parties}
+											</TableCell>
+											<TableCell className="text-muted-foreground text-sm">
+												{fmt(entry.executedAt)}
+											</TableCell>
+											<TableCell className="text-muted-foreground text-sm">
+												{entry.feePhp != null ? `₱${entry.feePhp}` : "—"}
+											</TableCell>
+											<TableCell className="text-muted-foreground max-w-0 truncate text-xs">
+												{entry.scStatus}
+											</TableCell>
+											<TableCell className="text-muted-foreground text-xs">
+												{entry.hasDocument ? "Yes" : "—"}
+											</TableCell>
+										</TableRow>
+									)
+								})}
 								{data.entries.length === 0 && (
 									<TableRow>
-										<TableCell colSpan={6} className="text-muted-foreground text-center">
-											No entries on this page.
+										<TableCell colSpan={9} className="text-muted-foreground text-center">
+											No entries in this book.
 										</TableCell>
 									</TableRow>
 								)}
 							</TableBody>
 						</Table>
-						<div className="flex justify-end gap-2">
-							<Button
-								variant="outline"
-								size="sm"
-								disabled={offset === 0 || isPending}
-								onClick={() => setOffset(Math.max(0, offset - limit))}
-							>
-								Previous
-							</Button>
-							<Button
-								variant="outline"
-								size="sm"
-								disabled={data.entries.length < limit || isPending}
-								onClick={() => setOffset(offset + limit)}
-							>
-								Next
-							</Button>
-						</div>
+						{totalPages > 1 && (
+							<div className="flex flex-col items-center gap-2 pt-2 sm:flex-row sm:justify-between">
+								<p className="text-muted-foreground text-xs">
+									Page {page} of {totalPages} ({ENB_PAGE_SIZE} per page)
+								</p>
+								<Pagination className="mx-0 w-auto">
+									<PaginationContent>
+										<PaginationItem>
+											<PaginationPrevious
+												href="#"
+												text="Previous"
+												className={
+													page <= 1 || isFetching ? "pointer-events-none opacity-50" : undefined
+												}
+												onClick={e => {
+													e.preventDefault()
+													if (page > 1 && !isFetching) setPage(page - 1)
+												}}
+											/>
+										</PaginationItem>
+										<PaginationItem>
+											<span className="text-muted-foreground px-2 text-xs tabular-nums">
+												{rangeStart}–{rangeEnd} of {totalEntries}
+											</span>
+										</PaginationItem>
+										<PaginationItem>
+											<PaginationNext
+												href="#"
+												text="Next"
+												className={
+													page >= totalPages || isFetching
+														? "pointer-events-none opacity-50"
+														: undefined
+												}
+												onClick={e => {
+													e.preventDefault()
+													if (page < totalPages && !isFetching) setPage(page + 1)
+												}}
+											/>
+										</PaginationItem>
+									</PaginationContent>
+								</Pagination>
+							</div>
+						)}
 					</CardContent>
 				</Card>
 			)}

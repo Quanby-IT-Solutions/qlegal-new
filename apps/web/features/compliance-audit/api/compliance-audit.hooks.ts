@@ -47,9 +47,9 @@ export function useInspectEnbQuery(filter: EnbInspectFilter, enabled: boolean) {
 	return useQuery<EnbInspectResult>({
 		...api.complianceAudit.inspectEnb.queryOptions({
 			input: filter,
-			enabled,
 			staleTime: 30 * 1000,
 		}),
+		enabled,
 	})
 }
 

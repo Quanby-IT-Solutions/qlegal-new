@@ -8,18 +8,23 @@ export function parseDocumentNo(registryNo: string): string {
 	return registryNo.trim() || "—"
 }
 
+const SC_ENTRY_NO_PATTERN = /^\d+-\d{3}-\d{2}-\d{4}$/
+
 export function formatScEntryNo(input: {
 	registryNo: string
 	pageNo: string | null
 	executedAt: string
 	date: string
 }): string {
+	const trimmed = input.registryNo.trim()
+	if (SC_ENTRY_NO_PATTERN.test(trimmed)) return trimmed
+
 	const d = new Date(input.executedAt || input.date)
-	if (Number.isNaN(d.getTime())) return input.registryNo
+	if (Number.isNaN(d.getTime())) return trimmed || "—"
 
 	const month = String(d.getMonth() + 1).padStart(2, "0")
 	const year = d.getFullYear()
-	const docNo = parseDocumentNo(input.registryNo)
+	const docNo = parseDocumentNo(trimmed)
 	const page =
 		(input.pageNo?.trim() || "001").replace(/\D/g, "").padStart(3, "0").slice(-3) || "001"
 	return `${docNo}-${page}-${month}-${year}`

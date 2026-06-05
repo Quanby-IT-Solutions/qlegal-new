@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { ActTypeEnum, ScStatusEnum } from "../shared/enums.js"
+import { ActTypeEnum, ScCommissionStatusEnum, ScStatusEnum } from "../shared/enums.js"
 
 export const ComplianceDateRangeSchema = z.object({
 	from: z.string().optional(),
@@ -16,6 +16,7 @@ export const CommissionRecordSchema = z.object({
 	ptrNo: z.string().nullable(),
 	ibpNo: z.string().nullable(),
 	notaryAddress: z.string().nullable(),
+	scCommissionStatus: ScCommissionStatusEnum.nullable(),
 	commissionStatus: z.enum(["active", "expired", "suspended"]),
 })
 

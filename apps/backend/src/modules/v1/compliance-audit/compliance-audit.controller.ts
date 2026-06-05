@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto"
+
 import { Controller, Req, UseGuards } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
@@ -63,14 +65,32 @@ export class ComplianceAuditController {
 	async inspectEnb(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.complianceAudit.inspectEnb).handler(async ({ input }) => {
 			const actor = actorFrom(req, session)
+			const result = await this.service.inspectEnb(input)
+			const targetId = `${input.enpUserId}:${input.bookNo}`
 			await this.accessLog.append({
 				...actor,
 				action: "view_enb",
 				targetType: "enb",
-				targetId: `${input.enpUserId}:${input.bookNo}`,
-				context: { filter: input },
+				targetId,
+				context: { filter: input, entryCount: result.entries.length },
 			})
-			return this.service.inspectEnb(input)
+			if ((input.offset ?? 0) === 0) {
+				await this.accessLog.append({
+					...actor,
+					action: "request_enb_copy",
+					targetType: "enb",
+					targetId,
+					context: {
+						requestId: randomUUID(),
+						virtualCopy: true,
+						viaInspect: true,
+						entryCount: result.entries.length,
+						actCount: result.actCount,
+						filter: input,
+					},
+				})
+			}
+			return result
 		})
 	}
 

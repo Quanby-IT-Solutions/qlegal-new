@@ -2,10 +2,8 @@ import { calendarYmdFromDate } from "@/utils/safe-timestamp"
 
 import { daysUntilCommissionExpiry } from "./enp-commission-validation"
 
-/** Warn when government ID expires within this many calendar days (inclusive). */
-export const GOVERNMENT_ID_EXPIRY_WARNING_THRESHOLD_DAYS = 10
-
-export const GOVERNMENT_ID_WARNING_DAYS = [GOVERNMENT_ID_EXPIRY_WARNING_THRESHOLD_DAYS] as const
+/** Days-before-expiry when proactive UI warnings should appear (once each per expiry cycle). */
+export const GOVERNMENT_ID_WARNING_DAYS = [30, 20, 10, 5, 3, 1] as const
 
 /** Default snooze for "Remind me later" (hours). */
 export const GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS = 24
@@ -43,11 +41,15 @@ export function daysUntilGovernmentIdExpiry(
 	return daysUntilCommissionExpiry(governmentIdValidUntil, now)
 }
 
+/** Map remaining days to the active warning tier (30 → 20 → … → 1 day buckets). */
 export function pickGovernmentIdWarningTier(daysRemaining: number): GovernmentIdWarningDay | null {
-	if (daysRemaining <= 0 || daysRemaining > GOVERNMENT_ID_EXPIRY_WARNING_THRESHOLD_DAYS) {
-		return null
-	}
-	return GOVERNMENT_ID_EXPIRY_WARNING_THRESHOLD_DAYS
+	if (daysRemaining <= 0 || daysRemaining > 30) return null
+	if (daysRemaining > 20) return 30
+	if (daysRemaining > 10) return 20
+	if (daysRemaining > 5) return 10
+	if (daysRemaining > 3) return 5
+	if (daysRemaining > 1) return 3
+	return 1
 }
 
 function blockReasonExpired(): string {

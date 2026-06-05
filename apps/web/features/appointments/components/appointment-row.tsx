@@ -1,15 +1,10 @@
 "use client"
 
-import type { Route } from "next"
-import Link from "next/link"
-
 import type { Appointment } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Button, buttonVariants } from "@/core/components/ui/button"
+import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
-import { cn } from "@/core/lib/utils"
-
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
@@ -21,7 +16,9 @@ interface AppointmentRowProps {
 	appointment: AppointmentRowModel
 	onConfirm: (id: string) => void
 	onDecline: (id: string) => void
+	onJoinLobby: (id: string) => void
 	kycVerified: boolean
+	commissionBlocked: boolean
 }
 
 const STATUS_VARIANT: Record<
@@ -46,7 +43,9 @@ export function AppointmentRow({
 	appointment: a,
 	onConfirm,
 	onDecline,
+	onJoinLobby,
 	kycVerified,
+	commissionBlocked,
 }: AppointmentRowProps) {
 	return (
 		<Card size="sm" className="w-full">
@@ -79,12 +78,18 @@ export function AppointmentRow({
 							</>
 						)}
 						{canAccessMeetingLobby(a as Appointment) && kycVerified && (
-							<Link
-								href={`/appointments/${a.id}/lobby` as Route}
-								className={cn(buttonVariants({ size: "sm", variant: "default" }), "inline-flex")}
+							<Button
+								size="sm"
+								type="button"
+								onClick={() => onJoinLobby(a.id)}
+								title={
+									commissionBlocked
+										? "Your notarial commission must be active to start or join this session."
+										: undefined
+								}
 							>
 								{a.status === "confirmed" ? "Start meeting" : "Join meeting"}
-							</Link>
+							</Button>
 						)}
 						{canAccessMeetingLobby(a as Appointment) && !kycVerified && (
 							<span

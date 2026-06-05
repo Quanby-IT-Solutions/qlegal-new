@@ -14,7 +14,7 @@ export function listNotarialCredentialFields(profile: UserProfile): NotarialCred
 	return [
 		{ label: "Roll of Attorneys no.", value: profile.rollNumber },
 		{ label: "Roll date", value: profile.rollDate },
-		{ label: "Commission no.", value: profile.commissionNumber },
+		{ label: "NPN", value: profile.commissionNumber },
 		{ label: "Commission valid until", value: profile.commissionExpiry },
 		{ label: "PTR no.", value: profile.ptrNumber },
 		{ label: "PTR place", value: profile.ptrLocation },

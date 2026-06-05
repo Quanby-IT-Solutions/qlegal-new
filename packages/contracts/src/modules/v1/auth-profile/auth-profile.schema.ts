@@ -72,7 +72,7 @@ export const UserProfileSchema = z.object({
 		.object({
 			status: z.enum(["active", "expiring", "blocked"]),
 			blockCategory: z
-				.enum(["expired", "revoked", "cancelled", "disqualified", "inactive"])
+				.enum(["expired", "revoked", "cancelled", "disqualified", "inactive", "unknown"])
 				.nullable(),
 			daysRemaining: z.number().int().nullable(),
 			warningTier: z
@@ -97,8 +97,16 @@ export const UserProfileSchema = z.object({
 		.object({
 			status: z.enum(["active", "expiring", "blocked"]),
 			daysRemaining: z.number().int().nullable(),
-			/** Shown when ID expires within 10 calendar days. */
-			warningTier: z.literal(10).nullable(),
+			warningTier: z
+				.union([
+					z.literal(30),
+					z.literal(20),
+					z.literal(10),
+					z.literal(5),
+					z.literal(3),
+					z.literal(1),
+				])
+				.nullable(),
 			blocked: z.boolean(),
 			blockReason: z.string().nullable(),
 			governmentIdExpiry: z.string().nullable(),
@@ -128,7 +136,14 @@ export const SnoozeCommissionExpiryWarningSchema = z.object({
 export type SnoozeCommissionExpiryWarning = z.infer<typeof SnoozeCommissionExpiryWarningSchema>
 
 export const DismissGovernmentIdExpiryWarningSchema = z.object({
-	warningDay: z.literal(10),
+	warningDay: z.union([
+		z.literal(30),
+		z.literal(20),
+		z.literal(10),
+		z.literal(5),
+		z.literal(3),
+		z.literal(1),
+	]),
 })
 export type DismissGovernmentIdExpiryWarning = z.infer<
 	typeof DismissGovernmentIdExpiryWarningSchema

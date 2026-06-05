@@ -12,7 +12,7 @@ export default function EnbInspectPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Inspect Electronic Notarial Book"
-				description="Virtually view ENB entries through the ENF (read-only; access is logged)."
+				description="View all ENB entries for a notary book through the ENF. Data loads automatically; inspect and virtual copy access are logged."
 			/>
 			<EnbInspectContent />
 		</div>

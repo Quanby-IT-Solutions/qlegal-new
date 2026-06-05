@@ -42,7 +42,7 @@ export const adminNavItems: NavItem[] = [
 	{ label: "Configuration", href: "/admin/settings" as Route },
 	{ label: "Audit & Logs", href: "/admin/identity-audit" as Route },
 	{ label: "Compliance", href: "/admin/sc-sync-monitor" as Route },
-	// { label: "Compliance Audit", href: "/compliance" as Route },
+	{ label: "Compliance Audit", href: "/compliance" as Route },
 	{ label: "Reports", href: "/admin/payments" as Route },
 ]
 

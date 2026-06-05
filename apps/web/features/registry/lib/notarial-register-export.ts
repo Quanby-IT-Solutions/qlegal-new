@@ -400,7 +400,7 @@ export function buildNotarialRegisterHtml(
     <div class="box">
       <div><strong>ENP Name:</strong> ${escapeHtml(enpName)}</div>
       <div><strong>Roll Number:</strong> ${escapeHtml(roll)}</div>
-      <div><strong>ENP Commission No.:</strong> ${escapeHtml(commission)}</div>
+      <div><strong>ENP NPN:</strong> ${escapeHtml(commission)}</div>
       <div><strong>Commissioning Validity:</strong> Start: — &nbsp; End: ${escapeHtml(commissionEnd)}</div>
     </div>
     <div class="title-block">

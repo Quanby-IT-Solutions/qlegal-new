@@ -12,6 +12,8 @@ import {
 
 import { db } from "@/common/database/database.client"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
+import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
+import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
 import { FilesService } from "@/modules/v1/files/files.service"
 
 type ComplianceFilter = V1Inputs["complianceAudit"]["listCommissionRecords"]
@@ -28,15 +30,6 @@ function iso(value: Date | string | null | undefined): string | null {
 	if (!value) return null
 	if (value instanceof Date) return value.toISOString()
 	return new Date(value).toISOString()
-}
-
-function deriveCommissionStatus(
-	row: Pick<typeof enpProfiles.$inferSelect, "certificateStatus" | "commissionValidUntil">
-): CommissionRecord["commissionStatus"] {
-	if (row.certificateStatus === "revoked") return "suspended"
-	const until = row.commissionValidUntil
-	if (!until) return "expired"
-	return until.getTime() > Date.now() ? "active" : "expired"
 }
 
 function dateRangeConditions(
@@ -125,6 +118,7 @@ export class ComplianceAuditService {
 				ibpNo: enpProfiles.ibpNo,
 				notaryAddress: enpProfiles.notaryAddress,
 				certificateStatus: enpProfiles.certificateStatus,
+				scCommissionStatus: enpProfiles.scCommissionStatus,
 			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
@@ -141,7 +135,10 @@ export class ComplianceAuditService {
 			ptrNo: row.ptrNo,
 			ibpNo: row.ibpNo,
 			notaryAddress: row.notaryAddress,
-			commissionStatus: deriveCommissionStatus(row),
+			scCommissionStatus: row.scCommissionStatus
+				? (normalizeScCommissionStatus(row.scCommissionStatus) as CommissionRecord["scCommissionStatus"])
+				: null,
+			commissionStatus: deriveEnpCommissionRecordStatus(row),
 		}))
 	}
 

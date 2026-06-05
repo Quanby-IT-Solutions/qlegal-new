@@ -3,6 +3,7 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
 import { toast } from "sonner"
@@ -30,7 +31,12 @@ import {
 	type Appointment,
 } from "@/features/appointments/api/appointments.hooks"
 import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
+import { EnpCommissionBlockedDialog } from "@/features/dashboard/components/enp-commission-blocked-dialog"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	isEnpCommissionBlocked,
+	type EnpCommissionGateContext,
+} from "@/features/dashboard/lib/enp-commission-gate"
 import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/profile-kyc-gate"
 import { env } from "@/env"
 
@@ -90,6 +96,7 @@ function toRowAppointment(a: Appointment) {
 export type AppointmentRowModel = ReturnType<typeof toRowAppointment>
 
 export function AppointmentsContent() {
+	const router = useRouter()
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -101,6 +108,10 @@ export function AppointmentsContent() {
 	const [page, setPage] = React.useState(1)
 	const [declineTarget, setDeclineTarget] = React.useState<string | null>(null)
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
+	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
+	const [commissionGateContext, setCommissionGateContext] =
+		React.useState<EnpCommissionGateContext>("generic")
+	const commissionBlocked = isEnpCommissionBlocked(profile)
 
 	const listStatus = activeTab === "all" ? undefined : activeTab
 	const listQuery = useAppointmentsQuery({
@@ -161,7 +172,16 @@ export function AppointmentsContent() {
 				all: 0,
 			}
 
+	function openCommissionGate(context: EnpCommissionGateContext) {
+		setCommissionGateContext(context)
+		setCommissionGateOpen(true)
+	}
+
 	function handleConfirm(id: string) {
+		if (!isClientView && commissionBlocked) {
+			openCommissionGate("confirm")
+			return
+		}
 		if (!isClientView && !kycVerified) {
 			setKycGateOpen(true)
 			return
@@ -180,6 +200,14 @@ export function AppointmentsContent() {
 			return
 		}
 		setDeclineTarget(id)
+	}
+
+	function handleJoinLobby(id: string) {
+		if (commissionBlocked) {
+			openCommissionGate("join")
+			return
+		}
+		router.push(`/appointments/${id}/lobby` as Route)
 	}
 
 	function handleDeclineConfirm(reason: string) {
@@ -337,7 +365,9 @@ export function AppointmentsContent() {
 									appointment={toRowAppointment(a)}
 									onConfirm={handleConfirm}
 									onDecline={handleDeclineRequest}
+									onJoinLobby={handleJoinLobby}
 									kycVerified={kycVerified}
+									commissionBlocked={commissionBlocked}
 								/>
 							))}
 							<AppointmentsListPagination
@@ -379,6 +409,15 @@ export function AppointmentsContent() {
 					</Link>
 				</DialogContent>
 			</Dialog>
+
+			{profile ? (
+				<EnpCommissionBlockedDialog
+					open={commissionGateOpen}
+					onOpenChange={setCommissionGateOpen}
+					profile={profile}
+					context={commissionGateContext}
+				/>
+			) : null}
 		</>
 	)
 }

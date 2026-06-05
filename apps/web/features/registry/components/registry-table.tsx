@@ -45,20 +45,20 @@ export function RegistryTable({ acts, runSync, emptyMessage }: RegistryTableProp
 	}
 
 	return (
-		<Table>
+		<Table className="table-fixed min-w-[72rem]">
 			<TableHeader>
 				<TableRow>
 					<TableHead className="w-8" />
-					<TableHead>Entry no.</TableHead>
-					<TableHead>Date</TableHead>
-					<TableHead>Document</TableHead>
-					<TableHead>Notarial act</TableHead>
-					<TableHead className="text-right">Fee</TableHead>
-					<TableHead>SC Sync</TableHead>
-					<TableHead>NRID</TableHead>
-					<TableHead className="min-w-[8rem]">Project UUID</TableHead>
-					<TableHead className="min-w-[11rem]">Notarized PDF</TableHead>
-					<TableHead className="w-24">Sync</TableHead>
+					<TableHead className="w-[8.5rem]">Entry no.</TableHead>
+					<TableHead className="w-[6.5rem]">Date</TableHead>
+					<TableHead className="w-[11rem]">Document</TableHead>
+					<TableHead className="w-[7.5rem]">Notarial act</TableHead>
+					<TableHead className="w-[4.5rem] text-right">Fee</TableHead>
+					<TableHead className="w-[6.5rem]">SC Sync</TableHead>
+					<TableHead className="w-[9rem]">NRID</TableHead>
+					<TableHead className="w-[10rem]">Project UUID</TableHead>
+					<TableHead className="w-[11rem]">Notarized PDF</TableHead>
+					<TableHead className="w-[5.5rem]">Sync</TableHead>
 				</TableRow>
 			</TableHeader>
 			<TableBody>
@@ -72,28 +72,41 @@ export function RegistryTable({ acts, runSync, emptyMessage }: RegistryTableProp
 								{expandedId === act.id ? "▾" : "▸"}
 							</TableCell>
 							<TableCell className="font-mono text-xs">
-								<span title={act.registryNo}>{formatScEntryNo(act)}</span>
+								<span className="block truncate" title={formatScEntryNo(act)}>
+									{formatScEntryNo(act)}
+								</span>
 							</TableCell>
-							<TableCell>{act.date}</TableCell>
-							<TableCell className="max-w-48 truncate">{act.documentTitle}</TableCell>
-							<TableCell className="text-xs">{scNotarialActLabel(act.actType)}</TableCell>
-							<TableCell className="text-right tabular-nums">₱{act.fee.toLocaleString()}</TableCell>
+							<TableCell className="text-xs">{act.date}</TableCell>
+							<TableCell className="truncate text-xs" title={act.documentTitle}>
+								{act.documentTitle}
+							</TableCell>
+							<TableCell className="truncate text-xs" title={scNotarialActLabel(act.actType)}>
+								{scNotarialActLabel(act.actType)}
+							</TableCell>
+							<TableCell className="text-right text-xs tabular-nums">
+								₱{act.fee.toLocaleString()}
+							</TableCell>
 							<TableCell>
 								<Badge variant={SC_VARIANT[act.scSync]} className="text-[10px]">
 									{SC_SYNC_LABELS[act.scSync]}
 								</Badge>
 							</TableCell>
-							<TableCell className="text-xs">{act.nrid}</TableCell>
-							<TableCell className="max-w-40 font-mono text-xs break-all">
+							<TableCell className="truncate text-xs" title={act.nrid}>
+								{act.nrid}
+							</TableCell>
+							<TableCell
+								className="truncate font-mono text-xs"
+								title={act.projectUuid ?? undefined}
+							>
 								{act.projectUuid ?? "—"}
 							</TableCell>
 							<TableCell
 								onClick={e => e.stopPropagation()}
-								className="min-w-[9.5rem] align-top whitespace-normal"
+								className="align-top whitespace-normal"
 							>
 								<RegistryNotarizedPdfCell act={act} />
 							</TableCell>
-							<TableCell onClick={e => e.stopPropagation()}>
+							<TableCell onClick={e => e.stopPropagation()} className="whitespace-normal">
 								<ScSyncButton act={act} runSync={runSync} />
 							</TableCell>
 						</TableRow>

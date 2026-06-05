@@ -53,6 +53,21 @@ describe("enp-commission-validation", () => {
 		expect(v.warningTier).toBeNull()
 	})
 
+	it("blocks SC unknown status", () => {
+		const v = deriveEnpCommissionValidation(
+			{
+				certificateStatus: "certified",
+				commissionValidUntil: new Date("2027-03-13T12:00:00.000Z"),
+				commissionExpiryNoticeDismissals: [],
+				commissionExpiryNoticeSnoozeUntil: null,
+				scCommissionStatus: "unknown",
+			},
+			now
+		)
+		expect(v.blocked).toBe(true)
+		expect(v.blockCategory).toBe("unknown")
+	})
+
 	it("blocks SC disqualified status", () => {
 		const v = deriveEnpCommissionValidation(
 			{

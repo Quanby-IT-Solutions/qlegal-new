@@ -15,6 +15,7 @@ export interface ScRegistryEnpCredentials {
 }
 
 export interface ScRegistrySubmitPayload {
+	enpUserId?: string
 	externalActId: string
 	actNumber: string
 	actType: string
@@ -49,6 +50,7 @@ export class ScRegistryAdapterService {
 	/** One act per call — delegates to {@link syncNotarialActToSupremeCourt}. */
 	async submitAct(payload: ScRegistrySubmitPayload): Promise<ScRegistrySubmitResult> {
 		const input: SyncNotarialActInput = {
+			enpUserId: payload.enpUserId,
 			externalActId: payload.externalActId,
 			actType: payload.actType,
 			title: payload.title,

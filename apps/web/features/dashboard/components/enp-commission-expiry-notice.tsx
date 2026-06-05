@@ -20,6 +20,7 @@ import {
 	useSnoozeCommissionExpiryWarningMutation,
 } from "@/features/dashboard/api/commission-validation.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { enpCommissionBlockedBody } from "@/features/dashboard/lib/enp-commission-gate"
 
 type WarningUrgency = "moderate" | "high" | "critical"
 
@@ -71,11 +72,24 @@ function commissionExpiryLabel(profile: UserProfile): string {
 	return profile.commissionValidation?.commissionExpiry ?? profile.commissionExpiry ?? "—"
 }
 
-function commissionBlockedBody(profile: UserProfile): string {
-	return (
-		profile.commissionValidation?.blockReason ??
-		"Your notarial commission is not active. You cannot perform notarial acts until your commission is renewed and your profile is updated."
-	)
+/** Modal hidden via dismiss/snooze but commission is still inside the 30-day warning window. */
+function showCommissionSuppressedBanner(
+	validation: NonNullable<UserProfile["commissionValidation"]>
+): boolean {
+	if (validation.blocked || validation.status === "expiring") return false
+	const days = validation.daysRemaining
+	return days !== null && days > 0 && days <= 30 && validation.warningTier === null
+}
+
+function commissionSuppressedBannerMessage(
+	validation: NonNullable<UserProfile["commissionValidation"]>,
+	expiryLabel: string
+): string {
+	const days = validation.daysRemaining
+	if (days === null) {
+		return `Your notarial commission is expiring soon (valid until ${expiryLabel}). Renew with the Supreme Court and update your profile.`
+	}
+	return `Your notarial commission expires in ${days} calendar day${days === 1 ? "" : "s"} (valid until ${expiryLabel}). Renew with the Supreme Court and update your profile.`
 }
 
 export function EnpCommissionExpiryNotice() {
@@ -115,6 +129,7 @@ export function EnpCommissionExpiryNotice() {
 	const styles = urgencyStyles(urgency)
 	const expiryLabel = commissionExpiryLabel(profile)
 	const daysRemaining = validation.daysRemaining ?? warningTier
+	const suppressedBanner = showCommissionSuppressedBanner(validation)
 
 	return (
 		<>
@@ -124,7 +139,21 @@ export function EnpCommissionExpiryNotice() {
 					className="border-destructive/50 bg-destructive/15 text-destructive flex items-center justify-center gap-2 border-b px-4 py-2.5 text-center text-sm font-medium"
 				>
 					<HugeiconsIcon icon={Alert02FreeIcons} className="size-4 shrink-0" strokeWidth={2} />
-					<span>{commissionBlockedBody(profile)}</span>
+					<span>{enpCommissionBlockedBody(profile)}</span>
+				</div>
+			) : suppressedBanner ? (
+				<div
+					role="alert"
+					className="border-destructive/50 bg-destructive/15 text-destructive flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b px-4 py-2.5 text-center text-sm font-medium"
+				>
+					<HugeiconsIcon icon={Alert02FreeIcons} className="size-4 shrink-0" strokeWidth={2} />
+					<span>{commissionSuppressedBannerMessage(validation, expiryLabel)}</span>
+					<Link
+						href="/profile?focus=notarial"
+						className="font-semibold underline underline-offset-2"
+					>
+						Update profile
+					</Link>
 				</div>
 			) : null}
 
@@ -286,7 +315,7 @@ export function EnpCommissionExpiryNotice() {
 									id="enp-commission-blocked-desc"
 									className="text-foreground/85 text-sm leading-relaxed"
 								>
-									{commissionBlockedBody(profile)}
+									{enpCommissionBlockedBody(profile)}
 								</p>
 							</div>
 						</div>

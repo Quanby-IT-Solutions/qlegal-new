@@ -1,5 +1,10 @@
 import { Logger } from "@nestjs/common"
 
+import {
+	isScCommissionStatusBlocked,
+	normalizeScCommissionStatus,
+} from "@/modules/v1/auth-profile/lib/enp-commission-validation"
+
 import { env } from "@/config/env.config"
 
 const log = new Logger("SupremeCourtClient")
@@ -229,57 +234,71 @@ export async function supremeCourtRequest(
 	return json
 }
 
-/**
- * Commission check — legacy parity: must be Active; invalid NPN/RN throws; transient errors warn and continue.
- */
-export async function checkNotaryCommissionStatus(args: {
+export type ScCommissionStatusQuery = {
 	token: string
 	npn: string
 	rn: string
-}): Promise<void> {
+}
+
+/** Query SC `/public-use/cs` and return the normalized commission status. */
+export async function queryNotaryCommissionStatus(
+	args: ScCommissionStatusQuery
+): Promise<{ rawStatus: string; normalizedStatus: string }> {
+	const resp = await supremeCourtRequest(
+		"POST",
+		"/public-use/cs",
+		{ npn: args.npn, rn: args.rn },
+		args.token
+	)
+	const rawStatus = String(resp.commissionStatus ?? resp.status ?? "").trim() || "unknown"
+	return {
+		rawStatus,
+		normalizedStatus: normalizeScCommissionStatus(rawStatus),
+	}
+}
+
+function isHardScCommissionError(message: string): boolean {
+	const lower = message.toLowerCase()
+	return (
+		lower.includes("cognito") ||
+		lower.includes("accesstoken") ||
+		lower.includes("auth failed") ||
+		lower.includes("400") ||
+		lower.includes("invalid") ||
+		(lower.includes("npn") && lower.includes("rn"))
+	)
+}
+
+/**
+ * Commission check — legacy parity: must be Active; invalid NPN/RN throws; transient errors warn and continue.
+ */
+export async function checkNotaryCommissionStatus(args: ScCommissionStatusQuery): Promise<void> {
 	try {
-		const resp = await supremeCourtRequest(
-			"POST",
-			"/public-use/cs",
-			{ npn: args.npn, rn: args.rn },
-			args.token
-		)
-		const status = String(resp.commissionStatus ?? resp.status ?? "").trim()
-		const lower = status.toLowerCase()
-		const blocked = new Set([
-			"inactive",
-			"cancelled",
-			"canceled",
-			"revoked",
-			"disqualified",
-			"suspended",
-		])
-		if (blocked.has(lower)) {
+		const { rawStatus, normalizedStatus } = await queryNotaryCommissionStatus(args)
+		if (isScCommissionStatusBlocked(normalizedStatus)) {
 			throw new Error(
-				`Supreme Court reports commission status: ${status || "Inactive"}. Notarial acts are not allowed.`
+				`Supreme Court reports commission status: ${rawStatus || "Inactive"}. Notarial acts are not allowed.`
 			)
 		}
-		if (lower && lower !== "active" && lower !== "unknown") {
-			log.warn(`SC commission status "${status}" — continuing sync`)
+		if (normalizedStatus && normalizedStatus !== "active" && normalizedStatus !== "unknown") {
+			log.warn(`SC commission status "${rawStatus}" — continuing sync`)
 		}
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e)
-		const lower = msg.toLowerCase()
-		if (
-			lower.includes("cognito") ||
-			lower.includes("accesstoken") ||
-			lower.includes("auth failed")
-		) {
+		if (isHardScCommissionError(msg)) {
+			if (
+				msg.toLowerCase().includes("400") ||
+				msg.toLowerCase().includes("invalid") ||
+				(msg.toLowerCase().includes("npn") && msg.toLowerCase().includes("rn"))
+			) {
+				throw new Error(
+					`${msg.slice(0, 400)} Check ENP roll number (RN-…) and commission number (NPN-…) in your profile and SUPREME_COURT_NFN in server config.`
+				)
+			}
 			throw e
 		}
-		if (
-			lower.includes("400") ||
-			lower.includes("invalid") ||
-			(lower.includes("npn") && lower.includes("rn"))
-		) {
-			throw new Error(
-				`${msg.slice(0, 400)} Check ENP roll number (RN-…) and commission number (NPN-…) in your profile and SUPREME_COURT_NFN in server config.`
-			)
+		if (msg.includes("Supreme Court reports commission status")) {
+			throw e
 		}
 		log.warn(`SC commission check skipped: ${msg.slice(0, 240)}`)
 	}

@@ -21,10 +21,16 @@ import {
 	useSnoozeGovernmentIdExpiryWarningMutation,
 } from "@/features/dashboard/api/government-id-validation.hooks"
 
-const WARNING_THRESHOLD_DAYS = 10
+type WarningUrgency = "moderate" | "high" | "critical"
 
-function urgencyStyles(daysRemaining: number | null) {
-	if (daysRemaining !== null && daysRemaining <= 3) {
+function warningUrgency(tier: number): WarningUrgency {
+	if (tier <= 3) return "critical"
+	if (tier <= 10) return "high"
+	return "moderate"
+}
+
+function urgencyStyles(urgency: WarningUrgency) {
+	if (urgency === "critical") {
 		return {
 			shell: "border-destructive/50 ring-destructive/20",
 			header: "border-destructive/30 bg-destructive/10",
@@ -34,6 +40,18 @@ function urgencyStyles(daysRemaining: number | null) {
 			callout: "border-destructive/30 bg-destructive/5",
 			calloutTitle: "text-destructive",
 			calloutBody: "text-destructive/90",
+		}
+	}
+	if (urgency === "high") {
+		return {
+			shell: "border-orange-500/50 ring-orange-500/15",
+			header: "border-orange-500/30 bg-orange-500/10",
+			iconWrap: "bg-orange-500/15 text-orange-600 dark:text-orange-400",
+			badge: "text-orange-700 dark:text-orange-300",
+			countdown: "text-orange-600 dark:text-orange-400",
+			callout: "border-orange-500/30 bg-orange-500/5",
+			calloutTitle: "text-orange-800 dark:text-orange-200",
+			calloutBody: "text-orange-700/90 dark:text-orange-300/90",
 		}
 	}
 	return {
@@ -46,6 +64,25 @@ function urgencyStyles(daysRemaining: number | null) {
 		calloutTitle: "text-amber-900 dark:text-amber-100",
 		calloutBody: "text-amber-800/90 dark:text-amber-200/90",
 	}
+}
+
+function showGovernmentIdSuppressedBanner(
+	validation: NonNullable<UserProfile["governmentIdValidation"]>
+): boolean {
+	if (validation.blocked || validation.status === "expiring") return false
+	const days = validation.daysRemaining
+	return days !== null && days > 0 && days <= 30 && validation.warningTier === null
+}
+
+function governmentIdSuppressedBannerMessage(
+	validation: NonNullable<UserProfile["governmentIdValidation"]>,
+	expiryLabel: string
+): string {
+	const days = validation.daysRemaining
+	if (days === null) {
+		return `Your government-issued ID is expiring soon (valid until ${expiryLabel}). Renew your ID and complete identity verification again.`
+	}
+	return `Your government-issued ID expires in ${days} calendar day${days === 1 ? "" : "s"} (valid until ${expiryLabel}). Renew your ID and complete identity verification again.`
 }
 
 export function GovernmentIdExpiryNotice() {
@@ -82,9 +119,11 @@ export function GovernmentIdExpiryNotice() {
 	if (!validation?.governmentIdExpiry) return null
 
 	const warningTier = validation.warningTier
-	const daysRemaining = validation.daysRemaining ?? warningTier
-	const styles = urgencyStyles(daysRemaining)
+	const urgency = warningTier !== null ? warningUrgency(warningTier) : "moderate"
+	const styles = urgencyStyles(urgency)
 	const expiryLabel = validation.governmentIdExpiry
+	const daysRemaining = validation.daysRemaining ?? warningTier
+	const suppressedBanner = showGovernmentIdSuppressedBanner(validation)
 	const blockedBody =
 		validation.blockReason ??
 		"Your government-issued ID has expired. Complete identity verification again with your renewed ID."
@@ -102,6 +141,20 @@ export function GovernmentIdExpiryNotice() {
 				>
 					<HugeiconsIcon icon={Alert02FreeIcons} className="size-4 shrink-0" strokeWidth={2} />
 					<span>{blockedBody}</span>
+				</div>
+			) : suppressedBanner ? (
+				<div
+					role="alert"
+					className="border-destructive/50 bg-destructive/15 text-destructive flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b px-4 py-2.5 text-center text-sm font-medium"
+				>
+					<HugeiconsIcon icon={Alert02FreeIcons} className="size-4 shrink-0" strokeWidth={2} />
+					<span>{governmentIdSuppressedBannerMessage(validation, expiryLabel)}</span>
+					<Link
+						href="/profile?focus=kyc"
+						className="font-semibold underline underline-offset-2"
+					>
+						Identity verification
+					</Link>
 				</div>
 			) : null}
 
@@ -138,25 +191,28 @@ export function GovernmentIdExpiryNotice() {
 									<span
 										className={cn("text-3xl leading-none font-bold tabular-nums", styles.countdown)}
 									>
-										{daysRemaining ?? "—"}
+										{warningTier ?? "—"}
 									</span>
 									<span className="text-foreground text-sm font-semibold">
-										day{(daysRemaining ?? 0) === 1 ? "" : "s"} remaining
+										day{(warningTier ?? 0) === 1 ? "" : "s"} remaining
 									</span>
 								</div>
 								<h2
 									id="government-id-warning-title"
 									className="text-foreground text-sm font-semibold"
 								>
-									Government ID expiring within {WARNING_THRESHOLD_DAYS} days
+									Government ID expiring soon
 								</h2>
 								<p
 									id="government-id-warning-desc"
 									className="text-foreground/80 text-sm leading-relaxed"
 								>
-									Your ID is valid until <span className="font-semibold">{expiryLabel}</span>. Renew
-									your physical ID before it expires, then complete identity verification again so
-									we can capture the new expiration date.
+									Valid until <span className="font-semibold">{expiryLabel}</span>
+									{daysRemaining !== null && daysRemaining !== warningTier ? (
+										<> · ~{daysRemaining} calendar days left</>
+									) : null}
+									. Renew your physical ID before it expires, then complete identity verification
+									again so we can capture the new expiration date.
 								</p>
 							</div>
 						</div>
@@ -227,8 +283,8 @@ export function GovernmentIdExpiryNotice() {
 							</AlertDialogAction>
 						</div>
 						<p className="text-muted-foreground text-[0.65rem] leading-snug">
-							Remind me later hides this notice for 24 hours. Dismiss for now hides it until your ID
-							expiration date changes after a new verification.
+							Remind me later hides this notice for 24 hours. Dismiss for now hides it until the next
+							warning milestone (or until your ID expiration date changes after a new verification).
 						</p>
 					</div>
 				</AlertDialogContent>

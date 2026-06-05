@@ -26,7 +26,7 @@ export function EnbsContent() {
 	const [enpUserId, setEnpUserId] = React.useState("")
 	const [bookNo, setBookNo] = React.useState("")
 	const [offset, setOffset] = React.useState(0)
-	const limit = 50
+	const limit = 200
 	const filter = React.useMemo(
 		() => ({
 			enpUserId: enpUserId.trim() || undefined,

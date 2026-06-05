@@ -12,7 +12,7 @@ export default function EnbsPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Electronic Notarial Books"
-				description="ENB summaries by notary and book."
+				description="All electronic notarial books in the platform. Open a book to view every entry for the ENF."
 			/>
 			<EnbsContent />
 		</div>

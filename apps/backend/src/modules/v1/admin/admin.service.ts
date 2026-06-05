@@ -14,6 +14,12 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
+import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
+import {
+	persistEnpScCommissionStatus,
+	syncEnpScCommissionStatusFromSc,
+} from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
 import { softDeleteUserById } from "@/utils/user-soft-delete"
 
 import { PaymentsService } from "../payments/payments.service"
@@ -64,16 +70,13 @@ function slugify(name: string, id: string): string {
 
 const terminalSc: Array<(typeof registryActs.$inferSelect)["scStatus"]> = ["synced", "rejected"]
 
-function deriveCommissionStatus(
-	enp:
-		| Pick<typeof enpProfiles.$inferSelect, "certificateStatus" | "commissionValidUntil">
-		| undefined
-): "active" | "expired" | "suspended" {
-	if (!enp) return "expired"
-	if (enp.certificateStatus === "revoked") return "suspended"
-	const until = enp.commissionValidUntil
-	if (!until) return "expired"
-	return until.getTime() >= Date.now() ? "active" : "expired"
+function mapAdminScCommissionStatus(
+	value: string | null | undefined
+): "active" | "inactive" | "cancelled" | "revoked" | "disqualified" | "suspended" | "unknown" | null {
+	if (!value?.trim()) return null
+	const normalized = normalizeScCommissionStatus(value)
+	if (normalized === "canceled") return "cancelled"
+	return normalized as ReturnType<typeof mapAdminScCommissionStatus>
 }
 
 @Injectable()
@@ -210,6 +213,16 @@ export class AdminService {
 				| "active"
 				| "expired"
 				| "revoked"
+			scCommissionStatus?:
+				| "active"
+				| "inactive"
+				| "cancelled"
+				| "revoked"
+				| "disqualified"
+				| "suspended"
+				| "unknown"
+				| null
+			scCommissionStatusAdminOverride?: boolean
 			isActive: boolean
 			createdAt: string
 		}> = []
@@ -243,6 +256,12 @@ export class AdminService {
 				complianceAuditAccess: u.complianceAuditAccess ?? false,
 				identityStatus,
 				certificateStatus,
+				...(enp
+					? {
+							scCommissionStatus: mapAdminScCommissionStatus(enp.scCommissionStatus),
+							scCommissionStatusAdminOverride: enp.scCommissionStatusAdminOverride ?? false,
+						}
+					: {}),
 				isActive: u.deletedAt === null,
 				createdAt: u.createdAt.toISOString(),
 			})
@@ -547,6 +566,9 @@ export class AdminService {
 			.where(eq(enpProfiles.userId, targetUserId))
 			.limit(1)
 		if (!enp) throw new NotFoundException("ENP profile not found for user")
+		if (enp.certificateStatus !== "certified") {
+			throw new ORPCError("BAD_REQUEST", { message: "Only an active ENP certificate can be revoked." })
+		}
 		const now = new Date()
 		await db
 			.update(enpProfiles)
@@ -560,6 +582,99 @@ export class AdminService {
 			{}
 		)
 		return { ok: true as const }
+	}
+
+	async reinstateCertificate(targetUserId: string, actorUserId: string) {
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, targetUserId))
+			.limit(1)
+		if (!enp) throw new NotFoundException("ENP profile not found for user")
+		if (enp.certificateStatus !== "revoked") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only a revoked ENP certificate can be reinstated.",
+			})
+		}
+		if (!enp.certificateId?.trim()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Cannot reinstate — no certificate is on file for this ENP.",
+			})
+		}
+		const now = new Date()
+		await db
+			.update(enpProfiles)
+			.set({ certificateStatus: "certified", updatedAt: now })
+			.where(eq(enpProfiles.userId, targetUserId))
+		await this.insertAudit(
+			actorUserId,
+			"admin_certificate_reinstated",
+			"enp_profiles",
+			targetUserId,
+			{}
+		)
+		return { ok: true as const }
+	}
+
+	async setEnpScCommissionStatus(
+		targetUserId: string,
+		status:
+			| "active"
+			| "inactive"
+			| "cancelled"
+			| "revoked"
+			| "disqualified"
+			| "suspended"
+			| "unknown",
+		actorUserId: string
+	) {
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, targetUserId))
+			.limit(1)
+		if (!enp) throw new NotFoundException("ENP profile not found for user")
+		const normalized = normalizeScCommissionStatus(status)
+		await persistEnpScCommissionStatus(targetUserId, normalized, { adminOverride: true })
+		await this.insertAudit(
+			actorUserId,
+			"admin_sc_commission_status_set",
+			"enp_profiles",
+			targetUserId,
+			{ status: normalized }
+		)
+		return this.getAdminUserDto(targetUserId)
+	}
+
+	async syncEnpScCommissionFromSc(targetUserId: string, actorUserId: string) {
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, targetUserId))
+			.limit(1)
+		if (!enp) throw new NotFoundException("ENP profile not found for user")
+		const result = await syncEnpScCommissionStatusFromSc(targetUserId, { force: true })
+		if (!result.synced) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Could not refresh commission status from the Supreme Court. Check ENP NPN/RN and SC API configuration.",
+			})
+		}
+		await this.insertAudit(
+			actorUserId,
+			"admin_sc_commission_status_synced",
+			"enp_profiles",
+			targetUserId,
+			{ status: result.status }
+		)
+		return this.getAdminUserDto(targetUserId)
+	}
+
+	private async getAdminUserDto(userId: string) {
+		const usersList = await this.listUsers()
+		const user = usersList.find(entry => entry.id === userId)
+		if (!user) throw new NotFoundException(`User ${userId} not found`)
+		return user
 	}
 
 	async listPayments() {
@@ -685,7 +800,7 @@ export class AdminService {
 				pendingScActs: stats.pending,
 				failedScActs: stats.failed,
 				lastActivityAt: stats.lastActivity?.toISOString() ?? null,
-				commissionStatus: deriveCommissionStatus(enp),
+				commissionStatus: deriveEnpCommissionRecordStatus(enp),
 			})
 		}
 		return out.sort((a, b) => b.totalActs - a.totalActs)
