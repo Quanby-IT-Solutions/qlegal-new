@@ -59,7 +59,9 @@ export function AvRecordingsContent() {
 				<CardTitle>AV Recordings</CardTitle>
 			</CardHeader>
 			<CardContent className="space-y-4">
-				<p className="text-muted-foreground text-sm">Viewing or downloading a recording is logged.</p>
+				<p className="text-muted-foreground text-sm">
+					Viewing or downloading a recording is logged.
+				</p>
 				<Input
 					placeholder="ENP user ID"
 					aria-label="Filter by ENP user ID"

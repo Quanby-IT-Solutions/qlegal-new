@@ -1,7 +1,13 @@
 import { SecurityCheckFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 
 export function DocumentVerifierCard() {

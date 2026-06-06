@@ -45,7 +45,7 @@ export function RegistryTable({ acts, runSync, emptyMessage }: RegistryTableProp
 	}
 
 	return (
-		<Table className="table-fixed min-w-[72rem]">
+		<Table className="min-w-[72rem] table-fixed">
 			<TableHeader>
 				<TableRow>
 					<TableHead className="w-8" />
@@ -100,10 +100,7 @@ export function RegistryTable({ acts, runSync, emptyMessage }: RegistryTableProp
 							>
 								{act.projectUuid ?? "—"}
 							</TableCell>
-							<TableCell
-								onClick={e => e.stopPropagation()}
-								className="align-top whitespace-normal"
-							>
+							<TableCell onClick={e => e.stopPropagation()} className="align-top whitespace-normal">
 								<RegistryNotarizedPdfCell act={act} />
 							</TableCell>
 							<TableCell onClick={e => e.stopPropagation()} className="whitespace-normal">

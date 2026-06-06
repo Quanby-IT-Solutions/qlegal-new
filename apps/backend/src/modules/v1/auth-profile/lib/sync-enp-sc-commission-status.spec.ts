@@ -1,4 +1,7 @@
-import { isEnpScCommissionSyncStale, SC_COMMISSION_SYNC_STALE_MS } from "./sc-commission-sync-policy"
+import {
+	isEnpScCommissionSyncStale,
+	SC_COMMISSION_SYNC_STALE_MS,
+} from "./sc-commission-sync-policy"
 
 describe("sync-enp-sc-commission-status", () => {
 	it("treats missing sync timestamp as stale", () => {

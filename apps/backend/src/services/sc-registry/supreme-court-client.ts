@@ -1,11 +1,10 @@
 import { Logger } from "@nestjs/common"
 
+import { env } from "@/config/env.config"
 import {
 	isScCommissionStatusBlocked,
 	normalizeScCommissionStatus,
 } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
-
-import { env } from "@/config/env.config"
 
 const log = new Logger("SupremeCourtClient")
 

@@ -72,7 +72,15 @@ const terminalSc: Array<(typeof registryActs.$inferSelect)["scStatus"]> = ["sync
 
 function mapAdminScCommissionStatus(
 	value: string | null | undefined
-): "active" | "inactive" | "cancelled" | "revoked" | "disqualified" | "suspended" | "unknown" | null {
+):
+	| "active"
+	| "inactive"
+	| "cancelled"
+	| "revoked"
+	| "disqualified"
+	| "suspended"
+	| "unknown"
+	| null {
 	if (!value?.trim()) return null
 	const normalized = normalizeScCommissionStatus(value)
 	if (normalized === "canceled") return "cancelled"
@@ -567,7 +575,9 @@ export class AdminService {
 			.limit(1)
 		if (!enp) throw new NotFoundException("ENP profile not found for user")
 		if (enp.certificateStatus !== "certified") {
-			throw new ORPCError("BAD_REQUEST", { message: "Only an active ENP certificate can be revoked." })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only an active ENP certificate can be revoked.",
+			})
 		}
 		const now = new Date()
 		await db

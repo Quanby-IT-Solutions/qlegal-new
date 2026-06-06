@@ -3,13 +3,13 @@ import { eq } from "drizzle-orm"
 
 import { enpProfiles } from "@repo/db/schema"
 
-import { db } from "@/common/database/database.client"
 import {
 	getSupremeCourtAccessToken,
 	queryNotaryCommissionStatus,
 	scNormalizeId,
 	supremeCourtIsConfigured,
 } from "@/services/sc-registry/supreme-court-client"
+import { db } from "@/common/database/database.client"
 
 import { isEnpScCommissionSyncStale } from "./sc-commission-sync-policy"
 
@@ -24,7 +24,10 @@ type EnpScSyncRow = Pick<
 	| "scCommissionStatusAdminOverride"
 >
 
-export { isEnpScCommissionSyncStale, SC_COMMISSION_SYNC_STALE_MS } from "./sc-commission-sync-policy"
+export {
+	isEnpScCommissionSyncStale,
+	SC_COMMISSION_SYNC_STALE_MS,
+} from "./sc-commission-sync-policy"
 
 function scCommissionStatusForStorage(normalizedStatus: string): string {
 	return normalizedStatus === "canceled" ? "cancelled" : normalizedStatus

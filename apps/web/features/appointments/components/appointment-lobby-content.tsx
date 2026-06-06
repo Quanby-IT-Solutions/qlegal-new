@@ -32,8 +32,8 @@ import {
 } from "@/features/appointments/api/session-guest.hooks"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
-import { EnpCommissionBlockedDialog } from "@/features/dashboard/components/enp-commission-blocked-dialog"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EnpCommissionBlockedDialog } from "@/features/dashboard/components/enp-commission-blocked-dialog"
 import { isEnpCommissionBlocked } from "@/features/dashboard/lib/enp-commission-gate"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
@@ -394,7 +394,7 @@ export function AppointmentLobbyContent({
 			{meetErr && <p className="text-destructive text-sm">{meetErr}</p>}
 
 			{isEnpForAppointment && commissionBlocked ? (
-				<p className="text-destructive bg-destructive/5 rounded-md border border-destructive/30 p-3 text-sm leading-snug">
+				<p className="text-destructive bg-destructive/5 border-destructive/30 rounded-md border p-3 text-sm leading-snug">
 					Your notarial commission is not active. Update your profile before starting this session.
 				</p>
 			) : null}
