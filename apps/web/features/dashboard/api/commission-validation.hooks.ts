@@ -1,5 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
+import type {
+	DismissCommissionExpiryWarning,
+	SnoozeCommissionExpiryWarning,
+	UserProfile,
+} from "@repo/contracts"
+
 import { orpc } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -13,7 +19,7 @@ function invalidateProfile(queryClient: ReturnType<typeof useQueryClient>) {
 
 export function useDismissCommissionExpiryWarningMutation() {
 	const queryClient = useQueryClient()
-	return useMutation({
+	return useMutation<UserProfile, Error, DismissCommissionExpiryWarning>({
 		...api.authProfile.dismissCommissionExpiryWarning.mutationOptions(),
 		onSettled: () => invalidateProfile(queryClient),
 	})
@@ -21,7 +27,7 @@ export function useDismissCommissionExpiryWarningMutation() {
 
 export function useSnoozeCommissionExpiryWarningMutation() {
 	const queryClient = useQueryClient()
-	return useMutation({
+	return useMutation<UserProfile, Error, SnoozeCommissionExpiryWarning | void>({
 		...api.authProfile.snoozeCommissionExpiryWarning.mutationOptions(),
 		onSettled: () => invalidateProfile(queryClient),
 	})

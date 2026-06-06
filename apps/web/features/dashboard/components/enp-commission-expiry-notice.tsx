@@ -259,7 +259,7 @@ export function EnpCommissionExpiryNotice() {
 								variant="outline"
 								onClick={event => {
 									event.preventDefault()
-									void snooze.mutateAsync({}).then(() => setWarningOpen(false))
+									void snooze.mutateAsync().then(() => setWarningOpen(false))
 								}}
 							>
 								{snooze.isPending ? "Saving…" : "Remind me later"}

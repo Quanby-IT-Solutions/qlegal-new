@@ -382,7 +382,7 @@ function EnpScCommissionEditAction({
 					}}
 				>
 					<SelectTrigger className="h-8 w-full text-xs">
-						<SelectValue placeholder="Set status" />
+						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
 						{SC_COMMISSION_STATUS_OPTIONS.map(status => (
