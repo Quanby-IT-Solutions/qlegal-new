@@ -48,6 +48,10 @@ export class EnbBackupService implements OnModuleInit {
 			scSyncedAt: row.scSyncedAt,
 			scRejectionReason: row.scRejectionReason,
 			scExternalRef: row.scExternalRef,
+			entryNumber: row.entryNumber,
+			completionStatus: row.completionStatus,
+			incompleteReason: row.incompleteReason,
+			incompleteCircumstances: row.incompleteCircumstances,
 			sourceCreatedAt: row.createdAt,
 			sourceUpdatedAt: row.updatedAt,
 			backedUpAt: new Date(),
@@ -82,6 +86,10 @@ export class EnbBackupService implements OnModuleInit {
 						scSyncedAt: sql`excluded.sc_synced_at`,
 						scRejectionReason: sql`excluded.sc_rejection_reason`,
 						scExternalRef: sql`excluded.sc_external_ref`,
+						entryNumber: sql`excluded.entry_number`,
+						completionStatus: sql`excluded.completion_status`,
+						incompleteReason: sql`excluded.incomplete_reason`,
+						incompleteCircumstances: sql`excluded.incomplete_circumstances`,
 						sourceCreatedAt: sql`excluded.source_created_at`,
 						sourceUpdatedAt: sql`excluded.source_updated_at`,
 						backedUpAt: sql`excluded.backed_up_at`,
@@ -89,7 +97,13 @@ export class EnbBackupService implements OnModuleInit {
 				})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.error(`ENB backup sync failed for act ${row.id}: ${msg.slice(0, 300)}`)
+			const schemaHint =
+				/column|does not exist|42703/i.test(msg)
+					? " Run `pnpm db:push:enb-backup` to migrate the ENB backup database."
+					: ""
+			this.log.error(
+				`ENB backup sync failed for act ${row.id}: ${msg.slice(0, 300)}${schemaHint}`
+			)
 		}
 	}
 

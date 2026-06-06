@@ -11,6 +11,7 @@ import { toast } from "sonner"
 import type {
 	Appointment,
 	JoinTokenPayload,
+	MeetingEnbSigningStatus,
 	MeetingPaymentStatus,
 	MeetingRecording,
 	SessionChatMessage,
@@ -31,9 +32,12 @@ import {
 } from "@/features/appointments/api/appointments.hooks"
 import {
 	useDeleteMeetingRecordingMutation,
+	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
 	useSessionChatQuery,
+	useSignMeetingEnbEntryMutation,
+	useStartMeetingEnbSigningMutation,
 } from "@/features/appointments/api/meeting.hooks"
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
@@ -45,6 +49,7 @@ import { env } from "@/env"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
+import { EnbSigningModal } from "./meeting/dialogs/enb-signing-modal"
 import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
 import { SignConfirmDialog } from "./meeting/dialogs/sign-confirm-dialog"
 import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
@@ -102,6 +107,18 @@ export function AppointmentMeetingContent({
 	const paymentQ = useMeetingPaymentStatusQuery(appointmentId)
 	const paymentStatus = paymentQ.data as MeetingPaymentStatus | undefined
 	const paymentBlocked = Boolean(paymentStatus?.required && !paymentStatus.paid)
+	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
+		enabled: Boolean(payload?.sessionRoomId),
+	})
+	const startEnbSigning = useStartMeetingEnbSigningMutation(appointmentId)
+	const signEnbEntry = useSignMeetingEnbEntryMutation(appointmentId)
+	const [enbModalOpen, setEnbModalOpen] = React.useState(false)
+	const [signingEnbRequestId, setSigningEnbRequestId] = React.useState<string | null>(null)
+	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
+	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
+	const enbSigningComplete = enbSigningStatus === "completed"
+	const enbSigningBlocked = !enbSigningComplete
+	const myEnbPending = enbSigningData?.myPending ?? []
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
 	const documentSigning = useDocumentSigning(appointmentId, isEnp)
 	const plotDialogOpen = Boolean(documentSigning.plotConfirmDocumentId)
@@ -140,6 +157,25 @@ export function AppointmentMeetingContent({
 		})
 		return () => off()
 	}, [payload?.sessionRoomId, chatQ.refetch])
+
+	React.useEffect(() => {
+		if (!payload?.sessionRoomId) return undefined
+		const off = subscribeQlegalEvent("session:enb-signing", event => {
+			if (event.appointmentId !== appointmentId) return
+			void enbSigningQ.refetch()
+			void aptQ.refetch()
+			if (event.status === "active") {
+				setEnbModalOpen(true)
+			}
+			if (event.status === "completed" && isEnp) {
+				toast.success("All principals signed the ENB. You may end the session.")
+			}
+		})
+		return () => off()
+	}, [appointmentId, aptQ, enbSigningQ, isEnp, payload?.sessionRoomId])
+
+	const enbSignedCount = enbSigningData?.signedCount ?? 0
+	const enbTotalRequests = enbSigningData?.totalRequests ?? 0
 
 	React.useEffect(() => {
 		const off = subscribeQlegalEvent("appointments:updated", p => {
@@ -311,9 +347,66 @@ export function AppointmentMeetingContent({
 		onLeave()
 	}
 
+	async function onCompleteNotarization() {
+		const wasAlreadyActive = enbSigningStatus === "active"
+		try {
+			const result = await startEnbSigning.mutateAsync()
+			if (result.status === "completed") {
+				toast.success("ENB signing complete. You may end the session.")
+			} else if (wasAlreadyActive) {
+				toast.info("Signing prompts sent again to participants who have not signed yet.")
+				if (myEnbPending.length > 0) setEnbModalOpen(true)
+			} else {
+				toast.success(
+					"Notarization complete. Principals will be prompted to sign the notarial book."
+				)
+			}
+		} catch (e) {
+			toast.error(
+				getOrpcMutationErrorMessage(
+					e,
+					"Could not start ENB signing. Ensure every document is fully notarized."
+				)
+			)
+		}
+	}
+
+	async function onSignEnbEntry(
+		requestId: string,
+		acknowledgment: string,
+		signatureImageData: string
+	) {
+		setSigningEnbRequestId(requestId)
+		try {
+			const result = await signEnbEntry.mutateAsync({
+				requestId,
+				signatureAcknowledgment: acknowledgment,
+				signatureImageData,
+			})
+			if (result.status.pendingCount === 0) {
+				setEnbModalOpen(false)
+				toast.success("Thank you — your ENB entries are signed.")
+			} else {
+				toast.success("Entry signed. Please sign the remaining entries.")
+			}
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not sign the ENB entry."))
+		} finally {
+			setSigningEnbRequestId(null)
+		}
+	}
+
 	async function onEndSessionForEnp() {
 		if (paymentBlocked) {
 			toast.error("The client must complete QRPH payment before you can end the session.")
+			return
+		}
+		if (enbSigningBlocked) {
+			toast.error(
+				enbSigningStatus === "active"
+					? "All principals must sign the ENB before you can end the session."
+					: "Use Complete notarization to open ENB signing before ending the session."
+			)
 			return
 		}
 		endedLocallyRef.current = true
@@ -515,16 +608,48 @@ export function AppointmentMeetingContent({
 								}}
 							/>
 						) : null}
+						{myEnbPending.length > 0 && enbSigningStatus === "active" ? (
+							<Button
+								variant="default"
+								size="sm"
+								onClick={() => setEnbModalOpen(true)}
+								title="Open the notarial book signing pad"
+							>
+								Sign notarial book
+								{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
+							</Button>
+						) : null}
+						{isEnp && !enbSigningComplete ? (
+							<Button
+								variant="default"
+								size="sm"
+								disabled={startEnbSigning.isPending}
+								onClick={() => void onCompleteNotarization()}
+								title={
+									enbSigningStatus === "active"
+										? "Re-send signing prompts to participants who have not signed"
+										: "Create registry entries and prompt principals to sign the notarial book"
+								}
+							>
+								{startEnbSigning.isPending
+									? "Starting…"
+									: enbSigningStatus === "active"
+										? `ENB signing (${enbSignedCount}/${enbTotalRequests})`
+										: "Complete notarization"}
+							</Button>
+						) : null}
 						{isEnp ? (
 							<Button
 								variant="destructive"
 								size="sm"
-								disabled={startSession.isPending || paymentBlocked}
+								disabled={startSession.isPending || paymentBlocked || enbSigningBlocked}
 								onClick={() => void onEndSessionForEnp()}
 								title={
 									paymentBlocked
 										? "Client must complete QRPH payment before ending the session"
-										: "End the meeting for everyone and register completed acts"
+										: enbSigningBlocked
+											? "Complete ENB principal signing before ending the session"
+											: "End the meeting for everyone and register completed acts"
 								}
 							>
 								End session
@@ -737,6 +862,16 @@ export function AppointmentMeetingContent({
 				documentName={documentSigning.signConfirmDocumentName}
 				isConfirming={documentSigning.isConfirmingSign}
 				onConfirm={() => void documentSigning.handleConfirmSignDone()}
+			/>
+
+			<EnbSigningModal
+				open={enbModalOpen && myEnbPending.length > 0}
+				onOpenChange={setEnbModalOpen}
+				pending={myEnbPending}
+				signingRequestId={signingEnbRequestId}
+				onSign={(requestId, acknowledgment, signatureImageData) =>
+					void onSignEnbEntry(requestId, acknowledgment, signatureImageData)
+				}
 			/>
 
 			{isEnp ? (

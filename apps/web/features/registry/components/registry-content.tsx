@@ -20,6 +20,7 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import { useRegistryActsQuery, useRegistryBulkScSyncMutation } from "../api/registry.hooks"
 import {
+	displayEntryNumber,
 	generateCsvContent,
 	REGISTRY_ACT_TYPE_LABELS,
 	type RegistryAct,
@@ -31,6 +32,8 @@ import {
 	openNotarialRegisterPrintWindow,
 } from "../lib/notarial-register-export"
 import { BulkSyncDialog } from "./bulk-sync-dialog"
+import { EnbAccessRequestsPanel } from "./enb-access-requests-panel"
+import { RecordIncompleteActDialog } from "./record-incomplete-act-dialog"
 import { RegistryKpiTiles } from "./registry-kpi-tiles"
 import { RegistryTable } from "./registry-table"
 import { RoleGate } from "./role-gate"
@@ -54,6 +57,7 @@ export function RegistryContent() {
 	const [actTypeFilter, setActTypeFilter] = React.useState<RegistryActType | "all">("all")
 	const [page, setPage] = React.useState(1)
 	const [bulkOpen, setBulkOpen] = React.useState(false)
+	const [incompleteOpen, setIncompleteOpen] = React.useState(false)
 
 	const filtered = React.useMemo(() => {
 		let result = acts
@@ -92,6 +96,15 @@ export function RegistryContent() {
 		).length
 		return { total, monthly, pendingSync }
 	}, [acts])
+
+	const registryActOptions = React.useMemo(
+		() =>
+			acts.map(a => ({
+				id: a.id,
+				label: `${displayEntryNumber(a)} — ${a.documentTitle}`,
+			})),
+		[acts]
+	)
 
 	const pendingIds = React.useMemo(
 		() => acts.filter(a => a.scSync === "pending" || a.scSync === "not_started").map(a => a.id),
@@ -202,6 +215,9 @@ export function RegistryContent() {
 				</Select>
 
 				<div className="ml-auto flex gap-2">
+					<Button size="sm" variant="outline" onClick={() => setIncompleteOpen(true)}>
+						Record incomplete act
+					</Button>
 					{pendingIds.length > 0 && (
 						<Button size="sm" variant="secondary" onClick={() => setBulkOpen(true)}>
 							Sync All Pending ({pendingIds.length})
@@ -265,6 +281,12 @@ export function RegistryContent() {
 				acts={acts}
 				runBulkSync={ids => bulkMutation.mutateAsync(ids)}
 			/>
+
+			<RecordIncompleteActDialog open={incompleteOpen} onOpenChange={setIncompleteOpen} />
+
+			<div className="rounded-lg border p-4">
+				<EnbAccessRequestsPanel registryActOptions={registryActOptions} />
+			</div>
 		</div>
 	)
 }

@@ -258,7 +258,12 @@ export function resolveDoconchainModeOfNotarization(
 
 export function buildDoconchainDocumentStampJson(
 	enp: DoconchainEnpStampRow,
-	options?: { modeOfNotarization?: string; sessionMode?: AppointmentSessionMode | null }
+	options?: {
+		modeOfNotarization?: string
+		sessionMode?: AppointmentSessionMode | null
+		/** ENB entry number (SC format) — embedded on the notarial seal metadata when known. */
+		entryNumber?: string | null
+	}
 ): string {
 	const sealName = formatEnpSealName(enp)
 	const roll = str(enp.rollNo)
@@ -270,6 +275,7 @@ export function buildDoconchainDocumentStampJson(
 
 	const explicit = str(options?.modeOfNotarization)
 	const mode = explicit || resolveDoconchainModeOfNotarization(options?.sessionMode)
+	const entryNumber = truncateSealField(str(options?.entryNumber), 32)
 
 	const stamp = {
 		seal: {
@@ -303,6 +309,8 @@ export function buildDoconchainDocumentStampJson(
 			MCLE_no_date_valid: mcle.MCLE_no_date_valid,
 			MCLE_no_date_until: mcle.MCLE_no_date_until,
 			mode_of_notarization: mode,
+			entry_number: entryNumber,
+			notarial_entry_number: entryNumber,
 		},
 	}
 
@@ -356,7 +364,11 @@ export function mapEnpRowToDoconchainStampRow(row: EnpDoconchainStampDbRow): Doc
 
 export function buildDoconchainStampJsonFromEnpRow(
 	row: EnpDoconchainStampDbRow,
-	options?: { modeOfNotarization?: string; sessionMode?: AppointmentSessionMode | null }
+	options?: {
+		modeOfNotarization?: string
+		sessionMode?: AppointmentSessionMode | null
+		entryNumber?: string | null
+	}
 ): string {
 	return buildDoconchainDocumentStampJson(mapEnpRowToDoconchainStampRow(row), options)
 }

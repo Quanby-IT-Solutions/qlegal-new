@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import type {
 	AppointmentAttachment,
 	CreateMeetingPaymentResult,
+	MeetingEnbSigningStatus,
 	MeetingPaymentStatus,
 	MeetingRecording,
 	SessionChatMessage,
@@ -426,6 +427,67 @@ export function useSetMeetingDocumentSignersMutation(meetingId: string, document
 			})
 			await queryClient.invalidateQueries({
 				queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
+			})
+		},
+	})
+}
+
+export function useMeetingEnbSigningStatusQuery(
+	meetingId: string | undefined,
+	options?: { enabled?: boolean }
+) {
+	return useQuery({
+		...api.session.getMeetingEnbSigningStatus.queryOptions({
+			input: { meetingId: meetingId ?? "__skip__" },
+		}),
+		enabled: Boolean(meetingId) && options?.enabled !== false,
+		staleTime: 5 * 1000,
+		refetchInterval: query => {
+			const data = query.state.data as MeetingEnbSigningStatus | undefined
+			if (data?.status === "active" && data.pendingCount > 0) return 5_000
+			return false
+		},
+	})
+}
+
+export function useStartMeetingEnbSigningMutation(meetingId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async () =>
+			(orpcClient as any).session.startMeetingEnbSigning({
+				meetingId,
+			}) as Promise<MeetingEnbSigningStatus>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.session.getMeetingEnbSigningStatus.key({ input: { meetingId } }),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.get.key({ input: { id: meetingId } }),
+			})
+		},
+	})
+}
+
+export function useSignMeetingEnbEntryMutation(meetingId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			requestId: string
+			signatureAcknowledgment: string
+			signatureImageData: string
+		}) =>
+			(orpcClient as any).session.signMeetingEnbEntry({
+				meetingId,
+				requestId: input.requestId,
+				signatureAcknowledgment: input.signatureAcknowledgment,
+				signatureImageData: input.signatureImageData,
+			}) as Promise<{ ok: boolean; status: MeetingEnbSigningStatus }>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.session.getMeetingEnbSigningStatus.key({ input: { meetingId } }),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.get.key({ input: { id: meetingId } }),
 			})
 		},
 	})

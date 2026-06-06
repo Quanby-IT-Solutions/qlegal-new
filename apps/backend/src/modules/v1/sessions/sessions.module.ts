@@ -10,9 +10,11 @@ import { NotarizedPdfArchiveModule } from "@/services/notarized-pdf/notarized-pd
 import { AppointmentsModule } from "../appointments/appointments.module"
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
+import { RegistryModule } from "../registry/registry.module"
 import { LocationVerificationController } from "./location-verification.controller"
 import { LocationVerificationService } from "./location-verification.service"
 import { MeetingDocumentNotarizedController } from "./meeting-document-notarized.controller"
+import { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 import { MeetingSignersService } from "./meeting-signers.service"
 import { SessionLivenessService } from "./session-liveness.service"
 import { SessionsController } from "./sessions.controller"
@@ -25,6 +27,7 @@ import { SessionsService } from "./sessions.service"
 		NotarizedPdfDeliveryModule,
 		NotarizedPdfArchiveModule,
 		forwardRef(() => AppointmentsModule),
+		RegistryModule,
 	],
 	controllers: [
 		SessionsController,
@@ -37,6 +40,7 @@ import { SessionsService } from "./sessions.service"
 		HypervergeLivenessService,
 		HypervergeKycLogsService,
 		MeetingSignersService,
+		MeetingEnbSigningService,
 		LiveKitTokenService,
 		LocationVerificationService,
 		emailAdapterProvider,
