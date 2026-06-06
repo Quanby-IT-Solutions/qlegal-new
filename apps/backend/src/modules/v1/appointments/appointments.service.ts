@@ -2152,6 +2152,14 @@ export class AppointmentsService {
 				})
 			}
 			await this.assertMeetingPaymentCompleteForEnd(id)
+			if (row.enbSigningStatus !== "completed") {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						row.enbSigningStatus === "active"
+							? "All principals must sign the ENB before you can end the session"
+							: "Complete notarization and collect ENB signatures before ending the session",
+				})
+			}
 		} else {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Unsupported status transition via this endpoint",
@@ -2493,6 +2501,9 @@ export class AppointmentsService {
 				documentsCount: countMap.get(row.id) ?? 0,
 				canStart,
 				canRejoin: computeCanRejoin(row.status),
+				enbSigningStatus: row.enbSigningStatus,
+				enbSigningStartedAt: row.enbSigningStartedAt?.toISOString() ?? null,
+				enbSigningCompletedAt: row.enbSigningCompletedAt?.toISOString() ?? null,
 				createdAt: row.createdAt,
 				updatedAt: row.updatedAt,
 			}

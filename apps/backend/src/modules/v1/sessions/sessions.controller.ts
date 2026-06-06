@@ -6,6 +6,7 @@ import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
+import { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 import { MeetingSignersService } from "./meeting-signers.service"
 import { SessionLivenessService } from "./session-liveness.service"
 import { SessionsService } from "./sessions.service"
@@ -46,7 +47,8 @@ export class SessionsController {
 	constructor(
 		private readonly service: SessionsService,
 		private readonly sessionLiveness: SessionLivenessService,
-		private readonly meetingSigners: MeetingSignersService
+		private readonly meetingSigners: MeetingSignersService,
+		private readonly meetingEnbSigning: MeetingEnbSigningService
 	) {}
 
 	@Implement(v1.session.list)
@@ -295,6 +297,44 @@ export class SessionsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
 			return this.meetingSigners.markSignedForCurrentUser(qlegal, input.meetingId, input.documentId)
+		})
+	}
+
+	@Implement(v1.session.getMeetingEnbSigningStatus)
+	async getMeetingEnbSigningStatus(@Session() session: UserSession) {
+		return implement(v1.session.getMeetingEnbSigningStatus).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.meetingEnbSigning.getStatus(qlegal, input.meetingId)
+		})
+	}
+
+	@Implement(v1.session.startMeetingEnbSigning)
+	async startMeetingEnbSigning(@Session() session: UserSession) {
+		return implement(v1.session.startMeetingEnbSigning).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.meetingEnbSigning.startEnbSigning(qlegal, input.meetingId)
+		})
+	}
+
+	@Implement(v1.session.listMeetingEnbSignatureRequests)
+	async listMeetingEnbSignatureRequests(@Session() session: UserSession) {
+		return implement(v1.session.listMeetingEnbSignatureRequests).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.meetingEnbSigning.listRequests(qlegal, input.meetingId)
+			}
+		)
+	}
+
+	@Implement(v1.session.signMeetingEnbEntry)
+	async signMeetingEnbEntry(@Session() session: UserSession) {
+		return implement(v1.session.signMeetingEnbEntry).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.meetingEnbSigning.signEntry(qlegal, input)
 		})
 	}
 }

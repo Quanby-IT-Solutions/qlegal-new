@@ -12,8 +12,7 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 
-import { SC_SYNC_LABELS, type RegistryAct, type SCSyncStatus } from "../lib/fixtures"
-import { formatScEntryNo } from "../lib/sc-entry-number"
+import { SC_SYNC_LABELS, displayEntryNumber, type RegistryAct, type SCSyncStatus } from "../lib/fixtures"
 import { scNotarialActLabel } from "../lib/sc-notarial-act-labels"
 import { RegistryExpandPanel } from "./registry-expand-panel"
 import { RegistryNotarizedPdfCell } from "./registry-notarized-pdf-cell"
@@ -72,9 +71,14 @@ export function RegistryTable({ acts, runSync, emptyMessage }: RegistryTableProp
 								{expandedId === act.id ? "▾" : "▸"}
 							</TableCell>
 							<TableCell className="font-mono text-xs">
-								<span className="block truncate" title={formatScEntryNo(act)}>
-									{formatScEntryNo(act)}
+								<span className="block truncate" title={displayEntryNumber(act)}>
+									{displayEntryNumber(act)}
 								</span>
+								{act.completionStatus === "incomplete" ? (
+									<Badge variant="outline" className="mt-1 text-[9px]">
+										Incomplete
+									</Badge>
+								) : null}
 							</TableCell>
 							<TableCell className="text-xs">{act.date}</TableCell>
 							<TableCell className="truncate text-xs" title={act.documentTitle}>

@@ -2,7 +2,11 @@
 
 import { io, type Socket } from "socket.io-client"
 
-import type { SessionChatMessage, SessionRecordingNotice } from "@repo/contracts"
+import type {
+	MeetingEnbSigningWsEvent,
+	SessionChatMessage,
+	SessionRecordingNotice,
+} from "@repo/contracts"
 
 import { env } from "@/env"
 
@@ -38,6 +42,8 @@ export type QlegalServerToClientEvents = {
 	"session:chat": (payload: SessionChatMessage) => void
 	/** LiveKit session room: ENP started or stopped local session recording */
 	"session:recording-notice": (payload: SessionRecordingNotice) => void
+	/** LiveKit session room: ENB principal e-sign phase updated */
+	"session:enb-signing": (payload: MeetingEnbSigningWsEvent) => void
 	/** DM thread: new message (payload matches {@link Message} from contracts) */
 	"dm:message": (payload: Record<string, unknown>) => void
 	"dm:conversation-updated": (payload: {
