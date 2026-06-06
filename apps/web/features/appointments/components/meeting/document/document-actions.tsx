@@ -36,7 +36,6 @@ function assignmentRolesFromApi(
 export const DocumentActions = React.memo(function DocumentActions({
 	meetingId,
 	documentId,
-	projectUuid,
 	hasDoconchainProject,
 	participants,
 	participantsLoaded,
@@ -47,7 +46,6 @@ export const DocumentActions = React.memo(function DocumentActions({
 	signingComplete = false,
 	onPlotSignature,
 	onSignClick,
-	onPreGenerateSignLink,
 	isLocallySigned,
 	isPlottingThisDocument,
 	isSigningThisDocument,
@@ -57,7 +55,6 @@ export const DocumentActions = React.memo(function DocumentActions({
 }: {
 	meetingId: string
 	documentId: string
-	projectUuid: string | null
 	hasDoconchainProject: boolean
 	participants: SignerParticipant[]
 	participantsLoaded: boolean
@@ -67,8 +64,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	currentUserEmail: string | undefined
 	signingComplete?: boolean
 	onPlotSignature: (documentId: string) => void
-	onSignClick: (projectUuid: string, email: string, documentId: string, isPlotting: boolean) => void
-	onPreGenerateSignLink: (documentId: string, projectUuid: string, email: string) => void
+	onSignClick: (email: string, documentId: string, isPlotting: boolean) => void
 	isLocallySigned: (documentId: string) => boolean
 	isPlottingThisDocument: boolean
 	isSigningThisDocument: boolean
@@ -134,12 +130,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		internalPreviousSignersHaveSigned &&
 		!allSignersDone
 
-	const isPrincipalWaitingForEnpToPlot =
-		!isEnp &&
-		isCurrentUserSigner &&
-		!isDocumentPlotted &&
-		(assignments?.signers.find(s => s.userId === currentUserId)?.role === "principal" ||
-			currentUserIndex === 0)
+	const isWaitingForEnpToPlot = !isEnp && isCurrentUserSigner && !isDocumentPlotted
 
 	const enpMustPlotFirst = isEnp && isCurrentUserSigner && !isDocumentPlotted
 
@@ -148,38 +139,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const showSignDocument =
 		hasDoconchainProject &&
-		Boolean(projectUuid) &&
 		isDocumentPlotted &&
 		isCurrentUserSigner &&
 		!currentUserSigned &&
 		!allSignersDone
-
-	const isSignButtonAvailableForPreGen =
-		showSignDocument &&
-		!isSigningPending &&
-		!currentUserSigned &&
-		!allSignersDone &&
-		!userNotInSignerList &&
-		!isPrincipalWaitingForEnpToPlot &&
-		!enpMustPlotFirst &&
-		(currentUserIndex <= 0 || internalPreviousSignersHaveSigned) &&
-		Boolean(projectUuid && currentUserEmail)
-
-	const preGenKeyRef = React.useRef<string | null>(null)
-
-	React.useEffect(() => {
-		if (!isSignButtonAvailableForPreGen || !projectUuid || !currentUserEmail) return
-		const key = `sign-${documentId}-${projectUuid}`
-		if (preGenKeyRef.current === key) return
-		preGenKeyRef.current = key
-		onPreGenerateSignLink(documentId, projectUuid, currentUserEmail)
-	}, [
-		currentUserEmail,
-		documentId,
-		isSignButtonAvailableForPreGen,
-		onPreGenerateSignLink,
-		projectUuid,
-	])
 
 	const handleSignersChange = React.useCallback(
 		async (userIds: string[], roles: Record<string, SignerRole>) => {
@@ -225,7 +188,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 			return "Add yourself as a signer to sign this document."
 		}
 		if (isUsersTurnToSign) return "Your turn to sign."
-		if (isPrincipalWaitingForEnpToPlot) return "Waiting for ENP to plot signature fields."
+		if (isWaitingForEnpToPlot) return "Waiting for ENP to plot signature fields."
 		if (enpMustPlotFirst) return "Plot signature fields before signing."
 		if (currentUserSigned) return "You signed — waiting on others."
 		if (currentUserIndex > 0 && !internalPreviousSignersHaveSigned) {
@@ -243,7 +206,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		hasDoconchainProject,
 		internalPreviousSignersHaveSigned,
 		isDocumentPlotted,
-		isPrincipalWaitingForEnpToPlot,
+		isWaitingForEnpToPlot,
 		isUsersTurnToSign,
 		showPlotSignature,
 		signerUserIds.length,
@@ -308,8 +271,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 					className="h-9 w-full text-xs"
 					disabled={!isUsersTurnToSign || signLoading}
 					onClick={() => {
-						if (!projectUuid || !currentUserEmail) return
-						onSignClick(projectUuid, currentUserEmail, documentId, false)
+						if (!currentUserEmail) return
+						onSignClick(currentUserEmail, documentId, false)
 					}}
 				>
 					{signLoading ? (

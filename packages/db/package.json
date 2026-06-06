@@ -10,21 +10,35 @@
 	"types": "./dist/index.d.ts",
 	"exports": {
 		"./schema": {
-			"types": "./dist/schema.d.ts",
+			"types": "./src/schema.ts",
 			"default": "./dist/schema.js"
 		},
 		"./client": {
-			"types": "./dist/client.d.ts",
+			"types": "./src/client.ts",
 			"default": "./dist/client.js"
+		},
+		"./enb-backup/schema": {
+			"types": "./src/enb-backup/schema.ts",
+			"default": "./dist/enb-backup/schema.js"
+		},
+		"./enb-backup/client": {
+			"types": "./src/enb-backup/client.ts",
+			"default": "./dist/enb-backup/client.js"
 		}
 	},
 	"typesVersions": {
 		"*": {
 			"schema": [
-				"./dist/schema.d.ts"
+				"./src/schema.ts"
 			],
 			"client": [
-				"./dist/client.d.ts"
+				"./src/client.ts"
+			],
+			"enb-backup/schema": [
+				"./src/enb-backup/schema.ts"
+			],
+			"enb-backup/client": [
+				"./src/enb-backup/client.ts"
 			]
 		}
 	},
@@ -39,8 +53,10 @@
 		"studio": "pnpm build && drizzle-kit studio",
 		"generate": "pnpm build && drizzle-kit generate",
 		"migrate": "pnpm build && drizzle-kit migrate",
+		"push:enb-backup": "pnpm build && drizzle-kit push --config drizzle.enb-backup.config.ts",
 		"seed": "pnpm push && tsx src/seed.ts",
-		"seed:exam": "tsx src/seed-exam-content.ts"
+		"seed:exam": "tsx src/seed-exam-content.ts",
+		"reconcile:enb-backup": "tsx scripts/reconcile-enb-backup.ts"
 	},
 	"dependencies": {
 		"better-auth": "catalog:",

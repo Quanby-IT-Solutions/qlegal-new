@@ -12,7 +12,7 @@ export const PHILIPPINES_BOUNDS = {
 	west: 116.0,
 }
 
-/** Default radius around a Philippine diplomatic mission accepted as PH (km). */
+/** Legacy embassy radius (km); unused while lobby verification is PH-only. */
 export const DEFAULT_EMBASSY_RADIUS_KM = 1
 
 function toRadians(degrees: number): number {
@@ -143,66 +143,20 @@ export type QlegalRoleForLocation = "enp" | "client" | "admin" | "sub_org_admin"
 /**
  * Verify a coordinate for the given q-legal role.
  *
- * Rules (mirrors quanby-legal):
- * - `enp` → must be physically inside the Philippines (never at an embassy abroad).
- * - everyone else (`client`, `admin`, `sub_org_admin`, `guest_signer`) → may be
- *   inside the Philippines OR within `DEFAULT_EMBASSY_RADIUS_KM` of a recognised
- *   Philippine diplomatic mission.
+ * PH-only: all roles must be inside the Philippines per reverse-geocoded country.
+ * Embassy proximity is not considered (see `philippine-embassies.ts` for legacy data).
  */
 export function verifyLocationForRole(
-	role: QlegalRoleForLocation,
-	lat: number,
-	lng: number,
+	_role: QlegalRoleForLocation,
+	_lat: number,
+	_lng: number,
 	isInPhilippines: boolean
 ): LocationVerificationResult {
-	const nearbyEmbassies = findEmbassiesWithinRadius(lat, lng, DEFAULT_EMBASSY_RADIUS_KM)
-	const nearestEmbassy = nearbyEmbassies[0] ?? null
-
-	if (role === "enp") {
-		if (isInPhilippines) {
-			return {
-				allowed: true,
-				reason: "in_philippines",
-				details: { isInPhilippines: true },
-			}
-		}
-
-		if (nearestEmbassy) {
-			return {
-				allowed: false,
-				reason: "enp_at_embassy_abroad",
-				details: {
-					isInPhilippines: false,
-					nearbyEmbassy: nearestEmbassy.embassy,
-					distanceToEmbassyKm: nearestEmbassy.distanceKm,
-				},
-			}
-		}
-
-		return {
-			allowed: false,
-			reason: "outside_philippines",
-			details: { isInPhilippines: false },
-		}
-	}
-
 	if (isInPhilippines) {
 		return {
 			allowed: true,
 			reason: "in_philippines",
 			details: { isInPhilippines: true },
-		}
-	}
-
-	if (nearestEmbassy) {
-		return {
-			allowed: true,
-			reason: "near_embassy",
-			details: {
-				isInPhilippines: false,
-				nearbyEmbassy: nearestEmbassy.embassy,
-				distanceToEmbassyKm: nearestEmbassy.distanceKm,
-			},
 		}
 	}
 

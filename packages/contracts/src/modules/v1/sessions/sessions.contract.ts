@@ -28,6 +28,9 @@ import {
 	MarkMeetingDocumentPlottedResultSchema,
 	MarkSignedForCurrentUserInputSchema,
 	MarkSignedForCurrentUserResultSchema,
+	MeetingEnbSignatureRequestSchema,
+	MeetingEnbSigningStatusSchema,
+	MeetingIdSchema,
 	MeetingSignerParticipantSchema,
 	NotarialSessionSchema,
 	SendSessionChatInputSchema,
@@ -36,7 +39,10 @@ import {
 	SessionLivenessAppointmentInputSchema,
 	SessionLivenessStatusSchema,
 	SetMeetingDocumentSignersInputSchema,
+	SignMeetingEnbEntryInputSchema,
+	SignMeetingEnbEntryResultSchema,
 	StartHostedLivenessResponseSchema,
+	StartMeetingEnbSigningResultSchema,
 	UpdateSessionStatusSchema,
 } from "./sessions.schema.js"
 
@@ -260,6 +266,46 @@ export const sessionsContract = {
 		})
 		.input(MarkSignedForCurrentUserInputSchema)
 		.output(MarkSignedForCurrentUserResultSchema),
+
+	getMeetingEnbSigningStatus: oc
+		.route({
+			method: "GET",
+			path: "/sessions/meetings/{meetingId}/enb-signing",
+			summary: "ENB principal e-sign phase status for a live meeting",
+			tags: ["Sessions"],
+		})
+		.input(MeetingIdSchema)
+		.output(MeetingEnbSigningStatusSchema),
+
+	startMeetingEnbSigning: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meetings/{meetingId}/enb-signing/start",
+			summary: "ENP: create draft registry acts and open ENB signing for principals",
+			tags: ["Sessions"],
+		})
+		.input(MeetingIdSchema)
+		.output(StartMeetingEnbSigningResultSchema),
+
+	listMeetingEnbSignatureRequests: oc
+		.route({
+			method: "GET",
+			path: "/sessions/meetings/{meetingId}/enb-signing/requests",
+			summary: "List ENB signature requests for a meeting",
+			tags: ["Sessions"],
+		})
+		.input(MeetingIdSchema)
+		.output(z.array(MeetingEnbSignatureRequestSchema)),
+
+	signMeetingEnbEntry: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meetings/{meetingId}/enb-signing/sign",
+			summary: "Principal signs an ENB entry during the live session",
+			tags: ["Sessions"],
+		})
+		.input(SignMeetingEnbEntryInputSchema)
+		.output(SignMeetingEnbEntryResultSchema),
 
 	locationVerification: locationVerificationContract,
 }

@@ -326,7 +326,7 @@ export function ProfilePageContent() {
 											<div className="space-y-1.5">
 												<NotarialFieldLabel
 													htmlFor="nc-npn"
-													label="Commission no."
+													label="NPN"
 													sample={NOTARIAL_FIELD_HINTS.commissionNumber}
 												/>
 												<Input
@@ -492,7 +492,7 @@ export function ProfilePageContent() {
 									<div className="grid gap-4 sm:grid-cols-2">
 										<ReadOnlyField label="Roll of Attorneys no." value={form.rollNumber} />
 										<ReadOnlyField label="Roll date" value={form.rollDate} />
-										<ReadOnlyField label="Commission no." value={form.npn} />
+										<ReadOnlyField label="NPN" value={form.npn} />
 										<ReadOnlyField label="Commission valid until" value={form.commissionExpiry} />
 										<ReadOnlyField label="PTR no." value={form.ptrNumber} />
 										<ReadOnlyField label="PTR place" value={form.ptrLocation} />

@@ -61,11 +61,10 @@ interface ErrorConfig {
 }
 
 function getErrorConfig(errorReason: LocationReason, userRole: LobbyUserRole): ErrorConfig {
-	const principalRequirement =
-		"You must be located within the Philippines or at a Philippine embassy, consulate, or honorary consul office to join this meeting."
+	const phOnlyRequirement = "You must be located within the Philippines to join this meeting."
 	const enpRequirement =
 		"As a notary (ENP), you must be physically located within the Philippines to conduct notarization sessions."
-	const outsideDescription = userRole === "enp" ? enpRequirement : principalRequirement
+	const outsideDescription = userRole === "enp" ? enpRequirement : phOnlyRequirement
 
 	const configs: Record<LocationReason, ErrorConfig> = {
 		outside_philippines: {
@@ -80,9 +79,8 @@ function getErrorConfig(errorReason: LocationReason, userRole: LobbyUserRole): E
 			icon: MapPinFreeIcons,
 			iconColor: "text-red-600 dark:text-red-500",
 			iconBgColor: "bg-red-100 dark:bg-red-900/20",
-			title: "Embassy Location Not Allowed for Notaries",
-			description:
-				"As a notary (ENP), you cannot conduct notarization sessions from a Philippine embassy abroad. You must be physically present within the Philippines.",
+			title: "Location Outside Allowed Area",
+			description: enpRequirement,
 			showRetry: true,
 		},
 		location_unknown: {
@@ -187,7 +185,7 @@ function getErrorConfig(errorReason: LocationReason, userRole: LobbyUserRole): E
 			iconColor: "text-green-600 dark:text-green-500",
 			iconBgColor: "bg-green-100 dark:bg-green-900/20",
 			title: "Location Verified",
-			description: "Your location at a Philippine embassy has been verified.",
+			description: "Your location has been verified.",
 			showRetry: false,
 		},
 	}

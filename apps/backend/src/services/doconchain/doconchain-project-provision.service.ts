@@ -6,6 +6,8 @@ import { enpProfiles, fileObjects, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { doconchainDevMockOnFailure, env } from "@/config/env.config"
+import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
+import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { FilesService } from "@/modules/v1/files/files.service"
 import {
 	buildDoconchainStampJsonFromEnpRow,
@@ -78,8 +80,6 @@ export class DoconchainProjectProvisionService {
 		logContext: "meeting.upload" | "quicksign.createProject" | "quicksign.retryDcProject"
 		/** Meeting sessions: defer ENP as signer until explicit add-signers (correct DC order). */
 		creatorAsViewer?: boolean
-		/** Pre-register signers at project creation (legacy v2 `user_list` JSON). */
-		userListJson?: string
 	}): Promise<string> {
 		const [fileRow] = await db
 			.select({ mime: fileObjects.mime })
@@ -96,6 +96,14 @@ export class DoconchainProjectProvisionService {
 		const enp = await this.loadEnpForDoconchain(args.enpUserId)
 		if (!enp?.email?.trim()) {
 			throw new Error("ENP profile email is required for DocOnChain")
+		}
+		const govId = await assertGovernmentIdAllowsNotarialActs(args.enpUserId)
+		if (!govId.ok) {
+			throw new Error(govId.detail)
+		}
+		const commission = await assertEnpCommissionAllowsNotarialActs(args.enpUserId)
+		if (!commission.ok) {
+			throw new Error(commission.detail)
 		}
 		if (!args.subOrgIds.length) {
 			throw new Error("No sub-organization context for file access")
@@ -123,7 +131,8 @@ export class DoconchainProjectProvisionService {
 			filename: pdfFilenameForDoconchain(args.documentName),
 			documentStampJson: docStamp,
 			creatorAsViewer: args.creatorAsViewer ?? false,
-			userListJson: args.userListJson,
+			userListEditable: false,
+			projectType: "DOCUMENT",
 			allowMock: devMock || !this.dc.isConfigured() || token.startsWith("mock_dc_token_"),
 		})
 		if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {

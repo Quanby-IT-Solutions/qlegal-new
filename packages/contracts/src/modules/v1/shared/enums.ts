@@ -74,6 +74,17 @@ export const AppointmentStatusEnum = z.enum([
 
 export const SessionStatusEnum = z.enum(["scheduled", "active", "completed", "cancelled"])
 
+/** Supreme Court `/cs` commission status values stored on `enp_profiles.sc_commission_status`. */
+export const ScCommissionStatusEnum = z.enum([
+	"active",
+	"inactive",
+	"cancelled",
+	"revoked",
+	"disqualified",
+	"suspended",
+	"unknown",
+])
+
 export const UserRoleEnum = z.enum(["enp", "client", "admin", "sub_org_admin"])
 
 export type UserRole = z.infer<typeof UserRoleEnum>

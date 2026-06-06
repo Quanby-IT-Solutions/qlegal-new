@@ -22,14 +22,29 @@ interface VpnDetectedDialogProps {
 		org?: string
 		country?: string
 	} | null
+	onRetry?: () => void
+	isRetrying?: boolean
+	/** When VPN check could not complete (often VPN still on). */
+	checkInconclusive?: boolean
 }
 
-export function VpnDetectedDialog({ open, ipInfo }: VpnDetectedDialogProps) {
+export function VpnDetectedDialog({
+	open,
+	ipInfo,
+	onRetry,
+	isRetrying = false,
+	checkInconclusive = false,
+}: VpnDetectedDialogProps) {
 	const router = useRouter()
 
 	function handleGoBack() {
 		router.push("/appointments" as Route)
 	}
+
+	const title = checkInconclusive ? "Turn off VPN or proxy" : "VPN/Proxy Detected"
+	const lead = checkInconclusive
+		? "We could not verify your network while VPN or proxy may be active. Turn it off completely, then try again."
+		: "Turn off your VPN or proxy to continue. VPN and proxy connections are not allowed during notarization sessions."
 
 	return (
 		<Dialog open={open}>
@@ -42,11 +57,8 @@ export function VpnDetectedDialog({ open, ipInfo }: VpnDetectedDialogProps) {
 							strokeWidth={2}
 						/>
 					</div>
-					<DialogTitle className="text-xl">VPN/Proxy Detected</DialogTitle>
-					<DialogDescription className="text-center">
-						For legal compliance and security purposes, VPN or proxy connections are not allowed
-						during notarization sessions.
-					</DialogDescription>
+					<DialogTitle className="text-xl">{title}</DialogTitle>
+					<DialogDescription className="text-center">{lead}</DialogDescription>
 				</DialogHeader>
 
 				<div className="space-y-4 py-4">
@@ -63,8 +75,8 @@ export function VpnDetectedDialog({ open, ipInfo }: VpnDetectedDialogProps) {
 								</p>
 								<p className="text-sm text-red-700 dark:text-red-300">
 									Philippine notarization laws require verification of your actual physical
-									location. VPN and proxy services mask your real location, which prevents proper
-									verification.
+									location. VPN and proxy services mask your real location. Location is checked only
+									after VPN is turned off.
 								</p>
 							</div>
 						</div>
@@ -85,13 +97,23 @@ export function VpnDetectedDialog({ open, ipInfo }: VpnDetectedDialogProps) {
 						<ol className="ml-4 list-decimal space-y-1">
 							<li>Disconnect from your VPN or proxy service</li>
 							<li>Disable any browser extensions that route traffic through proxies</li>
-							<li>Return to this page and try again</li>
+							<li>Tap &quot;Try again&quot; below once VPN is off</li>
 						</ol>
 					</div>
 				</div>
 
 				<DialogFooter className="flex-col gap-2 sm:flex-col">
-					<Button onClick={handleGoBack} className="w-full">
+					{onRetry ? (
+						<Button type="button" className="w-full" disabled={isRetrying} onClick={onRetry}>
+							{isRetrying ? "Checking connection…" : "Try again"}
+						</Button>
+					) : null}
+					<Button
+						type="button"
+						variant={onRetry ? "outline" : "default"}
+						className="w-full"
+						onClick={handleGoBack}
+					>
 						Go Back to Appointments
 					</Button>
 					<p className="text-muted-foreground text-center text-xs">

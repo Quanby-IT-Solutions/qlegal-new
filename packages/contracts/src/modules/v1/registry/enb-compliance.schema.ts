@@ -1,0 +1,97 @@
+import { z } from "zod"
+
+import { ActTypeEnum } from "../shared/enums.js"
+import { TimestampFields } from "../shared/schemas.js"
+
+export const RegistryCompletionStatusEnum = z.enum(["completed", "incomplete"])
+
+export const EnbAccessRequestTypeEnum = z.enum(["inspect", "copy"])
+
+export const EnbAccessRequestOutcomeEnum = z.enum(["pending", "granted", "refused"])
+
+export const ProtestNoticeSchema = z.object({
+	toWhom: z.string().min(1),
+	manner: z.string().min(1),
+	whereMade: z.string().min(1),
+	whenDirected: z.string().min(1),
+	whereDirected: z.string().min(1),
+})
+
+export const ProtestProceedingsSchema = z.object({
+	registryActId: z.string(),
+	demandBy: z.string().nullable(),
+	demandWhen: z.string().nullable(),
+	demandWhere: z.string().nullable(),
+	sumDemanded: z.string().nullable(),
+	presented: z.boolean().nullable(),
+	presentationNotes: z.string().nullable(),
+	notices: z.array(ProtestNoticeSchema),
+	otherFacts: z.string().nullable(),
+	...TimestampFields,
+})
+
+export const UpsertProtestProceedingsSchema = z.object({
+	registryActId: z.string().min(1),
+	demandBy: z.string().max(500).optional(),
+	demandWhen: z.string().max(500).optional(),
+	demandWhere: z.string().max(500).optional(),
+	sumDemanded: z.string().max(200).optional(),
+	presented: z.boolean().optional(),
+	presentationNotes: z.string().max(2000).optional(),
+	notices: z.array(ProtestNoticeSchema).default([]),
+	otherFacts: z.string().max(5000).optional(),
+})
+
+export const RecordIncompleteActSchema = z.object({
+	title: z.string().min(1).max(500),
+	actType: ActTypeEnum.default("other"),
+	parties: z.array(z.object({ name: z.string(), role: z.string() })).default([]),
+	executedAt: z.string().optional(),
+	appointmentId: z.string().min(1).optional(),
+	incompleteReason: z.string().min(1).max(2000),
+	incompleteCircumstances: z.string().min(1).max(5000),
+})
+
+export const CreateEnbAccessRequestSchema = z.object({
+	registryActId: z.string().min(1).optional(),
+	bookNo: z.string().max(50).optional(),
+	requestType: EnbAccessRequestTypeEnum,
+	requesterName: z.string().min(1).max(300),
+	requesterAddress: z.string().min(1).max(1000),
+	lawfulPurpose: z.string().min(1).max(2000),
+	requesterSignatureFileObjectId: z.string().min(1).optional(),
+	identityEvidenceFileObjectId: z.string().min(1).optional(),
+})
+
+export const DecideEnbAccessRequestSchema = z.object({
+	id: z.string().min(1),
+	outcome: z.enum(["granted", "refused"]),
+	refusalReason: z.string().max(2000).optional(),
+})
+
+export const EnbAccessRequestSchema = z.object({
+	id: z.string(),
+	enpUserId: z.string(),
+	registryActId: z.string().nullable(),
+	bookNo: z.string().nullable(),
+	requestType: EnbAccessRequestTypeEnum,
+	requesterName: z.string(),
+	requesterAddress: z.string(),
+	lawfulPurpose: z.string(),
+	requesterSignatureFileObjectId: z.string().nullable(),
+	identityEvidenceFileObjectId: z.string().nullable(),
+	outcome: EnbAccessRequestOutcomeEnum,
+	refusalReason: z.string().nullable(),
+	requestedAt: z.string(),
+	decidedAt: z.string().nullable(),
+	registryActTitle: z.string().nullable(),
+	entryNumber: z.string().nullable(),
+	...TimestampFields,
+})
+
+export type ProtestProceedings = z.infer<typeof ProtestProceedingsSchema>
+export type UpsertProtestProceedings = z.infer<typeof UpsertProtestProceedingsSchema>
+export type RecordIncompleteAct = z.infer<typeof RecordIncompleteActSchema>
+export type CreateEnbAccessRequest = z.infer<typeof CreateEnbAccessRequestSchema>
+export type DecideEnbAccessRequest = z.infer<typeof DecideEnbAccessRequestSchema>
+export type EnbAccessRequest = z.infer<typeof EnbAccessRequestSchema>

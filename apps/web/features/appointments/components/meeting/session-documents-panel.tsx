@@ -49,6 +49,7 @@ import {
 } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
@@ -158,11 +159,6 @@ function MeetingDocumentsPosTotal({
 		breakdown: paymentStatus?.breakdown,
 	}
 
-	const stopToggle = (e: React.PointerEvent) => {
-		e.preventDefault()
-		e.stopPropagation()
-	}
-
 	return (
 		<Collapsible
 			defaultOpen={!stickyFooter}
@@ -171,36 +167,39 @@ function MeetingDocumentsPosTotal({
 				stickyFooter ? "shadow-none" : "shadow-sm"
 			)}
 		>
-			<CollapsibleTrigger
+			<div
 				className={cn(
-					"group hover:bg-muted/40 flex w-full items-center gap-2 px-3 text-left transition-colors",
-					stickyFooter ? "py-2" : "px-4 py-2.5"
+					"hover:bg-muted/40 flex w-full items-center gap-2 transition-colors",
+					stickyFooter ? "px-3 py-2" : "px-4 py-2.5"
 				)}
-				aria-label="Toggle session charges"
 			>
-				<div className="min-w-0 flex-1">
-					<p className="text-[10px] font-semibold tracking-[0.2em] uppercase">Session charges</p>
-					<p className="mt-0.5 text-sm font-semibold tabular-nums">
-						{formatFeePhp(headerTotalPhp)}
-						{paymentStatus?.paid ? (
-							<span className="text-muted-foreground ml-2 text-xs font-normal">· Paid</span>
-						) : null}
-					</p>
-				</div>
+				<CollapsibleTrigger
+					className="group flex min-w-0 flex-1 items-center gap-2 text-left"
+					aria-label="Toggle session charges"
+				>
+					<div className="min-w-0 flex-1">
+						<p className="text-[10px] font-semibold tracking-[0.2em] uppercase">Session charges</p>
+						<p className="mt-0.5 text-sm font-semibold tabular-nums">
+							{formatFeePhp(headerTotalPhp)}
+							{paymentStatus?.paid ? (
+								<span className="text-muted-foreground ml-2 text-xs font-normal">· Paid</span>
+							) : null}
+						</p>
+					</div>
+					<HugeiconsIcon
+						icon={ArrowDown01Icon}
+						strokeWidth={2}
+						className="text-muted-foreground size-4 shrink-0 transition-transform duration-200 group-data-panel-open:rotate-180"
+					/>
+				</CollapsibleTrigger>
 				{canDownloadSessionChargesReceipt(paymentStatus) ? (
 					<SessionChargesExportButtons
 						exportInput={exportInput}
 						paymentStatus={paymentStatus}
 						size="xs"
-						onPointerDown={stopToggle}
 					/>
 				) : null}
-				<HugeiconsIcon
-					icon={ArrowDown01Icon}
-					strokeWidth={2}
-					className="text-muted-foreground size-4 shrink-0 transition-transform duration-200 group-data-panel-open:rotate-180"
-				/>
-			</CollapsibleTrigger>
+			</div>
 			<CollapsibleContent>
 				<div
 					className={cn(
@@ -347,6 +346,9 @@ function DocumentInstrumentCard({
 	const plotCompletedAt = signersResult?.plotCompletedAt
 	const isPlotted = documentSigning.isDocumentPlotted(attachment.fileObjectId, plotCompletedAt)
 	const signingComplete = signersResult?.completed ?? false
+	const notarizedPdfReady = signersResult?.notarizedPdfReady ?? false
+	const notarizedStoredInDb = signersResult?.notarizedStoredInDb ?? false
+	const preparingNotarized = signingComplete && !notarizedPdfReady && !signersStatusLoading
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -366,7 +368,9 @@ function DocumentInstrumentCard({
 	)
 	const [feeDraftError, setFeeDraftError] = React.useState<string | null>(null)
 	const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false)
-	const hasDoconchainProject = Boolean(attachment.doconchainProjectUuid?.trim())
+	const serverProjectUuid =
+		signersResult?.doconchainProjectUuid?.trim() ?? attachment.doconchainProjectUuid?.trim() ?? null
+	const hasDoconchainProject = Boolean(serverProjectUuid)
 	const isPrincipalUpload = attachment.uploadedByPrincipal === true
 	const isCreatingProjectThis =
 		createProject.isPending && createProject.variables?.fileObjectId === attachment.fileObjectId
@@ -592,28 +596,67 @@ function DocumentInstrumentCard({
 									? "Complete session fee payment in the Payment tab to view or download notarized documents."
 									: "Notarized PDF is available after the client completes session fee payment."}
 							</p>
+						) : preparingNotarized ? (
+							<div className="flex flex-wrap items-center gap-2">
+								<Button
+									type="button"
+									size="sm"
+									className="h-8 text-xs"
+									disabled
+									title="Waiting for DocOnChain to finish notarization"
+								>
+									<Spinner className="mr-1.5 size-3.5" />
+									Preparing notarized…
+								</Button>
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									All signatures are in. The notarial seal is being applied — this usually takes a
+									minute.
+								</p>
+							</div>
 						) : (
 							<>
 								<Button
 									type="button"
 									size="sm"
 									className="h-8 text-xs"
-									title="Sealed notarized PDF from DocOnChain"
-									disabled={notarizedPdfOpening}
+									title={
+										notarizedStoredInDb
+											? "Sealed notarized PDF (stored copy)"
+											: "Sealed notarized PDF from DocOnChain"
+									}
+									disabled={!notarizedPdfReady || notarizedPdfOpening}
 									onClick={() => void handleViewNotarizedPdf()}
 								>
-									{notarizedPdfOpening ? "Loading…" : "View notarized"}
+									{notarizedPdfOpening ? (
+										<>
+											<Spinner className="mr-1.5 size-3.5" />
+											Opening…
+										</>
+									) : (
+										"View notarized"
+									)}
 								</Button>
 								<Button
 									type="button"
 									variant="outline"
 									size="sm"
 									className="h-8 text-xs"
-									title="Sealed notarized PDF from DocOnChain"
-									disabled={notarizedPdfOpening}
+									title={
+										notarizedStoredInDb
+											? "Download sealed copy from storage"
+											: "Download sealed PDF from DocOnChain"
+									}
+									disabled={!notarizedPdfReady || notarizedPdfOpening}
 									onClick={() => void handleDownloadNotarizedPdf()}
 								>
-									Download
+									{notarizedPdfOpening ? (
+										<>
+											<Spinner className="mr-1.5 size-3.5" />
+											Downloading…
+										</>
+									) : (
+										"Download"
+									)}
 								</Button>
 							</>
 						)
@@ -721,8 +764,7 @@ function DocumentInstrumentCard({
 					<DocumentActions
 						meetingId={meetingId}
 						documentId={attachment.fileObjectId}
-						projectUuid={attachment.doconchainProjectUuid?.trim() || null}
-						hasDoconchainProject={Boolean(attachment.doconchainProjectUuid?.trim())}
+						hasDoconchainProject={hasDoconchainProject}
 						participants={participants}
 						participantsLoaded={participantsLoaded}
 						isEnp={isEnp}
@@ -731,12 +773,10 @@ function DocumentInstrumentCard({
 						currentUserEmail={currentUserEmail}
 						signingComplete={signingComplete}
 						onPlotSignature={documentId => {
-							const uuid = attachment.doconchainProjectUuid?.trim() ?? ""
 							const email = currentUserEmail ?? ""
-							void documentSigning.handleSignClick(uuid, email, documentId, true)
+							void documentSigning.handleSignClick(email, documentId, true)
 						}}
 						onSignClick={documentSigning.handleSignClick}
-						onPreGenerateSignLink={documentSigning.preGenerateSignLink}
 						isLocallySigned={documentSigning.isLocallySigned}
 						isPlottingThisDocument={documentSigning.plottingDocumentId === attachment.fileObjectId}
 						isSigningThisDocument={documentSigning.signingDocumentId === attachment.fileObjectId}

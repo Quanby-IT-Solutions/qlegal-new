@@ -1,6 +1,6 @@
 import type { UserProfile } from "@repo/contracts"
 
-import type { RegistryAct } from "./fixtures"
+import { displayEntryNumber, type RegistryAct } from "./fixtures"
 import { formatScEntryNo } from "./sc-entry-number"
 import { scNotarialActLabel, scNotarizationMode } from "./sc-notarial-act-labels"
 
@@ -84,6 +84,13 @@ function formatWitnessBlock(witnesses: string[], fallbackAddress: string | null)
 }
 
 function resolveStatus(act: RegistryAct): string {
+	if (act.completionStatus === "incomplete") {
+		const reason = act.incompleteReason?.trim()
+		const circumstances = act.incompleteCircumstances?.trim()
+		if (reason && circumstances) return `Not completed (${reason}; ${circumstances})`
+		if (reason) return `Not completed (${reason})`
+		return "Not completed (incomplete act recorded)"
+	}
 	if (act.scSync === "synced") {
 		return act.documentUrl?.trim() ? "Notarized" : "Notarized"
 	}
@@ -156,6 +163,42 @@ function resolveRemarks(act: RegistryAct): string {
 	return "—"
 }
 
+function formatEnbSignatureWhen(signedAt: string): string {
+	return new Date(signedAt).toLocaleString("en-PH", {
+		day: "2-digit",
+		month: "short",
+		year: "numeric",
+		hour: "2-digit",
+		minute: "2-digit",
+	})
+}
+
+function formatEnbSignatureBlock(s: RegistryAct["principalEnbSignatures"][number]): string {
+	const when = s.signedAt ? formatEnbSignatureWhen(s.signedAt) : ""
+	const ack = s.signatureAcknowledgment?.trim()
+	const caption = ack
+		? `${escapeHtml(s.signerName)} — ${escapeHtml(ack)}`
+		: escapeHtml(s.signerName)
+	const image = s.signatureImageData?.startsWith("data:image")
+		? `<img src="${s.signatureImageData}" alt="Signature of ${escapeHtml(s.signerName)}" style="max-height:48px;max-width:180px;display:block;margin-bottom:2px;" />`
+		: ""
+	return `${image}<span class="auto" style="font-size:5.5pt;">${caption}${when ? ` (${when})` : ""}</span>`
+}
+
+function formatPrincipalEnbSignatures(act: RegistryAct): string {
+	const sigs = (act.principalEnbSignatures ?? []).filter(
+		s => !s.signerRole || s.signerRole === "principal"
+	)
+	if (!sigs.length) return "[digital signature]"
+	return sigs.map(formatEnbSignatureBlock).join("<br>")
+}
+
+function formatWitnessEnbSignatures(act: RegistryAct): string {
+	const sigs = (act.principalEnbSignatures ?? []).filter(s => s.signerRole === "witness")
+	if (!sigs.length) return "[digital signature]"
+	return sigs.map(formatEnbSignatureBlock).join("<br>")
+}
+
 function registerRowCells(act: RegistryAct, profile: UserProfile): string[] {
 	const addressFallback =
 		profile.officeAddress?.trim() ||
@@ -171,14 +214,14 @@ function registerRowCells(act: RegistryAct, profile: UserProfile): string[] {
 		: manual(status)
 
 	return [
-		auto(formatScEntryNo(act)),
+		auto(displayEntryNumber(act)),
 		manual(scNotarialActLabel(act.actType)),
 		manual(formatScDateTime(act.executedAt)),
 		manual(act.documentTitle.trim() || "—"),
 		auto(formatPartyBlock(act.principals, addressFallback)),
-		auto("[digital signature]"),
+		auto(formatPrincipalEnbSignatures(act)),
 		auto(formatWitnessBlock(act.witnesses, addressFallback)),
-		auto("[digital signature]"),
+		auto(formatWitnessEnbSignatures(act)),
 		auto(act.fee > 0 ? `PHP ${act.fee.toLocaleString("en-PH")}` : "PHP"),
 		manual(resolveLocation(act, profile)),
 		auto(scNotarizationMode(act.sessionMode)),
@@ -400,7 +443,7 @@ export function buildNotarialRegisterHtml(
     <div class="box">
       <div><strong>ENP Name:</strong> ${escapeHtml(enpName)}</div>
       <div><strong>Roll Number:</strong> ${escapeHtml(roll)}</div>
-      <div><strong>ENP Commission No.:</strong> ${escapeHtml(commission)}</div>
+      <div><strong>ENP NPN:</strong> ${escapeHtml(commission)}</div>
       <div><strong>Commissioning Validity:</strong> Start: — &nbsp; End: ${escapeHtml(commissionEnd)}</div>
     </div>
     <div class="title-block">

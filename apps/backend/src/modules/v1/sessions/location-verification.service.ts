@@ -17,7 +17,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
 
-import { getLocationClientIp } from "./lib/get-client-ip"
+import { resolveEffectiveClientIp } from "./lib/get-client-ip"
 import { getCountryFromCoordinates } from "./lib/google-maps-geocode"
 import { checkIpApi, type IpApiCheckResult } from "./lib/ip-api-client"
 import {
@@ -26,6 +26,7 @@ import {
 	type QlegalRoleForLocation,
 } from "./lib/location-verification"
 import { checkVpnStatus, type ProxyCheckIpData } from "./lib/proxycheck-client"
+import { isVpnOrProxyActive, resolveIpCountryCode, vpnDetectionIpInfo } from "./lib/vpn-detection"
 
 const SESSION_LOCATION_AUDIT_EVENT = "session_location_verify"
 
@@ -110,7 +111,38 @@ export class LocationVerificationService {
 				return result
 			}
 
-			clientIp = getLocationClientIp(req)
+			const effective = resolveEffectiveClientIp(req, input.browserPublicIp)
+			clientIp = effective.ip
+
+			if (effective.ipPathMismatch) {
+				this.log.warn(
+					`VPN_IP_PATH_MISMATCH userId=${userId} appointmentId=${appointmentId} headerIp=${effective.headerIp} browserIp=${effective.browserIp}`
+				)
+				const result: VerifyLocationResult = {
+					allowed: false,
+					reason: "vpn_detected",
+					clientIp: effective.browserIp ?? undefined,
+					debugInfo: {
+						errorCode: "VPN_IP_PATH_MISMATCH",
+						errorMessage: `Server saw ${effective.headerIp} but browser egress is ${effective.browserIp}`,
+						userMessage: "Turn off your VPN or proxy before verifying location.",
+						suggestedAction:
+							"Disconnect VPN or proxy services and browser proxy extensions, then tap Try again.",
+						timestamp,
+						requestId,
+					},
+				}
+				await this.emitAudit(ctx, result, {
+					appointmentId,
+					clientIp,
+					ipApiData: null,
+					ipData: null,
+					requestId,
+					accuracyMeters,
+				})
+				return result
+			}
+
 			if (!clientIp) {
 				this.log.warn(
 					`CLIENT_IP_UNKNOWN userId=${userId} appointmentId=${appointmentId} timestamp=${timestamp}`
@@ -119,40 +151,12 @@ export class LocationVerificationService {
 
 			if (clientIp) {
 				ipApiData = await checkIpApi(clientIp)
-
-				if (ipApiData.isProxy && ipApiData.authoritative) {
-					this.log.log(
-						`VPN_DETECTED_IP_API userId=${userId} appointmentId=${appointmentId} clientIp=${clientIp}`
-					)
-					const result: VerifyLocationResult = {
-						allowed: false,
-						reason: "vpn_detected",
-						ipApiDetails: ipApiData,
-						clientIp: clientIp ?? undefined,
-					}
-					await this.emitAudit(ctx, result, {
-						appointmentId,
-						clientIp,
-						ipApiData,
-						ipData: null,
-						requestId,
-						accuracyMeters,
-					})
-					return result
-				}
-
-				if (ipApiData.isProxy) {
-					this.log.warn(
-						`IP_API_ADVISORY_PROXY userId=${userId} appointmentId=${appointmentId} transport=${ipApiData.transportMode}`
-					)
-				}
-
 				const vpnCheck = await checkVpnStatus(clientIp)
 				ipData = vpnCheck.ipData
 
-				if (vpnCheck.isVpn) {
+				if (isVpnOrProxyActive(ipApiData, vpnCheck)) {
 					this.log.log(
-						`VPN_DETECTED_PROXYCHECK userId=${userId} appointmentId=${appointmentId} clientIp=${clientIp}`
+						`VPN_DETECTED userId=${userId} appointmentId=${appointmentId} clientIp=${clientIp} proxycheck=${vpnCheck.isVpn} ipApiProxy=${ipApiData.isProxy}`
 					)
 					const result: VerifyLocationResult = {
 						allowed: false,
@@ -206,16 +210,11 @@ export class LocationVerificationService {
 				return result
 			}
 
-			const ipCountryCode =
-				(
-					ipData?.country ??
-					(ipApiData?.authoritative ? ipApiData.countryCode : null) ??
-					null
-				)?.toUpperCase() ?? null
+			const ipCountryCode = resolveIpCountryCode(ipApiData, ipData)
 
 			if (ipCountryCode && ipCountryCode !== countryCode.toUpperCase()) {
 				this.log.warn(
-					`VPN_COUNTRY_MISMATCH userId=${userId} appointmentId=${appointmentId} ipCountry=${ipCountryCode} geoCountry=${countryCode}`
+					`VPN_COUNTRY_MISMATCH userId=${userId} appointmentId=${appointmentId} ipCountry=${ipCountryCode} geoCountry=${countryCode} clientIp=${clientIp ?? "unknown"}`
 				)
 				const result: VerifyLocationResult = {
 					allowed: false,
@@ -223,6 +222,16 @@ export class LocationVerificationService {
 					vpnDetails: ipData,
 					ipApiDetails: ipApiData,
 					clientIp: clientIp ?? undefined,
+					debugInfo: {
+						errorCode: "VPN_COUNTRY_MISMATCH",
+						errorMessage: `Network country (${ipCountryCode}) does not match GPS country (${countryCode.toUpperCase()})`,
+						userMessage:
+							"Turn off your VPN or proxy. Your network location and GPS location must match.",
+						suggestedAction:
+							"Disconnect VPN or proxy services and browser proxy extensions, then tap Try again.",
+						timestamp,
+						requestId,
+					},
 				}
 				await this.emitAudit(ctx, result, {
 					appointmentId,
@@ -335,64 +344,54 @@ export class LocationVerificationService {
 		}
 	}
 
-	async checkVpn(req: Request): Promise<CheckVpnResult> {
-		const clientIp = getLocationClientIp(req)
+	async checkVpn(req: Request, browserPublicIp?: string): Promise<CheckVpnResult> {
+		const effective = resolveEffectiveClientIp(req, browserPublicIp)
+		const clientIp = effective.ip
+
+		if (effective.ipPathMismatch) {
+			this.log.warn(
+				`VPN_IP_PATH_MISMATCH checkVpn headerIp=${effective.headerIp} browserIp=${effective.browserIp}`
+			)
+			return {
+				checked: true,
+				isVpn: true,
+				ipInfo: {
+					org: "Network path mismatch",
+					country: effective.browserIp ?? undefined,
+				},
+			}
+		}
+
 		if (!clientIp) {
 			return { checked: false, isVpn: false, message: "Could not determine client IP" }
 		}
 
 		const ipApiCheckResult = await checkIpApi(clientIp)
+		const vpnCheckResult = await checkVpnStatus(clientIp)
 
-		if (ipApiCheckResult.isProxy && ipApiCheckResult.authoritative) {
+		if (isVpnOrProxyActive(ipApiCheckResult, vpnCheckResult)) {
 			return {
 				checked: true,
 				isVpn: true,
-				ipInfo: {
-					isp: ipApiCheckResult.isp ?? undefined,
-					org: ipApiCheckResult.org ?? undefined,
-					country: ipApiCheckResult.countryCode ?? undefined,
-				},
+				ipInfo: vpnDetectionIpInfo(ipApiCheckResult, vpnCheckResult),
 			}
 		}
-
-		if (ipApiCheckResult.isProxy && !ipApiCheckResult.authoritative) {
-			this.log.warn(
-				`ip-api proxy signal is advisory only (${ipApiCheckResult.transportMode}); waiting for proxycheck confirmation`
-			)
-		}
-
-		const vpnCheckResult = await checkVpnStatus(clientIp)
 
 		if (!vpnCheckResult.checked && !ipApiCheckResult.checked) {
+			this.log.warn(
+				`VPN check inconclusive for ${clientIp}: ip-api=${ipApiCheckResult.message ?? "unknown"}, proxycheck=${vpnCheckResult.message ?? "unknown"}`
+			)
 			return {
-				checked: false,
+				checked: true,
 				isVpn: false,
-				message: vpnCheckResult.message ?? "VPN checks unavailable",
+				ipInfo: vpnDetectionIpInfo(ipApiCheckResult, vpnCheckResult),
 			}
 		}
-
-		if (!vpnCheckResult.checked && ipApiCheckResult.isProxy && !ipApiCheckResult.authoritative) {
-			return {
-				checked: false,
-				isVpn: false,
-				message:
-					"ip-api returned advisory proxy signal over insecure transport; proxycheck confirmation unavailable",
-			}
-		}
-
-		const isVpn =
-			vpnCheckResult.isVpn || (ipApiCheckResult.isProxy && ipApiCheckResult.authoritative)
 
 		return {
 			checked: true,
-			isVpn,
-			ipInfo: isVpn
-				? {
-						isp: vpnCheckResult.ipData?.provider ?? ipApiCheckResult.isp ?? undefined,
-						org: vpnCheckResult.ipData?.organisation ?? ipApiCheckResult.org ?? undefined,
-						country: vpnCheckResult.ipData?.country ?? ipApiCheckResult.countryCode ?? undefined,
-					}
-				: null,
+			isVpn: false,
+			ipInfo: null,
 		}
 	}
 

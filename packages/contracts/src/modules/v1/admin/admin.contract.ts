@@ -14,6 +14,7 @@ import {
 	AdminReviewIdentitySchema,
 	AdminScSyncStatusSchema,
 	AdminSetComplianceAccessSchema,
+	AdminSetEnpScCommissionStatusSchema,
 	AdminSubOrgCreateSchema,
 	AdminSubOrgUpdateSchema,
 	AdminUpdateUserRoleSchema,
@@ -127,6 +128,36 @@ export const adminContract = {
 		})
 		.input(AdminUserIdParamSchema)
 		.output(z.object({ ok: z.literal(true) })),
+
+	reinstateCertificate: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/reinstate-certificate",
+			summary: "Reinstate a previously revoked ENP certificate (audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminUserIdParamSchema)
+		.output(z.object({ ok: z.literal(true) })),
+
+	setEnpScCommissionStatus: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/sc-commission-status",
+			summary: "Admin override of ENP Supreme Court commission status (audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminSetEnpScCommissionStatusSchema)
+		.output(AdminUserSchema),
+
+	syncEnpScCommissionFromSc: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/sc-commission-sync",
+			summary: "Force refresh ENP commission status from Supreme Court (clears admin override)",
+			tags: ["Admin"],
+		})
+		.input(AdminUserIdParamSchema)
+		.output(AdminUserSchema),
 
 	listPayments: oc
 		.route({

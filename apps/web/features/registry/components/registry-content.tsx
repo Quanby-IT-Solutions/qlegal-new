@@ -17,10 +17,10 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 
 import { useRegistryActsQuery, useRegistryBulkScSyncMutation } from "../api/registry.hooks"
 import {
+	displayEntryNumber,
 	generateCsvContent,
 	REGISTRY_ACT_TYPE_LABELS,
 	type RegistryAct,
@@ -32,6 +32,8 @@ import {
 	openNotarialRegisterPrintWindow,
 } from "../lib/notarial-register-export"
 import { BulkSyncDialog } from "./bulk-sync-dialog"
+import { EnbAccessRequestsPanel } from "./enb-access-requests-panel"
+import { RecordIncompleteActDialog } from "./record-incomplete-act-dialog"
 import { RegistryKpiTiles } from "./registry-kpi-tiles"
 import { RegistryTable } from "./registry-table"
 import { RoleGate } from "./role-gate"
@@ -55,6 +57,7 @@ export function RegistryContent() {
 	const [actTypeFilter, setActTypeFilter] = React.useState<RegistryActType | "all">("all")
 	const [page, setPage] = React.useState(1)
 	const [bulkOpen, setBulkOpen] = React.useState(false)
+	const [incompleteOpen, setIncompleteOpen] = React.useState(false)
 
 	const filtered = React.useMemo(() => {
 		let result = acts
@@ -93,6 +96,15 @@ export function RegistryContent() {
 		).length
 		return { total, monthly, pendingSync }
 	}, [acts])
+
+	const registryActOptions = React.useMemo(
+		() =>
+			acts.map(a => ({
+				id: a.id,
+				label: `${displayEntryNumber(a)} — ${a.documentTitle}`,
+			})),
+		[acts]
+	)
 
 	const pendingIds = React.useMemo(
 		() => acts.filter(a => a.scSync === "pending" || a.scSync === "not_started").map(a => a.id),
@@ -169,15 +181,13 @@ export function RegistryContent() {
 
 			<RegistryKpiTiles total={kpis.total} monthly={kpis.monthly} pendingSync={kpis.pendingSync} />
 
-			<div className="bg-muted/40 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
-				<p className="text-muted-foreground max-w-2xl">
+			<div className="bg-muted/40 rounded-lg border px-4 py-3 text-sm">
+				<p className="text-muted-foreground">
 					Registry entries follow the Supreme Court Electronic Notarial Register (16 columns).
-					<strong className="text-foreground font-medium">Export PDF</strong> opens the landscape SC
-					register in a new tab — use{" "}
+					<strong className="text-foreground font-medium"> Export PDF</strong> opens the landscape
+					SC register in a new tab — use{" "}
 					<strong className="text-foreground font-medium">Save as PDF</strong> in the print dialog.
-					Third parties can verify notarized PDFs via DOC Verify.
 				</p>
-				<VerifyDocumentLink variant="secondary">Open document verifier</VerifyDocumentLink>
 			</div>
 
 			<div className="flex flex-wrap items-center gap-3">
@@ -205,6 +215,9 @@ export function RegistryContent() {
 				</Select>
 
 				<div className="ml-auto flex gap-2">
+					<Button size="sm" variant="outline" onClick={() => setIncompleteOpen(true)}>
+						Record incomplete act
+					</Button>
 					{pendingIds.length > 0 && (
 						<Button size="sm" variant="secondary" onClick={() => setBulkOpen(true)}>
 							Sync All Pending ({pendingIds.length})
@@ -226,7 +239,9 @@ export function RegistryContent() {
 				</div>
 			</div>
 
-			<RegistryTable acts={paged} runSync={runSync} emptyMessage={tableEmptyMessage} />
+			<div className="overflow-x-auto rounded-lg border">
+				<RegistryTable acts={paged} runSync={runSync} emptyMessage={tableEmptyMessage} />
+			</div>
 
 			{filtered.length > 0 && (
 				<div className="flex items-center justify-between">
@@ -266,6 +281,12 @@ export function RegistryContent() {
 				acts={acts}
 				runBulkSync={ids => bulkMutation.mutateAsync(ids)}
 			/>
+
+			<RecordIncompleteActDialog open={incompleteOpen} onOpenChange={setIncompleteOpen} />
+
+			<div className="rounded-lg border p-4">
+				<EnbAccessRequestsPanel registryActOptions={registryActOptions} />
+			</div>
 		</div>
 	)
 }

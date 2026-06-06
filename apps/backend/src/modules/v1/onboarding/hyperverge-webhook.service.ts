@@ -9,6 +9,7 @@ import { eq } from "drizzle-orm"
 
 import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	mergeTxnRawWithWebhook,
 	workflowKindFromTxnRaw,
@@ -17,6 +18,7 @@ import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
 
 function readHeader(headers: Record<string, unknown>, name: string): string | undefined {
 	const lower = name.toLowerCase()
@@ -57,6 +59,8 @@ function extractTransactionId(o: Record<string, unknown>): string {
 
 @Injectable()
 export class HypervergeWebhookService {
+	constructor(private readonly hypervergeKycLogs: HypervergeKycLogsService) {}
+
 	assertValidSignature(headers: Record<string, unknown>, rawBody: Buffer): void {
 		const secret = env.HYPERVERGE_WEBHOOK_SECRET?.trim()
 		if (!secret) {
@@ -102,14 +106,16 @@ export class HypervergeWebhookService {
 		}
 
 		const now = new Date()
+		const workflowKind = workflowKindFromTxnRaw(txn.rawResponseJson)
+		const identityNext: "verified" | "failed" = dbStatus === "success" ? "verified" : "failed"
 		const idempotentSkip = txn.webhookReceivedAt !== null && txn.status === dbStatus
 
 		if (idempotentSkip) {
+			if (identityNext === "verified" && workflowKind !== "liveness") {
+				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
+			}
 			return
 		}
-
-		const workflowKind = workflowKindFromTxnRaw(txn.rawResponseJson)
-		const identityNext: "verified" | "failed" = dbStatus === "success" ? "verified" : "failed"
 		const mergedRaw = mergeTxnRawWithWebhook(txn.rawResponseJson, o, workflowKind)
 
 		await db.transaction(async tx => {
@@ -196,5 +202,9 @@ export class HypervergeWebhookService {
 				occurredAt: now,
 			})
 		})
+
+		if (identityNext === "verified" && workflowKind !== "liveness") {
+			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
+		}
 	}
 }

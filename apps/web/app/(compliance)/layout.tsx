@@ -43,11 +43,15 @@ export default async function ComplianceLayout({
 
 	return (
 		<div className="flex min-h-screen">
-			{profile.role === "admin" && <AdminSidebar />}
+			{profile.role === "admin" && <AdminSidebar desktopOnly />}
 			<SiteRealtimeClient />
 			<div className="flex min-w-0 flex-1 flex-col">
-				<ComplianceHeader userName={session.user.name} userEmail={session.user.email} />
-				<main className="flex-1 p-6">{children}</main>
+				<ComplianceHeader
+					userName={session.user.name}
+					userEmail={session.user.email}
+					showAdminMenu={profile.role === "admin"}
+				/>
+				<main className="min-w-0 flex-1 overflow-x-hidden p-4 sm:p-6">{children}</main>
 			</div>
 		</div>
 	)

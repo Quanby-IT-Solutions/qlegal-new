@@ -4,20 +4,11 @@ import * as React from "react"
 
 import type { AdminUser, UserRole } from "@repo/contracts"
 
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/core/components/ui/alert-dialog"
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
+import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import {
 	Select,
 	SelectContent,
@@ -34,15 +25,30 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
+import { cn } from "@/core/lib/utils"
 import {
 	useAdminUsersQuery,
-	useRevokeCertificateMutation,
+	useReinstateCertificateMutation,
 	useSetComplianceAccessMutation,
+	useSetEnpScCommissionStatusMutation,
+	useSyncEnpScCommissionFromScMutation,
 } from "@/features/admin/api/admin.hooks"
+
+const SC_COMMISSION_STATUS_OPTIONS = [
+	"active",
+	"inactive",
+	"cancelled",
+	"revoked",
+	"disqualified",
+	"suspended",
+	"unknown",
+] as const
+
+type ScCommissionStatusOption = (typeof SC_COMMISSION_STATUS_OPTIONS)[number]
 
 const ROLE_LABELS: Record<UserRole, string> = {
 	admin: "Admin",
-	enp: "ENP (Notary)",
+	enp: "ENP",
 	client: "Client",
 	sub_org_admin: "Sub-org admin",
 }
@@ -50,6 +56,17 @@ const ROLE_LABELS: Record<UserRole, string> = {
 const STATUS_BADGE: Record<"active" | "deleted", "default" | "destructive"> = {
 	active: "default",
 	deleted: "destructive",
+}
+
+const CERT_STATUS_LABEL: Record<AdminUser["certificateStatus"], string> = {
+	none: "None",
+	studying: "Studying",
+	scheduled: "Scheduled",
+	failed: "Failed",
+	passed: "Passed",
+	active: "Active",
+	expired: "Expired",
+	revoked: "Revoked",
 }
 
 function formatCreatedAt(iso: string): string {
@@ -62,24 +79,38 @@ function userStatus(user: AdminUser): "active" | "deleted" {
 	return user.isActive ? "active" : "deleted"
 }
 
-function canRevokeCertificate(user: AdminUser): boolean {
-	return user.role === "enp" && user.certificateStatus === "active"
-}
-
 function isCertificateRevoked(user: AdminUser): boolean {
 	return user.certificateStatus === "revoked"
 }
 
+function scStatusBadgeVariant(
+	status: string | null | undefined
+): "default" | "secondary" | "destructive" | "outline" {
+	if (!status) return "outline"
+	const lower = status.toLowerCase()
+	if (lower === "active") return "default"
+	if (lower === "inactive") return "secondary"
+	return "destructive"
+}
+
+function certBadgeVariant(
+	status: AdminUser["certificateStatus"]
+): "default" | "secondary" | "destructive" | "outline" {
+	if (status === "active") return "default"
+	if (status === "revoked" || status === "expired" || status === "failed") return "destructive"
+	return "secondary"
+}
+
 export function AdminUsersContent() {
 	const { data: users = [], isPending, isError, error, refetch } = useAdminUsersQuery()
-	const revokeCert = useRevokeCertificateMutation()
+	const reinstateCert = useReinstateCertificateMutation()
+	const setScCommissionStatus = useSetEnpScCommissionStatusMutation()
+	const syncScCommission = useSyncEnpScCommissionFromScMutation()
 	const complianceAccess = useSetComplianceAccessMutation()
 
 	const [search, setSearch] = React.useState("")
 	const [roleFilter, setRoleFilter] = React.useState<UserRole | "all">("all")
 	const [showDeleted, setShowDeleted] = React.useState(false)
-	const [revokeTarget, setRevokeTarget] = React.useState<AdminUser | null>(null)
-
 	const kpis = React.useMemo(() => {
 		const active = users.filter(u => u.isActive).length
 		const deleted = users.filter(u => !u.isActive).length
@@ -92,22 +123,17 @@ export function AdminUsersContent() {
 		return users.filter(u => {
 			if (!showDeleted && !u.isActive) return false
 			if (roleFilter !== "all" && u.role !== roleFilter) return false
-			if (q && !u.name.toLowerCase().includes(q) && !u.email.toLowerCase().includes(q)) {
+			if (
+				q &&
+				!u.name.toLowerCase().includes(q) &&
+				!u.email.toLowerCase().includes(q) &&
+				!u.id.toLowerCase().includes(q)
+			) {
 				return false
 			}
 			return true
 		})
 	}, [users, showDeleted, roleFilter, search])
-
-	const handleRevokeConfirm = async () => {
-		if (!revokeTarget) return
-		try {
-			await revokeCert.mutateAsync(revokeTarget.id)
-			setRevokeTarget(null)
-		} catch {
-			// Error surfaced via mutation state if needed
-		}
-	}
 
 	const handleComplianceToggle = async (user: AdminUser, granted: boolean) => {
 		await complianceAccess.mutateAsync({ userId: user.id, granted })
@@ -138,17 +164,17 @@ export function AdminUsersContent() {
 
 					<div className="flex flex-wrap items-center gap-3">
 						<Input
-							placeholder="Search by name or email…"
+							placeholder="Search by name, email, or user ID…"
 							value={search}
 							onChange={e => setSearch(e.target.value)}
-							className="max-w-xs"
+							className="max-w-sm"
 						/>
 						<Select value={roleFilter} onValueChange={v => setRoleFilter(v as UserRole | "all")}>
-							<SelectTrigger className="w-44">
+							<SelectTrigger className="w-40">
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>
-								<SelectItem value="all">All Roles</SelectItem>
+								<SelectItem value="all">All roles</SelectItem>
 								{(Object.keys(ROLE_LABELS) as UserRole[]).map(r => (
 									<SelectItem key={r} value={r}>
 										{ROLE_LABELS[r]}
@@ -162,121 +188,221 @@ export function AdminUsersContent() {
 						</label>
 					</div>
 
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Name</TableHead>
-								<TableHead>Email</TableHead>
-								<TableHead>Role</TableHead>
-								<TableHead>Status</TableHead>
-								<TableHead>Compliance Access</TableHead>
-								<TableHead>Identity</TableHead>
-								<TableHead>Created</TableHead>
-								<TableHead className="text-right">Actions</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{isPending && (
-								<TableRow>
-									<TableCell colSpan={8} className="text-muted-foreground text-center">
-										Loading users…
-									</TableCell>
+					<div className="overflow-x-auto rounded-lg border">
+						<Table>
+							<TableHeader>
+								<TableRow className="hover:bg-transparent">
+									<TableHead className="min-w-[12rem]">User</TableHead>
+									<TableHead>Role</TableHead>
+									<TableHead>Account</TableHead>
+									<TableHead className="text-center">Compliance</TableHead>
+									<TableHead className="min-w-[8rem]">SC status</TableHead>
+									<TableHead>Certificate</TableHead>
+									<TableHead className="text-right">Actions</TableHead>
 								</TableRow>
-							)}
-							{!isPending &&
-								filtered.map(user => {
-									const status = userStatus(user)
-									return (
-										<TableRow key={user.id}>
-											<TableCell className="font-medium">{user.name}</TableCell>
-											<TableCell className="text-muted-foreground text-sm">{user.email}</TableCell>
-											<TableCell>
-												<Badge variant="secondary">{ROLE_LABELS[user.role]}</Badge>
-											</TableCell>
-											<TableCell>
-												<Badge variant={STATUS_BADGE[status]}>{status}</Badge>
-											</TableCell>
-											<TableCell>
-												<div className="flex items-center gap-2">
+							</TableHeader>
+							<TableBody>
+								{isPending && (
+									<TableRow>
+										<TableCell colSpan={7} className="text-muted-foreground py-8 text-center">
+											Loading users…
+										</TableCell>
+									</TableRow>
+								)}
+								{!isPending &&
+									filtered.map(user => {
+										const status = userStatus(user)
+										const isEnp = user.role === "enp"
+										return (
+											<TableRow key={user.id} className="align-middle">
+												<TableCell>
+													<div className="space-y-0.5">
+														<p className="leading-tight font-medium">{user.name}</p>
+														<p className="text-muted-foreground text-xs leading-tight">
+															{user.email}
+														</p>
+														<p
+															className="text-muted-foreground/70 font-mono text-[0.65rem] leading-tight"
+															title={user.id}
+														>
+															{user.id.slice(0, 8)}… · {formatCreatedAt(user.createdAt)}
+														</p>
+													</div>
+												</TableCell>
+												<TableCell>
+													<Badge variant="secondary" className="font-normal">
+														{ROLE_LABELS[user.role]}
+													</Badge>
+												</TableCell>
+												<TableCell>
+													<div className="flex flex-wrap items-center gap-1.5">
+														<Badge variant={STATUS_BADGE[status]} className="capitalize">
+															{status}
+														</Badge>
+														<span className="text-muted-foreground text-xs capitalize">
+															{user.identityStatus}
+														</span>
+													</div>
+												</TableCell>
+												<TableCell className="text-center">
 													<Switch
 														checked={user.complianceAuditAccess}
-														disabled={complianceAccess.isPending || !user.isActive}
+														disabled={
+															complianceAccess.isPending || !user.isActive || user.role === "admin"
+														}
 														onCheckedChange={checked => void handleComplianceToggle(user, checked)}
-														aria-label={`Toggle compliance access for ${user.name}`}
+														aria-label={`Compliance audit access for ${user.name}`}
+														title={
+															user.role === "admin"
+																? "Admins already have compliance access"
+																: "Grant /compliance audit access"
+														}
 													/>
-													<Badge variant={user.complianceAuditAccess ? "default" : "secondary"}>
-														{user.complianceAuditAccess ? "Granted" : "Off"}
-													</Badge>
-												</div>
-											</TableCell>
-											<TableCell className="text-muted-foreground text-sm capitalize">
-												{user.identityStatus}
-											</TableCell>
-											<TableCell className="text-muted-foreground text-sm">
-												{formatCreatedAt(user.createdAt)}
-											</TableCell>
-											<TableCell className="text-right">
-												{canRevokeCertificate(user) && (
-													<Button
-														variant="destructive"
-														size="sm"
-														disabled={revokeCert.isPending}
-														onClick={() => setRevokeTarget(user)}
-													>
-														Revoke Cert
-													</Button>
-												)}
-												{isCertificateRevoked(user) && (
-													<span className="text-destructive text-xs">Revoked</span>
-												)}
-											</TableCell>
-										</TableRow>
-									)
-								})}
-							{!isPending && !isError && filtered.length === 0 && (
-								<TableRow>
-									<TableCell colSpan={8} className="text-muted-foreground text-center">
-										No users match the current filters.
-									</TableCell>
-								</TableRow>
-							)}
-						</TableBody>
-					</Table>
+												</TableCell>
+												<TableCell>
+													{isEnp ? (
+														<EnpScCommissionBadge user={user} />
+													) : (
+														<span className="text-muted-foreground text-xs">—</span>
+													)}
+												</TableCell>
+												<TableCell>
+													{isEnp ? (
+														<Badge
+															variant={certBadgeVariant(user.certificateStatus)}
+															className="capitalize"
+														>
+															{CERT_STATUS_LABEL[user.certificateStatus]}
+														</Badge>
+													) : (
+														<span className="text-muted-foreground text-xs">—</span>
+													)}
+												</TableCell>
+												<TableCell className="text-right">
+													{isEnp ? (
+														<div className="flex flex-col items-end gap-1.5">
+															{isCertificateRevoked(user) ? (
+																<Button
+																	variant="outline"
+																	size="sm"
+																	className="h-8"
+																	disabled={reinstateCert.isPending}
+																	onClick={() => void reinstateCert.mutateAsync(user.id)}
+																>
+																	{reinstateCert.isPending ? "…" : "Reinstate"}
+																</Button>
+															) : null}
+															<EnpScCommissionEditAction
+																user={user}
+																onSetStatus={status =>
+																	setScCommissionStatus.mutateAsync({
+																		userId: user.id,
+																		status,
+																	})
+																}
+																onSync={() => syncScCommission.mutateAsync(user.id)}
+																isSetting={setScCommissionStatus.isPending}
+																isSyncing={syncScCommission.isPending}
+															/>
+														</div>
+													) : (
+														<span className="text-muted-foreground text-xs">—</span>
+													)}
+												</TableCell>
+											</TableRow>
+										)
+									})}
+								{!isPending && !isError && filtered.length === 0 && (
+									<TableRow>
+										<TableCell colSpan={7} className="text-muted-foreground py-8 text-center">
+											No users match the current filters.
+										</TableCell>
+									</TableRow>
+								)}
+							</TableBody>
+						</Table>
+					</div>
 				</CardContent>
 			</Card>
-
-			<AlertDialog open={!!revokeTarget} onOpenChange={open => !open && setRevokeTarget(null)}>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Revoke Certificate</AlertDialogTitle>
-						<AlertDialogDescription>
-							Are you sure you want to revoke the ENP certificate for{" "}
-							<strong>{revokeTarget?.name}</strong>? This action cannot be undone and will prevent
-							them from performing notarizations.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					{revokeCert.isError && (
-						<p className="text-destructive text-sm">
-							{revokeCert.error instanceof Error
-								? revokeCert.error.message
-								: "Failed to revoke certificate"}
-						</p>
-					)}
-					<AlertDialogFooter>
-						<AlertDialogCancel disabled={revokeCert.isPending}>Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							disabled={revokeCert.isPending}
-							onClick={e => {
-								e.preventDefault()
-								void handleRevokeConfirm()
-							}}
-						>
-							{revokeCert.isPending ? "Revoking…" : "Revoke Certificate"}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
 		</div>
+	)
+}
+
+function EnpScCommissionBadge({ user }: { user: AdminUser }) {
+	const label = user.scCommissionStatus ?? "Not synced"
+
+	return (
+		<div className="flex flex-wrap items-center gap-1.5">
+			<Badge variant={scStatusBadgeVariant(user.scCommissionStatus)} className="capitalize">
+				{label}
+			</Badge>
+			{user.scCommissionStatusAdminOverride ? (
+				<span className="text-muted-foreground text-[0.65rem]">override</span>
+			) : null}
+		</div>
+	)
+}
+
+function EnpScCommissionEditAction({
+	user,
+	onSetStatus,
+	onSync,
+	isSetting,
+	isSyncing,
+}: {
+	user: AdminUser
+	onSetStatus: (status: ScCommissionStatusOption) => Promise<unknown>
+	onSync: () => Promise<unknown>
+	isSetting: boolean
+	isSyncing: boolean
+}) {
+	const [open, setOpen] = React.useState(false)
+
+	return (
+		<Popover open={open} onOpenChange={setOpen}>
+			<PopoverTrigger
+				disabled={!user.isActive}
+				className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-8")}
+			>
+				Edit SC status
+			</PopoverTrigger>
+			<PopoverContent align="end" className="w-56 space-y-3 p-3">
+				<div className="space-y-1">
+					<p className="text-sm font-medium">SC commission</p>
+					<p className="text-muted-foreground text-xs">
+						Override status or pull live data from Supreme Court.
+					</p>
+				</div>
+				<Select
+					value={user.scCommissionStatus ?? ""}
+					disabled={isSetting || !user.isActive}
+					onValueChange={value => {
+						if (!value) return
+						void onSetStatus(value as ScCommissionStatusOption).then(() => setOpen(false))
+					}}
+				>
+					<SelectTrigger className="h-8 w-full text-xs">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						{SC_COMMISSION_STATUS_OPTIONS.map(status => (
+							<SelectItem key={status} value={status} className="capitalize">
+								{status}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+				<Button
+					variant="outline"
+					size="sm"
+					className="h-8 w-full"
+					disabled={isSyncing || !user.isActive}
+					onClick={() => void onSync().then(() => setOpen(false))}
+				>
+					{isSyncing ? "Syncing…" : "Sync from SC"}
+				</Button>
+			</PopoverContent>
+		</Popover>
 	)
 }
 

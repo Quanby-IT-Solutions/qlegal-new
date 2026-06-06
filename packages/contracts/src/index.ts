@@ -56,7 +56,11 @@ export type {
 	LobbyCheckResult,
 	MarkMeetingDocumentPlottedResult,
 	MarkSignedForCurrentUserResult,
+	MeetingEnbSignatureRequest,
+	MeetingEnbSigningStatus,
+	MeetingEnbSigningWsEvent,
 	MeetingSignerParticipant,
+	SignMeetingEnbEntryInput,
 	NotarialSession,
 	SessionChatMessage,
 	SessionRecordingNotice,
@@ -64,6 +68,7 @@ export type {
 	SessionStatus,
 } from "./modules/v1/sessions/sessions.schema.js"
 export type {
+	CheckVpnInput,
 	CheckVpnResult,
 	EmbassyLocation,
 	LobbyLocationStatusInput,
@@ -83,11 +88,22 @@ export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
 export type {
 	BulkScSyncResult,
 	CreateRegistryAct,
+	CreateEnbAccessRequest,
+	DecideEnbAccessRequest,
+	EnbAccessRequest,
 	FinalizeSessionDraftInput,
+	ProtestProceedings,
+	RecordIncompleteAct,
 	RegistryAct,
+	UpsertProtestProceedings,
 } from "./modules/v1/registry/registry.schema.js"
+export { formatEnbEntryNumber, parseDocumentNoFromActNumber } from "./utils/enb-entry-number.js"
 export type {
 	BootstrapRole,
+	DismissCommissionExpiryWarning,
+	DismissGovernmentIdExpiryWarning,
+	SnoozeCommissionExpiryWarning,
+	SnoozeGovernmentIdExpiryWarning,
 	UpdateProfile,
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
@@ -101,8 +117,13 @@ export type {
 	ComplianceExportRequest,
 	ComplianceExportResult,
 	ComplianceListFilter,
+	EnbEntry,
+	EnbInspectFilter,
+	EnbInspectResult,
 	EnbSummary,
 	NotarizedDocument,
+	RequestEnbCopyInput,
+	RequestEnbCopyResult,
 } from "./modules/v1/compliance-audit/compliance-audit.schema.js"
 export type {
 	MaintenanceAudience,

@@ -46,6 +46,7 @@ describe("ComplianceExportService", () => {
 				ptrNo: null,
 				ibpNo: null,
 				notaryAddress: null,
+				scCommissionStatus: null,
 				commissionStatus: "active",
 			},
 		]

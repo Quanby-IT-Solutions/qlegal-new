@@ -23,7 +23,10 @@ export type IpApiTransportMode = "secure_https" | "insecure_http"
 
 export interface IpApiCheckResult {
 	checked: boolean
+	/** True when ip-api `proxy` field is true (VPN/anonymizer). */
 	isProxy: boolean
+	/** True when ip-api `hosting` field is true (datacenter); not used alone to block. */
+	isHosting: boolean
 	countryCode: string | null
 	isp: string | null
 	org: string | null
@@ -58,6 +61,7 @@ export async function checkIpApi(ip: string): Promise<IpApiCheckResult> {
 			return {
 				checked: false,
 				isProxy: false,
+				isHosting: false,
 				countryCode: null,
 				isp: null,
 				org: null,
@@ -72,6 +76,7 @@ export async function checkIpApi(ip: string): Promise<IpApiCheckResult> {
 			return {
 				checked: false,
 				isProxy: false,
+				isHosting: false,
 				countryCode: null,
 				isp: null,
 				org: null,
@@ -81,11 +86,13 @@ export async function checkIpApi(ip: string): Promise<IpApiCheckResult> {
 			}
 		}
 
-		const isProxy = data.proxy === true || data.hosting === true
+		const isProxy = data.proxy === true
+		const isHosting = data.hosting === true
 
 		return {
 			checked: true,
 			isProxy,
+			isHosting,
 			countryCode: data.countryCode ?? null,
 			isp: data.isp ?? null,
 			org: data.org ?? null,
@@ -97,6 +104,7 @@ export async function checkIpApi(ip: string): Promise<IpApiCheckResult> {
 		return {
 			checked: false,
 			isProxy: false,
+			isHosting: false,
 			countryCode: null,
 			isp: null,
 			org: null,

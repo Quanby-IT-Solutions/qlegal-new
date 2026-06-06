@@ -22,6 +22,8 @@ export const env = createEnv({
 
 		// Database
 		DATABASE_URL: z.string(),
+		/** Separate PostgreSQL for Electronic Notarial Book backup (ENB mirror). Optional in dev. */
+		ENB_BACKUP_DATABASE_URL: z.string().optional(),
 
 		// Authentication
 		BETTER_AUTH_SECRET: z.string(),
@@ -249,7 +251,7 @@ export const env = createEnv({
 		SESSION_LOCATION_TOKEN_TTL_MIN: z.coerce.number().int().min(1).max(120).default(5),
 		/** ISO-2 country code the lobby requires (defaults to PH). */
 		SESSION_REQUIRE_COUNTRY: z.string().length(2).default("PH"),
-		/** Radius (km) around a recognised PH embassy that satisfies PRINCIPAL location rule. */
+		/** Legacy embassy radius (km); unused while lobby verification is PH-only. */
 		SESSION_EMBASSY_RADIUS_KM: z.coerce.number().positive().default(1),
 		/** Max GPS accuracy (metres) accepted before the lobby returns `gps_accuracy_low`. */
 		SESSION_GPS_MAX_ACCURACY_M: z.coerce.number().positive().default(200),

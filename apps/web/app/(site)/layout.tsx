@@ -3,6 +3,8 @@ import { redirect } from "next/navigation"
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
+import { EnpCommissionExpiryNotice } from "@/features/dashboard/components/enp-commission-expiry-notice"
+import { GovernmentIdExpiryNotice } from "@/features/dashboard/components/government-id-expiry-notice"
 import { SiteNavServer } from "@/features/navigation/components/site-nav-server"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
@@ -27,6 +29,8 @@ export default async function SiteLayout({
 
 	const shell = (
 		<>
+			<GovernmentIdExpiryNotice />
+			<EnpCommissionExpiryNotice />
 			<SiteNavServer>{children}</SiteNavServer>
 			<SiteRealtimeClient />
 		</>
