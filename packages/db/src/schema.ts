@@ -1067,37 +1067,34 @@ export const enbAccessRequests = createTable(
 )
 
 /** Rule 24-10-14-SC (e): full protest proceedings for drafts, bills, notes. */
-export const registryProtestProceedings = createTable(
-	"registry_protest_proceedings",
-	t => ({
-		registryActId: t
-			.text("registry_act_id")
-			.primaryKey()
-			.references(() => registryActs.id, { onDelete: "cascade" }),
-		demandBy: t.text("demand_by"),
-		demandWhen: t.text("demand_when"),
-		demandWhere: t.text("demand_where"),
-		sumDemanded: t.text("sum_demanded"),
-		presented: t.boolean("presented"),
-		presentationNotes: t.text("presentation_notes"),
-		notices: t
-			.jsonb("notices")
-			.notNull()
-			.default(sql`'[]'::jsonb`)
-			.$type<
-				{
-					toWhom: string
-					manner: string
-					whereMade: string
-					whenDirected: string
-					whereDirected: string
-				}[]
-			>(),
-		otherFacts: t.text("other_facts"),
-		createdAt: t.timestamp("created_at").notNull().defaultNow(),
-		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-	})
-)
+export const registryProtestProceedings = createTable("registry_protest_proceedings", t => ({
+	registryActId: t
+		.text("registry_act_id")
+		.primaryKey()
+		.references(() => registryActs.id, { onDelete: "cascade" }),
+	demandBy: t.text("demand_by"),
+	demandWhen: t.text("demand_when"),
+	demandWhere: t.text("demand_where"),
+	sumDemanded: t.text("sum_demanded"),
+	presented: t.boolean("presented"),
+	presentationNotes: t.text("presentation_notes"),
+	notices: t
+		.jsonb("notices")
+		.notNull()
+		.default(sql`'[]'::jsonb`)
+		.$type<
+			{
+				toWhom: string
+				manner: string
+				whereMade: string
+				whenDirected: string
+				whereDirected: string
+			}[]
+		>(),
+	otherFacts: t.text("other_facts"),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
 
 export const appointmentDocuments = createTable(
 	"appointment_documents",

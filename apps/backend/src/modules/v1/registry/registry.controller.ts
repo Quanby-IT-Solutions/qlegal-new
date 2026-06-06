@@ -173,7 +173,10 @@ export class RegistryController {
 	}
 
 	@Implement(v1.registry.createEnbAccessRequest)
-	@AuditEvent({ eventType: "registry.enb_access_request_created", targetTable: "enb_access_requests" })
+	@AuditEvent({
+		eventType: "registry.enb_access_request_created",
+		targetTable: "enb_access_requests",
+	})
 	async createEnbAccessRequest(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.createEnbAccessRequest).handler(async ({ input, context }) => {
 			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
@@ -183,7 +186,10 @@ export class RegistryController {
 	}
 
 	@Implement(v1.registry.decideEnbAccessRequest)
-	@AuditEvent({ eventType: "registry.enb_access_request_decided", targetTable: "enb_access_requests" })
+	@AuditEvent({
+		eventType: "registry.enb_access_request_decided",
+		targetTable: "enb_access_requests",
+	})
 	async decideEnbAccessRequest(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.decideEnbAccessRequest).handler(async ({ input, context }) => {
 			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
@@ -202,7 +208,10 @@ export class RegistryController {
 	}
 
 	@Implement(v1.registry.upsertProtestProceedings)
-	@AuditEvent({ eventType: "registry.protest_proceedings_saved", targetTable: "registry_protest_proceedings" })
+	@AuditEvent({
+		eventType: "registry.protest_proceedings_saved",
+		targetTable: "registry_protest_proceedings",
+	})
 	async upsertProtestProceedings(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.upsertProtestProceedings).handler(async ({ input, context }) => {
 			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)

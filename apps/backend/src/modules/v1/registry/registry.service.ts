@@ -786,9 +786,7 @@ export class RegistryService {
 			.where(eq(registryActs.enpUserId, enpUserId))
 			.orderBy(desc(registryActs.executedAt), desc(registryActs.createdAt))
 
-		await this.backfillMissingEntryNumbers(
-			rows.map(r => r.row).filter(r => !r.entryNumber?.trim())
-		)
+		await this.backfillMissingEntryNumbers(rows.map(r => r.row).filter(r => !r.entryNumber?.trim()))
 
 		const acts = rows.map(({ row, sessionMode, appointmentPurpose }) =>
 			rowToAct(row, sessionMode ?? null, appointmentPurpose)
@@ -1106,7 +1104,9 @@ export class RegistryService {
 		)
 	}
 
-	private async backfillMissingEntryNumbers(rows: (typeof registryActs.$inferSelect)[]): Promise<void> {
+	private async backfillMissingEntryNumbers(
+		rows: (typeof registryActs.$inferSelect)[]
+	): Promise<void> {
 		if (rows.length === 0) return
 		const now = new Date()
 		for (const row of rows) {
@@ -1832,8 +1832,7 @@ export class RegistryService {
 			.update(enbAccessRequests)
 			.set({
 				outcome: input.outcome,
-				refusalReason:
-					input.outcome === "refused" ? (input.refusalReason?.trim() ?? null) : null,
+				refusalReason: input.outcome === "refused" ? (input.refusalReason?.trim() ?? null) : null,
 				decidedAt: now,
 				updatedAt: now,
 			})

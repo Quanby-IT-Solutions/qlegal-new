@@ -12,7 +12,12 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 
-import { SC_SYNC_LABELS, displayEntryNumber, type RegistryAct, type SCSyncStatus } from "../lib/fixtures"
+import {
+	displayEntryNumber,
+	SC_SYNC_LABELS,
+	type RegistryAct,
+	type SCSyncStatus,
+} from "../lib/fixtures"
 import { scNotarialActLabel } from "../lib/sc-notarial-act-labels"
 import { RegistryExpandPanel } from "./registry-expand-panel"
 import { RegistryNotarizedPdfCell } from "./registry-notarized-pdf-cell"

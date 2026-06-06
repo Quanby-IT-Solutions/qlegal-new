@@ -89,9 +89,7 @@ export class MeetingEnbSigningService {
 				enpUserId: apt.enpUserId,
 				meetingEndedAt: now,
 			})
-			this.log.log(
-				`ENB signing: synced ${created} draft registry act(s) for appointment ${apt.id}`
-			)
+			this.log.log(`ENB signing: synced ${created} draft registry act(s) for appointment ${apt.id}`)
 			await this.createSignatureRequests(apt.id, apt.clientUserId)
 		}
 
@@ -108,9 +106,8 @@ export class MeetingEnbSigningService {
 		const nextApt = updated ?? apt
 		await this.maybeCompleteSigning(nextApt)
 		const status = await this.buildStatus(
-			(
-				await db.select().from(appointments).where(eq(appointments.id, apt.id)).limit(1)
-			)[0] ?? nextApt,
+			(await db.select().from(appointments).where(eq(appointments.id, apt.id)).limit(1))[0] ??
+				nextApt,
 			ctx.userId
 		)
 		await this.emitSigningUpdate(apt.id, status)
@@ -422,7 +419,9 @@ export class MeetingEnbSigningService {
 		return apt
 	}
 
-	private assertAuthenticated(ctx: QlegalSessionContext | null): asserts ctx is QlegalSessionContext {
+	private assertAuthenticated(
+		ctx: QlegalSessionContext | null
+	): asserts ctx is QlegalSessionContext {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 	}
 

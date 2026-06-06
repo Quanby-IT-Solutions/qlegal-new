@@ -159,9 +159,7 @@ export function RegistryExpandPanel({ act }: RegistryExpandPanelProps) {
 												<li key={i}>
 													<span className="font-medium">{p.name}</span>
 													{p.role ? (
-														<span className="text-muted-foreground ml-1 text-xs">
-															({p.role})
-														</span>
+														<span className="text-muted-foreground ml-1 text-xs">({p.role})</span>
 													) : null}
 												</li>
 											))}
@@ -194,10 +192,7 @@ export function RegistryExpandPanel({ act }: RegistryExpandPanelProps) {
 							<DetailField label="Book / page" value={act.location} />
 							<DetailField label="Date & time" value={formatExecutedAt(act.executedAt)} />
 							{act.appointmentPurpose?.trim() ? (
-								<DetailField
-									label="Purpose of request"
-									value={act.appointmentPurpose.trim()}
-								/>
+								<DetailField label="Purpose of request" value={act.appointmentPurpose.trim()} />
 							) : null}
 						</dl>
 					</section>
@@ -246,9 +241,7 @@ export function RegistryExpandPanel({ act }: RegistryExpandPanelProps) {
 								{refreshDoc.isPending ? "Loading…" : "Load verification code from DocOnChain"}
 							</Button>
 						) : (
-							<p className="text-muted-foreground text-xs">
-								No verification code on file yet.
-							</p>
+							<p className="text-muted-foreground text-xs">No verification code on file yet.</p>
 						)}
 						<div className="flex flex-wrap items-center gap-2 border-t pt-3">
 							<RegistryNotarizedPdfCell act={act} />
@@ -289,10 +282,7 @@ export function RegistryExpandPanel({ act }: RegistryExpandPanelProps) {
 						<div className="min-w-0">
 							<dt className="text-muted-foreground text-xs">Project UUID</dt>
 							<dd className="mt-0.5 flex items-center gap-1">
-								<span
-									className="truncate font-mono text-xs"
-									title={act.projectUuid ?? undefined}
-								>
+								<span className="truncate font-mono text-xs" title={act.projectUuid ?? undefined}>
 									{act.projectUuid ?? "—"}
 								</span>
 								{act.projectUuid ? (

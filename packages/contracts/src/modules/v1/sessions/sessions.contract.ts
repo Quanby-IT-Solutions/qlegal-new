@@ -32,9 +32,6 @@ import {
 	MeetingEnbSigningStatusSchema,
 	MeetingIdSchema,
 	MeetingSignerParticipantSchema,
-	SignMeetingEnbEntryInputSchema,
-	SignMeetingEnbEntryResultSchema,
-	StartMeetingEnbSigningResultSchema,
 	NotarialSessionSchema,
 	SendSessionChatInputSchema,
 	SessionChatMessageSchema,
@@ -42,7 +39,10 @@ import {
 	SessionLivenessAppointmentInputSchema,
 	SessionLivenessStatusSchema,
 	SetMeetingDocumentSignersInputSchema,
+	SignMeetingEnbEntryInputSchema,
+	SignMeetingEnbEntryResultSchema,
 	StartHostedLivenessResponseSchema,
+	StartMeetingEnbSigningResultSchema,
 	UpdateSessionStatusSchema,
 } from "./sessions.schema.js"
 

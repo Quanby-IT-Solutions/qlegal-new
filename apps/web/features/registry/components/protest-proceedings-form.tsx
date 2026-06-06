@@ -160,7 +160,10 @@ export function ProtestProceedingsForm({ registryActId }: ProtestProceedingsForm
 				</div>
 				<div className="space-y-1 sm:col-span-2">
 					<Label>Where directed</Label>
-					<Input value={noticeWhereDirected} onChange={e => setNoticeWhereDirected(e.target.value)} />
+					<Input
+						value={noticeWhereDirected}
+						onChange={e => setNoticeWhereDirected(e.target.value)}
+					/>
 				</div>
 			</div>
 			<div className="space-y-1">

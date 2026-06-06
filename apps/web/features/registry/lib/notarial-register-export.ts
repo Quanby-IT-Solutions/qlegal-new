@@ -173,18 +173,15 @@ function formatEnbSignatureWhen(signedAt: string): string {
 	})
 }
 
-function formatEnbSignatureBlock(
-	s: RegistryAct["principalEnbSignatures"][number]
-): string {
+function formatEnbSignatureBlock(s: RegistryAct["principalEnbSignatures"][number]): string {
 	const when = s.signedAt ? formatEnbSignatureWhen(s.signedAt) : ""
 	const ack = s.signatureAcknowledgment?.trim()
 	const caption = ack
 		? `${escapeHtml(s.signerName)} — ${escapeHtml(ack)}`
 		: escapeHtml(s.signerName)
-	const image =
-		s.signatureImageData?.startsWith("data:image") ?
-			`<img src="${s.signatureImageData}" alt="Signature of ${escapeHtml(s.signerName)}" style="max-height:48px;max-width:180px;display:block;margin-bottom:2px;" />`
-		:	""
+	const image = s.signatureImageData?.startsWith("data:image")
+		? `<img src="${s.signatureImageData}" alt="Signature of ${escapeHtml(s.signerName)}" style="max-height:48px;max-width:180px;display:block;margin-bottom:2px;" />`
+		: ""
 	return `${image}<span class="auto" style="font-size:5.5pt;">${caption}${when ? ` (${when})` : ""}</span>`
 }
 
