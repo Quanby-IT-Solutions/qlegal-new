@@ -152,4 +152,62 @@ export class RegistryController {
 			return this.service.refreshActNotarizedDocument(enpUserId, input.id)
 		})
 	}
+
+	@Implement(v1.registry.recordIncompleteAct)
+	@AuditEvent({ eventType: "registry.incomplete_act_recorded", targetTable: "registry_acts" })
+	async recordIncompleteAct(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.recordIncompleteAct).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			applyCommonScenario(getMockScenario(req), "Registry Act")
+			return this.service.recordIncompleteAct(enpUserId, input)
+		})
+	}
+
+	@Implement(v1.registry.listEnbAccessRequests)
+	async listEnbAccessRequests(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.listEnbAccessRequests).handler(async ({ context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			applyCommonScenario(getMockScenario(req), "ENB Access Requests")
+			return this.service.listEnbAccessRequests(enpUserId)
+		})
+	}
+
+	@Implement(v1.registry.createEnbAccessRequest)
+	@AuditEvent({ eventType: "registry.enb_access_request_created", targetTable: "enb_access_requests" })
+	async createEnbAccessRequest(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.createEnbAccessRequest).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			applyCommonScenario(getMockScenario(req), "ENB Access Request")
+			return this.service.createEnbAccessRequest(enpUserId, input)
+		})
+	}
+
+	@Implement(v1.registry.decideEnbAccessRequest)
+	@AuditEvent({ eventType: "registry.enb_access_request_decided", targetTable: "enb_access_requests" })
+	async decideEnbAccessRequest(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.decideEnbAccessRequest).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			applyCommonScenario(getMockScenario(req), "ENB Access Request")
+			return this.service.decideEnbAccessRequest(enpUserId, input)
+		})
+	}
+
+	@Implement(v1.registry.getProtestProceedings)
+	async getProtestProceedings(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.getProtestProceedings).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			applyCommonScenario(getMockScenario(req), "Protest Proceedings")
+			return this.service.getProtestProceedings(enpUserId, input.id)
+		})
+	}
+
+	@Implement(v1.registry.upsertProtestProceedings)
+	@AuditEvent({ eventType: "registry.protest_proceedings_saved", targetTable: "registry_protest_proceedings" })
+	async upsertProtestProceedings(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.upsertProtestProceedings).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			applyCommonScenario(getMockScenario(req), "Protest Proceedings")
+			return this.service.upsertProtestProceedings(enpUserId, input)
+		})
+	}
 }

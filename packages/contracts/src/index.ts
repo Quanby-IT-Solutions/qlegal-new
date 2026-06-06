@@ -56,7 +56,11 @@ export type {
 	LobbyCheckResult,
 	MarkMeetingDocumentPlottedResult,
 	MarkSignedForCurrentUserResult,
+	MeetingEnbSignatureRequest,
+	MeetingEnbSigningStatus,
+	MeetingEnbSigningWsEvent,
 	MeetingSignerParticipant,
+	SignMeetingEnbEntryInput,
 	NotarialSession,
 	SessionChatMessage,
 	SessionRecordingNotice,
@@ -83,9 +87,16 @@ export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
 export type {
 	BulkScSyncResult,
 	CreateRegistryAct,
+	CreateEnbAccessRequest,
+	DecideEnbAccessRequest,
+	EnbAccessRequest,
 	FinalizeSessionDraftInput,
+	ProtestProceedings,
+	RecordIncompleteAct,
 	RegistryAct,
+	UpsertProtestProceedings,
 } from "./modules/v1/registry/registry.schema.js"
+export { formatEnbEntryNumber, parseDocumentNoFromActNumber } from "./utils/enb-entry-number.js"
 export type {
 	BootstrapRole,
 	UpdateProfile,

@@ -407,3 +407,71 @@ export type InitiateMeetingSigningResult = z.infer<typeof InitiateMeetingSigning
 export type MarkSignedForCurrentUserResult = z.infer<typeof MarkSignedForCurrentUserResultSchema>
 export type SessionGuestIntendedRole = z.infer<typeof SessionGuestIntendedRoleSchema>
 export type InviteSessionGuestInput = z.infer<typeof InviteSessionGuestInputSchema>
+
+// --- Meeting ENB principal e-signing (Rule §4) ---
+
+export const MeetingEnbSigningStatusEnum = z.enum(["not_started", "active", "completed"])
+
+export const MeetingIdSchema = z.object({
+	meetingId: z.coerce.string(),
+})
+
+export const MeetingEnbSignatureRequestSchema = z.object({
+	id: z.string(),
+	appointmentId: z.string(),
+	registryActId: z.string(),
+	signerUserId: z.string(),
+	signerRole: z.enum(["principal", "witness"]),
+	signerName: z.string(),
+	entryNumber: z.string(),
+	documentTitle: z.string(),
+	status: z.enum(["pending", "signed"]),
+	signatureAcknowledgment: z.string().nullable(),
+	/** PNG data URL captured from the Syncfusion signature pad. */
+	signatureImageData: z.string().nullable(),
+	signedAt: z.string().nullable(),
+})
+
+export const MeetingEnbSigningStatusSchema = z.object({
+	appointmentId: z.string(),
+	status: MeetingEnbSigningStatusEnum,
+	startedAt: z.string().nullable(),
+	completedAt: z.string().nullable(),
+	totalRequests: z.number().int().nonnegative(),
+	signedCount: z.number().int().nonnegative(),
+	pendingCount: z.number().int().nonnegative(),
+	/** Pending requests for the current user (empty for ENP unless they are also a signer). */
+	myPending: z.array(MeetingEnbSignatureRequestSchema),
+})
+
+export const StartMeetingEnbSigningResultSchema = MeetingEnbSigningStatusSchema
+
+export const SignMeetingEnbEntryInputSchema = z.object({
+	meetingId: z.coerce.string(),
+	requestId: z.string().min(1),
+	/** Typed legal name attestation captured in-session. */
+	signatureAcknowledgment: z.string().min(3).max(500),
+	/** PNG data URL from Syncfusion signature pad (required). */
+	signatureImageData: z
+		.string()
+		.min(32)
+		.max(600_000)
+		.refine(v => v.startsWith("data:image/"), "Signature image must be a data URL"),
+})
+
+export const SignMeetingEnbEntryResultSchema = z.object({
+	ok: z.boolean(),
+	status: MeetingEnbSigningStatusSchema,
+})
+
+export const MeetingEnbSigningWsEventSchema = z.object({
+	appointmentId: z.string(),
+	status: MeetingEnbSigningStatusEnum,
+	pendingCount: z.number().int().nonnegative(),
+	signedCount: z.number().int().nonnegative(),
+})
+
+export type MeetingEnbSigningStatus = z.infer<typeof MeetingEnbSigningStatusSchema>
+export type MeetingEnbSignatureRequest = z.infer<typeof MeetingEnbSignatureRequestSchema>
+export type MeetingEnbSigningWsEvent = z.infer<typeof MeetingEnbSigningWsEventSchema>
+export type SignMeetingEnbEntryInput = z.infer<typeof SignMeetingEnbEntryInputSchema>
