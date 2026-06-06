@@ -2,12 +2,12 @@ import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray } from "drizzle-orm"
 
-import type {
-	MeetingEnbSignatureRequest,
-	MeetingEnbSigningStatus,
-	SignMeetingEnbEntryInput,
+import {
+	formatEnbEntryNumber,
+	type MeetingEnbSignatureRequest,
+	type MeetingEnbSigningStatus,
+	type SignMeetingEnbEntryInput,
 } from "@repo/contracts"
-import { formatEnbEntryNumber } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,

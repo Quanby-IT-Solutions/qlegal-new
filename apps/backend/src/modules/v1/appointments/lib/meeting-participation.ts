@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server"
 import { and, eq } from "drizzle-orm"
 
-import { appointments, sessionRoomGuests, sessionRooms } from "@repo/db/schema"
+import { type appointments, sessionRoomGuests, sessionRooms } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"

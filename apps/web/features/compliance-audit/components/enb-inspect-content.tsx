@@ -198,7 +198,7 @@ export function EnbInspectContent() {
 												{fmt(entry.executedAt)}
 											</TableCell>
 											<TableCell className="text-muted-foreground text-sm">
-												{entry.feePhp != null ? `₱${entry.feePhp}` : "—"}
+												{entry.feePhp !== null ? `₱${entry.feePhp}` : "—"}
 											</TableCell>
 											<TableCell className="text-muted-foreground max-w-0 truncate text-xs">
 												{entry.scStatus}

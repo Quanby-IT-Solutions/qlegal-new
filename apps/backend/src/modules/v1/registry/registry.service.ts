@@ -22,19 +22,19 @@ import {
 } from "drizzle-orm"
 import type { Response } from "express"
 
-import type {
-	BulkScSyncResult,
-	CreateEnbAccessRequest,
-	CreateRegistryAct,
-	DecideEnbAccessRequest,
-	EnbAccessRequest,
-	FinalizeSessionDraftInput,
-	ProtestProceedings,
-	RecordIncompleteAct,
-	RegistryAct,
-	UpsertProtestProceedings,
+import {
+	formatEnbEntryNumber,
+	type BulkScSyncResult,
+	type CreateEnbAccessRequest,
+	type CreateRegistryAct,
+	type DecideEnbAccessRequest,
+	type EnbAccessRequest,
+	type FinalizeSessionDraftInput,
+	type ProtestProceedings,
+	type RecordIncompleteAct,
+	type RegistryAct,
+	type UpsertProtestProceedings,
 } from "@repo/contracts"
-import { formatEnbEntryNumber } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
