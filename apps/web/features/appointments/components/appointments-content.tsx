@@ -31,8 +31,8 @@ import {
 	type Appointment,
 } from "@/features/appointments/api/appointments.hooks"
 import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
-import { EnpCommissionBlockedDialog } from "@/features/dashboard/components/enp-commission-blocked-dialog"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EnpCommissionBlockedDialog } from "@/features/dashboard/components/enp-commission-blocked-dialog"
 import {
 	isEnpCommissionBlocked,
 	type EnpCommissionGateContext,

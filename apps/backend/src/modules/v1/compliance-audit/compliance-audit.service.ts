@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from "@nestjs/common"
-import type { Response } from "express"
 import { randomUUID } from "node:crypto"
 import { and, asc, count, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm"
+import type { Response } from "express"
 
 import {
 	appointmentDocuments,
@@ -137,7 +137,9 @@ export class ComplianceAuditService {
 			ibpNo: row.ibpNo,
 			notaryAddress: row.notaryAddress,
 			scCommissionStatus: row.scCommissionStatus
-				? (normalizeScCommissionStatus(row.scCommissionStatus) as CommissionRecord["scCommissionStatus"])
+				? (normalizeScCommissionStatus(
+						row.scCommissionStatus
+					) as CommissionRecord["scCommissionStatus"])
 				: null,
 			commissionStatus: deriveEnpCommissionRecordStatus(row),
 		}))
@@ -401,11 +403,7 @@ export class ComplianceAuditService {
 		return `av-recording-${id.slice(0, 8)}.bin`
 	}
 
-	async streamAvRecording(
-		id: string,
-		res: Response,
-		opts?: { download?: boolean }
-	): Promise<void> {
+	async streamAvRecording(id: string, res: Response, opts?: { download?: boolean }): Promise<void> {
 		const row = await this.assertAvRecordingFile(id)
 		await this.files.pipeStoredFileToResponse(id, res, {
 			download: opts?.download,

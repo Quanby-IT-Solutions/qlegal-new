@@ -132,8 +132,8 @@ export function EnbInspectContent() {
 						<a href="/compliance/enbs" className="text-foreground font-medium underline">
 							Electronic Notarial Books
 						</a>{" "}
-						or enter ENP user ID and book number. Entries load automatically and access is logged for
-						the ENF.
+						or enter ENP user ID and book number. Entries load automatically and access is logged
+						for the ENF.
 					</p>
 				</CardContent>
 			</Card>
@@ -159,7 +159,7 @@ export function EnbInspectContent() {
 						</p>
 					</CardHeader>
 					<CardContent className="space-y-4">
-						<Table className="table-fixed min-w-[56rem]">
+						<Table className="min-w-[56rem] table-fixed">
 							<TableHeader>
 								<TableRow>
 									<TableHead className="w-[7.5rem]">Act #</TableHead>
@@ -198,7 +198,7 @@ export function EnbInspectContent() {
 												{fmt(entry.executedAt)}
 											</TableCell>
 											<TableCell className="text-muted-foreground text-sm">
-												{entry.feePhp != null ? `₱${entry.feePhp}` : "—"}
+												{entry.feePhp !== null ? `₱${entry.feePhp}` : "—"}
 											</TableCell>
 											<TableCell className="text-muted-foreground max-w-0 truncate text-xs">
 												{entry.scStatus}

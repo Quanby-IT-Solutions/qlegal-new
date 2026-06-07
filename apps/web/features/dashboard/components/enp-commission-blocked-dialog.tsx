@@ -4,6 +4,7 @@ import Link from "next/link"
 
 import type { UserProfile } from "@repo/contracts"
 
+import { buttonVariants } from "@/core/components/ui/button"
 import {
 	Dialog,
 	DialogContent,
@@ -11,9 +12,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
-import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-
 import {
 	enpCommissionBlockedBody,
 	enpCommissionGateContextLine,
@@ -47,7 +46,9 @@ export function EnpCommissionBlockedDialog({
 						</DialogDescription>
 					</DialogHeader>
 					<div className="border-destructive/30 bg-destructive/5 rounded-lg border px-4 py-3 text-sm">
-						<p className="text-destructive/90 leading-relaxed">{enpCommissionBlockedBody(profile)}</p>
+						<p className="text-destructive/90 leading-relaxed">
+							{enpCommissionBlockedBody(profile)}
+						</p>
 					</div>
 				</div>
 				<div className="px-5 py-4">

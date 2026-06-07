@@ -115,83 +115,83 @@ export function RegistryTable({
 							)
 
 							return (
-							<React.Fragment key={act.id}>
-								<TableRow
-									className={cn(
-										"cursor-pointer",
-										expandedId === act.id && "bg-muted/40 hover:bg-muted/40"
-									)}
-									onClick={() => toggleExpanded(act.id)}
-								>
-									<TableCell className="text-muted-foreground text-xs">
-										{expandedId === act.id ? "▾" : "▸"}
-									</TableCell>
-									<TableCell className="font-mono text-xs">
-										<span className="block truncate" title={displayEntryNumber(act)}>
-											{displayEntryNumber(act)}
-										</span>
-										{act.completionStatus === "incomplete" ? (
-											<Badge variant="outline" className="mt-1 text-[9px]">
-												Incomplete
-											</Badge>
-										) : null}
-										{pendingCtc ? (
-											<Badge variant="secondary" className="mt-1 text-[9px]">
-												CTC pending
-											</Badge>
-										) : null}
-									</TableCell>
-									<TableCell className="text-xs">{act.date}</TableCell>
-									<TableCell className="truncate text-xs" title={act.documentTitle}>
-										{act.documentTitle}
-									</TableCell>
-									<TableCell className="truncate text-xs" title={scNotarialActLabel(act.actType)}>
-										{scNotarialActLabel(act.actType)}
-									</TableCell>
-									<TableCell className="text-right text-xs tabular-nums">
-										₱{act.fee.toLocaleString()}
-									</TableCell>
-									<TableCell>
-										<Badge variant={SC_VARIANT[act.scSync]} className="text-[10px]">
-											{SC_SYNC_LABELS[act.scSync]}
-										</Badge>
-									</TableCell>
-									<TableCell className="truncate text-xs" title={act.nrid}>
-										{act.nrid}
-									</TableCell>
-									<TableCell
-										className="truncate font-mono text-xs"
-										title={act.projectUuid ?? undefined}
+								<React.Fragment key={act.id}>
+									<TableRow
+										className={cn(
+											"cursor-pointer",
+											expandedId === act.id && "bg-muted/40 hover:bg-muted/40"
+										)}
+										onClick={() => toggleExpanded(act.id)}
 									>
-										{act.projectUuid ?? "—"}
-									</TableCell>
-									<TableCell
-										onClick={e => e.stopPropagation()}
-										className="align-top whitespace-normal"
-									>
-										<RegistryNotarizedPdfCell act={act} />
-									</TableCell>
-									<TableCell onClick={e => e.stopPropagation()} className="whitespace-normal">
-										<ScSyncButton act={act} runSync={runSync} />
-									</TableCell>
-								</TableRow>
-								{expandedId === act.id ? (
-									<TableRow className="hover:bg-transparent">
-										<TableCell colSpan={11} className="min-w-0 p-0 whitespace-normal">
-											<div
-												className="bg-muted/30 sticky left-0 border-t"
-												style={panelWidth > 0 ? { width: panelWidth } : undefined}
-											>
-												<RegistryExpandPanel
-													act={act}
-													accessRequests={actAccessRequests}
-													onReviewAccessRequest={onReviewEnbRequest}
-												/>
-											</div>
+										<TableCell className="text-muted-foreground text-xs">
+											{expandedId === act.id ? "▾" : "▸"}
+										</TableCell>
+										<TableCell className="font-mono text-xs">
+											<span className="block truncate" title={displayEntryNumber(act)}>
+												{displayEntryNumber(act)}
+											</span>
+											{act.completionStatus === "incomplete" ? (
+												<Badge variant="outline" className="mt-1 text-[9px]">
+													Incomplete
+												</Badge>
+											) : null}
+											{pendingCtc ? (
+												<Badge variant="secondary" className="mt-1 text-[9px]">
+													CTC pending
+												</Badge>
+											) : null}
+										</TableCell>
+										<TableCell className="text-xs">{act.date}</TableCell>
+										<TableCell className="truncate text-xs" title={act.documentTitle}>
+											{act.documentTitle}
+										</TableCell>
+										<TableCell className="truncate text-xs" title={scNotarialActLabel(act.actType)}>
+											{scNotarialActLabel(act.actType)}
+										</TableCell>
+										<TableCell className="text-right text-xs tabular-nums">
+											₱{act.fee.toLocaleString()}
+										</TableCell>
+										<TableCell>
+											<Badge variant={SC_VARIANT[act.scSync]} className="text-[10px]">
+												{SC_SYNC_LABELS[act.scSync]}
+											</Badge>
+										</TableCell>
+										<TableCell className="truncate text-xs" title={act.nrid}>
+											{act.nrid}
+										</TableCell>
+										<TableCell
+											className="truncate font-mono text-xs"
+											title={act.projectUuid ?? undefined}
+										>
+											{act.projectUuid ?? "—"}
+										</TableCell>
+										<TableCell
+											onClick={e => e.stopPropagation()}
+											className="align-top whitespace-normal"
+										>
+											<RegistryNotarizedPdfCell act={act} />
+										</TableCell>
+										<TableCell onClick={e => e.stopPropagation()} className="whitespace-normal">
+											<ScSyncButton act={act} runSync={runSync} />
 										</TableCell>
 									</TableRow>
-								) : null}
-							</React.Fragment>
+									{expandedId === act.id ? (
+										<TableRow className="hover:bg-transparent">
+											<TableCell colSpan={11} className="min-w-0 p-0 whitespace-normal">
+												<div
+													className="bg-muted/30 sticky left-0 border-t"
+													style={panelWidth > 0 ? { width: panelWidth } : undefined}
+												>
+													<RegistryExpandPanel
+														act={act}
+														accessRequests={actAccessRequests}
+														onReviewAccessRequest={onReviewEnbRequest}
+													/>
+												</div>
+											</TableCell>
+										</TableRow>
+									) : null}
+								</React.Fragment>
 							)
 						})}
 					</TableBody>

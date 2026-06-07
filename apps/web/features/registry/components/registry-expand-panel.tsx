@@ -19,6 +19,7 @@ import { env } from "@/env"
 import { useRegistryRefreshNotarizedDocumentMutation } from "../api/registry.hooks"
 import { displayEntryNumber, notarizedPdfDownloadFilename, type RegistryAct } from "../lib/fixtures"
 import { scNotarialActLabel, scNotarizationMode } from "../lib/sc-notarial-act-labels"
+import { ProtestProceedingsForm } from "./protest-proceedings-form"
 
 function formatRegistryDateTime(iso: string): string {
 	const date = new Date(iso)
@@ -199,9 +200,31 @@ export function RegistryExpandPanel({
 					<Badge variant="outline" className="text-xs">
 						{scMode}
 					</Badge>
+					{act.completionStatus === "incomplete" ? (
+						<Badge variant="outline" className="text-xs">
+							Incomplete
+						</Badge>
+					) : null}
 				</div>
 				<h3 className="wrap-break-word text-base font-semibold leading-snug">{act.documentTitle}</h3>
 			</div>
+
+			{act.completionStatus === "incomplete" ? (
+				<div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
+					{act.incompleteReason ? (
+						<p>
+							<span className="font-medium">Reason:</span> {act.incompleteReason}
+						</p>
+					) : null}
+					{act.incompleteCircumstances ? (
+						<p className={act.incompleteReason ? "mt-1" : undefined}>
+							<span className="font-medium">Circumstances:</span> {act.incompleteCircumstances}
+						</p>
+					) : null}
+				</div>
+			) : null}
+
+			{act.actType === "protest" ? <ProtestProceedingsForm registryActId={act.id} /> : null}
 
 			{/* Entry details — single compact block */}
 			<div className="bg-background grid min-w-0 gap-4 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -210,6 +233,9 @@ export function RegistryExpandPanel({
 				<DetailRow label="Book / page" value={bookPage} />
 				<DetailRow label="Date & time" value={formatRegistryDateTime(act.executedAt)} />
 				{act.location ? <DetailRow label="Location" value={act.location} /> : null}
+				{act.appointmentPurpose?.trim() ? (
+					<DetailRow label="Purpose of request" value={act.appointmentPurpose.trim()} />
+				) : null}
 				<DetailRow label="Fee" value={`₱${act.fee.toLocaleString()}`} />
 			</div>
 
@@ -374,6 +400,24 @@ export function RegistryExpandPanel({
 					{act.projectUuid ? <IdRow label="Project UUID" value={act.projectUuid} /> : null}
 				</div>
 			</div>
+
+			{act.scSync === "failed" && act.scFailureReason ? (
+				<div className="bg-destructive/10 border-destructive/20 rounded-lg border p-4">
+					<div className="flex flex-wrap items-center gap-2">
+						<Badge variant="destructive" className="text-[10px]">
+							SC sync failed
+						</Badge>
+						{act.scFailureTimestamp ? (
+							<span className="text-muted-foreground text-xs">
+								{formatRegistryDateTime(act.scFailureTimestamp)}
+							</span>
+						) : null}
+					</div>
+					<p className="text-destructive mt-2 text-sm leading-relaxed break-words">
+						{act.scFailureReason}
+					</p>
+				</div>
+			) : null}
 		</div>
 	)
 }

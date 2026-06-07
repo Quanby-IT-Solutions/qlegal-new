@@ -17,7 +17,6 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Switch } from "@/core/components/ui/switch"
-import { cn } from "@/core/lib/utils"
 import {
 	Table,
 	TableBody,
@@ -26,6 +25,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
+import { cn } from "@/core/lib/utils"
 import {
 	useAdminUsersQuery,
 	useReinstateCertificateMutation,
@@ -217,7 +217,7 @@ export function AdminUsersContent() {
 											<TableRow key={user.id} className="align-middle">
 												<TableCell>
 													<div className="space-y-0.5">
-														<p className="font-medium leading-tight">{user.name}</p>
+														<p className="leading-tight font-medium">{user.name}</p>
 														<p className="text-muted-foreground text-xs leading-tight">
 															{user.email}
 														</p>
@@ -248,13 +248,9 @@ export function AdminUsersContent() {
 													<Switch
 														checked={user.complianceAuditAccess}
 														disabled={
-															complianceAccess.isPending ||
-															!user.isActive ||
-															user.role === "admin"
+															complianceAccess.isPending || !user.isActive || user.role === "admin"
 														}
-														onCheckedChange={checked =>
-															void handleComplianceToggle(user, checked)
-														}
+														onCheckedChange={checked => void handleComplianceToggle(user, checked)}
 														aria-label={`Compliance audit access for ${user.name}`}
 														title={
 															user.role === "admin"
@@ -386,7 +382,7 @@ function EnpScCommissionEditAction({
 					}}
 				>
 					<SelectTrigger className="h-8 w-full text-xs">
-						<SelectValue placeholder="Set status" />
+						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
 						{SC_COMMISSION_STATUS_OPTIONS.map(status => (

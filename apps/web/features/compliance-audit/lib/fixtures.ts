@@ -16,6 +16,7 @@ export const FIXTURE_COMMISSION_RECORDS: CommissionRecord[] = [
 		ptrNo: "PTR-88921",
 		ibpNo: "IBP-55219",
 		notaryAddress: "Makati City, Metro Manila",
+		scCommissionStatus: "active",
 		commissionStatus: "active",
 	},
 ]
@@ -44,6 +45,7 @@ export const FIXTURE_NOTARIZED_DOCUMENTS: NotarizedDocument[] = [
 		executedAt: "2026-05-18T10:30:00.000Z",
 		scStatus: "synced",
 		hasDocument: true,
+		documentFileObjectId: null,
 	},
 ]
 

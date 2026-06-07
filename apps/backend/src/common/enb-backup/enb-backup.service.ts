@@ -97,13 +97,10 @@ export class EnbBackupService implements OnModuleInit {
 				})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			const schemaHint =
-				/column|does not exist|42703/i.test(msg)
-					? " Run `pnpm db:push:enb-backup` to migrate the ENB backup database."
-					: ""
-			this.log.error(
-				`ENB backup sync failed for act ${row.id}: ${msg.slice(0, 300)}${schemaHint}`
-			)
+			const schemaHint = /column|does not exist|42703/i.test(msg)
+				? " Run `pnpm db:push:enb-backup` to migrate the ENB backup database."
+				: ""
+			this.log.error(`ENB backup sync failed for act ${row.id}: ${msg.slice(0, 300)}${schemaHint}`)
 		}
 	}
 

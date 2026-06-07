@@ -68,6 +68,7 @@ export type {
 	SessionStatus,
 } from "./modules/v1/sessions/sessions.schema.js"
 export type {
+	CheckVpnInput,
 	CheckVpnResult,
 	EmbassyLocation,
 	LobbyLocationStatusInput,
@@ -103,6 +104,10 @@ export type {
 export { formatEnbEntryNumber, parseDocumentNoFromActNumber } from "./utils/enb-entry-number.js"
 export type {
 	BootstrapRole,
+	DismissCommissionExpiryWarning,
+	DismissGovernmentIdExpiryWarning,
+	SnoozeCommissionExpiryWarning,
+	SnoozeGovernmentIdExpiryWarning,
 	UpdateProfile,
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"

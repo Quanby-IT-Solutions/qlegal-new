@@ -149,10 +149,7 @@ export function GovernmentIdExpiryNotice() {
 				>
 					<HugeiconsIcon icon={Alert02FreeIcons} className="size-4 shrink-0" strokeWidth={2} />
 					<span>{governmentIdSuppressedBannerMessage(validation, expiryLabel)}</span>
-					<Link
-						href="/profile?focus=kyc"
-						className="font-semibold underline underline-offset-2"
-					>
+					<Link href="/profile?focus=kyc" className="font-semibold underline underline-offset-2">
 						Identity verification
 					</Link>
 				</div>
@@ -262,7 +259,7 @@ export function GovernmentIdExpiryNotice() {
 								variant="outline"
 								onClick={event => {
 									event.preventDefault()
-									void snooze.mutateAsync({}).then(() => setWarningOpen(false))
+									void snooze.mutateAsync().then(() => setWarningOpen(false))
 								}}
 							>
 								{snooze.isPending ? "Saving…" : "Remind me later"}
@@ -283,8 +280,9 @@ export function GovernmentIdExpiryNotice() {
 							</AlertDialogAction>
 						</div>
 						<p className="text-muted-foreground text-[0.65rem] leading-snug">
-							Remind me later hides this notice for 24 hours. Dismiss for now hides it until the next
-							warning milestone (or until your ID expiration date changes after a new verification).
+							Remind me later hides this notice for 24 hours. Dismiss for now hides it until the
+							next warning milestone (or until your ID expiration date changes after a new
+							verification).
 						</p>
 					</div>
 				</AlertDialogContent>

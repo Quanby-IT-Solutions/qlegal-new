@@ -48,12 +48,7 @@ export function VpnDetectedDialog({
 
 	return (
 		<Dialog open={open}>
-			<DialogContent
-				className="sm:max-w-md"
-				showCloseButton={false}
-				onPointerDownOutside={e => e.preventDefault()}
-				onEscapeKeyDown={e => e.preventDefault()}
-			>
+			<DialogContent className="sm:max-w-md" showCloseButton={false}>
 				<DialogHeader className="text-center sm:text-center">
 					<div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-red-100 dark:bg-red-900/20">
 						<HugeiconsIcon

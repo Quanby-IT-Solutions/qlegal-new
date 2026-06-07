@@ -1,8 +1,8 @@
+import { formatEnbEntryNumber as formatEntry } from "@repo/contracts"
+
 /** SC entry number: Document No.-Page No.-Month No.-Year (e.g. `1-001-04-2026`). */
 
 export { formatEnbEntryNumber, parseDocumentNoFromActNumber } from "@repo/contracts"
-
-import { formatEnbEntryNumber as formatEntry } from "@repo/contracts"
 
 /** @deprecated Use formatEnbEntryNumber from @repo/contracts */
 export function formatScEntryNo(input: {
