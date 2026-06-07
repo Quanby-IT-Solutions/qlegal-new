@@ -5,7 +5,7 @@ import { Csv01Icon, Pdf01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { RegistryAct as RegistryActApi, UserProfile } from "@repo/contracts"
+import type { EnbAccessRequest, RegistryAct as RegistryActApi, UserProfile } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
@@ -18,7 +18,11 @@ import {
 } from "@/core/components/ui/select"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
-import { useRegistryActsQuery, useRegistryBulkScSyncMutation } from "../api/registry.hooks"
+import {
+	useEnbAccessRequestsQuery,
+	useRegistryActsQuery,
+	useRegistryBulkScSyncMutation,
+} from "../api/registry.hooks"
 import {
 	displayEntryNumber,
 	generateCsvContent,
@@ -47,7 +51,9 @@ export function RegistryContent() {
 	const isEnp = role === "enp"
 
 	const listQ = useRegistryActsQuery(Boolean(isEnp && !profileQ.isPending))
+	const enbRequestsQ = useEnbAccessRequestsQuery(Boolean(isEnp && !profileQ.isPending))
 	const bulkMutation = useRegistryBulkScSyncMutation()
+	const [decideRequestId, setDecideRequestId] = React.useState<string | null>(null)
 
 	const rawList = Array.isArray(listQ.data) ? (listQ.data as RegistryActApi[]) : []
 	const acts = React.useMemo(() => rawList.map(mapApiRegistryActToRow), [rawList])
@@ -96,6 +102,38 @@ export function RegistryContent() {
 		).length
 		return { total, monthly, pendingSync }
 	}, [acts])
+
+	const enbRequestsFromActs = React.useMemo(() => {
+		const map = new Map<string, EnbAccessRequest>()
+		for (const act of acts) {
+			for (const req of act.enbAccessRequests ?? []) {
+				map.set(req.id, req)
+			}
+		}
+		return [...map.values()]
+	}, [acts])
+
+	const enbRequestsFromQuery: EnbAccessRequest[] = Array.isArray(enbRequestsQ.data)
+		? (enbRequestsQ.data as EnbAccessRequest[])
+		: []
+
+	const enbRequests = React.useMemo(() => {
+		const map = new Map<string, EnbAccessRequest>()
+		for (const req of enbRequestsFromActs) map.set(req.id, req)
+		for (const req of enbRequestsFromQuery) map.set(req.id, req)
+		return [...map.values()].sort(
+			(a, b) => new Date(b.requestedAt).getTime() - new Date(a.requestedAt).getTime()
+		)
+	}, [enbRequestsFromActs, enbRequestsFromQuery])
+
+	const pendingCtcCount = enbRequests.filter(
+		r => r.certifiedTrueCopy && r.outcome === "pending"
+	).length
+
+	const reviewEnbRequest = React.useCallback((request: EnbAccessRequest) => {
+		setDecideRequestId(request.id)
+		document.getElementById("enb-access-requests")?.scrollIntoView({ behavior: "smooth" })
+	}, [])
 
 	const registryActOptions = React.useMemo(
 		() =>
@@ -181,6 +219,24 @@ export function RegistryContent() {
 
 			<RegistryKpiTiles total={kpis.total} monthly={kpis.monthly} pendingSync={kpis.pendingSync} />
 
+			{pendingCtcCount > 0 ? (
+				<div className="bg-primary/10 border-primary/30 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
+					<p>
+						<strong className="font-medium">{pendingCtcCount}</strong> principal certified true
+						copy request{pendingCtcCount === 1 ? "" : "s"} need your review.
+					</p>
+					<Button
+						size="sm"
+						variant="secondary"
+						onClick={() =>
+							document.getElementById("enb-access-requests")?.scrollIntoView({ behavior: "smooth" })
+						}
+					>
+						Review requests
+					</Button>
+				</div>
+			) : null}
+
 			<div className="bg-muted/40 rounded-lg border px-4 py-3 text-sm">
 				<p className="text-muted-foreground">
 					Registry entries follow the Supreme Court Electronic Notarial Register (16 columns).
@@ -239,9 +295,13 @@ export function RegistryContent() {
 				</div>
 			</div>
 
-			<div className="overflow-x-auto rounded-lg border">
-				<RegistryTable acts={paged} runSync={runSync} emptyMessage={tableEmptyMessage} />
-			</div>
+			<RegistryTable
+				acts={paged}
+				runSync={runSync}
+				emptyMessage={tableEmptyMessage}
+				enbAccessRequests={enbRequests}
+				onReviewEnbRequest={reviewEnbRequest}
+			/>
 
 			{filtered.length > 0 && (
 				<div className="flex items-center justify-between">
@@ -285,7 +345,15 @@ export function RegistryContent() {
 			<RecordIncompleteActDialog open={incompleteOpen} onOpenChange={setIncompleteOpen} />
 
 			<div className="rounded-lg border p-4">
-				<EnbAccessRequestsPanel registryActOptions={registryActOptions} />
+				<EnbAccessRequestsPanel
+					registryActOptions={registryActOptions}
+					requests={enbRequests}
+					isLoading={enbRequestsQ.isLoading}
+					isError={enbRequestsQ.isError}
+					onRetry={() => void enbRequestsQ.refetch()}
+					openDecideRequestId={decideRequestId}
+					onOpenDecideRequestIdChange={setDecideRequestId}
+				/>
 			</div>
 		</div>
 	)

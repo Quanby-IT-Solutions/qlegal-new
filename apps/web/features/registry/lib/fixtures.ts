@@ -1,4 +1,4 @@
-import type { RegistryAct as RegistryActApi } from "@repo/contracts"
+import type { EnbAccessRequest, RegistryAct as RegistryActApi } from "@repo/contracts"
 
 import { formatScEntryNo } from "./sc-entry-number"
 import { scNotarialActLabel } from "./sc-notarial-act-labels"
@@ -82,6 +82,8 @@ export interface RegistryAct {
 	projectUuid: string | null
 	/** DOC Verify code from DocOnChain vault (on sealed PDF / QR). */
 	documentCode: string | null
+	/** ENB inspect/copy and CTC requests linked to this registry entry. */
+	enbAccessRequests: EnbAccessRequest[]
 	scFailureReason: string | null
 	scFailureTimestamp: string | null
 	pdfUploadPending: boolean

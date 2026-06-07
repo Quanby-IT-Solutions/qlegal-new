@@ -57,4 +57,12 @@ export class SignedController {
 			return this.service.listDocuments(ctx)
 		})
 	}
+
+	@Implement(v1.signed.requestCertifiedTrueCopy)
+	async requestCertifiedTrueCopy(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.signed.requestCertifiedTrueCopy).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return this.service.requestCertifiedTrueCopy(ctx, input)
+		})
+	}
 }

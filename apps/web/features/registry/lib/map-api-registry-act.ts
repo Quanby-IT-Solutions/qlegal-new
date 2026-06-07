@@ -106,5 +106,6 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 				: null,
 		pdfUploadPending: !api.documentUrl?.trim(),
 		commissionInactive: false,
+		enbAccessRequests: api.enbAccessRequests ?? [],
 	}
 }
