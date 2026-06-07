@@ -58,8 +58,8 @@ export function RequestCtcModal({
 
 	return (
 		<Dialog open={open} disablePointerDismissal onOpenChange={next => !isSubmitting && onOpenChange(next)}>
-			<DialogContent className="max-w-lg" showCloseButton={!isSubmitting}>
-				<DialogHeader>
+			<DialogContent className="max-w-4xl gap-4 sm:max-w-[min(100vw-2rem,56rem)]" showCloseButton={!isSubmitting}>
+				<DialogHeader className="text-left">
 					<DialogTitle className="text-sm">Request certified true copy</DialogTitle>
 					<DialogDescription className="text-xs leading-relaxed">
 						Your request is sent to {enpName} for review. Identity on file and your e-signature are
@@ -73,57 +73,71 @@ export function RequestCtcModal({
 					</p>
 				) : null}
 
-				<div className="space-y-3 text-xs">
-					<div className="bg-muted/50 rounded-md border px-3 py-2">
-						<p>
-							<span className="text-muted-foreground">Document:</span>{" "}
-							<span className="font-medium">{documentTitle}</span>
-						</p>
-						{entryHint ? (
-							<p className="mt-1">
-								<span className="text-muted-foreground">Registry entry:</span>{" "}
-								<span className="font-mono font-medium">{entryHint}</span>
+				<div className="grid gap-5 text-xs lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-start">
+					<div className="space-y-3">
+						<div className="bg-muted/50 rounded-md border px-3 py-2">
+							<p>
+								<span className="text-muted-foreground">Document:</span>{" "}
+								<span className="font-medium">{documentTitle}</span>
 							</p>
-						) : null}
-					</div>
+							{entryHint ? (
+								<p className="mt-1">
+									<span className="text-muted-foreground">Registry entry:</span>{" "}
+									<span className="font-mono font-medium">{entryHint}</span>
+								</p>
+							) : null}
+						</div>
 
-					<div className="space-y-1.5">
-						<p className="text-muted-foreground">Acknowledgment</p>
-						<div className="bg-muted/40 rounded-md border px-3 py-2">
-							<p className="text-xs leading-relaxed">{ACK_TEXT}</p>
+						<div className="space-y-1.5">
+							<p className="text-muted-foreground">Acknowledgment</p>
+							<div className="bg-muted/40 rounded-md border px-3 py-2">
+								<p className="text-xs leading-relaxed">{ACK_TEXT}</p>
+							</div>
+						</div>
+
+						<div className="grid gap-3 sm:grid-cols-2">
+							<div className="space-y-2">
+								<Label htmlFor="ctc-address">Your address</Label>
+								<Textarea
+									id="ctc-address"
+									value={address}
+									onChange={e => setAddress(e.target.value)}
+									rows={4}
+									disabled={isSubmitting}
+									className="min-h-24 resize-none"
+								/>
+							</div>
+
+							<div className="space-y-2">
+								<Label htmlFor="ctc-purpose">Lawful purpose</Label>
+								<Textarea
+									id="ctc-purpose"
+									value={purpose}
+									onChange={e => setPurpose(e.target.value)}
+									placeholder="e.g. Submission to BIR, bank loan application, court filing"
+									rows={4}
+									disabled={isSubmitting}
+									className="min-h-24 resize-none"
+								/>
+							</div>
 						</div>
 					</div>
 
-					<div className="space-y-2">
-						<Label htmlFor="ctc-address">Your address</Label>
-						<Textarea
-							id="ctc-address"
-							value={address}
-							onChange={e => setAddress(e.target.value)}
-							rows={2}
-							disabled={isSubmitting}
+					<div className="space-y-2 lg:pt-1">
+						<EnbSignaturePad
+							ref={padRef}
+							disabled={isSubmitting || !kycVerified}
+							className="h-full"
+							padHeight={160}
 						/>
 					</div>
-
-					<div className="space-y-2">
-						<Label htmlFor="ctc-purpose">Lawful purpose</Label>
-						<Textarea
-							id="ctc-purpose"
-							value={purpose}
-							onChange={e => setPurpose(e.target.value)}
-							placeholder="e.g. Submission to BIR, bank loan application, court filing"
-							rows={3}
-							disabled={isSubmitting}
-						/>
-					</div>
-
-					<EnbSignaturePad ref={padRef} disabled={isSubmitting || !kycVerified} />
-					{signatureError ? (
-						<p className="text-destructive text-xs" role="alert">
-							{signatureError}
-						</p>
-					) : null}
 				</div>
+
+				{signatureError ? (
+					<p className="text-destructive text-xs" role="alert">
+						{signatureError}
+					</p>
+				) : null}
 
 				<DialogFooter className="gap-2 sm:justify-end">
 					<Button
@@ -153,7 +167,7 @@ export function RequestCtcModal({
 							}
 							const signatureImageData = padRef.current?.getSignatureDataUrl()
 							if (!signatureImageData) {
-								setSignatureError("Please draw your signature in the pad above.")
+								setSignatureError("Please draw your signature in the pad.")
 								return
 							}
 							onSubmit({

@@ -177,8 +177,8 @@ export function SignedContent() {
 		<div className="space-y-3">
 			<div className="bg-muted/40 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
 				<p className="text-muted-foreground">
-					Need an official certified true copy? Use the button on each document below. You can also
-					verify a notarized PDF on our public checker.
+					Request a certified true copy for each document you need. View and download unlock after
+					your notary approves. You can also verify a notarized PDF on our public checker.
 				</p>
 				<VerifyDocumentLink variant="secondary">Verify a document</VerifyDocumentLink>
 			</div>

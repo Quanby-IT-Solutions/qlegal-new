@@ -11,10 +11,23 @@ import { useTheme } from "next-themes"
 import { Logo } from "@/core/components/logo"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Button } from "@/core/components/ui/button"
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/core/components/ui/dropdown-menu"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
-import { getNavItemsByRole, type SiteRole } from "@/features/navigation/nav-config"
+import {
+	getNavItemsByRole,
+	isNavItemActive,
+	navItemDisplayLabel,
+	partitionNavItems,
+	type NavItem,
+	type SiteRole,
+} from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 // Premium Inline SVGs for Visual Identity
@@ -322,6 +335,40 @@ const mockQuickActions: Record<string, QuickAction[]> = {
 	witness: [{ label: "Join Active Session" }],
 }
 
+function DesktopNavLink({
+	item,
+	isActive,
+	unreadMsgCount,
+}: {
+	item: NavItem
+	isActive: boolean
+	unreadMsgCount: number
+}) {
+	return (
+		<Link
+			href={item.href as Route}
+			className={cn(
+				"font-poppins relative flex h-14 shrink-0 items-center px-2.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors duration-200 outline-none xl:px-3 xl:text-[13px]",
+				isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+			)}
+		>
+			{navItemDisplayLabel(item, true)}
+			{item.href === "/messages" && unreadMsgCount > 0 && (
+				<span className="bg-accent shadow-accent/50 absolute -top-0.5 -right-1 flex size-4 items-center justify-center rounded-full text-[9px] font-bold text-white shadow-sm">
+					{unreadMsgCount > 9 ? "9+" : unreadMsgCount}
+				</span>
+			)}
+			{isActive ? (
+				<motion.div
+					layoutId="qlegal-nav-active-indicator"
+					className="from-primary via-accent absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-gradient-to-r to-pink-500"
+					transition={{ type: "spring", stiffness: 380, damping: 30 }}
+				/>
+			) : null}
+		</Link>
+	)
+}
+
 export function SiteNav({
 	user,
 	role,
@@ -354,12 +401,9 @@ export function SiteNav({
 
 	const activeRole: SiteRole = role || "client"
 	const baseNavItems = getNavItemsByRole(activeRole)
-	// Compliance audit nav disabled while investigating meeting notarized PDF flow.
 	const visibleNavItems = baseNavItems
-	// const visibleNavItems =
-	// 	complianceAuditAccess && !baseNavItems.some(item => item.href === "/compliance")
-	// 		? [...baseNavItems, { label: "Compliance Audit", href: "/compliance" as Route }]
-	// 		: baseNavItems
+	const { primary: primaryNavItems, overflow: overflowNavItems } = partitionNavItems(visibleNavItems)
+	const overflowActive = overflowNavItems.some(item => isNavItemActive(pathname, item.href))
 
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
@@ -424,11 +468,11 @@ export function SiteNav({
 			<SiteRealtimeClient />
 			{/* Fixed Premium Header */}
 			<header className="border-border bg-background/85 sticky top-0 z-50 w-full border-b backdrop-blur-md">
-				<div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+				<div className="mx-auto flex h-14 max-w-7xl items-stretch justify-between gap-3 px-4 sm:px-6 lg:px-8">
 					{/* Left Section: Logo & Brand Wordmark */}
 					<Link
 						href="/dashboard"
-						className="group flex items-center gap-3 focus-visible:outline-none"
+						className="group flex shrink-0 items-center gap-2.5 self-center focus-visible:outline-none"
 					>
 						<motion.div
 							whileHover={{ scale: 1.05 }}
@@ -437,44 +481,82 @@ export function SiteNav({
 						>
 							<LogoIcon />
 						</motion.div>
-						<span className="font-poppins from-foreground via-foreground to-muted-foreground bg-gradient-to-r bg-clip-text text-lg font-bold tracking-tight text-transparent transition-opacity group-hover:opacity-90">
+						<span className="font-poppins from-foreground via-foreground to-muted-foreground hidden bg-gradient-to-r bg-clip-text text-base font-bold tracking-tight text-transparent transition-opacity group-hover:opacity-90 sm:inline">
 							Quanby Legal
 						</span>
 					</Link>
 
 					{/* Center Section: Primary Navigation Links (Desktop) */}
-					<nav className="relative hidden items-center gap-8 lg:flex">
-						{visibleNavItems.map(item => {
-							const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`)
-							return (
-								<Link
+					<nav
+						className="relative hidden min-w-0 flex-1 items-stretch justify-center lg:flex"
+						aria-label="Primary"
+					>
+						<div className="flex items-stretch">
+							{primaryNavItems.map(item => (
+								<DesktopNavLink
 									key={item.href}
-									href={item.href as Route}
-									className={cn(
-										"font-poppins relative py-1 text-[13px] font-medium tracking-wide transition-colors duration-200 outline-none",
-										isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-									)}
-								>
-									{item.label}
-									{item.href === "/messages" && unreadMsgCount > 0 && (
-										<span className="bg-accent shadow-accent/50 absolute -top-1.5 -right-3 flex size-4 animate-pulse items-center justify-center rounded-full text-[9px] font-bold text-white shadow-sm">
-											{unreadMsgCount}
-										</span>
-									)}
-									{isActive && (
-										<motion.div
-											layoutId="qlegal-nav-active-indicator"
-											className="from-primary via-accent shadow-accent/40 absolute -bottom-[25px] left-0 h-[3px] w-full rounded-full bg-gradient-to-r to-pink-500 shadow-sm"
-											transition={{ type: "spring", stiffness: 380, damping: 30 }}
-										/>
-									)}
-								</Link>
-							)
-						})}
+									item={item}
+									isActive={isNavItemActive(pathname, item.href)}
+									unreadMsgCount={unreadMsgCount}
+								/>
+							))}
+							{overflowNavItems.length > 0 ? (
+								<DropdownMenu>
+									<DropdownMenuTrigger
+										className={cn(
+											"font-poppins relative flex h-14 shrink-0 items-center gap-1 px-2.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors duration-200 outline-none xl:px-3 xl:text-[13px]",
+											overflowActive
+												? "text-foreground"
+												: "text-muted-foreground hover:text-foreground"
+										)}
+									>
+										More
+										<svg
+											className="size-3.5 opacity-70"
+											fill="none"
+											viewBox="0 0 24 24"
+											stroke="currentColor"
+											strokeWidth="2"
+											aria-hidden
+										>
+											<path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+										</svg>
+										{overflowActive ? (
+											<motion.div
+												layoutId="qlegal-nav-active-indicator"
+												className="from-primary via-accent absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-gradient-to-r to-pink-500"
+												transition={{ type: "spring", stiffness: 380, damping: 30 }}
+											/>
+										) : null}
+									</DropdownMenuTrigger>
+									<DropdownMenuContent align="center" className="min-w-44">
+										{overflowNavItems.map(item => {
+											const isActive = isNavItemActive(pathname, item.href)
+											return (
+												<DropdownMenuItem
+													key={item.href}
+													render={
+														<Link
+															href={item.href as Route}
+															className={cn(
+																"font-poppins w-full",
+																isActive && "text-foreground font-semibold"
+															)}
+														/>
+													}
+												>
+													{item.label}
+												</DropdownMenuItem>
+											)
+										})}
+									</DropdownMenuContent>
+								</DropdownMenu>
+							) : null}
+						</div>
 					</nav>
 
 					{/* Right Section: Controls & Profile */}
-					<div className="flex items-center gap-3 sm:gap-4">
+					<div className="flex shrink-0 items-center gap-2 self-center sm:gap-3">
 						{/* Actions Panel (Plus Button) */}
 						<div className="relative">
 							<motion.button
@@ -786,17 +868,44 @@ export function SiteNav({
 							</button>
 						</div>
 
-						<nav className="flex flex-col gap-4 py-8">
-							{visibleNavItems.map(item => (
+						<nav className="flex flex-col gap-1 py-8">
+							{primaryNavItems.map(item => (
 								<Link
 									key={item.href}
 									href={item.href as Route}
 									onClick={() => setMobileMenuOpen(false)}
-									className="font-poppins text-foreground hover:text-accent text-2xl font-medium transition-colors"
+									className={cn(
+										"font-poppins rounded-lg px-2 py-2.5 text-xl font-medium transition-colors",
+										isNavItemActive(pathname, item.href)
+											? "bg-muted text-foreground"
+											: "text-muted-foreground hover:text-foreground"
+									)}
 								>
 									{item.label}
 								</Link>
 							))}
+							{overflowNavItems.length > 0 ? (
+								<>
+									<p className="text-muted-foreground mt-4 px-2 text-[11px] font-semibold tracking-wider uppercase">
+										More
+									</p>
+									{overflowNavItems.map(item => (
+										<Link
+											key={item.href}
+											href={item.href as Route}
+											onClick={() => setMobileMenuOpen(false)}
+											className={cn(
+												"font-poppins rounded-lg px-2 py-2.5 text-lg font-medium transition-colors",
+												isNavItemActive(pathname, item.href)
+													? "bg-muted text-foreground"
+													: "text-muted-foreground hover:text-foreground"
+											)}
+										>
+											{item.label}
+										</Link>
+									))}
+								</>
+							) : null}
 						</nav>
 
 						<div className="border-border/60 mt-auto border-t pt-6">

@@ -522,7 +522,11 @@ export class MeetingSignersService {
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		await this.assertCanParticipateInMeeting(ctx, apt)
 		await this.assertDocumentOnAppointment(apt.id, documentId)
-		await assertMeetingNotarizedPdfViewAllowed(apt.id, ctx.userId, apt.enpUserId)
+		await assertMeetingNotarizedPdfViewAllowed(apt.id, ctx.userId, apt.enpUserId, {
+			documentFileObjectId: documentId,
+			appointmentStatus: apt.status,
+			clientUserId: apt.clientUserId,
+		})
 
 		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId)
 		if (!qs?.doconchainProjectUuid?.trim()) {

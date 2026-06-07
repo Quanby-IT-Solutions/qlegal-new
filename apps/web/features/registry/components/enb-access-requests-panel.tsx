@@ -146,7 +146,8 @@ export function EnbAccessRequestsPanel({
 				<div>
 					<h3 className="text-sm font-semibold">ENB inspect / copy requests</h3>
 					<p className="text-muted-foreground text-xs">
-						Principal certified true copy requests and third-party inspect/copy logs (ENB Rule c).
+						Principal certified true copy requests, virtual inspect/copy requests through the ENF, and
+						physically logged requests (ENB Rule c).
 					</p>
 					{pendingCtcCount > 0 ? (
 						<p className="text-primary mt-1 text-xs font-medium">
@@ -173,8 +174,10 @@ export function EnbAccessRequestsPanel({
 				<p className="text-muted-foreground text-sm">Loading access requests…</p>
 			) : rows.length === 0 ? (
 				<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
-					No inspect or copy requests yet. When a principal requests a certified true copy from
-					Signed documents, it will appear here.
+					No inspect or copy requests yet. Principals can submit virtual requests from{" "}
+					<strong className="text-foreground font-medium">ENB Access</strong>, certified true copy
+					requests from <strong className="text-foreground font-medium">Signed</strong>, or you can
+					log an in-person request with <strong className="text-foreground font-medium">Log request</strong>.
 				</p>
 			) : (
 				<Table>
@@ -209,7 +212,15 @@ export function EnbAccessRequestsPanel({
 											<Badge variant="secondary" className="text-[9px]">
 												CTC
 											</Badge>
-										) : null}
+										) : row.requesterUserId ? (
+											<Badge variant="outline" className="text-[9px]">
+												Virtual
+											</Badge>
+										) : (
+											<Badge variant="outline" className="text-[9px]">
+												In person
+											</Badge>
+										)}
 									</div>
 								</TableCell>
 								<TableCell className="font-mono text-xs">
