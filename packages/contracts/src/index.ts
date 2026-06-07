@@ -101,6 +101,11 @@ export type {
 	RegistryAct,
 	UpsertProtestProceedings,
 } from "./modules/v1/registry/registry.schema.js"
+export type {
+	EnbEntryLookupResult,
+	LookupEnbEntryForAccess,
+	SubmitVirtualEnbAccessRequest,
+} from "./modules/v1/registry/enb-compliance.schema.js"
 export { formatEnbEntryNumber, parseDocumentNoFromActNumber } from "./utils/enb-entry-number.js"
 export type {
 	BootstrapRole,

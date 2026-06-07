@@ -7,6 +7,7 @@ import { certExamContract } from "./cert-exam/cert-exam.contract.js"
 import { complianceAuditContract } from "./compliance-audit/compliance-audit.contract.js"
 import { contractAiContract } from "./contract-ai/contract-ai.contract.js"
 import { documentReviewRequestsContract } from "./document-review-requests/document-review-requests.contract.js"
+import { enbAccessContract } from "./enb-access/enb-access.contract.js"
 import { emailMfaContract } from "./email-mfa/email-mfa.contract.js"
 import { emailVerificationContract } from "./email-verification/email-verification.contract.js"
 import { enpDocumentTypesContract } from "./enp-document-types/enp-document-types.contract.js"
@@ -46,6 +47,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		session: sessionsContract,
 		quicksign: quicksignContract,
 		registry: registryContract,
+		enbAccess: enbAccessContract,
 		signed: signedContract,
 		message: messagesContract,
 		contractAi: contractAiContract,

@@ -29,11 +29,14 @@ import {
 	type CreateRegistryAct,
 	type DecideEnbAccessRequest,
 	type EnbAccessRequest,
+	type EnbEntryLookupResult,
 	type FinalizeSessionDraftInput,
+	type LookupEnbEntryForAccess,
 	type ProtestProceedings,
 	type RecordIncompleteAct,
 	type RegistryAct,
 	type RequestCertifiedTrueCopy,
+	type SubmitVirtualEnbAccessRequest,
 	type UpsertProtestProceedings,
 } from "@repo/contracts"
 import {
@@ -2043,6 +2046,187 @@ export class RegistryService {
 		return this.mapEnbAccessRequestRow(row, act.title, entryNumberForRow(act))
 	}
 
+	async lookupEnbEntryForVirtualAccess(
+		input: LookupEnbEntryForAccess
+	): Promise<EnbEntryLookupResult> {
+		const enpUserId = input.enpUserId.trim()
+		const bookNo = input.bookNo.trim()
+		const entryNumber = input.entryNumber?.trim()
+
+		if (!(await this.userHasEnpProfile(enpUserId))) {
+			throw new NotFoundException("Notary not found")
+		}
+
+		const enpName = await this.loadEnpDisplayName(enpUserId)
+
+		if (entryNumber) {
+			const [act] = await db
+				.select()
+				.from(registryActs)
+				.where(
+					and(
+						eq(registryActs.enpUserId, enpUserId),
+						eq(registryActs.bookNo, bookNo),
+						or(
+							eq(registryActs.entryNumber, entryNumber),
+							eq(registryActs.actNumber, entryNumber)
+						)
+					)
+				)
+				.limit(1)
+			if (!act) {
+				throw new NotFoundException(
+					"No registry entry matches that book and entry number for this notary"
+				)
+			}
+
+			return {
+				registryActId: act.id,
+				entryNumber: entryNumberForRow(act),
+				bookNo: act.bookNo ?? bookNo,
+				pageNo: act.pageNo,
+				title: act.title,
+				enpName,
+				actType: act.actType,
+				executedAt: act.executedAt?.toISOString() ?? null,
+			}
+		}
+
+		const [bookRow] = await db
+			.select({ id: registryActs.id })
+			.from(registryActs)
+			.where(and(eq(registryActs.enpUserId, enpUserId), eq(registryActs.bookNo, bookNo)))
+			.limit(1)
+		if (!bookRow) {
+			throw new NotFoundException("No entries found for that book and notary")
+		}
+
+		return {
+			registryActId: null,
+			entryNumber: null,
+			bookNo,
+			pageNo: null,
+			title: null,
+			enpName,
+			actType: null,
+			executedAt: null,
+		}
+	}
+
+	async createVirtualEnbAccessRequest(
+		requesterUserId: string,
+		input: SubmitVirtualEnbAccessRequest
+	): Promise<EnbAccessRequest> {
+		await this.assertRequesterIdentityForVirtualEnbAccess(requesterUserId)
+
+		const enpUserId = input.enpUserId.trim()
+		if (!(await this.userHasEnpProfile(enpUserId))) {
+			throw new NotFoundException("Notary not found")
+		}
+		if (requesterUserId === enpUserId) {
+			throw new BadRequestException("You cannot submit a virtual ENB access request to your own notarial book")
+		}
+
+		let registryActId = input.registryActId?.trim() || null
+		let bookNo = input.bookNo?.trim() || null
+		let actTitle: string | null = null
+		let entryNumber: string | null = null
+
+		if (registryActId) {
+			const act = await this.loadActRowForEnp(enpUserId, registryActId)
+			bookNo = act.row.bookNo ?? bookNo
+			actTitle = act.row.title
+			entryNumber = entryNumberForRow(act.row)
+		} else if (bookNo) {
+			const lookup = await this.lookupEnbEntryForVirtualAccess({
+				enpUserId,
+				bookNo,
+				entryNumber: input.entryNumber?.trim() || undefined,
+			})
+			registryActId = lookup.registryActId
+			bookNo = lookup.bookNo
+			actTitle = lookup.title
+			entryNumber = lookup.entryNumber
+		} else {
+			throw new BadRequestException("Provide a registry entry or book number for this request")
+		}
+
+		const pendingConditions = [
+			eq(enbAccessRequests.requesterUserId, requesterUserId),
+			eq(enbAccessRequests.enpUserId, enpUserId),
+			eq(enbAccessRequests.requestType, input.requestType),
+			eq(enbAccessRequests.certifiedTrueCopy, false),
+			eq(enbAccessRequests.outcome, "pending"),
+		]
+		if (registryActId) {
+			pendingConditions.push(eq(enbAccessRequests.registryActId, registryActId))
+		} else if (bookNo) {
+			pendingConditions.push(
+				eq(enbAccessRequests.bookNo, bookNo),
+				isNull(enbAccessRequests.registryActId)
+			)
+		}
+
+		const [pending] = await db
+			.select({ id: enbAccessRequests.id })
+			.from(enbAccessRequests)
+			.where(and(...pendingConditions))
+			.limit(1)
+		if (pending) {
+			throw new BadRequestException("You already have a pending request for this ENB scope")
+		}
+
+		const now = new Date()
+		const [row] = await db
+			.insert(enbAccessRequests)
+			.values({
+				enpUserId,
+				registryActId,
+				bookNo,
+				certifiedTrueCopy: false,
+				requesterUserId,
+				appointmentId: null,
+				documentFileObjectId: null,
+				requestType: input.requestType,
+				requesterName: input.requesterName.trim(),
+				requesterAddress: input.requesterAddress.trim(),
+				lawfulPurpose: input.lawfulPurpose.trim(),
+				requesterSignatureImageData: input.signatureImageData,
+				requesterSignatureFileObjectId: null,
+				identityEvidenceFileObjectId: null,
+				outcome: "pending",
+				refusalReason: null,
+				requestedAt: now,
+				decidedAt: null,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!row) throw new NotFoundException("Failed to create ENB access request")
+
+		return this.mapEnbAccessRequestRow(row, actTitle, entryNumber)
+	}
+
+	async listEnbAccessRequestsForRequester(requesterUserId: string): Promise<EnbAccessRequest[]> {
+		const rows = await db
+			.select({
+				request: enbAccessRequests,
+				act: registryActs,
+			})
+			.from(enbAccessRequests)
+			.leftJoin(registryActs, eq(enbAccessRequests.registryActId, registryActs.id))
+			.where(eq(enbAccessRequests.requesterUserId, requesterUserId))
+			.orderBy(desc(enbAccessRequests.requestedAt))
+
+		return rows.map(({ request, act }) =>
+			this.mapEnbAccessRequestRow(
+				request,
+				act?.title ?? null,
+				act ? entryNumberForRow(act) : null
+			)
+		)
+	}
+
 	async decideEnbAccessRequest(
 		enpUserId: string,
 		input: DecideEnbAccessRequest
@@ -2206,6 +2390,34 @@ export class RegistryService {
 				.where(eq(fileObjects.id, trimmed))
 				.limit(1)
 			if (!file) throw new BadRequestException(`File ${trimmed} not found`)
+		}
+	}
+
+	private async loadEnpDisplayName(enpUserId: string): Promise<string> {
+		const [prof] = await db
+			.select({
+				prefix: enpProfiles.prefix,
+				firstName: enpProfiles.firstName,
+				lastName: enpProfiles.lastName,
+				suffix: enpProfiles.suffix,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		return prof ? formatEnpPartyName(prof) : "Notary"
+	}
+
+	private async assertRequesterIdentityForVirtualEnbAccess(requesterUserId: string): Promise<void> {
+		const [client] = await db
+			.select({ identityStatus: clientProfiles.identityStatus })
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, requesterUserId))
+			.limit(1)
+		if (!client) return
+		if (client.identityStatus !== "verified") {
+			throw new BadRequestException(
+				"Complete identity verification on your Profile before submitting a virtual ENB access request"
+			)
 		}
 	}
 }
