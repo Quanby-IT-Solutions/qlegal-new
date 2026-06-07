@@ -65,6 +65,7 @@ export function SignedDocumentActions({
 	const ctcPending = ctcRequest?.outcome === "pending"
 	const ctcGranted = ctcRequest?.outcome === "granted"
 	const canRequestCtc = !ctcPending && !ctcGranted
+	const canViewNotarizedPdf = ctcGranted
 
 	async function handleViewNotarizedPdf() {
 		setOpening(true)
@@ -91,25 +92,29 @@ export function SignedDocumentActions({
 	return (
 		<div className="flex w-full flex-col items-start gap-2 sm:items-end">
 			<div className="flex flex-wrap items-center gap-2">
-				<Button
-					type="button"
-					size="sm"
-					title="Sealed notarized PDF from DocOnChain"
-					disabled={opening}
-					onClick={() => void handleViewNotarizedPdf()}
-				>
-					{opening ? "Loading PDF…" : "View"}
-				</Button>
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
-					title="Sealed notarized PDF from DocOnChain"
-					disabled={opening}
-					onClick={() => void handleDownloadNotarizedPdf()}
-				>
-					Download
-				</Button>
+				{canViewNotarizedPdf ? (
+					<>
+						<Button
+							type="button"
+							size="sm"
+							title="Sealed notarized PDF from DocOnChain"
+							disabled={opening}
+							onClick={() => void handleViewNotarizedPdf()}
+						>
+							{opening ? "Loading PDF…" : "View"}
+						</Button>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							title="Sealed notarized PDF from DocOnChain"
+							disabled={opening}
+							onClick={() => void handleDownloadNotarizedPdf()}
+						>
+							Download
+						</Button>
+					</>
+				) : null}
 				<VerifyDocumentLink variant="ghost" size="sm">
 					Verify
 				</VerifyDocumentLink>
@@ -130,7 +135,13 @@ export function SignedDocumentActions({
 					{ctcStatusBadge(ctcRequest)}
 					{ctcRequest.outcome === "granted" ? (
 						<p className="text-muted-foreground max-w-sm text-right text-[11px] leading-relaxed">
-							Your notary approved this request. Contact them to receive your certified true copy.
+							Your notary approved this request. View and download are now available.
+						</p>
+					) : null}
+					{ctcRequest.outcome === "pending" ? (
+						<p className="text-muted-foreground max-w-sm text-right text-[11px] leading-relaxed">
+							Your certified true copy request is pending notary approval. View and download unlock
+							after approval.
 						</p>
 					) : null}
 					{ctcRequest.outcome === "refused" && ctcRequest.refusalReason ? (

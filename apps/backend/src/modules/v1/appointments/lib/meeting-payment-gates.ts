@@ -1,7 +1,12 @@
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
-import { appointmentDocuments, fileObjects, paymentIntents } from "@repo/db/schema"
+import {
+	appointmentDocuments,
+	enbAccessRequests,
+	fileObjects,
+	paymentIntents,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
@@ -43,22 +48,57 @@ async function findSucceededMeetingPaymentIntent(appointmentId: string) {
 
 /**
  * ENP may always view notarized PDFs. Clients and witnesses (everyone else) must wait until
- * session fees are paid when document fees are required.
+ * session fees are paid when document fees are required. After the session ends, principals
+ * also need an approved certified true copy request before post-session view/download.
  */
 export async function assertMeetingNotarizedPdfViewAllowed(
 	appointmentId: string,
 	viewerUserId: string,
-	enpUserId: string
+	enpUserId: string,
+	opts?: {
+		documentFileObjectId?: string
+		appointmentStatus?: string
+		clientUserId?: string
+	}
 ): Promise<void> {
 	if (viewerUserId === enpUserId) return
 
 	const notarialFeePhp = await computeMeetingSessionFeeTotal(appointmentId)
-	if (notarialFeePhp <= 0) return
+	if (notarialFeePhp > 0) {
+		const succeeded = await findSucceededMeetingPaymentIntent(appointmentId)
+		if (!succeeded) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Complete session fee payment before viewing or downloading notarized documents",
+			})
+		}
+	}
 
-	const succeeded = await findSucceededMeetingPaymentIntent(appointmentId)
-	if (!succeeded) {
-		throw new ORPCError("FORBIDDEN", {
-			message: "Complete session fee payment before viewing or downloading notarized documents",
-		})
+	const documentFileObjectId = opts?.documentFileObjectId?.trim()
+	const clientUserId = opts?.clientUserId?.trim()
+	if (
+		opts?.appointmentStatus === "ended" &&
+		clientUserId &&
+		viewerUserId === clientUserId &&
+		documentFileObjectId
+	) {
+		const [granted] = await db
+			.select({ id: enbAccessRequests.id })
+			.from(enbAccessRequests)
+			.where(
+				and(
+					eq(enbAccessRequests.requesterUserId, viewerUserId),
+					eq(enbAccessRequests.appointmentId, appointmentId),
+					eq(enbAccessRequests.documentFileObjectId, documentFileObjectId),
+					eq(enbAccessRequests.certifiedTrueCopy, true),
+					eq(enbAccessRequests.outcome, "granted")
+				)
+			)
+			.limit(1)
+		if (!granted) {
+			throw new ORPCError("FORBIDDEN", {
+				message:
+					"View and download are available after your notary approves your certified true copy request",
+			})
+		}
 	}
 }
