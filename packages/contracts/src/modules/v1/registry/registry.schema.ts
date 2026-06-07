@@ -3,6 +3,7 @@ import { z } from "zod"
 import { AppointmentSessionModeEnum } from "../appointments/appointments.schema.js"
 import { ActTypeEnum, ScStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
+import { EnbAccessRequestSchema } from "./enb-compliance.schema.js"
 
 export const RegistryCompletionStatusEnum = z.enum(["completed", "incomplete"])
 
@@ -51,6 +52,8 @@ export const RegistryActSchema = z.object({
 	feePhp: z.number().int().nullable(),
 	/** Principal e-signatures captured during the live session (Rule §4). */
 	principalEnbSignatures: z.array(RegistryEnbSignatureSchema).default([]),
+	/** ENB inspect/copy and certified true copy requests linked to this entry. */
+	enbAccessRequests: z.array(EnbAccessRequestSchema).default([]),
 	...TimestampFields,
 })
 

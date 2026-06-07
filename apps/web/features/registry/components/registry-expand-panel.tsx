@@ -1,334 +1,378 @@
 "use client"
 
-import * as React from "react"
+import { useEffect, useState } from "react"
+import { Copy01Icon, Download04FreeIcons, Loading03Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
+
+import type { EnbAccessRequest } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
+import {
+	downloadNotarizedPdfFromApiUrl,
+	notarizedPdfOpenErrorMessage,
+	openNotarizedPdfFromApiUrl,
+} from "@/features/appointments/lib/open-notarized-pdf"
+import { env } from "@/env"
 
 import { useRegistryRefreshNotarizedDocumentMutation } from "../api/registry.hooks"
-import type { RegistryAct } from "../lib/fixtures"
-import { displayEntryNumber } from "../lib/fixtures"
+import { displayEntryNumber, notarizedPdfDownloadFilename, type RegistryAct } from "../lib/fixtures"
 import { scNotarialActLabel, scNotarizationMode } from "../lib/sc-notarial-act-labels"
-import { ProtestProceedingsForm } from "./protest-proceedings-form"
-import { RegistryNotarizedPdfCell } from "./registry-notarized-pdf-cell"
 
-interface RegistryExpandPanelProps {
-	act: RegistryAct
-}
-
-type EnbSignature = RegistryAct["principalEnbSignatures"][number]
-
-function DetailField({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
-	return (
-		<div className="min-w-0">
-			<dt className="text-muted-foreground text-xs">{label}</dt>
-			<dd className={`mt-0.5 text-sm break-words ${mono ? "font-mono text-xs" : ""}`}>{value}</dd>
-		</div>
-	)
-}
-
-function formatExecutedAt(iso: string): string {
-	const d = new Date(iso)
-	if (Number.isNaN(d.getTime())) return iso
-	return d.toLocaleString("en-PH", {
-		day: "2-digit",
+function formatRegistryDateTime(iso: string): string {
+	const date = new Date(iso)
+	if (Number.isNaN(date.getTime())) return iso
+	return date.toLocaleString(undefined, {
 		month: "short",
+		day: "2-digit",
 		year: "numeric",
 		hour: "2-digit",
 		minute: "2-digit",
 	})
 }
 
-function EnbSignatureCard({ sig }: { sig: EnbSignature }) {
-	const roleLabel = sig.signerRole === "witness" ? "Witness" : "Principal"
+function formatShortDate(iso: string): string {
+	const date = new Date(iso)
+	if (Number.isNaN(date.getTime())) return iso
+	return date.toLocaleDateString(undefined, {
+		month: "short",
+		day: "2-digit",
+		year: "numeric",
+	})
+}
 
+function copyToClipboard(value: string, label: string) {
+	void navigator.clipboard.writeText(value)
+	toast.success(`${label} copied`)
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
 	return (
-		<article className="bg-muted/30 flex gap-3 rounded-md border p-3">
-			{sig.signatureImageData?.startsWith("data:image") ? (
-				// eslint-disable-next-line @next/next/no-img-element
-				<img
-					src={sig.signatureImageData}
-					alt={`Signature of ${sig.signerName}`}
-					className="border-border bg-background size-16 shrink-0 rounded border object-contain p-1"
-				/>
-			) : (
-				<div className="bg-muted text-muted-foreground flex size-16 shrink-0 items-center justify-center rounded border text-[10px]">
-					No image
-				</div>
-			)}
-			<div className="min-w-0 flex-1 space-y-1">
-				<p className="text-sm leading-tight font-medium">
-					{sig.signerName}
-					<span className="text-muted-foreground ml-1.5 text-xs font-normal">{roleLabel}</span>
-				</p>
-				{sig.signedAt ? (
-					<p className="text-muted-foreground text-xs tabular-nums">
-						{formatExecutedAt(sig.signedAt)}
-					</p>
-				) : null}
-				{sig.signatureAcknowledgment ? (
-					<p className="text-muted-foreground line-clamp-2 text-xs leading-relaxed">
-						{sig.signatureAcknowledgment}
-					</p>
-				) : null}
-			</div>
-		</article>
+		<div className="min-w-0 space-y-0.5">
+			<p className="text-muted-foreground text-xs">{label}</p>
+			<p className="wrap-break-word text-sm font-medium">{value}</p>
+		</div>
 	)
 }
 
-export function RegistryExpandPanel({ act }: RegistryExpandPanelProps) {
-	const documentCode = act.documentCode?.trim() || null
-	const refreshDoc = useRegistryRefreshNotarizedDocumentMutation()
-	const canLoadFromDc = Boolean(!documentCode && act.projectUuid?.trim())
-	const enbSignatures = act.principalEnbSignatures
+function IdRow({ label, value }: { label: string; value: string }) {
+	return (
+		<div className="min-w-0 space-y-1">
+			<p className="text-muted-foreground text-xs">{label}</p>
+			<div className="flex min-w-0 flex-wrap items-center gap-2">
+				<code className="bg-muted wrap-break-word max-w-full rounded px-2 py-1 font-mono text-xs">
+					{value}
+				</code>
+				<Button
+					type="button"
+					variant="ghost"
+					size="sm"
+					className="text-muted-foreground h-7 shrink-0 px-2 text-xs"
+					onClick={() => copyToClipboard(value, label)}
+				>
+					<HugeiconsIcon icon={Copy01Icon} className="mr-1 size-3" />
+					Copy
+				</Button>
+			</div>
+		</div>
+	)
+}
 
-	async function copyDocumentCode() {
-		if (!documentCode) return
+function accessOutcomeBadge(outcome: EnbAccessRequest["outcome"]) {
+	if (outcome === "granted") return <Badge className="text-[10px]">Granted</Badge>
+	if (outcome === "refused") return <Badge variant="destructive" className="text-[10px]">Refused</Badge>
+	return <Badge variant="outline" className="text-[10px]">Pending</Badge>
+}
+
+export function RegistryExpandPanel({
+	act,
+	accessRequests = [],
+	onReviewAccessRequest,
+}: {
+	act: RegistryAct
+	accessRequests?: EnbAccessRequest[]
+	onReviewAccessRequest?: (request: EnbAccessRequest) => void
+}) {
+	const refreshNotarizedDocument = useRegistryRefreshNotarizedDocumentMutation()
+	const [documentCode, setDocumentCode] = useState<string | null>(act.documentCode)
+	const [openingPdf, setOpeningPdf] = useState(false)
+
+	useEffect(() => {
+		setDocumentCode(act.documentCode)
+	}, [act.id, act.documentCode])
+
+	const scActLabel = scNotarialActLabel(act.actType)
+	const scMode = scNotarizationMode(act.sessionMode)
+	const principalNames =
+		act.principals.length > 0 ? act.principals.map(p => p.name).join(", ") : "—"
+	const witnessNames = act.witnesses.length > 0 ? act.witnesses.join(", ") : "None"
+	const bookPage =
+		act.bookNo && act.pageNo
+			? `Book ${act.bookNo} · Page ${act.pageNo}`
+			: act.bookNo
+				? `Book ${act.bookNo}`
+				: act.pageNo
+					? `Page ${act.pageNo}`
+					: "—"
+	const hasEnbSignatures = act.principalEnbSignatures.length > 0
+
+	const meetingDocId = act.documentFileObjectId?.trim() || ""
+	const canProxyNotarizedPdf = Boolean(meetingDocId)
+	const storedUrl = act.documentUrl.trim()
+	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const viewHref = `${apiBase}/v1/registry/acts/${act.id}/notarized-pdf`
+	const downloadHref = `${viewHref}?download=1`
+	const downloadName = notarizedPdfDownloadFilename(act)
+
+	const loadVerificationCode = async () => {
+		if (documentCode?.trim()) {
+			copyToClipboard(documentCode.trim(), "Verification code")
+			return
+		}
 		try {
-			await navigator.clipboard.writeText(documentCode)
-			toast.success("Document code copied")
-		} catch {
-			toast.error("Could not copy to clipboard")
+			const result = await refreshNotarizedDocument.mutateAsync(act.id)
+			const code = result.documentCode?.trim() || null
+			setDocumentCode(code)
+			if (code) {
+				toast.success("Verification code loaded")
+			} else {
+				toast.error("No verification code is available for this document yet")
+			}
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Failed to load verification code")
 		}
 	}
 
-	async function copyText(label: string, value: string) {
-		try {
-			await navigator.clipboard.writeText(value)
-			toast.success(`${label} copied`)
-		} catch {
-			toast.error("Could not copy to clipboard")
+	const handleViewPdf = async () => {
+		if (canProxyNotarizedPdf) {
+			setOpeningPdf(true)
+			try {
+				await openNotarizedPdfFromApiUrl(viewHref)
+			} catch (e) {
+				toast.error(notarizedPdfOpenErrorMessage(e))
+			} finally {
+				setOpeningPdf(false)
+			}
+			return
+		}
+		if (storedUrl) {
+			window.open(storedUrl, "_blank", "noopener,noreferrer")
 		}
 	}
+
+	const handleDownloadPdf = async () => {
+		if (canProxyNotarizedPdf) {
+			setOpeningPdf(true)
+			try {
+				await downloadNotarizedPdfFromApiUrl(downloadHref, downloadName)
+			} catch (e) {
+				toast.error(notarizedPdfOpenErrorMessage(e))
+			} finally {
+				setOpeningPdf(false)
+			}
+			return
+		}
+		if (storedUrl) {
+			const link = document.createElement("a")
+			link.href = storedUrl
+			link.download = downloadName
+			link.target = "_blank"
+			link.rel = "noopener noreferrer"
+			link.click()
+		}
+	}
+
+	const canOpenPdf = canProxyNotarizedPdf || Boolean(storedUrl)
 
 	return (
-		<div className="bg-muted/20 border-t">
-			<div className="flex flex-col gap-4 px-4 py-4 sm:px-6">
-				<div className="flex flex-wrap items-start justify-between gap-3">
-					<div className="min-w-0">
-						<p className="font-mono text-sm font-semibold tracking-tight">
-							{displayEntryNumber(act)}
+		<div className="bg-muted/20 min-w-0 w-full max-w-full space-y-4 p-4 sm:p-5">
+			{/* Header */}
+			<div className="min-w-0 space-y-2">
+				<div className="flex min-w-0 flex-wrap items-center gap-2">
+					<Badge variant="outline" className="font-mono text-xs">
+						{displayEntryNumber(act)}
+					</Badge>
+					<Badge variant="secondary" className="text-xs">
+						{scActLabel}
+					</Badge>
+					<Badge variant="outline" className="text-xs">
+						{scMode}
+					</Badge>
+				</div>
+				<h3 className="wrap-break-word text-base font-semibold leading-snug">{act.documentTitle}</h3>
+			</div>
+
+			{/* Entry details — single compact block */}
+			<div className="bg-background grid min-w-0 gap-4 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-3">
+				<DetailRow label="Principal(s)" value={principalNames} />
+				<DetailRow label="Witnesses" value={witnessNames} />
+				<DetailRow label="Book / page" value={bookPage} />
+				<DetailRow label="Date & time" value={formatRegistryDateTime(act.executedAt)} />
+				{act.location ? <DetailRow label="Location" value={act.location} /> : null}
+				<DetailRow label="Fee" value={`₱${act.fee.toLocaleString()}`} />
+			</div>
+
+			{/* ENB signatures — simplified */}
+			<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">
+				<div className="min-w-0 space-y-1">
+					<p className="text-sm font-medium">ENB electronic signatures</p>
+					<p className="text-muted-foreground wrap-break-word text-xs">
+						Rule §4 · live session
+					</p>
+				</div>
+
+				{hasEnbSignatures ? (
+					<ul className="space-y-2">
+						{act.principalEnbSignatures.map((sig, index) => (
+							<li
+								key={`${sig.signerName}-${sig.signedAt}-${index}`}
+								className="bg-muted/30 flex min-w-0 flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center"
+							>
+								{sig.signatureImageData ? (
+									<div className="bg-background shrink-0 self-start rounded border p-1.5">
+										{/* eslint-disable-next-line @next/next/no-img-element */}
+										<img
+											src={sig.signatureImageData}
+											alt={`Signature of ${sig.signerName}`}
+											className="max-h-14 max-w-36 object-contain"
+										/>
+									</div>
+								) : null}
+								<div className="min-w-0 flex-1 space-y-0.5">
+									<p className="wrap-break-word text-sm font-medium">{sig.signerName}</p>
+									<p className="text-muted-foreground text-xs capitalize">
+										{sig.signerRole ?? "signer"} · {formatShortDate(sig.signedAt)}
+									</p>
+								</div>
+							</li>
+						))}
+					</ul>
+				) : (
+					<p className="text-muted-foreground text-sm">
+						No electronic signatures recorded for this entry yet.
+					</p>
+				)}
+			</div>
+
+			{/* ENB access / certified true copy requests for this entry */}
+			{accessRequests.length > 0 ? (
+				<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">
+					<div className="min-w-0 space-y-1">
+						<p className="text-sm font-medium">ENB access requests</p>
+						<p className="text-muted-foreground text-xs">
+							Inspect, copy, and certified true copy requests linked to this entry.
 						</p>
-						<p className="text-muted-foreground mt-0.5 truncate text-sm">{act.documentTitle}</p>
 					</div>
-					<div className="flex flex-wrap items-center gap-2">
-						<Badge variant="secondary" className="text-xs font-normal">
-							{scNotarialActLabel(act.actType)}
-						</Badge>
-						{act.sessionMode ? (
-							<Badge variant="outline" className="text-xs font-normal">
-								{scNotarizationMode(act.sessionMode)}
-							</Badge>
-						) : null}
-						{act.completionStatus === "incomplete" ? (
-							<Badge variant="outline" className="text-xs">
-								Incomplete
-							</Badge>
-						) : null}
-					</div>
+					<ul className="space-y-2">
+						{accessRequests.map(request => (
+							<li
+								key={request.id}
+								className="bg-muted/30 flex min-w-0 flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between"
+							>
+								<div className="min-w-0 space-y-1">
+									<div className="flex flex-wrap items-center gap-2">
+										<p className="text-sm font-medium">{request.requesterName}</p>
+										{request.certifiedTrueCopy ? (
+											<Badge variant="secondary" className="text-[9px]">
+												CTC
+											</Badge>
+										) : null}
+										{accessOutcomeBadge(request.outcome)}
+									</div>
+									<p className="text-muted-foreground wrap-break-word text-xs">
+										{request.lawfulPurpose}
+									</p>
+									<p className="text-muted-foreground text-xs">
+										Requested {formatShortDate(request.requestedAt)}
+									</p>
+								</div>
+								{request.outcome === "pending" && onReviewAccessRequest ? (
+									<Button
+										type="button"
+										size="sm"
+										variant="outline"
+										className="shrink-0"
+										onClick={() => onReviewAccessRequest(request)}
+									>
+										Review request
+									</Button>
+								) : null}
+							</li>
+						))}
+					</ul>
 				</div>
+			) : null}
 
-				{act.completionStatus === "incomplete" ? (
-					<div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
-						{act.incompleteReason ? (
-							<p>
-								<span className="font-medium">Reason:</span> {act.incompleteReason}
-							</p>
-						) : null}
-						{act.incompleteCircumstances ? (
-							<p className={act.incompleteReason ? "mt-1" : undefined}>
-								<span className="font-medium">Circumstances:</span> {act.incompleteCircumstances}
-							</p>
-						) : null}
-					</div>
+			{/* Notarized document */}
+			<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">
+				<p className="text-sm font-medium">Notarized document</p>
+				{documentCode ? (
+					<p className="text-muted-foreground wrap-break-word font-mono text-xs">
+						Verification: {documentCode}
+					</p>
 				) : null}
-
-				{act.actType === "protest" ? <ProtestProceedingsForm registryActId={act.id} /> : null}
-
-				<div className="grid gap-4 lg:grid-cols-2">
-					<section className="bg-card rounded-lg border p-4">
-						<h3 className="mb-3 text-sm font-medium">Parties</h3>
-						<dl className="space-y-3">
-							<div>
-								<dt className="text-muted-foreground text-xs">Principals</dt>
-								<dd className="mt-1">
-									{act.principals.length > 0 ? (
-										<ul className="space-y-1.5 text-sm">
-											{act.principals.map((p, i) => (
-												<li key={i}>
-													<span className="font-medium">{p.name}</span>
-													{p.role ? (
-														<span className="text-muted-foreground ml-1 text-xs">
-															({p.role})
-														</span>
-													) : null}
-												</li>
-											))}
-										</ul>
-									) : (
-										<p className="text-muted-foreground text-sm">None recorded</p>
-									)}
-								</dd>
-							</div>
-							<div>
-								<dt className="text-muted-foreground text-xs">Witnesses</dt>
-								<dd className="mt-1">
-									{act.witnesses.length > 0 ? (
-										<ul className="space-y-1 text-sm">
-											{act.witnesses.map((w, i) => (
-												<li key={i}>{w}</li>
-											))}
-										</ul>
-									) : (
-										<p className="text-muted-foreground text-sm">None</p>
-									)}
-								</dd>
-							</div>
-						</dl>
-					</section>
-
-					<section className="bg-card rounded-lg border p-4">
-						<h3 className="mb-3 text-sm font-medium">Register placement</h3>
-						<dl className="grid gap-3 sm:grid-cols-2">
-							<DetailField label="Book / page" value={act.location} />
-							<DetailField label="Date & time" value={formatExecutedAt(act.executedAt)} />
-							{act.appointmentPurpose?.trim() ? (
-								<DetailField
-									label="Purpose of request"
-									value={act.appointmentPurpose.trim()}
-								/>
-							) : null}
-						</dl>
-					</section>
-				</div>
-
-				{enbSignatures.length > 0 ? (
-					<section className="bg-card rounded-lg border p-4">
-						<div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-							<h3 className="text-sm font-medium">ENB electronic signatures</h3>
-							<p className="text-muted-foreground text-xs">Rule §4 · live session</p>
-						</div>
-						<div className="grid gap-3 sm:grid-cols-2">
-							{enbSignatures.map((sig, i) => (
-								<EnbSignatureCard key={`${sig.signerName}-${sig.signedAt}-${i}`} sig={sig} />
-							))}
-						</div>
-					</section>
-				) : null}
-
-				<section className="bg-card rounded-lg border p-4">
-					<h3 className="mb-3 text-sm font-medium">Notarized document</h3>
-					<div className="flex flex-col gap-3">
-						{documentCode ? (
-							<div className="bg-muted/40 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2">
-								<span className="text-muted-foreground text-xs">Verification code</span>
-								<code className="max-w-full truncate font-mono text-sm">{documentCode}</code>
-								<Button
-									type="button"
-									size="sm"
-									variant="ghost"
-									className="ms-auto h-7 text-xs"
-									onClick={() => void copyDocumentCode()}
-								>
-									Copy
-								</Button>
-							</div>
-						) : canLoadFromDc ? (
+				<div className="flex min-w-0 flex-wrap gap-2">
+					<Button
+						type="button"
+						size="sm"
+						variant="secondary"
+						className="min-w-0 shrink"
+						disabled={refreshNotarizedDocument.isPending}
+						onClick={() => void loadVerificationCode()}
+					>
+						{refreshNotarizedDocument.isPending ? (
+							<HugeiconsIcon icon={Loading03Icon} className="mr-2 size-4 animate-spin" />
+						) : null}
+						{documentCode ? "Copy verification code" : "Load verification code"}
+					</Button>
+					{canOpenPdf ? (
+						<>
 							<Button
 								type="button"
 								size="sm"
-								variant="secondary"
-								className="w-fit text-xs"
-								disabled={refreshDoc.isPending}
-								onClick={() => refreshDoc.mutate(act.id)}
+								variant="outline"
+								disabled={openingPdf}
+								onClick={() => void handleViewPdf()}
 							>
-								{refreshDoc.isPending ? "Loading…" : "Load verification code from DocOnChain"}
+								{openingPdf ? "Loading…" : "View"}
 							</Button>
-						) : (
-							<p className="text-muted-foreground text-xs">
-								No verification code on file yet.
-							</p>
-						)}
-						<div className="flex flex-wrap items-center gap-2 border-t pt-3">
-							<RegistryNotarizedPdfCell act={act} />
-							<VerifyDocumentLink
-								actNumber={act.entryNumber ?? act.registryNo}
-								projectUuid={act.projectUuid ?? undefined}
-								code={documentCode ?? undefined}
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								disabled={openingPdf}
+								onClick={() => void handleDownloadPdf()}
 							>
-								Verify this document
-							</VerifyDocumentLink>
-						</div>
-					</div>
-				</section>
+								<HugeiconsIcon icon={Download04FreeIcons} className="mr-2 size-4" />
+								Download
+							</Button>
+						</>
+					) : null}
+					{documentCode ? (
+						<Button type="button" size="sm" variant="outline" asChild>
+							<a
+								href={`/verify/document?code=${encodeURIComponent(documentCode)}`}
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								Verify document
+							</a>
+						</Button>
+					) : null}
+				</div>
+			</div>
 
-				<section className="bg-card/60 rounded-lg border px-4 py-3">
-					<h3 className="text-muted-foreground mb-2 text-xs font-medium">
-						Supreme Court registry identifiers
-					</h3>
-					<dl className="grid gap-3 sm:grid-cols-3">
-						<div className="min-w-0">
-							<dt className="text-muted-foreground text-xs">NRID</dt>
-							<dd className="mt-0.5 flex items-center gap-1">
-								<span className="truncate font-mono text-xs" title={act.nrid}>
-									{act.nrid}
-								</span>
-								<Button
-									type="button"
-									variant="ghost"
-									size="sm"
-									className="size-7 shrink-0 px-0 text-xs"
-									onClick={() => void copyText("NRID", act.nrid)}
-								>
-									Copy
-								</Button>
-							</dd>
-						</div>
-						<DetailField label="Registry entry (NRN)" value={act.nrn} mono />
-						<div className="min-w-0">
-							<dt className="text-muted-foreground text-xs">Project UUID</dt>
-							<dd className="mt-0.5 flex items-center gap-1">
-								<span
-									className="truncate font-mono text-xs"
-									title={act.projectUuid ?? undefined}
-								>
-									{act.projectUuid ?? "—"}
-								</span>
-								{act.projectUuid ? (
-									<Button
-										type="button"
-										variant="ghost"
-										size="sm"
-										className="size-7 shrink-0 px-0 text-xs"
-										onClick={() => void copyText("Project UUID", act.projectUuid!)}
-									>
-										Copy
-									</Button>
-								) : null}
-							</dd>
-						</div>
-					</dl>
-				</section>
-
-				{act.scSync === "failed" && act.scFailureReason ? (
-					<div className="bg-destructive/10 border-destructive/20 rounded-lg border p-4">
-						<div className="flex flex-wrap items-center gap-2">
-							<Badge variant="destructive" className="text-[10px]">
-								SC sync failed
-							</Badge>
-							{act.scFailureTimestamp ? (
-								<span className="text-muted-foreground text-xs">
-									{formatExecutedAt(act.scFailureTimestamp)}
-								</span>
-							) : null}
-						</div>
-						<p className="text-destructive mt-2 text-sm leading-relaxed break-words">
-							{act.scFailureReason}
-						</p>
-					</div>
-				) : null}
+			{/* Registry identifiers */}
+			<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">
+				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+					Supreme Court registry identifiers
+				</p>
+				<div className="grid min-w-0 gap-3">
+					<IdRow label="NRID" value={act.nrid} />
+					<IdRow label="Registry entry (NRN)" value={act.nrn} />
+					{act.projectUuid ? <IdRow label="Project UUID" value={act.projectUuid} /> : null}
+				</div>
 			</div>
 		</div>
 	)

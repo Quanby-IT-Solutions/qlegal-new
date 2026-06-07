@@ -2,11 +2,12 @@ import { Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
 
-import type { SignedDocument } from "@repo/contracts"
+import type { EnbAccessRequest, RequestCertifiedTrueCopy, SignedDocument } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
 	clientProfiles,
+	enbAccessRequests,
 	enpProfiles,
 	fileObjects,
 	meetingSignatureRequests,
@@ -15,6 +16,7 @@ import {
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 function formatEnpName(row: {
@@ -34,6 +36,8 @@ function fileNameFromS3Key(key: string): string {
 
 @Injectable()
 export class SignedService {
+	constructor(private readonly registry: RegistryService) {}
+
 	private async assertClientAccess(ctx: QlegalSessionContext): Promise<void> {
 		if (ctx.role === "client") return
 		if (ctx.role === "enp" || ctx.role === "admin" || ctx.role === "sub_org_admin") {
@@ -156,6 +160,32 @@ export class SignedService {
 
 		if (completedRows.length === 0) return []
 
+		const ctcRows = await db
+			.select({
+				id: enbAccessRequests.id,
+				appointmentId: enbAccessRequests.appointmentId,
+				documentFileObjectId: enbAccessRequests.documentFileObjectId,
+				outcome: enbAccessRequests.outcome,
+				refusalReason: enbAccessRequests.refusalReason,
+				requestedAt: enbAccessRequests.requestedAt,
+				decidedAt: enbAccessRequests.decidedAt,
+			})
+			.from(enbAccessRequests)
+			.where(
+				and(
+					eq(enbAccessRequests.requesterUserId, ctx.userId),
+					eq(enbAccessRequests.certifiedTrueCopy, true)
+				)
+			)
+			.orderBy(desc(enbAccessRequests.requestedAt))
+
+		const ctcByDocKey = new Map<string, (typeof ctcRows)[number]>()
+		for (const row of ctcRows) {
+			if (!row.appointmentId || !row.documentFileObjectId) continue
+			const key = `${row.appointmentId}:${row.documentFileObjectId}`
+			if (!ctcByDocKey.has(key)) ctcByDocKey.set(key, row)
+		}
+
 		const enpIds = [...new Set(completedRows.map(r => r.enpUserId))]
 		const enpRows = await db
 			.select({
@@ -182,6 +212,7 @@ export class SignedService {
 				r.displayName?.trim() || (r.s3Key ? fileNameFromS3Key(r.s3Key) : null) || "Document"
 			const qs = qsKeys.get(`${r.enpUserId}:${r.fileObjectId}`)
 			const completedAt = qs?.completedAt ?? r.lastSignedAt ?? r.docLinkedAt ?? new Date()
+			const ctc = ctcByDocKey.get(dedupeKey)
 
 			out.push({
 				id: dedupeKey,
@@ -194,11 +225,29 @@ export class SignedService {
 				appointmentKind: r.kind === "quicksign" ? "quicksign" : "standard",
 				notarizationType: r.notarizationType,
 				completedAt: dateToIsoOrEpoch(completedAt),
+				ctcRequest: ctc
+					? {
+							id: ctc.id,
+							outcome: ctc.outcome,
+							refusalReason: ctc.refusalReason ?? null,
+							requestedAt: ctc.requestedAt.toISOString(),
+							decidedAt: ctc.decidedAt?.toISOString() ?? null,
+						}
+					: null,
 			})
 		}
 
 		out.sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime())
 		return out
+	}
+
+	async requestCertifiedTrueCopy(
+		ctx: QlegalSessionContext | null,
+		input: RequestCertifiedTrueCopy
+	): Promise<EnbAccessRequest> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		await this.assertClientAccess(ctx)
+		return this.registry.createPrincipalCertifiedTrueCopyRequest(ctx.userId, input)
 	}
 }
 

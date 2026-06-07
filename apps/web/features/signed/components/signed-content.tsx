@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 
 import type { SignedDocument, UserProfile } from "@repo/contracts"
 
@@ -16,9 +17,15 @@ import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 
-import { useSignedDocumentsQuery } from "../api/signed.hooks"
+import {
+	useRequestCertifiedTrueCopyMutation,
+	useSignedDocumentsQuery,
+} from "../api/signed.hooks"
+import { defaultRequesterAddress, RequestCtcModal } from "./request-ctc-modal"
 import { SignedDocumentActions } from "./signed-document-actions"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -77,8 +84,11 @@ export function SignedContent() {
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isClient = profile?.role === "client"
+	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 
 	const listQ = useSignedDocumentsQuery(Boolean(isClient && !profileQ.isPending))
+	const requestCtc = useRequestCertifiedTrueCopyMutation()
+	const [ctcTarget, setCtcTarget] = React.useState<SignedDocument | null>(null)
 
 	React.useEffect(() => {
 		if (!isClient) return
@@ -95,6 +105,25 @@ export function SignedContent() {
 		const docs = Array.isArray(listQ.data) ? (listQ.data as SignedDocument[]) : []
 		return groupByAppointment(docs)
 	}, [listQ.data])
+
+	async function submitCtcRequest(input: {
+		requesterAddress: string
+		lawfulPurpose: string
+		signatureImageData: string
+	}) {
+		if (!ctcTarget) return
+		try {
+			await requestCtc.mutateAsync({
+				appointmentId: ctcTarget.appointmentId,
+				documentFileId: ctcTarget.documentFileId,
+				...input,
+			})
+			toast.success("Certified true copy request sent to your notary.")
+			setCtcTarget(null)
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not submit your request."))
+		}
+	}
 
 	if (profileQ.isPending) {
 		return (
@@ -148,8 +177,8 @@ export function SignedContent() {
 		<div className="space-y-3">
 			<div className="bg-muted/40 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
 				<p className="text-muted-foreground">
-					Received a notarized PDF? Upload it on our public verifier to check it is authentic and
-					untampered.
+					Need an official certified true copy? Use the button on each document below. You can also
+					verify a notarized PDF on our public checker.
 				</p>
 				<VerifyDocumentLink variant="secondary">Verify a document</VerifyDocumentLink>
 			</div>
@@ -196,6 +225,8 @@ export function SignedContent() {
 												appointmentId={doc.appointmentId}
 												documentFileId={doc.documentFileId}
 												documentTitle={doc.documentTitle}
+												ctcRequest={doc.ctcRequest}
+												onRequestCertifiedTrueCopy={() => setCtcTarget(doc)}
 											/>
 										</li>
 									))}
@@ -205,6 +236,17 @@ export function SignedContent() {
 					</Card>
 				</Collapsible>
 			))}
+
+			<RequestCtcModal
+				open={Boolean(ctcTarget)}
+				onOpenChange={open => !open && setCtcTarget(null)}
+				documentTitle={ctcTarget?.documentTitle ?? ""}
+				enpName={ctcTarget?.enpName ?? "your notary"}
+				defaultAddress={defaultRequesterAddress(profile)}
+				kycVerified={kycVerified}
+				isSubmitting={requestCtc.isPending}
+				onSubmit={input => void submitCtcRequest(input)}
+			/>
 		</div>
 	)
 }
