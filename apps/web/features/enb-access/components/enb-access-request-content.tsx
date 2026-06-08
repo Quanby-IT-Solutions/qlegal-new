@@ -28,7 +28,10 @@ import {
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
-import { EnbSignaturePad, type EnbSignaturePadHandle } from "@/features/appointments/components/meeting/enb-signature-pad"
+import {
+	EnbSignaturePad,
+	type EnbSignaturePadHandle,
+} from "@/features/appointments/components/meeting/enb-signature-pad"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { defaultRequesterAddress } from "@/features/signed/components/request-ctc-modal"
@@ -44,8 +47,17 @@ const ACK_TEXT =
 
 function outcomeBadge(outcome: EnbAccessRequest["outcome"]) {
 	if (outcome === "granted") return <Badge className="text-[10px]">Granted</Badge>
-	if (outcome === "refused") return <Badge variant="destructive" className="text-[10px]">Refused</Badge>
-	return <Badge variant="outline" className="text-[10px]">Pending</Badge>
+	if (outcome === "refused")
+		return (
+			<Badge variant="destructive" className="text-[10px]">
+				Refused
+			</Badge>
+		)
+	return (
+		<Badge variant="outline" className="text-[10px]">
+			Pending
+		</Badge>
+	)
 }
 
 function defaultRequesterName(profile: UserProfile | undefined): string {
@@ -187,9 +199,10 @@ export function EnbAccessRequestContent() {
 		<div className="space-y-6">
 			<div className="bg-muted/40 rounded-lg border px-4 py-3 text-sm">
 				<p className="text-muted-foreground">
-					Under ENB Rule (c), you may <strong className="text-foreground font-medium">virtually request</strong>{" "}
-					to inspect or copy entries in an Electronic Notarial Book through the ENF. Your notary
-					reviews and grants or refuses the request — the same workflow as appearing in person.
+					Under ENB Rule (c), you may{" "}
+					<strong className="text-foreground font-medium">virtually request</strong> to inspect or
+					copy entries in an Electronic Notarial Book through the ENF. Your notary reviews and
+					grants or refuses the request — the same workflow as appearing in person.
 				</p>
 			</div>
 
@@ -329,11 +342,7 @@ export function EnbAccessRequestContent() {
 
 					<Button
 						type="button"
-						disabled={
-							submitMutation.isPending ||
-							!lookup ||
-							(isClient && !kycVerified)
-						}
+						disabled={submitMutation.isPending || !lookup || (isClient && !kycVerified)}
 						onClick={() => void handleSubmit()}
 					>
 						{submitMutation.isPending ? "Submitting…" : "Submit virtual request"}

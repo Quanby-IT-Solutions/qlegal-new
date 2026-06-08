@@ -402,7 +402,8 @@ export function SiteNav({
 	const activeRole: SiteRole = role || "client"
 	const baseNavItems = getNavItemsByRole(activeRole)
 	const visibleNavItems = baseNavItems
-	const { primary: primaryNavItems, overflow: overflowNavItems } = partitionNavItems(visibleNavItems)
+	const { primary: primaryNavItems, overflow: overflowNavItems } =
+		partitionNavItems(visibleNavItems)
 	const overflowActive = overflowNavItems.some(item => isNavItemActive(pathname, item.href))
 
 	const convs = conversationsQuery.data as Conversation[] | undefined

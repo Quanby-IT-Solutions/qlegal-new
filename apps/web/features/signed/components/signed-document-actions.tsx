@@ -150,7 +150,13 @@ export function SignedDocumentActions({
 						</p>
 					) : null}
 					{ctcRequest.outcome === "refused" ? (
-						<Button type="button" variant="link" size="sm" className="h-auto px-0 text-xs" onClick={onRequestCertifiedTrueCopy}>
+						<Button
+							type="button"
+							variant="link"
+							size="sm"
+							className="h-auto px-0 text-xs"
+							onClick={onRequestCertifiedTrueCopy}
+						>
 							Submit a new request
 						</Button>
 					) : null}

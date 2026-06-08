@@ -58,7 +58,12 @@ export const enaNavItems: NavItem[] = [
 export const adminNavItems: NavItem[] = [
 	{ label: "System", href: "/admin" as Route },
 	{ label: "Users & Roles", shortLabel: "Users", href: "/admin/users" as Route },
-	{ label: "Configuration", shortLabel: "Config", href: "/admin/settings" as Route, overflow: true },
+	{
+		label: "Configuration",
+		shortLabel: "Config",
+		href: "/admin/settings" as Route,
+		overflow: true,
+	},
 	{ label: "Compliance", href: "/admin/sc-sync-monitor" as Route, overflow: true },
 	{ label: "Compliance Audit", shortLabel: "Audit", href: "/compliance" as Route },
 	{ label: "Reports", href: "/admin/payments" as Route, overflow: true },

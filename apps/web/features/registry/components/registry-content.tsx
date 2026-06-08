@@ -222,8 +222,8 @@ export function RegistryContent() {
 			{pendingCtcCount > 0 ? (
 				<div className="bg-primary/10 border-primary/30 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
 					<p>
-						<strong className="font-medium">{pendingCtcCount}</strong> principal certified true
-						copy request{pendingCtcCount === 1 ? "" : "s"} need your review.
+						<strong className="font-medium">{pendingCtcCount}</strong> principal certified true copy
+						request{pendingCtcCount === 1 ? "" : "s"} need your review.
 					</p>
 					<Button
 						size="sm"

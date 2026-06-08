@@ -13,18 +13,15 @@ import {
 	CollapsibleContent,
 	CollapsibleTrigger,
 } from "@/core/components/ui/collapsible"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
+import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
-import {
-	useRequestCertifiedTrueCopyMutation,
-	useSignedDocumentsQuery,
-} from "../api/signed.hooks"
+import { useRequestCertifiedTrueCopyMutation, useSignedDocumentsQuery } from "../api/signed.hooks"
 import { defaultRequesterAddress, RequestCtcModal } from "./request-ctc-modal"
 import { SignedDocumentActions } from "./signed-document-actions"
 

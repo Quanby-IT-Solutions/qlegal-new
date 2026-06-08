@@ -141,13 +141,13 @@ export function EnbAccessRequestsPanel({
 	}
 
 	return (
-		<div id="enb-access-requests" className="space-y-3 scroll-mt-6">
+		<div id="enb-access-requests" className="scroll-mt-6 space-y-3">
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<div>
 					<h3 className="text-sm font-semibold">ENB inspect / copy requests</h3>
 					<p className="text-muted-foreground text-xs">
-						Principal certified true copy requests, virtual inspect/copy requests through the ENF, and
-						physically logged requests (ENB Rule c).
+						Principal certified true copy requests, virtual inspect/copy requests through the ENF,
+						and physically logged requests (ENB Rule c).
 					</p>
 					{pendingCtcCount > 0 ? (
 						<p className="text-primary mt-1 text-xs font-medium">
@@ -177,7 +177,8 @@ export function EnbAccessRequestsPanel({
 					No inspect or copy requests yet. Principals can submit virtual requests from{" "}
 					<strong className="text-foreground font-medium">ENB Access</strong>, certified true copy
 					requests from <strong className="text-foreground font-medium">Signed</strong>, or you can
-					log an in-person request with <strong className="text-foreground font-medium">Log request</strong>.
+					log an in-person request with{" "}
+					<strong className="text-foreground font-medium">Log request</strong>.
 				</p>
 			) : (
 				<Table>
@@ -196,9 +197,7 @@ export function EnbAccessRequestsPanel({
 							<TableRow
 								key={row.id}
 								className={
-									row.certifiedTrueCopy && row.outcome === "pending"
-										? "bg-primary/5"
-										: undefined
+									row.certifiedTrueCopy && row.outcome === "pending" ? "bg-primary/5" : undefined
 								}
 							>
 								<TableCell className="text-xs">

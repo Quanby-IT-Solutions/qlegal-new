@@ -104,7 +104,8 @@ export const SubmitVirtualEnbAccessRequestSchema = z
 			Boolean(data.bookNo?.trim() && data.entryNumber?.trim()) ||
 			Boolean(data.bookNo?.trim() && !data.entryNumber?.trim()),
 		{
-			message: "Provide a registry entry (book + entry number) or a book number for book-level access",
+			message:
+				"Provide a registry entry (book + entry number) or a book number for book-level access",
 		}
 	)
 

@@ -5,16 +5,15 @@ import * as React from "react"
 import type { EnbAccessRequest } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import {
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/core/components/ui/table"
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/core/components/ui/table"
 import { cn } from "@/core/lib/utils"
 
-import { SC_SYNC_LABELS, displayEntryNumber, type RegistryAct, type SCSyncStatus } from "../lib/fixtures"
+import {
+	displayEntryNumber,
+	SC_SYNC_LABELS,
+	type RegistryAct,
+	type SCSyncStatus,
+} from "../lib/fixtures"
 import { scNotarialActLabel } from "../lib/sc-notarial-act-labels"
 import { RegistryExpandPanel } from "./registry-expand-panel"
 import { RegistryNotarizedPdfCell } from "./registry-notarized-pdf-cell"
@@ -82,7 +81,7 @@ export function RegistryTable({
 			<div ref={scrollRef} className="relative w-full overflow-x-auto">
 				<table
 					data-slot="table"
-					className={cn("w-full min-w-[72rem] caption-bottom text-sm table-fixed")}
+					className={cn("w-full min-w-[72rem] table-fixed caption-bottom text-sm")}
 				>
 					<TableHeader>
 						<TableRow>

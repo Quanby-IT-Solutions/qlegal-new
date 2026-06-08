@@ -17,7 +17,10 @@ import {
 } from "@/core/components/ui/dialog"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
-import { EnbSignaturePad, type EnbSignaturePadHandle } from "@/features/appointments/components/meeting/enb-signature-pad"
+import {
+	EnbSignaturePad,
+	type EnbSignaturePadHandle,
+} from "@/features/appointments/components/meeting/enb-signature-pad"
 
 const ACK_TEXT =
 	"I request a certified true copy of the notarized document described below and affirm that the information provided is true."
@@ -41,7 +44,11 @@ export function RequestCtcModal({
 	defaultAddress: string
 	kycVerified: boolean
 	isSubmitting: boolean
-	onSubmit: (input: { requesterAddress: string; lawfulPurpose: string; signatureImageData: string }) => void
+	onSubmit: (input: {
+		requesterAddress: string
+		lawfulPurpose: string
+		signatureImageData: string
+	}) => void
 }) {
 	const padRef = React.useRef<EnbSignaturePadHandle | null>(null)
 	const [address, setAddress] = React.useState(defaultAddress)
@@ -57,8 +64,15 @@ export function RequestCtcModal({
 	}, [open, defaultAddress, documentTitle])
 
 	return (
-		<Dialog open={open} disablePointerDismissal onOpenChange={next => !isSubmitting && onOpenChange(next)}>
-			<DialogContent className="max-w-4xl gap-4 sm:max-w-[min(100vw-2rem,56rem)]" showCloseButton={!isSubmitting}>
+		<Dialog
+			open={open}
+			disablePointerDismissal
+			onOpenChange={next => !isSubmitting && onOpenChange(next)}
+		>
+			<DialogContent
+				className="max-w-4xl gap-4 sm:max-w-[min(100vw-2rem,56rem)]"
+				showCloseButton={!isSubmitting}
+			>
 				<DialogHeader className="text-left">
 					<DialogTitle className="text-sm">Request certified true copy</DialogTitle>
 					<DialogDescription className="text-xs leading-relaxed">
