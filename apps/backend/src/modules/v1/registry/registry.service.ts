@@ -39,7 +39,6 @@ import {
 	type SubmitVirtualEnbAccessRequest,
 	type UpsertProtestProceedings,
 } from "@repo/contracts"
-import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import {
 	appointmentDocuments,
 	appointments,
@@ -69,6 +68,8 @@ import { env } from "@/config/env.config"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { FilesService } from "@/modules/v1/files/files.service"
+
+import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
 	"deed_of_sale",

@@ -20,7 +20,10 @@ function extractFormattedAddress(payload: LocationAuditPayload | null): string |
 	return address || null
 }
 
-function formatPhilippinesLocation(clientAddress: string | null, enpAddress: string | null): string | null {
+function formatPhilippinesLocation(
+	clientAddress: string | null,
+	enpAddress: string | null
+): string | null {
 	if (!clientAddress && !enpAddress) return null
 	if (clientAddress && enpAddress) {
 		if (clientAddress === enpAddress) return `Within the Philippines (${clientAddress})`
