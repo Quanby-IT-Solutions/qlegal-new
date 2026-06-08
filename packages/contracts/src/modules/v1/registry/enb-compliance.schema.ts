@@ -63,6 +63,52 @@ export const CreateEnbAccessRequestSchema = z.object({
 	identityEvidenceFileObjectId: z.string().min(1).optional(),
 })
 
+/** Validate a notarial book entry before a virtual inspect/copy request (Rule 24-10-14-SC c). */
+export const LookupEnbEntryForAccessSchema = z.object({
+	enpUserId: z.string().min(1),
+	bookNo: z.string().min(1).max(50),
+	entryNumber: z.string().min(1).max(80).optional(),
+})
+
+export const EnbEntryLookupResultSchema = z.object({
+	registryActId: z.string().nullable(),
+	entryNumber: z.string().nullable(),
+	bookNo: z.string(),
+	pageNo: z.string().nullable(),
+	title: z.string().nullable(),
+	enpName: z.string(),
+	actType: z.string().nullable(),
+	executedAt: z.string().nullable(),
+})
+
+/** Virtual inspect/copy request through the ENF (any authenticated requester). */
+export const SubmitVirtualEnbAccessRequestSchema = z
+	.object({
+		enpUserId: z.string().min(1),
+		registryActId: z.string().min(1).optional(),
+		bookNo: z.string().min(1).max(50).optional(),
+		entryNumber: z.string().min(1).max(80).optional(),
+		requestType: EnbAccessRequestTypeEnum,
+		requesterName: z.string().min(1).max(300),
+		requesterAddress: z.string().min(1).max(1000),
+		lawfulPurpose: z.string().min(3).max(2000),
+		signatureImageData: z
+			.string()
+			.min(32)
+			.max(600_000)
+			.refine(v => v.startsWith("data:image/"), "Signature image must be a data URL"),
+	})
+	.refine(
+		data =>
+			Boolean(data.registryActId?.trim()) ||
+			Boolean(data.bookNo?.trim() && data.entryNumber?.trim()) ||
+			Boolean(data.bookNo?.trim() && !data.entryNumber?.trim()),
+		{
+			message:
+				"Provide a registry entry (book + entry number) or a book number for book-level access",
+		}
+	)
+
 export const DecideEnbAccessRequestSchema = z.object({
 	id: z.string().min(1),
 	outcome: z.enum(["granted", "refused"]),
@@ -75,9 +121,14 @@ export const EnbAccessRequestSchema = z.object({
 	registryActId: z.string().nullable(),
 	bookNo: z.string().nullable(),
 	requestType: EnbAccessRequestTypeEnum,
+	certifiedTrueCopy: z.boolean().default(false),
+	requesterUserId: z.string().nullable(),
+	appointmentId: z.string().nullable(),
+	documentFileObjectId: z.string().nullable(),
 	requesterName: z.string(),
 	requesterAddress: z.string(),
 	lawfulPurpose: z.string(),
+	requesterSignatureImageData: z.string().nullable(),
 	requesterSignatureFileObjectId: z.string().nullable(),
 	identityEvidenceFileObjectId: z.string().nullable(),
 	outcome: EnbAccessRequestOutcomeEnum,
@@ -95,3 +146,6 @@ export type RecordIncompleteAct = z.infer<typeof RecordIncompleteActSchema>
 export type CreateEnbAccessRequest = z.infer<typeof CreateEnbAccessRequestSchema>
 export type DecideEnbAccessRequest = z.infer<typeof DecideEnbAccessRequestSchema>
 export type EnbAccessRequest = z.infer<typeof EnbAccessRequestSchema>
+export type LookupEnbEntryForAccess = z.infer<typeof LookupEnbEntryForAccessSchema>
+export type EnbEntryLookupResult = z.infer<typeof EnbEntryLookupResultSchema>
+export type SubmitVirtualEnbAccessRequest = z.infer<typeof SubmitVirtualEnbAccessRequestSchema>

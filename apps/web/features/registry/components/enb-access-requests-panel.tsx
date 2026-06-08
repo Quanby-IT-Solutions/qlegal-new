@@ -37,11 +37,16 @@ import { Textarea } from "@/core/components/ui/textarea"
 import {
 	useCreateEnbAccessRequestMutation,
 	useDecideEnbAccessRequestMutation,
-	useEnbAccessRequestsQuery,
 } from "../api/registry.hooks"
 
 interface EnbAccessRequestsPanelProps {
 	registryActOptions: { id: string; label: string }[]
+	requests: EnbAccessRequest[]
+	isLoading?: boolean
+	isError?: boolean
+	onRetry?: () => void
+	openDecideRequestId?: string | null
+	onOpenDecideRequestIdChange?: (id: string | null) => void
 }
 
 function outcomeBadge(outcome: EnbAccessRequest["outcome"]) {
@@ -50,8 +55,15 @@ function outcomeBadge(outcome: EnbAccessRequest["outcome"]) {
 	return <Badge variant="outline">Pending</Badge>
 }
 
-export function EnbAccessRequestsPanel({ registryActOptions }: EnbAccessRequestsPanelProps) {
-	const listQ = useEnbAccessRequestsQuery()
+export function EnbAccessRequestsPanel({
+	registryActOptions,
+	requests,
+	isLoading = false,
+	isError = false,
+	onRetry,
+	openDecideRequestId = null,
+	onOpenDecideRequestIdChange,
+}: EnbAccessRequestsPanelProps) {
 	const createMutation = useCreateEnbAccessRequestMutation()
 	const decideMutation = useDecideEnbAccessRequestMutation()
 
@@ -66,7 +78,17 @@ export function EnbAccessRequestsPanel({ registryActOptions }: EnbAccessRequests
 	const [requesterAddress, setRequesterAddress] = React.useState("")
 	const [lawfulPurpose, setLawfulPurpose] = React.useState("")
 
-	const rows: EnbAccessRequest[] = Array.isArray(listQ.data) ? listQ.data : []
+	const rows = requests
+	const pendingCtcCount = rows.filter(r => r.certifiedTrueCopy && r.outcome === "pending").length
+
+	React.useEffect(() => {
+		if (!openDecideRequestId) return
+		const match = rows.find(r => r.id === openDecideRequestId)
+		if (match) {
+			setDecideTarget(match)
+			onOpenDecideRequestIdChange?.(null)
+		}
+	}, [openDecideRequestId, onOpenDecideRequestIdChange, rows])
 
 	async function submitCreate() {
 		if (!requesterName.trim() || !requesterAddress.trim() || !lawfulPurpose.trim()) {
@@ -119,24 +141,44 @@ export function EnbAccessRequestsPanel({ registryActOptions }: EnbAccessRequests
 	}
 
 	return (
-		<div className="space-y-3">
+		<div id="enb-access-requests" className="scroll-mt-6 space-y-3">
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<div>
 					<h3 className="text-sm font-semibold">ENB inspect / copy requests</h3>
 					<p className="text-muted-foreground text-xs">
-						Record third-party requests and grant or refuse with reasons (ENB Rule c).
+						Principal certified true copy requests, virtual inspect/copy requests through the ENF,
+						and physically logged requests (ENB Rule c).
 					</p>
+					{pendingCtcCount > 0 ? (
+						<p className="text-primary mt-1 text-xs font-medium">
+							{pendingCtcCount} certified true copy request
+							{pendingCtcCount === 1 ? "" : "s"} awaiting your decision
+						</p>
+					) : null}
 				</div>
 				<Button size="sm" variant="secondary" onClick={() => setCreateOpen(true)}>
 					Log request
 				</Button>
 			</div>
 
-			{listQ.isLoading ? (
+			{isError ? (
+				<div className="bg-destructive/10 text-destructive border-destructive/30 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
+					<span>Could not load ENB access requests.</span>
+					{onRetry ? (
+						<Button size="sm" variant="outline" onClick={() => onRetry()}>
+							Retry
+						</Button>
+					) : null}
+				</div>
+			) : isLoading ? (
 				<p className="text-muted-foreground text-sm">Loading access requests…</p>
 			) : rows.length === 0 ? (
 				<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
-					No inspect or copy requests logged yet.
+					No inspect or copy requests yet. Principals can submit virtual requests from{" "}
+					<strong className="text-foreground font-medium">ENB Access</strong>, certified true copy
+					requests from <strong className="text-foreground font-medium">Signed</strong>, or you can
+					log an in-person request with{" "}
+					<strong className="text-foreground font-medium">Log request</strong>.
 				</p>
 			) : (
 				<Table>
@@ -152,12 +194,34 @@ export function EnbAccessRequestsPanel({ registryActOptions }: EnbAccessRequests
 					</TableHeader>
 					<TableBody>
 						{rows.map(row => (
-							<TableRow key={row.id}>
+							<TableRow
+								key={row.id}
+								className={
+									row.certifiedTrueCopy && row.outcome === "pending" ? "bg-primary/5" : undefined
+								}
+							>
 								<TableCell className="text-xs">
 									{new Date(row.requestedAt).toLocaleDateString()}
 								</TableCell>
 								<TableCell className="text-xs">{row.requesterName}</TableCell>
-								<TableCell className="text-xs capitalize">{row.requestType}</TableCell>
+								<TableCell className="text-xs">
+									<div className="flex flex-wrap items-center gap-1">
+										<span className="capitalize">{row.requestType}</span>
+										{row.certifiedTrueCopy ? (
+											<Badge variant="secondary" className="text-[9px]">
+												CTC
+											</Badge>
+										) : row.requesterUserId ? (
+											<Badge variant="outline" className="text-[9px]">
+												Virtual
+											</Badge>
+										) : (
+											<Badge variant="outline" className="text-[9px]">
+												In person
+											</Badge>
+										)}
+									</div>
+								</TableCell>
 								<TableCell className="font-mono text-xs">
 									{row.entryNumber ?? row.bookNo ?? "—"}
 								</TableCell>
@@ -263,9 +327,22 @@ export function EnbAccessRequestsPanel({ registryActOptions }: EnbAccessRequests
 					<DialogHeader>
 						<DialogTitle>Decide access request</DialogTitle>
 						<DialogDescription>
-							{decideTarget?.requesterName} — {decideTarget?.lawfulPurpose}
+							{decideTarget?.requesterName}
+							{decideTarget?.certifiedTrueCopy ? " — certified true copy" : ""} —{" "}
+							{decideTarget?.lawfulPurpose}
 						</DialogDescription>
 					</DialogHeader>
+					{decideTarget?.requesterAddress ? (
+						<p className="text-muted-foreground text-xs">
+							<span className="font-medium">Address:</span> {decideTarget.requesterAddress}
+						</p>
+					) : null}
+					{decideTarget?.registryActTitle ? (
+						<p className="text-muted-foreground text-xs">
+							<span className="font-medium">Document:</span> {decideTarget.registryActTitle}
+							{decideTarget.entryNumber ? ` · ${decideTarget.entryNumber}` : ""}
+						</p>
+					) : null}
 					<div className="space-y-2">
 						<Label htmlFor="refusal-reason">Refusal reason (required if refusing)</Label>
 						<Textarea

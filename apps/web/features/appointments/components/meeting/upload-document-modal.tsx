@@ -190,9 +190,7 @@ export function UploadDocumentModal({
 							<p className="text-sm font-medium">
 								{file ? file.name : "Click or drag a file here"}
 							</p>
-							<p className="text-muted-foreground mt-1 text-xs">
-								PDF only — max 20MB (DocOnChain project)
-							</p>
+							<p className="text-muted-foreground mt-1 text-xs">PDF only — max 20MB</p>
 							{file ? (
 								<p className="text-muted-foreground mt-2 text-xs">
 									{(file.size / (1024 * 1024)).toFixed(2)} MB

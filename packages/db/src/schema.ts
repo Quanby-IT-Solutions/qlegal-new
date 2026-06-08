@@ -1038,9 +1038,23 @@ export const enbAccessRequests = createTable(
 			.references(() => registryActs.id, { onDelete: "set null" }),
 		bookNo: t.text("book_no"),
 		requestType: t.text("request_type").notNull().$type<"inspect" | "copy">(),
+		/** Principal-initiated certified true copy of a notarized document. */
+		certifiedTrueCopy: t.boolean("certified_true_copy").notNull().default(false),
+		/** Logged-in client who submitted the request (when applicable). */
+		requesterUserId: t
+			.text("requester_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		appointmentId: t
+			.text("appointment_id")
+			.references(() => appointments.id, { onDelete: "set null" }),
+		documentFileObjectId: t
+			.text("document_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
 		requesterName: t.text("requester_name").notNull(),
 		requesterAddress: t.text("requester_address").notNull(),
 		lawfulPurpose: t.text("lawful_purpose").notNull(),
+		/** PNG data URL from in-app signature pad (Rule §4 access log). */
+		requesterSignatureImageData: t.text("requester_signature_image_data"),
 		/** Uploaded e-signature image or capture reference. */
 		requesterSignatureFileObjectId: t
 			.text("requester_signature_file_object_id")
@@ -1062,6 +1076,7 @@ export const enbAccessRequests = createTable(
 	t => [
 		index("enb_access_requests_enp_user_id_idx").on(t.enpUserId),
 		index("enb_access_requests_registry_act_id_idx").on(t.registryActId),
+		index("enb_access_requests_requester_user_id_idx").on(t.requesterUserId),
 		index("enb_access_requests_outcome_idx").on(t.outcome),
 	]
 )

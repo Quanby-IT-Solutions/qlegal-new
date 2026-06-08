@@ -36,6 +36,15 @@ function escapeHtml(value: string): string {
 		.replace(/"/g, "&quot;")
 }
 
+function normalizeSignatureImageSrc(data: string | null | undefined): string | null {
+	const trimmed = data?.trim()
+	if (!trimmed) return null
+	if (trimmed.startsWith("data:image")) return trimmed
+	if (trimmed.startsWith("data:")) return trimmed
+	// Syncfusion SignatureComponent returns raw PNG base64 without a data-URL prefix.
+	return `data:image/png;base64,${trimmed}`
+}
+
 function formatEnpDisplayName(profile: UserProfile): string {
 	const prefix = profile.namePrefix?.trim()
 	const name = profile.name.trim()
@@ -103,6 +112,10 @@ function resolveStatus(act: RegistryAct): string {
 }
 
 function resolveLocation(act: RegistryAct, profile: UserProfile): string {
+	const geolocation = act.location?.trim()
+	if (geolocation && geolocation !== "—" && !geolocation.startsWith("Book ")) {
+		return geolocation
+	}
 	const bookPage = act.bookNo?.trim() || act.pageNo?.trim()
 	if (bookPage) {
 		const parts = [
@@ -179,8 +192,9 @@ function formatEnbSignatureBlock(s: RegistryAct["principalEnbSignatures"][number
 	const caption = ack
 		? `${escapeHtml(s.signerName)} — ${escapeHtml(ack)}`
 		: escapeHtml(s.signerName)
-	const image = s.signatureImageData?.startsWith("data:image")
-		? `<img src="${s.signatureImageData}" alt="Signature of ${escapeHtml(s.signerName)}" style="max-height:48px;max-width:180px;display:block;margin-bottom:2px;" />`
+	const imageSrc = normalizeSignatureImageSrc(s.signatureImageData)
+	const image = imageSrc
+		? `<img src="${escapeHtml(imageSrc)}" alt="Signature of ${escapeHtml(s.signerName)}" style="max-height:48px;max-width:180px;display:block;margin-bottom:2px;" />`
 		: ""
 	return `${image}<span class="auto" style="font-size:5.5pt;">${caption}${when ? ` (${when})` : ""}</span>`
 }
@@ -206,6 +220,7 @@ function registerRowCells(act: RegistryAct, profile: UserProfile): string[] {
 		profile.regionProvinceCity?.trim() ||
 		null
 	const auto = (text: string) => `<span class="auto">${escapeHtml(text)}</span>`
+	const autoHtml = (html: string) => `<span class="auto">${html}</span>`
 	const manual = (text: string) => `<span class="manual">${escapeHtml(text)}</span>`
 
 	const status = resolveStatus(act)
@@ -219,9 +234,9 @@ function registerRowCells(act: RegistryAct, profile: UserProfile): string[] {
 		manual(formatScDateTime(act.executedAt)),
 		manual(act.documentTitle.trim() || "—"),
 		auto(formatPartyBlock(act.principals, addressFallback)),
-		auto(formatPrincipalEnbSignatures(act)),
+		autoHtml(formatPrincipalEnbSignatures(act)),
 		auto(formatWitnessBlock(act.witnesses, addressFallback)),
-		auto(formatWitnessEnbSignatures(act)),
+		autoHtml(formatWitnessEnbSignatures(act)),
 		auto(act.fee > 0 ? `PHP ${act.fee.toLocaleString("en-PH")}` : "PHP"),
 		manual(resolveLocation(act, profile)),
 		auto(scNotarizationMode(act.sessionMode)),

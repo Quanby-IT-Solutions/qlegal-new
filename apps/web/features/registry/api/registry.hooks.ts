@@ -62,11 +62,15 @@ export function useRecordIncompleteActMutation() {
 	})
 }
 
-export function useEnbAccessRequestsQuery() {
+export function useEnbAccessRequestsQuery(enabled = true) {
 	return useQuery<EnbAccessRequest[]>({
 		queryKey: [...api.registry.listEnbAccessRequests.key()],
-		queryFn: () => (orpcClient as any).registry.listEnbAccessRequests(),
+		queryFn: async () => {
+			const result = await (orpcClient as any).registry.listEnbAccessRequests()
+			return Array.isArray(result) ? (result as EnbAccessRequest[]) : []
+		},
 		staleTime: 30_000,
+		enabled,
 	})
 }
 
@@ -76,6 +80,7 @@ export function useCreateEnbAccessRequestMutation() {
 		mutationFn: async (input: Record<string, unknown>) =>
 			(orpcClient as any).registry.createEnbAccessRequest(input),
 		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.registry.list.key() })
 			await queryClient.invalidateQueries({ queryKey: api.registry.listEnbAccessRequests.key() })
 		},
 	})
@@ -87,6 +92,7 @@ export function useDecideEnbAccessRequestMutation() {
 		mutationFn: async (input: Record<string, unknown>) =>
 			(orpcClient as any).registry.decideEnbAccessRequest(input),
 		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.registry.list.key() })
 			await queryClient.invalidateQueries({ queryKey: api.registry.listEnbAccessRequests.key() })
 		},
 	})

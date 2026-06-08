@@ -83,7 +83,11 @@ export type {
 	QuicksignErrorCode,
 	QuicksignProject,
 } from "./modules/v1/quicksign/quicksign.schema.js"
-export type { SignedDocument } from "./modules/v1/signed/signed.schema.js"
+export type {
+	RequestCertifiedTrueCopy,
+	SignedDocument,
+	SignedDocumentCtcRequest,
+} from "./modules/v1/signed/signed.schema.js"
 export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
 export type {
 	BulkScSyncResult,
@@ -97,6 +101,11 @@ export type {
 	RegistryAct,
 	UpsertProtestProceedings,
 } from "./modules/v1/registry/registry.schema.js"
+export type {
+	EnbEntryLookupResult,
+	LookupEnbEntryForAccess,
+	SubmitVirtualEnbAccessRequest,
+} from "./modules/v1/registry/enb-compliance.schema.js"
 export { formatEnbEntryNumber, parseDocumentNoFromActNumber } from "./utils/enb-entry-number.js"
 export type {
 	BootstrapRole,

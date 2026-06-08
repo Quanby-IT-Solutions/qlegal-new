@@ -21,8 +21,8 @@ export type EnbSignaturePadHandle = {
 
 export const EnbSignaturePad = React.forwardRef<
 	EnbSignaturePadHandle,
-	{ disabled?: boolean; className?: string }
->(function EnbSignaturePad({ disabled, className }, ref) {
+	{ disabled?: boolean; className?: string; padHeight?: number }
+>(function EnbSignaturePad({ disabled, className, padHeight = 140 }, ref) {
 	const signatureRef = React.useRef<any>(null)
 	const [ready, setReady] = React.useState(false)
 
@@ -56,7 +56,7 @@ export const EnbSignaturePad = React.forwardRef<
 					<SignatureComponent
 						ref={signatureRef}
 						id="enb-signature-pad"
-						height="140px"
+						height={`${padHeight}px`}
 						width="100%"
 						strokeColor="#111827"
 						backgroundColor="#ffffff"
@@ -65,7 +65,10 @@ export const EnbSignaturePad = React.forwardRef<
 						velocity={0.7}
 					/>
 				) : (
-					<div className="text-muted-foreground flex h-[140px] items-center justify-center text-xs">
+					<div
+						className="text-muted-foreground flex items-center justify-center text-xs"
+						style={{ height: padHeight }}
+					>
 						Loading signature pad…
 					</div>
 				)}
