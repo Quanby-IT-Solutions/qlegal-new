@@ -127,6 +127,33 @@ export class AdminController {
 		})
 	}
 
+	@Implement(v1.admin.reinstateCertificate)
+	async reinstateCertificate(@Session() session: UserSession) {
+		return implement(v1.admin.reinstateCertificate).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.reinstateCertificate(input.userId, actorId)
+		})
+	}
+
+	@Implement(v1.admin.setEnpScCommissionStatus)
+	async setEnpScCommissionStatus(@Session() session: UserSession) {
+		return implement(v1.admin.setEnpScCommissionStatus).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setEnpScCommissionStatus(input.userId, input.status, actorId)
+		})
+	}
+
+	@Implement(v1.admin.syncEnpScCommissionFromSc)
+	async syncEnpScCommissionFromSc(@Session() session: UserSession) {
+		return implement(v1.admin.syncEnpScCommissionFromSc).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.syncEnpScCommissionFromSc(input.userId, actorId)
+		})
+	}
+
 	@Implement(v1.admin.listPayments)
 	async listPayments() {
 		return implement(v1.admin.listPayments).handler(async () => {

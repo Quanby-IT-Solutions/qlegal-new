@@ -61,4 +61,3 @@ export const enpDocumentTypesContract = {
 		.input(EnpDocumentTypeIdSchema)
 		.output(DeleteEnpDocumentTypeResponseSchema),
 }
-

@@ -326,7 +326,7 @@ export function ProfilePageContent() {
 											<div className="space-y-1.5">
 												<NotarialFieldLabel
 													htmlFor="nc-npn"
-													label="Commission no."
+													label="NPN"
 													sample={NOTARIAL_FIELD_HINTS.commissionNumber}
 												/>
 												<Input
@@ -413,7 +413,7 @@ export function ProfilePageContent() {
 											<div className="space-y-1.5 sm:col-span-2">
 												<NotarialFieldLabel
 													htmlFor="nc-mcle-period"
-													label="MCLE period / compliance note"
+													label="MCLE compliance note"
 													sample={NOTARIAL_FIELD_HINTS.mclePeriod}
 												/>
 												<Textarea
@@ -421,7 +421,7 @@ export function ProfilePageContent() {
 													rows={2}
 													value={form.mclePeriod}
 													onChange={e => update("mclePeriod", e.target.value)}
-													placeholder="e.g. VIII or MCLE Exempt — Admitted to the Bar on …"
+													placeholder="e.g. Valid until 12/30/2026"
 												/>
 											</div>
 											<div className="space-y-1.5">
@@ -492,14 +492,14 @@ export function ProfilePageContent() {
 									<div className="grid gap-4 sm:grid-cols-2">
 										<ReadOnlyField label="Roll of Attorneys no." value={form.rollNumber} />
 										<ReadOnlyField label="Roll date" value={form.rollDate} />
-										<ReadOnlyField label="Commission no." value={form.npn} />
+										<ReadOnlyField label="NPN" value={form.npn} />
 										<ReadOnlyField label="Commission valid until" value={form.commissionExpiry} />
 										<ReadOnlyField label="PTR no." value={form.ptrNumber} />
 										<ReadOnlyField label="PTR place" value={form.ptrLocation} />
 										<ReadOnlyField label="PTR date" value={form.ptrDate} />
 										<ReadOnlyField label="IBP membership no." value={form.ibpNumber} />
 										<ReadOnlyField label="IBP date" value={form.ibpDate} />
-										<ReadOnlyField label="MCLE period / compliance" value={form.mclePeriod} />
+										<ReadOnlyField label="MCLE compliance note" value={form.mclePeriod} />
 										<ReadOnlyField label="MCLE compliance no." value={form.mcleNumber} />
 										<ReadOnlyField label="MCLE date" value={form.mcleDate} />
 										<ReadOnlyField label="Business / notary address" value={form.officeAddress} />

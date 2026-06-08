@@ -4,11 +4,17 @@ import { z } from "zod"
 import {
 	BulkScSyncInputSchema,
 	BulkScSyncResultSchema,
+	CreateEnbAccessRequestSchema,
 	CreateRegistryActSchema,
+	DecideEnbAccessRequestSchema,
+	EnbAccessRequestSchema,
 	FinalizeSessionDraftInputSchema,
+	ProtestProceedingsSchema,
+	RecordIncompleteActSchema,
 	RefreshRegistryNotarizedDocumentResultSchema,
 	RegistryActIdSchema,
 	RegistryActSchema,
+	UpsertProtestProceedingsSchema,
 } from "./registry.schema.js"
 
 export const registryContract = {
@@ -70,4 +76,63 @@ export const registryContract = {
 		})
 		.input(RegistryActIdSchema)
 		.output(RefreshRegistryNotarizedDocumentResultSchema),
+
+	recordIncompleteAct: oc
+		.route({
+			method: "POST",
+			path: "/registry/incomplete",
+			summary: "Record an incomplete notarial act in the ENB (Rule 24-10-14-SC b)",
+			tags: ["Registry"],
+		})
+		.input(RecordIncompleteActSchema)
+		.output(RegistryActSchema),
+
+	listEnbAccessRequests: oc
+		.route({
+			method: "GET",
+			path: "/registry/enb-access-requests",
+			summary: "List ENB inspect/copy requests (Rule 24-10-14-SC c)",
+			tags: ["Registry"],
+		})
+		.output(z.array(EnbAccessRequestSchema)),
+
+	createEnbAccessRequest: oc
+		.route({
+			method: "POST",
+			path: "/registry/enb-access-requests",
+			summary: "Log a request to inspect or copy ENB entries",
+			tags: ["Registry"],
+		})
+		.input(CreateEnbAccessRequestSchema)
+		.output(EnbAccessRequestSchema),
+
+	decideEnbAccessRequest: oc
+		.route({
+			method: "POST",
+			path: "/registry/enb-access-requests/decide",
+			summary: "Grant or refuse an ENB inspect/copy request",
+			tags: ["Registry"],
+		})
+		.input(DecideEnbAccessRequestSchema)
+		.output(EnbAccessRequestSchema),
+
+	getProtestProceedings: oc
+		.route({
+			method: "GET",
+			path: "/registry/{id}/protest-proceedings",
+			summary: "Get protest proceedings for a registry act",
+			tags: ["Registry"],
+		})
+		.input(RegistryActIdSchema)
+		.output(ProtestProceedingsSchema.nullable()),
+
+	upsertProtestProceedings: oc
+		.route({
+			method: "PUT",
+			path: "/registry/protest-proceedings",
+			summary: "Save protest proceedings (Rule 24-10-14-SC e)",
+			tags: ["Registry"],
+		})
+		.input(UpsertProtestProceedingsSchema)
+		.output(ProtestProceedingsSchema),
 }

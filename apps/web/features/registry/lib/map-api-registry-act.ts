@@ -75,6 +75,10 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 	return {
 		id: api.id,
 		registryNo: api.actNumber,
+		entryNumber: api.entryNumber ?? null,
+		completionStatus: api.completionStatus ?? "completed",
+		incompleteReason: api.incompleteReason ?? null,
+		incompleteCircumstances: api.incompleteCircumstances ?? null,
 		executedAt: api.executedAt,
 		date: api.executedAt.slice(0, 10),
 		documentTitle: api.title,
@@ -88,6 +92,7 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		appointmentPurpose: api.appointmentPurpose ?? null,
 		sessionMode: api.sessionMode ?? null,
 		principals,
+		principalEnbSignatures: api.principalEnbSignatures ?? [],
 		witnesses,
 		location: formatLocation(api),
 		documentUrl: api.documentUrl ?? "",
@@ -101,5 +106,6 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 				: null,
 		pdfUploadPending: !api.documentUrl?.trim(),
 		commissionInactive: false,
+		enbAccessRequests: api.enbAccessRequests ?? [],
 	}
 }

@@ -3,7 +3,11 @@ import { z } from "zod"
 
 import {
 	BootstrapRoleSchema,
+	DismissCommissionExpiryWarningSchema,
+	DismissGovernmentIdExpiryWarningSchema,
 	HypervergeTransactionSchema,
+	SnoozeCommissionExpiryWarningSchema,
+	SnoozeGovernmentIdExpiryWarningSchema,
 	UpdateProfileSchema,
 	UserProfileSchema,
 } from "./auth-profile.schema.js"
@@ -74,4 +78,44 @@ export const authProfileContract = {
 			tags: ["Auth Profile"],
 		})
 		.output(z.object({ ok: z.literal(true) })),
+
+	dismissCommissionExpiryWarning: oc
+		.route({
+			method: "POST",
+			path: "/profile/me/commission-expiry-dismiss",
+			summary: "Dismiss proactive ENP commission expiry warning for the current tier",
+			tags: ["Auth Profile"],
+		})
+		.input(DismissCommissionExpiryWarningSchema)
+		.output(UserProfileSchema),
+
+	snoozeCommissionExpiryWarning: oc
+		.route({
+			method: "POST",
+			path: "/profile/me/commission-expiry-snooze",
+			summary: "Snooze proactive ENP commission expiry warning (Remind me later)",
+			tags: ["Auth Profile"],
+		})
+		.input(SnoozeCommissionExpiryWarningSchema)
+		.output(UserProfileSchema),
+
+	dismissGovernmentIdExpiryWarning: oc
+		.route({
+			method: "POST",
+			path: "/profile/me/government-id-expiry-dismiss",
+			summary: "Dismiss proactive government ID expiry warning for the current tier",
+			tags: ["Auth Profile"],
+		})
+		.input(DismissGovernmentIdExpiryWarningSchema)
+		.output(UserProfileSchema),
+
+	snoozeGovernmentIdExpiryWarning: oc
+		.route({
+			method: "POST",
+			path: "/profile/me/government-id-expiry-snooze",
+			summary: "Snooze proactive government ID expiry warning (Remind me later)",
+			tags: ["Auth Profile"],
+		})
+		.input(SnoozeGovernmentIdExpiryWarningSchema)
+		.output(UserProfileSchema),
 }

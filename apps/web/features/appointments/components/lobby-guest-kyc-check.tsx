@@ -3,6 +3,8 @@
 import * as React from "react"
 import { toast } from "sonner"
 
+import type { UserProfile } from "@repo/contracts"
+
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -39,9 +41,8 @@ export function LobbyGuestKycCheck({
 		},
 	})
 
-	const profile = profileQ.data
-	const verified =
-		serverKycComplete === true || isProfileKycVerified(profile?.identityStatus)
+	const profile = profileQ.data as UserProfile | undefined
+	const verified = serverKycComplete === true || isProfileKycVerified(profile?.identityStatus)
 
 	React.useEffect(() => {
 		onVerifiedChange(verified)

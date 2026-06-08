@@ -16,8 +16,14 @@ export const env = createEnv({
 		/** Public web app origin for links in emails (defaults to BETTER_AUTH_URL). */
 		PUBLIC_APP_URL: z.string().url().optional(),
 
+		/** Footer links used in transactional emails. Mirror the web app's values. */
+		NEXT_PUBLIC_TERMS_URL: z.string().url().optional(),
+		NEXT_PUBLIC_PRIVACY_URL: z.string().url().optional(),
+
 		// Database
 		DATABASE_URL: z.string(),
+		/** Separate PostgreSQL for Electronic Notarial Book backup (ENB mirror). Optional in dev. */
+		ENB_BACKUP_DATABASE_URL: z.string().optional(),
 
 		// Authentication
 		BETTER_AUTH_SECRET: z.string(),
@@ -257,7 +263,7 @@ export const env = createEnv({
 		SESSION_LOCATION_TOKEN_TTL_MIN: z.coerce.number().int().min(1).max(120).default(5),
 		/** ISO-2 country code the lobby requires (defaults to PH). */
 		SESSION_REQUIRE_COUNTRY: z.string().length(2).default("PH"),
-		/** Radius (km) around a recognised PH embassy that satisfies PRINCIPAL location rule. */
+		/** Legacy embassy radius (km); unused while lobby verification is PH-only. */
 		SESSION_EMBASSY_RADIUS_KM: z.coerce.number().positive().default(1),
 		/** Max GPS accuracy (metres) accepted before the lobby returns `gps_accuracy_low`. */
 		SESSION_GPS_MAX_ACCURACY_M: z.coerce.number().positive().default(200),
@@ -299,6 +305,16 @@ export function publicAppUrl(): string {
 	const auth = process.env.BETTER_AUTH_URL?.trim()
 	if (auth) return auth.replace(/\/$/, "")
 	return "http://localhost:3001"
+}
+
+/** Terms of Service URL for email footers; falls back to `{PUBLIC_APP_URL}/terms`. */
+export function termsUrl(): string {
+	return env.NEXT_PUBLIC_TERMS_URL?.trim() || `${publicAppUrl()}/terms`
+}
+
+/** Privacy Policy URL for email footers; falls back to `{PUBLIC_APP_URL}/privacy`. */
+export function privacyPolicyUrl(): string {
+	return env.NEXT_PUBLIC_PRIVACY_URL?.trim() || `${publicAppUrl()}/privacy`
 }
 
 export function doconchainOrgEmailFallback(): string | undefined {

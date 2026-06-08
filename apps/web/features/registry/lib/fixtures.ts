@@ -1,7 +1,14 @@
-import type { RegistryAct as RegistryActApi } from "@repo/contracts"
+import type { EnbAccessRequest, RegistryAct as RegistryActApi } from "@repo/contracts"
 
 import { formatScEntryNo } from "./sc-entry-number"
 import { scNotarialActLabel } from "./sc-notarial-act-labels"
+
+export function displayEntryNumber(
+	act: Pick<RegistryAct, "entryNumber" | "registryNo" | "pageNo" | "executedAt" | "date">
+): string {
+	if (act.entryNumber?.trim()) return act.entryNumber.trim()
+	return formatScEntryNo(act)
+}
 
 export type RegistryActType = RegistryActApi["actType"]
 
@@ -36,6 +43,11 @@ export interface RegistryPrincipal {
 export interface RegistryAct {
 	id: string
 	registryNo: string
+	/** Canonical SC-format ENB entry number (doc-page-month-year). */
+	entryNumber: string | null
+	completionStatus: "completed" | "incomplete"
+	incompleteReason: string | null
+	incompleteCircumstances: string | null
 	/** ISO timestamp of notarization (SC date & time column). */
 	executedAt: string
 	date: string
@@ -52,6 +64,14 @@ export interface RegistryAct {
 	/** From linked appointment when available (IEN vs REN). */
 	sessionMode: "remote" | "in_person" | "hybrid" | null
 	principals: RegistryPrincipal[]
+	/** Principal ENB e-signatures from the live session (Rule §4). */
+	principalEnbSignatures: {
+		signerName: string
+		signerRole?: "principal" | "witness"
+		signedAt: string
+		signatureAcknowledgment: string | null
+		signatureImageData?: string | null
+	}[]
 	witnesses: string[]
 	location: string
 	/** Stored `document_url` on the registry act, when set. */
@@ -62,6 +82,8 @@ export interface RegistryAct {
 	projectUuid: string | null
 	/** DOC Verify code from DocOnChain vault (on sealed PDF / QR). */
 	documentCode: string | null
+	/** ENB inspect/copy and CTC requests linked to this registry entry. */
+	enbAccessRequests: EnbAccessRequest[]
 	scFailureReason: string | null
 	scFailureTimestamp: string | null
 	pdfUploadPending: boolean
@@ -99,9 +121,15 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 		const witnesses = a.witnesses.join("; ")
 		const mode = a.sessionMode === "in_person" ? "IEN" : "REN"
 		const status =
-			a.scSync === "synced" ? "Notarized" : a.scFailureReason?.trim() ? "Not completed" : "Pending"
+			a.completionStatus === "incomplete"
+				? `Incomplete${a.incompleteReason?.trim() ? `: ${a.incompleteReason.trim()}` : ""}`
+				: a.scSync === "synced"
+					? "Notarized"
+					: a.scFailureReason?.trim()
+						? "Not completed"
+						: "Pending"
 		return [
-			formatScEntryNo(a),
+			displayEntryNumber(a),
 			scNotarialActLabel(a.actType),
 			a.executedAt,
 			a.documentTitle,

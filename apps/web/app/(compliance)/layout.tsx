@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation"
 
+import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { ComplianceForbidden } from "@/features/compliance-audit/components/compliance-forbidden"
@@ -7,7 +8,6 @@ import { ComplianceHeader } from "@/features/compliance-audit/components/complia
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { AdminSidebar } from "@/features/navigation/components/admin-sidebar"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
-import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 
 export default async function ComplianceLayout({
 	children,
@@ -43,11 +43,15 @@ export default async function ComplianceLayout({
 
 	return (
 		<div className="flex min-h-screen">
-			{profile.role === "admin" && <AdminSidebar />}
+			{profile.role === "admin" && <AdminSidebar desktopOnly />}
 			<SiteRealtimeClient />
 			<div className="flex min-w-0 flex-1 flex-col">
-				<ComplianceHeader userName={session.user.name} userEmail={session.user.email} />
-				<main className="flex-1 p-6">{children}</main>
+				<ComplianceHeader
+					userName={session.user.name}
+					userEmail={session.user.email}
+					showAdminMenu={profile.role === "admin"}
+				/>
+				<main className="min-w-0 flex-1 overflow-x-hidden p-4 sm:p-6">{children}</main>
 			</div>
 		</div>
 	)

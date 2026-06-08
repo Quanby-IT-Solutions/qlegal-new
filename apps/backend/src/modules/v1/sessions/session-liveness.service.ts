@@ -247,7 +247,12 @@ export class SessionLivenessService {
 		const returnPath = trimmedGuest
 			? `${publicAppUrl().replace(/\/$/, "")}/appointments/${appointmentId}/meeting${returnQuery ? `?${returnQuery}` : ""}`
 			: `${webAppBaseUrl()}/appointments/${appointmentId}/lobby`
-		const callbackUrl = `${webAppBaseUrl()}/appointments/liveness/callback?redirect=${encodeURIComponent(returnPath)}&appointmentId=${encodeURIComponent(appointmentId)}`
+		const callbackParams = new URLSearchParams({
+			redirect: returnPath,
+			appointmentId,
+		})
+		if (trimmedGuest) callbackParams.set("guest", trimmedGuest)
+		const callbackUrl = `${webAppBaseUrl()}/appointments/liveness/callback?${callbackParams.toString()}`
 
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		const [client] = await db

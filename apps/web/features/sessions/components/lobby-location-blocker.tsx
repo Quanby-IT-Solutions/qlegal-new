@@ -6,6 +6,7 @@ import {
 	Clock01FreeIcons,
 	Loading01FreeIcons,
 	MapPinFreeIcons,
+	ShieldFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -24,7 +25,10 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { useGeolocation } from "@/core/hooks/use-geolocation"
-import { useWebrtcLeakDetection } from "@/core/hooks/use-webrtc-leak-detection"
+import {
+	isTrustedServerIpForWebrtc,
+	useWebrtcLeakDetection,
+} from "@/core/hooks/use-webrtc-leak-detection"
 import {
 	useLocationVerification,
 	useQuickVpnCheck,
@@ -32,6 +36,11 @@ import {
 import { LocationErrorDialog } from "@/features/sessions/components/dialogs/location-error-dialog"
 import { VpnDetectedDialog } from "@/features/sessions/components/dialogs/vpn-detected-dialog"
 import { formatDistance } from "@/features/sessions/lib/location-reverification-copy"
+import {
+	isQuickVpnCheckPassed,
+	shouldTreatAsVpnBlock,
+	vpnInfoFromCheckResult,
+} from "@/features/sessions/lib/vpn-block-ui"
 import { env } from "@/env"
 
 type LobbyUserRole = UserRole | "guest_signer" | "none"
@@ -62,6 +71,24 @@ interface VpnInfo {
 	country?: string
 }
 
+function vpnInfoFromVerifyResult(result: VerifyLocationResult): VpnInfo | null {
+	if (result.vpnDetails) {
+		return {
+			isp: result.vpnDetails.provider,
+			org: result.vpnDetails.organisation,
+			country: result.vpnDetails.country,
+		}
+	}
+	if (result.ipApiDetails) {
+		return {
+			isp: result.ipApiDetails.isp ?? undefined,
+			org: result.ipApiDetails.org ?? undefined,
+			country: result.ipApiDetails.countryCode ?? undefined,
+		}
+	}
+	return null
+}
+
 function resetPipelineState() {
 	return {
 		locationStatus: "checking_vpn" as LocationStatus,
@@ -77,7 +104,7 @@ function resetPipelineState() {
  * 4-gate lobby location pipeline (mirrors quanby-legal):
  *   1. Quick VPN check (`session.locationVerification.checkVpn`) before any prompt.
  *   2. High-accuracy geolocation via the browser's Geolocation API.
- *   3. Server `verifyLocation` (Google Maps reverse-geocode + role/embassy rules).
+ *   3. Server `verifyLocation` (Google Maps reverse-geocode + PH-only country check).
  *   4. WebRTC ICE candidate scan vs server-reported public IP.
  *
  * The pipeline runs only after `livenessVerified` is true so a HyperVerge redirect
@@ -90,7 +117,13 @@ export function LobbyLocationBlocker({
 	onVerifiedChange,
 }: LobbyLocationBlockerProps) {
 	const { verifyLocation } = useLocationVerification()
-	const { vpnCheckResult, isChecking: isVpnChecking, performVpnCheck } = useQuickVpnCheck()
+	const {
+		vpnCheckResult,
+		browserPublicIp,
+		isChecking: isVpnChecking,
+		performVpnCheck,
+		resetVpnCheck,
+	} = useQuickVpnCheck()
 
 	const [locationStatus, setLocationStatus] = React.useState<LocationStatus>("awaiting_liveness")
 	const [verificationResult, setVerificationResult] = React.useState<VerifyLocationResult | null>(
@@ -101,6 +134,7 @@ export function LobbyLocationBlocker({
 	const [isClientValidationPending, setIsClientValidationPending] = React.useState(false)
 	const [hasAttemptedVerification, setHasAttemptedVerification] = React.useState(false)
 	const [isRetryingLocation, setIsRetryingLocation] = React.useState(false)
+	const [isRetryingVpn, setIsRetryingVpn] = React.useState(false)
 	const quickVpnCheckedForAppointmentId = React.useRef<string | null>(null)
 	const livenessWasVerifiedRef = React.useRef(false)
 
@@ -115,14 +149,13 @@ export function LobbyLocationBlocker({
 		[]
 	)
 
-	const isQuickVpnCheckPassed =
-		vpnCheckResult !== null && !(vpnCheckResult.checked === true && vpnCheckResult.isVpn === true)
+	const quickVpnPassed = isQuickVpnCheckPassed(vpnCheckResult)
 
 	const {
 		position,
 		error: geoError,
 		isLoading: isGeoLoading,
-	} = useGeolocation(geolocationOptions, isQuickVpnCheckPassed && pipelineActive)
+	} = useGeolocation(geolocationOptions, quickVpnPassed && pipelineActive)
 
 	React.useEffect(() => {
 		onVerifiedChange(livenessVerified && locationStatus === "verified")
@@ -168,11 +201,7 @@ export function LobbyLocationBlocker({
 
 		if (vpnCheckResult.checked && vpnCheckResult.isVpn) {
 			setLocationStatus("vpn_detected")
-			setVpnInfo({
-				isp: vpnCheckResult.ipInfo?.isp,
-				org: vpnCheckResult.ipInfo?.org,
-				country: vpnCheckResult.ipInfo?.country,
-			})
+			setVpnInfo(vpnInfoFromCheckResult(vpnCheckResult))
 			setHasAttemptedVerification(true)
 			return
 		}
@@ -212,9 +241,10 @@ export function LobbyLocationBlocker({
 		setHasAttemptedVerification(true)
 	}, [geoError, hasAttemptedVerification, isDebug, pipelineActive])
 
-	// Step 3: server reverse-geocode + role/embassy decision.
+	// Step 3: server reverse-geocode + PH-only decision (only after VPN pre-check passed).
 	React.useEffect(() => {
 		if (!pipelineActive) return
+		if (locationStatus === "vpn_detected") return
 		if (!position || hasAttemptedVerification) return
 		setHasAttemptedVerification(true)
 		setLocationStatus("verifying")
@@ -253,20 +283,16 @@ export function LobbyLocationBlocker({
 				longitude: position.coords.longitude,
 				accuracyMeters: accuracy,
 				appointmentId,
+				browserPublicIp: browserPublicIp ?? undefined,
 			},
 			{
 				onSuccess: result => {
 					setExpectedIp(result.clientIp ?? null)
 
-					if (result.reason === "vpn_detected") {
+					if (shouldTreatAsVpnBlock(result)) {
 						setLocationStatus("vpn_detected")
-						if (result.vpnDetails) {
-							setVpnInfo({
-								isp: result.vpnDetails.provider,
-								org: result.vpnDetails.organisation,
-								country: result.vpnDetails.country,
-							})
-						}
+						const info = vpnInfoFromCheckResult(result) ?? vpnInfoFromVerifyResult(result)
+						if (info) setVpnInfo(info)
 					} else if (result.allowed) {
 						if (result.clientIp) {
 							setIsClientValidationPending(true)
@@ -289,8 +315,8 @@ export function LobbyLocationBlocker({
 						debugInfo: {
 							errorCode: "LOCATION_VERIFICATION_MUTATION_ERROR",
 							errorMessage: error instanceof Error ? error.message : String(error),
-							userMessage: "We could not complete location verification due to a server error.",
-							suggestedAction: "Please retry. If this keeps happening, contact support.",
+							userMessage: "We could not reach the location verification service.",
+							suggestedAction: "Please check your connection and retry.",
 							timestamp: new Date().toISOString(),
 						},
 					})
@@ -305,17 +331,24 @@ export function LobbyLocationBlocker({
 		maxGpsAccuracyMeters,
 		verifyLocation,
 		pipelineActive,
+		locationStatus,
+		browserPublicIp,
 	])
 
-	// Step 4: WebRTC IP leak detection after the server returned an expected IP.
+	// Step 4: WebRTC vs server IP — block when HTTP and STUN public IPs diverge (typical VPN leak).
 	React.useEffect(() => {
 		if (!pipelineActive || !isClientValidationPending || webrtcLeak.isLoading) return
 
-		const verifiedCountryCode = verificationResult?.details?.countryCode?.toUpperCase()
-		const serverAcceptedPhilippineLocation =
-			verificationResult?.allowed && verifiedCountryCode === "PH"
+		const serverIpTrusted = isTrustedServerIpForWebrtc(expectedIp)
 
-		if (webrtcLeak.isLeaking && !serverAcceptedPhilippineLocation) {
+		if (serverIpTrusted && webrtcLeak.isLeaking) {
+			if (isDebug) {
+				// eslint-disable-next-line no-console
+				console.warn("[Location Verification Debug] WebRTC IP mismatch", {
+					expectedIp,
+					leakedIps: webrtcLeak.leakedIps,
+				})
+			}
 			setLocationStatus("vpn_detected")
 			setVpnInfo({
 				org: "WebRTC mismatch",
@@ -330,12 +363,38 @@ export function LobbyLocationBlocker({
 	}, [
 		pipelineActive,
 		isClientValidationPending,
-		verificationResult?.allowed,
+		expectedIp,
 		verificationResult?.details?.countryCode,
 		webrtcLeak.isLeaking,
 		webrtcLeak.isLoading,
 		webrtcLeak.leakedIps,
+		isDebug,
 	])
+
+	const retryVpnCheck = React.useCallback(async () => {
+		if (isRetryingVpn) return
+		setIsRetryingVpn(true)
+		setHasAttemptedVerification(false)
+		setVerificationResult(null)
+		setVpnInfo(null)
+		setExpectedIp(null)
+		setIsClientValidationPending(false)
+		setLocationStatus("checking_vpn")
+		resetVpnCheck()
+		quickVpnCheckedForAppointmentId.current = null
+
+		const result = await performVpnCheck()
+		setIsRetryingVpn(false)
+
+		if (result.checked && result.isVpn) {
+			setLocationStatus("vpn_detected")
+			setVpnInfo(vpnInfoFromCheckResult(result))
+			setHasAttemptedVerification(true)
+		} else {
+			setLocationStatus("checking_location")
+			setHasAttemptedVerification(false)
+		}
+	}, [isRetryingVpn, performVpnCheck, resetVpnCheck])
 
 	const retryVerification = React.useCallback(() => {
 		if (isRetryingLocation) return
@@ -354,6 +413,7 @@ export function LobbyLocationBlocker({
 	const showVpnDialog = pipelineActive && locationStatus === "vpn_detected"
 	const showLocationErrorDialog =
 		pipelineActive &&
+		!showVpnDialog &&
 		(locationStatus === "error" ||
 			locationStatus === "permission_denied" ||
 			locationStatus === "unavailable" ||
@@ -390,24 +450,30 @@ export function LobbyLocationBlocker({
 			} else {
 				statusLabel = "Location verified."
 			}
+		} else if (locationStatus === "vpn_detected") {
+			statusLabel = "VPN or proxy detected — turn it off to continue"
 		}
 	}
 
 	const statusIcon =
 		locationStatus === "verified"
 			? CheckmarkCircle02FreeIcons
-			: locationStatus === "verifying" || locationStatus === "checking_location"
-				? Loading01FreeIcons
-				: locationStatus === "checking_vpn"
-					? Clock01FreeIcons
-					: MapPinFreeIcons
+			: locationStatus === "vpn_detected"
+				? ShieldFreeIcons
+				: locationStatus === "verifying" || locationStatus === "checking_location"
+					? Loading01FreeIcons
+					: locationStatus === "checking_vpn"
+						? Clock01FreeIcons
+						: MapPinFreeIcons
 
 	const iconClass =
 		locationStatus === "verified"
 			? "text-emerald-600"
-			: locationStatus === "verifying" || locationStatus === "checking_location"
-				? "text-muted-foreground animate-spin"
-				: "text-muted-foreground"
+			: locationStatus === "vpn_detected"
+				? "text-red-600"
+				: locationStatus === "verifying" || locationStatus === "checking_location"
+					? "text-muted-foreground animate-spin"
+					: "text-muted-foreground"
 
 	return (
 		<>
@@ -415,9 +481,8 @@ export function LobbyLocationBlocker({
 				<CardHeader>
 					<CardTitle className="text-base">Confirm your location</CardTitle>
 					<CardDescription>
-						After identity liveness is complete, we verify your location before opening the
-						encrypted meeting room. This includes a quick VPN check, a GPS fix, and a server-side
-						country lookup.
+						After identity liveness is complete, we check for VPN or proxy first. Only when your
+						network is clear do we request GPS and verify you are in the Philippines.
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
@@ -441,6 +506,11 @@ export function LobbyLocationBlocker({
 									Complete identity liveness above first. Location access will be requested after
 									that step succeeds.
 								</p>
+							) : locationStatus === "vpn_detected" ? (
+								<p className="text-muted-foreground text-xs">
+									Disconnect your VPN or proxy, then tap &quot;Try again&quot; in the dialog to
+									continue.
+								</p>
 							) : locationStatus !== "verified" ? (
 								<p className="text-muted-foreground text-xs">
 									Your browser may show a permission prompt — please allow location access.
@@ -451,7 +521,12 @@ export function LobbyLocationBlocker({
 				</CardContent>
 			</Card>
 
-			<VpnDetectedDialog open={showVpnDialog} ipInfo={vpnInfo} />
+			<VpnDetectedDialog
+				open={showVpnDialog}
+				ipInfo={vpnInfo}
+				onRetry={() => void retryVpnCheck()}
+				isRetrying={isRetryingVpn || isVpnChecking}
+			/>
 			<LocationErrorDialog
 				open={showLocationErrorDialog}
 				errorReason={errorReason}

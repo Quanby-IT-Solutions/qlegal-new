@@ -36,6 +36,10 @@ export const AppointmentSchema = z.object({
 	documentsCount: z.number().int().nonnegative(),
 	canStart: z.boolean(),
 	canRejoin: z.boolean(),
+	/** Section 4: principal e-sign phase on the ENB before session may end. */
+	enbSigningStatus: z.enum(["not_started", "active", "completed"]).default("not_started"),
+	enbSigningStartedAt: z.string().nullable().optional(),
+	enbSigningCompletedAt: z.string().nullable().optional(),
 	...TimestampFields,
 })
 

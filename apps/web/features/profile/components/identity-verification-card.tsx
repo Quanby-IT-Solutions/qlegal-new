@@ -29,6 +29,38 @@ function statusLabel(status: UserProfile["identityStatus"]): string {
 	}
 }
 
+function formatGovernmentIdExpiry(ymd: string): string {
+	const [y, m, d] = ymd.split("-").map(Number)
+	if (!y || !m || !d) return ymd
+	return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+		year: "numeric",
+		month: "long",
+		day: "numeric",
+	})
+}
+
+function governmentIdExpiryReminderBadge(profile: UserProfile): {
+	label: string
+	variant: "destructive" | "secondary"
+} | null {
+	const validation = profile.governmentIdValidation
+	if (!profile.governmentIdExpiry || !validation) return null
+	if (validation.blocked) {
+		return { label: "ID expired", variant: "destructive" }
+	}
+	if (validation.status === "expiring" && validation.daysRemaining !== null) {
+		const days = validation.daysRemaining
+		return {
+			label:
+				days === 1
+					? "Expires in 1 day — renew ID & re-verify"
+					: `Expires in ${days} days — renew ID & re-verify`,
+			variant: "secondary",
+		}
+	}
+	return null
+}
+
 export function IdentityVerificationCard({
 	profile,
 	onRefetch,
@@ -43,10 +75,13 @@ export function IdentityVerificationCard({
 		profile.identityLastExpiredAt !== undefined &&
 		String(profile.identityLastExpiredAt).length > 0
 
+	const govIdBlocked = profile.governmentIdValidation?.blocked === true
 	const canStart =
 		profile.identityStatus === "unverified" ||
 		profile.identityStatus === "pending" ||
-		profile.identityStatus === "rejected"
+		profile.identityStatus === "rejected" ||
+		profile.identityStatus === "expired" ||
+		govIdBlocked
 
 	const description = renewalPending
 		? identityExpiryRenewalDescription(profile.identityVerificationValidityDays)
@@ -57,6 +92,10 @@ export function IdentityVerificationCard({
 			: profile.role === "client"
 				? "Verify your identity with HyperVerge to protect your bookings, messages, and documents on the platform."
 				: "Complete HyperVerge identity verification to satisfy platform requirements for electronic notarization."
+
+	const managesGovernmentIdExpiry = profile.role === "enp" || profile.role === "client"
+	const identityVerified = profile.identityStatus === "verified"
+	const govIdReminder = identityVerified ? governmentIdExpiryReminderBadge(profile) : null
 
 	return (
 		<Card id="profile-kyc-verification" className="border-border/80 shadow-md">
@@ -79,10 +118,45 @@ export function IdentityVerificationCard({
 						disabled={hv.isLoading}
 						onClick={() => void hv.launch().then(() => onRefetch())}
 					>
-						{hv.isLoading ? "Opening verification…" : "Start verification"}
+						{hv.isLoading
+							? "Opening verification…"
+							: govIdBlocked
+								? "Verify with renewed ID"
+								: "Start verification"}
 					</Button>
 				) : null}
 				{hv.error ? <p className="text-destructive text-xs break-words">{hv.error}</p> : null}
+				{managesGovernmentIdExpiry && identityVerified ? (
+					<div className="space-y-3 border-t pt-4">
+						<p className="text-sm font-medium">Government ID expiration</p>
+						{profile.governmentIdExpiry ? (
+							<div className="bg-muted/40 rounded-md border px-3 py-2.5">
+								<p className="text-muted-foreground text-xs font-medium">
+									Captured from verified ID
+								</p>
+								<div className="mt-1 flex flex-wrap items-center gap-2">
+									<p className="text-sm font-medium">
+										{formatGovernmentIdExpiry(profile.governmentIdExpiry)}
+									</p>
+									{govIdReminder ? (
+										<Badge variant={govIdReminder.variant} className="w-fit">
+											{govIdReminder.label}
+										</Badge>
+									) : null}
+								</div>
+								<p className="text-muted-foreground mt-2 text-xs leading-relaxed">
+									This date is set from your HyperVerge verification and cannot be edited here.
+									Complete verification again if it does not match your physical ID.
+								</p>
+							</div>
+						) : (
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								We could not read an expiration date from your ID during verification. Run identity
+								verification again with a clear photo of your government-issued ID.
+							</p>
+						)}
+					</div>
+				) : null}
 			</CardContent>
 		</Card>
 	)

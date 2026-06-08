@@ -39,6 +39,7 @@ function formatAction(action: string): string {
 		view_enb: "Viewed ENB",
 		view_document: "Opened document",
 		view_recording: "Opened recording",
+		download_recording: "Downloaded recording",
 		export: "Created export",
 		verify_chain: "Verified trail",
 	}
@@ -54,7 +55,9 @@ function formatTarget(row: AccessLogEntry): string {
 		compliance_export: "Compliance export",
 		compliance_access_log: "Audit trail",
 	}
-	const label = row.targetType ? (labels[row.targetType] ?? row.targetType.replaceAll("_", " ")) : "General"
+	const label = row.targetType
+		? (labels[row.targetType] ?? row.targetType.replaceAll("_", " "))
+		: "General"
 	if (!row.targetId) return label
 	return `${label} · ${row.targetId}`
 }
@@ -134,28 +137,53 @@ export function AccessLogContent() {
 						<TableBody>
 							{log.isPending && (
 								<TableRow>
-									<TableCell colSpan={5} className="text-muted-foreground text-center">Loading access log…</TableCell>
+									<TableCell colSpan={5} className="text-muted-foreground text-center">
+										Loading access log…
+									</TableCell>
 								</TableRow>
 							)}
-							{!log.isPending && rows.map(row => (
-								<TableRow key={row.id}>
-									<TableCell className="text-sm">{new Date(row.occurredAt).toISOString()}</TableCell>
-									<TableCell><Badge variant="secondary">{formatAction(row.action)}</Badge></TableCell>
-									<TableCell className="text-muted-foreground text-sm">{formatTarget(row)}</TableCell>
-									<TableCell className="font-mono text-xs">{shortHash(row.rowHash)}</TableCell>
-									<TableCell className="font-mono text-xs">{shortHash(row.prevHash)}</TableCell>
-								</TableRow>
-							))}
+							{!log.isPending &&
+								rows.map(row => (
+									<TableRow key={row.id}>
+										<TableCell className="text-sm">
+											{new Date(row.occurredAt).toISOString()}
+										</TableCell>
+										<TableCell>
+											<Badge variant="secondary">{formatAction(row.action)}</Badge>
+										</TableCell>
+										<TableCell className="text-muted-foreground text-sm">
+											{formatTarget(row)}
+										</TableCell>
+										<TableCell className="font-mono text-xs">{shortHash(row.rowHash)}</TableCell>
+										<TableCell className="font-mono text-xs">{shortHash(row.prevHash)}</TableCell>
+									</TableRow>
+								))}
 							{!log.isPending && !log.isError && rows.length === 0 && (
 								<TableRow>
-									<TableCell colSpan={5} className="text-muted-foreground text-center">No access-log entries yet.</TableCell>
+									<TableCell colSpan={5} className="text-muted-foreground text-center">
+										No access-log entries yet.
+									</TableCell>
 								</TableRow>
 							)}
 						</TableBody>
 					</Table>
 					<div className="flex justify-end gap-2">
-						<Button variant="outline" size="sm" disabled={offset === 0 || log.isPending} onClick={() => setOffset(Math.max(0, offset - limit))}>Previous</Button>
-						<Button variant="outline" size="sm" disabled={rows.length < limit || log.isPending} onClick={() => setOffset(offset + limit)}>Next</Button>
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={offset === 0 || log.isPending}
+							onClick={() => setOffset(Math.max(0, offset - limit))}
+						>
+							Previous
+						</Button>
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={rows.length < limit || log.isPending}
+							onClick={() => setOffset(offset + limit)}
+						>
+							Next
+						</Button>
 					</div>
 				</CardContent>
 			</Card>

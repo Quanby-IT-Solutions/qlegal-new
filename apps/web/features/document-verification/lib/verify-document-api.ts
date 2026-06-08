@@ -56,7 +56,7 @@ export async function verifyDocumentByCode(input: {
 	const base = getApiUrl()
 	const res = await fetch(`${base}/verify/document`, {
 		method: "POST",
-		headers: { "Content-Type": "application/json", Accept: "application/json" },
+		headers: { "Content-Type": "application/json", "Accept": "application/json" },
 		body: JSON.stringify({
 			code: input.code.trim(),
 			actNumber: input.actNumber?.trim() || undefined,

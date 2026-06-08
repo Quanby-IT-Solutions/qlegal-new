@@ -6,11 +6,12 @@ import { env } from "@/config/env.config"
 
 import type { EmailAdapter, TransactionalEmailTemplate } from "./email-adapter"
 import { isSmtpEmailConfigured, smtpPassword } from "./smtp-config"
+import { renderTransactionalEmail } from "./transactional-templates"
 
 const TRANSACTIONAL_SUBJECTS: Record<TransactionalEmailTemplate, string> = {
-	welcome: "Welcome to qLegal",
-	login_mfa_otp: "Your qLegal login code",
-	email_verification_otp: "Verify your email — qLegal",
+	welcome: "Welcome to QLegal",
+	login_mfa_otp: "Your QLegal Login Code",
+	email_verification_otp: "Verify your email — QLegal Code",
 	exam_pass: "Congratulations — you passed the certification exam",
 	exam_fail: "Certification exam results",
 	certificate_issued: "Your ENP certificate is ready",
@@ -87,11 +88,15 @@ export class SmtpEmailAdapter implements EmailAdapter {
 		template: TransactionalEmailTemplate,
 		vars: Record<string, string>
 	) {
-		const subject = TRANSACTIONAL_SUBJECTS[template]
-		const text = `${template}\n\n${Object.entries(vars)
-			.map(([k, v]) => `${k}: ${v}`)
-			.join("\n")}`
-		await this.deliver(to, subject, text)
+		const rendered = renderTransactionalEmail(template, vars, {
+			subjectFallback: TRANSACTIONAL_SUBJECTS[template],
+		})
+		await this.deliver(
+			to,
+			rendered.subject,
+			rendered.text,
+			rendered.html ? { html: rendered.html } : {}
+		)
 	}
 
 	async sendQuicksignSessionInvite(

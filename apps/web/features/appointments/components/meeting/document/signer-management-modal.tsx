@@ -171,7 +171,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 						{step === "select" && "Choose who must sign this instrument."}
 						{step === "roles" &&
 							"The ENP signs as notary and is excluded from this list. Assign Principal or Witness for everyone else."}
-						{step === "order" && "Order determines signing sequence."}
+						{step === "order" && "Order determines signing sequence. The notary always signs last."}
 					</DialogDescription>
 				</DialogHeader>
 

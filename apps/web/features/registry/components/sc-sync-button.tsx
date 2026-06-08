@@ -73,7 +73,7 @@ export function ScSyncButton({ act, runSync }: ScSyncButtonProps) {
 		<Button
 			size="sm"
 			variant="outline"
-			className="text-xs"
+			className="h-8 min-w-[4.25rem] px-2 text-xs"
 			onClick={() => void handleSync()}
 			disabled={loading}
 		>

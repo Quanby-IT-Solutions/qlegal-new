@@ -42,7 +42,8 @@ function mutationErrorMessage(error: unknown): string {
 	const maybeMessage = (error as { message?: unknown }).message
 	if (typeof maybeMessage === "string" && maybeMessage.trim()) return maybeMessage
 	const shape = error as { data?: { message?: unknown } }
-	if (typeof shape.data?.message === "string" && shape.data.message.trim()) return shape.data.message
+	if (typeof shape.data?.message === "string" && shape.data.message.trim())
+		return shape.data.message
 	return "Something went wrong. Try again."
 }
 
@@ -61,8 +62,7 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 	const [editPrice, setEditPrice] = React.useState("")
 
 	const types = Array.isArray(q.data) ? q.data : []
-	const isBusy =
-		q.isLoading || createMut.isPending || updateMut.isPending || deleteMut.isPending
+	const isBusy = q.isLoading || createMut.isPending || updateMut.isPending || deleteMut.isPending
 
 	function resetCreate() {
 		setNewName("")
@@ -125,7 +125,8 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 					</Button>
 				</div>
 				<p className="text-muted-foreground text-sm">
-					Clients must pick at least one of these during booking. Types without a price block booking.
+					Clients must pick at least one of these during booking. Types without a price block
+					booking.
 				</p>
 			</CardHeader>
 			<CardContent className="space-y-3">
@@ -174,11 +175,16 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 				)}
 			</CardContent>
 
-			<Dialog open={openCreate} onOpenChange={open => (open ? setOpenCreate(true) : setOpenCreate(false))}>
+			<Dialog
+				open={openCreate}
+				onOpenChange={open => (open ? setOpenCreate(true) : setOpenCreate(false))}
+			>
 				<DialogContent>
 					<DialogHeader>
 						<DialogTitle>Add document type</DialogTitle>
-						<DialogDescription>Clients will be able to select this during booking.</DialogDescription>
+						<DialogDescription>
+							Clients will be able to select this during booking.
+						</DialogDescription>
 					</DialogHeader>
 					<div className="grid gap-4">
 						<div className="space-y-1.5">
@@ -249,7 +255,12 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 						</div>
 					</div>
 					<DialogFooter>
-						<Button type="button" variant="outline" onClick={() => setEditing(null)} disabled={isBusy}>
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => setEditing(null)}
+							disabled={isBusy}
+						>
 							Cancel
 						</Button>
 						<Button type="button" onClick={() => void submitEdit()} disabled={isBusy}>
@@ -261,4 +272,3 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 		</Card>
 	)
 }
-

@@ -38,6 +38,67 @@ export function useRevokeCertificateMutation() {
 	})
 }
 
+export function useReinstateCertificateMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (userId: string) =>
+			(
+				orpcClient as {
+					admin: { reinstateCertificate: (input: { userId: string }) => Promise<{ ok: true }> }
+				}
+			).admin.reinstateCertificate({ userId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
+		},
+	})
+}
+
+type ScCommissionStatus =
+	| "active"
+	| "inactive"
+	| "cancelled"
+	| "revoked"
+	| "disqualified"
+	| "suspended"
+	| "unknown"
+
+export function useSetEnpScCommissionStatusMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { userId: string; status: ScCommissionStatus }) =>
+			(
+				orpcClient as {
+					admin: {
+						setEnpScCommissionStatus: (input: {
+							userId: string
+							status: ScCommissionStatus
+						}) => Promise<AdminUser>
+					}
+				}
+			).admin.setEnpScCommissionStatus(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
+		},
+	})
+}
+
+export function useSyncEnpScCommissionFromScMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (userId: string) =>
+			(
+				orpcClient as {
+					admin: {
+						syncEnpScCommissionFromSc: (input: { userId: string }) => Promise<AdminUser>
+					}
+				}
+			).admin.syncEnpScCommissionFromSc({ userId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
+		},
+	})
+}
+
 export function useUpdateUserRoleMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -62,10 +123,7 @@ export function useSetComplianceAccessMutation() {
 			(
 				orpcClient as {
 					admin: {
-						setComplianceAccess: (input: {
-							userId: string
-							granted: boolean
-						}) => Promise<AdminUser>
+						setComplianceAccess: (input: { userId: string; granted: boolean }) => Promise<AdminUser>
 					}
 				}
 			).admin.setComplianceAccess(input),

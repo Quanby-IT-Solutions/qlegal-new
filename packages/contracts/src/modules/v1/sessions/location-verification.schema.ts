@@ -1,8 +1,8 @@
 import { z } from "zod"
 
 /**
- * Embassy/consulate metadata returned to the lobby UI when the user is allowed
- * via `near_embassy` (or denied via `enp_at_embassy_abroad`).
+ * Embassy/consulate metadata on verification details. New verifications are PH-only;
+ * `near_embassy` / `enp_at_embassy_abroad` remain on the reason enum for legacy audit replay.
  */
 export const EmbassyLocationSchema = z.object({
 	name: z.string(),
@@ -92,6 +92,12 @@ export const VerifyLocationInputSchema = z.object({
 	longitude: z.number().min(-180).max(180),
 	accuracyMeters: z.number().min(0).optional(),
 	appointmentId: z.string().uuid(),
+	/** Browser egress IPv4 from ipify/WebRTC — required when API is proxied via localhost. */
+	browserPublicIp: z.string().optional(),
+})
+
+export const CheckVpnInputSchema = z.object({
+	browserPublicIp: z.string().optional(),
 })
 
 export const VerifyLocationResultSchema = z.object({
@@ -135,6 +141,7 @@ export type LocationReason = z.infer<typeof LocationReasonEnum>
 export type LocationVerificationDetails = z.infer<typeof LocationVerificationDetailsSchema>
 export type LocationDebugInfo = z.infer<typeof LocationDebugInfoSchema>
 export type VerifyLocationInput = z.infer<typeof VerifyLocationInputSchema>
+export type CheckVpnInput = z.infer<typeof CheckVpnInputSchema>
 export type VerifyLocationResult = z.infer<typeof VerifyLocationResultSchema>
 export type CheckVpnResult = z.infer<typeof CheckVpnResultSchema>
 export type LobbyLocationStatusInput = z.infer<typeof LobbyLocationStatusInputSchema>

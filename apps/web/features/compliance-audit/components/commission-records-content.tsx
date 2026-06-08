@@ -18,12 +18,14 @@ import {
 } from "@/core/components/ui/table"
 import { useCommissionRecordsQuery } from "@/features/compliance-audit/api/compliance-audit.hooks"
 
-const STATUS_BADGE: Record<CommissionRecord["commissionStatus"], "default" | "secondary" | "destructive"> =
-	{
-		active: "default",
-		expired: "destructive",
-		suspended: "secondary",
-	}
+const STATUS_BADGE: Record<
+	CommissionRecord["commissionStatus"],
+	"default" | "secondary" | "destructive"
+> = {
+	active: "default",
+	expired: "destructive",
+	suspended: "secondary",
+}
 
 function formatDate(iso: string | null): string {
 	if (!iso) return "-"
@@ -40,7 +42,13 @@ export function CommissionRecordsContent() {
 		() => ({ enpUserId: enpUserId.trim() || undefined, limit, offset }),
 		[enpUserId, offset]
 	)
-	const { data: records = [], isPending, isError, error, refetch } = useCommissionRecordsQuery(filter)
+	const {
+		data: records = [],
+		isPending,
+		isError,
+		error,
+		refetch,
+	} = useCommissionRecordsQuery(filter)
 
 	return (
 		<Card>
@@ -50,7 +58,9 @@ export function CommissionRecordsContent() {
 			<CardContent className="space-y-4">
 				{isError && (
 					<div className="bg-destructive/10 text-destructive flex flex-wrap items-center justify-between gap-2 rounded-lg p-3 text-sm">
-						<span>{error instanceof Error ? error.message : "Failed to load commission records"}</span>
+						<span>
+							{error instanceof Error ? error.message : "Failed to load commission records"}
+						</span>
 						<Button variant="outline" size="sm" onClick={() => refetch()}>
 							Retry
 						</Button>
@@ -58,10 +68,10 @@ export function CommissionRecordsContent() {
 				)}
 
 				<div className="flex flex-wrap items-center gap-3">
-						<Input
-							placeholder="Filter by ENP user ID"
-							aria-label="Filter by ENP user ID"
-							value={enpUserId}
+					<Input
+						placeholder="Filter by ENP user ID"
+						aria-label="Filter by ENP user ID"
+						value={enpUserId}
 						onChange={event => {
 							setEnpUserId(event.target.value)
 							setOffset(0)
@@ -75,17 +85,18 @@ export function CommissionRecordsContent() {
 						<TableRow>
 							<TableHead>ENP</TableHead>
 							<TableHead>Email</TableHead>
-							<TableHead>Commission No.</TableHead>
+							<TableHead>NPN</TableHead>
 							<TableHead>Valid Until</TableHead>
 							<TableHead>PTR / IBP</TableHead>
 							<TableHead>Address</TableHead>
+							<TableHead>SC Status</TableHead>
 							<TableHead>Status</TableHead>
 						</TableRow>
 					</TableHeader>
 					<TableBody>
 						{isPending && (
 							<TableRow>
-								<TableCell colSpan={7} className="text-muted-foreground text-center">
+								<TableCell colSpan={8} className="text-muted-foreground text-center">
 									Loading commission records…
 								</TableCell>
 							</TableRow>
@@ -96,12 +107,17 @@ export function CommissionRecordsContent() {
 									<TableCell className="font-medium">{record.enpName}</TableCell>
 									<TableCell className="text-muted-foreground text-sm">{record.email}</TableCell>
 									<TableCell className="text-sm">{record.npnCommissionNo ?? "-"}</TableCell>
-									<TableCell className="text-sm">{formatDate(record.commissionValidUntil)}</TableCell>
+									<TableCell className="text-sm">
+										{formatDate(record.commissionValidUntil)}
+									</TableCell>
 									<TableCell className="text-muted-foreground text-sm">
 										{record.ptrNo ?? "-"} / {record.ibpNo ?? "-"}
 									</TableCell>
 									<TableCell className="text-muted-foreground max-w-xs truncate text-sm">
 										{record.notaryAddress ?? "-"}
+									</TableCell>
+									<TableCell className="text-sm capitalize">
+										{record.scCommissionStatus ?? "—"}
 									</TableCell>
 									<TableCell>
 										<Badge variant={STATUS_BADGE[record.commissionStatus]}>
@@ -112,7 +128,7 @@ export function CommissionRecordsContent() {
 							))}
 						{!isPending && !isError && records.length === 0 && (
 							<TableRow>
-								<TableCell colSpan={7} className="text-muted-foreground text-center">
+								<TableCell colSpan={8} className="text-muted-foreground text-center">
 									No commission records match the current filter.
 								</TableCell>
 							</TableRow>

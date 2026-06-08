@@ -1,7 +1,7 @@
 "use client"
 
-import Link from "next/link"
 import * as React from "react"
+import Link from "next/link"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -26,7 +26,7 @@ export function EnbsContent() {
 	const [enpUserId, setEnpUserId] = React.useState("")
 	const [bookNo, setBookNo] = React.useState("")
 	const [offset, setOffset] = React.useState(0)
-	const limit = 50
+	const limit = 200
 	const filter = React.useMemo(
 		() => ({
 			enpUserId: enpUserId.trim() || undefined,
@@ -53,8 +53,20 @@ export function EnbsContent() {
 					</div>
 				)}
 				<div className="flex flex-wrap gap-3">
-					<Input placeholder="ENP user ID" aria-label="Filter by ENP user ID" value={enpUserId} onChange={e => setEnpUserId(e.target.value)} className="max-w-xs" />
-					<Input placeholder="Book no." aria-label="Filter by book number" value={bookNo} onChange={e => setBookNo(e.target.value)} className="max-w-xs" />
+					<Input
+						placeholder="ENP user ID"
+						aria-label="Filter by ENP user ID"
+						value={enpUserId}
+						onChange={e => setEnpUserId(e.target.value)}
+						className="max-w-xs"
+					/>
+					<Input
+						placeholder="Book no."
+						aria-label="Filter by book number"
+						value={bookNo}
+						onChange={e => setBookNo(e.target.value)}
+						className="max-w-xs"
+					/>
 				</div>
 				<Table>
 					<TableHeader>
@@ -81,36 +93,76 @@ export function EnbsContent() {
 									<TableCell className="font-medium">{enb.enpName}</TableCell>
 									<TableCell>{enb.bookNo}</TableCell>
 									<TableCell>{enb.actCount}</TableCell>
-									<TableCell className="text-muted-foreground text-sm">{fmt(enb.firstActAt)}</TableCell>
-									<TableCell className="text-muted-foreground text-sm">{fmt(enb.lastActAt)}</TableCell>
+									<TableCell className="text-muted-foreground text-sm">
+										{fmt(enb.firstActAt)}
+									</TableCell>
+									<TableCell className="text-muted-foreground text-sm">
+										{fmt(enb.lastActAt)}
+									</TableCell>
 									<TableCell className="text-right">
-										<Button
-											variant="outline"
-											size="sm"
-											nativeButton={false}
-											render={
-												<Link
-													href={`/compliance/documents?enpUserId=${encodeURIComponent(enb.enpUserId)}&bookNo=${encodeURIComponent(enb.bookNo)}`}
-												/>
-											}
-										>
-											Documents
-										</Button>
+										<div className="flex justify-end gap-2">
+											<Button
+												variant="outline"
+												size="sm"
+												nativeButton={false}
+												render={
+													<Link
+														href={`/compliance/enbs/inspect?enpUserId=${encodeURIComponent(enb.enpUserId)}&bookNo=${encodeURIComponent(enb.bookNo)}`}
+													/>
+												}
+											>
+												Inspect
+											</Button>
+											<Button
+												variant="outline"
+												size="sm"
+												nativeButton={false}
+												render={
+													<Link
+														href={`/compliance/documents?enpUserId=${encodeURIComponent(enb.enpUserId)}&bookNo=${encodeURIComponent(enb.bookNo)}`}
+													/>
+												}
+											>
+												Documents
+											</Button>
+										</div>
 									</TableCell>
 								</TableRow>
 							))}
 						{!isPending && !isError && enbs.length === 0 && (
 							<TableRow>
-								<TableCell colSpan={6} className="text-muted-foreground text-center">
-									No ENBs match the current filters.
+								<TableCell
+									colSpan={6}
+									className="text-muted-foreground space-y-1 px-4 py-6 text-center text-sm"
+								>
+									<p>No ENBs match the current filters.</p>
+									<p>
+										New registry acts receive an ENB book and page automatically. If this list is
+										empty, filter by ENP user ID from Admin → Users &amp; Roles, or wait until a
+										meeting creates registry rows.
+									</p>
 								</TableCell>
 							</TableRow>
 						)}
 					</TableBody>
 				</Table>
 				<div className="flex justify-end gap-2">
-					<Button variant="outline" size="sm" disabled={offset === 0 || isPending} onClick={() => setOffset(Math.max(0, offset - limit))}>Previous</Button>
-					<Button variant="outline" size="sm" disabled={enbs.length < limit || isPending} onClick={() => setOffset(offset + limit)}>Next</Button>
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={offset === 0 || isPending}
+						onClick={() => setOffset(Math.max(0, offset - limit))}
+					>
+						Previous
+					</Button>
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={enbs.length < limit || isPending}
+						onClick={() => setOffset(offset + limit)}
+					>
+						Next
+					</Button>
 				</div>
 			</CardContent>
 		</Card>

@@ -1,5 +1,10 @@
-import type { AppointmentAttachment, MeetingFeeBreakdown, MeetingPaymentStatus } from "@repo/contracts"
-import { PDFDocument, StandardFonts, rgb, type PDFPage, type PDFFont } from "pdf-lib"
+import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
+
+import type {
+	AppointmentAttachment,
+	MeetingFeeBreakdown,
+	MeetingPaymentStatus,
+} from "@repo/contracts"
 
 export interface SessionChargesLineItem {
 	name: string
@@ -124,7 +129,13 @@ function truncateToWidth(text: string, font: PDFFont, size: number, maxWidth: nu
 	return `${trimmed}…`
 }
 
-function drawReceiptDivider(page: PDFPage, y: number, width: number, margin: number, dashed = false) {
+function drawReceiptDivider(
+	page: PDFPage,
+	y: number,
+	width: number,
+	margin: number,
+	dashed = false
+) {
 	const x1 = margin
 	const x2 = width - margin
 	if (dashed) {
@@ -256,17 +267,12 @@ function drawReceiptAmountRow(
 		color: labelColor,
 	})
 
-	drawReceiptAmountValue(
-		page,
-		font,
-		amount,
-		y,
-		layout.amountRight,
-		opts?.amountPlaceholder
-	)
+	drawReceiptAmountValue(page, font, amount, y, layout.amountRight, opts?.amountPlaceholder)
 }
 
-async function buildSessionChargesReceiptPdf(input: SessionChargesExportInput): Promise<Uint8Array> {
+async function buildSessionChargesReceiptPdf(
+	input: SessionChargesExportInput
+): Promise<Uint8Array> {
 	const lineCount = input.lineItems.length
 	const hasBreakdown = Boolean(input.breakdown)
 	const headerBlock = 118
@@ -277,7 +283,10 @@ async function buildSessionChargesReceiptPdf(input: SessionChargesExportInput): 
 	const footerBlock = 56
 	const pageHeight = Math.min(
 		792,
-		Math.max(520, headerBlock + metaBlock + tableHeader + itemsBlock + breakdownBlock + footerBlock + 48)
+		Math.max(
+			520,
+			headerBlock + metaBlock + tableHeader + itemsBlock + breakdownBlock + footerBlock + 48
+		)
 	)
 
 	const pdf = await PDFDocument.create()
@@ -403,7 +412,8 @@ async function buildSessionChargesReceiptPdf(input: SessionChargesExportInput): 
 		y = totalTextY - totalRowHeight - 8
 	} else {
 		const docTotal = input.lineItems.reduce(
-			(sum, item) => sum + (item.notarialFeePhp !== null && item.notarialFeePhp > 0 ? item.notarialFeePhp : 0),
+			(sum, item) =>
+				sum + (item.notarialFeePhp !== null && item.notarialFeePhp > 0 ? item.notarialFeePhp : 0),
 			0
 		)
 		if (docTotal > 0) {
@@ -427,15 +437,7 @@ async function buildSessionChargesReceiptPdf(input: SessionChargesExportInput): 
 		"notarization appointment. Keep for your records.",
 	]
 	for (const line of footerLines) {
-		drawReceiptCentered(
-			page,
-			regular,
-			line,
-			y,
-			RECEIPT_FONT_XS,
-			RECEIPT_PAGE_WIDTH,
-			RECEIPT_MUTED
-		)
+		drawReceiptCentered(page, regular, line, y, RECEIPT_FONT_XS, RECEIPT_PAGE_WIDTH, RECEIPT_MUTED)
 		y -= 11
 	}
 

@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto"
 
+import { ComplianceExportService, toCsv } from "./compliance-export.service"
+
 const insertValues = jest.fn()
 
 jest.mock("@/config/env.config", () => ({
@@ -22,15 +24,13 @@ jest.mock("@repo/db/schema", () => ({
 	},
 }))
 
-import { ComplianceExportService, toCsv } from "./compliance-export.service"
-
 describe("ComplianceExportService", () => {
 	beforeEach(() => {
 		insertValues.mockClear()
 	})
 
 	it("escapes CSV values using RFC 4180 quoting rules", () => {
-		expect(toCsv([{ a: 'plain', b: 'comma,value', c: 'quote " value', d: "line\nbreak" }])).toBe(
+		expect(toCsv([{ a: "plain", b: "comma,value", c: 'quote " value', d: "line\nbreak" }])).toBe(
 			'a,b,c,d\r\nplain,"comma,value","quote "" value","line\nbreak"\r\n'
 		)
 	})
@@ -46,6 +46,7 @@ describe("ComplianceExportService", () => {
 				ptrNo: null,
 				ibpNo: null,
 				notaryAddress: null,
+				scCommissionStatus: null,
 				commissionStatus: "active",
 			},
 		]

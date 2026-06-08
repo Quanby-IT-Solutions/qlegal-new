@@ -34,6 +34,7 @@ export class EmailMfaService {
 		const [row] = await db
 			.select({
 				id: users.id,
+				name: users.name,
 				email: users.email,
 			})
 			.from(users)
@@ -155,6 +156,7 @@ export class EmailMfaService {
 			await this.email.sendTransactional(user.email, "login_mfa_otp", {
 				otp,
 				expiresMinutes: "5",
+				name: user.name ?? "",
 			})
 		} catch (error) {
 			if (inserted?.id) {

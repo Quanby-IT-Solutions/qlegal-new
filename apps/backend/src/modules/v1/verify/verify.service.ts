@@ -1,9 +1,4 @@
-import {
-	BadRequestException,
-	Injectable,
-	Logger,
-	NotFoundException,
-} from "@nestjs/common"
+import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
 import { eq, sql } from "drizzle-orm"
 import type { Response } from "express"
@@ -11,9 +6,9 @@ import type { Response } from "express"
 import type { VerifyDocumentResult } from "@repo/contracts"
 import { appointments, enpProfiles, quicksignProjects, registryActs, users } from "@repo/db/schema"
 
+import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
 import { doconchainDevMockOnFailure, doconchainOrgEmailFallback } from "@/config/env.config"
-import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 
 const MEETING_DC_DEDUPE_PREFIX = "qlegal-dc:"
 const CERTIFICATE_ACCESS_TTL_MS = 15 * 60 * 1000
@@ -86,10 +81,7 @@ export class VerifyService {
 			projectUuid: projectUuidInput,
 			code,
 		})
-		const tokenEmail =
-			registryContext.enpEmail ??
-			doconchainOrgEmailFallback() ??
-			null
+		const tokenEmail = registryContext.enpEmail ?? doconchainOrgEmailFallback() ?? null
 
 		if (!tokenEmail) {
 			return this.failureResult({
@@ -131,7 +123,8 @@ export class VerifyService {
 				verificationStatus: "unavailable",
 				reason:
 					"Could not resolve DocOnChain user uuid (GET /my/profile). Ensure the notary/org token is valid, or set DOCONCHAIN_VERIFY_USER_UUID.",
-				message: "Document verification could not determine the DocOnChain account for this document.",
+				message:
+					"Document verification could not determine the DocOnChain account for this document.",
 				registryContext,
 			})
 		}
@@ -165,8 +158,7 @@ export class VerifyService {
 					token,
 					verificationUuid: doconchainVerificationUuid,
 				})
-				doconchainProjectUuid =
-					doconchainProjectUuid || show.projectUuid?.trim() || null
+				doconchainProjectUuid = doconchainProjectUuid || show.projectUuid?.trim() || null
 				doconchainDetails = {
 					documentName: show.documentName,
 					verificationDate: show.verificationDate,
@@ -235,9 +227,7 @@ export class VerifyService {
 			reason: dcResult.message,
 			message: dcResult.message,
 			doconchainProjectUuid:
-				dcResult.projectUuid?.trim() ||
-				projectUuidInput ||
-				registryContext.doconchainProjectUuid,
+				dcResult.projectUuid?.trim() || projectUuidInput || registryContext.doconchainProjectUuid,
 			doconchainVerificationUuid: dcResult.verificationUuid?.trim() || null,
 			certificateAccessKey: null,
 			hasCertificateOfCompletion: false,

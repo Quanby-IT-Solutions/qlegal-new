@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
+import type { EnbAccessRequest, ProtestProceedings, RecordIncompleteAct } from "@repo/contracts"
+
 import { orpc, orpcClient } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -45,6 +47,77 @@ export function useRegistryRefreshNotarizedDocumentMutation() {
 			await queryClient.invalidateQueries({
 				queryKey: api.registry.list.key(),
 			})
+		},
+	})
+}
+
+export function useRecordIncompleteActMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: RecordIncompleteAct) =>
+			(orpcClient as any).registry.recordIncompleteAct(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.registry.list.key() })
+		},
+	})
+}
+
+export function useEnbAccessRequestsQuery(enabled = true) {
+	return useQuery<EnbAccessRequest[]>({
+		queryKey: [...api.registry.listEnbAccessRequests.key()],
+		queryFn: async () => {
+			const result = await (orpcClient as any).registry.listEnbAccessRequests()
+			return Array.isArray(result) ? (result as EnbAccessRequest[]) : []
+		},
+		staleTime: 30_000,
+		enabled,
+	})
+}
+
+export function useCreateEnbAccessRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: Record<string, unknown>) =>
+			(orpcClient as any).registry.createEnbAccessRequest(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.registry.list.key() })
+			await queryClient.invalidateQueries({ queryKey: api.registry.listEnbAccessRequests.key() })
+		},
+	})
+}
+
+export function useDecideEnbAccessRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: Record<string, unknown>) =>
+			(orpcClient as any).registry.decideEnbAccessRequest(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.registry.list.key() })
+			await queryClient.invalidateQueries({ queryKey: api.registry.listEnbAccessRequests.key() })
+		},
+	})
+}
+
+export function useProtestProceedingsQuery(registryActId: string) {
+	return useQuery<ProtestProceedings | null>({
+		queryKey: [...api.registry.getProtestProceedings.key({ input: { id: registryActId } })],
+		queryFn: () => (orpcClient as any).registry.getProtestProceedings({ id: registryActId }),
+		enabled: Boolean(registryActId),
+	})
+}
+
+export function useUpsertProtestProceedingsMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: Record<string, unknown>) =>
+			(orpcClient as any).registry.upsertProtestProceedings(input),
+		onSuccess: async (_data, variables) => {
+			const actId = (variables as { registryActId?: string }).registryActId
+			if (actId) {
+				await queryClient.invalidateQueries({
+					queryKey: api.registry.getProtestProceedings.key({ input: { id: actId } }),
+				})
+			}
 		},
 	})
 }

@@ -18,6 +18,7 @@ import {
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 
 import {
 	assertFileSizeForBucket,
@@ -218,6 +219,7 @@ export class FilesService {
 
 		const [appointment] = await db
 			.select({
+				appointmentId: appointmentDocuments.appointmentId,
 				clientUserId: appointments.clientUserId,
 				enpUserId: appointments.enpUserId,
 			})
@@ -226,11 +228,15 @@ export class FilesService {
 			.where(eq(appointmentDocuments.fileObjectId, fileId))
 			.limit(1)
 
-		if (
-			appointment &&
-			(appointment.clientUserId === ctx.userId || appointment.enpUserId === ctx.userId)
-		) {
-			return row
+		if (appointment) {
+			const isParty =
+				appointment.clientUserId === ctx.userId || appointment.enpUserId === ctx.userId
+			const isGuest = isParty
+				? false
+				: await isSessionRoomGuestForAppointment(appointment.appointmentId, ctx.userId)
+			if (isParty || isGuest) {
+				return row
+			}
 		}
 
 		return null

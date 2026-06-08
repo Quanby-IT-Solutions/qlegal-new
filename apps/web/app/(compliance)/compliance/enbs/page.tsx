@@ -10,7 +10,10 @@ export const metadata: Metadata = {
 export default function EnbsPage() {
 	return (
 		<div className="space-y-6">
-			<PageHeader title="Electronic Notarial Books" description="ENB summaries by notary and book." />
+			<PageHeader
+				title="Electronic Notarial Books"
+				description="All electronic notarial books in the platform. Open a book to view every entry for the ENF."
+			/>
 			<EnbsContent />
 		</div>
 	)

@@ -19,6 +19,7 @@ import * as os from "node:os"
 import * as path from "node:path"
 import type { Express, Request, Response } from "express"
 import { diskStorage } from "multer"
+
 import { getClientIp } from "@/common/http/client-ip"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { env } from "@/config/env.config"
@@ -80,10 +81,7 @@ export class VerifyHttpController {
 
 	@Post("upload")
 	@UseInterceptors(FileInterceptor("file", verifyUploadMulter))
-	async verifyUpload(
-		@Req() req: Request,
-		@UploadedFile() file: Express.Multer.File | undefined
-	) {
+	async verifyUpload(@Req() req: Request, @UploadedFile() file: Express.Multer.File | undefined) {
 		this.checkRateLimit(req)
 		const body = (req.body ?? {}) as Record<string, unknown>
 		const code = String(body.code ?? body.qr_code ?? "").trim() || undefined

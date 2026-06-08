@@ -2,22 +2,17 @@
 
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
+
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import { cn } from "@/core/lib/utils"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
-import { Input } from "@/core/components/ui/input"
-import { Label } from "@/core/components/ui/label"
-import { Separator } from "@/core/components/ui/separator"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
-
 import {
-	getCertificateOfCompletionUrl,
-	verifyDocumentByCode,
-	verifyDocumentByUpload,
-	type VerifyDocumentResponse,
-} from "../lib/verify-document-api"
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import {
 	Dialog,
 	DialogContent,
@@ -25,6 +20,18 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
+import { Separator } from "@/core/components/ui/separator"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import { cn } from "@/core/lib/utils"
+
+import {
+	getCertificateOfCompletionUrl,
+	verifyDocumentByCode,
+	verifyDocumentByUpload,
+	type VerifyDocumentResponse,
+} from "../lib/verify-document-api"
 
 const MAX_PDF_MB = 20
 
@@ -38,9 +45,7 @@ export function VerifyDocumentContent() {
 	const [result, setResult] = React.useState<VerifyDocumentResponse | null>(null)
 	const [certificateOpen, setCertificateOpen] = React.useState(false)
 	const codeFromUrl = searchParams.get("code")?.trim()
-	const [tab, setTab] = React.useState<"code" | "upload">(() =>
-		codeFromUrl ? "code" : "upload"
-	)
+	const [tab, setTab] = React.useState<"code" | "upload">(() => (codeFromUrl ? "code" : "upload"))
 
 	React.useEffect(() => {
 		const fromUrlCode = searchParams.get("code")
@@ -94,8 +99,8 @@ export function VerifyDocumentContent() {
 					DocOnChain DOC Verify.
 				</p>
 				<p className="text-muted-foreground text-xs">
-					The <strong>document code</strong> is assigned by DocOnChain when notarization completes. Find
-					it on the sealed PDF, in the QR, or in your{" "}
+					The <strong>document code</strong> is assigned by DocOnChain when notarization completes.
+					Find it on the sealed PDF, in the QR, or in your{" "}
 					<a href="/registry" className="underline underline-offset-2">
 						Notarial Book
 					</a>{" "}
@@ -201,7 +206,7 @@ export function VerifyDocumentContent() {
 									<>
 										<div className="flex justify-between gap-4">
 											<span className="text-muted-foreground shrink-0">Document code</span>
-											<span className="font-mono text-right">{result.documentCode}</span>
+											<span className="text-right font-mono">{result.documentCode}</span>
 										</div>
 										<Separator />
 									</>
@@ -240,7 +245,7 @@ export function VerifyDocumentContent() {
 							</div>
 							{result.doconchainDetails ? (
 								<div className="space-y-3 border-t pt-3">
-									<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 										DocOnChain verification details
 									</p>
 									{result.doconchainDetails.documentName ? (
@@ -258,7 +263,7 @@ export function VerifyDocumentContent() {
 									{result.doconchainDetails.projectReferenceNumber ? (
 										<div className="flex justify-between gap-4 text-sm">
 											<span className="text-muted-foreground shrink-0">Reference</span>
-											<span className="font-mono text-right">
+											<span className="text-right font-mono">
 												{result.doconchainDetails.projectReferenceNumber}
 											</span>
 										</div>
@@ -310,10 +315,7 @@ export function VerifyDocumentContent() {
 											download: true,
 										})}
 										download="certificate-of-completion.pdf"
-										className={cn(
-											buttonVariants({ variant: "outline" }),
-											"flex-1"
-										)}
+										className={cn(buttonVariants({ variant: "outline" }), "flex-1")}
 									>
 										Download certificate
 									</a>
@@ -343,8 +345,8 @@ export function VerifyDocumentContent() {
 						<DialogHeader className="border-b px-4 py-3">
 							<DialogTitle className="text-sm">Certificate of Completion</DialogTitle>
 							<DialogDescription className="text-xs">
-								Official DocOnChain audit trail for this notarized document (signature
-								timestamps, authentication key, and recipient activity).
+								Official DocOnChain audit trail for this notarized document (signature timestamps,
+								authentication key, and recipient activity).
 							</DialogDescription>
 						</DialogHeader>
 						<div className="min-h-0 flex-1 p-2">

@@ -3,11 +3,29 @@ import { z } from "zod"
 import { AppointmentSessionModeEnum } from "../appointments/appointments.schema.js"
 import { ActTypeEnum, ScStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
+import { EnbAccessRequestSchema } from "./enb-compliance.schema.js"
+
+export const RegistryCompletionStatusEnum = z.enum(["completed", "incomplete"])
+
+export const RegistryEnbSignerRoleEnum = z.enum(["principal", "witness"])
+
+export const RegistryEnbSignatureSchema = z.object({
+	signerName: z.string(),
+	signerRole: RegistryEnbSignerRoleEnum.default("principal"),
+	signedAt: z.string(),
+	signatureAcknowledgment: z.string().nullable(),
+	signatureImageData: z.string().nullable(),
+})
 
 export const RegistryActSchema = z.object({
 	id: z.string(),
 	enpId: z.string(),
 	actNumber: z.string(),
+	/** Canonical SC-format entry number (doc-page-month-year). */
+	entryNumber: z.string().nullable(),
+	completionStatus: RegistryCompletionStatusEnum,
+	incompleteReason: z.string().nullable(),
+	incompleteCircumstances: z.string().nullable(),
 	actType: ActTypeEnum,
 	title: z.string(),
 	parties: z.array(z.object({ name: z.string(), role: z.string() })),
@@ -32,6 +50,10 @@ export const RegistryActSchema = z.object({
 	bookNo: z.string().nullable(),
 	pageNo: z.string().nullable(),
 	feePhp: z.number().int().nullable(),
+	/** Principal e-signatures captured during the live session (Rule §4). */
+	principalEnbSignatures: z.array(RegistryEnbSignatureSchema).default([]),
+	/** ENB inspect/copy and certified true copy requests linked to this entry. */
+	enbAccessRequests: z.array(EnbAccessRequestSchema).default([]),
 	...TimestampFields,
 })
 
@@ -93,3 +115,20 @@ export const RefreshRegistryNotarizedDocumentResultSchema = z.object({
 export type RefreshRegistryNotarizedDocumentResult = z.infer<
 	typeof RefreshRegistryNotarizedDocumentResultSchema
 >
+
+export {
+	CreateEnbAccessRequestSchema,
+	DecideEnbAccessRequestSchema,
+	EnbAccessRequestSchema,
+	ProtestProceedingsSchema,
+	RecordIncompleteActSchema,
+	UpsertProtestProceedingsSchema,
+} from "./enb-compliance.schema.js"
+export type {
+	CreateEnbAccessRequest,
+	DecideEnbAccessRequest,
+	EnbAccessRequest,
+	ProtestProceedings,
+	RecordIncompleteAct,
+	UpsertProtestProceedings,
+} from "./enb-compliance.schema.js"

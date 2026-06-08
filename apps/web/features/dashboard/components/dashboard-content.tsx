@@ -7,7 +7,6 @@ import {
 	Calendar03FreeIcons,
 	CalendarUserFreeIcons,
 	CheckmarkCircleFreeIcons,
-	Copy01FreeIcons,
 	CourtHouseFreeIcons,
 	Download04FreeIcons,
 	IdentificationFreeIcons,
@@ -26,8 +25,10 @@ import {
 	TaskDoneFreeIcons,
 	UserCircleFreeIcons,
 	UserShieldFreeIcons,
+	ViewFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useQueryClient } from "@tanstack/react-query"
 import { format } from "date-fns"
 import { toast } from "sonner"
 
@@ -60,6 +61,8 @@ import {
 	useMaintenanceNoticesQuery,
 } from "@/features/dashboard/api/dashboard.hooks"
 import { BecomeEnpCard } from "@/features/dashboard/components/become-enp-card"
+import { DocumentVerifierCard } from "@/features/dashboard/components/document-verifier-card"
+import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-certificate-view-modal"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
 import {
 	downloadLmsCertificate,
@@ -68,6 +71,7 @@ import {
 	isQlearnCertificateId,
 } from "@/features/integration/lib/lms-certificate-download"
 import {
+	invalidateAuthProfileQuery,
 	useLmsTrainingCertificateQuery,
 	useSyncLmsCourseCompletionMutation,
 } from "@/features/onboarding/api/lms-training.hooks"
@@ -215,6 +219,23 @@ function scCommissionBadge(profile: UserProfile): { label: string; hint: string 
 	if (profile.certificateStatus !== "active") {
 		return { label: "—", hint: "Complete certification first" }
 	}
+	const validation = profile.commissionValidation
+	if (validation?.blocked) {
+		return {
+			label: "Blocked",
+			hint: validation.blockReason ?? "Commission not active for notarial acts",
+		}
+	}
+	if (validation?.status === "expiring" && validation.warningTier !== null) {
+		const days = validation.daysRemaining
+		return {
+			label: `${validation.warningTier}-day notice`,
+			hint:
+				days !== null
+					? `Commission expires in ${days} day${days === 1 ? "" : "s"} — renew before expiry`
+					: "Commission expiring soon — renew with the Supreme Court",
+		}
+	}
 	if (!profile.commissionNumber || profile.onboardingStep !== "complete") {
 		return { label: "Pending", hint: "Awaiting SC activation" }
 	}
@@ -230,7 +251,26 @@ function scCommissionDetail(profile: UserProfile): {
 	if (profile.role !== "enp" || profile.certificateStatus !== "active") {
 		return null
 	}
+	const validation = profile.commissionValidation
 	const badge = scCommissionBadge(profile)
+	if (validation?.blocked) {
+		return {
+			headline: "Commission not active",
+			body:
+				validation.blockReason ??
+				"Your notarial commission is not active. Notarial acts are blocked until your commission is renewed and your profile is updated.",
+			showChecklist: true,
+			showPendingActions: true,
+		}
+	}
+	if (validation?.status === "expiring") {
+		return {
+			headline: "Commission expiring soon",
+			body: `Your commission is valid until ${validation.commissionExpiry ?? profile.commissionExpiry ?? "—"}. Renew with the Supreme Court and update your profile to avoid interruption.`,
+			showChecklist: false,
+			showPendingActions: false,
+		}
+	}
 	if (badge.label === "Active") {
 		return {
 			headline: "Commission active",
@@ -378,6 +418,8 @@ function issuedLmsCertificate(
 }
 
 function EnpDashboard({ profile }: { profile: UserProfile }) {
+	const queryClient = useQueryClient()
+	const [certificateModalOpen, setCertificateModalOpen] = React.useState(false)
 	const apptQ = useAppointmentsQuery({ page: 1, limit: 1 })
 	const maintenanceQ = useMaintenanceNoticesQuery()
 	const pendingCount = selectAppointmentList(apptQ.data)?.statusCounts.pending ?? 0
@@ -391,9 +433,23 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const cert = certificationCopy(profile.certificateStatus)
 	const lmsEnabled = env.NEXT_PUBLIC_ENABLE_LMS_INTEGRATION === "true"
 	const certified = profile.certificateStatus === "active"
-	const qlearnCertQ = useLmsTrainingCertificateQuery(lmsEnabled && certified)
+	const qlearnCertQ = useLmsTrainingCertificateQuery(lmsEnabled)
 	const syncFromQlearn = useSyncLmsCourseCompletionMutation()
 	const qlearnCert = issuedLmsCertificate(qlearnCertQ.data as LmsTrainingCertificate | undefined)
+	const hasQlearnCertificate = Boolean(qlearnCert)
+
+	React.useEffect(() => {
+		if (!lmsEnabled || !qlearnCert?.certificateNumber) return
+		invalidateAuthProfileQuery(queryClient)
+	}, [lmsEnabled, qlearnCert?.certificateNumber, queryClient])
+
+	React.useEffect(() => {
+		if (!lmsEnabled || certified || syncFromQlearn.isPending) return
+		void syncFromQlearn.mutateAsync(undefined).then(() => {
+			void qlearnCertQ.refetch()
+		})
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-time sync when dashboard loads for uncertified ENPs
+	}, [lmsEnabled])
 	const profileCertId =
 		profile.certificateId && !isLocallyGeneratedCertificateId(profile.certificateId)
 			? profile.certificateId
@@ -401,21 +457,22 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const certId = lmsEnabled
 		? (qlearnCert?.certificateNumber ??
 			(isQlearnCertificateId(profileCertId) ? profileCertId : null) ??
-			(qlearnCertQ.isLoading ? "Loading from QLearn…" : "Not issued by QLearn yet"))
+			(qlearnCertQ.isLoading || qlearnCertQ.isFetching
+				? "Loading from QLearn…"
+				: "Not issued by QLearn yet"))
 		: displayCertificateId(profile)
 	const certRef = certRefForTile(profile)
 	const scTop = scCommissionBadge(profile)
 	const scDetail = scCommissionDetail(profile)
 	const idRows = identityKycRows(profile)
 
-	const copyId = async () => {
-		try {
-			await navigator.clipboard.writeText(certId)
-			toast.success("Certificate ID copied")
-		} catch {
-			toast.error("Could not copy to clipboard")
-		}
-	}
+	const canViewCertificate = lmsEnabled
+		? hasQlearnCertificate || isQlearnCertificateId(profileCertId)
+		: certified && isLmsCertificateDownloadAvailable(profileCertId ?? profile.certificateId)
+
+	const certificateViewDisabled =
+		!canViewCertificate ||
+		(lmsEnabled && !hasQlearnCertificate && (qlearnCertQ.isLoading || qlearnCertQ.isFetching))
 
 	const onDownloadCertificate = () => {
 		if (lmsEnabled || isQlearnCertificateId(certId) || isQlearnCertificateId(profileCertId)) {
@@ -535,24 +592,33 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 					</div>
 					{qlearnCert ? (
 						<p className="text-muted-foreground text-sm">
-							Issued {new Date(qlearnCert.issuedAt).toLocaleDateString()} · download pulls the PDF
-							from QLearn ({qlearnCert.certificateNumber})
+							Issued {new Date(qlearnCert.issuedAt).toLocaleDateString()} ·{" "}
+							{qlearnCert.certificateNumber}
 						</p>
-					) : lmsEnabled && certified && !qlearnCertQ.isLoading ? (
+					) : lmsEnabled && !qlearnCertQ.isLoading && !qlearnCertQ.isFetching ? (
 						<p className="text-muted-foreground text-sm">
-							QLearn has not returned a certificate yet. Click refresh after completing the Final
-							Quiz on QLearn.
+							Certificate not available yet. Finish the Final Quiz on QLearn, then click Refresh.
 						</p>
 					) : null}
 					<div className="flex flex-wrap gap-2">
 						<Button
 							type="button"
 							size="lg"
-							disabled={!certified || (lmsEnabled && !qlearnCert && qlearnCertQ.isLoading)}
+							disabled={certificateViewDisabled}
+							onClick={() => setCertificateModalOpen(true)}
+						>
+							<HugeiconsIcon icon={ViewFreeIcons} className="mr-2 size-4" strokeWidth={2} />
+							View Certificate
+						</Button>
+						<Button
+							type="button"
+							variant="outline"
+							size="lg"
+							disabled={certificateViewDisabled}
 							onClick={onDownloadCertificate}
 						>
 							<HugeiconsIcon icon={Download04FreeIcons} className="mr-2 size-4" strokeWidth={2} />
-							{lmsEnabled ? "Download QLearn Certificate" : "Download Certificate"}
+							Download Certificate
 						</Button>
 						{lmsEnabled ? (
 							<Button
@@ -563,38 +629,15 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 								onClick={onRefreshQlearnCertificate}
 							>
 								<HugeiconsIcon icon={Refresh01FreeIcons} className="mr-2 size-4" strokeWidth={2} />
-								{syncFromQlearn.isPending ? "Refreshing…" : "Refresh from QLearn"}
-							</Button>
-						) : null}
-						<Button type="button" variant="outline" size="lg" onClick={copyId}>
-							<HugeiconsIcon icon={Copy01FreeIcons} className="mr-2 size-4" strokeWidth={2} />
-							Copy Certificate ID
-						</Button>
-						{qlearnCert?.verifyUrl ? (
-							<a
-								href={qlearnCert.verifyUrl}
-								target="_blank"
-								rel="noopener noreferrer"
-								className={buttonVariants({ variant: "outline", size: "lg" })}
-							>
-								View on QLearn
-							</a>
-						) : !lmsEnabled ? (
-							<Button
-								type="button"
-								variant="outline"
-								size="lg"
-								onClick={() =>
-									toast.message("Regenerate certificate", {
-										description: "Contact support if you need a certificate re-issued.",
-									})
-								}
-							>
-								<HugeiconsIcon icon={Refresh01FreeIcons} className="mr-2 size-4" strokeWidth={2} />
-								Regenerate Certificate
+								{syncFromQlearn.isPending ? "Refreshing…" : "Refresh"}
 							</Button>
 						) : null}
 					</div>
+					<EnpCertificateViewModal
+						open={certificateModalOpen}
+						onOpenChange={setCertificateModalOpen}
+						certificateId={certId}
+					/>
 				</CardContent>
 			</Card>
 
@@ -707,7 +750,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 					<HugeiconsIcon icon={StampFreeIcons} className="size-4" strokeWidth={2} />
 					Notarization Services
 				</div>
-				<div className="grid gap-4 md:grid-cols-2">
+				<div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
 					<Card className="border-border shadow-sm">
 						<CardHeader>
 							<CardTitleWithIcon icon={CalendarUserFreeIcons}>
@@ -734,6 +777,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 							</Link>
 						</CardContent>
 					</Card>
+					<DocumentVerifierCard />
 				</div>
 			</section>
 		</div>
@@ -884,6 +928,7 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 							</Link>
 						</CardContent>
 					</Card>
+					<DocumentVerifierCard />
 				</div>
 			</section>
 		</div>

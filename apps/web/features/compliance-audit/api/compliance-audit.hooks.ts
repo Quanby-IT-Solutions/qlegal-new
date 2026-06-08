@@ -10,8 +10,12 @@ import type {
 	ComplianceExportRequest,
 	ComplianceExportResult,
 	ComplianceListFilter,
+	EnbInspectFilter,
+	EnbInspectResult,
 	EnbSummary,
 	NotarizedDocument,
+	RequestEnbCopyInput,
+	RequestEnbCopyResult,
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -36,6 +40,35 @@ export function useEnbsQuery(filter: ComplianceListFilter) {
 			input: filter,
 			staleTime: 30 * 1000,
 		}),
+	})
+}
+
+export function useInspectEnbQuery(filter: EnbInspectFilter, enabled: boolean) {
+	return useQuery<EnbInspectResult>({
+		...api.complianceAudit.inspectEnb.queryOptions({
+			input: filter,
+			staleTime: 30 * 1000,
+		}),
+		enabled,
+	})
+}
+
+export function useRequestEnbCopyMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: RequestEnbCopyInput) =>
+			(
+				orpcClient as {
+					complianceAudit: {
+						requestEnbCopy: (input: RequestEnbCopyInput) => Promise<RequestEnbCopyResult>
+					}
+				}
+			).complianceAudit.requestEnbCopy(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.complianceAudit.listMyAccessLog.key(),
+			})
+		},
 	})
 }
 
@@ -73,7 +106,9 @@ export function useAvRecordingUrlMutation() {
 			(
 				orpcClient as {
 					complianceAudit: {
-						getAvRecordingUrl: (input: { id: string }) => Promise<{ url: string; expiresAt: string }>
+						getAvRecordingUrl: (input: {
+							id: string
+						}) => Promise<{ url: string; expiresAt: string }>
 					}
 				}
 			).complianceAudit.getAvRecordingUrl({ id }),

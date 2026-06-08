@@ -18,3 +18,16 @@ export function isMeetingDocumentUploadLocked(
 	if (!paymentStatus?.required) return false
 	return paymentStatus.paid === true && paymentStatus.status === "succeeded"
 }
+
+/**
+ * True when clients/witnesses must not view or download notarized PDFs until session payment succeeds.
+ * ENP is never locked.
+ */
+export function isMeetingNotarizedPdfLocked(
+	paymentStatus: MeetingPaymentStatus | null | undefined,
+	isEnp: boolean
+): boolean {
+	if (isEnp) return false
+	if (!paymentStatus?.required) return false
+	return !paymentStatus.paid
+}

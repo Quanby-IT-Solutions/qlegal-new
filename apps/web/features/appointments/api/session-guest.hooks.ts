@@ -12,7 +12,7 @@ export function useLobbyCheckQuery(input: {
 	guestInviteToken?: string
 	enabled?: boolean
 }) {
-	return useQuery({
+	return useQuery<LobbyCheckResult>({
 		...api.session.lobbyCheck.queryOptions({
 			input: {
 				appointmentId: input.appointmentId,

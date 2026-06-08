@@ -59,8 +59,59 @@ export function parseCandidateIpv4(candidate: string): string | null {
 	const typIndex = parts.indexOf("typ")
 	if (!candidate.startsWith("candidate:") || typIndex < 0 || parts.length <= 4) return null
 
-	const address = parts[4]
+	const address = normalizeIpv4(parts[4] ?? "")
 	return address && isPublicRoutableIpv4(address) ? address : null
+}
+
+/** Server-reported IP must be a public IPv4 before WebRTC comparison is meaningful. */
+export function isTrustedServerIpForWebrtc(ip: string | null): boolean {
+	if (!ip) return false
+	return isPublicRoutableIpv4(normalizeIpv4(ip))
+}
+
+export function normalizeIpv4(ip: string): string {
+	const trimmed = ip.trim()
+	return trimmed.startsWith("::ffff:") ? trimmed.slice(7) : trimmed
+}
+
+/** One-shot WebRTC STUN scan — returns the first discovered public IPv4. */
+export function scanWebRtcPublicIpv4(timeoutMs = 3000): Promise<string | null> {
+	if (typeof window === "undefined" || typeof RTCPeerConnection === "undefined") {
+		return Promise.resolve(null)
+	}
+
+	return new Promise(resolve => {
+		const discoveredIps = new Set<string>()
+		const pc = new RTCPeerConnection({
+			iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+		})
+
+		const finish = () => {
+			pc.close()
+			const publicIps = Array.from(discoveredIps).map(normalizeIpv4).filter(isPublicRoutableIpv4)
+			resolve(publicIps[0] ?? null)
+		}
+
+		pc.onicecandidate = event => {
+			const candidate = event.candidate?.candidate
+			if (!candidate) return
+			const ip = parseCandidateIpv4(candidate)
+			if (ip) discoveredIps.add(ip)
+		}
+
+		const timeoutId = window.setTimeout(finish, timeoutMs)
+
+		void (async () => {
+			try {
+				pc.createDataChannel("leak-check")
+				const offer = await pc.createOffer()
+				await pc.setLocalDescription(offer)
+			} catch {
+				window.clearTimeout(timeoutId)
+				finish()
+			}
+		})()
+	})
 }
 
 /**
@@ -131,12 +182,15 @@ export function useWebrtcLeakDetection(expectedIp: string | null): WebrtcLeakDet
 	}, [expectedIp, scanResult])
 
 	const isLeaking = useMemo(() => {
-		if (!expectedIp || leakedIps.length === 0) return false
+		if (!expectedIp) return false
 
-		const publicIps = leakedIps.filter(isPublicRoutableIpv4)
+		const normalizedExpected = normalizeIpv4(expectedIp)
+		if (!isPublicRoutableIpv4(normalizedExpected)) return false
+
+		const publicIps = leakedIps.map(normalizeIpv4).filter(isPublicRoutableIpv4)
 		if (publicIps.length === 0) return false
 
-		return !publicIps.includes(expectedIp)
+		return !publicIps.includes(normalizedExpected)
 	}, [expectedIp, leakedIps])
 
 	return { isLeaking, leakedIps, expectedIp, isLoading }

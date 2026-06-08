@@ -6,25 +6,52 @@ import {
 	Logger,
 	NotFoundException,
 } from "@nestjs/common"
-import { and, asc, count, desc, eq, gte, inArray, like, lt } from "drizzle-orm"
+import {
+	and,
+	asc,
+	count,
+	desc,
+	eq,
+	gte,
+	inArray,
+	isNotNull,
+	isNull,
+	like,
+	lt,
+	or,
+} from "drizzle-orm"
 import type { Response } from "express"
 
-import type {
-	BulkScSyncResult,
-	CreateRegistryAct,
-	FinalizeSessionDraftInput,
-	RegistryAct,
+import {
+	formatEnbEntryNumber,
+	type BulkScSyncResult,
+	type CreateEnbAccessRequest,
+	type CreateRegistryAct,
+	type DecideEnbAccessRequest,
+	type EnbAccessRequest,
+	type EnbEntryLookupResult,
+	type FinalizeSessionDraftInput,
+	type LookupEnbEntryForAccess,
+	type ProtestProceedings,
+	type RecordIncompleteAct,
+	type RegistryAct,
+	type RequestCertifiedTrueCopy,
+	type SubmitVirtualEnbAccessRequest,
+	type UpsertProtestProceedings,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
 	clientProfiles,
+	enbAccessRequests,
 	enpProfiles,
 	fileObjects,
+	meetingEnbSignatureRequests,
 	meetingSignatureRequests,
 	quicksignProjects,
 	quicksignSigners,
 	registryActs,
+	registryProtestProceedings,
 	users,
 } from "@repo/db/schema"
 
@@ -36,7 +63,10 @@ import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-p
 import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-adapter.service"
 import { defaultScAddress } from "@/services/sc-registry/supreme-court-client.js"
 import { db } from "@/common/database/database.client"
+import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
 import { env } from "@/config/env.config"
+import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
+import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { FilesService } from "@/modules/v1/files/files.service"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
@@ -245,11 +275,7 @@ function mergeDocumentCodeIntoDescription(
 	const code = documentCode.trim()
 	if (!code) return description?.trim() ?? ""
 	if (parsed.doconchainProjectUuid && parsed.documentFileObjectId) {
-		return registryActDescription(
-			parsed.doconchainProjectUuid,
-			parsed.documentFileObjectId,
-			code
-		)
+		return registryActDescription(parsed.doconchainProjectUuid, parsed.documentFileObjectId, code)
 	}
 	if (parsed.doconchainProjectUuid) {
 		return `${MEETING_DC_DEDUPE_PREFIX}${parsed.doconchainProjectUuid}|${MEETING_DC_CODE_PREFIX}${code}`
@@ -258,14 +284,22 @@ function mergeDocumentCodeIntoDescription(
 		return description
 			.split("|")
 			.map(part =>
-				part.trim().startsWith(MEETING_DC_CODE_PREFIX)
-					? `${MEETING_DC_CODE_PREFIX}${code}`
-					: part
+				part.trim().startsWith(MEETING_DC_CODE_PREFIX) ? `${MEETING_DC_CODE_PREFIX}${code}` : part
 			)
 			.join("|")
 	}
 	const base = description?.trim()
 	return base ? `${base}|${MEETING_DC_CODE_PREFIX}${code}` : `${MEETING_DC_CODE_PREFIX}${code}`
+}
+
+function entryNumberForRow(row: typeof registryActs.$inferSelect): string {
+	const stored = row.entryNumber?.trim()
+	if (stored) return stored
+	return formatEnbEntryNumber({
+		actNumber: row.actNumber,
+		pageNo: row.pageNo,
+		executedAt: row.executedAt,
+	})
 }
 
 function rowToAct(
@@ -281,6 +315,10 @@ function rowToAct(
 		id: row.id,
 		enpId: row.enpUserId,
 		actNumber: row.actNumber,
+		entryNumber: entryNumberForRow(row),
+		completionStatus: row.completionStatus ?? "completed",
+		incompleteReason: row.incompleteReason ?? null,
+		incompleteCircumstances: row.incompleteCircumstances ?? null,
 		actType: row.actType,
 		title: row.title,
 		parties,
@@ -300,6 +338,8 @@ function rowToAct(
 		bookNo: row.bookNo ?? null,
 		pageNo: row.pageNo ?? null,
 		feePhp: row.feePhp ?? null,
+		principalEnbSignatures: [],
+		enbAccessRequests: [],
 		createdAt: row.createdAt,
 		updatedAt: row.updatedAt,
 	}
@@ -313,8 +353,13 @@ export class RegistryService {
 		private readonly scRegistry: ScRegistryAdapterService,
 		private readonly dc: DoconchainAdapterService,
 		private readonly files: FilesService,
-		private readonly notarizedArchive: NotarizedPdfArchiveService
+		private readonly notarizedArchive: NotarizedPdfArchiveService,
+		private readonly enbBackup: EnbBackupService
 	) {}
+
+	private scheduleEnbBackup(actId: string): void {
+		this.enbBackup.scheduleSyncActById(actId)
+	}
 
 	async userHasEnpProfile(userId: string): Promise<boolean> {
 		const [row] = await db
@@ -625,9 +670,19 @@ export class RegistryService {
 				return a.link.createdAt.getTime() - b.link.createdAt.getTime()
 			})
 
+			const bookNo = await this.resolveEnbBookNo(args.enpUserId, meetingEndedAt)
+			let nextPage = await this.nextEnbPageNo(args.enpUserId, bookNo, 0)
+
 			for (const candidate of candidates) {
 				const actNumber = await this.nextActNumber(args.enpUserId)
 				const now = new Date()
+				nextPage += 1
+				const pageNo = this.formatEnbPageNo(nextPage)
+				const enbFields = this.registryEnbFields({
+					actNumber,
+					pageNo,
+					executedAt: candidate.executedAt,
+				})
 				const [inserted] = await db
 					.insert(registryActs)
 					.values({
@@ -639,8 +694,8 @@ export class RegistryService {
 						parties: candidate.parties,
 						executedAt: candidate.executedAt,
 						documentUrl: null,
-						bookNo: null,
-						pageNo: null,
+						bookNo,
+						pageNo,
 						feePhp: candidate.feePhp,
 						description: candidate.description,
 						scStatus: "draft",
@@ -648,12 +703,14 @@ export class RegistryService {
 						scSyncedAt: null,
 						scRejectionReason: null,
 						scExternalRef: null,
+						...enbFields,
 						createdAt: now,
 						updatedAt: now,
 					})
 					.returning()
 				created++
 				if (inserted) {
+					this.scheduleEnbBackup(inserted.id)
 					void this.tryScSyncRegistryActAfterInsert({
 						enpUserId: args.enpUserId,
 						row: inserted,
@@ -662,6 +719,8 @@ export class RegistryService {
 					})
 				}
 			}
+
+			await this.backfillMissingEnbBookPages(args.enpUserId, meetingEndedAt)
 
 			this.log.log(
 				`Ended meeting ${args.appointmentId}: ${created} registry act(s) created, ${skipped} document(s) skipped`
@@ -687,6 +746,7 @@ export class RegistryService {
 				.update(registryActs)
 				.set({ documentUrl: url, updatedAt: new Date() })
 				.where(eq(registryActs.id, actId))
+			this.scheduleEnbBackup(actId)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.debug(`Notarized PDF backfill skipped for act ${actId}: ${msg.slice(0, 160)}`)
@@ -730,14 +790,100 @@ export class RegistryService {
 			.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
 			.where(eq(registryActs.enpUserId, enpUserId))
 			.orderBy(desc(registryActs.executedAt), desc(registryActs.createdAt))
-		return rows.map(({ row, sessionMode, appointmentPurpose }) =>
+
+		await this.backfillMissingEntryNumbers(rows.map(r => r.row).filter(r => !r.entryNumber?.trim()))
+
+		const acts = rows.map(({ row, sessionMode, appointmentPurpose }) =>
 			rowToAct(row, sessionMode ?? null, appointmentPurpose)
 		)
+		const withSignatures = await this.attachPrincipalEnbSignatures(acts)
+		return this.attachEnbAccessRequests(enpUserId, withSignatures)
+	}
+
+	private async attachEnbAccessRequests(
+		enpUserId: string,
+		acts: RegistryAct[]
+	): Promise<RegistryAct[]> {
+		const requests = await this.listEnbAccessRequests(enpUserId)
+		const byActId = new Map<string, EnbAccessRequest[]>()
+		const byDocumentKey = new Map<string, EnbAccessRequest[]>()
+
+		for (const req of requests) {
+			if (req.registryActId) {
+				const list = byActId.get(req.registryActId) ?? []
+				list.push(req)
+				byActId.set(req.registryActId, list)
+			}
+			if (req.appointmentId && req.documentFileObjectId) {
+				const key = `${req.appointmentId}:${req.documentFileObjectId}`
+				const list = byDocumentKey.get(key) ?? []
+				list.push(req)
+				byDocumentKey.set(key, list)
+			}
+		}
+
+		return acts.map(act => {
+			const linked = new Map<string, EnbAccessRequest>()
+			for (const req of byActId.get(act.id) ?? []) linked.set(req.id, req)
+			if (act.appointmentId && act.documentFileObjectId) {
+				const key = `${act.appointmentId}:${act.documentFileObjectId}`
+				for (const req of byDocumentKey.get(key) ?? []) linked.set(req.id, req)
+			}
+			return {
+				...act,
+				enbAccessRequests: [...linked.values()],
+			}
+		})
 	}
 
 	async findOneForEnp(enpUserId: string, id: string): Promise<RegistryAct> {
 		const loaded = await this.loadActRowForEnp(enpUserId, id)
-		return rowToAct(loaded.row, loaded.sessionMode, loaded.appointmentPurpose)
+		const act = rowToAct(loaded.row, loaded.sessionMode, loaded.appointmentPurpose)
+		const [enriched] = await this.attachPrincipalEnbSignatures([act])
+		return enriched ?? act
+	}
+
+	private async attachPrincipalEnbSignatures(acts: RegistryAct[]): Promise<RegistryAct[]> {
+		const actIds = acts.map(a => a.id)
+		if (!actIds.length) return acts
+
+		const sigRows = await db
+			.select({
+				registryActId: meetingEnbSignatureRequests.registryActId,
+				signerName: meetingEnbSignatureRequests.signerName,
+				signerRole: meetingEnbSignatureRequests.signerRole,
+				signedAt: meetingEnbSignatureRequests.signedAt,
+				signatureAcknowledgment: meetingEnbSignatureRequests.signatureAcknowledgment,
+				signatureImageData: meetingEnbSignatureRequests.signatureImageData,
+				status: meetingEnbSignatureRequests.status,
+			})
+			.from(meetingEnbSignatureRequests)
+			.where(
+				and(
+					inArray(meetingEnbSignatureRequests.registryActId, actIds),
+					eq(meetingEnbSignatureRequests.status, "signed")
+				)
+			)
+			.orderBy(asc(meetingEnbSignatureRequests.signedAt))
+
+		const byAct = new Map<string, RegistryAct["principalEnbSignatures"]>()
+		for (const row of sigRows) {
+			if (!row.signedAt) continue
+			const list = byAct.get(row.registryActId) ?? []
+			list.push({
+				signerName: row.signerName,
+				signerRole: row.signerRole,
+				signedAt: row.signedAt.toISOString(),
+				signatureAcknowledgment: row.signatureAcknowledgment ?? null,
+				signatureImageData: row.signatureImageData ?? null,
+			})
+			byAct.set(row.registryActId, list)
+		}
+
+		return acts.map(act => ({
+			...act,
+			principalEnbSignatures: byAct.get(act.id) ?? [],
+		}))
 	}
 
 	private async loadActRowForEnp(
@@ -866,6 +1012,7 @@ export class RegistryService {
 								updatedAt: now,
 							})
 							.where(eq(registryActs.id, actId))
+						this.scheduleEnbBackup(actId)
 					}
 				} catch (e) {
 					const msg = e instanceof Error ? e.message : String(e)
@@ -897,6 +1044,7 @@ export class RegistryService {
 			.update(registryActs)
 			.set({ documentUrl: url, updatedAt: now })
 			.where(eq(registryActs.id, actId))
+		this.scheduleEnbBackup(actId)
 
 		return { available: true, documentUrl: url, documentCode }
 	}
@@ -979,6 +1127,7 @@ export class RegistryService {
 						.update(registryActs)
 						.set({ documentUrl: url, updatedAt: new Date() })
 						.where(eq(registryActs.id, actId))
+					this.scheduleEnbBackup(actId)
 				}
 				return
 			}
@@ -995,6 +1144,45 @@ export class RegistryService {
 			},
 			425
 		)
+	}
+
+	private async backfillMissingEntryNumbers(
+		rows: (typeof registryActs.$inferSelect)[]
+	): Promise<void> {
+		if (rows.length === 0) return
+		const now = new Date()
+		for (const row of rows) {
+			const entryNumber = formatEnbEntryNumber({
+				actNumber: row.actNumber,
+				pageNo: row.pageNo,
+				executedAt: row.executedAt,
+			})
+			await db
+				.update(registryActs)
+				.set({ entryNumber, updatedAt: now })
+				.where(eq(registryActs.id, row.id))
+			this.scheduleEnbBackup(row.id)
+		}
+	}
+
+	private registryEnbFields(args: {
+		actNumber: string
+		pageNo: string
+		executedAt: Date
+		completionStatus?: "completed" | "incomplete"
+		incompleteReason?: string | null
+		incompleteCircumstances?: string | null
+	}) {
+		return {
+			entryNumber: formatEnbEntryNumber({
+				actNumber: args.actNumber,
+				pageNo: args.pageNo,
+				executedAt: args.executedAt,
+			}),
+			completionStatus: args.completionStatus ?? ("completed" as const),
+			incompleteReason: args.incompleteReason ?? null,
+			incompleteCircumstances: args.incompleteCircumstances ?? null,
+		}
 	}
 
 	private async nextActNumber(enpUserId: string): Promise<string> {
@@ -1015,9 +1203,113 @@ export class RegistryService {
 		return `ACT-${year}-${String(n).padStart(3, "0")}`
 	}
 
+	/** Reuse the ENP's latest book or start `ENB-{year}-01` for the calendar year. */
+	private async resolveEnbBookNo(enpUserId: string, referenceDate: Date): Promise<string> {
+		const [latest] = await db
+			.select({ bookNo: registryActs.bookNo })
+			.from(registryActs)
+			.where(and(eq(registryActs.enpUserId, enpUserId), isNotNull(registryActs.bookNo)))
+			.orderBy(desc(registryActs.executedAt), desc(registryActs.createdAt))
+			.limit(1)
+
+		const existing = latest?.bookNo?.trim()
+		if (existing) return existing
+
+		const year = referenceDate.getFullYear()
+		return `ENB-${year}-01`
+	}
+
+	private parsePageNumber(pageNo: string | null | undefined): number {
+		const digits = (pageNo ?? "").replace(/\D/g, "")
+		const n = Number.parseInt(digits, 10)
+		return Number.isFinite(n) && n > 0 ? n : 0
+	}
+
+	/** Next page number for an ENP book (1-based), optionally reserving a run of pages. */
+	private async nextEnbPageNo(
+		enpUserId: string,
+		bookNo: string,
+		reserveCount = 1
+	): Promise<number> {
+		const rows = await db
+			.select({ pageNo: registryActs.pageNo })
+			.from(registryActs)
+			.where(
+				and(
+					eq(registryActs.enpUserId, enpUserId),
+					eq(registryActs.bookNo, bookNo),
+					isNotNull(registryActs.pageNo)
+				)
+			)
+
+		let maxPage = 0
+		for (const row of rows) {
+			maxPage = Math.max(maxPage, this.parsePageNumber(row.pageNo))
+		}
+		return maxPage + reserveCount
+	}
+
+	private formatEnbPageNo(page: number): string {
+		return String(Math.max(1, page))
+	}
+
+	/** Assign book/page to legacy rows so compliance ENB and SC export stay consistent. */
+	private async backfillMissingEnbBookPages(enpUserId: string, referenceDate: Date): Promise<void> {
+		const defaultBookNo = await this.resolveEnbBookNo(enpUserId, referenceDate)
+		const rows = await db
+			.select({
+				id: registryActs.id,
+				bookNo: registryActs.bookNo,
+				pageNo: registryActs.pageNo,
+			})
+			.from(registryActs)
+			.where(eq(registryActs.enpUserId, enpUserId))
+			.orderBy(asc(registryActs.executedAt), asc(registryActs.createdAt))
+
+		let runningPage = 0
+		let updated = 0
+
+		for (const row of rows) {
+			const hasBook = Boolean(row.bookNo?.trim())
+			const hasPage = Boolean(row.pageNo?.trim())
+			if (hasBook && hasPage) {
+				runningPage = Math.max(runningPage, this.parsePageNumber(row.pageNo))
+				continue
+			}
+
+			runningPage += 1
+			const bookNo = row.bookNo?.trim() || defaultBookNo
+			const pageNo = this.formatEnbPageNo(runningPage)
+			await db
+				.update(registryActs)
+				.set({ bookNo, pageNo, updatedAt: new Date() })
+				.where(eq(registryActs.id, row.id))
+			this.scheduleEnbBackup(row.id)
+			updated++
+		}
+
+		if (updated > 0) {
+			this.log.log(
+				`Backfilled ENB book/page for ${updated} registry act(s) (ENP ${enpUserId.slice(0, 8)}…)`
+			)
+		}
+	}
+
 	async create(enpUserId: string, data: CreateRegistryAct): Promise<RegistryAct> {
+		const govId = await assertGovernmentIdAllowsNotarialActs(enpUserId)
+		if (!govId.ok) {
+			throw new ForbiddenException(govId.detail)
+		}
+		const commission = await assertEnpCommissionAllowsNotarialActs(enpUserId)
+		if (!commission.ok) {
+			throw new ForbiddenException(commission.detail)
+		}
+		const executedAt = new Date(data.executedAt)
 		const now = new Date()
 		const actNumber = await this.nextActNumber(enpUserId)
+		const bookNo = await this.resolveEnbBookNo(enpUserId, executedAt)
+		const pageNo = this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, bookNo))
+		const enbFields = this.registryEnbFields({ actNumber, pageNo, executedAt })
 		const [row] = await db
 			.insert(registryActs)
 			.values({
@@ -1027,10 +1319,10 @@ export class RegistryService {
 				actType: data.actType,
 				title: data.title,
 				parties: data.parties,
-				executedAt: new Date(data.executedAt),
+				executedAt,
 				documentUrl: data.documentUrl ?? null,
-				bookNo: null,
-				pageNo: null,
+				bookNo,
+				pageNo,
 				feePhp: null,
 				description: null,
 				scStatus: "draft",
@@ -1038,11 +1330,13 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				...enbFields,
 				createdAt: now,
 				updatedAt: now,
 			})
 			.returning()
 		if (!row) throw new NotFoundException("Failed to create registry act")
+		this.scheduleEnbBackup(row.id)
 		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
 		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
 		return rowToAct(row, sessionMode, appointmentPurpose)
@@ -1077,6 +1371,11 @@ export class RegistryService {
 		const now = new Date()
 		const actNumber = await this.nextActNumber(enpUserId)
 		const desc = input.draft.description?.trim() || null
+		const draftBook = input.draft.bookNo.trim()
+		const draftPage = input.draft.pageNo.trim()
+		const bookNo = draftBook || (await this.resolveEnbBookNo(enpUserId, now))
+		const pageNo = draftPage || this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, bookNo))
+		const enbFields = this.registryEnbFields({ actNumber, pageNo, executedAt: now })
 
 		const [row] = await db
 			.insert(registryActs)
@@ -1089,8 +1388,8 @@ export class RegistryService {
 				parties,
 				executedAt: now,
 				documentUrl: null,
-				bookNo: input.draft.bookNo.trim(),
-				pageNo: input.draft.pageNo.trim(),
+				bookNo,
+				pageNo,
 				feePhp,
 				description: desc,
 				scStatus: "draft",
@@ -1098,11 +1397,13 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				...enbFields,
 				createdAt: now,
 				updatedAt: now,
 			})
 			.returning()
 		if (!row) throw new NotFoundException("Failed to finalize draft")
+		this.scheduleEnbBackup(row.id)
 		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
 		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
 		return rowToAct(row, sessionMode, appointmentPurpose)
@@ -1156,6 +1457,7 @@ export class RegistryService {
 		try {
 			const pdf = await this.loadPdfBytesForRegistryAct(args.enpUserId, args.row)
 			const submit = await this.scRegistry.submitAct({
+				enpUserId: args.enpUserId,
 				externalActId: args.row.id,
 				actNumber: args.row.actNumber,
 				actType: scActTypeForRegistryRow(args.row.actType, args.meetingDocumentType),
@@ -1180,6 +1482,7 @@ export class RegistryService {
 						updatedAt: now,
 					})
 					.where(eq(registryActs.id, args.row.id))
+				this.scheduleEnbBackup(args.row.id)
 				return
 			}
 
@@ -1196,6 +1499,7 @@ export class RegistryService {
 					updatedAt: now,
 				})
 				.where(eq(registryActs.id, args.row.id))
+			this.scheduleEnbBackup(args.row.id)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`SC auto-sync after registry insert ${args.row.id}: ${msg.slice(0, 240)}`)
@@ -1340,6 +1644,7 @@ export class RegistryService {
 					)
 
 					const submit = await this.scRegistry.submitAct({
+						enpUserId,
 						externalActId: row.id,
 						actNumber: row.actNumber,
 						actType: scActTypeForRegistryRow(row.actType, meetingDocumentType),
@@ -1363,6 +1668,7 @@ export class RegistryService {
 								updatedAt: now,
 							})
 							.where(eq(registryActs.id, actId))
+						this.scheduleEnbBackup(actId)
 						return { actId, success: false, error: submit.error ?? "SC sync failed" } as const
 					}
 
@@ -1379,6 +1685,7 @@ export class RegistryService {
 							updatedAt: now,
 						})
 						.where(eq(registryActs.id, actId))
+					this.scheduleEnbBackup(actId)
 
 					return { actId, success: true, error: null } as const
 				} catch (e) {
@@ -1393,6 +1700,7 @@ export class RegistryService {
 								updatedAt: now,
 							})
 							.where(eq(registryActs.id, actId))
+						this.scheduleEnbBackup(actId)
 					} catch {
 						/* ignore secondary DB failure */
 					}
@@ -1417,6 +1725,699 @@ export class RegistryService {
 			submitted: normalized.filter(r => r.success).length,
 			failed: normalized.filter(r => !r.success).length,
 			results: normalized,
+		}
+	}
+
+	async recordIncompleteAct(enpUserId: string, input: RecordIncompleteAct): Promise<RegistryAct> {
+		const govId = await assertGovernmentIdAllowsNotarialActs(enpUserId)
+		if (!govId.ok) throw new ForbiddenException(govId.detail)
+		const commission = await assertEnpCommissionAllowsNotarialActs(enpUserId)
+		if (!commission.ok) throw new ForbiddenException(commission.detail)
+
+		const executedAt = input.executedAt ? new Date(input.executedAt) : new Date()
+		if (Number.isNaN(executedAt.getTime())) {
+			throw new BadRequestException("Invalid executedAt")
+		}
+
+		const linkedAppointmentId = await this.resolveAppointmentId(enpUserId, input.appointmentId)
+		const actNumber = await this.nextActNumber(enpUserId)
+		const bookNo = await this.resolveEnbBookNo(enpUserId, executedAt)
+		const pageNo = this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, bookNo))
+		const now = new Date()
+		const enbFields = this.registryEnbFields({
+			actNumber,
+			pageNo,
+			executedAt,
+			completionStatus: "incomplete",
+			incompleteReason: input.incompleteReason.trim(),
+			incompleteCircumstances: input.incompleteCircumstances.trim(),
+		})
+
+		const [row] = await db
+			.insert(registryActs)
+			.values({
+				enpUserId,
+				appointmentId: linkedAppointmentId,
+				actNumber,
+				actType: input.actType,
+				title: input.title.trim(),
+				parties: input.parties,
+				executedAt,
+				documentUrl: null,
+				bookNo,
+				pageNo,
+				feePhp: null,
+				description: null,
+				scStatus: "draft",
+				scSubmittedAt: null,
+				scSyncedAt: null,
+				scRejectionReason: null,
+				scExternalRef: null,
+				...enbFields,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!row) throw new NotFoundException("Failed to record incomplete act")
+		this.scheduleEnbBackup(row.id)
+		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
+		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
+		return rowToAct(row, sessionMode, appointmentPurpose)
+	}
+
+	private async findRegistryActForAppointmentDocument(
+		appointmentId: string,
+		documentFileId: string
+	): Promise<typeof registryActs.$inferSelect | null> {
+		const actRows = await db
+			.select()
+			.from(registryActs)
+			.where(eq(registryActs.appointmentId, appointmentId))
+
+		if (actRows.length === 0) return null
+
+		const byParsedFileId = actRows.find(
+			row =>
+				parseRegistryActDescription(row.description).documentFileObjectId === documentFileId
+		)
+		if (byParsedFileId) return byParsedFileId
+
+		if (actRows.length === 1) return actRows[0] ?? null
+
+		const byDescriptionContains = actRows.find(row =>
+			row.description?.includes(documentFileId)
+		)
+		return byDescriptionContains ?? null
+	}
+
+	async listEnbAccessRequests(enpUserId: string): Promise<EnbAccessRequest[]> {
+		await this.repairMislinkedEnbAccessRequestEnpIds(enpUserId)
+
+		const rows = await db
+			.select({
+				request: enbAccessRequests,
+				act: registryActs,
+			})
+			.from(enbAccessRequests)
+			.leftJoin(registryActs, eq(enbAccessRequests.registryActId, registryActs.id))
+			.leftJoin(appointments, eq(enbAccessRequests.appointmentId, appointments.id))
+			.where(
+				or(
+					eq(enbAccessRequests.enpUserId, enpUserId),
+					eq(registryActs.enpUserId, enpUserId),
+					eq(appointments.enpUserId, enpUserId)
+				)
+			)
+			.orderBy(desc(enbAccessRequests.requestedAt))
+
+		return rows.map(({ request, act }) =>
+			this.mapEnbAccessRequestRow(
+				request,
+				act?.title ?? null,
+				act ? entryNumberForRow(act) : null
+			)
+		)
+	}
+
+	/** Principal CTC rows used appointment.enpUserId; list by registry act owner. */
+	private async repairMislinkedEnbAccessRequestEnpIds(enpUserId: string): Promise<void> {
+		const rows = await db
+			.select({
+				id: enbAccessRequests.id,
+				requestEnpUserId: enbAccessRequests.enpUserId,
+				actEnpUserId: registryActs.enpUserId,
+			})
+			.from(enbAccessRequests)
+			.innerJoin(registryActs, eq(enbAccessRequests.registryActId, registryActs.id))
+			.where(eq(registryActs.enpUserId, enpUserId))
+
+		const now = new Date()
+		for (const row of rows) {
+			if (row.requestEnpUserId === row.actEnpUserId) continue
+			await db
+				.update(enbAccessRequests)
+				.set({ enpUserId: row.actEnpUserId, updatedAt: now })
+				.where(eq(enbAccessRequests.id, row.id))
+		}
+	}
+
+	private async assertEnbAccessRequestOwnedByEnp(
+		enpUserId: string,
+		request: typeof enbAccessRequests.$inferSelect
+	): Promise<void> {
+		if (request.registryActId) {
+			await this.loadActRowForEnp(enpUserId, request.registryActId)
+			return
+		}
+		if (request.enpUserId !== enpUserId) {
+			throw new NotFoundException("ENB access request not found")
+		}
+	}
+
+	async createEnbAccessRequest(
+		enpUserId: string,
+		input: CreateEnbAccessRequest
+	): Promise<EnbAccessRequest> {
+		if (!input.registryActId?.trim() && !input.bookNo?.trim()) {
+			throw new BadRequestException("Provide registryActId or bookNo for the ENB entry scope")
+		}
+
+		if (input.registryActId?.trim()) {
+			await this.loadActRowForEnp(enpUserId, input.registryActId.trim())
+		}
+
+		await this.assertFileObjectsExist([
+			input.requesterSignatureFileObjectId,
+			input.identityEvidenceFileObjectId,
+		])
+
+		const now = new Date()
+		const [row] = await db
+			.insert(enbAccessRequests)
+			.values({
+				enpUserId,
+				registryActId: input.registryActId?.trim() || null,
+				bookNo: input.bookNo?.trim() || null,
+				certifiedTrueCopy: false,
+				requesterUserId: null,
+				appointmentId: null,
+				documentFileObjectId: null,
+				requestType: input.requestType,
+				requesterName: input.requesterName.trim(),
+				requesterAddress: input.requesterAddress.trim(),
+				lawfulPurpose: input.lawfulPurpose.trim(),
+				requesterSignatureImageData: null,
+				requesterSignatureFileObjectId: input.requesterSignatureFileObjectId?.trim() || null,
+				identityEvidenceFileObjectId: input.identityEvidenceFileObjectId?.trim() || null,
+				outcome: "pending",
+				refusalReason: null,
+				requestedAt: now,
+				decidedAt: null,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!row) throw new NotFoundException("Failed to create ENB access request")
+
+		let actTitle: string | null = null
+		let entryNumber: string | null = null
+		if (row.registryActId) {
+			const act = await this.loadActRowForEnp(enpUserId, row.registryActId)
+			actTitle = act.row.title
+			entryNumber = entryNumberForRow(act.row)
+		}
+		return this.mapEnbAccessRequestRow(row, actTitle, entryNumber)
+	}
+
+	async createPrincipalCertifiedTrueCopyRequest(
+		clientUserId: string,
+		input: RequestCertifiedTrueCopy
+	): Promise<EnbAccessRequest> {
+		const [apt] = await db
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+				status: appointments.status,
+			})
+			.from(appointments)
+			.where(
+				and(eq(appointments.id, input.appointmentId), eq(appointments.clientUserId, clientUserId))
+			)
+			.limit(1)
+		if (!apt) {
+			throw new NotFoundException("Appointment not found or you are not the client for this session")
+		}
+		if (apt.status !== "ended") {
+			throw new BadRequestException(
+				"Certified true copy requests are available after the notarization session has ended"
+			)
+		}
+
+		const [docLink] = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, input.appointmentId),
+					eq(appointmentDocuments.fileObjectId, input.documentFileId)
+				)
+			)
+			.limit(1)
+		if (!docLink) {
+			throw new NotFoundException("Document not found for this appointment")
+		}
+
+		const act = await this.findRegistryActForAppointmentDocument(
+			input.appointmentId,
+			input.documentFileId
+		)
+		if (!act) {
+			throw new BadRequestException(
+				"The notarial registry entry is not available yet. Contact your notary if this persists."
+			)
+		}
+
+		const [pending] = await db
+			.select({ id: enbAccessRequests.id })
+			.from(enbAccessRequests)
+			.where(
+				and(
+					eq(enbAccessRequests.requesterUserId, clientUserId),
+					eq(enbAccessRequests.registryActId, act.id),
+					eq(enbAccessRequests.certifiedTrueCopy, true),
+					eq(enbAccessRequests.outcome, "pending")
+				)
+			)
+			.limit(1)
+		if (pending) {
+			throw new BadRequestException(
+				"You already have a pending certified true copy request for this document"
+			)
+		}
+
+		const [client] = await db
+			.select({
+				firstName: clientProfiles.firstName,
+				lastName: clientProfiles.lastName,
+				identityStatus: clientProfiles.identityStatus,
+			})
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, clientUserId))
+			.limit(1)
+		if (!client) {
+			throw new ForbiddenException("Client profile required to request a certified true copy")
+		}
+		if (client.identityStatus !== "verified") {
+			throw new BadRequestException(
+				"Complete identity verification on your Profile before requesting a certified true copy"
+			)
+		}
+
+		const requesterName = `${client.firstName} ${client.lastName}`.trim() || "Principal"
+		const now = new Date()
+		const [row] = await db
+			.insert(enbAccessRequests)
+			.values({
+				enpUserId: act.enpUserId,
+				registryActId: act.id,
+				bookNo: act.bookNo,
+				appointmentId: apt.id,
+				documentFileObjectId: input.documentFileId,
+				requesterUserId: clientUserId,
+				certifiedTrueCopy: true,
+				requestType: "copy",
+				requesterName,
+				requesterAddress: input.requesterAddress.trim(),
+				lawfulPurpose: input.lawfulPurpose.trim(),
+				requesterSignatureImageData: input.signatureImageData,
+				requesterSignatureFileObjectId: null,
+				identityEvidenceFileObjectId: null,
+				outcome: "pending",
+				refusalReason: null,
+				requestedAt: now,
+				decidedAt: null,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!row) throw new NotFoundException("Failed to create certified true copy request")
+
+		return this.mapEnbAccessRequestRow(row, act.title, entryNumberForRow(act))
+	}
+
+	async lookupEnbEntryForVirtualAccess(
+		input: LookupEnbEntryForAccess
+	): Promise<EnbEntryLookupResult> {
+		const enpUserId = input.enpUserId.trim()
+		const bookNo = input.bookNo.trim()
+		const entryNumber = input.entryNumber?.trim()
+
+		if (!(await this.userHasEnpProfile(enpUserId))) {
+			throw new NotFoundException("Notary not found")
+		}
+
+		const enpName = await this.loadEnpDisplayName(enpUserId)
+
+		if (entryNumber) {
+			const [act] = await db
+				.select()
+				.from(registryActs)
+				.where(
+					and(
+						eq(registryActs.enpUserId, enpUserId),
+						eq(registryActs.bookNo, bookNo),
+						or(
+							eq(registryActs.entryNumber, entryNumber),
+							eq(registryActs.actNumber, entryNumber)
+						)
+					)
+				)
+				.limit(1)
+			if (!act) {
+				throw new NotFoundException(
+					"No registry entry matches that book and entry number for this notary"
+				)
+			}
+
+			return {
+				registryActId: act.id,
+				entryNumber: entryNumberForRow(act),
+				bookNo: act.bookNo ?? bookNo,
+				pageNo: act.pageNo,
+				title: act.title,
+				enpName,
+				actType: act.actType,
+				executedAt: act.executedAt?.toISOString() ?? null,
+			}
+		}
+
+		const [bookRow] = await db
+			.select({ id: registryActs.id })
+			.from(registryActs)
+			.where(and(eq(registryActs.enpUserId, enpUserId), eq(registryActs.bookNo, bookNo)))
+			.limit(1)
+		if (!bookRow) {
+			throw new NotFoundException("No entries found for that book and notary")
+		}
+
+		return {
+			registryActId: null,
+			entryNumber: null,
+			bookNo,
+			pageNo: null,
+			title: null,
+			enpName,
+			actType: null,
+			executedAt: null,
+		}
+	}
+
+	async createVirtualEnbAccessRequest(
+		requesterUserId: string,
+		input: SubmitVirtualEnbAccessRequest
+	): Promise<EnbAccessRequest> {
+		await this.assertRequesterIdentityForVirtualEnbAccess(requesterUserId)
+
+		const enpUserId = input.enpUserId.trim()
+		if (!(await this.userHasEnpProfile(enpUserId))) {
+			throw new NotFoundException("Notary not found")
+		}
+		if (requesterUserId === enpUserId) {
+			throw new BadRequestException("You cannot submit a virtual ENB access request to your own notarial book")
+		}
+
+		let registryActId = input.registryActId?.trim() || null
+		let bookNo = input.bookNo?.trim() || null
+		let actTitle: string | null = null
+		let entryNumber: string | null = null
+
+		if (registryActId) {
+			const act = await this.loadActRowForEnp(enpUserId, registryActId)
+			bookNo = act.row.bookNo ?? bookNo
+			actTitle = act.row.title
+			entryNumber = entryNumberForRow(act.row)
+		} else if (bookNo) {
+			const lookup = await this.lookupEnbEntryForVirtualAccess({
+				enpUserId,
+				bookNo,
+				entryNumber: input.entryNumber?.trim() || undefined,
+			})
+			registryActId = lookup.registryActId
+			bookNo = lookup.bookNo
+			actTitle = lookup.title
+			entryNumber = lookup.entryNumber
+		} else {
+			throw new BadRequestException("Provide a registry entry or book number for this request")
+		}
+
+		const pendingConditions = [
+			eq(enbAccessRequests.requesterUserId, requesterUserId),
+			eq(enbAccessRequests.enpUserId, enpUserId),
+			eq(enbAccessRequests.requestType, input.requestType),
+			eq(enbAccessRequests.certifiedTrueCopy, false),
+			eq(enbAccessRequests.outcome, "pending"),
+		]
+		if (registryActId) {
+			pendingConditions.push(eq(enbAccessRequests.registryActId, registryActId))
+		} else if (bookNo) {
+			pendingConditions.push(
+				eq(enbAccessRequests.bookNo, bookNo),
+				isNull(enbAccessRequests.registryActId)
+			)
+		}
+
+		const [pending] = await db
+			.select({ id: enbAccessRequests.id })
+			.from(enbAccessRequests)
+			.where(and(...pendingConditions))
+			.limit(1)
+		if (pending) {
+			throw new BadRequestException("You already have a pending request for this ENB scope")
+		}
+
+		const now = new Date()
+		const [row] = await db
+			.insert(enbAccessRequests)
+			.values({
+				enpUserId,
+				registryActId,
+				bookNo,
+				certifiedTrueCopy: false,
+				requesterUserId,
+				appointmentId: null,
+				documentFileObjectId: null,
+				requestType: input.requestType,
+				requesterName: input.requesterName.trim(),
+				requesterAddress: input.requesterAddress.trim(),
+				lawfulPurpose: input.lawfulPurpose.trim(),
+				requesterSignatureImageData: input.signatureImageData,
+				requesterSignatureFileObjectId: null,
+				identityEvidenceFileObjectId: null,
+				outcome: "pending",
+				refusalReason: null,
+				requestedAt: now,
+				decidedAt: null,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!row) throw new NotFoundException("Failed to create ENB access request")
+
+		return this.mapEnbAccessRequestRow(row, actTitle, entryNumber)
+	}
+
+	async listEnbAccessRequestsForRequester(requesterUserId: string): Promise<EnbAccessRequest[]> {
+		const rows = await db
+			.select({
+				request: enbAccessRequests,
+				act: registryActs,
+			})
+			.from(enbAccessRequests)
+			.leftJoin(registryActs, eq(enbAccessRequests.registryActId, registryActs.id))
+			.where(eq(enbAccessRequests.requesterUserId, requesterUserId))
+			.orderBy(desc(enbAccessRequests.requestedAt))
+
+		return rows.map(({ request, act }) =>
+			this.mapEnbAccessRequestRow(
+				request,
+				act?.title ?? null,
+				act ? entryNumberForRow(act) : null
+			)
+		)
+	}
+
+	async decideEnbAccessRequest(
+		enpUserId: string,
+		input: DecideEnbAccessRequest
+	): Promise<EnbAccessRequest> {
+		const [existing] = await db
+			.select()
+			.from(enbAccessRequests)
+			.where(eq(enbAccessRequests.id, input.id))
+			.limit(1)
+		if (!existing) throw new NotFoundException("ENB access request not found")
+		await this.assertEnbAccessRequestOwnedByEnp(enpUserId, existing)
+		if (existing.registryActId && existing.enpUserId !== enpUserId) {
+			const { row: act } = await this.loadActRowForEnp(enpUserId, existing.registryActId)
+			await db
+				.update(enbAccessRequests)
+				.set({ enpUserId: act.enpUserId, updatedAt: new Date() })
+				.where(eq(enbAccessRequests.id, existing.id))
+		}
+		if (existing.outcome !== "pending") {
+			throw new BadRequestException("This request has already been decided")
+		}
+		if (input.outcome === "refused" && !input.refusalReason?.trim()) {
+			throw new BadRequestException("Refusal reason is required when denying a request")
+		}
+
+		const now = new Date()
+		const [row] = await db
+			.update(enbAccessRequests)
+			.set({
+				outcome: input.outcome,
+				refusalReason: input.outcome === "refused" ? (input.refusalReason?.trim() ?? null) : null,
+				decidedAt: now,
+				updatedAt: now,
+			})
+			.where(eq(enbAccessRequests.id, input.id))
+			.returning()
+		if (!row) throw new NotFoundException("ENB access request not found")
+
+		let actTitle: string | null = null
+		let entryNumber: string | null = null
+		if (row.registryActId) {
+			const act = await this.loadActRowForEnp(enpUserId, row.registryActId)
+			actTitle = act.row.title
+			entryNumber = entryNumberForRow(act.row)
+		}
+		return this.mapEnbAccessRequestRow(row, actTitle, entryNumber)
+	}
+
+	async getProtestProceedings(
+		enpUserId: string,
+		registryActId: string
+	): Promise<ProtestProceedings | null> {
+		const act = await this.loadActRowForEnp(enpUserId, registryActId)
+		if (act.row.actType !== "protest") {
+			throw new BadRequestException("Protest proceedings apply only to protest act types")
+		}
+		const [row] = await db
+			.select()
+			.from(registryProtestProceedings)
+			.where(eq(registryProtestProceedings.registryActId, registryActId))
+			.limit(1)
+		if (!row) return null
+		return this.mapProtestProceedingsRow(row)
+	}
+
+	async upsertProtestProceedings(
+		enpUserId: string,
+		input: UpsertProtestProceedings
+	): Promise<ProtestProceedings> {
+		const act = await this.loadActRowForEnp(enpUserId, input.registryActId)
+		if (act.row.actType !== "protest") {
+			throw new BadRequestException("Protest proceedings apply only to protest act types")
+		}
+
+		const now = new Date()
+		const values = {
+			demandBy: input.demandBy?.trim() || null,
+			demandWhen: input.demandWhen?.trim() || null,
+			demandWhere: input.demandWhere?.trim() || null,
+			sumDemanded: input.sumDemanded?.trim() || null,
+			presented: input.presented ?? null,
+			presentationNotes: input.presentationNotes?.trim() || null,
+			notices: input.notices ?? [],
+			otherFacts: input.otherFacts?.trim() || null,
+			updatedAt: now,
+		}
+
+		const [row] = await db
+			.insert(registryProtestProceedings)
+			.values({
+				registryActId: input.registryActId,
+				...values,
+				createdAt: now,
+			})
+			.onConflictDoUpdate({
+				target: registryProtestProceedings.registryActId,
+				set: values,
+			})
+			.returning()
+		if (!row) throw new NotFoundException("Failed to save protest proceedings")
+		return this.mapProtestProceedingsRow(row)
+	}
+
+	private mapProtestProceedingsRow(
+		row: typeof registryProtestProceedings.$inferSelect
+	): ProtestProceedings {
+		return {
+			registryActId: row.registryActId,
+			demandBy: row.demandBy,
+			demandWhen: row.demandWhen,
+			demandWhere: row.demandWhere,
+			sumDemanded: row.sumDemanded,
+			presented: row.presented,
+			presentationNotes: row.presentationNotes,
+			notices: row.notices ?? [],
+			otherFacts: row.otherFacts,
+			createdAt: row.createdAt,
+			updatedAt: row.updatedAt,
+		}
+	}
+
+	private mapEnbAccessRequestRow(
+		row: typeof enbAccessRequests.$inferSelect,
+		registryActTitle: string | null,
+		entryNumber: string | null
+	): EnbAccessRequest {
+		return {
+			id: row.id,
+			enpUserId: row.enpUserId,
+			registryActId: row.registryActId,
+			bookNo: row.bookNo,
+			requestType: row.requestType,
+			certifiedTrueCopy: row.certifiedTrueCopy,
+			requesterUserId: row.requesterUserId,
+			appointmentId: row.appointmentId,
+			documentFileObjectId: row.documentFileObjectId,
+			requesterName: row.requesterName,
+			requesterAddress: row.requesterAddress,
+			lawfulPurpose: row.lawfulPurpose,
+			requesterSignatureImageData: row.requesterSignatureImageData ?? null,
+			requesterSignatureFileObjectId: row.requesterSignatureFileObjectId,
+			identityEvidenceFileObjectId: row.identityEvidenceFileObjectId,
+			outcome: row.outcome,
+			refusalReason: row.refusalReason,
+			requestedAt: row.requestedAt.toISOString(),
+			decidedAt: row.decidedAt?.toISOString() ?? null,
+			registryActTitle,
+			entryNumber,
+			createdAt: row.createdAt,
+			updatedAt: row.updatedAt,
+		}
+	}
+
+	private async assertFileObjectsExist(fileObjectIds: (string | undefined)[]): Promise<void> {
+		for (const id of fileObjectIds) {
+			const trimmed = id?.trim()
+			if (!trimmed) continue
+			const [file] = await db
+				.select({ id: fileObjects.id })
+				.from(fileObjects)
+				.where(eq(fileObjects.id, trimmed))
+				.limit(1)
+			if (!file) throw new BadRequestException(`File ${trimmed} not found`)
+		}
+	}
+
+	private async loadEnpDisplayName(enpUserId: string): Promise<string> {
+		const [prof] = await db
+			.select({
+				prefix: enpProfiles.prefix,
+				firstName: enpProfiles.firstName,
+				lastName: enpProfiles.lastName,
+				suffix: enpProfiles.suffix,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		return prof ? formatEnpPartyName(prof) : "Notary"
+	}
+
+	private async assertRequesterIdentityForVirtualEnbAccess(requesterUserId: string): Promise<void> {
+		const [client] = await db
+			.select({ identityStatus: clientProfiles.identityStatus })
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, requesterUserId))
+			.limit(1)
+		if (!client) return
+		if (client.identityStatus !== "verified") {
+			throw new BadRequestException(
+				"Complete identity verification on your Profile before submitting a virtual ENB access request"
+			)
 		}
 	}
 }

@@ -20,8 +20,8 @@ import type {
 	ResolvedBookingInvite,
 } from "@repo/contracts"
 import {
-	appointmentDocumentTypes,
 	appointmentDocuments,
+	appointmentDocumentTypes,
 	appointments,
 	clientProfiles,
 	enpDocumentTypes,
@@ -45,8 +45,9 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { env } from "@/config/env.config"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
+import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
+import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
-import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
 import {
 	getMeetingPaymentProvider,
 	isMeetingPaymentDevSimulateAllowed,
@@ -58,7 +59,10 @@ import { EnpDocumentTypesService } from "../enp-document-types/enp-document-type
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { RegistryService } from "../registry/registry.service"
+import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { SessionsService } from "../sessions/sessions.service"
+import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
+import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
 
 // Lazy require to break the circular value dependency between
 // AppointmentsService and SessionsService at module evaluation time.
@@ -417,7 +421,7 @@ export class AppointmentsService {
 		const [row] = await db.select().from(appointments).where(eq(appointments.id, id)).limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${id} not found` })
 
-		this.assertAppointmentAccess(ctx, row)
+		await this.assertAppointmentParticipantAccess(ctx, row)
 		return (await this.shapeMany([row]))[0]!
 	}
 
@@ -434,7 +438,7 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		this.assertAppointmentAccess(ctx, row)
+		await this.assertAppointmentParticipantAccess(ctx, row)
 
 		return this.loadBookedDocumentTypes(appointmentId)
 	}
@@ -502,7 +506,7 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		this.assertAppointmentAccess(ctx, row)
+		await this.assertAppointmentParticipantAccess(ctx, row)
 
 		try {
 			const links = await db
@@ -621,7 +625,7 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		this.assertAppointmentAccess(ctx, row)
+		await this.assertAppointmentParticipantAccess(ctx, row)
 
 		const links = await db
 			.select({
@@ -1483,6 +1487,10 @@ export class AppointmentsService {
 		if (!clientKyc.ok) {
 			throw new ORPCError("FORBIDDEN", { message: clientKyc.detail })
 		}
+		const clientGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+		if (!clientGovId.ok) {
+			throw new ORPCError("FORBIDDEN", { message: clientGovId.detail })
+		}
 
 		const [enp] = await db
 			.select()
@@ -1855,7 +1863,7 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		this.assertAppointmentAccess(ctx, row)
+		await assertMeetingParticipantAccess(ctx, row)
 
 		const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId)
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
@@ -2188,6 +2196,10 @@ export class AppointmentsService {
 			}
 			const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
 			if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+			const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+			if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
+			const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+			if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 		} else if (status === "cancelled") {
 			if (!isAssignedClient) {
 				throw new ORPCError("FORBIDDEN", {
@@ -2225,6 +2237,10 @@ export class AppointmentsService {
 			}
 			const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
 			if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+			const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+			if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
+			const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+			if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 		} else if (status === "ended") {
 			if (!isAssignedEnp) {
 				throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can end the session" })
@@ -2235,6 +2251,14 @@ export class AppointmentsService {
 				})
 			}
 			await this.assertMeetingPaymentCompleteForEnd(id)
+			if (row.enbSigningStatus !== "completed") {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						row.enbSigningStatus === "active"
+							? "All principals must sign the ENB before you can end the session"
+							: "Complete notarization and collect ENB signatures before ending the session",
+				})
+			}
 		} else {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Unsupported status transition via this endpoint",
@@ -2315,6 +2339,15 @@ export class AppointmentsService {
 		}
 
 		return shaped
+	}
+
+	private async assertAppointmentParticipantAccess(
+		ctx: QlegalSessionContext,
+		row: typeof appointments.$inferSelect
+	) {
+		if (ctx.userId === row.enpUserId || ctx.userId === row.clientUserId) return
+		if (await isSessionRoomGuestForAppointment(row.id, ctx.userId)) return
+		throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
 	}
 
 	private assertAppointmentAccess(
@@ -2567,6 +2600,9 @@ export class AppointmentsService {
 				documentsCount: countMap.get(row.id) ?? 0,
 				canStart,
 				canRejoin: computeCanRejoin(row.status),
+				enbSigningStatus: row.enbSigningStatus,
+				enbSigningStartedAt: row.enbSigningStartedAt?.toISOString() ?? null,
+				enbSigningCompletedAt: row.enbSigningCompletedAt?.toISOString() ?? null,
 				createdAt: row.createdAt,
 				updatedAt: row.updatedAt,
 			}

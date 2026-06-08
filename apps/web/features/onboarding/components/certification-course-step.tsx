@@ -21,12 +21,12 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Separator } from "@/core/components/ui/separator"
+import { Spinner } from "@/core/components/ui/spinner"
 import { orpc } from "@/services/orpc/client"
 import {
 	useLmsTrainingProgressQuery,
 	useSimulateLmsCompletionMutation,
 	useStartQLearnCourseMutation,
-	useSyncAccountToLmsMutation,
 	useSyncLmsCourseCompletionMutation,
 } from "@/features/onboarding/api/lms-training.hooks"
 import { useCompleteCertificationCourseMutation } from "@/features/onboarding/api/onboarding.hooks"
@@ -160,7 +160,6 @@ function QLearnCertificationCourseStep() {
 	const queryClient = useQueryClient()
 	const progressQ = useLmsTrainingProgressQuery()
 	const start = useStartQLearnCourseMutation()
-	const syncAccount = useSyncAccountToLmsMutation()
 	const syncCompletion = useSyncLmsCourseCompletionMutation()
 	const complete = useCompleteCertificationCourseMutation()
 	const simulate = useSimulateLmsCompletionMutation()
@@ -208,16 +207,6 @@ function QLearnCertificationCourseStep() {
 				pendingTab.current = null
 				toast.error(errMessage(e))
 			})
-	}
-
-	const onSyncAccountOnly = () => {
-		void syncAccount
-			.mutateAsync(undefined)
-			.then(() => {
-				toast.success("QLearn account updated. Use “Open course on QLearn” for automatic sign-in.")
-				void progressQ.refetch()
-			})
-			.catch((e: unknown) => toast.error(errMessage(e)))
 	}
 
 	const copyToClipboard = (value: string, label: string) => {
@@ -271,8 +260,8 @@ function QLearnCertificationCourseStep() {
 					>
 						qlearn.quanbyit.com
 					</a>{" "}
-					— you should be signed in automatically. If something doesn&apos;t work, try “Sync my
-					account to QLearn” or contact support.
+					— your account is synced and you should be signed in automatically when the course opens.
+					If something doesn&apos;t work, contact support.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-5">
@@ -314,21 +303,18 @@ function QLearnCertificationCourseStep() {
 				<Button
 					type="button"
 					size="lg"
-					className="min-h-11 w-full sm:w-auto"
+					className="min-h-11 w-full gap-2 sm:w-auto"
 					disabled={start.isPending}
 					onClick={() => openQLearn(true)}
 				>
-					{start.isPending ? "Connecting to QLearn…" : "Open course on QLearn"}
-				</Button>
-
-				<Button
-					type="button"
-					variant="outline"
-					className="min-h-11 w-full sm:w-auto"
-					disabled={syncAccount.isPending || start.isPending}
-					onClick={onSyncAccountOnly}
-				>
-					{syncAccount.isPending ? "Syncing…" : "Sync my account to QLearn (no new tab)"}
+					{start.isPending ? (
+						<>
+							<Spinner className="text-primary-foreground" />
+							Syncing account &amp; opening QLearn…
+						</>
+					) : (
+						"Open course on QLearn"
+					)}
 				</Button>
 
 				<Button

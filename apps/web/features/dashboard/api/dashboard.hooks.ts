@@ -8,7 +8,7 @@ import { orpc } from "@/services/orpc/client"
 const api = orpc as any
 
 export function useAuthProfileMeQuery(initialProfile?: UserProfile | null) {
-	return useQuery({
+	return useQuery<UserProfile>({
 		...api.authProfile.me.queryOptions({
 			staleTime: 60 * 1000,
 		}),

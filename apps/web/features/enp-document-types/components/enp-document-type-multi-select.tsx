@@ -1,9 +1,10 @@
 "use client"
 
 import * as React from "react"
-import type { EnpDocumentType } from "@repo/contracts"
 import { UnfoldMoreIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+
+import type { EnpDocumentType } from "@repo/contracts"
 
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Label } from "@/core/components/ui/label"
@@ -63,9 +64,11 @@ export function EnpDocumentTypeMultiSelect({
 
 	return (
 		<div className="space-y-2">
-			{(label != null || description != null) && (
+			{((label !== null && label !== undefined) ||
+				(description !== null && description !== undefined)) && (
 				<div>
-					{label != null &&
+					{label !== null &&
+						label !== undefined &&
 						(typeof label === "string" ? <Label>{label}</Label> : <div>{label}</div>)}
 					{description}
 				</div>

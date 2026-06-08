@@ -33,6 +33,8 @@ import {
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EnpCommissionBlockedDialog } from "@/features/dashboard/components/enp-commission-blocked-dialog"
+import { isEnpCommissionBlocked } from "@/features/dashboard/lib/enp-commission-gate"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
@@ -75,6 +77,8 @@ export function AppointmentLobbyContent({
 	const [identityOk, setIdentityOk] = React.useState(false)
 	const [guestPrejoinReady, setGuestPrejoinReady] = React.useState(false)
 	const [meetErr, setMeetErr] = React.useState<string | null>(null)
+	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
+	const commissionBlocked = isEnpCommissionBlocked(profile)
 	const [lobbyCheck, setLobbyCheck] = React.useState<LobbyCheckResult | null>(null)
 	const [lobbyCheckPending, setLobbyCheckPending] = React.useState(isGuestInvite)
 	const [lobbyCheckErr, setLobbyCheckErr] = React.useState<string | null>(null)
@@ -279,6 +283,10 @@ export function AppointmentLobbyContent({
 			: "Enter encrypted meeting"
 
 	async function enterMeeting() {
+		if (!isGuestInvite && isEnpForAppointment && commissionBlocked) {
+			setCommissionGateOpen(true)
+			return
+		}
 		try {
 			setMeetErr(null)
 			if (isGuestInvite && guestInviteToken) {
@@ -385,6 +393,12 @@ export function AppointmentLobbyContent({
 
 			{meetErr && <p className="text-destructive text-sm">{meetErr}</p>}
 
+			{isEnpForAppointment && commissionBlocked ? (
+				<p className="text-destructive bg-destructive/5 border-destructive/30 rounded-md border p-3 text-sm leading-snug">
+					Your notarial commission is not active. Update your profile before starting this session.
+				</p>
+			) : null}
+
 			<div className="flex flex-wrap gap-3">
 				<Button
 					disabled={
@@ -392,19 +406,31 @@ export function AppointmentLobbyContent({
 						!geoOk ||
 						!identityOk ||
 						!canEnterMeeting ||
-						(isGuestInvite && !guestPrejoinReady)
+						(isGuestInvite && !guestPrejoinReady) ||
+						(isEnpForAppointment && commissionBlocked)
 					}
 					type="button"
 					onClick={() => void enterMeeting()}
 					title={
-						!canEnterMeeting && meetingNotStartedYet
-							? "The notary hasn't started this meeting yet"
-							: undefined
+						isEnpForAppointment && commissionBlocked
+							? "Your notarial commission must be active to start this session."
+							: !canEnterMeeting && meetingNotStartedYet
+								? "The notary hasn't started this meeting yet"
+								: undefined
 					}
 				>
 					{enterButtonLabel}
 				</Button>
 			</div>
+
+			{profile ? (
+				<EnpCommissionBlockedDialog
+					open={commissionGateOpen}
+					onOpenChange={setCommissionGateOpen}
+					profile={profile}
+					context="join"
+				/>
+			) : null}
 		</div>
 	)
 }

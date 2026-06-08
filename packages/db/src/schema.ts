@@ -294,6 +294,14 @@ export const clientProfiles = createTable("client_profiles", t => ({
 		.$type<"unverified" | "pending" | "verified" | "failed">(),
 	identityVerifiedAt: t.timestamp("identity_verified_at"),
 	identityLastExpiredAt: t.timestamp("identity_last_expired_at"),
+	/** Expiration date of the government-issued ID on file (`YYYY-MM-DD` in profile). */
+	governmentIdValidUntil: t.timestamp("government_id_valid_until"),
+	governmentIdExpiryNoticeDismissals: t
+		.text("government_id_expiry_notice_dismissals")
+		.array()
+		.notNull()
+		.default(sql`ARRAY[]::text[]`),
+	governmentIdExpiryNoticeSnoozeUntil: t.timestamp("government_id_expiry_notice_snooze_until"),
 	latestHypervergeTxnId: t
 		.text("latest_hyperverge_txn_id")
 		.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
@@ -322,6 +330,23 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 	rollDate: t.timestamp("roll_date"),
 	npnCommissionNo: t.text("npn_commission_no"),
 	commissionValidUntil: t.timestamp("commission_valid_until"),
+	/** Dismissed commission expiry warnings keyed as `YYYY-MM-DD:tier`, e.g. `2027-03-13:30`. */
+	commissionExpiryNoticeDismissals: t
+		.text("commission_expiry_notice_dismissals")
+		.array()
+		.notNull()
+		.default(sql`ARRAY[]::text[]`),
+	/** Hide proactive expiry pop-ups until this time (`Remind me later`). */
+	commissionExpiryNoticeSnoozeUntil: t.timestamp("commission_expiry_notice_snooze_until"),
+	/** Last Supreme Court `/cs` commission status (active, inactive, cancelled, revoked, disqualified). */
+	scCommissionStatus: t.text("sc_commission_status"),
+	/** When `sc_commission_status` was last fetched from SC or set by admin. */
+	scCommissionStatusSyncedAt: t.timestamp("sc_commission_status_synced_at"),
+	/** When true, skip automatic SC refresh so admin override is preserved. */
+	scCommissionStatusAdminOverride: t
+		.boolean("sc_commission_status_admin_override")
+		.notNull()
+		.default(false),
 	ptrNo: t.text("ptr_no"),
 	ptrLocation: t.text("ptr_location"),
 	ptrDate: t.timestamp("ptr_date"),
@@ -344,6 +369,13 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 	identityVerifiedAt: t.timestamp("identity_verified_at"),
 	/** Post-expiry notice flag (quanby kycLastExpiredAt parity); cleared on dismiss or new verification. */
 	identityLastExpiredAt: t.timestamp("identity_last_expired_at"),
+	governmentIdValidUntil: t.timestamp("government_id_valid_until"),
+	governmentIdExpiryNoticeDismissals: t
+		.text("government_id_expiry_notice_dismissals")
+		.array()
+		.notNull()
+		.default(sql`ARRAY[]::text[]`),
+	governmentIdExpiryNoticeSnoozeUntil: t.timestamp("government_id_expiry_notice_snooze_until"),
 	latestHypervergeTxnId: t
 		.text("latest_hyperverge_txn_id")
 		.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
@@ -423,7 +455,7 @@ export const complianceAccessLog = createTable(
 			.references(() => users.id, { onDelete: "restrict" }),
 		/** Session role at access time: admin | sub_org_admin | client | none. */
 		actorRole: t.text("actor_role"),
-		/** view_commission | view_enb | view_document | view_recording | list_query | export | verify_chain */
+		/** view_commission | view_enb | request_enb_copy | view_document | view_recording | list_query | export | verify_chain */
 		action: t.text("action").notNull(),
 		/** enp_profile | registry_act | file_object | enb | compliance_export */
 		targetType: t.text("target_type"),
@@ -697,6 +729,14 @@ export const appointments = createTable(
 		confirmedAt: t.timestamp("confirmed_at"),
 		canStart: t.boolean("can_start").notNull().default(false),
 		canRejoin: t.boolean("can_rejoin").notNull().default(false),
+		/** Section 4 ENB principal e-sign phase before session may end. */
+		enbSigningStatus: t
+			.text("enb_signing_status")
+			.notNull()
+			.default("not_started")
+			.$type<"not_started" | "active" | "completed">(),
+		enbSigningStartedAt: t.timestamp("enb_signing_started_at"),
+		enbSigningCompletedAt: t.timestamp("enb_signing_completed_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -920,6 +960,16 @@ export const registryActs = createTable(
 		scSyncedAt: t.timestamp("sc_synced_at"),
 		scRejectionReason: t.text("sc_rejection_reason"),
 		scExternalRef: t.text("sc_external_ref"),
+		/** Canonical ENB entry number (SC format: doc-page-month-year). */
+		entryNumber: t.text("entry_number"),
+		completionStatus: t
+			.text("completion_status")
+			.notNull()
+			.default("completed")
+			.$type<"completed" | "incomplete">(),
+		/** Rule 24-10-14-SC (b): reasons when act was not completed. */
+		incompleteReason: t.text("incomplete_reason"),
+		incompleteCircumstances: t.text("incomplete_circumstances"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -927,8 +977,143 @@ export const registryActs = createTable(
 		index("registry_acts_enp_user_id_idx").on(t.enpUserId),
 		index("registry_acts_appointment_id_idx").on(t.appointmentId),
 		index("registry_acts_sc_status_idx").on(t.scStatus),
+		index("registry_acts_entry_number_idx").on(t.entryNumber),
+		index("registry_acts_completion_status_idx").on(t.completionStatus),
 	]
 )
+
+/** Principal e-signatures on ENB entries during the live session (Rule §4). */
+export const meetingEnbSignatureRequests = createTable(
+	"meeting_enb_signature_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		registryActId: t
+			.text("registry_act_id")
+			.notNull()
+			.references(() => registryActs.id, { onDelete: "cascade" }),
+		signerUserId: t
+			.text("signer_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		signerRole: t
+			.text("signer_role")
+			.notNull()
+			.default("principal")
+			.$type<"principal" | "witness">(),
+		signerName: t.text("signer_name").notNull(),
+		entryNumber: t.text("entry_number").notNull(),
+		documentTitle: t.text("document_title").notNull(),
+		status: t.text("status").notNull().default("pending").$type<"pending" | "signed">(),
+		signatureAcknowledgment: t.text("signature_acknowledgment"),
+		/** PNG data URL from Syncfusion signature pad. */
+		signatureImageData: t.text("signature_image_data"),
+		signedAt: t.timestamp("signed_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("meeting_enb_sig_req_appointment_idx").on(t.appointmentId),
+		index("meeting_enb_sig_req_registry_act_idx").on(t.registryActId),
+		uniqueIndex("meeting_enb_sig_req_act_signer_uidx").on(t.registryActId, t.signerUserId),
+	]
+)
+
+/** Rule 24-10-14-SC (c): inspect/copy requests to the Electronic Notarial Book. */
+export const enbAccessRequests = createTable(
+	"enb_access_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		registryActId: t
+			.text("registry_act_id")
+			.references(() => registryActs.id, { onDelete: "set null" }),
+		bookNo: t.text("book_no"),
+		requestType: t.text("request_type").notNull().$type<"inspect" | "copy">(),
+		/** Principal-initiated certified true copy of a notarized document. */
+		certifiedTrueCopy: t.boolean("certified_true_copy").notNull().default(false),
+		/** Logged-in client who submitted the request (when applicable). */
+		requesterUserId: t
+			.text("requester_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		appointmentId: t
+			.text("appointment_id")
+			.references(() => appointments.id, { onDelete: "set null" }),
+		documentFileObjectId: t
+			.text("document_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		requesterName: t.text("requester_name").notNull(),
+		requesterAddress: t.text("requester_address").notNull(),
+		lawfulPurpose: t.text("lawful_purpose").notNull(),
+		/** PNG data URL from in-app signature pad (Rule §4 access log). */
+		requesterSignatureImageData: t.text("requester_signature_image_data"),
+		/** Uploaded e-signature image or capture reference. */
+		requesterSignatureFileObjectId: t
+			.text("requester_signature_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		identityEvidenceFileObjectId: t
+			.text("identity_evidence_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		outcome: t
+			.text("outcome")
+			.notNull()
+			.default("pending")
+			.$type<"pending" | "granted" | "refused">(),
+		refusalReason: t.text("refusal_reason"),
+		requestedAt: t.timestamp("requested_at").notNull().defaultNow(),
+		decidedAt: t.timestamp("decided_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("enb_access_requests_enp_user_id_idx").on(t.enpUserId),
+		index("enb_access_requests_registry_act_id_idx").on(t.registryActId),
+		index("enb_access_requests_requester_user_id_idx").on(t.requesterUserId),
+		index("enb_access_requests_outcome_idx").on(t.outcome),
+	]
+)
+
+/** Rule 24-10-14-SC (e): full protest proceedings for drafts, bills, notes. */
+export const registryProtestProceedings = createTable("registry_protest_proceedings", t => ({
+	registryActId: t
+		.text("registry_act_id")
+		.primaryKey()
+		.references(() => registryActs.id, { onDelete: "cascade" }),
+	demandBy: t.text("demand_by"),
+	demandWhen: t.text("demand_when"),
+	demandWhere: t.text("demand_where"),
+	sumDemanded: t.text("sum_demanded"),
+	presented: t.boolean("presented"),
+	presentationNotes: t.text("presentation_notes"),
+	notices: t
+		.jsonb("notices")
+		.notNull()
+		.default(sql`'[]'::jsonb`)
+		.$type<
+			{
+				toWhom: string
+				manner: string
+				whereMade: string
+				whenDirected: string
+				whereDirected: string
+			}[]
+		>(),
+	otherFacts: t.text("other_facts"),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
 
 export const appointmentDocuments = createTable(
 	"appointment_documents",
@@ -1113,7 +1298,9 @@ export const documentReviewRequestDocumentTypes = createTable(
 	t => [
 		primaryKey({ columns: [t.reviewRequestId, t.enpDocumentTypeId] }),
 		index("document_review_request_document_types_review_request_id_idx").on(t.reviewRequestId),
-		index("document_review_request_document_types_enp_document_type_id_idx").on(t.enpDocumentTypeId),
+		index("document_review_request_document_types_enp_document_type_id_idx").on(
+			t.enpDocumentTypeId
+		),
 	]
 )
 
@@ -1308,6 +1495,7 @@ export const relations = defineRelations(
 		quicksignProjects,
 		quicksignSigners,
 		meetingSignatureRequests,
+		meetingEnbSignatureRequests,
 		sessionRooms,
 		sessionMessages,
 		sessionRoomGuests,
@@ -1585,6 +1773,20 @@ export const relations = defineRelations(
 				to: r.users.id,
 			}),
 		},
+		meetingEnbSignatureRequests: {
+			appointment: r.one.appointments({
+				from: r.meetingEnbSignatureRequests.appointmentId,
+				to: r.appointments.id,
+			}),
+			registryAct: r.one.registryActs({
+				from: r.meetingEnbSignatureRequests.registryActId,
+				to: r.registryActs.id,
+			}),
+			signer: r.one.users({
+				from: r.meetingEnbSignatureRequests.signerUserId,
+				to: r.users.id,
+			}),
+		},
 		appointmentDocuments: {
 			appointment: r.one.appointments({
 				from: r.appointmentDocuments.appointmentId,
@@ -1717,6 +1919,7 @@ export const schema = Object.assign(
 		quicksignProjects,
 		quicksignSigners,
 		meetingSignatureRequests,
+		meetingEnbSignatureRequests,
 		sessionRooms,
 		sessionMessages,
 		sessionRoomGuests,
