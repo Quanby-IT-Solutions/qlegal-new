@@ -389,14 +389,19 @@ export function RegistryExpandPanel({
 						</>
 					) : null}
 					{documentCode ? (
-						<Button type="button" size="sm" variant="outline" asChild>
-							<a
-								href={`/verify/document?code=${encodeURIComponent(documentCode)}`}
-								target="_blank"
-								rel="noopener noreferrer"
-							>
-								Verify document
-							</a>
+						<Button
+							size="sm"
+							variant="outline"
+							nativeButton={false}
+							render={
+								<a
+									href={`/verify/document?code=${encodeURIComponent(documentCode)}`}
+									target="_blank"
+									rel="noopener noreferrer"
+								/>
+							}
+						>
+							Verify document
 						</Button>
 					) : null}
 				</div>
