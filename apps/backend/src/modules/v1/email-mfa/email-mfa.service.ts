@@ -159,6 +159,16 @@ export class EmailMfaService {
 				name: user.name ?? "",
 			})
 		} catch (error) {
+			if (env.NODE_ENV !== "production") {
+				const msg = error instanceof Error ? error.message : String(error)
+				this.log.warn(
+					`MFA email send failed in development; keeping OTP active — use [dev-otp] above. (${msg})`
+				)
+				return {
+					expiresAt: expiresAt.toISOString(),
+					resendAvailableAt: resendAvailableAt.toISOString(),
+				}
+			}
 			if (inserted?.id) {
 				await db.delete(emailVerificationOtps).where(eq(emailVerificationOtps.id, inserted.id))
 			}
