@@ -39,6 +39,8 @@ function splitParties(api: RegistryActApi): {
 }
 
 function formatLocation(api: RegistryActApi): string {
+	const geolocation = api.notarizationLocation?.trim()
+	if (geolocation) return geolocation
 	const book = api.bookNo?.trim()
 	const page = api.pageNo?.trim()
 	if (book || page) return [`Book ${book ?? "—"}`, `Page ${page ?? "—"}`].join(" · ")

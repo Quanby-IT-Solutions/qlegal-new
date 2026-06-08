@@ -39,6 +39,7 @@ import {
 	type SubmitVirtualEnbAccessRequest,
 	type UpsertProtestProceedings,
 } from "@repo/contracts"
+import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import {
 	appointmentDocuments,
 	appointments,
@@ -338,6 +339,7 @@ function rowToAct(
 		bookNo: row.bookNo ?? null,
 		pageNo: row.pageNo ?? null,
 		feePhp: row.feePhp ?? null,
+		notarizationLocation: null,
 		principalEnbSignatures: [],
 		enbAccessRequests: [],
 		createdAt: row.createdAt,
@@ -797,7 +799,8 @@ export class RegistryService {
 			rowToAct(row, sessionMode ?? null, appointmentPurpose)
 		)
 		const withSignatures = await this.attachPrincipalEnbSignatures(acts)
-		return this.attachEnbAccessRequests(enpUserId, withSignatures)
+		const withLocations = await this.attachNotarizationLocations(withSignatures)
+		return this.attachEnbAccessRequests(enpUserId, withLocations)
 	}
 
 	private async attachEnbAccessRequests(
@@ -839,8 +842,26 @@ export class RegistryService {
 	async findOneForEnp(enpUserId: string, id: string): Promise<RegistryAct> {
 		const loaded = await this.loadActRowForEnp(enpUserId, id)
 		const act = rowToAct(loaded.row, loaded.sessionMode, loaded.appointmentPurpose)
-		const [enriched] = await this.attachPrincipalEnbSignatures([act])
-		return enriched ?? act
+		const [withSignatures] = await this.attachPrincipalEnbSignatures([act])
+		const [enriched] = await this.attachNotarizationLocations([withSignatures ?? act])
+		return enriched ?? withSignatures ?? act
+	}
+
+	private async attachNotarizationLocations(acts: RegistryAct[]): Promise<RegistryAct[]> {
+		const appointmentIds = acts
+			.map(a => a.appointmentId)
+			.filter((id): id is string => Boolean(id?.trim()))
+		if (!appointmentIds.length) return acts
+
+		const byAppointment = await resolveNotarizationLocationsForAppointments(appointmentIds)
+		if (!byAppointment.size) return acts
+
+		return acts.map(act => {
+			if (!act.appointmentId) return act
+			const notarizationLocation = byAppointment.get(act.appointmentId) ?? null
+			if (!notarizationLocation) return act
+			return { ...act, notarizationLocation }
+		})
 	}
 
 	private async attachPrincipalEnbSignatures(acts: RegistryAct[]): Promise<RegistryAct[]> {

@@ -191,7 +191,7 @@ export function UploadDocumentModal({
 								{file ? file.name : "Click or drag a file here"}
 							</p>
 							<p className="text-muted-foreground mt-1 text-xs">
-								PDF only — max 20MB (DocOnChain project)
+								PDF only — max 20MB
 							</p>
 							{file ? (
 								<p className="text-muted-foreground mt-2 text-xs">
