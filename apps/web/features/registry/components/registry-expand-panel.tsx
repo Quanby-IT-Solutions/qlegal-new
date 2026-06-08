@@ -259,7 +259,11 @@ export function RegistryExpandPanel({
 									<div className="bg-background shrink-0 self-start rounded border p-1.5">
 										{/* eslint-disable-next-line @next/next/no-img-element */}
 										<img
-											src={sig.signatureImageData}
+											src={
+												sig.signatureImageData.startsWith("data:")
+													? sig.signatureImageData
+													: `data:image/png;base64,${sig.signatureImageData}`
+											}
 											alt={`Signature of ${sig.signerName}`}
 											className="max-h-14 max-w-36 object-contain"
 										/>
