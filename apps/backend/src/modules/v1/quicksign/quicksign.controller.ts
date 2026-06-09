@@ -138,7 +138,11 @@ export class QuicksignController {
 		return implement(v1.quicksign.recordIenAttestation).handler(async ({ input, context }) => {
 			applyCommonScenario(getMockScenario(req), "QuickSign Project")
 			const qlegal = resolveQlegalAuth(context, session, req)
-			return this.ienAttestation.recordQuicksignEnpAttestation(qlegal, input.id)
+			return this.ienAttestation.recordQuicksignEnpAttestation(
+				qlegal,
+				input.id,
+				input.notarizationType
+			)
 		})
 	}
 

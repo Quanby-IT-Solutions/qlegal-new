@@ -11,6 +11,7 @@ import type {
 	ListMeetingDocumentSignersResult,
 	QuicksignProject,
 } from "@repo/contracts"
+import { notarialAttestationTextFor } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -34,7 +35,7 @@ import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
 
-import type { MeetingPayload } from "../lib/fixtures"
+import type { MeetingPayload, NotarizationType } from "../lib/fixtures"
 import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
 
 interface PrincipalSignerStatus {
@@ -70,6 +71,7 @@ interface StepCreateMeetingProps {
 	reviewQueue?: DocumentReviewQuicksignQueue | null
 	onContinueReviewQueue?: () => void
 	isAdvancingReview?: boolean
+	notarizationType?: NotarizationType
 }
 
 function formatSignedAt(iso: string | null): string | null {
@@ -110,6 +112,7 @@ export function StepCreateMeeting({
 	reviewQueue = null,
 	onContinueReviewQueue,
 	isAdvancingReview = false,
+	notarizationType = "acknowledgment",
 }: StepCreateMeetingProps) {
 	const [copied, setCopied] = React.useState<"client" | "sign" | null>(null)
 	const [enpAcknowledged, setEnpAcknowledged] = React.useState(false)
@@ -125,6 +128,16 @@ export function StepCreateMeeting({
 	}, [ienAttestationsQ.data])
 	const enpAttestationReady = !ienFromReview || enpAlreadyAttested || enpAcknowledged
 
+	const enpAttestationText = React.useMemo(
+		() =>
+			notarialAttestationTextFor({
+				notarizationType,
+				sessionMode: "in_person",
+				role: "enp",
+			}) ?? "",
+		[notarizationType]
+	)
+
 	async function handleSendForSigning() {
 		if (!enpAttestationReady) return
 		setAttestError(null)
@@ -134,6 +147,7 @@ export function StepCreateMeeting({
 					id: quicksignProjectId,
 					role: "enp",
 					acknowledged: true,
+					notarizationType,
 				})
 			} catch (e) {
 				setAttestError(getOrpcMutationErrorMessage(e))
@@ -456,6 +470,7 @@ export function StepCreateMeeting({
 				{ienFromReview && !enpAlreadyAttested ? (
 					<IenAttestationPrompt
 						role="enp"
+						attestationText={enpAttestationText}
 						documentTitle={documentTitle}
 						acknowledged={enpAcknowledged}
 						onAcknowledgedChange={setEnpAcknowledged}

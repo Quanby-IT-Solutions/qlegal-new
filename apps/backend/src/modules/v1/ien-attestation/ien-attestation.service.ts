@@ -1,11 +1,15 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, eq, sql } from "drizzle-orm"
+import { and, asc, desc, eq } from "drizzle-orm"
 
 import {
-	ienAttestationTextForRole,
+	meetingAttestationRoleForUser,
+	notarialAttestationTextFor,
+	requiresNotarialAttestation,
+	witnessAttestationApplies,
 	type IenAttestationRole,
 	type ListIenAttestationsResponse,
+	type NotarialAttestationActType,
 	type ResolveIenSignUrlResponse,
 } from "@repo/contracts"
 import {
@@ -25,6 +29,8 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
 
+type AppointmentRow = typeof appointments.$inferSelect
+
 @Injectable()
 export class IenAttestationService {
 	private readonly log = new Logger(IenAttestationService.name)
@@ -42,14 +48,13 @@ export class IenAttestationService {
 
 	async recordQuicksignEnpAttestation(
 		ctx: QlegalSessionContext | null,
-		projectId: string
+		projectId: string,
+		notarizationType?: NotarialAttestationActType
 	): Promise<ListIenAttestationsResponse> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const project = await this.loadProjectForEnp(projectId, ctx.userId)
-		if (!project.appointmentId) {
-			// allowed before finalize
-		}
+		const actType = notarizationType ?? "acknowledgment"
 
 		const [enpUser] = await db
 			.select({ email: users.email })
@@ -61,7 +66,11 @@ export class IenAttestationService {
 		}
 
 		const signerName = await this.resolveSignerDisplayName(ctx.userId, "enp")
-		const acknowledgmentText = ienAttestationTextForRole("enp")
+		const acknowledgmentText = this.resolveAttestationText({
+			notarizationType: actType,
+			sessionMode: "in_person",
+			role: "enp",
+		})
 		const now = new Date()
 		await db
 			.insert(ienNotarialAttestations)
@@ -96,7 +105,8 @@ export class IenAttestationService {
 
 	async listForProject(projectId: string): Promise<ListIenAttestationsResponse> {
 		const project = await this.loadProjectById(projectId)
-		return this.buildListResponse(project, await this.loadAttestationRows(project.id))
+		const apt = project.appointmentId ? await this.loadAppointmentOptional(project.appointmentId) : null
+		return this.buildListResponse(project, await this.loadAttestationRows(project.id), apt)
 	}
 
 	async listForAppointmentDocument(
@@ -110,7 +120,7 @@ export class IenAttestationService {
 		await this.assertCanViewAppointmentAttestations(ctx, apt, documentFileId)
 
 		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
-		return this.buildListResponse(project, await this.loadAttestationRows(project.id))
+		return this.buildListResponse(project, await this.loadAttestationRows(project.id), apt)
 	}
 
 	async recordAppointmentAttestation(
@@ -122,9 +132,9 @@ export class IenAttestationService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const apt = await this.loadAppointment(appointmentId)
-		if (apt.sessionMode !== "in_person" || apt.kind !== "quicksign") {
+		if (!this.isAttestationRequired(apt)) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "IEN attestations apply only to in-person QuickSign sessions",
+				message: "Notarial attestations do not apply to this session",
 			})
 		}
 
@@ -141,7 +151,11 @@ export class IenAttestationService {
 		await this.assertRoleAllowedForUser(ctx, apt, documentFileId, role)
 
 		const signerName = await this.resolveSignerDisplayName(ctx.userId, role)
-		const acknowledgmentText = ienAttestationTextForRole(role)
+		const acknowledgmentText = this.resolveAttestationText({
+			notarizationType: apt.notarizationType,
+			sessionMode: apt.sessionMode,
+			role,
+		})
 		const now = new Date()
 		await db
 			.insert(ienNotarialAttestations)
@@ -172,7 +186,7 @@ export class IenAttestationService {
 				},
 			})
 
-		return this.buildListResponse(project, await this.loadAttestationRows(project.id))
+		return this.buildListResponse(project, await this.loadAttestationRows(project.id), apt)
 	}
 
 	async resolveSignUrl(
@@ -184,7 +198,7 @@ export class IenAttestationService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const apt = await this.loadAppointment(appointmentId)
-		if (apt.sessionMode !== "in_person" || apt.kind !== "quicksign") {
+		if (!(apt.sessionMode === "in_person" && apt.kind === "quicksign")) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "IEN sign URLs apply only to in-person QuickSign sessions",
 			})
@@ -209,6 +223,29 @@ export class IenAttestationService {
 			attestationRequired: false,
 			attestationComplete: true,
 		}
+	}
+
+	async assertUserAttestationBeforeMeetingSign(args: {
+		apt: AppointmentRow
+		documentFileId: string
+		signerUserId: string
+	}): Promise<void> {
+		if (!this.isAttestationRequired(args.apt)) return
+
+		const role = await this.resolveUserAttestationRole(
+			args.apt,
+			args.documentFileId,
+			args.signerUserId
+		)
+		if (!role) return
+
+		const project = await this.loadProjectForAppointmentDocument(args.apt, args.documentFileId)
+		const rows = await this.loadAttestationRows(project.id)
+		if (rows.some(r => r.userId === args.signerUserId && r.role === role)) return
+
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Acknowledge the notarial certification before signing this document",
+		})
 	}
 
 	async assertEnpAttestationBeforeFinalize(projectId: string, enpUserId: string): Promise<void> {
@@ -237,9 +274,56 @@ export class IenAttestationService {
 			.where(eq(ienNotarialAttestations.quicksignProjectId, projectId))
 	}
 
+	private isAttestationRequired(apt: AppointmentRow): boolean {
+		return requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })
+	}
+
+	private resolveAttestationText(args: {
+		notarizationType: NotarialAttestationActType
+		sessionMode: AppointmentRow["sessionMode"]
+		role: IenAttestationRole
+	}): string {
+		const text = notarialAttestationTextFor({
+			notarizationType: args.notarizationType,
+			sessionMode: args.sessionMode,
+			role: args.role,
+			signingMode: "live",
+		})
+		if (!text) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `No notarial attestation text is configured for role ${args.role}`,
+			})
+		}
+		return text
+	}
+
+	private async resolveUserAttestationRole(
+		apt: AppointmentRow,
+		documentFileId: string,
+		userId: string
+	): Promise<IenAttestationRole | null> {
+		const witnessRows = await db
+			.select({ signerUserId: meetingSignatureRequests.signerUserId })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, apt.id),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerRole, "witness")
+				)
+			)
+		return meetingAttestationRoleForUser({
+			userId,
+			enpUserId: apt.enpUserId,
+			clientUserId: apt.clientUserId,
+			witnessUserIds: witnessRows.map(r => r.signerUserId),
+		})
+	}
+
 	private async buildListResponse(
 		project: typeof quicksignProjects.$inferSelect,
-		rows: (typeof ienNotarialAttestations.$inferSelect)[]
+		rows: (typeof ienNotarialAttestations.$inferSelect)[],
+		apt: AppointmentRow | null
 	): Promise<ListIenAttestationsResponse> {
 		const signers = await db
 			.select()
@@ -253,15 +337,19 @@ export class IenAttestationService {
 			.from(users)
 			.where(eq(users.id, project.enpUserId))
 			.limit(1)
-		const primaryEmail = signers[0]?.email?.trim().toLowerCase() ?? ""
 		const witnessEmails = signers
 			.slice(1)
 			.map(s => s.email.trim().toLowerCase())
 			.filter(email => email && email !== enp?.email?.trim().toLowerCase())
 
-		if (witnessEmails.length) {
+		const notarizationType = apt?.notarizationType ?? "acknowledgment"
+		if (witnessEmails.length && witnessAttestationApplies(notarizationType)) {
 			requiredRoles.push("witness")
 		}
+
+		const attestationRequired = apt
+			? this.isAttestationRequired(apt)
+			: true
 
 		return {
 			attestations: rows.map(r => ({
@@ -270,10 +358,10 @@ export class IenAttestationService {
 				signerName: r.signerName?.trim() || r.signerEmail,
 				signerEmail: r.signerEmail,
 				confirmedAt: r.confirmedAt.toISOString(),
-				acknowledgmentText:
-					r.acknowledgmentText?.trim() || ienAttestationTextForRole(r.role),
+				acknowledgmentText: r.acknowledgmentText?.trim() || "",
 			})),
 			requiredRoles,
+			attestationRequired,
 		}
 	}
 
@@ -359,8 +447,21 @@ export class IenAttestationService {
 		return row
 	}
 
+	private async loadAppointmentOptional(appointmentId: string): Promise<AppointmentRow | null> {
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		return row ?? null
+	}
+
+	/**
+	 * Meeting uploads create `quicksign_projects` with `appointmentId` null until finalize;
+	 * signing/plotting resolves by ENP + file id (see `MeetingSignersService.loadQuicksignProjectForDocument`).
+	 */
 	private async loadProjectForAppointmentDocument(
-		apt: typeof appointments.$inferSelect,
+		apt: AppointmentRow,
 		documentFileId: string
 	) {
 		const [project] = await db
@@ -369,20 +470,31 @@ export class IenAttestationService {
 			.where(
 				and(
 					eq(quicksignProjects.enpUserId, apt.enpUserId),
-					eq(quicksignProjects.documentFileObjectId, documentFileId),
-					apt.id ? eq(quicksignProjects.appointmentId, apt.id) : sql`true`
+					eq(quicksignProjects.documentFileObjectId, documentFileId)
 				)
 			)
+			.orderBy(desc(quicksignProjects.updatedAt))
 			.limit(1)
 		if (!project) {
 			throw new ORPCError("NOT_FOUND", { message: "QuickSign project not found for this document" })
+		}
+		if (project.appointmentId && project.appointmentId !== apt.id) {
+			throw new ORPCError("NOT_FOUND", { message: "QuickSign project not found for this document" })
+		}
+		if (!project.appointmentId) {
+			const now = new Date()
+			await db
+				.update(quicksignProjects)
+				.set({ appointmentId: apt.id, updatedAt: now })
+				.where(eq(quicksignProjects.id, project.id))
+			return { ...project, appointmentId: apt.id, updatedAt: now }
 		}
 		return project
 	}
 
 	private async assertCanViewAppointmentAttestations(
 		ctx: QlegalSessionContext,
-		apt: typeof appointments.$inferSelect,
+		apt: AppointmentRow,
 		documentFileId: string
 	): Promise<void> {
 		if (ctx.userId === apt.enpUserId || ctx.userId === apt.clientUserId) return
@@ -406,62 +518,21 @@ export class IenAttestationService {
 
 	private async assertRoleAllowedForUser(
 		ctx: QlegalSessionContext,
-		apt: typeof appointments.$inferSelect,
+		apt: AppointmentRow,
 		documentFileId: string,
 		role: IenAttestationRole
 	): Promise<void> {
-		if (role === "enp") {
-			if (ctx.userId !== apt.enpUserId) {
-				throw new ORPCError("FORBIDDEN", { message: "Only the ENP may record the ENP attestation" })
-			}
-			return
-		}
-		if (role === "principal") {
-			if (ctx.userId !== apt.clientUserId) {
-				throw new ORPCError("FORBIDDEN", {
-					message: "Only the principal may record the principal attestation",
-				})
-			}
-			return
-		}
-
-		const [witness] = await db
-			.select({ id: meetingSignatureRequests.id })
-			.from(meetingSignatureRequests)
-			.where(
-				and(
-					eq(meetingSignatureRequests.appointmentId, apt.id),
-					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
-					eq(meetingSignatureRequests.signerUserId, ctx.userId),
-					eq(meetingSignatureRequests.signerRole, "witness")
-				)
-			)
-			.limit(1)
-		if (!witness) {
-			const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
-			const signers = await db
-				.select()
-				.from(quicksignSigners)
-				.where(eq(quicksignSigners.projectId, project.id))
-				.orderBy(asc(quicksignSigners.sequenceOrder))
-			const [user] = await db
-				.select({ email: users.email })
-				.from(users)
-				.where(eq(users.id, ctx.userId))
-				.limit(1)
-			const email = user?.email?.trim().toLowerCase() ?? ""
-			const isExtraSigner = signers.slice(1).some(s => s.email.trim().toLowerCase() === email)
-			if (!isExtraSigner) {
-				throw new ORPCError("FORBIDDEN", {
-					message: "Only an assigned witness may record the witness attestation",
-				})
-			}
+		const resolved = await this.resolveUserAttestationRole(apt, documentFileId, ctx.userId)
+		if (resolved !== role) {
+			throw new ORPCError("FORBIDDEN", {
+				message: `You cannot record the ${role} attestation for this document`,
+			})
 		}
 	}
 
 	private async resolveDoconchainSignUrl(
 		project: typeof quicksignProjects.$inferSelect,
-		apt: typeof appointments.$inferSelect,
+		apt: AppointmentRow,
 		role: IenAttestationRole,
 		userId: string
 	): Promise<string> {

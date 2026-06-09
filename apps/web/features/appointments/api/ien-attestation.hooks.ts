@@ -23,8 +23,12 @@ export function useListQuicksignIenAttestationsQuery(
 export function useRecordQuicksignIenAttestationMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { id: string; role: "enp"; acknowledged: true }) =>
-			(orpcClient as any).quicksign.recordIenAttestation(input),
+		mutationFn: async (input: {
+			id: string
+			role: "enp"
+			acknowledged: true
+			notarizationType?: string
+		}) => (orpcClient as any).quicksign.recordIenAttestation(input),
 		onSuccess: async (_data, variables) => {
 			await queryClient.invalidateQueries({
 				queryKey: api.quicksign.listIenAttestations.key({ input: { id: variables.id } }),

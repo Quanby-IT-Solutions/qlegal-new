@@ -590,6 +590,7 @@ export function QuickSignContent() {
 						reviewQueue={state.reviewQueue}
 						onContinueReviewQueue={() => void handleContinueReviewQueue()}
 						isAdvancingReview={advanceReviewQuicksign.isPending}
+						notarizationType={state.upload.notarizationType}
 					/>
 				)}
 			</div>

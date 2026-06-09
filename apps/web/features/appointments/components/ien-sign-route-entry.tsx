@@ -5,10 +5,12 @@ import type { Route } from "next"
 import { useRouter, useSearchParams } from "next/navigation"
 
 import type {
+	Appointment,
 	IenAttestationRole,
 	ListIenAttestationsResponse,
 	ResolveIenSignUrlResponse,
 } from "@repo/contracts"
+import { notarialAttestationTextFor } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -26,6 +28,7 @@ import {
 	useRecordAppointmentIenAttestationMutation,
 	useResolveIenSignUrlMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { IEN_ATTESTATION_ROLE_LABELS } from "@/features/appointments/lib/ien-attestation-texts"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
@@ -47,6 +50,18 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const attestationsQ = useListAppointmentIenAttestationsQuery(appointmentId, documentFileId, {
 		enabled: Boolean(userId && documentFileId),
 	})
+	const aptQ = useAppointmentQuery(appointmentId)
+	const apt = aptQ.data as Appointment | undefined
+	const attestationText = React.useMemo(() => {
+		if (!apt) return ""
+		return (
+			notarialAttestationTextFor({
+				notarizationType: apt.notarizationType,
+				sessionMode: apt.sessionMode,
+				role,
+			}) ?? ""
+		)
+	}, [apt, role])
 	const recordAttestation = useRecordAppointmentIenAttestationMutation()
 	const resolveSignUrl = useResolveIenSignUrlMutation()
 
@@ -177,6 +192,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			<CardContent className="space-y-4">
 				<IenAttestationPrompt
 					role={role}
+					attestationText={attestationText}
 					acknowledged={acknowledged}
 					onAcknowledgedChange={setAcknowledged}
 					disabled={busy}

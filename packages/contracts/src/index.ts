@@ -150,7 +150,17 @@ export {
 	IEN_ATTESTATION_ROLE_LABELS,
 	IEN_ATTESTATION_TEXTS,
 	ienAttestationTextForRole,
+	meetingAttestationRoleForUser,
+	notarialAttestationChannel,
+	notarialAttestationTextFor,
+	requiresNotarialAttestation,
+	witnessAttestationApplies,
 } from "./modules/v1/ien-attestation/ien-attestation-texts.js"
+export type {
+	NotarialAttestationActType,
+	NotarialAttestationSessionMode,
+	NotarialAttestationSigningMode,
+} from "./modules/v1/ien-attestation/notarial-attestation-texts.js"
 export type {
 	AdvanceDocumentReviewQuicksignResponse,
 	ApproveDocumentReviewQuicksignBootstrap,

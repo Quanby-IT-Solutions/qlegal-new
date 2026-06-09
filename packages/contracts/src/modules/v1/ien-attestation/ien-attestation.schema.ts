@@ -6,6 +6,15 @@ export const RecordQuicksignIenAttestationSchema = z.object({
 	id: z.coerce.string(),
 	role: z.literal("enp"),
 	acknowledged: z.literal(true),
+	notarizationType: z
+		.enum([
+			"acknowledgment",
+			"jurat",
+			"oath_affirmation",
+			"copy_certification",
+			"signature_witnessing",
+		])
+		.optional(),
 })
 
 export const RecordAppointmentIenAttestationSchema = z.object({
@@ -42,6 +51,7 @@ export const IenAttestationEntrySchema = z.object({
 export const ListIenAttestationsResponseSchema = z.object({
 	attestations: z.array(IenAttestationEntrySchema),
 	requiredRoles: z.array(IenAttestationRoleEnum),
+	attestationRequired: z.boolean(),
 })
 
 export const ResolveIenSignUrlResponseSchema = z.object({

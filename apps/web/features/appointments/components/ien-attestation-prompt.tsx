@@ -12,18 +12,22 @@ import {
 
 export function IenAttestationPrompt({
 	role,
+	attestationText,
 	documentTitle,
 	acknowledged,
 	onAcknowledgedChange,
 	disabled = false,
 }: {
 	role: IenAttestationRole
+	/** When omitted, falls back to generic IEN acknowledgment text for the role. */
+	attestationText?: string
 	documentTitle?: string
 	acknowledged: boolean
 	onAcknowledgedChange: (checked: boolean) => void
 	disabled?: boolean
 }) {
 	const roleLabel = IEN_ATTESTATION_ROLE_LABELS[role]
+	const bodyText = attestationText?.trim() || IEN_ATTESTATION_TEXTS[role]
 
 	return (
 		<div className="space-y-3 rounded-lg border bg-muted/30 p-4">
@@ -40,7 +44,7 @@ export function IenAttestationPrompt({
 			</div>
 
 			<div className="bg-background max-h-48 overflow-y-auto rounded-md border px-3 py-2">
-				<p className="text-xs leading-relaxed whitespace-pre-wrap">{IEN_ATTESTATION_TEXTS[role]}</p>
+				<p className="text-xs leading-relaxed whitespace-pre-wrap">{bodyText}</p>
 			</div>
 
 			<div className="flex items-start gap-2">
