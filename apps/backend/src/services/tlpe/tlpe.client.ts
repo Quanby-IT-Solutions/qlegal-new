@@ -1,11 +1,15 @@
 import { env } from "@/config/env.config"
 
+export function tlpePaymentLinkConfigured(): boolean {
+	return Boolean(env.TLPE_PAYMENT_LINK_URL?.trim())
+}
+
+/** Checkout flow only needs Authorization, Secret, and API URL. Easy link also needs TLPE_PAYMENT_LINK_URL. */
 export function tlpeConfigured(): boolean {
 	return Boolean(
 		env.TLPE_AUTHORIZATION?.trim() &&
 			env.TLPE_SECRET?.trim() &&
-			env.TLPE_API_URL?.trim() &&
-			env.TLPE_PAYMENT_LINK_URL?.trim()
+			env.TLPE_API_URL?.trim()
 	)
 }
 
@@ -61,6 +65,11 @@ export async function tlpeRequest<T>(
 
 	if (!response.ok) {
 		const errorText = await response.text()
+		if (response.status === 401) {
+			throw new Error(
+				`TLPE rejected the request (401 Unauthorized on ${path}). Ask AltPayNet to whitelist your server egress IP and confirm the live Authorization token is active for this account.`
+			)
+		}
 		throw new Error(`TLPE API error: ${response.status} ${response.statusText} - ${errorText}`)
 	}
 

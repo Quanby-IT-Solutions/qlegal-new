@@ -1,11 +1,14 @@
 import { Injectable } from "@nestjs/common"
 
+import { createTlpeCheckout } from "./tlpe-checkout"
 import { createEasyPaymentLink, type CreateEasyPaymentLinkInput } from "./tlpe-easy-payment-link"
 import { parseTlpeNotifyBody, type ParsedTlpeNotify } from "./tlpe-notify"
 import { syncTlpePayment, type TlpeSyncResult } from "./tlpe-sync"
 import {
+	tlpeAuthorizationHeader,
 	tlpeConfigured,
 	tlpeDevTestSimulateEnabled,
+	tlpePaymentLinkConfigured,
 	tlpeSecret,
 	tlpeTestMode,
 } from "./tlpe.client"
@@ -24,8 +27,21 @@ export class TlpeService {
 		return tlpeDevTestSimulateEnabled()
 	}
 
+	/**
+	 * Create a hosted payment URL. Uses Easy Payment Link when TLPE_PAYMENT_LINK_URL is set,
+	 * otherwise Checkout (POST /checkout) per [TLPE docs](https://developers.tlpe.io/).
+	 */
 	async createEasyPaymentLink(input: CreateEasyPaymentLinkInput) {
-		return createEasyPaymentLink(input)
+		if (tlpePaymentLinkConfigured()) {
+			return createEasyPaymentLink(input)
+		}
+
+		const checkout = await createTlpeCheckout(input)
+		return {
+			link: checkout.link,
+			transactionId: checkout.transactionId,
+			tlpeTransactionId: checkout.tlpeTransactionId,
+		}
 	}
 
 	async syncPayment(transactionId: string): Promise<TlpeSyncResult> {
@@ -33,6 +49,7 @@ export class TlpeService {
 	}
 
 	parseNotifyBody(rawBody: string): ParsedTlpeNotify | null {
-		return parseTlpeNotifyBody(rawBody, tlpeSecret())
+		const authorization = tlpeConfigured() ? tlpeAuthorizationHeader() : undefined
+		return parseTlpeNotifyBody(rawBody, tlpeSecret(), authorization)
 	}
 }

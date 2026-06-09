@@ -14,21 +14,27 @@ Restart the API after changing the provider.
 
 Environment (apps/backend/.env)
 -------------------------------
-TLPE_AUTHORIZATION=        # Authorization header value from AltPayNet
-TLPE_SECRET=               # HMAC secret for JWT (Easy Link key + notify webhook)
-TLPE_API_URL=              # https://test-api.tlpe.io (test) or live API URL
-TLPE_PAYMENT_LINK_URL=     # Dynamic Easy Payment Link URL from AltPayNet
+TLPE_AUTHORIZATION=        # Integrator token (Authorization header + Easy Link `key`)
+TLPE_SECRET=               # RSA private key (PKCS#8) or HMAC secret for JWT signing
+TLPE_API_URL=              # https://test-api.tlpe.io (test) or https://api.tlpe.io (live)
+TLPE_PAYMENT_LINK_URL=     # Optional — Easy Payment Link URL from AltPayNet
+TLPE_PAYMENT_OPTION_CODE=  # Optional — force a brand from GET /options (checkout mode)
 TLPE_CALLBACK_URL=         # Optional redirect after hosted payment
+
+When TLPE_PAYMENT_LINK_URL is unset, checkout mode is used (POST /checkout + signed JWT).
 
 Fee breakdown env vars still use MEETING_HITPAY_QRPH_FEE_* names (processing fee estimate).
 
 Flow
 ----
 1. Client POST meeting-payment → payment_intents row (provider=tlpe, pending).
-2. Backend POST Easy Payment Link → { link } stored as metadata.checkoutUrl.
-3. Client scans QR (QuickChart on link) or opens hosted page.
-4. TLPE POST notify → POST /api/v1/payments/tlpe/webhook (JWT body).
-5. Fallback: POST /sync on status poll while unpaid.
+2. Backend creates hosted URL:
+   - Easy Link (if TLPE_PAYMENT_LINK_URL set): POST payment link URL with `key` = Authorization
+   - Checkout (default): GET /options → POST /checkout with RS256/HS256 signed JWT payload
+3. { link | payment_url } stored as metadata.checkoutUrl.
+4. Client scans QR (QuickChart on link) or opens hosted page.
+5. TLPE POST notify → POST /api/v1/payments/tlpe/webhook (JWT body, nested `data.result`).
+6. Fallback: POST /sync on status poll while unpaid.
 
 Webhook registration (AltPayNet)
 --------------------------------

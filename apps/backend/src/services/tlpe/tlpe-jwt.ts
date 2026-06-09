@@ -1,4 +1,12 @@
-import { createHmac, timingSafeEqual } from "node:crypto"
+import {
+	createHmac,
+	createPrivateKey,
+	createPublicKey,
+	sign,
+	timingSafeEqual,
+	verify,
+	type KeyObject,
+} from "node:crypto"
 
 function base64UrlEncode(input: Buffer | string): string {
 	const buf = typeof input === "string" ? Buffer.from(input, "utf8") : input
@@ -9,17 +17,68 @@ function base64UrlDecode(input: string): Buffer {
 	return Buffer.from(input, "base64url")
 }
 
-/** Sign a JWT payload with HS256 using TLPE Secret (Easy Payment Link `key` field). */
+function loadRsaPrivateKey(secret: string): KeyObject | null {
+	const trimmed = secret.trim()
+	if (!trimmed) return null
+	try {
+		return createPrivateKey({
+			key: Buffer.from(trimmed, "base64"),
+			format: "der",
+			type: "pkcs8",
+		})
+	} catch {
+		try {
+			return createPrivateKey({
+				key: Buffer.from(trimmed, "base64"),
+				format: "der",
+				type: "pkcs1",
+			})
+		} catch {
+			return null
+		}
+	}
+}
+
+function loadRsaPublicKey(authorization: string): KeyObject | null {
+	const trimmed = authorization.trim()
+	if (!trimmed) return null
+	try {
+		return createPublicKey({
+			key: Buffer.from(trimmed, "base64"),
+			format: "der",
+			type: "spki",
+		})
+	} catch {
+		return null
+	}
+}
+
+export type TlpeJwtAlgorithm = "HS256" | "RS256"
+
+/** Pick signing algorithm from credential shape (RSA PKCS#8 secret → RS256, else HS256). */
+export function resolveTlpeSigningAlgorithm(secret: string): TlpeJwtAlgorithm {
+	return loadRsaPrivateKey(secret) ? "RS256" : "HS256"
+}
+
+/** Sign a JWT for TLPE checkout / notify responses ([checkout docs](https://developers.tlpe.io/post-payment-checkout/)). */
 export function signTlpeJwt(payload: Record<string, unknown>, secret: string): string {
-	const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }))
+	const alg = resolveTlpeSigningAlgorithm(secret)
+	const header = base64UrlEncode(JSON.stringify({ alg, typ: "JWT" }))
 	const body = base64UrlEncode(JSON.stringify(payload))
 	const data = `${header}.${body}`
+
+	if (alg === "RS256") {
+		const privateKey = loadRsaPrivateKey(secret)
+		if (!privateKey) throw new Error("TLPE_SECRET is not a valid RSA private key")
+		const signature = sign("RSA-SHA256", Buffer.from(data, "utf8"), privateKey).toString("base64url")
+		return `${data}.${signature}`
+	}
+
 	const signature = createHmac("sha256", secret).update(data).digest("base64url")
 	return `${data}.${signature}`
 }
 
-/** Verify HS256 JWT; returns decoded payload or null if invalid. */
-export function verifyTlpeJwt<T extends Record<string, unknown>>(
+function verifyHs256<T extends Record<string, unknown>>(
 	token: string,
 	secret: string
 ): T | null {
@@ -45,4 +104,45 @@ export function verifyTlpeJwt<T extends Record<string, unknown>>(
 	} catch {
 		return null
 	}
+}
+
+function verifyRs256<T extends Record<string, unknown>>(
+	token: string,
+	publicKey: KeyObject
+): T | null {
+	const parts = token.split(".")
+	if (parts.length !== 3) return null
+	const [headerB64, payloadB64, sigB64] = parts
+	if (!headerB64 || !payloadB64 || !sigB64) return null
+
+	const data = `${headerB64}.${payloadB64}`
+	let signature: Buffer
+	try {
+		signature = base64UrlDecode(sigB64)
+	} catch {
+		return null
+	}
+
+	const ok = verify("RSA-SHA256", Buffer.from(data, "utf8"), publicKey, signature)
+	if (!ok) return null
+
+	try {
+		return JSON.parse(base64UrlDecode(payloadB64).toString("utf8")) as T
+	} catch {
+		return null
+	}
+}
+
+/** Verify TLPE JWT (notify webhook). Tries RS256 with Authorization public key, then HS256 with Secret. */
+export function verifyTlpeJwt<T extends Record<string, unknown>>(
+	token: string,
+	secret: string,
+	authorization?: string
+): T | null {
+	const pub = authorization ? loadRsaPublicKey(authorization) : null
+	if (pub) {
+		const rs = verifyRs256<T>(token, pub)
+		if (rs) return rs
+	}
+	return verifyHs256<T>(token, secret)
 }

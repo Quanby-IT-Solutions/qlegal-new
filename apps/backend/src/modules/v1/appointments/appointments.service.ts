@@ -1803,24 +1803,29 @@ export class AppointmentsService {
 	): Promise<typeof paymentIntents.$inferSelect | null> {
 		if (!this.tlpe.isConfigured()) return null
 
-		const transactionId = (intent.externalId?.trim() || intent.id).trim()
-		if (!transactionId) return null
+		const candidates = [
+			intent.externalId?.trim(),
+			intent.id.trim(),
+		].filter((id): id is string => Boolean(id))
+		if (!candidates.length) return null
 
-		try {
-			const remote = await this.tlpe.syncPayment(transactionId)
-			if (!remote.paid) return null
+		for (const transactionId of [...new Set(candidates)]) {
+			try {
+				const remote = await this.tlpe.syncPayment(transactionId)
+				if (!remote.paid) continue
 
-			return await this.markMeetingPaymentIntentSucceeded(
-				intent,
-				apt.clientUserId,
-				apt.enpUserId,
-				remote.transactionId
-			)
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`TLPE payment sync failed for intent ${intent.id}: ${msg}`)
-			return null
+				return await this.markMeetingPaymentIntentSucceeded(
+					intent,
+					apt.clientUserId,
+					apt.enpUserId,
+					remote.transactionId
+				)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(`TLPE payment sync failed for intent ${intent.id} (${transactionId}): ${msg}`)
+			}
 		}
+		return null
 	}
 
 	/** Cancel in-flight HitPay requests when session document fees change. */
@@ -1978,14 +1983,20 @@ export class AppointmentsService {
 					convenienceFixedFeePhp: breakdown.processingFeePhp,
 				})
 
+				const tlpeExternalId =
+					"tlpeTransactionId" in tlpeResult && typeof tlpeResult.tlpeTransactionId === "string"
+						? tlpeResult.tlpeTransactionId
+						: tlpeResult.transactionId
+
 				const [updated] = await db
 					.update(paymentIntents)
 					.set({
-						externalId: tlpeResult.transactionId,
+						externalId: tlpeExternalId,
 						status: "processing",
 						metadata: {
 							feeBreakdown: breakdown,
 							checkoutUrl: tlpeResult.link,
+							merchantReferenceId: intent.id,
 						},
 						updatedAt: new Date(),
 					})

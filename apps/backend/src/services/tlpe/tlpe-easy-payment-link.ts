@@ -1,8 +1,8 @@
 import { env } from "@/config/env.config"
 
-import { mapToTlpeCustomer, type TlpeCustomerInput } from "./tlpe-customer-mapper"
-import { signTlpeJwt } from "./tlpe-jwt"
-import { tlpePaymentLinkUrl, tlpeSecret } from "./tlpe.client"
+import type { TlpeCustomerInput } from "./tlpe-customer-mapper"
+import { buildTlpeEasyPaymentLinkBody } from "./tlpe-payload"
+import { tlpeAuthorizationHeader, tlpePaymentLinkUrl } from "./tlpe.client"
 
 export interface CreateEasyPaymentLinkInput {
 	amountPhp: number
@@ -24,37 +24,38 @@ interface EasyPaymentLinkApiResponse {
 
 /**
  * Create a dynamic Easy Payment Link ([docs](https://developers.tlpe.io/easy-payment-link/)).
- * Returns hosted payment URL for QRPH / card checkout.
+ * Requires TLPE_PAYMENT_LINK_URL from AltPayNet onboarding.
  */
 export async function createEasyPaymentLink(
 	input: CreateEasyPaymentLinkInput
 ): Promise<EasyPaymentLinkResult> {
 	const paymentLinkUrl = tlpePaymentLinkUrl()
-	const secret = tlpeSecret()
-	const customer = mapToTlpeCustomer(input.customer)
-
+	const authorizationToken = tlpeAuthorizationHeader()
 	const callbackUrl = env.TLPE_CALLBACK_URL?.trim() || undefined
-	const amountStr = String(Math.max(1, Math.floor(input.amountPhp)))
 
-	const jwtPayload: Record<string, unknown> = {
-		transaction_id: input.transactionId,
-		amount: amountStr,
-		currency: "PHP",
-		description: input.description.slice(0, 200),
-		customer,
-		...(input.convenienceFixedFeePhp != null && input.convenienceFixedFeePhp > 0
-			? { convenienceFixedFee: String(Math.floor(input.convenienceFixedFeePhp)) }
-			: {}),
-		...(callbackUrl ? { callback_url: callbackUrl } : {}),
+	const body = buildTlpeEasyPaymentLinkBody(
+		{
+			amountPhp: input.amountPhp,
+			transactionId: input.transactionId,
+			description: input.description,
+			customer: input.customer,
+			paymentOptionCode: "",
+			callbackUrl,
+			notifyUser: false,
+		},
+		authorizationToken
+	)
+
+	// Easy link payment object uses merchant_reference_id; option not required on hosted link form.
+	const payment = body.payment as Record<string, unknown>
+	if (input.convenienceFixedFeePhp != null && input.convenienceFixedFeePhp > 0) {
+		payment.convenienceFixedFee = String(Math.floor(input.convenienceFixedFeePhp))
 	}
-
-	const key = signTlpeJwt(jwtPayload, secret)
-	const body = JSON.stringify({ key, customer })
 
 	const response = await fetch(paymentLinkUrl, {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body,
+		body: JSON.stringify(body),
 	})
 
 	if (!response.ok) {
