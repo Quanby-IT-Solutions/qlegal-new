@@ -174,6 +174,11 @@ export type {
 	RejectDocumentReviewRequest,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export type {
+	EnpCommissionApplication,
+	EnpCommissionApplicationDocument,
+	SubmitEnpCommissionApplication,
+} from "./modules/v1/enp-commission-applications/enp-commission-applications.schema.js"
+export type {
 	CreateEnpDocumentType,
 	EnpDocumentType,
 	ListEnpDocumentTypesInput,

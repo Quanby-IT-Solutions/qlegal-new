@@ -231,6 +231,7 @@ export const fileObjects = createTable(
 				| "generated_certificate"
 				| "registry_pdf"
 				| "appointment_attachment"
+				| "commission_application"
 				| "compliance_export"
 			>(),
 		virusScanStatus: t
@@ -1284,6 +1285,84 @@ export const documentReviewRequestFiles = createTable(
 )
 
 // ============================================================================
+// ENP COMMISSION APPLICATIONS (ENA review)
+// ============================================================================
+
+export const enpCommissionApplicationStatusEnum = [
+	"submitted",
+	"under_review",
+	"approved",
+	"rejected",
+] as const
+
+export const enpCommissionApplicationRequirementEnum = [
+	"good_moral",
+	"passport_photo",
+	"filing_fee",
+	"enf_video_certification",
+] as const
+
+export const enpCommissionApplications = createTable(
+	"enp_commission_applications",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		applicantUserId: t
+			.text("applicant_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "restrict" }),
+		citizenship: t.text("citizenship").notNull(),
+		ulasComplianceNumber: t.text("ulas_compliance_number"),
+		qualificationsStatement: t.text("qualifications_statement").notNull(),
+		undertakingRules: t.boolean("undertaking_rules").notNull(),
+		undertakingDataSharing: t.boolean("undertaking_data_sharing").notNull(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("submitted")
+			.$type<(typeof enpCommissionApplicationStatusEnum)[number]>(),
+		submittedAt: t.timestamp("submitted_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("enp_commission_applications_applicant_user_id_idx").on(t.applicantUserId),
+		index("enp_commission_applications_sub_org_id_idx").on(t.subOrgId),
+		index("enp_commission_applications_status_idx").on(t.status),
+		index("enp_commission_applications_submitted_at_idx").on(t.submittedAt),
+	]
+)
+
+export const enpCommissionApplicationDocuments = createTable(
+	"enp_commission_application_documents",
+	t => ({
+		applicationId: t
+			.text("application_id")
+			.notNull()
+			.references(() => enpCommissionApplications.id, { onDelete: "cascade" }),
+		requirementKey: t
+			.text("requirement_key")
+			.notNull()
+			.$type<(typeof enpCommissionApplicationRequirementEnum)[number]>(),
+		fileObjectId: t
+			.text("file_object_id")
+			.notNull()
+			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.applicationId, t.requirementKey] }),
+		index("enp_commission_application_documents_file_object_id_idx").on(t.fileObjectId),
+	]
+)
+
+// ============================================================================
 // ENP DOCUMENT TYPES (custom catalog + pricing)
 // ============================================================================
 
@@ -1544,6 +1623,8 @@ export const relations = defineRelations(
 		appointmentDocuments,
 		documentReviewRequests,
 		documentReviewRequestFiles,
+		enpCommissionApplications,
+		enpCommissionApplicationDocuments,
 		quicksignProjects,
 		quicksignSigners,
 		ienNotarialAttestations,
@@ -1875,6 +1956,27 @@ export const relations = defineRelations(
 				to: r.fileObjects.id,
 			}),
 		},
+		enpCommissionApplications: {
+			applicant: r.one.users({
+				from: r.enpCommissionApplications.applicantUserId,
+				to: r.users.id,
+			}),
+			subOrg: r.one.subOrgs({
+				from: r.enpCommissionApplications.subOrgId,
+				to: r.subOrgs.id,
+			}),
+			documents: r.many.enpCommissionApplicationDocuments(),
+		},
+		enpCommissionApplicationDocuments: {
+			application: r.one.enpCommissionApplications({
+				from: r.enpCommissionApplicationDocuments.applicationId,
+				to: r.enpCommissionApplications.id,
+			}),
+			fileObject: r.one.fileObjects({
+				from: r.enpCommissionApplicationDocuments.fileObjectId,
+				to: r.fileObjects.id,
+			}),
+		},
 		sessionRooms: {
 			appointment: r.one.appointments({
 				from: r.sessionRooms.appointmentId,
@@ -1969,6 +2071,8 @@ export const schema = Object.assign(
 		appointmentDocuments,
 		documentReviewRequests,
 		documentReviewRequestFiles,
+		enpCommissionApplications,
+		enpCommissionApplicationDocuments,
 		quicksignProjects,
 		quicksignSigners,
 		ienNotarialAttestations,

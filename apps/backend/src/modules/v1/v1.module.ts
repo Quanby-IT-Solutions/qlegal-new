@@ -10,6 +10,7 @@ import { DocumentReviewRequestsModule } from "./document-review-requests/documen
 import { EmailMfaModule } from "./email-mfa/email-mfa.module"
 import { EmailVerificationModule } from "./email-verification/email-verification.module"
 import { EnbAccessModule } from "./enb-access/enb-access.module"
+import { EnpCommissionApplicationsModule } from "./enp-commission-applications/enp-commission-applications.module"
 import { EnpDocumentTypesModule } from "./enp-document-types/enp-document-types.module"
 import { EventsModule } from "./events/events.module"
 import { ExamplesModule } from "./examples/examples.module"
@@ -56,6 +57,7 @@ import { VerifyModule } from "./verify/verify.module"
 		EventsModule,
 		FilesModule,
 		DocumentReviewRequestsModule,
+		EnpCommissionApplicationsModule,
 		EnpDocumentTypesModule,
 	],
 })

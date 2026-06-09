@@ -573,6 +573,28 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			{/* ENP profile completeness reminder for Supreme Court sync */}
 			<EnpProfileReminder profile={profile} />
 
+			{certified ? (
+				<Card className="border-border shadow-sm">
+					<CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+						<div className="space-y-1">
+							<CardTitleWithIcon icon={CourtHouseFreeIcons}>
+								Electronic Notarial Commission
+							</CardTitleWithIcon>
+							<CardDescription className="text-muted-foreground pl-[42px] text-sm leading-relaxed">
+								Submit your personal qualifications, supporting documents, and undertakings to the
+								Electronic Notary Administrator (ENA) for commission processing.
+							</CardDescription>
+						</div>
+						<Link
+							href="/enp-commission-application"
+							className={buttonVariants({ className: "shrink-0" })}
+						>
+							Submit requirements
+						</Link>
+					</CardHeader>
+				</Card>
+			) : null}
+
 			{/* Certificate */}
 			<Card className="border-border shadow-sm">
 				<CardHeader>
@@ -702,6 +724,16 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 								<p className="mb-2 text-sm font-medium">Required steps after certification:</p>
 								<ul className="text-muted-foreground list-inside list-disc space-y-1 text-sm leading-relaxed">
 									<li>
+										Submit your{" "}
+										<Link
+											href="/enp-commission-application"
+											className="text-primary font-medium underline underline-offset-2"
+										>
+											application for electronic notarial commission
+										</Link>{" "}
+										to the Electronic Notary Administrator (ENA)
+									</li>
+									<li>
 										Print your ENP certificate and submit it to the Supreme Court of the Philippines
 									</li>
 									<li>
@@ -722,11 +754,17 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 						) : null}
 						{scDetail.showPendingActions ? (
 							<div className="flex flex-wrap gap-2 pt-2">
+								<Link
+									href="/enp-commission-application"
+									className={buttonVariants({ size: "default" })}
+								>
+									Submit commission requirements
+								</Link>
 								<a
 									href={SC_EFILING_URL}
 									target="_blank"
 									rel="noopener noreferrer"
-									className={buttonVariants({ size: "default" })}
+									className={buttonVariants({ variant: "outline", size: "default" })}
 								>
 									Go to SC e-Filing Portal
 								</a>
