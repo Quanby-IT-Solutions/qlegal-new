@@ -6,6 +6,7 @@ import Link from "next/link"
 import { Logo } from "@/core/components/logo"
 import { buttonVariants } from "@/core/components/ui/button"
 import { LandingAdminLoginDialog } from "@/features/landing/components/landing-admin-login-dialog"
+import { LandingSuperAdminLoginDialog } from "@/features/landing/components/landing-super-admin-login-dialog"
 
 export interface PublicNavUser {
 	name: string
@@ -48,6 +49,7 @@ export function PublicNav({ user }: { user: PublicNavUser | null }) {
 								Get Started
 							</Link>
 							<LandingAdminLoginDialog />
+							<LandingSuperAdminLoginDialog />
 						</>
 					)}
 				</div>

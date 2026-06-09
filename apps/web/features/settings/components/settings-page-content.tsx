@@ -75,7 +75,9 @@ function roleLabel(role: UserProfile["role"]): string {
 		case "client":
 			return "Client"
 		case "admin":
-			return "Platform Admin"
+			return "Electronic Notary Administrator"
+		case "super_admin":
+			return "Super Admin"
 		case "sub_org_admin":
 			return "Organization Admin"
 		default:

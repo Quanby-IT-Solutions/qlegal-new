@@ -16,7 +16,7 @@ export class MaintenanceController {
 
 	@Implement(v1.maintenance.listForAdmin)
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("admin")
+	@Roles("admin", "super_admin")
 	async listForAdmin() {
 		return implement(v1.maintenance.listForAdmin).handler(async ({ input }) => {
 			return this.service.listForAdmin(input)
@@ -25,7 +25,7 @@ export class MaintenanceController {
 
 	@Implement(v1.maintenance.createForAdmin)
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("admin")
+	@Roles("admin", "super_admin")
 	async createForAdmin(@Session() session: UserSession) {
 		return implement(v1.maintenance.createForAdmin).handler(async ({ input }) => {
 			const actorId = session.user?.id
@@ -36,7 +36,7 @@ export class MaintenanceController {
 
 	@Implement(v1.maintenance.cancelForAdmin)
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("admin")
+	@Roles("admin", "super_admin")
 	async cancelForAdmin() {
 		return implement(v1.maintenance.cancelForAdmin).handler(async ({ input }) => {
 			return this.service.dismissForAdmin(input.id)
@@ -45,7 +45,7 @@ export class MaintenanceController {
 
 	@Implement(v1.maintenance.completeForAdmin)
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("admin")
+	@Roles("admin", "super_admin")
 	async completeForAdmin() {
 		return implement(v1.maintenance.completeForAdmin).handler(async ({ input }) => {
 			return this.service.dismissForAdmin(input.id)

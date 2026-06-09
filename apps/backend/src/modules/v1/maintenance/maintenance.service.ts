@@ -85,7 +85,9 @@ export class MaintenanceService {
 		return { ok: true }
 	}
 
-	private async getUserRole(userId: string): Promise<"enp" | "client" | "admin" | "sub_org_admin"> {
+	private async getUserRole(
+		userId: string
+	): Promise<"enp" | "client" | "admin" | "super_admin" | "sub_org_admin"> {
 		const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!u) return "client"
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)

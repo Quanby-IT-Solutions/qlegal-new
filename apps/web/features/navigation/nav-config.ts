@@ -1,6 +1,6 @@
 import type { Route } from "next"
 
-export type SiteRole = "client" | "enp" | "ena" | "admin" | "witness" | "attorney_enp"
+export type SiteRole = "client" | "enp" | "ena" | "admin" | "super_admin" | "witness" | "attorney_enp"
 
 export interface NavItem {
 	label: string
@@ -88,6 +88,7 @@ export function getNavItemsByRole(role: SiteRole | null): NavItem[] {
 		case "ena":
 			return enaNavItems
 		case "admin":
+		case "super_admin":
 			return adminNavItems
 		case "witness":
 			return witnessNavItems

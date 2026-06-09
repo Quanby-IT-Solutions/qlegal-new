@@ -1012,7 +1012,12 @@ export function DashboardContent({ initialProfile }: { initialProfile: UserProfi
 
 	const profile = q.data as UserProfile
 
-	if (profile.role === "enp" || profile.role === "admin" || profile.role === "sub_org_admin") {
+	if (
+		profile.role === "enp" ||
+		profile.role === "admin" ||
+		profile.role === "super_admin" ||
+		profile.role === "sub_org_admin"
+	) {
 		return <EnpDashboard profile={profile} />
 	}
 
