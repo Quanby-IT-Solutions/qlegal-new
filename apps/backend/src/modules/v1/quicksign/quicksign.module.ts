@@ -5,6 +5,7 @@ import { NotarizedPdfDeliveryModule } from "@/services/email/notarized-pdf-deliv
 
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
+import { IenAttestationModule } from "../ien-attestation/ien-attestation.module"
 import { RegistryModule } from "../registry/registry.module"
 import { SessionsModule } from "../sessions/sessions.module"
 import { QuicksignController } from "./quicksign.controller"
@@ -13,6 +14,7 @@ import { QuicksignService } from "./quicksign.service"
 @Module({
 	imports: [
 		FilesModule,
+		IenAttestationModule,
 		EventsModule,
 		RegistryModule,
 		NotarizedPdfDeliveryModule,
@@ -20,5 +22,6 @@ import { QuicksignService } from "./quicksign.service"
 	],
 	controllers: [QuicksignController],
 	providers: [QuicksignService, emailAdapterProvider],
+	exports: [QuicksignService],
 })
 export class QuicksignModule {}

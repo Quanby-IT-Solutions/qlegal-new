@@ -10,6 +10,7 @@ import { NotarizedPdfArchiveModule } from "@/services/notarized-pdf/notarized-pd
 import { AppointmentsModule } from "../appointments/appointments.module"
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
+import { IenAttestationModule } from "../ien-attestation/ien-attestation.module"
 import { RegistryModule } from "../registry/registry.module"
 import { LocationVerificationController } from "./location-verification.controller"
 import { LocationVerificationService } from "./location-verification.service"
@@ -24,6 +25,7 @@ import { SessionsService } from "./sessions.service"
 	imports: [
 		EventsModule,
 		FilesModule,
+		IenAttestationModule,
 		NotarizedPdfDeliveryModule,
 		NotarizedPdfArchiveModule,
 		forwardRef(() => AppointmentsModule),

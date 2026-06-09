@@ -5,7 +5,13 @@ import type { Route } from "next"
 import { CheckmarkCircle02Icon, Loading03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { ListMeetingDocumentSignersResult, QuicksignProject } from "@repo/contracts"
+import type {
+	DocumentReviewQuicksignQueue,
+	ListIenAttestationsResponse,
+	ListMeetingDocumentSignersResult,
+	QuicksignProject,
+} from "@repo/contracts"
+import { notarialAttestationTextFor } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -20,10 +26,16 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Textarea } from "@/core/components/ui/textarea"
+import {
+	useListQuicksignIenAttestationsQuery,
+	useRecordQuicksignIenAttestationMutation,
+} from "@/features/appointments/api/ien-attestation.hooks"
+import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
 
-import type { MeetingPayload } from "../lib/fixtures"
+import type { MeetingPayload, NotarizationType } from "../lib/fixtures"
 import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
 
 interface PrincipalSignerStatus {
@@ -55,6 +67,11 @@ interface StepCreateMeetingProps {
 	onSubmit: () => void
 	onStartAnother: () => void
 	onBack: () => void
+	ienFromReview?: boolean
+	reviewQueue?: DocumentReviewQuicksignQueue | null
+	onContinueReviewQueue?: () => void
+	isAdvancingReview?: boolean
+	notarizationType?: NotarizationType
 }
 
 function formatSignedAt(iso: string | null): string | null {
@@ -91,8 +108,54 @@ export function StepCreateMeeting({
 	onSubmit,
 	onStartAnother,
 	onBack,
+	ienFromReview = false,
+	reviewQueue = null,
+	onContinueReviewQueue,
+	isAdvancingReview = false,
+	notarizationType = "acknowledgment",
 }: StepCreateMeetingProps) {
 	const [copied, setCopied] = React.useState<"client" | "sign" | null>(null)
+	const [enpAcknowledged, setEnpAcknowledged] = React.useState(false)
+	const [attestError, setAttestError] = React.useState<string | null>(null)
+
+	const ienAttestationsQ = useListQuicksignIenAttestationsQuery(quicksignProjectId, {
+		enabled: ienFromReview && Boolean(quicksignProjectId) && !meetingCreated,
+	})
+	const recordEnpAttestation = useRecordQuicksignIenAttestationMutation()
+	const enpAlreadyAttested = React.useMemo(() => {
+		const rows = (ienAttestationsQ.data as ListIenAttestationsResponse | undefined)?.attestations ?? []
+		return rows.some(a => a.role === "enp")
+	}, [ienAttestationsQ.data])
+	const enpAttestationReady = !ienFromReview || enpAlreadyAttested || enpAcknowledged
+
+	const enpAttestationText = React.useMemo(
+		() =>
+			notarialAttestationTextFor({
+				notarizationType,
+				sessionMode: "in_person",
+				role: "enp",
+			}) ?? "",
+		[notarizationType]
+	)
+
+	async function handleSendForSigning() {
+		if (!enpAttestationReady) return
+		setAttestError(null)
+		if (ienFromReview && quicksignProjectId && !enpAlreadyAttested) {
+			try {
+				await recordEnpAttestation.mutateAsync({
+					id: quicksignProjectId,
+					role: "enp",
+					acknowledged: true,
+					notarizationType,
+				})
+			} catch (e) {
+				setAttestError(getOrpcMutationErrorMessage(e))
+				return
+			}
+		}
+		onSubmit()
+	}
 
 	const projectQuery = useQuicksignProjectQuery(quicksignProjectId, {
 		enabled: meetingCreated && Boolean(quicksignProjectId),
@@ -255,19 +318,21 @@ export function StepCreateMeeting({
 						</div>
 					) : null}
 
-					<div className="space-y-1.5">
-						<Label className="text-xs">Signer join link (hybrid session lobby)</Label>
-						<div className="flex gap-2">
-							<Input readOnly value={clientJoinLink} className="text-xs" />
-							<Button
-								size="sm"
-								variant="outline"
-								onClick={() => handleCopy(clientJoinLink, "client")}
-							>
-								{copied === "client" ? "Copied!" : "Copy"}
-							</Button>
+					{!ienFromReview ? (
+						<div className="space-y-1.5">
+							<Label className="text-xs">Signer join link (hybrid session lobby)</Label>
+							<div className="flex gap-2">
+								<Input readOnly value={clientJoinLink} className="text-xs" />
+								<Button
+									size="sm"
+									variant="outline"
+									onClick={() => handleCopy(clientJoinLink, "client")}
+								>
+									{copied === "client" ? "Copied!" : "Copy"}
+								</Button>
+							</div>
 						</div>
-					</div>
+					) : null}
 
 					{enpSignDocumentUrl && !signingComplete ? (
 						<Button
@@ -303,34 +368,50 @@ export function StepCreateMeeting({
 						</div>
 					) : null}
 
-					<div className="flex flex-col gap-2 sm:flex-row">
+					{signingComplete && reviewQueue?.hasMore && onContinueReviewQueue ? (
 						<Button
-							variant="outline"
-							className="flex-1"
-							onClick={() => {
-								window.location.href = enpJoinLink || ("/appointments" as Route)
-							}}
+							className="w-full"
+							onClick={onContinueReviewQueue}
+							disabled={isAdvancingReview}
 						>
-							Join session (ENP)
+							{isAdvancingReview
+								? "Loading next document…"
+								: `Continue to document ${reviewQueue.currentIndex + 1} of ${reviewQueue.totalDocuments}`}
 						</Button>
-						<Button
-							className="flex-1"
-							onClick={() => {
-								window.location.href = "/appointments" as Route
-							}}
-						>
-							Open appointments
-						</Button>
-					</div>
+					) : null}
+
+					{!ienFromReview ? (
+						<div className="flex flex-col gap-2 sm:flex-row">
+							<Button
+								variant="outline"
+								className="flex-1"
+								onClick={() => {
+									window.location.href = enpJoinLink || ("/appointments" as Route)
+								}}
+							>
+								Join session (ENP)
+							</Button>
+							<Button
+								className="flex-1"
+								onClick={() => {
+									window.location.href = "/appointments" as Route
+								}}
+							>
+								Open appointments
+							</Button>
+						</div>
+					) : null}
 
 					<Button variant="ghost" className="w-full" onClick={onStartAnother}>
-						Start another QuickSign
+						{reviewQueue ? "Exit review queue" : "Start another QuickSign"}
 					</Button>
 
 					<Badge variant="secondary" className="w-fit text-xs">
-						{meeting.date && meeting.time
-							? `Scheduled: ${meeting.date} at ${meeting.time}`
-							: "Available now — hybrid session"}
+						{ienFromReview
+							? "In-person e-sign (no video meeting)"
+							: meeting.date && meeting.time
+								? `Scheduled: ${meeting.date} at ${meeting.time}`
+								: "Available now — hybrid session"}
 					</Badge>
 				</CardContent>
 			</Card>
@@ -340,10 +421,11 @@ export function StepCreateMeeting({
 	return (
 		<Card className="mx-auto max-w-lg">
 			<CardHeader>
-				<CardTitle>Create Meeting</CardTitle>
+				<CardTitle>{ienFromReview ? "Send for signing" : "Create Meeting"}</CardTitle>
 				<CardDescription>
-					Schedule a hybrid session for project {projectRef}. The signer ({signerEmail || "—"}) will
-					receive an email with links to join and sign.
+					{ienFromReview
+						? `Send signing links for project ${projectRef}. The principal (${signerEmail || "—"}) signs in person — no video meeting.`
+						: `Schedule a hybrid session for project ${projectRef}. The signer (${signerEmail || "—"}) will receive an email with links to join and sign.`}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
@@ -385,6 +467,23 @@ export function StepCreateMeeting({
 					empty to start the session immediately.
 				</p>
 
+				{ienFromReview && !enpAlreadyAttested ? (
+					<IenAttestationPrompt
+						role="enp"
+						attestationText={enpAttestationText}
+						documentTitle={documentTitle}
+						acknowledged={enpAcknowledged}
+						onAcknowledgedChange={setEnpAcknowledged}
+						disabled={isLoading || recordEnpAttestation.isPending}
+					/>
+				) : null}
+
+				{attestError ? (
+					<p className="text-destructive text-sm" role="alert">
+						{attestError}
+					</p>
+				) : null}
+
 				{error ? (
 					<p className="text-destructive text-sm" role="alert">
 						{error}
@@ -395,9 +494,18 @@ export function StepCreateMeeting({
 					<Button variant="outline" onClick={onBack} disabled={isLoading}>
 						Back
 					</Button>
-					<Button className="flex-1" onClick={onSubmit} disabled={isLoading || !signerEmail}>
-						{isLoading && <Spinner className="mr-2" />}
-						Create Meeting
+					<Button
+						className="flex-1"
+						onClick={() => void handleSendForSigning()}
+						disabled={
+							isLoading ||
+							recordEnpAttestation.isPending ||
+							!signerEmail ||
+							!enpAttestationReady
+						}
+					>
+						{(isLoading || recordEnpAttestation.isPending) && <Spinner className="mr-2" />}
+						{ienFromReview ? "Send signing links" : "Create Meeting"}
 					</Button>
 				</div>
 			</CardContent>

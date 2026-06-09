@@ -40,6 +40,7 @@ import { doconchainOrgEmailFallback } from "@/config/env.config"
 import { assertMeetingNotarizedPdfViewAllowed } from "@/modules/v1/appointments/lib/meeting-payment-gates"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
+import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
@@ -53,7 +54,8 @@ export class MeetingSignersService {
 		private readonly doconchainProvision: DoconchainProjectProvisionService,
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
-		private readonly files: FilesService
+		private readonly files: FilesService,
+		private readonly ienAttestation: IenAttestationService
 	) {}
 
 	async listMeetingSignerParticipants(
@@ -801,6 +803,12 @@ export class MeetingSignersService {
 			plotCompletedAt: qs?.plotCompletedAt,
 		})
 
+		await this.ienAttestation.assertUserAttestationBeforeMeetingSign({
+			apt,
+			documentFileId: documentId,
+			signerUserId: ctx.userId,
+		})
+
 		const enp = await this.loadEnpRow(apt.enpUserId)
 		if (!enp?.email) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -860,6 +868,12 @@ export class MeetingSignersService {
 			signerUserId: ctx.userId,
 			enpUserId: apt.enpUserId,
 			plotCompletedAt: qs?.plotCompletedAt,
+		})
+
+		await this.ienAttestation.assertUserAttestationBeforeMeetingSign({
+			apt,
+			documentFileId: documentId,
+			signerUserId: ctx.userId,
 		})
 
 		const enp = await this.loadEnpRow(apt.enpUserId)

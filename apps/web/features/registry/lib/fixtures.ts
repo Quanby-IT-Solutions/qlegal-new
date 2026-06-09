@@ -72,6 +72,14 @@ export interface RegistryAct {
 		signatureAcknowledgment: string | null
 		signatureImageData?: string | null
 	}[]
+	/** IEN checkbox acknowledgments before DocOnChain signing. */
+	ienNotarialAttestations: {
+		role: "enp" | "principal" | "witness"
+		signerName: string
+		signerEmail: string
+		confirmedAt: string
+		acknowledgmentText: string
+	}[]
 	witnesses: string[]
 	location: string
 	/** Stored `document_url` on the registry act, when set. */

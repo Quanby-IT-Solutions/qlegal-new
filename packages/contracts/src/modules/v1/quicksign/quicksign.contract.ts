@@ -2,6 +2,11 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	ListIenAttestationsResponseSchema,
+	ListQuicksignIenAttestationsSchema,
+	RecordQuicksignIenAttestationSchema,
+} from "../ien-attestation/ien-attestation.schema.js"
+import {
 	CreateQuicksignProjectSchema,
 	QuicksignAddSignerSchema,
 	QuicksignFinalizeResponseSchema,
@@ -85,6 +90,26 @@ export const quicksignContract = {
 		})
 		.input(QuicksignIdSchema)
 		.output(QuicksignProjectSchema),
+
+	recordIenAttestation: oc
+		.route({
+			method: "POST",
+			path: "/quicksign/{id}/ien-attestation",
+			summary: "IEN: ENP acknowledges the notarial certification before sending signing links",
+			tags: ["QuickSign"],
+		})
+		.input(RecordQuicksignIenAttestationSchema)
+		.output(ListIenAttestationsResponseSchema),
+
+	listIenAttestations: oc
+		.route({
+			method: "GET",
+			path: "/quicksign/{id}/ien-attestations",
+			summary: "IEN: list recorded checkbox acknowledgments for a QuickSign project",
+			tags: ["QuickSign"],
+		})
+		.input(ListQuicksignIenAttestationsSchema)
+		.output(ListIenAttestationsResponseSchema),
 
 	/** Step 4 — book `kind=quicksign` appointment and link it to the project. */
 	finalize: oc

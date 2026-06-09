@@ -349,7 +349,7 @@ export function AppointmentsContent() {
 					))}
 				</TabsList>
 
-				<TabsContent value={activeTab} className="mx-auto w-full max-w-3xl space-y-3 pt-4">
+				<TabsContent value={activeTab} className="w-full space-y-2.5 pt-3">
 					{listQuery.isLoading ? (
 						<div className="text-muted-foreground text-sm">Loading…</div>
 					) : appointments.length === 0 ? (
