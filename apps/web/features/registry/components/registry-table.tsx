@@ -77,8 +77,8 @@ export function RegistryTable({
 	}
 
 	return (
-		<div className="overflow-hidden rounded-lg border">
-			<div ref={scrollRef} className="relative w-full overflow-x-auto">
+		<div className="min-w-0 overflow-hidden rounded-lg border">
+			<div ref={scrollRef} className="relative max-w-full min-w-0 overflow-x-auto">
 				<table
 					data-slot="table"
 					className={cn("w-full min-w-[72rem] table-fixed caption-bottom text-sm")}

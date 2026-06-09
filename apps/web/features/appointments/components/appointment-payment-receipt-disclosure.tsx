@@ -59,7 +59,7 @@ export function AppointmentPaymentReceiptDisclosure({
 	return (
 		<Collapsible className="border-border/80 overflow-hidden rounded-lg border">
 			<CollapsibleTrigger
-				className="group hover:bg-muted/40 flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors"
+				className="group hover:bg-muted/40 flex w-full items-center gap-2 px-3 py-2 text-left transition-colors"
 				aria-label="Toggle payment receipt"
 			>
 				<div className="min-w-0 flex-1">

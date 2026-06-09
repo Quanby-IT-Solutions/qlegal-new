@@ -4,6 +4,7 @@ import { Figtree, Geist, Geist_Mono, Montserrat, Poppins } from "next/font/googl
 import { BreakpointIndicator } from "@/core/components/breakpoint-indicator"
 import { Toaster } from "@/core/components/ui/sonner"
 import { ThemeProvider } from "@/core/context/theme-provider"
+import { NavigationLayoutProvider } from "@/features/navigation/context/navigation-layout-provider"
 import { AuthProvider } from "@/services/better-auth/context/auth-provider"
 import { QueryProvider } from "@/services/tanstack-query/provider"
 
@@ -55,16 +56,18 @@ export default function RootLayout({
 			>
 				<AuthProvider>
 					<QueryProvider>
-						<ThemeProvider
-							attribute="class"
-							defaultTheme="system"
-							enableSystem
-							disableTransitionOnChange
-						>
-							<BreakpointIndicator />
-							{children}
-							<Toaster richColors closeButton />
-						</ThemeProvider>
+						<NavigationLayoutProvider>
+							<ThemeProvider
+								attribute="class"
+								defaultTheme="system"
+								enableSystem
+								disableTransitionOnChange
+							>
+								<BreakpointIndicator />
+								{children}
+								<Toaster richColors closeButton />
+							</ThemeProvider>
+						</NavigationLayoutProvider>
 					</QueryProvider>
 				</AuthProvider>
 			</body>
