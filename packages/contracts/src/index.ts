@@ -140,9 +140,25 @@ export type {
 	CreateMaintenanceWindowInput,
 } from "./modules/v1/maintenance/maintenance.schema.js"
 export type {
+	IenAttestationEntry,
+	IenAttestationRole,
+	ListIenAttestationsResponse,
+	ResolveIenSignUrlResponse,
+} from "./modules/v1/ien-attestation/ien-attestation.schema.js"
+export {
+	IEN_ATTESTATION_CHECKBOX_LABEL,
+	IEN_ATTESTATION_ROLE_LABELS,
+	IEN_ATTESTATION_TEXTS,
+	ienAttestationTextForRole,
+} from "./modules/v1/ien-attestation/ien-attestation-texts.js"
+export type {
+	AdvanceDocumentReviewQuicksignResponse,
+	ApproveDocumentReviewQuicksignBootstrap,
 	ApproveDocumentReviewRequest,
 	ApproveDocumentReviewRequestResponse,
 	CreateDocumentReviewRequest,
+	DocumentReviewApprovalPath,
+	DocumentReviewQuicksignQueue,
 	DocumentReviewRequest,
 	DocumentReviewRequestFile,
 	RejectDocumentReviewRequest,

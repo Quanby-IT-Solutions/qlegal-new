@@ -1,7 +1,8 @@
-import { Controller } from "@nestjs/common"
+import { Controller, Req } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
+import type { Request } from "express"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
@@ -18,23 +19,34 @@ function requireAuthSession(session: UserSession): string {
 	return userId
 }
 
-function resolveQlegalContext(context: unknown, session: UserSession): QlegalSessionContext {
-	const qlegal = readQlegal(context)
-	if (!qlegal?.userId) {
-		return {
-			userId: session.user!.id,
-			sessionId: "unknown",
-			role: "none",
-			subOrgIds: [],
-			complianceAuditAccess: false,
+function resolveQlegalContext(
+	context: unknown,
+	session: UserSession,
+	req: Request
+): QlegalSessionContext {
+	const qlegal = readQlegal(context) ?? req.qlegalSessionContext ?? null
+	const sessionUserId = session.user?.id ?? null
+
+	if (qlegal?.userId) {
+		if (sessionUserId && sessionUserId !== qlegal.userId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Session context does not match authenticated user",
+			})
 		}
+		return qlegal
 	}
-	if (qlegal.userId !== session.user!.id) {
-		throw new ORPCError("FORBIDDEN", {
-			message: "Session context does not match authenticated user",
-		})
+
+	if (!sessionUserId) {
+		throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 	}
-	return qlegal
+
+	return {
+		userId: sessionUserId,
+		sessionId: "unknown",
+		role: "none",
+		subOrgIds: [],
+		complianceAuditAccess: false,
+	}
 }
 
 @Controller()
@@ -42,55 +54,64 @@ export class DocumentReviewRequestsController {
 	constructor(private readonly service: DocumentReviewRequestsService) {}
 
 	@Implement(v1.documentReviewRequest.list)
-	async list(@Session() session: UserSession) {
+	async list(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.list).handler(async ({ context }) => {
 			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.list(qlegal)
 		})
 	}
 
 	@Implement(v1.documentReviewRequest.get)
-	async get(@Session() session: UserSession) {
+	async get(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.get).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.getOne(qlegal, input.id)
 		})
 	}
 
 	@Implement(v1.documentReviewRequest.create)
-	async create(@Session() session: UserSession) {
+	async create(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.create).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.create(qlegal, input)
 		})
 	}
 
 	@Implement(v1.documentReviewRequest.approve)
-	async approve(@Session() session: UserSession) {
+	async approve(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.approve).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.approve(qlegal, input)
 		})
 	}
 
+	@Implement(v1.documentReviewRequest.advanceQuicksign)
+	async advanceQuicksign(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.advanceQuicksign).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
+			return this.service.advanceQuicksign(qlegal, input.id)
+		})
+	}
+
 	@Implement(v1.documentReviewRequest.reject)
-	async reject(@Session() session: UserSession) {
+	async reject(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.reject).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.reject(qlegal, input.id, input.rejectionReason)
 		})
 	}
 
 	@Implement(v1.documentReviewRequest.cancel)
-	async cancel(@Session() session: UserSession) {
+	async cancel(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.cancel).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.cancel(qlegal, input.id)
 		})
 	}

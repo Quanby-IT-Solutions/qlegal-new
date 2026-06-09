@@ -1,7 +1,10 @@
 "use client"
 
 import * as React from "react"
+import { useRouter } from "next/navigation"
 import { toast } from "sonner"
+
+import type { DocumentReviewApprovalPath } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -22,6 +25,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { saveReviewQuicksignBootstrap } from "@/features/document-review/lib/review-quicksign-bootstrap"
 
 import {
 	useApproveDocumentReviewRequestMutation,
@@ -53,7 +57,9 @@ function isoToDateTime(iso: string): { date: string; time: string } | null {
 }
 
 export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveReviewDialogProps) {
+	const router = useRouter()
 	const approve = useApproveDocumentReviewRequestMutation()
+	const [approvalPath, setApprovalPath] = React.useState<DocumentReviewApprovalPath>("meeting")
 	const [date, setDate] = React.useState("")
 	const [time, setTime] = React.useState("")
 	const [duration, setDuration] = React.useState(60)
@@ -66,15 +72,14 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 
 	React.useEffect(() => {
 		if (!request) return
-		// Prefill from request when opening
 		if (request.notarizationType) setNotarizationType(request.notarizationType)
 		else setNotarizationType("acknowledgment")
-		setSessionMode(request.sessionMode)
+		setApprovalPath("meeting")
+		setSessionMode("remote")
 		setNotes("")
 		setLocation("")
 		setMeetingUrl("")
 		setDuration(60)
-		// Default to client's first proposed slot if any
 		const first = request.proposedSlots[0]
 		if (first) {
 			const parts = isoToDateTime(first)
@@ -95,14 +100,40 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 		setTime(parts.time)
 	}
 
-	const canSubmit = Boolean(request) && Boolean(date) && Boolean(time) && duration > 0
+	const canSubmitMeeting =
+		Boolean(request) && Boolean(date) && Boolean(time) && duration > 0 && approvalPath === "meeting"
+	const canSubmitQuicksign = Boolean(request) && approvalPath === "quicksign"
+	const canSubmit = canSubmitMeeting || canSubmitQuicksign
 
 	async function submit() {
 		if (!request || !canSubmit) return
-		const scheduledAt = new Date(`${date}T${time}:00`).toISOString()
+
 		try {
+			if (approvalPath === "quicksign") {
+				const result = await approve.mutateAsync({
+					id: request.id,
+					approvalPath: "quicksign",
+					notarizationType,
+					notes: notes.trim() || undefined,
+				})
+				if (!result.quicksign) {
+					throw new Error("QuickSign bootstrap was not returned")
+				}
+				saveReviewQuicksignBootstrap({ ...result.quicksign, fromReview: true })
+				toast.success(
+					result.quicksign.queue.totalDocuments > 1
+						? `Approved — starting QuickSign (document 1 of ${result.quicksign.queue.totalDocuments})`
+						: "Approved — opening QuickSign"
+				)
+				onOpenChange(false)
+				router.push("/quicksign")
+				return
+			}
+
+			const scheduledAt = new Date(`${date}T${time}:00`).toISOString()
 			await approve.mutateAsync({
 				id: request.id,
+				approvalPath: "meeting",
 				scheduledAt,
 				durationMinutes: duration,
 				notarizationType,
@@ -111,12 +142,14 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 				meetingUrl: meetingUrl.trim() || undefined,
 				notes: notes.trim() || undefined,
 			})
-			toast.success("Request approved — appointment created")
+			toast.success("Request approved — meeting scheduled")
 			onOpenChange(false)
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Approval failed")
 		}
 	}
+
+	const fileCount = request?.files.length ?? 0
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -124,13 +157,48 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 				<DialogHeader>
 					<DialogTitle>Approve Review Request</DialogTitle>
 					<DialogDescription>
-						Approving creates a confirmed appointment with the uploaded documents attached.
+						Choose how to proceed after review. Remote notarization schedules a video meeting;
+						in-person notarization uses QuickSign (no live meeting).
 					</DialogDescription>
 				</DialogHeader>
 
 				{request && (
 					<div className="space-y-4">
-						{request.proposedSlots.length > 0 && (
+						<div className="space-y-1.5">
+							<Label>Notarization path</Label>
+							<div className="grid gap-2 sm:grid-cols-2">
+								<Button
+									type="button"
+									variant={approvalPath === "meeting" ? "default" : "outline"}
+									className="h-auto flex-col items-start gap-1 px-3 py-2.5 text-left"
+									onClick={() => setApprovalPath("meeting")}
+								>
+									<span className="text-sm font-semibold">Meeting (REN)</span>
+									<span className="text-muted-foreground text-xs font-normal">
+										Remote video session
+										{fileCount > 1 ? ` · ${fileCount} docs attached` : ""}
+									</span>
+								</Button>
+								<Button
+									type="button"
+									variant={approvalPath === "quicksign" ? "default" : "outline"}
+									className="h-auto flex-col items-start gap-1 px-3 py-2.5 text-left"
+									onClick={() => setApprovalPath("quicksign")}
+								>
+									<span className="text-sm font-semibold">Quick Sign (IEN)</span>
+									<span className="text-muted-foreground text-xs font-normal">
+										In-person e-sign
+										{fileCount > 1
+											? ` · ${fileCount} docs queued`
+											: fileCount === 1
+												? " · 1 doc"
+												: ""}
+									</span>
+								</Button>
+							</div>
+						</div>
+
+						{approvalPath === "meeting" && request.proposedSlots.length > 0 && (
 							<div className="space-y-1.5">
 								<Label className="text-xs">Client&apos;s preferred times</Label>
 								<div className="flex flex-wrap gap-1.5">
@@ -149,55 +217,63 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 							</div>
 						)}
 
-						<div className="grid gap-3 sm:grid-cols-2">
-							<div className="space-y-1.5">
-								<Label htmlFor="ap-date">Date</Label>
-								<Input
-									id="ap-date"
-									type="date"
-									value={date}
-									onChange={e => setDate(e.target.value)}
-								/>
+						{approvalPath === "meeting" ? (
+							<div className="grid gap-3 sm:grid-cols-2">
+								<div className="space-y-1.5">
+									<Label htmlFor="ap-date">Date</Label>
+									<Input
+										id="ap-date"
+										type="date"
+										value={date}
+										onChange={e => setDate(e.target.value)}
+									/>
+								</div>
+								<div className="space-y-1.5">
+									<Label htmlFor="ap-time">Time</Label>
+									<Input
+										id="ap-time"
+										type="time"
+										value={time}
+										onChange={e => setTime(e.target.value)}
+									/>
+								</div>
+								<div className="space-y-1.5">
+									<Label htmlFor="ap-duration">Duration (minutes)</Label>
+									<Input
+										id="ap-duration"
+										type="number"
+										min={15}
+										max={240}
+										value={duration}
+										onChange={e => setDuration(Number(e.target.value) || 60)}
+									/>
+								</div>
+								<div className="space-y-1.5">
+									<Label htmlFor="ap-mode">Session Mode</Label>
+									<Select
+										value={sessionMode}
+										onValueChange={v => setSessionMode(v as WizardSessionMode)}
+									>
+										<SelectTrigger id="ap-mode" className="w-full">
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											{SESSION_MODE_OPTIONS.map(m => (
+												<SelectItem key={m.value} value={m.value}>
+													{m.label}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								</div>
 							</div>
-							<div className="space-y-1.5">
-								<Label htmlFor="ap-time">Time</Label>
-								<Input
-									id="ap-time"
-									type="time"
-									value={time}
-									onChange={e => setTime(e.target.value)}
-								/>
-							</div>
-							<div className="space-y-1.5">
-								<Label htmlFor="ap-duration">Duration (minutes)</Label>
-								<Input
-									id="ap-duration"
-									type="number"
-									min={15}
-									max={240}
-									value={duration}
-									onChange={e => setDuration(Number(e.target.value) || 60)}
-								/>
-							</div>
-							<div className="space-y-1.5">
-								<Label htmlFor="ap-mode">Session Mode</Label>
-								<Select
-									value={sessionMode}
-									onValueChange={v => setSessionMode(v as WizardSessionMode)}
-								>
-									<SelectTrigger id="ap-mode" className="w-full">
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										{SESSION_MODE_OPTIONS.map(m => (
-											<SelectItem key={m.value} value={m.value}>
-												{m.label}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							</div>
-						</div>
+						) : (
+							<p className="text-muted-foreground rounded-md border border-dashed p-3 text-xs leading-relaxed">
+								{fileCount > 1
+									? `All ${fileCount} reviewed documents will be processed one at a time in QuickSign. The principal signs each document — no new upload or review is needed.`
+									: "The reviewed document will open in QuickSign. The principal only needs to sign — no video meeting."}
+							</p>
+						)}
 
 						<div className="space-y-1.5">
 							<Label htmlFor="ap-type">Notarization Type</Label>
@@ -218,7 +294,8 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 							</Select>
 						</div>
 
-						{sessionMode === "in_person" || sessionMode === "hybrid" ? (
+						{approvalPath === "meeting" &&
+						(sessionMode === "in_person" || sessionMode === "hybrid") ? (
 							<div className="space-y-1.5">
 								<Label htmlFor="ap-location">Location (optional)</Label>
 								<Input
@@ -251,7 +328,11 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 						Cancel
 					</Button>
 					<Button onClick={() => void submit()} disabled={!canSubmit || approve.isPending}>
-						{approve.isPending ? "Approving…" : "Approve & Create Appointment"}
+						{approve.isPending
+							? "Approving…"
+							: approvalPath === "quicksign"
+								? "Approve & Open QuickSign"
+								: "Approve & Schedule Meeting"}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

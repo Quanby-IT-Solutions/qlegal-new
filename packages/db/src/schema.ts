@@ -854,6 +854,47 @@ export const quicksignSigners = createTable(
 	]
 )
 
+/** IEN checkbox acknowledgments captured before DocOnChain signing (ENP, principal, witness). */
+export const ienNotarialAttestations = createTable(
+	"ien_notarial_attestations",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		quicksignProjectId: t
+			.text("quicksign_project_id")
+			.notNull()
+			.references(() => quicksignProjects.id, { onDelete: "cascade" }),
+		appointmentId: t
+			.text("appointment_id")
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		documentFileObjectId: t
+			.text("document_file_object_id")
+			.notNull()
+			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		role: t.text("role").notNull().$type<"enp" | "principal" | "witness">(),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		signerEmail: t.text("signer_email").notNull(),
+		signerName: t.text("signer_name").notNull().default(""),
+		acknowledgmentText: t.text("acknowledgment_text").notNull().default(""),
+		confirmedAt: t.timestamp("confirmed_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("ien_notarial_attestations_project_id_idx").on(t.quicksignProjectId),
+		index("ien_notarial_attestations_appointment_id_idx").on(t.appointmentId),
+		uniqueIndex("ien_notarial_attestations_project_role_user_uidx").on(
+			t.quicksignProjectId,
+			t.role,
+			t.userId
+		),
+	]
+)
+
 /** In-session signing state: one row per (appointment, document file, signer user). Status pending | signed. */
 export const meetingSignatureRequests = createTable(
 	"meeting_signature_requests",
@@ -1196,6 +1237,14 @@ export const documentReviewRequests = createTable(
 		approvedAppointmentId: t
 			.text("approved_appointment_id")
 			.references(() => appointments.id, { onDelete: "set null" }),
+		/** `meeting` = REN video session; `quicksign` = IEN in-person e-sign queue */
+		approvedPath: t
+			.text("approved_path")
+			.$type<"meeting" | "quicksign">(),
+		/** Active QuickSign project while processing the IEN document queue */
+		activeQuicksignProjectId: t
+			.text("active_quicksign_project_id")
+			.references(() => quicksignProjects.id, { onDelete: "set null" }),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -1219,11 +1268,18 @@ export const documentReviewRequestFiles = createTable(
 			.notNull()
 			.references(() => fileObjects.id, { onDelete: "restrict" }),
 		displayName: t.text("display_name"),
+		/** Stable order within the review request (0-based). */
+		sortOrder: t.integer("sort_order").notNull().default(0),
+		/** QuickSign project created when this file enters the IEN queue */
+		quicksignProjectId: t
+			.text("quicksign_project_id")
+			.references(() => quicksignProjects.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
 		primaryKey({ columns: [t.reviewRequestId, t.fileObjectId] }),
 		index("document_review_request_files_file_object_id_idx").on(t.fileObjectId),
+		index("document_review_request_files_quicksign_project_id_idx").on(t.quicksignProjectId),
 	]
 )
 
@@ -1490,6 +1546,7 @@ export const relations = defineRelations(
 		documentReviewRequestFiles,
 		quicksignProjects,
 		quicksignSigners,
+		ienNotarialAttestations,
 		meetingSignatureRequests,
 		meetingEnbSignatureRequests,
 		sessionRooms,
@@ -1914,6 +1971,7 @@ export const schema = Object.assign(
 		documentReviewRequestFiles,
 		quicksignProjects,
 		quicksignSigners,
+		ienNotarialAttestations,
 		meetingSignatureRequests,
 		meetingEnbSignatureRequests,
 		sessionRooms,

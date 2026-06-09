@@ -6,6 +6,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import type { EnbAccessRequest } from "@repo/contracts"
+import { IEN_ATTESTATION_ROLE_LABELS } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -126,6 +127,7 @@ export function RegistryExpandPanel({
 					? `Page ${act.pageNo}`
 					: "—"
 	const hasEnbSignatures = act.principalEnbSignatures.length > 0
+	const hasIenAttestations = act.ienNotarialAttestations.length > 0
 
 	const meetingDocId = act.documentFileObjectId?.trim() || ""
 	const canProxyNotarizedPdf = Boolean(meetingDocId)
@@ -249,6 +251,38 @@ export function RegistryExpandPanel({
 				) : null}
 				<DetailRow label="Fee" value={`₱${act.fee.toLocaleString()}`} />
 			</div>
+
+			{hasIenAttestations ? (
+				<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">
+					<div className="min-w-0 space-y-1">
+						<p className="text-sm font-medium">IEN notarial acknowledgments</p>
+						<p className="text-muted-foreground text-xs wrap-break-word">
+							Checkbox confirmations recorded before electronic signing.
+						</p>
+					</div>
+					<ul className="space-y-3">
+						{act.ienNotarialAttestations.map((att, index) => (
+							<li
+								key={`${att.role}-${att.signerEmail}-${index}`}
+								className="bg-muted/30 space-y-2 rounded-md border p-3"
+							>
+								<div className="space-y-0.5">
+									<p className="text-sm font-medium wrap-break-word">{att.signerName}</p>
+									<p className="text-muted-foreground text-xs">
+										{IEN_ATTESTATION_ROLE_LABELS[att.role]} ·{" "}
+										{formatShortDate(att.confirmedAt)}
+									</p>
+								</div>
+								<div className="bg-background max-h-32 overflow-y-auto rounded-md border px-3 py-2">
+									<p className="text-xs leading-relaxed whitespace-pre-wrap">
+										{att.acknowledgmentText}
+									</p>
+								</div>
+							</li>
+						))}
+					</ul>
+				</div>
+			) : null}
 
 			{/* ENB signatures — simplified */}
 			<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">

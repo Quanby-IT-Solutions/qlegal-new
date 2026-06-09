@@ -16,6 +16,14 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
+import { useAdvanceDocumentReviewQuicksignMutation } from "@/features/document-review/api/document-review.hooks"
+import {
+	clearReviewQuicksignBootstrap,
+	loadReviewQuicksignBootstrap,
+	notarizationFromReviewBootstrap,
+	saveReviewQuicksignBootstrap,
+	signerFromReviewBootstrap,
+} from "@/features/document-review/lib/review-quicksign-bootstrap"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { env } from "@/env"
 
@@ -69,6 +77,7 @@ export function QuickSignContent() {
 	const retryDc = useRetryQuicksignDcProjectMutation()
 	const addSigner = useAddQuicksignSignerMutation()
 	const finalizeMeeting = useFinalizeQuicksignMutation()
+	const advanceReviewQuicksign = useAdvanceDocumentReviewQuicksignMutation()
 
 	const plotting = useQuicksignPlotting({
 		projectId: state.projectId,
@@ -101,17 +110,49 @@ export function QuickSignContent() {
 
 	React.useEffect(() => {
 		if (sessionReady || projectsQ.isPending) return
+
+		const reviewBootstrap = loadReviewQuicksignBootstrap()
 		const persisted = loadPersistedQuicksignSession()
 		const projects = (projectsQ.data as QuicksignProject[] | undefined) ?? []
 		const resumable = pickResumableProject(projects, persisted)
-		if (resumable) {
-			setState(prev =>
-				buildQuickSignStateFromProject(
+
+		if (
+			resumable &&
+			(!reviewBootstrap || resumable.id === reviewBootstrap.quicksignProjectId)
+		) {
+			setState(prev => {
+				const fromProject = buildQuickSignStateFromProject(
 					resumable,
 					persisted,
 					persisted?.fixtureFailure ?? prev.fixtureFailure
 				)
-			)
+				if (!reviewBootstrap) return fromProject
+				return {
+					...fromProject,
+					reviewQueue: persisted?.reviewQueue ?? reviewBootstrap.queue,
+					ienFromReview: persisted?.ienFromReview ?? true,
+					signer: persisted?.signer?.email
+						? fromProject.signer
+						: signerFromReviewBootstrap(reviewBootstrap),
+				}
+			})
+		} else if (reviewBootstrap) {
+			setState(prev => ({
+				...createInitialQuickSignState(),
+				fixtureFailure: prev.fixtureFailure,
+				step: "add_signer",
+				projectId: reviewBootstrap.quicksignProjectId,
+				projectRef: formatQuicksignProjectLabel(reviewBootstrap.quicksignProjectId),
+				documentFileId: reviewBootstrap.documentFileId,
+				upload: {
+					file: null,
+					fileName: reviewBootstrap.documentTitle,
+					notarizationType: notarizationFromReviewBootstrap(reviewBootstrap),
+				},
+				signer: signerFromReviewBootstrap(reviewBootstrap),
+				reviewQueue: reviewBootstrap.queue,
+				ienFromReview: true,
+			}))
 		}
 		setSessionReady(true)
 	}, [projectsQ.isPending, projectsQ.data, sessionReady])
@@ -283,7 +324,7 @@ export function QuickSignContent() {
 				scheduledAt: buildScheduledAtIso(state.meeting.date, state.meeting.time),
 				title: state.upload.fileName.trim() || undefined,
 				notarizationType: state.upload.notarizationType,
-				sessionMode: "hybrid",
+				sessionMode: state.ienFromReview ? "in_person" : "hybrid",
 				notes: state.meeting.notes.trim() || undefined,
 			})
 
@@ -301,7 +342,11 @@ export function QuickSignContent() {
 				error: null,
 				errorCode: null,
 			})
-			toast.success("Session created. An invite was sent to the signer.")
+			toast.success(
+				state.ienFromReview
+					? "Signing links sent. Complete in-person signatures with the principal."
+					: "Session created. An invite was sent to the signer."
+			)
 		} catch (e) {
 			const { message, code } = getQuicksignErrorDetails(e, "Could not create the meeting.")
 			const displayMessage =
@@ -312,8 +357,54 @@ export function QuickSignContent() {
 		}
 	}
 
+	async function handleContinueReviewQueue() {
+		if (!state.reviewQueue) return
+		patch({ isLoading: true, error: null, errorCode: null })
+		try {
+			const result = await advanceReviewQuicksign.mutateAsync(state.reviewQueue.reviewRequestId)
+			if (!result.quicksign) {
+				clearReviewQuicksignBootstrap()
+				clearPersistedQuicksignSession()
+				toast.success("All documents from this review are fully signed.")
+				setState({
+					...createInitialQuickSignState(),
+					fixtureFailure: state.fixtureFailure,
+				})
+				return
+			}
+			saveReviewQuicksignBootstrap({ ...result.quicksign, fromReview: true })
+			clearPersistedQuicksignSession()
+			const bootstrap = result.quicksign
+			setState({
+				...createInitialQuickSignState(),
+				fixtureFailure: state.fixtureFailure,
+				step: "add_signer",
+				projectId: bootstrap.quicksignProjectId,
+				projectRef: formatQuicksignProjectLabel(bootstrap.quicksignProjectId),
+				documentFileId: bootstrap.documentFileId,
+				upload: {
+					file: null,
+					fileName: bootstrap.documentTitle,
+					notarizationType: bootstrap.notarizationType,
+				},
+				signer: signerFromReviewBootstrap({ ...bootstrap, fromReview: true }),
+				reviewQueue: bootstrap.queue,
+				ienFromReview: true,
+			})
+			toast.success(
+				`Document ${bootstrap.queue.currentIndex} of ${bootstrap.queue.totalDocuments} — add signer and plot fields.`
+			)
+		} catch (e) {
+			patch({
+				isLoading: false,
+				error: e instanceof Error ? e.message : "Could not load the next document.",
+			})
+		}
+	}
+
 	function handleStartAnother() {
 		clearPersistedQuicksignSession()
+		clearReviewQuicksignBootstrap()
 		setState({
 			...createInitialQuickSignState(),
 			fixtureFailure: state.fixtureFailure,
@@ -389,6 +480,13 @@ export function QuickSignContent() {
 			) : null}
 
 			<div className="flex min-h-[60vh] w-full flex-col items-center justify-center gap-6">
+				{sessionReady && state.reviewQueue && state.ienFromReview && (
+					<p className="text-muted-foreground max-w-lg text-center text-sm">
+						From document review — document {state.reviewQueue.currentIndex} of{" "}
+						{state.reviewQueue.totalDocuments}
+					</p>
+				)}
+
 				{sessionReady && !state.meetingCreated && (
 					<nav aria-label="Wizard progress" className="flex w-full max-w-3xl items-center gap-2">
 						{WIZARD_STEPS.map((ws, i) => {
@@ -445,7 +543,11 @@ export function QuickSignContent() {
 						error={state.error}
 						onUpdate={s => patch({ signer: { ...state.signer, ...s } })}
 						onSubmit={handleAddSigner}
-						onBack={() => patch({ step: "upload" as WizardStep })}
+						onBack={
+							state.ienFromReview
+								? undefined
+								: () => patch({ step: "upload" as WizardStep })
+						}
 					/>
 				)}
 
@@ -484,6 +586,10 @@ export function QuickSignContent() {
 						onSubmit={() => void handleCreateMeeting()}
 						onStartAnother={handleStartAnother}
 						onBack={() => patch({ step: "plot_fields" as WizardStep })}
+						ienFromReview={state.ienFromReview}
+						reviewQueue={state.reviewQueue}
+						onContinueReviewQueue={() => void handleContinueReviewQueue()}
+						isAdvancingReview={advanceReviewQuicksign.isPending}
 					/>
 				)}
 			</div>
