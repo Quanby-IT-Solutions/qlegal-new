@@ -52,7 +52,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 	return (
 		<div className="min-w-0 space-y-0.5">
 			<p className="text-muted-foreground text-xs">{label}</p>
-			<p className="wrap-break-word text-sm font-medium">{value}</p>
+			<p className="text-sm font-medium wrap-break-word">{value}</p>
 		</div>
 	)
 }
@@ -62,7 +62,7 @@ function IdRow({ label, value }: { label: string; value: string }) {
 		<div className="min-w-0 space-y-1">
 			<p className="text-muted-foreground text-xs">{label}</p>
 			<div className="flex min-w-0 flex-wrap items-center gap-2">
-				<code className="bg-muted wrap-break-word max-w-full rounded px-2 py-1 font-mono text-xs">
+				<code className="bg-muted max-w-full rounded px-2 py-1 font-mono text-xs wrap-break-word">
 					{value}
 				</code>
 				<Button
@@ -82,8 +82,17 @@ function IdRow({ label, value }: { label: string; value: string }) {
 
 function accessOutcomeBadge(outcome: EnbAccessRequest["outcome"]) {
 	if (outcome === "granted") return <Badge className="text-[10px]">Granted</Badge>
-	if (outcome === "refused") return <Badge variant="destructive" className="text-[10px]">Refused</Badge>
-	return <Badge variant="outline" className="text-[10px]">Pending</Badge>
+	if (outcome === "refused")
+		return (
+			<Badge variant="destructive" className="text-[10px]">
+				Refused
+			</Badge>
+		)
+	return (
+		<Badge variant="outline" className="text-[10px]">
+			Pending
+		</Badge>
+	)
 }
 
 export function RegistryExpandPanel({
@@ -187,7 +196,7 @@ export function RegistryExpandPanel({
 	const canOpenPdf = canProxyNotarizedPdf || Boolean(storedUrl)
 
 	return (
-		<div className="bg-muted/20 min-w-0 w-full max-w-full space-y-4 p-4 sm:p-5">
+		<div className="bg-muted/20 w-full max-w-full min-w-0 space-y-4 p-4 sm:p-5">
 			{/* Header */}
 			<div className="min-w-0 space-y-2">
 				<div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -206,7 +215,9 @@ export function RegistryExpandPanel({
 						</Badge>
 					) : null}
 				</div>
-				<h3 className="wrap-break-word text-base font-semibold leading-snug">{act.documentTitle}</h3>
+				<h3 className="text-base leading-snug font-semibold wrap-break-word">
+					{act.documentTitle}
+				</h3>
 			</div>
 
 			{act.completionStatus === "incomplete" ? (
@@ -243,9 +254,7 @@ export function RegistryExpandPanel({
 			<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">
 				<div className="min-w-0 space-y-1">
 					<p className="text-sm font-medium">ENB electronic signatures</p>
-					<p className="text-muted-foreground wrap-break-word text-xs">
-						Rule §4 · live session
-					</p>
+					<p className="text-muted-foreground text-xs wrap-break-word">Rule §4 · live session</p>
 				</div>
 
 				{hasEnbSignatures ? (
@@ -259,14 +268,18 @@ export function RegistryExpandPanel({
 									<div className="bg-background shrink-0 self-start rounded border p-1.5">
 										{/* eslint-disable-next-line @next/next/no-img-element */}
 										<img
-											src={sig.signatureImageData}
+											src={
+												sig.signatureImageData.startsWith("data:")
+													? sig.signatureImageData
+													: `data:image/png;base64,${sig.signatureImageData}`
+											}
 											alt={`Signature of ${sig.signerName}`}
 											className="max-h-14 max-w-36 object-contain"
 										/>
 									</div>
 								) : null}
 								<div className="min-w-0 flex-1 space-y-0.5">
-									<p className="wrap-break-word text-sm font-medium">{sig.signerName}</p>
+									<p className="text-sm font-medium wrap-break-word">{sig.signerName}</p>
 									<p className="text-muted-foreground text-xs capitalize">
 										{sig.signerRole ?? "signer"} · {formatShortDate(sig.signedAt)}
 									</p>
@@ -306,7 +319,7 @@ export function RegistryExpandPanel({
 										) : null}
 										{accessOutcomeBadge(request.outcome)}
 									</div>
-									<p className="text-muted-foreground wrap-break-word text-xs">
+									<p className="text-muted-foreground text-xs wrap-break-word">
 										{request.lawfulPurpose}
 									</p>
 									<p className="text-muted-foreground text-xs">
@@ -334,7 +347,7 @@ export function RegistryExpandPanel({
 			<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">
 				<p className="text-sm font-medium">Notarized document</p>
 				{documentCode ? (
-					<p className="text-muted-foreground wrap-break-word font-mono text-xs">
+					<p className="text-muted-foreground font-mono text-xs wrap-break-word">
 						Verification: {documentCode}
 					</p>
 				) : null}
@@ -376,14 +389,19 @@ export function RegistryExpandPanel({
 						</>
 					) : null}
 					{documentCode ? (
-						<Button type="button" size="sm" variant="outline" asChild>
-							<a
-								href={`/verify/document?code=${encodeURIComponent(documentCode)}`}
-								target="_blank"
-								rel="noopener noreferrer"
-							>
-								Verify document
-							</a>
+						<Button
+							size="sm"
+							variant="outline"
+							nativeButton={false}
+							render={
+								<a
+									href={`/verify/document?code=${encodeURIComponent(documentCode)}`}
+									target="_blank"
+									rel="noopener noreferrer"
+								/>
+							}
+						>
+							Verify document
 						</Button>
 					) : null}
 				</div>

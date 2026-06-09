@@ -42,7 +42,9 @@ export function useSubmitVirtualEnbAccessMutation() {
 		},
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: orpcClient.enbAccess.listMyRequests.key() })
-			await queryClient.invalidateQueries({ queryKey: orpcClient.registry.listEnbAccessRequests.key() })
+			await queryClient.invalidateQueries({
+				queryKey: orpcClient.registry.listEnbAccessRequests.key(),
+			})
 		},
 	})
 }

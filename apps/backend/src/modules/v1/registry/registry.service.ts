@@ -69,6 +69,8 @@ import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { FilesService } from "@/modules/v1/files/files.service"
 
+import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
+
 const ACT_TYPES: RegistryAct["actType"][] = [
 	"deed_of_sale",
 	"affidavit",
@@ -338,6 +340,7 @@ function rowToAct(
 		bookNo: row.bookNo ?? null,
 		pageNo: row.pageNo ?? null,
 		feePhp: row.feePhp ?? null,
+		notarizationLocation: null,
 		principalEnbSignatures: [],
 		enbAccessRequests: [],
 		createdAt: row.createdAt,
@@ -797,7 +800,8 @@ export class RegistryService {
 			rowToAct(row, sessionMode ?? null, appointmentPurpose)
 		)
 		const withSignatures = await this.attachPrincipalEnbSignatures(acts)
-		return this.attachEnbAccessRequests(enpUserId, withSignatures)
+		const withLocations = await this.attachNotarizationLocations(withSignatures)
+		return this.attachEnbAccessRequests(enpUserId, withLocations)
 	}
 
 	private async attachEnbAccessRequests(
@@ -839,8 +843,26 @@ export class RegistryService {
 	async findOneForEnp(enpUserId: string, id: string): Promise<RegistryAct> {
 		const loaded = await this.loadActRowForEnp(enpUserId, id)
 		const act = rowToAct(loaded.row, loaded.sessionMode, loaded.appointmentPurpose)
-		const [enriched] = await this.attachPrincipalEnbSignatures([act])
-		return enriched ?? act
+		const [withSignatures] = await this.attachPrincipalEnbSignatures([act])
+		const [enriched] = await this.attachNotarizationLocations([withSignatures ?? act])
+		return enriched ?? withSignatures ?? act
+	}
+
+	private async attachNotarizationLocations(acts: RegistryAct[]): Promise<RegistryAct[]> {
+		const appointmentIds = acts
+			.map(a => a.appointmentId)
+			.filter((id): id is string => Boolean(id?.trim()))
+		if (!appointmentIds.length) return acts
+
+		const byAppointment = await resolveNotarizationLocationsForAppointments(appointmentIds)
+		if (!byAppointment.size) return acts
+
+		return acts.map(act => {
+			if (!act.appointmentId) return act
+			const notarizationLocation = byAppointment.get(act.appointmentId) ?? null
+			if (!notarizationLocation) return act
+			return { ...act, notarizationLocation }
+		})
 	}
 
 	private async attachPrincipalEnbSignatures(acts: RegistryAct[]): Promise<RegistryAct[]> {
@@ -1797,16 +1819,13 @@ export class RegistryService {
 		if (actRows.length === 0) return null
 
 		const byParsedFileId = actRows.find(
-			row =>
-				parseRegistryActDescription(row.description).documentFileObjectId === documentFileId
+			row => parseRegistryActDescription(row.description).documentFileObjectId === documentFileId
 		)
 		if (byParsedFileId) return byParsedFileId
 
 		if (actRows.length === 1) return actRows[0] ?? null
 
-		const byDescriptionContains = actRows.find(row =>
-			row.description?.includes(documentFileId)
-		)
+		const byDescriptionContains = actRows.find(row => row.description?.includes(documentFileId))
 		return byDescriptionContains ?? null
 	}
 
@@ -1831,11 +1850,7 @@ export class RegistryService {
 			.orderBy(desc(enbAccessRequests.requestedAt))
 
 		return rows.map(({ request, act }) =>
-			this.mapEnbAccessRequestRow(
-				request,
-				act?.title ?? null,
-				act ? entryNumberForRow(act) : null
-			)
+			this.mapEnbAccessRequestRow(request, act?.title ?? null, act ? entryNumberForRow(act) : null)
 		)
 	}
 
@@ -1946,7 +1961,9 @@ export class RegistryService {
 			)
 			.limit(1)
 		if (!apt) {
-			throw new NotFoundException("Appointment not found or you are not the client for this session")
+			throw new NotFoundException(
+				"Appointment not found or you are not the client for this session"
+			)
 		}
 		if (apt.status !== "ended") {
 			throw new BadRequestException(
@@ -2067,10 +2084,7 @@ export class RegistryService {
 					and(
 						eq(registryActs.enpUserId, enpUserId),
 						eq(registryActs.bookNo, bookNo),
-						or(
-							eq(registryActs.entryNumber, entryNumber),
-							eq(registryActs.actNumber, entryNumber)
-						)
+						or(eq(registryActs.entryNumber, entryNumber), eq(registryActs.actNumber, entryNumber))
 					)
 				)
 				.limit(1)
@@ -2124,7 +2138,9 @@ export class RegistryService {
 			throw new NotFoundException("Notary not found")
 		}
 		if (requesterUserId === enpUserId) {
-			throw new BadRequestException("You cannot submit a virtual ENB access request to your own notarial book")
+			throw new BadRequestException(
+				"You cannot submit a virtual ENB access request to your own notarial book"
+			)
 		}
 
 		let registryActId = input.registryActId?.trim() || null
@@ -2219,11 +2235,7 @@ export class RegistryService {
 			.orderBy(desc(enbAccessRequests.requestedAt))
 
 		return rows.map(({ request, act }) =>
-			this.mapEnbAccessRequestRow(
-				request,
-				act?.title ?? null,
-				act ? entryNumberForRow(act) : null
-			)
+			this.mapEnbAccessRequestRow(request, act?.title ?? null, act ? entryNumberForRow(act) : null)
 		)
 	}
 
