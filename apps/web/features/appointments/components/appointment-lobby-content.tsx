@@ -98,6 +98,8 @@ export function AppointmentLobbyContent({
 	const lobbyReturnShell = adminShell ? "admin" : "site"
 
 	const meetingAptEarly = apt
+	// Legacy-only compatibility: dedicated ENA commission hearings now use
+	// /commission-hearings/[id]/lobby. This redirect is for old appointment-backed rows.
 	const isCommissionHearingEarly = meetingAptEarly?.kind === "commission_hearing"
 	const currentUserIdEarly = session?.user?.id
 	const isEnaHostEarly =
@@ -294,6 +296,7 @@ export function AppointmentLobbyContent({
 	}
 
 	const meetingApt = apt
+	// Legacy-only compatibility for pre-dedicated ENA hearing appointment rows.
 	const isCommissionHearing = meetingApt?.kind === "commission_hearing"
 	const title = isGuestInvite
 		? (lobbyOk?.appointmentTitle ?? "Session")

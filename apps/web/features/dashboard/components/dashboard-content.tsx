@@ -34,7 +34,6 @@ import { format } from "date-fns"
 import { toast } from "sonner"
 
 import type {
-	Appointment,
 	EnpCommissionApplication,
 	LmsTrainingCertificate,
 	MaintenanceWindow,
@@ -55,7 +54,6 @@ import {
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { cn, getInitials } from "@/core/lib/utils"
 import {
-	useAppointmentQuery,
 	selectAppointmentList,
 	useAppointmentsQuery,
 } from "@/features/appointments/api/appointments.hooks"
@@ -361,8 +359,7 @@ function CardTitleWithIcon({ icon, children }: { icon: HugeIcon; children: React
 }
 
 function commissionApplicationAction(
-	application: EnpCommissionApplication | null,
-	hearingAppointment: Appointment | undefined
+	application: EnpCommissionApplication | null
 ): { href: Route; label: string; variant: "default" | "outline" } {
 	const fallbackHref = "/enp-commission-application" as Route
 	if (!application) {
@@ -371,11 +368,9 @@ function commissionApplicationAction(
 
 	const lobbyPath = application.summaryHearing.lobbyPath?.trim()
 	if (application.status === "hearing_scheduled" && lobbyPath) {
-		const hearingInSession =
-			hearingAppointment?.status === "in_session" && hearingAppointment.canRejoin
 		return {
 			href: lobbyPath as Route,
-			label: hearingInSession ? "Join hearing" : "Open hearing lobby",
+			label: "Open hearing lobby",
 			variant: "default",
 		}
 	}
@@ -457,11 +452,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 		latestCommissionApplication?.summaryHearing.scheduledAt
 			? latestCommissionApplication.summaryHearing
 			: commissionAppsQ.data?.find(app => app.summaryHearing.scheduledAt)?.summaryHearing
-	const hearingAppointmentQ = useAppointmentQuery(latestCommissionHearing?.appointmentId ?? undefined)
-	const commissionAction = commissionApplicationAction(
-		latestCommissionApplication,
-		hearingAppointmentQ.data as Appointment | undefined
-	)
+	const commissionAction = commissionApplicationAction(latestCommissionApplication)
 	const queryClient = useQueryClient()
 	const [certificateModalOpen, setCertificateModalOpen] = React.useState(false)
 	const apptQ = useAppointmentsQuery({ page: 1, limit: 1 })
