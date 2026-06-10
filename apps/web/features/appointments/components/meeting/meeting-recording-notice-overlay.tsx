@@ -87,11 +87,19 @@ export function MeetingRecordingNoticeOverlay({
 						This meeting is being recorded
 					</DialogTitle>
 					<DialogDescription className="text-center text-xs leading-relaxed">
-						The notary has started or is preparing to record this session. By staying in the
+						{recorderLabel} has started or is preparing to record this session. By staying in the
 						meeting, you acknowledge that the session may be recorded for the notarial record. Look
 						for the red &quot;Recording&quot; timer in the header while capture is active.
 					</DialogDescription>
 				</DialogHeader>
+				<div className="bg-muted/45 border-border/80 space-y-1 rounded-md border px-3 py-2.5">
+					<p className="text-foreground text-xs font-medium">Privacy and data sharing notice</p>
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						All parties&apos; personal information will be collected and processed in accordance
+						with Republic Act No. 10173, the Data Privacy Act of 2012, and shared with the Supreme
+						Court in accordance with the Electronic Notarization Data Sharing Guidelines.
+					</p>
+				</div>
 				<DialogFooter className="flex-col gap-2 sm:flex-col">
 					<Button type="button" size="sm" className="w-full text-xs" onClick={() => setOpen(false)}>
 						Join anyway
