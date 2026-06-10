@@ -64,7 +64,7 @@ B10  ← B09,F03             (cleanup last)
 - [x] **B01** — DB: add `ena` platform role
 - [x] **B02** — DB: commission hearing tables
 - [x] **B03** — DB: link application → hearing room
-- [ ] **B04** — Contracts: commission hearing schemas
+- [x] **B04** — Contracts: commission hearing schemas
 - [ ] **B05** — Contracts: contract + register in v1
 - [ ] **B06** — Backend: `ena` role wiring + guard
 - [ ] **B07** — Backend: LiveKit roles + Egress service
