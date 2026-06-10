@@ -66,7 +66,7 @@ B10  ← B09,F03             (cleanup last)
 - [x] **B03** — DB: link application → hearing room
 - [x] **B04** — Contracts: commission hearing schemas
 - [x] **B05** — Contracts: contract + register in v1
-- [ ] **B06** — Backend: `ena` role wiring + guard
+- [x] **B06** — Backend: `ena` role wiring + guard
 - [ ] **B07** — Backend: LiveKit roles + Egress service
 - [ ] **B08** — Backend: commission-hearings module
 - [ ] **B09** — Backend: rewire `scheduleSummaryHearing`
