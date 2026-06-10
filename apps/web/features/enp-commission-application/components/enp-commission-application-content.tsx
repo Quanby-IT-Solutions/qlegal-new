@@ -16,6 +16,7 @@ import { Field, FieldDescription, FieldLabel } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
 import { Separator } from "@/core/components/ui/separator"
 import { Textarea } from "@/core/components/ui/textarea"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/core/components/ui/tooltip"
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
@@ -211,35 +212,44 @@ export function EnpCommissionApplicationContent({
 		)
 	}
 
+	const enpProfile = profile
+
 	const missingProfileFields = [
-		!profile.rollNumber?.trim() && "Roll of Attorneys number",
-		!profile.ptrNumber?.trim() && "PTR number",
-		!profile.ibpNumber?.trim() && "IBP membership number",
-		!profile.mcleNumber?.trim() && "MCLE compliance number",
-		!profile.phone?.trim() && "phone number",
-		!profile.residentialAddress?.trim() && "residential address",
-		!profile.officeAddress?.trim() && "office address",
+		!enpProfile.rollNumber?.trim() && "Roll of Attorneys number",
+		!enpProfile.ptrNumber?.trim() && "PTR number",
+		!enpProfile.ibpNumber?.trim() && "IBP membership number",
+		!enpProfile.mcleNumber?.trim() && "MCLE compliance number",
+		!enpProfile.phone?.trim() && "phone number",
+		!enpProfile.residentialAddress?.trim() && "residential address",
+		!enpProfile.officeAddress?.trim() && "office address",
 	].filter(Boolean) as string[]
 
-	const canSubmit =
-		!submitting &&
-		undertakingRules &&
-		undertakingDataSharing &&
-		Boolean(documents.good_moral) &&
-		Boolean(documents.passport_photo) &&
-		Boolean(documents.filing_fee) &&
-		Boolean(documents.enf_video_certification) &&
-		Boolean(profile.subOrgId) &&
-		missingProfileFields.length === 0
+	const missingDocumentLabels = DOCUMENT_SLOTS.filter(slot => !documents[slot.id]).map(
+		slot => slot.label
+	)
+
+	const submissionBlockers = [
+		!citizenship.trim() && "Citizenship",
+		!statement.trim() && "Qualifications statement",
+		!enpProfile.subOrgId && "ENP organization assignment",
+		...missingProfileFields.map(field => `Profile: ${field}`),
+		...missingDocumentLabels.map(label => `Document: ${label}`),
+		!undertakingRules && "Undertaking: Rules compliance",
+		!undertakingDataSharing && "Undertaking: Data sharing guidelines",
+	].filter(Boolean) as string[]
+
+	const hasSubmissionBlockers = submissionBlockers.length > 0
+	const canSubmit = !submitting && !hasSubmissionBlockers
 
 	async function onSubmit(event: React.FormEvent) {
 		event.preventDefault()
-		if (!profile?.subOrgId) {
-			toast.error("Complete your ENP profile before submitting.")
+		if (hasSubmissionBlockers) {
+			toast.error("Complete the missing application requirements before submitting.")
 			return
 		}
-		if (missingProfileFields.length > 0) {
-			toast.error("Complete the missing profile fields before submitting.")
+		const subOrgId = enpProfile.subOrgId
+		if (!subOrgId) {
+			toast.error("Complete your ENP profile before submitting.")
 			return
 		}
 
@@ -250,7 +260,7 @@ export function EnpCommissionApplicationContent({
 				if (!file) continue
 				const { fileObjectId } = await uploadEnpCommissionApplicationFile({
 					file,
-					subOrgId: profile.subOrgId,
+					subOrgId,
 				})
 				uploads[slot.id] = fileObjectId
 			}
@@ -470,9 +480,43 @@ export function EnpCommissionApplicationContent({
 							>
 								Cancel
 							</Link>
-							<Button type="submit" size="sm" disabled={!canSubmit}>
-								{submitting ? "Submitting…" : "Sign & submit to ENA"}
-							</Button>
+							<TooltipProvider delay={100}>
+								<Tooltip>
+									<TooltipTrigger
+										render={
+											<Button
+												type="submit"
+												size="sm"
+												disabled={submitting}
+												aria-disabled={!canSubmit}
+												className={cn(
+													!canSubmit &&
+														!submitting &&
+														"cursor-not-allowed opacity-70 hover:bg-primary"
+												)}
+												onClick={event => {
+													if (!hasSubmissionBlockers) return
+													event.preventDefault()
+												}}
+											>
+												{submitting ? "Submitting…" : "Sign & submit to ENA"}
+											</Button>
+										}
+									/>
+									{hasSubmissionBlockers ? (
+										<TooltipContent align="end" className="max-w-80 items-start text-left">
+											<div className="space-y-1">
+												<p className="font-medium">Complete these before submitting:</p>
+												<ul className="list-disc space-y-0.5 pl-4">
+													{submissionBlockers.map(blocker => (
+														<li key={blocker}>{blocker}</li>
+													))}
+												</ul>
+											</div>
+										</TooltipContent>
+									) : null}
+								</Tooltip>
+							</TooltipProvider>
 						</div>
 					</div>
 				</form>
