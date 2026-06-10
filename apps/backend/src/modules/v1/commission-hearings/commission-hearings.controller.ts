@@ -60,11 +60,11 @@ export class CommissionHearingsController {
 		})
 	}
 
-	@Implement(v1.commissionHearing.listForEna)
-	async listForEna(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.commissionHearing.listForEna).handler(async ({ context }) => {
+	@Implement(v1.commissionHearing.listForAdmin)
+	async listForAdmin(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.listForAdmin).handler(async ({ context }) => {
 			requireAuthSession(session)
-			return this.service.listForEna(resolveQlegalContext(context, session, req))
+			return this.service.listForAdmin(resolveQlegalContext(context, session, req))
 		})
 	}
 
@@ -121,6 +121,36 @@ export class CommissionHearingsController {
 		return implement(v1.commissionHearing.recordingStopped).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			return this.service.recordingStopped(resolveQlegalContext(context, session, req), input)
+		})
+	}
+
+	@Implement(v1.commissionHearing.getPaymentStatus)
+	async getPaymentStatus(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.getPaymentStatus).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.getHearingPaymentStatus(
+				resolveQlegalContext(context, session, req),
+				input.id
+			)
+		})
+	}
+
+	@Implement(v1.commissionHearing.createPayment)
+	async createPayment(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.createPayment).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.createHearingPayment(resolveQlegalContext(context, session, req), input.id)
+		})
+	}
+
+	@Implement(v1.commissionHearing.simulatePayment)
+	async simulatePayment(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.simulatePayment).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.simulateHearingPayment(
+				resolveQlegalContext(context, session, req),
+				input.id
+			)
 		})
 	}
 

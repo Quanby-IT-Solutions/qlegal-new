@@ -1,30 +1,38 @@
+import { Injectable, Logger } from "@nestjs/common"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
-
-import { Injectable } from "@nestjs/common"
-import { and, desc, eq, or } from "drizzle-orm"
 import { ORPCError } from "@orpc/server"
+import { and, desc, eq, inArray, or } from "drizzle-orm"
+
 import {
+	appointments,
 	commissionHearingMessages,
 	commissionHearingRoomParticipants,
 	commissionHearingRooms,
 	enpCommissionApplications,
 	fileObjects,
+	livenessValidations,
+	paymentIntents,
 	users,
 } from "@repo/db/schema"
 
-import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { db } from "@/common/database/database.client"
-import type { V1Outputs } from "@/config/contract-types"
-import { EventsService } from "@/modules/v1/events/events.service"
+import { isHitpayPaymentRequestCompleted } from "@/services/hitpay/hitpay-get-payment-request"
+import { hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
+import { HitpayService } from "@/services/hitpay/hitpay.service"
 import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
+import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import type { V1Outputs } from "@/config/contract-types"
+import { EventsService } from "@/modules/v1/events/events.service"
+import { hasRecentAllowedLocationAudit } from "@/modules/v1/sessions/location-verification.service"
 
-import { assertEnaRole } from "./lib/assert-ena"
+import { assertCommissionHearingAdminRole } from "./lib/assert-commission-hearing-admin"
 
 type CommissionHearingDto = V1Outputs["commissionHearing"]["get"]
 type ChatMessageDto = V1Outputs["commissionHearing"]["listChat"][number]
 type JoinTokenDto = V1Outputs["commissionHearing"]["issueJoinToken"]
 type LobbyCheckResultDto = V1Outputs["commissionHearing"]["lobbyCheck"]
+type HearingPaymentStatusDto = V1Outputs["commissionHearing"]["getPaymentStatus"]
 interface InviteApplicantInput {
 	id: string
 	sendEmail: boolean
@@ -50,12 +58,17 @@ interface RecordingStoppedInput {
 }
 
 type HearingRow = typeof commissionHearingRooms.$inferSelect
+type HearingPaymentIntent = typeof paymentIntents.$inferSelect
+const HEARING_FEE_PHP = 50
 
 @Injectable()
 export class CommissionHearingsService {
+	private readonly log = new Logger(CommissionHearingsService.name)
+
 	constructor(
 		private readonly livekit: LiveKitTokenService,
 		private readonly egress: LiveKitEgressService,
+		private readonly hitpay: HitpayService,
 		private readonly events: EventsService
 	) {}
 
@@ -74,8 +87,8 @@ export class CommissionHearingsService {
 		return this.shapeMany(rows)
 	}
 
-	async listForEna(ctx: QlegalSessionContext): Promise<CommissionHearingDto[]> {
-		assertEnaRole(ctx)
+	async listForAdmin(ctx: QlegalSessionContext): Promise<CommissionHearingDto[]> {
+		assertCommissionHearingAdminRole(ctx)
 		const rows = await db
 			.select()
 			.from(commissionHearingRooms)
@@ -85,7 +98,7 @@ export class CommissionHearingsService {
 	}
 
 	async openSession(ctx: QlegalSessionContext, id: string): Promise<CommissionHearingDto> {
-		assertEnaRole(ctx)
+		assertCommissionHearingAdminRole(ctx)
 		const row = await this.getRoomForEna(ctx, id)
 		if (row.status === "ended" || row.status === "cancelled") {
 			throw new ORPCError("BAD_REQUEST", { message: "Hearing is already closed" })
@@ -94,7 +107,7 @@ export class CommissionHearingsService {
 		const now = new Date()
 		let egressId = row.recordingEgressId
 		let recordingStartedAt = row.recordingStartedAt
-		if (!egressId) {
+		if (!egressId && this.egress.isConfigured()) {
 			const started = await this.egress.startRoomRecording(row.livekitRoomName)
 			egressId = started.egressId
 			recordingStartedAt = now
@@ -113,16 +126,23 @@ export class CommissionHearingsService {
 			.returning()
 
 		this.events.emitToSession(id, "commission-hearing:opened", { hearingRoomId: id })
-		this.events.emitToSession(id, "commission-hearing:recording", {
-			hearingRoomId: id,
-			status: "started",
-			startedAt: recordingStartedAt?.toISOString() ?? now.toISOString(),
-		})
+		if (egressId) {
+			this.events.emitToSession(id, "commission-hearing:recording", {
+				hearingRoomId: id,
+				status: "started",
+				startedAt: recordingStartedAt?.toISOString() ?? now.toISOString(),
+			})
+		}
+		const verificationAppointmentId = await this.ensureVerificationAppointmentForRoom(updated!)
+		await db
+			.update(appointments)
+			.set({ status: "in_session", canRejoin: true, updatedAt: now })
+			.where(eq(appointments.id, verificationAppointmentId))
 		return this.shapeOne(updated!)
 	}
 
 	async endSession(ctx: QlegalSessionContext, id: string): Promise<CommissionHearingDto> {
-		assertEnaRole(ctx)
+		assertCommissionHearingAdminRole(ctx)
 		const row = await this.getRoomForEna(ctx, id)
 		const now = new Date()
 		let recordingFileObjectId = row.recordingFileObjectId
@@ -175,6 +195,11 @@ export class CommissionHearingsService {
 			status: "stopped",
 			stoppedAt: recordingStoppedAt?.toISOString() ?? now.toISOString(),
 		})
+		const verificationAppointmentId = await this.ensureVerificationAppointmentForRoom(updated!)
+		await db
+			.update(appointments)
+			.set({ status: "ended", canRejoin: false, updatedAt: now })
+			.where(eq(appointments.id, verificationAppointmentId))
 		return this.shapeOne(updated!)
 	}
 
@@ -184,13 +209,15 @@ export class CommissionHearingsService {
 			throw new ORPCError("BAD_REQUEST", { message: "Hearing is not open" })
 		}
 
-		const participantRole: "ena" | "applicant" | null =
+		const participantRole: "admin" | "applicant" | null =
 			ctx.userId === row.enaUserId
-				? "ena"
+				? "admin"
 				: ctx.userId === row.applicantUserId
 					? "applicant"
 					: null
 		if (!participantRole) throw new ORPCError("FORBIDDEN", { message: "Not a hearing party" })
+		const verificationAppointmentId = await this.ensureVerificationAppointmentForRoom(row)
+		await this.assertHearingLobbyChecksOk(ctx.userId, verificationAppointmentId)
 
 		const ws = this.livekit.livekitWsUrl()
 		if (!ws) throw new ORPCError("SERVICE_UNAVAILABLE", { message: "LiveKit is not configured" })
@@ -200,7 +227,7 @@ export class CommissionHearingsService {
 			roomName: row.livekitRoomName,
 			identity: ctx.userId,
 			displayName,
-			role: participantRole === "ena" ? "ena_host" : "hearing_applicant",
+			role: participantRole === "admin" ? "admin_host" : "hearing_applicant",
 		})
 
 		await db
@@ -225,7 +252,7 @@ export class CommissionHearingsService {
 	}
 
 	async inviteApplicant(ctx: QlegalSessionContext, input: InviteApplicantInput) {
-		assertEnaRole(ctx)
+		assertCommissionHearingAdminRole(ctx)
 		await this.getRoomForEna(ctx, input.id)
 		const token = randomBytes(24).toString("base64url")
 		const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
@@ -242,7 +269,10 @@ export class CommissionHearingsService {
 		return { inviteUrl, expiresAt: expiresAt.toISOString() }
 	}
 
-	async lobbyCheck(ctx: QlegalSessionContext, input: LobbyCheckInput): Promise<LobbyCheckResultDto> {
+	async lobbyCheck(
+		ctx: QlegalSessionContext,
+		input: LobbyCheckInput
+	): Promise<LobbyCheckResultDto> {
 		const [row] = await db
 			.select()
 			.from(commissionHearingRooms)
@@ -264,7 +294,8 @@ export class CommissionHearingsService {
 		if (row.status === "ended") return { kind: "session_ended" as const }
 		if (row.status !== "in_session") return { kind: "wrong_status" as const, status: row.status }
 
-		const participantRole: "ena" | "applicant" = ctx.userId === row.enaUserId ? "ena" : "applicant"
+		const participantRole: "admin" | "applicant" =
+			ctx.userId === row.enaUserId ? "admin" : "applicant"
 		return {
 			kind: "ok" as const,
 			hearingRoomId: row.id,
@@ -278,7 +309,7 @@ export class CommissionHearingsService {
 	}
 
 	async recordingStarted(ctx: QlegalSessionContext, input: RecordingStartedInput) {
-		assertEnaRole(ctx)
+		assertCommissionHearingAdminRole(ctx)
 		const startedAt = input.startedAt ? new Date(input.startedAt) : new Date()
 		const [updated] = await db
 			.update(commissionHearingRooms)
@@ -287,7 +318,12 @@ export class CommissionHearingsService {
 				recordingStartedAt: startedAt,
 				updatedAt: new Date(),
 			})
-			.where(and(eq(commissionHearingRooms.id, input.id), eq(commissionHearingRooms.enaUserId, ctx.userId)))
+			.where(
+				and(
+					eq(commissionHearingRooms.id, input.id),
+					eq(commissionHearingRooms.enaUserId, ctx.userId)
+				)
+			)
 			.returning()
 		if (!updated) throw new ORPCError("NOT_FOUND", { message: "Hearing not found" })
 		this.events.emitToSession(input.id, "commission-hearing:recording", {
@@ -299,7 +335,7 @@ export class CommissionHearingsService {
 	}
 
 	async recordingStopped(ctx: QlegalSessionContext, input: RecordingStoppedInput) {
-		assertEnaRole(ctx)
+		assertCommissionHearingAdminRole(ctx)
 		const stoppedAt = input.stoppedAt ? new Date(input.stoppedAt) : new Date()
 		const [updated] = await db
 			.update(commissionHearingRooms)
@@ -308,7 +344,12 @@ export class CommissionHearingsService {
 				recordingStoppedAt: stoppedAt,
 				updatedAt: new Date(),
 			})
-			.where(and(eq(commissionHearingRooms.id, input.id), eq(commissionHearingRooms.enaUserId, ctx.userId)))
+			.where(
+				and(
+					eq(commissionHearingRooms.id, input.id),
+					eq(commissionHearingRooms.enaUserId, ctx.userId)
+				)
+			)
 			.returning()
 		if (!updated) throw new ORPCError("NOT_FOUND", { message: "Hearing not found" })
 		this.events.emitToSession(input.id, "commission-hearing:recording", {
@@ -317,6 +358,194 @@ export class CommissionHearingsService {
 			stoppedAt: stoppedAt.toISOString(),
 		})
 		return this.shapeOne(updated)
+	}
+
+	async getHearingPaymentStatus(
+		ctx: QlegalSessionContext,
+		id: string
+	): Promise<HearingPaymentStatusDto> {
+		const row = await this.getVisibleRoom(ctx, id)
+		if (ctx.userId !== row.applicantUserId) {
+			return this.shapeHearingPaymentStatus(row.id, false, null)
+		}
+
+		const succeeded = await this.findSucceededHearingPaymentIntent(row.id)
+		if (succeeded) return this.shapeHearingPaymentStatus(row.id, true, succeeded)
+
+		const active = await this.findActiveHearingPaymentIntent(row.id)
+		if (active) {
+			const synced = await this.trySyncHearingPaymentFromHitpay(active, row)
+			return this.shapeHearingPaymentStatus(row.id, true, synced ?? active)
+		}
+
+		return this.shapeHearingPaymentStatus(row.id, true, null)
+	}
+
+	async createHearingPayment(
+		ctx: QlegalSessionContext,
+		id: string
+	): Promise<HearingPaymentStatusDto> {
+		const row = await this.getVisibleRoom(ctx, id)
+		if (ctx.userId !== row.applicantUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the applicant can pay the commission hearing fee",
+			})
+		}
+		if (row.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Payment is only available while the hearing is in session",
+			})
+		}
+
+		const existingPaid = await this.findSucceededHearingPaymentIntent(row.id)
+		if (existingPaid) return this.shapeHearingPaymentStatus(row.id, true, existingPaid)
+
+		if (!this.hitpay.isConfigured()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "HitPay is not configured on this server",
+			})
+		}
+
+		const now = new Date()
+		await db
+			.update(paymentIntents)
+			.set({ status: "cancelled", updatedAt: now })
+			.where(
+				and(
+					eq(paymentIntents.hearingRoomId, row.id),
+					eq(paymentIntents.purpose, "commission_hearing"),
+					inArray(paymentIntents.status, ["pending", "processing"])
+				)
+			)
+
+		const [applicant] = await db
+			.select({ email: users.email, name: users.name })
+			.from(users)
+			.where(eq(users.id, row.applicantUserId))
+			.limit(1)
+
+		const [intent] = await db
+			.insert(paymentIntents)
+			.values({
+				userId: row.applicantUserId,
+				hearingRoomId: row.id,
+				amount: HEARING_FEE_PHP,
+				currency: "PHP",
+				status: "pending",
+				description: "Commission hearing fee",
+				purpose: "commission_hearing",
+				provider: "hitpay",
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!intent) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create payment intent" })
+		}
+
+		try {
+			const hitpayResult = await this.hitpay.createQrphPaymentRequest({
+				amountPhp: HEARING_FEE_PHP,
+				referenceNumber: intent.id,
+				purpose: "Commission hearing fee",
+				email: applicant?.email ?? undefined,
+				name: applicant?.name ?? undefined,
+			})
+
+			const [updated] = await db
+				.update(paymentIntents)
+				.set({
+					externalId: hitpayResult.id,
+					status: "processing",
+					metadata: {
+						qrCode: hitpayResult.qrCode,
+						checkoutUrl: hitpayResult.checkoutUrl ?? hitpayResult.url,
+						hitpayStatus: hitpayResult.status,
+					},
+					updatedAt: new Date(),
+				})
+				.where(eq(paymentIntents.id, intent.id))
+				.returning()
+
+			return this.shapeHearingPaymentStatus(row.id, true, updated ?? intent)
+		} catch (e) {
+			await db
+				.update(paymentIntents)
+				.set({ status: "failed", updatedAt: new Date() })
+				.where(eq(paymentIntents.id, intent.id))
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new ORPCError("BAD_GATEWAY", { message: `HitPay payment request failed: ${msg}` })
+		}
+	}
+
+	async simulateHearingPayment(
+		ctx: QlegalSessionContext,
+		id: string
+	): Promise<HearingPaymentStatusDto> {
+		if (!hitpayDevSandboxTestEnabled()) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Hearing payment simulation is only available in development with HitPay sandbox",
+			})
+		}
+		const row = await this.getVisibleRoom(ctx, id)
+		if (ctx.userId !== row.applicantUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the applicant can simulate commission hearing payment",
+			})
+		}
+
+		const succeeded = await this.findSucceededHearingPaymentIntent(row.id)
+		if (succeeded) return this.shapeHearingPaymentStatus(row.id, true, succeeded)
+
+		const now = new Date()
+		const active = await this.findActiveHearingPaymentIntent(row.id)
+		let finalIntent = active
+		if (active) {
+			const [updated] = await db
+				.update(paymentIntents)
+				.set({
+					status: "succeeded",
+					paidAt: now,
+					updatedAt: now,
+					metadata: {
+						...(typeof active.metadata === "object" && active.metadata
+							? (active.metadata as Record<string, unknown>)
+							: {}),
+						simulatedSandbox: true,
+					},
+				})
+				.where(eq(paymentIntents.id, active.id))
+				.returning()
+			finalIntent = updated ?? active
+		} else {
+			const [inserted] = await db
+				.insert(paymentIntents)
+				.values({
+					userId: row.applicantUserId,
+					hearingRoomId: row.id,
+					amount: HEARING_FEE_PHP,
+					currency: "PHP",
+					status: "succeeded",
+					paidAt: now,
+					description: "Commission hearing fee (sandbox simulated)",
+					purpose: "commission_hearing",
+					provider: "hitpay",
+					metadata: { simulatedSandbox: true },
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+			finalIntent = inserted ?? null
+		}
+
+		if (!finalIntent) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Could not record simulated payment",
+			})
+		}
+
+		this.emitHearingPaymentUpdated(row.id, row.applicantUserId, row.enaUserId, finalIntent.paidAt)
+		return this.shapeHearingPaymentStatus(row.id, true, finalIntent)
 	}
 
 	async listChat(ctx: QlegalSessionContext, id: string): Promise<ChatMessageDto[]> {
@@ -366,7 +595,8 @@ export class CommissionHearingsService {
 			.from(enpCommissionApplications)
 			.where(eq(enpCommissionApplications.id, applicationId))
 			.limit(1)
-		if (!application) throw new ORPCError("NOT_FOUND", { message: "Commission application not found" })
+		if (!application)
+			throw new ORPCError("NOT_FOUND", { message: "Commission application not found" })
 
 		const [existing] = await db
 			.select()
@@ -374,15 +604,31 @@ export class CommissionHearingsService {
 			.where(eq(commissionHearingRooms.applicationId, applicationId))
 			.limit(1)
 		if (existing) {
+			const verificationAppointmentId = await this.ensureVerificationAppointmentForRoom({
+				...existing,
+				enaUserId,
+				scheduledAt,
+				instructions: instructions ?? null,
+			})
 			const [updated] = await db
 				.update(commissionHearingRooms)
 				.set({ scheduledAt, instructions: instructions ?? null, enaUserId, updatedAt: new Date() })
 				.where(eq(commissionHearingRooms.id, existing.id))
 				.returning()
+			await db
+				.update(appointments)
+				.set({
+					clientUserId: enaUserId,
+					scheduledAt,
+					notes: instructions ?? null,
+					updatedAt: new Date(),
+				})
+				.where(eq(appointments.id, verificationAppointmentId))
 			return updated!
 		}
 
 		const id = randomUUID()
+		const verificationAppointmentId = randomUUID()
 		const [created] = await db
 			.insert(commissionHearingRooms)
 			.values({
@@ -395,6 +641,34 @@ export class CommissionHearingsService {
 				instructions: instructions ?? null,
 			})
 			.returning()
+		await db.insert(appointments).values({
+			id: verificationAppointmentId,
+			clientUserId: enaUserId,
+			enpUserId: application.applicantUserId,
+			title: "Commission summary hearing",
+			description: "Electronic notarial commission application summary hearing.",
+			status: "confirmed",
+			kind: "commission_hearing",
+			scheduledAt,
+			durationMinutes: 60,
+			location: "Remote audiovisual hearing",
+			meetingUrl: `/commission-hearings/${id}/lobby`,
+			notes: instructions ?? null,
+			notarizationType: "acknowledgment",
+			sessionMode: "remote",
+			confirmedAt: new Date(),
+			canStart: true,
+			canRejoin: false,
+			createdAt: new Date(),
+			updatedAt: new Date(),
+		})
+		await db
+			.update(enpCommissionApplications)
+			.set({
+				summaryHearingAppointmentId: verificationAppointmentId,
+				updatedAt: new Date(),
+			})
+			.where(eq(enpCommissionApplications.id, applicationId))
 		return created!
 	}
 
@@ -421,10 +695,150 @@ export class CommissionHearingsService {
 		const [row] = await db
 			.select()
 			.from(commissionHearingRooms)
-			.where(and(eq(commissionHearingRooms.id, id), eq(commissionHearingRooms.enaUserId, ctx.userId)))
+			.where(
+				and(eq(commissionHearingRooms.id, id), eq(commissionHearingRooms.enaUserId, ctx.userId))
+			)
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: "Hearing not found" })
 		return row
+	}
+
+	private async findSucceededHearingPaymentIntent(hearingRoomId: string) {
+		const [row] = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.hearingRoomId, hearingRoomId),
+					eq(paymentIntents.purpose, "commission_hearing"),
+					eq(paymentIntents.status, "succeeded")
+				)
+			)
+			.orderBy(desc(paymentIntents.paidAt))
+			.limit(1)
+		return row ?? null
+	}
+
+	private async findActiveHearingPaymentIntent(hearingRoomId: string) {
+		const [row] = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.hearingRoomId, hearingRoomId),
+					eq(paymentIntents.purpose, "commission_hearing"),
+					inArray(paymentIntents.status, ["pending", "processing"])
+				)
+			)
+			.orderBy(desc(paymentIntents.createdAt))
+			.limit(1)
+		return row ?? null
+	}
+
+	private hearingPaymentMetadata(row: HearingPaymentIntent): {
+		qrCode: string | null
+		checkoutUrl: string | null
+	} {
+		const meta = row.metadata
+		if (!meta || typeof meta !== "object") return { qrCode: null, checkoutUrl: null }
+		const m = meta as Record<string, unknown>
+		return {
+			qrCode: typeof m.qrCode === "string" ? m.qrCode : null,
+			checkoutUrl: typeof m.checkoutUrl === "string" ? m.checkoutUrl : null,
+		}
+	}
+
+	private shapeHearingPaymentStatus(
+		hearingRoomId: string,
+		required: boolean,
+		intent: HearingPaymentIntent | null
+	): HearingPaymentStatusDto {
+		const paid = !required || intent?.status === "succeeded"
+		const meta = intent ? this.hearingPaymentMetadata(intent) : { qrCode: null, checkoutUrl: null }
+		const status =
+			intent?.status === "pending" ||
+			intent?.status === "processing" ||
+			intent?.status === "succeeded" ||
+			intent?.status === "failed"
+				? intent.status
+				: "none"
+
+		return {
+			hearingRoomId,
+			amountPhp: HEARING_FEE_PHP,
+			required,
+			paid,
+			status,
+			paymentIntentId: intent?.id ?? null,
+			qrCode: paid ? null : meta.qrCode,
+			checkoutUrl: paid ? null : meta.checkoutUrl,
+			sandboxTestMode: hitpayDevSandboxTestEnabled(),
+			paidAt: intent?.paidAt?.toISOString() ?? null,
+		}
+	}
+
+	private emitHearingPaymentUpdated(
+		hearingRoomId: string,
+		applicantUserId: string,
+		enaUserId: string,
+		paidAt?: Date | null
+	) {
+		const payload = {
+			hearingRoomId,
+			status: "succeeded" as const,
+			paidAt: paidAt?.toISOString() ?? null,
+		}
+		this.events.emitToUser(applicantUserId, "commission-hearing:payment-updated", payload)
+		if (enaUserId !== applicantUserId) {
+			this.events.emitToUser(enaUserId, "commission-hearing:payment-updated", payload)
+		}
+	}
+
+	private async trySyncHearingPaymentFromHitpay(
+		intent: HearingPaymentIntent,
+		row: HearingRow
+	): Promise<HearingPaymentIntent | null> {
+		if (!this.hitpay.isConfigured()) return null
+		if (intent.purpose !== "commission_hearing") return null
+		if (intent.status !== "pending" && intent.status !== "processing") return null
+		const externalId = intent.externalId?.trim()
+		if (!externalId) return null
+
+		try {
+			const remote = await this.hitpay.getPaymentRequest(externalId)
+			if (!isHitpayPaymentRequestCompleted(remote.status)) return null
+			if (remote.referenceNumber && remote.referenceNumber !== intent.id) {
+				this.log.warn(
+					`HitPay sync reference mismatch for hearing intent ${intent.id}: expected ${intent.id}, got ${remote.referenceNumber}`
+				)
+				return null
+			}
+			if (Math.floor(intent.amount) !== remote.amountPhp) {
+				this.log.warn(
+					`HitPay sync amount mismatch for hearing intent ${intent.id}: expected ${intent.amount}, got ${remote.amountPhp}`
+				)
+				return null
+			}
+
+			const now = new Date()
+			const [updated] = await db
+				.update(paymentIntents)
+				.set({
+					status: "succeeded",
+					paidAt: now,
+					updatedAt: now,
+					...(remote.id && !intent.externalId ? { externalId: remote.id } : {}),
+				})
+				.where(eq(paymentIntents.id, intent.id))
+				.returning()
+			const finalIntent = updated ?? intent
+			this.emitHearingPaymentUpdated(row.id, row.applicantUserId, row.enaUserId, finalIntent.paidAt)
+			return finalIntent
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`HitPay hearing payment sync failed for intent ${intent.id}: ${msg}`)
+			return null
+		}
 	}
 
 	private async shapeMany(rows: HearingRow[]): Promise<CommissionHearingDto[]> {
@@ -432,7 +846,12 @@ export class CommissionHearingsService {
 	}
 
 	private async shapeOne(row: HearingRow): Promise<CommissionHearingDto> {
-		const [applicant] = await db.select().from(users).where(eq(users.id, row.applicantUserId)).limit(1)
+		const [applicant] = await db
+			.select()
+			.from(users)
+			.where(eq(users.id, row.applicantUserId))
+			.limit(1)
+		const verificationAppointmentId = await this.ensureVerificationAppointmentForRoom(row)
 		return {
 			id: row.id,
 			applicationId: row.applicationId,
@@ -448,13 +867,81 @@ export class CommissionHearingsService {
 			endedAt: row.endedAt?.toISOString() ?? null,
 			recordingActive: Boolean(row.recordingEgressId && !row.recordingStoppedAt),
 			lobbyPath: `/commission-hearings/${row.id}/lobby`,
+			verificationAppointmentId,
 			createdAt: row.createdAt,
 			updatedAt: row.updatedAt,
 		}
 	}
 
+	private async ensureVerificationAppointmentForRoom(row: HearingRow): Promise<string> {
+		const [application] = await db
+			.select({ verificationAppointmentId: enpCommissionApplications.summaryHearingAppointmentId })
+			.from(enpCommissionApplications)
+			.where(eq(enpCommissionApplications.id, row.applicationId))
+			.limit(1)
+		if (application?.verificationAppointmentId) return application.verificationAppointmentId
+
+		const id = randomUUID()
+		const now = new Date()
+		await db.insert(appointments).values({
+			id,
+			clientUserId: row.enaUserId,
+			enpUserId: row.applicantUserId,
+			title: "Commission summary hearing",
+			description: "Electronic notarial commission application summary hearing.",
+			status:
+				row.status === "in_session" ? "in_session" : row.status === "ended" ? "ended" : "confirmed",
+			kind: "commission_hearing",
+			scheduledAt: row.scheduledAt ?? now,
+			durationMinutes: 60,
+			location: "Remote audiovisual hearing",
+			meetingUrl: `/commission-hearings/${row.id}/lobby`,
+			notes: row.instructions,
+			notarizationType: "acknowledgment",
+			sessionMode: "remote",
+			confirmedAt: now,
+			canStart: true,
+			canRejoin: row.status === "in_session",
+			createdAt: now,
+			updatedAt: now,
+		})
+		await db
+			.update(enpCommissionApplications)
+			.set({ summaryHearingAppointmentId: id, updatedAt: now })
+			.where(eq(enpCommissionApplications.id, row.applicationId))
+		return id
+	}
+
+	private async assertHearingLobbyChecksOk(userId: string, verificationAppointmentId: string) {
+		const [passedLiveness] = await db
+			.select({ id: livenessValidations.id })
+			.from(livenessValidations)
+			.where(
+				and(
+					eq(livenessValidations.userId, userId),
+					eq(livenessValidations.appointmentId, verificationAppointmentId),
+					eq(livenessValidations.status, "pass")
+				)
+			)
+			.limit(1)
+		if (!passedLiveness) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Complete the session liveness check in the lobby before joining the hearing.",
+			})
+		}
+		if (!(await hasRecentAllowedLocationAudit(userId, verificationAppointmentId))) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Complete the location verification in the lobby before joining the hearing.",
+			})
+		}
+	}
+
 	private async displayNameForUser(userId: string): Promise<string> {
-		const [user] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, userId)).limit(1)
+		const [user] = await db
+			.select({ name: users.name, email: users.email })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
 		return user?.name || user?.email || "Participant"
 	}
 
