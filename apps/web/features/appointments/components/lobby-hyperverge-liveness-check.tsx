@@ -22,6 +22,7 @@ interface LobbyHypervergeLivenessCheckProps {
 	appointmentId: string
 	guestInviteToken?: string | null
 	returnShell?: "site" | "admin"
+	returnPath?: string
 	/** When true, parent enables "Enter encrypted meeting". */
 	onVerifiedChange: (verified: boolean) => void
 }
@@ -30,6 +31,7 @@ export function LobbyHypervergeLivenessCheck({
 	appointmentId,
 	guestInviteToken,
 	returnShell = "site",
+	returnPath,
 	onVerifiedChange,
 }: LobbyHypervergeLivenessCheckProps) {
 	const statusQ = useSessionLivenessStatusQuery(appointmentId, guestInviteToken)
@@ -50,11 +52,13 @@ export function LobbyHypervergeLivenessCheck({
 			const startMutate = startMut.mutateAsync as unknown as (vars: {
 				appointmentId: string
 				returnShell?: "site" | "admin"
+				returnPath?: string
 				guestInviteToken?: string
 			}) => Promise<{ redirectUrl?: string | null }>
 			const result = await startMutate({
 				appointmentId,
 				returnShell,
+				...(returnPath ? { returnPath } : {}),
 				...(guestInviteToken ? { guestInviteToken } : {}),
 			})
 			if (!result.redirectUrl) {
@@ -83,7 +87,7 @@ export function LobbyHypervergeLivenessCheck({
 			</CardHeader>
 			<CardContent className="space-y-3">
 				<div className="flex flex-wrap items-center gap-2">
-					<span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+					<span className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 						Liveness
 					</span>
 					<Badge variant="outline">
@@ -100,7 +104,7 @@ export function LobbyHypervergeLivenessCheck({
 						Liveness check complete for this booking. Confirm your location below to continue.
 					</p>
 				)}
-				{lastError ? <p className="text-destructive text-sm break-words">{lastError}</p> : null}
+				{lastError ? <p className="text-destructive break-words text-sm">{lastError}</p> : null}
 			</CardContent>
 		</Card>
 	)
