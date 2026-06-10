@@ -472,6 +472,7 @@ export class AuthProfileService {
 				commissionValidation: mapCommissionValidation(enpRow),
 				governmentIdExpiry: calendarYmdFromDate(enpRow.governmentIdValidUntil ?? undefined),
 				governmentIdValidation: mapGovernmentIdValidation(enpRow),
+				termsAcceptedAt: userRow.termsAcceptedAt?.toISOString() ?? null,
 				createdAt: ensureSerializableDate(userRow.createdAt),
 				updatedAt: ensureSerializableDate(userRow.updatedAt),
 			}
@@ -528,6 +529,7 @@ export class AuthProfileService {
 				commissionValidation: enpInProgress && enpRow ? mapCommissionValidation(enpRow) : null,
 				governmentIdExpiry: calendarYmdFromDate(clientRow.governmentIdValidUntil ?? undefined),
 				governmentIdValidation: mapGovernmentIdValidation(clientRow),
+				termsAcceptedAt: userRow.termsAcceptedAt?.toISOString() ?? null,
 				createdAt: ensureSerializableDate(userRow.createdAt),
 				updatedAt: ensureSerializableDate(userRow.updatedAt),
 			}
@@ -573,9 +575,16 @@ export class AuthProfileService {
 			commissionValidation: null,
 			governmentIdExpiry: null,
 			governmentIdValidation: null,
+			termsAcceptedAt: userRow.termsAcceptedAt?.toISOString() ?? null,
 			createdAt: ensureSerializableDate(userRow.createdAt),
 			updatedAt: ensureSerializableDate(userRow.updatedAt),
 		}
+	}
+
+	async acceptTerms(userId: string): Promise<{ acceptedAt: string }> {
+		const now = new Date()
+		await db.update(users).set({ termsAcceptedAt: now, updatedAt: now }).where(eq(users.id, userId))
+		return { acceptedAt: now.toISOString() }
 	}
 
 	async updateProfile(userId: string, data: UpdateProfileInput): Promise<UserProfileDto> {

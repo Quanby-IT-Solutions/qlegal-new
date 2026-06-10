@@ -118,4 +118,13 @@ export const authProfileContract = {
 		})
 		.input(SnoozeGovernmentIdExpiryWarningSchema)
 		.output(UserProfileSchema),
+
+	acceptTerms: oc
+		.route({
+			method: "POST",
+			path: "/profile/me/accept-terms",
+			summary: "Record explicit T&C / Data Privacy Act acceptance for the current user",
+			tags: ["Auth Profile"],
+		})
+		.output(z.object({ acceptedAt: z.string().datetime() })),
 }

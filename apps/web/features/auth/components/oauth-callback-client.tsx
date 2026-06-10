@@ -13,6 +13,9 @@ interface OAuthCallbackMfaClient {
 	emailMfa: {
 		requestOtp: () => Promise<{ expiresAt: string; resendAvailableAt: string }>
 	}
+	authProfile: {
+		acceptTerms: () => Promise<{ acceptedAt: string }>
+	}
 }
 
 export function OAuthCallbackClient() {
@@ -30,6 +33,18 @@ export function OAuthCallbackClient() {
 
 		void (async () => {
 			clearPendingOAuthRole()
+
+			// If the user explicitly consented to terms before the OAuth redirect,
+			// persist acceptance to the DB now so the dashboard modal is skipped.
+			try {
+				if (sessionStorage.getItem("ql-terms-consented") === "1") {
+					sessionStorage.removeItem("ql-terms-consented")
+					await (orpcClient as unknown as OAuthCallbackMfaClient).authProfile.acceptTerms()
+				}
+			} catch (error) {
+				console.error("[OAuth] acceptTerms after consent flag failed", error)
+			}
+
 			try {
 				await (orpcClient as unknown as OAuthCallbackMfaClient).emailMfa.requestOtp()
 			} catch (error) {
