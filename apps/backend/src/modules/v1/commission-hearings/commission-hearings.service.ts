@@ -42,9 +42,15 @@ interface InviteApplicantInput {
 	recipientEmail?: string
 }
 
+interface JoinTokenInput {
+	id: string
+	oppositionToken?: string
+}
+
 interface LobbyCheckInput {
 	id: string
 	inviteToken?: string
+	oppositionToken?: string
 }
 
 interface FileOppositionInput {
@@ -226,18 +232,30 @@ export class CommissionHearingsService {
 		return this.shapeOne(updated!)
 	}
 
-	async issueJoinToken(ctx: QlegalSessionContext, id: string): Promise<JoinTokenDto> {
-		const row = await this.getVisibleRoom(ctx, id)
+	async issueJoinToken(ctx: QlegalSessionContext, input: JoinTokenInput): Promise<JoinTokenDto> {
+		if (!ctx.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [row] = await db
+			.select()
+			.from(commissionHearingRooms)
+			.where(eq(commissionHearingRooms.id, input.id))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: "Hearing not found" })
 		if (row.status !== "in_session") {
 			throw new ORPCError("BAD_REQUEST", { message: "Hearing is not open" })
 		}
 
-		const participantRole: "admin" | "applicant" | null =
+		const oppositorAccess =
+			ctx.userId === row.enaUserId || ctx.userId === row.applicantUserId
+				? null
+				: await this.resolveOppositorAccess(row.id, ctx.userId, input.oppositionToken)
+		const participantRole: "admin" | "applicant" | "hearing_oppositor" | null =
 			ctx.userId === row.enaUserId
 				? "admin"
 				: ctx.userId === row.applicantUserId
 					? "applicant"
-					: null
+					: oppositorAccess
+						? "hearing_oppositor"
+						: null
 		if (!participantRole) throw new ORPCError("FORBIDDEN", { message: "Not a hearing party" })
 		const verificationAppointmentId = await this.ensureVerificationAppointmentForRoom(row)
 		await this.assertHearingLobbyChecksOk(ctx.userId, verificationAppointmentId)
@@ -248,12 +266,20 @@ export class CommissionHearingsService {
 		const ws = this.livekit.livekitWsUrl()
 		if (!ws) throw new ORPCError("SERVICE_UNAVAILABLE", { message: "LiveKit is not configured" })
 
-		const displayName = await this.displayNameForUser(ctx.userId)
+		const displayName =
+			participantRole === "hearing_oppositor"
+				? (oppositorAccess?.oppositorName ?? (await this.displayNameForUser(ctx.userId)))
+				: await this.displayNameForUser(ctx.userId)
 		const token = await this.livekit.mintParticipantToken({
 			roomName: row.livekitRoomName,
 			identity: ctx.userId,
 			displayName,
-			role: participantRole === "admin" ? "admin_host" : "hearing_applicant",
+			role:
+				participantRole === "admin"
+					? "admin_host"
+					: participantRole === "hearing_oppositor"
+						? "hearing_oppositor"
+						: "hearing_applicant",
 		})
 
 		await db
@@ -306,28 +332,36 @@ export class CommissionHearingsService {
 			.limit(1)
 		if (!row) return { kind: "not_found" as const }
 
+		let oppositorAccess: OppositionRow | null = null
 		if (ctx.userId !== row.enaUserId && ctx.userId !== row.applicantUserId) {
-			if (!input.inviteToken) return { kind: "forbidden" as const }
-			if (!row.applicantInviteTokenHash) return { kind: "invite_invalid" as const }
-			if (this.hashInviteToken(input.inviteToken) !== row.applicantInviteTokenHash) {
+			const resolved = await this.resolveOppositorAccess(row.id, ctx.userId, input.oppositionToken)
+			if (resolved) {
+				oppositorAccess = resolved
+			} else if (input.oppositionToken) {
 				return { kind: "invite_invalid" as const }
-			}
-			if (row.applicantInviteExpiresAt && row.applicantInviteExpiresAt < new Date()) {
-				return { kind: "invite_expired" as const }
+			} else {
+				if (!input.inviteToken) return { kind: "forbidden" as const }
+				if (!row.applicantInviteTokenHash) return { kind: "invite_invalid" as const }
+				if (this.hashInviteToken(input.inviteToken) !== row.applicantInviteTokenHash) {
+					return { kind: "invite_invalid" as const }
+				}
+				if (row.applicantInviteExpiresAt && row.applicantInviteExpiresAt < new Date()) {
+					return { kind: "invite_expired" as const }
+				}
 			}
 		}
 
 		if (row.status === "ended") return { kind: "session_ended" as const }
 		if (row.status !== "in_session") return { kind: "wrong_status" as const, status: row.status }
 
-		const participantRole: "admin" | "applicant" =
-			ctx.userId === row.enaUserId ? "admin" : "applicant"
+		const participantRole: "admin" | "applicant" | "hearing_oppositor" =
+			ctx.userId === row.enaUserId ? "admin" : oppositorAccess ? "hearing_oppositor" : "applicant"
 		return {
 			kind: "ok" as const,
 			hearingRoomId: row.id,
 			livekitRoomName: row.livekitRoomName,
 			participantRole,
-			displayName: await this.displayNameForUser(ctx.userId),
+			displayName: oppositorAccess?.oppositorName ?? (await this.displayNameForUser(ctx.userId)),
 			applicantName: await this.displayNameForUser(row.applicantUserId),
 			scheduledAt: row.scheduledAt?.toISOString() ?? null,
 			status: row.status,
@@ -862,8 +896,17 @@ export class CommissionHearingsService {
 				)
 			)
 			.limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: "Hearing not found" })
-		return row
+		if (row) return row
+
+		const opposition = await this.resolveOppositorAccess(id, ctx.userId)
+		if (!opposition) throw new ORPCError("NOT_FOUND", { message: "Hearing not found" })
+		const [oppositionRoom] = await db
+			.select()
+			.from(commissionHearingRooms)
+			.where(eq(commissionHearingRooms.id, id))
+			.limit(1)
+		if (!oppositionRoom) throw new ORPCError("NOT_FOUND", { message: "Hearing not found" })
+		return oppositionRoom
 	}
 
 	private async getRoomForEna(ctx: QlegalSessionContext, id: string): Promise<HearingRow> {
@@ -1014,6 +1057,47 @@ export class CommissionHearingsService {
 			this.log.warn(`HitPay hearing payment sync failed for intent ${intent.id}: ${msg}`)
 			return null
 		}
+	}
+
+	private async resolveOppositorAccess(
+		hearingRoomId: string,
+		userId: string,
+		oppositionToken?: string
+	): Promise<OppositionRow | null> {
+		const tokenHash = oppositionToken ? this.hashInviteToken(oppositionToken) : null
+		let row: OppositionRow | undefined
+		if (tokenHash) {
+			const [byToken] = await db
+				.select()
+				.from(commissionHearingOppositions)
+				.where(
+					and(
+						eq(commissionHearingOppositions.hearingRoomId, hearingRoomId),
+						eq(commissionHearingOppositions.accessTokenHash, tokenHash)
+					)
+				)
+				.orderBy(desc(commissionHearingOppositions.updatedAt))
+				.limit(1)
+			row = byToken
+		}
+		if (!row) {
+			const [byUser] = await db
+				.select()
+				.from(commissionHearingOppositions)
+				.where(
+					and(
+						eq(commissionHearingOppositions.hearingRoomId, hearingRoomId),
+						eq(commissionHearingOppositions.oppositorUserId, userId),
+						eq(commissionHearingOppositions.status, "access_granted")
+					)
+				)
+				.orderBy(desc(commissionHearingOppositions.updatedAt))
+				.limit(1)
+			row = byUser
+		}
+		if (!row) return null
+		if (row.accessExpiresAt && row.accessExpiresAt < new Date()) return null
+		return row
 	}
 
 	private async assertOppositionFileOwnedByUser(

@@ -92,7 +92,10 @@ export class CommissionHearingsController {
 	async issueJoinToken(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.commissionHearing.issueJoinToken).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			return this.service.issueJoinToken(resolveQlegalContext(context, session, req), input.id)
+			return this.service.issueJoinToken(resolveQlegalContext(context, session, req), {
+				id: String(input.id),
+				oppositionToken: input.oppositionToken,
+			})
 		})
 	}
 
