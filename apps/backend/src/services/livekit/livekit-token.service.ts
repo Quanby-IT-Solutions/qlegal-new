@@ -7,8 +7,9 @@ export type LiveKitParticipantRole =
 	| "enp"
 	| "client"
 	| "guest_signer"
-	| "ena_host"
+	| "admin_host"
 	| "hearing_applicant"
+	| "hearing_oppositor"
 
 @Injectable()
 export class LiveKitTokenService {
