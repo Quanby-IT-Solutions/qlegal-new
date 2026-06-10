@@ -8,7 +8,6 @@ import type {
 	SubmitEnpCommissionApplication,
 } from "@repo/contracts"
 import {
-	appointments,
 	enpCommissionApplicationDocuments,
 	enpCommissionApplicationRequirementEnum,
 	enpCommissionApplications,
@@ -19,8 +18,8 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { env } from "@/config/env.config"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { CommissionHearingsService } from "@/modules/v1/commission-hearings/commission-hearings.service"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 const REQUIRED_KEYS = enpCommissionApplicationRequirementEnum
@@ -36,79 +35,13 @@ function formatApplicantName(row: {
 }
 
 function isReviewerRole(role: QlegalSessionContext["role"]): boolean {
-	return role === "admin" || role === "super_admin" || role === "sub_org_admin"
-}
-
-function hearingCanStartAt(scheduledAt: Date, now: Date): boolean {
-	const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
-	const startMs = scheduledAt.getTime() - lead * 60_000
-	const endMs = scheduledAt.getTime() + 60 * 60_000
-	const t = now.getTime()
-	return t >= startMs && t < endMs
-}
-
-async function upsertSummaryHearingAppointment(args: {
-	enaUserId: string
-	applicantUserId: string
-	applicantName: string
-	scheduledAt: Date
-	instructions: string | null
-	existingAppointmentId: string | null
-}): Promise<string> {
-	const now = new Date()
-	const title = `Virtual Summary Hearing — ${args.applicantName}`
-	const notes = args.instructions
-
-	if (args.existingAppointmentId) {
-		const [existing] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, args.existingAppointmentId))
-			.limit(1)
-		if (existing && existing.kind === "commission_hearing") {
-			await db
-				.update(appointments)
-				.set({
-					scheduledAt: args.scheduledAt,
-					notes,
-					status: existing.status === "in_session" ? "in_session" : "confirmed",
-					canStart: hearingCanStartAt(args.scheduledAt, now),
-					updatedAt: now,
-				})
-				.where(eq(appointments.id, existing.id))
-			return existing.id
-		}
-	}
-
-	const [created] = await db
-		.insert(appointments)
-		.values({
-			clientUserId: args.enaUserId,
-			enpUserId: args.applicantUserId,
-			title,
-			description: "Electronic Notarial Commission virtual summary hearing",
-			status: "confirmed",
-			scheduledAt: args.scheduledAt,
-			durationMinutes: 60,
-			kind: "commission_hearing",
-			notarizationType: "acknowledgment",
-			sessionMode: "remote",
-			notes,
-			confirmedAt: now,
-			canStart: hearingCanStartAt(args.scheduledAt, now),
-			updatedAt: now,
-		})
-		.returning({ id: appointments.id })
-
-	if (!created) {
-		throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create hearing room" })
-	}
-
-	return created.id
+	return role === "admin" || role === "super_admin" || role === "sub_org_admin" || role === "ena"
 }
 
 @Injectable()
 export class EnpCommissionApplicationsService {
+	constructor(private readonly commissionHearings: CommissionHearingsService) {}
+
 	async submit(
 		ctx: QlegalSessionContext,
 		input: SubmitEnpCommissionApplication
@@ -284,25 +217,12 @@ export class EnpCommissionApplicationsService {
 			})
 		}
 
-		const [applicant] = await db
-			.select({
-				prefix: enpProfiles.prefix,
-				firstName: enpProfiles.firstName,
-				lastName: enpProfiles.lastName,
-				suffix: enpProfiles.suffix,
-			})
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, row.applicantUserId))
-			.limit(1)
-
-		const appointmentId = await upsertSummaryHearingAppointment({
-			enaUserId: ctx.userId,
-			applicantUserId: row.applicantUserId,
-			applicantName: applicant ? formatApplicantName(applicant) : "ENP Applicant",
+		const hearingRoom = await this.commissionHearings.createRoomForApplication(
+			row.id,
 			scheduledAt,
-			instructions: input.instructions?.trim() || null,
-			existingAppointmentId: row.summaryHearingAppointmentId,
-		})
+			input.instructions?.trim() || undefined,
+			ctx.userId
+		)
 
 		const now = new Date()
 		const [updated] = await db
@@ -310,7 +230,8 @@ export class EnpCommissionApplicationsService {
 			.set({
 				status: "hearing_scheduled",
 				summaryHearingScheduledAt: scheduledAt,
-				summaryHearingAppointmentId: appointmentId,
+				summaryHearingRoomId: hearingRoom.id,
+				summaryHearingAppointmentId: null,
 				summaryHearingMeetingUrl: null,
 				summaryHearingInstructions: input.instructions?.trim() || null,
 				summaryHearingScheduledByUserId: ctx.userId,
@@ -434,10 +355,13 @@ export class EnpCommissionApplicationsService {
 					scheduledAt: row.summaryHearingScheduledAt
 						? dateToIsoOrEpoch(row.summaryHearingScheduledAt)
 						: null,
+					roomId: row.summaryHearingRoomId,
 					appointmentId: row.summaryHearingAppointmentId,
-					lobbyPath: row.summaryHearingAppointmentId
-						? `/appointments/${row.summaryHearingAppointmentId}/lobby`
-						: null,
+					lobbyPath: row.summaryHearingRoomId
+						? `/commission-hearings/${row.summaryHearingRoomId}/lobby`
+						: row.summaryHearingAppointmentId
+							? `/appointments/${row.summaryHearingAppointmentId}/lobby`
+							: null,
 					instructions: row.summaryHearingInstructions,
 					scheduledByUserId: row.summaryHearingScheduledByUserId,
 				},

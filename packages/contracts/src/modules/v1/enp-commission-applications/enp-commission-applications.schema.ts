@@ -12,9 +12,11 @@ export const EnpCommissionApplicationStatusEnum = z.enum([
 
 export const EnpCommissionSummaryHearingSchema = z.object({
 	scheduledAt: z.string().nullable(),
-	/** qLegal appointment backing the encrypted videoconference room */
+	/** Dedicated ENA commission hearing room. */
+	roomId: z.string().nullable(),
+	/** @deprecated Legacy qLegal appointment backing older hearing rows. */
 	appointmentId: z.string().nullable(),
-	/** In-app lobby path, e.g. /appointments/{id}/lobby */
+	/** In-app lobby path, e.g. /commission-hearings/{id}/lobby */
 	lobbyPath: z.string().nullable(),
 	instructions: z.string().nullable(),
 	scheduledByUserId: z.string().nullable(),

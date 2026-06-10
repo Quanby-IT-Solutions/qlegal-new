@@ -69,7 +69,7 @@ B10  ← B09,F03             (cleanup last)
 - [x] **B06** — Backend: `ena` role wiring + guard
 - [x] **B07** — Backend: LiveKit roles + Egress service
 - [x] **B08** — Backend: commission-hearings module
-- [ ] **B09** — Backend: rewire `scheduleSummaryHearing`
+- [x] **B09** — Backend: rewire `scheduleSummaryHearing`
 - [ ] **F01** — Frontend: API hooks
 - [ ] **F02** — Frontend: UI components
 - [ ] **F03** — Frontend: routes + entry points
