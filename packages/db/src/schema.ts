@@ -232,6 +232,7 @@ export const fileObjects = createTable(
 				| "registry_pdf"
 				| "appointment_attachment"
 				| "commission_application"
+				| "commission_opposition"
 				| "compliance_export"
 			>(),
 		virusScanStatus: t

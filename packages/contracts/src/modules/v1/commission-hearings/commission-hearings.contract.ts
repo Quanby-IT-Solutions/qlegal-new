@@ -4,13 +4,19 @@ import { z } from "zod"
 import {
 	CommissionHearingChatMessageSchema,
 	CommissionHearingIdSchema,
+	CommissionHearingJoinTokenInputSchema,
 	CommissionHearingJoinTokenSchema,
 	CommissionHearingLobbyCheckInputSchema,
 	CommissionHearingLobbyCheckResultSchema,
+	CommissionHearingOppositionApplicationIdSchema,
+	CommissionHearingOppositionIdSchema,
+	CommissionHearingOppositionSchema,
 	CommissionHearingPaymentStatusSchema,
 	CommissionHearingRecordingStartedSchema,
 	CommissionHearingRecordingStoppedSchema,
 	CommissionHearingSchema,
+	DecideCommissionHearingOppositionSchema,
+	FileCommissionHearingOppositionSchema,
 	InviteCommissionApplicantResultSchema,
 	InviteCommissionApplicantSchema,
 	SendCommissionHearingChatSchema,
@@ -74,7 +80,7 @@ export const commissionHearingsContract = {
 			summary: "Mint a LiveKit token for the admin host or applicant",
 			tags,
 		})
-		.input(CommissionHearingIdSchema)
+		.input(CommissionHearingJoinTokenInputSchema)
 		.output(CommissionHearingJoinTokenSchema),
 
 	inviteApplicant: oc
@@ -166,4 +172,54 @@ export const commissionHearingsContract = {
 		})
 		.input(SendCommissionHearingChatSchema)
 		.output(CommissionHearingChatMessageSchema),
+
+	fileOpposition: oc
+		.route({
+			method: "POST",
+			path: "/enp-commission-applications/{applicationId}/oppositions",
+			summary: "File a verified opposition to an ENP commission application",
+			tags,
+		})
+		.input(FileCommissionHearingOppositionSchema)
+		.output(CommissionHearingOppositionSchema),
+
+	listOppositions: oc
+		.route({
+			method: "GET",
+			path: "/enp-commission-applications/{applicationId}/oppositions",
+			summary: "List oppositions for an ENP commission application",
+			tags,
+		})
+		.input(CommissionHearingOppositionApplicationIdSchema)
+		.output(z.array(CommissionHearingOppositionSchema)),
+
+	forwardOpposition: oc
+		.route({
+			method: "POST",
+			path: "/commission-hearings/{id}/oppositions/{oppositionId}/forward",
+			summary: "Forward an opposition to the applicant",
+			tags,
+		})
+		.input(CommissionHearingOppositionIdSchema)
+		.output(CommissionHearingOppositionSchema),
+
+	grantOppositorAccess: oc
+		.route({
+			method: "POST",
+			path: "/commission-hearings/{id}/oppositions/{oppositionId}/grant-access",
+			summary: "Grant an oppositor access to a commission hearing",
+			tags,
+		})
+		.input(CommissionHearingOppositionIdSchema)
+		.output(InviteCommissionApplicantResultSchema),
+
+	decideOpposition: oc
+		.route({
+			method: "POST",
+			path: "/commission-hearings/{id}/oppositions/{oppositionId}/decision",
+			summary: "Record the ENA decision for an opposition",
+			tags,
+		})
+		.input(DecideCommissionHearingOppositionSchema)
+		.output(CommissionHearingOppositionSchema),
 }

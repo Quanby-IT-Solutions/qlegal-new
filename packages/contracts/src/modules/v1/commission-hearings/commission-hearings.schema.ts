@@ -4,7 +4,21 @@ import { TimestampFields } from "../shared/schemas.js"
 
 export const CommissionHearingStatusEnum = z.enum(["scheduled", "in_session", "ended", "cancelled"])
 
-export const CommissionHearingParticipantRoleEnum = z.enum(["admin", "applicant"])
+export const CommissionHearingParticipantRoleEnum = z.enum([
+	"admin",
+	"applicant",
+	"hearing_oppositor",
+])
+
+export const CommissionHearingOppositionStatusEnum = z.enum([
+	"filed",
+	"forwarded",
+	"access_granted",
+	"appeared",
+	"denied_no_show",
+	"sustained",
+	"overruled",
+])
 
 export const CommissionHearingSchema = z.object({
 	id: z.string(),
@@ -44,6 +58,14 @@ export const CommissionHearingIdSchema = z.object({
 	id: z.coerce.string(),
 })
 
+export const CommissionHearingOppositionApplicationIdSchema = z.object({
+	applicationId: z.coerce.string(),
+})
+
+export const CommissionHearingOppositionIdSchema = CommissionHearingIdSchema.extend({
+	oppositionId: z.coerce.string(),
+})
+
 export const ScheduleCommissionHearingSchema = z.object({
 	applicationId: z.coerce.string(),
 	scheduledAt: z.string().datetime({ offset: true }),
@@ -59,6 +81,10 @@ export const CommissionHearingJoinTokenSchema = z.object({
 	displayName: z.string(),
 })
 
+export const CommissionHearingJoinTokenInputSchema = CommissionHearingIdSchema.extend({
+	oppositionToken: z.string().min(8).optional(),
+})
+
 export const InviteCommissionApplicantSchema = CommissionHearingIdSchema.extend({
 	sendEmail: z.boolean().default(true),
 	recipientEmail: z.string().email().optional(),
@@ -71,6 +97,7 @@ export const InviteCommissionApplicantResultSchema = z.object({
 
 export const CommissionHearingLobbyCheckInputSchema = CommissionHearingIdSchema.extend({
 	inviteToken: z.string().min(8).optional(),
+	oppositionToken: z.string().min(8).optional(),
 })
 
 export const CommissionHearingLobbyCheckResultSchema = z.discriminatedUnion("kind", [
@@ -102,6 +129,35 @@ export const CommissionHearingChatMessageSchema = z.object({
 	createdAt: z.string(),
 })
 
+export const CommissionHearingOppositionSchema = z.object({
+	id: z.string(),
+	applicationId: z.string(),
+	hearingRoomId: z.string().nullable(),
+	oppositorName: z.string(),
+	oppositorEmail: z.string().email(),
+	oppositorUserId: z.string().nullable(),
+	grounds: z.string(),
+	verifiedDocumentFileObjectId: z.string(),
+	representativeDocumentFileObjectId: z.string().nullable(),
+	status: CommissionHearingOppositionStatusEnum,
+	nonAppearanceExcused: z.boolean(),
+	createdAt: z.string(),
+})
+
+export const FileCommissionHearingOppositionSchema =
+	CommissionHearingOppositionApplicationIdSchema.extend({
+		oppositorName: z.string().min(1).max(255),
+		oppositorEmail: z.string().email(),
+		grounds: z.string().min(1).max(20_000),
+		verifiedDocumentFileObjectId: z.string().min(1),
+		representativeDocumentFileObjectId: z.string().min(1).optional(),
+	})
+
+export const DecideCommissionHearingOppositionSchema = CommissionHearingOppositionIdSchema.extend({
+	outcome: z.enum(["sustained", "overruled", "denied_no_show"]),
+	excused: z.boolean().optional(),
+})
+
 export const SendCommissionHearingChatSchema = CommissionHearingIdSchema.extend({
 	body: z.string().min(1).max(4000),
 })
@@ -119,13 +175,19 @@ export const CommissionHearingRecordingStoppedSchema = CommissionHearingIdSchema
 
 export type CommissionHearingStatus = z.infer<typeof CommissionHearingStatusEnum>
 export type CommissionHearingParticipantRole = z.infer<typeof CommissionHearingParticipantRoleEnum>
-export type CommissionHearing = z.infer<typeof CommissionHearingSchema>
-export type CommissionHearingPaymentStatus = z.infer<
-	typeof CommissionHearingPaymentStatusSchema
+export type CommissionHearingOppositionStatus = z.infer<
+	typeof CommissionHearingOppositionStatusEnum
 >
+export type CommissionHearing = z.infer<typeof CommissionHearingSchema>
+export type CommissionHearingPaymentStatus = z.infer<typeof CommissionHearingPaymentStatusSchema>
 export type CommissionHearingId = z.infer<typeof CommissionHearingIdSchema>
 export type ScheduleCommissionHearing = z.infer<typeof ScheduleCommissionHearingSchema>
+export type CommissionHearingOppositionApplicationId = z.infer<
+	typeof CommissionHearingOppositionApplicationIdSchema
+>
+export type CommissionHearingOppositionId = z.infer<typeof CommissionHearingOppositionIdSchema>
 export type CommissionHearingJoinToken = z.infer<typeof CommissionHearingJoinTokenSchema>
+export type CommissionHearingJoinTokenInput = z.infer<typeof CommissionHearingJoinTokenInputSchema>
 export type InviteCommissionApplicant = z.infer<typeof InviteCommissionApplicantSchema>
 export type InviteCommissionApplicantResult = z.infer<typeof InviteCommissionApplicantResultSchema>
 export type CommissionHearingLobbyCheckInput = z.infer<
@@ -135,6 +197,11 @@ export type CommissionHearingLobbyCheckResult = z.infer<
 	typeof CommissionHearingLobbyCheckResultSchema
 >
 export type CommissionHearingChatMessage = z.infer<typeof CommissionHearingChatMessageSchema>
+export type CommissionHearingOpposition = z.infer<typeof CommissionHearingOppositionSchema>
+export type FileCommissionHearingOpposition = z.infer<typeof FileCommissionHearingOppositionSchema>
+export type DecideCommissionHearingOpposition = z.infer<
+	typeof DecideCommissionHearingOppositionSchema
+>
 export type SendCommissionHearingChat = z.infer<typeof SendCommissionHearingChatSchema>
 export type CommissionHearingRecordingStarted = z.infer<
 	typeof CommissionHearingRecordingStartedSchema

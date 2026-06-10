@@ -20,7 +20,7 @@ buttons live on the **Notice of Hearing** page (decision feature, F02) and the a
 
 - [x] **B01** — `backend/B01-oppositions-table.DONE.md` — `commissionHearingOppositions` table + status enum
 - [x] **B02** — `backend/B02-livekit-oppositor-role.DONE.md` — add `hearing_oppositor` LiveKit role
-- [ ] **B03** — `backend/B03-contracts-opposition.md` — file/list/forward/grant-access/decide contracts
+- [x] **B03** — `backend/B03-contracts-opposition.DONE.md` — file/list/forward/grant-access/decide contracts
 - [ ] **B04** — `backend/B04-service-opposition.md` — opposition service + controller
 - [ ] **B05** — `backend/B05-join-token-oppositor-wiring.md` — oppositor join-token/lobby + no-show rule
 
