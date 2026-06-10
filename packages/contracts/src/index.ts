@@ -181,6 +181,21 @@ export type {
 	SubmitEnpCommissionApplication,
 } from "./modules/v1/enp-commission-applications/enp-commission-applications.schema.js"
 export type {
+	CommissionHearing,
+	CommissionHearingChatMessage,
+	CommissionHearingId,
+	CommissionHearingJoinToken,
+	CommissionHearingLobbyCheckInput,
+	CommissionHearingLobbyCheckResult,
+	CommissionHearingParticipantRole,
+	CommissionHearingRecordingStarted,
+	CommissionHearingRecordingStopped,
+	CommissionHearingStatus,
+	InviteCommissionApplicant,
+	InviteCommissionApplicantResult,
+	SendCommissionHearingChat,
+} from "./modules/v1/commission-hearings/commission-hearings.schema.js"
+export type {
 	CreateEnpDocumentType,
 	EnpDocumentType,
 	ListEnpDocumentTypesInput,

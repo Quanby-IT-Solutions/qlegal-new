@@ -49,6 +49,7 @@ type ScCommissionStatusOption = (typeof SC_COMMISSION_STATUS_OPTIONS)[number]
 const ROLE_LABELS: Record<UserRole, string> = {
 	admin: "Electronic Notary Administrator",
 	super_admin: "Super Admin",
+	ena: "Electronic Notary Administrator",
 	enp: "ENP",
 	client: "Client",
 	sub_org_admin: "Sub-org admin",
