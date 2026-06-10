@@ -32,7 +32,7 @@ User decisions (locked):
 
 ### Frontend
 - [x] **F01** — `frontend/F01-payment-hooks.DONE.md` — payment status/create/simulate hooks
-- [ ] **F02** — `frontend/F02-payment-panel.md` — lobby ₱50 QR payment panel
+- [x] **F02** — `frontend/F02-payment-panel.DONE.md` — lobby ₱50 QR payment panel
 - [ ] **F03** — `frontend/F03-lobby-payment-gate.md` — gate Join button in lobby
 - [ ] **F04** — `frontend/F04-payment-ws-event.md` — `commission-hearing:payment-updated` ws event
 
