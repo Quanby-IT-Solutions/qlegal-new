@@ -25,6 +25,18 @@ export interface LiveKitRoomRecordingStopResult {
 
 @Injectable()
 export class LiveKitEgressService {
+	isConfigured(): boolean {
+		const accessKey = env.LIVEKIT_EGRESS_S3_ACCESS_KEY_ID ?? env.S3_ACCESS_KEY_ID
+		const secret = env.LIVEKIT_EGRESS_S3_SECRET_ACCESS_KEY ?? env.S3_SECRET_ACCESS_KEY
+		return Boolean(
+			env.LIVEKIT_URL?.trim() &&
+				env.LIVEKIT_API_KEY?.trim() &&
+				env.LIVEKIT_API_SECRET?.trim() &&
+				accessKey?.trim() &&
+				secret?.trim()
+		)
+	}
+
 	private client(): EgressClient {
 		const host = env.LIVEKIT_URL?.trim()
 		const apiKey = env.LIVEKIT_API_KEY?.trim()
