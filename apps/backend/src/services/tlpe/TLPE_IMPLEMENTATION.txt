@@ -56,7 +56,13 @@ Code layout
 
   apps/backend/src/modules/v1/appointments/lib/meeting-payment-provider.ts
 
-Tests: tlpe-notify.spec.ts
+Tests:
+  tlpe-payload.spec.ts       — transaction body, checkout/direct JWT envelopes, EPL body
+  tlpe-options.spec.ts       — GET /options brand selection (QR Ph preference)
+  tlpe-integrations.spec.ts  — Checkout, Direct Payment, Easy Payment Link flows
+  tlpe-sync.spec.ts          — POST /sync status parsing
+  tlpe-jwt.spec.ts           — HS256/RS256 signing
+  tlpe-notify.spec.ts        — webhook JWT parsing
 
 Rollback to HitPay
 ------------------

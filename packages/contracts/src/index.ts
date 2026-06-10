@@ -26,6 +26,8 @@ export type {
 	MeetingFeeBreakdown,
 	MeetingPaymentStatus,
 	CreateMeetingPaymentResult,
+	TlpePaymentBrand,
+	MeetingPaymentBrands,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	DirectorySearchSchema,

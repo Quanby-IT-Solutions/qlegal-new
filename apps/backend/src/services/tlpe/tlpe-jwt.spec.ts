@@ -13,14 +13,20 @@ describe("tlpe-jwt", () => {
 		expect(decoded?.foo).toBe("bar")
 	})
 
-	it("uses RS256 for PKCS#8 RSA secrets and verifies with authorization public key", () => {
-		expect(resolveTlpeSigningAlgorithm(RSA_PRIVATE)).toBe("RS256")
-		const token = signTlpeJwt({ data: { payment: { amount: "100" } } }, RSA_PRIVATE)
+	it("uses RS256 for PKCS#8 RSA secrets on live API and verifies with authorization public key", () => {
+		expect(resolveTlpeSigningAlgorithm(RSA_PRIVATE, "https://api.tlpe.io")).toBe("RS256")
+		const token = signTlpeJwt({ data: { payment: { amount: "100" } } }, RSA_PRIVATE, {
+			algorithm: "RS256",
+		})
 		const decoded = verifyTlpeJwt<{ data: { payment: { amount: string } } }>(
 			token,
 			RSA_PRIVATE,
 			RSA_PUBLIC
 		)
 		expect(decoded?.data.payment.amount).toBe("100")
+	})
+
+	it("uses HS256 on test-api even when secret is RSA-shaped", () => {
+		expect(resolveTlpeSigningAlgorithm(RSA_PRIVATE, "https://test-api.tlpe.io")).toBe("HS256")
 	})
 })

@@ -11,6 +11,8 @@ export interface CreateEasyPaymentLinkInput {
 	customer: TlpeCustomerInput
 	/** Processing / convenience fee passed to TLPE (PHP, string per API). */
 	convenienceFixedFeePhp?: number
+	/** TLPE payment option code from GET /options; pre-selects brand on EPL when set. */
+	paymentOptionCode?: string
 }
 
 export interface EasyPaymentLinkResult {
@@ -39,7 +41,7 @@ export async function createEasyPaymentLink(
 			transactionId: input.transactionId,
 			description: input.description,
 			customer: input.customer,
-			paymentOptionCode: "",
+			paymentOptionCode: input.paymentOptionCode?.trim() ?? "",
 			callbackUrl,
 			notifyUser: false,
 		},
@@ -48,7 +50,7 @@ export async function createEasyPaymentLink(
 
 	// Easy link payment object uses merchant_reference_id; option not required on hosted link form.
 	const payment = body.payment as Record<string, unknown>
-	if (input.convenienceFixedFeePhp != null && input.convenienceFixedFeePhp > 0) {
+	if (input.convenienceFixedFeePhp !== null && input.convenienceFixedFeePhp !== undefined && input.convenienceFixedFeePhp > 0) {
 		payment.convenienceFixedFee = String(Math.floor(input.convenienceFixedFeePhp))
 	}
 

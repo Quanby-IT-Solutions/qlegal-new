@@ -1,5 +1,6 @@
 import { env } from "@/config/env.config"
 
+import { brandMatchKey } from "./tlpe-brand-availability"
 import { tlpeRequest } from "./tlpe.client"
 
 export interface TlpePaymentOption {
@@ -8,7 +9,7 @@ export interface TlpePaymentOption {
 	image?: string
 }
 
-const QRPH_HINTS = ["qrph", "qr", "instapay", "pesonet", "gcash", "maya", "grabpay"]
+const QRPH_HINTS = ["qr ph", "qrph", "instapay", "pesonet"]
 
 function normalizeOptionLabel(value: string): string {
 	return value.trim().toLowerCase()
@@ -20,17 +21,19 @@ export async function fetchTlpePaymentOptions(): Promise<TlpePaymentOption[]> {
 	if (!Array.isArray(raw)) return []
 
 	return raw
-		.map(row => {
+		.map((row): TlpePaymentOption | null => {
 			if (!row || typeof row !== "object") return null
 			const r = row as Record<string, unknown>
 			const code = typeof r.code === "string" ? r.code.trim() : ""
 			const value = typeof r.value === "string" ? r.value.trim() : ""
 			if (!code) return null
-			return {
+
+			const option: TlpePaymentOption = {
 				code,
 				value: value || code,
-				image: typeof r.image === "string" ? r.image : undefined,
 			}
+			if (typeof r.image === "string") option.image = r.image
+			return option
 		})
 		.filter((o): o is TlpePaymentOption => o !== null)
 }
@@ -43,8 +46,14 @@ export function pickTlpePaymentOption(
 
 	const explicit = preferredCode?.trim()
 	if (explicit) {
-		const match = options.find(o => o.code === explicit || normalizeOptionLabel(o.value) === explicit.toLowerCase())
+		const explicitKey = brandMatchKey(explicit)
+		const match = options.find(o => {
+			if (o.code === explicit) return true
+			return brandMatchKey(o.value) === explicitKey
+		})
 		if (match) return match
+		// Do not fall back to QR Ph when the caller asked for a specific brand.
+		return null
 	}
 
 	for (const hint of QRPH_HINTS) {
@@ -53,6 +62,14 @@ export function pickTlpePaymentOption(
 	}
 
 	return options[0] ?? null
+}
+
+/** Fresh GET /options + pick by TLPE option JWT or brand label (labels survive JWT rotation). */
+export async function resolveTlpePaymentOption(
+	preferredCodeOrLabel?: string
+): Promise<TlpePaymentOption | null> {
+	const options = await fetchTlpePaymentOptions()
+	return pickTlpePaymentOption(options, preferredCodeOrLabel ?? tlpePreferredPaymentOptionCode())
 }
 
 export function tlpePreferredPaymentOptionCode(): string | undefined {

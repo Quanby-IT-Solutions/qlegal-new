@@ -14,6 +14,7 @@ import type {
 	DirectorySearchInput,
 	ListAppointmentsInput,
 	MeetingFeeBreakdown,
+	MeetingPaymentBrands,
 	MeetingPaymentStatus,
 	MeetingRecording,
 	NotaryDirectoryEntry,
@@ -40,6 +41,11 @@ import { isHitpayPaymentRequestCompleted } from "@/services/hitpay/hitpay-get-pa
 import { hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
 import { HitpayService } from "@/services/hitpay/hitpay.service"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
+import {
+	isTlpeBrandUnavailableOnTestApi,
+	tlpeBrandUnavailableMessage,
+} from "@/services/tlpe/tlpe-brand-availability"
+import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
@@ -1632,13 +1638,17 @@ export class AppointmentsService {
 	private meetingPaymentMetadata(row: typeof paymentIntents.$inferSelect): {
 		qrCode: string | null
 		checkoutUrl: string | null
+		paymentBrandLabel: string | null
 	} {
 		const meta = row.metadata
-		if (!meta || typeof meta !== "object") return { qrCode: null, checkoutUrl: null }
+		if (!meta || typeof meta !== "object")
+			return { qrCode: null, checkoutUrl: null, paymentBrandLabel: null }
 		const m = meta as Record<string, unknown>
 		const qrCode = typeof m.qrCode === "string" ? m.qrCode : null
 		const checkoutUrl = typeof m.checkoutUrl === "string" ? m.checkoutUrl : null
-		return { qrCode, checkoutUrl }
+		const paymentBrandLabel =
+			typeof m.paymentBrandLabel === "string" ? m.paymentBrandLabel : null
+		return { qrCode, checkoutUrl, paymentBrandLabel }
 	}
 
 	private intentPaymentProvider(
@@ -1658,7 +1668,7 @@ export class AppointmentsService {
 		const totalFeePhp = breakdown.totalPhp
 		const required = breakdown.notarialFeePhp > 0
 		const paid = !required || intent?.status === "succeeded"
-		const meta = intent ? this.meetingPaymentMetadata(intent) : { qrCode: null, checkoutUrl: null }
+		const meta = intent ? this.meetingPaymentMetadata(intent) : { qrCode: null, checkoutUrl: null, paymentBrandLabel: null }
 		const intentAmountPhp =
 			intent && typeof intent.amount === "number" ? Math.floor(intent.amount) : null
 		const qrStaleFinal =
@@ -1684,6 +1694,7 @@ export class AppointmentsService {
 			sandboxTestMode:
 				paymentProvider === "hitpay" ? hitpayDevSandboxTestEnabled() : undefined,
 			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
+			selectedPaymentBrand: meta.paymentBrandLabel,
 		}
 	}
 
@@ -1887,9 +1898,50 @@ export class AppointmentsService {
 		return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null)
 	}
 
-	async createMeetingPayment(
+	async listMeetingPaymentBrands(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string
+	): Promise<MeetingPaymentBrands> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select({ clientUserId: appointments.clientUserId, status: appointments.status })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+		if (ctx.userId !== row.clientUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client for this appointment can view payment brands",
+			})
+		}
+		if (row.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Payment brands are only available while the meeting is in session",
+			})
+		}
+
+		const provider = getMeetingPaymentProvider()
+		if (provider !== "tlpe" || !this.tlpe.isConfigured()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "AltPayNet TLPE is not configured on this server",
+			})
+		}
+
+		try {
+			return await this.tlpe.listPaymentBrands()
+		} catch (e) {
+			const message = e instanceof Error ? e.message : "Could not load TLPE payment brands"
+			throw new ORPCError("BAD_GATEWAY", { message })
+		}
+	}
+
+	async createMeetingPayment(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		paymentOptionCode?: string
 	): Promise<CreateMeetingPaymentResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -1972,6 +2024,23 @@ export class AppointmentsService {
 
 		try {
 			if (provider === "tlpe") {
+				const explicitPreference = paymentOptionCode?.trim()
+				const resolvedOption = explicitPreference
+					? await resolveTlpePaymentOption(explicitPreference)
+					: await resolveTlpePaymentOption()
+
+				if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
+					throw new ORPCError("BAD_REQUEST", {
+						message: tlpeBrandUnavailableMessage(explicitPreference),
+					})
+				}
+
+				if (explicitPreference && !resolvedOption) {
+					throw new ORPCError("BAD_REQUEST", {
+						message: `Payment brand "${explicitPreference}" is not available from AltPayNet`,
+					})
+				}
+
 				const tlpeResult = await this.tlpe.createEasyPaymentLink({
 					amountPhp: breakdown.totalPhp,
 					transactionId: intent.id,
@@ -1981,6 +2050,8 @@ export class AppointmentsService {
 						name: clientUser?.name,
 					},
 					convenienceFixedFeePhp: breakdown.processingFeePhp,
+					// Pass brand label — TLPE option JWTs expire between GET /options calls.
+					paymentOptionCode: resolvedOption?.value ?? explicitPreference,
 				})
 
 				const tlpeExternalId =
@@ -1997,6 +2068,8 @@ export class AppointmentsService {
 							feeBreakdown: breakdown,
 							checkoutUrl: tlpeResult.link,
 							merchantReferenceId: intent.id,
+							paymentOptionCode: resolvedOption?.code ?? null,
+							paymentBrandLabel: resolvedOption?.value ?? null,
 						},
 						updatedAt: new Date(),
 					})
@@ -2008,39 +2081,19 @@ export class AppointmentsService {
 				return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
 			}
 
-			const hitpayResult = await this.hitpay.createQrphPaymentRequest({
-				amountPhp: breakdown.totalPhp,
-				referenceNumber: intent.id,
-				purpose: `Meeting fees · ${row.title}`,
-				email: clientUser?.email ?? undefined,
-				name: clientUser?.name ?? undefined,
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "HitPay meeting payments are disabled; configure AltPayNet TLPE",
 			})
-
-			const [updated] = await db
-				.update(paymentIntents)
-				.set({
-					externalId: hitpayResult.id,
-					status: "processing",
-					metadata: {
-						feeBreakdown: breakdown,
-						qrCode: hitpayResult.qrCode,
-						checkoutUrl: hitpayResult.checkoutUrl ?? hitpayResult.url,
-						hitpayStatus: hitpayResult.status,
-					},
-					updatedAt: new Date(),
-				})
-				.where(eq(paymentIntents.id, intent.id))
-				.returning()
-
-			const finalRow = updated ?? intent
-			const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalRow)
-			return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
 		} catch (e) {
 			await db
 				.update(paymentIntents)
 				.set({ status: "failed", updatedAt: new Date() })
 				.where(eq(paymentIntents.id, intent.id))
+			if (e instanceof ORPCError) throw e
 			const msg = e instanceof Error ? e.message : String(e)
+			if (msg.includes("is not available on the AltPayNet TLPE test API")) {
+				throw new ORPCError("BAD_REQUEST", { message: msg })
+			}
 			throw new ORPCError("BAD_GATEWAY", {
 				message: `${meetingPaymentProviderLabel(provider)} payment request failed: ${msg}`,
 			})

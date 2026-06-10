@@ -1,8 +1,12 @@
+import { randomUUID } from "node:crypto"
+
 import type { TlpeCustomerInput } from "./tlpe-customer-mapper"
+
+const TLPE_CHECKOUT_JWT_TTL_SEC = 300
 
 const DEFAULT_PH = {
 	line1: "Philippines",
-	line2: "",
+	line2: "N/A",
 	city_municipality: "Manila",
 	zip: "1000",
 	state_province_region: "NCR",
@@ -93,6 +97,35 @@ export function buildTlpeTransactionPayload(input: BuildTlpeTransactionPayloadIn
 			time_offset: "+08:00",
 		},
 	}
+}
+
+/** Router JWT envelope for signed TLPE endpoints (checkout, direct payment, etc.). */
+export function buildTlpeRouterJwtPayload(
+	path: string,
+	data: Record<string, unknown>
+): Record<string, unknown> {
+	const now = Math.floor(Date.now() / 1000)
+	return {
+		iss: "TLPE",
+		sub: "TLPE Base Router Authentication",
+		aud: "TLPE Base Router",
+		exp: now + TLPE_CHECKOUT_JWT_TTL_SEC,
+		iat: now,
+		jti: randomUUID(),
+		method: "POST",
+		path,
+		data,
+	}
+}
+
+/** Signed checkout JWT — POST /checkout ([docs](https://developers.tlpe.io/post-payment-checkout/)). */
+export function buildTlpeCheckoutJwtPayload(data: Record<string, unknown>): Record<string, unknown> {
+	return buildTlpeRouterJwtPayload("/checkout", data)
+}
+
+/** Signed direct payment JWT — POST /payment ([docs](https://developers.tlpe.io/post-direct-payment/)). */
+export function buildTlpeDirectJwtPayload(data: Record<string, unknown>): Record<string, unknown> {
+	return buildTlpeRouterJwtPayload("/payment", data)
 }
 
 /** Flat body for Easy Payment Link POST ([docs](https://developers.tlpe.io/easy-payment-link/)). */

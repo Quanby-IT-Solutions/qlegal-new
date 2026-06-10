@@ -80,8 +80,8 @@ export const env = createEnv({
 		/** Minimum HitPay QRPH fee in PHP when percent is lower. */
 		MEETING_HITPAY_QRPH_FEE_MIN_PHP: z.coerce.number().int().nonnegative().default(20),
 
-		/** Meeting session payments: tlpe (default) | hitpay */
-		MEETING_PAYMENT_PROVIDER: z.enum(["tlpe", "hitpay"]).default("tlpe"),
+		/** Meeting session payments: AltPayNet TLPE only (HitPay rollback disabled). */
+		MEETING_PAYMENT_PROVIDER: z.literal("tlpe").default("tlpe"),
 
 		/** AltPayNet TLPE (Easy Payment Link). Test: https://test-api.tlpe.io */
 		TLPE_AUTHORIZATION: z.string().optional(),

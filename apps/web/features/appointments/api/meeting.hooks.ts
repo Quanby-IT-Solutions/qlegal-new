@@ -4,6 +4,7 @@ import type {
 	AppointmentAttachment,
 	CreateMeetingPaymentResult,
 	MeetingEnbSigningStatus,
+	MeetingPaymentBrands,
 	MeetingPaymentStatus,
 	MeetingRecording,
 	SessionChatMessage,
@@ -83,13 +84,28 @@ export function useMeetingPaymentStatusQuery(
 	})
 }
 
+export function useMeetingPaymentBrandsQuery(
+	appointmentId: string | undefined,
+	options?: { enabled?: boolean }
+) {
+	return useQuery<MeetingPaymentBrands>({
+		...api.appointment.listMeetingPaymentBrands.queryOptions({
+			input: { id: appointmentId ?? "__skip__" },
+		}),
+		enabled: Boolean(appointmentId) && options?.enabled !== false,
+		staleTime: 60 * 1000,
+		retry: 1,
+	})
+}
+
 export function useCreateMeetingPaymentMutation(appointmentId: string) {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async () =>
+		mutationFn: async (input?: { paymentOptionCode?: string }) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).appointment.createMeetingPayment({
 				id: appointmentId,
+				...(input?.paymentOptionCode ? { paymentOptionCode: input.paymentOptionCode } : {}),
 			}) as Promise<CreateMeetingPaymentResult>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({
@@ -454,6 +470,7 @@ export function useStartMeetingEnbSigningMutation(meetingId: string) {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async () =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).session.startMeetingEnbSigning({
 				meetingId,
 			}) as Promise<MeetingEnbSigningStatus>,
@@ -476,6 +493,7 @@ export function useSignMeetingEnbEntryMutation(meetingId: string) {
 			signatureAcknowledgment: string
 			signatureImageData: string
 		}) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).session.signMeetingEnbEntry({
 				meetingId,
 				requestId: input.requestId,

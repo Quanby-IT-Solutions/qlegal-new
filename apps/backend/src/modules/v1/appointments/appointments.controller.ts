@@ -205,12 +205,23 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.listMeetingPaymentBrands)
+	async listMeetingPaymentBrands(@Session() session: UserSession) {
+		return implement(v1.appointment.listMeetingPaymentBrands).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.listMeetingPaymentBrands(qlegal, String(input.id))
+		})
+	}
+
 	@Implement(v1.appointment.createMeetingPayment)
 	async createMeetingPayment(@Session() session: UserSession) {
 		return implement(v1.appointment.createMeetingPayment).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
-			return this.service.createMeetingPayment(qlegal, input.id)
+			const paymentOptionCode =
+				typeof input.paymentOptionCode === "string" ? input.paymentOptionCode : undefined
+			return this.service.createMeetingPayment(qlegal, String(input.id), paymentOptionCode)
 		})
 	}
 

@@ -55,14 +55,20 @@ function loadRsaPublicKey(authorization: string): KeyObject | null {
 
 export type TlpeJwtAlgorithm = "HS256" | "RS256"
 
-/** Pick signing algorithm from credential shape (RSA PKCS#8 secret → RS256, else HS256). */
-export function resolveTlpeSigningAlgorithm(secret: string): TlpeJwtAlgorithm {
+/** Pick signing algorithm. TLPE test API uses HS256; live uses RS256 when secret is RSA PKCS#8. */
+export function resolveTlpeSigningAlgorithm(secret: string, apiUrl?: string): TlpeJwtAlgorithm {
+	const url = apiUrl?.trim() ?? ""
+	if (url.includes("test-api") || url.includes("test.")) return "HS256"
 	return loadRsaPrivateKey(secret) ? "RS256" : "HS256"
 }
 
 /** Sign a JWT for TLPE checkout / notify responses ([checkout docs](https://developers.tlpe.io/post-payment-checkout/)). */
-export function signTlpeJwt(payload: Record<string, unknown>, secret: string): string {
-	const alg = resolveTlpeSigningAlgorithm(secret)
+export function signTlpeJwt(
+	payload: Record<string, unknown>,
+	secret: string,
+	options?: { algorithm?: TlpeJwtAlgorithm }
+): string {
+	const alg = options?.algorithm ?? resolveTlpeSigningAlgorithm(secret)
 	const header = base64UrlEncode(JSON.stringify({ alg, typ: "JWT" }))
 	const body = base64UrlEncode(JSON.stringify(payload))
 	const data = `${header}.${body}`

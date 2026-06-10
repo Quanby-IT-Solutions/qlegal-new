@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common"
 
 import { createTlpeCheckout } from "./tlpe-checkout"
 import { createEasyPaymentLink, type CreateEasyPaymentLinkInput } from "./tlpe-easy-payment-link"
+import { listTlpePaymentBrands } from "./tlpe-payment-brands"
 import { parseTlpeNotifyBody, type ParsedTlpeNotify } from "./tlpe-notify"
 import { syncTlpePayment, type TlpeSyncResult } from "./tlpe-sync"
 import {
@@ -31,6 +32,10 @@ export class TlpeService {
 	 * Create a hosted payment URL. Uses Easy Payment Link when TLPE_PAYMENT_LINK_URL is set,
 	 * otherwise Checkout (POST /checkout) per [TLPE docs](https://developers.tlpe.io/).
 	 */
+	async listPaymentBrands() {
+		return listTlpePaymentBrands()
+	}
+
 	async createEasyPaymentLink(input: CreateEasyPaymentLinkInput) {
 		if (tlpePaymentLinkConfigured()) {
 			return createEasyPaymentLink(input)

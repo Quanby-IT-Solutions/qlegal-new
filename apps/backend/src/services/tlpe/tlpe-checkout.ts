@@ -1,16 +1,19 @@
 import { env } from "@/config/env.config"
 
+import { tlpeBrandUnavailableMessage } from "./tlpe-brand-availability"
 import type { TlpeCustomerInput } from "./tlpe-customer-mapper"
-import { signTlpeJwt } from "./tlpe-jwt"
-import { fetchTlpePaymentOptions, pickTlpePaymentOption, tlpePreferredPaymentOptionCode } from "./tlpe-options"
-import { buildTlpeTransactionPayload } from "./tlpe-payload"
-import { tlpeRequest, tlpeSecret } from "./tlpe.client"
+import { resolveTlpeSigningAlgorithm, signTlpeJwt } from "./tlpe-jwt"
+import { resolveTlpePaymentOption } from "./tlpe-options"
+import { buildTlpeCheckoutJwtPayload, buildTlpeTransactionPayload } from "./tlpe-payload"
+import { tlpeApiBaseUrl, tlpeRequest, tlpeSecret } from "./tlpe.client"
 
 export interface CreateTlpeCheckoutInput {
 	amountPhp: number
 	transactionId: string
 	description: string
 	customer: TlpeCustomerInput
+	/** TLPE payment option code from GET /options; overrides env default. */
+	paymentOptionCode?: string
 }
 
 export interface TlpeCheckoutResult {
@@ -33,8 +36,9 @@ interface TlpeCheckoutApiResponse {
  * ([docs](https://developers.tlpe.io/post-payment-checkout/))
  */
 export async function createTlpeCheckout(input: CreateTlpeCheckoutInput): Promise<TlpeCheckoutResult> {
-	const options = await fetchTlpePaymentOptions()
-	const option = pickTlpePaymentOption(options, tlpePreferredPaymentOptionCode())
+	const option = input.paymentOptionCode?.trim()
+		? await resolveTlpePaymentOption(input.paymentOptionCode)
+		: await resolveTlpePaymentOption()
 	if (!option) {
 		throw new Error(
 			"TLPE returned no payment options. Confirm credentials, IP whitelist, and TLPE_PAYMENT_OPTION_CODE."
@@ -42,7 +46,7 @@ export async function createTlpeCheckout(input: CreateTlpeCheckoutInput): Promis
 	}
 
 	const callbackUrl = env.TLPE_CALLBACK_URL?.trim() || undefined
-	const jwtPayload = buildTlpeTransactionPayload({
+	const transactionPayload = buildTlpeTransactionPayload({
 		amountPhp: input.amountPhp,
 		transactionId: input.transactionId,
 		description: input.description,
@@ -52,7 +56,12 @@ export async function createTlpeCheckout(input: CreateTlpeCheckoutInput): Promis
 		notifyUser: false,
 	})
 
-	const payload = signTlpeJwt(jwtPayload, tlpeSecret())
+	const secret = tlpeSecret()
+	const apiUrl = tlpeApiBaseUrl()
+	const jwtPayload = buildTlpeCheckoutJwtPayload(transactionPayload.data)
+	const payload = signTlpeJwt(jwtPayload, secret, {
+		algorithm: resolveTlpeSigningAlgorithm(secret, apiUrl),
+	})
 	const data = await tlpeRequest<TlpeCheckoutApiResponse>("/checkout", {
 		method: "POST",
 		body: JSON.stringify({ payload }),
@@ -62,6 +71,10 @@ export async function createTlpeCheckout(input: CreateTlpeCheckoutInput): Promis
 	if (!link) {
 		const code = data.data?.status_code ?? "unknown"
 		const desc = data.data?.status_description ?? "missing payment_url"
+		const brandLabel = input.paymentOptionCode?.trim() || option.value
+		if (code === "ER.02.00") {
+			throw new Error(tlpeBrandUnavailableMessage(brandLabel))
+		}
 		throw new Error(`TLPE checkout failed (${code}): ${desc}`)
 	}
 
