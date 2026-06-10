@@ -117,6 +117,7 @@ export const CommissionHearingLobbyCheckResultSchema = z.discriminatedUnion("kin
 		applicantName: z.string(),
 		scheduledAt: z.string().nullable(),
 		status: CommissionHearingStatusEnum,
+		verificationAppointmentId: z.string().nullable(),
 	}),
 ])
 

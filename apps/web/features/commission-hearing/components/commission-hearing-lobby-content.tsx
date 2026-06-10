@@ -48,20 +48,26 @@ function lobbyCheckMessage(result: CommissionHearingLobbyCheckResult | null): st
 export function CommissionHearingLobbyContent({
 	hearingRoomId,
 	inviteToken,
+	oppositionToken,
 }: {
 	hearingRoomId: string
 	inviteToken?: string | null
+	oppositionToken?: string | null
 }) {
 	const router = useRouter()
 	const [hydrated, setHydrated] = React.useState(false)
 	const { data: session, isPending: sessionPending } = authClient.useSession()
-	const hearingQ = useCommissionHearingQuery(hydrated && session?.user?.id ? hearingRoomId : null)
+	const hasTokenAccess = Boolean(inviteToken || oppositionToken)
+	const hearingQ = useCommissionHearingQuery(
+		hydrated && session?.user?.id && !hasTokenAccess ? hearingRoomId : null
+	)
 	const lobbyCheck = useCommissionHearingLobbyCheckMutation()
 	const issueJoinToken = useIssueHearingJoinTokenMutation()
 	const openHearing = useOpenHearingMutation()
 	const [checkResult, setCheckResult] = React.useState<CommissionHearingLobbyCheckResult | null>(
 		null
 	)
+	const okCheckResult = checkResult?.kind === "ok" ? checkResult : null
 	const isApplicantUser = Boolean(
 		session?.user?.id && hearingQ.data?.applicantUserId === session.user.id
 	)
@@ -83,17 +89,32 @@ export function CommissionHearingLobbyContent({
 		if (!hydrated || sessionPending || session?.user?.id) return
 		if (redirectedRef.current) return
 		redirectedRef.current = true
+		const query = new URLSearchParams()
+		if (inviteToken) query.set("invite", inviteToken)
+		if (oppositionToken) query.set("oppositionToken", oppositionToken)
 		const returnPath = `/commission-hearings/${hearingRoomId}/lobby${
-			inviteToken ? `?invite=${encodeURIComponent(inviteToken)}` : ""
+			query.size > 0 ? `?${query.toString()}` : ""
 		}`
 		savePostLoginRedirect(returnPath)
 		router.replace(`/login?redirect=${encodeURIComponent(returnPath)}` as Route)
-	}, [hearingRoomId, hydrated, inviteToken, router, session?.user?.id, sessionPending])
+	}, [
+		hearingRoomId,
+		hydrated,
+		inviteToken,
+		oppositionToken,
+		router,
+		session?.user?.id,
+		sessionPending,
+	])
 
 	async function joinHearing() {
 		try {
 			setError(null)
-			const input = { id: hearingRoomId, ...(inviteToken ? { inviteToken } : {}) }
+			const input = {
+				id: hearingRoomId,
+				...(inviteToken ? { inviteToken } : {}),
+				...(oppositionToken ? { oppositionToken } : {}),
+			}
 			let result = await lobbyCheck.mutateAsync(input)
 
 			if (result.kind === "wrong_status" && hearingQ.data?.status === "scheduled") {
@@ -102,9 +123,14 @@ export function CommissionHearingLobbyContent({
 			}
 
 			setCheckResult(result)
+			if (result.kind === "session_ended") {
+				router.replace(`/commission-hearings/${hearingRoomId}/notice` as Route)
+				return
+			}
 			if (result.kind !== "ok") return
+			if (!identityOk || !geoOk) return
 
-			const join = await issueJoinToken.mutateAsync({ id: hearingRoomId })
+			const join = await issueJoinToken.mutateAsync(input)
 			storeCommissionHearingJoinPayload(hearingRoomId, join)
 			router.push(`/commission-hearings/${hearingRoomId}/meeting` as Route)
 		} catch (e) {
@@ -125,11 +151,11 @@ export function CommissionHearingLobbyContent({
 		return <p className="text-muted-foreground text-sm">Redirecting to sign in…</p>
 	}
 
-	if (hearingQ.isLoading) {
+	if (!hasTokenAccess && hearingQ.isLoading) {
 		return <p className="text-muted-foreground text-sm">Loading hearing…</p>
 	}
 
-	if (hearingQ.isError || !hearingQ.data) {
+	if (!hasTokenAccess && (hearingQ.isError || !hearingQ.data)) {
 		return (
 			<div className="mx-auto max-w-xl space-y-4 px-4 py-8">
 				<p className="text-destructive text-sm">We could not load this commission hearing.</p>
@@ -142,29 +168,42 @@ export function CommissionHearingLobbyContent({
 
 	const hearing = hearingQ.data
 	const noticeHref = `/commission-hearings/${hearingRoomId}/notice` as Route
-	const verificationAppointmentId = hearing.verificationAppointmentId
+	const verificationAppointmentId =
+		hearing?.verificationAppointmentId ?? okCheckResult?.verificationAppointmentId ?? null
+	const scheduledAt = hearing?.scheduledAt ?? okCheckResult?.scheduledAt ?? null
+	const hearingStatus = hearing?.status ?? okCheckResult?.status ?? null
 	const checkMessage = lobbyCheckMessage(checkResult)
 	const busy = lobbyCheck.isPending || issueJoinToken.isPending || openHearing.isPending
 	const applicantPaymentPaid =
-		(paymentStatusQ.data?.paid ?? hearing.paymentStatus === "succeeded") ||
+		(paymentStatusQ.data?.paid ?? hearing?.paymentStatus === "succeeded") ||
 		(paymentStatusQ.data?.required === false && Boolean(paymentStatusQ.data))
 	const applicantPaymentLoading =
 		isApplicantParticipant && !paymentStatusQ.data && paymentStatusQ.isLoading
-	const joinBlockedReason = !verificationAppointmentId
-		? "The hearing verification scope is not ready yet. Refresh the lobby and try again."
-		: applicantPaymentLoading
-			? "Loading hearing payment status."
-			: isApplicantParticipant && !applicantPaymentPaid
-				? "Pay the ₱50 hearing fee to continue."
-				: !identityOk
-					? "Complete the liveness check before joining this hearing."
-					: !geoOk
-						? "Complete the location verification before joining this hearing."
-						: null
-	const cta =
-		hearing.status === "scheduled" ? "Open and join hearing" : busy ? "Joining…" : "Join hearing"
+	const needsTokenAccessCheck = hasTokenAccess && !okCheckResult
+	const joinBlockedReason = needsTokenAccessCheck
+		? null
+		: !verificationAppointmentId
+			? "The hearing verification scope is not ready yet. Refresh the lobby and try again."
+			: applicantPaymentLoading
+				? "Loading hearing payment status."
+				: isApplicantParticipant && !applicantPaymentPaid
+					? "Pay the ₱50 hearing fee to continue."
+					: !identityOk
+						? "Complete the liveness check before joining this hearing."
+						: !geoOk
+							? "Complete the location verification before joining this hearing."
+							: null
+	const cta = needsTokenAccessCheck
+		? busy
+			? "Checking..."
+			: "Check access"
+		: hearing?.status === "scheduled"
+			? "Open and join hearing"
+			: busy
+				? "Joining..."
+				: "Join hearing"
 
-	if (hearing.status === "ended") {
+	if (hearingStatus === "ended") {
 		return (
 			<div className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8 sm:px-6">
 				<div>
@@ -191,8 +230,8 @@ export function CommissionHearingLobbyContent({
 				</Link>
 				<div className="flex flex-wrap items-center gap-3">
 					<h1 className="text-lg font-semibold tracking-tight">Commission hearing lobby</h1>
-					<Badge variant={hearing.status === "in_session" ? "default" : "secondary"}>
-						{hearing.status.replace("_", " ")}
+					<Badge variant={hearingStatus === "in_session" ? "default" : "secondary"}>
+						{(hearingStatus ?? "pending").replace("_", " ")}
 					</Badge>
 				</div>
 				<p className="text-muted-foreground text-sm">
@@ -204,8 +243,8 @@ export function CommissionHearingLobbyContent({
 				<CardHeader>
 					<CardTitle className="text-base">Hearing</CardTitle>
 					<CardDescription>
-						{hearing.scheduledAt
-							? `Scheduled for ${new Date(hearing.scheduledAt).toLocaleString()}`
+						{scheduledAt
+							? `Scheduled for ${new Date(scheduledAt).toLocaleString()}`
 							: "No scheduled time was provided."}
 					</CardDescription>
 				</CardHeader>
@@ -216,7 +255,9 @@ export function CommissionHearingLobbyContent({
 					</div>
 					<div className="flex justify-between gap-4">
 						<span className="text-muted-foreground">Applicant</span>
-						<span className="text-end font-medium">{hearing.applicantName}</span>
+						<span className="text-end font-medium">
+							{hearing?.applicantName ?? okCheckResult?.applicantName ?? "Commission applicant"}
+						</span>
 					</div>
 					<div className="flex justify-between gap-4">
 						<span className="text-muted-foreground">Your display name</span>
@@ -224,7 +265,7 @@ export function CommissionHearingLobbyContent({
 							{checkResult?.kind === "ok" ? checkResult.displayName : session.user.name}
 						</span>
 					</div>
-					{hearing.instructions?.trim() ? (
+					{hearing?.instructions?.trim() ? (
 						<p className="bg-muted/45 rounded-md p-3 text-sm leading-relaxed">
 							{hearing.instructions.trim()}
 						</p>
@@ -245,13 +286,17 @@ export function CommissionHearingLobbyContent({
 						appointmentId={verificationAppointmentId}
 						returnShell={isApplicantParticipant ? "site" : "admin"}
 						returnPath={`/commission-hearings/${hearingRoomId}/lobby${
-							inviteToken ? `?invite=${encodeURIComponent(inviteToken)}` : ""
+							inviteToken
+								? `?invite=${encodeURIComponent(inviteToken)}`
+								: oppositionToken
+									? `?oppositionToken=${encodeURIComponent(oppositionToken)}`
+									: ""
 						}`}
 						onVerifiedChange={setIdentityOk}
 					/>
 					<LobbyLocationBlocker
 						appointmentId={verificationAppointmentId}
-						role={isApplicantParticipant ? "enp" : "admin"}
+						role={isApplicantParticipant ? "enp" : oppositionToken ? "client" : "admin"}
 						livenessVerified={identityOk}
 						onVerifiedChange={setGeoOk}
 					/>

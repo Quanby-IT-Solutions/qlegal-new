@@ -7,6 +7,7 @@ import type {
 	CommissionHearingChatMessage,
 	CommissionHearingId,
 	CommissionHearingJoinToken,
+	CommissionHearingJoinTokenInput,
 	CommissionHearingLobbyCheckInput,
 	CommissionHearingLobbyCheckResult,
 	CommissionHearingOpposition,
@@ -94,7 +95,7 @@ export function useCommissionHearingLobbyCheckMutation() {
 }
 
 export function useIssueHearingJoinTokenMutation() {
-	return useMutation<CommissionHearingJoinToken, Error, CommissionHearingId>({
+	return useMutation<CommissionHearingJoinToken, Error, CommissionHearingJoinTokenInput>({
 		...api.commissionHearing.issueJoinToken.mutationOptions(),
 	})
 }

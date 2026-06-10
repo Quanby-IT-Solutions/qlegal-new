@@ -36,6 +36,12 @@ export type QlegalServerToClientEvents = {
 		status: string
 		paidAt: string | null
 	}) => void
+	"commission-hearing:opposition-updated": (payload: {
+		hearingRoomId: string | null
+		applicationId: string
+		oppositionId: string
+		status: string
+	}) => void
 	/** ENP inbox: a client uploaded a document for review */
 	"document-review:pending": (payload: { reviewRequestId: string; clientId: string }) => void
 	/** Client: ENP approved, rejected, or the request was cancelled */
@@ -183,6 +189,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("commission-hearing:chat")
 	forward("commission-hearing:recording")
 	forward("commission-hearing:payment-updated")
+	forward("commission-hearing:opposition-updated")
 	forward("dm:message")
 	forward("dm:conversation-updated")
 	forward("dm:read")

@@ -40,6 +40,12 @@ function returnHref(joinPayload: CommissionHearingJoinToken | null): Route {
 		: ("/dashboard" as Route)
 }
 
+function roleLabel(role: CommissionHearingJoinToken["participantRole"]): string {
+	if (role === "admin") return "Admin host"
+	if (role === "hearing_oppositor") return "Oppositor"
+	return "Applicant"
+}
+
 export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoomId: string }) {
 	const router = useRouter()
 	const hearingQ = useCommissionHearingQuery(hearingRoomId)
@@ -191,15 +197,14 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 	}
 
 	const hearing = hearingQ.data
-	const roleLabel = payload.participantRole === "admin" ? "Admin host" : "Applicant"
 	const canViewDocuments =
 		payload.participantRole === "admin" || payload.participantRole === "applicant"
 	const isRecording = Boolean(hearing?.recordingActive) || hearing?.status === "in_session"
 
 	return (
-		<div className="w-full min-w-0 overflow-x-hidden px-3 pt-4 pb-6 sm:px-4 sm:pt-5 lg:px-6 lg:pt-6">
+		<div className="w-full min-w-0 overflow-x-hidden px-3 pb-6 pt-4 sm:px-4 sm:pt-5 lg:px-6 lg:pt-6">
 			<div className="flex flex-col gap-4 sm:gap-5">
-				<div className="flex flex-wrap items-center justify-between gap-3 border-b pt-0.5 pb-4">
+				<div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4 pt-0.5">
 					<div className="flex min-w-0 flex-wrap items-center gap-3">
 						<Link
 							href={returnHref(payload)}
@@ -213,7 +218,7 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 								{hearing?.applicantName ?? "Applicant summary hearing"}
 							</p>
 						</div>
-						<Badge variant="secondary">{roleLabel}</Badge>
+						<Badge variant="secondary">{roleLabel(payload.participantRole)}</Badge>
 						{isRecording ? <Badge variant="destructive">Recording</Badge> : null}
 						<span className="text-muted-foreground truncate text-xs" title={payload.displayName}>
 							{payload.displayName}
@@ -252,14 +257,14 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 						<div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(16rem,36vh)] gap-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)] lg:grid-rows-1 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,23rem)]">
 							<div
 								data-lk-theme="default"
-								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-black [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-participant-tile]:h-full [&_.lk-participant-tile]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference]:h-full [&_.lk-video-conference-inner]:h-full"
+								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-black [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-participant-tile]:h-full [&_.lk-participant-tile]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference-inner]:h-full [&_.lk-video-conference]:h-full"
 							>
 								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[10px] text-white/70">
 									<span>Conference view</span>
 								</div>
 								<MeetingVideoStage />
 							</div>
-							<div className="bg-background border-border flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-t px-3 py-3 lg:border-t-0 lg:border-l">
+							<div className="bg-background border-border flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-t px-3 py-3 lg:border-l lg:border-t-0">
 								<Tabs
 									value={sidebarTab}
 									onValueChange={setSidebarTab}
@@ -294,9 +299,9 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 									</TabsList>
 									<TabsContent
 										value="participants"
-										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pb-2 pt-0.5"
 									>
-										<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
+										<div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
 											<SessionParticipantsPanel selfDisplayName={payload.displayName} />
 										</div>
 									</TabsContent>
@@ -304,7 +309,7 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 										<TabsContent
 											value="documents"
 											keepMounted
-											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pb-2 pt-0.5"
 										>
 											<CommissionHearingDocumentsPanel applicationId={hearing?.applicationId} />
 										</TabsContent>
@@ -312,7 +317,7 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 									<TabsContent
 										value="chat"
 										keepMounted
-										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pb-2 pt-0.5"
 									>
 										<CommissionHearingChatPanel
 											hearingRoomId={hearingRoomId}

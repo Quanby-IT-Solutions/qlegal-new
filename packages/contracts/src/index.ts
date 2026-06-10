@@ -188,6 +188,7 @@ export type {
 	CommissionHearingChatMessage,
 	CommissionHearingId,
 	CommissionHearingJoinToken,
+	CommissionHearingJoinTokenInput,
 	CommissionHearingLobbyCheckInput,
 	CommissionHearingLobbyCheckResult,
 	CommissionHearingOpposition,

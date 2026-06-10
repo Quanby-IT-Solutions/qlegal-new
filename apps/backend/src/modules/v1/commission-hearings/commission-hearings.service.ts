@@ -354,6 +354,7 @@ export class CommissionHearingsService {
 		if (row.status === "ended") return { kind: "session_ended" as const }
 		if (row.status !== "in_session") return { kind: "wrong_status" as const, status: row.status }
 
+		const verificationAppointmentId = await this.ensureVerificationAppointmentForRoom(row)
 		const participantRole: "admin" | "applicant" | "hearing_oppositor" =
 			ctx.userId === row.enaUserId ? "admin" : oppositorAccess ? "hearing_oppositor" : "applicant"
 		return {
@@ -365,6 +366,7 @@ export class CommissionHearingsService {
 			applicantName: await this.displayNameForUser(row.applicantUserId),
 			scheduledAt: row.scheduledAt?.toISOString() ?? null,
 			status: row.status,
+			verificationAppointmentId,
 		}
 	}
 
