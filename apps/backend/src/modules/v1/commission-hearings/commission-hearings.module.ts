@@ -1,0 +1,16 @@
+import { Module } from "@nestjs/common"
+
+import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
+import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
+
+import { EventsModule } from "../events/events.module"
+import { CommissionHearingsController } from "./commission-hearings.controller"
+import { CommissionHearingsService } from "./commission-hearings.service"
+
+@Module({
+	imports: [EventsModule],
+	controllers: [CommissionHearingsController],
+	providers: [CommissionHearingsService, LiveKitTokenService, LiveKitEgressService],
+	exports: [CommissionHearingsService],
+})
+export class CommissionHearingsModule {}

@@ -1,0 +1,142 @@
+import { Controller, Req } from "@nestjs/common"
+import { Implement } from "@orpc/nest"
+import { implement, ORPCError } from "@orpc/server"
+import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
+import type { Request } from "express"
+
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { v1 } from "@/config/api-versions.config"
+
+import { CommissionHearingsService } from "./commission-hearings.service"
+
+function readQlegal(context: unknown): QlegalSessionContext | null {
+	return (context as { qlegal: QlegalSessionContext | null }).qlegal
+}
+
+function requireAuthSession(session: UserSession): string {
+	const userId = session.user?.id
+	if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+	return userId
+}
+
+function resolveQlegalContext(context: unknown, session: UserSession, req: Request): QlegalSessionContext {
+	const qlegal = readQlegal(context) ?? req.qlegalSessionContext ?? null
+	const sessionUserId = session.user?.id ?? null
+	if (qlegal?.userId) {
+		if (sessionUserId && sessionUserId !== qlegal.userId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Session context does not match authenticated user",
+			})
+		}
+		return qlegal
+	}
+	if (!sessionUserId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+	return {
+		userId: sessionUserId,
+		sessionId: "unknown",
+		role: "none",
+		subOrgIds: [],
+		complianceAuditAccess: false,
+	}
+}
+
+@Controller()
+export class CommissionHearingsController {
+	constructor(private readonly service: CommissionHearingsService) {}
+
+	@Implement(v1.commissionHearing.get)
+	async get(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.get).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.getOne(resolveQlegalContext(context, session, req), input.id)
+		})
+	}
+
+	@Implement(v1.commissionHearing.listMine)
+	async listMine(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.listMine).handler(async ({ context }) => {
+			requireAuthSession(session)
+			return this.service.listMine(resolveQlegalContext(context, session, req))
+		})
+	}
+
+	@Implement(v1.commissionHearing.listForEna)
+	async listForEna(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.listForEna).handler(async ({ context }) => {
+			requireAuthSession(session)
+			return this.service.listForEna(resolveQlegalContext(context, session, req))
+		})
+	}
+
+	@Implement(v1.commissionHearing.openSession)
+	async openSession(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.openSession).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.openSession(resolveQlegalContext(context, session, req), input.id)
+		})
+	}
+
+	@Implement(v1.commissionHearing.endSession)
+	async endSession(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.endSession).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.endSession(resolveQlegalContext(context, session, req), input.id)
+		})
+	}
+
+	@Implement(v1.commissionHearing.issueJoinToken)
+	async issueJoinToken(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.issueJoinToken).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.issueJoinToken(resolveQlegalContext(context, session, req), input.id)
+		})
+	}
+
+	@Implement(v1.commissionHearing.inviteApplicant)
+	async inviteApplicant(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.inviteApplicant).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.inviteApplicant(resolveQlegalContext(context, session, req), input)
+		})
+	}
+
+	@Implement(v1.commissionHearing.lobbyCheck)
+	async lobbyCheck(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.lobbyCheck).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.lobbyCheck(resolveQlegalContext(context, session, req), input)
+		})
+	}
+
+	@Implement(v1.commissionHearing.recordingStarted)
+	async recordingStarted(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.recordingStarted).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.recordingStarted(resolveQlegalContext(context, session, req), input)
+		})
+	}
+
+	@Implement(v1.commissionHearing.recordingStopped)
+	async recordingStopped(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.recordingStopped).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.recordingStopped(resolveQlegalContext(context, session, req), input)
+		})
+	}
+
+	@Implement(v1.commissionHearing.listChat)
+	async listChat(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.listChat).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.listChat(resolveQlegalContext(context, session, req), input.id)
+		})
+	}
+
+	@Implement(v1.commissionHearing.sendChat)
+	async sendChat(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.sendChat).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.sendChat(resolveQlegalContext(context, session, req), input.id, input.body)
+		})
+	}
+}
