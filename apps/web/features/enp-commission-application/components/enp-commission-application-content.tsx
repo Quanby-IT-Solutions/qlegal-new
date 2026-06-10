@@ -1,8 +1,8 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import type { Route } from "next"
+import Link from "next/link"
 import { JusticeScaleFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
@@ -16,18 +16,23 @@ import { Field, FieldDescription, FieldLabel } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
 import { Separator } from "@/core/components/ui/separator"
 import { Textarea } from "@/core/components/ui/textarea"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/core/components/ui/tooltip"
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@/core/components/ui/tooltip"
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import {
-	buildQualificationsStatement,
-	type CommissionQualificationsExtras,
-} from "@/features/enp-commission-application/lib/build-qualifications-statement"
 import {
 	useMyEnpCommissionApplicationsQuery,
 	useSubmitEnpCommissionApplicationMutation,
 } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
 import { CommissionSummaryHearingNotice } from "@/features/enp-commission-application/components/commission-summary-hearing-notice"
+import {
+	buildQualificationsStatement,
+	type CommissionQualificationsExtras,
+} from "@/features/enp-commission-application/lib/build-qualifications-statement"
 import { uploadEnpCommissionApplicationFile } from "@/features/enp-commission-application/lib/upload-enp-commission-file"
 
 const COMMISSION_REQUIREMENTS = [
@@ -40,11 +45,7 @@ const COMMISSION_REQUIREMENTS = [
 	"ENF instructional video certification",
 ] as const
 
-type DocumentSlotId =
-	| "good_moral"
-	| "passport_photo"
-	| "filing_fee"
-	| "enf_video_certification"
+type DocumentSlotId = "good_moral" | "passport_photo" | "filing_fee" | "enf_video_certification"
 
 const DOCUMENT_SLOTS: Array<{
 	id: DocumentSlotId
@@ -78,13 +79,7 @@ const DOCUMENT_SLOTS: Array<{
 	},
 ]
 
-function SectionHeading({
-	title,
-	description,
-}: {
-	title: string
-	description?: string
-}) {
+function SectionHeading({ title, description }: { title: string; description?: string }) {
 	return (
 		<div className="space-y-1">
 			<h2 className="text-sm font-semibold tracking-tight">{title}</h2>
@@ -112,7 +107,7 @@ function DocumentUploadRow({
 }) {
 	const inputRef = React.useRef<HTMLInputElement>(null)
 	return (
-		<div className="grid gap-3 border-b border-border/60 py-4 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6">
+		<div className="border-border/60 grid gap-3 border-b py-4 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6">
 			<div className="min-w-0">
 				<p className="text-sm font-medium">{label}</p>
 				<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">{hint}</p>
@@ -291,7 +286,11 @@ export function EnpCommissionApplicationContent({
 	return (
 		<div className="space-y-4">
 			{latestSubmission?.summaryHearing.scheduledAt ? (
-				<CommissionSummaryHearingNotice hearing={latestSubmission.summaryHearing} />
+				<CommissionSummaryHearingNotice
+					hearing={latestSubmission.summaryHearing}
+					hearingStatus={latestSubmission.hearingStatus}
+					applicationStatus={latestSubmission.status}
+				/>
 			) : null}
 
 			{submittedAt ? (
@@ -344,7 +343,7 @@ export function EnpCommissionApplicationContent({
 						{COMMISSION_REQUIREMENTS.map((item, index) => (
 							<li
 								key={item}
-								className="bg-background/60 flex items-center gap-2 rounded-md border border-border/50 px-2.5 py-1.5 text-xs"
+								className="bg-background/60 border-border/50 flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs"
 							>
 								<span className="bg-primary/10 text-primary inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold">
 									{index + 1}
@@ -492,7 +491,7 @@ export function EnpCommissionApplicationContent({
 												className={cn(
 													!canSubmit &&
 														!submitting &&
-														"cursor-not-allowed opacity-70 hover:bg-primary"
+														"hover:bg-primary cursor-not-allowed opacity-70"
 												)}
 												onClick={event => {
 													if (!hasSubmissionBlockers) return

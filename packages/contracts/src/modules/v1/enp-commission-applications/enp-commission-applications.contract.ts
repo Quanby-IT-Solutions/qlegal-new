@@ -2,8 +2,11 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	DenyEnpCommissionApplicationSchema,
 	EnpCommissionApplicationIdSchema,
 	EnpCommissionApplicationSchema,
+	EnpCommissionSchema,
+	GrantEnpCommissionApplicationSchema,
 	ScheduleEnpCommissionSummaryHearingSchema,
 	SubmitEnpCommissionApplicationSchema,
 } from "./enp-commission-applications.schema.js"
@@ -56,4 +59,34 @@ export const enpCommissionApplicationsContract = {
 		})
 		.input(ScheduleEnpCommissionSummaryHearingSchema)
 		.output(EnpCommissionApplicationSchema),
+
+	grant: oc
+		.route({
+			method: "POST",
+			path: "/enp-commission-applications/{id}/grant",
+			summary: "ENA grants an ENP commission application and issues a commission",
+			tags: ["ENP Commission Applications"],
+		})
+		.input(GrantEnpCommissionApplicationSchema)
+		.output(EnpCommissionApplicationSchema),
+
+	deny: oc
+		.route({
+			method: "POST",
+			path: "/enp-commission-applications/{id}/deny",
+			summary: "ENA denies an ENP commission application",
+			tags: ["ENP Commission Applications"],
+		})
+		.input(DenyEnpCommissionApplicationSchema)
+		.output(EnpCommissionApplicationSchema),
+
+	getCommission: oc
+		.route({
+			method: "GET",
+			path: "/enp-commission-applications/{id}/commission",
+			summary: "Get the issued commission for an ENP commission application",
+			tags: ["ENP Commission Applications"],
+		})
+		.input(EnpCommissionApplicationIdSchema)
+		.output(EnpCommissionSchema),
 }

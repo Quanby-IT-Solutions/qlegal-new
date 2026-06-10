@@ -1,7 +1,8 @@
 "use client"
 
-import Link from "next/link"
+import * as React from "react"
 import type { Route } from "next"
+import Link from "next/link"
 import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -9,6 +10,9 @@ import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Separator } from "@/core/components/ui/separator"
 import { cn } from "@/core/lib/utils"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { CommissionHearingCommissionCertificate } from "@/features/commission-hearing/components/commission-hearing-commission-certificate"
+import { CommissionHearingDecisionPanel } from "@/features/commission-hearing/components/commission-hearing-decision-panel"
 import { useEnpCommissionApplicationQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
 import { CommissionSummaryHearingScheduleForm } from "@/features/enp-commission-application/components/commission-summary-hearing-schedule-form"
 import {
@@ -30,11 +34,29 @@ const REQUIREMENT_LABELS: Record<(typeof REQUIREMENT_ORDER)[number], string> = {
 	enf_video_certification: "ENF instructional video certification",
 }
 
-function hearingLobbyPath(app: { summaryHearing: { roomId?: string | null; lobbyPath?: string | null } }) {
-	if (app.summaryHearing.roomId) {
-		return `/commission-hearings/${app.summaryHearing.roomId}/lobby` as Route
+function hearingAction(app: {
+	status: string
+	hearingStatus?: string | null
+	summaryHearing: { roomId?: string | null; lobbyPath?: string | null }
+}): { href: Route | null; label: string } {
+	if (
+		app.summaryHearing.roomId &&
+		(app.hearingStatus === "ended" || app.status === "approved" || app.status === "rejected")
+	) {
+		return {
+			href: `/commission-hearings/${app.summaryHearing.roomId}/notice` as Route,
+			label: "View hearing outcome",
+		}
 	}
-	return app.summaryHearing.lobbyPath?.trim() ? (app.summaryHearing.lobbyPath as Route) : null
+	if (app.summaryHearing.roomId) {
+		return {
+			href: `/commission-hearings/${app.summaryHearing.roomId}/lobby` as Route,
+			label: "Open hearing",
+		}
+	}
+	return app.summaryHearing.lobbyPath?.trim()
+		? { href: app.summaryHearing.lobbyPath as Route, label: "Open hearing" }
+		: { href: null, label: "Open hearing" }
 }
 
 interface AdminCommissionApplicationDetailContentProps {
@@ -45,6 +67,14 @@ export function AdminCommissionApplicationDetailContent({
 	applicationId,
 }: AdminCommissionApplicationDetailContentProps) {
 	const appQ = useEnpCommissionApplicationQuery(applicationId)
+
+	React.useEffect(() => {
+		const offDecision = subscribeQlegalEvent("commission-hearing:decided", event => {
+			if (event.applicationId !== applicationId) return
+			void appQ.refetch()
+		})
+		return () => offDecision()
+	}, [appQ, applicationId])
 
 	if (appQ.isPending) {
 		return <p className="text-muted-foreground text-sm">Loading application…</p>
@@ -60,7 +90,7 @@ export function AdminCommissionApplicationDetailContent({
 
 	const app = appQ.data
 	const documentsByKey = new Map(app.documents.map(doc => [doc.requirementKey, doc]))
-	const lobbyPath = hearingLobbyPath(app)
+	const hearingLink = hearingAction(app)
 
 	async function handleView(fileObjectId: string) {
 		try {
@@ -89,18 +119,42 @@ export function AdminCommissionApplicationDetailContent({
 				</Link>
 				<div className="flex flex-wrap items-center gap-2">
 					<Badge variant="secondary">{app.status.replace(/_/g, " ")}</Badge>
-					{lobbyPath ? (
+					{hearingLink.href ? (
 						<Link
-							href={lobbyPath}
+							href={hearingLink.href}
 							className={cn(buttonVariants({ variant: "default", size: "sm" }))}
 						>
-							Open hearing
+							{hearingLink.label}
 						</Link>
 					) : null}
 				</div>
 			</div>
 
 			<CommissionSummaryHearingScheduleForm application={app} />
+
+			{app.hearingStatus === "ended" && app.status !== "approved" && app.status !== "rejected" ? (
+				<CommissionHearingDecisionPanel application={app} />
+			) : null}
+
+			{app.status === "approved" && app.commission ? (
+				<CommissionHearingCommissionCertificate commission={app.commission} />
+			) : null}
+
+			{app.status === "rejected" ? (
+				<Card>
+					<CardHeader>
+						<CardTitle className="text-base">Decision</CardTitle>
+					</CardHeader>
+					<CardContent>
+						<p className="text-sm">Application denied.</p>
+						{app.decisionReason ? (
+							<p className="bg-muted/45 mt-3 rounded-md p-3 text-sm leading-relaxed">
+								{app.decisionReason}
+							</p>
+						) : null}
+					</CardContent>
+				</Card>
+			) : null}
 
 			<Card>
 				<CardHeader>
@@ -127,7 +181,7 @@ export function AdminCommissionApplicationDetailContent({
 							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								Qualifications statement
 							</p>
-							<pre className="bg-muted/40 mt-2 max-h-64 overflow-auto rounded-md border p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">
+							<pre className="bg-muted/40 mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-md border p-3 font-mono text-xs leading-relaxed">
 								{app.qualificationsStatement}
 							</pre>
 						</div>

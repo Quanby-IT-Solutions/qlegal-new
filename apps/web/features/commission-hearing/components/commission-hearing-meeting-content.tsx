@@ -15,22 +15,22 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/t
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { joinSessionRoom, leaveSessionRoom, subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { MeetingVideoStage } from "@/features/appointments/components/meeting/meeting-video-stage"
+import { SessionParticipantsPanel } from "@/features/appointments/components/meeting/session-participants-panel"
 import {
 	useCommissionHearingQuery,
 	useEndHearingMutation,
 	useHearingChatQuery,
 } from "@/features/commission-hearing/api/commission-hearing.hooks"
-import { MeetingVideoStage } from "@/features/appointments/components/meeting/meeting-video-stage"
-import { SessionParticipantsPanel } from "@/features/appointments/components/meeting/session-participants-panel"
 import { env } from "@/env"
 
 import { CommissionHearingChatPanel } from "./commission-hearing-chat-panel"
 import { CommissionHearingControlBar } from "./commission-hearing-control-bar"
+import { CommissionHearingInviteDialog } from "./commission-hearing-invite-dialog"
 import {
 	clearCommissionHearingJoinPayload,
 	readCommissionHearingJoinPayload,
 } from "./commission-hearing-join-storage"
-import { CommissionHearingInviteDialog } from "./commission-hearing-invite-dialog"
 import { CommissionHearingRecordingNoticeOverlay } from "./commission-hearing-recording-notice-overlay"
 
 function returnHref(joinPayload: CommissionHearingJoinToken | null): Route {
@@ -52,13 +52,49 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 	const [error, setError] = React.useState<string | null>(null)
 	const [inviteOpen, setInviteOpen] = React.useState(false)
 	const endedRef = React.useRef(false)
+	const lobbyHref = React.useMemo(
+		() => `/commission-hearings/${hearingRoomId}/lobby` as Route,
+		[hearingRoomId]
+	)
+	const noticeHref = React.useMemo(
+		() => `/commission-hearings/${hearingRoomId}/notice` as Route,
+		[hearingRoomId]
+	)
+
+	const redirectToLobby = React.useCallback(() => {
+		clearCommissionHearingJoinPayload(hearingRoomId)
+		router.replace(lobbyHref)
+	}, [hearingRoomId, lobbyHref, router])
+
+	const redirectToNotice = React.useCallback(() => {
+		clearCommissionHearingJoinPayload(hearingRoomId)
+		router.replace(noticeHref)
+	}, [hearingRoomId, noticeHref, router])
 
 	React.useEffect(() => {
 		if (payload) return
-		setPayload(readCommissionHearingJoinPayload(hearingRoomId))
-	}, [hearingRoomId, payload])
+		const storedPayload = readCommissionHearingJoinPayload(hearingRoomId)
+		if (storedPayload) {
+			setPayload(storedPayload)
+			return
+		}
+		if (hearingQ.data?.status === "ended") {
+			redirectToNotice()
+			return
+		}
+		if (hearingQ.isPending) return
+		redirectToLobby()
+	}, [
+		hearingQ.data?.status,
+		hearingQ.isPending,
+		hearingRoomId,
+		payload,
+		redirectToLobby,
+		redirectToNotice,
+	])
 
 	React.useEffect(() => {
+		if (!payload) return
 		void joinSessionRoom(hearingRoomId).catch(error => {
 			if (env.NODE_ENV === "development") {
 				// eslint-disable-next-line no-console
@@ -67,11 +103,12 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 					error,
 				})
 			}
+			redirectToLobby()
 		})
 		return () => {
 			leaveSessionRoom(hearingRoomId)
 		}
-	}, [hearingRoomId])
+	}, [hearingRoomId, payload, redirectToLobby])
 
 	React.useEffect(() => {
 		const offOpened = subscribeQlegalEvent("commission-hearing:opened", event => {
@@ -92,7 +129,7 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 			endedRef.current = true
 			clearCommissionHearingJoinPayload(hearingRoomId)
 			toast.info("This commission hearing has ended.")
-			router.replace(returnHref(payload))
+			router.replace(noticeHref)
 		})
 		return () => {
 			offOpened()
@@ -100,7 +137,7 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 			offChat()
 			offEnded()
 		}
-	}, [chatQ, hearingQ, hearingRoomId, payload, router, sidebarTab])
+	}, [chatQ, hearingQ, hearingRoomId, noticeHref, router, sidebarTab])
 
 	React.useEffect(() => {
 		if (sidebarTab === "chat") setHasUnreadChat(false)
@@ -117,7 +154,7 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 			await endHearing.mutateAsync({ id: hearingRoomId })
 			clearCommissionHearingJoinPayload(hearingRoomId)
 			toast.success("Commission hearing ended.")
-			router.replace("/admin/commission-applications" as Route)
+			router.replace(noticeHref)
 		} catch (e) {
 			endedRef.current = false
 			toast.error(getOrpcMutationErrorMessage(e, "Could not end this hearing."))
@@ -128,13 +165,14 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 		return (
 			<div className="mx-auto max-w-xl space-y-4 px-4 py-8">
 				<p className="text-destructive text-sm">
-					Missing hearing join credentials. Open the lobby before entering the meeting.
+					Missing hearing join credentials. Redirecting to the hearing{" "}
+					{hearingQ.data?.status === "ended" ? "outcome" : "lobby"}…
 				</p>
 				<Link
-					href={`/commission-hearings/${hearingRoomId}/lobby` as Route}
+					href={hearingQ.data?.status === "ended" ? noticeHref : lobbyHref}
 					className={buttonVariants({ variant: "outline" })}
 				>
-					Open hearing lobby
+					{hearingQ.data?.status === "ended" ? "View hearing outcome" : "Open hearing lobby"}
 				</Link>
 			</div>
 		)
@@ -156,7 +194,7 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 	const isRecording = Boolean(hearing?.recordingActive) || hearing?.status === "in_session"
 
 	return (
-		<div className="mx-[calc(50%-50vw)] w-screen max-w-[100vw] min-w-0 shrink-0 overflow-x-hidden px-4 pt-4 pb-6 sm:px-6 sm:pt-5 lg:px-8 lg:pt-6">
+		<div className="w-full min-w-0 overflow-x-hidden px-3 pb-6 pt-4 sm:px-4 sm:pt-5 lg:px-6 lg:pt-6">
 			<div className="flex flex-col gap-4 sm:gap-5">
 				<div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4 pt-0.5">
 					<div className="flex min-w-0 flex-wrap items-center gap-3">
@@ -173,9 +211,7 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 							</p>
 						</div>
 						<Badge variant="secondary">{roleLabel}</Badge>
-						{isRecording ? (
-							<Badge variant="destructive">Recording</Badge>
-						) : null}
+						{isRecording ? <Badge variant="destructive">Recording</Badge> : null}
 						<span className="text-muted-foreground truncate text-xs" title={payload.displayName}>
 							{payload.displayName}
 						</span>
@@ -195,7 +231,7 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 					controls in this workspace.
 				</div>
 
-				<div className="ring-border bg-background h-[min(85vh,calc(100vh-10rem))] min-h-[380px] min-w-0 overflow-hidden rounded-xl border shadow-md lg:min-h-[420px]">
+				<div className="ring-border bg-background h-[min(85vh,calc(100vh-10rem))] min-h-[460px] min-w-0 overflow-hidden rounded-xl border shadow-md lg:min-h-[520px]">
 					<LiveKitRoom
 						serverUrl={payload.livekitUrl}
 						token={payload.token}
@@ -203,26 +239,24 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 						audio
 						video
 						onDisconnected={() => {
-							if (!endedRef.current) leaveMeeting()
+							if (!endedRef.current) redirectToLobby()
 						}}
-						onError={e =>
-							setError(getOrpcMutationErrorMessage(e, "Hearing connection error."))
-						}
+						onError={e => setError(getOrpcMutationErrorMessage(e, "Hearing connection error."))}
 						className="flex h-full min-h-0 min-w-0 flex-col [&_.lk-connection-state]:z-50"
 					>
 						<ConnectionStateToast />
 						<RoomAudioRenderer />
-						<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-x-hidden lg:flex-row">
+						<div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(16rem,36vh)] gap-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)] lg:grid-rows-1 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,23rem)]">
 							<div
 								data-lk-theme="default"
-								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden bg-black lg:min-h-0 [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-participant-tile]:h-full [&_.lk-participant-tile]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference]:h-full [&_.lk-video-conference-inner]:h-full"
+								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-black [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-participant-tile]:h-full [&_.lk-participant-tile]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference-inner]:h-full [&_.lk-video-conference]:h-full"
 							>
 								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[10px] text-white/70">
 									<span>Conference view</span>
 								</div>
 								<MeetingVideoStage />
 							</div>
-							<div className="bg-background border-border flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-t px-3 py-3 lg:w-[22rem] lg:border-t-0 lg:border-l xl:w-[23rem]">
+							<div className="bg-background border-border flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-t px-3 py-3 lg:border-l lg:border-t-0">
 								<Tabs
 									value={sidebarTab}
 									onValueChange={setSidebarTab}
@@ -247,16 +281,16 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 									</TabsList>
 									<TabsContent
 										value="participants"
-										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pb-2 pt-0.5"
 									>
-										<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
+										<div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
 											<SessionParticipantsPanel selfDisplayName={payload.displayName} />
 										</div>
 									</TabsContent>
 									<TabsContent
 										value="chat"
 										keepMounted
-										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pb-2 pt-0.5"
 									>
 										<CommissionHearingChatPanel
 											hearingRoomId={hearingRoomId}

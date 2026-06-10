@@ -23,8 +23,8 @@ import { LobbyHypervergeLivenessCheck } from "@/features/appointments/components
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import {
 	useCommissionHearingLobbyCheckMutation,
-	useCommissionHearingQuery,
 	useCommissionHearingPaymentStatusQuery,
+	useCommissionHearingQuery,
 	useIssueHearingJoinTokenMutation,
 	useOpenHearingMutation,
 } from "@/features/commission-hearing/api/commission-hearing.hooks"
@@ -55,9 +55,7 @@ export function CommissionHearingLobbyContent({
 	const router = useRouter()
 	const [hydrated, setHydrated] = React.useState(false)
 	const { data: session, isPending: sessionPending } = authClient.useSession()
-	const hearingQ = useCommissionHearingQuery(
-		hydrated && session?.user?.id ? hearingRoomId : null
-	)
+	const hearingQ = useCommissionHearingQuery(hydrated && session?.user?.id ? hearingRoomId : null)
 	const lobbyCheck = useCommissionHearingLobbyCheckMutation()
 	const issueJoinToken = useIssueHearingJoinTokenMutation()
 	const openHearing = useOpenHearingMutation()
@@ -143,13 +141,15 @@ export function CommissionHearingLobbyContent({
 	}
 
 	const hearing = hearingQ.data
+	const noticeHref = `/commission-hearings/${hearingRoomId}/notice` as Route
 	const verificationAppointmentId = hearing.verificationAppointmentId
 	const checkMessage = lobbyCheckMessage(checkResult)
 	const busy = lobbyCheck.isPending || issueJoinToken.isPending || openHearing.isPending
 	const applicantPaymentPaid =
 		(paymentStatusQ.data?.paid ?? hearing.paymentStatus === "succeeded") ||
 		(paymentStatusQ.data?.required === false && Boolean(paymentStatusQ.data))
-	const applicantPaymentLoading = isApplicantParticipant && !paymentStatusQ.data && paymentStatusQ.isLoading
+	const applicantPaymentLoading =
+		isApplicantParticipant && !paymentStatusQ.data && paymentStatusQ.isLoading
 	const joinBlockedReason = !verificationAppointmentId
 		? "The hearing verification scope is not ready yet. Refresh the lobby and try again."
 		: applicantPaymentLoading
@@ -163,6 +163,22 @@ export function CommissionHearingLobbyContent({
 						: null
 	const cta =
 		hearing.status === "scheduled" ? "Open and join hearing" : busy ? "Joining…" : "Join hearing"
+
+	if (hearing.status === "ended") {
+		return (
+			<div className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8 sm:px-6">
+				<div>
+					<h1 className="text-lg font-semibold tracking-tight">Commission hearing ended</h1>
+					<p className="text-muted-foreground mt-1 text-sm">
+						The summary hearing has ended. View the notice page for the application outcome.
+					</p>
+				</div>
+				<Link href={noticeHref} className={cn(buttonVariants({ size: "sm" }))}>
+					View hearing outcome
+				</Link>
+			</div>
+		)
+	}
 
 	return (
 		<div className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8 sm:px-6">

@@ -1,7 +1,8 @@
 "use client"
 
-import Link from "next/link"
+import * as React from "react"
 import type { Route } from "next"
+import Link from "next/link"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -13,6 +14,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useEnpCommissionApplicationsReviewQueueQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
 
 const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
@@ -25,6 +27,13 @@ const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "
 
 export function AdminCommissionApplicationsContent() {
 	const queueQ = useEnpCommissionApplicationsReviewQueueQuery()
+
+	React.useEffect(() => {
+		const offDecision = subscribeQlegalEvent("commission-hearing:decided", () => {
+			void queueQ.refetch()
+		})
+		return () => offDecision()
+	}, [queueQ])
 
 	if (queueQ.isPending) {
 		return <p className="text-muted-foreground text-sm">Loading applications…</p>
@@ -55,6 +64,7 @@ export function AdminCommissionApplicationsContent() {
 								<TableHead>Applicant</TableHead>
 								<TableHead>Organization</TableHead>
 								<TableHead>Status</TableHead>
+								<TableHead>Outcome</TableHead>
 								<TableHead>Submitted</TableHead>
 								<TableHead>Hearing</TableHead>
 								<TableHead className="text-right">Review</TableHead>
@@ -72,6 +82,30 @@ export function AdminCommissionApplicationsContent() {
 										<Badge variant={STATUS_VARIANT[app.status] ?? "outline"}>
 											{app.status.replace(/_/g, " ")}
 										</Badge>
+									</TableCell>
+									<TableCell>
+										{app.status === "approved" ? (
+											<Badge variant="default">Granted</Badge>
+										) : app.status === "rejected" ? (
+											<Badge variant="destructive">Denied</Badge>
+										) : app.hearingStatus === "ended" ? (
+											<Badge variant="outline">Pending decision</Badge>
+										) : (
+											<Badge variant="secondary">Pending hearing</Badge>
+										)}
+										{app.summaryHearing.roomId &&
+										(app.hearingStatus === "ended" ||
+											app.status === "approved" ||
+											app.status === "rejected") ? (
+											<div>
+												<Link
+													href={`/commission-hearings/${app.summaryHearing.roomId}/notice` as Route}
+													className="text-primary text-xs hover:underline"
+												>
+													Notice
+												</Link>
+											</div>
+										) : null}
 									</TableCell>
 									<TableCell className="text-muted-foreground text-sm">
 										{new Date(app.submittedAt).toLocaleString()}

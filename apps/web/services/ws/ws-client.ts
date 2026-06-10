@@ -54,6 +54,8 @@ export type QlegalServerToClientEvents = {
 	"commission-hearing:opened": (payload: { hearingRoomId: string }) => void
 	/** Commission hearing room: ENA ended the hearing */
 	"commission-hearing:ended": (payload: { hearingRoomId: string }) => void
+	/** Commission hearing application: ENA granted or denied the application */
+	"commission-hearing:decided": (payload: { applicationId: string; status: string }) => void
 	/** Commission hearing room: persisted chat mirrored over WebSocket */
 	"commission-hearing:chat": (payload: CommissionHearingChatMessage) => void
 	/** Commission hearing room: server-side egress recording state changed */
@@ -177,6 +179,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("session:recording-notice")
 	forward("commission-hearing:opened")
 	forward("commission-hearing:ended")
+	forward("commission-hearing:decided")
 	forward("commission-hearing:chat")
 	forward("commission-hearing:recording")
 	forward("commission-hearing:payment-updated")
