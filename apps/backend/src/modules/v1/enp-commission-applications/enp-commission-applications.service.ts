@@ -3,15 +3,19 @@ import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray, isNull } from "drizzle-orm"
 
 import type {
+	DenyEnpCommissionApplication,
+	EnpCommission,
 	EnpCommissionApplication,
+	GrantEnpCommissionApplication,
 	ScheduleEnpCommissionSummaryHearing,
 	SubmitEnpCommissionApplication,
 } from "@repo/contracts"
 import {
-	appointments,
+	commissionHearingRooms,
 	enpCommissionApplicationDocuments,
 	enpCommissionApplicationRequirementEnum,
 	enpCommissionApplications,
+	enpCommissions,
 	enpProfiles,
 	fileObjects,
 	subOrgs,
@@ -19,9 +23,12 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { env } from "@/config/env.config"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { CommissionHearingsService } from "@/modules/v1/commission-hearings/commission-hearings.service"
+import { EventsService } from "@/modules/v1/events/events.service"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
+
+import { computeCommissionTermEnd } from "./lib/commission-term"
 
 const REQUIRED_KEYS = enpCommissionApplicationRequirementEnum
 
@@ -39,76 +46,13 @@ function isReviewerRole(role: QlegalSessionContext["role"]): boolean {
 	return role === "admin" || role === "super_admin" || role === "sub_org_admin"
 }
 
-function hearingCanStartAt(scheduledAt: Date, now: Date): boolean {
-	const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
-	const startMs = scheduledAt.getTime() - lead * 60_000
-	const endMs = scheduledAt.getTime() + 60 * 60_000
-	const t = now.getTime()
-	return t >= startMs && t < endMs
-}
-
-async function upsertSummaryHearingAppointment(args: {
-	enaUserId: string
-	applicantUserId: string
-	applicantName: string
-	scheduledAt: Date
-	instructions: string | null
-	existingAppointmentId: string | null
-}): Promise<string> {
-	const now = new Date()
-	const title = `Virtual Summary Hearing — ${args.applicantName}`
-	const notes = args.instructions
-
-	if (args.existingAppointmentId) {
-		const [existing] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, args.existingAppointmentId))
-			.limit(1)
-		if (existing && existing.kind === "commission_hearing") {
-			await db
-				.update(appointments)
-				.set({
-					scheduledAt: args.scheduledAt,
-					notes,
-					status: existing.status === "in_session" ? "in_session" : "confirmed",
-					canStart: hearingCanStartAt(args.scheduledAt, now),
-					updatedAt: now,
-				})
-				.where(eq(appointments.id, existing.id))
-			return existing.id
-		}
-	}
-
-	const [created] = await db
-		.insert(appointments)
-		.values({
-			clientUserId: args.enaUserId,
-			enpUserId: args.applicantUserId,
-			title,
-			description: "Electronic Notarial Commission virtual summary hearing",
-			status: "confirmed",
-			scheduledAt: args.scheduledAt,
-			durationMinutes: 60,
-			kind: "commission_hearing",
-			notarizationType: "acknowledgment",
-			sessionMode: "remote",
-			notes,
-			confirmedAt: now,
-			canStart: hearingCanStartAt(args.scheduledAt, now),
-			updatedAt: now,
-		})
-		.returning({ id: appointments.id })
-
-	if (!created) {
-		throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create hearing room" })
-	}
-
-	return created.id
-}
-
 @Injectable()
 export class EnpCommissionApplicationsService {
+	constructor(
+		private readonly commissionHearings: CommissionHearingsService,
+		private readonly events: EventsService
+	) {}
+
 	async submit(
 		ctx: QlegalSessionContext,
 		input: SubmitEnpCommissionApplication
@@ -160,7 +104,9 @@ export class EnpCommissionApplicationsService {
 			.where(and(inArray(fileObjects.id, fileIds), isNull(fileObjects.deletedAt)))
 
 		if (fileRows.length !== fileIds.length) {
-			throw new ORPCError("BAD_REQUEST", { message: "One or more uploaded documents were not found" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "One or more uploaded documents were not found",
+			})
 		}
 
 		for (const file of fileRows) {
@@ -284,25 +230,12 @@ export class EnpCommissionApplicationsService {
 			})
 		}
 
-		const [applicant] = await db
-			.select({
-				prefix: enpProfiles.prefix,
-				firstName: enpProfiles.firstName,
-				lastName: enpProfiles.lastName,
-				suffix: enpProfiles.suffix,
-			})
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, row.applicantUserId))
-			.limit(1)
-
-		const appointmentId = await upsertSummaryHearingAppointment({
-			enaUserId: ctx.userId,
-			applicantUserId: row.applicantUserId,
-			applicantName: applicant ? formatApplicantName(applicant) : "ENP Applicant",
+		const hearingRoom = await this.commissionHearings.createRoomForApplication(
+			row.id,
 			scheduledAt,
-			instructions: input.instructions?.trim() || null,
-			existingAppointmentId: row.summaryHearingAppointmentId,
-		})
+			input.instructions?.trim() || undefined,
+			ctx.userId
+		)
 
 		const now = new Date()
 		const [updated] = await db
@@ -310,7 +243,7 @@ export class EnpCommissionApplicationsService {
 			.set({
 				status: "hearing_scheduled",
 				summaryHearingScheduledAt: scheduledAt,
-				summaryHearingAppointmentId: appointmentId,
+				summaryHearingRoomId: hearingRoom.id,
 				summaryHearingMeetingUrl: null,
 				summaryHearingInstructions: input.instructions?.trim() || null,
 				summaryHearingScheduledByUserId: ctx.userId,
@@ -341,6 +274,152 @@ export class EnpCommissionApplicationsService {
 		return (await this.shapeMany([row]))[0]!
 	}
 
+	async grant(
+		ctx: QlegalSessionContext,
+		input: GrantEnpCommissionApplication
+	): Promise<EnpCommissionApplication> {
+		const row = await this.getApplicationRow(input.id)
+		this.assertCanReview(ctx, row)
+		this.assertNotFinalized(row)
+
+		if (!row.summaryHearingRoomId) {
+			throw new ORPCError("BAD_REQUEST", { message: "Summary hearing is required before granting" })
+		}
+
+		const [hearing] = await db
+			.select()
+			.from(commissionHearingRooms)
+			.where(eq(commissionHearingRooms.id, row.summaryHearingRoomId))
+			.limit(1)
+
+		if (!hearing) {
+			throw new ORPCError("BAD_REQUEST", { message: "Summary hearing was not found" })
+		}
+		if (hearing.status !== "ended") {
+			throw new ORPCError("BAD_REQUEST", { message: "Hearing must be ended before granting" })
+		}
+
+		const commissionDate = input.commissionDate ? new Date(input.commissionDate) : new Date()
+		if (Number.isNaN(commissionDate.getTime())) {
+			throw new ORPCError("BAD_REQUEST", { message: "Invalid commission date" })
+		}
+		const now = new Date()
+		const termEndDate = computeCommissionTermEnd(commissionDate)
+
+		const updated = await db.transaction(async tx => {
+			await tx.insert(enpCommissions).values({
+				applicationId: row.id,
+				enpUserId: row.applicantUserId,
+				commissionedName: input.commissionedName.trim(),
+				placeOfWork: input.placeOfWork.trim(),
+				commissionDate,
+				termEndDate,
+				status: "active",
+				certificateFileObjectId: input.certificateFileObjectId ?? null,
+				issuedByUserId: ctx.userId,
+				updatedAt: now,
+			})
+
+			const [application] = await tx
+				.update(enpCommissionApplications)
+				.set({
+					status: "approved",
+					decisionReason: null,
+					updatedAt: now,
+				})
+				.where(eq(enpCommissionApplications.id, row.id))
+				.returning()
+
+			return application
+		})
+
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not grant application" })
+		}
+
+		this.emitDecision(updated, ctx.userId)
+		return (await this.shapeMany([updated]))[0]!
+	}
+
+	async deny(
+		ctx: QlegalSessionContext,
+		input: DenyEnpCommissionApplication
+	): Promise<EnpCommissionApplication> {
+		const row = await this.getApplicationRow(input.id)
+		this.assertCanReview(ctx, row)
+		this.assertNotFinalized(row)
+
+		const now = new Date()
+		const [updated] = await db
+			.update(enpCommissionApplications)
+			.set({
+				status: "rejected",
+				decisionReason: input.reason?.trim() || null,
+				updatedAt: now,
+			})
+			.where(eq(enpCommissionApplications.id, row.id))
+			.returning()
+
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not deny application" })
+		}
+
+		this.emitDecision(updated, ctx.userId)
+		return (await this.shapeMany([updated]))[0]!
+	}
+
+	async getCommission(ctx: QlegalSessionContext, input: { id: string }): Promise<EnpCommission> {
+		const row = await this.getApplicationRow(input.id)
+		this.assertCanView(ctx, row)
+
+		const [commission] = await db
+			.select()
+			.from(enpCommissions)
+			.where(eq(enpCommissions.applicationId, row.id))
+			.limit(1)
+
+		if (!commission) {
+			throw new ORPCError("NOT_FOUND", {
+				message: `Commission for application ${row.id} not found`,
+			})
+		}
+
+		return this.shapeCommission(commission)
+	}
+
+	private async getApplicationRow(
+		id: string
+	): Promise<typeof enpCommissionApplications.$inferSelect> {
+		const [row] = await db
+			.select()
+			.from(enpCommissionApplications)
+			.where(eq(enpCommissionApplications.id, id))
+			.limit(1)
+
+		if (!row) {
+			throw new ORPCError("NOT_FOUND", { message: `Application ${id} not found` })
+		}
+
+		return row
+	}
+
+	private assertNotFinalized(row: typeof enpCommissionApplications.$inferSelect): void {
+		if (row.status === "approved" || row.status === "rejected") {
+			throw new ORPCError("BAD_REQUEST", { message: "Application already has a final decision" })
+		}
+	}
+
+	private emitDecision(
+		row: typeof enpCommissionApplications.$inferSelect,
+		actorUserId: string
+	): void {
+		const payload = { applicationId: row.id, status: row.status }
+		this.events.emitToUser(row.applicantUserId, "commission-hearing:decided", payload)
+		this.events.emitToUser(row.applicantUserId, "enp-commission-applications:updated", payload)
+		this.events.emitToUser(actorUserId, "commission-hearing:decided", payload)
+		this.events.emitToUser(actorUserId, "enp-commission-applications:updated", payload)
+	}
+
 	private assertCanView(
 		ctx: QlegalSessionContext,
 		row: typeof enpCommissionApplications.$inferSelect
@@ -366,8 +445,11 @@ export class EnpCommissionApplicationsService {
 		const applicationIds = rows.map(r => r.id)
 		const applicantIds = [...new Set(rows.map(r => r.applicantUserId))]
 		const subOrgIds = [...new Set(rows.map(r => r.subOrgId))]
+		const roomIds = [
+			...new Set(rows.map(r => r.summaryHearingRoomId).filter((id): id is string => !!id)),
+		]
 
-		const [applicants, subOrgRows, docRows] = await Promise.all([
+		const [applicants, subOrgRows, docRows, commissionRows, hearingRows] = await Promise.all([
 			db
 				.select({
 					id: users.id,
@@ -395,11 +477,25 @@ export class EnpCommissionApplicationsService {
 				.from(enpCommissionApplicationDocuments)
 				.innerJoin(fileObjects, eq(fileObjects.id, enpCommissionApplicationDocuments.fileObjectId))
 				.where(inArray(enpCommissionApplicationDocuments.applicationId, applicationIds)),
+			db.select().from(enpCommissions).where(inArray(enpCommissions.applicationId, applicationIds)),
+			roomIds.length > 0
+				? db
+						.select({
+							id: commissionHearingRooms.id,
+							status: commissionHearingRooms.status,
+						})
+						.from(commissionHearingRooms)
+						.where(inArray(commissionHearingRooms.id, roomIds))
+				: Promise.resolve([]),
 		])
 
 		const applicantById = new Map(applicants.map(a => [a.id, a]))
 		const subOrgById = new Map(subOrgRows.map(s => [s.id, s.name]))
 		const docsByApp = new Map<string, EnpCommissionApplication["documents"]>()
+		const commissionByApp = new Map(
+			commissionRows.map(commission => [commission.applicationId, commission])
+		)
+		const hearingStatusByRoom = new Map(hearingRows.map(room => [room.id, room.status]))
 
 		for (const doc of docRows) {
 			const list = docsByApp.get(doc.applicationId) ?? []
@@ -417,9 +513,7 @@ export class EnpCommissionApplicationsService {
 			return {
 				id: row.id,
 				applicantUserId: row.applicantUserId,
-				applicantName: applicant
-					? formatApplicantName(applicant)
-					: row.applicantUserId.slice(0, 8),
+				applicantName: applicant ? formatApplicantName(applicant) : row.applicantUserId.slice(0, 8),
 				applicantEmail: applicant?.email ?? "",
 				subOrgId: row.subOrgId,
 				subOrgName: subOrgById.get(row.subOrgId) ?? null,
@@ -429,15 +523,25 @@ export class EnpCommissionApplicationsService {
 				undertakingRules: row.undertakingRules,
 				undertakingDataSharing: row.undertakingDataSharing,
 				status: row.status,
+				decisionReason: row.decisionReason,
+				hearingStatus: row.summaryHearingRoomId
+					? (hearingStatusByRoom.get(row.summaryHearingRoomId) ?? null)
+					: null,
+				commission: commissionByApp.has(row.id)
+					? this.shapeCommission(commissionByApp.get(row.id)!)
+					: null,
 				submittedAt: dateToIsoOrEpoch(row.submittedAt),
 				summaryHearing: {
 					scheduledAt: row.summaryHearingScheduledAt
 						? dateToIsoOrEpoch(row.summaryHearingScheduledAt)
 						: null,
+					roomId: row.summaryHearingRoomId,
 					appointmentId: row.summaryHearingAppointmentId,
-					lobbyPath: row.summaryHearingAppointmentId
-						? `/appointments/${row.summaryHearingAppointmentId}/lobby`
-						: null,
+					lobbyPath: row.summaryHearingRoomId
+						? `/commission-hearings/${row.summaryHearingRoomId}/lobby`
+						: row.summaryHearingAppointmentId
+							? `/appointments/${row.summaryHearingAppointmentId}/lobby`
+							: null,
 					instructions: row.summaryHearingInstructions,
 					scheduledByUserId: row.summaryHearingScheduledByUserId,
 				},
@@ -446,5 +550,21 @@ export class EnpCommissionApplicationsService {
 				updatedAt: row.updatedAt,
 			}
 		})
+	}
+
+	private shapeCommission(row: typeof enpCommissions.$inferSelect): EnpCommission {
+		return {
+			id: row.id,
+			applicationId: row.applicationId,
+			commissionedName: row.commissionedName,
+			placeOfWork: row.placeOfWork,
+			commissionDate: dateToIsoOrEpoch(row.commissionDate),
+			termEndDate: dateToIsoOrEpoch(row.termEndDate),
+			status: row.status,
+			amNumber: row.amNumber,
+			certificateFileObjectId: row.certificateFileObjectId,
+			issuedByUserId: row.issuedByUserId,
+			createdAt: dateToIsoOrEpoch(row.createdAt),
+		}
 	}
 }

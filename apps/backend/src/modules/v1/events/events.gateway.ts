@@ -15,6 +15,8 @@ import { z } from "zod"
 import { getAuth } from "@repo/auth"
 import {
 	appointments,
+	commissionHearingRoomParticipants,
+	commissionHearingRooms,
 	dmConversations,
 	sessionRoomGuests,
 	sessionRooms,
@@ -71,6 +73,10 @@ declare module "socket.io" {
 
 const wsCorsOrigins = env.CORS_ORIGINS.split(",").map(origin => origin.trim())
 
+function getSocketUserId(client: Socket): string | undefined {
+	return typeof client.data.userId === "string" ? client.data.userId : undefined
+}
+
 /**
  * Authenticated Socket.IO gateway (namespace `/events`).
  *
@@ -125,7 +131,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 	}
 
 	handleDisconnect(client: Socket): void {
-		this.metrics.onDisconnect(client.data.userId, client.id, "closed")
+		this.metrics.onDisconnect(getSocketUserId(client), client.id, "closed")
 	}
 
 	@SubscribeMessage("ping")
@@ -143,7 +149,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			})
 			return
 		}
-		const userId = client.data.userId
+		const userId = getSocketUserId(client)
 		if (!userId) {
 			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
 			return
@@ -184,7 +190,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			})
 			return
 		}
-		const userId = client.data.userId
+		const userId = getSocketUserId(client)
 		if (!userId) {
 			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
 			return
@@ -232,7 +238,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			})
 			return
 		}
-		const userId = client.data.userId
+		const userId = getSocketUserId(client)
 		if (!userId) {
 			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
 			return
@@ -269,7 +275,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			return
 		}
 
-		const userId = client.data.userId
+		const userId = getSocketUserId(client)
 		if (!userId) {
 			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
 			return
@@ -375,30 +381,54 @@ async function verifySessionRoomMembership(userId: string, roomId: string): Prom
 		.where(eq(sessionRooms.id, roomId))
 		.limit(1)
 
-	if (!row || row.endedAt || row.aptStatus !== "in_session") {
-		return false
+	if (row && !row.endedAt && row.aptStatus === "in_session") {
+		if (row.clientId === userId || row.enpId === userId) {
+			return true
+		}
+
+		const [guest] = await db
+			.select({ userId: sessionRoomGuests.userId })
+			.from(sessionRoomGuests)
+			.where(and(eq(sessionRoomGuests.sessionRoomId, roomId), eq(sessionRoomGuests.userId, userId)))
+			.limit(1)
+
+		return !!guest
 	}
-	if (row.clientId === userId || row.enpId === userId) {
+
+	const [hearingRow] = await db
+		.select({
+			enaUserId: commissionHearingRooms.enaUserId,
+			applicantUserId: commissionHearingRooms.applicantUserId,
+			status: commissionHearingRooms.status,
+		})
+		.from(commissionHearingRooms)
+		.where(eq(commissionHearingRooms.id, roomId))
+		.limit(1)
+
+	if (
+		hearingRow?.status === "in_session" &&
+		(hearingRow.enaUserId === userId || hearingRow.applicantUserId === userId)
+	) {
 		return true
 	}
 
-	const [guest] = await db
-		.select({ userId: sessionRoomGuests.userId })
-		.from(sessionRoomGuests)
-		.where(and(eq(sessionRoomGuests.sessionRoomId, roomId), eq(sessionRoomGuests.userId, userId)))
+	const [hearingParticipant] = await db
+		.select({ userId: commissionHearingRoomParticipants.userId })
+		.from(commissionHearingRoomParticipants)
+		.innerJoin(
+			commissionHearingRooms,
+			eq(commissionHearingRooms.id, commissionHearingRoomParticipants.hearingRoomId)
+		)
+		.where(
+			and(
+				eq(commissionHearingRoomParticipants.hearingRoomId, roomId),
+				eq(commissionHearingRoomParticipants.userId, userId),
+				eq(commissionHearingRooms.status, "in_session")
+			)
+		)
 		.limit(1)
 
-	return !!guest
-}
-
-async function verifySessionRoomEnp(userId: string, roomId: string): Promise<boolean> {
-	const [row] = await db
-		.select({ enpId: appointments.enpUserId })
-		.from(sessionRooms)
-		.innerJoin(appointments, eq(appointments.id, sessionRooms.appointmentId))
-		.where(eq(sessionRooms.id, roomId))
-		.limit(1)
-	return !!row && row.enpId === userId
+	return !!hearingParticipant
 }
 
 async function verifyDmMembership(userId: string, conversationId: string): Promise<boolean> {

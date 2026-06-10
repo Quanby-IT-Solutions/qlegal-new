@@ -1,8 +1,8 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import type { Route } from "next"
+import Link from "next/link"
 import { toast } from "sonner"
 
 import type { EnpCommissionApplication } from "@repo/contracts"
@@ -13,8 +13,8 @@ import { Field, FieldDescription, FieldLabel } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
+import { CommissionHearingCommissionCertificate } from "@/features/commission-hearing/components/commission-hearing-commission-certificate"
 import { useScheduleEnpCommissionSummaryHearingMutation } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
-import { appointmentLobbyPath } from "@/features/appointments/lib/appointment-lobby-routes"
 
 function toDatetimeLocalValue(iso: string | null | undefined): string {
 	if (!iso) return ""
@@ -32,6 +32,31 @@ function datetimeLocalToIso(value: string): string {
 	return date.toISOString()
 }
 
+function hearingAction(application: EnpCommissionApplication): {
+	href: Route | null
+	label: string
+} {
+	const hearing = application.summaryHearing
+	const showOutcome =
+		application.hearingStatus === "ended" ||
+		application.status === "approved" ||
+		application.status === "rejected"
+	if (showOutcome && hearing.roomId) {
+		return {
+			href: `/commission-hearings/${hearing.roomId}/notice` as Route,
+			label: "View hearing outcome",
+		}
+	}
+	if (hearing.roomId) {
+		return {
+			href: `/commission-hearings/${hearing.roomId}/lobby` as Route,
+			label: "Open hearing lobby",
+		}
+	}
+	if (hearing.lobbyPath) return { href: hearing.lobbyPath as Route, label: "Open hearing lobby" }
+	return { href: null, label: "Open hearing lobby" }
+}
+
 export function CommissionSummaryHearingScheduleForm({
 	application,
 }: {
@@ -39,6 +64,7 @@ export function CommissionSummaryHearingScheduleForm({
 }) {
 	const scheduleMutation = useScheduleEnpCommissionSummaryHearingMutation()
 	const hearing = application.summaryHearing
+	const hearingLink = hearingAction(application)
 
 	const [scheduledAtLocal, setScheduledAtLocal] = React.useState(
 		toDatetimeLocalValue(hearing.scheduledAt)
@@ -87,9 +113,22 @@ export function CommissionSummaryHearingScheduleForm({
 			</CardHeader>
 			<CardContent className="space-y-4">
 				{isFinalized ? (
-					<p className="text-muted-foreground text-sm">
-						This application is {application.status}. Hearing scheduling is closed.
-					</p>
+					<div className="space-y-4">
+						<p className="text-muted-foreground text-sm">
+							This application is {application.status}. Hearing scheduling is closed.
+						</p>
+						{hearingLink.href ? (
+							<Link
+								href={hearingLink.href}
+								className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+							>
+								{hearingLink.label}
+							</Link>
+						) : null}
+						{application.status === "approved" && application.commission ? (
+							<CommissionHearingCommissionCertificate commission={application.commission} />
+						) : null}
+					</div>
 				) : (
 					<form className="space-y-4" onSubmit={e => void onSubmit(e)}>
 						<Field>
@@ -123,19 +162,12 @@ export function CommissionSummaryHearingScheduleForm({
 										? "Update hearing"
 										: "Schedule hearing"}
 							</Button>
-							{hearing.appointmentId ? (
+							{hearingLink.href ? (
 								<Link
-									href={appointmentLobbyPath(hearing.appointmentId, null, { adminShell: true })}
+									href={hearingLink.href}
 									className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
 								>
-									Open hearing lobby
-								</Link>
-							) : hearing.lobbyPath ? (
-								<Link
-									href={hearing.lobbyPath as Route}
-									className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-								>
-									Open hearing lobby
+									{hearingLink.label}
 								</Link>
 							) : null}
 						</div>

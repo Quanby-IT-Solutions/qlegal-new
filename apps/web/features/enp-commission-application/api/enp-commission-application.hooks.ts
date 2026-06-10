@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	DenyEnpCommissionApplication,
+	EnpCommission,
 	EnpCommissionApplication,
+	GrantEnpCommissionApplication,
 	ScheduleEnpCommissionSummaryHearing,
 	SubmitEnpCommissionApplication,
 } from "@repo/contracts"
@@ -31,14 +34,70 @@ export function useEnpCommissionApplicationQuery(id: string | null) {
 	})
 }
 
+export function useCommissionApplicationCommissionQuery(applicationId: string | null | undefined) {
+	return useQuery<EnpCommission>({
+		...api.enpCommissionApplication.getCommission.queryOptions({
+			input: { id: applicationId ?? "__none__" },
+		}),
+		enabled: Boolean(applicationId),
+		retry: false,
+	})
+}
+
+function invalidateCommissionApplicationQueries(
+	queryClient: ReturnType<typeof useQueryClient>,
+	applicationId: string
+) {
+	void queryClient.invalidateQueries({
+		queryKey: api.enpCommissionApplication.get.key({ input: { id: applicationId } }),
+	})
+	void queryClient.invalidateQueries({
+		queryKey: api.enpCommissionApplication.getCommission.key({ input: { id: applicationId } }),
+	})
+	void queryClient.invalidateQueries({
+		queryKey: api.enpCommissionApplication.listMine.key(),
+	})
+	void queryClient.invalidateQueries({
+		queryKey: api.enpCommissionApplication.listForReview.key(),
+	})
+}
+
 export function useSubmitEnpCommissionApplicationMutation() {
 	const queryClient = useQueryClient()
 
 	return useMutation({
 		mutationFn: async (input: SubmitEnpCommissionApplication) =>
-			(orpcClient as any).enpCommissionApplication.submit(input) as Promise<EnpCommissionApplication>,
+			(orpcClient as any).enpCommissionApplication.submit(
+				input
+			) as Promise<EnpCommissionApplication>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useGrantCommissionMutation() {
+	const queryClient = useQueryClient()
+
+	return useMutation({
+		mutationFn: async (input: GrantEnpCommissionApplication) =>
+			(orpcClient as any).enpCommissionApplication.grant(
+				input
+			) as Promise<EnpCommissionApplication>,
+		onSuccess: (_data, variables) => {
+			invalidateCommissionApplicationQueries(queryClient, variables.id)
+		},
+	})
+}
+
+export function useDenyCommissionMutation() {
+	const queryClient = useQueryClient()
+
+	return useMutation({
+		mutationFn: async (input: DenyEnpCommissionApplication) =>
+			(orpcClient as any).enpCommissionApplication.deny(input) as Promise<EnpCommissionApplication>,
+		onSuccess: (_data, variables) => {
+			invalidateCommissionApplicationQueries(queryClient, variables.id)
 		},
 	})
 }

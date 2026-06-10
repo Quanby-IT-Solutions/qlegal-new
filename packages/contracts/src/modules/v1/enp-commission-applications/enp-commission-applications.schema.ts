@@ -10,11 +10,31 @@ export const EnpCommissionApplicationStatusEnum = z.enum([
 	"rejected",
 ])
 
+export const EnpCommissionStatusEnum = z.enum(["active", "revoked", "resigned", "expired"])
+
+export const CommissionHearingStatusEnum = z.enum(["scheduled", "in_session", "ended", "cancelled"])
+
+export const EnpCommissionSchema = z.object({
+	id: z.string(),
+	applicationId: z.string(),
+	commissionedName: z.string(),
+	placeOfWork: z.string(),
+	commissionDate: z.string(),
+	termEndDate: z.string(),
+	status: EnpCommissionStatusEnum,
+	amNumber: z.string(),
+	certificateFileObjectId: z.string().nullable(),
+	issuedByUserId: z.string(),
+	createdAt: z.string(),
+})
+
 export const EnpCommissionSummaryHearingSchema = z.object({
 	scheduledAt: z.string().nullable(),
-	/** qLegal appointment backing the encrypted videoconference room */
+	/** Dedicated ENA commission hearing room. */
+	roomId: z.string().nullable(),
+	/** @deprecated Legacy qLegal appointment backing older hearing rows. */
 	appointmentId: z.string().nullable(),
-	/** In-app lobby path, e.g. /appointments/{id}/lobby */
+	/** In-app lobby path, e.g. /commission-hearings/{id}/lobby */
 	lobbyPath: z.string().nullable(),
 	instructions: z.string().nullable(),
 	scheduledByUserId: z.string().nullable(),
@@ -47,6 +67,9 @@ export const EnpCommissionApplicationSchema = z.object({
 	undertakingRules: z.boolean(),
 	undertakingDataSharing: z.boolean(),
 	status: EnpCommissionApplicationStatusEnum,
+	decisionReason: z.string().nullable(),
+	hearingStatus: CommissionHearingStatusEnum.nullable(),
+	commission: EnpCommissionSchema.nullable(),
 	submittedAt: z.string(),
 	summaryHearing: EnpCommissionSummaryHearingSchema,
 	documents: z.array(EnpCommissionApplicationDocumentSchema),
@@ -76,10 +99,26 @@ export const ScheduleEnpCommissionSummaryHearingSchema = EnpCommissionApplicatio
 	instructions: z.string().max(2000).optional(),
 })
 
+export const GrantEnpCommissionApplicationSchema = EnpCommissionApplicationIdSchema.extend({
+	commissionedName: z.string().min(1).max(255),
+	placeOfWork: z.string().min(1).max(500),
+	commissionDate: z.string().datetime({ offset: true }).optional(),
+	certificateFileObjectId: z.string().min(1).optional(),
+})
+
+export const DenyEnpCommissionApplicationSchema = EnpCommissionApplicationIdSchema.extend({
+	reason: z.string().max(2000).optional(),
+})
+
+export type EnpCommission = z.infer<typeof EnpCommissionSchema>
 export type EnpCommissionApplication = z.infer<typeof EnpCommissionApplicationSchema>
-export type EnpCommissionApplicationDocument = z.infer<typeof EnpCommissionApplicationDocumentSchema>
+export type EnpCommissionApplicationDocument = z.infer<
+	typeof EnpCommissionApplicationDocumentSchema
+>
 export type SubmitEnpCommissionApplication = z.infer<typeof SubmitEnpCommissionApplicationSchema>
 export type ScheduleEnpCommissionSummaryHearing = z.infer<
 	typeof ScheduleEnpCommissionSummaryHearingSchema
 >
+export type GrantEnpCommissionApplication = z.infer<typeof GrantEnpCommissionApplicationSchema>
+export type DenyEnpCommissionApplication = z.infer<typeof DenyEnpCommissionApplicationSchema>
 export type EnpCommissionSummaryHearing = z.infer<typeof EnpCommissionSummaryHearingSchema>
