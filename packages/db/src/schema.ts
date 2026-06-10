@@ -21,6 +21,8 @@ export const users = createTable("users", t => ({
 		.$type<"none" | "admin" | "super_admin" | "sub_org_admin">(),
 	/** Grant for read-only data-sharing audit access (GF-16, GF-26). NOT a role. */
 	complianceAuditAccess: t.boolean("compliance_audit_access").notNull().default(false),
+	/** Timestamp when the user explicitly accepted the Terms & Conditions / Data Privacy Act consent. Null = not yet accepted. */
+	termsAcceptedAt: t.timestamp("terms_accepted_at"),
 	deletedAt: t.timestamp("deleted_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),

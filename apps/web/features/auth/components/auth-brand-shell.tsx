@@ -327,7 +327,7 @@ export function AuthBrandShell({ children, footer, desktopAlign = "start" }: Aut
 			</div>
 
 			{/* CONTENT — always right on desktop */}
-			<div className="relative z-20 flex min-h-dvh w-full flex-1 flex-col px-4 py-4 sm:px-6 sm:py-8 md:px-8 lg:min-h-dvh lg:justify-center lg:px-12 lg:py-16">
+			<div className="relative z-20 flex w-full flex-1 flex-col overflow-y-auto px-4 py-4 sm:px-6 sm:py-8 md:px-8 lg:h-dvh lg:px-12 lg:py-16">
 				<div
 					className={`mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-3 sm:gap-5 lg:flex-none lg:gap-8 ${desktopAlign === "center" ? "lg:justify-center" : "lg:justify-start"}`}
 				>

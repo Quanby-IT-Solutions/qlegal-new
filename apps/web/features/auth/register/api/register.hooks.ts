@@ -26,6 +26,13 @@ export function useRegisterMutation(options?: { postAuthRedirectPath?: string | 
 		onSuccess: async () => {
 			queryClient.removeQueries()
 			await queryClient.invalidateQueries({ queryKey: sessionKeys.all })
+			// Record T&C acceptance — user explicitly checked the box before submitting.
+			try {
+				// eslint-disable-next-line @typescript-eslint/no-explicit-any
+				await (orpcClient as any).authProfile.acceptTerms()
+			} catch {
+				// Best-effort; the layout gate will catch any users who slip through.
+			}
 			// Fire-and-forget: request OTP after registration so the email arrives quickly.
 			try {
 				// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI inference gap

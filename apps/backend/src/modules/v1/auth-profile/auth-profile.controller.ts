@@ -164,4 +164,15 @@ export class AuthProfileController {
 			return this.service.snoozeGovernmentIdExpiryWarning(userId, input)
 		})
 	}
+
+	@Implement(v1.authProfile.acceptTerms)
+	async acceptTerms(@Session() session: UserSession) {
+		return implement(v1.authProfile.acceptTerms).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return this.service.acceptTerms(userId)
+		})
+	}
 }
