@@ -150,14 +150,13 @@ export class AdminService {
 	}
 
 	private deriveAppRole(
-		platformRole: "none" | "admin" | "super_admin" | "sub_org_admin" | "ena",
+		platformRole: "none" | "admin" | "super_admin" | "sub_org_admin",
 		hasEnp: boolean,
 		hasClient: boolean
-	): "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" | "ena" {
+	): "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" {
 		if (platformRole === "super_admin") return "super_admin"
 		if (platformRole === "admin") return "admin"
 		if (platformRole === "sub_org_admin") return "sub_org_admin"
-		if (platformRole === "ena") return "ena"
 		if (hasEnp) return "enp"
 		if (hasClient) return "client"
 		return "client"
@@ -211,7 +210,7 @@ export class AdminService {
 			id: string
 			email: string
 			name: string
-			role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" | "ena"
+			role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin"
 			complianceAuditAccess: boolean
 			identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired"
 			certificateStatus:
@@ -281,14 +280,14 @@ export class AdminService {
 
 	async updateUserRole(
 		userId: string,
-		role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" | "ena",
+		role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin",
 		actorUserId: string
 	) {
 		const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!u) throw new NotFoundException(`User ${userId} not found`)
 
-		let platform: "none" | "admin" | "super_admin" | "sub_org_admin" | "ena" = "none"
-		if (role === "admin" || role === "super_admin" || role === "sub_org_admin" || role === "ena") {
+		let platform: "none" | "admin" | "super_admin" | "sub_org_admin" = "none"
+		if (role === "admin" || role === "super_admin" || role === "sub_org_admin") {
 			platform = role
 		}
 

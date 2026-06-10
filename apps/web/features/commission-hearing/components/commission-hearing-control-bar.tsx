@@ -20,11 +20,11 @@ export function CommissionHearingControlBar({
 	onEndSession: () => void
 	onLeave: () => void
 }) {
-	const isEnaHost = participantRole === "ena"
+	const isAdminHost = participantRole === "admin"
 
 	return (
 		<div className="flex shrink-0 flex-wrap items-center gap-2">
-			{isEnaHost ? (
+			{isAdminHost ? (
 				<>
 					<Button
 						type="button"
