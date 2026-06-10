@@ -19,15 +19,19 @@ import {
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
+import { LobbyHypervergeLivenessCheck } from "@/features/appointments/components/lobby-hyperverge-liveness-check"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import {
 	useCommissionHearingLobbyCheckMutation,
 	useCommissionHearingQuery,
+	useCommissionHearingPaymentStatusQuery,
 	useIssueHearingJoinTokenMutation,
 	useOpenHearingMutation,
 } from "@/features/commission-hearing/api/commission-hearing.hooks"
+import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
 
 import { storeCommissionHearingJoinPayload } from "./commission-hearing-join-storage"
+import { CommissionHearingPaymentPanel } from "./commission-hearing-payment-panel"
 
 function lobbyCheckMessage(result: CommissionHearingLobbyCheckResult | null): string | null {
 	if (!result || result.kind === "ok") return null
@@ -49,18 +53,36 @@ export function CommissionHearingLobbyContent({
 	inviteToken?: string | null
 }) {
 	const router = useRouter()
+	const [hydrated, setHydrated] = React.useState(false)
 	const { data: session, isPending: sessionPending } = authClient.useSession()
-	const hearingQ = useCommissionHearingQuery(hearingRoomId)
+	const hearingQ = useCommissionHearingQuery(
+		hydrated && session?.user?.id ? hearingRoomId : null
+	)
 	const lobbyCheck = useCommissionHearingLobbyCheckMutation()
 	const issueJoinToken = useIssueHearingJoinTokenMutation()
 	const openHearing = useOpenHearingMutation()
-	const [checkResult, setCheckResult] =
-		React.useState<CommissionHearingLobbyCheckResult | null>(null)
+	const [checkResult, setCheckResult] = React.useState<CommissionHearingLobbyCheckResult | null>(
+		null
+	)
+	const isApplicantUser = Boolean(
+		session?.user?.id && hearingQ.data?.applicantUserId === session.user.id
+	)
+	const isApplicantParticipant =
+		isApplicantUser || (checkResult?.kind === "ok" && checkResult.participantRole === "applicant")
+	const paymentStatusQ = useCommissionHearingPaymentStatusQuery(
+		isApplicantParticipant ? hearingRoomId : null
+	)
 	const [error, setError] = React.useState<string | null>(null)
+	const [geoOk, setGeoOk] = React.useState(false)
+	const [identityOk, setIdentityOk] = React.useState(false)
 	const redirectedRef = React.useRef(false)
 
 	React.useEffect(() => {
-		if (sessionPending || session?.user?.id) return
+		setHydrated(true)
+	}, [])
+
+	React.useEffect(() => {
+		if (!hydrated || sessionPending || session?.user?.id) return
 		if (redirectedRef.current) return
 		redirectedRef.current = true
 		const returnPath = `/commission-hearings/${hearingRoomId}/lobby${
@@ -68,7 +90,7 @@ export function CommissionHearingLobbyContent({
 		}`
 		savePostLoginRedirect(returnPath)
 		router.replace(`/login?redirect=${encodeURIComponent(returnPath)}` as Route)
-	}, [hearingRoomId, inviteToken, router, session?.user?.id, sessionPending])
+	}, [hearingRoomId, hydrated, inviteToken, router, session?.user?.id, sessionPending])
 
 	async function joinHearing() {
 		try {
@@ -97,7 +119,7 @@ export function CommissionHearingLobbyContent({
 		}
 	}
 
-	if (sessionPending) {
+	if (!hydrated || sessionPending) {
 		return <p className="text-muted-foreground text-sm">Checking sign-in…</p>
 	}
 
@@ -121,8 +143,24 @@ export function CommissionHearingLobbyContent({
 	}
 
 	const hearing = hearingQ.data
+	const verificationAppointmentId = hearing.verificationAppointmentId
 	const checkMessage = lobbyCheckMessage(checkResult)
 	const busy = lobbyCheck.isPending || issueJoinToken.isPending || openHearing.isPending
+	const applicantPaymentPaid =
+		(paymentStatusQ.data?.paid ?? hearing.paymentStatus === "succeeded") ||
+		(paymentStatusQ.data?.required === false && Boolean(paymentStatusQ.data))
+	const applicantPaymentLoading = isApplicantParticipant && !paymentStatusQ.data && paymentStatusQ.isLoading
+	const joinBlockedReason = !verificationAppointmentId
+		? "The hearing verification scope is not ready yet. Refresh the lobby and try again."
+		: applicantPaymentLoading
+			? "Loading hearing payment status."
+			: isApplicantParticipant && !applicantPaymentPaid
+				? "Pay the ₱50 hearing fee to continue."
+				: !identityOk
+					? "Complete the liveness check before joining this hearing."
+					: !geoOk
+						? "Complete the location verification before joining this hearing."
+						: null
 	const cta =
 		hearing.status === "scheduled" ? "Open and join hearing" : busy ? "Joining…" : "Join hearing"
 
@@ -181,8 +219,45 @@ export function CommissionHearingLobbyContent({
 			{checkMessage ? <p className="text-destructive text-sm">{checkMessage}</p> : null}
 			{error ? <p className="text-destructive text-sm">{error}</p> : null}
 
+			{isApplicantParticipant ? (
+				<CommissionHearingPaymentPanel hearingRoomId={hearingRoomId} />
+			) : null}
+
+			{verificationAppointmentId ? (
+				<>
+					<LobbyHypervergeLivenessCheck
+						appointmentId={verificationAppointmentId}
+						returnShell={isApplicantParticipant ? "site" : "admin"}
+						returnPath={`/commission-hearings/${hearingRoomId}/lobby${
+							inviteToken ? `?invite=${encodeURIComponent(inviteToken)}` : ""
+						}`}
+						onVerifiedChange={setIdentityOk}
+					/>
+					<LobbyLocationBlocker
+						appointmentId={verificationAppointmentId}
+						role={isApplicantParticipant ? "enp" : "admin"}
+						livenessVerified={identityOk}
+						onVerifiedChange={setGeoOk}
+					/>
+				</>
+			) : (
+				<p className="text-muted-foreground bg-muted/40 rounded-md p-3 text-sm">
+					Preparing lobby verification checks. Refresh the hearing status if this does not update.
+				</p>
+			)}
+
+			{joinBlockedReason ? (
+				<p className="text-muted-foreground bg-muted/40 rounded-md p-3 text-sm leading-snug">
+					{joinBlockedReason}
+				</p>
+			) : null}
+
 			<div className="flex flex-wrap gap-3">
-				<Button type="button" disabled={busy} onClick={() => void joinHearing()}>
+				<Button
+					type="button"
+					disabled={busy || Boolean(joinBlockedReason)}
+					onClick={() => void joinHearing()}
+				>
 					{cta}
 				</Button>
 				<Button type="button" variant="outline" onClick={() => void hearingQ.refetch()}>
