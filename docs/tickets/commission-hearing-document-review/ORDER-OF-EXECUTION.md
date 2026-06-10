@@ -34,8 +34,9 @@ See `backend/README.md`.
 ## Tickets
 
 ### Frontend
+
 - [x] **F01** — `frontend/F01-hearing-documents-hook.DONE.md` — hook to load the hearing's application + documents
-- [ ] **F02** — `frontend/F02-documents-tab.md` — Documents tab in the meeting sidebar (view/download + statement)
+- [x] **F02** — `frontend/F02-documents-tab.DONE.md` — Documents tab in the meeting sidebar (view/download + statement)
 
 ## Execute in order
 
