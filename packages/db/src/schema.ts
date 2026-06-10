@@ -1383,6 +1383,98 @@ export const enpCommissionApplicationDocuments = createTable(
 	]
 )
 
+export const commissionHearingRooms = createTable(
+	"commission_hearing_rooms",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		applicationId: t
+			.text("application_id")
+			.notNull()
+			.references(() => enpCommissionApplications.id, { onDelete: "cascade" }),
+		enaUserId: t
+			.text("ena_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		applicantUserId: t
+			.text("applicant_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		livekitRoomName: t.text("livekit_room_name").notNull().unique(),
+		scheduledAt: t.timestamp("scheduled_at"),
+		instructions: t.text("instructions"),
+		status: t
+			.text("status")
+			.notNull()
+			.default("scheduled")
+			.$type<"scheduled" | "in_session" | "ended" | "cancelled">(),
+		startedAt: t.timestamp("started_at"),
+		endedAt: t.timestamp("ended_at"),
+		recordingEgressId: t.text("recording_egress_id"),
+		recordingFileObjectId: t
+			.text("recording_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		recordingStartedAt: t.timestamp("recording_started_at"),
+		recordingStoppedAt: t.timestamp("recording_stopped_at"),
+		applicantInviteTokenHash: t.text("applicant_invite_token_hash"),
+		applicantInviteExpiresAt: t.timestamp("applicant_invite_expires_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("commission_hearing_rooms_application_id_uidx").on(t.applicationId),
+		index("commission_hearing_rooms_ena_user_id_idx").on(t.enaUserId),
+		index("commission_hearing_rooms_applicant_user_id_idx").on(t.applicantUserId),
+		index("commission_hearing_rooms_status_idx").on(t.status),
+		index("commission_hearing_rooms_scheduled_at_idx").on(t.scheduledAt),
+	]
+)
+
+export const commissionHearingMessages = createTable(
+	"commission_hearing_messages",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		hearingRoomId: t
+			.text("hearing_room_id")
+			.notNull()
+			.references(() => commissionHearingRooms.id, { onDelete: "cascade" }),
+		senderUserId: t
+			.text("sender_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		body: t.text("body").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("commission_hearing_messages_room_created_at_idx").on(t.hearingRoomId, t.createdAt),
+		index("commission_hearing_messages_sender_user_id_idx").on(t.senderUserId),
+	]
+)
+
+export const commissionHearingRoomParticipants = createTable(
+	"commission_hearing_room_participants",
+	t => ({
+		hearingRoomId: t
+			.text("hearing_room_id")
+			.notNull()
+			.references(() => commissionHearingRooms.id, { onDelete: "cascade" }),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		joinedAt: t.timestamp("joined_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.hearingRoomId, t.userId] }),
+		index("commission_hearing_room_participants_user_id_idx").on(t.userId),
+	]
+)
+
 // ============================================================================
 // ENP DOCUMENT TYPES (custom catalog + pricing)
 // ============================================================================
@@ -1646,6 +1738,9 @@ export const relations = defineRelations(
 		documentReviewRequestFiles,
 		enpCommissionApplications,
 		enpCommissionApplicationDocuments,
+		commissionHearingRooms,
+		commissionHearingMessages,
+		commissionHearingRoomParticipants,
 		quicksignProjects,
 		quicksignSigners,
 		ienNotarialAttestations,
@@ -1686,6 +1781,14 @@ export const relations = defineRelations(
 			quicksignProjectsAsEnp: r.many.quicksignProjects({
 				from: r.users.id,
 				to: r.quicksignProjects.enpUserId,
+			}),
+			commissionHearingsAsEna: r.many.commissionHearingRooms({
+				from: r.users.id,
+				to: r.commissionHearingRooms.enaUserId,
+			}),
+			commissionHearingsAsApplicant: r.many.commissionHearingRooms({
+				from: r.users.id,
+				to: r.commissionHearingRooms.applicantUserId,
 			}),
 		},
 		sessions: {
@@ -1994,6 +2097,10 @@ export const relations = defineRelations(
 				from: r.enpCommissionApplications.summaryHearingAppointmentId,
 				to: r.appointments.id,
 			}),
+			commissionHearingRoom: r.one.commissionHearingRooms({
+				from: r.enpCommissionApplications.id,
+				to: r.commissionHearingRooms.applicationId,
+			}),
 			documents: r.many.enpCommissionApplicationDocuments(),
 		},
 		enpCommissionApplicationDocuments: {
@@ -2004,6 +2111,46 @@ export const relations = defineRelations(
 			fileObject: r.one.fileObjects({
 				from: r.enpCommissionApplicationDocuments.fileObjectId,
 				to: r.fileObjects.id,
+			}),
+		},
+		commissionHearingRooms: {
+			application: r.one.enpCommissionApplications({
+				from: r.commissionHearingRooms.applicationId,
+				to: r.enpCommissionApplications.id,
+			}),
+			ena: r.one.users({
+				from: r.commissionHearingRooms.enaUserId,
+				to: r.users.id,
+			}),
+			applicant: r.one.users({
+				from: r.commissionHearingRooms.applicantUserId,
+				to: r.users.id,
+			}),
+			recordingFile: r.one.fileObjects({
+				from: r.commissionHearingRooms.recordingFileObjectId,
+				to: r.fileObjects.id,
+			}),
+			messages: r.many.commissionHearingMessages(),
+			participants: r.many.commissionHearingRoomParticipants(),
+		},
+		commissionHearingMessages: {
+			hearingRoom: r.one.commissionHearingRooms({
+				from: r.commissionHearingMessages.hearingRoomId,
+				to: r.commissionHearingRooms.id,
+			}),
+			sender: r.one.users({
+				from: r.commissionHearingMessages.senderUserId,
+				to: r.users.id,
+			}),
+		},
+		commissionHearingRoomParticipants: {
+			hearingRoom: r.one.commissionHearingRooms({
+				from: r.commissionHearingRoomParticipants.hearingRoomId,
+				to: r.commissionHearingRooms.id,
+			}),
+			user: r.one.users({
+				from: r.commissionHearingRoomParticipants.userId,
+				to: r.users.id,
 			}),
 		},
 		sessionRooms: {
@@ -2102,6 +2249,9 @@ export const schema = Object.assign(
 		documentReviewRequestFiles,
 		enpCommissionApplications,
 		enpCommissionApplicationDocuments,
+		commissionHearingRooms,
+		commissionHearingMessages,
+		commissionHearingRoomParticipants,
 		quicksignProjects,
 		quicksignSigners,
 		ienNotarialAttestations,

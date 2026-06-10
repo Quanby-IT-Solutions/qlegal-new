@@ -62,7 +62,7 @@ B10  ← B09,F03             (cleanup last)
 ## Checklist (tick when DONE + committed + renamed)
 
 - [x] **B01** — DB: add `ena` platform role
-- [ ] **B02** — DB: commission hearing tables
+- [x] **B02** — DB: commission hearing tables
 - [ ] **B03** — DB: link application → hearing room
 - [ ] **B04** — Contracts: commission hearing schemas
 - [ ] **B05** — Contracts: contract + register in v1
