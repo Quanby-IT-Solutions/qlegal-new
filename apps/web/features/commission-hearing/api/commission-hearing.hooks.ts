@@ -9,12 +9,13 @@ import type {
 	CommissionHearingJoinToken,
 	CommissionHearingLobbyCheckInput,
 	CommissionHearingLobbyCheckResult,
+	CommissionHearingPaymentStatus,
 	InviteCommissionApplicant,
 	InviteCommissionApplicantResult,
 	SendCommissionHearingChat,
 } from "@repo/contracts"
 
-import { orpc } from "@/services/orpc/client"
+import { orpc, orpcClient } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -27,7 +28,7 @@ function invalidateCommissionHearing(
 		queryKey: api.commissionHearing.get.key({ input: { id: hearingRoomId } }),
 	})
 	void queryClient.invalidateQueries({
-		queryKey: api.commissionHearing.listForEna.key(),
+		queryKey: api.commissionHearing.listForAdmin.key(),
 	})
 	void queryClient.invalidateQueries({
 		queryKey: api.commissionHearing.listMine.key(),
@@ -44,9 +45,9 @@ export function useCommissionHearingQuery(id: string | null | undefined) {
 	})
 }
 
-export function useEnaHearingQueueQuery() {
+export function useAdminHearingQueueQuery() {
 	return useQuery<CommissionHearing[]>({
-		...api.commissionHearing.listForEna.queryOptions(),
+		...api.commissionHearing.listForAdmin.queryOptions(),
 		staleTime: 30 * 1000,
 	})
 }
@@ -107,6 +108,56 @@ export function useHearingChatQuery(id: string | null | undefined) {
 		}),
 		enabled: Boolean(id),
 		staleTime: 5 * 1000,
+	})
+}
+
+export function useCommissionHearingPaymentStatusQuery(hearingRoomId: string | null | undefined) {
+	return useQuery<CommissionHearingPaymentStatus>({
+		...api.commissionHearing.getPaymentStatus.queryOptions({
+			input: { id: hearingRoomId ?? "__skip__" },
+		}),
+		enabled: Boolean(hearingRoomId),
+		staleTime: 5 * 1000,
+		refetchInterval: query => {
+			const data = query.state.data as CommissionHearingPaymentStatus | undefined
+			return data?.required && !data.paid ? 4_000 : false
+		},
+	})
+}
+
+export function useCreateCommissionHearingPaymentMutation(hearingRoomId: string) {
+	const queryClient = useQueryClient()
+	return useMutation<CommissionHearingPaymentStatus, Error>({
+		mutationFn: async () =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).commissionHearing.createPayment({
+				id: hearingRoomId,
+			}) as Promise<CommissionHearingPaymentStatus>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.commissionHearing.getPaymentStatus.key({
+					input: { id: hearingRoomId },
+				}),
+			})
+		},
+	})
+}
+
+export function useSimulateCommissionHearingPaymentMutation(hearingRoomId: string) {
+	const queryClient = useQueryClient()
+	return useMutation<CommissionHearingPaymentStatus, Error>({
+		mutationFn: async () =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).commissionHearing.simulatePayment({
+				id: hearingRoomId,
+			}) as Promise<CommissionHearingPaymentStatus>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.commissionHearing.getPaymentStatus.key({
+					input: { id: hearingRoomId },
+				}),
+			})
+		},
 	})
 }
 

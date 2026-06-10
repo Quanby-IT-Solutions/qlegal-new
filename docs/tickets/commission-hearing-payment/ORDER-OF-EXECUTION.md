@@ -31,7 +31,7 @@ User decisions (locked):
 - [x] **B05** — `backend/B05-join-token-payment-gate.DONE.md` — block applicant join-token until paid
 
 ### Frontend
-- [ ] **F01** — `frontend/F01-payment-hooks.md` — payment status/create/simulate hooks
+- [x] **F01** — `frontend/F01-payment-hooks.DONE.md` — payment status/create/simulate hooks
 - [ ] **F02** — `frontend/F02-payment-panel.md` — lobby ₱50 QR payment panel
 - [ ] **F03** — `frontend/F03-lobby-payment-gate.md` — gate Join button in lobby
 - [ ] **F04** — `frontend/F04-payment-ws-event.md` — `commission-hearing:payment-updated` ws event

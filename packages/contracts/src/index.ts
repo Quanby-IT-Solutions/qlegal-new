@@ -188,6 +188,7 @@ export type {
 	CommissionHearingLobbyCheckInput,
 	CommissionHearingLobbyCheckResult,
 	CommissionHearingParticipantRole,
+	CommissionHearingPaymentStatus,
 	CommissionHearingRecordingStarted,
 	CommissionHearingRecordingStopped,
 	CommissionHearingStatus,
