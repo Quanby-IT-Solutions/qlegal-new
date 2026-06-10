@@ -6,6 +6,7 @@ import { AllowAnonymous, Session, type UserSession } from "@thallesp/nestjs-bett
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
+import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { AppointmentsService } from "./appointments.service"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {
@@ -40,7 +41,10 @@ function resolveQlegalContext(context: unknown, session: UserSession): QlegalSes
 
 @Controller()
 export class AppointmentsController {
-	constructor(private readonly service: AppointmentsService) {}
+	constructor(
+		private readonly service: AppointmentsService,
+		private readonly ienAttestation: IenAttestationService
+	) {}
 
 	@AllowAnonymous()
 	@Implement(v1.appointment.searchDirectory)
@@ -249,6 +253,47 @@ export class AppointmentsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
 			return this.service.updateStatus(qlegal, input.id, input.status, input.declineReason)
+		})
+	}
+
+	@Implement(v1.appointment.recordIenAttestation)
+	async recordIenAttestation(@Session() session: UserSession) {
+		return implement(v1.appointment.recordIenAttestation).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.ienAttestation.recordAppointmentAttestation(
+				qlegal,
+				input.id,
+				input.documentFileId,
+				input.role
+			)
+		})
+	}
+
+	@Implement(v1.appointment.listIenAttestations)
+	async listIenAttestations(@Session() session: UserSession) {
+		return implement(v1.appointment.listIenAttestations).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.ienAttestation.listForAppointmentDocument(
+				qlegal,
+				input.id,
+				input.documentFileId
+			)
+		})
+	}
+
+	@Implement(v1.appointment.resolveIenSignUrl)
+	async resolveIenSignUrl(@Session() session: UserSession) {
+		return implement(v1.appointment.resolveIenSignUrl).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.ienAttestation.resolveSignUrl(
+				qlegal,
+				input.id,
+				input.documentFileId,
+				input.role
+			)
 		})
 	}
 }

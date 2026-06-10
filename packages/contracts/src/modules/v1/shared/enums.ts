@@ -85,7 +85,7 @@ export const ScCommissionStatusEnum = z.enum([
 	"unknown",
 ])
 
-export const UserRoleEnum = z.enum(["enp", "client", "admin", "sub_org_admin"])
+export const UserRoleEnum = z.enum(["enp", "client", "admin", "super_admin", "sub_org_admin"])
 
 export type UserRole = z.infer<typeof UserRoleEnum>
 

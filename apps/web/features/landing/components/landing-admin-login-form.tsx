@@ -158,7 +158,7 @@ export function LandingAdminLoginForm({ onSuccess }: { onSuccess?: () => void })
 							<span>Authenticating…</span>
 						</div>
 					) : (
-						<span>Open admin panel</span>
+						<span>Open ENA panel</span>
 					)}
 				</Button>
 			</FieldGroup>

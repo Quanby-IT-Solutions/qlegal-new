@@ -17,6 +17,14 @@ export const RegistryEnbSignatureSchema = z.object({
 	signatureImageData: z.string().nullable(),
 })
 
+export const RegistryIenAttestationSchema = z.object({
+	role: z.enum(["enp", "principal", "witness"]),
+	signerName: z.string(),
+	signerEmail: z.string().email(),
+	confirmedAt: z.string(),
+	acknowledgmentText: z.string(),
+})
+
 export const RegistryActSchema = z.object({
 	id: z.string(),
 	enpId: z.string(),
@@ -54,6 +62,8 @@ export const RegistryActSchema = z.object({
 	notarizationLocation: z.string().nullable(),
 	/** Principal e-signatures captured during the live session (Rule §4). */
 	principalEnbSignatures: z.array(RegistryEnbSignatureSchema).default([]),
+	/** IEN checkbox acknowledgments captured before DocOnChain signing. */
+	ienNotarialAttestations: z.array(RegistryIenAttestationSchema).default([]),
 	/** ENB inspect/copy and certified true copy requests linked to this entry. */
 	enbAccessRequests: z.array(EnbAccessRequestSchema).default([]),
 	...TimestampFields,

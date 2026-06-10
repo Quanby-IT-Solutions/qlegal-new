@@ -67,6 +67,8 @@ export const UserProfileSchema = z.object({
 	hasEnpProfile: z.boolean(),
 	/** True when backend QLearn LMS integration is configured (`LMS_INTEGRATION_BASE_URL`). */
 	lmsCertificationEnabled: z.boolean(),
+	/** ISO timestamp when the user accepted the T&C / Data Privacy Act consent. Null = not yet accepted. */
+	termsAcceptedAt: z.string().datetime().nullable(),
 	/** ENP commission validation for expiry warnings and notarial-act blocking; null for clients. */
 	commissionValidation: z
 		.object({

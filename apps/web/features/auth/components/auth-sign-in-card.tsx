@@ -18,6 +18,7 @@ import { Card, CardContent } from "@/core/components/ui/card"
 import { AuthEmailCredentialsForm } from "@/features/auth/components/auth-email-credentials-form"
 import { AuthModeSegment } from "@/features/auth/components/auth-mode-segment"
 import { AuthWhatYouGetHover } from "@/features/auth/components/auth-what-you-get-hover"
+import { LegalDocumentSheet } from "@/features/auth/components/legal-document-sheet"
 import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
 
 import { GoogleIcon } from "./social-icons"
@@ -61,22 +62,30 @@ export function AuthSignInCard({
 	}, [isRegister])
 
 	const handleGoogleButtonClick = React.useCallback(() => {
+		// For login mode: go straight to OAuth. If the user somehow never accepted
+		// terms, the dashboard layout modal will catch them after sign-in.
 		if (!isRegister) {
 			onGoogleSignIn()
 			return
 		}
 
+		// For register mode: require explicit consent before OAuth.
 		if (googleRegisterConsented) {
 			onGoogleSignIn()
 			return
 		}
-
 		setGoogleConsentDialogOpen(true)
 	}, [googleRegisterConsented, isRegister, onGoogleSignIn])
 
 	const handleConfirmGoogleConsent = React.useCallback(() => {
 		setGoogleRegisterConsented(true)
 		setGoogleConsentDialogOpen(false)
+		// Persist a flag so the OAuth callback can call acceptTerms after redirect.
+		try {
+			sessionStorage.setItem("ql-terms-consented", "1")
+		} catch {
+			// sessionStorage unavailable (e.g. private browsing restrictions) – ignore.
+		}
 		onGoogleSignIn()
 	}, [onGoogleSignIn])
 
@@ -180,14 +189,31 @@ export function AuthSignInCard({
 					</div>
 
 					<AlertDialog open={googleConsentDialogOpen} onOpenChange={setGoogleConsentDialogOpen}>
-						<AlertDialogContent>
+						<AlertDialogContent className="sm:max-w-md">
 							<AlertDialogHeader>
-								<AlertDialogTitle>Agree to continue</AlertDialogTitle>
-								<AlertDialogDescription>
-									To create an account with Google, you need to agree to our Terms of Service and
-									Privacy Policy.
+								<AlertDialogTitle className="font-poppins">Data Privacy Consent</AlertDialogTitle>
+								<AlertDialogDescription className="font-montserrat text-xs leading-relaxed">
+									To register with Google you must acknowledge that your personal information
+									will be collected and processed under Philippine law. Tap the links below to
+									read the full documents.
 								</AlertDialogDescription>
 							</AlertDialogHeader>
+
+							{/* Legal doc links */}
+							<div className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--muted)]/30 p-3">
+								<div className="flex items-center gap-2">
+									<span className="font-montserrat text-[11px] text-[var(--muted-foreground)]">
+										1.{" "}
+									</span>
+									<LegalDocumentSheet document="ra10173" />
+								</div>
+								<div className="flex items-center gap-2">
+									<span className="font-montserrat text-[11px] text-[var(--muted-foreground)]">
+										2.{" "}
+									</span>
+									<LegalDocumentSheet document="enb-guidelines" />
+								</div>
+							</div>
 
 							<div className="-mt-1">
 								<TermsPrivacyNote

@@ -14,10 +14,9 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 
 import { profileKycGateMessage } from "../lib/profile-kyc-gate"
-
-const PROFILE_KYC_HASH = "#profile-kyc-verification"
 
 interface ProfileKycRequiredCardProps {
 	profile: UserProfile
@@ -40,7 +39,7 @@ export function ProfileKycRequiredCard({
 			</CardHeader>
 			<CardContent className="flex flex-wrap gap-3">
 				<Link
-					href={`/profile${PROFILE_KYC_HASH}` as Route}
+					href={profilePath(profile.role, { hashKyc: true })}
 					className={cn(buttonVariants({ variant: "default" }))}
 				>
 					Go to Profile verification

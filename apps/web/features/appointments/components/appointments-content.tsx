@@ -38,6 +38,7 @@ import {
 	type EnpCommissionGateContext,
 } from "@/features/dashboard/lib/enp-commission-gate"
 import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/profile-kyc-gate"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 import { env } from "@/env"
 
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
@@ -358,7 +359,7 @@ export function AppointmentsContent() {
 					))}
 				</TabsList>
 
-				<TabsContent value={activeTab} className="mx-auto w-full max-w-3xl space-y-3 pt-4">
+				<TabsContent value={activeTab} className="w-full space-y-2.5 pt-3">
 					{listQuery.isLoading ? (
 						<div className="text-muted-foreground text-sm">Loading…</div>
 					) : appointments.length === 0 ? (
@@ -410,7 +411,11 @@ export function AppointmentsContent() {
 						</DialogDescription>
 					</DialogHeader>
 					<Link
-						href={"/profile#profile-kyc-verification" as Route}
+						href={
+							profile
+								? profilePath(profile.role, { hashKyc: true })
+								: ("/profile#profile-kyc-verification" as Route)
+						}
 						onClick={() => setKycGateOpen(false)}
 						className={cn(buttonVariants({ variant: "default" }), "self-start")}
 					>

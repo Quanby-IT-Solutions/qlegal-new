@@ -21,7 +21,7 @@ interface StepAddSignerProps {
 	error: string | null
 	onUpdate: (s: Partial<SignerPayload>) => void
 	onSubmit: () => void
-	onBack: () => void
+	onBack?: () => void
 }
 
 export function StepAddSigner({
@@ -88,9 +88,11 @@ export function StepAddSigner({
 				)}
 
 				<div className="flex gap-2">
-					<Button variant="outline" onClick={onBack} disabled={isLoading}>
-						Back
-					</Button>
+					{onBack ? (
+						<Button variant="outline" onClick={onBack} disabled={isLoading}>
+							Back
+						</Button>
+					) : null}
 					<Button className="flex-1" disabled={!canSubmit} onClick={onSubmit}>
 						{isLoading && <Spinner className="mr-2" />}
 						Add Signer

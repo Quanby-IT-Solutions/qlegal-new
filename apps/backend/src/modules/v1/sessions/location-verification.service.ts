@@ -49,7 +49,7 @@ interface SessionLocationAuditPayload {
 function mapRoleForLocation(role: QlegalSessionContext["role"]): QlegalRoleForLocation {
 	if (role === "enp") return "enp"
 	if (role === "client") return "client"
-	if (role === "admin") return "admin"
+	if (role === "admin" || role === "super_admin") return "admin"
 	if (role === "sub_org_admin") return "sub_org_admin"
 	return "client"
 }

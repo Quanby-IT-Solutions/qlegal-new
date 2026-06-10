@@ -142,13 +142,46 @@ export type {
 	CreateMaintenanceWindowInput,
 } from "./modules/v1/maintenance/maintenance.schema.js"
 export type {
+	IenAttestationEntry,
+	IenAttestationRole,
+	ListIenAttestationsResponse,
+	ResolveIenSignUrlResponse,
+} from "./modules/v1/ien-attestation/ien-attestation.schema.js"
+export {
+	IEN_ATTESTATION_CHECKBOX_LABEL,
+	IEN_ATTESTATION_ROLE_LABELS,
+	IEN_ATTESTATION_TEXTS,
+	ienAttestationTextForRole,
+	meetingAttestationRoleForUser,
+	notarialAttestationChannel,
+	notarialAttestationTextFor,
+	requiresNotarialAttestation,
+	witnessAttestationApplies,
+} from "./modules/v1/ien-attestation/ien-attestation-texts.js"
+export type {
+	NotarialAttestationActType,
+	NotarialAttestationSessionMode,
+	NotarialAttestationSigningMode,
+} from "./modules/v1/ien-attestation/notarial-attestation-texts.js"
+export type {
+	AdvanceDocumentReviewQuicksignResponse,
+	ApproveDocumentReviewQuicksignBootstrap,
 	ApproveDocumentReviewRequest,
 	ApproveDocumentReviewRequestResponse,
 	CreateDocumentReviewRequest,
+	DocumentReviewApprovalPath,
+	DocumentReviewQuicksignQueue,
 	DocumentReviewRequest,
 	DocumentReviewRequestFile,
 	RejectDocumentReviewRequest,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export type {
+	EnpCommissionApplication,
+	EnpCommissionApplicationDocument,
+	EnpCommissionSummaryHearing,
+	ScheduleEnpCommissionSummaryHearing,
+	SubmitEnpCommissionApplication,
+} from "./modules/v1/enp-commission-applications/enp-commission-applications.schema.js"
 export type {
 	CreateEnpDocumentType,
 	EnpDocumentType,

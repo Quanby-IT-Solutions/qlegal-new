@@ -36,20 +36,21 @@ export default async function ComplianceLayout({
 	}
 
 	const profile = await loadDashboardProfile()
-	const allowed = profile?.role === "admin" || profile?.complianceAuditAccess === true
+	const isPlatformOperator = profile?.role === "admin" || profile?.role === "super_admin"
+	const allowed = isPlatformOperator || profile?.complianceAuditAccess === true
 	if (!allowed) return <ComplianceForbidden />
 
 	const session = auth.session
 
 	return (
 		<div className="flex min-h-screen">
-			{profile.role === "admin" && <AdminSidebar desktopOnly />}
+			{isPlatformOperator && <AdminSidebar desktopOnly />}
 			<SiteRealtimeClient />
 			<div className="flex min-w-0 flex-1 flex-col">
 				<ComplianceHeader
 					userName={session.user.name}
 					userEmail={session.user.email}
-					showAdminMenu={profile.role === "admin"}
+					showAdminMenu={isPlatformOperator}
 				/>
 				<main className="min-w-0 flex-1 overflow-x-hidden p-4 sm:p-6">{children}</main>
 			</div>

@@ -60,9 +60,12 @@ import {
 	useAuthProfileMeQuery,
 	useMaintenanceNoticesQuery,
 } from "@/features/dashboard/api/dashboard.hooks"
+import { useMyEnpCommissionApplicationsQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
+import { CommissionSummaryHearingNotice } from "@/features/enp-commission-application/components/commission-summary-hearing-notice"
 import { BecomeEnpCard } from "@/features/dashboard/components/become-enp-card"
 import { DocumentVerifierCard } from "@/features/dashboard/components/document-verifier-card"
 import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-certificate-view-modal"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
 import {
 	downloadLmsCertificate,
@@ -418,6 +421,10 @@ function issuedLmsCertificate(
 }
 
 function EnpDashboard({ profile }: { profile: UserProfile }) {
+	const commissionAppsQ = useMyEnpCommissionApplicationsQuery()
+	const latestCommissionHearing = commissionAppsQ.data?.find(
+		app => app.summaryHearing.scheduledAt
+	)?.summaryHearing
 	const queryClient = useQueryClient()
 	const [certificateModalOpen, setCertificateModalOpen] = React.useState(false)
 	const apptQ = useAppointmentsQuery({ page: 1, limit: 1 })
@@ -530,6 +537,10 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			/>
 			<ProfileHeaderCard profile={profile} />
 
+			{latestCommissionHearing?.scheduledAt ? (
+				<CommissionSummaryHearingNotice hearing={latestCommissionHearing} />
+			) : null}
+
 			{/* Status tiles — onboarding through SC commission */}
 			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
 				<StatCard
@@ -572,6 +583,28 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 
 			{/* ENP profile completeness reminder for Supreme Court sync */}
 			<EnpProfileReminder profile={profile} />
+
+			{certified ? (
+				<Card className="border-border shadow-sm">
+					<CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+						<div className="space-y-1">
+							<CardTitleWithIcon icon={CourtHouseFreeIcons}>
+								Electronic Notarial Commission
+							</CardTitleWithIcon>
+							<CardDescription className="text-muted-foreground pl-[42px] text-sm leading-relaxed">
+								Submit your personal qualifications, supporting documents, and undertakings to the
+								Electronic Notary Administrator (ENA) for commission processing.
+							</CardDescription>
+						</div>
+						<Link
+							href="/enp-commission-application"
+							className={buttonVariants({ className: "shrink-0" })}
+						>
+							Submit requirements
+						</Link>
+					</CardHeader>
+				</Card>
+			) : null}
 
 			{/* Certificate */}
 			<Card className="border-border shadow-sm">
@@ -646,7 +679,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 				<CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
 					<CardTitleWithIcon icon={Shield01FreeIcons}>Identity Verification</CardTitleWithIcon>
 					<Link
-						href="/profile?focus=kyc"
+						href={profilePath(profile.role, { focus: "kyc" })}
 						className={buttonVariants({ variant: "outline", size: "sm" })}
 					>
 						Redo KYC Verification
@@ -702,6 +735,16 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 								<p className="mb-2 text-sm font-medium">Required steps after certification:</p>
 								<ul className="text-muted-foreground list-inside list-disc space-y-1 text-sm leading-relaxed">
 									<li>
+										Submit your{" "}
+										<Link
+											href="/enp-commission-application"
+											className="text-primary font-medium underline underline-offset-2"
+										>
+											application for electronic notarial commission
+										</Link>{" "}
+										to the Electronic Notary Administrator (ENA)
+									</li>
+									<li>
 										Print your ENP certificate and submit it to the Supreme Court of the Philippines
 									</li>
 									<li>
@@ -722,11 +765,17 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 						) : null}
 						{scDetail.showPendingActions ? (
 							<div className="flex flex-wrap gap-2 pt-2">
+								<Link
+									href="/enp-commission-application"
+									className={buttonVariants({ size: "default" })}
+								>
+									Submit commission requirements
+								</Link>
 								<a
 									href={SC_EFILING_URL}
 									target="_blank"
 									rel="noopener noreferrer"
-									className={buttonVariants({ size: "default" })}
+									className={buttonVariants({ variant: "outline", size: "default" })}
 								>
 									Go to SC e-Filing Portal
 								</a>
@@ -843,7 +892,7 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 						</CardDescription>
 					</div>
 					<Link
-						href="/profile?focus=kyc"
+						href={profilePath(profile.role, { focus: "kyc" })}
 						className={buttonVariants({ variant: "outline", size: "sm" })}
 					>
 						Open KYC in profile
@@ -923,7 +972,7 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 							</CardDescription>
 						</CardHeader>
 						<CardContent>
-							<Link href="/profile" className={buttonVariants({ variant: "outline" })}>
+							<Link href={profilePath(profile.role)} className={buttonVariants({ variant: "outline" })}>
 								Open profile
 							</Link>
 						</CardContent>
@@ -1012,7 +1061,12 @@ export function DashboardContent({ initialProfile }: { initialProfile: UserProfi
 
 	const profile = q.data as UserProfile
 
-	if (profile.role === "enp" || profile.role === "admin" || profile.role === "sub_org_admin") {
+	if (
+		profile.role === "enp" ||
+		profile.role === "admin" ||
+		profile.role === "super_admin" ||
+		profile.role === "sub_org_admin"
+	) {
 		return <EnpDashboard profile={profile} />
 	}
 

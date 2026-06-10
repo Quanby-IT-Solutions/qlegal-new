@@ -19,7 +19,7 @@ export default async function AppointmentMeetingPage({
 	const { id } = await params
 
 	return (
-		<div className="flex min-h-[calc(100vh-3.5rem)] flex-col">
+		<div className="flex min-h-dvh flex-col">
 			<Suspense fallback={<p className="text-muted-foreground px-4 py-8 text-sm">Loading…</p>}>
 				<AppointmentMeetingRouteEntry appointmentId={id} />
 			</Suspense>

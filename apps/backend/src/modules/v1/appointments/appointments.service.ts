@@ -2276,6 +2276,7 @@ export class AppointmentsService {
 				})
 			}
 		} else if (status === "in_session") {
+			const isCommissionHearing = row.kind === "commission_hearing"
 			const isParticipant = isAssignedEnp || isAssignedClient
 			if (!isParticipant) {
 				throw new ORPCError("FORBIDDEN", {
@@ -2292,36 +2293,52 @@ export class AppointmentsService {
 					message: "Only confirmed appointments can move to in session",
 				})
 			}
-			// Only the assigned ENP may transition confirmed → in_session.
-			// Clients can join only once the notary has opened the session.
-			if (!isAssignedEnp) {
-				throw new ORPCError("FORBIDDEN", {
-					message: "Only the notary can start this meeting",
-				})
+			if (isCommissionHearing) {
+				if (!isAssignedClient) {
+					throw new ORPCError("FORBIDDEN", {
+						message: "Only the Electronic Notary Administrator can start this hearing",
+					})
+				}
+			} else {
+				// Only the assigned ENP may transition confirmed → in_session.
+				// Clients can join only once the notary has opened the session.
+				if (!isAssignedEnp) {
+					throw new ORPCError("FORBIDDEN", {
+						message: "Only the notary can start this meeting",
+					})
+				}
+				const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
+				if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+				const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+				if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
+				const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+				if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 			}
-			const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
-			if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
-			const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
-			if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
-			const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
-			if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 		} else if (status === "ended") {
-			if (!isAssignedEnp) {
-				throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can end the session" })
+			const isCommissionHearing = row.kind === "commission_hearing"
+			const canEnd = isAssignedEnp || (isCommissionHearing && isAssignedClient)
+			if (!canEnd) {
+				throw new ORPCError("FORBIDDEN", {
+					message: isCommissionHearing
+						? "Only the ENA or applicant can end this hearing"
+						: "Only the assigned ENP can end the session",
+				})
 			}
 			if (row.status !== "in_session") {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Only an in-session appointment can be ended",
 				})
 			}
-			await this.assertMeetingPaymentCompleteForEnd(id)
-			if (row.enbSigningStatus !== "completed") {
-				throw new ORPCError("BAD_REQUEST", {
-					message:
-						row.enbSigningStatus === "active"
-							? "All principals must sign the ENB before you can end the session"
-							: "Complete notarization and collect ENB signatures before ending the session",
-				})
+			if (!isCommissionHearing) {
+				await this.assertMeetingPaymentCompleteForEnd(id)
+				if (row.enbSigningStatus !== "completed") {
+					throw new ORPCError("BAD_REQUEST", {
+						message:
+							row.enbSigningStatus === "active"
+								? "All principals must sign the ENB before you can end the session"
+								: "Complete notarization and collect ENB signatures before ending the session",
+					})
+				}
 			}
 		} else {
 			throw new ORPCError("BAD_REQUEST", {
@@ -2366,8 +2383,10 @@ export class AppointmentsService {
 		}
 		if (status === "ended") {
 			await this.sessions.endRoomForAppointment(id)
-			await this.markQuicksignProjectsCompletedWhenMeetingEnds(id, row.enpUserId)
-			this.populateNotarialRegistryOnMeetingEnd(id, row.enpUserId, now)
+			if (row.kind !== "commission_hearing") {
+				await this.markQuicksignProjectsCompletedWhenMeetingEnds(id, row.enpUserId)
+				this.populateNotarialRegistryOnMeetingEnd(id, row.enpUserId, now)
+			}
 		}
 
 		const shaped = (await this.shapeMany([updated]))[0]!

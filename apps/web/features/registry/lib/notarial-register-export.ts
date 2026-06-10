@@ -169,6 +169,11 @@ function resolveDocumentReferenceNo(act: RegistryAct): string {
 }
 
 function resolveRemarks(act: RegistryAct): string {
+	const enpAck = (act.ienNotarialAttestations ?? []).find(a => a.role === "enp")
+	if (enpAck) {
+		const when = enpAck.confirmedAt ? formatEnbSignatureWhen(enpAck.confirmedAt) : ""
+		return `ENP acknowledged (${enpAck.signerName}${when ? `, ${when}` : ""}): ${enpAck.acknowledgmentText}`
+	}
 	if (act.scFailureReason?.trim()) return act.scFailureReason.trim()
 	if (act.scSync === "pending" || act.scSync === "not_started") {
 		return "Pending Supreme Court registry sync"
@@ -186,6 +191,13 @@ function formatEnbSignatureWhen(signedAt: string): string {
 	})
 }
 
+function formatIenAcknowledgmentBlock(
+	att: RegistryAct["ienNotarialAttestations"][number]
+): string {
+	const when = att.confirmedAt ? formatEnbSignatureWhen(att.confirmedAt) : ""
+	return `<span class="auto" style="font-size:5.5pt;"><strong>${escapeHtml(att.signerName)}</strong> — acknowledged${when ? ` (${when})` : ""}: ${escapeHtml(att.acknowledgmentText)}</span>`
+}
+
 function formatEnbSignatureBlock(s: RegistryAct["principalEnbSignatures"][number]): string {
 	const when = s.signedAt ? formatEnbSignatureWhen(s.signedAt) : ""
 	const ack = s.signatureAcknowledgment?.trim()
@@ -200,17 +212,27 @@ function formatEnbSignatureBlock(s: RegistryAct["principalEnbSignatures"][number
 }
 
 function formatPrincipalEnbSignatures(act: RegistryAct): string {
+	const ien = (act.ienNotarialAttestations ?? []).filter(a => a.role === "principal")
 	const sigs = (act.principalEnbSignatures ?? []).filter(
 		s => !s.signerRole || s.signerRole === "principal"
 	)
-	if (!sigs.length) return "[digital signature]"
-	return sigs.map(formatEnbSignatureBlock).join("<br>")
+	const parts = [
+		...ien.map(formatIenAcknowledgmentBlock),
+		...sigs.map(formatEnbSignatureBlock),
+	]
+	if (!parts.length) return "[digital signature]"
+	return parts.join("<br>")
 }
 
 function formatWitnessEnbSignatures(act: RegistryAct): string {
+	const ien = (act.ienNotarialAttestations ?? []).filter(a => a.role === "witness")
 	const sigs = (act.principalEnbSignatures ?? []).filter(s => s.signerRole === "witness")
-	if (!sigs.length) return "[digital signature]"
-	return sigs.map(formatEnbSignatureBlock).join("<br>")
+	const parts = [
+		...ien.map(formatIenAcknowledgmentBlock),
+		...sigs.map(formatEnbSignatureBlock),
+	]
+	if (!parts.length) return "[digital signature]"
+	return parts.join("<br>")
 }
 
 function registerRowCells(act: RegistryAct, profile: UserProfile): string[] {

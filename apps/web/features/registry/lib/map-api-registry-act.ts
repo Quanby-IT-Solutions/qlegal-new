@@ -95,6 +95,7 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		sessionMode: api.sessionMode ?? null,
 		principals,
 		principalEnbSignatures: api.principalEnbSignatures ?? [],
+		ienNotarialAttestations: api.ienNotarialAttestations ?? [],
 		witnesses,
 		location: formatLocation(api),
 		documentUrl: api.documentUrl ?? "",

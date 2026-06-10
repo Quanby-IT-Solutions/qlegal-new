@@ -2,6 +2,13 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	ListAppointmentIenAttestationsSchema,
+	ListIenAttestationsResponseSchema,
+	RecordAppointmentIenAttestationSchema,
+	ResolveIenSignUrlResponseSchema,
+	ResolveIenSignUrlSchema,
+} from "../ien-attestation/ien-attestation.schema.js"
+import {
 	AppointmentAttachmentSchema,
 	AppointmentBookedDocumentTypeSchema,
 	AppointmentIdSchema,
@@ -239,4 +246,34 @@ export const appointmentsContract = {
 		})
 		.input(UpdateAppointmentStatusSchema)
 		.output(AppointmentSchema),
+
+	recordIenAttestation: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/ien-attestation",
+			summary: "IEN: signer acknowledges the notarial statement before DocOnChain signing",
+			tags: ["Appointments"],
+		})
+		.input(RecordAppointmentIenAttestationSchema)
+		.output(ListIenAttestationsResponseSchema),
+
+	listIenAttestations: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/ien-attestations",
+			summary: "IEN: list recorded checkbox acknowledgments for an appointment document",
+			tags: ["Appointments"],
+		})
+		.input(ListAppointmentIenAttestationsSchema)
+		.output(ListIenAttestationsResponseSchema),
+
+	resolveIenSignUrl: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/ien-sign-url",
+			summary: "IEN: resolve DocOnChain sign URL after the signer has acknowledged",
+			tags: ["Appointments"],
+		})
+		.input(ResolveIenSignUrlSchema)
+		.output(ResolveIenSignUrlResponseSchema),
 }

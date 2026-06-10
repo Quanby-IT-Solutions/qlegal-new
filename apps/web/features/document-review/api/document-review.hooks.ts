@@ -58,6 +58,18 @@ export function useApproveDocumentReviewRequestMutation() {
 	})
 }
 
+export function useAdvanceDocumentReviewQuicksignMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (reviewRequestId: string) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.advanceQuicksign({ id: reviewRequestId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
 export function useRejectDocumentReviewRequestMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({

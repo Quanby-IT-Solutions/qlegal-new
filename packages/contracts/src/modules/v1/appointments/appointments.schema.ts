@@ -31,7 +31,7 @@ export const AppointmentSchema = z.object({
 	notes: z.string().nullable(),
 	notarizationType: AppointmentNotarizationTypeEnum,
 	sessionMode: AppointmentSessionModeEnum,
-	kind: z.enum(["standard", "quicksign"]).default("standard"),
+	kind: z.enum(["standard", "quicksign", "commission_hearing"]).default("standard"),
 	declineReason: z.string().nullable().optional(),
 	documentsCount: z.number().int().nonnegative(),
 	canStart: z.boolean(),

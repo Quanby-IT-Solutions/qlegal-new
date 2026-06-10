@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function AppointmentsPage() {
 	return (
-		<div className="mx-auto w-full max-w-3xl space-y-6">
+		<div className="w-full space-y-4">
 			<PageHeader title="Appointments" description="Manage your upcoming notarization sessions." />
 			<AppointmentsContent />
 		</div>

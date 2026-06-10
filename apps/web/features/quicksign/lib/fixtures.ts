@@ -1,6 +1,6 @@
 "use client"
 
-import type { QuicksignErrorCode } from "@repo/contracts"
+import type { DocumentReviewQuicksignQueue, QuicksignErrorCode } from "@repo/contracts"
 
 export type NotarizationType =
 	| "acknowledgment"
@@ -99,6 +99,9 @@ export interface QuickSignState {
 	errorCode: QuicksignErrorCode | null
 	isLoading: boolean
 	error: string | null
+	/** Set when continuing an IEN document-review approval queue */
+	reviewQueue: DocumentReviewQuicksignQueue | null
+	ienFromReview: boolean
 }
 
 export function createInitialQuickSignState(): QuickSignState {
@@ -129,5 +132,7 @@ export function createInitialQuickSignState(): QuickSignState {
 		errorCode: null,
 		isLoading: false,
 		error: null,
+		reviewQueue: null,
+		ienFromReview: false,
 	}
 }
