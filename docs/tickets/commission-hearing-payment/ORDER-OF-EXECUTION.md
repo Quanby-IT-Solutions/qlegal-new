@@ -27,7 +27,7 @@ User decisions (locked):
 - [x] **B01** — `backend/B01-payment-intents-hearing-purpose.DONE.md` — add `commission_hearing` purpose + `hearingRoomId` FK to `paymentIntents`
 - [x] **B02** — `backend/B02-contracts-hearing-payment.DONE.md` — payment status/create/simulate contracts
 - [x] **B03** — `backend/B03-service-hearing-payment.DONE.md` — `createHearingPayment` / `getHearingPaymentStatus` (flat ₱50)
-- [ ] **B04** — `backend/B04-webhook-hearing-purpose.md` — webhook resolves `commission_hearing` intents
+- [x] **B04** — `backend/B04-webhook-hearing-purpose.DONE.md` — webhook resolves `commission_hearing` intents
 - [ ] **B05** — `backend/B05-join-token-payment-gate.md` — block applicant join-token until paid
 
 ### Frontend
