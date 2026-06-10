@@ -11,6 +11,7 @@ import type { CommissionHearingChatMessage, CommissionHearingJoinToken } from "@
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { joinSessionRoom, leaveSessionRoom, subscribeQlegalEvent } from "@/services/ws/ws-client"
@@ -20,6 +21,7 @@ import {
 	useHearingChatQuery,
 } from "@/features/commission-hearing/api/commission-hearing.hooks"
 import { MeetingVideoStage } from "@/features/appointments/components/meeting/meeting-video-stage"
+import { SessionParticipantsPanel } from "@/features/appointments/components/meeting/session-participants-panel"
 import { env } from "@/env"
 
 import { CommissionHearingChatPanel } from "./commission-hearing-chat-panel"
@@ -45,6 +47,7 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 	const [payload, setPayload] = React.useState<CommissionHearingJoinToken | null>(() =>
 		readCommissionHearingJoinPayload(hearingRoomId)
 	)
+	const [sidebarTab, setSidebarTab] = React.useState("participants")
 	const [error, setError] = React.useState<string | null>(null)
 	const [inviteOpen, setInviteOpen] = React.useState(false)
 	const endedRef = React.useRef(false)
@@ -214,12 +217,40 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 								<MeetingVideoStage />
 							</div>
 							<div className="bg-background border-border flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-t px-3 py-3 lg:w-[22rem] lg:border-t-0 lg:border-l xl:w-[23rem]">
-								<CommissionHearingChatPanel
-									hearingRoomId={hearingRoomId}
-									selfDisplayHint={payload.displayName}
-									messages={(chatQ.data as CommissionHearingChatMessage[] | undefined) ?? []}
-									isLoading={chatQ.isLoading}
-								/>
+								<Tabs
+									value={sidebarTab}
+									onValueChange={setSidebarTab}
+									className="flex min-h-0 flex-1 flex-col gap-2"
+								>
+									<TabsList className="grid h-auto w-full shrink-0 grid-cols-2 gap-1 p-1">
+										<TabsTrigger value="participants" className="text-xs">
+											Participants
+										</TabsTrigger>
+										<TabsTrigger value="chat" className="text-xs">
+											Chat
+										</TabsTrigger>
+									</TabsList>
+									<TabsContent
+										value="participants"
+										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+									>
+										<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
+											<SessionParticipantsPanel selfDisplayName={payload.displayName} />
+										</div>
+									</TabsContent>
+									<TabsContent
+										value="chat"
+										keepMounted
+										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+									>
+										<CommissionHearingChatPanel
+											hearingRoomId={hearingRoomId}
+											selfDisplayHint={payload.displayName}
+											messages={(chatQ.data as CommissionHearingChatMessage[] | undefined) ?? []}
+											isLoading={chatQ.isLoading}
+										/>
+									</TabsContent>
+								</Tabs>
 							</div>
 						</div>
 					</LiveKitRoom>

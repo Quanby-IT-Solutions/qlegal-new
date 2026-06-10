@@ -24,7 +24,7 @@ See `backend/README.md`. No contract, schema, DB, controller, or service changes
 ### Frontend
 
 - [x] **F01** — `frontend/F01-recording-notice-overlay.DONE.md` — Recording notice modal overlay (parity w/ appointments)
-- [ ] **F02** — `frontend/F02-tabbed-sidebar-participants.md` — Tabbed sidebar (Participants | Chat) + participants panel
+- [x] **F02** — `frontend/F02-tabbed-sidebar-participants.DONE.md` — Tabbed sidebar (Participants | Chat) + participants panel
 - [ ] **F03** — `frontend/F03-realtime-chat-in-tab.md` — Preserve & verify real-time socket.io chat inside Chat tab
 
 Execute in order: F01 → F02 → F03. F03 depends on F02 (chat lives inside the tab built in F02).
