@@ -2,14 +2,9 @@ import { z } from "zod"
 
 import { TimestampFields } from "../shared/schemas.js"
 
-export const CommissionHearingStatusEnum = z.enum([
-	"scheduled",
-	"in_session",
-	"ended",
-	"cancelled",
-])
+export const CommissionHearingStatusEnum = z.enum(["scheduled", "in_session", "ended", "cancelled"])
 
-export const CommissionHearingParticipantRoleEnum = z.enum(["ena", "applicant"])
+export const CommissionHearingParticipantRoleEnum = z.enum(["admin", "applicant"])
 
 export const CommissionHearingSchema = z.object({
 	id: z.string(),
@@ -26,7 +21,21 @@ export const CommissionHearingSchema = z.object({
 	endedAt: z.string().nullable(),
 	recordingActive: z.boolean(),
 	lobbyPath: z.string(),
+	verificationAppointmentId: z.string().nullable(),
 	...TimestampFields,
+})
+
+export const CommissionHearingPaymentStatusSchema = z.object({
+	hearingRoomId: z.string(),
+	amountPhp: z.number().int(),
+	required: z.boolean(),
+	paid: z.boolean(),
+	status: z.enum(["none", "pending", "processing", "succeeded", "failed"]),
+	paymentIntentId: z.string().nullable(),
+	qrCode: z.string().nullable(),
+	checkoutUrl: z.string().nullable(),
+	sandboxTestMode: z.boolean(),
+	paidAt: z.string().nullable(),
 })
 
 export const CommissionHearingIdSchema = z.object({
@@ -107,17 +116,16 @@ export const CommissionHearingRecordingStoppedSchema = CommissionHearingIdSchema
 })
 
 export type CommissionHearingStatus = z.infer<typeof CommissionHearingStatusEnum>
-export type CommissionHearingParticipantRole = z.infer<
-	typeof CommissionHearingParticipantRoleEnum
->
+export type CommissionHearingParticipantRole = z.infer<typeof CommissionHearingParticipantRoleEnum>
 export type CommissionHearing = z.infer<typeof CommissionHearingSchema>
+export type CommissionHearingPaymentStatus = z.infer<
+	typeof CommissionHearingPaymentStatusSchema
+>
 export type CommissionHearingId = z.infer<typeof CommissionHearingIdSchema>
 export type ScheduleCommissionHearing = z.infer<typeof ScheduleCommissionHearingSchema>
 export type CommissionHearingJoinToken = z.infer<typeof CommissionHearingJoinTokenSchema>
 export type InviteCommissionApplicant = z.infer<typeof InviteCommissionApplicantSchema>
-export type InviteCommissionApplicantResult = z.infer<
-	typeof InviteCommissionApplicantResultSchema
->
+export type InviteCommissionApplicantResult = z.infer<typeof InviteCommissionApplicantResultSchema>
 export type CommissionHearingLobbyCheckInput = z.infer<
 	typeof CommissionHearingLobbyCheckInputSchema
 >

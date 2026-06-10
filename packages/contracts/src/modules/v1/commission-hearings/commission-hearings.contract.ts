@@ -7,6 +7,7 @@ import {
 	CommissionHearingJoinTokenSchema,
 	CommissionHearingLobbyCheckInputSchema,
 	CommissionHearingLobbyCheckResultSchema,
+	CommissionHearingPaymentStatusSchema,
 	CommissionHearingRecordingStartedSchema,
 	CommissionHearingRecordingStoppedSchema,
 	CommissionHearingSchema,
@@ -37,11 +38,11 @@ export const commissionHearingsContract = {
 		})
 		.output(z.array(CommissionHearingSchema)),
 
-	listForEna: oc
+	listForAdmin: oc
 		.route({
 			method: "GET",
-			path: "/commission-hearings/ena-queue",
-			summary: "List commission hearings for the authenticated ENA",
+			path: "/commission-hearings/admin-queue",
+			summary: "List commission hearings for the authenticated admin",
 			tags,
 		})
 		.output(z.array(CommissionHearingSchema)),
@@ -50,7 +51,7 @@ export const commissionHearingsContract = {
 		.route({
 			method: "POST",
 			path: "/commission-hearings/{id}/open",
-			summary: "Open an ENA commission hearing and start server-side recording",
+			summary: "Open an admin commission hearing and start server-side recording",
 			tags,
 		})
 		.input(CommissionHearingIdSchema)
@@ -60,7 +61,7 @@ export const commissionHearingsContract = {
 		.route({
 			method: "POST",
 			path: "/commission-hearings/{id}/end",
-			summary: "End an ENA commission hearing and stop server-side recording",
+			summary: "End an admin commission hearing and stop server-side recording",
 			tags,
 		})
 		.input(CommissionHearingIdSchema)
@@ -70,7 +71,7 @@ export const commissionHearingsContract = {
 		.route({
 			method: "POST",
 			path: "/commission-hearings/{id}/join-token",
-			summary: "Mint a LiveKit token for the ENA or applicant",
+			summary: "Mint a LiveKit token for the admin host or applicant",
 			tags,
 		})
 		.input(CommissionHearingIdSchema)
@@ -115,6 +116,36 @@ export const commissionHearingsContract = {
 		})
 		.input(CommissionHearingRecordingStoppedSchema)
 		.output(CommissionHearingSchema),
+
+	getPaymentStatus: oc
+		.route({
+			method: "GET",
+			path: "/commission-hearings/{id}/payment",
+			summary: "Get commission hearing payment status",
+			tags,
+		})
+		.input(CommissionHearingIdSchema)
+		.output(CommissionHearingPaymentStatusSchema),
+
+	createPayment: oc
+		.route({
+			method: "POST",
+			path: "/commission-hearings/{id}/payment",
+			summary: "Create commission hearing payment request",
+			tags,
+		})
+		.input(CommissionHearingIdSchema)
+		.output(CommissionHearingPaymentStatusSchema),
+
+	simulatePayment: oc
+		.route({
+			method: "POST",
+			path: "/commission-hearings/{id}/payment/simulate",
+			summary: "Simulate commission hearing payment completion",
+			tags,
+		})
+		.input(CommissionHearingIdSchema)
+		.output(CommissionHearingPaymentStatusSchema),
 
 	listChat: oc
 		.route({
