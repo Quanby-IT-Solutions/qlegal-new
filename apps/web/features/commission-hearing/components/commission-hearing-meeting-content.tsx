@@ -48,6 +48,7 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 		readCommissionHearingJoinPayload(hearingRoomId)
 	)
 	const [sidebarTab, setSidebarTab] = React.useState("participants")
+	const [hasUnreadChat, setHasUnreadChat] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
 	const [inviteOpen, setInviteOpen] = React.useState(false)
 	const endedRef = React.useRef(false)
@@ -84,6 +85,7 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 		const offChat = subscribeQlegalEvent("commission-hearing:chat", message => {
 			if (message.hearingRoomId !== hearingRoomId) return
 			void chatQ.refetch()
+			if (sidebarTab !== "chat") setHasUnreadChat(true)
 		})
 		const offEnded = subscribeQlegalEvent("commission-hearing:ended", event => {
 			if (event.hearingRoomId !== hearingRoomId) return
@@ -98,7 +100,11 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 			offChat()
 			offEnded()
 		}
-	}, [chatQ, hearingQ, hearingRoomId, payload, router])
+	}, [chatQ, hearingQ, hearingRoomId, payload, router, sidebarTab])
+
+	React.useEffect(() => {
+		if (sidebarTab === "chat") setHasUnreadChat(false)
+	}, [sidebarTab])
 
 	function leaveMeeting() {
 		clearCommissionHearingJoinPayload(hearingRoomId)
@@ -227,7 +233,16 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 											Participants
 										</TabsTrigger>
 										<TabsTrigger value="chat" className="text-xs">
-											Chat
+											<span className="inline-flex items-center gap-1">
+												Chat
+												{hasUnreadChat ? (
+													<span
+														className="size-1.5 shrink-0 rounded-full bg-amber-500"
+														title="New chat message"
+														aria-hidden
+													/>
+												) : null}
+											</span>
 										</TabsTrigger>
 									</TabsList>
 									<TabsContent
