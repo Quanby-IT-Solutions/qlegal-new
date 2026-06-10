@@ -50,6 +50,7 @@ import {
 	saveNotificationPreferences,
 	type NotificationPreferences,
 } from "@/features/settings/lib/notification-preferences"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 import { env } from "@/env"
 
 type SettingsSection =
@@ -75,7 +76,9 @@ function roleLabel(role: UserProfile["role"]): string {
 		case "client":
 			return "Client"
 		case "admin":
-			return "Platform Admin"
+			return "Electronic Notary Administrator"
+		case "super_admin":
+			return "Super Admin"
 		case "sub_org_admin":
 			return "Organization Admin"
 		default:
@@ -497,7 +500,7 @@ export function SettingsPageContent() {
 									variant="outline"
 									size="sm"
 									nativeButton={false}
-									render={<Link href="/profile?focus=kyc" />}
+									render={<Link href={profilePath(profile.role, { focus: "kyc" })} />}
 								>
 									Identity verification
 								</Button>
@@ -506,7 +509,7 @@ export function SettingsPageContent() {
 										variant="outline"
 										size="sm"
 										nativeButton={false}
-										render={<Link href="/profile?focus=notarial" />}
+										render={<Link href={profilePath(profile.role, { focus: "notarial" })} />}
 									>
 										Notarial credentials
 									</Button>

@@ -14,7 +14,7 @@ import { AdminService } from "./admin.service"
 
 @Controller()
 @UseGuards(QlegalSessionGuard, RoleGuard)
-@Roles("admin")
+@Roles("admin", "super_admin")
 export class AdminController {
 	constructor(private readonly service: AdminService) {}
 

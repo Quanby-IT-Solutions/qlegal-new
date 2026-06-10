@@ -40,7 +40,7 @@ export function useAdminLandingLoginMutation() {
 			const signUp = await authClient.signUp.email({
 				email,
 				password: input.password,
-				name: "System Admin",
+				name: "Electronic Notary Administrator",
 			})
 			if (signUp.error) {
 				throw new Error(

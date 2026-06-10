@@ -38,6 +38,7 @@ import {
 	type EnpCommissionGateContext,
 } from "@/features/dashboard/lib/enp-commission-gate"
 import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/profile-kyc-gate"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 import { env } from "@/env"
 
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
@@ -401,7 +402,11 @@ export function AppointmentsContent() {
 						</DialogDescription>
 					</DialogHeader>
 					<Link
-						href={"/profile#profile-kyc-verification" as Route}
+						href={
+							profile
+								? profilePath(profile.role, { hashKyc: true })
+								: ("/profile#profile-kyc-verification" as Route)
+						}
 						onClick={() => setKycGateOpen(false)}
 						className={cn(buttonVariants({ variant: "default" }), "self-start")}
 					>

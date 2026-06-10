@@ -207,7 +207,10 @@ export function ProfilePageContent() {
 
 	const isEnp = profile.role === "enp"
 	const isEnpLike =
-		profile.role === "enp" || profile.role === "admin" || profile.role === "sub_org_admin"
+		profile.role === "enp" ||
+		profile.role === "admin" ||
+		profile.role === "super_admin" ||
+		profile.role === "sub_org_admin"
 	const isCertified = isEnp && profile.certificateStatus === "active"
 
 	return (

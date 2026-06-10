@@ -47,10 +47,15 @@ const SC_COMMISSION_STATUS_OPTIONS = [
 type ScCommissionStatusOption = (typeof SC_COMMISSION_STATUS_OPTIONS)[number]
 
 const ROLE_LABELS: Record<UserRole, string> = {
-	admin: "Admin",
+	admin: "Electronic Notary Administrator",
+	super_admin: "Super Admin",
 	enp: "ENP",
 	client: "Client",
 	sub_org_admin: "Sub-org admin",
+}
+
+function hasBuiltInComplianceAccess(role: UserRole): boolean {
+	return role === "admin" || role === "super_admin"
 }
 
 const STATUS_BADGE: Record<"active" | "deleted", "default" | "destructive"> = {
@@ -248,13 +253,15 @@ export function AdminUsersContent() {
 													<Switch
 														checked={user.complianceAuditAccess}
 														disabled={
-															complianceAccess.isPending || !user.isActive || user.role === "admin"
+															complianceAccess.isPending ||
+															!user.isActive ||
+															hasBuiltInComplianceAccess(user.role)
 														}
 														onCheckedChange={checked => void handleComplianceToggle(user, checked)}
 														aria-label={`Compliance audit access for ${user.name}`}
 														title={
-															user.role === "admin"
-																? "Admins already have compliance access"
+															hasBuiltInComplianceAccess(user.role)
+																? "Platform operators already have compliance access"
 																: "Grant /compliance audit access"
 														}
 													/>

@@ -19,7 +19,7 @@ import {
 
 const ADMIN_USER_ID = "seed-user-admin"
 const ADMIN_ACCOUNT_ID = "seed-account-admin-credential"
-const ADMIN_NAME = "System Admin"
+const ADMIN_NAME = "Electronic Notary Administrator"
 const ADMIN_EMAIL = "admin@qlegal.local"
 const ADMIN_PASSWORD = "admin12345"
 

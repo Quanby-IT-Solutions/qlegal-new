@@ -22,6 +22,7 @@ export default async function DashboardPage() {
 	const isEnpDashboard =
 		initialProfile?.role === "enp" ||
 		initialProfile?.role === "admin" ||
+		initialProfile?.role === "super_admin" ||
 		initialProfile?.role === "sub_org_admin"
 
 	return (

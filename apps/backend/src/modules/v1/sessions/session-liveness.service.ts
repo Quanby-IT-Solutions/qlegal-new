@@ -235,7 +235,8 @@ export class SessionLivenessService {
 	async startHostedLiveness(
 		userId: string,
 		appointmentId: string,
-		guestInviteToken?: string
+		guestInviteToken?: string,
+		returnShell: "site" | "admin" = "site"
 	): Promise<StartDto> {
 		await this.assertLobbyLivenessAccess(userId, appointmentId, guestInviteToken)
 
@@ -244,9 +245,13 @@ export class SessionLivenessService {
 		const returnParams = new URLSearchParams()
 		if (trimmedGuest) returnParams.set("guest", trimmedGuest)
 		const returnQuery = returnParams.toString()
+		const lobbyPath =
+			returnShell === "admin"
+				? `/admin/appointments/${appointmentId}/lobby`
+				: `/appointments/${appointmentId}/lobby`
 		const returnPath = trimmedGuest
 			? `${publicAppUrl().replace(/\/$/, "")}/appointments/${appointmentId}/meeting${returnQuery ? `?${returnQuery}` : ""}`
-			: `${webAppBaseUrl()}/appointments/${appointmentId}/lobby`
+			: `${webAppBaseUrl()}${lobbyPath}`
 		const callbackParams = new URLSearchParams({
 			redirect: returnPath,
 			appointmentId,

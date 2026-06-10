@@ -11,6 +11,8 @@ import type { Express, Response } from "express"
 import {
 	appointmentDocuments,
 	appointments,
+	enpCommissionApplicationDocuments,
+	enpCommissionApplications,
 	enpProfiles,
 	fileObjects,
 	users,
@@ -59,6 +61,7 @@ const PURPOSES = [
 	"generated_certificate",
 	"registry_pdf",
 	"appointment_attachment",
+	"commission_application",
 	"compliance_export",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
@@ -236,6 +239,35 @@ export class FilesService {
 				: await isSessionRoomGuestForAppointment(appointment.appointmentId, ctx.userId)
 			if (isParty || isGuest) {
 				return row
+			}
+		}
+
+		const [commissionDoc] = await db
+			.select({ applicationId: enpCommissionApplicationDocuments.applicationId })
+			.from(enpCommissionApplicationDocuments)
+			.where(eq(enpCommissionApplicationDocuments.fileObjectId, fileId))
+			.limit(1)
+
+		if (commissionDoc) {
+			const [application] = await db
+				.select({
+					applicantUserId: enpCommissionApplications.applicantUserId,
+					subOrgId: enpCommissionApplications.subOrgId,
+				})
+				.from(enpCommissionApplications)
+				.where(eq(enpCommissionApplications.id, commissionDoc.applicationId))
+				.limit(1)
+
+			if (application) {
+				if (application.applicantUserId === ctx.userId) {
+					return row
+				}
+				if (ctx.role === "admin" || ctx.role === "super_admin") {
+					return row
+				}
+				if (ctx.role === "sub_org_admin" && ctx.subOrgIds.includes(application.subOrgId)) {
+					return row
+				}
 			}
 		}
 
