@@ -20,6 +20,8 @@ export const CommissionHearingSchema = z.object({
 	startedAt: z.string().nullable(),
 	endedAt: z.string().nullable(),
 	recordingActive: z.boolean(),
+	paymentRequired: z.boolean(),
+	paymentStatus: z.enum(["none", "pending", "processing", "succeeded", "failed"]),
 	lobbyPath: z.string(),
 	verificationAppointmentId: z.string().nullable(),
 	...TimestampFields,

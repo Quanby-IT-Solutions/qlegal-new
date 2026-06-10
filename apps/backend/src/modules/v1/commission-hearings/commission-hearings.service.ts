@@ -27,6 +27,7 @@ import { EventsService } from "@/modules/v1/events/events.service"
 import { hasRecentAllowedLocationAudit } from "@/modules/v1/sessions/location-verification.service"
 
 import { assertCommissionHearingAdminRole } from "./lib/assert-commission-hearing-admin"
+import { assertHearingPaymentSettled } from "./lib/commission-hearing-payment-gate"
 
 type CommissionHearingDto = V1Outputs["commissionHearing"]["get"]
 type ChatMessageDto = V1Outputs["commissionHearing"]["listChat"][number]
@@ -218,6 +219,9 @@ export class CommissionHearingsService {
 		if (!participantRole) throw new ORPCError("FORBIDDEN", { message: "Not a hearing party" })
 		const verificationAppointmentId = await this.ensureVerificationAppointmentForRoom(row)
 		await this.assertHearingLobbyChecksOk(ctx.userId, verificationAppointmentId)
+		if (participantRole === "applicant") {
+			await assertHearingPaymentSettled(db, row.id)
+		}
 
 		const ws = this.livekit.livekitWsUrl()
 		if (!ws) throw new ORPCError("SERVICE_UNAVAILABLE", { message: "LiveKit is not configured" })
@@ -852,6 +856,7 @@ export class CommissionHearingsService {
 			.where(eq(users.id, row.applicantUserId))
 			.limit(1)
 		const verificationAppointmentId = await this.ensureVerificationAppointmentForRoom(row)
+		const paymentStatus = await this.resolveHearingPaymentSummaryStatus(row.id)
 		return {
 			id: row.id,
 			applicationId: row.applicationId,
@@ -866,11 +871,37 @@ export class CommissionHearingsService {
 			startedAt: row.startedAt?.toISOString() ?? null,
 			endedAt: row.endedAt?.toISOString() ?? null,
 			recordingActive: Boolean(row.recordingEgressId && !row.recordingStoppedAt),
+			paymentRequired: true,
+			paymentStatus,
 			lobbyPath: `/commission-hearings/${row.id}/lobby`,
 			verificationAppointmentId,
 			createdAt: row.createdAt,
 			updatedAt: row.updatedAt,
 		}
+	}
+
+	private async resolveHearingPaymentSummaryStatus(
+		hearingRoomId: string
+	): Promise<CommissionHearingDto["paymentStatus"]> {
+		const succeeded = await this.findSucceededHearingPaymentIntent(hearingRoomId)
+		if (succeeded) return "succeeded"
+		const active = await this.findActiveHearingPaymentIntent(hearingRoomId)
+		if (active?.status === "pending" || active?.status === "processing") return active.status
+
+		const [failed] = await db
+			.select({ status: paymentIntents.status })
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.hearingRoomId, hearingRoomId),
+					eq(paymentIntents.purpose, "commission_hearing"),
+					eq(paymentIntents.status, "failed")
+				)
+			)
+			.orderBy(desc(paymentIntents.updatedAt))
+			.limit(1)
+
+		return failed ? "failed" : "none"
 	}
 
 	private async ensureVerificationAppointmentForRoom(row: HearingRow): Promise<string> {

@@ -28,7 +28,7 @@ User decisions (locked):
 - [x] **B02** — `backend/B02-contracts-hearing-payment.DONE.md` — payment status/create/simulate contracts
 - [x] **B03** — `backend/B03-service-hearing-payment.DONE.md` — `createHearingPayment` / `getHearingPaymentStatus` (flat ₱50)
 - [x] **B04** — `backend/B04-webhook-hearing-purpose.DONE.md` — webhook resolves `commission_hearing` intents
-- [ ] **B05** — `backend/B05-join-token-payment-gate.md` — block applicant join-token until paid
+- [x] **B05** — `backend/B05-join-token-payment-gate.DONE.md` — block applicant join-token until paid
 
 ### Frontend
 - [ ] **F01** — `frontend/F01-payment-hooks.md` — payment status/create/simulate hooks
