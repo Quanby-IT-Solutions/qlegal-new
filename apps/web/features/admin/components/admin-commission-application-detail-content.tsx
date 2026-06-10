@@ -13,6 +13,7 @@ import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { CommissionHearingCommissionCertificate } from "@/features/commission-hearing/components/commission-hearing-commission-certificate"
 import { CommissionHearingDecisionPanel } from "@/features/commission-hearing/components/commission-hearing-decision-panel"
+import { CommissionOppositionList } from "@/features/commission-hearing/components/commission-opposition-list"
 import { useEnpCommissionApplicationQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
 import { CommissionSummaryHearingScheduleForm } from "@/features/enp-commission-application/components/commission-summary-hearing-schedule-form"
 import {
@@ -156,6 +157,8 @@ export function AdminCommissionApplicationDetailContent({
 				</Card>
 			) : null}
 
+			<CommissionOppositionList applicationId={app.id} hearingRoomId={app.summaryHearing.roomId} />
+
 			<Card>
 				<CardHeader>
 					<CardTitle>{app.applicantName}</CardTitle>
@@ -178,10 +181,10 @@ export function AdminCommissionApplicationDetailContent({
 							</div>
 						</dl>
 						<div className="mt-4">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								Qualifications statement
 							</p>
-							<pre className="bg-muted/40 mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-md border p-3 font-mono text-xs leading-relaxed">
+							<pre className="bg-muted/40 mt-2 max-h-64 overflow-auto rounded-md border p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">
 								{app.qualificationsStatement}
 							</pre>
 						</div>

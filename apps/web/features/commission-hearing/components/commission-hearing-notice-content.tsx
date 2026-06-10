@@ -18,6 +18,7 @@ import {
 
 import { CommissionHearingCommissionCertificate } from "./commission-hearing-commission-certificate"
 import { CommissionHearingDecisionPanel } from "./commission-hearing-decision-panel"
+import { CommissionOppositionList } from "./commission-opposition-list"
 
 export function CommissionHearingNoticeContent({ id }: { id: string }) {
 	const { data: session } = authClient.useSession()
@@ -131,17 +132,8 @@ export function CommissionHearingNoticeContent({ id }: { id: string }) {
 
 			{commission ? <CommissionHearingCommissionCertificate commission={commission} /> : null}
 
-			{isEna ? (
-				<Card>
-					<CardHeader>
-						<CardTitle className="text-base">Opposition</CardTitle>
-					</CardHeader>
-					<CardContent>
-						<p className="text-muted-foreground text-sm">
-							Opposition handling will appear here when the opposition workflow is enabled.
-						</p>
-					</CardContent>
-				</Card>
+			{isEna && application ? (
+				<CommissionOppositionList applicationId={application.id} hearingRoomId={hearing.id} />
 			) : null}
 		</div>
 	)
