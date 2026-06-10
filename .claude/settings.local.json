@@ -112,7 +112,8 @@
       "Bash(git checkout *)",
       "Bash(git reset *)",
       "Bash(sed -n '6,27p' apps/backend/src/modules/v1/auth-profile/lib/effective-app-role.ts)",
-      "Bash(sed -n '10,26p' packages/db/src/schema.ts)"
+      "Bash(sed -n '10,26p' packages/db/src/schema.ts)",
+      "Bash(grep -E \"\\\\.\\(ts|tsx|js\\)$\")"
     ]
   }
 }
