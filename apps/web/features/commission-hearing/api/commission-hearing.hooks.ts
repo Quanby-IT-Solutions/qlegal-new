@@ -9,8 +9,11 @@ import type {
 	CommissionHearingJoinToken,
 	CommissionHearingLobbyCheckInput,
 	CommissionHearingLobbyCheckResult,
+	CommissionHearingOpposition,
 	CommissionHearingPaymentStatus,
+	DecideCommissionHearingOpposition,
 	EnpCommissionApplication,
+	FileCommissionHearingOpposition,
 	InviteCommissionApplicant,
 	InviteCommissionApplicantResult,
 	SendCommissionHearingChat,
@@ -36,6 +39,17 @@ function invalidateCommissionHearing(
 	})
 }
 
+function invalidateCommissionOppositions(
+	queryClient: ReturnType<typeof useQueryClient>,
+	applicationId: string
+) {
+	void queryClient.invalidateQueries({
+		queryKey: api.commissionHearing.listOppositions.key({
+			input: { applicationId },
+		}),
+	})
+}
+
 export function useCommissionHearingQuery(id: string | null | undefined) {
 	return useQuery<CommissionHearing>({
 		...api.commissionHearing.get.queryOptions({
@@ -56,6 +70,16 @@ export function useHearingApplicationQuery(applicationId: string | null | undefi
 	})
 }
 
+export function useCommissionOppositionsQuery(applicationId: string | null | undefined) {
+	return useQuery<CommissionHearingOpposition[]>({
+		...api.commissionHearing.listOppositions.queryOptions({
+			input: { applicationId: applicationId ?? "__skip__" },
+		}),
+		enabled: Boolean(applicationId),
+		staleTime: 15 * 1000,
+	})
+}
+
 export function useAdminHearingQueueQuery() {
 	return useQuery<CommissionHearing[]>({
 		...api.commissionHearing.listForAdmin.queryOptions(),
@@ -64,11 +88,7 @@ export function useAdminHearingQueueQuery() {
 }
 
 export function useCommissionHearingLobbyCheckMutation() {
-	return useMutation<
-		CommissionHearingLobbyCheckResult,
-		Error,
-		CommissionHearingLobbyCheckInput
-	>({
+	return useMutation<CommissionHearingLobbyCheckResult, Error, CommissionHearingLobbyCheckInput>({
 		...api.commissionHearing.lobbyCheck.mutationOptions(),
 	})
 }
@@ -108,6 +128,78 @@ export function useInviteApplicantMutation() {
 		...api.commissionHearing.inviteApplicant.mutationOptions(),
 		onSuccess: (_data, variables) => {
 			invalidateCommissionHearing(queryClient, variables.id)
+		},
+	})
+}
+
+export function useFileCommissionOppositionMutation() {
+	const queryClient = useQueryClient()
+
+	return useMutation<CommissionHearingOpposition, Error, FileCommissionHearingOpposition>({
+		mutationFn: async input =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).commissionHearing.fileOpposition(
+				input
+			) as Promise<CommissionHearingOpposition>,
+		onSuccess: (_data, variables) => {
+			invalidateCommissionOppositions(queryClient, variables.applicationId)
+		},
+	})
+}
+
+export function useForwardCommissionOppositionMutation() {
+	const queryClient = useQueryClient()
+
+	return useMutation<CommissionHearingOpposition, Error, { id: string; oppositionId: string }>({
+		mutationFn: async input =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).commissionHearing.forwardOpposition(
+				input
+			) as Promise<CommissionHearingOpposition>,
+		onSuccess: data => {
+			invalidateCommissionOppositions(queryClient, data.applicationId)
+			if (data.hearingRoomId) invalidateCommissionHearing(queryClient, data.hearingRoomId)
+		},
+	})
+}
+
+export function useGrantOppositorAccessMutation() {
+	const queryClient = useQueryClient()
+
+	return useMutation<
+		InviteCommissionApplicantResult,
+		Error,
+		{ id: string; oppositionId: string; applicationId: string }
+	>({
+		mutationFn: async ({ id, oppositionId }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).commissionHearing.grantOppositorAccess({
+				id,
+				oppositionId,
+			}) as Promise<InviteCommissionApplicantResult>,
+		onSuccess: (_data, variables) => {
+			invalidateCommissionOppositions(queryClient, variables.applicationId)
+			invalidateCommissionHearing(queryClient, variables.id)
+		},
+	})
+}
+
+export function useMarkCommissionOppositionOutcomeMutation() {
+	const queryClient = useQueryClient()
+
+	return useMutation<
+		CommissionHearingOpposition,
+		Error,
+		DecideCommissionHearingOpposition & { applicationId: string }
+	>({
+		mutationFn: async ({ applicationId: _applicationId, ...input }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).commissionHearing.decideOpposition(
+				input
+			) as Promise<CommissionHearingOpposition>,
+		onSuccess: (data, variables) => {
+			invalidateCommissionOppositions(queryClient, variables.applicationId)
+			if (data.hearingRoomId) invalidateCommissionHearing(queryClient, data.hearingRoomId)
 		},
 	})
 }

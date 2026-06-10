@@ -26,7 +26,7 @@ buttons live on the **Notice of Hearing** page (decision feature, F02) and the a
 
 ### Frontend
 
-- [ ] **F01** — `frontend/F01-opposition-hooks.md` — opposition hooks
+- [x] **F01** — `frontend/F01-opposition-hooks.DONE.md` — opposition hooks
 - [ ] **F02** — `frontend/F02-filing-route-form.md` — public opposition filing route + form
 - [ ] **F03** — `frontend/F03-ena-list-dialogs.md` — ENA opposition list + access/outcome dialogs
 - [ ] **F04** — `frontend/F04-oppositor-lobby-meeting.md` — role-aware lobby/meeting for oppositor
