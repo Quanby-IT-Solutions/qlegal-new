@@ -12,6 +12,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useCommissionHearingPaymentStatusQuery,
 	useCreateCommissionHearingPaymentMutation,
@@ -54,6 +55,14 @@ export function CommissionHearingPaymentPanel({ hearingRoomId }: { hearingRoomId
 	const qrPayload = status?.qrCode?.trim() ?? ""
 	const checkoutUrl = status?.checkoutUrl?.trim() ?? ""
 	const amountPhp = status?.amountPhp ?? 50
+
+	React.useEffect(() => {
+		const off = subscribeQlegalEvent("commission-hearing:payment-updated", event => {
+			if (event.hearingRoomId !== hearingRoomId) return
+			void statusQ.refetch()
+		})
+		return () => off()
+	}, [hearingRoomId, statusQ])
 
 	async function handleCreatePayment() {
 		try {
