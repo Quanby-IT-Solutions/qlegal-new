@@ -10,6 +10,7 @@ import type {
 	CommissionHearingLobbyCheckInput,
 	CommissionHearingLobbyCheckResult,
 	CommissionHearingPaymentStatus,
+	EnpCommissionApplication,
 	InviteCommissionApplicant,
 	InviteCommissionApplicantResult,
 	SendCommissionHearingChat,
@@ -42,6 +43,16 @@ export function useCommissionHearingQuery(id: string | null | undefined) {
 		}),
 		enabled: Boolean(id),
 		staleTime: 10 * 1000,
+	})
+}
+
+export function useHearingApplicationQuery(applicationId: string | null | undefined) {
+	return useQuery<EnpCommissionApplication>({
+		...api.enpCommissionApplication.get.queryOptions({
+			input: { id: applicationId ?? "__skip__" },
+		}),
+		enabled: Boolean(applicationId),
+		staleTime: 30 * 1000,
 	})
 }
 
