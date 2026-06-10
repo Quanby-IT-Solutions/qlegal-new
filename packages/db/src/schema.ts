@@ -18,7 +18,7 @@ export const users = createTable("users", t => ({
 		.text("platform_role")
 		.notNull()
 		.default("none")
-		.$type<"none" | "admin" | "super_admin" | "sub_org_admin" | "ena">(),
+		.$type<"none" | "admin" | "super_admin" | "sub_org_admin">(),
 	/** Grant for read-only data-sharing audit access (GF-16, GF-26). NOT a role. */
 	complianceAuditAccess: t.boolean("compliance_audit_access").notNull().default(false),
 	deletedAt: t.timestamp("deleted_at"),
@@ -557,11 +557,17 @@ export const paymentIntents = createTable(
 			.default("pending")
 			.$type<"pending" | "processing" | "succeeded" | "failed" | "refunded" | "cancelled">(),
 		description: t.text("description").notNull(),
-		purpose: t.text("purpose").notNull().$type<"exam_retake" | "meeting_session" | "other">(),
+		purpose: t
+			.text("purpose")
+			.notNull()
+			.$type<"exam_retake" | "meeting_session" | "commission_hearing" | "other">(),
 		provider: t.text("provider").notNull().default("stub").$type<"stub" | "paymongo" | "hitpay">(),
 		appointmentId: t
 			.text("appointment_id")
 			.references(() => appointments.id, { onDelete: "set null" }),
+		hearingRoomId: t
+			.text("hearing_room_id")
+			.references((): AnyPgColumn => commissionHearingRooms.id, { onDelete: "set null" }),
 		externalId: t.text("external_id"),
 		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
 		paidAt: t.timestamp("paid_at"),
@@ -576,6 +582,7 @@ export const paymentIntents = createTable(
 		index("payment_intents_status_idx").on(t.status),
 		index("payment_intents_purpose_idx").on(t.purpose),
 		index("payment_intents_appointment_id_idx").on(t.appointmentId),
+		index("payment_intents_hearing_room_id_idx").on(t.hearingRoomId),
 	]
 )
 
