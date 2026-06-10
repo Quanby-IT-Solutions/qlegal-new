@@ -19,7 +19,11 @@ function requireAuthSession(session: UserSession): string {
 	return userId
 }
 
-function resolveQlegalContext(context: unknown, session: UserSession, req: Request): QlegalSessionContext {
+function resolveQlegalContext(
+	context: unknown,
+	session: UserSession,
+	req: Request
+): QlegalSessionContext {
 	const qlegal = readQlegal(context) ?? req.qlegalSessionContext ?? null
 	const sessionUserId = session.user?.id ?? null
 	if (qlegal?.userId) {
@@ -139,7 +143,10 @@ export class CommissionHearingsController {
 	async createPayment(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.commissionHearing.createPayment).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			return this.service.createHearingPayment(resolveQlegalContext(context, session, req), input.id)
+			return this.service.createHearingPayment(
+				resolveQlegalContext(context, session, req),
+				input.id
+			)
 		})
 	}
 
@@ -166,7 +173,69 @@ export class CommissionHearingsController {
 	async sendChat(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.commissionHearing.sendChat).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			return this.service.sendChat(resolveQlegalContext(context, session, req), input.id, input.body)
+			return this.service.sendChat(
+				resolveQlegalContext(context, session, req),
+				input.id,
+				input.body
+			)
+		})
+	}
+
+	@Implement(v1.commissionHearing.fileOpposition)
+	async fileOpposition(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.fileOpposition).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.fileOpposition(resolveQlegalContext(context, session, req), {
+				...input,
+				applicationId: String(input.applicationId),
+			})
+		})
+	}
+
+	@Implement(v1.commissionHearing.listOppositions)
+	async listOppositions(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.listOppositions).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.listOppositions(
+				resolveQlegalContext(context, session, req),
+				String(input.applicationId)
+			)
+		})
+	}
+
+	@Implement(v1.commissionHearing.forwardOpposition)
+	async forwardOpposition(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.forwardOpposition).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.forwardOpposition(resolveQlegalContext(context, session, req), {
+				id: String(input.id),
+				oppositionId: String(input.oppositionId),
+			})
+		})
+	}
+
+	@Implement(v1.commissionHearing.grantOppositorAccess)
+	async grantOppositorAccess(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.grantOppositorAccess).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				return this.service.grantOppositorAccess(resolveQlegalContext(context, session, req), {
+					id: String(input.id),
+					oppositionId: String(input.oppositionId),
+				})
+			}
+		)
+	}
+
+	@Implement(v1.commissionHearing.decideOpposition)
+	async decideOpposition(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.decideOpposition).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.decideOpposition(resolveQlegalContext(context, session, req), {
+				...input,
+				id: String(input.id),
+				oppositionId: String(input.oppositionId),
+			})
 		})
 	}
 }

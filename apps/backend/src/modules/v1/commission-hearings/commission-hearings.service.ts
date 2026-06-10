@@ -6,6 +6,7 @@ import { and, desc, eq, inArray, or } from "drizzle-orm"
 import {
 	appointments,
 	commissionHearingMessages,
+	commissionHearingOppositions,
 	commissionHearingRoomParticipants,
 	commissionHearingRooms,
 	enpCommissionApplications,
@@ -34,6 +35,7 @@ type ChatMessageDto = V1Outputs["commissionHearing"]["listChat"][number]
 type JoinTokenDto = V1Outputs["commissionHearing"]["issueJoinToken"]
 type LobbyCheckResultDto = V1Outputs["commissionHearing"]["lobbyCheck"]
 type HearingPaymentStatusDto = V1Outputs["commissionHearing"]["getPaymentStatus"]
+type OppositionDto = V1Outputs["commissionHearing"]["listOppositions"][number]
 interface InviteApplicantInput {
 	id: string
 	sendEmail: boolean
@@ -43,6 +45,25 @@ interface InviteApplicantInput {
 interface LobbyCheckInput {
 	id: string
 	inviteToken?: string
+}
+
+interface FileOppositionInput {
+	applicationId: string
+	oppositorName: string
+	oppositorEmail: string
+	grounds: string
+	verifiedDocumentFileObjectId: string
+	representativeDocumentFileObjectId?: string
+}
+
+interface OppositionIdInput {
+	id: string
+	oppositionId: string
+}
+
+interface DecideOppositionInput extends OppositionIdInput {
+	outcome: "sustained" | "overruled" | "denied_no_show"
+	excused?: boolean
 }
 
 interface RecordingStartedInput {
@@ -59,6 +80,7 @@ interface RecordingStoppedInput {
 }
 
 type HearingRow = typeof commissionHearingRooms.$inferSelect
+type OppositionRow = typeof commissionHearingOppositions.$inferSelect
 type HearingPaymentIntent = typeof paymentIntents.$inferSelect
 const HEARING_FEE_PHP = 50
 
@@ -588,6 +610,155 @@ export class CommissionHearingsService {
 		return msg
 	}
 
+	async fileOpposition(
+		ctx: QlegalSessionContext,
+		input: FileOppositionInput
+	): Promise<OppositionDto> {
+		if (!ctx.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [application] = await db
+			.select({
+				id: enpCommissionApplications.id,
+				summaryHearingRoomId: enpCommissionApplications.summaryHearingRoomId,
+			})
+			.from(enpCommissionApplications)
+			.where(eq(enpCommissionApplications.id, input.applicationId))
+			.limit(1)
+		if (!application) {
+			throw new ORPCError("NOT_FOUND", { message: "Commission application not found" })
+		}
+
+		let hearingRoomId = application.summaryHearingRoomId
+		if (hearingRoomId) {
+			const [hearing] = await db
+				.select({ status: commissionHearingRooms.status })
+				.from(commissionHearingRooms)
+				.where(eq(commissionHearingRooms.id, hearingRoomId))
+				.limit(1)
+			if (hearing?.status === "ended" || hearing?.status === "cancelled") {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Oppositions cannot be filed after the hearing is closed",
+				})
+			}
+			if (!hearing) hearingRoomId = null
+		}
+
+		await this.assertOppositionFileOwnedByUser(
+			ctx.userId,
+			input.verifiedDocumentFileObjectId,
+			"Verified opposition document not found"
+		)
+		if (input.representativeDocumentFileObjectId) {
+			await this.assertOppositionFileOwnedByUser(
+				ctx.userId,
+				input.representativeDocumentFileObjectId,
+				"Representative authority document not found"
+			)
+		}
+
+		const [inserted] = await db
+			.insert(commissionHearingOppositions)
+			.values({
+				applicationId: input.applicationId,
+				hearingRoomId,
+				oppositorName: input.oppositorName,
+				oppositorEmail: input.oppositorEmail,
+				oppositorUserId: ctx.userId,
+				grounds: input.grounds,
+				verifiedDocumentFileObjectId: input.verifiedDocumentFileObjectId,
+				representativeDocumentFileObjectId: input.representativeDocumentFileObjectId ?? null,
+				status: "filed",
+			})
+			.returning()
+		if (!inserted) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not file opposition" })
+		}
+		this.emitOppositionUpdated(inserted)
+		return this.shapeOpposition(inserted)
+	}
+
+	async listOppositions(
+		ctx: QlegalSessionContext,
+		applicationId: string
+	): Promise<OppositionDto[]> {
+		assertCommissionHearingAdminRole(ctx)
+		const rows = await db
+			.select()
+			.from(commissionHearingOppositions)
+			.where(eq(commissionHearingOppositions.applicationId, applicationId))
+			.orderBy(desc(commissionHearingOppositions.createdAt))
+		return rows.map(row => this.shapeOpposition(row))
+	}
+
+	async forwardOpposition(
+		ctx: QlegalSessionContext,
+		input: OppositionIdInput
+	): Promise<OppositionDto> {
+		assertCommissionHearingAdminRole(ctx)
+		await this.getRoomForEna(ctx, input.id)
+		const row = await this.getOppositionForHearing(input.id, input.oppositionId)
+		const [updated] = await db
+			.update(commissionHearingOppositions)
+			.set({ status: "forwarded", updatedAt: new Date() })
+			.where(eq(commissionHearingOppositions.id, row.id))
+			.returning()
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not forward opposition" })
+		}
+		this.emitOppositionUpdated(updated)
+		return this.shapeOpposition(updated)
+	}
+
+	async grantOppositorAccess(
+		ctx: QlegalSessionContext,
+		input: OppositionIdInput
+	): Promise<{ inviteUrl: string; expiresAt: string }> {
+		assertCommissionHearingAdminRole(ctx)
+		await this.getRoomForEna(ctx, input.id)
+		const row = await this.getOppositionForHearing(input.id, input.oppositionId)
+		const token = randomBytes(24).toString("base64url")
+		const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+		const [updated] = await db
+			.update(commissionHearingOppositions)
+			.set({
+				accessTokenHash: this.hashInviteToken(token),
+				accessExpiresAt: expiresAt,
+				status: "access_granted",
+				updatedAt: new Date(),
+			})
+			.where(eq(commissionHearingOppositions.id, row.id))
+			.returning()
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not grant access" })
+		}
+		this.emitOppositionUpdated(updated)
+		const inviteUrl = `/commission-hearings/${input.id}/lobby?oppositionToken=${encodeURIComponent(token)}`
+		return { inviteUrl, expiresAt: expiresAt.toISOString() }
+	}
+
+	async decideOpposition(
+		ctx: QlegalSessionContext,
+		input: DecideOppositionInput
+	): Promise<OppositionDto> {
+		assertCommissionHearingAdminRole(ctx)
+		await this.getRoomForEna(ctx, input.id)
+		const row = await this.getOppositionForHearing(input.id, input.oppositionId)
+		const [updated] = await db
+			.update(commissionHearingOppositions)
+			.set({
+				status: input.outcome,
+				nonAppearanceExcused:
+					input.outcome === "denied_no_show" ? Boolean(input.excused) : row.nonAppearanceExcused,
+				updatedAt: new Date(),
+			})
+			.where(eq(commissionHearingOppositions.id, row.id))
+			.returning()
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not decide opposition" })
+		}
+		this.emitOppositionUpdated(updated)
+		return this.shapeOpposition(updated)
+	}
+
 	async createRoomForApplication(
 		applicationId: string,
 		scheduledAt: Date,
@@ -842,6 +1013,72 @@ export class CommissionHearingsService {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`HitPay hearing payment sync failed for intent ${intent.id}: ${msg}`)
 			return null
+		}
+	}
+
+	private async assertOppositionFileOwnedByUser(
+		userId: string,
+		fileObjectId: string,
+		notFoundMessage: string
+	): Promise<void> {
+		const [file] = await db
+			.select({ id: fileObjects.id })
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, fileObjectId),
+					eq(fileObjects.ownerUserId, userId),
+					eq(fileObjects.purpose, "commission_opposition")
+				)
+			)
+			.limit(1)
+		if (!file) throw new ORPCError("NOT_FOUND", { message: notFoundMessage })
+	}
+
+	private async getOppositionForHearing(
+		hearingRoomId: string,
+		oppositionId: string
+	): Promise<OppositionRow> {
+		const [row] = await db
+			.select()
+			.from(commissionHearingOppositions)
+			.where(
+				and(
+					eq(commissionHearingOppositions.id, oppositionId),
+					eq(commissionHearingOppositions.hearingRoomId, hearingRoomId)
+				)
+			)
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: "Opposition not found" })
+		return row
+	}
+
+	private shapeOpposition(row: OppositionRow): OppositionDto {
+		return {
+			id: row.id,
+			applicationId: row.applicationId,
+			hearingRoomId: row.hearingRoomId,
+			oppositorName: row.oppositorName,
+			oppositorEmail: row.oppositorEmail,
+			oppositorUserId: row.oppositorUserId,
+			grounds: row.grounds,
+			verifiedDocumentFileObjectId: row.verifiedDocumentFileObjectId,
+			representativeDocumentFileObjectId: row.representativeDocumentFileObjectId,
+			status: row.status,
+			nonAppearanceExcused: row.nonAppearanceExcused,
+			createdAt: row.createdAt.toISOString(),
+		}
+	}
+
+	private emitOppositionUpdated(row: OppositionRow): void {
+		const payload = {
+			hearingRoomId: row.hearingRoomId,
+			applicationId: row.applicationId,
+			oppositionId: row.id,
+			status: row.status,
+		}
+		if (row.hearingRoomId) {
+			this.events.emitToSession(row.hearingRoomId, "commission-hearing:opposition-updated", payload)
 		}
 	}
 
