@@ -5,9 +5,10 @@ import type { Route } from "next"
 import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Separator } from "@/core/components/ui/separator"
+import { cn } from "@/core/lib/utils"
 import { useEnpCommissionApplicationQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
 import { CommissionSummaryHearingScheduleForm } from "@/features/enp-commission-application/components/commission-summary-hearing-schedule-form"
 import {
@@ -27,6 +28,13 @@ const REQUIREMENT_LABELS: Record<(typeof REQUIREMENT_ORDER)[number], string> = {
 	passport_photo: "Passport-size photograph",
 	filing_fee: "Proof of filing fee payment",
 	enf_video_certification: "ENF instructional video certification",
+}
+
+function hearingLobbyPath(app: { summaryHearing: { roomId?: string | null; lobbyPath?: string | null } }) {
+	if (app.summaryHearing.roomId) {
+		return `/commission-hearings/${app.summaryHearing.roomId}/lobby` as Route
+	}
+	return app.summaryHearing.lobbyPath?.trim() ? (app.summaryHearing.lobbyPath as Route) : null
 }
 
 interface AdminCommissionApplicationDetailContentProps {
@@ -52,6 +60,7 @@ export function AdminCommissionApplicationDetailContent({
 
 	const app = appQ.data
 	const documentsByKey = new Map(app.documents.map(doc => [doc.requirementKey, doc]))
+	const lobbyPath = hearingLobbyPath(app)
 
 	async function handleView(fileObjectId: string) {
 		try {
@@ -71,14 +80,24 @@ export function AdminCommissionApplicationDetailContent({
 
 	return (
 		<div className="space-y-6">
-			<div className="flex flex-wrap items-center gap-3">
+			<div className="flex flex-wrap items-center justify-between gap-3">
 				<Link
 					href={"/admin/commission-applications" as Route}
 					className="text-muted-foreground text-sm hover:underline"
 				>
 					← Back to queue
 				</Link>
-				<Badge variant="secondary">{app.status.replace(/_/g, " ")}</Badge>
+				<div className="flex flex-wrap items-center gap-2">
+					<Badge variant="secondary">{app.status.replace(/_/g, " ")}</Badge>
+					{lobbyPath ? (
+						<Link
+							href={lobbyPath}
+							className={cn(buttonVariants({ variant: "default", size: "sm" }))}
+						>
+							Open hearing
+						</Link>
+					) : null}
+				</div>
 			</div>
 
 			<CommissionSummaryHearingScheduleForm application={app} />

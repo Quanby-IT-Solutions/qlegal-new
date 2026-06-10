@@ -14,7 +14,6 @@ import { Input } from "@/core/components/ui/input"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 import { useScheduleEnpCommissionSummaryHearingMutation } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
-import { appointmentLobbyPath } from "@/features/appointments/lib/appointment-lobby-routes"
 
 function toDatetimeLocalValue(iso: string | null | undefined): string {
 	if (!iso) return ""
@@ -32,6 +31,12 @@ function datetimeLocalToIso(value: string): string {
 	return date.toISOString()
 }
 
+function hearingLobbyPath(hearing: EnpCommissionApplication["summaryHearing"]): Route | null {
+	if (hearing.roomId) return `/commission-hearings/${hearing.roomId}/lobby` as Route
+	if (hearing.lobbyPath) return hearing.lobbyPath as Route
+	return null
+}
+
 export function CommissionSummaryHearingScheduleForm({
 	application,
 }: {
@@ -39,6 +44,7 @@ export function CommissionSummaryHearingScheduleForm({
 }) {
 	const scheduleMutation = useScheduleEnpCommissionSummaryHearingMutation()
 	const hearing = application.summaryHearing
+	const lobbyPath = hearingLobbyPath(hearing)
 
 	const [scheduledAtLocal, setScheduledAtLocal] = React.useState(
 		toDatetimeLocalValue(hearing.scheduledAt)
@@ -123,16 +129,9 @@ export function CommissionSummaryHearingScheduleForm({
 										? "Update hearing"
 										: "Schedule hearing"}
 							</Button>
-							{hearing.appointmentId ? (
+							{lobbyPath ? (
 								<Link
-									href={appointmentLobbyPath(hearing.appointmentId, null, { adminShell: true })}
-									className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-								>
-									Open hearing lobby
-								</Link>
-							) : hearing.lobbyPath ? (
-								<Link
-									href={hearing.lobbyPath as Route}
+									href={lobbyPath}
 									className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
 								>
 									Open hearing lobby

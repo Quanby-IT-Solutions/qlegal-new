@@ -72,7 +72,7 @@ B10  ← B09,F03             (cleanup last)
 - [x] **B09** — Backend: rewire `scheduleSummaryHearing`
 - [x] **F01** — Frontend: API hooks
 - [x] **F02** — Frontend: UI components
-- [ ] **F03** — Frontend: routes + entry points
+- [x] **F03** — Frontend: routes + entry points
 - [ ] **B10** — Backend: cleanup legacy branching
 
 ## Final verification (after all tickets)
