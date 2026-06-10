@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
+import type { Route } from "next"
 import {
 	Award04FreeIcons,
 	Calendar03FreeIcons,
@@ -34,12 +35,13 @@ import { toast } from "sonner"
 
 import type {
 	Appointment,
+	EnpCommissionApplication,
 	LmsTrainingCertificate,
 	MaintenanceWindow,
 	UserProfile,
 } from "@repo/contracts"
 
-import { ErrorState, LoadingState } from "@/core/components/shared-states"
+import { ErrorState } from "@/core/components/shared-states"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -53,6 +55,7 @@ import {
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { cn, getInitials } from "@/core/lib/utils"
 import {
+	useAppointmentQuery,
 	selectAppointmentList,
 	useAppointmentsQuery,
 } from "@/features/appointments/api/appointments.hooks"
@@ -357,6 +360,33 @@ function CardTitleWithIcon({ icon, children }: { icon: HugeIcon; children: React
 	)
 }
 
+function commissionApplicationAction(
+	application: EnpCommissionApplication | null,
+	hearingAppointment: Appointment | undefined
+): { href: Route; label: string; variant: "default" | "outline" } {
+	const fallbackHref = "/enp-commission-application" as Route
+	if (!application) {
+		return { href: fallbackHref, label: "Submit requirements", variant: "default" }
+	}
+
+	const lobbyPath = application.summaryHearing.lobbyPath?.trim()
+	if (application.status === "hearing_scheduled" && lobbyPath) {
+		const hearingInSession =
+			hearingAppointment?.status === "in_session" && hearingAppointment.canRejoin
+		return {
+			href: lobbyPath as Route,
+			label: hearingInSession ? "Join hearing" : "Open hearing lobby",
+			variant: "default",
+		}
+	}
+
+	if (application.status === "rejected") {
+		return { href: fallbackHref, label: "Review application", variant: "default" }
+	}
+
+	return { href: fallbackHref, label: "View submitted requirements", variant: "outline" }
+}
+
 function ProfileHeaderCard({ profile }: { profile: UserProfile }) {
 	const certified = profile.certificateStatus === "active"
 	const kycVerified = profile.identityStatus === "verified"
@@ -422,9 +452,16 @@ function issuedLmsCertificate(
 
 function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const commissionAppsQ = useMyEnpCommissionApplicationsQuery()
-	const latestCommissionHearing = commissionAppsQ.data?.find(
-		app => app.summaryHearing.scheduledAt
-	)?.summaryHearing
+	const latestCommissionApplication = commissionAppsQ.data?.[0] ?? null
+	const latestCommissionHearing =
+		latestCommissionApplication?.summaryHearing.scheduledAt
+			? latestCommissionApplication.summaryHearing
+			: commissionAppsQ.data?.find(app => app.summaryHearing.scheduledAt)?.summaryHearing
+	const hearingAppointmentQ = useAppointmentQuery(latestCommissionHearing?.appointmentId ?? undefined)
+	const commissionAction = commissionApplicationAction(
+		latestCommissionApplication,
+		hearingAppointmentQ.data as Appointment | undefined
+	)
 	const queryClient = useQueryClient()
 	const [certificateModalOpen, setCertificateModalOpen] = React.useState(false)
 	const apptQ = useAppointmentsQuery({ page: 1, limit: 1 })
@@ -597,10 +634,13 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 							</CardDescription>
 						</div>
 						<Link
-							href="/enp-commission-application"
-							className={buttonVariants({ className: "shrink-0" })}
+							href={commissionAction.href}
+							className={buttonVariants({
+								variant: commissionAction.variant,
+								className: "shrink-0",
+							})}
 						>
-							Submit requirements
+							{commissionAction.label}
 						</Link>
 					</CardHeader>
 				</Card>
@@ -766,10 +806,13 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 						{scDetail.showPendingActions ? (
 							<div className="flex flex-wrap gap-2 pt-2">
 								<Link
-									href="/enp-commission-application"
-									className={buttonVariants({ size: "default" })}
+									href={commissionAction.href}
+									className={buttonVariants({
+										size: "default",
+										variant: commissionAction.variant,
+									})}
 								>
-									Submit commission requirements
+									{commissionAction.label}
 								</Link>
 								<a
 									href={SC_EFILING_URL}
