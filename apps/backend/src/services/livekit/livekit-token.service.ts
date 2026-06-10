@@ -3,7 +3,12 @@ import { AccessToken, TrackSource } from "livekit-server-sdk"
 
 import { env } from "@/config/env.config"
 
-export type LiveKitParticipantRole = "enp" | "client" | "guest_signer"
+export type LiveKitParticipantRole =
+	| "enp"
+	| "client"
+	| "guest_signer"
+	| "ena_host"
+	| "hearing_applicant"
 
 @Injectable()
 export class LiveKitTokenService {
