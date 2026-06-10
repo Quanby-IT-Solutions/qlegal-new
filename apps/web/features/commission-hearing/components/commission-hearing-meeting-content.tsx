@@ -29,10 +29,10 @@ import {
 	readCommissionHearingJoinPayload,
 } from "./commission-hearing-join-storage"
 import { CommissionHearingInviteDialog } from "./commission-hearing-invite-dialog"
-import { CommissionHearingRecordingNotice } from "./commission-hearing-recording-notice"
+import { CommissionHearingRecordingNoticeOverlay } from "./commission-hearing-recording-notice-overlay"
 
 function returnHref(joinPayload: CommissionHearingJoinToken | null): Route {
-	return joinPayload?.participantRole === "ena"
+	return joinPayload?.participantRole === "admin"
 		? ("/admin/commission-applications" as Route)
 		: ("/dashboard" as Route)
 }
@@ -143,7 +143,8 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 	}
 
 	const hearing = hearingQ.data
-	const roleLabel = payload.participantRole === "ena" ? "ENA host" : "Applicant"
+	const roleLabel = payload.participantRole === "admin" ? "Admin host" : "Applicant"
+	const isRecording = Boolean(hearing?.recordingActive) || hearing?.status === "in_session"
 
 	return (
 		<div className="mx-[calc(50%-50vw)] w-screen max-w-[100vw] min-w-0 shrink-0 overflow-x-hidden px-4 pt-4 pb-6 sm:px-6 sm:pt-5 lg:px-8 lg:pt-6">
@@ -154,7 +155,7 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 							href={returnHref(payload)}
 							className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ms-2")}
 						>
-							{payload.participantRole === "ena" ? "← Commission applications" : "← Dashboard"}
+							{payload.participantRole === "admin" ? "← Commission applications" : "← Dashboard"}
 						</Link>
 						<div className="min-w-0">
 							<h1 className="truncate text-sm font-semibold">Commission hearing</h1>
@@ -163,7 +164,7 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 							</p>
 						</div>
 						<Badge variant="secondary">{roleLabel}</Badge>
-						{hearing?.recordingActive || hearing?.status === "in_session" ? (
+						{isRecording ? (
 							<Badge variant="destructive">Recording</Badge>
 						) : null}
 						<span className="text-muted-foreground truncate text-xs" title={payload.displayName}>
@@ -211,7 +212,6 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 									<span>Conference view</span>
 								</div>
 								<MeetingVideoStage />
-								<CommissionHearingRecordingNotice status={hearing?.status ?? "in_session"} />
 							</div>
 							<div className="bg-background border-border flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-t px-3 py-3 lg:w-[22rem] lg:border-t-0 lg:border-l xl:w-[23rem]">
 								<CommissionHearingChatPanel
@@ -226,7 +226,7 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 				</div>
 			</div>
 
-			{payload.participantRole === "ena" ? (
+			{payload.participantRole === "admin" ? (
 				<CommissionHearingInviteDialog
 					hearingRoomId={hearingRoomId}
 					applicantEmail={hearing?.applicantEmail}
@@ -234,6 +234,7 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 					onOpenChange={setInviteOpen}
 				/>
 			) : null}
+			<CommissionHearingRecordingNoticeOverlay isRecording={isRecording} onLeave={leaveMeeting} />
 		</div>
 	)
 }
