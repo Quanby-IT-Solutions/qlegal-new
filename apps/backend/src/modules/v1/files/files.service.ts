@@ -11,6 +11,7 @@ import type { Express, Response } from "express"
 import {
 	appointmentDocuments,
 	appointments,
+	commissionHearingRooms,
 	enpCommissionApplicationDocuments,
 	enpCommissionApplications,
 	enpProfiles,
@@ -185,6 +186,46 @@ export class FilesService {
 			rawBucket: "qlegal-documents",
 			rawPurpose: "appointment_attachment",
 		})
+	}
+
+	async uploadCommissionOpposition(args: {
+		hearingRoomId: string
+		userId: string
+		file: Express.Multer.File
+	}): Promise<{ applicationId: string; fileObjectId: string }> {
+		const [hearing] = await db
+			.select({
+				applicationId: commissionHearingRooms.applicationId,
+				status: commissionHearingRooms.status,
+				subOrgId: enpCommissionApplications.subOrgId,
+			})
+			.from(commissionHearingRooms)
+			.innerJoin(
+				enpCommissionApplications,
+				eq(enpCommissionApplications.id, commissionHearingRooms.applicationId)
+			)
+			.where(eq(commissionHearingRooms.id, args.hearingRoomId))
+			.limit(1)
+
+		if (!hearing) {
+			throw new NotFoundException("Hearing not found")
+		}
+		if (hearing.status === "ended" || hearing.status === "cancelled") {
+			throw new BadRequestException("Opposition documents cannot be uploaded for this hearing")
+		}
+
+		const uploaded = await this.uploadMultipart({
+			subOrgId: hearing.subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "commission_opposition",
+		})
+
+		return {
+			applicationId: hearing.applicationId,
+			fileObjectId: uploaded.fileObjectId,
+		}
 	}
 
 	async getActiveRecordForTenant(fileId: string, subOrgIds: string[]) {
