@@ -3,6 +3,7 @@
 import { io, type Socket } from "socket.io-client"
 
 import type {
+	CommissionHearingChatMessage,
 	MeetingEnbSigningWsEvent,
 	SessionChatMessage,
 	SessionRecordingNotice,
@@ -44,6 +45,19 @@ export type QlegalServerToClientEvents = {
 	"session:recording-notice": (payload: SessionRecordingNotice) => void
 	/** LiveKit session room: ENB principal e-sign phase updated */
 	"session:enb-signing": (payload: MeetingEnbSigningWsEvent) => void
+	/** Commission hearing room: ENA opened the hearing */
+	"commission-hearing:opened": (payload: { hearingRoomId: string }) => void
+	/** Commission hearing room: ENA ended the hearing */
+	"commission-hearing:ended": (payload: { hearingRoomId: string }) => void
+	/** Commission hearing room: persisted chat mirrored over WebSocket */
+	"commission-hearing:chat": (payload: CommissionHearingChatMessage) => void
+	/** Commission hearing room: server-side egress recording state changed */
+	"commission-hearing:recording": (payload: {
+		hearingRoomId: string
+		status: "started" | "stopped"
+		egressId?: string | null
+		fileObjectId?: string | null
+	}) => void
 	/** DM thread: new message (payload matches {@link Message} from contracts) */
 	"dm:message": (payload: Record<string, unknown>) => void
 	"dm:conversation-updated": (payload: {
@@ -155,6 +169,10 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("document-review:updated")
 	forward("session:chat")
 	forward("session:recording-notice")
+	forward("commission-hearing:opened")
+	forward("commission-hearing:ended")
+	forward("commission-hearing:chat")
+	forward("commission-hearing:recording")
 	forward("dm:message")
 	forward("dm:conversation-updated")
 	forward("dm:read")

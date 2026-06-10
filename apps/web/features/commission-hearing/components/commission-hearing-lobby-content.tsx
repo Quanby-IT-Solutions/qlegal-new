@@ -1,0 +1,194 @@
+"use client"
+
+import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+
+import type { CommissionHearingLobbyCheckResult } from "@repo/contracts"
+
+import { Badge } from "@/core/components/ui/badge"
+import { Button, buttonVariants } from "@/core/components/ui/button"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
+import { authClient } from "@/services/better-auth/auth-client"
+import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import {
+	useCommissionHearingLobbyCheckMutation,
+	useCommissionHearingQuery,
+	useIssueHearingJoinTokenMutation,
+	useOpenHearingMutation,
+} from "@/features/commission-hearing/api/commission-hearing.hooks"
+
+import { storeCommissionHearingJoinPayload } from "./commission-hearing-join-storage"
+
+function lobbyCheckMessage(result: CommissionHearingLobbyCheckResult | null): string | null {
+	if (!result || result.kind === "ok") return null
+	if (result.kind === "unauthenticated") return "Sign in to join this commission hearing."
+	if (result.kind === "not_found") return "This commission hearing could not be found."
+	if (result.kind === "forbidden") return "You are not a participant in this commission hearing."
+	if (result.kind === "wrong_status") return "The ENA has not opened this hearing yet."
+	if (result.kind === "session_ended") return "This commission hearing has ended."
+	if (result.kind === "invite_invalid") return "This invite link is invalid."
+	if (result.kind === "invite_expired") return "This invite link has expired."
+	return "This commission hearing is not available."
+}
+
+export function CommissionHearingLobbyContent({
+	hearingRoomId,
+	inviteToken,
+}: {
+	hearingRoomId: string
+	inviteToken?: string | null
+}) {
+	const router = useRouter()
+	const { data: session, isPending: sessionPending } = authClient.useSession()
+	const hearingQ = useCommissionHearingQuery(hearingRoomId)
+	const lobbyCheck = useCommissionHearingLobbyCheckMutation()
+	const issueJoinToken = useIssueHearingJoinTokenMutation()
+	const openHearing = useOpenHearingMutation()
+	const [checkResult, setCheckResult] =
+		React.useState<CommissionHearingLobbyCheckResult | null>(null)
+	const [error, setError] = React.useState<string | null>(null)
+	const redirectedRef = React.useRef(false)
+
+	React.useEffect(() => {
+		if (sessionPending || session?.user?.id) return
+		if (redirectedRef.current) return
+		redirectedRef.current = true
+		const returnPath = `/commission-hearings/${hearingRoomId}/lobby${
+			inviteToken ? `?invite=${encodeURIComponent(inviteToken)}` : ""
+		}`
+		savePostLoginRedirect(returnPath)
+		router.replace(`/login?redirect=${encodeURIComponent(returnPath)}` as Route)
+	}, [hearingRoomId, inviteToken, router, session?.user?.id, sessionPending])
+
+	async function joinHearing() {
+		try {
+			setError(null)
+			const input = { id: hearingRoomId, ...(inviteToken ? { inviteToken } : {}) }
+			let result = await lobbyCheck.mutateAsync(input)
+
+			if (result.kind === "wrong_status" && hearingQ.data?.status === "scheduled") {
+				await openHearing.mutateAsync({ id: hearingRoomId })
+				result = await lobbyCheck.mutateAsync(input)
+			}
+
+			setCheckResult(result)
+			if (result.kind !== "ok") return
+
+			const join = await issueJoinToken.mutateAsync({ id: hearingRoomId })
+			storeCommissionHearingJoinPayload(hearingRoomId, join)
+			router.push(`/commission-hearings/${hearingRoomId}/meeting` as Route)
+		} catch (e) {
+			setError(
+				getOrpcMutationErrorMessage(
+					e,
+					"Could not join this hearing. Ask the ENA to confirm that the session is open."
+				)
+			)
+		}
+	}
+
+	if (sessionPending) {
+		return <p className="text-muted-foreground text-sm">Checking sign-in…</p>
+	}
+
+	if (!session?.user?.id) {
+		return <p className="text-muted-foreground text-sm">Redirecting to sign in…</p>
+	}
+
+	if (hearingQ.isLoading) {
+		return <p className="text-muted-foreground text-sm">Loading hearing…</p>
+	}
+
+	if (hearingQ.isError || !hearingQ.data) {
+		return (
+			<div className="mx-auto max-w-xl space-y-4 px-4 py-8">
+				<p className="text-destructive text-sm">We could not load this commission hearing.</p>
+				<Link href={"/dashboard" as Route} className={buttonVariants({ variant: "outline" })}>
+					Back
+				</Link>
+			</div>
+		)
+	}
+
+	const hearing = hearingQ.data
+	const checkMessage = lobbyCheckMessage(checkResult)
+	const busy = lobbyCheck.isPending || issueJoinToken.isPending || openHearing.isPending
+	const cta =
+		hearing.status === "scheduled" ? "Open and join hearing" : busy ? "Joining…" : "Join hearing"
+
+	return (
+		<div className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8 sm:px-6">
+			<div>
+				<Link
+					href={"/dashboard" as Route}
+					className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ms-2 mb-2")}
+				>
+					← Dashboard
+				</Link>
+				<div className="flex flex-wrap items-center gap-3">
+					<h1 className="text-lg font-semibold tracking-tight">Commission hearing lobby</h1>
+					<Badge variant={hearing.status === "in_session" ? "default" : "secondary"}>
+						{hearing.status.replace("_", " ")}
+					</Badge>
+				</div>
+				<p className="text-muted-foreground text-sm">
+					Join the ENA-controlled summary hearing for this commission application.
+				</p>
+			</div>
+
+			<Card>
+				<CardHeader>
+					<CardTitle className="text-base">Hearing</CardTitle>
+					<CardDescription>
+						{hearing.scheduledAt
+							? `Scheduled for ${new Date(hearing.scheduledAt).toLocaleString()}`
+							: "No scheduled time was provided."}
+					</CardDescription>
+				</CardHeader>
+				<CardContent className="space-y-3 text-sm">
+					<div className="flex justify-between gap-4">
+						<span className="text-muted-foreground">ENA</span>
+						<span className="text-end font-medium">Electronic Notary Administrator</span>
+					</div>
+					<div className="flex justify-between gap-4">
+						<span className="text-muted-foreground">Applicant</span>
+						<span className="text-end font-medium">{hearing.applicantName}</span>
+					</div>
+					<div className="flex justify-between gap-4">
+						<span className="text-muted-foreground">Your display name</span>
+						<span className="text-end font-medium">
+							{checkResult?.kind === "ok" ? checkResult.displayName : session.user.name}
+						</span>
+					</div>
+					{hearing.instructions?.trim() ? (
+						<p className="bg-muted/45 rounded-md p-3 text-sm leading-relaxed">
+							{hearing.instructions.trim()}
+						</p>
+					) : null}
+				</CardContent>
+			</Card>
+
+			{checkMessage ? <p className="text-destructive text-sm">{checkMessage}</p> : null}
+			{error ? <p className="text-destructive text-sm">{error}</p> : null}
+
+			<div className="flex flex-wrap gap-3">
+				<Button type="button" disabled={busy} onClick={() => void joinHearing()}>
+					{cta}
+				</Button>
+				<Button type="button" variant="outline" onClick={() => void hearingQ.refetch()}>
+					Refresh status
+				</Button>
+			</div>
+		</div>
+	)
+}

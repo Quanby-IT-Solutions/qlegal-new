@@ -71,7 +71,7 @@ B10  ← B09,F03             (cleanup last)
 - [x] **B08** — Backend: commission-hearings module
 - [x] **B09** — Backend: rewire `scheduleSummaryHearing`
 - [x] **F01** — Frontend: API hooks
-- [ ] **F02** — Frontend: UI components
+- [x] **F02** — Frontend: UI components
 - [ ] **F03** — Frontend: routes + entry points
 - [ ] **B10** — Backend: cleanup legacy branching
 
