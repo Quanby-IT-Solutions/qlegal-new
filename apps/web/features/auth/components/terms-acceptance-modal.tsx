@@ -4,9 +4,10 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 import {
 	BookOpen01Icon,
+	Cancel01Icon,
 	CheckmarkCircle02Icon,
-	LinkSquare01Icon,
 	LegalDocument01Icon,
+	LinkSquare01Icon,
 	ShieldUserIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -21,21 +22,23 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
-import { Separator } from "@/core/components/ui/separator"
 import { cn } from "@/core/lib/utils"
+import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { orpcClient } from "@/services/orpc/client"
 
-// ─── Document sections ────────────────────────────────────────────────────────
+// ─── Document data ────────────────────────────────────────────────────────────
 
 const TABS = [
 	{
 		id: "dpa",
 		label: "Data Privacy Act",
+		shortLabel: "DPA",
 		badge: "RA 10173",
 		icon: BookOpen01Icon,
 		title: "Republic Act No. 10173",
 		subtitle: "Data Privacy Act of 2012",
 		href: "https://www.privacy.gov.ph/data-privacy-act/",
+		color: "from-violet-500 to-purple-600",
 		sections: [
 			{
 				heading: "What data we collect",
@@ -62,11 +65,13 @@ const TABS = [
 	{
 		id: "enb",
 		label: "SC Data Sharing",
+		shortLabel: "SC Rules",
 		badge: "SC Guidelines",
 		icon: LegalDocument01Icon,
-		title: "Electronic Notarization Data Sharing Guidelines",
+		title: "Electronic Notarization Data Sharing",
 		subtitle: "Supreme Court of the Philippines",
 		href: "https://sc.judiciary.gov.ph",
+		color: "from-blue-500 to-cyan-600",
 		sections: [
 			{
 				heading: "What this means",
@@ -93,11 +98,13 @@ const TABS = [
 	{
 		id: "platform",
 		label: "Platform Terms",
+		shortLabel: "Terms",
 		badge: "qLegal",
-			icon: ShieldUserIcon,
+		icon: ShieldUserIcon,
 		title: "qLegal Platform Terms of Use",
 		subtitle: "Quanby Solutions, Inc.",
 		href: null,
+		color: "from-emerald-500 to-teal-600",
 		sections: [
 			{
 				heading: "Eligibility",
@@ -125,17 +132,45 @@ const TABS = [
 
 type TabId = (typeof TABS)[number]["id"]
 
-// ─── Section ──────────────────────────────────────────────────────────────────
+// ─── Section card ─────────────────────────────────────────────────────────────
 
-function Section({ heading, body }: { heading: string; body: string }) {
+function Section({ heading, body, accent }: { heading: string; body: string; accent: string }) {
 	return (
-		<div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3.5">
-			<p className="font-montserrat mb-1.5 text-[10px] font-semibold tracking-wider text-[var(--primary)] uppercase">
-				{heading}
-			</p>
-			<p className="font-montserrat text-[11px] leading-relaxed text-[var(--muted-foreground)]">
-				{body}
-			</p>
+		<div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-sm">
+			<div className={`h-1 w-full bg-gradient-to-r ${accent}`} />
+			<div className="p-3.5 sm:p-4">
+				<p className="font-montserrat mb-1.5 text-[10px] font-bold tracking-widest text-[var(--primary)] uppercase sm:text-[11px]">
+					{heading}
+				</p>
+				<p className="font-montserrat text-xs leading-relaxed text-[var(--muted-foreground)] sm:text-[13px]">
+					{body}
+				</p>
+			</div>
+		</div>
+	)
+}
+
+// ─── Progress dots ────────────────────────────────────────────────────────────
+
+function ProgressDots({ total, read, active }: { total: number; read: Set<TabId>; active: TabId }) {
+	return (
+		<div className="flex items-center gap-1.5">
+			{TABS.map((t, i) => {
+				const isActive = t.id === active
+				const isRead = read.has(t.id)
+				return (
+					<div
+						key={t.id}
+						className={cn(
+							"h-1.5 rounded-full transition-all duration-300",
+							isActive ? "w-6 bg-[var(--primary)]" : isRead ? "w-3 bg-[var(--chart-5)]" : "w-3 bg-[var(--border)]"
+						)}
+					/>
+				)
+			})}
+			<span className="font-montserrat ml-1 text-[10px] text-[var(--muted-foreground)]">
+				{read.size}/{total} read
+			</span>
 		</div>
 	)
 }
@@ -145,17 +180,29 @@ function Section({ heading, body }: { heading: string; body: string }) {
 export function TermsAcceptanceModal() {
 	const router = useRouter()
 	const [activeTab, setActiveTab] = React.useState<TabId>("dpa")
-	const [readTabs, setReadTabs] = React.useState<Set<TabId>>(new Set())
+	const [readTabs, setReadTabs] = React.useState<Set<TabId>>(new Set(["dpa"]))
 	const [checked, setChecked] = React.useState(false)
+	const [showScrollHint, setShowScrollHint] = React.useState(true)
 	const scrollRef = React.useRef<HTMLDivElement>(null)
 
 	const tab = TABS.find(t => t.id === activeTab) ?? TABS[0]!
+	const tabIndex = TABS.findIndex(t => t.id === activeTab)
 
 	const handleTabChange = (id: TabId) => {
 		setActiveTab(id)
 		setReadTabs(prev => new Set([...prev, id]))
+		setShowScrollHint(true)
 		scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" })
 	}
+
+	const handleScroll = React.useCallback(() => {
+		const el = scrollRef.current
+		if (!el) return
+		const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60
+		if (nearBottom) setShowScrollHint(false)
+	}, [])
+
+	const signOutMutation = useSignOutMutation()
 
 	const acceptMutation = useMutation({
 		mutationFn: async () => {
@@ -165,18 +212,34 @@ export function TermsAcceptanceModal() {
 		onSuccess: () => router.refresh(),
 	})
 
+	const allRead = readTabs.size >= TABS.length
+	const canAccept = checked && allRead
+
 	return (
-		<Dialog open>
+		<Dialog open closeOnEscapeKeyDown={false} closeOnInteractOutside={false}>
 			<DialogContent
 				showCloseButton={false}
-				className="flex max-h-[90dvh] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
-				onEscapeKeyDown={e => e.preventDefault()}
+				className={cn(
+					// Base: full-screen on mobile, modal on desktop
+					"flex flex-col gap-0 overflow-hidden p-0",
+					"h-[100dvh] w-full rounded-none",
+					"sm:h-auto sm:max-h-[92dvh] sm:w-full sm:max-w-2xl sm:rounded-2xl",
+				)}
 			>
+				{/* ── Gradient stripe ── */}
+				<div
+					className="h-1 w-full shrink-0"
+					style={{
+						background:
+							"linear-gradient(90deg, var(--primary) 0%, var(--accent) 40%, var(--secondary) 100%)",
+					}}
+				/>
+
 				{/* ── Header ── */}
-				<DialogHeader className="border-b border-[var(--border)] px-5 py-4">
+				<DialogHeader className="shrink-0 px-4 py-3 sm:px-6 sm:py-4">
 					<div className="flex items-center gap-3">
 						<div
-							className="flex size-9 shrink-0 items-center justify-center rounded-lg"
+							className="flex size-10 shrink-0 items-center justify-center rounded-xl shadow-md sm:size-11"
 							style={{
 								background:
 									"linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%)",
@@ -184,120 +247,160 @@ export function TermsAcceptanceModal() {
 						>
 							<HugeiconsIcon
 								icon={ShieldUserIcon}
-								className="size-5 text-white"
+								className="size-5 text-white sm:size-6"
 								strokeWidth={1.5}
 							/>
 						</div>
-						<div>
-							<DialogTitle className="font-poppins text-sm font-semibold leading-snug">
+						<div className="min-w-0 flex-1">
+							<DialogTitle className="font-poppins text-sm font-bold leading-tight sm:text-base">
 								Before you enter the platform
 							</DialogTitle>
-							<p className="font-montserrat mt-0.5 text-[11px] text-[var(--muted-foreground)]">
-								Please read and accept the following legal documents to continue.
+							<p className="font-montserrat mt-0.5 text-[11px] leading-snug text-[var(--muted-foreground)] sm:text-xs">
+								Read all 3 documents, tick the box, then tap{" "}
+								<strong className="text-[var(--foreground)]">Accept</strong>.
 							</p>
 						</div>
 					</div>
 				</DialogHeader>
 
-				{/* ── Tab nav ── */}
-				<div className="flex shrink-0 overflow-x-auto border-b border-[var(--border)] bg-[var(--muted)]/30">
-					{TABS.map(t => {
-						const isActive = t.id === activeTab
-						const isRead = readTabs.has(t.id)
-						return (
-							<button
-								key={t.id}
-								type="button"
-								onClick={() => handleTabChange(t.id)}
-								className={cn(
-									"font-montserrat relative flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-medium transition-colors",
-									isActive
-										? "border-[var(--primary)] text-[var(--primary)]"
-										: "border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-								)}
-							>
-								<HugeiconsIcon icon={t.icon} className="size-3.5" strokeWidth={1.5} />
-								{t.label}
-								{isRead && !isActive && (
-									<HugeiconsIcon
-										icon={CheckmarkCircle02Icon}
-										className="size-3 text-[var(--chart-5)]"
-										strokeWidth={2}
-									/>
-								)}
-							</button>
-						)
-					})}
+				{/* ── Step tabs ── */}
+				<div className="shrink-0 border-y border-[var(--border)] bg-[var(--muted)]/40">
+					<div className="flex overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+						{TABS.map((t, i) => {
+							const isActive = t.id === activeTab
+							const isRead = readTabs.has(t.id)
+							return (
+								<button
+									key={t.id}
+									type="button"
+									onClick={() => handleTabChange(t.id)}
+									className={cn(
+										"font-montserrat relative flex shrink-0 flex-1 flex-col items-center gap-0.5 px-3 py-2.5 text-center transition-colors sm:flex-row sm:gap-2 sm:px-5 sm:py-3 sm:text-left",
+										isActive
+											? "bg-[var(--background)] text-[var(--primary)]"
+											: "text-[var(--muted-foreground)] hover:bg-[var(--muted)]/60 hover:text-[var(--foreground)]"
+									)}
+								>
+									{/* Active indicator */}
+									{isActive && (
+										<span
+											className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--primary)] sm:inset-y-0 sm:right-auto sm:h-auto sm:w-[2px]"
+										/>
+									)}
+
+									{/* Step number / checkmark */}
+									<span
+										className={cn(
+											"flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition-all sm:size-6",
+											isRead
+												? "bg-[var(--chart-5)]/15 text-[var(--chart-5)]"
+												: isActive
+												? "bg-[var(--primary)]/10 text-[var(--primary)]"
+												: "bg-[var(--muted)] text-[var(--muted-foreground)]"
+										)}
+									>
+										{isRead ? (
+											<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3.5" strokeWidth={2} />
+										) : (
+											i + 1
+										)}
+									</span>
+
+									<span className="text-[10px] font-semibold leading-tight sm:text-xs">
+										<span className="sm:hidden">{t.shortLabel}</span>
+										<span className="hidden sm:inline">{t.label}</span>
+									</span>
+								</button>
+							)
+						})}
+					</div>
 				</div>
 
 				{/* ── Document content ── */}
-				<div ref={scrollRef} className="flex-1 overflow-y-auto">
-					{/* Document heading */}
-					<div className="border-b border-[var(--border)] bg-[var(--muted)]/20 px-5 py-3">
-						<div className="flex items-center justify-between gap-3">
-							<div>
+				<div
+					ref={scrollRef}
+					onScroll={handleScroll}
+					className="relative flex-1 overflow-y-auto"
+				>
+					{/* Doc title bar */}
+					<div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--background)]/95 px-4 py-2.5 backdrop-blur-sm sm:px-6 sm:py-3">
+						<div className="min-w-0 flex-1">
+							<div className="flex items-center gap-2">
 								<Badge
 									variant="outline"
-									className="mb-1 border-[var(--primary)]/30 bg-[var(--primary)]/5 text-[9px] text-[var(--primary)]"
+									className="shrink-0 border-[var(--primary)]/30 bg-[var(--primary)]/5 py-0 text-[9px] font-semibold text-[var(--primary)] sm:text-[10px]"
 								>
 									{tab.badge}
 								</Badge>
-								<p className="font-poppins text-xs font-semibold text-[var(--foreground)]">
+								<p className="font-poppins truncate text-xs font-semibold text-[var(--foreground)] sm:text-sm">
 									{tab.title}
 								</p>
-								<p className="font-montserrat mt-0.5 text-[10px] text-[var(--muted-foreground)]">
-									{tab.subtitle}
-								</p>
 							</div>
-							{tab.href && (
-								<a
-									href={tab.href}
-									target="_blank"
-									rel="noreferrer noopener"
-								>
-									<Button
-										variant="ghost"
-										size="sm"
-										className="font-montserrat h-7 gap-1 text-[10px]"
-									>
-										<HugeiconsIcon
-										icon={LinkSquare01Icon}
-											className="size-3"
-											strokeWidth={2}
-										/>
-										Official source
-									</Button>
-								</a>
-							)}
+							<p className="font-montserrat mt-0.5 text-[10px] text-[var(--muted-foreground)]">
+								{tab.subtitle}
+							</p>
 						</div>
+						{tab.href && (
+							<a href={tab.href} target="_blank" rel="noreferrer noopener" className="shrink-0">
+								<Button variant="ghost" size="sm" className="font-montserrat h-7 gap-1 text-[10px] sm:text-xs">
+									<HugeiconsIcon icon={LinkSquare01Icon} className="size-3" strokeWidth={2} />
+									<span className="hidden sm:inline">Official source</span>
+									<span className="sm:hidden">Source</span>
+								</Button>
+							</a>
+						)}
 					</div>
 
 					{/* Sections */}
-					<div className="space-y-2.5 p-4 sm:p-5">
+					<div className="space-y-2.5 p-4 sm:space-y-3 sm:p-6">
 						{tab.sections.map(s => (
-							<Section key={s.heading} heading={s.heading} body={s.body} />
+							<Section key={s.heading} heading={s.heading} body={s.body} accent={tab.color} />
 						))}
 					</div>
+
+					{/* Scroll hint */}
+					{showScrollHint && (
+						<div className="pointer-events-none sticky bottom-0 flex justify-center pb-2">
+							<span className="font-montserrat flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--card)]/90 px-3 py-1 text-[10px] text-[var(--muted-foreground)] shadow-sm backdrop-blur-sm">
+								Scroll to read more ↓
+							</span>
+						</div>
+					)}
 				</div>
 
-				<Separator />
-
 				{/* ── Footer ── */}
-				<div className="shrink-0 space-y-3 bg-[var(--card)] px-5 py-4">
-					{/* Checkbox consent */}
-					<label className="flex cursor-pointer items-start gap-3">
+				<div className="shrink-0 border-t border-[var(--border)] bg-[var(--card)] px-4 pb-safe-area-inset-bottom pt-3 sm:px-6 sm:pt-4 sm:pb-4">
+					{/* Progress */}
+					<div className="mb-3 flex items-center justify-between gap-2">
+						<ProgressDots total={TABS.length} read={readTabs} active={activeTab} />
+						{!allRead && (
+							<span className="font-montserrat text-[10px] text-[var(--muted-foreground)]">
+								Visit all tabs to unlock
+							</span>
+						)}
+					</div>
+
+					{/* Consent checkbox */}
+					<label className={cn(
+						"mb-3 flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors sm:p-3.5",
+						checked
+							? "border-[var(--primary)]/40 bg-[var(--primary)]/5"
+							: allRead
+							? "border-[var(--border)] bg-[var(--muted)]/30 hover:border-[var(--primary)]/20"
+							: "cursor-not-allowed border-[var(--border)] bg-[var(--muted)]/20 opacity-50"
+					)}>
 						<Checkbox
 							checked={checked}
+							disabled={!allRead}
 							onCheckedChange={v => setChecked(v === true)}
 							className="mt-0.5 shrink-0"
 							aria-label="I have read and accept the terms"
 						/>
-						<span className="font-montserrat select-none text-[11px] leading-relaxed text-[var(--muted-foreground)]">
-							I have read and understood all three documents above. I consent to the collection
-							and processing of my personal information in accordance with{" "}
-							<strong className="text-[var(--foreground)]">Republic Act No. 10173</strong> (Data
-							Privacy Act of 2012) and agree to the transmission of notarial records to the
-							Supreme Court as required by the{" "}
+						<span className="font-montserrat select-none text-[11px] leading-relaxed text-[var(--muted-foreground)] sm:text-xs">
+							I have read and understood all three documents. I consent to the collection and
+							processing of my personal information under{" "}
+							<strong className="text-[var(--foreground)]">RA 10173</strong> and agree to
+							transmission of notarial records to the Supreme Court per the{" "}
 							<strong className="text-[var(--foreground)]">
 								Electronic Notarization Data Sharing Guidelines
 							</strong>
@@ -305,21 +408,34 @@ export function TermsAcceptanceModal() {
 						</span>
 					</label>
 
-					<Button
-						disabled={!checked || acceptMutation.isPending}
-						onClick={() => acceptMutation.mutate()}
-						className="font-montserrat w-full font-semibold"
-						style={{
-							background: checked
-								? "linear-gradient(135deg, var(--primary) 0%, var(--accent) 40%, var(--secondary) 100%)"
-								: undefined,
-						}}
-					>
-						{acceptMutation.isPending ? "Saving…" : "I Accept \u2014 Enter Platform"}
-					</Button>
+					{/* Action buttons */}
+					<div className="flex flex-col gap-2 sm:flex-row sm:gap-3">
+						<Button
+							variant="outline"
+							disabled={acceptMutation.isPending || signOutMutation.isPending}
+							onClick={() => signOutMutation.mutate()}
+							className="font-montserrat order-2 flex h-10 items-center gap-2 font-medium sm:order-1 sm:h-11 sm:w-auto"
+						>
+							<HugeiconsIcon icon={Cancel01Icon} className="size-3.5" strokeWidth={2} />
+							{signOutMutation.isPending ? "Signing out…" : "Cancel & Sign out"}
+						</Button>
+						<Button
+							disabled={!canAccept || acceptMutation.isPending || signOutMutation.isPending}
+							onClick={() => acceptMutation.mutate()}
+							className="font-montserrat order-1 h-11 flex-1 font-bold tracking-wide sm:order-2 sm:h-11"
+							style={{
+								background: canAccept
+									? "linear-gradient(135deg, var(--primary) 0%, var(--accent) 50%, var(--secondary) 100%)"
+									: undefined,
+							}}
+						>
+							{acceptMutation.isPending ? "Saving…" : "I Accept — Enter Platform"}
+						</Button>
+					</div>
 				</div>
 			</DialogContent>
 		</Dialog>
 	)
 }
+
 
