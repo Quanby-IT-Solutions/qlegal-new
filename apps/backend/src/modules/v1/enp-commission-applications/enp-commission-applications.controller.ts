@@ -88,4 +88,15 @@ export class EnpCommissionApplicationsController {
 			return this.service.getOne(qlegal, input.id)
 		})
 	}
+
+	@Implement(v1.enpCommissionApplication.scheduleSummaryHearing)
+	async scheduleSummaryHearing(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.enpCommissionApplication.scheduleSummaryHearing).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.scheduleSummaryHearing(qlegal, input)
+			}
+		)
+	}
 }

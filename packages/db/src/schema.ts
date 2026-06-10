@@ -710,7 +710,11 @@ export const appointments = createTable(
 		location: t.text("location"),
 		meetingUrl: t.text("meeting_url"),
 		notes: t.text("notes"),
-		kind: t.text("kind").notNull().default("standard").$type<"standard" | "quicksign">(),
+		kind: t
+			.text("kind")
+			.notNull()
+			.default("standard")
+			.$type<"standard" | "quicksign" | "commission_hearing">(),
 		notarizationType: t
 			.text("notarization_type")
 			.notNull()
@@ -1291,6 +1295,7 @@ export const documentReviewRequestFiles = createTable(
 export const enpCommissionApplicationStatusEnum = [
 	"submitted",
 	"under_review",
+	"hearing_scheduled",
 	"approved",
 	"rejected",
 ] as const
@@ -1328,6 +1333,16 @@ export const enpCommissionApplications = createTable(
 			.default("submitted")
 			.$type<(typeof enpCommissionApplicationStatusEnum)[number]>(),
 		submittedAt: t.timestamp("submitted_at").notNull().defaultNow(),
+		summaryHearingScheduledAt: t.timestamp("summary_hearing_scheduled_at"),
+		summaryHearingAppointmentId: t
+			.text("summary_hearing_appointment_id")
+			.references(() => appointments.id, { onDelete: "set null" }),
+		/** @deprecated Use summaryHearingAppointmentId — legacy external videoconference URLs */
+		summaryHearingMeetingUrl: t.text("summary_hearing_meeting_url"),
+		summaryHearingInstructions: t.text("summary_hearing_instructions"),
+		summaryHearingScheduledByUserId: t
+			.text("summary_hearing_scheduled_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -1336,6 +1351,12 @@ export const enpCommissionApplications = createTable(
 		index("enp_commission_applications_sub_org_id_idx").on(t.subOrgId),
 		index("enp_commission_applications_status_idx").on(t.status),
 		index("enp_commission_applications_submitted_at_idx").on(t.submittedAt),
+		index("enp_commission_applications_summary_hearing_scheduled_at_idx").on(
+			t.summaryHearingScheduledAt
+		),
+		index("enp_commission_applications_summary_hearing_appointment_id_idx").on(
+			t.summaryHearingAppointmentId
+		),
 	]
 )
 
@@ -1964,6 +1985,14 @@ export const relations = defineRelations(
 			subOrg: r.one.subOrgs({
 				from: r.enpCommissionApplications.subOrgId,
 				to: r.subOrgs.id,
+			}),
+			summaryHearingScheduledBy: r.one.users({
+				from: r.enpCommissionApplications.summaryHearingScheduledByUserId,
+				to: r.users.id,
+			}),
+			summaryHearingAppointment: r.one.appointments({
+				from: r.enpCommissionApplications.summaryHearingAppointmentId,
+				to: r.appointments.id,
 			}),
 			documents: r.many.enpCommissionApplicationDocuments(),
 		},

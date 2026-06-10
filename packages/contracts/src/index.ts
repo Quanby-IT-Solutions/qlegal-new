@@ -176,6 +176,8 @@ export type {
 export type {
 	EnpCommissionApplication,
 	EnpCommissionApplicationDocument,
+	EnpCommissionSummaryHearing,
+	ScheduleEnpCommissionSummaryHearing,
 	SubmitEnpCommissionApplication,
 } from "./modules/v1/enp-commission-applications/enp-commission-applications.schema.js"
 export type {

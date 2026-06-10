@@ -5,9 +5,20 @@ import { TimestampFields } from "../shared/schemas.js"
 export const EnpCommissionApplicationStatusEnum = z.enum([
 	"submitted",
 	"under_review",
+	"hearing_scheduled",
 	"approved",
 	"rejected",
 ])
+
+export const EnpCommissionSummaryHearingSchema = z.object({
+	scheduledAt: z.string().nullable(),
+	/** qLegal appointment backing the encrypted videoconference room */
+	appointmentId: z.string().nullable(),
+	/** In-app lobby path, e.g. /appointments/{id}/lobby */
+	lobbyPath: z.string().nullable(),
+	instructions: z.string().nullable(),
+	scheduledByUserId: z.string().nullable(),
+})
 
 export const EnpCommissionApplicationRequirementEnum = z.enum([
 	"good_moral",
@@ -37,6 +48,7 @@ export const EnpCommissionApplicationSchema = z.object({
 	undertakingDataSharing: z.boolean(),
 	status: EnpCommissionApplicationStatusEnum,
 	submittedAt: z.string(),
+	summaryHearing: EnpCommissionSummaryHearingSchema,
 	documents: z.array(EnpCommissionApplicationDocumentSchema),
 	...TimestampFields,
 })
@@ -59,6 +71,15 @@ export const EnpCommissionApplicationIdSchema = z.object({
 	id: z.coerce.string(),
 })
 
+export const ScheduleEnpCommissionSummaryHearingSchema = EnpCommissionApplicationIdSchema.extend({
+	scheduledAt: z.string().datetime({ offset: true }),
+	instructions: z.string().max(2000).optional(),
+})
+
 export type EnpCommissionApplication = z.infer<typeof EnpCommissionApplicationSchema>
 export type EnpCommissionApplicationDocument = z.infer<typeof EnpCommissionApplicationDocumentSchema>
 export type SubmitEnpCommissionApplication = z.infer<typeof SubmitEnpCommissionApplicationSchema>
+export type ScheduleEnpCommissionSummaryHearing = z.infer<
+	typeof ScheduleEnpCommissionSummaryHearingSchema
+>
+export type EnpCommissionSummaryHearing = z.infer<typeof EnpCommissionSummaryHearingSchema>

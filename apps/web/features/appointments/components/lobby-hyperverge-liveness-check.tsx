@@ -21,6 +21,7 @@ import {
 interface LobbyHypervergeLivenessCheckProps {
 	appointmentId: string
 	guestInviteToken?: string | null
+	returnShell?: "site" | "admin"
 	/** When true, parent enables "Enter encrypted meeting". */
 	onVerifiedChange: (verified: boolean) => void
 }
@@ -28,6 +29,7 @@ interface LobbyHypervergeLivenessCheckProps {
 export function LobbyHypervergeLivenessCheck({
 	appointmentId,
 	guestInviteToken,
+	returnShell = "site",
 	onVerifiedChange,
 }: LobbyHypervergeLivenessCheckProps) {
 	const statusQ = useSessionLivenessStatusQuery(appointmentId, guestInviteToken)
@@ -47,9 +49,12 @@ export function LobbyHypervergeLivenessCheck({
 		try {
 			const startMutate = startMut.mutateAsync as unknown as (vars: {
 				appointmentId: string
+				returnShell?: "site" | "admin"
+				guestInviteToken?: string
 			}) => Promise<{ redirectUrl?: string | null }>
 			const result = await startMutate({
 				appointmentId,
+				returnShell,
 				...(guestInviteToken ? { guestInviteToken } : {}),
 			})
 			if (!result.redirectUrl) {

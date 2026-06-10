@@ -60,9 +60,12 @@ import {
 	useAuthProfileMeQuery,
 	useMaintenanceNoticesQuery,
 } from "@/features/dashboard/api/dashboard.hooks"
+import { useMyEnpCommissionApplicationsQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
+import { CommissionSummaryHearingNotice } from "@/features/enp-commission-application/components/commission-summary-hearing-notice"
 import { BecomeEnpCard } from "@/features/dashboard/components/become-enp-card"
 import { DocumentVerifierCard } from "@/features/dashboard/components/document-verifier-card"
 import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-certificate-view-modal"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
 import {
 	downloadLmsCertificate,
@@ -418,6 +421,10 @@ function issuedLmsCertificate(
 }
 
 function EnpDashboard({ profile }: { profile: UserProfile }) {
+	const commissionAppsQ = useMyEnpCommissionApplicationsQuery()
+	const latestCommissionHearing = commissionAppsQ.data?.find(
+		app => app.summaryHearing.scheduledAt
+	)?.summaryHearing
 	const queryClient = useQueryClient()
 	const [certificateModalOpen, setCertificateModalOpen] = React.useState(false)
 	const apptQ = useAppointmentsQuery({ page: 1, limit: 1 })
@@ -529,6 +536,10 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
 			<ProfileHeaderCard profile={profile} />
+
+			{latestCommissionHearing?.scheduledAt ? (
+				<CommissionSummaryHearingNotice hearing={latestCommissionHearing} />
+			) : null}
 
 			{/* Status tiles — onboarding through SC commission */}
 			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
@@ -668,7 +679,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 				<CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
 					<CardTitleWithIcon icon={Shield01FreeIcons}>Identity Verification</CardTitleWithIcon>
 					<Link
-						href="/profile?focus=kyc"
+						href={profilePath(profile.role, { focus: "kyc" })}
 						className={buttonVariants({ variant: "outline", size: "sm" })}
 					>
 						Redo KYC Verification
@@ -881,7 +892,7 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 						</CardDescription>
 					</div>
 					<Link
-						href="/profile?focus=kyc"
+						href={profilePath(profile.role, { focus: "kyc" })}
 						className={buttonVariants({ variant: "outline", size: "sm" })}
 					>
 						Open KYC in profile
@@ -961,7 +972,7 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 							</CardDescription>
 						</CardHeader>
 						<CardContent>
-							<Link href="/profile" className={buttonVariants({ variant: "outline" })}>
+							<Link href={profilePath(profile.role)} className={buttonVariants({ variant: "outline" })}>
 								Open profile
 							</Link>
 						</CardContent>

@@ -22,9 +22,10 @@ export function notarialAttestationChannel(
 }
 
 export function requiresNotarialAttestation(args: {
-	kind: "standard" | "quicksign"
+	kind: "standard" | "quicksign" | "commission_hearing"
 	sessionMode: NotarialAttestationSessionMode
 }): boolean {
+	if (args.kind === "commission_hearing") return false
 	if (args.kind === "quicksign" && args.sessionMode === "in_person") return true
 	if (args.kind === "standard") return true
 	return false

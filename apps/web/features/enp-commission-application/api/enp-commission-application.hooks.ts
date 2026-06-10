@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
 	EnpCommissionApplication,
+	ScheduleEnpCommissionSummaryHearing,
 	SubmitEnpCommissionApplication,
 } from "@repo/contracts"
 
@@ -36,6 +37,20 @@ export function useSubmitEnpCommissionApplicationMutation() {
 	return useMutation({
 		mutationFn: async (input: SubmitEnpCommissionApplication) =>
 			(orpcClient as any).enpCommissionApplication.submit(input) as Promise<EnpCommissionApplication>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useScheduleEnpCommissionSummaryHearingMutation() {
+	const queryClient = useQueryClient()
+
+	return useMutation({
+		mutationFn: async (input: ScheduleEnpCommissionSummaryHearing) =>
+			(orpcClient as any).enpCommissionApplication.scheduleSummaryHearing(
+				input
+			) as Promise<EnpCommissionApplication>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()
 		},

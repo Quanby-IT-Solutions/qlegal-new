@@ -18,6 +18,7 @@ import { useEnpCommissionApplicationsReviewQueueQuery } from "@/features/enp-com
 const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
 	submitted: "secondary",
 	under_review: "default",
+	hearing_scheduled: "default",
 	approved: "default",
 	rejected: "destructive",
 }
@@ -55,6 +56,7 @@ export function AdminCommissionApplicationsContent() {
 								<TableHead>Organization</TableHead>
 								<TableHead>Status</TableHead>
 								<TableHead>Submitted</TableHead>
+								<TableHead>Hearing</TableHead>
 								<TableHead className="text-right">Review</TableHead>
 							</TableRow>
 						</TableHeader>
@@ -73,6 +75,11 @@ export function AdminCommissionApplicationsContent() {
 									</TableCell>
 									<TableCell className="text-muted-foreground text-sm">
 										{new Date(app.submittedAt).toLocaleString()}
+									</TableCell>
+									<TableCell className="text-muted-foreground text-sm">
+										{app.summaryHearing.scheduledAt
+											? new Date(app.summaryHearing.scheduledAt).toLocaleString()
+											: "—"}
 									</TableCell>
 									<TableCell className="text-right">
 										<Link

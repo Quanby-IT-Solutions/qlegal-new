@@ -31,6 +31,7 @@ import {
 import { useNavigationLayout } from "@/features/navigation/context/navigation-layout-provider"
 import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
+import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 // Premium Inline SVGs for Visual Identity
@@ -780,7 +781,7 @@ export function SiteNav({
 												</div>
 												<div className="space-y-1 py-2">
 													<Link
-														href="/profile"
+														href={profilePathForSiteRole(activeRole)}
 														onClick={() => setUserMenuOpen(false)}
 														className="text-muted-foreground hover:text-foreground hover:bg-muted flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors"
 													>
@@ -796,7 +797,7 @@ export function SiteNav({
 														Settings
 													</Link>
 													<Link
-														href="/profile?focus=kyc"
+														href={profilePathForSiteRole(activeRole, { focus: "kyc" })}
 														onClick={() => setUserMenuOpen(false)}
 														className="text-muted-foreground hover:text-foreground hover:bg-muted flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors"
 													>

@@ -9,6 +9,7 @@ import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Separator } from "@/core/components/ui/separator"
 import { useEnpCommissionApplicationQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
+import { CommissionSummaryHearingScheduleForm } from "@/features/enp-commission-application/components/commission-summary-hearing-schedule-form"
 import {
 	downloadCommissionApplicationFile,
 	openCommissionApplicationFile,
@@ -79,6 +80,8 @@ export function AdminCommissionApplicationDetailContent({
 				</Link>
 				<Badge variant="secondary">{app.status.replace(/_/g, " ")}</Badge>
 			</div>
+
+			<CommissionSummaryHearingScheduleForm application={app} />
 
 			<Card>
 				<CardHeader>

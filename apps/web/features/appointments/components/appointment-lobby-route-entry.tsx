@@ -10,7 +10,13 @@ import {
 	readGuestInviteTokenFromSearchParams,
 } from "@/features/appointments/lib/guest-session-url"
 
-export function AppointmentLobbyRouteEntry({ appointmentId }: { appointmentId: string }) {
+export function AppointmentLobbyRouteEntry({
+	appointmentId,
+	adminShell = false,
+}: {
+	appointmentId: string
+	adminShell?: boolean
+}) {
 	const router = useRouter()
 	const searchParams = useSearchParams()
 	const guestInviteToken = readGuestInviteTokenFromSearchParams(searchParams)
@@ -24,5 +30,5 @@ export function AppointmentLobbyRouteEntry({ appointmentId }: { appointmentId: s
 		return <p className="text-muted-foreground text-sm">Opening the meeting…</p>
 	}
 
-	return <AppointmentLobbyContent appointmentId={appointmentId} />
+	return <AppointmentLobbyContent appointmentId={appointmentId} adminShell={adminShell} />
 }

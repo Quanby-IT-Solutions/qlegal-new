@@ -4,6 +4,7 @@ import { z } from "zod"
 import {
 	EnpCommissionApplicationIdSchema,
 	EnpCommissionApplicationSchema,
+	ScheduleEnpCommissionSummaryHearingSchema,
 	SubmitEnpCommissionApplicationSchema,
 } from "./enp-commission-applications.schema.js"
 
@@ -44,5 +45,15 @@ export const enpCommissionApplicationsContract = {
 			tags: ["ENP Commission Applications"],
 		})
 		.input(EnpCommissionApplicationIdSchema)
+		.output(EnpCommissionApplicationSchema),
+
+	scheduleSummaryHearing: oc
+		.route({
+			method: "POST",
+			path: "/enp-commission-applications/{id}/schedule-summary-hearing",
+			summary: "ENA schedules a virtual summary hearing for a commission application",
+			tags: ["ENP Commission Applications"],
+		})
+		.input(ScheduleEnpCommissionSummaryHearingSchema)
 		.output(EnpCommissionApplicationSchema),
 }

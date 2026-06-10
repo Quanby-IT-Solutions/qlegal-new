@@ -4,9 +4,11 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm"
 
 import type {
 	EnpCommissionApplication,
+	ScheduleEnpCommissionSummaryHearing,
 	SubmitEnpCommissionApplication,
 } from "@repo/contracts"
 import {
+	appointments,
 	enpCommissionApplicationDocuments,
 	enpCommissionApplicationRequirementEnum,
 	enpCommissionApplications,
@@ -17,6 +19,7 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
@@ -34,6 +37,74 @@ function formatApplicantName(row: {
 
 function isReviewerRole(role: QlegalSessionContext["role"]): boolean {
 	return role === "admin" || role === "super_admin" || role === "sub_org_admin"
+}
+
+function hearingCanStartAt(scheduledAt: Date, now: Date): boolean {
+	const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
+	const startMs = scheduledAt.getTime() - lead * 60_000
+	const endMs = scheduledAt.getTime() + 60 * 60_000
+	const t = now.getTime()
+	return t >= startMs && t < endMs
+}
+
+async function upsertSummaryHearingAppointment(args: {
+	enaUserId: string
+	applicantUserId: string
+	applicantName: string
+	scheduledAt: Date
+	instructions: string | null
+	existingAppointmentId: string | null
+}): Promise<string> {
+	const now = new Date()
+	const title = `Virtual Summary Hearing — ${args.applicantName}`
+	const notes = args.instructions
+
+	if (args.existingAppointmentId) {
+		const [existing] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, args.existingAppointmentId))
+			.limit(1)
+		if (existing && existing.kind === "commission_hearing") {
+			await db
+				.update(appointments)
+				.set({
+					scheduledAt: args.scheduledAt,
+					notes,
+					status: existing.status === "in_session" ? "in_session" : "confirmed",
+					canStart: hearingCanStartAt(args.scheduledAt, now),
+					updatedAt: now,
+				})
+				.where(eq(appointments.id, existing.id))
+			return existing.id
+		}
+	}
+
+	const [created] = await db
+		.insert(appointments)
+		.values({
+			clientUserId: args.enaUserId,
+			enpUserId: args.applicantUserId,
+			title,
+			description: "Electronic Notarial Commission virtual summary hearing",
+			status: "confirmed",
+			scheduledAt: args.scheduledAt,
+			durationMinutes: 60,
+			kind: "commission_hearing",
+			notarizationType: "acknowledgment",
+			sessionMode: "remote",
+			notes,
+			confirmedAt: now,
+			canStart: hearingCanStartAt(args.scheduledAt, now),
+			updatedAt: now,
+		})
+		.returning({ id: appointments.id })
+
+	if (!created) {
+		throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create hearing room" })
+	}
+
+	return created.id
 }
 
 @Injectable()
@@ -177,6 +248,84 @@ export class EnpCommissionApplicationsService {
 		return this.shapeMany(rows)
 	}
 
+	async scheduleSummaryHearing(
+		ctx: QlegalSessionContext,
+		input: ScheduleEnpCommissionSummaryHearing
+	): Promise<EnpCommissionApplication> {
+		if (!isReviewerRole(ctx.role)) {
+			throw new ORPCError("FORBIDDEN", { message: "ENA access required" })
+		}
+
+		const [row] = await db
+			.select()
+			.from(enpCommissionApplications)
+			.where(eq(enpCommissionApplications.id, input.id))
+			.limit(1)
+
+		if (!row) {
+			throw new ORPCError("NOT_FOUND", { message: `Application ${input.id} not found` })
+		}
+
+		this.assertCanReview(ctx, row)
+
+		if (row.status === "approved" || row.status === "rejected") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Cannot schedule a hearing for a finalized application",
+			})
+		}
+
+		const scheduledAt = new Date(input.scheduledAt)
+		if (Number.isNaN(scheduledAt.getTime())) {
+			throw new ORPCError("BAD_REQUEST", { message: "Invalid hearing date and time" })
+		}
+		if (scheduledAt.getTime() <= Date.now()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Virtual summary hearing must be scheduled in the future",
+			})
+		}
+
+		const [applicant] = await db
+			.select({
+				prefix: enpProfiles.prefix,
+				firstName: enpProfiles.firstName,
+				lastName: enpProfiles.lastName,
+				suffix: enpProfiles.suffix,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, row.applicantUserId))
+			.limit(1)
+
+		const appointmentId = await upsertSummaryHearingAppointment({
+			enaUserId: ctx.userId,
+			applicantUserId: row.applicantUserId,
+			applicantName: applicant ? formatApplicantName(applicant) : "ENP Applicant",
+			scheduledAt,
+			instructions: input.instructions?.trim() || null,
+			existingAppointmentId: row.summaryHearingAppointmentId,
+		})
+
+		const now = new Date()
+		const [updated] = await db
+			.update(enpCommissionApplications)
+			.set({
+				status: "hearing_scheduled",
+				summaryHearingScheduledAt: scheduledAt,
+				summaryHearingAppointmentId: appointmentId,
+				summaryHearingMeetingUrl: null,
+				summaryHearingInstructions: input.instructions?.trim() || null,
+				summaryHearingScheduledByUserId: ctx.userId,
+				updatedAt: now,
+			})
+			.where(eq(enpCommissionApplications.id, input.id))
+			.returning()
+
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not schedule hearing" })
+		}
+
+		return (await this.shapeMany([updated]))[0]!
+	}
+
 	async getOne(ctx: QlegalSessionContext, id: string): Promise<EnpCommissionApplication> {
 		const [row] = await db
 			.select()
@@ -197,6 +346,13 @@ export class EnpCommissionApplicationsService {
 		row: typeof enpCommissionApplications.$inferSelect
 	): void {
 		if (row.applicantUserId === ctx.userId) return
+		this.assertCanReview(ctx, row)
+	}
+
+	private assertCanReview(
+		ctx: QlegalSessionContext,
+		row: typeof enpCommissionApplications.$inferSelect
+	): void {
 		if (ctx.role === "admin" || ctx.role === "super_admin") return
 		if (ctx.role === "sub_org_admin" && ctx.subOrgIds.includes(row.subOrgId)) return
 		throw new ORPCError("FORBIDDEN", { message: "Access denied" })
@@ -274,6 +430,17 @@ export class EnpCommissionApplicationsService {
 				undertakingDataSharing: row.undertakingDataSharing,
 				status: row.status,
 				submittedAt: dateToIsoOrEpoch(row.submittedAt),
+				summaryHearing: {
+					scheduledAt: row.summaryHearingScheduledAt
+						? dateToIsoOrEpoch(row.summaryHearingScheduledAt)
+						: null,
+					appointmentId: row.summaryHearingAppointmentId,
+					lobbyPath: row.summaryHearingAppointmentId
+						? `/appointments/${row.summaryHearingAppointmentId}/lobby`
+						: null,
+					instructions: row.summaryHearingInstructions,
+					scheduledByUserId: row.summaryHearingScheduledByUserId,
+				},
 				documents: docsByApp.get(row.id) ?? [],
 				createdAt: row.createdAt,
 				updatedAt: row.updatedAt,

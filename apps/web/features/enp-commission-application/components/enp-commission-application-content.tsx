@@ -26,6 +26,7 @@ import {
 	useMyEnpCommissionApplicationsQuery,
 	useSubmitEnpCommissionApplicationMutation,
 } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
+import { CommissionSummaryHearingNotice } from "@/features/enp-commission-application/components/commission-summary-hearing-notice"
 import { uploadEnpCommissionApplicationFile } from "@/features/enp-commission-application/lib/upload-enp-commission-file"
 
 const COMMISSION_REQUIREMENTS = [
@@ -279,13 +280,19 @@ export function EnpCommissionApplicationContent({
 
 	return (
 		<div className="space-y-4">
+			{latestSubmission?.summaryHearing.scheduledAt ? (
+				<CommissionSummaryHearingNotice hearing={latestSubmission.summaryHearing} />
+			) : null}
+
 			{submittedAt ? (
 				<div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-4 py-3 text-sm">
 					<p className="font-medium text-emerald-800 dark:text-emerald-300">
 						Application submitted on {new Date(submittedAt).toLocaleString()}
 					</p>
 					<p className="text-muted-foreground mt-0.5 text-xs">
-						Your package has been transmitted to your assigned ENA for review.
+						{latestSubmission?.status === "hearing_scheduled"
+							? "Your ENA has scheduled your virtual summary hearing (see notice above)."
+							: "Your package has been transmitted to your assigned ENA for review."}
 					</p>
 				</div>
 			) : null}
