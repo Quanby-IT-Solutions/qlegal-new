@@ -1,5 +1,5 @@
 import { defineRelations, sql } from "drizzle-orm"
-import { index, primaryKey, uniqueIndex } from "drizzle-orm/pg-core"
+import { type AnyPgColumn, index, primaryKey, uniqueIndex } from "drizzle-orm/pg-core"
 
 import { createTable } from "./utils/table.js"
 
@@ -1334,6 +1334,10 @@ export const enpCommissionApplications = createTable(
 			.$type<(typeof enpCommissionApplicationStatusEnum)[number]>(),
 		submittedAt: t.timestamp("submitted_at").notNull().defaultNow(),
 		summaryHearingScheduledAt: t.timestamp("summary_hearing_scheduled_at"),
+		summaryHearingRoomId: t
+			.text("summary_hearing_room_id")
+			.references((): AnyPgColumn => commissionHearingRooms.id, { onDelete: "set null" }),
+		/** @deprecated Use summaryHearingRoomId for dedicated ENA commission hearings. */
 		summaryHearingAppointmentId: t
 			.text("summary_hearing_appointment_id")
 			.references(() => appointments.id, { onDelete: "set null" }),
@@ -1354,6 +1358,7 @@ export const enpCommissionApplications = createTable(
 		index("enp_commission_applications_summary_hearing_scheduled_at_idx").on(
 			t.summaryHearingScheduledAt
 		),
+		index("enp_commission_applications_summary_hearing_room_id_idx").on(t.summaryHearingRoomId),
 		index("enp_commission_applications_summary_hearing_appointment_id_idx").on(
 			t.summaryHearingAppointmentId
 		),
@@ -1366,7 +1371,7 @@ export const enpCommissionApplicationDocuments = createTable(
 		applicationId: t
 			.text("application_id")
 			.notNull()
-			.references(() => enpCommissionApplications.id, { onDelete: "cascade" }),
+			.references((): AnyPgColumn => enpCommissionApplications.id, { onDelete: "cascade" }),
 		requirementKey: t
 			.text("requirement_key")
 			.notNull()
@@ -2098,8 +2103,8 @@ export const relations = defineRelations(
 				to: r.appointments.id,
 			}),
 			commissionHearingRoom: r.one.commissionHearingRooms({
-				from: r.enpCommissionApplications.id,
-				to: r.commissionHearingRooms.applicationId,
+				from: r.enpCommissionApplications.summaryHearingRoomId,
+				to: r.commissionHearingRooms.id,
 			}),
 			documents: r.many.enpCommissionApplicationDocuments(),
 		},
