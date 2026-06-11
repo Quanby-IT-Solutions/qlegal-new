@@ -50,25 +50,22 @@ export function TermsPrivacyNote({
 					/>
 					<label
 						htmlFor={id}
-						className="font-montserrat cursor-pointer select-none leading-relaxed text-[var(--muted-foreground)]"
+						className="font-montserrat cursor-pointer leading-relaxed text-[var(--muted-foreground)] select-none"
 					>
-						All parties and their personal information shall be collected and processed in accordance
-						with{" "}
-						<LegalDocumentSheet document="ra10173" externalUrl={termsUrl} />{" "}
-						and shall be shared with the Supreme Court in accordance with the{" "}
-						<LegalDocumentSheet document="enb-guidelines" externalUrl={privacyUrl} />;
-						{" "}check storage of video recording to AWS account.
+						All parties and their personal information shall be collected and processed in
+						accordance with <LegalDocumentSheet document="ra10173" externalUrl={termsUrl} /> and
+						shall be shared with the Supreme Court in accordance with the{" "}
+						<LegalDocumentSheet document="enb-guidelines" externalUrl={privacyUrl} />; check storage
+						of video recording to AWS account.
 					</label>
 				</span>
 			) : (
 				<span className="font-montserrat leading-relaxed text-[var(--muted-foreground)]">
 					By clicking continue, your information is processed per{" "}
-					<LegalDocumentSheet document="ra10173" externalUrl={termsUrl} />{" "}
-					and the{" "}
+					<LegalDocumentSheet document="ra10173" externalUrl={termsUrl} /> and the{" "}
 					<LegalDocumentSheet document="enb-guidelines" externalUrl={privacyUrl} />.
 				</span>
 			)}
 		</FieldDescription>
 	)
 }
-

@@ -22,8 +22,7 @@ export const IEN_ATTESTATION_ROLE_LABELS: Record<IenAttestationRole, string> = {
 	witness: "Witness",
 }
 
-export const IEN_ATTESTATION_CHECKBOX_LABEL =
-	"I have read and acknowledge the foregoing statement."
+export const IEN_ATTESTATION_CHECKBOX_LABEL = "I have read and acknowledge the foregoing statement."
 
 /** @deprecated Prefer {@link notarialAttestationTextFor} with act and session context. */
 export const IEN_ATTESTATION_TEXTS: Record<IenAttestationRole, string> = {

@@ -46,8 +46,8 @@ import {
 	clientProfiles,
 	enbAccessRequests,
 	enpProfiles,
-	ienNotarialAttestations,
 	fileObjects,
+	ienNotarialAttestations,
 	meetingEnbSignatureRequests,
 	meetingSignatureRequests,
 	quicksignProjects,
@@ -946,8 +946,7 @@ export class RegistryService {
 				signerName: row.signerName?.trim() || row.signerEmail,
 				signerEmail: row.signerEmail,
 				confirmedAt: row.confirmedAt.toISOString(),
-				acknowledgmentText:
-					row.acknowledgmentText?.trim() || ienAttestationTextForRole(row.role),
+				acknowledgmentText: row.acknowledgmentText?.trim() || ienAttestationTextForRole(row.role),
 			})
 			byKey.set(key, list)
 		}

@@ -40,12 +40,12 @@ import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter
 import { isHitpayPaymentRequestCompleted } from "@/services/hitpay/hitpay-get-payment-request"
 import { hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
 import { HitpayService } from "@/services/hitpay/hitpay.service"
-import { TlpeService } from "@/services/tlpe/tlpe.service"
 import {
 	isTlpeBrandUnavailableOnTestApi,
 	tlpeBrandUnavailableMessage,
 } from "@/services/tlpe/tlpe-brand-availability"
 import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
+import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
@@ -54,13 +54,6 @@ import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
-import {
-	getMeetingPaymentProvider,
-	isMeetingPaymentDevSimulateAllowed,
-	isMeetingPaymentProviderConfigured,
-	meetingPaymentProviderLabel,
-	type MeetingPaymentProviderName,
-} from "./lib/meeting-payment-provider"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
@@ -69,6 +62,13 @@ import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-roo
 import type { SessionsService } from "../sessions/sessions.service"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
+import {
+	getMeetingPaymentProvider,
+	isMeetingPaymentDevSimulateAllowed,
+	isMeetingPaymentProviderConfigured,
+	meetingPaymentProviderLabel,
+	type MeetingPaymentProviderName,
+} from "./lib/meeting-payment-provider"
 
 // Lazy require to break the circular value dependency between
 // AppointmentsService and SessionsService at module evaluation time.
@@ -1646,8 +1646,7 @@ export class AppointmentsService {
 		const m = meta as Record<string, unknown>
 		const qrCode = typeof m.qrCode === "string" ? m.qrCode : null
 		const checkoutUrl = typeof m.checkoutUrl === "string" ? m.checkoutUrl : null
-		const paymentBrandLabel =
-			typeof m.paymentBrandLabel === "string" ? m.paymentBrandLabel : null
+		const paymentBrandLabel = typeof m.paymentBrandLabel === "string" ? m.paymentBrandLabel : null
 		return { qrCode, checkoutUrl, paymentBrandLabel }
 	}
 
@@ -1668,7 +1667,9 @@ export class AppointmentsService {
 		const totalFeePhp = breakdown.totalPhp
 		const required = breakdown.notarialFeePhp > 0
 		const paid = !required || intent?.status === "succeeded"
-		const meta = intent ? this.meetingPaymentMetadata(intent) : { qrCode: null, checkoutUrl: null, paymentBrandLabel: null }
+		const meta = intent
+			? this.meetingPaymentMetadata(intent)
+			: { qrCode: null, checkoutUrl: null, paymentBrandLabel: null }
 		const intentAmountPhp =
 			intent && typeof intent.amount === "number" ? Math.floor(intent.amount) : null
 		const qrStaleFinal =
@@ -1691,8 +1692,7 @@ export class AppointmentsService {
 			checkoutUrl: paid || qrStaleFinal ? null : meta.checkoutUrl,
 			qrStale: qrStaleFinal,
 			paymentProvider,
-			sandboxTestMode:
-				paymentProvider === "hitpay" ? hitpayDevSandboxTestEnabled() : undefined,
+			sandboxTestMode: paymentProvider === "hitpay" ? hitpayDevSandboxTestEnabled() : undefined,
 			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
 			selectedPaymentBrand: meta.paymentBrandLabel,
 		}
@@ -1814,10 +1814,9 @@ export class AppointmentsService {
 	): Promise<typeof paymentIntents.$inferSelect | null> {
 		if (!this.tlpe.isConfigured()) return null
 
-		const candidates = [
-			intent.externalId?.trim(),
-			intent.id.trim(),
-		].filter((id): id is string => Boolean(id))
+		const candidates = [intent.externalId?.trim(), intent.id.trim()].filter((id): id is string =>
+			Boolean(id)
+		)
 		if (!candidates.length) return null
 
 		for (const transactionId of [...new Set(candidates)]) {

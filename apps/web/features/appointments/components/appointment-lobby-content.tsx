@@ -16,7 +16,12 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/core/components/ui/tooltip"
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@/core/components/ui/tooltip"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
@@ -40,12 +45,9 @@ import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-re
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
 
+import { appointmentLobbyPath, usesAdminAppointmentShell } from "../lib/appointment-lobby-routes"
 import { storeJoinPayload } from "../lib/livekit-join-storage"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
-import {
-	appointmentLobbyPath,
-	usesAdminAppointmentShell,
-} from "../lib/appointment-lobby-routes"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 
@@ -105,24 +107,14 @@ export function AppointmentLobbyContent({
 	const isEnaHostEarly =
 		isCommissionHearingEarly &&
 		Boolean(
-			meetingAptEarly &&
-				currentUserIdEarly &&
-				meetingAptEarly.clientId === currentUserIdEarly
+			meetingAptEarly && currentUserIdEarly && meetingAptEarly.clientId === currentUserIdEarly
 		)
 
 	React.useEffect(() => {
 		if (adminShell || isGuestInvite || !profile || !meetingAptEarly) return
 		if (!usesAdminAppointmentShell(profile.role) || !isEnaHostEarly) return
 		router.replace(appointmentLobbyPath(appointmentId, profile.role, { adminShell: true }))
-	}, [
-		adminShell,
-		appointmentId,
-		isEnaHostEarly,
-		isGuestInvite,
-		meetingAptEarly,
-		profile,
-		router,
-	])
+	}, [adminShell, appointmentId, isEnaHostEarly, isGuestInvite, meetingAptEarly, profile, router])
 
 	const enterGuestMeeting = React.useCallback(async () => {
 		if (!guestInviteToken) return
@@ -287,9 +279,7 @@ export function AppointmentLobbyContent({
 							? ("/admin/commission-applications" as Route)
 							: ("/appointments" as Route)
 					}
-					backLabel={
-						isEnaHostEarly ? "Back to commission applications" : "Back to appointments"
-					}
+					backLabel={isEnaHostEarly ? "Back to commission applications" : "Back to appointments"}
 				/>
 			</div>
 		)
@@ -331,7 +321,8 @@ export function AppointmentLobbyContent({
 	const canEnterMeeting =
 		isGuestInvite ||
 		(isEnaHost &&
-			(meetingApt?.status === "confirmed" || (meetingApt?.status === "in_session" && meetingApt.canRejoin))) ||
+			(meetingApt?.status === "confirmed" ||
+				(meetingApt?.status === "in_session" && meetingApt.canRejoin))) ||
 		(isCommissionHearing &&
 			isEnpForAppointment &&
 			meetingApt?.status === "in_session" &&
@@ -345,9 +336,9 @@ export function AppointmentLobbyContent({
 			? "Start hearing"
 			: isEnaHost && meetingApt?.status === "in_session"
 				? "Enter hearing"
-			: isEnpForAppointment && meetingApt?.status === "confirmed" && !isCommissionHearing
-				? "Start encrypted meeting"
-				: "Enter encrypted meeting"
+				: isEnpForAppointment && meetingApt?.status === "confirmed" && !isCommissionHearing
+					? "Start encrypted meeting"
+					: "Enter encrypted meeting"
 	const enterBlockedReason = !identityOk
 		? "Complete the liveness check before entering this session."
 		: !geoOk
@@ -523,9 +514,7 @@ export function AppointmentLobbyContent({
 									aria-disabled={enterButtonBlocked}
 									type="button"
 									className={cn(
-										enterButtonBlocked &&
-											!busy &&
-											"cursor-not-allowed opacity-70 hover:bg-primary"
+										enterButtonBlocked && !busy && "hover:bg-primary cursor-not-allowed opacity-70"
 									)}
 									onClick={() => {
 										if (enterButtonBlocked) return

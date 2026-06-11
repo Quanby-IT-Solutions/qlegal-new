@@ -4,9 +4,9 @@ import { Figtree, Geist, Geist_Mono, Montserrat, Poppins } from "next/font/googl
 import { BreakpointIndicator } from "@/core/components/breakpoint-indicator"
 import { Toaster } from "@/core/components/ui/sonner"
 import { ThemeProvider } from "@/core/context/theme-provider"
-import { NavigationLayoutProvider } from "@/features/navigation/context/navigation-layout-provider"
 import { AuthProvider } from "@/services/better-auth/context/auth-provider"
 import { QueryProvider } from "@/services/tanstack-query/provider"
+import { NavigationLayoutProvider } from "@/features/navigation/context/navigation-layout-provider"
 
 import "@/core/styles/globals.css"
 import "@livekit/components-styles"

@@ -5,12 +5,12 @@ import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import {
-	type Appointment,
-	type IenAttestationRole,
-	type ListIenAttestationsResponse,
 	meetingAttestationRoleForUser,
 	notarialAttestationTextFor,
 	requiresNotarialAttestation,
+	type Appointment,
+	type IenAttestationRole,
+	type ListIenAttestationsResponse,
 } from "@repo/contracts"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
@@ -81,7 +81,8 @@ export function useDocumentSigning(
 	const signPopupOpenedAtRef = React.useRef(0)
 
 	const documents = React.useMemo(() => {
-		return ((attachmentsQ.data as { fileObjectId: string; documentName?: string | null }[] | undefined) ??
+		return (
+			(attachmentsQ.data as { fileObjectId: string; documentName?: string | null }[] | undefined) ??
 			[]
 		).map(att => ({
 			fileObjectId: att.fileObjectId,

@@ -21,8 +21,8 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "framer-motion"
 
-import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { LogoIcon } from "@/core/components/logo"
+import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import {
@@ -55,12 +55,8 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
-import {
-	enpNavItems,
-	isNavItemActive,
-	type NavItem,
-} from "@/features/navigation/nav-config"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
+import { enpNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 interface EnpSidebarShellProps {
@@ -189,11 +185,7 @@ function EnpNavLink({
 	)
 }
 
-function EnpSidebarNav({
-	unreadMsgCount,
-}: {
-	unreadMsgCount: number
-}) {
+function EnpSidebarNav({ unreadMsgCount }: { unreadMsgCount: number }) {
 	const pathname = usePathname()
 	const { setOpenMobile, isMobile } = useSidebar()
 
@@ -313,11 +305,7 @@ function EnpNotificationsMenu() {
 	)
 }
 
-function EnpUserMenu({
-	user,
-}: {
-	user: { name: string; email: string; image?: string | null }
-}) {
+function EnpUserMenu({ user }: { user: { name: string; email: string; image?: string | null } }) {
 	const signOut = useSignOutMutation()
 
 	return (

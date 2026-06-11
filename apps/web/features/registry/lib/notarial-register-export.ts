@@ -191,9 +191,7 @@ function formatEnbSignatureWhen(signedAt: string): string {
 	})
 }
 
-function formatIenAcknowledgmentBlock(
-	att: RegistryAct["ienNotarialAttestations"][number]
-): string {
+function formatIenAcknowledgmentBlock(att: RegistryAct["ienNotarialAttestations"][number]): string {
 	const when = att.confirmedAt ? formatEnbSignatureWhen(att.confirmedAt) : ""
 	return `<span class="auto" style="font-size:5.5pt;"><strong>${escapeHtml(att.signerName)}</strong> — acknowledged${when ? ` (${when})` : ""}: ${escapeHtml(att.acknowledgmentText)}</span>`
 }
@@ -216,10 +214,7 @@ function formatPrincipalEnbSignatures(act: RegistryAct): string {
 	const sigs = (act.principalEnbSignatures ?? []).filter(
 		s => !s.signerRole || s.signerRole === "principal"
 	)
-	const parts = [
-		...ien.map(formatIenAcknowledgmentBlock),
-		...sigs.map(formatEnbSignatureBlock),
-	]
+	const parts = [...ien.map(formatIenAcknowledgmentBlock), ...sigs.map(formatEnbSignatureBlock)]
 	if (!parts.length) return "[digital signature]"
 	return parts.join("<br>")
 }
@@ -227,10 +222,7 @@ function formatPrincipalEnbSignatures(act: RegistryAct): string {
 function formatWitnessEnbSignatures(act: RegistryAct): string {
 	const ien = (act.ienNotarialAttestations ?? []).filter(a => a.role === "witness")
 	const sigs = (act.principalEnbSignatures ?? []).filter(s => s.signerRole === "witness")
-	const parts = [
-		...ien.map(formatIenAcknowledgmentBlock),
-		...sigs.map(formatEnbSignatureBlock),
-	]
+	const parts = [...ien.map(formatIenAcknowledgmentBlock), ...sigs.map(formatEnbSignatureBlock)]
 	if (!parts.length) return "[digital signature]"
 	return parts.join("<br>")
 }

@@ -23,11 +23,16 @@ import { toast } from "sonner"
 import type { UserProfile } from "@repo/contracts"
 
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
-import { NavigationLayoutSwitcher } from "@/features/navigation/components/navigation-layout-switcher"
 import { ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
@@ -36,7 +41,9 @@ import { cn } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { PasswordInput } from "@/features/auth/components/password-input"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { NavigationLayoutSwitcher } from "@/features/navigation/components/navigation-layout-switcher"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 import {
 	useChangePasswordMutation,
 	useEmailMfaStatusQuery,
@@ -50,7 +57,6 @@ import {
 	saveNotificationPreferences,
 	type NotificationPreferences,
 } from "@/features/settings/lib/notification-preferences"
-import { profilePath } from "@/features/profile/lib/profile-routes"
 import { env } from "@/env"
 
 type SettingsSection =
@@ -221,9 +227,7 @@ export function SettingsPageContent() {
 							position: position.trim() || undefined,
 						}
 					: {}),
-				...(profile?.role === "enp"
-					? { namePrefix: namePrefix.trim() || undefined }
-					: {}),
+				...(profile?.role === "enp" ? { namePrefix: namePrefix.trim() || undefined } : {}),
 			})
 			toast.success("Account settings saved")
 		} catch {
@@ -260,7 +264,9 @@ export function SettingsPageContent() {
 	}
 
 	if (profileQuery.isError || !profile) {
-		return <ErrorState message="Could not load your settings." onRetry={() => profileQuery.refetch()} />
+		return (
+			<ErrorState message="Could not load your settings." onRetry={() => profileQuery.refetch()} />
+		)
 	}
 
 	const mfaStatus = mfaStatusQuery.data as { mfaVerified: boolean } | undefined
@@ -471,10 +477,7 @@ export function SettingsPageContent() {
 											</div>
 										</div>
 										<div className="flex justify-end">
-											<Button
-												onClick={handleChangePassword}
-												disabled={changePassword.isPending}
-											>
+											<Button onClick={handleChangePassword} disabled={changePassword.isPending}>
 												{changePassword.isPending ? "Updating…" : "Update password"}
 											</Button>
 										</div>
@@ -568,9 +571,7 @@ export function SettingsPageContent() {
 									</div>
 									<div>
 										<p className="text-sm font-medium">Theme</p>
-										<p className="text-muted-foreground text-xs">
-											System, light, or dark mode
-										</p>
+										<p className="text-muted-foreground text-xs">System, light, or dark mode</p>
 									</div>
 								</div>
 								<ThemeSwitcher />
@@ -599,8 +600,8 @@ export function SettingsPageContent() {
 										<div>
 											<p className="text-sm font-medium">Navigation layout</p>
 											<p className="text-muted-foreground text-xs">
-												Sidebar on the left or a top navigation bar. Hidden during live
-												meeting sessions.
+												Sidebar on the left or a top navigation bar. Hidden during live meeting
+												sessions.
 											</p>
 										</div>
 									</div>
@@ -625,9 +626,7 @@ export function SettingsPageContent() {
 								label="Appointment reminders"
 								description="Upcoming sessions, confirmations, and schedule changes."
 								checked={notificationPrefs.appointmentReminders}
-								onCheckedChange={checked =>
-									updateNotificationPref("appointmentReminders", checked)
-								}
+								onCheckedChange={checked => updateNotificationPref("appointmentReminders", checked)}
 							/>
 							<PreferenceRow
 								label="Document updates"
@@ -706,7 +705,11 @@ export function SettingsPageContent() {
 						</CardHeader>
 						<CardContent className="space-y-4">
 							<div className="flex flex-wrap gap-2">
-								<Button variant="outline" nativeButton={false} render={<Link href="/submit-ticket" />}>
+								<Button
+									variant="outline"
+									nativeButton={false}
+									render={<Link href="/submit-ticket" />}
+								>
 									<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
 									Submit a support ticket
 								</Button>
@@ -739,8 +742,8 @@ export function SettingsPageContent() {
 								) : null}
 								{!env.NEXT_PUBLIC_TERMS_URL && !env.NEXT_PUBLIC_PRIVACY_URL ? (
 									<p className="text-muted-foreground text-xs">
-										Configure NEXT_PUBLIC_TERMS_URL and NEXT_PUBLIC_PRIVACY_URL to show legal
-										links here.
+										Configure NEXT_PUBLIC_TERMS_URL and NEXT_PUBLIC_PRIVACY_URL to show legal links
+										here.
 									</p>
 								) : null}
 							</div>

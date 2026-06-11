@@ -199,7 +199,7 @@ export function RegistryContent() {
 			: "No registry acts match your search or filters."
 
 	return (
-		<div className="min-w-0 w-full space-y-4">
+		<div className="w-full min-w-0 space-y-4">
 			{loadFailed ? (
 				<div className="bg-destructive/10 text-destructive border-destructive/30 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
 					<span>

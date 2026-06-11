@@ -258,8 +258,7 @@ export class DocumentReviewRequestsService {
 		await this.assertLatestQuicksignDocComplete(ctx, fileLinks)
 
 		const nextFile = fileLinks.find(f => !f.quicksignProjectId)
-		const notarizationType =
-			row.notarizationType ?? ("acknowledgment" as const)
+		const notarizationType = row.notarizationType ?? ("acknowledgment" as const)
 
 		if (!nextFile) {
 			const shaped = (await this.shapeMany([row]))[0]!
@@ -625,10 +624,7 @@ export class DocumentReviewRequestsService {
 			})
 			.from(documentReviewRequestFiles)
 			.where(eq(documentReviewRequestFiles.reviewRequestId, reviewId))
-			.orderBy(
-				asc(documentReviewRequestFiles.sortOrder),
-				asc(documentReviewRequestFiles.createdAt)
-			)
+			.orderBy(asc(documentReviewRequestFiles.sortOrder), asc(documentReviewRequestFiles.createdAt))
 	}
 
 	private async loadClientSignerInfo(clientUserId: string) {
@@ -760,8 +756,8 @@ export class DocumentReviewRequestsService {
 		ctx: QlegalSessionContext,
 		fileLinks: { quicksignProjectId: string | null }[]
 	): Promise<void> {
-		const withProject = fileLinks.filter(
-			(f): f is { quicksignProjectId: string } => Boolean(f.quicksignProjectId)
+		const withProject = fileLinks.filter((f): f is { quicksignProjectId: string } =>
+			Boolean(f.quicksignProjectId)
 		)
 		if (!withProject.length) return
 

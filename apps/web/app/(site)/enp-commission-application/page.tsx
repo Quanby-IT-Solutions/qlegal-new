@@ -21,7 +21,10 @@ export default async function EnpCommissionApplicationPage() {
 				title="Electronic Notarial Commission"
 				description="File your commission application and supporting documents for review by the Electronic Notary Administrator (ENA)."
 				actions={
-					<Link href={"/dashboard" as Route} className={buttonVariants({ variant: "outline", size: "sm" })}>
+					<Link
+						href={"/dashboard" as Route}
+						className={buttonVariants({ variant: "outline", size: "sm" })}
+					>
 						Back to dashboard
 					</Link>
 				}

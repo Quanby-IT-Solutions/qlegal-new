@@ -256,10 +256,7 @@ export function AppointmentsContent() {
 												</p>
 											</div>
 											<div className="flex shrink-0 items-center gap-2">
-												<Badge
-													variant={STATUS_VARIANT[a.status]}
-													className={STATUS_BADGE_UI}
-												>
+												<Badge variant={STATUS_VARIANT[a.status]} className={STATUS_BADGE_UI}>
 													{STATUS_LABELS[a.status]}
 												</Badge>
 												{showJoinSlot &&

@@ -918,11 +918,7 @@ export class QuicksignService {
 		const isIen = input.sessionMode === "in_person"
 		const [clientSignDocumentUrl, enpSignDocumentUrl] = isIen
 			? [
-					this.ienAttestation.buildIenSignPageUrl(
-						apt.id,
-						row.documentFileObjectId,
-						"principal"
-					),
+					this.ienAttestation.buildIenSignPageUrl(apt.id, row.documentFileObjectId, "principal"),
 					this.ienAttestation.buildIenSignPageUrl(apt.id, row.documentFileObjectId, "enp"),
 				]
 			: await Promise.all([

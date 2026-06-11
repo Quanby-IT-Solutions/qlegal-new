@@ -30,7 +30,9 @@ export interface MeetingProviderServices {
 	tlpe: TlpeService
 }
 
-export function assertActiveMeetingPaymentProviderConfigured(services: MeetingProviderServices): MeetingPaymentProviderName {
+export function assertActiveMeetingPaymentProviderConfigured(
+	services: MeetingProviderServices
+): MeetingPaymentProviderName {
 	const provider = getMeetingPaymentProvider()
 	if (!isMeetingPaymentProviderConfigured(provider)) {
 		throw new Error(

@@ -211,11 +211,13 @@ export class AppointmentsController {
 
 	@Implement(v1.appointment.listMeetingPaymentBrands)
 	async listMeetingPaymentBrands(@Session() session: UserSession) {
-		return implement(v1.appointment.listMeetingPaymentBrands).handler(async ({ input, context }) => {
-			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
-			return this.service.listMeetingPaymentBrands(qlegal, String(input.id))
-		})
+		return implement(v1.appointment.listMeetingPaymentBrands).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.listMeetingPaymentBrands(qlegal, String(input.id))
+			}
+		)
 	}
 
 	@Implement(v1.appointment.createMeetingPayment)
@@ -275,11 +277,7 @@ export class AppointmentsController {
 		return implement(v1.appointment.listIenAttestations).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
-			return this.ienAttestation.listForAppointmentDocument(
-				qlegal,
-				input.id,
-				input.documentFileId
-			)
+			return this.ienAttestation.listForAppointmentDocument(qlegal, input.id, input.documentFileId)
 		})
 	}
 
@@ -288,12 +286,7 @@ export class AppointmentsController {
 		return implement(v1.appointment.resolveIenSignUrl).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
-			return this.ienAttestation.resolveSignUrl(
-				qlegal,
-				input.id,
-				input.documentFileId,
-				input.role
-			)
+			return this.ienAttestation.resolveSignUrl(qlegal, input.id, input.documentFileId, input.role)
 		})
 	}
 }
