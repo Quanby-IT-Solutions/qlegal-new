@@ -26,6 +26,8 @@ export function NotarialAttestationDialog({
 	onAcknowledgedChange,
 	isSubmitting,
 	onConfirm,
+	confirmLabel = "Continue to sign",
+	description,
 }: {
 	open: boolean
 	onOpenChange: (open: boolean) => void
@@ -36,8 +38,13 @@ export function NotarialAttestationDialog({
 	onAcknowledgedChange: (checked: boolean) => void
 	isSubmitting: boolean
 	onConfirm: () => void
+	confirmLabel?: string
+	description?: string
 }) {
 	const label = documentName?.trim() || "this document"
+	const dialogDescription =
+		description ??
+		`Before signing ${label} in DocOnChain, read and confirm the legal statement below.`
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -45,8 +52,7 @@ export function NotarialAttestationDialog({
 				<DialogHeader>
 					<DialogTitle className="text-sm">Notarial acknowledgment required</DialogTitle>
 					<DialogDescription className="text-xs leading-relaxed">
-						Before signing <strong>{label}</strong> in DocOnChain, read and confirm the legal
-						statement below.
+						{dialogDescription}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -87,7 +93,7 @@ export function NotarialAttestationDialog({
 								Confirming…
 							</>
 						) : (
-							"Continue to sign"
+							confirmLabel
 						)}
 					</Button>
 				</DialogFooter>

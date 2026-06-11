@@ -25,6 +25,7 @@ import {
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { EventsService } from "@/modules/v1/events/events.service"
+import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
@@ -47,7 +48,8 @@ export class MeetingEnbSigningService {
 
 	constructor(
 		private readonly registry: RegistryService,
-		private readonly events: EventsService
+		private readonly events: EventsService,
+		private readonly ienAttestation: IenAttestationService
 	) {}
 
 	async getStatus(
@@ -155,6 +157,21 @@ export class MeetingEnbSigningService {
 		if (row.status === "signed") {
 			const status = await this.buildStatus(apt, ctx.userId)
 			return { ok: true, status }
+		}
+
+		const [act] = await db
+			.select({ description: registryActs.description })
+			.from(registryActs)
+			.where(eq(registryActs.id, row.registryActId))
+			.limit(1)
+		const documentFileId = parseFileObjectIdFromDescription(act?.description)
+		if (documentFileId) {
+			await this.ienAttestation.recordAppointmentAttestationIfRequired(
+				ctx,
+				apt.id,
+				documentFileId,
+				row.signerRole
+			)
 		}
 
 		const acknowledgment = input.signatureAcknowledgment.trim()

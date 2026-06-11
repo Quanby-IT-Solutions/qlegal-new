@@ -189,6 +189,25 @@ export class IenAttestationService {
 		return this.buildListResponse(project, await this.loadAttestationRows(project.id), apt)
 	}
 
+	/** Records a notarial attestation when required; no-op if already recorded or not applicable. */
+	async recordAppointmentAttestationIfRequired(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		documentFileId: string,
+		role: IenAttestationRole
+	): Promise<void> {
+		if (!ctx?.userId) return
+
+		const apt = await this.loadAppointment(appointmentId)
+		if (!this.isAttestationRequired(apt)) return
+
+		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
+		const rows = await this.loadAttestationRows(project.id)
+		if (rows.some(r => r.userId === ctx.userId && r.role === role)) return
+
+		await this.recordAppointmentAttestation(ctx, appointmentId, documentFileId, role)
+	}
+
 	async resolveSignUrl(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,

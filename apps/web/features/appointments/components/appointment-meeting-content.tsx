@@ -16,6 +16,7 @@ import type {
 	MeetingRecording,
 	SessionChatMessage,
 } from "@repo/contracts"
+import { notarialAttestationTextFor, requiresNotarialAttestation } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -30,7 +31,9 @@ import {
 	useAppointmentStatusMutation,
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
+import { useRecordAppointmentIenAttestationMutation } from "@/features/appointments/api/ien-attestation.hooks"
 import {
+	useAppointmentAttachmentsQuery,
 	useDeleteMeetingRecordingMutation,
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
@@ -115,25 +118,18 @@ export function AppointmentMeetingContent({
 	const signEnbEntry = useSignMeetingEnbEntryMutation(appointmentId)
 	const [enbModalOpen, setEnbModalOpen] = React.useState(false)
 	const [signingEnbRequestId, setSigningEnbRequestId] = React.useState<string | null>(null)
+	const [enpAttestationOpen, setEnpAttestationOpen] = React.useState(false)
+	const [enpAttestationAcknowledged, setEnpAttestationAcknowledged] = React.useState(false)
+	const [isSubmittingEnpAttestation, setIsSubmittingEnpAttestation] = React.useState(false)
+	const recordEnpAttestation = useRecordAppointmentIenAttestationMutation()
+	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
 	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
 	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
 	const enbSigningComplete = enbSigningStatus === "completed"
 	const enbSigningBlocked = !enbSigningComplete
 	const myEnbPending = enbSigningData?.myPending ?? []
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
-	const documentSigning = useDocumentSigning(appointmentId, isEnp, {
-		appointment: apt
-			? {
-					id: apt.id,
-					enpId: apt.enpId,
-					clientId: apt.clientId,
-					notarizationType: apt.notarizationType,
-					sessionMode: apt.sessionMode,
-					kind: apt.kind,
-				}
-			: undefined,
-		currentUserId: session?.user?.id,
-	})
+	const documentSigning = useDocumentSigning(appointmentId, isEnp)
 	const plotDialogOpen = Boolean(documentSigning.plotConfirmDocumentId)
 	const signDialogOpen = Boolean(documentSigning.signConfirmDocumentId)
 
@@ -189,6 +185,19 @@ export function AppointmentMeetingContent({
 
 	const enbSignedCount = enbSigningData?.signedCount ?? 0
 	const enbTotalRequests = enbSigningData?.totalRequests ?? 0
+	const attestationRequired = apt
+		? requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })
+		: false
+	const enpAttestationText = React.useMemo(() => {
+		if (!apt) return ""
+		return (
+			notarialAttestationTextFor({
+				notarizationType: apt.notarizationType,
+				sessionMode: apt.sessionMode,
+				role: "enp",
+			}) ?? ""
+		)
+	}, [apt])
 
 	React.useEffect(() => {
 		const off = subscribeQlegalEvent("appointments:updated", p => {
@@ -360,20 +369,30 @@ export function AppointmentMeetingContent({
 		onLeave()
 	}
 
-	async function onCompleteNotarization() {
+	async function runStartEnbSigning() {
 		const wasAlreadyActive = enbSigningStatus === "active"
+		const result = await startEnbSigning.mutateAsync()
+		if (result.status === "completed") {
+			toast.success("ENB signing complete. You may end the session.")
+		} else if (wasAlreadyActive) {
+			toast.info("Signing prompts sent again to participants who have not signed yet.")
+			if (myEnbPending.length > 0) setEnbModalOpen(true)
+		} else {
+			toast.success(
+				"Notarization complete. Principals will be prompted to sign the notarial book."
+			)
+		}
+	}
+
+	async function onCompleteNotarization() {
+		if (attestationRequired && enbSigningStatus === "not_started") {
+			setEnpAttestationAcknowledged(false)
+			setEnpAttestationOpen(true)
+			return
+		}
+
 		try {
-			const result = await startEnbSigning.mutateAsync()
-			if (result.status === "completed") {
-				toast.success("ENB signing complete. You may end the session.")
-			} else if (wasAlreadyActive) {
-				toast.info("Signing prompts sent again to participants who have not signed yet.")
-				if (myEnbPending.length > 0) setEnbModalOpen(true)
-			} else {
-				toast.success(
-					"Notarization complete. Principals will be prompted to sign the notarial book."
-				)
-			}
+			await runStartEnbSigning()
 		} catch (e) {
 			toast.error(
 				getOrpcMutationErrorMessage(
@@ -381,6 +400,37 @@ export function AppointmentMeetingContent({
 					"Could not start ENB signing. Ensure every document is fully notarized."
 				)
 			)
+		}
+	}
+
+	async function onConfirmEnpAttestation() {
+		if (!enpAttestationAcknowledged) return
+
+		const documentIds = (
+			(attachmentsQ.data as { fileObjectId: string }[] | undefined) ?? []
+		).map(a => a.fileObjectId)
+		if (!documentIds.length) {
+			toast.error("No documents found for this session.")
+			return
+		}
+
+		setIsSubmittingEnpAttestation(true)
+		try {
+			for (const documentFileId of documentIds) {
+				await recordEnpAttestation.mutateAsync({
+					id: appointmentId,
+					documentFileId,
+					role: "enp",
+					acknowledged: true,
+				})
+			}
+			setEnpAttestationOpen(false)
+			setEnpAttestationAcknowledged(false)
+			await runStartEnbSigning()
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not record your acknowledgment."))
+		} finally {
+			setIsSubmittingEnpAttestation(false)
 		}
 	}
 
@@ -878,20 +928,22 @@ export function AppointmentMeetingContent({
 			/>
 
 			<NotarialAttestationDialog
-				open={Boolean(documentSigning.attestationDialog)}
+				open={enpAttestationOpen}
 				onOpenChange={open => {
-					if (!open && !documentSigning.isSubmittingAttestation) {
-						documentSigning.setAttestationDialog(null)
-						documentSigning.setAttestationAcknowledged(false)
+					if (!open && !isSubmittingEnpAttestation) {
+						setEnpAttestationOpen(false)
+						setEnpAttestationAcknowledged(false)
 					}
 				}}
-				role={documentSigning.attestationDialog?.role ?? "principal"}
-				attestationText={documentSigning.attestationText}
-				documentName={documentSigning.attestationDocumentName}
-				acknowledged={documentSigning.attestationAcknowledged}
-				onAcknowledgedChange={documentSigning.setAttestationAcknowledged}
-				isSubmitting={documentSigning.isSubmittingAttestation}
-				onConfirm={() => void documentSigning.handleConfirmAttestation()}
+				role="enp"
+				attestationText={enpAttestationText}
+				documentName={null}
+				acknowledged={enpAttestationAcknowledged}
+				onAcknowledgedChange={setEnpAttestationAcknowledged}
+				isSubmitting={isSubmittingEnpAttestation}
+				confirmLabel="Complete notarization"
+				description="Before completing notarization and opening ENB signing, read and confirm the legal statement below."
+				onConfirm={() => void onConfirmEnpAttestation()}
 			/>
 
 			<EnbSigningModal
@@ -899,6 +951,9 @@ export function AppointmentMeetingContent({
 				onOpenChange={setEnbModalOpen}
 				pending={myEnbPending}
 				signingRequestId={signingEnbRequestId}
+				attestationRequired={attestationRequired}
+				notarizationType={apt?.notarizationType ?? "acknowledgment"}
+				sessionMode={apt?.sessionMode ?? "remote"}
 				onSign={(requestId, acknowledgment, signatureImageData) =>
 					void onSignEnbEntry(requestId, acknowledgment, signatureImageData)
 				}

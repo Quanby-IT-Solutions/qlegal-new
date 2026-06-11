@@ -803,12 +803,6 @@ export class MeetingSignersService {
 			plotCompletedAt: qs?.plotCompletedAt,
 		})
 
-		await this.ienAttestation.assertUserAttestationBeforeMeetingSign({
-			apt,
-			documentFileId: documentId,
-			signerUserId: ctx.userId,
-		})
-
 		const enp = await this.loadEnpRow(apt.enpUserId)
 		if (!enp?.email) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -868,12 +862,6 @@ export class MeetingSignersService {
 			signerUserId: ctx.userId,
 			enpUserId: apt.enpUserId,
 			plotCompletedAt: qs?.plotCompletedAt,
-		})
-
-		await this.ienAttestation.assertUserAttestationBeforeMeetingSign({
-			apt,
-			documentFileId: documentId,
-			signerUserId: ctx.userId,
 		})
 
 		const enp = await this.loadEnpRow(apt.enpUserId)

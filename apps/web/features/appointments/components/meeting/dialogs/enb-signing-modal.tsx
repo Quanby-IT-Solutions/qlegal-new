@@ -5,6 +5,12 @@ import { Loading03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { MeetingEnbSignatureRequest } from "@repo/contracts"
+import {
+	IEN_ATTESTATION_CHECKBOX_LABEL,
+	notarialAttestationTextFor,
+	type NotarialAttestationActType,
+	type NotarialAttestationSessionMode,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -15,10 +21,11 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 
 import { EnbSignaturePad, type EnbSignaturePadHandle } from "../enb-signature-pad"
 
-const ACK_TEXT =
+const ENB_ACK_TEXT =
 	"I acknowledge that the foregoing entry in the Electronic Notarial Book is true and correct."
 
 export function EnbSigningModal({
@@ -26,27 +33,51 @@ export function EnbSigningModal({
 	onOpenChange,
 	pending,
 	signingRequestId,
+	attestationRequired,
+	notarizationType,
+	sessionMode,
 	onSign,
 }: {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	pending: MeetingEnbSignatureRequest[]
 	signingRequestId: string | null
+	attestationRequired: boolean
+	notarizationType: NotarialAttestationActType
+	sessionMode: NotarialAttestationSessionMode
 	onSign: (requestId: string, acknowledgment: string, signatureImageData: string) => void
 }) {
 	const active = pending[0]
 	const padRef = React.useRef<EnbSignaturePadHandle | null>(null)
 	const [signatureError, setSignatureError] = React.useState<string | null>(null)
+	const [acknowledged, setAcknowledged] = React.useState(false)
+
+	const attestationRole = active?.signerRole === "witness" ? "witness" : "principal"
+
+	const attestationText = React.useMemo(() => {
+		if (!attestationRequired) return ENB_ACK_TEXT
+		return (
+			notarialAttestationTextFor({
+				notarizationType,
+				sessionMode,
+				role: attestationRole,
+			}) ?? ENB_ACK_TEXT
+		)
+	}, [attestationRequired, attestationRole, notarizationType, sessionMode])
+
+	const acknowledgmentText = attestationRequired ? IEN_ATTESTATION_CHECKBOX_LABEL : ENB_ACK_TEXT
 
 	React.useEffect(() => {
 		if (!open) return
 		setSignatureError(null)
+		setAcknowledged(false)
 		padRef.current?.clear()
 	}, [open, active?.id])
 
 	if (!active) return null
 
 	const roleLabel = active.signerRole === "witness" ? "Witness" : "Principal"
+	const canSign = !attestationRequired || acknowledged
 
 	return (
 		<Dialog
@@ -62,7 +93,7 @@ export function EnbSigningModal({
 					<DialogTitle className="text-sm">Sign notarial book entry</DialogTitle>
 					<DialogDescription className="text-xs leading-relaxed">
 						Rule §4 requires each {roleLabel.toLowerCase()} to electronically sign the ENB entry
-						before the session ends. Draw your signature below and confirm.
+						before the session ends. Read the acknowledgment below, then draw your signature.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="space-y-3 text-xs">
@@ -86,14 +117,25 @@ export function EnbSigningModal({
 						</p>
 					) : null}
 
-					<div className="space-y-1.5">
-						<p className="text-muted-foreground">Acknowledgment</p>
-						<div className="bg-muted/40 rounded-md border px-3 py-2">
-							<p className="text-xs leading-relaxed">{ACK_TEXT}</p>
+					{attestationRequired ? (
+						<IenAttestationPrompt
+							role={attestationRole}
+							attestationText={attestationText}
+							documentTitle={active.documentTitle}
+							acknowledged={acknowledged}
+							onAcknowledgedChange={setAcknowledged}
+							disabled={Boolean(signingRequestId)}
+						/>
+					) : (
+						<div className="space-y-1.5">
+							<p className="text-muted-foreground">Acknowledgment</p>
+							<div className="bg-muted/40 rounded-md border px-3 py-2">
+								<p className="text-xs leading-relaxed">{ENB_ACK_TEXT}</p>
+							</div>
 						</div>
-					</div>
+					)}
 
-					<EnbSignaturePad ref={padRef} disabled={Boolean(signingRequestId)} />
+					<EnbSignaturePad ref={padRef} disabled={Boolean(signingRequestId) || !canSign} />
 					{signatureError ? (
 						<p className="text-destructive text-xs" role="alert">
 							{signatureError}
@@ -115,7 +157,7 @@ export function EnbSigningModal({
 						type="button"
 						size="sm"
 						className="text-xs"
-						disabled={Boolean(signingRequestId)}
+						disabled={Boolean(signingRequestId) || !canSign}
 						onClick={() => {
 							setSignatureError(null)
 							const signatureImageData = padRef.current?.getSignatureDataUrl()
@@ -123,7 +165,7 @@ export function EnbSigningModal({
 								setSignatureError("Please draw your signature in the pad above.")
 								return
 							}
-							onSign(active.id, ACK_TEXT, signatureImageData)
+							onSign(active.id, acknowledgmentText, signatureImageData)
 						}}
 					>
 						{signingRequestId === active.id ? (
