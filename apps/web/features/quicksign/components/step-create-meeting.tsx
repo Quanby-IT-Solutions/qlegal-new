@@ -5,13 +5,13 @@ import type { Route } from "next"
 import { CheckmarkCircle02Icon, Loading03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type {
-	DocumentReviewQuicksignQueue,
-	ListIenAttestationsResponse,
-	ListMeetingDocumentSignersResult,
-	QuicksignProject,
+import {
+	type DocumentReviewQuicksignQueue,
+	type ListIenAttestationsResponse,
+	type ListMeetingDocumentSignersResult,
+	type QuicksignProject,
+	notarialAttestationTextFor,
 } from "@repo/contracts"
-import { notarialAttestationTextFor } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
