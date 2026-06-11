@@ -13,6 +13,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 import {
 	useSessionLivenessStatusQuery,
 	useStartHostedLivenessMutation,
@@ -25,6 +26,7 @@ interface LobbyHypervergeLivenessCheckProps {
 	returnPath?: string
 	/** When true, parent enables "Enter encrypted meeting". */
 	onVerifiedChange: (verified: boolean) => void
+	className?: string
 }
 
 export function LobbyHypervergeLivenessCheck({
@@ -33,6 +35,7 @@ export function LobbyHypervergeLivenessCheck({
 	returnShell = "site",
 	returnPath,
 	onVerifiedChange,
+	className,
 }: LobbyHypervergeLivenessCheckProps) {
 	const statusQ = useSessionLivenessStatusQuery(appointmentId, guestInviteToken)
 	const startMut = useStartHostedLivenessMutation()
@@ -77,7 +80,7 @@ export function LobbyHypervergeLivenessCheck({
 	}
 
 	return (
-		<Card>
+		<Card className={cn("h-full", className)}>
 			<CardHeader>
 				<CardTitle className="text-base">Identity liveness</CardTitle>
 				<CardDescription>

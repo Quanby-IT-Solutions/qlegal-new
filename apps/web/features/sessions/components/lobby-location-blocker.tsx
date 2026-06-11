@@ -24,6 +24,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { cn } from "@/core/lib/utils"
 import { useGeolocation } from "@/core/hooks/use-geolocation"
 import {
 	isTrustedServerIpForWebrtc,
@@ -63,6 +64,7 @@ interface LobbyLocationBlockerProps {
 	/** When false, VPN/GPS are not requested (liveness must complete first). */
 	livenessVerified: boolean
 	onVerifiedChange: (verified: boolean) => void
+	className?: string
 }
 
 interface VpnInfo {
@@ -115,6 +117,7 @@ export function LobbyLocationBlocker({
 	role,
 	livenessVerified,
 	onVerifiedChange,
+	className,
 }: LobbyLocationBlockerProps) {
 	const { verifyLocation } = useLocationVerification()
 	const {
@@ -477,7 +480,8 @@ export function LobbyLocationBlocker({
 
 	return (
 		<>
-			<Card>
+			<div className={cn("min-h-0 h-full", className)}>
+			<Card className="h-full">
 				<CardHeader>
 					<CardTitle className="text-base">Confirm your location</CardTitle>
 					<CardDescription>
@@ -520,6 +524,7 @@ export function LobbyLocationBlocker({
 					</div>
 				</CardContent>
 			</Card>
+			</div>
 
 			<VpnDetectedDialog
 				open={showVpnDialog}

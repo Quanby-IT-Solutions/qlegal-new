@@ -239,7 +239,7 @@ export function RegistryContent() {
 
 			<div className="bg-muted/40 rounded-lg border px-4 py-3 text-sm">
 				<p className="text-muted-foreground">
-					Notarial book entries follow the Supreme Court Electronic Notarial Register (16 columns).
+					Notarial book entries follow the Supreme Court Electronic Notarial Book (12 columns).
 					<strong className="text-foreground font-medium"> Export PDF</strong> opens the landscape
 					SC register in a new tab — use{" "}
 					<strong className="text-foreground font-medium">Save as PDF</strong> in the print dialog.

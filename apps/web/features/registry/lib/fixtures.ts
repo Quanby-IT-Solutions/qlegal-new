@@ -59,10 +59,14 @@ export interface RegistryAct {
 	nrn: string
 	bookNo: string | null
 	pageNo: string | null
+	/** Linked appointment when the act originated from a booking session. */
+	appointmentId: string | null
 	/** Client purpose / notes from linked appointment booking. */
 	appointmentPurpose: string | null
 	/** From linked appointment when available (IEN vs REN). */
 	sessionMode: "remote" | "in_person" | "hybrid" | null
+	/** Geolocation or venue text captured at notarization (SC col. 8). */
+	notarizationLocation: string | null
 	principals: RegistryPrincipal[]
 	/** Principal ENB e-signatures from the live session (Rule §4). */
 	principalEnbSignatures: {
@@ -112,30 +116,36 @@ export function notarizedPdfDownloadFilename(
 export function generateCsvContent(acts: RegistryAct[]): string {
 	const header = [
 		"Entry No.",
-		"Notarial Act",
-		"Date & Time",
-		"Document Title",
-		"Principals",
-		"Witnesses",
-		"Fees (PHP)",
-		"Location",
-		"Mode (IEN/REN)",
-		"ENP Remarks",
-		"Document Reference No.",
-		"Status",
+		"Electronic Notarial Act",
+		"Date and Time",
+		"Document Title or Description",
+		"Principals (Name and Address)",
+		"Witnesses (Name and Address)",
+		"Competent Evidence of Identity",
+		"Fee Charged",
+		"Parties Within Philippines Statement",
+		"Mode (IEN/REN) and Circumstances",
+		"Not Completed — Reasons",
+		"Inspect / Copy / CTC Requests",
 	].join(",")
 	const rows = acts.map(a => {
-		const principals = a.principals.map(p => `${p.name} (${p.role})`).join("; ")
+		const principals = a.principals.map(p => p.name).join("; ")
 		const witnesses = a.witnesses.join("; ")
+		const identity = a.principals
+			.map(p => `${p.name}: ${p.role || "on file"}`)
+			.concat(a.witnesses.map(w => `${w}: on file`))
+			.join("; ")
 		const mode = a.sessionMode === "in_person" ? "IEN" : "REN"
-		const status =
+		const incomplete =
 			a.completionStatus === "incomplete"
-				? `Incomplete${a.incompleteReason?.trim() ? `: ${a.incompleteReason.trim()}` : ""}`
-				: a.scSync === "synced"
-					? "Notarized"
-					: a.scFailureReason?.trim()
-						? "Not completed"
-						: "Pending"
+				? [a.incompleteReason, a.incompleteCircumstances].filter(Boolean).join("; ")
+				: ""
+		const access = (a.enbAccessRequests ?? [])
+			.map(
+				r =>
+					`${r.requestType}${r.certifiedTrueCopy ? " (CTC)" : ""}: ${r.requesterName} — ${r.outcome}`
+			)
+			.join(" | ")
 		return [
 			displayEntryNumber(a),
 			scNotarialActLabel(a.actType),
@@ -143,12 +153,12 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 			a.documentTitle,
 			principals,
 			witnesses,
+			identity,
 			String(a.fee),
-			a.location,
+			a.notarizationLocation ?? a.location ?? "",
 			mode,
-			a.scFailureReason ?? "",
-			a.nrid,
-			status,
+			incomplete,
+			access,
 		]
 			.map(cell => `"${String(cell).replace(/"/g, '""')}"`)
 			.join(",")
