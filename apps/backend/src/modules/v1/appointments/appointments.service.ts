@@ -1659,6 +1659,25 @@ export class AppointmentsService {
 		return getMeetingPaymentProvider()
 	}
 
+	private normalizeMeetingPaymentIntentStatus(
+		status: string | null | undefined
+	): MeetingPaymentStatus["status"] {
+		if (!status) return null
+		const allowed: MeetingPaymentStatus["status"][] = [
+			"pending",
+			"processing",
+			"succeeded",
+			"failed",
+			"refunded",
+			"cancelled",
+		]
+		if (allowed.includes(status as MeetingPaymentStatus["status"])) {
+			return status as MeetingPaymentStatus["status"]
+		}
+		this.log.warn(`Unknown payment_intents.status "${status}" for meeting payment response`)
+		return null
+	}
+
 	private shapeMeetingPaymentStatus(
 		appointmentId: string,
 		breakdown: MeetingFeeBreakdown,
@@ -1687,7 +1706,7 @@ export class AppointmentsService {
 			breakdown,
 			paid,
 			paymentIntentId: intent?.id ?? null,
-			status: intent?.status ?? null,
+			status: this.normalizeMeetingPaymentIntentStatus(intent?.status),
 			qrCode: paid || qrStaleFinal ? null : meta.qrCode,
 			checkoutUrl: paid || qrStaleFinal ? null : meta.checkoutUrl,
 			qrStale: qrStaleFinal,
@@ -1871,30 +1890,42 @@ export class AppointmentsService {
 	): Promise<MeetingPaymentStatus> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		await assertMeetingParticipantAccess(ctx, row)
+		try {
+			const [row] = await db
+				.select()
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			if (!row)
+				throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+			await assertMeetingParticipantAccess(ctx, row)
 
-		const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId)
-		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		if (succeeded) {
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded)
-		}
-		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
-		if (active) {
-			const synced = await this.trySyncMeetingPaymentFromRemote(active, {
-				clientUserId: row.clientUserId,
-				enpUserId: row.enpUserId,
+			const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId)
+			const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
+			if (succeeded) {
+				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded)
+			}
+			const active = await this.findActiveMeetingPaymentIntent(appointmentId)
+			if (active) {
+				const synced = await this.trySyncMeetingPaymentFromRemote(active, {
+					clientUserId: row.clientUserId,
+					enpUserId: row.enpUserId,
+				})
+				const intent = synced ?? active
+				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent)
+			}
+			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null)
+		} catch (e) {
+			if (e instanceof ORPCError) throw e
+			const message = e instanceof Error ? e.message : String(e)
+			this.log.error(
+				`getMeetingPaymentStatus failed for appointment ${appointmentId}: ${message}`,
+				e instanceof Error ? e.stack : undefined
+			)
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: `Could not load meeting payment status: ${message}`,
 			})
-			const intent = synced ?? active
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent)
 		}
-		return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null)
 	}
 
 	async listMeetingPaymentBrands(
