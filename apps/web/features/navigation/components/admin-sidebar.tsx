@@ -10,8 +10,7 @@ import { Logo } from "@/core/components/logo"
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
-import { adminNavItems } from "@/features/navigation/nav-config"
-import type { SiteRole } from "@/features/navigation/nav-config"
+import { adminNavItems, type SiteRole } from "@/features/navigation/nav-config"
 
 const SIDEBAR_WIDTH_CLASS = "w-56"
 

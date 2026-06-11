@@ -5,8 +5,7 @@ import { Copy01Icon, Download04FreeIcons, Loading03Icon } from "@hugeicons/core-
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { EnbAccessRequest } from "@repo/contracts"
-import { IEN_ATTESTATION_ROLE_LABELS } from "@repo/contracts"
+import { type EnbAccessRequest, IEN_ATTESTATION_ROLE_LABELS } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"

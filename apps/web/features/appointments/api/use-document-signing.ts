@@ -4,8 +4,10 @@ import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { Appointment, IenAttestationRole, ListIenAttestationsResponse } from "@repo/contracts"
 import {
+	type Appointment,
+	type IenAttestationRole,
+	type ListIenAttestationsResponse,
 	meetingAttestationRoleForUser,
 	notarialAttestationTextFor,
 	requiresNotarialAttestation,

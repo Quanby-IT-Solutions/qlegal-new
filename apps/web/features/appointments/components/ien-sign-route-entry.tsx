@@ -4,13 +4,13 @@ import * as React from "react"
 import type { Route } from "next"
 import { useRouter, useSearchParams } from "next/navigation"
 
-import type {
-	Appointment,
-	IenAttestationRole,
-	ListIenAttestationsResponse,
-	ResolveIenSignUrlResponse,
+import {
+	type Appointment,
+	type IenAttestationRole,
+	type ListIenAttestationsResponse,
+	type ResolveIenSignUrlResponse,
+	notarialAttestationTextFor,
 } from "@repo/contracts"
-import { notarialAttestationTextFor } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
