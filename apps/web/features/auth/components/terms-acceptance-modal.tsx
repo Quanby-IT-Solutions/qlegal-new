@@ -216,7 +216,7 @@ export function TermsAcceptanceModal() {
 	const canAccept = checked && allRead
 
 	return (
-		<Dialog open closeOnEscapeKeyDown={false} closeOnInteractOutside={false}>
+		<Dialog open disablePointerDismissal onOpenChange={() => {}}>
 			<DialogContent
 				showCloseButton={false}
 				className={cn(
