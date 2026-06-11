@@ -1182,8 +1182,25 @@ export class RegistryService {
 			projectUuid,
 			res,
 			asAttachment: opts?.download === true,
+			forceVaultScan: true,
 		})
 		if (streamed) return
+
+		const pdfBytes = await this.dc.fetchNotarizedPdfBytes({
+			token,
+			projectUuid,
+			tryVault: true,
+		})
+		if (pdfBytes?.length) {
+			this.dc.streamPdfBufferToExpressResponse(res, pdfBytes, {
+				asAttachment: opts?.download === true,
+				filename: "notarized-document.pdf",
+			})
+			if (qs.id) {
+				void this.notarizedArchive.archiveQuicksignProjectPdf(qs.id, pdfBytes)
+			}
+			return
+		}
 
 		// Do not re-run full vault resolution here — streamVaultNotarizedPdfToResponse already tried cache, project download, and a short vault scan.
 		let url = row.documentUrl?.trim() && row.documentUrl.startsWith("http") ? row.documentUrl : null

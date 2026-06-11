@@ -1147,7 +1147,12 @@ export class DoconchainAdapterService {
 		}
 		const p = path.toLowerCase()
 		if (!p.includes("file-reference-")) return false
-		if (/notari|notarized|sealed|certification|document.completed|document-completed/.test(p))
+		// Staging S3 keys use `DocumentCompleted` / `-Protect.pdf` (no dot/hyphen between words).
+		if (
+			/notari|notarized|sealed|certification|document[.\-_]?completed|documentcompleted|-protect\.pdf/.test(
+				p
+			)
+		)
 			return false
 		return true
 	}
@@ -1393,7 +1398,8 @@ export class DoconchainAdapterService {
 						: null
 			if (!record) continue
 			const hit = this.extractNotarizedPdfUrlFromProjectRecord(record)
-			if (hit?.startsWith("http") && !this.isLikelyInterimSignedWithoutNotarialSeal(hit)) return hit
+			// Typed `files[]` entries (`Document Completed`, etc.) are authoritative — do not re-filter by URL shape.
+			if (hit?.startsWith("http")) return hit
 		}
 		return undefined
 	}
