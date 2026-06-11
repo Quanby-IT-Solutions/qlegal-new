@@ -17,7 +17,7 @@ function adminSiteRole(role: NonNullable<Awaited<ReturnType<typeof loadDashboard
 		case "super_admin":
 			return "super_admin"
 		case "sub_org_admin":
-			return "ena"
+			return "admin"
 		default:
 			return "admin"
 	}

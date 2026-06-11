@@ -16,6 +16,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/core/components/ui/tooltip"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
@@ -97,6 +98,8 @@ export function AppointmentLobbyContent({
 	const lobbyReturnShell = adminShell ? "admin" : "site"
 
 	const meetingAptEarly = apt
+	// Legacy-only compatibility: dedicated ENA commission hearings now use
+	// /commission-hearings/[id]/lobby. This redirect is for old appointment-backed rows.
 	const isCommissionHearingEarly = meetingAptEarly?.kind === "commission_hearing"
 	const currentUserIdEarly = session?.user?.id
 	const isEnaHostEarly =
@@ -293,6 +296,7 @@ export function AppointmentLobbyContent({
 	}
 
 	const meetingApt = apt
+	// Legacy-only compatibility for pre-dedicated ENA hearing appointment rows.
 	const isCommissionHearing = meetingApt?.kind === "commission_hearing"
 	const title = isGuestInvite
 		? (lobbyOk?.appointmentTitle ?? "Session")
@@ -344,6 +348,24 @@ export function AppointmentLobbyContent({
 			: isEnpForAppointment && meetingApt?.status === "confirmed" && !isCommissionHearing
 				? "Start encrypted meeting"
 				: "Enter encrypted meeting"
+	const enterBlockedReason = !identityOk
+		? "Complete the liveness check before entering this session."
+		: !geoOk
+			? "Complete the location verification before entering this session."
+			: hearingOutsideStartWindow
+				? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
+				: isGuestInvite && !guestPrejoinReady
+					? "Complete the guest pre-join checks before entering this session."
+					: isEnpForAppointment && commissionBlocked && !isCommissionHearing
+						? "Your notarial commission must be active to start this session."
+						: !canEnterMeeting && meetingNotStartedYet
+							? isCommissionHearing
+								? "The ENA has not started this hearing yet."
+								: "The notary has not started this meeting yet."
+							: !canEnterMeeting
+								? "You cannot enter this session from the lobby yet."
+								: null
+	const enterButtonBlocked = Boolean(enterBlockedReason)
 
 	async function enterMeeting() {
 		if (!isGuestInvite && isEnpForAppointment && commissionBlocked && !isCommissionHearing) {
@@ -492,32 +514,33 @@ export function AppointmentLobbyContent({
 			) : null}
 
 			<div className="flex flex-wrap gap-3">
-				<Button
-					disabled={
-						busy ||
-						!geoOk ||
-						!identityOk ||
-						!canEnterMeeting ||
-						hearingOutsideStartWindow ||
-						(isGuestInvite && !guestPrejoinReady) ||
-						(isEnpForAppointment && commissionBlocked && !isCommissionHearing)
-					}
-					type="button"
-					onClick={() => void enterMeeting()}
-					title={
-						hearingOutsideStartWindow
-							? "The hearing is not open yet — wait until the scheduled start window"
-							: isEnpForAppointment && commissionBlocked && !isCommissionHearing
-							? "Your notarial commission must be active to start this session."
-							: !canEnterMeeting && meetingNotStartedYet
-								? isCommissionHearing
-									? "The ENA has not started this hearing yet"
-									: "The notary hasn't started this meeting yet"
-								: undefined
-					}
-				>
-					{enterButtonLabel}
-				</Button>
+				<TooltipProvider delay={100}>
+					<Tooltip>
+						<TooltipTrigger
+							render={
+								<Button
+									disabled={busy}
+									aria-disabled={enterButtonBlocked}
+									type="button"
+									className={cn(
+										enterButtonBlocked &&
+											!busy &&
+											"cursor-not-allowed opacity-70 hover:bg-primary"
+									)}
+									onClick={() => {
+										if (enterButtonBlocked) return
+										void enterMeeting()
+									}}
+								>
+									{enterButtonLabel}
+								</Button>
+							}
+						/>
+						{enterBlockedReason ? (
+							<TooltipContent className="max-w-80 text-left">{enterBlockedReason}</TooltipContent>
+						) : null}
+					</Tooltip>
+				</TooltipProvider>
 			</div>
 
 			{profile ? (

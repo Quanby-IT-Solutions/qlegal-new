@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger } from "@nestjs/common"
 import { eq } from "drizzle-orm"
 
-import { appointments, paymentIntents } from "@repo/db/schema"
+import { appointments, commissionHearingRooms, paymentIntents } from "@repo/db/schema"
 
 import { HitpayService } from "@/services/hitpay/hitpay.service"
 import { db } from "@/common/database/database.client"
@@ -71,8 +71,8 @@ export class PaymentHitpayWebhookService {
 			this.log.warn(`HitPay webhook for non-HitPay intent ${intent.id} (provider=${intent.provider})`)
 			return
 		}
-		if (intent.purpose !== "meeting_session") {
-			this.log.warn(`HitPay webhook for non-meeting intent ${intent.id}`)
+		if (intent.purpose !== "meeting_session" && intent.purpose !== "commission_hearing") {
+			this.log.warn(`HitPay webhook for unsupported intent purpose ${intent.purpose} (${intent.id})`)
 			return
 		}
 		if (intent.status === "succeeded") return
@@ -88,9 +88,38 @@ export class PaymentHitpayWebhookService {
 			})
 			.where(eq(paymentIntents.id, intent.id))
 
+		if (intent.purpose === "commission_hearing") {
+			const hearingRoomId = intent.hearingRoomId
+			if (!hearingRoomId) return
+
+			const [room] = await db
+				.select({
+					applicantUserId: commissionHearingRooms.applicantUserId,
+					enaUserId: commissionHearingRooms.enaUserId,
+				})
+				.from(commissionHearingRooms)
+				.where(eq(commissionHearingRooms.id, hearingRoomId))
+				.limit(1)
+			if (!room) return
+
+			const payloadEvent = {
+				hearingRoomId,
+				status: "succeeded" as const,
+				paidAt: now.toISOString(),
+			}
+			this.events.emitToUser(
+				room.applicantUserId,
+				"commission-hearing:payment-updated",
+				payloadEvent
+			)
+			if (room.enaUserId !== room.applicantUserId) {
+				this.events.emitToUser(room.enaUserId, "commission-hearing:payment-updated", payloadEvent)
+			}
+			return
+		}
+
 		const appointmentId = intent.appointmentId
 		if (!appointmentId) return
-
 		const [apt] = await db
 			.select({ clientUserId: appointments.clientUserId, enpUserId: appointments.enpUserId })
 			.from(appointments)

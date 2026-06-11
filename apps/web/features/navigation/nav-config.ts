@@ -1,6 +1,6 @@
 import type { Route } from "next"
 
-export type SiteRole = "client" | "enp" | "ena" | "admin" | "super_admin" | "witness" | "attorney_enp"
+export type SiteRole = "client" | "enp" | "admin" | "super_admin" | "witness" | "attorney_enp"
 
 export interface NavItem {
 	label: string
@@ -47,19 +47,6 @@ export const enpNavItems: NavItem[] = [
 	{ label: "Messages", href: "/messages" as Route },
 ]
 
-export const enaNavItems: NavItem[] = [
-	{ label: "Overview", href: "/admin" as Route },
-	{
-		label: "Commission Applications",
-		shortLabel: "Commission",
-		href: "/admin/commission-applications" as Route,
-	},
-	{ label: "Organizations", shortLabel: "Orgs", href: "/admin/sub-orgs" as Route, overflow: true },
-	{ label: "Support", href: "/admin/identity-audit" as Route, overflow: true },
-	{ label: "Reports", href: "/admin/payments" as Route, overflow: true },
-	{ label: "Messages", href: "/messages" as Route },
-]
-
 export const adminNavItems: NavItem[] = [
 	{ label: "System", href: "/admin" as Route },
 	{
@@ -95,8 +82,6 @@ export function getNavItemsByRole(role: SiteRole | null): NavItem[] {
 			return clientNavItems
 		case "enp":
 			return enpNavItems
-		case "ena":
-			return enaNavItems
 		case "admin":
 		case "super_admin":
 			return adminNavItems

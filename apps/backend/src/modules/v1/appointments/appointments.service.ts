@@ -2276,7 +2276,8 @@ export class AppointmentsService {
 				})
 			}
 		} else if (status === "in_session") {
-			const isCommissionHearing = row.kind === "commission_hearing"
+			// Legacy-only compatibility: active commission hearings now use CommissionHearingsService.
+			const isLegacyCommissionHearingAppointment = row.kind === "commission_hearing"
 			const isParticipant = isAssignedEnp || isAssignedClient
 			if (!isParticipant) {
 				throw new ORPCError("FORBIDDEN", {
@@ -2293,7 +2294,7 @@ export class AppointmentsService {
 					message: "Only confirmed appointments can move to in session",
 				})
 			}
-			if (isCommissionHearing) {
+			if (isLegacyCommissionHearingAppointment) {
 				if (!isAssignedClient) {
 					throw new ORPCError("FORBIDDEN", {
 						message: "Only the Electronic Notary Administrator can start this hearing",
@@ -2315,11 +2316,12 @@ export class AppointmentsService {
 				if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 			}
 		} else if (status === "ended") {
-			const isCommissionHearing = row.kind === "commission_hearing"
-			const canEnd = isAssignedEnp || (isCommissionHearing && isAssignedClient)
+			// Legacy-only compatibility: active commission hearings now use CommissionHearingsService.
+			const isLegacyCommissionHearingAppointment = row.kind === "commission_hearing"
+			const canEnd = isAssignedEnp || (isLegacyCommissionHearingAppointment && isAssignedClient)
 			if (!canEnd) {
 				throw new ORPCError("FORBIDDEN", {
-					message: isCommissionHearing
+					message: isLegacyCommissionHearingAppointment
 						? "Only the ENA or applicant can end this hearing"
 						: "Only the assigned ENP can end the session",
 				})
@@ -2329,7 +2331,7 @@ export class AppointmentsService {
 					message: "Only an in-session appointment can be ended",
 				})
 			}
-			if (!isCommissionHearing) {
+			if (!isLegacyCommissionHearingAppointment) {
 				await this.assertMeetingPaymentCompleteForEnd(id)
 				if (row.enbSigningStatus !== "completed") {
 					throw new ORPCError("BAD_REQUEST", {
@@ -2383,6 +2385,7 @@ export class AppointmentsService {
 		}
 		if (status === "ended") {
 			await this.sessions.endRoomForAppointment(id)
+			// Legacy commission-hearing appointment rows never create notarized documents or ENB acts.
 			if (row.kind !== "commission_hearing") {
 				await this.markQuicksignProjectsCompletedWhenMeetingEnds(id, row.enpUserId)
 				this.populateNotarialRegistryOnMeetingEnd(id, row.enpUserId, now)

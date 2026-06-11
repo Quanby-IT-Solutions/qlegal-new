@@ -99,4 +99,33 @@ export class EnpCommissionApplicationsController {
 			}
 		)
 	}
+
+	@Implement(v1.enpCommissionApplication.grant)
+	async grant(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.enpCommissionApplication.grant).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
+			return this.service.grant(qlegal, input)
+		})
+	}
+
+	@Implement(v1.enpCommissionApplication.deny)
+	async deny(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.enpCommissionApplication.deny).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
+			return this.service.deny(qlegal, input)
+		})
+	}
+
+	@Implement(v1.enpCommissionApplication.getCommission)
+	async getCommission(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.enpCommissionApplication.getCommission).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.getCommission(qlegal, input)
+			}
+		)
+	}
 }

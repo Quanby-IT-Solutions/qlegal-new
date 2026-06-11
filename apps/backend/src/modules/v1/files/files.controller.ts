@@ -125,6 +125,36 @@ export class FilesController {
 		})
 	}
 
+	@Post("commission-opposition")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	async uploadCommissionOpposition(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ applicationId: string; fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q) {
+			throw new BadRequestException("Missing session")
+		}
+		this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		const body = req.body as Record<string, unknown>
+		const rawHearingRoomId = body["hearing_room_id"] ?? req.query["hearing_room_id"]
+		if (typeof rawHearingRoomId !== "string" || rawHearingRoomId.trim().length === 0) {
+			throw new BadRequestException("Form field `hearing_room_id` is required")
+		}
+		return this.filesService.uploadCommissionOpposition({
+			hearingRoomId: rawHearingRoomId.trim(),
+			userId: q.userId,
+			file,
+		})
+	}
+
 	@Get(":id")
 	@UseInterceptors(SessionContextInterceptor)
 	@UseGuards(FileObjectTenancyGuard)

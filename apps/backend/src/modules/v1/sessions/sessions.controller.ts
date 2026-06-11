@@ -95,7 +95,8 @@ export class SessionsController {
 				userId,
 				input.appointmentId,
 				input.guestInviteToken,
-				input.returnShell ?? "site"
+				input.returnShell ?? "site",
+				input.returnPath
 			)
 		})
 	}
