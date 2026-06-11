@@ -11,18 +11,25 @@ import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { adminNavItems } from "@/features/navigation/nav-config"
+import type { SiteRole } from "@/features/navigation/nav-config"
 
 const SIDEBAR_WIDTH_CLASS = "w-56"
+
+function sidebarNavItemsForRole(role: SiteRole | null): typeof adminNavItems {
+	return adminNavItems
+}
 
 interface AdminSidebarProps {
 	/** Hide sidebar below xl; used in compliance layout where mobile uses the header menu. */
 	desktopOnly?: boolean
+	role?: SiteRole | null
 }
 
-export function AdminSidebar({ desktopOnly = false }: AdminSidebarProps) {
+export function AdminSidebar({ desktopOnly = false, role = null }: AdminSidebarProps) {
 	const pathname = usePathname()
 	const signOut = useSignOutMutation()
 	const visibility = desktopOnly ? "hidden xl:flex" : "flex"
+	const navItems = sidebarNavItemsForRole(role)
 
 	return (
 		<>
@@ -37,7 +44,7 @@ export function AdminSidebar({ desktopOnly = false }: AdminSidebarProps) {
 					<Logo href="/admin" size="sm" text="qLegal Admin" />
 				</div>
 				<nav className="flex flex-1 flex-col gap-1 overflow-y-auto p-3">
-					{adminNavItems.map(item => (
+					{navItems.map(item => (
 						<Link
 							key={item.href}
 							href={item.href as Route}
@@ -53,6 +60,17 @@ export function AdminSidebar({ desktopOnly = false }: AdminSidebarProps) {
 					))}
 				</nav>
 				<div className="border-t p-3">
+					<Link
+						href={"/admin/profile" as Route}
+						className={cn(
+							"text-muted-foreground hover:bg-muted hover:text-foreground mb-2 block rounded-md px-3 py-2 text-sm font-medium transition-colors",
+							pathname === "/admin/profile"
+								? "bg-accent text-accent-foreground"
+								: undefined
+						)}
+					>
+						Profile & KYC
+					</Link>
 					<Button
 						variant="outline"
 						className="w-full justify-start gap-2"

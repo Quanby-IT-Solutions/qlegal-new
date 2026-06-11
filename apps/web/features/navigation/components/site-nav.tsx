@@ -28,6 +28,10 @@ import {
 	type NavItem,
 	type SiteRole,
 } from "@/features/navigation/nav-config"
+import { useNavigationLayout } from "@/features/navigation/context/navigation-layout-provider"
+import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
+import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
+import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 // Premium Inline SVGs for Visual Identity
@@ -265,20 +269,6 @@ const mockNotifications: Record<string, Notification[]> = {
 			urgency: "accent",
 		},
 	],
-	ena: [
-		{
-			id: "n1",
-			message: "Support ticket escalated: ENP Commission Sync Failure",
-			time: "10 min ago",
-			urgency: "critical",
-		},
-		{
-			id: "n2",
-			message: "Provisioning request pending for 3 new attorneys",
-			time: "3 hours ago",
-			urgency: "accent",
-		},
-	],
 	admin: [
 		{
 			id: "a1",
@@ -326,7 +316,6 @@ const mockQuickActions: Record<string, QuickAction[]> = {
 		{ label: "Start QuickSign Session", href: "/quicksign" },
 		{ label: "Appointments", href: "/appointments" },
 	],
-	ena: [{ label: "Register Notary" }, { label: "Provision User" }, { label: "View Reports" }],
 	admin: [
 		{ label: "Create System User", href: "/admin/users" },
 		{ label: "View System Health", href: "/admin" },
@@ -400,6 +389,22 @@ export function SiteNav({
 	}, [])
 
 	const activeRole: SiteRole = role || "client"
+	const { layout: navigationLayout } = useNavigationLayout()
+	const isEnpRole = activeRole === "enp" || activeRole === "attorney_enp"
+
+	if (isMeetingSessionPath(pathname)) {
+		return (
+			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
+				<SiteRealtimeClient />
+				<main className="flex flex-1 flex-col">{children}</main>
+			</div>
+		)
+	}
+
+	if (isEnpRole && navigationLayout === "sidebar") {
+		return <EnpSidebarShell user={user}>{children}</EnpSidebarShell>
+	}
+
 	const baseNavItems = getNavItemsByRole(activeRole)
 	const visibleNavItems = baseNavItems
 	const { primary: primaryNavItems, overflow: overflowNavItems } =
@@ -409,14 +414,8 @@ export function SiteNav({
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
 
-	const activeNotifications =
-		(mockNotifications[activeRole === "attorney_enp" ? "enp" : activeRole] ||
-			mockNotifications.client) ??
-		[]
-	const activeQuickActions =
-		(mockQuickActions[activeRole === "attorney_enp" ? "enp" : activeRole] ||
-			mockQuickActions.client) ??
-		[]
+	const activeNotifications = (mockNotifications[activeRole] || mockNotifications.client) ?? []
+	const activeQuickActions = (mockQuickActions[activeRole] || mockQuickActions.client) ?? []
 
 	// Urgency styling for notification dots
 	const getUrgencyColor = (urgency: Notification["urgency"]) => {
@@ -437,8 +436,6 @@ export function SiteNav({
 			case "enp":
 			case "attorney_enp":
 				return "from-primary to-accent shadow-purple-500/10 text-white font-medium"
-			case "ena":
-				return "from-purple-500 to-pink-500 shadow-pink-500/10 text-white font-medium"
 			case "admin":
 				return "bg-primary shadow-purple-950/20 text-white font-medium"
 			default:
@@ -453,8 +450,6 @@ export function SiteNav({
 			case "enp":
 			case "attorney_enp":
 				return "ENP"
-			case "ena":
-				return "ENA"
 			case "admin":
 				return "Admin"
 			case "witness":
@@ -767,7 +762,7 @@ export function SiteNav({
 												</div>
 												<div className="space-y-1 py-2">
 													<Link
-														href="/profile"
+														href={profilePathForSiteRole(activeRole)}
 														onClick={() => setUserMenuOpen(false)}
 														className="text-muted-foreground hover:text-foreground hover:bg-muted flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors"
 													>
@@ -775,7 +770,7 @@ export function SiteNav({
 														My Profile
 													</Link>
 													<Link
-														href="/profile?focus=settings"
+														href="/settings"
 														onClick={() => setUserMenuOpen(false)}
 														className="text-muted-foreground hover:text-foreground hover:bg-muted flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors"
 													>
@@ -783,7 +778,7 @@ export function SiteNav({
 														Settings
 													</Link>
 													<Link
-														href="/profile?focus=kyc"
+														href={profilePathForSiteRole(activeRole, { focus: "kyc" })}
 														onClick={() => setUserMenuOpen(false)}
 														className="text-muted-foreground hover:text-foreground hover:bg-muted flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors"
 													>

@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	AdvanceDocumentReviewQuicksignResponseSchema,
 	ApproveDocumentReviewRequestResponseSchema,
 	ApproveDocumentReviewRequestSchema,
 	CreateDocumentReviewRequestSchema,
@@ -45,11 +46,22 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/approve",
 			summary:
-				"ENP approves the review and auto-creates a confirmed appointment with the docs attached",
+				"ENP approves the review: REN creates a meeting, IEN starts a QuickSign document queue",
 			tags: ["Document Review Requests"],
 		})
 		.input(ApproveDocumentReviewRequestSchema)
 		.output(ApproveDocumentReviewRequestResponseSchema),
+
+	advanceQuicksign: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/quicksign-next",
+			summary:
+				"After the current IEN QuickSign document is fully signed, start the next document from the same review",
+			tags: ["Document Review Requests"],
+		})
+		.input(DocumentReviewRequestIdSchema)
+		.output(AdvanceDocumentReviewQuicksignResponseSchema),
 
 	reject: oc
 		.route({

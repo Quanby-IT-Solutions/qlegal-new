@@ -14,6 +14,7 @@ import type {
 	DirectorySearchInput,
 	ListAppointmentsInput,
 	MeetingFeeBreakdown,
+	MeetingPaymentBrands,
 	MeetingPaymentStatus,
 	MeetingRecording,
 	NotaryDirectoryEntry,
@@ -39,6 +40,12 @@ import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter
 import { isHitpayPaymentRequestCompleted } from "@/services/hitpay/hitpay-get-payment-request"
 import { hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
 import { HitpayService } from "@/services/hitpay/hitpay.service"
+import { TlpeService } from "@/services/tlpe/tlpe.service"
+import {
+	isTlpeBrandUnavailableOnTestApi,
+	tlpeBrandUnavailableMessage,
+} from "@/services/tlpe/tlpe-brand-availability"
+import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
@@ -47,6 +54,13 @@ import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
+import {
+	getMeetingPaymentProvider,
+	isMeetingPaymentDevSimulateAllowed,
+	isMeetingPaymentProviderConfigured,
+	meetingPaymentProviderLabel,
+	type MeetingPaymentProviderName,
+} from "./lib/meeting-payment-provider"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
@@ -128,6 +142,7 @@ export class AppointmentsService {
 		private readonly enpDocTypes: EnpDocumentTypesService,
 		private readonly doconchainProvision: DoconchainProjectProvisionService,
 		private readonly hitpay: HitpayService,
+		private readonly tlpe: TlpeService,
 		@Inject(forwardRef(() => getSessionsService()))
 		private readonly sessions: SessionsService
 	) {}
@@ -1623,13 +1638,26 @@ export class AppointmentsService {
 	private meetingPaymentMetadata(row: typeof paymentIntents.$inferSelect): {
 		qrCode: string | null
 		checkoutUrl: string | null
+		paymentBrandLabel: string | null
 	} {
 		const meta = row.metadata
-		if (!meta || typeof meta !== "object") return { qrCode: null, checkoutUrl: null }
+		if (!meta || typeof meta !== "object")
+			return { qrCode: null, checkoutUrl: null, paymentBrandLabel: null }
 		const m = meta as Record<string, unknown>
 		const qrCode = typeof m.qrCode === "string" ? m.qrCode : null
 		const checkoutUrl = typeof m.checkoutUrl === "string" ? m.checkoutUrl : null
-		return { qrCode, checkoutUrl }
+		const paymentBrandLabel =
+			typeof m.paymentBrandLabel === "string" ? m.paymentBrandLabel : null
+		return { qrCode, checkoutUrl, paymentBrandLabel }
+	}
+
+	private intentPaymentProvider(
+		intent: typeof paymentIntents.$inferSelect | null
+	): MeetingPaymentProviderName {
+		if (intent?.provider === "hitpay" || intent?.provider === "tlpe") {
+			return intent.provider
+		}
+		return getMeetingPaymentProvider()
 	}
 
 	private shapeMeetingPaymentStatus(
@@ -1640,7 +1668,7 @@ export class AppointmentsService {
 		const totalFeePhp = breakdown.totalPhp
 		const required = breakdown.notarialFeePhp > 0
 		const paid = !required || intent?.status === "succeeded"
-		const meta = intent ? this.meetingPaymentMetadata(intent) : { qrCode: null, checkoutUrl: null }
+		const meta = intent ? this.meetingPaymentMetadata(intent) : { qrCode: null, checkoutUrl: null, paymentBrandLabel: null }
 		const intentAmountPhp =
 			intent && typeof intent.amount === "number" ? Math.floor(intent.amount) : null
 		const qrStaleFinal =
@@ -1649,6 +1677,7 @@ export class AppointmentsService {
 			intentAmountPhp !== null &&
 			intentAmountPhp !== totalFeePhp &&
 			(intent.status === "pending" || intent.status === "processing")
+		const paymentProvider = this.intentPaymentProvider(intent)
 
 		return {
 			appointmentId,
@@ -1661,7 +1690,11 @@ export class AppointmentsService {
 			qrCode: paid || qrStaleFinal ? null : meta.qrCode,
 			checkoutUrl: paid || qrStaleFinal ? null : meta.checkoutUrl,
 			qrStale: qrStaleFinal,
-			sandboxTestMode: hitpayDevSandboxTestEnabled(),
+			paymentProvider,
+			sandboxTestMode:
+				paymentProvider === "hitpay" ? hitpayDevSandboxTestEnabled() : undefined,
+			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
+			selectedPaymentBrand: meta.paymentBrandLabel,
 		}
 	}
 
@@ -1718,16 +1751,29 @@ export class AppointmentsService {
 	}
 
 	/**
-	 * HitPay marks payments completed immediately, but webhooks may not reach localhost
-	 * (or webhook URL was never set on the payment request). Poll HitPay when checking status.
+	 * Poll remote provider when webhooks may not reach localhost.
 	 */
+	private async trySyncMeetingPaymentFromRemote(
+		intent: typeof paymentIntents.$inferSelect,
+		apt: { clientUserId: string; enpUserId: string }
+	): Promise<typeof paymentIntents.$inferSelect | null> {
+		if (intent.purpose !== "meeting_session") return null
+		if (intent.status !== "pending" && intent.status !== "processing") return null
+
+		if (intent.provider === "tlpe") {
+			return this.trySyncMeetingPaymentFromTlpe(intent, apt)
+		}
+		if (intent.provider === "hitpay") {
+			return this.trySyncMeetingPaymentFromHitpay(intent, apt)
+		}
+		return null
+	}
+
 	private async trySyncMeetingPaymentFromHitpay(
 		intent: typeof paymentIntents.$inferSelect,
 		apt: { clientUserId: string; enpUserId: string }
 	): Promise<typeof paymentIntents.$inferSelect | null> {
 		if (!this.hitpay.isConfigured()) return null
-		if (intent.purpose !== "meeting_session") return null
-		if (intent.status !== "pending" && intent.status !== "processing") return null
 
 		const externalId = intent.externalId?.trim()
 		if (!externalId) return null
@@ -1760,6 +1806,37 @@ export class AppointmentsService {
 			this.log.warn(`HitPay payment sync failed for intent ${intent.id}: ${msg}`)
 			return null
 		}
+	}
+
+	private async trySyncMeetingPaymentFromTlpe(
+		intent: typeof paymentIntents.$inferSelect,
+		apt: { clientUserId: string; enpUserId: string }
+	): Promise<typeof paymentIntents.$inferSelect | null> {
+		if (!this.tlpe.isConfigured()) return null
+
+		const candidates = [
+			intent.externalId?.trim(),
+			intent.id.trim(),
+		].filter((id): id is string => Boolean(id))
+		if (!candidates.length) return null
+
+		for (const transactionId of [...new Set(candidates)]) {
+			try {
+				const remote = await this.tlpe.syncPayment(transactionId)
+				if (!remote.paid) continue
+
+				return await this.markMeetingPaymentIntentSucceeded(
+					intent,
+					apt.clientUserId,
+					apt.enpUserId,
+					remote.transactionId
+				)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(`TLPE payment sync failed for intent ${intent.id} (${transactionId}): ${msg}`)
+			}
+		}
+		return null
 	}
 
 	/** Cancel in-flight HitPay requests when session document fees change. */
@@ -1811,7 +1888,7 @@ export class AppointmentsService {
 		}
 		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 		if (active) {
-			const synced = await this.trySyncMeetingPaymentFromHitpay(active, {
+			const synced = await this.trySyncMeetingPaymentFromRemote(active, {
 				clientUserId: row.clientUserId,
 				enpUserId: row.enpUserId,
 			})
@@ -1821,9 +1898,50 @@ export class AppointmentsService {
 		return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null)
 	}
 
-	async createMeetingPayment(
+	async listMeetingPaymentBrands(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string
+	): Promise<MeetingPaymentBrands> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select({ clientUserId: appointments.clientUserId, status: appointments.status })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+		if (ctx.userId !== row.clientUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client for this appointment can view payment brands",
+			})
+		}
+		if (row.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Payment brands are only available while the meeting is in session",
+			})
+		}
+
+		const provider = getMeetingPaymentProvider()
+		if (provider !== "tlpe" || !this.tlpe.isConfigured()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "AltPayNet TLPE is not configured on this server",
+			})
+		}
+
+		try {
+			return await this.tlpe.listPaymentBrands()
+		} catch (e) {
+			const message = e instanceof Error ? e.message : "Could not load TLPE payment brands"
+			throw new ORPCError("BAD_GATEWAY", { message })
+		}
+	}
+
+	async createMeetingPayment(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		paymentOptionCode?: string
 	): Promise<CreateMeetingPaymentResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -1859,9 +1977,10 @@ export class AppointmentsService {
 			return { ...shaped, paymentIntentId: existingPaid.id, status: existingPaid.status }
 		}
 
-		if (!this.hitpay.isConfigured()) {
+		const provider = getMeetingPaymentProvider()
+		if (!isMeetingPaymentProviderConfigured(provider)) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "HitPay is not configured on this server",
+				message: `${meetingPaymentProviderLabel(provider)} is not configured on this server`,
 			})
 		}
 
@@ -1893,7 +2012,7 @@ export class AppointmentsService {
 				status: "pending",
 				description: `Meeting session fees · ${row.title}`,
 				purpose: "meeting_session",
-				provider: "hitpay",
+				provider,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -1904,40 +2023,80 @@ export class AppointmentsService {
 		}
 
 		try {
-			const hitpayResult = await this.hitpay.createQrphPaymentRequest({
-				amountPhp: breakdown.totalPhp,
-				referenceNumber: intent.id,
-				purpose: `Meeting fees · ${row.title}`,
-				email: clientUser?.email ?? undefined,
-				name: clientUser?.name ?? undefined,
-			})
+			if (provider === "tlpe") {
+				const explicitPreference = paymentOptionCode?.trim()
+				const resolvedOption = explicitPreference
+					? await resolveTlpePaymentOption(explicitPreference)
+					: await resolveTlpePaymentOption()
 
-			const [updated] = await db
-				.update(paymentIntents)
-				.set({
-					externalId: hitpayResult.id,
-					status: "processing",
-					metadata: {
-						feeBreakdown: breakdown,
-						qrCode: hitpayResult.qrCode,
-						checkoutUrl: hitpayResult.checkoutUrl ?? hitpayResult.url,
-						hitpayStatus: hitpayResult.status,
+				if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
+					throw new ORPCError("BAD_REQUEST", {
+						message: tlpeBrandUnavailableMessage(explicitPreference),
+					})
+				}
+
+				if (explicitPreference && !resolvedOption) {
+					throw new ORPCError("BAD_REQUEST", {
+						message: `Payment brand "${explicitPreference}" is not available from AltPayNet`,
+					})
+				}
+
+				const tlpeResult = await this.tlpe.createEasyPaymentLink({
+					amountPhp: breakdown.totalPhp,
+					transactionId: intent.id,
+					description: `Meeting fees · ${row.title}`,
+					customer: {
+						email: clientUser?.email,
+						name: clientUser?.name,
 					},
-					updatedAt: new Date(),
+					convenienceFixedFeePhp: breakdown.processingFeePhp,
+					// Pass brand label — TLPE option JWTs expire between GET /options calls.
+					paymentOptionCode: resolvedOption?.value ?? explicitPreference,
 				})
-				.where(eq(paymentIntents.id, intent.id))
-				.returning()
 
-			const finalRow = updated ?? intent
-			const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalRow)
-			return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
+				const tlpeExternalId =
+					"tlpeTransactionId" in tlpeResult && typeof tlpeResult.tlpeTransactionId === "string"
+						? tlpeResult.tlpeTransactionId
+						: tlpeResult.transactionId
+
+				const [updated] = await db
+					.update(paymentIntents)
+					.set({
+						externalId: tlpeExternalId,
+						status: "processing",
+						metadata: {
+							feeBreakdown: breakdown,
+							checkoutUrl: tlpeResult.link,
+							merchantReferenceId: intent.id,
+							paymentOptionCode: resolvedOption?.code ?? null,
+							paymentBrandLabel: resolvedOption?.value ?? null,
+						},
+						updatedAt: new Date(),
+					})
+					.where(eq(paymentIntents.id, intent.id))
+					.returning()
+
+				const finalRow = updated ?? intent
+				const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalRow)
+				return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
+			}
+
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "HitPay meeting payments are disabled; configure AltPayNet TLPE",
+			})
 		} catch (e) {
 			await db
 				.update(paymentIntents)
 				.set({ status: "failed", updatedAt: new Date() })
 				.where(eq(paymentIntents.id, intent.id))
+			if (e instanceof ORPCError) throw e
 			const msg = e instanceof Error ? e.message : String(e)
-			throw new ORPCError("BAD_GATEWAY", { message: `HitPay payment request failed: ${msg}` })
+			if (msg.includes("is not available on the AltPayNet TLPE test API")) {
+				throw new ORPCError("BAD_REQUEST", { message: msg })
+			}
+			throw new ORPCError("BAD_GATEWAY", {
+				message: `${meetingPaymentProviderLabel(provider)} payment request failed: ${msg}`,
+			})
 		}
 	}
 
@@ -1949,9 +2108,13 @@ export class AppointmentsService {
 		ctx: QlegalSessionContext | null,
 		appointmentId: string
 	): Promise<MeetingPaymentStatus> {
-		if (!hitpayDevSandboxTestEnabled()) {
+		const provider = getMeetingPaymentProvider()
+		if (!isMeetingPaymentDevSimulateAllowed(provider)) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "Meeting payment simulation is only available in development with HitPay sandbox",
+				message:
+					provider === "hitpay"
+						? "Meeting payment simulation is only available in development with HitPay sandbox"
+						: "Meeting payment simulation is only available in development with TLPE test API",
 			})
 		}
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
@@ -2020,7 +2183,7 @@ export class AppointmentsService {
 					paidAt: now,
 					description: `Meeting session fees · ${row.title} (sandbox simulated)`,
 					purpose: "meeting_session",
-					provider: "hitpay",
+					provider,
 					metadata: { feeBreakdown: breakdown, simulatedSandbox: true },
 					createdAt: now,
 					updatedAt: now,
@@ -2113,6 +2276,8 @@ export class AppointmentsService {
 				})
 			}
 		} else if (status === "in_session") {
+			// Legacy-only compatibility: active commission hearings now use CommissionHearingsService.
+			const isLegacyCommissionHearingAppointment = row.kind === "commission_hearing"
 			const isParticipant = isAssignedEnp || isAssignedClient
 			if (!isParticipant) {
 				throw new ORPCError("FORBIDDEN", {
@@ -2129,36 +2294,53 @@ export class AppointmentsService {
 					message: "Only confirmed appointments can move to in session",
 				})
 			}
-			// Only the assigned ENP may transition confirmed → in_session.
-			// Clients can join only once the notary has opened the session.
-			if (!isAssignedEnp) {
-				throw new ORPCError("FORBIDDEN", {
-					message: "Only the notary can start this meeting",
-				})
+			if (isLegacyCommissionHearingAppointment) {
+				if (!isAssignedClient) {
+					throw new ORPCError("FORBIDDEN", {
+						message: "Only the Electronic Notary Administrator can start this hearing",
+					})
+				}
+			} else {
+				// Only the assigned ENP may transition confirmed → in_session.
+				// Clients can join only once the notary has opened the session.
+				if (!isAssignedEnp) {
+					throw new ORPCError("FORBIDDEN", {
+						message: "Only the notary can start this meeting",
+					})
+				}
+				const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
+				if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+				const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+				if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
+				const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+				if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 			}
-			const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
-			if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
-			const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
-			if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
-			const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
-			if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 		} else if (status === "ended") {
-			if (!isAssignedEnp) {
-				throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can end the session" })
+			// Legacy-only compatibility: active commission hearings now use CommissionHearingsService.
+			const isLegacyCommissionHearingAppointment = row.kind === "commission_hearing"
+			const canEnd = isAssignedEnp || (isLegacyCommissionHearingAppointment && isAssignedClient)
+			if (!canEnd) {
+				throw new ORPCError("FORBIDDEN", {
+					message: isLegacyCommissionHearingAppointment
+						? "Only the ENA or applicant can end this hearing"
+						: "Only the assigned ENP can end the session",
+				})
 			}
 			if (row.status !== "in_session") {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Only an in-session appointment can be ended",
 				})
 			}
-			await this.assertMeetingPaymentCompleteForEnd(id)
-			if (row.enbSigningStatus !== "completed") {
-				throw new ORPCError("BAD_REQUEST", {
-					message:
-						row.enbSigningStatus === "active"
-							? "All principals must sign the ENB before you can end the session"
-							: "Complete notarization and collect ENB signatures before ending the session",
-				})
+			if (!isLegacyCommissionHearingAppointment) {
+				await this.assertMeetingPaymentCompleteForEnd(id)
+				if (row.enbSigningStatus !== "completed") {
+					throw new ORPCError("BAD_REQUEST", {
+						message:
+							row.enbSigningStatus === "active"
+								? "All principals must sign the ENB before you can end the session"
+								: "Complete notarization and collect ENB signatures before ending the session",
+					})
+				}
 			}
 		} else {
 			throw new ORPCError("BAD_REQUEST", {
@@ -2203,8 +2385,11 @@ export class AppointmentsService {
 		}
 		if (status === "ended") {
 			await this.sessions.endRoomForAppointment(id)
-			await this.markQuicksignProjectsCompletedWhenMeetingEnds(id, row.enpUserId)
-			this.populateNotarialRegistryOnMeetingEnd(id, row.enpUserId, now)
+			// Legacy commission-hearing appointment rows never create notarized documents or ENB acts.
+			if (row.kind !== "commission_hearing") {
+				await this.markQuicksignProjectsCompletedWhenMeetingEnds(id, row.enpUserId)
+				this.populateNotarialRegistryOnMeetingEnd(id, row.enpUserId, now)
+			}
 		}
 
 		const shaped = (await this.shapeMany([updated]))[0]!

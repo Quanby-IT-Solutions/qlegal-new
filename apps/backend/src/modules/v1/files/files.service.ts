@@ -1,16 +1,19 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
-import { createReadStream } from "node:fs"
-import { unlink, writeFile } from "node:fs/promises"
+import { createReadStream, createWriteStream } from "node:fs"
+import { stat, unlink, writeFile } from "node:fs/promises"
 import * as os from "node:os"
 import { basename, join } from "node:path"
-import { finished } from "node:stream/promises"
+import { finished, pipeline } from "node:stream/promises"
 import { and, eq, inArray, isNull } from "drizzle-orm"
 import type { Express, Response } from "express"
 
 import {
 	appointmentDocuments,
 	appointments,
+	commissionHearingRooms,
+	enpCommissionApplicationDocuments,
+	enpCommissionApplications,
 	enpProfiles,
 	fileObjects,
 	users,
@@ -59,6 +62,8 @@ const PURPOSES = [
 	"generated_certificate",
 	"registry_pdf",
 	"appointment_attachment",
+	"commission_application",
+	"commission_opposition",
 	"compliance_export",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
@@ -183,6 +188,46 @@ export class FilesService {
 		})
 	}
 
+	async uploadCommissionOpposition(args: {
+		hearingRoomId: string
+		userId: string
+		file: Express.Multer.File
+	}): Promise<{ applicationId: string; fileObjectId: string }> {
+		const [hearing] = await db
+			.select({
+				applicationId: commissionHearingRooms.applicationId,
+				status: commissionHearingRooms.status,
+				subOrgId: enpCommissionApplications.subOrgId,
+			})
+			.from(commissionHearingRooms)
+			.innerJoin(
+				enpCommissionApplications,
+				eq(enpCommissionApplications.id, commissionHearingRooms.applicationId)
+			)
+			.where(eq(commissionHearingRooms.id, args.hearingRoomId))
+			.limit(1)
+
+		if (!hearing) {
+			throw new NotFoundException("Hearing not found")
+		}
+		if (hearing.status === "ended" || hearing.status === "cancelled") {
+			throw new BadRequestException("Opposition documents cannot be uploaded for this hearing")
+		}
+
+		const uploaded = await this.uploadMultipart({
+			subOrgId: hearing.subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "commission_opposition",
+		})
+
+		return {
+			applicationId: hearing.applicationId,
+			fileObjectId: uploaded.fileObjectId,
+		}
+	}
+
 	async getActiveRecordForTenant(fileId: string, subOrgIds: string[]) {
 		const [row] = await db
 			.select()
@@ -236,6 +281,35 @@ export class FilesService {
 				: await isSessionRoomGuestForAppointment(appointment.appointmentId, ctx.userId)
 			if (isParty || isGuest) {
 				return row
+			}
+		}
+
+		const [commissionDoc] = await db
+			.select({ applicationId: enpCommissionApplicationDocuments.applicationId })
+			.from(enpCommissionApplicationDocuments)
+			.where(eq(enpCommissionApplicationDocuments.fileObjectId, fileId))
+			.limit(1)
+
+		if (commissionDoc) {
+			const [application] = await db
+				.select({
+					applicantUserId: enpCommissionApplications.applicantUserId,
+					subOrgId: enpCommissionApplications.subOrgId,
+				})
+				.from(enpCommissionApplications)
+				.where(eq(enpCommissionApplications.id, commissionDoc.applicationId))
+				.limit(1)
+
+			if (application) {
+				if (application.applicantUserId === ctx.userId) {
+					return row
+				}
+				if (ctx.role === "admin" || ctx.role === "super_admin") {
+					return row
+				}
+				if (ctx.role === "sub_org_admin" && ctx.subOrgIds.includes(application.subOrgId)) {
+					return row
+				}
 			}
 		}
 
@@ -315,6 +389,61 @@ export class FilesService {
 			throw new NotFoundException()
 		}
 		return this.storage.openReadStream(row.bucket, row.s3Key)
+	}
+
+	/**
+	 * Clone a review attachment into a new `qs_original` owned by the ENP (for IEN QuickSign queue).
+	 */
+	async copyReviewAttachmentToQsOriginal(args: {
+		sourceFileId: string
+		enpUserId: string
+		subOrgId: string
+		displayName?: string
+	}): Promise<{ fileObjectId: string }> {
+		const [source] = await db
+			.select()
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, args.sourceFileId),
+					eq(fileObjects.purpose, "appointment_attachment"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!source) {
+			throw new BadRequestException("Source review document was not found")
+		}
+
+		const { stream, contentType } = await this.openDownloadStreamById(args.sourceFileId)
+		const ext = source.mime?.includes("pdf") ? ".pdf" : ""
+		const tmpPath = join(os.tmpdir(), `qs-copy-${randomUUID()}${ext}`)
+		try {
+			await pipeline(stream, createWriteStream(tmpPath))
+			const fileStats = await stat(tmpPath)
+			const originalName = safeOriginalName(
+				args.displayName?.trim() || basename(source.s3Key) || `document${ext || ".pdf"}`
+			)
+			const file = {
+				path: tmpPath,
+				mimetype: contentType || source.mime || "application/pdf",
+				size: fileStats.size,
+				originalname: originalName,
+			} as Express.Multer.File
+			return await this.uploadMultipart({
+				subOrgId: args.subOrgId,
+				userId: args.enpUserId,
+				file,
+				rawBucket: "qlegal-documents",
+				rawPurpose: "qs_original",
+			})
+		} finally {
+			try {
+				await unlink(tmpPath)
+			} catch {
+				/* temp cleanup */
+			}
+		}
 	}
 
 	/** Persist a sealed notarized PDF (from DocOnChain) under the ENP sub-org. */

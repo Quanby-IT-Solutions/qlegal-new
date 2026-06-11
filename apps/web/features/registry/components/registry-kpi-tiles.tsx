@@ -16,7 +16,7 @@ export function RegistryKpiTiles({ total, monthly, pendingSync }: RegistryKpiTil
 	]
 
 	return (
-		<div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+		<div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
 			{tiles.map(t => (
 				<Card key={t.label} size="sm">
 					<CardHeader className="pb-1">

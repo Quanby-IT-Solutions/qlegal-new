@@ -3,7 +3,12 @@ import { z } from "zod"
 import { PaymentIntentStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
 
-export const PaymentIntentPurposeEnum = z.enum(["exam_retake", "meeting_session", "other"])
+export const PaymentIntentPurposeEnum = z.enum([
+	"exam_retake",
+	"meeting_session",
+	"commission_hearing",
+	"other",
+])
 
 export const PaymentIntentSchema = z.object({
 	id: z.string(),

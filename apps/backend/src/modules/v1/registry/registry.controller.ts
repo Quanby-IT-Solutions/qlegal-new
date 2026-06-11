@@ -28,7 +28,11 @@ async function resolveRegistryEnpUserId(
 
 	const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
 
-	if (qlegal?.role === "admin" || qlegal?.role === "sub_org_admin") {
+	if (
+		qlegal?.role === "admin" ||
+		qlegal?.role === "super_admin" ||
+		qlegal?.role === "sub_org_admin"
+	) {
 		throw new ORPCError("FORBIDDEN", { message: "Notary (ENP) access required" })
 	}
 	if (qlegal?.role === "client") {

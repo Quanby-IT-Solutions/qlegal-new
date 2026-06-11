@@ -5,6 +5,10 @@ Last updated: 2026-05-29
 Scope: Meeting document fees paid via HitPay QRPH before ending/leaving a session.
        (Separate from exam_retake payments and the generic gateway webhook.)
 
+Provider switch (2026-06): Default meeting provider is TLPE (MEETING_PAYMENT_PROVIDER=tlpe).
+  Set MEETING_PAYMENT_PROVIDER=hitpay to use this integration without removing TLPE code.
+  See apps/backend/src/services/tlpe/TLPE_IMPLEMENTATION.txt
+
 ================================================================================
 1. OVERVIEW
 ================================================================================

@@ -132,15 +132,22 @@ export class SessionsService {
 
 		const isEnp = ctx.userId === apt.enpUserId
 		const isClient = ctx.userId === apt.clientUserId
+		const isLegacyCommissionHearingAppointment = apt.kind === "commission_hearing"
 
 		const lobbyMeta = await this.loadLobbyAppointmentMeta(apt)
 
 		if (isEnp || isClient) {
 			const role = isEnp ? "enp" : "client"
-			const profileKyc = await assertProfileKycVerified(ctx.userId, role)
-			if (!profileKyc.ok) return { kind: "identity_required", detail: profileKyc.detail }
-			const govId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
-			if (!govId.ok) return { kind: "identity_required", detail: govId.detail }
+			// Legacy-only compatibility: pre-dedicated ENA hearings used appointment rows with
+			// the ENA in the client slot. New hearings use commission_hearing_rooms instead.
+			if (!(isLegacyCommissionHearingAppointment && isClient)) {
+				const profileKyc = await assertProfileKycVerified(ctx.userId, role)
+				if (!profileKyc.ok) return { kind: "identity_required", detail: profileKyc.detail }
+			}
+			if (!isLegacyCommissionHearingAppointment) {
+				const govId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+				if (!govId.ok) return { kind: "identity_required", detail: govId.detail }
+			}
 			const liveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId)
 			if (!liveness.ok) return { kind: "identity_required", detail: liveness.detail }
 			const displayName = await this.loadDisplayName(ctx.userId)

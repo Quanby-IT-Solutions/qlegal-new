@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import Link from "next/link"
 import {
 	Award04FreeIcons,
@@ -33,13 +34,13 @@ import { format } from "date-fns"
 import { toast } from "sonner"
 
 import type {
-	Appointment,
+	EnpCommissionApplication,
 	LmsTrainingCertificate,
 	MaintenanceWindow,
 	UserProfile,
 } from "@repo/contracts"
 
-import { ErrorState, LoadingState } from "@/core/components/shared-states"
+import { ErrorState } from "@/core/components/shared-states"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -64,6 +65,8 @@ import { BecomeEnpCard } from "@/features/dashboard/components/become-enp-card"
 import { DocumentVerifierCard } from "@/features/dashboard/components/document-verifier-card"
 import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-certificate-view-modal"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
+import { useMyEnpCommissionApplicationsQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
+import { CommissionSummaryHearingNotice } from "@/features/enp-commission-application/components/commission-summary-hearing-notice"
 import {
 	downloadLmsCertificate,
 	isLmsCertificateDownloadAvailable,
@@ -75,6 +78,7 @@ import {
 	useLmsTrainingCertificateQuery,
 	useSyncLmsCourseCompletionMutation,
 } from "@/features/onboarding/api/lms-training.hooks"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 import { env } from "@/env"
 
 const SC_EFILING_URL = "https://efiling.sc.judiciary.gov.ph"
@@ -320,7 +324,7 @@ function StatCard({
 		<Card className="border-border shadow-sm transition-colors">
 			<CardHeader className="pb-2">
 				<div className="flex items-start justify-between gap-3">
-					<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
+					<p className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wide">
 						{label}
 					</p>
 					<span
@@ -333,7 +337,7 @@ function StatCard({
 				</div>
 				<div className="flex items-center gap-2">
 					{statusDot(tone)}
-					<p className="text-foreground text-base leading-snug font-semibold">{title}</p>
+					<p className="text-foreground text-base font-semibold leading-snug">{title}</p>
 				</div>
 			</CardHeader>
 			<CardContent className="text-muted-foreground pt-0 text-sm leading-relaxed">
@@ -352,6 +356,47 @@ function CardTitleWithIcon({ icon, children }: { icon: HugeIcon; children: React
 			<CardTitle className="text-base">{children}</CardTitle>
 		</div>
 	)
+}
+
+function commissionApplicationAction(application: EnpCommissionApplication | null): {
+	href: Route
+	label: string
+	variant: "default" | "outline"
+} {
+	const fallbackHref = "/enp-commission-application" as Route
+	if (!application) {
+		return { href: fallbackHref, label: "Submit requirements", variant: "default" }
+	}
+
+	const lobbyPath = application.summaryHearing.lobbyPath?.trim()
+	const outcomePath = application.summaryHearing.roomId
+		? (`/commission-hearings/${application.summaryHearing.roomId}/notice` as Route)
+		: null
+	if (
+		outcomePath &&
+		(application.hearingStatus === "ended" ||
+			application.status === "approved" ||
+			application.status === "rejected")
+	) {
+		return {
+			href: outcomePath,
+			label: "View hearing outcome",
+			variant: "default",
+		}
+	}
+	if (application.status === "hearing_scheduled" && lobbyPath) {
+		return {
+			href: lobbyPath as Route,
+			label: "Open hearing lobby",
+			variant: "default",
+		}
+	}
+
+	if (application.status === "rejected") {
+		return { href: fallbackHref, label: "Review application", variant: "default" }
+	}
+
+	return { href: fallbackHref, label: "View submitted requirements", variant: "outline" }
 }
 
 function ProfileHeaderCard({ profile }: { profile: UserProfile }) {
@@ -418,6 +463,12 @@ function issuedLmsCertificate(
 }
 
 function EnpDashboard({ profile }: { profile: UserProfile }) {
+	const commissionAppsQ = useMyEnpCommissionApplicationsQuery()
+	const latestCommissionApplication = commissionAppsQ.data?.[0] ?? null
+	const latestCommissionHearing = latestCommissionApplication?.summaryHearing.scheduledAt
+		? latestCommissionApplication.summaryHearing
+		: commissionAppsQ.data?.find(app => app.summaryHearing.scheduledAt)?.summaryHearing
+	const commissionAction = commissionApplicationAction(latestCommissionApplication)
 	const queryClient = useQueryClient()
 	const [certificateModalOpen, setCertificateModalOpen] = React.useState(false)
 	const apptQ = useAppointmentsQuery({ page: 1, limit: 1 })
@@ -530,6 +581,10 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			/>
 			<ProfileHeaderCard profile={profile} />
 
+			{latestCommissionHearing?.scheduledAt ? (
+				<CommissionSummaryHearingNotice hearing={latestCommissionHearing} />
+			) : null}
+
 			{/* Status tiles — onboarding through SC commission */}
 			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
 				<StatCard
@@ -573,6 +628,31 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			{/* ENP profile completeness reminder for Supreme Court sync */}
 			<EnpProfileReminder profile={profile} />
 
+			{certified ? (
+				<Card className="border-border shadow-sm">
+					<CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+						<div className="space-y-1">
+							<CardTitleWithIcon icon={CourtHouseFreeIcons}>
+								Electronic Notarial Commission
+							</CardTitleWithIcon>
+							<CardDescription className="text-muted-foreground pl-[42px] text-sm leading-relaxed">
+								Submit your personal qualifications, supporting documents, and undertakings to the
+								Electronic Notary Administrator (ENA) for commission processing.
+							</CardDescription>
+						</div>
+						<Link
+							href={commissionAction.href}
+							className={buttonVariants({
+								variant: commissionAction.variant,
+								className: "shrink-0",
+							})}
+						>
+							{commissionAction.label}
+						</Link>
+					</CardHeader>
+				</Card>
+			) : null}
+
 			{/* Certificate */}
 			<Card className="border-border shadow-sm">
 				<CardHeader>
@@ -587,7 +667,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 					) : null}
 				</CardHeader>
 				<CardContent className="space-y-4">
-					<div className="bg-muted/40 border-border/60 rounded-md border px-3 py-2.5 font-mono text-sm break-all">
+					<div className="bg-muted/40 border-border/60 break-all rounded-md border px-3 py-2.5 font-mono text-sm">
 						{certId}
 					</div>
 					{qlearnCert ? (
@@ -646,7 +726,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 				<CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
 					<CardTitleWithIcon icon={Shield01FreeIcons}>Identity Verification</CardTitleWithIcon>
 					<Link
-						href="/profile?focus=kyc"
+						href={profilePath(profile.role, { focus: "kyc" })}
 						className={buttonVariants({ variant: "outline", size: "sm" })}
 					>
 						Redo KYC Verification
@@ -702,6 +782,16 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 								<p className="mb-2 text-sm font-medium">Required steps after certification:</p>
 								<ul className="text-muted-foreground list-inside list-disc space-y-1 text-sm leading-relaxed">
 									<li>
+										Submit your{" "}
+										<Link
+											href="/enp-commission-application"
+											className="text-primary font-medium underline underline-offset-2"
+										>
+											application for electronic notarial commission
+										</Link>{" "}
+										to the Electronic Notary Administrator (ENA)
+									</li>
+									<li>
 										Print your ENP certificate and submit it to the Supreme Court of the Philippines
 									</li>
 									<li>
@@ -722,11 +812,20 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 						) : null}
 						{scDetail.showPendingActions ? (
 							<div className="flex flex-wrap gap-2 pt-2">
+								<Link
+									href={commissionAction.href}
+									className={buttonVariants({
+										size: "default",
+										variant: commissionAction.variant,
+									})}
+								>
+									{commissionAction.label}
+								</Link>
 								<a
 									href={SC_EFILING_URL}
 									target="_blank"
 									rel="noopener noreferrer"
-									className={buttonVariants({ size: "default" })}
+									className={buttonVariants({ variant: "outline", size: "default" })}
 								>
 									Go to SC e-Filing Portal
 								</a>
@@ -746,7 +845,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 
 			{/* Notarization Services */}
 			<section className="space-y-3">
-				<div className="text-muted-foreground flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
+				<div className="text-muted-foreground flex items-center gap-2 text-sm font-semibold uppercase tracking-wide">
 					<HugeiconsIcon icon={StampFreeIcons} className="size-4" strokeWidth={2} />
 					Notarization Services
 				</div>
@@ -843,7 +942,7 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 						</CardDescription>
 					</div>
 					<Link
-						href="/profile?focus=kyc"
+						href={profilePath(profile.role, { focus: "kyc" })}
 						className={buttonVariants({ variant: "outline", size: "sm" })}
 					>
 						Open KYC in profile
@@ -884,7 +983,7 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 
 			{/* Quick actions */}
 			<section className="space-y-3">
-				<div className="text-muted-foreground flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
+				<div className="text-muted-foreground flex items-center gap-2 text-sm font-semibold uppercase tracking-wide">
 					<HugeiconsIcon icon={CheckmarkCircleFreeIcons} className="size-4" strokeWidth={2} />
 					Quick actions
 				</div>
@@ -923,7 +1022,10 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 							</CardDescription>
 						</CardHeader>
 						<CardContent>
-							<Link href="/profile" className={buttonVariants({ variant: "outline" })}>
+							<Link
+								href={profilePath(profile.role)}
+								className={buttonVariants({ variant: "outline" })}
+							>
 								Open profile
 							</Link>
 						</CardContent>
@@ -1012,7 +1114,12 @@ export function DashboardContent({ initialProfile }: { initialProfile: UserProfi
 
 	const profile = q.data as UserProfile
 
-	if (profile.role === "enp" || profile.role === "admin" || profile.role === "sub_org_admin") {
+	if (
+		profile.role === "enp" ||
+		profile.role === "admin" ||
+		profile.role === "super_admin" ||
+		profile.role === "sub_org_admin"
+	) {
 		return <EnpDashboard profile={profile} />
 	}
 

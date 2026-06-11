@@ -50,9 +50,9 @@ export function AppointmentRow({
 }: AppointmentRowProps) {
 	return (
 		<Card size="sm" className="w-full">
-			<CardContent className="flex flex-col gap-4">
-				<div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-					<div className="min-w-0 flex-1 space-y-1">
+			<CardContent className="flex flex-col gap-2.5">
+				<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+					<div className="min-w-0 flex-1 space-y-0.5">
 						<div className="flex flex-wrap items-center gap-2">
 							<span className="truncate text-sm font-medium">{a.notaryName}</span>
 							<Badge variant={STATUS_VARIANT[a.status]} className="text-[10px]">

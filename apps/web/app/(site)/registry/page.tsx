@@ -4,15 +4,15 @@ import { PageHeader } from "@/core/components/page-header"
 import { RegistryContent } from "@/features/registry/components/registry-content"
 
 export const metadata: Metadata = {
-	title: "Registry",
+	title: "Notarial Book",
 }
 
 export default function RegistryPage() {
 	return (
-		<div className="space-y-6">
+		<div className="min-w-0 w-full space-y-6">
 			<PageHeader
-				title="Registry"
-				description="Browse and manage your notarized document registry."
+				title="Notarial Book"
+				description="Browse and manage your electronic notarial book entries."
 			/>
 			<RegistryContent />
 		</div>

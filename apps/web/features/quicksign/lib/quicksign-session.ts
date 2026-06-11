@@ -1,4 +1,4 @@
-import type { QuicksignProject } from "@repo/contracts"
+import type { DocumentReviewQuicksignQueue, QuicksignProject } from "@repo/contracts"
 
 import {
 	createInitialQuickSignState,
@@ -47,6 +47,8 @@ export type PersistedQuicksignSession = {
 	principalSignerStatus?: QuickSignState["principalSignerStatus"]
 	signingComplete?: boolean
 	registrySynced?: boolean
+	reviewQueue?: DocumentReviewQuicksignQueue | null
+	ienFromReview?: boolean
 }
 
 const NOTARIZATION_TYPES: NotarizationType[] = [
@@ -88,6 +90,8 @@ export function savePersistedQuicksignSession(state: QuickSignState): void {
 		principalSignerStatus: state.principalSignerStatus,
 		signingComplete: state.signingComplete,
 		registrySynced: state.registrySynced,
+		reviewQueue: state.reviewQueue,
+		ienFromReview: state.ienFromReview,
 	}
 	try {
 		sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
@@ -217,6 +221,8 @@ export function buildQuickSignStateFromProject(
 			project.appointmentId ?? (samePersisted ? (persisted.appointmentId ?? null) : null),
 		signingComplete: samePersisted ? (persisted.signingComplete ?? false) : false,
 		registrySynced: samePersisted ? (persisted.registrySynced ?? false) : false,
+		reviewQueue: samePersisted ? (persisted.reviewQueue ?? null) : null,
+		ienFromReview: samePersisted ? (persisted.ienFromReview ?? false) : false,
 	}
 }
 
@@ -245,6 +251,8 @@ export function mergeQuickSignStateFromProject(
 		appointmentId: next.appointmentId ?? prev.appointmentId,
 		signingComplete: next.signingComplete || prev.signingComplete,
 		registrySynced: next.registrySynced || prev.registrySynced,
+		reviewQueue: prev.reviewQueue ?? next.reviewQueue,
+		ienFromReview: prev.ienFromReview || next.ienFromReview,
 		plotFields: {
 			plotterOpened: prev.plotFields.plotterOpened || next.plotFields.plotterOpened,
 			confirmed: prev.plotFields.confirmed || next.plotFields.confirmed,

@@ -2,6 +2,13 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	ListAppointmentIenAttestationsSchema,
+	ListIenAttestationsResponseSchema,
+	RecordAppointmentIenAttestationSchema,
+	ResolveIenSignUrlResponseSchema,
+	ResolveIenSignUrlSchema,
+} from "../ien-attestation/ien-attestation.schema.js"
+import {
 	AppointmentAttachmentSchema,
 	AppointmentBookedDocumentTypeSchema,
 	AppointmentIdSchema,
@@ -10,6 +17,7 @@ import {
 	CreateAppointmentSchema,
 	CreateMeetingDocumentProjectInputSchema,
 	CreateMeetingPaymentResultSchema,
+	CreateMeetingPaymentInputSchema,
 	DeleteMeetingDocumentResultSchema,
 	DeleteMeetingRecordingInputSchema,
 	DirectorySearchSchema,
@@ -18,6 +26,7 @@ import {
 	ListAppointmentsInputSchema,
 	MeetingDocumentFileInputSchema,
 	MeetingPaymentStatusSchema,
+	MeetingPaymentBrandsSchema,
 	MeetingRecordingSchema,
 	NotaryDirectoryEntrySchema,
 	ResolveBookingInviteInputSchema,
@@ -187,14 +196,24 @@ export const appointmentsContract = {
 		.input(AppointmentIdSchema)
 		.output(MeetingPaymentStatusSchema),
 
+	listMeetingPaymentBrands: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/meeting-payment/brands",
+			summary: "AltPayNet TLPE payment brands from GET /options with checkout process per brand",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(MeetingPaymentBrandsSchema),
+
 	createMeetingPayment: oc
 		.route({
 			method: "POST",
 			path: "/appointments/{id}/meeting-payment",
-			summary: "Create or refresh HitPay QRPH payment for meeting session fees (client only)",
+			summary: "Create or refresh TLPE payment for meeting session fees (client only)",
 			tags: ["Appointments"],
 		})
-		.input(AppointmentIdSchema)
+		.input(CreateMeetingPaymentInputSchema)
 		.output(CreateMeetingPaymentResultSchema),
 
 	simulateMeetingPayment: oc
@@ -227,4 +246,34 @@ export const appointmentsContract = {
 		})
 		.input(UpdateAppointmentStatusSchema)
 		.output(AppointmentSchema),
+
+	recordIenAttestation: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/ien-attestation",
+			summary: "IEN: signer acknowledges the notarial statement before DocOnChain signing",
+			tags: ["Appointments"],
+		})
+		.input(RecordAppointmentIenAttestationSchema)
+		.output(ListIenAttestationsResponseSchema),
+
+	listIenAttestations: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/ien-attestations",
+			summary: "IEN: list recorded checkbox acknowledgments for an appointment document",
+			tags: ["Appointments"],
+		})
+		.input(ListAppointmentIenAttestationsSchema)
+		.output(ListIenAttestationsResponseSchema),
+
+	resolveIenSignUrl: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/ien-sign-url",
+			summary: "IEN: resolve DocOnChain sign URL after the signer has acknowledged",
+			tags: ["Appointments"],
+		})
+		.input(ResolveIenSignUrlSchema)
+		.output(ResolveIenSignUrlResponseSchema),
 }

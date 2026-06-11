@@ -4,13 +4,19 @@ import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { AppointmentAttachment } from "@repo/contracts"
+import type { Appointment, IenAttestationRole, ListIenAttestationsResponse } from "@repo/contracts"
+import {
+	meetingAttestationRoleForUser,
+	notarialAttestationTextFor,
+	requiresNotarialAttestation,
+} from "@repo/contracts"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { extractDoconchainLink } from "@/features/appointments/lib/extract-doconchain-link"
 import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-plot-window"
 
+import { useRecordAppointmentIenAttestationMutation } from "./ien-attestation.hooks"
 import { useAppointmentAttachmentsQuery } from "./meeting.hooks"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -19,12 +25,32 @@ const api = orpc as any
 const POLL_MS = 800
 const POPUP_MIN_OPEN_MS = 1500
 
-export function useDocumentSigning(meetingId: string, isEnp: boolean) {
+export type MeetingSigningContext = {
+	appointment?: Pick<
+		Appointment,
+		"id" | "enpId" | "clientId" | "notarizationType" | "sessionMode" | "kind"
+	>
+	currentUserId: string | undefined
+}
+
+export function useDocumentSigning(
+	meetingId: string,
+	isEnp: boolean,
+	signingContext?: MeetingSigningContext
+) {
 	const queryClient = useQueryClient()
 	const attachmentsQ = useAppointmentAttachmentsQuery(meetingId)
+	const recordAttestation = useRecordAppointmentIenAttestationMutation()
 
 	const [plotConfirmDocumentId, setPlotConfirmDocumentId] = React.useState<string | null>(null)
 	const [signConfirmDocumentId, setSignConfirmDocumentId] = React.useState<string | null>(null)
+	const [attestationDialog, setAttestationDialog] = React.useState<{
+		documentId: string
+		email: string
+		role: IenAttestationRole
+	} | null>(null)
+	const [attestationAcknowledged, setAttestationAcknowledged] = React.useState(false)
+	const [isSubmittingAttestation, setIsSubmittingAttestation] = React.useState(false)
 	const [isConfirmingPlot, setIsConfirmingPlot] = React.useState(false)
 	const [isConfirmingSign, setIsConfirmingSign] = React.useState(false)
 	const [plottingDocumentId, setPlottingDocumentId] = React.useState<string | null>(null)
@@ -36,6 +62,8 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 	const [localSignedDocumentIds, setLocalSignedDocumentIds] = React.useState(
 		() => new Set<string>()
 	)
+
+	const attestationDocumentId = attestationDialog?.documentId ?? null
 
 	const plotPopupDocumentIdRef = React.useRef<string | null>(null)
 	const plotOpenedAtRef = React.useRef(0)
@@ -51,12 +79,19 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 	const signPopupOpenedAtRef = React.useRef(0)
 
 	const documents = React.useMemo(() => {
-		return ((attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []).map(att => ({
+		return ((attachmentsQ.data as { fileObjectId: string; documentName?: string | null }[] | undefined) ??
+			[]
+		).map(att => ({
 			fileObjectId: att.fileObjectId,
 			documentName: att.documentName?.trim() || null,
-			doconchainProjectUuid: att.doconchainProjectUuid?.trim() || null,
 		}))
 	}, [attachmentsQ.data])
+
+	const attestationRequired = React.useMemo(() => {
+		const apt = signingContext?.appointment
+		if (!apt) return false
+		return requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })
+	}, [signingContext?.appointment])
 
 	const plotConfirmDocumentName = React.useMemo(() => {
 		if (!plotConfirmDocumentId) return null
@@ -67,6 +102,24 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 		if (!signConfirmDocumentId) return null
 		return documents.find(d => d.fileObjectId === signConfirmDocumentId)?.documentName ?? null
 	}, [signConfirmDocumentId, documents])
+
+	const attestationDocumentName = React.useMemo(() => {
+		if (!attestationDocumentId) return null
+		return documents.find(d => d.fileObjectId === attestationDocumentId)?.documentName ?? null
+	}, [attestationDocumentId, documents])
+
+	const attestationText = React.useMemo(() => {
+		const apt = signingContext?.appointment
+		const role = attestationDialog?.role
+		if (!apt || !role) return ""
+		return (
+			notarialAttestationTextFor({
+				notarizationType: apt.notarizationType,
+				sessionMode: apt.sessionMode,
+				role,
+			}) ?? ""
+		)
+	}, [attestationDialog?.role, signingContext?.appointment])
 
 	const clearPlotWatchers = React.useCallback(() => {
 		if (plotPollIntervalRef.current) {
@@ -154,6 +207,104 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 		[clearSignWatchers]
 	)
 
+	const openDoconchainSigning = React.useCallback(
+		async (email: string, documentId: string) => {
+			clearSignWatchers()
+			signMarkTriggeredRef.current = false
+			setSigningDocumentId(documentId)
+
+			try {
+				const data = (await (orpcClient as any).session.initiateMeetingSigning({
+					meetingId,
+					documentId,
+					email,
+					isPlotting: false,
+				})) as unknown
+
+				let link = extractDoconchainLink(data)
+				if (!link) {
+					const fallback = (await (orpcClient as any).session.generateMeetingDocumentSignLink({
+						meetingId,
+						documentId,
+						signerEmail: email,
+					})) as { signLink: string }
+					link = fallback.signLink
+				}
+
+				const signTab = openDoconchainTab(link)
+				if (!signTab) {
+					toast.error(
+						"Could not open signing. Allow pop-ups for this site, then try Sign Document again."
+					)
+					return
+				}
+
+				signPopupWindowRef.current = signTab
+				signPopupDocumentIdRef.current = documentId
+				signPopupOpenedAtRef.current = Date.now()
+
+				const onSignTabMaybeClosed = () => tryOpenSignConfirmDialog(documentId)
+
+				signPollIntervalRef.current = setInterval(onSignTabMaybeClosed, POLL_MS)
+
+				const onFocus = () => onSignTabMaybeClosed()
+				const onVisibility = () => {
+					if (document.visibilityState === "visible") onSignTabMaybeClosed()
+				}
+				window.addEventListener("focus", onFocus)
+				document.addEventListener("visibilitychange", onVisibility)
+				signListenersCleanupRef.current = () => {
+					window.removeEventListener("focus", onFocus)
+					document.removeEventListener("visibilitychange", onVisibility)
+				}
+			} catch (e) {
+				toast.error(getOrpcMutationErrorMessage(e, "Could not open DocOnChain signing."))
+			} finally {
+				setSigningDocumentId(null)
+				setIsPlottingAction(false)
+			}
+		},
+		[clearSignWatchers, meetingId, tryOpenSignConfirmDialog]
+	)
+
+	const resolveAttestationRole = React.useCallback(
+		async (documentId: string): Promise<IenAttestationRole | null> => {
+			const apt = signingContext?.appointment
+			const userId = signingContext?.currentUserId
+			if (!apt || !userId) return null
+
+			const assignments = (await (orpcClient as any).session.listMeetingDocumentSignerAssignments({
+				meetingId,
+				documentId,
+			})) as { signers: { userId: string; role: "notary" | "principal" | "witness" }[] }
+
+			const witnessUserIds = assignments.signers
+				.filter(s => s.role === "witness")
+				.map(s => s.userId)
+
+			return meetingAttestationRoleForUser({
+				userId,
+				enpUserId: apt.enpId,
+				clientUserId: apt.clientId,
+				witnessUserIds,
+			})
+		},
+		[meetingId, signingContext?.appointment, signingContext?.currentUserId]
+	)
+
+	const userHasAttestation = React.useCallback(
+		(
+			documentId: string,
+			role: IenAttestationRole,
+			data: ListIenAttestationsResponse | undefined
+		) => {
+			const userId = signingContext?.currentUserId
+			if (!userId || !data?.attestations) return false
+			return data.attestations.some(a => a.userId === userId && a.role === role)
+		},
+		[signingContext?.currentUserId]
+	)
+
 	const handleSignClick = React.useCallback(
 		async (email: string, documentId: string, isPlotting: boolean) => {
 			const signerEmail = email?.trim()
@@ -214,70 +365,70 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 				return
 			}
 
-			clearSignWatchers()
-			signMarkTriggeredRef.current = false
-			setSigningDocumentId(documentId)
-
 			try {
-				const data = (await (orpcClient as any).session.initiateMeetingSigning({
-					meetingId,
-					documentId,
-					email: signerEmail,
-					isPlotting: false,
-				})) as unknown
+				if (attestationRequired && signingContext?.appointment) {
+					const role = await resolveAttestationRole(documentId)
+					if (role) {
+						const list = (await queryClient.fetchQuery({
+							...api.appointment.listIenAttestations.queryOptions({
+								input: { id: meetingId, documentFileId: documentId },
+							}),
+						})) as ListIenAttestationsResponse
 
-				let link = extractDoconchainLink(data)
-				if (!link) {
-					const fallback = (await (orpcClient as any).session.generateMeetingDocumentSignLink({
-						meetingId,
-						documentId,
-						signerEmail,
-					})) as { signLink: string }
-					link = fallback.signLink
+						if (!userHasAttestation(documentId, role, list)) {
+							setAttestationAcknowledged(false)
+							setAttestationDialog({ documentId, email: signerEmail, role })
+							return
+						}
+					}
 				}
 
-				const signTab = openDoconchainTab(link)
-				if (!signTab) {
-					toast.error(
-						"Could not open signing. Allow pop-ups for this site, then try Sign Document again."
-					)
-					return
-				}
-
-				signPopupWindowRef.current = signTab
-				signPopupDocumentIdRef.current = documentId
-				signPopupOpenedAtRef.current = Date.now()
-
-				const onSignTabMaybeClosed = () => tryOpenSignConfirmDialog(documentId)
-
-				signPollIntervalRef.current = setInterval(onSignTabMaybeClosed, POLL_MS)
-
-				const onFocus = () => onSignTabMaybeClosed()
-				const onVisibility = () => {
-					if (document.visibilityState === "visible") onSignTabMaybeClosed()
-				}
-				window.addEventListener("focus", onFocus)
-				document.addEventListener("visibilitychange", onVisibility)
-				signListenersCleanupRef.current = () => {
-					window.removeEventListener("focus", onFocus)
-					document.removeEventListener("visibilitychange", onVisibility)
-				}
+				await openDoconchainSigning(signerEmail, documentId)
 			} catch (e) {
-				toast.error(getOrpcMutationErrorMessage(e, "Could not open DocOnChain signing."))
-			} finally {
-				setSigningDocumentId(null)
-				setIsPlottingAction(false)
+				toast.error(getOrpcMutationErrorMessage(e, "Could not start document signing."))
 			}
 		},
 		[
+			attestationRequired,
 			clearPlotWatchers,
-			clearSignWatchers,
 			isEnp,
 			meetingId,
-			tryOpenSignConfirmDialog,
+			openDoconchainSigning,
+			queryClient,
+			resolveAttestationRole,
+			signingContext?.appointment,
 			tryOpenPlotConfirmDialog,
+			userHasAttestation,
 		]
 	)
+
+	const handleConfirmAttestation = React.useCallback(async () => {
+		const pending = attestationDialog
+		if (!pending || !attestationAcknowledged) return
+
+		setIsSubmittingAttestation(true)
+		try {
+			await recordAttestation.mutateAsync({
+				id: meetingId,
+				documentFileId: pending.documentId,
+				role: pending.role,
+				acknowledged: true,
+			})
+			setAttestationDialog(null)
+			setAttestationAcknowledged(false)
+			await openDoconchainSigning(pending.email, pending.documentId)
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not record your acknowledgment."))
+		} finally {
+			setIsSubmittingAttestation(false)
+		}
+	}, [
+		attestationAcknowledged,
+		attestationDialog,
+		meetingId,
+		openDoconchainSigning,
+		recordAttestation,
+	])
 
 	const handleConfirmSignDone = React.useCallback(async () => {
 		const documentId = signConfirmDocumentId
@@ -356,6 +507,14 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 		signConfirmDocumentId,
 		setSignConfirmDocumentId,
 		signConfirmDocumentName,
+		attestationDialog,
+		setAttestationDialog,
+		attestationDocumentName,
+		attestationText,
+		attestationAcknowledged,
+		setAttestationAcknowledged,
+		isSubmittingAttestation,
+		handleConfirmAttestation,
 		isConfirmingPlot,
 		isConfirmingSign,
 		plottingDocumentId,

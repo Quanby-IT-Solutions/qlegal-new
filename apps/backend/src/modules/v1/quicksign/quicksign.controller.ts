@@ -12,6 +12,7 @@ import {
 	applyQuicksignPlotScenario,
 	getMockScenario,
 } from "../mock-data/mock-scenario.util"
+import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { QuicksignService } from "./quicksign.service"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {
@@ -55,7 +56,10 @@ function resolveQlegalAuth(
 
 @Controller()
 export class QuicksignController {
-	constructor(private readonly service: QuicksignService) {}
+	constructor(
+		private readonly service: QuicksignService,
+		private readonly ienAttestation: IenAttestationService
+	) {}
 
 	@Implement(v1.quicksign.list)
 	async list(@Req() req: Request, @Session() session: UserSession) {
@@ -126,6 +130,30 @@ export class QuicksignController {
 			applyCommonScenario(scenario, "QuickSign Project")
 			const qlegal = resolveQlegalAuth(context, session, req)
 			return this.service.retryDcProject(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.quicksign.recordIenAttestation)
+	async recordIenAttestation(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.quicksign.recordIenAttestation).handler(async ({ input, context }) => {
+			applyCommonScenario(getMockScenario(req), "QuickSign Project")
+			const qlegal = resolveQlegalAuth(context, session, req)
+			return this.ienAttestation.recordQuicksignEnpAttestation(
+				qlegal,
+				input.id,
+				input.notarizationType
+			)
+		})
+	}
+
+	@Implement(v1.quicksign.listIenAttestations)
+	async listIenAttestations(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.quicksign.listIenAttestations).handler(async ({ input, context }) => {
+			applyCommonScenario(getMockScenario(req), "QuickSign Project")
+			const qlegal = resolveQlegalAuth(context, session, req)
+			if (!qlegal?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			await this.service.getOne(qlegal, input.id)
+			return this.ienAttestation.listForProject(input.id)
 		})
 	}
 

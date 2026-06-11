@@ -7,7 +7,21 @@ import { SessionRecoveryShell } from "@/features/auth/components/session-recover
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { AdminSidebar } from "@/features/navigation/components/admin-sidebar"
+import type { SiteRole } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
+
+function adminSiteRole(role: NonNullable<Awaited<ReturnType<typeof loadDashboardProfile>>>["role"]): SiteRole {
+	switch (role) {
+		case "admin":
+			return "admin"
+		case "super_admin":
+			return "super_admin"
+		case "sub_org_admin":
+			return "admin"
+		default:
+			return "admin"
+	}
+}
 
 export default async function AdminLayout({
 	children,
@@ -38,13 +52,13 @@ export default async function AdminLayout({
 
 	const profile = await loadDashboardProfile()
 
-	if (profile?.role !== "admin") {
+	if (profile?.role !== "admin" && profile?.role !== "super_admin" && profile?.role !== "sub_org_admin") {
 		return <AdminForbidden />
 	}
 
 	return (
 		<div className="flex min-h-screen">
-			<AdminSidebar />
+			<AdminSidebar role={profile ? adminSiteRole(profile.role) : null} />
 			<SiteRealtimeClient />
 			<div className="flex flex-1 flex-col">
 				<AdminHeader userName={session.user.name} userEmail={session.user.email} />

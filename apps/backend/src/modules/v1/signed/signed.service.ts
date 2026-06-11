@@ -40,7 +40,12 @@ export class SignedService {
 
 	private async assertClientAccess(ctx: QlegalSessionContext): Promise<void> {
 		if (ctx.role === "client") return
-		if (ctx.role === "enp" || ctx.role === "admin" || ctx.role === "sub_org_admin") {
+		if (
+			ctx.role === "enp" ||
+			ctx.role === "admin" ||
+			ctx.role === "super_admin" ||
+			ctx.role === "sub_org_admin"
+		) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Signed documents are available to clients only",
 			})

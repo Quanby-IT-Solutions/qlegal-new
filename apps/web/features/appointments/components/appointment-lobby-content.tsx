@@ -16,6 +16,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/core/components/ui/tooltip"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
@@ -41,6 +42,10 @@ import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-locat
 
 import { storeJoinPayload } from "../lib/livekit-join-storage"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
+import {
+	appointmentLobbyPath,
+	usesAdminAppointmentShell,
+} from "../lib/appointment-lobby-routes"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 
@@ -58,9 +63,11 @@ const api = orpc as any
 export function AppointmentLobbyContent({
 	appointmentId,
 	guestInviteToken,
+	adminShell = false,
 }: {
 	appointmentId: string
 	guestInviteToken?: string | null
+	adminShell?: boolean
 }) {
 	const isGuestInvite = Boolean(guestInviteToken)
 	const queryClient = useQueryClient()
@@ -88,6 +95,34 @@ export function AppointmentLobbyContent({
 
 	const apt = q.data as Appointment | undefined
 	const lobbyOk = lobbyCheck?.kind === "ok" ? lobbyCheck : null
+	const lobbyReturnShell = adminShell ? "admin" : "site"
+
+	const meetingAptEarly = apt
+	// Legacy-only compatibility: dedicated ENA commission hearings now use
+	// /commission-hearings/[id]/lobby. This redirect is for old appointment-backed rows.
+	const isCommissionHearingEarly = meetingAptEarly?.kind === "commission_hearing"
+	const currentUserIdEarly = session?.user?.id
+	const isEnaHostEarly =
+		isCommissionHearingEarly &&
+		Boolean(
+			meetingAptEarly &&
+				currentUserIdEarly &&
+				meetingAptEarly.clientId === currentUserIdEarly
+		)
+
+	React.useEffect(() => {
+		if (adminShell || isGuestInvite || !profile || !meetingAptEarly) return
+		if (!usesAdminAppointmentShell(profile.role) || !isEnaHostEarly) return
+		router.replace(appointmentLobbyPath(appointmentId, profile.role, { adminShell: true }))
+	}, [
+		adminShell,
+		appointmentId,
+		isEnaHostEarly,
+		isGuestInvite,
+		meetingAptEarly,
+		profile,
+		router,
+	])
 
 	const enterGuestMeeting = React.useCallback(async () => {
 		if (!guestInviteToken) return
@@ -247,21 +282,33 @@ export function AppointmentLobbyContent({
 				<ProfileKycRequiredCard
 					profile={profile}
 					context="lobby"
-					backHref={"/appointments" as Route}
-					backLabel="Back to appointments"
+					backHref={
+						isEnaHostEarly
+							? ("/admin/commission-applications" as Route)
+							: ("/appointments" as Route)
+					}
+					backLabel={
+						isEnaHostEarly ? "Back to commission applications" : "Back to appointments"
+					}
 				/>
 			</div>
 		)
 	}
 
 	const meetingApt = apt
+	// Legacy-only compatibility for pre-dedicated ENA hearing appointment rows.
+	const isCommissionHearing = meetingApt?.kind === "commission_hearing"
 	const title = isGuestInvite
 		? (lobbyOk?.appointmentTitle ?? "Session")
 		: (meetingApt?.title ?? "Session")
 	const enpLabel = isGuestInvite
 		? (lobbyOk?.enpName ?? "Electronic Notary Public")
 		: (meetingApt?.enpName ?? "Electronic Notary Public")
-	const clientLabel = isGuestInvite ? "Invited guest (you)" : (meetingApt?.clientName ?? "Client")
+	const clientLabel = isGuestInvite
+		? "Invited guest (you)"
+		: isCommissionHearing
+			? (meetingApt?.clientName ?? "Electronic Notary Administrator")
+			: (meetingApt?.clientName ?? "Client")
 	const busy = startSession.isPending || issueJoin.isPending || issueGuestJoin.isPending
 	const currentUserId = session?.user?.id
 	const isEnpForAppointment = Boolean(
@@ -270,20 +317,58 @@ export function AppointmentLobbyContent({
 	const isClientForAppointment = Boolean(
 		!isGuestInvite && meetingApt && currentUserId && meetingApt.clientId === currentUserId
 	)
+	const isEnaHost = isCommissionHearing && isClientForAppointment
+	const lobbyBackHref = isEnaHost
+		? ("/admin/commission-applications" as Route)
+		: ("/appointments" as Route)
+	const lobbyBackLabel = isEnaHost ? "← Commission applications" : "← Appointments"
 	const meetingNotStartedYet =
-		!isGuestInvite && meetingApt?.status === "confirmed" && isClientForAppointment
+		!isGuestInvite &&
+		meetingApt?.status === "confirmed" &&
+		(isCommissionHearing ? isEnpForAppointment : isClientForAppointment)
+	const hearingOutsideStartWindow =
+		isEnaHost && meetingApt?.status === "confirmed" && meetingApt.canStart === false
 	const canEnterMeeting =
 		isGuestInvite ||
-		isEnpForAppointment ||
-		(isClientForAppointment && meetingApt?.status === "in_session" && meetingApt.canRejoin)
+		(isEnaHost &&
+			(meetingApt?.status === "confirmed" || (meetingApt?.status === "in_session" && meetingApt.canRejoin))) ||
+		(isCommissionHearing &&
+			isEnpForAppointment &&
+			meetingApt?.status === "in_session" &&
+			meetingApt.canRejoin) ||
+		(!isCommissionHearing &&
+			(isEnpForAppointment ||
+				(isClientForAppointment && meetingApt?.status === "in_session" && meetingApt.canRejoin)))
 	const enterButtonLabel = busy
 		? "Preparing meeting…"
-		: isEnpForAppointment && meetingApt?.status === "confirmed"
-			? "Start encrypted meeting"
-			: "Enter encrypted meeting"
+		: isEnaHost && meetingApt?.status === "confirmed"
+			? "Start hearing"
+			: isEnaHost && meetingApt?.status === "in_session"
+				? "Enter hearing"
+			: isEnpForAppointment && meetingApt?.status === "confirmed" && !isCommissionHearing
+				? "Start encrypted meeting"
+				: "Enter encrypted meeting"
+	const enterBlockedReason = !identityOk
+		? "Complete the liveness check before entering this session."
+		: !geoOk
+			? "Complete the location verification before entering this session."
+			: hearingOutsideStartWindow
+				? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
+				: isGuestInvite && !guestPrejoinReady
+					? "Complete the guest pre-join checks before entering this session."
+					: isEnpForAppointment && commissionBlocked && !isCommissionHearing
+						? "Your notarial commission must be active to start this session."
+						: !canEnterMeeting && meetingNotStartedYet
+							? isCommissionHearing
+								? "The ENA has not started this hearing yet."
+								: "The notary has not started this meeting yet."
+							: !canEnterMeeting
+								? "You cannot enter this session from the lobby yet."
+								: null
+	const enterButtonBlocked = Boolean(enterBlockedReason)
 
 	async function enterMeeting() {
-		if (!isGuestInvite && isEnpForAppointment && commissionBlocked) {
+		if (!isGuestInvite && isEnpForAppointment && commissionBlocked && !isCommissionHearing) {
 			setCommissionGateOpen(true)
 			return
 		}
@@ -300,9 +385,13 @@ export function AppointmentLobbyContent({
 			}
 			if (!meetingApt) return
 			if (meetingApt.status === "confirmed") {
-				// Only the assigned ENP can transition confirmed → in_session. Clients must wait.
-				if (!isEnpForAppointment) {
-					setMeetErr("The notary hasn't started this meeting yet. Please wait.")
+				const canStartSession = isCommissionHearing ? isEnaHost : isEnpForAppointment
+				if (!canStartSession) {
+					setMeetErr(
+						isCommissionHearing
+							? "The ENA has not started this hearing yet. Please wait."
+							: "The notary hasn't started this meeting yet. Please wait."
+					)
 					return
 				}
 				await startSession.mutateAsync({ id: appointmentId, status: "in_session" })
@@ -327,16 +416,20 @@ export function AppointmentLobbyContent({
 		<div className="mx-auto flex max-w-2xl flex-col gap-6">
 			<div>
 				<Link
-					href={isGuestInvite ? ("/login" as Route) : ("/appointments" as Route)}
+					href={isGuestInvite ? ("/login" as Route) : lobbyBackHref}
 					className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ms-2 mb-2 inline-flex")}
 				>
-					{isGuestInvite ? "← Account" : "← Appointments"}
+					{isGuestInvite ? "← Account" : lobbyBackLabel}
 				</Link>
 				<h1 className="text-lg font-semibold tracking-tight">Session lobby</h1>
 				<p className="text-muted-foreground text-sm">
 					{isGuestInvite
 						? "You were invited to join a live notarization. Complete the checks below, then enter the meeting."
-						: "Confirm each step below before opening the encrypted meeting room."}
+						: isCommissionHearing
+							? isEnaHost
+								? "Complete liveness and location verification, then start the virtual summary hearing when it is time."
+								: "Complete liveness and location verification, then join when the ENA opens the hearing."
+							: "Confirm each step below before opening the encrypted meeting room."}
 				</p>
 			</div>
 
@@ -357,11 +450,15 @@ export function AppointmentLobbyContent({
 				</CardHeader>
 				<CardContent className="space-y-2 text-sm">
 					<div className="flex justify-between gap-4">
-						<span className="text-muted-foreground">{isGuestInvite ? "You" : "Client"}</span>
+						<span className="text-muted-foreground">
+							{isGuestInvite ? "You" : isCommissionHearing ? "ENA" : "Client"}
+						</span>
 						<span className="text-end font-medium">{clientLabel}</span>
 					</div>
 					<div className="flex justify-between gap-4">
-						<span className="text-muted-foreground">Electronic Notary Public</span>
+						<span className="text-muted-foreground">
+							{isCommissionHearing ? "Applicant (ENP)" : "Electronic Notary Public"}
+						</span>
 						<span className="text-end font-medium">{enpLabel}</span>
 					</div>
 				</CardContent>
@@ -371,6 +468,7 @@ export function AppointmentLobbyContent({
 				<LobbyHypervergeLivenessCheck
 					appointmentId={appointmentId}
 					guestInviteToken={guestInviteToken}
+					returnShell={lobbyReturnShell}
 					onVerifiedChange={setIdentityOk}
 				/>
 			) : null}
@@ -384,43 +482,65 @@ export function AppointmentLobbyContent({
 				/>
 			) : null}
 
+			{isEnaHost ? (
+				<p className="text-muted-foreground bg-muted/40 rounded-md p-3 text-sm leading-snug">
+					You are hosting this virtual summary hearing. Complete the identity and location checks
+					above, then start the session when the scheduled time arrives. The applicant will join
+					from their lobby after completing the same checks.
+				</p>
+			) : null}
+
+			{hearingOutsideStartWindow ? (
+				<p className="text-muted-foreground bg-muted/40 rounded-md p-3 text-sm leading-snug">
+					This hearing opens shortly before the scheduled start time. The Start button will activate
+					when the session window opens.
+				</p>
+			) : null}
+
 			{meetingNotStartedYet && (
 				<p className="text-muted-foreground bg-muted/40 rounded-md p-3 text-sm leading-snug">
-					Waiting for {enpLabel} to start this meeting. The Enter button will activate automatically
-					once they open the session.
+					Waiting for {isCommissionHearing ? "the ENA" : enpLabel} to start this{" "}
+					{isCommissionHearing ? "hearing" : "meeting"}. The Enter button will activate once the
+					session is open.
 				</p>
 			)}
 
 			{meetErr && <p className="text-destructive text-sm">{meetErr}</p>}
 
-			{isEnpForAppointment && commissionBlocked ? (
+			{isEnpForAppointment && commissionBlocked && !isCommissionHearing ? (
 				<p className="text-destructive bg-destructive/5 border-destructive/30 rounded-md border p-3 text-sm leading-snug">
 					Your notarial commission is not active. Update your profile before starting this session.
 				</p>
 			) : null}
 
 			<div className="flex flex-wrap gap-3">
-				<Button
-					disabled={
-						busy ||
-						!geoOk ||
-						!identityOk ||
-						!canEnterMeeting ||
-						(isGuestInvite && !guestPrejoinReady) ||
-						(isEnpForAppointment && commissionBlocked)
-					}
-					type="button"
-					onClick={() => void enterMeeting()}
-					title={
-						isEnpForAppointment && commissionBlocked
-							? "Your notarial commission must be active to start this session."
-							: !canEnterMeeting && meetingNotStartedYet
-								? "The notary hasn't started this meeting yet"
-								: undefined
-					}
-				>
-					{enterButtonLabel}
-				</Button>
+				<TooltipProvider delay={100}>
+					<Tooltip>
+						<TooltipTrigger
+							render={
+								<Button
+									disabled={busy}
+									aria-disabled={enterButtonBlocked}
+									type="button"
+									className={cn(
+										enterButtonBlocked &&
+											!busy &&
+											"cursor-not-allowed opacity-70 hover:bg-primary"
+									)}
+									onClick={() => {
+										if (enterButtonBlocked) return
+										void enterMeeting()
+									}}
+								>
+									{enterButtonLabel}
+								</Button>
+							}
+						/>
+						{enterBlockedReason ? (
+							<TooltipContent className="max-w-80 text-left">{enterBlockedReason}</TooltipContent>
+						) : null}
+					</Tooltip>
+				</TooltipProvider>
 			</div>
 
 			{profile ? (

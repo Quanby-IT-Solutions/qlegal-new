@@ -15,6 +15,8 @@ export type QlegalFilePurpose =
 	| "generated_certificate"
 	| "registry_pdf"
 	| "appointment_attachment"
+	| "commission_application"
+	| "commission_opposition"
 	| "compliance_export"
 
 const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = {
@@ -26,6 +28,8 @@ const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = 
 		"generated_certificate",
 		"registry_pdf",
 		"appointment_attachment",
+		"commission_application",
+		"commission_opposition",
 		"compliance_export",
 	],
 	"qlegal-sessions": ["session_recording"],

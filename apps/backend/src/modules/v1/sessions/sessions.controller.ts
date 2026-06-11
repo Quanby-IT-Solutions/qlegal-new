@@ -94,7 +94,9 @@ export class SessionsController {
 			return this.sessionLiveness.startHostedLiveness(
 				userId,
 				input.appointmentId,
-				input.guestInviteToken
+				input.guestInviteToken,
+				input.returnShell ?? "site",
+				input.returnPath
 			)
 		})
 	}

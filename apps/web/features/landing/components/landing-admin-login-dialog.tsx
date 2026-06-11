@@ -52,7 +52,7 @@ export function LandingAdminLoginDialog({
 									<span className="absolute inline-flex size-full animate-ping rounded-full bg-amber-400 opacity-60" />
 									<span className="relative inline-flex size-2 rounded-full bg-amber-400" />
 								</span>
-								<span className="font-bold">Quick Dev Access</span>
+								<span className="font-bold">ENA Dev Access</span>
 							</div>
 							<svg
 								className="size-4 text-amber-400/60"
@@ -75,7 +75,7 @@ export function LandingAdminLoginDialog({
 							size={size}
 							className="font-montserrat hover:bg-foreground/5 font-semibold transition-all active:scale-95 dark:hover:bg-white/5"
 						>
-							Admin sign-in
+							ENA sign-in
 						</Button>
 					)
 				}
@@ -103,16 +103,15 @@ export function LandingAdminLoginDialog({
 						</span>
 						<div>
 							<DialogTitle className="font-poppins text-foreground flex items-center gap-2 text-xl font-bold tracking-tight">
-								Admin sign-in
+								ENA sign-in
 							</DialogTitle>
 							<span className="rounded border border-amber-500/30 bg-amber-500/5 px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider text-amber-500 uppercase">
-								Platform Operator
+								Electronic Notary Administrator
 							</span>
 						</div>
 					</div>
 					<DialogDescription className="font-montserrat pt-1 text-sm leading-relaxed text-[var(--muted-foreground)]">
-						Access the secure administrative suite. If you are operating on a local bootstrap, sign
-						in using{" "}
+						Sign in as an Electronic Notary Administrator. On local bootstrap, use{" "}
 						<span className="text-foreground bg-foreground/5 rounded px-1 py-0.5 font-mono font-semibold dark:bg-white/5">
 							admin
 						</span>{" "}

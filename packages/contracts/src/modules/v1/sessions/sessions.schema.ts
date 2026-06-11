@@ -85,6 +85,10 @@ export const IssueJoinTokenInputSchema = z.object({
 export const SessionLivenessAppointmentInputSchema = z.object({
 	appointmentId: z.string().uuid(),
 	guestInviteToken: z.string().min(8).optional(),
+	/** When set to `admin`, post-liveness redirect returns to `/admin/appointments/{id}/lobby`. */
+	returnShell: z.enum(["site", "admin"]).optional(),
+	/** Relative app path to return to after hosted liveness, used by non-appointment lobbies. */
+	returnPath: z.string().startsWith("/").optional(),
 })
 
 export const StartHostedLivenessResponseSchema = z.object({

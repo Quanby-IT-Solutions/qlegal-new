@@ -2,11 +2,11 @@ import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
+import { TermsAcceptanceModal } from "@/features/auth/components/terms-acceptance-modal"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
-import { EnpCommissionExpiryNotice } from "@/features/dashboard/components/enp-commission-expiry-notice"
-import { GovernmentIdExpiryNotice } from "@/features/dashboard/components/government-id-expiry-notice"
+import { loadTermsStatus } from "@/features/auth/server/load-terms-status"
+import { SiteChrome } from "@/features/navigation/components/site-chrome"
 import { SiteNavServer } from "@/features/navigation/components/site-nav-server"
-import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 export default async function SiteLayout({
 	children,
@@ -27,13 +27,15 @@ export default async function SiteLayout({
 		}
 	}
 
+	// Check if the user has accepted T&C (only for fully authenticated sessions).
+	const needsTermsAcceptance =
+		auth.kind === "authenticated" ? await loadTermsStatus() === false : false
+
 	const shell = (
-		<>
-			<GovernmentIdExpiryNotice />
-			<EnpCommissionExpiryNotice />
+		<SiteChrome>
 			<SiteNavServer>{children}</SiteNavServer>
-			<SiteRealtimeClient />
-		</>
+			{needsTermsAcceptance && <TermsAcceptanceModal />}
+		</SiteChrome>
 	)
 
 	if (auth.kind === "recoverable") {

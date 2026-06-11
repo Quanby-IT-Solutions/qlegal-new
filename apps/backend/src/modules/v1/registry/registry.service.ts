@@ -24,6 +24,7 @@ import type { Response } from "express"
 
 import {
 	formatEnbEntryNumber,
+	ienAttestationTextForRole,
 	type BulkScSyncResult,
 	type CreateEnbAccessRequest,
 	type CreateRegistryAct,
@@ -45,6 +46,7 @@ import {
 	clientProfiles,
 	enbAccessRequests,
 	enpProfiles,
+	ienNotarialAttestations,
 	fileObjects,
 	meetingEnbSignatureRequests,
 	meetingSignatureRequests,
@@ -342,6 +344,7 @@ function rowToAct(
 		feePhp: row.feePhp ?? null,
 		notarizationLocation: null,
 		principalEnbSignatures: [],
+		ienNotarialAttestations: [],
 		enbAccessRequests: [],
 		createdAt: row.createdAt,
 		updatedAt: row.updatedAt,
@@ -800,7 +803,8 @@ export class RegistryService {
 			rowToAct(row, sessionMode ?? null, appointmentPurpose)
 		)
 		const withSignatures = await this.attachPrincipalEnbSignatures(acts)
-		const withLocations = await this.attachNotarizationLocations(withSignatures)
+		const withIenAttestations = await this.attachIenNotarialAttestations(withSignatures)
+		const withLocations = await this.attachNotarizationLocations(withIenAttestations)
 		return this.attachEnbAccessRequests(enpUserId, withLocations)
 	}
 
@@ -844,8 +848,10 @@ export class RegistryService {
 		const loaded = await this.loadActRowForEnp(enpUserId, id)
 		const act = rowToAct(loaded.row, loaded.sessionMode, loaded.appointmentPurpose)
 		const [withSignatures] = await this.attachPrincipalEnbSignatures([act])
-		const [enriched] = await this.attachNotarizationLocations([withSignatures ?? act])
-		return enriched ?? withSignatures ?? act
+		const base = withSignatures ?? act
+		const [withIen] = await this.attachIenNotarialAttestations([base])
+		const [enriched] = await this.attachNotarizationLocations([withIen ?? base])
+		return enriched ?? withIen ?? base
 	}
 
 	private async attachNotarizationLocations(acts: RegistryAct[]): Promise<RegistryAct[]> {
@@ -906,6 +912,53 @@ export class RegistryService {
 			...act,
 			principalEnbSignatures: byAct.get(act.id) ?? [],
 		}))
+	}
+
+	private async attachIenNotarialAttestations(acts: RegistryAct[]): Promise<RegistryAct[]> {
+		const appointmentIds = acts
+			.map(a => a.appointmentId)
+			.filter((id): id is string => Boolean(id?.trim()))
+		if (!appointmentIds.length) {
+			return acts.map(act => ({ ...act, ienNotarialAttestations: [] }))
+		}
+
+		const rows = await db
+			.select({
+				appointmentId: ienNotarialAttestations.appointmentId,
+				documentFileObjectId: ienNotarialAttestations.documentFileObjectId,
+				role: ienNotarialAttestations.role,
+				signerName: ienNotarialAttestations.signerName,
+				signerEmail: ienNotarialAttestations.signerEmail,
+				confirmedAt: ienNotarialAttestations.confirmedAt,
+				acknowledgmentText: ienNotarialAttestations.acknowledgmentText,
+			})
+			.from(ienNotarialAttestations)
+			.where(inArray(ienNotarialAttestations.appointmentId, appointmentIds))
+			.orderBy(asc(ienNotarialAttestations.confirmedAt))
+
+		const byKey = new Map<string, RegistryAct["ienNotarialAttestations"]>()
+		for (const row of rows) {
+			if (!row.appointmentId) continue
+			const key = `${row.appointmentId}:${row.documentFileObjectId}`
+			const list = byKey.get(key) ?? []
+			list.push({
+				role: row.role,
+				signerName: row.signerName?.trim() || row.signerEmail,
+				signerEmail: row.signerEmail,
+				confirmedAt: row.confirmedAt.toISOString(),
+				acknowledgmentText:
+					row.acknowledgmentText?.trim() || ienAttestationTextForRole(row.role),
+			})
+			byKey.set(key, list)
+		}
+
+		return acts.map(act => {
+			if (!act.appointmentId || !act.documentFileObjectId) {
+				return { ...act, ienNotarialAttestations: [] }
+			}
+			const key = `${act.appointmentId}:${act.documentFileObjectId}`
+			return { ...act, ienNotarialAttestations: byKey.get(key) ?? [] }
+		})
 	}
 
 	private async loadActRowForEnp(

@@ -31,7 +31,7 @@ export const AppointmentSchema = z.object({
 	notes: z.string().nullable(),
 	notarizationType: AppointmentNotarizationTypeEnum,
 	sessionMode: AppointmentSessionModeEnum,
-	kind: z.enum(["standard", "quicksign"]).default("standard"),
+	kind: z.enum(["standard", "quicksign", "commission_hearing"]).default("standard"),
 	declineReason: z.string().nullable().optional(),
 	documentsCount: z.number().int().nonnegative(),
 	canStart: z.boolean(),
@@ -208,13 +208,46 @@ export const MeetingPaymentStatusSchema = z.object({
 	checkoutUrl: z.string().nullable(),
 	/** True when document fees changed after the QR was generated; client must refresh payment. */
 	qrStale: z.boolean().optional(),
+	/** Active or intent payment provider for meeting session fees. */
+	paymentProvider: z.enum(["hitpay", "tlpe"]).optional(),
 	/** True in local dev when HitPay sandbox is configured (QRPH checkout may not complete). */
 	sandboxTestMode: z.boolean().optional(),
+	/** True in local dev when TLPE test API is configured. */
+	tlpeTestMode: z.boolean().optional(),
+	/** TLPE brand label used for the active payment link, when known. */
+	selectedPaymentBrand: z.string().nullable().optional(),
 })
 
 export const CreateMeetingPaymentResultSchema = MeetingPaymentStatusSchema.extend({
 	paymentIntentId: z.string(),
 	status: z.enum(["pending", "processing", "succeeded", "failed", "refunded", "cancelled"]),
+})
+
+export const TlpeBrandCheckoutProcessEnum = z.enum([
+	"tlpe_hosted_checkout",
+	"ewallet_redirect",
+	"card_checkout",
+	"easy_payment_link_selector",
+])
+
+export const TlpeIntegrationProcessEnum = z.enum(["checkout", "direct_payment", "easy_payment_link"])
+
+export const TlpePaymentBrandSchema = z.object({
+	code: z.string(),
+	label: z.string(),
+	image: z.string().url().optional(),
+	checkoutProcess: TlpeBrandCheckoutProcessEnum,
+	processSummary: z.string(),
+	clientSteps: z.array(z.string()),
+})
+
+export const MeetingPaymentBrandsSchema = z.object({
+	integrationProcess: TlpeIntegrationProcessEnum,
+	brands: z.array(TlpePaymentBrandSchema),
+})
+
+export const CreateMeetingPaymentInputSchema = AppointmentIdSchema.extend({
+	paymentOptionCode: z.string().min(1).optional(),
 })
 
 export const UpdateAppointmentStatusSchema = z.object({
@@ -277,3 +310,5 @@ export type ResolvedBookingInvite = z.infer<typeof ResolvedBookingInviteSchema>
 export type MeetingFeeBreakdown = z.infer<typeof MeetingFeeBreakdownSchema>
 export type MeetingPaymentStatus = z.infer<typeof MeetingPaymentStatusSchema>
 export type CreateMeetingPaymentResult = z.infer<typeof CreateMeetingPaymentResultSchema>
+export type TlpePaymentBrand = z.infer<typeof TlpePaymentBrandSchema>
+export type MeetingPaymentBrands = z.infer<typeof MeetingPaymentBrandsSchema>

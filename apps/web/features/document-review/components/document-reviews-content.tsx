@@ -304,13 +304,26 @@ export function DocumentReviewsContent() {
 										</div>
 									)}
 
-									{r.status === "approved" && r.approvedAppointmentId && (
+									{r.status === "approved" && r.approvedPath === "meeting" && r.approvedAppointmentId && (
 										<div className="bg-primary/10 text-foreground rounded-md p-2 text-xs">
-											Appointment created. See it on the{" "}
+											Meeting scheduled. See it on the{" "}
 											<a className="underline underline-offset-2" href="/appointments">
 												Appointments
 											</a>{" "}
 											page.
+										</div>
+									)}
+
+									{r.status === "approved" && r.approvedPath === "quicksign" && isEnp && (
+										<div className="bg-primary/10 text-foreground rounded-md p-2 text-xs">
+											QuickSign (in-person) queue
+											{r.quicksignQueue
+												? ` — document ${r.quicksignQueue.currentIndex} of ${r.quicksignQueue.totalDocuments}`
+												: ""}
+											.{" "}
+											<a className="underline underline-offset-2" href="/quicksign">
+												Continue in QuickSign
+											</a>
 										</div>
 									)}
 								</CardContent>

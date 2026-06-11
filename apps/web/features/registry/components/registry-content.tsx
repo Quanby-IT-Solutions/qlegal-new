@@ -190,7 +190,7 @@ export function RegistryContent() {
 	}
 
 	if (listQ.isLoading) {
-		return <p className="text-muted-foreground text-sm">Loading registry…</p>
+		return <p className="text-muted-foreground text-sm">Loading notarial book…</p>
 	}
 
 	const tableEmptyMessage =
@@ -199,11 +199,11 @@ export function RegistryContent() {
 			: "No registry acts match your search or filters."
 
 	return (
-		<div className="space-y-4">
+		<div className="min-w-0 w-full space-y-4">
 			{loadFailed ? (
 				<div className="bg-destructive/10 text-destructive border-destructive/30 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
 					<span>
-						We couldn&apos;t load your registry. You can retry, or continue — new entries will
+						We couldn&apos;t load your notarial book. You can retry, or continue — new entries will
 						appear once the API responds.
 					</span>
 					<Button
@@ -239,7 +239,7 @@ export function RegistryContent() {
 
 			<div className="bg-muted/40 rounded-lg border px-4 py-3 text-sm">
 				<p className="text-muted-foreground">
-					Registry entries follow the Supreme Court Electronic Notarial Register (16 columns).
+					Notarial book entries follow the Supreme Court Electronic Notarial Register (16 columns).
 					<strong className="text-foreground font-medium"> Export PDF</strong> opens the landscape
 					SC register in a new tab — use{" "}
 					<strong className="text-foreground font-medium">Save as PDF</strong> in the print dialog.
@@ -248,16 +248,16 @@ export function RegistryContent() {
 
 			<div className="flex flex-wrap items-center gap-3">
 				<Input
-					placeholder="Search registry…"
+					placeholder="Search notarial book…"
 					value={search}
 					onChange={e => setSearch(e.target.value)}
-					className="w-60"
+					className="w-full min-w-0 sm:w-60"
 				/>
 				<Select
 					value={actTypeFilter}
 					onValueChange={v => setActTypeFilter(v as RegistryActType | "all")}
 				>
-					<SelectTrigger className="w-48">
+					<SelectTrigger className="w-full min-w-0 sm:w-48">
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
@@ -270,7 +270,7 @@ export function RegistryContent() {
 					</SelectContent>
 				</Select>
 
-				<div className="ml-auto flex gap-2">
+				<div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
 					<Button size="sm" variant="outline" onClick={() => setIncompleteOpen(true)}>
 						Record incomplete act
 					</Button>
