@@ -384,7 +384,7 @@ async function buildSessionChargesReceiptPdf(
 		const summaryRows: [string, number][] = [
 			["Notarial fee", b.notarialFeePhp],
 			["Convenience fee (5%)", b.convenienceFeePhp],
-			["Processing fee (HitPay QRPH)", b.processingFeePhp],
+			["Processing fee", b.processingFeePhp],
 			["VAT (12%)", b.vatPhp],
 		]
 		for (const [label, amount] of summaryRows) {
@@ -481,7 +481,7 @@ export function buildSessionChargesCsv(input: SessionChargesExportInput): string
 			"Line,Amount (PHP)",
 			`Notarial fee,${formatPhpPlain(b.notarialFeePhp)}`,
 			`Convenience fee (5%),${formatPhpPlain(b.convenienceFeePhp)}`,
-			`Processing fee (HitPay QRPH),${formatPhpPlain(b.processingFeePhp)}`,
+			`Processing fee,${formatPhpPlain(b.processingFeePhp)}`,
 			`VAT (12%),${formatPhpPlain(b.vatPhp)}`,
 			`Total,${formatPhpPlain(b.totalPhp)}`
 		)

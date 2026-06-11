@@ -67,6 +67,10 @@ export class PaymentHitpayWebhookService {
 		if (!intent) {
 			throw new BadRequestException("Unknown payment intent for HitPay webhook")
 		}
+		if (intent.provider !== "hitpay") {
+			this.log.warn(`HitPay webhook for non-HitPay intent ${intent.id} (provider=${intent.provider})`)
+			return
+		}
 		if (intent.purpose !== "meeting_session" && intent.purpose !== "commission_hearing") {
 			this.log.warn(`HitPay webhook for unsupported intent purpose ${intent.purpose} (${intent.id})`)
 			return

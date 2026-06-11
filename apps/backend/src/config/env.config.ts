@@ -79,6 +79,20 @@ export const env = createEnv({
 		MEETING_HITPAY_QRPH_FEE_BPS: z.coerce.number().int().nonnegative().default(100),
 		/** Minimum HitPay QRPH fee in PHP when percent is lower. */
 		MEETING_HITPAY_QRPH_FEE_MIN_PHP: z.coerce.number().int().nonnegative().default(20),
+
+		/** Meeting session payments: AltPayNet TLPE only (HitPay rollback disabled). */
+		MEETING_PAYMENT_PROVIDER: z.literal("tlpe").default("tlpe"),
+
+		/** AltPayNet TLPE (Easy Payment Link). Test: https://test-api.tlpe.io */
+		TLPE_AUTHORIZATION: z.string().optional(),
+		TLPE_SECRET: z.string().optional(),
+		TLPE_API_URL: z.string().url().optional(),
+		/** Dynamic Easy Payment Link URL from AltPayNet (optional; checkout used when unset) */
+		TLPE_PAYMENT_LINK_URL: z.string().url().optional(),
+		/** Optional payment option code from GET /options (e.g. QRPH brand JWT) */
+		TLPE_PAYMENT_OPTION_CODE: z.string().optional(),
+		/** Optional redirect after payment on hosted link */
+		TLPE_CALLBACK_URL: z.string().url().optional(),
 		/** Optional Resend transactional email */
 		RESEND_API_KEY: z.string().optional(),
 		RESEND_FROM_EMAIL: z.string().min(3).optional(),

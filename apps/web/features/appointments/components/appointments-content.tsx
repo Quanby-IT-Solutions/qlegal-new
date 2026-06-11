@@ -71,6 +71,10 @@ const STATUS_VARIANT: Record<
 	cancelled: "outline",
 }
 
+/** Match `buttonVariants({ size: "sm" })` height, radius, and type — status chip beside Join meeting. */
+const STATUS_BADGE_UI =
+	"h-7 min-h-7 rounded-[min(var(--radius-md),12px)] px-2.5 py-0 text-[0.8rem] font-medium"
+
 function scheduledParts(scheduledAt: string): { date: string; time: string } {
 	try {
 		const d = parseISO(scheduledAt)
@@ -252,7 +256,12 @@ export function AppointmentsContent() {
 												</p>
 											</div>
 											<div className="flex shrink-0 items-center gap-2">
-												<Badge variant={STATUS_VARIANT[a.status]}>{STATUS_LABELS[a.status]}</Badge>
+												<Badge
+													variant={STATUS_VARIANT[a.status]}
+													className={STATUS_BADGE_UI}
+												>
+													{STATUS_LABELS[a.status]}
+												</Badge>
 												{showJoinSlot &&
 													(meetingStarted ? (
 														<Link

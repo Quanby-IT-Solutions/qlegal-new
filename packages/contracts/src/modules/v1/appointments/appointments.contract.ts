@@ -17,6 +17,7 @@ import {
 	CreateAppointmentSchema,
 	CreateMeetingDocumentProjectInputSchema,
 	CreateMeetingPaymentResultSchema,
+	CreateMeetingPaymentInputSchema,
 	DeleteMeetingDocumentResultSchema,
 	DeleteMeetingRecordingInputSchema,
 	DirectorySearchSchema,
@@ -25,6 +26,7 @@ import {
 	ListAppointmentsInputSchema,
 	MeetingDocumentFileInputSchema,
 	MeetingPaymentStatusSchema,
+	MeetingPaymentBrandsSchema,
 	MeetingRecordingSchema,
 	NotaryDirectoryEntrySchema,
 	ResolveBookingInviteInputSchema,
@@ -194,14 +196,24 @@ export const appointmentsContract = {
 		.input(AppointmentIdSchema)
 		.output(MeetingPaymentStatusSchema),
 
+	listMeetingPaymentBrands: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/meeting-payment/brands",
+			summary: "AltPayNet TLPE payment brands from GET /options with checkout process per brand",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(MeetingPaymentBrandsSchema),
+
 	createMeetingPayment: oc
 		.route({
 			method: "POST",
 			path: "/appointments/{id}/meeting-payment",
-			summary: "Create or refresh HitPay QRPH payment for meeting session fees (client only)",
+			summary: "Create or refresh TLPE payment for meeting session fees (client only)",
 			tags: ["Appointments"],
 		})
-		.input(AppointmentIdSchema)
+		.input(CreateMeetingPaymentInputSchema)
 		.output(CreateMeetingPaymentResultSchema),
 
 	simulateMeetingPayment: oc
