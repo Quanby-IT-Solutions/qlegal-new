@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { AppointmentNotarizationTypeEnum } from "../appointments/appointments.schema.js"
 import {
 	CertificateStatusEnum,
 	HypervergeStatusEnum,
@@ -65,6 +66,8 @@ export const UserProfileSchema = z.object({
 	identityVerificationValidityDays: z.number().int().positive(),
 	/** True when `enp_profiles` exists (ENP setup started or complete) */
 	hasEnpProfile: z.boolean(),
+	/** Acts this ENP offers in the directory; empty means all SC acts. ENP-only. */
+	directorySpecializations: z.array(AppointmentNotarizationTypeEnum).optional(),
 	/** True when backend QLearn LMS integration is configured (`LMS_INTEGRATION_BASE_URL`). */
 	lmsCertificationEnabled: z.boolean(),
 	/** ISO timestamp when the user accepted the T&C / Data Privacy Act consent. Null = not yet accepted. */

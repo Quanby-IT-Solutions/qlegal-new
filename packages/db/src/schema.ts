@@ -718,7 +718,15 @@ export const appointments = createTable(
 			.text("status")
 			.notNull()
 			.default("pending")
-			.$type<"pending" | "confirmed" | "in_session" | "ended" | "declined" | "cancelled">(),
+			.$type<
+				| "pending"
+				| "quote_sent"
+				| "confirmed"
+				| "in_session"
+				| "ended"
+				| "declined"
+				| "cancelled"
+			>(),
 		scheduledAt: t.timestamp("scheduled_at").notNull(),
 		durationMinutes: t.integer("duration_minutes").notNull().default(60),
 		location: t.text("location"),
@@ -741,6 +749,9 @@ export const appointments = createTable(
 			>(),
 		sessionMode: t.text("session_mode").notNull().$type<"remote" | "in_person" | "hybrid">(),
 		declineReason: t.text("decline_reason"),
+		/** When the ENP sent a per-document booking quote to the client. */
+		quoteSentAt: t.timestamp("quote_sent_at"),
+		quoteNotes: t.text("quote_notes"),
 		confirmedAt: t.timestamp("confirmed_at"),
 		canStart: t.boolean("can_start").notNull().default(false),
 		canRejoin: t.boolean("can_rejoin").notNull().default(false),

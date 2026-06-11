@@ -17,6 +17,10 @@ import {
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import { useCreateAppointmentMutation } from "@/features/appointments/api/appointments.hooks"
+import {
+	DocumentsUploadStep,
+	type UploadedDocument,
+} from "@/features/document-review/components/documents-upload-step"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 import { EnpDocumentTypeMultiSelect } from "@/features/enp-document-types/components/enp-document-type-multi-select"
@@ -70,6 +74,7 @@ export function AppointmentRequestForm({
 }: AppointmentRequestFormProps) {
 	const [form, setForm] = React.useState<AppointmentRequest>(createEmptyRequest)
 	const [selectedTypeIds, setSelectedTypeIds] = React.useState<string[]>([])
+	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const createAppointment = useCreateAppointmentMutation()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -80,7 +85,8 @@ export function AppointmentRequestForm({
 		setForm(prev => ({ ...prev, ...updates }))
 	}
 	const typeIds = selectedTypeIds.filter(Boolean)
-	const isValid = form.title.trim() !== "" && form.mode !== "" && typeIds.length > 0
+	const isValid =
+		form.title.trim() !== "" && form.mode !== "" && typeIds.length > 0 && uploadedDocs.length > 0
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
@@ -100,7 +106,10 @@ export function AppointmentRequestForm({
 				notarizationType: "acknowledgment",
 				sessionMode: toApiSessionMode(mode),
 				documentTypeIds: typeIds,
-				documentFileIds: [],
+				bookingDocuments: uploadedDocs.map(doc => ({
+					fileObjectId: doc.fileObjectId,
+					displayName: doc.displayName,
+				})),
 			},
 			{
 				onSuccess: () => onSubmitted(),
@@ -208,6 +217,19 @@ export function AppointmentRequestForm({
 						selectedIds={selectedTypeIds}
 						onSelectedIdsChange={setSelectedTypeIds}
 					/>
+
+					<div className="space-y-1.5">
+						<Label>Documents to notarize</Label>
+						<p className="text-muted-foreground text-xs">
+							Upload the PDFs your notary will review. They will propose the notarial act and fee
+							for each file.
+						</p>
+						<DocumentsUploadStep
+							notaryId={notary.id}
+							uploaded={uploadedDocs}
+							onChange={setUploadedDocs}
+						/>
+					</div>
 
 					{createAppointment.isError && (
 						<p className="text-destructive text-xs">

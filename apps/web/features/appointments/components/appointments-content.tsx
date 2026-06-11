@@ -11,7 +11,7 @@ import { toast } from "sonner"
 import type { UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import { buttonVariants } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import {
 	Dialog,
@@ -44,14 +44,17 @@ import { env } from "@/env"
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
+import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { AppointmentRow } from "./appointment-row"
 import { DeclineDialog } from "./decline-dialog"
+import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
 
 type TabKey = Appointment["status"] | "all"
 
 const TAB_ORDER: { key: TabKey; label: string }[] = [
 	{ key: "all", label: "All" },
 	{ key: "pending", label: "Pending" },
+	{ key: "quote_sent", label: "Quote sent" },
 	{ key: "confirmed", label: "Confirmed" },
 	{ key: "in_session", label: "In Session" },
 	{ key: "ended", label: "Ended" },
@@ -64,6 +67,7 @@ const STATUS_VARIANT: Record<
 	"default" | "secondary" | "outline" | "destructive"
 > = {
 	pending: "outline",
+	quote_sent: "secondary",
 	confirmed: "default",
 	in_session: "secondary",
 	ended: "outline",
@@ -112,6 +116,8 @@ export function AppointmentsContent() {
 	const [activeTab, setActiveTab] = React.useState<TabKey>("all")
 	const [page, setPage] = React.useState(1)
 	const [declineTarget, setDeclineTarget] = React.useState<string | null>(null)
+	const [quoteTarget, setQuoteTarget] = React.useState<Appointment | null>(null)
+	const [clientQuoteTarget, setClientQuoteTarget] = React.useState<Appointment | null>(null)
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
 	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
 	const [commissionGateContext, setCommissionGateContext] =
@@ -160,6 +166,7 @@ export function AppointmentsContent() {
 	const counts: Record<TabKey, number> = sc
 		? {
 				pending: sc.pending,
+				quote_sent: sc.quote_sent,
 				confirmed: sc.confirmed,
 				in_session: sc.in_session,
 				ended: sc.ended,
@@ -169,6 +176,7 @@ export function AppointmentsContent() {
 			}
 		: {
 				pending: 0,
+				quote_sent: 0,
 				confirmed: 0,
 				in_session: 0,
 				ended: 0,
@@ -197,6 +205,18 @@ export function AppointmentsContent() {
 				onSuccess: () => setActiveTab("confirmed"),
 			}
 		)
+	}
+
+	function handleSendQuote(appointment: AppointmentRowModel) {
+		if (commissionBlocked) {
+			openCommissionGate("confirm")
+			return
+		}
+		if (!kycVerified) {
+			setKycGateOpen(true)
+			return
+		}
+		setQuoteTarget(appointment)
 	}
 
 	function handleDeclineRequest(id: string) {
@@ -302,9 +322,22 @@ export function AppointmentsContent() {
 										</p>
 										{a.status === "pending" ? (
 											<p className="text-muted-foreground text-xs leading-snug">
-												Join appears after your notary confirms this booking (not when the calendar
-												time alone passes).
+												Your notary will review your documents and send a quote. Join appears after
+												you accept the quote and they start the meeting.
 											</p>
+										) : a.status === "quote_sent" ? (
+											<div className="flex flex-wrap items-center gap-2">
+												<p className="text-muted-foreground text-xs leading-snug">
+													Review the proposed acts and fees, then accept or decline.
+												</p>
+												<Button
+													size="sm"
+													type="button"
+													onClick={() => setClientQuoteTarget(a)}
+												>
+													Review quote
+												</Button>
+											</div>
 										) : meetingConfirmed && kycVerified ? (
 											<p className="text-muted-foreground text-xs leading-snug">
 												Join will be enabled once the notary starts this meeting.
@@ -329,6 +362,14 @@ export function AppointmentsContent() {
 						/>
 					</>
 				)}
+
+				<BookingQuoteReviewDialog
+					appointment={clientQuoteTarget}
+					open={clientQuoteTarget !== null}
+					onOpenChange={open => {
+						if (!open) setClientQuoteTarget(null)
+					}}
+				/>
 			</div>
 		)
 	}
@@ -374,6 +415,7 @@ export function AppointmentsContent() {
 									key={a.id}
 									appointment={toRowAppointment(a)}
 									onConfirm={handleConfirm}
+									onSendQuote={handleSendQuote}
 									onDecline={handleDeclineRequest}
 									onJoinLobby={handleJoinLobby}
 									kycVerified={kycVerified}
@@ -400,6 +442,23 @@ export function AppointmentsContent() {
 				}}
 				appointmentId={declineTarget ?? ""}
 				onConfirm={handleDeclineConfirm}
+			/>
+
+			<SendBookingQuoteDialog
+				appointment={quoteTarget}
+				open={quoteTarget !== null}
+				onOpenChange={open => {
+					if (!open) setQuoteTarget(null)
+				}}
+				onSent={() => setActiveTab("quote_sent")}
+			/>
+
+			<BookingQuoteReviewDialog
+				appointment={clientQuoteTarget}
+				open={clientQuoteTarget !== null}
+				onOpenChange={open => {
+					if (!open) setClientQuoteTarget(null)
+				}}
 			/>
 
 			<Dialog open={kycGateOpen} onOpenChange={setKycGateOpen}>

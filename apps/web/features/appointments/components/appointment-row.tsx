@@ -16,6 +16,7 @@ type RowMode = AppointmentRowModel["mode"]
 interface AppointmentRowProps {
 	appointment: AppointmentRowModel
 	onConfirm: (id: string) => void
+	onSendQuote: (appointment: AppointmentRowModel) => void
 	onDecline: (id: string) => void
 	onJoinLobby: (id: string) => void
 	kycVerified: boolean
@@ -27,6 +28,7 @@ const STATUS_VARIANT: Record<
 	"default" | "secondary" | "outline" | "destructive"
 > = {
 	pending: "outline",
+	quote_sent: "secondary",
 	confirmed: "default",
 	in_session: "secondary",
 	ended: "outline",
@@ -43,11 +45,13 @@ const MODE_LABELS_ROW: Record<RowMode, string> = {
 export function AppointmentRow({
 	appointment: a,
 	onConfirm,
+	onSendQuote,
 	onDecline,
 	onJoinLobby,
 	kycVerified,
 	commissionBlocked,
 }: AppointmentRowProps) {
+	const needsQuote = a.status === "pending" && a.documentsCount > 0
 	return (
 		<Card size="sm" className="w-full">
 			<CardContent className="flex flex-col gap-2.5">
@@ -70,13 +74,22 @@ export function AppointmentRow({
 					<div className="flex shrink-0 gap-2">
 						{a.status === "pending" && (
 							<>
-								<Button size="sm" onClick={() => onConfirm(a.id)}>
-									Confirm
-								</Button>
+								{needsQuote ? (
+									<Button size="sm" onClick={() => onSendQuote(a)}>
+										Send quote
+									</Button>
+								) : (
+									<Button size="sm" onClick={() => onConfirm(a.id)}>
+										Confirm
+									</Button>
+								)}
 								<Button size="sm" variant="destructive" onClick={() => onDecline(a.id)}>
 									Decline
 								</Button>
 							</>
+						)}
+						{a.status === "quote_sent" && (
+							<span className="text-muted-foreground text-xs">Awaiting client response</span>
 						)}
 						{canAccessMeetingLobby(a as Appointment) && kycVerified && (
 							<Button

@@ -65,6 +65,7 @@ export const ScStatusEnum = z.enum([
 /** Aligns with Tech Plan: appointment lifecycle for ENP inbox + sessions */
 export const AppointmentStatusEnum = z.enum([
 	"pending",
+	"quote_sent",
 	"confirmed",
 	"in_session",
 	"ended",

@@ -468,6 +468,8 @@ export class AuthProfileService {
 				identityLastExpiredAt: dateToIsoOrNull(enpRow.identityLastExpiredAt ?? undefined),
 				identityVerificationValidityDays: validityDays,
 				hasEnpProfile,
+				directorySpecializations: (enpRow.directorySpecializations ??
+					[]) as UserProfileDto["directorySpecializations"],
 				lmsCertificationEnabled,
 				commissionValidation: mapCommissionValidation(enpRow),
 				governmentIdExpiry: calendarYmdFromDate(enpRow.governmentIdValidUntil ?? undefined),

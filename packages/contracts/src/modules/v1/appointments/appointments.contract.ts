@@ -15,6 +15,7 @@ import {
 	AppointmentListResponseSchema,
 	AppointmentSchema,
 	CreateAppointmentSchema,
+	DeclineBookingQuoteSchema,
 	CreateMeetingDocumentProjectInputSchema,
 	CreateMeetingPaymentResultSchema,
 	CreateMeetingPaymentInputSchema,
@@ -32,6 +33,7 @@ import {
 	ResolveBookingInviteInputSchema,
 	ResolvedBookingInviteSchema,
 	RotateBookingInviteResponseSchema,
+	SendBookingQuoteSchema,
 	UpdateAppointmentStatusSchema,
 	UpdateMeetingDocumentFeeInputSchema,
 } from "./appointments.schema.js"
@@ -245,6 +247,36 @@ export const appointmentsContract = {
 			tags: ["Appointments"],
 		})
 		.input(UpdateAppointmentStatusSchema)
+		.output(AppointmentSchema),
+
+	sendBookingQuote: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote",
+			summary: "ENP sends per-document notarial act and fee quote to the client",
+			tags: ["Appointments"],
+		})
+		.input(SendBookingQuoteSchema)
+		.output(AppointmentSchema),
+
+	acceptBookingQuote: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/accept",
+			summary: "Client accepts the ENP booking quote",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(AppointmentSchema),
+
+	declineBookingQuote: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/decline",
+			summary: "Client declines the ENP booking quote",
+			tags: ["Appointments"],
+		})
+		.input(DeclineBookingQuoteSchema)
 		.output(AppointmentSchema),
 
 	recordIenAttestation: oc

@@ -4,9 +4,11 @@ import type {
 	Appointment,
 	AppointmentListResponse,
 	CreateAppointment,
+	DeclineBookingQuote,
 	DirectorySearchInput,
 	ListAppointmentsInput,
 	NotaryDirectoryEntry,
+	SendBookingQuote,
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -90,6 +92,39 @@ export function useCreateAppointmentMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: CreateAppointment) => (orpcClient as any).appointment.create(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useSendBookingQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SendBookingQuote) =>
+			(orpcClient as any).appointment.sendBookingQuote(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useAcceptBookingQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (appointmentId: string) =>
+			(orpcClient as any).appointment.acceptBookingQuote({ id: appointmentId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useDeclineBookingQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: DeclineBookingQuote) =>
+			(orpcClient as any).appointment.declineBookingQuote(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()
 		},

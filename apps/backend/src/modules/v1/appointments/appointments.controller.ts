@@ -256,6 +256,33 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.sendBookingQuote)
+	async sendBookingQuote(@Session() session: UserSession) {
+		return implement(v1.appointment.sendBookingQuote).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.sendBookingQuote(qlegal, input)
+		})
+	}
+
+	@Implement(v1.appointment.acceptBookingQuote)
+	async acceptBookingQuote(@Session() session: UserSession) {
+		return implement(v1.appointment.acceptBookingQuote).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.acceptBookingQuote(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.appointment.declineBookingQuote)
+	async declineBookingQuote(@Session() session: UserSession) {
+		return implement(v1.appointment.declineBookingQuote).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.declineBookingQuote(qlegal, input)
+		})
+	}
+
 	@Implement(v1.appointment.recordIenAttestation)
 	async recordIenAttestation(@Session() session: UserSession) {
 		return implement(v1.appointment.recordIenAttestation).handler(async ({ input, context }) => {
