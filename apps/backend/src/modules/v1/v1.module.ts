@@ -4,6 +4,7 @@ import { AdminModule } from "./admin/admin.module"
 import { AppointmentsModule } from "./appointments/appointments.module"
 import { AuthProfileModule } from "./auth-profile/auth-profile.module"
 import { CertExamModule } from "./cert-exam/cert-exam.module"
+import { CommissionHearingsModule } from "./commission-hearings/commission-hearings.module"
 import { ComplianceAuditModule } from "./compliance-audit/compliance-audit.module"
 import { ContractAiModule } from "./contract-ai/contract-ai.module"
 import { DocumentReviewRequestsModule } from "./document-review-requests/document-review-requests.module"
@@ -58,6 +59,7 @@ import { VerifyModule } from "./verify/verify.module"
 		FilesModule,
 		DocumentReviewRequestsModule,
 		EnpCommissionApplicationsModule,
+		CommissionHearingsModule,
 		EnpDocumentTypesModule,
 	],
 })

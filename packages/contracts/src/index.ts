@@ -26,6 +26,8 @@ export type {
 	MeetingFeeBreakdown,
 	MeetingPaymentStatus,
 	CreateMeetingPaymentResult,
+	TlpePaymentBrand,
+	MeetingPaymentBrands,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	DirectorySearchSchema,
@@ -174,12 +176,36 @@ export type {
 	RejectDocumentReviewRequest,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export type {
+	DenyEnpCommissionApplication,
+	EnpCommission,
 	EnpCommissionApplication,
 	EnpCommissionApplicationDocument,
 	EnpCommissionSummaryHearing,
+	GrantEnpCommissionApplication,
 	ScheduleEnpCommissionSummaryHearing,
 	SubmitEnpCommissionApplication,
 } from "./modules/v1/enp-commission-applications/enp-commission-applications.schema.js"
+export type {
+	CommissionHearing,
+	CommissionHearingChatMessage,
+	CommissionHearingId,
+	CommissionHearingJoinToken,
+	CommissionHearingJoinTokenInput,
+	CommissionHearingLobbyCheckInput,
+	CommissionHearingLobbyCheckResult,
+	CommissionHearingOpposition,
+	CommissionHearingOppositionStatus,
+	CommissionHearingParticipantRole,
+	CommissionHearingPaymentStatus,
+	CommissionHearingRecordingStarted,
+	CommissionHearingRecordingStopped,
+	CommissionHearingStatus,
+	DecideCommissionHearingOpposition,
+	FileCommissionHearingOpposition,
+	InviteCommissionApplicant,
+	InviteCommissionApplicantResult,
+	SendCommissionHearingChat,
+} from "./modules/v1/commission-hearings/commission-hearings.schema.js"
 export type {
 	CreateEnpDocumentType,
 	EnpDocumentType,

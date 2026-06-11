@@ -155,7 +155,7 @@ function Section({ heading, body, accent }: { heading: string; body: string; acc
 function ProgressDots({ total, read, active }: { total: number; read: Set<TabId>; active: TabId }) {
 	return (
 		<div className="flex items-center gap-1.5">
-			{TABS.map((t, i) => {
+			{TABS.map(t => {
 				const isActive = t.id === active
 				const isRead = read.has(t.id)
 				return (
@@ -186,7 +186,6 @@ export function TermsAcceptanceModal() {
 	const scrollRef = React.useRef<HTMLDivElement>(null)
 
 	const tab = TABS.find(t => t.id === activeTab) ?? TABS[0]!
-	const tabIndex = TABS.findIndex(t => t.id === activeTab)
 
 	const handleTabChange = (id: TabId) => {
 		setActiveTab(id)
@@ -195,12 +194,12 @@ export function TermsAcceptanceModal() {
 		scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" })
 	}
 
-	const handleScroll = React.useCallback(() => {
+	function handleScroll() {
 		const el = scrollRef.current
 		if (!el) return
 		const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60
 		if (nearBottom) setShowScrollHint(false)
-	}, [])
+	}
 
 	const signOutMutation = useSignOutMutation()
 
@@ -216,7 +215,7 @@ export function TermsAcceptanceModal() {
 	const canAccept = checked && allRead
 
 	return (
-		<Dialog open closeOnEscapeKeyDown={false} closeOnInteractOutside={false}>
+		<Dialog open disablePointerDismissal onOpenChange={() => {}}>
 			<DialogContent
 				showCloseButton={false}
 				className={cn(

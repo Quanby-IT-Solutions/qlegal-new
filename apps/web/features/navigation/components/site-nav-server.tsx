@@ -20,7 +20,7 @@ function siteRoleFromUserProfile(role: UserProfile["role"]): SiteRole {
 		case "super_admin":
 			return "super_admin"
 		case "sub_org_admin":
-			return "ena"
+			return "admin"
 		default:
 			return "client"
 	}

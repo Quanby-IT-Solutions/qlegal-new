@@ -11,6 +11,7 @@ import {
 	livenessValidations,
 	sessionRoomGuests,
 	sessionRooms,
+	users,
 } from "@repo/db/schema"
 
 import {
@@ -236,7 +237,8 @@ export class SessionLivenessService {
 		userId: string,
 		appointmentId: string,
 		guestInviteToken?: string,
-		returnShell: "site" | "admin" = "site"
+		returnShell: "site" | "admin" = "site",
+		returnPathOverride?: string
 	): Promise<StartDto> {
 		await this.assertLobbyLivenessAccess(userId, appointmentId, guestInviteToken)
 
@@ -249,9 +251,10 @@ export class SessionLivenessService {
 			returnShell === "admin"
 				? `/admin/appointments/${appointmentId}/lobby`
 				: `/appointments/${appointmentId}/lobby`
+		const safeReturnPath = returnPathOverride?.startsWith("/") ? returnPathOverride : undefined
 		const returnPath = trimmedGuest
 			? `${publicAppUrl().replace(/\/$/, "")}/appointments/${appointmentId}/meeting${returnQuery ? `?${returnQuery}` : ""}`
-			: `${webAppBaseUrl()}${lobbyPath}`
+			: `${webAppBaseUrl()}${safeReturnPath ?? lobbyPath}`
 		const callbackParams = new URLSearchParams({
 			redirect: returnPath,
 			appointmentId,
@@ -265,7 +268,16 @@ export class SessionLivenessService {
 			.from(clientProfiles)
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
-		const identityVerified = this.isIdentityVerified(enp, client)
+		const [user] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const platformIdentityAllowed =
+			user?.platformRole === "admin" ||
+			user?.platformRole === "super_admin" ||
+			user?.platformRole === "sub_org_admin"
+		const identityVerified = platformIdentityAllowed || this.isIdentityVerified(enp, client)
 		const guestKycComplete = trimmedGuest ? await this.hasSuccessfulHyperverge(userId) : false
 		if (!identityVerified && !(trimmedGuest && guestKycComplete)) {
 			throw new ORPCError("PRECONDITION_FAILED", {

@@ -269,20 +269,6 @@ const mockNotifications: Record<string, Notification[]> = {
 			urgency: "accent",
 		},
 	],
-	ena: [
-		{
-			id: "n1",
-			message: "Support ticket escalated: ENP Commission Sync Failure",
-			time: "10 min ago",
-			urgency: "critical",
-		},
-		{
-			id: "n2",
-			message: "Provisioning request pending for 3 new attorneys",
-			time: "3 hours ago",
-			urgency: "accent",
-		},
-	],
 	admin: [
 		{
 			id: "a1",
@@ -330,7 +316,6 @@ const mockQuickActions: Record<string, QuickAction[]> = {
 		{ label: "Start QuickSign Session", href: "/quicksign" },
 		{ label: "Appointments", href: "/appointments" },
 	],
-	ena: [{ label: "Register Notary" }, { label: "Provision User" }, { label: "View Reports" }],
 	admin: [
 		{ label: "Create System User", href: "/admin/users" },
 		{ label: "View System Health", href: "/admin" },
@@ -451,8 +436,6 @@ export function SiteNav({
 			case "enp":
 			case "attorney_enp":
 				return "from-primary to-accent shadow-purple-500/10 text-white font-medium"
-			case "ena":
-				return "from-purple-500 to-pink-500 shadow-pink-500/10 text-white font-medium"
 			case "admin":
 				return "bg-primary shadow-purple-950/20 text-white font-medium"
 			default:
@@ -467,8 +450,6 @@ export function SiteNav({
 			case "enp":
 			case "attorney_enp":
 				return "ENP"
-			case "ena":
-				return "ENA"
 			case "admin":
 				return "Admin"
 			case "witness":

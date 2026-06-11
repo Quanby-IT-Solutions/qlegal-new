@@ -1,0 +1,101 @@
+import { BadRequestException, Injectable, Logger } from "@nestjs/common"
+import { eq } from "drizzle-orm"
+
+import { appointments, paymentIntents } from "@repo/db/schema"
+
+import { TlpeService } from "@/services/tlpe/tlpe.service"
+import { db } from "@/common/database/database.client"
+
+import { EventsService } from "../events/events.service"
+
+@Injectable()
+export class PaymentTlpeWebhookService {
+	private readonly log = new Logger(PaymentTlpeWebhookService.name)
+
+	constructor(
+		private readonly tlpe: TlpeService,
+		private readonly events: EventsService
+	) {}
+
+	async handleRawWebhook(rawBody: Buffer): Promise<void> {
+		const parsed = this.tlpe.parseNotifyBody(rawBody.toString("utf8"))
+		if (!parsed) {
+			throw new BadRequestException("Invalid TLPE notify payload")
+		}
+		if (!parsed.paid) {
+			this.log.debug(`Ignoring TLPE notify status=${parsed.statusCode}`)
+			return
+		}
+
+		const transactionId = parsed.transactionId
+		const reference = parsed.referenceNumber
+
+		let intent =
+			reference !== null
+				? await db
+						.select()
+						.from(paymentIntents)
+						.where(eq(paymentIntents.id, reference))
+						.limit(1)
+						.then(rows => rows[0])
+				: undefined
+
+		if (!intent) {
+			intent = await db
+				.select()
+				.from(paymentIntents)
+				.where(eq(paymentIntents.id, transactionId))
+				.limit(1)
+				.then(rows => rows[0])
+		}
+
+		if (!intent) {
+			intent = await db
+				.select()
+				.from(paymentIntents)
+				.where(eq(paymentIntents.externalId, transactionId))
+				.limit(1)
+				.then(rows => rows[0])
+		}
+
+		if (!intent) {
+			throw new BadRequestException("Unknown payment intent for TLPE webhook")
+		}
+		if (intent.provider !== "tlpe") {
+			this.log.warn(`TLPE webhook for non-TLPE intent ${intent.id} (provider=${intent.provider})`)
+			return
+		}
+		if (intent.purpose !== "meeting_session") {
+			this.log.warn(`TLPE webhook for non-meeting intent ${intent.id}`)
+			return
+		}
+		if (intent.status === "succeeded") return
+
+		const now = new Date()
+		await db
+			.update(paymentIntents)
+			.set({
+				status: "succeeded",
+				paidAt: now,
+				updatedAt: now,
+				...(transactionId && !intent.externalId ? { externalId: transactionId } : {}),
+			})
+			.where(eq(paymentIntents.id, intent.id))
+
+		const appointmentId = intent.appointmentId
+		if (!appointmentId) return
+
+		const [apt] = await db
+			.select({ clientUserId: appointments.clientUserId, enpUserId: appointments.enpUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt) return
+
+		const payloadEvent = { appointmentId, status: "succeeded" as const }
+		this.events.emitToUser(apt.clientUserId, "appointments:payment-updated", payloadEvent)
+		if (apt.enpUserId !== apt.clientUserId) {
+			this.events.emitToUser(apt.enpUserId, "appointments:payment-updated", payloadEvent)
+		}
+	}
+}

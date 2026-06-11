@@ -66,6 +66,14 @@ services:
       - DOCONCHAIN_API_TOKEN=${DOCONCHAIN_API_TOKEN:-}
       - DOCONCHAIN_FORCE_GENERATED_TOKEN=${DOCONCHAIN_FORCE_GENERATED_TOKEN:-false}
       - DOCONCHAIN_VERBOSE_LOGS=${DOCONCHAIN_VERBOSE_LOGS:-false}
+      # AltPayNet TLPE meeting payments (live API; whitelist production EC2 egress IP with AltPayNet)
+      - MEETING_PAYMENT_PROVIDER=${MEETING_PAYMENT_PROVIDER:-tlpe}
+      - TLPE_AUTHORIZATION=${TLPE_AUTHORIZATION}
+      - TLPE_SECRET=${TLPE_SECRET}
+      - TLPE_API_URL=${TLPE_API_URL:-https://api.tlpe.io}
+      - TLPE_PAYMENT_LINK_URL=${TLPE_PAYMENT_LINK_URL:-}
+      - TLPE_PAYMENT_OPTION_CODE=${TLPE_PAYMENT_OPTION_CODE:-}
+      - TLPE_CALLBACK_URL=${TLPE_CALLBACK_URL:-https://qlegal.quanbyit.com/appointments}
     healthcheck:
       test:
         [
