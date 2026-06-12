@@ -1834,6 +1834,39 @@ export const examAttemptAnswers = createTable(
 )
 
 // ============================================================================
+// LEGAL TEMPLATE DRAFTS
+// ============================================================================
+
+/**
+ * Persists a lawyer/ENP's in-progress form data for a legal document template.
+ * One row per user per template (upsert on save). The `data` column holds the
+ * full JSON form state so the lawyer can resume editing from any device.
+ */
+export const legalTemplateDrafts = createTable(
+	"legal_template_drafts",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** Matches TemplateId in the frontend: affidavit-of-loss | affidavit-of-discrepancy | sworn-affidavit-name-discrepancy */
+		templateId: t.text("template_id").notNull(),
+		/** Full form-field JSON blob */
+		data: t.jsonb("data").notNull(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("legal_template_drafts_user_template_uidx").on(t.userId, t.templateId),
+		index("legal_template_drafts_user_id_idx").on(t.userId),
+	]
+)
+
+// ============================================================================
 // RELATIONS
 // ============================================================================
 export const relations = defineRelations(
@@ -2450,6 +2483,7 @@ export const schema = Object.assign(
 		registryActs,
 		dmConversations,
 		dmMessages,
+		legalTemplateDrafts,
 	},
 	relations
 )

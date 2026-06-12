@@ -1,0 +1,29 @@
+import { z } from "zod"
+
+export const TemplateIdSchema = z.enum([
+	"affidavit-of-loss",
+	"affidavit-of-discrepancy",
+	"sworn-affidavit-name-discrepancy",
+])
+
+export type TemplateId = z.infer<typeof TemplateIdSchema>
+
+export const LegalTemplateDraftSchema = z.object({
+	id: z.string(),
+	userId: z.string(),
+	templateId: TemplateIdSchema,
+	data: z.record(z.string(), z.unknown()),
+	updatedAt: z.string().datetime(),
+	createdAt: z.string().datetime(),
+})
+
+export type LegalTemplateDraft = z.infer<typeof LegalTemplateDraftSchema>
+
+export const GetDraftInputSchema = z.object({
+	templateId: TemplateIdSchema,
+})
+
+export const UpsertDraftInputSchema = z.object({
+	templateId: TemplateIdSchema,
+	data: z.record(z.string(), z.unknown()),
+})
