@@ -14,6 +14,7 @@ import {
 	type RegistryAct,
 	type SCSyncStatus,
 } from "../lib/fixtures"
+import { bookNoFromAct } from "../lib/notarial-book-filters"
 import { scNotarialActLabel } from "../lib/sc-notarial-act-labels"
 import { RegistryExpandPanel } from "./registry-expand-panel"
 import { RegistryNotarizedPdfCell } from "./registry-notarized-pdf-cell"
@@ -81,12 +82,14 @@ export function RegistryTable({
 			<div ref={scrollRef} className="relative max-w-full min-w-0 overflow-x-auto">
 				<table
 					data-slot="table"
-					className={cn("w-full min-w-[72rem] table-fixed caption-bottom text-sm")}
+					className={cn("w-full min-w-[80rem] table-fixed caption-bottom text-sm")}
 				>
 					<TableHeader>
 						<TableRow>
 							<TableHead className="w-8" />
 							<TableHead className="w-[8.5rem]">Entry no.</TableHead>
+							<TableHead className="w-[4.5rem] text-center">Book</TableHead>
+							<TableHead className="w-[4rem] text-center">Page</TableHead>
 							<TableHead className="w-[6.5rem]">Date</TableHead>
 							<TableHead className="w-[11rem]">Document</TableHead>
 							<TableHead className="w-[7.5rem]">Notarial act</TableHead>
@@ -140,6 +143,12 @@ export function RegistryTable({
 												</Badge>
 											) : null}
 										</TableCell>
+										<TableCell className="text-center font-mono text-xs tabular-nums">
+											{bookNoFromAct(act) ?? "—"}
+										</TableCell>
+										<TableCell className="text-center font-mono text-xs tabular-nums">
+											{act.pageNo?.trim() || "—"}
+										</TableCell>
 										<TableCell className="text-xs">{act.date}</TableCell>
 										<TableCell className="truncate text-xs" title={act.documentTitle}>
 											{act.documentTitle}
@@ -176,7 +185,7 @@ export function RegistryTable({
 									</TableRow>
 									{expandedId === act.id ? (
 										<TableRow className="hover:bg-transparent">
-											<TableCell colSpan={11} className="min-w-0 p-0 whitespace-normal">
+											<TableCell colSpan={13} className="min-w-0 p-0 whitespace-normal">
 												<div
 													className="bg-muted/30 sticky left-0 border-t"
 													style={panelWidth > 0 ? { width: panelWidth } : undefined}

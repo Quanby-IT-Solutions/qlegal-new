@@ -37,6 +37,8 @@ import {
 	type RecordIncompleteAct,
 	type RegistryAct,
 	type RequestCertifiedTrueCopy,
+	type SubmitMonthlyNotarialBook,
+	type SubmitMonthlyNotarialBookResult,
 	type SubmitVirtualEnbAccessRequest,
 	type UpsertProtestProceedings,
 } from "@repo/contracts"
@@ -1648,6 +1650,65 @@ export class RegistryService {
 			return { bytes: buf, fileName }
 		} catch {
 			return null
+		}
+	}
+
+	private formatMonthlyBookLabel(bookYearKey: string): string {
+		const [yearStr, monthStr] = bookYearKey.split("-")
+		const year = Number.parseInt(yearStr ?? "", 10)
+		const month = Number.parseInt(monthStr ?? "", 10)
+		if (!Number.isFinite(year) || !Number.isFinite(month) || month < 1 || month > 12) {
+			return bookYearKey
+		}
+		const monthName = new Date(year, month - 1, 1).toLocaleString("en-US", { month: "long" })
+		return `Book ${month} — ${monthName} ${year}`
+	}
+
+	private bookYearKeyFromExecutedAt(executedAt: string): string | null {
+		const executed = new Date(executedAt)
+		if (Number.isNaN(executed.getTime())) return null
+		return `${executed.getFullYear()}-${String(executed.getMonth() + 1).padStart(2, "0")}`
+	}
+
+	/**
+	 * Placeholder for monthly notarial book submission to SCP or ENA.
+	 * Validates the book has entries and returns a structured response until integration ships.
+	 */
+	async submitMonthlyNotarialBook(
+		enpUserId: string,
+		input: SubmitMonthlyNotarialBook
+	): Promise<SubmitMonthlyNotarialBookResult> {
+		const acts = await this.findAllForEnp(enpUserId)
+		const monthActs = acts.filter(a => this.bookYearKeyFromExecutedAt(a.executedAt) === input.bookYearKey)
+
+		if (monthActs.length === 0) {
+			throw new BadRequestException(
+				`No notarial entries found for ${this.formatMonthlyBookLabel(input.bookYearKey)}.`
+			)
+		}
+
+		const pendingSyncCount = monthActs.filter(
+			a => a.scStatus !== "synced" && a.scStatus !== "approved"
+		).length
+
+		const bookLabel = this.formatMonthlyBookLabel(input.bookYearKey)
+		const destinationLabel =
+			input.destination === "scp"
+				? "Supreme Court Portal (SCP)"
+				: "Electronic Notary Archive (ENA)"
+
+		this.log.log(
+			`Monthly notarial book submit placeholder: enp=${enpUserId} book=${input.bookYearKey} destination=${input.destination} entries=${monthActs.length}`
+		)
+
+		return {
+			status: "placeholder",
+			message: `Monthly book submission to ${destinationLabel} is not yet connected. ${monthActs.length} ${monthActs.length === 1 ? "entry" : "entries"} in ${bookLabel} would be submitted when integration is enabled.`,
+			bookLabel,
+			entryCount: monthActs.length,
+			pendingSyncCount,
+			destination: input.destination,
+			submittedAt: new Date().toISOString(),
 		}
 	}
 

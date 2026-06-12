@@ -106,6 +106,8 @@ export type {
 	ProtestProceedings,
 	RecordIncompleteAct,
 	RegistryAct,
+	SubmitMonthlyNotarialBook,
+	SubmitMonthlyNotarialBookResult,
 	UpsertProtestProceedings,
 } from "./modules/v1/registry/registry.schema.js"
 export type {
