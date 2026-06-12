@@ -2229,9 +2229,33 @@ export class AppointmentsService {
 				return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
 			}
 
-			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "HitPay meeting payments are disabled; configure AltPayNet TLPE",
+			const hitpayResult = await this.hitpay.createQrphPaymentRequest({
+				amountPhp: breakdown.totalPhp,
+				referenceNumber: intent.id,
+				purpose: `Meeting fees · ${row.title}`,
+				email: clientUser?.email ?? undefined,
+				name: clientUser?.name ?? undefined,
 			})
+
+			const [updated] = await db
+				.update(paymentIntents)
+				.set({
+					externalId: hitpayResult.id,
+					status: "processing",
+					metadata: {
+						feeBreakdown: breakdown,
+						qrCode: hitpayResult.qrCode,
+						checkoutUrl: hitpayResult.checkoutUrl ?? hitpayResult.url,
+						hitpayStatus: hitpayResult.status,
+					},
+					updatedAt: new Date(),
+				})
+				.where(eq(paymentIntents.id, intent.id))
+				.returning()
+
+			const finalRow = updated ?? intent
+			const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalRow)
+			return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
 		} catch (e) {
 			await db
 				.update(paymentIntents)

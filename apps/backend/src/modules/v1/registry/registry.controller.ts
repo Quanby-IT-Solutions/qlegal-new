@@ -223,4 +223,17 @@ export class RegistryController {
 			return this.service.upsertProtestProceedings(enpUserId, input)
 		})
 	}
+
+	@Implement(v1.registry.submitMonthlyNotarialBook)
+	@AuditEvent({
+		eventType: "registry.monthly_book_submit_requested",
+		targetTable: "registry_acts",
+	})
+	async submitMonthlyNotarialBook(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.submitMonthlyNotarialBook).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			applyCommonScenario(getMockScenario(req), "Monthly Notarial Book Submit")
+			return this.service.submitMonthlyNotarialBook(enpUserId, input)
+		})
+	}
 }

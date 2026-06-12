@@ -392,7 +392,7 @@ export class MeetingSignersService {
 
 		const notarizationStatus = qs?.status ?? null
 		const notarizedStoredInDb = Boolean(qs?.notarizedFileObjectId?.trim())
-		const notarizedPdfReady = notarizationStatus === "completed"
+		const notarizedPdfReady = completed
 
 		return {
 			signers,
@@ -582,69 +582,24 @@ export class MeetingSignersService {
 			})
 		}
 
-		let notarizationStatus = qs.status
-		if (dcCompleted && notarizationStatus !== "completed") {
-			const now = new Date()
+		const now = new Date()
+		if ((dcCompleted || allSignedLocally) && qs.status !== "completed") {
 			await db
 				.update(quicksignProjects)
 				.set({ status: "completed", completedAt: now, updatedAt: now })
 				.where(eq(quicksignProjects.id, qs.id))
-			notarizationStatus = "completed"
 		}
 
-		if (notarizationStatus !== "completed") {
-			throw new HttpException(
-				{
-					success: false,
-					error: {
-						code: "NOTARIZED_PDF_NOT_READY",
-						message:
-							"Notarization is still in progress on DocOnChain. Wait until the document status is completed, then try again.",
-					},
-				},
-				425
-			)
-		}
-
-		if (allSignedLocally || dcCompleted) {
+		if (dcCompleted || allSignedLocally) {
 			if (!qs.notarizedPdfEmailedAt) {
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
 			}
 			this.notarizedArchive.scheduleArchiveToS3(qs.id)
 		}
 
-		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-
-		// Prefer live DocOnChain vault/project resolution so we do not serve a stale S3 copy
-		// archived before DocOnChain published the notarial seal (sign-only interim PDF).
-		const streamed = await this.dc.streamVaultNotarizedPdfToResponse({
-			token,
-			projectUuid,
-			res,
-			asAttachment: opts?.download === true,
-			forceVaultScan: true,
+		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
+			download: opts?.download === true,
 		})
-		if (streamed) return
-
-		if (qs.notarizedFileObjectId) {
-			await this.files.pipeStoredFileToResponse(qs.notarizedFileObjectId, res, {
-				download: opts?.download === true,
-				filename: "notarized-document.pdf",
-			})
-			return
-		}
-
-		throw new HttpException(
-			{
-				success: false,
-				error: {
-					code: "NOTARIZED_PDF_NOT_READY",
-					message:
-						"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again.",
-				},
-			},
-			425
-		)
 	}
 
 	async generateMeetingDocumentPlotLink(
@@ -695,10 +650,31 @@ export class MeetingSignersService {
 		if (orgFb) this.dc.clearTokenCacheForEmail(orgFb)
 
 		try {
+			const signers = [...assignments.signers]
+				.sort((a, b) => a.signingOrder - b.signingOrder)
+				.map(s => ({ userId: s.userId, role: s.role }))
+			const userMeta = await this.loadSignerUserMeta(signers.map(s => s.userId))
+
+			const projectUuid = await this.ensureDoconchainProjectForSignerAssignment({
+				apt,
+				documentId,
+				qs,
+				subOrgIds: await this.resolveEnpSubOrgIds(apt.enpUserId),
+				enpUserId: apt.enpUserId,
+				signers,
+				userMeta,
+			})
+			await this.syncDoconchainProjectSigners({
+				enpUserId: apt.enpUserId,
+				projectUuid,
+				signers,
+				userMeta,
+			})
+
 			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
 			const plotLink = await this.dc.getPlotLinkForBrowser({
 				token,
-				projectUuid: qs.doconchainProjectUuid,
+				projectUuid,
 			})
 			return { plotLink }
 		} catch (e) {
@@ -1158,9 +1134,11 @@ export class MeetingSignersService {
 	}
 
 	/**
-	 * Registers signers on the DocOnChain draft project (insertion order + 1-based sequence:
-	 * non-notary parties first, notary last). ENP is already the project creator when
-	 * `creatorAsViewer` is false; addSigner may 409 for ME.
+	 * Registers signers on the DocOnChain draft project (insertion order: non-notary parties
+	 * first, notary last). DocOnChain `sequence` is the signing *group* (1 = same group), not
+	 * turn order — use 1 for every signer so principals/witnesses are not pushed to "next group".
+	 * QLegal enforces signing order via `meeting_signature_requests.signing_order`.
+	 * ENP is already the project creator when `creatorAsViewer` is false; addSigner may 409 for ME.
 	 */
 	private async syncDoconchainProjectSigners(args: {
 		enpUserId: string
@@ -1187,19 +1165,19 @@ export class MeetingSignersService {
 			}
 
 			const isEnpSigner = signer.userId === args.enpUserId
-			const sequence = i + 1
+			const signingGroup = 1
 			await this.dc.addSigner({
 				token,
 				projectUuid: args.projectUuid,
 				email: meta.email,
 				firstName: meta.firstName,
 				lastName: meta.lastName,
-				sequence,
+				sequence: signingGroup,
 				signerType: isEnpSigner ? "ME" : "GUEST",
 			})
 
 			this.log.debug(
-				`DC addSigner project=${args.projectUuid.slice(0, 8)}… seq=${sequence} email=${meta.email} type=${isEnpSigner ? "ME" : "GUEST"}`
+				`DC addSigner project=${args.projectUuid.slice(0, 8)}… group=${signingGroup} order=${i + 1} email=${meta.email} type=${isEnpSigner ? "ME" : "GUEST"}`
 			)
 		}
 	}

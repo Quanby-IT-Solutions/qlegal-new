@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type { EnbAccessRequest, ProtestProceedings, RecordIncompleteAct } from "@repo/contracts"
+import type {
+	EnbAccessRequest,
+	ProtestProceedings,
+	RecordIncompleteAct,
+	SubmitMonthlyNotarialBook,
+} from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 
@@ -13,6 +18,13 @@ export function useRegistryActsQuery(enabled: boolean) {
 			staleTime: 30 * 1000,
 		}),
 		enabled,
+	})
+}
+
+export function useSubmitMonthlyNotarialBookMutation() {
+	return useMutation({
+		mutationFn: async (input: SubmitMonthlyNotarialBook) =>
+			(orpcClient as any).registry.submitMonthlyNotarialBook(input),
 	})
 }
 

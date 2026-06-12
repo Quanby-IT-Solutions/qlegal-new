@@ -90,6 +90,7 @@ export class MeetingEnbSigningService {
 				appointmentId: apt.id,
 				enpUserId: apt.enpUserId,
 				meetingEndedAt: now,
+				allowDuringActiveSession: true,
 			})
 			this.log.log(`ENB signing: synced ${created} draft registry act(s) for appointment ${apt.id}`)
 			await this.createSignatureRequests(apt.id, apt.clientUserId)

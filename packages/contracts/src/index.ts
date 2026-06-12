@@ -106,6 +106,8 @@ export type {
 	ProtestProceedings,
 	RecordIncompleteAct,
 	RegistryAct,
+	SubmitMonthlyNotarialBook,
+	SubmitMonthlyNotarialBookResult,
 	UpsertProtestProceedings,
 } from "./modules/v1/registry/registry.schema.js"
 export type {
@@ -113,7 +115,12 @@ export type {
 	LookupEnbEntryForAccess,
 	SubmitVirtualEnbAccessRequest,
 } from "./modules/v1/registry/enb-compliance.schema.js"
-export { formatEnbEntryNumber, parseDocumentNoFromActNumber } from "./utils/enb-entry-number.js"
+export {
+	formatEnbEntryNumber,
+	parseDocumentNoFromActNumber,
+	resolveNotarialBookFooterFields,
+	type NotarialBookFooterFields,
+} from "./utils/enb-entry-number.js"
 export type {
 	BootstrapRole,
 	DismissCommissionExpiryWarning,
