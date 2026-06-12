@@ -7,6 +7,10 @@ import { type TemplateId, LEGAL_TEMPLATES } from "@/features/legal-templates/typ
 import { AffidavitOfLossEditor } from "@/features/legal-templates/components/affidavit-of-loss-editor"
 import { AffidavitOfDiscrepancyEditor } from "@/features/legal-templates/components/affidavit-of-discrepancy-editor"
 import { SwornAffidavitNameDiscrepancyEditor } from "@/features/legal-templates/components/sworn-affidavit-name-discrepancy-editor"
+import { AffidavitOfUndertakingEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-editor"
+import { AffidavitOfUndertakingWithMinorEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-with-minor-editor"
+import { SwornStatementAssetsLiabilitiesNetWorthEditor } from "@/features/legal-templates/components/sworn-statement-assets-liabilities-net-worth-editor"
+import { AffidavitOfDesistanceEditor } from "@/features/legal-templates/components/affidavit-of-desistance-editor"
 
 // ── SVG icon for document templates ──────────────────────────────────────────
 function TemplateIcon({ className }: { className?: string }) {
@@ -89,6 +93,22 @@ export function LegalTemplatesHub() {
 
 	if (activeTemplate === "sworn-affidavit-name-discrepancy") {
 		return <SwornAffidavitNameDiscrepancyEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "affidavit-of-undertaking") {
+		return <AffidavitOfUndertakingEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "affidavit-of-undertaking-with-minor") {
+		return <AffidavitOfUndertakingWithMinorEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "sworn-statement-assets-liabilities-net-worth") {
+		return <SwornStatementAssetsLiabilitiesNetWorthEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "affidavit-of-desistance") {
+		return <AffidavitOfDesistanceEditor onBack={handleBack} />
 	}
 
 	return (
