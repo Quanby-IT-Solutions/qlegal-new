@@ -203,6 +203,9 @@ export function AffidavitOfDiscrepancyEditor({ onBack }: { onBack: () => void })
 	const set = (key: keyof AffidavitOfDiscrepancyData) => (value: string) =>
 		setData(prev => ({ ...prev, [key]: value }))
 
+	const setSelect = (key: keyof AffidavitOfDiscrepancyData) => (value: string | null) =>
+		setData(prev => ({ ...prev, [key]: value ?? "" }))
+
 	const setDoc = (index: number, field: keyof DiscrepancyDocument) => (value: string) =>
 		setData(prev => {
 			const docs = prev.documents.map((d, i) => i === index ? { ...d, [field]: value } : d)
@@ -253,9 +256,11 @@ export function AffidavitOfDiscrepancyEditor({ onBack }: { onBack: () => void })
 					{/* ── Discrepancy Type ── */}
 					<div className="rounded-lg border-2 border-primary/30 bg-primary/5 p-3 space-y-2">
 						<p className="text-xs font-bold text-primary uppercase tracking-wide">Discrepancy Type</p>
-						<Select value={data.discrepancyType} onValueChange={set("discrepancyType")}>
+						<Select value={data.discrepancyType} onValueChange={setSelect("discrepancyType")}>
 							<SelectTrigger className="h-8 text-sm bg-white">
-								<SelectValue placeholder="Select type…" />
+								<SelectValue>
+									{data.discrepancyType || "Select type…"}
+								</SelectValue>
 							</SelectTrigger>
 							<SelectContent>
 								<SelectItem value="first name">First Name</SelectItem>
@@ -286,7 +291,7 @@ export function AffidavitOfDiscrepancyEditor({ onBack }: { onBack: () => void })
 							<Field label="Affiant Full Name" id="affiantName" value={data.affiantName} onChange={set("affiantName")} placeholder="Full legal name" />
 							<div className="space-y-1.5">
 								<Label htmlFor="civilStatus" className="text-xs font-medium">Civil Status</Label>
-								<Select value={data.civilStatus} onValueChange={set("civilStatus")}>
+								<Select value={data.civilStatus} onValueChange={setSelect("civilStatus")}>
 									<SelectTrigger id="civilStatus" className="h-8 text-sm">
 										<SelectValue />
 									</SelectTrigger>
@@ -344,6 +349,8 @@ export function AffidavitOfDiscrepancyEditor({ onBack }: { onBack: () => void })
 						<div className="space-y-3">
 							<Field label="Signature Date" id="signatureDate" value={data.signatureDate} onChange={set("signatureDate")} placeholder="e.g. June 12, 2026" />
 							<Field label="Signed at City/Location" id="signatureCity" value={data.signatureCity} onChange={set("signatureCity")} placeholder="e.g. City of Manila" />
+						</div>
+					</div>
 					<Separator />
 
 					<div>

@@ -24,7 +24,14 @@ export class LegalTemplatesService {
 		return {
 			id: row.id,
 			userId: row.userId,
-			templateId: row.templateId as "affidavit-of-loss" | "affidavit-of-discrepancy" | "sworn-affidavit-name-discrepancy",
+			templateId: row.templateId as
+				| "affidavit-of-loss"
+				| "affidavit-of-discrepancy"
+				| "sworn-affidavit-name-discrepancy"
+				| "affidavit-of-undertaking"
+				| "affidavit-of-undertaking-with-minor"
+				| "sworn-statement-assets-liabilities-net-worth"
+				| "affidavit-of-desistance",
 			data: row.data as Record<string, unknown>,
 			updatedAt: row.updatedAt.toISOString(),
 			createdAt: row.createdAt.toISOString(),
@@ -57,7 +64,14 @@ export class LegalTemplatesService {
 		return {
 			id: row.id,
 			userId: row.userId,
-			templateId: row.templateId as "affidavit-of-loss" | "affidavit-of-discrepancy" | "sworn-affidavit-name-discrepancy",
+			templateId: row.templateId as
+				| "affidavit-of-loss"
+				| "affidavit-of-discrepancy"
+				| "sworn-affidavit-name-discrepancy"
+				| "affidavit-of-undertaking"
+				| "affidavit-of-undertaking-with-minor"
+				| "sworn-statement-assets-liabilities-net-worth"
+				| "affidavit-of-desistance",
 			data: row.data as Record<string, unknown>,
 			updatedAt: row.updatedAt.toISOString(),
 			createdAt: row.createdAt.toISOString(),

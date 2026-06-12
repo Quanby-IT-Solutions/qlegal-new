@@ -21,8 +21,34 @@ import {
 import { exportSwornAffidavitNameDiscrepancy } from "@/features/legal-templates/lib/pdf-export"
 
 const DRAFT_KEY = "qlegal:legal-template:sworn-affidavit-name-discrepancy"
+
+type LegacySwornAffidavitNameDiscrepancyData = Partial<SwornAffidavitNameDiscrepancyData> & {
+	explanation2?: string
+	explanation3?: string
+}
+
+type SwornAffidavitFieldKey = Exclude<keyof SwornAffidavitNameDiscrepancyData, "explanations">
+
 function blank(val: string, placeholder = "_____________") {
 	return val.trim() ? val : placeholder
+}
+
+function normalizeSwornAffidavitNameDiscrepancyData(
+	raw: LegacySwornAffidavitNameDiscrepancyData
+): SwornAffidavitNameDiscrepancyData {
+	const { explanation2, explanation3, explanations, ...rest } = raw
+	const normalizedExplanations = Array.isArray(explanations)
+		? explanations.map(explanation => typeof explanation === "string" ? explanation : "")
+		: [explanation2, explanation3].filter(
+			(explanation): explanation is string =>
+				typeof explanation === "string" && explanation.trim().length > 0
+		)
+
+	return {
+		...defaultSwornAffidavitNameDiscrepancy,
+		...rest,
+		explanations: normalizedExplanations.length > 0 ? normalizedExplanations : [""],
+	}
 }
 
 function Field({
@@ -68,6 +94,10 @@ function Field({
 
 function DocumentPreview({ data }: { data: SwornAffidavitNameDiscrepancyData }) {
 	const b = (v: string, fb = "_____________") => blank(v, fb)
+	const explanations = data.explanations.length > 0 ? data.explanations : [""]
+	const namesItemNumber = explanations.length + 2
+	const indemnityItemNumber = namesItemNumber + 1
+	const closingItemNumber = namesItemNumber + 2
 
 	return (
 		<div
@@ -109,30 +139,25 @@ function DocumentPreview({ data }: { data: SwornAffidavitNameDiscrepancyData }) 
 					documents and other records <span className="underline">{b(data.recordsName)}</span>.
 				</p>
 
-				{/* Item 2 */}
-				<p className="text-justify">
-					<span className="font-bold">2.</span>&nbsp;{" "}
-					<span className="underline">{b(data.explanation2, "[Additional explanation]")}</span>
-				</p>
+				{explanations.map((explanation, index) => (
+					<p key={index} className="text-justify">
+						<span className="font-bold">{index + 2}.</span>&nbsp;{" "}
+						<span className="underline">{b(explanation)}</span>
+					</p>
+				))}
 
-				{/* Item 3 */}
+				{/* Name variants item */}
 				<p className="text-justify">
-					<span className="font-bold">3.</span>&nbsp;{" "}
-					<span className="underline">{b(data.explanation3, "[Additional explanation]")}</span>
-				</p>
-
-				{/* Item 4 */}
-				<p className="text-justify">
-					<span className="font-bold">4.</span>&nbsp; I am executing this Affidavit to attest to
+					<span className="font-bold">{namesItemNumber}.</span>&nbsp; I am executing this Affidavit to attest to
 					the fact that the names <span className="underline">{b(data.name1, "Name1")}</span>,{" "}
 					<span className="underline">{b(data.name2, "Name2")}</span>, and{" "}
 					<span className="underline">{b(data.name3, "Name3")}</span>, refers to one and the same
 					person.
 				</p>
 
-				{/* Item 5 */}
+				{/* Indemnity item */}
 				<p className="text-justify">
-					<span className="font-bold">5.</span>&nbsp; I hereby further agree and undertake to hold
+					<span className="font-bold">{indemnityItemNumber}.</span>&nbsp; I hereby further agree and undertake to hold
 					free and harmless and to indemnify{" "}
 					<span className="underline">{b(data.companyName, "Name of Stocks")}</span>, its stock
 					transfer agent{" "}
@@ -142,9 +167,9 @@ function DocumentPreview({ data }: { data: SwornAffidavitNameDiscrepancyData }) 
 					stock-related transactions.
 				</p>
 
-				{/* Item 6 */}
+				{/* Closing item */}
 				<p className="text-justify">
-					<span className="font-bold">6.</span>&nbsp; Finally, I am executing this Affidavit to
+					<span className="font-bold">{closingItemNumber}.</span>&nbsp; Finally, I am executing this Affidavit to
 					attest to the truth of the foregoing statements and for all legal intents and purposes it
 					may serve.
 				</p>
@@ -183,7 +208,11 @@ export function SwornAffidavitNameDiscrepancyEditor({ onBack }: { onBack: () => 
 		if (typeof window !== "undefined") {
 			try {
 				const saved = localStorage.getItem(DRAFT_KEY)
-				if (saved) return JSON.parse(saved) as SwornAffidavitNameDiscrepancyData
+				if (saved) {
+					return normalizeSwornAffidavitNameDiscrepancyData(
+						JSON.parse(saved) as LegacySwornAffidavitNameDiscrepancyData
+					)
+				}
 			} catch {
 				/* ignore */
 			}
@@ -192,9 +221,34 @@ export function SwornAffidavitNameDiscrepancyEditor({ onBack }: { onBack: () => 
 	})
 	const [exporting, setExporting] = React.useState(false)
 	const [saved, setSaved] = React.useState(false)
+	const explanationCount = data.explanations.length
+	const nameVariantsItemNumber = explanationCount + 2
 
-	const set = (key: keyof SwornAffidavitNameDiscrepancyData) => (value: string) =>
+	const set = (key: SwornAffidavitFieldKey) => (value: string) =>
 		setData(prev => ({ ...prev, [key]: value }))
+
+	const setSelect = (key: SwornAffidavitFieldKey) => (value: string | null) =>
+		setData(prev => ({ ...prev, [key]: value ?? "" }))
+
+	const setExplanation = (index: number) => (value: string) =>
+		setData(prev => ({
+			...prev,
+			explanations: prev.explanations.map((explanation, explanationIndex) =>
+				explanationIndex === index ? value : explanation
+			),
+		}))
+
+	const addExplanation = () =>
+		setData(prev => ({ ...prev, explanations: [...prev.explanations, ""] }))
+
+	const removeExplanation = (index: number) =>
+		setData(prev => ({
+			...prev,
+			explanations:
+				prev.explanations.length > 1
+					? prev.explanations.filter((_, explanationIndex) => explanationIndex !== index)
+					: prev.explanations,
+		}))
 
 	const handleSave = () => {
 		localStorage.setItem(DRAFT_KEY, JSON.stringify(data))
@@ -250,9 +304,9 @@ export function SwornAffidavitNameDiscrepancyEditor({ onBack }: { onBack: () => 
 							<Field label="Affiant Full Name" id="affiantName" value={data.affiantName} onChange={set("affiantName")} placeholder="Full legal name" />
 							<div className="space-y-1.5">
 								<Label htmlFor="civilStatus" className="text-xs font-medium">Civil Status</Label>
-								<Select value={data.civilStatus} onValueChange={set("civilStatus")}>
+								<Select value={data.civilStatus} onValueChange={setSelect("civilStatus")}>
 									<SelectTrigger id="civilStatus" className="h-8 text-sm">
-										<SelectValue />
+										<SelectValue>{data.civilStatus || "Select civil status"}</SelectValue>
 									</SelectTrigger>
 									<SelectContent>
 										<SelectItem value="single">Single</SelectItem>
@@ -281,12 +335,30 @@ export function SwornAffidavitNameDiscrepancyEditor({ onBack }: { onBack: () => 
 					<Separator />
 
 					<div>
-						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-							Explanations
-						</p>
+						<div className="mb-3 flex items-center justify-between gap-3">
+							<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+								Explanations
+							</p>
+							<Button variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={addExplanation}>
+								+ Add Explanation
+							</Button>
+						</div>
 						<div className="space-y-3">
-							<Field label="Explanation 2" id="explanation2" value={data.explanation2} onChange={set("explanation2")} placeholder="Additional explanation" multiline />
-							<Field label="Explanation 3" id="explanation3" value={data.explanation3} onChange={set("explanation3")} placeholder="Additional explanation" multiline />
+							{data.explanations.map((explanation, index) => (
+								<div key={index} className="space-y-2 rounded-md border p-3">
+									<div className="flex items-center justify-between gap-3">
+										<span className="text-xs font-medium text-muted-foreground">
+											Explanation {index + 2}
+										</span>
+										{data.explanations.length > 1 && (
+											<button type="button" onClick={() => removeExplanation(index)} className="text-xs text-destructive hover:underline">
+												Remove
+											</button>
+										)}
+									</div>
+									<Field label={`Item ${index + 2}`} id={`explanation${index}`} value={explanation} onChange={setExplanation(index)} placeholder="Explain the discrepancy" multiline />
+								</div>
+							))}
 						</div>
 					</div>
 
@@ -294,7 +366,7 @@ export function SwornAffidavitNameDiscrepancyEditor({ onBack }: { onBack: () => 
 
 					<div>
 						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-							Name Variants (Item 4)
+							Name Variants (Item {nameVariantsItemNumber})
 						</p>
 						<div className="space-y-3">
 							<Field label="Name 1" id="name1" value={data.name1} onChange={set("name1")} placeholder="First name variant" />
