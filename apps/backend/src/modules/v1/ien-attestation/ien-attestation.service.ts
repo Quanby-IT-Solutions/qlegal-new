@@ -476,8 +476,9 @@ export class IenAttestationService {
 	}
 
 	/**
-	 * Meeting uploads create `quicksign_projects` with `appointmentId` null until finalize;
-	 * signing/plotting resolves by ENP + file id (see `MeetingSignersService.loadQuicksignProjectForDocument`).
+	 * Meeting uploads create `quicksign_projects` with `appointmentId` null so multiple
+	 * instruments per appointment are allowed (`appointment_id` is unique on that table).
+	 * Resolve by ENP + file id (see `MeetingSignersService.loadQuicksignProjectForDocument`).
 	 */
 	private async loadProjectForAppointmentDocument(
 		apt: AppointmentRow,
@@ -499,14 +500,6 @@ export class IenAttestationService {
 		}
 		if (project.appointmentId && project.appointmentId !== apt.id) {
 			throw new ORPCError("NOT_FOUND", { message: "QuickSign project not found for this document" })
-		}
-		if (!project.appointmentId) {
-			const now = new Date()
-			await db
-				.update(quicksignProjects)
-				.set({ appointmentId: apt.id, updatedAt: now })
-				.where(eq(quicksignProjects.id, project.id))
-			return { ...project, appointmentId: apt.id, updatedAt: now }
 		}
 		return project
 	}

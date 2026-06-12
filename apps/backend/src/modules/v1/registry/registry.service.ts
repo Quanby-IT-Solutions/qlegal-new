@@ -472,10 +472,33 @@ export class RegistryService {
 	 * Per document: `GET /api/v2/projects/{uuid}`; insert only when DocOnChain reports COMPLETED.
 	 * Idempotent per ENP + `doconchainProjectUuid`. PDF URLs are resolved on demand later.
 	 */
+	/** @deprecated Prefer meeting-end populate; kept for internal callers only. */
+	async syncActForCompletedNotarization(args: {
+		appointmentId: string
+		enpUserId: string
+		documentFileObjectId: string
+		notarizedAt?: Date
+	}): Promise<{ created: boolean }> {
+		const { created } = await this.syncActsFromEndedMeeting({
+			appointmentId: args.appointmentId,
+			enpUserId: args.enpUserId,
+			meetingEndedAt: args.notarizedAt ?? new Date(),
+			onlyFileObjectId: args.documentFileObjectId,
+		})
+		return { created: created > 0 }
+	}
+
 	async syncActsFromEndedMeeting(args: {
 		appointmentId: string
 		enpUserId: string
 		meetingEndedAt?: Date
+		/** When set, only sync this meeting document. */
+		onlyFileObjectId?: string
+		/**
+		 * Default false — rows stay internal until the meeting ends and appear in the notarial book.
+		 * ENB signing passes true so acts exist for principal acknowledgments during the session.
+		 */
+		allowDuringActiveSession?: boolean
 	}): Promise<{ created: number; skipped: number }> {
 		const meetingEndedAt = args.meetingEndedAt ?? new Date()
 		let created = 0
@@ -487,6 +510,13 @@ export class RegistryService {
 				.where(eq(appointments.id, args.appointmentId))
 				.limit(1)
 			if (!appt || appt.enpUserId !== args.enpUserId) return { created: 0, skipped: 0 }
+
+			if (!args.allowDuringActiveSession && appt.status !== "ended") {
+				this.log.debug(
+					`Registry populate deferred for appointment ${args.appointmentId} (status=${appt.status})`
+				)
+				return { created: 0, skipped: 0 }
+			}
 
 			const enpEmail = await this.loadEnpEmail(args.enpUserId)
 			if (!enpEmail) {
@@ -549,6 +579,9 @@ export class RegistryService {
 			const candidates: RegistrySyncCandidate[] = []
 
 			for (const link of docLinks) {
+				if (args.onlyFileObjectId && link.fileObjectId !== args.onlyFileObjectId) {
+					continue
+				}
 				if (!link.documentType?.trim()) {
 					skipped++
 					continue
@@ -636,8 +669,12 @@ export class RegistryService {
 					enpEmailNorm
 				)
 
-				// Registry "Date" column reflects when the meeting ended, not DocOnChain's first completed_at stamp.
-				const executedAt = meetingEndedAt
+				const executedAt =
+					project.completedAt instanceof Date
+						? project.completedAt
+						: project.completedAt
+							? new Date(project.completedAt)
+							: meetingEndedAt
 
 				let doconchainDocumentCode: string | null = null
 				try {
@@ -676,14 +713,13 @@ export class RegistryService {
 				return a.link.createdAt.getTime() - b.link.createdAt.getTime()
 			})
 
-			const bookNo = await this.resolveEnbBookNo(args.enpUserId, meetingEndedAt)
-			let nextPage = await this.nextEnbPageNo(args.enpUserId, bookNo, 0)
-
 			for (const candidate of candidates) {
 				const actNumber = await this.nextActNumber(args.enpUserId)
 				const now = new Date()
-				nextPage += 1
-				const pageNo = this.formatEnbPageNo(nextPage)
+				const bookNo = this.resolveEnbBookNo(candidate.executedAt)
+				const pageNo = this.formatEnbPageNo(
+					await this.nextEnbPageNo(args.enpUserId, candidate.executedAt)
+				)
 				const enbFields = this.registryEnbFields({
 					actNumber,
 					pageNo,
@@ -794,7 +830,12 @@ export class RegistryService {
 			})
 			.from(registryActs)
 			.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
-			.where(eq(registryActs.enpUserId, enpUserId))
+			.where(
+				and(
+					eq(registryActs.enpUserId, enpUserId),
+					or(isNull(registryActs.appointmentId), eq(appointments.status, "ended"))
+				)
+			)
 			.orderBy(desc(registryActs.executedAt), desc(registryActs.createdAt))
 
 		await this.backfillMissingEntryNumbers(rows.map(r => r.row).filter(r => !r.entryNumber?.trim()))
@@ -846,6 +887,7 @@ export class RegistryService {
 
 	async findOneForEnp(enpUserId: string, id: string): Promise<RegistryAct> {
 		const loaded = await this.loadActRowForEnp(enpUserId, id)
+		await this.assertActVisibleInNotarialBookAsync(loaded.row)
 		const act = rowToAct(loaded.row, loaded.sessionMode, loaded.appointmentPurpose)
 		const [withSignatures] = await this.attachPrincipalEnbSignatures([act])
 		const base = withSignatures ?? act
@@ -959,6 +1001,28 @@ export class RegistryService {
 			const key = `${act.appointmentId}:${act.documentFileObjectId}`
 			return { ...act, ienNotarialAttestations: byKey.get(key) ?? [] }
 		})
+	}
+
+	private async loadAppointmentStatusForAct(
+		appointmentId: string | null
+	): Promise<string | null> {
+		if (!appointmentId) return null
+		const [appt] = await db
+			.select({ status: appointments.status })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		return appt?.status ?? null
+	}
+
+	private async assertActVisibleInNotarialBookAsync(
+		row: typeof registryActs.$inferSelect
+	): Promise<void> {
+		if (!row.appointmentId) return
+		const status = await this.loadAppointmentStatusForAct(row.appointmentId)
+		if (status && status !== "ended") {
+			throw new NotFoundException(`Registry act ${row.id} not found`)
+		}
 	}
 
 	private async loadActRowForEnp(
@@ -1131,6 +1195,7 @@ export class RegistryService {
 		opts?: { download?: boolean }
 	): Promise<void> {
 		const { row } = await this.loadActRowForEnp(enpUserId, actId)
+		await this.assertActVisibleInNotarialBookAsync(row)
 		const documentFileObjectId = parseRegistryActDescription(row.description).documentFileObjectId
 		if (!documentFileObjectId) {
 			throw new BadRequestException(
@@ -1143,99 +1208,13 @@ export class RegistryService {
 			throw new BadRequestException("DocOnChain project is required")
 		}
 
-		if (qs.notarizedFileObjectId) {
-			await this.files.pipeStoredFileToResponse(qs.notarizedFileObjectId, res, {
-				download: opts?.download === true,
-				filename: "notarized-document.pdf",
-			})
-			return
-		}
+		const documentUrl =
+			row.documentUrl?.trim() && row.documentUrl.startsWith("http") ? row.documentUrl.trim() : null
 
-		this.notarizedArchive.scheduleArchiveToS3(qs.id)
-
-		const enpEmail = await this.loadEnpEmail(enpUserId)
-		if (!enpEmail) {
-			throw new BadRequestException("ENP profile email is required for DocOnChain vault access")
-		}
-
-		let token: string
-		try {
-			token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`Registry notarized PDF stream: DocOnChain token failed: ${msg.slice(0, 240)}`)
-			throw new HttpException(
-				{
-					success: false,
-					error: {
-						code: "DOC_ONCHAIN_UNAVAILABLE",
-						message: "Could not connect to DocOnChain. Try again in a moment.",
-					},
-				},
-				503
-			)
-		}
-		const projectUuid = qs.doconchainProjectUuid.trim()
-
-		const streamed = await this.dc.streamVaultNotarizedPdfToResponse({
-			token,
-			projectUuid,
-			res,
-			asAttachment: opts?.download === true,
-			forceVaultScan: true,
+		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
+			download: opts?.download === true,
+			registryDocumentUrl: documentUrl,
 		})
-		if (streamed) return
-
-		const pdfBytes = await this.dc.fetchNotarizedPdfBytes({
-			token,
-			projectUuid,
-			tryVault: true,
-		})
-		if (pdfBytes?.length) {
-			this.dc.streamPdfBufferToExpressResponse(res, pdfBytes, {
-				asAttachment: opts?.download === true,
-				filename: "notarized-document.pdf",
-			})
-			if (qs.id) {
-				void this.notarizedArchive.archiveQuicksignProjectPdf(qs.id, pdfBytes)
-			}
-			return
-		}
-
-		// Do not re-run full vault resolution here — streamVaultNotarizedPdfToResponse already tried cache, project download, and a short vault scan.
-		let url = row.documentUrl?.trim() && row.documentUrl.startsWith("http") ? row.documentUrl : null
-		if (!url) {
-			url = (await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })) ?? null
-		}
-
-		if (url?.startsWith("http")) {
-			const ok = await this.dc.pipeHttpsPdfToExpressResponse(url, token, res, {
-				asAttachment: opts?.download === true,
-				cacheProjectUuid: projectUuid,
-			})
-			if (ok) {
-				if (!row.documentUrl?.trim()) {
-					await db
-						.update(registryActs)
-						.set({ documentUrl: url, updatedAt: new Date() })
-						.where(eq(registryActs.id, actId))
-					this.scheduleEnbBackup(actId)
-				}
-				return
-			}
-		}
-
-		throw new HttpException(
-			{
-				success: false,
-				error: {
-					code: "NOTARIZED_PDF_NOT_READY",
-					message:
-						"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try Fetch again.",
-				},
-			},
-			425
-		)
 	}
 
 	private async backfillMissingEntryNumbers(
@@ -1295,20 +1274,15 @@ export class RegistryService {
 		return `ACT-${year}-${String(n).padStart(3, "0")}`
 	}
 
-	/** Reuse the ENP's latest book or start `ENB-{year}-01` for the calendar year. */
-	private async resolveEnbBookNo(enpUserId: string, referenceDate: Date): Promise<string> {
-		const [latest] = await db
-			.select({ bookNo: registryActs.bookNo })
-			.from(registryActs)
-			.where(and(eq(registryActs.enpUserId, enpUserId), isNotNull(registryActs.bookNo)))
-			.orderBy(desc(registryActs.executedAt), desc(registryActs.createdAt))
-			.limit(1)
+	/** Monthly ENB: book 1 = January … book 12 = December (one book submitted per month). */
+	private resolveEnbBookNo(referenceDate: Date): string {
+		return String(referenceDate.getMonth() + 1)
+	}
 
-		const existing = latest?.bookNo?.trim()
-		if (existing) return existing
-
-		const year = referenceDate.getFullYear()
-		return `ENB-${year}-01`
+	private monthBounds(referenceDate: Date): { start: Date; end: Date } {
+		const start = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), 1)
+		const end = new Date(referenceDate.getFullYear(), referenceDate.getMonth() + 1, 1)
+		return { start, end }
 	}
 
 	private parsePageNumber(pageNo: string | null | undefined): number {
@@ -1317,19 +1291,21 @@ export class RegistryService {
 		return Number.isFinite(n) && n > 0 ? n : 0
 	}
 
-	/** Next page number for an ENP book (1-based), optionally reserving a run of pages. */
+	/** Next page in the ENP's monthly book (chronological 1-based count within calendar month). */
 	private async nextEnbPageNo(
 		enpUserId: string,
-		bookNo: string,
+		referenceDate: Date,
 		reserveCount = 1
 	): Promise<number> {
+		const { start, end } = this.monthBounds(referenceDate)
 		const rows = await db
 			.select({ pageNo: registryActs.pageNo })
 			.from(registryActs)
 			.where(
 				and(
 					eq(registryActs.enpUserId, enpUserId),
-					eq(registryActs.bookNo, bookNo),
+					gte(registryActs.executedAt, start),
+					lt(registryActs.executedAt, end),
 					isNotNull(registryActs.pageNo)
 				)
 			)
@@ -1346,32 +1322,37 @@ export class RegistryService {
 	}
 
 	/** Assign book/page to legacy rows so compliance ENB and SC export stay consistent. */
-	private async backfillMissingEnbBookPages(enpUserId: string, referenceDate: Date): Promise<void> {
-		const defaultBookNo = await this.resolveEnbBookNo(enpUserId, referenceDate)
+	private async backfillMissingEnbBookPages(enpUserId: string, _referenceDate: Date): Promise<void> {
 		const rows = await db
 			.select({
 				id: registryActs.id,
 				bookNo: registryActs.bookNo,
 				pageNo: registryActs.pageNo,
+				executedAt: registryActs.executedAt,
 			})
 			.from(registryActs)
 			.where(eq(registryActs.enpUserId, enpUserId))
 			.orderBy(asc(registryActs.executedAt), asc(registryActs.createdAt))
 
-		let runningPage = 0
+		const runningByMonth = new Map<string, number>()
 		let updated = 0
 
 		for (const row of rows) {
 			const hasBook = Boolean(row.bookNo?.trim())
 			const hasPage = Boolean(row.pageNo?.trim())
+			const executedAt = row.executedAt instanceof Date ? row.executedAt : new Date(row.executedAt)
+			const monthKey = `${executedAt.getFullYear()}-${executedAt.getMonth()}`
+			const bookNo = this.resolveEnbBookNo(executedAt)
+
 			if (hasBook && hasPage) {
-				runningPage = Math.max(runningPage, this.parsePageNumber(row.pageNo))
+				const page = this.parsePageNumber(row.pageNo)
+				runningByMonth.set(monthKey, Math.max(runningByMonth.get(monthKey) ?? 0, page))
 				continue
 			}
 
-			runningPage += 1
-			const bookNo = row.bookNo?.trim() || defaultBookNo
-			const pageNo = this.formatEnbPageNo(runningPage)
+			const next = (runningByMonth.get(monthKey) ?? 0) + 1
+			runningByMonth.set(monthKey, next)
+			const pageNo = this.formatEnbPageNo(next)
 			await db
 				.update(registryActs)
 				.set({ bookNo, pageNo, updatedAt: new Date() })
@@ -1399,8 +1380,8 @@ export class RegistryService {
 		const executedAt = new Date(data.executedAt)
 		const now = new Date()
 		const actNumber = await this.nextActNumber(enpUserId)
-		const bookNo = await this.resolveEnbBookNo(enpUserId, executedAt)
-		const pageNo = this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, bookNo))
+		const bookNo = this.resolveEnbBookNo(executedAt)
+		const pageNo = this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, executedAt))
 		const enbFields = this.registryEnbFields({ actNumber, pageNo, executedAt })
 		const [row] = await db
 			.insert(registryActs)
@@ -1465,8 +1446,9 @@ export class RegistryService {
 		const desc = input.draft.description?.trim() || null
 		const draftBook = input.draft.bookNo.trim()
 		const draftPage = input.draft.pageNo.trim()
-		const bookNo = draftBook || (await this.resolveEnbBookNo(enpUserId, now))
-		const pageNo = draftPage || this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, bookNo))
+		const bookNo = draftBook || this.resolveEnbBookNo(now)
+		const pageNo =
+			draftPage || this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, now))
 		const enbFields = this.registryEnbFields({ actNumber, pageNo, executedAt: now })
 
 		const [row] = await db
@@ -1833,8 +1815,8 @@ export class RegistryService {
 
 		const linkedAppointmentId = await this.resolveAppointmentId(enpUserId, input.appointmentId)
 		const actNumber = await this.nextActNumber(enpUserId)
-		const bookNo = await this.resolveEnbBookNo(enpUserId, executedAt)
-		const pageNo = this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, bookNo))
+		const bookNo = this.resolveEnbBookNo(executedAt)
+		const pageNo = this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, executedAt))
 		const now = new Date()
 		const enbFields = this.registryEnbFields({
 			actNumber,

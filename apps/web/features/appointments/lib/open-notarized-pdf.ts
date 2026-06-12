@@ -68,8 +68,12 @@ async function notarizedPdfErrorMessage(res: Response): Promise<string> {
 	const fallback = `Could not load notarized PDF (${res.status})`
 	try {
 		const cloned = res.clone()
-		const json = (await cloned.json()) as { error?: { message?: string }; message?: string }
-		const msg = json?.error?.message ?? json?.message
+		const json = (await cloned.json()) as {
+			error?: { message?: string | string[] }
+			message?: string
+		}
+		const nested = json?.error?.message
+		const msg = Array.isArray(nested) ? nested.join(" ") : nested ?? json?.message
 		if (typeof msg === "string" && msg.trim()) return msg.trim()
 	} catch {
 		/* not JSON */

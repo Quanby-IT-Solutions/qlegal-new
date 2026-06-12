@@ -1,24 +1,27 @@
+import { env } from "@/config/env.config"
+import { hitpayConfigured, hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
 import type { HitpayService } from "@/services/hitpay/hitpay.service"
 import { tlpeConfigured, tlpeDevTestSimulateEnabled } from "@/services/tlpe/tlpe.client"
 import type { TlpeService } from "@/services/tlpe/tlpe.service"
 
 export type MeetingPaymentProviderName = "hitpay" | "tlpe"
 
-/** Meeting session payments use AltPayNet TLPE only (HitPay rollback disabled). */
 export function getMeetingPaymentProvider(): MeetingPaymentProviderName {
+	const raw = env.MEETING_PAYMENT_PROVIDER?.trim().toLowerCase()
+	if (raw === "hitpay") return "hitpay"
 	return "tlpe"
 }
 
 export function isMeetingPaymentProviderConfigured(
-	_provider: MeetingPaymentProviderName = getMeetingPaymentProvider()
+	provider: MeetingPaymentProviderName = getMeetingPaymentProvider()
 ): boolean {
-	return tlpeConfigured()
+	return provider === "hitpay" ? hitpayConfigured() : tlpeConfigured()
 }
 
 export function isMeetingPaymentDevSimulateAllowed(
-	_provider: MeetingPaymentProviderName = getMeetingPaymentProvider()
+	provider: MeetingPaymentProviderName = getMeetingPaymentProvider()
 ): boolean {
-	return tlpeDevTestSimulateEnabled()
+	return provider === "hitpay" ? hitpayDevSandboxTestEnabled() : tlpeDevTestSimulateEnabled()
 }
 
 export function meetingPaymentProviderLabel(provider: MeetingPaymentProviderName): string {
@@ -30,7 +33,9 @@ export interface MeetingProviderServices {
 	tlpe: TlpeService
 }
 
-export function assertActiveMeetingPaymentProviderConfigured(services: MeetingProviderServices): MeetingPaymentProviderName {
+export function assertActiveMeetingPaymentProviderConfigured(
+	services: MeetingProviderServices
+): MeetingPaymentProviderName {
 	const provider = getMeetingPaymentProvider()
 	if (!isMeetingPaymentProviderConfigured(provider)) {
 		throw new Error(

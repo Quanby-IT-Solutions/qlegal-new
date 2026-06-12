@@ -10,6 +10,7 @@ import { toast } from "sonner"
 
 import type {
 	Appointment,
+	AppointmentAttachment,
 	JoinTokenPayload,
 	MeetingEnbSigningStatus,
 	MeetingPaymentStatus,
@@ -407,10 +408,12 @@ export function AppointmentMeetingContent({
 		if (!enpAttestationAcknowledged) return
 
 		const documentIds = (
-			(attachmentsQ.data as { fileObjectId: string }[] | undefined) ?? []
-		).map(a => a.fileObjectId)
+			(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
+		)
+			.filter(a => a.quicksignProjectId)
+			.map(a => a.fileObjectId)
 		if (!documentIds.length) {
-			toast.error("No documents found for this session.")
+			toast.error("No notarized documents found for this session.")
 			return
 		}
 

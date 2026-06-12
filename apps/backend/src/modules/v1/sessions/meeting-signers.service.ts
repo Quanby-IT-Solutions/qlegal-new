@@ -392,7 +392,7 @@ export class MeetingSignersService {
 
 		const notarizationStatus = qs?.status ?? null
 		const notarizedStoredInDb = Boolean(qs?.notarizedFileObjectId?.trim())
-		const notarizedPdfReady = notarizationStatus === "completed"
+		const notarizedPdfReady = completed
 
 		return {
 			signers,
@@ -582,69 +582,24 @@ export class MeetingSignersService {
 			})
 		}
 
-		let notarizationStatus = qs.status
-		if (dcCompleted && notarizationStatus !== "completed") {
-			const now = new Date()
+		const now = new Date()
+		if ((dcCompleted || allSignedLocally) && qs.status !== "completed") {
 			await db
 				.update(quicksignProjects)
 				.set({ status: "completed", completedAt: now, updatedAt: now })
 				.where(eq(quicksignProjects.id, qs.id))
-			notarizationStatus = "completed"
 		}
 
-		if (notarizationStatus !== "completed") {
-			throw new HttpException(
-				{
-					success: false,
-					error: {
-						code: "NOTARIZED_PDF_NOT_READY",
-						message:
-							"Notarization is still in progress on DocOnChain. Wait until the document status is completed, then try again.",
-					},
-				},
-				425
-			)
-		}
-
-		if (allSignedLocally || dcCompleted) {
+		if (dcCompleted || allSignedLocally) {
 			if (!qs.notarizedPdfEmailedAt) {
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
 			}
 			this.notarizedArchive.scheduleArchiveToS3(qs.id)
 		}
 
-		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-
-		// Prefer live DocOnChain vault/project resolution so we do not serve a stale S3 copy
-		// archived before DocOnChain published the notarial seal (sign-only interim PDF).
-		const streamed = await this.dc.streamVaultNotarizedPdfToResponse({
-			token,
-			projectUuid,
-			res,
-			asAttachment: opts?.download === true,
-			forceVaultScan: true,
+		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
+			download: opts?.download === true,
 		})
-		if (streamed) return
-
-		if (qs.notarizedFileObjectId) {
-			await this.files.pipeStoredFileToResponse(qs.notarizedFileObjectId, res, {
-				download: opts?.download === true,
-				filename: "notarized-document.pdf",
-			})
-			return
-		}
-
-		throw new HttpException(
-			{
-				success: false,
-				error: {
-					code: "NOTARIZED_PDF_NOT_READY",
-					message:
-						"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again.",
-				},
-			},
-			425
-		)
 	}
 
 	async generateMeetingDocumentPlotLink(
