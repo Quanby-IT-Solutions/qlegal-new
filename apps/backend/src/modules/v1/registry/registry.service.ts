@@ -501,6 +501,8 @@ export class RegistryService {
 		 * ENB signing passes true so acts exist for principal acknowledgments during the session.
 		 */
 		allowDuringActiveSession?: boolean
+		/** When true, treat all meeting signers as signed even if DocOnChain status still lags. */
+		allowWhenMeetingSignaturesComplete?: boolean
 	}): Promise<{ created: number; skipped: number }> {
 		const meetingEndedAt = args.meetingEndedAt ?? new Date()
 		let created = 0
@@ -631,7 +633,14 @@ export class RegistryService {
 					)
 					continue
 				}
-				if (!isDoconchainProjectCompleted(dcDetails)) {
+				const meetingRows = await this.loadMeetingSignatureRows(
+					args.appointmentId,
+					link.fileObjectId
+				)
+				const meetingSignaturesComplete =
+					meetingRows.length > 0 && meetingRows.every(r => r.status === "signed")
+				const dcCompleted = isDoconchainProjectCompleted(dcDetails)
+				if (!dcCompleted && !(args.allowWhenMeetingSignaturesComplete && meetingSignaturesComplete)) {
 					skipped++
 					this.log.debug(
 						`Registry populate: DocOnChain project ${projectUuid.slice(0, 8)}… not COMPLETED at end (status=${dcDetails.projectStatus ?? "—"})`
@@ -644,11 +653,6 @@ export class RegistryService {
 					.from(quicksignSigners)
 					.where(eq(quicksignSigners.projectId, project.id))
 					.orderBy(asc(quicksignSigners.sequenceOrder), asc(quicksignSigners.createdAt))
-
-				const meetingRows = await this.loadMeetingSignatureRows(
-					args.appointmentId,
-					link.fileObjectId
-				)
 
 				const [fileRow] = await db
 					.select()
@@ -766,9 +770,12 @@ export class RegistryService {
 
 			await this.backfillMissingEnbBookPages(args.enpUserId, meetingEndedAt)
 
-			this.log.log(
-				`Ended meeting ${args.appointmentId}: ${created} registry act(s) created, ${skipped} document(s) skipped`
-			)
+			const summary = `Ended meeting ${args.appointmentId}: ${created} registry act(s) created, ${skipped} document(s) skipped`
+			if (created === 0 && skipped > 0) {
+				this.log.warn(`${summary} — check debug logs for DocOnChain COMPLETED / dedupe skips`)
+			} else {
+				this.log.log(summary)
+			}
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.error(

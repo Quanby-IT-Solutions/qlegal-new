@@ -14,8 +14,9 @@ import {
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
+import { doconchainOrgEmailFallback } from "@/config/env.config"
 import { FilesService } from "@/modules/v1/files/files.service"
-import { looksLikePdfMissingDoconchainNotarialSeal } from "@/utils/doconchain-sealed-pdf-heuristic"
+import { looksLikePdfStrictlyMissingDoconchainNotarialSeal } from "@/utils/doconchain-sealed-pdf-heuristic"
 import { stampNotarialBookFooterOnPdf } from "@/utils/stamp-enb-entry-on-notarized-pdf"
 
 const ARCHIVE_RETRY_DELAYS_MS = [0, 3_000, 8_000, 20_000, 45_000, 90_000]
@@ -122,7 +123,7 @@ export class NotarizedPdfArchiveService {
 				})) ?? undefined
 		}
 		if (!bytes?.length) return null
-		if (looksLikePdfMissingDoconchainNotarialSeal(bytes)) {
+		if (looksLikePdfStrictlyMissingDoconchainNotarialSeal(bytes)) {
 			this.log.debug(
 				`Notarized PDF archive skipped — DocOnChain seal not ready project=${projectId}`
 			)
@@ -222,8 +223,25 @@ export class NotarizedPdfArchiveService {
 		)
 	}
 
-	private isSealedNotarizedPdf(bytes: Buffer | null | undefined): bytes is Buffer {
-		return Boolean(bytes?.length) && !looksLikePdfMissingDoconchainNotarialSeal(bytes)
+	private isValidPdfBuffer(bytes: Buffer | null | undefined): bytes is Buffer {
+		return Boolean(bytes?.length && bytes.subarray(0, 4).toString("ascii") === "%PDF")
+	}
+
+	private async listDoconchainTokenCandidates(enpEmail: string): Promise<string[]> {
+		const emails = [enpEmail.trim()].filter(Boolean)
+		const org = doconchainOrgEmailFallback()?.trim()
+		if (org && !emails.some(e => e.toLowerCase() === org.toLowerCase())) {
+			emails.push(org)
+		}
+		const tokens: string[] = []
+		for (const email of emails) {
+			try {
+				tokens.push(await this.dc.getAccessToken(email, { allowOrgFallback: false }))
+			} catch {
+				/* try next email */
+			}
+		}
+		return tokens
 	}
 
 	private async resolveNotarizedPdfBytes(
@@ -237,12 +255,7 @@ export class NotarizedPdfArchiveService {
 	): Promise<Buffer | null> {
 		if (row.notarizedFileObjectId) {
 			const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
-			if (this.isSealedNotarizedPdf(stored)) return stored
-			if (stored?.length) {
-				this.log.warn(
-					`Stored notarized PDF is sign-only (no seal) project=${row.id} — refetching from DocOnChain`
-				)
-			}
+			if (this.isValidPdfBuffer(stored)) return stored
 		}
 
 		this.scheduleArchiveToS3(row.id)
@@ -255,33 +268,33 @@ export class NotarizedPdfArchiveService {
 			.limit(1)
 		if (!enp?.email?.trim()) return null
 
-		let token: string
-		try {
-			token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`Notarized PDF resolve: DocOnChain token failed: ${msg.slice(0, 200)}`)
+		const tokens = await this.listDoconchainTokenCandidates(enp.email)
+		if (!tokens.length) {
+			this.log.warn("Notarized PDF resolve: no DocOnChain token (ENP or org email)")
 			return null
 		}
 
-		const fromDc = await this.dc.fetchNotarizedPdfBytes({
-			token,
-			projectUuid,
-			tryVault: true,
-			forceVaultScan: true,
-		})
-		if (this.isSealedNotarizedPdf(fromDc)) return fromDc
-
-		let url =
-			registryDocumentUrl?.trim() && registryDocumentUrl.startsWith("http")
-				? registryDocumentUrl.trim()
-				: null
-		if (!url) {
-			url = (await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })) ?? null
+		for (const token of tokens) {
+			const fromDc = await this.dc.fetchNotarizedPdfBytes({
+				token,
+				projectUuid,
+				tryVault: true,
+				forceVaultScan: false,
+			})
+			if (this.isValidPdfBuffer(fromDc)) return fromDc
 		}
-		if (url?.startsWith("http")) {
+
+		for (const token of tokens) {
+			let url =
+				registryDocumentUrl?.trim() && registryDocumentUrl.startsWith("http")
+					? registryDocumentUrl.trim()
+					: null
+			if (!url) {
+				url = (await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })) ?? null
+			}
+			if (!url?.startsWith("http")) continue
 			const fromUrl = await this.dc.fetchHttpsPdfBytes(url, token)
-			if (this.isSealedNotarizedPdf(fromUrl)) return fromUrl
+			if (this.isValidPdfBuffer(fromUrl)) return fromUrl
 		}
 
 		return null
@@ -289,14 +302,13 @@ export class NotarizedPdfArchiveService {
 
 	/** Stamp Doc./Page/Book/Series on a sealed PDF using the linked ENB registry row. */
 	async stampPdfForProject(pdf: Buffer, projectUuid: string): Promise<Buffer> {
-		if (looksLikePdfMissingDoconchainNotarialSeal(pdf)) {
-			this.log.warn(
-				`Notarial book footer skipped — DocOnChain seal not detected on PDF project=${projectUuid.slice(0, 8)}…`
+		const footer = await this.loadNotarialBookFooterForProject(projectUuid)
+		if (!footer) {
+			this.log.debug(
+				`Notarial book footer skipped — no ENB book/page for project=${projectUuid.slice(0, 8)}…`
 			)
 			return pdf
 		}
-		const footer = await this.loadNotarialBookFooterForProject(projectUuid)
-		if (!footer) return pdf
 		try {
 			return await stampNotarialBookFooterOnPdf(pdf, footer)
 		} catch (e) {
@@ -339,10 +351,11 @@ export class NotarizedPdfArchiveService {
 			executedAt: registryActs.executedAt,
 		}
 
+		const dcMarker = `qlegal-dc:${projectUuid}`
 		const [byUuid] = await db
 			.select(actSelect)
 			.from(registryActs)
-			.where(like(registryActs.description, `%${projectUuid}%`))
+			.where(like(registryActs.description, `%${dcMarker}%`))
 			.limit(1)
 		if (byUuid) return byUuid
 

@@ -198,6 +198,7 @@ export class AppointmentsService {
 					appointmentId,
 					enpUserId,
 					meetingEndedAt,
+					allowWhenMeetingSignaturesComplete: true,
 				})
 				if (created > 0) {
 					this.log.log(

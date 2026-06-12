@@ -42,6 +42,7 @@ import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { RegistryService } from "@/modules/v1/registry/registry.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
 
@@ -55,7 +56,8 @@ export class MeetingSignersService {
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly files: FilesService,
-		private readonly ienAttestation: IenAttestationService
+		private readonly ienAttestation: IenAttestationService,
+		private readonly registry: RegistryService
 	) {}
 
 	async listMeetingSignerParticipants(
@@ -595,6 +597,24 @@ export class MeetingSignersService {
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
 			}
 			this.notarizedArchive.scheduleArchiveToS3(qs.id)
+		}
+
+		if (dcCompleted || allSignedLocally) {
+			try {
+				await this.registry.syncActsFromEndedMeeting({
+					appointmentId: apt.id,
+					enpUserId: apt.enpUserId,
+					meetingEndedAt: now,
+					onlyFileObjectId: documentId,
+					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: allSignedLocally,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`Registry act sync before notarized PDF view skipped: ${msg.slice(0, 200)}`
+				)
+			}
 		}
 
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
