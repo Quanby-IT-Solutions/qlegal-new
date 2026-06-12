@@ -13,16 +13,11 @@ const FOOTER_FONT_SIZE = 10
 const FOOTER_LINE_HEIGHT = 12
 /** Y of the bottom line ("Series of …") measured from the page bottom. */
 const FOOTER_SERIES_BASE_Y = 118
+/** Written to PDF Subject so re-stamping can be skipped without parsing compressed streams. */
+const FOOTER_STAMP_MARKER = "qlegal-notarial-book-footer"
 
-function pdfAlreadyHasNotarialBookFooter(pdf: Buffer): boolean {
-	const probe = pdf.subarray(Math.max(0, pdf.length - 25_000)).toString("latin1")
-	// SC templates include empty "Doc. No. _____" labels — only skip when numeric values are present.
-	return (
-		/Doc\.\s*No\.\s*\d{1,4}\s*;/i.test(probe) &&
-		/Page\s*No\.\s*\d{1,4}\s*;/i.test(probe) &&
-		/Book\s*No\.\s*\d{1,2}\s*;/i.test(probe) &&
-		/Series\s+of\s+\d{4}\./i.test(probe)
-	)
+function pdfDocAlreadyHasNotarialBookFooter(doc: PDFDocument): boolean {
+	return (doc.getSubject() ?? "").includes(FOOTER_STAMP_MARKER)
 }
 
 /**
@@ -38,9 +33,10 @@ export async function stampNotarialBookFooterOnPdf(
 	const bookNo = footer.bookNo.trim()
 	const seriesYear = footer.seriesYear.trim()
 	if (!docNo || !pageNo || !bookNo || !seriesYear) return pdf
-	if (pdfAlreadyHasNotarialBookFooter(pdf)) return pdf
 
 	const doc = await PDFDocument.load(pdf, { ignoreEncryption: true })
+	if (pdfDocAlreadyHasNotarialBookFooter(doc)) return pdf
+
 	const pages = doc.getPages()
 	if (!pages.length) return pdf
 
@@ -89,6 +85,11 @@ export async function stampNotarialBookFooterOnPdf(
 			font: line.font,
 			color: rgb(0, 0, 0),
 		})
+	}
+
+	const subject = doc.getSubject() ?? ""
+	if (!subject.includes(FOOTER_STAMP_MARKER)) {
+		doc.setSubject(subject ? `${subject} ${FOOTER_STAMP_MARKER}` : FOOTER_STAMP_MARKER)
 	}
 
 	return Buffer.from(await doc.save())

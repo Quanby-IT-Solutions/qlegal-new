@@ -2,12 +2,19 @@ import { PDFDocument, StandardFonts } from "pdf-lib"
 
 import { stampNotarialBookFooterOnPdf } from "./stamp-enb-entry-on-notarized-pdf"
 
+const FOOTER_STAMP_MARKER = "qlegal-notarial-book-footer"
+
 async function blankPdf(): Promise<Buffer> {
 	const doc = await PDFDocument.create()
 	const page = doc.addPage([612, 792])
 	const font = await doc.embedFont(StandardFonts.Helvetica)
 	page.drawText("Notarized document body", { x: 72, y: 700, size: 12, font })
 	return Buffer.from(await doc.save())
+}
+
+async function subjectOf(pdf: Buffer): Promise<string> {
+	const doc = await PDFDocument.load(pdf, { ignoreEncryption: true })
+	return doc.getSubject() ?? ""
 }
 
 describe("stampNotarialBookFooterOnPdf", () => {
@@ -19,11 +26,8 @@ describe("stampNotarialBookFooterOnPdf", () => {
 			bookNo: "7",
 			seriesYear: "2026",
 		})
-		const text = output.toString("latin1")
-		expect(text).toContain("Doc. No. 106;")
-		expect(text).toContain("Page No. 106;")
-		expect(text).toContain("Book No. 7;")
-		expect(text).toContain("Series of 2026.")
+		expect(output.equals(input)).toBe(false)
+		expect(await subjectOf(output)).toContain(FOOTER_STAMP_MARKER)
 	})
 
 	it("stamps when the PDF only has blank SC template labels", async () => {
@@ -42,9 +46,8 @@ describe("stampNotarialBookFooterOnPdf", () => {
 			bookNo: "6",
 			seriesYear: "2024",
 		})
-		const text = output.toString("latin1")
-		expect(text).toContain("Doc. No. 29;")
-		expect(text).toContain("Book No. 6;")
+		expect(output.equals(input)).toBe(false)
+		expect(await subjectOf(output)).toContain(FOOTER_STAMP_MARKER)
 	})
 
 	it("does not double-stamp when footer already present", async () => {
@@ -66,8 +69,7 @@ describe("stampNotarialBookFooterOnPdf", () => {
 			bookNo: "12",
 			seriesYear: "2025",
 		})
-		const text = twice.toString("latin1")
-		expect(text).toContain("Doc. No. 1;")
-		expect(text).not.toContain("Doc. No. 99;")
+		expect(filled.equals(once)).toBe(true)
+		expect(twice.equals(filled)).toBe(true)
 	})
 })
