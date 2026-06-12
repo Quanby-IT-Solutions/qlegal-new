@@ -650,10 +650,31 @@ export class MeetingSignersService {
 		if (orgFb) this.dc.clearTokenCacheForEmail(orgFb)
 
 		try {
+			const signers = [...assignments.signers]
+				.sort((a, b) => a.signingOrder - b.signingOrder)
+				.map(s => ({ userId: s.userId, role: s.role }))
+			const userMeta = await this.loadSignerUserMeta(signers.map(s => s.userId))
+
+			const projectUuid = await this.ensureDoconchainProjectForSignerAssignment({
+				apt,
+				documentId,
+				qs,
+				subOrgIds: await this.resolveEnpSubOrgIds(apt.enpUserId),
+				enpUserId: apt.enpUserId,
+				signers,
+				userMeta,
+			})
+			await this.syncDoconchainProjectSigners({
+				enpUserId: apt.enpUserId,
+				projectUuid,
+				signers,
+				userMeta,
+			})
+
 			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
 			const plotLink = await this.dc.getPlotLinkForBrowser({
 				token,
-				projectUuid: qs.doconchainProjectUuid,
+				projectUuid,
 			})
 			return { plotLink }
 		} catch (e) {
@@ -1113,9 +1134,11 @@ export class MeetingSignersService {
 	}
 
 	/**
-	 * Registers signers on the DocOnChain draft project (insertion order + 1-based sequence:
-	 * non-notary parties first, notary last). ENP is already the project creator when
-	 * `creatorAsViewer` is false; addSigner may 409 for ME.
+	 * Registers signers on the DocOnChain draft project (insertion order: non-notary parties
+	 * first, notary last). DocOnChain `sequence` is the signing *group* (1 = same group), not
+	 * turn order — use 1 for every signer so principals/witnesses are not pushed to "next group".
+	 * QLegal enforces signing order via `meeting_signature_requests.signing_order`.
+	 * ENP is already the project creator when `creatorAsViewer` is false; addSigner may 409 for ME.
 	 */
 	private async syncDoconchainProjectSigners(args: {
 		enpUserId: string
@@ -1142,19 +1165,19 @@ export class MeetingSignersService {
 			}
 
 			const isEnpSigner = signer.userId === args.enpUserId
-			const sequence = i + 1
+			const signingGroup = 1
 			await this.dc.addSigner({
 				token,
 				projectUuid: args.projectUuid,
 				email: meta.email,
 				firstName: meta.firstName,
 				lastName: meta.lastName,
-				sequence,
+				sequence: signingGroup,
 				signerType: isEnpSigner ? "ME" : "GUEST",
 			})
 
 			this.log.debug(
-				`DC addSigner project=${args.projectUuid.slice(0, 8)}… seq=${sequence} email=${meta.email} type=${isEnpSigner ? "ME" : "GUEST"}`
+				`DC addSigner project=${args.projectUuid.slice(0, 8)}… group=${signingGroup} order=${i + 1} email=${meta.email} type=${isEnpSigner ? "ME" : "GUEST"}`
 			)
 		}
 	}

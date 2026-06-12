@@ -4,7 +4,13 @@ import type { Response } from "express"
 
 import { formatEnbEntryNumber, resolveNotarialBookFooterFields } from "@repo/contracts"
 import type { NotarialBookFooterFields } from "@repo/contracts"
-import { enpProfiles, quicksignProjects, registryActs, users } from "@repo/db/schema"
+import {
+	enpProfiles,
+	meetingSignatureRequests,
+	quicksignProjects,
+	registryActs,
+	users,
+} from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
@@ -116,6 +122,12 @@ export class NotarizedPdfArchiveService {
 				})) ?? undefined
 		}
 		if (!bytes?.length) return null
+		if (looksLikePdfMissingDoconchainNotarialSeal(bytes)) {
+			this.log.debug(
+				`Notarized PDF archive skipped — DocOnChain seal not ready project=${projectId}`
+			)
+			return null
+		}
 
 		bytes = await this.stampPdfForProject(bytes, row.doconchainProjectUuid.trim())
 
@@ -210,6 +222,10 @@ export class NotarizedPdfArchiveService {
 		)
 	}
 
+	private isSealedNotarizedPdf(bytes: Buffer | null | undefined): bytes is Buffer {
+		return Boolean(bytes?.length) && !looksLikePdfMissingDoconchainNotarialSeal(bytes)
+	}
+
 	private async resolveNotarizedPdfBytes(
 		row: {
 			id: string
@@ -220,7 +236,13 @@ export class NotarizedPdfArchiveService {
 		registryDocumentUrl?: string | null
 	): Promise<Buffer | null> {
 		if (row.notarizedFileObjectId) {
-			return this.files.readStoredFileBuffer(row.notarizedFileObjectId)
+			const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
+			if (this.isSealedNotarizedPdf(stored)) return stored
+			if (stored?.length) {
+				this.log.warn(
+					`Stored notarized PDF is sign-only (no seal) project=${row.id} — refetching from DocOnChain`
+				)
+			}
 		}
 
 		this.scheduleArchiveToS3(row.id)
@@ -248,7 +270,7 @@ export class NotarizedPdfArchiveService {
 			tryVault: true,
 			forceVaultScan: true,
 		})
-		if (fromDc?.length) return fromDc
+		if (this.isSealedNotarizedPdf(fromDc)) return fromDc
 
 		let url =
 			registryDocumentUrl?.trim() && registryDocumentUrl.startsWith("http")
@@ -259,7 +281,7 @@ export class NotarizedPdfArchiveService {
 		}
 		if (url?.startsWith("http")) {
 			const fromUrl = await this.dc.fetchHttpsPdfBytes(url, token)
-			if (fromUrl?.length) return fromUrl
+			if (this.isSealedNotarizedPdf(fromUrl)) return fromUrl
 		}
 
 		return null
@@ -289,18 +311,7 @@ export class NotarizedPdfArchiveService {
 	private async loadNotarialBookFooterForProject(
 		projectUuid: string
 	): Promise<NotarialBookFooterFields | null> {
-		const [act] = await db
-			.select({
-				entryNumber: registryActs.entryNumber,
-				actNumber: registryActs.actNumber,
-				bookNo: registryActs.bookNo,
-				pageNo: registryActs.pageNo,
-				executedAt: registryActs.executedAt,
-			})
-			.from(registryActs)
-			.where(like(registryActs.description, `%${projectUuid}%`))
-			.limit(1)
-
+		const act = await this.loadRegistryActForProjectFooter(projectUuid)
 		if (!act?.bookNo?.trim() || !act.pageNo?.trim()) return null
 
 		const entryNumber =
@@ -317,5 +328,49 @@ export class NotarizedPdfArchiveService {
 			executedAt: act.executedAt,
 			entryNumber,
 		})
+	}
+
+	private async loadRegistryActForProjectFooter(projectUuid: string) {
+		const actSelect = {
+			entryNumber: registryActs.entryNumber,
+			actNumber: registryActs.actNumber,
+			bookNo: registryActs.bookNo,
+			pageNo: registryActs.pageNo,
+			executedAt: registryActs.executedAt,
+		}
+
+		const [byUuid] = await db
+			.select(actSelect)
+			.from(registryActs)
+			.where(like(registryActs.description, `%${projectUuid}%`))
+			.limit(1)
+		if (byUuid) return byUuid
+
+		const [qs] = await db
+			.select({ documentFileObjectId: quicksignProjects.documentFileObjectId })
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.doconchainProjectUuid, projectUuid))
+			.limit(1)
+		const fileId = qs?.documentFileObjectId?.trim()
+		if (!fileId) return null
+
+		const [meeting] = await db
+			.select({ appointmentId: meetingSignatureRequests.appointmentId })
+			.from(meetingSignatureRequests)
+			.where(eq(meetingSignatureRequests.documentFileObjectId, fileId))
+			.limit(1)
+		if (!meeting?.appointmentId) return null
+
+		const [byMeetingFile] = await db
+			.select(actSelect)
+			.from(registryActs)
+			.where(
+				and(
+					eq(registryActs.appointmentId, meeting.appointmentId),
+					like(registryActs.description, `%qlegal-file:${fileId}%`)
+				)
+			)
+			.limit(1)
+		return byMeetingFile ?? null
 	}
 }

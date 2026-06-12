@@ -398,7 +398,7 @@ export class DoconchainAdapterService {
 		email: string
 		firstName: string
 		lastName: string
-		/** DocOnChain ordering is 1-based for ENTERPRISE_API payloads in staging. */
+		/** DocOnChain signing group (1 = same group). Turn order is enforced by QLegal, not this field. */
 		sequence: number
 		/** ME = project owner/notary; GUEST = external signer (DocOnChain enum). */
 		signerType?: "ME" | "GUEST"
@@ -2814,8 +2814,6 @@ export class DoconchainAdapterService {
 		const isSealedPdfUrl = (u: string) =>
 			!this.isLikelyPreSealVaultPdfUrl(u) && !this.isLikelyInterimSignedWithoutNotarialSeal(u)
 
-		let interimFallback: Buffer | null = null
-
 		const downloadValidated = async (url: string): Promise<Buffer | null> => {
 			const headers = {
 				Authorization: `Bearer ${args.token}`,
@@ -2830,7 +2828,6 @@ export class DoconchainAdapterService {
 					this.logDcVerbose(
 						`[DocOnChain] PDF at URL still looks pre-seal (blank notarial template) …${projectUuid.slice(-12)}`
 					)
-					interimFallback = buf
 					return null
 				}
 				await writeNotarizedPdfBytesCache(projectUuid, buf)
@@ -2865,13 +2862,15 @@ export class DoconchainAdapterService {
 				})
 				if (!buf) continue
 				if (looksLikePdfMissingDoconchainNotarialSeal(buf)) {
-					interimFallback = buf
+					this.logDcVerbose(
+						`[DocOnChain] vault download still pre-seal for …${projectUuid.slice(-12)}`
+					)
 					continue
 				}
 				await writeNotarizedPdfBytesCache(projectUuid, buf)
 				return buf
 			}
-			return interimFallback
+			return null
 		}
 
 		if (args.forceVaultScan || args.tryVault) {
@@ -2905,7 +2904,7 @@ export class DoconchainAdapterService {
 			if (fromVault) return fromVault
 		}
 
-		return interimFallback
+		return null
 	}
 
 	/**
