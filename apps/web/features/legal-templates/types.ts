@@ -4,6 +4,10 @@ export type TemplateId =
 	| "sworn-affidavit-name-discrepancy"
 	| "affidavit-of-undertaking"
 	| "affidavit-of-undertaking-with-minor"
+	| "affidavit-of-undertaking-psa-birth-marriage-certificate"
+	| "verification-and-certification-against-forum-shopping"
+	| "petition-for-voluntary-confinement-treatment"
+	| "gsis-board-of-trustees-petition"
 	| "sworn-statement-assets-liabilities-net-worth"
 	| "affidavit-of-desistance"
 
@@ -28,7 +32,7 @@ export const LEGAL_TEMPLATES: TemplateInfo[] = [
 	},
 	{
 		id: "sworn-affidavit-name-discrepancy",
-		title: "Sworn Affidavit of Name Discrepancy",
+		title: "Affidavit of Name Discrepancy (Stocks)",
 		description:
 			"Attests that different name variations in records and stock documents refer to one and the same person.",
 	},
@@ -43,6 +47,30 @@ export const LEGAL_TEMPLATES: TemplateInfo[] = [
 		title: "Affidavit of Undertaking with Minor",
 		description:
 			"Affidavit for a companion undertaking responsibility for a minor during travel.",
+	},
+	{
+		id: "affidavit-of-undertaking-psa-birth-marriage-certificate",
+		title: "Affidavit of Undertaking to Submit PSA Copy of Birth/Marriage Certificate",
+		description:
+			"Affidavit for bar examinees who need to explain PSA birth or marriage certificate deficiencies and commit to submit corrected documents.",
+	},
+	{
+		id: "verification-and-certification-against-forum-shopping",
+		title: "Verification and Certification Against Forum Shopping",
+		description:
+			"Verification and certification for administrative complaints confirming truthfulness and non-forum shopping.",
+	},
+	{
+		id: "petition-for-voluntary-confinement-treatment",
+		title: "Petition for Voluntary Confinement for Treatment",
+		description:
+			"Annex D petition for voluntary submission of a drug dependent to confinement, treatment, and rehabilitation with verification page.",
+	},
+	{
+		id: "gsis-board-of-trustees-petition",
+		title: "GSIS Board of Trustees Petition",
+		description:
+			"Petition template for GSIS Board of Trustees review with statement of facts, arguments, prayer, and verification/certification page.",
 	},
 	{
 		id: "sworn-statement-assets-liabilities-net-worth",
@@ -113,6 +141,190 @@ export const defaultAffidavitOfDesistance: AffidavitOfDesistanceData = {
 	subscribedCityMunicipality: "",
 	idType: "Driver's License",
 	idNumber: "",
+}
+
+export interface VerificationAndCertificationAgainstForumShoppingData {
+	city: string
+	affiantName: string
+	legalAge: string
+	civilStatus: string
+	address: string
+	complaintDescription: string
+	noOtherActionStatement: string
+	undertakingStatement: string
+	signatureDay: string
+	signatureMonth: string
+	signatureYear: string
+	signatureCity: string
+	subscribedDay: string
+	subscribedMonth: string
+	subscribedYear: string
+	idType: string
+	idNumber: string
+	docNo: string
+	pageNo: string
+	bookNo: string
+	seriesOf: string
+}
+
+export const defaultVerificationAndCertificationAgainstForumShopping: VerificationAndCertificationAgainstForumShoppingData = {
+	city: "Quezon City",
+	affiantName: "",
+	legalAge: "",
+	civilStatus: "single",
+	address: "",
+	complaintDescription:
+		"That I am the complainant in the above-entitled administrative case, and I have caused the preparation of the foregoing formal charge and affidavit; I have read and understood its content and the same are true and correct to my own personal knowledge and based on authentic records.",
+	noOtherActionStatement:
+		"That I have not commenced any other case/action or proceeding involving the same issues before this office, the different People's Law Enforcement Board of other Cities/Municipalities, the NAPOLCOM or other PNP administrative and disciplinary authority/machinery, and that to the best of my knowledge no such action or other Cities/Municipalities, the NAPOLCOM or the PNP administrative and disciplinary authority/machinery.",
+	undertakingStatement:
+		"That if I should thereafter learn a similar action or proceedings has been filed or is pending before this office, the different People's Law Enforcement Board of other Cities/Municipalities, the NAPOLCOM or other PNP administrative/disciplinary authority/machinery I undertake to promptly inform the said office/agencies of that fact within five (5) days therefrom.",
+	signatureDay: "",
+	signatureMonth: "",
+	signatureYear: "",
+	signatureCity: "Quezon City, Metro Manila",
+	subscribedDay: "",
+	subscribedMonth: "",
+	subscribedYear: "",
+	idType: "competent proof of identity",
+	idNumber: "",
+	docNo: "",
+	pageNo: "",
+	bookNo: "",
+	seriesOf: "",
+}
+
+export interface PetitionForVoluntaryConfinementTreatmentData {
+	branch: string
+	spNo: string
+	executiveDirectorName: string
+	drugDependentName: string
+	dependentResidence: string
+	applicationDate: string
+	examinationDate: string
+	doctorName: string
+	rehabCenterName: string
+	rehabCenterAddress: string
+	temporaryConfinementFacility: string
+	petitionMonth: string
+	petitionDay: string
+	petitionYear: string
+	attorneyName: string
+	representativeName: string
+	verificationAffiantName: string
+	verificationLegalAge: string
+	subscribedDay: string
+	subscribedMonth: string
+	subscribedYear: string
+	verificationCtcNo: string
+	verificationCtcIssuedOn: string
+	verificationCtcIssuedAt: string
+	docNo: string
+	pageNo: string
+	bookNo: string
+	seriesOf: string
+}
+
+export const defaultPetitionForVoluntaryConfinementTreatment: PetitionForVoluntaryConfinementTreatmentData = {
+	branch: "",
+	spNo: "",
+	executiveDirectorName: "Undersecretary EDGAR C. GALVANTE",
+	drugDependentName: "",
+	dependentResidence: "",
+	applicationDate: "",
+	examinationDate: "",
+	doctorName: "",
+	rehabCenterName: "",
+	rehabCenterAddress: "",
+	temporaryConfinementFacility: "",
+	petitionMonth: "",
+	petitionDay: "",
+	petitionYear: "",
+	attorneyName: "",
+	representativeName: "",
+	verificationAffiantName: "",
+	verificationLegalAge: "",
+	subscribedDay: "",
+	subscribedMonth: "",
+	subscribedYear: "",
+	verificationCtcNo: "",
+	verificationCtcIssuedOn: "",
+	verificationCtcIssuedAt: "",
+	docNo: "",
+	pageNo: "",
+	bookNo: "",
+	seriesOf: "",
+}
+
+export interface GsisBoardOfTrusteesPetitionData {
+	caseTitle: string
+	committeeDecisionDate: string
+	petitionerName: string
+	gsisCaseNo: string
+	committeeCaseNo: string
+	timelinessText: string
+	statementOfFacts1: string
+	statementOfFacts2: string
+	statementOfFacts3: string
+	statementOfFacts4: string
+	statementOfFacts5: string
+	argumentsLine1: string
+	argumentsLine2: string
+	argumentsLine3: string
+	argumentsLine4: string
+	prayerText: string
+	datePlace: string
+	signatoryName: string
+	signatoryTitle: string
+	verificationPetitionerName: string
+	verificationResidence: string
+	verificationLegalAge: string
+	verificationStatement4: string
+	subscribedDay: string
+	subscribedMonth: string
+	subscribedYear: string
+	idDescription: string
+	idNumber: string
+	docNo: string
+	pageNo: string
+	bookNo: string
+	seriesOf: string
+}
+
+export const defaultGsisBoardOfTrusteesPetition: GsisBoardOfTrusteesPetitionData = {
+	caseTitle: "",
+	committeeDecisionDate: "",
+	petitionerName: "",
+	gsisCaseNo: "",
+	committeeCaseNo: "",
+	timelinessText: "",
+	statementOfFacts1: "",
+	statementOfFacts2: "",
+	statementOfFacts3: "",
+	statementOfFacts4: "",
+	statementOfFacts5: "",
+	argumentsLine1: "",
+	argumentsLine2: "",
+	argumentsLine3: "",
+	argumentsLine4: "",
+	prayerText: "",
+	datePlace: "",
+	signatoryName: "",
+	signatoryTitle: "",
+	verificationPetitionerName: "",
+	verificationResidence: "",
+	verificationLegalAge: "",
+	verificationStatement4:
+		"That no similar action has been filed or is pending before the Supreme Court, the Court of Appeals, or any other court, tribunal, or agency and that should there be any, I undertake to promptly inform such fact to this Honorable Board within five (5) days from knowledge.",
+	subscribedDay: "",
+	subscribedMonth: "",
+	subscribedYear: "2016",
+	idDescription: "",
+	idNumber: "",
+	docNo: "",
+	pageNo: "",
+	bookNo: "",
+	seriesOf: "2016",
 }
 
 export interface SwornStatementChildRow {
@@ -343,6 +555,89 @@ export const defaultAffidavitOfUndertakingWithMinor: AffidavitOfUndertakingWithM
 	governmentIdType: "",
 	governmentIdNumber: "",
 	governmentIdDate: "",
+	docNo: "",
+	pageNo: "",
+	bookNo: "",
+	seriesOf: "",
+}
+
+export interface AffidavitOfUndertakingPsaCorrectionRow {
+	category: string
+	incorrectEntry: string
+	correctEntry: string
+}
+
+export interface AffidavitOfUndertakingPsaBirthMarriageCertificateData {
+	cityMunicipality: string
+	affiantSurname: string
+	affiantGivenName: string
+	affiantMiddleName: string
+	affiantSuffix: string
+	affiantAddress: string
+	affiantLegalAge: string
+	affiantCitizenship: string
+	applicantType: string
+	barExaminationYear: string
+	noBirthRecord: boolean
+	recentlyMarriedNoMarriageCertificate: boolean
+	needsCorrectionEntries: boolean
+	correctionRows: AffidavitOfUndertakingPsaCorrectionRow[]
+	filingDate: string
+	filingOfficeType: string
+	filingPlace: string
+	proofOfFilingDescription: string
+	submitByDate: string
+	witnessDay: string
+	witnessMonth: string
+	witnessYear: string
+	witnessCityMunicipality: string
+	subscribedDay: string
+	subscribedMonth: string
+	subscribedYear: string
+	subscribedCityMunicipality: string
+	idType: string
+	idNumber: string
+	docNo: string
+	pageNo: string
+	bookNo: string
+	seriesOf: string
+}
+
+export const defaultAffidavitOfUndertakingPsaBirthMarriageCertificate: AffidavitOfUndertakingPsaBirthMarriageCertificateData = {
+	cityMunicipality: "",
+	affiantSurname: "",
+	affiantGivenName: "",
+	affiantMiddleName: "",
+	affiantSuffix: "",
+	affiantAddress: "",
+	affiantLegalAge: "",
+	affiantCitizenship: "Filipino",
+	applicantType: "New Applicant",
+	barExaminationYear: "2026",
+	noBirthRecord: false,
+	recentlyMarriedNoMarriageCertificate: false,
+	needsCorrectionEntries: false,
+	correctionRows: [
+		{ category: "", incorrectEntry: "", correctEntry: "" },
+		{ category: "", incorrectEntry: "", correctEntry: "" },
+		{ category: "", incorrectEntry: "", correctEntry: "" },
+		{ category: "", incorrectEntry: "", correctEntry: "" },
+	],
+	filingDate: "",
+	filingOfficeType: "LCR",
+	filingPlace: "",
+	proofOfFilingDescription: "attached proof of filing",
+	submitByDate: "October 13, 2026 (Tuesday)",
+	witnessDay: "",
+	witnessMonth: "",
+	witnessYear: "",
+	witnessCityMunicipality: "",
+	subscribedDay: "",
+	subscribedMonth: "",
+	subscribedYear: "",
+	subscribedCityMunicipality: "",
+	idType: "Driver's License",
+	idNumber: "",
 	docNo: "",
 	pageNo: "",
 	bookNo: "",

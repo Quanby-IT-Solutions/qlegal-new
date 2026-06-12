@@ -77,7 +77,7 @@ function Field({
 					value={value}
 					onChange={e => onChange(e.target.value)}
 					placeholder={placeholder}
-					className="min-h-[72px] text-sm"
+					className="min-h-18 text-sm"
 				/>
 			) : (
 				<Input
@@ -102,7 +102,7 @@ function DocumentPreview({ data }: { data: SwornAffidavitNameDiscrepancyData }) 
 	return (
 		<div
 			id="legal-template-print-area"
-			className="bg-white text-black font-serif text-[10pt] leading-relaxed px-[72pt] py-[72pt] min-h-[792pt] w-[612pt] shrink-0 shadow-lg"
+			className="bg-white text-black font-serif text-[10pt] leading-relaxed px-24 py-24 min-h-264 w-204 shrink-0 shadow-lg"
 			style={{ fontFamily: "Times New Roman, Times, serif" }}
 		>
 			{/* Header */}
@@ -116,7 +116,7 @@ function DocumentPreview({ data }: { data: SwornAffidavitNameDiscrepancyData }) 
 
 			{/* Title */}
 			<div className="text-center font-bold text-[12pt] underline mb-6">
-				SWORN AFFIDAVIT OF NAME DISCREPANCY
+				AFFIDAVIT OF NAME DISCREPANCY
 			</div>
 
 			{/* Opening paragraph */}
