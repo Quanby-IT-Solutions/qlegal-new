@@ -717,6 +717,8 @@ export class QuicksignService {
 					appointmentId,
 					enpUserId: row.enpUserId,
 					meetingEndedAt: new Date(),
+					onlyFileObjectId: row.documentFileObjectId ?? undefined,
+					allowDuringActiveSession: true,
 				})
 				if (created > 0) {
 					this.log.log(`QuickSign registry: ${created} act(s) for appointment ${appointmentId}`)
