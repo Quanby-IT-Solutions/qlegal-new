@@ -315,6 +315,7 @@ const mockQuickActions: Record<string, QuickAction[]> = {
 		{ label: "Review Document Requests", href: "/document-reviews" },
 		{ label: "Start QuickSign Session", href: "/quicksign" },
 		{ label: "Appointments", href: "/appointments" },
+		{ label: "Legal Templates", href: "/legal-templates" },
 	],
 	admin: [
 		{ label: "Create System User", href: "/admin/users" },

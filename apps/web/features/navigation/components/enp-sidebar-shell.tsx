@@ -17,6 +17,7 @@ import {
 	Shield01FreeIcons,
 	SignatureFreeIcons,
 	UserCircleFreeIcons,
+	FileEditFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "framer-motion"
@@ -117,6 +118,11 @@ const enpQuickActions = [
 		label: "Appointments",
 		href: "/appointments" as Route,
 		icon: Calendar03FreeIcons,
+	},
+	{
+		label: "Legal Templates",
+		href: "/legal-templates" as Route,
+		icon: FileEditFreeIcons,
 	},
 ]
 
