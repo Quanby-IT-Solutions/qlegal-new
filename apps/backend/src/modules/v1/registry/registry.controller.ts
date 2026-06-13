@@ -4,6 +4,7 @@ import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
+import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
@@ -69,6 +70,16 @@ export class RegistryController {
 				/* best-effort: latest ended meeting may have been missed at end-session */
 			}
 			return this.service.findAllForEnp(enpUserId)
+		})
+	}
+
+	/** Register before `get` (`/registry/:id`) so `enb-access-requests` is not treated as an act id. */
+	@Implement(v1.registry.listEnbAccessRequests)
+	async listEnbAccessRequests(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.listEnbAccessRequests).handler(async ({ context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			applyCommonScenario(getMockScenario(req), "ENB Access Requests")
+			return this.service.listEnbAccessRequests(enpUserId)
 		})
 	}
 
@@ -167,15 +178,6 @@ export class RegistryController {
 		})
 	}
 
-	@Implement(v1.registry.listEnbAccessRequests)
-	async listEnbAccessRequests(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.registry.listEnbAccessRequests).handler(async ({ context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
-			applyCommonScenario(getMockScenario(req), "ENB Access Requests")
-			return this.service.listEnbAccessRequests(enpUserId)
-		})
-	}
-
 	@Implement(v1.registry.createEnbAccessRequest)
 	@AuditEvent({
 		eventType: "registry.enb_access_request_created",
@@ -198,7 +200,7 @@ export class RegistryController {
 		return implement(v1.registry.decideEnbAccessRequest).handler(async ({ input, context }) => {
 			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
 			applyCommonScenario(getMockScenario(req), "ENB Access Request")
-			return this.service.decideEnbAccessRequest(enpUserId, input)
+			return runOrpcHandler(() => this.service.decideEnbAccessRequest(enpUserId, input))
 		})
 	}
 

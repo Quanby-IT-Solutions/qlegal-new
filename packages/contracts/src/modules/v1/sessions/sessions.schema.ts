@@ -431,7 +431,7 @@ export const MeetingEnbSignatureRequestSchema = z.object({
 	documentTitle: z.string(),
 	status: z.enum(["pending", "signed"]),
 	signatureAcknowledgment: z.string().nullable(),
-	/** PNG data URL captured from the Syncfusion signature pad. */
+	/** PNG data URL captured from the in-app signature pad. */
 	signatureImageData: z.string().nullable(),
 	signedAt: z.string().nullable(),
 })
@@ -455,7 +455,7 @@ export const SignMeetingEnbEntryInputSchema = z.object({
 	requestId: z.string().min(1),
 	/** Typed legal name attestation captured in-session. */
 	signatureAcknowledgment: z.string().min(3).max(500),
-	/** PNG data URL from Syncfusion signature pad (required). */
+	/** PNG data URL from in-app signature pad (required). */
 	signatureImageData: z
 		.string()
 		.min(32)

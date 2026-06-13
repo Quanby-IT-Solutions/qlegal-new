@@ -27,15 +27,15 @@ export const registryContract = {
 		})
 		.output(z.array(RegistryActSchema)),
 
-	get: oc
+	// Static GET paths must be registered before `/registry/{id}` so they are not captured as an act id.
+	listEnbAccessRequests: oc
 		.route({
 			method: "GET",
-			path: "/registry/{id}",
-			summary: "Get registry act by ID",
+			path: "/registry/enb-access-requests",
+			summary: "List ENB inspect/copy requests (Rule 24-10-14-SC c)",
 			tags: ["Registry"],
 		})
-		.input(RegistryActIdSchema)
-		.output(RegistryActSchema),
+		.output(z.array(EnbAccessRequestSchema)),
 
 	create: oc
 		.route({
@@ -67,16 +67,6 @@ export const registryContract = {
 		.input(BulkScSyncInputSchema)
 		.output(BulkScSyncResultSchema),
 
-	refreshNotarizedDocument: oc
-		.route({
-			method: "POST",
-			path: "/registry/{id}/refresh-notarized-document",
-			summary: "Resolve notarized PDF from DocOnChain for a registry act",
-			tags: ["Registry"],
-		})
-		.input(RegistryActIdSchema)
-		.output(RefreshRegistryNotarizedDocumentResultSchema),
-
 	recordIncompleteAct: oc
 		.route({
 			method: "POST",
@@ -86,15 +76,6 @@ export const registryContract = {
 		})
 		.input(RecordIncompleteActSchema)
 		.output(RegistryActSchema),
-
-	listEnbAccessRequests: oc
-		.route({
-			method: "GET",
-			path: "/registry/enb-access-requests",
-			summary: "List ENB inspect/copy requests (Rule 24-10-14-SC c)",
-			tags: ["Registry"],
-		})
-		.output(z.array(EnbAccessRequestSchema)),
 
 	createEnbAccessRequest: oc
 		.route({
@@ -116,16 +97,6 @@ export const registryContract = {
 		.input(DecideEnbAccessRequestSchema)
 		.output(EnbAccessRequestSchema),
 
-	getProtestProceedings: oc
-		.route({
-			method: "GET",
-			path: "/registry/{id}/protest-proceedings",
-			summary: "Get protest proceedings for a registry act",
-			tags: ["Registry"],
-		})
-		.input(RegistryActIdSchema)
-		.output(ProtestProceedingsSchema.nullable()),
-
 	upsertProtestProceedings: oc
 		.route({
 			method: "PUT",
@@ -135,4 +106,34 @@ export const registryContract = {
 		})
 		.input(UpsertProtestProceedingsSchema)
 		.output(ProtestProceedingsSchema),
+
+	get: oc
+		.route({
+			method: "GET",
+			path: "/registry/{id}",
+			summary: "Get registry act by ID",
+			tags: ["Registry"],
+		})
+		.input(RegistryActIdSchema)
+		.output(RegistryActSchema),
+
+	refreshNotarizedDocument: oc
+		.route({
+			method: "POST",
+			path: "/registry/{id}/refresh-notarized-document",
+			summary: "Resolve notarized PDF from DocOnChain for a registry act",
+			tags: ["Registry"],
+		})
+		.input(RegistryActIdSchema)
+		.output(RefreshRegistryNotarizedDocumentResultSchema),
+
+	getProtestProceedings: oc
+		.route({
+			method: "GET",
+			path: "/registry/{id}/protest-proceedings",
+			summary: "Get protest proceedings for a registry act",
+			tags: ["Registry"],
+		})
+		.input(RegistryActIdSchema)
+		.output(ProtestProceedingsSchema.nullable()),
 }

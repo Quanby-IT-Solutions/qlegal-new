@@ -83,6 +83,9 @@ export const env = createEnv({
 		/** Meeting session payments: hitpay (sandbox dev) or tlpe (AltPayNet production). */
 		MEETING_PAYMENT_PROVIDER: z.enum(["hitpay", "tlpe"]).default("tlpe"),
 
+		/** Certified true copy fee in PHP before convenience/VAT (online payments via AltPayNet). */
+		CTC_FEE_PHP: z.coerce.number().int().positive().default(150),
+
 		/** AltPayNet TLPE (Easy Payment Link). Test: https://test-api.tlpe.io */
 		TLPE_AUTHORIZATION: z.string().optional(),
 		TLPE_SECRET: z.string().optional(),

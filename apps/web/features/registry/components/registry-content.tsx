@@ -347,6 +347,7 @@ export function RegistryContent() {
 			<div className="rounded-lg border p-4">
 				<EnbAccessRequestsPanel
 					registryActOptions={registryActOptions}
+					registryActs={acts}
 					requests={enbRequests}
 					isLoading={enbRequestsQ.isLoading}
 					isError={enbRequestsQ.isError}
