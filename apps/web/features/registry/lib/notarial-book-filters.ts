@@ -94,9 +94,7 @@ export function currentBookYearKey(): BookYearKey {
 export function formatBookFilterLabel(bookNo: string, year: number): string {
 	const monthIdx = Number.parseInt(bookNo, 10) - 1
 	const monthName =
-		monthIdx >= 0 && monthIdx < MONTH_NAMES.length
-			? MONTH_NAMES[monthIdx]
-			: `Month ${bookNo}`
+		monthIdx >= 0 && monthIdx < MONTH_NAMES.length ? MONTH_NAMES[monthIdx] : `Month ${bookNo}`
 	return `Book ${bookNo} — ${monthName} ${year}`
 }
 

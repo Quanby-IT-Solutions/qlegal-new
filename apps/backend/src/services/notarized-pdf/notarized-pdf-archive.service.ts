@@ -2,8 +2,11 @@ import { HttpException, Injectable, Logger } from "@nestjs/common"
 import { and, eq, isNull, like } from "drizzle-orm"
 import type { Response } from "express"
 
-import { formatEnbEntryNumber, resolveNotarialBookFooterFields } from "@repo/contracts"
-import type { NotarialBookFooterFields } from "@repo/contracts"
+import {
+	formatEnbEntryNumber,
+	resolveNotarialBookFooterFields,
+	type NotarialBookFooterFields,
+} from "@repo/contracts"
 import {
 	enpProfiles,
 	meetingSignatureRequests,

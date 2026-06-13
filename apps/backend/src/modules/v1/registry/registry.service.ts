@@ -48,8 +48,8 @@ import {
 	clientProfiles,
 	enbAccessRequests,
 	enpProfiles,
-	ienNotarialAttestations,
 	fileObjects,
+	ienNotarialAttestations,
 	meetingEnbSignatureRequests,
 	meetingSignatureRequests,
 	quicksignProjects,
@@ -640,7 +640,10 @@ export class RegistryService {
 				const meetingSignaturesComplete =
 					meetingRows.length > 0 && meetingRows.every(r => r.status === "signed")
 				const dcCompleted = isDoconchainProjectCompleted(dcDetails)
-				if (!dcCompleted && !(args.allowWhenMeetingSignaturesComplete && meetingSignaturesComplete)) {
+				if (
+					!dcCompleted &&
+					!(args.allowWhenMeetingSignaturesComplete && meetingSignaturesComplete)
+				) {
 					skipped++
 					this.log.debug(
 						`Registry populate: DocOnChain project ${projectUuid.slice(0, 8)}… not COMPLETED at end (status=${dcDetails.projectStatus ?? "—"})`
@@ -997,8 +1000,7 @@ export class RegistryService {
 				signerName: row.signerName?.trim() || row.signerEmail,
 				signerEmail: row.signerEmail,
 				confirmedAt: row.confirmedAt.toISOString(),
-				acknowledgmentText:
-					row.acknowledgmentText?.trim() || ienAttestationTextForRole(row.role),
+				acknowledgmentText: row.acknowledgmentText?.trim() || ienAttestationTextForRole(row.role),
 			})
 			byKey.set(key, list)
 		}
@@ -1012,9 +1014,7 @@ export class RegistryService {
 		})
 	}
 
-	private async loadAppointmentStatusForAct(
-		appointmentId: string | null
-	): Promise<string | null> {
+	private async loadAppointmentStatusForAct(appointmentId: string | null): Promise<string | null> {
 		if (!appointmentId) return null
 		const [appt] = await db
 			.select({ status: appointments.status })
@@ -1327,7 +1327,10 @@ export class RegistryService {
 	}
 
 	/** Assign book/page to legacy rows so compliance ENB and SC export stay consistent. */
-	private async backfillMissingEnbBookPages(enpUserId: string, _referenceDate: Date): Promise<void> {
+	private async backfillMissingEnbBookPages(
+		enpUserId: string,
+		_referenceDate: Date
+	): Promise<void> {
 		const rows = await db
 			.select({
 				id: registryActs.id,
@@ -1452,8 +1455,7 @@ export class RegistryService {
 		const draftBook = input.draft.bookNo.trim()
 		const draftPage = input.draft.pageNo.trim()
 		const bookNo = draftBook || this.resolveEnbBookNo(now)
-		const pageNo =
-			draftPage || this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, now))
+		const pageNo = draftPage || this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, now))
 		const enbFields = this.registryEnbFields({ actNumber, pageNo, executedAt: now })
 
 		const [row] = await db
@@ -1682,7 +1684,9 @@ export class RegistryService {
 		input: SubmitMonthlyNotarialBook
 	): Promise<SubmitMonthlyNotarialBookResult> {
 		const acts = await this.findAllForEnp(enpUserId)
-		const monthActs = acts.filter(a => this.bookYearKeyFromExecutedAt(a.executedAt) === input.bookYearKey)
+		const monthActs = acts.filter(
+			a => this.bookYearKeyFromExecutedAt(a.executedAt) === input.bookYearKey
+		)
 
 		if (monthActs.length === 0) {
 			throw new BadRequestException(
@@ -1696,9 +1700,7 @@ export class RegistryService {
 
 		const bookLabel = this.formatMonthlyBookLabel(input.bookYearKey)
 		const destinationLabel =
-			input.destination === "scp"
-				? "Supreme Court Portal (SCP)"
-				: "Electronic Notary Archive (ENA)"
+			input.destination === "scp" ? "Supreme Court Portal (SCP)" : "Electronic Notary Archive (ENA)"
 
 		this.log.log(
 			`Monthly notarial book submit placeholder: enp=${enpUserId} book=${input.bookYearKey} destination=${input.destination} entries=${monthActs.length}`

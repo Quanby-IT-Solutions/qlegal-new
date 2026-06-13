@@ -38,17 +38,17 @@ export function CommissionHearingCommissionCertificate({
 			</CardHeader>
 			<CardContent>
 				<div className="bg-background mx-auto max-w-3xl rounded-md border px-6 py-8 text-center print:border-none">
-					<p className="text-xs font-semibold uppercase tracking-[0.18em]">
+					<p className="text-xs font-semibold tracking-[0.18em] uppercase">
 						Republic of the Philippines
 					</p>
-					<p className="mt-1 text-sm font-semibold uppercase tracking-[0.14em]">Supreme Court</p>
-					<p className="mt-1 text-xs font-medium uppercase tracking-[0.12em]">
+					<p className="mt-1 text-sm font-semibold tracking-[0.14em] uppercase">Supreme Court</p>
+					<p className="mt-1 text-xs font-medium tracking-[0.12em] uppercase">
 						Electronic Notary Administrator
 					</p>
 
 					<div className="bg-border my-8 h-px" />
 
-					<p className="text-muted-foreground text-xs font-semibold uppercase tracking-[0.18em]">
+					<p className="text-muted-foreground text-xs font-semibold tracking-[0.18em] uppercase">
 						Certificate of Commission
 					</p>
 					<p className="mt-6 text-left text-base leading-8">

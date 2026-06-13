@@ -20,6 +20,10 @@ import {
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
+import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
+import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
+import { useNavigationLayout } from "@/features/navigation/context/navigation-layout-provider"
+import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
 import {
 	getNavItemsByRole,
 	isNavItemActive,
@@ -28,10 +32,6 @@ import {
 	type NavItem,
 	type SiteRole,
 } from "@/features/navigation/nav-config"
-import { useNavigationLayout } from "@/features/navigation/context/navigation-layout-provider"
-import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
-import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
-import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 

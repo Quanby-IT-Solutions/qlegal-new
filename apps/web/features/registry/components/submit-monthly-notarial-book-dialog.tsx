@@ -124,10 +124,19 @@ export function SubmitMonthlyNotarialBookDialog({
 				</div>
 
 				<DialogFooter className="gap-2 sm:gap-0">
-					<Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
+					<Button
+						type="button"
+						variant="outline"
+						onClick={() => onOpenChange(false)}
+						disabled={submitting}
+					>
 						Cancel
 					</Button>
-					<Button type="button" onClick={() => void handleSubmit()} disabled={submitting || entryCount === 0}>
+					<Button
+						type="button"
+						onClick={() => void handleSubmit()}
+						disabled={submitting || entryCount === 0}
+					>
 						{submitting ? (
 							<>
 								<Spinner className="mr-2 size-4" />

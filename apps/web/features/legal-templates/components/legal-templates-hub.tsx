@@ -3,18 +3,18 @@
 import * as React from "react"
 
 import { cn } from "@/core/lib/utils"
-import { type TemplateId, LEGAL_TEMPLATES } from "@/features/legal-templates/types"
-import { AffidavitOfLossEditor } from "@/features/legal-templates/components/affidavit-of-loss-editor"
-import { AffidavitOfDiscrepancyEditor } from "@/features/legal-templates/components/affidavit-of-discrepancy-editor"
-import { SwornAffidavitNameDiscrepancyEditor } from "@/features/legal-templates/components/sworn-affidavit-name-discrepancy-editor"
-import { AffidavitOfUndertakingEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-editor"
-import { AffidavitOfUndertakingWithMinorEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-with-minor-editor"
-import { AffidavitOfUndertakingPsaBirthMarriageCertificateEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-psa-birth-marriage-certificate-editor"
-import { VerificationAndCertificationAgainstForumShoppingEditor } from "@/features/legal-templates/components/verification-and-certification-against-forum-shopping-editor"
-import { SwornStatementAssetsLiabilitiesNetWorthEditor } from "@/features/legal-templates/components/sworn-statement-assets-liabilities-net-worth-editor"
 import { AffidavitOfDesistanceEditor } from "@/features/legal-templates/components/affidavit-of-desistance-editor"
-import { PetitionForVoluntaryConfinementTreatmentEditor } from "@/features/legal-templates/components/petition-for-voluntary-confinement-treatment-editor"
+import { AffidavitOfDiscrepancyEditor } from "@/features/legal-templates/components/affidavit-of-discrepancy-editor"
+import { AffidavitOfLossEditor } from "@/features/legal-templates/components/affidavit-of-loss-editor"
+import { AffidavitOfUndertakingEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-editor"
+import { AffidavitOfUndertakingPsaBirthMarriageCertificateEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-psa-birth-marriage-certificate-editor"
+import { AffidavitOfUndertakingWithMinorEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-with-minor-editor"
 import { GsisBoardOfTrusteesPetitionEditor } from "@/features/legal-templates/components/gsis-board-of-trustees-petition-editor"
+import { PetitionForVoluntaryConfinementTreatmentEditor } from "@/features/legal-templates/components/petition-for-voluntary-confinement-treatment-editor"
+import { SwornAffidavitNameDiscrepancyEditor } from "@/features/legal-templates/components/sworn-affidavit-name-discrepancy-editor"
+import { SwornStatementAssetsLiabilitiesNetWorthEditor } from "@/features/legal-templates/components/sworn-statement-assets-liabilities-net-worth-editor"
+import { VerificationAndCertificationAgainstForumShoppingEditor } from "@/features/legal-templates/components/verification-and-certification-against-forum-shopping-editor"
+import { LEGAL_TEMPLATES, type TemplateId } from "@/features/legal-templates/types"
 
 // ── SVG icon for document templates ──────────────────────────────────────────
 function TemplateIcon({ className }: { className?: string }) {
@@ -53,28 +53,38 @@ function TemplateCard({
 			onClick={onClick}
 			className={cn(
 				"group relative flex flex-col gap-4 rounded-xl border p-6 text-left transition-all duration-200",
-				"bg-card hover:bg-accent/5 hover:border-primary/40 hover:shadow-md hover:shadow-primary/5",
-				"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+				"bg-card hover:bg-accent/5 hover:border-primary/40 hover:shadow-primary/5 hover:shadow-md",
+				"focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-none"
 			)}
 		>
 			<div className="flex items-start justify-between gap-3">
-				<div className="flex size-12 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary/15">
+				<div className="bg-primary/10 text-primary group-hover:bg-primary/15 flex size-12 items-center justify-center rounded-lg transition-colors">
 					<TemplateIcon className="size-6" />
 				</div>
 				{badge && (
-					<span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+					<span className="bg-muted text-muted-foreground shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium">
 						{badge}
 					</span>
 				)}
 			</div>
 			<div>
-				<div className="font-semibold text-sm leading-snug mb-1.5">{title}</div>
-				<p className="text-xs text-muted-foreground leading-relaxed">{description}</p>
+				<div className="mb-1.5 text-sm leading-snug font-semibold">{title}</div>
+				<p className="text-muted-foreground text-xs leading-relaxed">{description}</p>
 			</div>
-			<div className="flex items-center gap-1 text-xs font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100">
+			<div className="text-primary flex items-center gap-1 text-xs font-medium opacity-0 transition-opacity group-hover:opacity-100">
 				Open template
-				<svg className="size-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-					<path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+				<svg
+					className="size-3.5"
+					fill="none"
+					viewBox="0 0 24 24"
+					stroke="currentColor"
+					strokeWidth={2.5}
+				>
+					<path
+						strokeLinecap="round"
+						strokeLinejoin="round"
+						d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"
+					/>
 				</svg>
 			</div>
 		</button>
@@ -136,7 +146,7 @@ export function LegalTemplatesHub() {
 			{/* Page header */}
 			<div>
 				<h1 className="text-xl font-semibold tracking-tight">Legal Document Templates</h1>
-				<p className="text-sm text-muted-foreground mt-1">
+				<p className="text-muted-foreground mt-1 text-sm">
 					Select a template to fill in, preview, and export as PDF.
 				</p>
 			</div>
@@ -154,7 +164,7 @@ export function LegalTemplatesHub() {
 			</div>
 
 			{/* Info note */}
-			<div className="rounded-lg border border-dashed bg-muted/30 p-4 text-xs text-muted-foreground">
+			<div className="bg-muted/30 text-muted-foreground rounded-lg border border-dashed p-4 text-xs">
 				<strong>Tip:</strong> Your draft is saved locally in your browser. Fill in the blanks, then
 				click <strong>Export PDF</strong> to download a printable document.
 			</div>

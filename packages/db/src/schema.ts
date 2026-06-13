@@ -721,13 +721,7 @@ export const appointments = createTable(
 			.notNull()
 			.default("pending")
 			.$type<
-				| "pending"
-				| "quote_sent"
-				| "confirmed"
-				| "in_session"
-				| "ended"
-				| "declined"
-				| "cancelled"
+				"pending" | "quote_sent" | "confirmed" | "in_session" | "ended" | "declined" | "cancelled"
 			>(),
 		scheduledAt: t.timestamp("scheduled_at").notNull(),
 		durationMinutes: t.integer("duration_minutes").notNull().default(60),

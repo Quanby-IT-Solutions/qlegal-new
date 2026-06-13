@@ -174,9 +174,7 @@ export function ProfilePageContent() {
 			.mutateAsync({
 				name,
 				phone: form.phone.trim() || undefined,
-				...(showAddress
-					? { residentialAddress: form.residentialAddress.trim() || undefined }
-					: {}),
+				...(showAddress ? { residentialAddress: form.residentialAddress.trim() || undefined } : {}),
 			})
 			.then(() => toast.success("Personal information saved"))
 			.catch(() => toast.error("Could not save personal information"))

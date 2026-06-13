@@ -1,3 +1,12 @@
+import { fetchTlpePaymentOptions } from "./tlpe-options"
+import {
+	inferBrandCheckoutProcess,
+	listTlpePaymentBrands,
+	mapTlpeOptionToBrand,
+	resolveTlpeIntegrationProcess,
+} from "./tlpe-payment-brands"
+import { tlpePaymentLinkConfigured, tlpeTestMode } from "./tlpe.client"
+
 jest.mock("./tlpe.client", () => ({
 	tlpePaymentLinkConfigured: jest.fn(() => false),
 	tlpeTestMode: jest.fn(() => false),
@@ -6,15 +15,6 @@ jest.mock("./tlpe.client", () => ({
 jest.mock("./tlpe-options", () => ({
 	fetchTlpePaymentOptions: jest.fn(),
 }))
-
-import { fetchTlpePaymentOptions } from "./tlpe-options"
-import { tlpePaymentLinkConfigured, tlpeTestMode } from "./tlpe.client"
-import {
-	inferBrandCheckoutProcess,
-	listTlpePaymentBrands,
-	mapTlpeOptionToBrand,
-	resolveTlpeIntegrationProcess,
-} from "./tlpe-payment-brands"
 
 const fetchOptions = fetchTlpePaymentOptions as jest.Mock
 const paymentLinkConfigured = tlpePaymentLinkConfigured as jest.Mock
@@ -77,13 +77,7 @@ describe("listTlpePaymentBrands", () => {
 		expect(fetchOptions).toHaveBeenCalled()
 		expect(result.integrationProcess).toBe("checkout")
 		expect(result.brands).toHaveLength(5)
-		expect(result.brands.map(b => b.label)).toEqual([
-			"Visa",
-			"GCash",
-			"QR Ph",
-			"Maya",
-			"GrabPay",
-		])
+		expect(result.brands.map(b => b.label)).toEqual(["Visa", "GCash", "QR Ph", "Maya", "GrabPay"])
 	})
 
 	it("hides GrabPay on TLPE test API where checkout returns ER.02.00", async () => {

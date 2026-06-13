@@ -15,13 +15,15 @@ export function appointmentLobbyPath(
 	options?: { adminShell?: boolean }
 ): Route {
 	const useAdmin = options?.adminShell ?? usesAdminAppointmentShell(role)
-	return (useAdmin
-		? `/admin/appointments/${appointmentId}/lobby`
-		: `/appointments/${appointmentId}/lobby`) as Route
+	return (
+		useAdmin ? `/admin/appointments/${appointmentId}/lobby` : `/appointments/${appointmentId}/lobby`
+	) as Route
 }
 
 export type AppointmentLobbyReturnShell = "site" | "admin"
 
-export function appointmentLobbyReturnShellFromPathname(pathname: string): AppointmentLobbyReturnShell {
+export function appointmentLobbyReturnShellFromPathname(
+	pathname: string
+): AppointmentLobbyReturnShell {
 	return pathname.startsWith("/admin/appointments/") ? "admin" : "site"
 }

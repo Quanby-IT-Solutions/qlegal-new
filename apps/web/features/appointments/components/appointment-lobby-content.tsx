@@ -16,7 +16,12 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/core/components/ui/tooltip"
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@/core/components/ui/tooltip"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
@@ -40,12 +45,9 @@ import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-re
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
 
+import { appointmentLobbyPath, usesAdminAppointmentShell } from "../lib/appointment-lobby-routes"
 import { storeJoinPayload } from "../lib/livekit-join-storage"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
-import {
-	appointmentLobbyPath,
-	usesAdminAppointmentShell,
-} from "../lib/appointment-lobby-routes"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 
@@ -125,24 +127,14 @@ export function AppointmentLobbyContent({
 	const isEnaHostEarly =
 		isCommissionHearingEarly &&
 		Boolean(
-			meetingAptEarly &&
-				currentUserIdEarly &&
-				meetingAptEarly.clientId === currentUserIdEarly
+			meetingAptEarly && currentUserIdEarly && meetingAptEarly.clientId === currentUserIdEarly
 		)
 
 	React.useEffect(() => {
 		if (adminShell || isGuestInvite || !profile || !meetingAptEarly) return
 		if (!usesAdminAppointmentShell(profile.role) || !isEnaHostEarly) return
 		router.replace(appointmentLobbyPath(appointmentId, profile.role, { adminShell: true }))
-	}, [
-		adminShell,
-		appointmentId,
-		isEnaHostEarly,
-		isGuestInvite,
-		meetingAptEarly,
-		profile,
-		router,
-	])
+	}, [adminShell, appointmentId, isEnaHostEarly, isGuestInvite, meetingAptEarly, profile, router])
 
 	const enterGuestMeeting = React.useCallback(async () => {
 		if (!guestInviteToken) return
@@ -307,9 +299,7 @@ export function AppointmentLobbyContent({
 							? ("/admin/commission-applications" as Route)
 							: ("/appointments" as Route)
 					}
-					backLabel={
-						isEnaHostEarly ? "Back to commission applications" : "Back to appointments"
-					}
+					backLabel={isEnaHostEarly ? "Back to commission applications" : "Back to appointments"}
 				/>
 			</div>
 		)
@@ -351,7 +341,8 @@ export function AppointmentLobbyContent({
 	const canEnterMeeting =
 		isGuestInvite ||
 		(isEnaHost &&
-			(meetingApt?.status === "confirmed" || (meetingApt?.status === "in_session" && meetingApt.canRejoin))) ||
+			(meetingApt?.status === "confirmed" ||
+				(meetingApt?.status === "in_session" && meetingApt.canRejoin))) ||
 		(isCommissionHearing &&
 			isEnpForAppointment &&
 			meetingApt?.status === "in_session" &&
@@ -365,9 +356,9 @@ export function AppointmentLobbyContent({
 			? "Start hearing"
 			: isEnaHost && meetingApt?.status === "in_session"
 				? "Enter hearing"
-			: isEnpForAppointment && meetingApt?.status === "confirmed" && !isCommissionHearing
-				? "Start encrypted meeting"
-				: "Enter encrypted meeting"
+				: isEnpForAppointment && meetingApt?.status === "confirmed" && !isCommissionHearing
+					? "Start encrypted meeting"
+					: "Enter encrypted meeting"
 	const enterBlockedReason = !identityOk
 		? "Complete the liveness check before entering this session."
 		: !geoOk
@@ -432,8 +423,7 @@ export function AppointmentLobbyContent({
 		}
 	}
 
-	const sessionOpen =
-		canEnterMeeting && !meetingNotStartedYet && !hearingOutsideStartWindow
+	const sessionOpen = canEnterMeeting && !meetingNotStartedYet && !hearingOutsideStartWindow
 
 	return (
 		<div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
@@ -474,13 +464,13 @@ export function AppointmentLobbyContent({
 					</CardHeader>
 					<CardContent className="grid gap-3 sm:grid-cols-2">
 						<div className="bg-muted/40 rounded-lg px-3 py-2.5">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								{isGuestInvite ? "You" : isCommissionHearing ? "ENA" : "Client"}
 							</p>
 							<p className="mt-1 text-sm font-medium">{clientLabel}</p>
 						</div>
 						<div className="bg-muted/40 rounded-lg px-3 py-2.5">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								{isCommissionHearing ? "Applicant (ENP)" : "Electronic Notary Public"}
 							</p>
 							<p className="mt-1 text-sm font-medium">{enpLabel}</p>
@@ -574,7 +564,7 @@ export function AppointmentLobbyContent({
 													"min-w-[12rem]",
 													enterButtonBlocked &&
 														!busy &&
-														"cursor-not-allowed opacity-70 hover:bg-primary"
+														"hover:bg-primary cursor-not-allowed opacity-70"
 												)}
 												onClick={() => {
 													if (enterButtonBlocked) return

@@ -75,10 +75,7 @@ export function useRecordAppointmentIenAttestationMutation() {
 
 export function useResolveIenSignUrlMutation() {
 	return useMutation({
-		mutationFn: async (input: {
-			id: string
-			documentFileId: string
-			role: IenAttestationRole
-		}) => (orpcClient as any).appointment.resolveIenSignUrl(input),
+		mutationFn: async (input: { id: string; documentFileId: string; role: IenAttestationRole }) =>
+			(orpcClient as any).appointment.resolveIenSignUrl(input),
 	})
 }

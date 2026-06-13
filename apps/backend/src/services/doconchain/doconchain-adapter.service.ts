@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto"
 import type { Response as ExpressResponse } from "express"
 
 import { doconchainDevMockOnFailure, doconchainOrgEmailFallback, env } from "@/config/env.config"
+import { looksLikePdfMissingDoconchainNotarialSeal } from "@/utils/doconchain-sealed-pdf-heuristic"
 
 import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
 import {
@@ -21,9 +22,6 @@ import {
 	parseDoconchainVerificationDetails,
 	type DoconchainVerificationDetails,
 } from "./doconchain-verification-details.js"
-
-import { looksLikePdfMissingDoconchainNotarialSeal } from "@/utils/doconchain-sealed-pdf-heuristic"
-
 import {
 	deleteNotarizedPdfBytesCache,
 	readNotarizedPdfBytesCache,
@@ -2889,9 +2887,7 @@ export class DoconchainAdapterService {
 				projectUuid,
 				vaultListPages
 			)
-			const slugs = hit
-				? this.buildVaultItemDownloadSlugs(projectUuid, hit.row)
-				: [projectUuid]
+			const slugs = hit ? this.buildVaultItemDownloadSlugs(projectUuid, hit.row) : [projectUuid]
 			for (const slug of slugs) {
 				const buf = await this.tryDownloadVaultPdfBytes({
 					token: args.token,

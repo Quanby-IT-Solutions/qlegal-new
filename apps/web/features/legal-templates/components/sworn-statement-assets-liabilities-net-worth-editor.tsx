@@ -5,10 +5,18 @@ import * as React from "react"
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/core/components/ui/select"
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/core/components/ui/select"
 import { Separator } from "@/core/components/ui/separator"
 import { Textarea } from "@/core/components/ui/textarea"
+import { exportSwornStatementAssetsLiabilitiesNetWorth } from "@/features/legal-templates/lib/pdf-export"
 import {
+	defaultSwornStatementAssetsLiabilitiesNetWorth,
 	type SwornStatementAssetsLiabilitiesNetWorthData,
 	type SwornStatementBusinessInterestRow,
 	type SwornStatementChildRow,
@@ -16,9 +24,7 @@ import {
 	type SwornStatementPersonalPropertyRow,
 	type SwornStatementRealPropertyRow,
 	type SwornStatementRelativeRow,
-	defaultSwornStatementAssetsLiabilitiesNetWorth,
 } from "@/features/legal-templates/types"
-import { exportSwornStatementAssetsLiabilitiesNetWorth } from "@/features/legal-templates/lib/pdf-export"
 
 const DRAFT_KEY = "qlegal:legal-template:sworn-statement-assets-liabilities-net-worth"
 const FILING_TYPE_OPTIONS = [
@@ -109,7 +115,9 @@ function SelectField({
 			</Label>
 			<Select value={value} onValueChange={nextValue => onChange(nextValue ?? "")}>
 				<SelectTrigger id={id} className="h-8 text-sm">
-					<SelectValue>{options.find(option => option.value === value)?.label || "Select…"}</SelectValue>
+					<SelectValue>
+						{options.find(option => option.value === value)?.label || "Select…"}
+					</SelectValue>
 				</SelectTrigger>
 				<SelectContent>
 					{options.map(option => (
@@ -139,15 +147,24 @@ function RepeatableSection<T extends object>({
 	onChange: (index: number, key: Extract<keyof T, string>, value: string) => void
 	onAdd: () => void
 	onRemove: (index: number) => void
-	fields: Array<{ key: Extract<keyof T, string>; label: string; placeholder?: string; multiline?: boolean }>
+	fields: Array<{
+		key: Extract<keyof T, string>
+		label: string
+		placeholder?: string
+		multiline?: boolean
+	}>
 	rowLabel: string
 }) {
 	return (
 		<div className="space-y-3">
 			<div className="flex items-center justify-between gap-3">
 				<div>
-					<p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
-					{description ? <p className="text-[11px] text-muted-foreground mt-1">{description}</p> : null}
+					<p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+						{title}
+					</p>
+					{description ? (
+						<p className="text-muted-foreground mt-1 text-[11px]">{description}</p>
+					) : null}
 				</div>
 				<Button type="button" variant="outline" size="sm" onClick={onAdd}>
 					+ Add
@@ -155,9 +172,9 @@ function RepeatableSection<T extends object>({
 			</div>
 			<div className="space-y-3">
 				{rows.map((row, index) => (
-					<div key={index} className="rounded-lg border p-3 space-y-3 bg-background">
+					<div key={index} className="bg-background space-y-3 rounded-lg border p-3">
 						<div className="flex items-center justify-between gap-2">
-							<p className="text-xs font-medium text-muted-foreground">
+							<p className="text-muted-foreground text-xs font-medium">
 								{rowLabel} {index + 1}
 							</p>
 							{rows.length > 1 ? (
@@ -189,54 +206,82 @@ function RepeatableSection<T extends object>({
 function DocumentPreview({ data }: { data: FormData }) {
 	const b = (value: string, fallback = "_____________") => blank(value, fallback)
 
-	const filingLabel = FILING_TYPE_OPTIONS.find(option => option.value === data.filingType)?.label || "Not Applicable"
-	const childrenRows = data.householdChildren.length > 0 ? data.householdChildren : defaultSwornStatementAssetsLiabilitiesNetWorth.householdChildren
-	const realProperties = data.realProperties.length > 0 ? data.realProperties : defaultSwornStatementAssetsLiabilitiesNetWorth.realProperties
-	const personalProperties = data.personalProperties.length > 0 ? data.personalProperties : defaultSwornStatementAssetsLiabilitiesNetWorth.personalProperties
-	const liabilities = data.liabilities.length > 0 ? data.liabilities : defaultSwornStatementAssetsLiabilitiesNetWorth.liabilities
-	const businessInterests = data.businessInterests.length > 0 ? data.businessInterests : defaultSwornStatementAssetsLiabilitiesNetWorth.businessInterests
-	const relatives = data.relativesInGovernmentService.length > 0 ? data.relativesInGovernmentService : defaultSwornStatementAssetsLiabilitiesNetWorth.relativesInGovernmentService
+	const filingLabel =
+		FILING_TYPE_OPTIONS.find(option => option.value === data.filingType)?.label || "Not Applicable"
+	const childrenRows =
+		data.householdChildren.length > 0
+			? data.householdChildren
+			: defaultSwornStatementAssetsLiabilitiesNetWorth.householdChildren
+	const realProperties =
+		data.realProperties.length > 0
+			? data.realProperties
+			: defaultSwornStatementAssetsLiabilitiesNetWorth.realProperties
+	const personalProperties =
+		data.personalProperties.length > 0
+			? data.personalProperties
+			: defaultSwornStatementAssetsLiabilitiesNetWorth.personalProperties
+	const liabilities =
+		data.liabilities.length > 0
+			? data.liabilities
+			: defaultSwornStatementAssetsLiabilitiesNetWorth.liabilities
+	const businessInterests =
+		data.businessInterests.length > 0
+			? data.businessInterests
+			: defaultSwornStatementAssetsLiabilitiesNetWorth.businessInterests
+	const relatives =
+		data.relativesInGovernmentService.length > 0
+			? data.relativesInGovernmentService
+			: defaultSwornStatementAssetsLiabilitiesNetWorth.relativesInGovernmentService
 
 	return (
 		<div
 			id="legal-template-print-area"
-			className="bg-white text-black font-serif text-[9pt] leading-relaxed px-16 py-12 min-h-264 w-204 shrink-0 shadow-lg"
+			className="min-h-264 w-204 shrink-0 bg-white px-16 py-12 font-serif text-[9pt] leading-relaxed text-black shadow-lg"
 			style={{ fontFamily: "Times New Roman, Times, serif" }}
 		>
-			<div className="text-right text-[8pt] leading-tight mb-4">
+			<div className="mb-4 text-right text-[8pt] leading-tight">
 				<div>Revised as of January 2015</div>
 				<div>Per CSC Resolution No. 1500888</div>
 				<div>Promulgated on January 23, 2015</div>
 			</div>
 
-			<div className="text-center mb-4">
-				<div className="text-[13pt] font-bold uppercase leading-tight">Sworn Statement of Assets, Liabilities and Net Worth</div>
-				<div className="mt-1">As of <span className="underline">{b(data.asOfDate)}</span></div>
+			<div className="mb-4 text-center">
+				<div className="text-[13pt] leading-tight font-bold uppercase">
+					Sworn Statement of Assets, Liabilities and Net Worth
+				</div>
+				<div className="mt-1">
+					As of <span className="underline">{b(data.asOfDate)}</span>
+				</div>
 				<div className="text-[8pt]">(Required by R.A. 6713)</div>
 			</div>
 
-			<div className="text-center text-[8pt] italic mb-4">
-				<div>Note: Husband and wife who are both public officials and employees may file the required statements jointly or separately.</div>
+			<div className="mb-4 text-center text-[8pt] italic">
+				<div>
+					Note: Husband and wife who are both public officials and employees may file the required
+					statements jointly or separately.
+				</div>
 				<div>[ ] Joint Filing &nbsp;&nbsp; [ ] Separate Filing &nbsp;&nbsp; [ ] Not Applicable</div>
-				<div className="font-semibold not-italic mt-1">{filingLabel}</div>
+				<div className="mt-1 font-semibold not-italic">{filingLabel}</div>
 			</div>
 
-			<div className="grid grid-cols-2 gap-6 text-[8pt] mb-5">
+			<div className="mb-5 grid grid-cols-2 gap-6 text-[8pt]">
 				<div className="space-y-2">
-					<div className="grid grid-cols-[78px_1fr] gap-2 items-end">
+					<div className="grid grid-cols-[78px_1fr] items-end gap-2">
 						<div className="font-bold uppercase">Declarant</div>
 						<div className="grid grid-cols-3 gap-2">
 							<div className="border-b border-black text-center">{b(data.declarantFamilyName)}</div>
 							<div className="border-b border-black text-center">{b(data.declarantFirstName)}</div>
-							<div className="border-b border-black text-center">{b(data.declarantMiddleInitial)}</div>
+							<div className="border-b border-black text-center">
+								{b(data.declarantMiddleInitial)}
+							</div>
 						</div>
 					</div>
-					<div className="text-center text-[7pt] grid grid-cols-3 gap-2 ml-19.5">
+					<div className="ml-19.5 grid grid-cols-3 gap-2 text-center text-[7pt]">
 						<div>(Family Name)</div>
 						<div>(First Name)</div>
 						<div>(M.I.)</div>
 					</div>
-					<div className="grid grid-cols-[78px_1fr] gap-2 items-start">
+					<div className="grid grid-cols-[78px_1fr] items-start gap-2">
 						<div className="font-bold uppercase">Address</div>
 						<div className="space-y-1">
 							<div className="border-b border-black">{b(data.declarantAgencyOffice)}</div>
@@ -245,24 +290,24 @@ function DocumentPreview({ data }: { data: FormData }) {
 					</div>
 				</div>
 				<div className="space-y-2">
-					<div className="grid grid-cols-[72px_1fr] gap-2 items-start">
+					<div className="grid grid-cols-[72px_1fr] items-start gap-2">
 						<div className="font-bold uppercase">Position</div>
 						<div className="border-b border-black">{b(data.declarantPosition)}</div>
 					</div>
-					<div className="grid grid-cols-[72px_1fr] gap-2 items-start">
+					<div className="grid grid-cols-[72px_1fr] items-start gap-2">
 						<div className="font-bold uppercase">Agency/Office</div>
 						<div className="border-b border-black">{b(data.declarantAgencyOffice)}</div>
 					</div>
-					<div className="grid grid-cols-[72px_1fr] gap-2 items-start">
+					<div className="grid grid-cols-[72px_1fr] items-start gap-2">
 						<div className="font-bold uppercase">Office Address</div>
 						<div className="border-b border-black">{b(data.declarantOfficeAddress)}</div>
 					</div>
 				</div>
 			</div>
 
-			<div className="grid grid-cols-2 gap-6 text-[8pt] mb-6">
+			<div className="mb-6 grid grid-cols-2 gap-6 text-[8pt]">
 				<div className="space-y-2">
-					<div className="grid grid-cols-[78px_1fr] gap-2 items-end">
+					<div className="grid grid-cols-[78px_1fr] items-end gap-2">
 						<div className="font-bold uppercase">Spouse</div>
 						<div className="grid grid-cols-3 gap-2">
 							<div className="border-b border-black text-center">{b(data.spouseFamilyName)}</div>
@@ -270,22 +315,22 @@ function DocumentPreview({ data }: { data: FormData }) {
 							<div className="border-b border-black text-center">{b(data.spouseMiddleInitial)}</div>
 						</div>
 					</div>
-					<div className="text-center text-[7pt] grid grid-cols-3 gap-2 ml-19.5">
+					<div className="ml-19.5 grid grid-cols-3 gap-2 text-center text-[7pt]">
 						<div>(Family Name)</div>
 						<div>(First Name)</div>
 						<div>(M.I.)</div>
 					</div>
 				</div>
 				<div className="space-y-2">
-					<div className="grid grid-cols-[72px_1fr] gap-2 items-start">
+					<div className="grid grid-cols-[72px_1fr] items-start gap-2">
 						<div className="font-bold uppercase">Position</div>
 						<div className="border-b border-black">{b(data.spousePosition)}</div>
 					</div>
-					<div className="grid grid-cols-[72px_1fr] gap-2 items-start">
+					<div className="grid grid-cols-[72px_1fr] items-start gap-2">
 						<div className="font-bold uppercase">Agency/Office</div>
 						<div className="border-b border-black">{b(data.spouseAgencyOffice)}</div>
 					</div>
-					<div className="grid grid-cols-[72px_1fr] gap-2 items-start">
+					<div className="grid grid-cols-[72px_1fr] items-start gap-2">
 						<div className="font-bold uppercase">Office Address</div>
 						<div className="border-b border-black">{b(data.spouseOfficeAddress)}</div>
 					</div>
@@ -293,7 +338,9 @@ function DocumentPreview({ data }: { data: FormData }) {
 			</div>
 
 			<div className="mb-5">
-				<div className="text-center text-[9pt] font-bold uppercase underline mb-2">Unmarried Children Below Eighteen (18) Years of Age Living in Declarant's Household</div>
+				<div className="mb-2 text-center text-[9pt] font-bold uppercase underline">
+					Unmarried Children Below Eighteen (18) Years of Age Living in Declarant's Household
+				</div>
 				<table className="w-full border-collapse text-[8pt]">
 					<thead>
 						<tr>
@@ -314,11 +361,13 @@ function DocumentPreview({ data }: { data: FormData }) {
 				</table>
 			</div>
 
-			<div className="text-center font-bold uppercase text-[9pt] mb-2 underline">Assets, Liabilities and Net Worth</div>
+			<div className="mb-2 text-center text-[9pt] font-bold uppercase underline">
+				Assets, Liabilities and Net Worth
+			</div>
 
 			<div className="mb-5">
-				<div className="font-bold text-[9pt] mb-1">1. Assets</div>
-				<div className="italic text-[8pt] mb-2">a. Real Properties</div>
+				<div className="mb-1 text-[9pt] font-bold">1. Assets</div>
+				<div className="mb-2 text-[8pt] italic">a. Real Properties</div>
 				<table className="w-full border-collapse text-[7pt]">
 					<thead>
 						<tr className="bg-gray-200">
@@ -347,11 +396,16 @@ function DocumentPreview({ data }: { data: FormData }) {
 						))}
 					</tbody>
 				</table>
-				<div className="text-right mt-1">Subtotal: <span className="inline-block min-w-20 border-b border-black">{b(data.totalAssets, "")}</span></div>
+				<div className="mt-1 text-right">
+					Subtotal:{" "}
+					<span className="inline-block min-w-20 border-b border-black">
+						{b(data.totalAssets, "")}
+					</span>
+				</div>
 			</div>
 
 			<div className="mb-5">
-				<div className="italic text-[8pt] mb-2">b. Personal Properties</div>
+				<div className="mb-2 text-[8pt] italic">b. Personal Properties</div>
 				<table className="w-full border-collapse text-[8pt]">
 					<thead>
 						<tr className="bg-gray-200">
@@ -370,11 +424,16 @@ function DocumentPreview({ data }: { data: FormData }) {
 						))}
 					</tbody>
 				</table>
-				<div className="text-right mt-1">Subtotal: <span className="inline-block min-w-20 border-b border-black">{b(data.totalAssets, "")}</span></div>
+				<div className="mt-1 text-right">
+					Subtotal:{" "}
+					<span className="inline-block min-w-20 border-b border-black">
+						{b(data.totalAssets, "")}
+					</span>
+				</div>
 			</div>
 
 			<div className="mb-5">
-				<div className="font-bold text-[9pt] mb-1">2. Liabilities</div>
+				<div className="mb-1 text-[9pt] font-bold">2. Liabilities</div>
 				<table className="w-full border-collapse text-[8pt]">
 					<thead>
 						<tr className="bg-gray-200">
@@ -393,18 +452,32 @@ function DocumentPreview({ data }: { data: FormData }) {
 						))}
 					</tbody>
 				</table>
-				<div className="text-right mt-1">Total Liabilities: <span className="inline-block min-w-20 border-b border-black">{b(data.totalLiabilities, "")}</span></div>
-				<div className="text-right mt-1 font-semibold">Net Worth: <span className="inline-block min-w-28 border-b border-black">{b(data.netWorth, "")}</span></div>
+				<div className="mt-1 text-right">
+					Total Liabilities:{" "}
+					<span className="inline-block min-w-20 border-b border-black">
+						{b(data.totalLiabilities, "")}
+					</span>
+				</div>
+				<div className="mt-1 text-right font-semibold">
+					Net Worth:{" "}
+					<span className="inline-block min-w-28 border-b border-black">
+						{b(data.netWorth, "")}
+					</span>
+				</div>
 			</div>
 
 			<div className="mb-5">
-				<div className="font-bold text-[9pt] mb-1 uppercase text-center">Business Interests and Financial Connections</div>
+				<div className="mb-1 text-center text-[9pt] font-bold uppercase">
+					Business Interests and Financial Connections
+				</div>
 				<table className="w-full border-collapse text-[7pt]">
 					<thead>
 						<tr className="bg-gray-200">
 							<th className="border border-black p-1">Name of Entity/Business Enterprise</th>
 							<th className="border border-black p-1">Business Address</th>
-							<th className="border border-black p-1">Nature of Business Interest/Financial Connection</th>
+							<th className="border border-black p-1">
+								Nature of Business Interest/Financial Connection
+							</th>
 							<th className="border border-black p-1">Date of Acquisition</th>
 						</tr>
 					</thead>
@@ -422,7 +495,9 @@ function DocumentPreview({ data }: { data: FormData }) {
 			</div>
 
 			<div className="mb-5">
-				<div className="font-bold text-[9pt] mb-1 uppercase text-center">Relatives in the Government Service</div>
+				<div className="mb-1 text-center text-[9pt] font-bold uppercase">
+					Relatives in the Government Service
+				</div>
 				<table className="w-full border-collapse text-[8pt]">
 					<thead>
 						<tr className="bg-gray-200">
@@ -446,38 +521,66 @@ function DocumentPreview({ data }: { data: FormData }) {
 			</div>
 
 			<div className="mb-4 text-justify">
-				I hereby certify that these are true and correct statements of my assets, liabilities, net worth, business interests and financial connections, including those of my spouse and unmarried children below eighteen (18) years of age living in my household, and that to the best of my knowledge, the above-enumerated are names of my relatives in the government within the fourth civil degree of consanguinity or affinity.
+				I hereby certify that these are true and correct statements of my assets, liabilities, net
+				worth, business interests and financial connections, including those of my spouse and
+				unmarried children below eighteen (18) years of age living in my household, and that to the
+				best of my knowledge, the above-enumerated are names of my relatives in the government
+				within the fourth civil degree of consanguinity or affinity.
 			</div>
 
 			<div className="mb-4 text-justify">
-				I hereby authorize the Ombudsman or his/her duly authorized representative to obtain and secure from all appropriate government agencies, including the Bureau of Internal Revenue such documents that may show my assets, liabilities, net worth, business interests and financial connections, to include those of my spouse and unmarried children below 18 years of age living with me in my household covering previous years to include the year I first assumed office in government.
+				I hereby authorize the Ombudsman or his/her duly authorized representative to obtain and
+				secure from all appropriate government agencies, including the Bureau of Internal Revenue
+				such documents that may show my assets, liabilities, net worth, business interests and
+				financial connections, to include those of my spouse and unmarried children below 18 years
+				of age living with me in my household covering previous years to include the year I first
+				assumed office in government.
 			</div>
 
-			<div className="mb-4">Date: <span className="underline">{b(data.statementDate)}</span></div>
+			<div className="mb-4">
+				Date: <span className="underline">{b(data.statementDate)}</span>
+			</div>
 
-			<div className="grid grid-cols-2 gap-8 text-[8pt] mb-4">
+			<div className="mb-4 grid grid-cols-2 gap-8 text-[8pt]">
 				<div>
-					<div className="border-b border-black h-8" />
-					<div className="text-center italic mt-1">(Signature of Declarant)</div>
+					<div className="h-8 border-b border-black" />
+					<div className="mt-1 text-center italic">(Signature of Declarant)</div>
 					<div className="mt-2 space-y-0.5">
-						<div>Government Issued ID: <span className="underline">{b(data.declarantGovIdType)}</span></div>
-						<div>ID No.: <span className="underline">{b(data.declarantGovIdNo)}</span></div>
-						<div>Date Issued: <span className="underline">{b(data.declarantGovIdDateIssued)}</span></div>
+						<div>
+							Government Issued ID: <span className="underline">{b(data.declarantGovIdType)}</span>
+						</div>
+						<div>
+							ID No.: <span className="underline">{b(data.declarantGovIdNo)}</span>
+						</div>
+						<div>
+							Date Issued: <span className="underline">{b(data.declarantGovIdDateIssued)}</span>
+						</div>
 					</div>
 				</div>
 				<div>
-					<div className="border-b border-black h-8" />
-					<div className="text-center italic mt-1">(Signature of Co-Declarant/Spouse)</div>
+					<div className="h-8 border-b border-black" />
+					<div className="mt-1 text-center italic">(Signature of Co-Declarant/Spouse)</div>
 					<div className="mt-2 space-y-0.5">
-						<div>Government Issued ID: <span className="underline">{b(data.spouseGovIdType)}</span></div>
-						<div>ID No.: <span className="underline">{b(data.spouseGovIdNo)}</span></div>
-						<div>Date Issued: <span className="underline">{b(data.spouseGovIdDateIssued)}</span></div>
+						<div>
+							Government Issued ID: <span className="underline">{b(data.spouseGovIdType)}</span>
+						</div>
+						<div>
+							ID No.: <span className="underline">{b(data.spouseGovIdNo)}</span>
+						</div>
+						<div>
+							Date Issued: <span className="underline">{b(data.spouseGovIdDateIssued)}</span>
+						</div>
 					</div>
 				</div>
 			</div>
 
-			<div className="text-[8pt] font-semibold mt-5">
-				SUBSCRIBED AND SWORN to before me this <span className="underline">{b(data.subscribedDay, "__")}</span> day of <span className="underline">{b(data.subscribedMonth, "__")}</span>, <span className="underline">{b(data.subscribedYear, "____")}</span> at <span className="underline">{b(data.subscribedLocation)}</span>, affiant exhibiting to me the above-stated government issued identification card.
+			<div className="mt-5 text-[8pt] font-semibold">
+				SUBSCRIBED AND SWORN to before me this{" "}
+				<span className="underline">{b(data.subscribedDay, "__")}</span> day of{" "}
+				<span className="underline">{b(data.subscribedMonth, "__")}</span>,{" "}
+				<span className="underline">{b(data.subscribedYear, "____")}</span> at{" "}
+				<span className="underline">{b(data.subscribedLocation)}</span>, affiant exhibiting to me
+				the above-stated government issued identification card.
 			</div>
 
 			<div className="mt-8 grid grid-cols-2 gap-8 text-[8pt]">
@@ -514,7 +617,12 @@ function createLiabilityRow(): SwornStatementLiabilityRow {
 }
 
 function createBusinessInterestRow(): SwornStatementBusinessInterestRow {
-	return { nameOfEntity: "", businessAddress: "", natureOfBusinessInterest: "", dateOfAcquisition: "" }
+	return {
+		nameOfEntity: "",
+		businessAddress: "",
+		natureOfBusinessInterest: "",
+		dateOfAcquisition: "",
+	}
 }
 
 function createRelativeRow(): SwornStatementRelativeRow {
@@ -541,11 +649,33 @@ export function SwornStatementAssetsLiabilitiesNetWorthEditor({ onBack }: { onBa
 	const [exporting, setExporting] = React.useState(false)
 	const [saved, setSaved] = React.useState(false)
 
-	const setField = <K extends Exclude<keyof FormData, "householdChildren" | "realProperties" | "personalProperties" | "liabilities" | "businessInterests" | "relativesInGovernmentService">>(
-		key: K
-	) => (value: string) => setData(prev => ({ ...prev, [key]: value }))
+	const setField =
+		<
+			K extends Exclude<
+				keyof FormData,
+				| "householdChildren"
+				| "realProperties"
+				| "personalProperties"
+				| "liabilities"
+				| "businessInterests"
+				| "relativesInGovernmentService"
+			>,
+		>(
+			key: K
+		) =>
+		(value: string) =>
+			setData(prev => ({ ...prev, [key]: value }))
 
-	const updateRow = <T extends object>(section: keyof Pick<FormData, "householdChildren" | "realProperties" | "personalProperties" | "liabilities" | "businessInterests" | "relativesInGovernmentService">,
+	const updateRow = <T extends object>(
+		section: keyof Pick<
+			FormData,
+			| "householdChildren"
+			| "realProperties"
+			| "personalProperties"
+			| "liabilities"
+			| "businessInterests"
+			| "relativesInGovernmentService"
+		>,
 		index: number,
 		key: Extract<keyof T, string>,
 		value: string
@@ -558,7 +688,16 @@ export function SwornStatementAssetsLiabilitiesNetWorthEditor({ onBack }: { onBa
 		}))
 	}
 
-	const addRow = <T extends object>(section: keyof Pick<FormData, "householdChildren" | "realProperties" | "personalProperties" | "liabilities" | "businessInterests" | "relativesInGovernmentService">,
+	const addRow = <T extends object>(
+		section: keyof Pick<
+			FormData,
+			| "householdChildren"
+			| "realProperties"
+			| "personalProperties"
+			| "liabilities"
+			| "businessInterests"
+			| "relativesInGovernmentService"
+		>,
 		factory: () => T
 	) => {
 		setData(prev => ({
@@ -567,10 +706,23 @@ export function SwornStatementAssetsLiabilitiesNetWorthEditor({ onBack }: { onBa
 		}))
 	}
 
-	const removeRow = (section: keyof Pick<FormData, "householdChildren" | "realProperties" | "personalProperties" | "liabilities" | "businessInterests" | "relativesInGovernmentService">, index: number) => {
+	const removeRow = (
+		section: keyof Pick<
+			FormData,
+			| "householdChildren"
+			| "realProperties"
+			| "personalProperties"
+			| "liabilities"
+			| "businessInterests"
+			| "relativesInGovernmentService"
+		>,
+		index: number
+	) => {
 		setData(prev => ({
 			...prev,
-			[section]: (prev[section] as unknown as Array<Record<string, unknown>>).filter((_, rowIndex) => rowIndex !== index),
+			[section]: (prev[section] as unknown as Array<Record<string, unknown>>).filter(
+				(_, rowIndex) => rowIndex !== index
+			),
 		}))
 	}
 
@@ -591,46 +743,132 @@ export function SwornStatementAssetsLiabilitiesNetWorthEditor({ onBack }: { onBa
 
 	return (
 		<div className="flex flex-col gap-4">
-			<div className="flex items-center gap-3 flex-wrap">
-				<Button variant="outline" size="sm" onClick={onBack}>← Templates</Button>
+			<div className="flex flex-wrap items-center gap-3">
+				<Button variant="outline" size="sm" onClick={onBack}>
+					← Templates
+				</Button>
 				<div className="flex-1" />
-				<Button variant="outline" size="sm" onClick={handleSave}>{saved ? "Saved ✓" : "Save Draft"}</Button>
-				<Button size="sm" onClick={handleExport} disabled={exporting}>{exporting ? "Generating PDF…" : "Export PDF"}</Button>
+				<Button variant="outline" size="sm" onClick={handleSave}>
+					{saved ? "Saved ✓" : "Save Draft"}
+				</Button>
+				<Button size="sm" onClick={handleExport} disabled={exporting}>
+					{exporting ? "Generating PDF…" : "Export PDF"}
+				</Button>
 			</div>
 
 			<div className="flex gap-6" style={{ height: "calc(100vh - 140px)" }}>
 				<div className="w-107.5 shrink-0 space-y-4 overflow-y-auto pr-2">
 					<div className="space-y-3">
-						<Field label="As Of Date" id="asOfDate" value={data.asOfDate} onChange={setField("asOfDate")} placeholder="January 1, 2026" />
-						<SelectField label="Filing Type" id="filingType" value={data.filingType} onChange={value => setData(prev => ({ ...prev, filingType: value as FormData["filingType"] }))} options={FILING_TYPE_OPTIONS} />
+						<Field
+							label="As Of Date"
+							id="asOfDate"
+							value={data.asOfDate}
+							onChange={setField("asOfDate")}
+							placeholder="January 1, 2026"
+						/>
+						<SelectField
+							label="Filing Type"
+							id="filingType"
+							value={data.filingType}
+							onChange={value =>
+								setData(prev => ({ ...prev, filingType: value as FormData["filingType"] }))
+							}
+							options={FILING_TYPE_OPTIONS}
+						/>
 					</div>
 
 					<Separator />
 
 					<div className="space-y-3">
-						<p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Declarant</p>
+						<p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+							Declarant
+						</p>
 						<div className="grid grid-cols-3 gap-3">
-							<Field label="Family Name" id="declarantFamilyName" value={data.declarantFamilyName} onChange={setField("declarantFamilyName")} />
-							<Field label="First Name" id="declarantFirstName" value={data.declarantFirstName} onChange={setField("declarantFirstName")} />
-							<Field label="M.I." id="declarantMiddleInitial" value={data.declarantMiddleInitial} onChange={setField("declarantMiddleInitial")} />
+							<Field
+								label="Family Name"
+								id="declarantFamilyName"
+								value={data.declarantFamilyName}
+								onChange={setField("declarantFamilyName")}
+							/>
+							<Field
+								label="First Name"
+								id="declarantFirstName"
+								value={data.declarantFirstName}
+								onChange={setField("declarantFirstName")}
+							/>
+							<Field
+								label="M.I."
+								id="declarantMiddleInitial"
+								value={data.declarantMiddleInitial}
+								onChange={setField("declarantMiddleInitial")}
+							/>
 						</div>
-						<Field label="Position" id="declarantPosition" value={data.declarantPosition} onChange={setField("declarantPosition")} />
-						<Field label="Agency/Office" id="declarantAgencyOffice" value={data.declarantAgencyOffice} onChange={setField("declarantAgencyOffice")} />
-						<Field label="Office Address" id="declarantOfficeAddress" value={data.declarantOfficeAddress} onChange={setField("declarantOfficeAddress")} multiline />
+						<Field
+							label="Position"
+							id="declarantPosition"
+							value={data.declarantPosition}
+							onChange={setField("declarantPosition")}
+						/>
+						<Field
+							label="Agency/Office"
+							id="declarantAgencyOffice"
+							value={data.declarantAgencyOffice}
+							onChange={setField("declarantAgencyOffice")}
+						/>
+						<Field
+							label="Office Address"
+							id="declarantOfficeAddress"
+							value={data.declarantOfficeAddress}
+							onChange={setField("declarantOfficeAddress")}
+							multiline
+						/>
 					</div>
 
 					<Separator />
 
 					<div className="space-y-3">
-						<p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Spouse</p>
+						<p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+							Spouse
+						</p>
 						<div className="grid grid-cols-3 gap-3">
-							<Field label="Family Name" id="spouseFamilyName" value={data.spouseFamilyName} onChange={setField("spouseFamilyName")} />
-							<Field label="First Name" id="spouseFirstName" value={data.spouseFirstName} onChange={setField("spouseFirstName")} />
-							<Field label="M.I." id="spouseMiddleInitial" value={data.spouseMiddleInitial} onChange={setField("spouseMiddleInitial")} />
+							<Field
+								label="Family Name"
+								id="spouseFamilyName"
+								value={data.spouseFamilyName}
+								onChange={setField("spouseFamilyName")}
+							/>
+							<Field
+								label="First Name"
+								id="spouseFirstName"
+								value={data.spouseFirstName}
+								onChange={setField("spouseFirstName")}
+							/>
+							<Field
+								label="M.I."
+								id="spouseMiddleInitial"
+								value={data.spouseMiddleInitial}
+								onChange={setField("spouseMiddleInitial")}
+							/>
 						</div>
-						<Field label="Position" id="spousePosition" value={data.spousePosition} onChange={setField("spousePosition")} />
-						<Field label="Agency/Office" id="spouseAgencyOffice" value={data.spouseAgencyOffice} onChange={setField("spouseAgencyOffice")} />
-						<Field label="Office Address" id="spouseOfficeAddress" value={data.spouseOfficeAddress} onChange={setField("spouseOfficeAddress")} multiline />
+						<Field
+							label="Position"
+							id="spousePosition"
+							value={data.spousePosition}
+							onChange={setField("spousePosition")}
+						/>
+						<Field
+							label="Agency/Office"
+							id="spouseAgencyOffice"
+							value={data.spouseAgencyOffice}
+							onChange={setField("spouseAgencyOffice")}
+						/>
+						<Field
+							label="Office Address"
+							id="spouseOfficeAddress"
+							value={data.spouseOfficeAddress}
+							onChange={setField("spouseOfficeAddress")}
+							multiline
+						/>
 					</div>
 
 					<Separator />
@@ -640,7 +878,9 @@ export function SwornStatementAssetsLiabilitiesNetWorthEditor({ onBack }: { onBa
 						description="Below 18 years of age living in the declarant's household."
 						rowLabel="Child"
 						rows={data.householdChildren}
-						onChange={(index, key, value) => updateRow<SwornStatementChildRow>("householdChildren", index, key, value)}
+						onChange={(index, key, value) =>
+							updateRow<SwornStatementChildRow>("householdChildren", index, key, value)
+						}
 						onAdd={() => addRow<SwornStatementChildRow>("householdChildren", createChildRow)}
 						onRemove={index => removeRow("householdChildren", index)}
 						fields={[
@@ -656,8 +896,12 @@ export function SwornStatementAssetsLiabilitiesNetWorthEditor({ onBack }: { onBa
 						title="Real Properties"
 						rowLabel="Property"
 						rows={data.realProperties}
-						onChange={(index, key, value) => updateRow<SwornStatementRealPropertyRow>("realProperties", index, key, value)}
-						onAdd={() => addRow<SwornStatementRealPropertyRow>("realProperties", createRealPropertyRow)}
+						onChange={(index, key, value) =>
+							updateRow<SwornStatementRealPropertyRow>("realProperties", index, key, value)
+						}
+						onAdd={() =>
+							addRow<SwornStatementRealPropertyRow>("realProperties", createRealPropertyRow)
+						}
 						onRemove={index => removeRow("realProperties", index)}
 						fields={[
 							{ key: "description", label: "Description" },
@@ -677,8 +921,15 @@ export function SwornStatementAssetsLiabilitiesNetWorthEditor({ onBack }: { onBa
 						title="Personal Properties"
 						rowLabel="Property"
 						rows={data.personalProperties}
-						onChange={(index, key, value) => updateRow<SwornStatementPersonalPropertyRow>("personalProperties", index, key, value)}
-						onAdd={() => addRow<SwornStatementPersonalPropertyRow>("personalProperties", createPersonalPropertyRow)}
+						onChange={(index, key, value) =>
+							updateRow<SwornStatementPersonalPropertyRow>("personalProperties", index, key, value)
+						}
+						onAdd={() =>
+							addRow<SwornStatementPersonalPropertyRow>(
+								"personalProperties",
+								createPersonalPropertyRow
+							)
+						}
 						onRemove={index => removeRow("personalProperties", index)}
 						fields={[
 							{ key: "description", label: "Description" },
@@ -693,7 +944,9 @@ export function SwornStatementAssetsLiabilitiesNetWorthEditor({ onBack }: { onBa
 						title="Liabilities"
 						rowLabel="Liability"
 						rows={data.liabilities}
-						onChange={(index, key, value) => updateRow<SwornStatementLiabilityRow>("liabilities", index, key, value)}
+						onChange={(index, key, value) =>
+							updateRow<SwornStatementLiabilityRow>("liabilities", index, key, value)
+						}
 						onAdd={() => addRow<SwornStatementLiabilityRow>("liabilities", createLiabilityRow)}
 						onRemove={index => removeRow("liabilities", index)}
 						fields={[
@@ -709,13 +962,23 @@ export function SwornStatementAssetsLiabilitiesNetWorthEditor({ onBack }: { onBa
 						title="Business Interests"
 						rowLabel="Interest"
 						rows={data.businessInterests}
-						onChange={(index, key, value) => updateRow<SwornStatementBusinessInterestRow>("businessInterests", index, key, value)}
-						onAdd={() => addRow<SwornStatementBusinessInterestRow>("businessInterests", createBusinessInterestRow)}
+						onChange={(index, key, value) =>
+							updateRow<SwornStatementBusinessInterestRow>("businessInterests", index, key, value)
+						}
+						onAdd={() =>
+							addRow<SwornStatementBusinessInterestRow>(
+								"businessInterests",
+								createBusinessInterestRow
+							)
+						}
 						onRemove={index => removeRow("businessInterests", index)}
 						fields={[
 							{ key: "nameOfEntity", label: "Name of Entity/Business Enterprise" },
 							{ key: "businessAddress", label: "Business Address" },
-							{ key: "natureOfBusinessInterest", label: "Nature of Business Interest/Financial Connection" },
+							{
+								key: "natureOfBusinessInterest",
+								label: "Nature of Business Interest/Financial Connection",
+							},
 							{ key: "dateOfAcquisition", label: "Date of Acquisition" },
 						]}
 					/>
@@ -726,8 +989,17 @@ export function SwornStatementAssetsLiabilitiesNetWorthEditor({ onBack }: { onBa
 						title="Relatives in Government Service"
 						rowLabel="Relative"
 						rows={data.relativesInGovernmentService}
-						onChange={(index, key, value) => updateRow<SwornStatementRelativeRow>("relativesInGovernmentService", index, key, value)}
-						onAdd={() => addRow<SwornStatementRelativeRow>("relativesInGovernmentService", createRelativeRow)}
+						onChange={(index, key, value) =>
+							updateRow<SwornStatementRelativeRow>(
+								"relativesInGovernmentService",
+								index,
+								key,
+								value
+							)
+						}
+						onAdd={() =>
+							addRow<SwornStatementRelativeRow>("relativesInGovernmentService", createRelativeRow)
+						}
 						onRemove={index => removeRow("relativesInGovernmentService", index)}
 						fields={[
 							{ key: "name", label: "Name of Relative" },
@@ -740,29 +1012,105 @@ export function SwornStatementAssetsLiabilitiesNetWorthEditor({ onBack }: { onBa
 					<Separator />
 
 					<div className="space-y-3">
-						<p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Certification & Oath</p>
-						<Field label="Statement Date" id="statementDate" value={data.statementDate} onChange={setField("statementDate")} placeholder="January 1, 2026" />
-						<Field label="Declarant ID Type" id="declarantGovIdType" value={data.declarantGovIdType} onChange={setField("declarantGovIdType")} placeholder="Passport / Driver's License" />
-						<Field label="Declarant ID No." id="declarantGovIdNo" value={data.declarantGovIdNo} onChange={setField("declarantGovIdNo")} />
-						<Field label="Declarant ID Date Issued" id="declarantGovIdDateIssued" value={data.declarantGovIdDateIssued} onChange={setField("declarantGovIdDateIssued")} placeholder="January 1, 2026" />
-						<Field label="Spouse ID Type" id="spouseGovIdType" value={data.spouseGovIdType} onChange={setField("spouseGovIdType")} placeholder="Passport / Driver's License" />
-						<Field label="Spouse ID No." id="spouseGovIdNo" value={data.spouseGovIdNo} onChange={setField("spouseGovIdNo")} />
-						<Field label="Spouse ID Date Issued" id="spouseGovIdDateIssued" value={data.spouseGovIdDateIssued} onChange={setField("spouseGovIdDateIssued")} placeholder="January 1, 2026" />
-						<Field label="Subscribed Day" id="subscribedDay" value={data.subscribedDay} onChange={setField("subscribedDay")} />
-						<Field label="Subscribed Month" id="subscribedMonth" value={data.subscribedMonth} onChange={setField("subscribedMonth")} />
-						<Field label="Subscribed Year" id="subscribedYear" value={data.subscribedYear} onChange={setField("subscribedYear")} />
-						<Field label="Subscribed Location" id="subscribedLocation" value={data.subscribedLocation} onChange={setField("subscribedLocation")} placeholder="City / Municipality" />
-						<Field label="Person Administering Oath" id="oathAdministeringName" value={data.oathAdministeringName} onChange={setField("oathAdministeringName")} />
+						<p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+							Certification & Oath
+						</p>
+						<Field
+							label="Statement Date"
+							id="statementDate"
+							value={data.statementDate}
+							onChange={setField("statementDate")}
+							placeholder="January 1, 2026"
+						/>
+						<Field
+							label="Declarant ID Type"
+							id="declarantGovIdType"
+							value={data.declarantGovIdType}
+							onChange={setField("declarantGovIdType")}
+							placeholder="Passport / Driver's License"
+						/>
+						<Field
+							label="Declarant ID No."
+							id="declarantGovIdNo"
+							value={data.declarantGovIdNo}
+							onChange={setField("declarantGovIdNo")}
+						/>
+						<Field
+							label="Declarant ID Date Issued"
+							id="declarantGovIdDateIssued"
+							value={data.declarantGovIdDateIssued}
+							onChange={setField("declarantGovIdDateIssued")}
+							placeholder="January 1, 2026"
+						/>
+						<Field
+							label="Spouse ID Type"
+							id="spouseGovIdType"
+							value={data.spouseGovIdType}
+							onChange={setField("spouseGovIdType")}
+							placeholder="Passport / Driver's License"
+						/>
+						<Field
+							label="Spouse ID No."
+							id="spouseGovIdNo"
+							value={data.spouseGovIdNo}
+							onChange={setField("spouseGovIdNo")}
+						/>
+						<Field
+							label="Spouse ID Date Issued"
+							id="spouseGovIdDateIssued"
+							value={data.spouseGovIdDateIssued}
+							onChange={setField("spouseGovIdDateIssued")}
+							placeholder="January 1, 2026"
+						/>
+						<Field
+							label="Subscribed Day"
+							id="subscribedDay"
+							value={data.subscribedDay}
+							onChange={setField("subscribedDay")}
+						/>
+						<Field
+							label="Subscribed Month"
+							id="subscribedMonth"
+							value={data.subscribedMonth}
+							onChange={setField("subscribedMonth")}
+						/>
+						<Field
+							label="Subscribed Year"
+							id="subscribedYear"
+							value={data.subscribedYear}
+							onChange={setField("subscribedYear")}
+						/>
+						<Field
+							label="Subscribed Location"
+							id="subscribedLocation"
+							value={data.subscribedLocation}
+							onChange={setField("subscribedLocation")}
+							placeholder="City / Municipality"
+						/>
+						<Field
+							label="Person Administering Oath"
+							id="oathAdministeringName"
+							value={data.oathAdministeringName}
+							onChange={setField("oathAdministeringName")}
+						/>
 					</div>
 				</div>
 
 				<div className="flex-1 overflow-auto">
-					<div className="flex items-center gap-2 mb-3">
-						<span className="text-xs text-muted-foreground">Document Preview</span>
-						<span className="text-xs bg-muted rounded px-1.5 py-0.5">Live</span>
+					<div className="mb-3 flex items-center gap-2">
+						<span className="text-muted-foreground text-xs">Document Preview</span>
+						<span className="bg-muted rounded px-1.5 py-0.5 text-xs">Live</span>
 					</div>
 					<div className="overflow-auto rounded-lg border bg-gray-100 p-4">
-						<div className="origin-top-left" style={{ transform: "scale(0.72)", transformOrigin: "top left", width: "612pt", marginBottom: "-28%" }}>
+						<div
+							className="origin-top-left"
+							style={{
+								transform: "scale(0.72)",
+								transformOrigin: "top left",
+								width: "612pt",
+								marginBottom: "-28%",
+							}}
+						>
 							<DocumentPreview data={data} />
 						</div>
 					</div>

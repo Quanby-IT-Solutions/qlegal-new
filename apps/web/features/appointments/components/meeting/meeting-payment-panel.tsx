@@ -70,7 +70,7 @@ function MeetingPaymentLinkDisplay({
 			) : null}
 
 			{linkOnly && ewallet ? (
-				<p className="text-destructive/90 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-center text-xs leading-relaxed">
+				<p className="text-destructive/90 border-destructive/30 bg-destructive/5 rounded-md border px-3 py-2 text-center text-xs leading-relaxed">
 					Do not use GCash&apos;s Scan QR for this payment. GCash only accepts its own merchant QR
 					codes — AltPayNet gives us a web link, which is why you see &quot;QR is not valid.&quot;
 					Tap <span className="font-medium">Open in {brandLabel}</span> below and pay in your
@@ -130,7 +130,11 @@ function MeetingPaymentLinkDisplay({
 					<p className="text-muted-foreground text-center text-xs leading-relaxed">
 						Scan with your banking app or QR Ph–enabled e-wallet.
 					</p>
-					<MeetingPaymentQrCanvas key={paymentUrl} payload={paymentUrl} label="QR Ph payment code" />
+					<MeetingPaymentQrCanvas
+						key={paymentUrl}
+						payload={paymentUrl}
+						label="QR Ph payment code"
+					/>
 				</>
 			) : null}
 
@@ -168,7 +172,10 @@ function defaultPaymentBrandLabel(brands: TlpePaymentBrand[]): string {
 }
 
 function brandDomId(label: string): string {
-	return label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")
+	return label
+		.trim()
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
 }
 
 function MeetingPaymentBrandPicker({
@@ -291,19 +298,16 @@ export function MeetingPaymentPanel({
 			await createPayment.mutateAsync(
 				selectedBrandLabel ? { paymentOptionCode: selectedBrandLabel } : undefined
 			)
-			const brandLabel =
-				selectedBrandLabel ||
-				status?.selectedPaymentBrand ||
-				"payment"
+			const brandLabel = selectedBrandLabel || status?.selectedPaymentBrand || "payment"
 			toast.success(
 				devTestMode
 					? paymentProvider === "hitpay"
 						? "Payment link ready. HitPay sandbox cannot complete QRPH on the hosted page—use “Mark paid (sandbox test)” below."
 						: isEwalletPaymentBrand(brandLabel)
 							? `${brandLabel} link ready. Open in browser — TLPE test wallets often show “page unavailable”; use Mark paid (sandbox test) locally.`
-						: isQrPhPaymentBrand(brandLabel)
-							? `${brandLabel} checkout ready. Open the payment page — scan the QR Ph code shown there with your bank app.`
-							: `${brandLabel} payment ready. Open the payment link or use “Mark paid (sandbox test)” to skip a real charge.`
+							: isQrPhPaymentBrand(brandLabel)
+								? `${brandLabel} checkout ready. Open the payment page — scan the QR Ph code shown there with your bank app.`
+								: `${brandLabel} payment ready. Open the payment link or use “Mark paid (sandbox test)” to skip a real charge.`
 					: isEwalletPaymentBrand(brandLabel)
 						? `${brandLabel} link ready. Tap “Open in ${brandLabel}” — do not scan with the wallet app.`
 						: `${brandLabel} payment ready. Scan with your app or open the payment link.`
@@ -408,8 +412,8 @@ export function MeetingPaymentPanel({
 						) : null}
 						{tlpeTestMode && paymentProvider === "tlpe" ? (
 							<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
-								TLPE test API: GrabPay is not enabled on test — use Maya, GCash, or QR Ph.
-								Sandbox wallet pages may still fail; use Mark paid (sandbox test) to continue locally.
+								TLPE test API: GrabPay is not enabled on test — use Maya, GCash, or QR Ph. Sandbox
+								wallet pages may still fail; use Mark paid (sandbox test) to continue locally.
 							</p>
 						) : null}
 

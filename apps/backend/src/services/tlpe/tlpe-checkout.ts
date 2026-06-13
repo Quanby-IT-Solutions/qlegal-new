@@ -35,7 +35,9 @@ interface TlpeCheckoutApiResponse {
  * Checkout integration — POST /checkout with signed JWT payload.
  * ([docs](https://developers.tlpe.io/post-payment-checkout/))
  */
-export async function createTlpeCheckout(input: CreateTlpeCheckoutInput): Promise<TlpeCheckoutResult> {
+export async function createTlpeCheckout(
+	input: CreateTlpeCheckoutInput
+): Promise<TlpeCheckoutResult> {
 	const option = input.paymentOptionCode?.trim()
 		? await resolveTlpePaymentOption(input.paymentOptionCode)
 		: await resolveTlpePaymentOption()

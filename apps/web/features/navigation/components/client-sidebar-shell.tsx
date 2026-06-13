@@ -23,8 +23,8 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "framer-motion"
 
-import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { LogoIcon } from "@/core/components/logo"
+import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import {
@@ -57,12 +57,8 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
-import {
-	clientNavItems,
-	isNavItemActive,
-	type NavItem,
-} from "@/features/navigation/nav-config"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
+import { clientNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 interface ClientSidebarShellProps {

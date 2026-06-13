@@ -8,16 +8,17 @@ import { ConnectionStateToast, LiveKitRoom, RoomAudioRenderer } from "@livekit/c
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type {
-	Appointment,
-	AppointmentAttachment,
-	JoinTokenPayload,
-	MeetingEnbSigningStatus,
-	MeetingPaymentStatus,
-	MeetingRecording,
-	SessionChatMessage,
+import {
+	notarialAttestationTextFor,
+	requiresNotarialAttestation,
+	type Appointment,
+	type AppointmentAttachment,
+	type JoinTokenPayload,
+	type MeetingEnbSigningStatus,
+	type MeetingPaymentStatus,
+	type MeetingRecording,
+	type SessionChatMessage,
 } from "@repo/contracts"
-import { notarialAttestationTextFor, requiresNotarialAttestation } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -54,8 +55,8 @@ import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/live
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { EnbSigningModal } from "./meeting/dialogs/enb-signing-modal"
-import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
 import { NotarialAttestationDialog } from "./meeting/dialogs/notarial-attestation-dialog"
+import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
 import { SignConfirmDialog } from "./meeting/dialogs/sign-confirm-dialog"
 import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
 import { MeetingPaymentPanel } from "./meeting/meeting-payment-panel"
@@ -379,9 +380,7 @@ export function AppointmentMeetingContent({
 			toast.info("Signing prompts sent again to participants who have not signed yet.")
 			if (myEnbPending.length > 0) setEnbModalOpen(true)
 		} else {
-			toast.success(
-				"Notarization complete. Principals will be prompted to sign the notarial book."
-			)
+			toast.success("Notarization complete. Principals will be prompted to sign the notarial book.")
 		}
 	}
 
@@ -407,9 +406,7 @@ export function AppointmentMeetingContent({
 	async function onConfirmEnpAttestation() {
 		if (!enpAttestationAcknowledged) return
 
-		const documentIds = (
-			(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
-		)
+		const documentIds = ((attachmentsQ.data as AppointmentAttachment[] | undefined) ?? [])
 			.filter(a => a.quicksignProjectId)
 			.map(a => a.fileObjectId)
 		if (!documentIds.length) {
@@ -603,7 +600,7 @@ export function AppointmentMeetingContent({
 	return (
 		<div className="mx-[calc(50%-50vw)] w-screen max-w-[100vw] min-w-0 shrink-0 overflow-x-hidden px-4 pt-4 pb-6 sm:px-6 sm:pt-5 lg:px-8 lg:pt-6">
 			<div className="flex flex-col gap-4 sm:gap-5">
-				<div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4 pt-0.5">
+				<div className="flex flex-wrap items-center justify-between gap-3 border-b pt-0.5 pb-4">
 					<div className="flex min-w-0 flex-wrap items-center gap-3">
 						<Link
 							href={(isGuestParticipant ? "/dashboard" : "/appointments") as Route}

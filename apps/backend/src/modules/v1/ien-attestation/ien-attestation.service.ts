@@ -37,7 +37,11 @@ export class IenAttestationService {
 
 	constructor(private readonly dc: DoconchainAdapterService) {}
 
-	buildIenSignPageUrl(appointmentId: string, documentFileId: string, role: IenAttestationRole): string {
+	buildIenSignPageUrl(
+		appointmentId: string,
+		documentFileId: string,
+		role: IenAttestationRole
+	): string {
 		const base = publicAppUrl().replace(/\/$/, "")
 		const params = new URLSearchParams({
 			documentFileId,
@@ -105,7 +109,9 @@ export class IenAttestationService {
 
 	async listForProject(projectId: string): Promise<ListIenAttestationsResponse> {
 		const project = await this.loadProjectById(projectId)
-		const apt = project.appointmentId ? await this.loadAppointmentOptional(project.appointmentId) : null
+		const apt = project.appointmentId
+			? await this.loadAppointmentOptional(project.appointmentId)
+			: null
 		return this.buildListResponse(project, await this.loadAttestationRows(project.id), apt)
 	}
 
@@ -286,7 +292,10 @@ export class IenAttestationService {
 		}
 	}
 
-	async linkProjectAttestationsToAppointment(projectId: string, appointmentId: string): Promise<void> {
+	async linkProjectAttestationsToAppointment(
+		projectId: string,
+		appointmentId: string
+	): Promise<void> {
 		await db
 			.update(ienNotarialAttestations)
 			.set({ appointmentId })
@@ -366,9 +375,7 @@ export class IenAttestationService {
 			requiredRoles.push("witness")
 		}
 
-		const attestationRequired = apt
-			? this.isAttestationRequired(apt)
-			: true
+		const attestationRequired = apt ? this.isAttestationRequired(apt) : true
 
 		return {
 			attestations: rows.map(r => ({
@@ -444,7 +451,8 @@ export class IenAttestationService {
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.id, projectId))
 			.limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: `QuickSign project ${projectId} not found` })
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `QuickSign project ${projectId} not found` })
 		return row
 	}
 
@@ -462,7 +470,8 @@ export class IenAttestationService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 		return row
 	}
 
@@ -480,10 +489,7 @@ export class IenAttestationService {
 	 * instruments per appointment are allowed (`appointment_id` is unique on that table).
 	 * Resolve by ENP + file id (see `MeetingSignersService.loadQuicksignProjectForDocument`).
 	 */
-	private async loadProjectForAppointmentDocument(
-		apt: AppointmentRow,
-		documentFileId: string
-	) {
+	private async loadProjectForAppointmentDocument(apt: AppointmentRow, documentFileId: string) {
 		const [project] = await db
 			.select()
 			.from(quicksignProjects)

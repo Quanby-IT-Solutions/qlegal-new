@@ -1,5 +1,5 @@
-import { tlpeRequest } from "./tlpe.client"
 import { isTlpePaymentSucceeded } from "./tlpe-status"
+import { tlpeRequest } from "./tlpe.client"
 
 export interface TlpeSyncResult {
 	transactionId: string
@@ -43,8 +43,7 @@ export async function syncTlpePayment(transactionId: string): Promise<TlpeSyncRe
 					: ""
 
 	return {
-		transactionId:
-			typeof data.transaction_id === "string" ? data.transaction_id : transactionId,
+		transactionId: typeof data.transaction_id === "string" ? data.transaction_id : transactionId,
 		statusCode,
 		statusMessage,
 		paid: isTlpePaymentSucceeded(statusCode),

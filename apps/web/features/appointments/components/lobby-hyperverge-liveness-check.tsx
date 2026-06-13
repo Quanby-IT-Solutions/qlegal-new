@@ -90,7 +90,7 @@ export function LobbyHypervergeLivenessCheck({
 			</CardHeader>
 			<CardContent className="space-y-3">
 				<div className="flex flex-wrap items-center gap-2">
-					<span className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+					<span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 						Liveness
 					</span>
 					<Badge variant="outline">
@@ -107,7 +107,7 @@ export function LobbyHypervergeLivenessCheck({
 						Liveness check complete for this booking. Confirm your location below to continue.
 					</p>
 				)}
-				{lastError ? <p className="text-destructive break-words text-sm">{lastError}</p> : null}
+				{lastError ? <p className="text-destructive text-sm break-words">{lastError}</p> : null}
 			</CardContent>
 		</Card>
 	)

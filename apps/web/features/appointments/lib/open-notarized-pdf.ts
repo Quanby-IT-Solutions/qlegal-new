@@ -73,7 +73,7 @@ async function notarizedPdfErrorMessage(res: Response): Promise<string> {
 			message?: string
 		}
 		const nested = json?.error?.message
-		const msg = Array.isArray(nested) ? nested.join(" ") : nested ?? json?.message
+		const msg = Array.isArray(nested) ? nested.join(" ") : (nested ?? json?.message)
 		if (typeof msg === "string" && msg.trim()) return msg.trim()
 	} catch {
 		/* not JSON */

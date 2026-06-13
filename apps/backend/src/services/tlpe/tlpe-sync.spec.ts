@@ -1,4 +1,4 @@
-import { TLPE_STATUS_SUCCEEDED, isTlpePaymentSucceeded } from "./tlpe-status"
+import { isTlpePaymentSucceeded, TLPE_STATUS_SUCCEEDED } from "./tlpe-status"
 import { syncTlpePayment } from "./tlpe-sync"
 
 const tlpeRequest = jest.fn()

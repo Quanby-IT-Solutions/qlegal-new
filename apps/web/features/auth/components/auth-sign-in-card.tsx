@@ -193,9 +193,9 @@ export function AuthSignInCard({
 							<AlertDialogHeader>
 								<AlertDialogTitle className="font-poppins">Data Privacy Consent</AlertDialogTitle>
 								<AlertDialogDescription className="font-montserrat text-xs leading-relaxed">
-									To register with Google you must acknowledge that your personal information
-									will be collected and processed under Philippine law. Tap the links below to
-									read the full documents.
+									To register with Google you must acknowledge that your personal information will
+									be collected and processed under Philippine law. Tap the links below to read the
+									full documents.
 								</AlertDialogDescription>
 							</AlertDialogHeader>
 

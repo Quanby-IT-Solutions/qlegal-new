@@ -29,7 +29,7 @@ export default async function SiteLayout({
 
 	// Check if the user has accepted T&C (only for fully authenticated sessions).
 	const needsTermsAcceptance =
-		auth.kind === "authenticated" ? await loadTermsStatus() === false : false
+		auth.kind === "authenticated" ? (await loadTermsStatus()) === false : false
 
 	const shell = (
 		<SiteChrome>

@@ -1,8 +1,8 @@
-import type { Metadata } from "next"
 import { Suspense } from "react"
+import type { Metadata } from "next"
 
-import { IenSignRouteEntry } from "@/features/appointments/components/ien-sign-route-entry"
 import { Spinner } from "@/core/components/ui/spinner"
+import { IenSignRouteEntry } from "@/features/appointments/components/ien-sign-route-entry"
 
 export const metadata: Metadata = {
 	title: "Acknowledge and sign",

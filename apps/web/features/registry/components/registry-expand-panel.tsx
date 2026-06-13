@@ -5,7 +5,7 @@ import { Copy01Icon, Download04FreeIcons, Loading03Icon } from "@hugeicons/core-
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import { type EnbAccessRequest, IEN_ATTESTATION_ROLE_LABELS } from "@repo/contracts"
+import { IEN_ATTESTATION_ROLE_LABELS, type EnbAccessRequest } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -268,8 +268,7 @@ export function RegistryExpandPanel({
 								<div className="space-y-0.5">
 									<p className="text-sm font-medium wrap-break-word">{att.signerName}</p>
 									<p className="text-muted-foreground text-xs">
-										{IEN_ATTESTATION_ROLE_LABELS[att.role]} ·{" "}
-										{formatShortDate(att.confirmedAt)}
+										{IEN_ATTESTATION_ROLE_LABELS[att.role]} · {formatShortDate(att.confirmedAt)}
 									</p>
 								</div>
 								<div className="bg-background max-h-32 overflow-y-auto rounded-md border px-3 py-2">

@@ -8,7 +8,10 @@ export * from "./contracts.js"
 
 // Re-export useful types from @orpc packages for convenience
 export type { ContractRouter } from "@orpc/contract"
-export type { LegalTemplateDraft, TemplateId } from "./modules/v1/legal-templates/legal-templates.schema.js"
+export type {
+	LegalTemplateDraft,
+	TemplateId,
+} from "./modules/v1/legal-templates/legal-templates.schema.js"
 export { TemplateIdSchema } from "./modules/v1/legal-templates/legal-templates.schema.js"
 
 // Commonly used inferred DTOs for web + services

@@ -111,9 +111,7 @@ export function CommissionHearingPaymentPanel({ hearingRoomId }: { hearingRoomId
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">
-				<p className="text-center text-2xl font-semibold tabular-nums">
-					{formatFeePhp(amountPhp)}
-				</p>
+				<p className="text-center text-2xl font-semibold tabular-nums">{formatFeePhp(amountPhp)}</p>
 
 				{paid ? (
 					<p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-center text-sm font-medium text-emerald-700">
@@ -123,8 +121,8 @@ export function CommissionHearingPaymentPanel({ hearingRoomId }: { hearingRoomId
 					<>
 						{sandboxTestMode ? (
 							<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm leading-relaxed">
-								HitPay sandbox may not complete QRPH hosted checkout. Use Mark paid after
-								confirming the test payment flow.
+								HitPay sandbox may not complete QRPH hosted checkout. Use Mark paid after confirming
+								the test payment flow.
 							</p>
 						) : null}
 
@@ -192,8 +190,8 @@ export function CommissionHearingPaymentPanel({ hearingRoomId }: { hearingRoomId
 							</p>
 						) : (
 							<p className="text-muted-foreground text-center text-xs">
-								Already paid via your bank? This page checks every few seconds and will update
-								once HitPay confirms.
+								Already paid via your bank? This page checks every few seconds and will update once
+								HitPay confirms.
 							</p>
 						)}
 					</>

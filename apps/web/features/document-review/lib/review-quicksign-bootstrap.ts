@@ -42,9 +42,7 @@ export function clearReviewQuicksignBootstrap(): void {
 	}
 }
 
-export function signerFromReviewBootstrap(
-	bootstrap: ReviewQuicksignBootstrap
-): SignerPayload {
+export function signerFromReviewBootstrap(bootstrap: ReviewQuicksignBootstrap): SignerPayload {
 	return {
 		email: bootstrap.clientEmail,
 		firstName: bootstrap.clientFirstName,

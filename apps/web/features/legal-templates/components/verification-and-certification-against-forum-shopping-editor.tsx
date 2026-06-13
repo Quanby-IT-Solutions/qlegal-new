@@ -7,11 +7,11 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
 import { Textarea } from "@/core/components/ui/textarea"
-import {
-	type VerificationAndCertificationAgainstForumShoppingData,
-	defaultVerificationAndCertificationAgainstForumShopping,
-} from "@/features/legal-templates/types"
 import { exportVerificationAndCertificationAgainstForumShopping } from "@/features/legal-templates/lib/pdf-export"
+import {
+	defaultVerificationAndCertificationAgainstForumShopping,
+	type VerificationAndCertificationAgainstForumShoppingData,
+} from "@/features/legal-templates/types"
 
 const DRAFT_KEY = "qlegal:legal-template:verification-and-certification-against-forum-shopping"
 
@@ -68,21 +68,24 @@ function DocumentPreview({ data }: { data: VerificationAndCertificationAgainstFo
 	return (
 		<div
 			id="legal-template-print-area"
-			className="bg-white text-black font-serif text-[10pt] leading-relaxed px-24 py-24 min-h-264 w-204 shrink-0 shadow-lg"
+			className="min-h-264 w-204 shrink-0 bg-white px-24 py-24 font-serif text-[10pt] leading-relaxed text-black shadow-lg"
 			style={{ fontFamily: "Times New Roman, Times, serif" }}
 		>
-			<div className="text-[9pt] mb-7 leading-tight">
+			<div className="mb-7 text-[9pt] leading-tight">
 				<div>Republic of the Philippines)</div>
 				<div>{b(data.city)}......................)S.S.</div>
 			</div>
 
-			<div className="text-center font-bold text-[11pt] leading-tight mb-6">
+			<div className="mb-6 text-center text-[11pt] leading-tight font-bold">
 				<div>VERIFICATION AND CERTIFICATION</div>
 				<div>AGAINST FORUM SHOPPING</div>
 			</div>
 
-			<p className="text-justify text-[10pt] mb-4">
-				I, <span className="underline">{b(data.affiantName)}</span>, of legal age, <span className="underline">{b(data.civilStatus, "married/single")}</span> and a resident of <span className="underline">{b(data.address)}</span>, after having been duly sworn to in accordance with law hereby depose and say:
+			<p className="mb-4 text-justify text-[10pt]">
+				I, <span className="underline">{b(data.affiantName)}</span>, of legal age,{" "}
+				<span className="underline">{b(data.civilStatus, "married/single")}</span> and a resident of{" "}
+				<span className="underline">{b(data.address)}</span>, after having been duly sworn to in
+				accordance with law hereby depose and say:
 			</p>
 
 			<div className="space-y-4 text-[10pt]">
@@ -92,46 +95,72 @@ function DocumentPreview({ data }: { data: VerificationAndCertificationAgainstFo
 			</div>
 
 			<p className="mt-8 text-justify text-[10pt]">
-				<span className="font-bold">IN WITNESS WHEREOF</span>, I have hereunto affix my signature in this document this <span className="underline">{b(data.signatureDay, "____")}</span> day of <span className="underline">{b(data.signatureMonth, "____________")}</span>, <span className="underline">{b(data.signatureYear, "20__")}</span> here at <span className="underline">{b(data.signatureCity)}</span>, Philippines.
+				<span className="font-bold">IN WITNESS WHEREOF</span>, I have hereunto affix my signature in
+				this document this <span className="underline">{b(data.signatureDay, "____")}</span> day of{" "}
+				<span className="underline">{b(data.signatureMonth, "____________")}</span>,{" "}
+				<span className="underline">{b(data.signatureYear, "20__")}</span> here at{" "}
+				<span className="underline">{b(data.signatureCity)}</span>, Philippines.
 			</p>
 
-			<div className="flex justify-center mt-10 mb-1">
+			<div className="mt-10 mb-1 flex justify-center">
 				<div className="w-44 border-b border-black" />
 			</div>
-			<div className="text-center text-[9pt] mb-8">Affiant</div>
+			<div className="mb-8 text-center text-[9pt]">Affiant</div>
 
-			<p className="text-justify text-[9pt] mb-6">
-				<span className="font-bold">SUBSCRIBED AND SWORN</span> to before me this <span className="underline">{b(data.subscribedDay, "____")}</span> day of <span className="underline">{b(data.subscribedMonth, "____________")}</span>, <span className="underline">{b(data.subscribedYear, "20__")}</span> at {b(data.city)}. The affiant exhibited to me his/her competent proof of identity <span className="underline">{b(data.idType, "competent proof of identity")}</span> <span className="underline">{b(data.idNumber, "____________")}</span>.
+			<p className="mb-6 text-justify text-[9pt]">
+				<span className="font-bold">SUBSCRIBED AND SWORN</span> to before me this{" "}
+				<span className="underline">{b(data.subscribedDay, "____")}</span> day of{" "}
+				<span className="underline">{b(data.subscribedMonth, "____________")}</span>,{" "}
+				<span className="underline">{b(data.subscribedYear, "20__")}</span> at {b(data.city)}. The
+				affiant exhibited to me his/her competent proof of identity{" "}
+				<span className="underline">{b(data.idType, "competent proof of identity")}</span>{" "}
+				<span className="underline">{b(data.idNumber, "____________")}</span>.
 			</p>
 
-			<div className="text-center font-bold text-[9pt] mt-6 mb-4">NOTARY PUBLIC</div>
-			<div className="text-[9pt] space-y-1">
-				<div>Doc No. <span className="underline">{b(data.docNo, "_______")}</span></div>
-				<div>Page No. <span className="underline">{b(data.pageNo, "_______")}</span></div>
-				<div>Book No. <span className="underline">{b(data.bookNo, "_______")}</span></div>
-				<div>Series of <span className="underline">{b(data.seriesOf, "20__")}</span></div>
+			<div className="mt-6 mb-4 text-center text-[9pt] font-bold">NOTARY PUBLIC</div>
+			<div className="space-y-1 text-[9pt]">
+				<div>
+					Doc No. <span className="underline">{b(data.docNo, "_______")}</span>
+				</div>
+				<div>
+					Page No. <span className="underline">{b(data.pageNo, "_______")}</span>
+				</div>
+				<div>
+					Book No. <span className="underline">{b(data.bookNo, "_______")}</span>
+				</div>
+				<div>
+					Series of <span className="underline">{b(data.seriesOf, "20__")}</span>
+				</div>
 			</div>
 		</div>
 	)
 }
 
-export function VerificationAndCertificationAgainstForumShoppingEditor({ onBack }: { onBack: () => void }) {
-	const [data, setData] = React.useState<VerificationAndCertificationAgainstForumShoppingData>(() => {
-		if (typeof window !== "undefined") {
-			try {
-				const saved = localStorage.getItem(DRAFT_KEY)
-				if (saved) {
-					return {
-						...defaultVerificationAndCertificationAgainstForumShopping,
-						...(JSON.parse(saved) as Partial<VerificationAndCertificationAgainstForumShoppingData>),
+export function VerificationAndCertificationAgainstForumShoppingEditor({
+	onBack,
+}: {
+	onBack: () => void
+}) {
+	const [data, setData] = React.useState<VerificationAndCertificationAgainstForumShoppingData>(
+		() => {
+			if (typeof window !== "undefined") {
+				try {
+					const saved = localStorage.getItem(DRAFT_KEY)
+					if (saved) {
+						return {
+							...defaultVerificationAndCertificationAgainstForumShopping,
+							...(JSON.parse(
+								saved
+							) as Partial<VerificationAndCertificationAgainstForumShoppingData>),
+						}
 					}
+				} catch {
+					/* ignore */
 				}
-			} catch {
-				/* ignore */
 			}
+			return defaultVerificationAndCertificationAgainstForumShopping
 		}
-		return defaultVerificationAndCertificationAgainstForumShopping
-	})
+	)
 
 	const [exporting, setExporting] = React.useState(false)
 	const [saved, setSaved] = React.useState(false)
@@ -156,7 +185,7 @@ export function VerificationAndCertificationAgainstForumShoppingEditor({ onBack 
 
 	return (
 		<div className="flex flex-col gap-4">
-			<div className="flex items-center gap-3 flex-wrap">
+			<div className="flex flex-wrap items-center gap-3">
 				<Button variant="outline" size="sm" onClick={onBack}>
 					← Templates
 				</Button>
@@ -173,32 +202,114 @@ export function VerificationAndCertificationAgainstForumShoppingEditor({ onBack 
 				<div className="w-105 shrink-0 space-y-4 overflow-y-auto pr-2">
 					<div className="space-y-3">
 						<Field label="City" id="city" value={data.city} onChange={set("city")} />
-						<Field label="Affiant Name" id="affiantName" value={data.affiantName} onChange={set("affiantName")} />
-						<Field label="Legal Age" id="legalAge" value={data.legalAge} onChange={set("legalAge")} />
-						<Field label="Civil Status" id="civilStatus" value={data.civilStatus} onChange={set("civilStatus")} placeholder="married/single" />
-						<Field label="Address" id="address" value={data.address} onChange={set("address")} multiline />
+						<Field
+							label="Affiant Name"
+							id="affiantName"
+							value={data.affiantName}
+							onChange={set("affiantName")}
+						/>
+						<Field
+							label="Legal Age"
+							id="legalAge"
+							value={data.legalAge}
+							onChange={set("legalAge")}
+						/>
+						<Field
+							label="Civil Status"
+							id="civilStatus"
+							value={data.civilStatus}
+							onChange={set("civilStatus")}
+							placeholder="married/single"
+						/>
+						<Field
+							label="Address"
+							id="address"
+							value={data.address}
+							onChange={set("address")}
+							multiline
+						/>
 					</div>
 
 					<Separator />
 
 					<div className="space-y-3">
-						<Field label="Paragraph 1" id="complaintDescription" value={data.complaintDescription} onChange={set("complaintDescription")} multiline />
-						<Field label="Paragraph 2" id="noOtherActionStatement" value={data.noOtherActionStatement} onChange={set("noOtherActionStatement")} multiline />
-						<Field label="Paragraph 3" id="undertakingStatement" value={data.undertakingStatement} onChange={set("undertakingStatement")} multiline />
+						<Field
+							label="Paragraph 1"
+							id="complaintDescription"
+							value={data.complaintDescription}
+							onChange={set("complaintDescription")}
+							multiline
+						/>
+						<Field
+							label="Paragraph 2"
+							id="noOtherActionStatement"
+							value={data.noOtherActionStatement}
+							onChange={set("noOtherActionStatement")}
+							multiline
+						/>
+						<Field
+							label="Paragraph 3"
+							id="undertakingStatement"
+							value={data.undertakingStatement}
+							onChange={set("undertakingStatement")}
+							multiline
+						/>
 					</div>
 
 					<Separator />
 
 					<div className="space-y-3">
-						<Field label="Signature Day" id="signatureDay" value={data.signatureDay} onChange={set("signatureDay")} />
-						<Field label="Signature Month" id="signatureMonth" value={data.signatureMonth} onChange={set("signatureMonth")} />
-						<Field label="Signature Year" id="signatureYear" value={data.signatureYear} onChange={set("signatureYear")} placeholder="20__" />
-						<Field label="Signature City" id="signatureCity" value={data.signatureCity} onChange={set("signatureCity")} />
-						<Field label="Subscribed Day" id="subscribedDay" value={data.subscribedDay} onChange={set("subscribedDay")} />
-						<Field label="Subscribed Month" id="subscribedMonth" value={data.subscribedMonth} onChange={set("subscribedMonth")} />
-						<Field label="Subscribed Year" id="subscribedYear" value={data.subscribedYear} onChange={set("subscribedYear")} placeholder="20__" />
+						<Field
+							label="Signature Day"
+							id="signatureDay"
+							value={data.signatureDay}
+							onChange={set("signatureDay")}
+						/>
+						<Field
+							label="Signature Month"
+							id="signatureMonth"
+							value={data.signatureMonth}
+							onChange={set("signatureMonth")}
+						/>
+						<Field
+							label="Signature Year"
+							id="signatureYear"
+							value={data.signatureYear}
+							onChange={set("signatureYear")}
+							placeholder="20__"
+						/>
+						<Field
+							label="Signature City"
+							id="signatureCity"
+							value={data.signatureCity}
+							onChange={set("signatureCity")}
+						/>
+						<Field
+							label="Subscribed Day"
+							id="subscribedDay"
+							value={data.subscribedDay}
+							onChange={set("subscribedDay")}
+						/>
+						<Field
+							label="Subscribed Month"
+							id="subscribedMonth"
+							value={data.subscribedMonth}
+							onChange={set("subscribedMonth")}
+						/>
+						<Field
+							label="Subscribed Year"
+							id="subscribedYear"
+							value={data.subscribedYear}
+							onChange={set("subscribedYear")}
+							placeholder="20__"
+						/>
 						<Field label="ID Type" id="idType" value={data.idType} onChange={set("idType")} />
-						<Field label="ID Number" id="idNumber" value={data.idNumber} onChange={set("idNumber")} />
+						<Field
+							label="ID Number"
+							id="idNumber"
+							value={data.idNumber}
+							onChange={set("idNumber")}
+						/>
 					</div>
 
 					<Separator />
@@ -207,14 +318,20 @@ export function VerificationAndCertificationAgainstForumShoppingEditor({ onBack 
 						<Field label="Doc No." id="docNo" value={data.docNo} onChange={set("docNo")} />
 						<Field label="Page No." id="pageNo" value={data.pageNo} onChange={set("pageNo")} />
 						<Field label="Book No." id="bookNo" value={data.bookNo} onChange={set("bookNo")} />
-						<Field label="Series Of" id="seriesOf" value={data.seriesOf} onChange={set("seriesOf")} placeholder="20__" />
+						<Field
+							label="Series Of"
+							id="seriesOf"
+							value={data.seriesOf}
+							onChange={set("seriesOf")}
+							placeholder="20__"
+						/>
 					</div>
 				</div>
 
 				<div className="flex-1 overflow-auto">
-					<div className="flex items-center gap-2 mb-3">
-						<span className="text-xs text-muted-foreground">Document Preview</span>
-						<span className="text-xs bg-muted rounded px-1.5 py-0.5">Live</span>
+					<div className="mb-3 flex items-center gap-2">
+						<span className="text-muted-foreground text-xs">Document Preview</span>
+						<span className="bg-muted rounded px-1.5 py-0.5 text-xs">Live</span>
 					</div>
 					<div className="overflow-auto rounded-lg border bg-gray-100 p-4">
 						<div

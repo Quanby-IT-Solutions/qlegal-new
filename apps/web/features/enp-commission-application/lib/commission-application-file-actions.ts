@@ -44,7 +44,11 @@ export async function downloadCommissionApplicationFile(
 ): Promise<void> {
 	const blob = await fetchCommissionFileBlob(fileObjectId)
 	const url = URL.createObjectURL(blob)
-	const safeName = filename.trim().replace(/[^\w.\-]+/g, "_").slice(0, 200) || "document"
+	const safeName =
+		filename
+			.trim()
+			.replace(/[^\w.\-]+/g, "_")
+			.slice(0, 200) || "document"
 	const anchor = document.createElement("a")
 	anchor.href = url
 	anchor.download = safeName
