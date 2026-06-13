@@ -1217,12 +1217,8 @@ export class RegistryService {
 			throw new BadRequestException("DocOnChain project is required")
 		}
 
-		const documentUrl =
-			row.documentUrl?.trim() && row.documentUrl.startsWith("http") ? row.documentUrl.trim() : null
-
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
-			registryDocumentUrl: documentUrl,
 		})
 	}
 
