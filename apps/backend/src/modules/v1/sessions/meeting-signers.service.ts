@@ -394,7 +394,31 @@ export class MeetingSignersService {
 
 		const notarizationStatus = qs?.status ?? null
 		const notarizedStoredInDb = Boolean(qs?.notarizedFileObjectId?.trim())
-		const notarizedPdfReady = completed
+		let notarizedPdfReady = false
+		if (completed) {
+			if (notarizedStoredInDb) {
+				notarizedPdfReady = true
+			} else {
+				const projectUuid = qs?.doconchainProjectUuid?.trim()
+				if (projectUuid) {
+					const enp = await this.loadEnpRow(apt.enpUserId)
+					if (enp?.email) {
+						try {
+							const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+							notarizedPdfReady = await this.dc.isSealedNotarizedPdfPublished({
+								token,
+								projectUuid,
+							})
+						} catch (e) {
+							const msg = e instanceof Error ? e.message : String(e)
+							this.log.debug(
+								`Meeting notarized PDF readiness probe skipped project=${projectUuid.slice(0, 8)}…: ${msg.slice(0, 120)}`
+							)
+						}
+					}
+				}
+			}
+		}
 
 		return {
 			signers,

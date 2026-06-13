@@ -1465,6 +1465,28 @@ export class DoconchainAdapterService {
 		return Boolean(hit && this.vaultItemStrictlyCompleted(hit.row))
 	}
 
+	/**
+	 * Meeting poll: DocOnChain has published the sealed notarized PDF (not a sign-only interim copy).
+	 * True when project GET exposes `Document Completed` / `Document Certification`, or vault has a completed row.
+	 */
+	async isSealedNotarizedPdfPublished(args: {
+		token: string
+		projectUuid: string
+	}): Promise<boolean> {
+		const projectUuid = args.projectUuid.trim()
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl || !projectUuid || args.token.startsWith("mock_dc_token_")) return false
+
+		const sealedFromProject = await this.tryFetchSealedPdfUrlFromProjectGet(
+			args.token,
+			baseUrl,
+			projectUuid
+		)
+		if (sealedFromProject?.startsWith("http")) return true
+
+		return this.hasCompletedVaultListRowForProject(args.token, projectUuid)
+	}
+
 	private sendNotarizedPdfBufferToResponse(
 		res: ExpressResponse,
 		buf: Buffer,
