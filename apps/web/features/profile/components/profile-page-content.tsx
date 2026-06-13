@@ -34,9 +34,9 @@ const api = orpc as any
 function roleDisplayLabel(role: string): string {
 	switch (role) {
 		case "enp":
-			return "Attorney / ENP"
+			return "ENP"
 		case "client":
-			return "Client"
+			return "Principal"
 		case "admin":
 			return "Platform admin"
 		case "sub_org_admin":
