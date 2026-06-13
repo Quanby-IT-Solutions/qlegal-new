@@ -1338,9 +1338,11 @@ export class AppointmentsService {
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 
-		if (row.enpUserId !== ctx.userId) {
+		const isAssignedEnp = row.enpUserId === ctx.userId
+		const isAssignedPrincipal = row.clientUserId === ctx.userId
+		if (!isAssignedEnp && !isAssignedPrincipal) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "Only the ENP for this appointment may link session recordings",
+				message: "Only the assigned ENP or principal may link session recordings",
 			})
 		}
 		if (row.status !== "in_session" && row.status !== "ended") {

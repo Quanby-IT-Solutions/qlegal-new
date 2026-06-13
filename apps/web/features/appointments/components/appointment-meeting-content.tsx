@@ -623,7 +623,10 @@ export function AppointmentMeetingContent({
 						</div>
 						<Badge variant="secondary">{roleLabel}</Badge>
 						{payload.sessionRoomId ? (
-							<MeetingRecordingStatusBanner sessionRoomId={payload.sessionRoomId} isEnp={isEnp} />
+							<MeetingRecordingStatusBanner
+								sessionRoomId={payload.sessionRoomId}
+								selfUserId={session?.user?.id ?? null}
+							/>
 						) : null}
 						<span className="text-muted-foreground truncate text-xs" title={payload.displayName}>
 							{payload.displayName}
@@ -640,7 +643,7 @@ export function AppointmentMeetingContent({
 								Invite guest
 							</Button>
 						) : null}
-						{isEnp || isGuestParticipant ? (
+						{isEnp || isClient || isGuestParticipant ? (
 							<MeetingRecorderButton
 								appointmentId={appointmentId}
 								sessionRoomId={payload.sessionRoomId}
