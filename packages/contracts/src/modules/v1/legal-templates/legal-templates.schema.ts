@@ -4,6 +4,14 @@ export const TemplateIdSchema = z.enum([
 	"affidavit-of-loss",
 	"affidavit-of-discrepancy",
 	"sworn-affidavit-name-discrepancy",
+	"affidavit-of-undertaking",
+	"affidavit-of-undertaking-with-minor",
+	"affidavit-of-undertaking-psa-birth-marriage-certificate",
+	"verification-and-certification-against-forum-shopping",
+	"petition-for-voluntary-confinement-treatment",
+	"gsis-board-of-trustees-petition",
+	"sworn-statement-assets-liabilities-net-worth",
+	"affidavit-of-desistance",
 ])
 
 export type TemplateId = z.infer<typeof TemplateIdSchema>

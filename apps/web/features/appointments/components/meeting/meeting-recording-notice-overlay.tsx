@@ -25,6 +25,9 @@ function resolveDescription(role?: string | null): string {
 	if (role === "enp") {
 		return "The notary has started recording this session. You may stay or leave — your choice will not affect the notarial record."
 	}
+	if (role === "client") {
+		return "The principal has started recording this session. You may stay or leave the meeting."
+	}
 	if (role === "guest_signer") {
 		return "A session guest has started recording. You may stay or leave the meeting."
 	}

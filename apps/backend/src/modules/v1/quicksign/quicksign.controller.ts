@@ -7,12 +7,12 @@ import type { Request } from "express"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
+import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import {
 	applyCommonScenario,
 	applyQuicksignPlotScenario,
 	getMockScenario,
 } from "../mock-data/mock-scenario.util"
-import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { QuicksignService } from "./quicksign.service"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {
@@ -151,7 +151,8 @@ export class QuicksignController {
 		return implement(v1.quicksign.listIenAttestations).handler(async ({ input, context }) => {
 			applyCommonScenario(getMockScenario(req), "QuickSign Project")
 			const qlegal = resolveQlegalAuth(context, session, req)
-			if (!qlegal?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			if (!qlegal?.userId)
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			await this.service.getOne(qlegal, input.id)
 			return this.ienAttestation.listForProject(input.id)
 		})

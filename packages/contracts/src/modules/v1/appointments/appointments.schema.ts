@@ -244,7 +244,11 @@ export const TlpeBrandCheckoutProcessEnum = z.enum([
 	"easy_payment_link_selector",
 ])
 
-export const TlpeIntegrationProcessEnum = z.enum(["checkout", "direct_payment", "easy_payment_link"])
+export const TlpeIntegrationProcessEnum = z.enum([
+	"checkout",
+	"direct_payment",
+	"easy_payment_link",
+])
 
 export const TlpePaymentBrandSchema = z.object({
 	code: z.string(),

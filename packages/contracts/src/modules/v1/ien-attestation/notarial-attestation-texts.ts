@@ -39,10 +39,7 @@ export function witnessAttestationApplies(notarizationType: NotarialAttestationA
 	)
 }
 
-const ACKNOWLEDGMENT_LIVE: Record<
-	"ien" | "ren",
-	Record<IenAttestationRole, string>
-> = {
+const ACKNOWLEDGMENT_LIVE: Record<"ien" | "ren", Record<IenAttestationRole, string>> = {
 	ien: {
 		enp: `I certify that the Principal and the Witnesses, if any, personally appeared before me, were properly identified through competent evidence of identity, and voluntarily executed the electronic document with full understanding of its nature and legal consequences. I further certify that the document presented for notarization is the same document acknowledged, sworn to, affirmed, executed, or signed before me, and that all parties concerned were physically located within the Philippines or, where permitted, within a Philippine Embassy, Consular Office, or Office of a Philippine Honorary Consul abroad at the time of the electronic notarial act.`,
 
@@ -88,19 +85,18 @@ const JURAT_LIVE: Record<"ien" | "ren", Partial<Record<IenAttestationRole, strin
 	},
 }
 
-const OATH_AFFIRMATION_LIVE: Record<"ien" | "ren", Partial<Record<IenAttestationRole, string>>> =
-	{
-		ien: {
-			enp: `I certify that the Principal personally appeared before me through the Electronic Notarization Facility (ENF), and in my full view, affixed his/her electronic signature to the electronic document. I further certify that the Principal declared under oath and under penalty of law that he/she had read and understood the contents of the electronic document and that the statements contained therein are true and correct based on his/her personal knowledge and/or authentic records. ${LOCATION}`,
+const OATH_AFFIRMATION_LIVE: Record<"ien" | "ren", Partial<Record<IenAttestationRole, string>>> = {
+	ien: {
+		enp: `I certify that the Principal personally appeared before me through the Electronic Notarization Facility (ENF), and in my full view, affixed his/her electronic signature to the electronic document. I further certify that the Principal declared under oath and under penalty of law that he/she had read and understood the contents of the electronic document and that the statements contained therein are true and correct based on his/her personal knowledge and/or authentic records. ${LOCATION}`,
 
-			principal: `I confirm that I personally affixed my electronic signature to this electronic document through the ENF in the presence of the ENP, and I declare under oath and under penalty of law that the contents of this electronic document are true and correct. ${LOCATION}`,
-		},
-		ren: {
-			enp: `I certify that the Principal appeared virtually before me through the Electronic Notarization Facility (ENF), and in my full virtual view, affixed his/her electronic signature to the electronic document. I further certify that the Principal declared under oath and under penalty of law that he/she had read and understood the contents of the electronic document and that the statements contained therein are true and correct based on his/her personal knowledge and/or authentic records. ${LOCATION}`,
+		principal: `I confirm that I personally affixed my electronic signature to this electronic document through the ENF in the presence of the ENP, and I declare under oath and under penalty of law that the contents of this electronic document are true and correct. ${LOCATION}`,
+	},
+	ren: {
+		enp: `I certify that the Principal appeared virtually before me through the Electronic Notarization Facility (ENF), and in my full virtual view, affixed his/her electronic signature to the electronic document. I further certify that the Principal declared under oath and under penalty of law that he/she had read and understood the contents of the electronic document and that the statements contained therein are true and correct based on his/her personal knowledge and/or authentic records. ${LOCATION}`,
 
-			principal: `I confirm that I personally affixed my electronic signature to this electronic document through the ENF in the presence of the ENP, and I declare under oath and under penalty of law that the contents of this electronic document are true and correct. ${LOCATION}`,
-		},
-	}
+		principal: `I confirm that I personally affixed my electronic signature to this electronic document through the ENF in the presence of the ENP, and I declare under oath and under penalty of law that the contents of this electronic document are true and correct. ${LOCATION}`,
+	},
+}
 
 const OATH_AFFIRMATION_PRE_SIGNED: Record<
 	"ien" | "ren",

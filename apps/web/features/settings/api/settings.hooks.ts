@@ -109,7 +109,6 @@ interface EmailMfaRequestClient {
 
 export function useRequestEmailMfaOtpMutation() {
 	return useMutation({
-		mutationFn: async () =>
-			(orpcClient as unknown as EmailMfaRequestClient).emailMfa.requestOtp(),
+		mutationFn: async () => (orpcClient as unknown as EmailMfaRequestClient).emailMfa.requestOtp(),
 	})
 }

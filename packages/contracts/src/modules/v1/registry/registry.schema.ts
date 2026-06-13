@@ -113,9 +113,29 @@ export const BulkScSyncResultSchema = z.object({
 	),
 })
 
+export const MonthlyNotarialBookDestinationEnum = z.enum(["scp", "ena"])
+
+export const SubmitMonthlyNotarialBookSchema = z.object({
+	/** Calendar book key: YYYY-MM (book month = MM). */
+	bookYearKey: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+	destination: MonthlyNotarialBookDestinationEnum.default("scp"),
+})
+
+export const SubmitMonthlyNotarialBookResultSchema = z.object({
+	status: z.enum(["placeholder", "submitted", "failed"]),
+	message: z.string(),
+	bookLabel: z.string(),
+	entryCount: z.number().int().nonnegative(),
+	pendingSyncCount: z.number().int().nonnegative(),
+	destination: MonthlyNotarialBookDestinationEnum,
+	submittedAt: z.string(),
+})
+
 export type RegistryAct = z.infer<typeof RegistryActSchema>
 export type CreateRegistryAct = z.infer<typeof CreateRegistryActSchema>
 export type BulkScSyncResult = z.infer<typeof BulkScSyncResultSchema>
+export type SubmitMonthlyNotarialBook = z.infer<typeof SubmitMonthlyNotarialBookSchema>
+export type SubmitMonthlyNotarialBookResult = z.infer<typeof SubmitMonthlyNotarialBookResultSchema>
 export type FinalizeSessionDraftInput = z.infer<typeof FinalizeSessionDraftInputSchema>
 
 export const RefreshRegistryNotarizedDocumentResultSchema = z.object({

@@ -34,9 +34,9 @@ const api = orpc as any
 function roleDisplayLabel(role: string): string {
 	switch (role) {
 		case "enp":
-			return "Attorney / ENP"
+			return "ENP"
 		case "client":
-			return "Client"
+			return "Principal"
 		case "admin":
 			return "Platform admin"
 		case "sub_org_admin":
@@ -169,8 +169,13 @@ export function ProfilePageContent() {
 			toast.error("Enter at least a first and last name.")
 			return
 		}
+		const showAddress = profile?.role === "client" || profile?.role === "enp"
 		void updateProfile
-			.mutateAsync({ name, phone: form.phone.trim() || undefined })
+			.mutateAsync({
+				name,
+				phone: form.phone.trim() || undefined,
+				...(showAddress ? { residentialAddress: form.residentialAddress.trim() || undefined } : {}),
+			})
 			.then(() => toast.success("Personal information saved"))
 			.catch(() => toast.error("Could not save personal information"))
 	}
@@ -191,7 +196,6 @@ export function ProfilePageContent() {
 				mcleNumber: form.mcleNumber.trim() || undefined,
 				mcleDate: form.mcleDate.trim() || undefined,
 				officeAddress: form.officeAddress.trim() || undefined,
-				residentialAddress: form.residentialAddress.trim() || undefined,
 				commissionArea: form.commissionArea.trim() || undefined,
 			})
 			.then(() => toast.success("Notarial credentials saved"))
@@ -206,12 +210,14 @@ export function ProfilePageContent() {
 	}
 
 	const isEnp = profile.role === "enp"
+	const isClient = profile.role === "client"
 	const isEnpLike =
 		profile.role === "enp" ||
 		profile.role === "admin" ||
 		profile.role === "super_admin" ||
 		profile.role === "sub_org_admin"
 	const isCertified = isEnp && profile.certificateStatus === "active"
+	const showPersonalAddress = isClient || isEnp
 
 	return (
 		<div className="space-y-6">
@@ -274,6 +280,18 @@ export function ProfilePageContent() {
 									onChange={e => update("phone", e.target.value)}
 								/>
 							</div>
+							{showPersonalAddress ? (
+								<div className="space-y-1.5 sm:col-span-3">
+									<Label htmlFor="p-address">Address</Label>
+									<Textarea
+										id="p-address"
+										rows={2}
+										value={form.residentialAddress}
+										onChange={e => update("residentialAddress", e.target.value)}
+										placeholder="Street, barangay, city, province"
+									/>
+								</div>
+							) : null}
 						</div>
 					) : (
 						<div className="grid gap-4 sm:grid-cols-3">
@@ -282,6 +300,11 @@ export function ProfilePageContent() {
 							<ReadOnlyField label="Last Name" value={form.lastName} />
 							<ReadOnlyField label="Email" value={form.email} />
 							<ReadOnlyField label="Phone" value={form.phone} />
+							{showPersonalAddress ? (
+								<div className="sm:col-span-3">
+									<ReadOnlyField label="Address" value={form.residentialAddress} />
+								</div>
+							) : null}
 						</div>
 					)
 				}
@@ -467,18 +490,6 @@ export function ProfilePageContent() {
 											</div>
 											<div className="space-y-1.5">
 												<NotarialFieldLabel
-													htmlFor="nc-res"
-													label="Residential address"
-													sample={NOTARIAL_FIELD_HINTS.residentialAddress}
-												/>
-												<Input
-													id="nc-res"
-													value={form.residentialAddress}
-													onChange={e => update("residentialAddress", e.target.value)}
-												/>
-											</div>
-											<div className="space-y-1.5">
-												<NotarialFieldLabel
 													htmlFor="nc-commission"
 													label="Commission area"
 													sample={NOTARIAL_FIELD_HINTS.commissionArea}
@@ -506,7 +517,6 @@ export function ProfilePageContent() {
 										<ReadOnlyField label="MCLE compliance no." value={form.mcleNumber} />
 										<ReadOnlyField label="MCLE date" value={form.mcleDate} />
 										<ReadOnlyField label="Business / notary address" value={form.officeAddress} />
-										<ReadOnlyField label="Residential address" value={form.residentialAddress} />
 										<ReadOnlyField label="Commission area" value={form.commissionArea} />
 									</div>
 								)

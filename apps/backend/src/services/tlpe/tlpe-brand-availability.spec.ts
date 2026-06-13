@@ -1,12 +1,12 @@
-jest.mock("./tlpe.client", () => ({
-	tlpeTestMode: jest.fn(),
-}))
-
-import { tlpeTestMode } from "./tlpe.client"
 import {
 	isTlpeBrandUnavailableOnTestApi,
 	tlpeBrandUnavailableMessage,
 } from "./tlpe-brand-availability"
+import { tlpeTestMode } from "./tlpe.client"
+
+jest.mock("./tlpe.client", () => ({
+	tlpeTestMode: jest.fn(),
+}))
 
 const testMode = tlpeTestMode as jest.Mock
 

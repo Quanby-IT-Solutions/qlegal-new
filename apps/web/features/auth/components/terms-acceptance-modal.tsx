@@ -16,15 +16,10 @@ import { useMutation } from "@tanstack/react-query"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
-import {
-	Dialog,
-	DialogContent,
-	DialogHeader,
-	DialogTitle,
-} from "@/core/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
-import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { orpcClient } from "@/services/orpc/client"
+import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 
 // ─── Document data ────────────────────────────────────────────────────────────
 
@@ -163,7 +158,11 @@ function ProgressDots({ total, read, active }: { total: number; read: Set<TabId>
 						key={t.id}
 						className={cn(
 							"h-1.5 rounded-full transition-all duration-300",
-							isActive ? "w-6 bg-[var(--primary)]" : isRead ? "w-3 bg-[var(--chart-5)]" : "w-3 bg-[var(--border)]"
+							isActive
+								? "w-6 bg-[var(--primary)]"
+								: isRead
+									? "w-3 bg-[var(--chart-5)]"
+									: "w-3 bg-[var(--border)]"
 						)}
 					/>
 				)
@@ -222,7 +221,7 @@ export function TermsAcceptanceModal() {
 					// Base: full-screen on mobile, modal on desktop
 					"flex flex-col gap-0 overflow-hidden p-0",
 					"h-[100dvh] w-full rounded-none",
-					"sm:h-auto sm:max-h-[92dvh] sm:w-full sm:max-w-2xl sm:rounded-2xl",
+					"sm:h-auto sm:max-h-[92dvh] sm:w-full sm:max-w-2xl sm:rounded-2xl"
 				)}
 			>
 				{/* ── Gradient stripe ── */}
@@ -240,8 +239,7 @@ export function TermsAcceptanceModal() {
 						<div
 							className="flex size-10 shrink-0 items-center justify-center rounded-xl shadow-md sm:size-11"
 							style={{
-								background:
-									"linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%)",
+								background: "linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%)",
 							}}
 						>
 							<HugeiconsIcon
@@ -251,7 +249,7 @@ export function TermsAcceptanceModal() {
 							/>
 						</div>
 						<div className="min-w-0 flex-1">
-							<DialogTitle className="font-poppins text-sm font-bold leading-tight sm:text-base">
+							<DialogTitle className="font-poppins text-sm leading-tight font-bold sm:text-base">
 								Before you enter the platform
 							</DialogTitle>
 							<p className="font-montserrat mt-0.5 text-[11px] leading-snug text-[var(--muted-foreground)] sm:text-xs">
@@ -274,7 +272,7 @@ export function TermsAcceptanceModal() {
 									type="button"
 									onClick={() => handleTabChange(t.id)}
 									className={cn(
-										"font-montserrat relative flex shrink-0 flex-1 flex-col items-center gap-0.5 px-3 py-2.5 text-center transition-colors sm:flex-row sm:gap-2 sm:px-5 sm:py-3 sm:text-left",
+										"font-montserrat relative flex flex-1 shrink-0 flex-col items-center gap-0.5 px-3 py-2.5 text-center transition-colors sm:flex-row sm:gap-2 sm:px-5 sm:py-3 sm:text-left",
 										isActive
 											? "bg-[var(--background)] text-[var(--primary)]"
 											: "text-[var(--muted-foreground)] hover:bg-[var(--muted)]/60 hover:text-[var(--foreground)]"
@@ -282,9 +280,7 @@ export function TermsAcceptanceModal() {
 								>
 									{/* Active indicator */}
 									{isActive && (
-										<span
-											className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--primary)] sm:inset-y-0 sm:right-auto sm:h-auto sm:w-[2px]"
-										/>
+										<span className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--primary)] sm:inset-y-0 sm:right-auto sm:h-auto sm:w-[2px]" />
 									)}
 
 									{/* Step number / checkmark */}
@@ -294,18 +290,22 @@ export function TermsAcceptanceModal() {
 											isRead
 												? "bg-[var(--chart-5)]/15 text-[var(--chart-5)]"
 												: isActive
-												? "bg-[var(--primary)]/10 text-[var(--primary)]"
-												: "bg-[var(--muted)] text-[var(--muted-foreground)]"
+													? "bg-[var(--primary)]/10 text-[var(--primary)]"
+													: "bg-[var(--muted)] text-[var(--muted-foreground)]"
 										)}
 									>
 										{isRead ? (
-											<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3.5" strokeWidth={2} />
+											<HugeiconsIcon
+												icon={CheckmarkCircle02Icon}
+												className="size-3.5"
+												strokeWidth={2}
+											/>
 										) : (
 											i + 1
 										)}
 									</span>
 
-									<span className="text-[10px] font-semibold leading-tight sm:text-xs">
+									<span className="text-[10px] leading-tight font-semibold sm:text-xs">
 										<span className="sm:hidden">{t.shortLabel}</span>
 										<span className="hidden sm:inline">{t.label}</span>
 									</span>
@@ -316,11 +316,7 @@ export function TermsAcceptanceModal() {
 				</div>
 
 				{/* ── Document content ── */}
-				<div
-					ref={scrollRef}
-					onScroll={handleScroll}
-					className="relative flex-1 overflow-y-auto"
-				>
+				<div ref={scrollRef} onScroll={handleScroll} className="relative flex-1 overflow-y-auto">
 					{/* Doc title bar */}
 					<div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--background)]/95 px-4 py-2.5 backdrop-blur-sm sm:px-6 sm:py-3">
 						<div className="min-w-0 flex-1">
@@ -341,7 +337,11 @@ export function TermsAcceptanceModal() {
 						</div>
 						{tab.href && (
 							<a href={tab.href} target="_blank" rel="noreferrer noopener" className="shrink-0">
-								<Button variant="ghost" size="sm" className="font-montserrat h-7 gap-1 text-[10px] sm:text-xs">
+								<Button
+									variant="ghost"
+									size="sm"
+									className="font-montserrat h-7 gap-1 text-[10px] sm:text-xs"
+								>
 									<HugeiconsIcon icon={LinkSquare01Icon} className="size-3" strokeWidth={2} />
 									<span className="hidden sm:inline">Official source</span>
 									<span className="sm:hidden">Source</span>
@@ -368,7 +368,7 @@ export function TermsAcceptanceModal() {
 				</div>
 
 				{/* ── Footer ── */}
-				<div className="shrink-0 border-t border-[var(--border)] bg-[var(--card)] px-4 pb-safe-area-inset-bottom pt-3 sm:px-6 sm:pt-4 sm:pb-4">
+				<div className="pb-safe-area-inset-bottom shrink-0 border-t border-[var(--border)] bg-[var(--card)] px-4 pt-3 sm:px-6 sm:pt-4 sm:pb-4">
 					{/* Progress */}
 					<div className="mb-3 flex items-center justify-between gap-2">
 						<ProgressDots total={TABS.length} read={readTabs} active={activeTab} />
@@ -380,14 +380,16 @@ export function TermsAcceptanceModal() {
 					</div>
 
 					{/* Consent checkbox */}
-					<label className={cn(
-						"mb-3 flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors sm:p-3.5",
-						checked
-							? "border-[var(--primary)]/40 bg-[var(--primary)]/5"
-							: allRead
-							? "border-[var(--border)] bg-[var(--muted)]/30 hover:border-[var(--primary)]/20"
-							: "cursor-not-allowed border-[var(--border)] bg-[var(--muted)]/20 opacity-50"
-					)}>
+					<label
+						className={cn(
+							"mb-3 flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors sm:p-3.5",
+							checked
+								? "border-[var(--primary)]/40 bg-[var(--primary)]/5"
+								: allRead
+									? "border-[var(--border)] bg-[var(--muted)]/30 hover:border-[var(--primary)]/20"
+									: "cursor-not-allowed border-[var(--border)] bg-[var(--muted)]/20 opacity-50"
+						)}
+					>
 						<Checkbox
 							checked={checked}
 							disabled={!allRead}
@@ -395,7 +397,7 @@ export function TermsAcceptanceModal() {
 							className="mt-0.5 shrink-0"
 							aria-label="I have read and accept the terms"
 						/>
-						<span className="font-montserrat select-none text-[11px] leading-relaxed text-[var(--muted-foreground)] sm:text-xs">
+						<span className="font-montserrat text-[11px] leading-relaxed text-[var(--muted-foreground)] select-none sm:text-xs">
 							I have read and understood all three documents. I consent to the collection and
 							processing of my personal information under{" "}
 							<strong className="text-[var(--foreground)]">RA 10173</strong> and agree to
@@ -436,5 +438,3 @@ export function TermsAcceptanceModal() {
 		</Dialog>
 	)
 }
-
-

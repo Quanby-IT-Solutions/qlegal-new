@@ -49,7 +49,8 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 	const signPopupOpenedAtRef = React.useRef(0)
 
 	const documents = React.useMemo(() => {
-		return ((attachmentsQ.data as { fileObjectId: string; documentName?: string | null }[] | undefined) ??
+		return (
+			(attachmentsQ.data as { fileObjectId: string; documentName?: string | null }[] | undefined) ??
 			[]
 		).map(att => ({
 			fileObjectId: att.fileObjectId,

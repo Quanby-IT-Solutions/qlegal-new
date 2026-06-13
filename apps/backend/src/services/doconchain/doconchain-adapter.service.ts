@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto"
 import type { Response as ExpressResponse } from "express"
 
 import { doconchainDevMockOnFailure, doconchainOrgEmailFallback, env } from "@/config/env.config"
+import { looksLikePdfMissingDoconchainNotarialSeal } from "@/utils/doconchain-sealed-pdf-heuristic"
 
 import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
 import {
@@ -21,9 +22,8 @@ import {
 	parseDoconchainVerificationDetails,
 	type DoconchainVerificationDetails,
 } from "./doconchain-verification-details.js"
-import { looksLikePdfMissingDoconchainNotarialSeal } from "@/utils/doconchain-sealed-pdf-heuristic"
-
 import {
+	deleteNotarizedPdfBytesCache,
 	readNotarizedPdfBytesCache,
 	writeNotarizedPdfBytesCache,
 } from "./notarized-pdf-bytes-cache.js"
@@ -398,7 +398,7 @@ export class DoconchainAdapterService {
 		email: string
 		firstName: string
 		lastName: string
-		/** DocOnChain ordering is 1-based for ENTERPRISE_API payloads in staging. */
+		/** DocOnChain signing group (1 = same group). Turn order is enforced by QLegal, not this field. */
 		sequence: number
 		/** ME = project owner/notary; GUEST = external signer (DocOnChain enum). */
 		signerType?: "ME" | "GUEST"
@@ -1463,11 +1463,34 @@ export class DoconchainAdapterService {
 		return Boolean(hit && this.vaultItemStrictlyCompleted(hit.row))
 	}
 
+	/**
+	 * Meeting poll: DocOnChain has published the sealed notarized PDF (not a sign-only interim copy).
+	 * True when project GET exposes `Document Completed` / `Document Certification`, or vault has a completed row.
+	 */
+	async isSealedNotarizedPdfPublished(args: {
+		token: string
+		projectUuid: string
+	}): Promise<boolean> {
+		const projectUuid = args.projectUuid.trim()
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl || !projectUuid || args.token.startsWith("mock_dc_token_")) return false
+
+		const sealedFromProject = await this.tryFetchSealedPdfUrlFromProjectGet(
+			args.token,
+			baseUrl,
+			projectUuid
+		)
+		if (sealedFromProject?.startsWith("http")) return true
+
+		return this.hasCompletedVaultListRowForProject(args.token, projectUuid)
+	}
+
 	private sendNotarizedPdfBufferToResponse(
 		res: ExpressResponse,
 		buf: Buffer,
 		opts?: { asAttachment?: boolean; cacheProjectUuid?: string }
-	): void {
+	): boolean {
+		if (this.isInterimSignOnlyNotarizedPdf(buf)) return false
 		if (opts?.cacheProjectUuid?.trim()) {
 			void writeNotarizedPdfBytesCache(opts.cacheProjectUuid, buf)
 		}
@@ -1480,6 +1503,7 @@ export class DoconchainAdapterService {
 		)
 		res.setHeader("Cache-Control", "private, max-age=86400")
 		res.status(200).send(buf)
+		return true
 	}
 
 	async trySendCachedNotarizedPdfToResponse(
@@ -1488,11 +1512,16 @@ export class DoconchainAdapterService {
 		opts?: { asAttachment?: boolean }
 	): Promise<boolean> {
 		const cached = await readNotarizedPdfBytesCache(projectUuid)
-		if (!cached) return false
-		this.sendNotarizedPdfBufferToResponse(res, cached, {
+		if (!cached?.length || cached.subarray(0, 4).toString("ascii") !== "%PDF") return false
+		if (this.isInterimSignOnlyNotarizedPdf(cached)) {
+			await deleteNotarizedPdfBytesCache(projectUuid)
+			return false
+		}
+		const sent = this.sendNotarizedPdfBufferToResponse(res, cached, {
 			asAttachment: opts?.asAttachment,
 			cacheProjectUuid: projectUuid,
 		})
+		if (!sent) return false
 		this.logDcVerbose(
 			`[DocOnChain] notarized PDF bytes cache hit …${projectUuid.trim().slice(-12)}`
 		)
@@ -1588,7 +1617,7 @@ export class DoconchainAdapterService {
 		opts?: { asAttachment?: boolean; cacheProjectUuid?: string; filename?: string }
 	): Promise<boolean> {
 		const buf = await this.fetchPdfBytesFromUrl(pdfUrl, token)
-		if (!buf) return false
+		if (!buf || this.isInterimSignOnlyNotarizedPdf(buf)) return false
 		if (opts?.cacheProjectUuid?.trim()) {
 			void writeNotarizedPdfBytesCache(opts.cacheProjectUuid, buf)
 		}
@@ -2647,25 +2676,31 @@ export class DoconchainAdapterService {
 				const fromJson = this.parseDownloadJsonBody(buf.toString("utf8"), listHost)
 				if (fromJson?.startsWith("http")) {
 					try {
-						const s3 = await fetch(fromJson, { headers, redirect: "follow" })
-						if (!s3.ok) continue
-						const s3buf = Buffer.from(await s3.arrayBuffer())
-						if (s3buf.subarray(0, 4).toString("ascii") !== "%PDF") continue
-						this.sendNotarizedPdfBufferToResponse(args.res, s3buf, {
-							asAttachment: args.disposition.includes("attachment"),
-							cacheProjectUuid: args.projectUuid,
-						})
-						return true
+						const s3buf = await this.fetchPdfBytesFromUrl(fromJson, args.token)
+						if (!s3buf || s3buf.subarray(0, 4).toString("ascii") !== "%PDF") continue
+						if (
+							this.sendNotarizedPdfBufferToResponse(args.res, s3buf, {
+								asAttachment: args.disposition.includes("attachment"),
+								cacheProjectUuid: args.projectUuid,
+							})
+						) {
+							return true
+						}
+						continue
 					} catch {
 						continue
 					}
 				}
 				continue
 			}
-			this.sendNotarizedPdfBufferToResponse(args.res, buf, {
-				asAttachment: args.disposition.includes("attachment"),
-				cacheProjectUuid: args.projectUuid,
-			})
+			if (
+				!this.sendNotarizedPdfBufferToResponse(args.res, buf, {
+					asAttachment: args.disposition.includes("attachment"),
+					cacheProjectUuid: args.projectUuid,
+				})
+			) {
+				continue
+			}
 			this.log.log(
 				`[DocOnChain] vault download stream ok project=…${args.projectUuid.slice(-12)} slug=…${args.slug.slice(-12)} bytes=${buf.length}`
 			)
@@ -2794,6 +2829,11 @@ export class DoconchainAdapterService {
 		return false
 	}
 
+	/** Reject DocOnChain sign-only PDFs that still show blank SC notarial template lines. */
+	private isInterimSignOnlyNotarizedPdf(buf: Buffer): boolean {
+		return looksLikePdfMissingDoconchainNotarialSeal(buf)
+	}
+
 	/** Download sealed notarized PDF bytes (cache → project fast URL → optional vault in fast path). */
 	async fetchNotarizedPdfBytes(args: {
 		token: string
@@ -2808,29 +2848,23 @@ export class DoconchainAdapterService {
 
 		if (!args.forceVaultScan) {
 			const cached = await readNotarizedPdfBytesCache(projectUuid)
-			if (cached) return cached
+			if (cached?.length && cached.subarray(0, 4).toString("ascii") === "%PDF") {
+				if (!this.isInterimSignOnlyNotarizedPdf(cached)) return cached
+				await deleteNotarizedPdfBytesCache(projectUuid)
+			}
 		}
 
 		const isSealedPdfUrl = (u: string) =>
 			!this.isLikelyPreSealVaultPdfUrl(u) && !this.isLikelyInterimSignedWithoutNotarialSeal(u)
 
-		let interimFallback: Buffer | null = null
-
 		const downloadValidated = async (url: string): Promise<Buffer | null> => {
-			const headers = {
-				Authorization: `Bearer ${args.token}`,
-				Accept: "application/pdf, */*",
-			} as const
 			try {
-				const pdfRes = await fetch(url, { headers, redirect: "follow" })
-				if (!pdfRes.ok) return null
-				const buf = Buffer.from(await pdfRes.arrayBuffer())
-				if (buf.length < 5 || buf.subarray(0, 4).toString("ascii") !== "%PDF") return null
-				if (looksLikePdfMissingDoconchainNotarialSeal(buf)) {
-					this.logDcVerbose(
-						`[DocOnChain] PDF at URL still looks pre-seal (blank notarial template) …${projectUuid.slice(-12)}`
+				const buf = await this.fetchPdfBytesFromUrl(url, args.token)
+				if (!buf || buf.length < 5 || buf.subarray(0, 4).toString("ascii") !== "%PDF") return null
+				if (this.isInterimSignOnlyNotarizedPdf(buf)) {
+					this.log.debug(
+						`[DocOnChain] interim sign-only PDF rejected (no notarial seal) project=…${projectUuid.slice(-12)}`
 					)
-					interimFallback = buf
 					return null
 				}
 				await writeNotarizedPdfBytesCache(projectUuid, buf)
@@ -2853,9 +2887,7 @@ export class DoconchainAdapterService {
 				projectUuid,
 				vaultListPages
 			)
-			const slugs = hit
-				? this.buildVaultItemDownloadSlugs(projectUuid, hit.row)
-				: [projectUuid]
+			const slugs = hit ? this.buildVaultItemDownloadSlugs(projectUuid, hit.row) : [projectUuid]
 			for (const slug of slugs) {
 				const buf = await this.tryDownloadVaultPdfBytes({
 					token: args.token,
@@ -2864,19 +2896,35 @@ export class DoconchainAdapterService {
 					vaultRow: hit?.row,
 				})
 				if (!buf) continue
-				if (looksLikePdfMissingDoconchainNotarialSeal(buf)) {
-					interimFallback = buf
-					continue
-				}
+				if (buf.length < 5 || buf.subarray(0, 4).toString("ascii") !== "%PDF") continue
+				if (this.isInterimSignOnlyNotarizedPdf(buf)) continue
 				await writeNotarizedPdfBytesCache(projectUuid, buf)
 				return buf
 			}
-			return interimFallback
+			return null
 		}
 
-		if (args.forceVaultScan || args.tryVault) {
-			const fromVault = await tryVaultDownloadBytes()
-			if (fromVault) return fromVault
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (baseUrl) {
+			const fromProjectDl = await this.tryProjectSealedPdfFromDownloadEndpoints(
+				args.token,
+				baseUrl,
+				projectUuid
+			)
+			if (fromProjectDl?.startsWith("http")) {
+				const buf = await downloadValidated(fromProjectDl)
+				if (buf) return buf
+			}
+
+			const fromProjectGet = await this.tryFetchSealedPdfUrlFromProjectGet(
+				args.token,
+				baseUrl,
+				projectUuid
+			)
+			if (fromProjectGet?.startsWith("http")) {
+				const buf = await downloadValidated(fromProjectGet)
+				if (buf) return buf
+			}
 		}
 
 		let url = await this.fetchSignedPdfUrlFromProjectFast(args)
@@ -2900,12 +2948,12 @@ export class DoconchainAdapterService {
 			if (buf) return buf
 		}
 
-		if (args.tryVault && !args.forceVaultScan) {
+		if (args.tryVault || args.forceVaultScan) {
 			const fromVault = await tryVaultDownloadBytes()
 			if (fromVault) return fromVault
 		}
 
-		return interimFallback
+		return null
 	}
 
 	/**

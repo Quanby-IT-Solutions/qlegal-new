@@ -120,9 +120,9 @@ type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
 function roleDisplayLabel(role: UserProfile["role"]): string {
 	switch (role) {
 		case "enp":
-			return "Attorney / ENP"
+			return "ENP"
 		case "client":
-			return "Client"
+			return "Principal"
 		case "admin":
 			return "Administrator"
 		case "sub_org_admin":
@@ -324,7 +324,7 @@ function StatCard({
 		<Card className="border-border shadow-sm transition-colors">
 			<CardHeader className="pb-2">
 				<div className="flex items-start justify-between gap-3">
-					<p className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wide">
+					<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
 						{label}
 					</p>
 					<span
@@ -337,7 +337,7 @@ function StatCard({
 				</div>
 				<div className="flex items-center gap-2">
 					{statusDot(tone)}
-					<p className="text-foreground text-base font-semibold leading-snug">{title}</p>
+					<p className="text-foreground text-base leading-snug font-semibold">{title}</p>
 				</div>
 			</CardHeader>
 			<CardContent className="text-muted-foreground pt-0 text-sm leading-relaxed">
@@ -667,7 +667,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 					) : null}
 				</CardHeader>
 				<CardContent className="space-y-4">
-					<div className="bg-muted/40 border-border/60 break-all rounded-md border px-3 py-2.5 font-mono text-sm">
+					<div className="bg-muted/40 border-border/60 rounded-md border px-3 py-2.5 font-mono text-sm break-all">
 						{certId}
 					</div>
 					{qlearnCert ? (
@@ -845,7 +845,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 
 			{/* Notarization Services */}
 			<section className="space-y-3">
-				<div className="text-muted-foreground flex items-center gap-2 text-sm font-semibold uppercase tracking-wide">
+				<div className="text-muted-foreground flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
 					<HugeiconsIcon icon={StampFreeIcons} className="size-4" strokeWidth={2} />
 					Notarization Services
 				</div>
@@ -920,7 +920,7 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 				/>
 				<StatCard
 					label="Account"
-					title="Client"
+					title="Principal"
 					subtitle="Book notaries and manage appointments"
 					icon={UserCircleFreeIcons}
 				/>
@@ -983,7 +983,7 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 
 			{/* Quick actions */}
 			<section className="space-y-3">
-				<div className="text-muted-foreground flex items-center gap-2 text-sm font-semibold uppercase tracking-wide">
+				<div className="text-muted-foreground flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
 					<HugeiconsIcon icon={CheckmarkCircleFreeIcons} className="size-4" strokeWidth={2} />
 					Quick actions
 				</div>

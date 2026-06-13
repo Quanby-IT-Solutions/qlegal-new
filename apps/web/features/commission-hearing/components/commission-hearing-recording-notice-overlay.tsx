@@ -41,8 +41,8 @@ export function CommissionHearingRecordingNoticeOverlay({
 					</DialogTitle>
 					<DialogDescription className="text-center text-xs leading-relaxed">
 						Server-side recording is active for the commission hearing record. By staying in the
-						meeting, you acknowledge that audio, video, and screen sharing may be captured. Look
-						for the red &quot;Recording&quot; badge in the header while capture is active.
+						meeting, you acknowledge that audio, video, and screen sharing may be captured. Look for
+						the red &quot;Recording&quot; badge in the header while capture is active.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="bg-muted/45 border-border/80 space-y-1 rounded-md border px-3 py-2.5">

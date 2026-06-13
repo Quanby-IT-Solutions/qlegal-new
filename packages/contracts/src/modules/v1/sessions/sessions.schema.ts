@@ -385,7 +385,7 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	notarizationStatus: QuicksignStatusEnum.nullable(),
 	/** Sealed PDF copied from DocOnChain into our object storage (`notarized_file_object_id`). */
 	notarizedStoredInDb: z.boolean(),
-	/** View/Download enabled when DocOnChain notarization is finished (`status === completed`). */
+	/** View/Download enabled when DocOnChain has published the sealed notarized PDF (`Document Completed` or vault completed). */
 	notarizedPdfReady: z.boolean(),
 })
 

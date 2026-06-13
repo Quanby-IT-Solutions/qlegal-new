@@ -10,7 +10,9 @@ import { AdminSidebar } from "@/features/navigation/components/admin-sidebar"
 import type { SiteRole } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
-function adminSiteRole(role: NonNullable<Awaited<ReturnType<typeof loadDashboardProfile>>>["role"]): SiteRole {
+function adminSiteRole(
+	role: NonNullable<Awaited<ReturnType<typeof loadDashboardProfile>>>["role"]
+): SiteRole {
 	switch (role) {
 		case "admin":
 			return "admin"
@@ -52,7 +54,11 @@ export default async function AdminLayout({
 
 	const profile = await loadDashboardProfile()
 
-	if (profile?.role !== "admin" && profile?.role !== "super_admin" && profile?.role !== "sub_org_admin") {
+	if (
+		profile?.role !== "admin" &&
+		profile?.role !== "super_admin" &&
+		profile?.role !== "sub_org_admin"
+	) {
 		return <AdminForbidden />
 	}
 

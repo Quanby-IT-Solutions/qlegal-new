@@ -3,8 +3,8 @@ import {
 	EgressClient,
 	EncodedFileOutput,
 	EncodedFileType,
-	type EgressInfo,
 	S3Upload,
+	type EgressInfo,
 } from "livekit-server-sdk"
 
 import { env } from "@/config/env.config"
@@ -30,10 +30,10 @@ export class LiveKitEgressService {
 		const secret = env.LIVEKIT_EGRESS_S3_SECRET_ACCESS_KEY ?? env.S3_SECRET_ACCESS_KEY
 		return Boolean(
 			env.LIVEKIT_URL?.trim() &&
-				env.LIVEKIT_API_KEY?.trim() &&
-				env.LIVEKIT_API_SECRET?.trim() &&
-				accessKey?.trim() &&
-				secret?.trim()
+			env.LIVEKIT_API_KEY?.trim() &&
+			env.LIVEKIT_API_SECRET?.trim() &&
+			accessKey?.trim() &&
+			secret?.trim()
 		)
 	}
 
@@ -42,7 +42,9 @@ export class LiveKitEgressService {
 		const apiKey = env.LIVEKIT_API_KEY?.trim()
 		const apiSecret = env.LIVEKIT_API_SECRET?.trim()
 		if (!host || !apiKey || !apiSecret) {
-			throw new Error("LIVEKIT_URL, LIVEKIT_API_KEY, and LIVEKIT_API_SECRET are required for egress")
+			throw new Error(
+				"LIVEKIT_URL, LIVEKIT_API_KEY, and LIVEKIT_API_SECRET are required for egress"
+			)
 		}
 		return new EgressClient(host, apiKey, apiSecret)
 	}

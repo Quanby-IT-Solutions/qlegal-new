@@ -304,15 +304,17 @@ export function DocumentReviewsContent() {
 										</div>
 									)}
 
-									{r.status === "approved" && r.approvedPath === "meeting" && r.approvedAppointmentId && (
-										<div className="bg-primary/10 text-foreground rounded-md p-2 text-xs">
-											Meeting scheduled. See it on the{" "}
-											<a className="underline underline-offset-2" href="/appointments">
-												Appointments
-											</a>{" "}
-											page.
-										</div>
-									)}
+									{r.status === "approved" &&
+										r.approvedPath === "meeting" &&
+										r.approvedAppointmentId && (
+											<div className="bg-primary/10 text-foreground rounded-md p-2 text-xs">
+												Meeting scheduled. See it on the{" "}
+												<a className="underline underline-offset-2" href="/appointments">
+													Appointments
+												</a>{" "}
+												page.
+											</div>
+										)}
 
 									{r.status === "approved" && r.approvedPath === "quicksign" && isEnp && (
 										<div className="bg-primary/10 text-foreground rounded-md p-2 text-xs">

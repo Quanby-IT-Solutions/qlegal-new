@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function RegistryPage() {
 	return (
-		<div className="min-w-0 w-full space-y-6">
+		<div className="w-full min-w-0 space-y-6">
 			<PageHeader
 				title="Notarial Book"
 				description="Browse and manage your electronic notarial book entries."

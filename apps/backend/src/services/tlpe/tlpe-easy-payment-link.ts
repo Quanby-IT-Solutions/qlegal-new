@@ -50,7 +50,11 @@ export async function createEasyPaymentLink(
 
 	// Easy link payment object uses merchant_reference_id; option not required on hosted link form.
 	const payment = body.payment as Record<string, unknown>
-	if (input.convenienceFixedFeePhp !== null && input.convenienceFixedFeePhp !== undefined && input.convenienceFixedFeePhp > 0) {
+	if (
+		input.convenienceFixedFeePhp !== null &&
+		input.convenienceFixedFeePhp !== undefined &&
+		input.convenienceFixedFeePhp > 0
+	) {
 		payment.convenienceFixedFee = String(Math.floor(input.convenienceFixedFeePhp))
 	}
 

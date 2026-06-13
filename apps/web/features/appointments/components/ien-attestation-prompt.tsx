@@ -30,7 +30,7 @@ export function IenAttestationPrompt({
 	const bodyText = attestationText?.trim() || IEN_ATTESTATION_TEXTS[role]
 
 	return (
-		<div className="space-y-3 rounded-lg border bg-muted/30 p-4">
+		<div className="bg-muted/30 space-y-3 rounded-lg border p-4">
 			<div className="space-y-1">
 				<p className="text-sm font-medium">Notarial acknowledgment ({roleLabel})</p>
 				{documentTitle ? (

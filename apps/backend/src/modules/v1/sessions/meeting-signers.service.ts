@@ -40,8 +40,9 @@ import { doconchainOrgEmailFallback } from "@/config/env.config"
 import { assertMeetingNotarizedPdfViewAllowed } from "@/modules/v1/appointments/lib/meeting-payment-gates"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
-import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
+import { RegistryService } from "@/modules/v1/registry/registry.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
 
@@ -55,7 +56,8 @@ export class MeetingSignersService {
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly files: FilesService,
-		private readonly ienAttestation: IenAttestationService
+		private readonly ienAttestation: IenAttestationService,
+		private readonly registry: RegistryService
 	) {}
 
 	async listMeetingSignerParticipants(
@@ -392,7 +394,31 @@ export class MeetingSignersService {
 
 		const notarizationStatus = qs?.status ?? null
 		const notarizedStoredInDb = Boolean(qs?.notarizedFileObjectId?.trim())
-		const notarizedPdfReady = completed
+		let notarizedPdfReady = false
+		if (completed) {
+			if (notarizedStoredInDb) {
+				notarizedPdfReady = true
+			} else {
+				const projectUuid = qs?.doconchainProjectUuid?.trim()
+				if (projectUuid) {
+					const enp = await this.loadEnpRow(apt.enpUserId)
+					if (enp?.email) {
+						try {
+							const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+							notarizedPdfReady = await this.dc.isSealedNotarizedPdfPublished({
+								token,
+								projectUuid,
+							})
+						} catch (e) {
+							const msg = e instanceof Error ? e.message : String(e)
+							this.log.debug(
+								`Meeting notarized PDF readiness probe skipped project=${projectUuid.slice(0, 8)}…: ${msg.slice(0, 120)}`
+							)
+						}
+					}
+				}
+			}
+		}
 
 		return {
 			signers,
@@ -597,6 +623,22 @@ export class MeetingSignersService {
 			this.notarizedArchive.scheduleArchiveToS3(qs.id)
 		}
 
+		if (dcCompleted || allSignedLocally) {
+			try {
+				await this.registry.syncActsFromEndedMeeting({
+					appointmentId: apt.id,
+					enpUserId: apt.enpUserId,
+					meetingEndedAt: now,
+					onlyFileObjectId: documentId,
+					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: allSignedLocally,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(`Registry act sync before notarized PDF view skipped: ${msg.slice(0, 200)}`)
+			}
+		}
+
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
 		})
@@ -650,10 +692,31 @@ export class MeetingSignersService {
 		if (orgFb) this.dc.clearTokenCacheForEmail(orgFb)
 
 		try {
+			const signers = [...assignments.signers]
+				.sort((a, b) => a.signingOrder - b.signingOrder)
+				.map(s => ({ userId: s.userId, role: s.role }))
+			const userMeta = await this.loadSignerUserMeta(signers.map(s => s.userId))
+
+			const projectUuid = await this.ensureDoconchainProjectForSignerAssignment({
+				apt,
+				documentId,
+				qs,
+				subOrgIds: await this.resolveEnpSubOrgIds(apt.enpUserId),
+				enpUserId: apt.enpUserId,
+				signers,
+				userMeta,
+			})
+			await this.syncDoconchainProjectSigners({
+				enpUserId: apt.enpUserId,
+				projectUuid,
+				signers,
+				userMeta,
+			})
+
 			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
 			const plotLink = await this.dc.getPlotLinkForBrowser({
 				token,
-				projectUuid: qs.doconchainProjectUuid,
+				projectUuid,
 			})
 			return { plotLink }
 		} catch (e) {
@@ -1113,9 +1176,11 @@ export class MeetingSignersService {
 	}
 
 	/**
-	 * Registers signers on the DocOnChain draft project (insertion order + 1-based sequence:
-	 * non-notary parties first, notary last). ENP is already the project creator when
-	 * `creatorAsViewer` is false; addSigner may 409 for ME.
+	 * Registers signers on the DocOnChain draft project (insertion order: non-notary parties
+	 * first, notary last). DocOnChain `sequence` is the signing *group* (1 = same group), not
+	 * turn order — use 1 for every signer so principals/witnesses are not pushed to "next group".
+	 * QLegal enforces signing order via `meeting_signature_requests.signing_order`.
+	 * ENP is already the project creator when `creatorAsViewer` is false; addSigner may 409 for ME.
 	 */
 	private async syncDoconchainProjectSigners(args: {
 		enpUserId: string
@@ -1142,19 +1207,19 @@ export class MeetingSignersService {
 			}
 
 			const isEnpSigner = signer.userId === args.enpUserId
-			const sequence = i + 1
+			const signingGroup = 1
 			await this.dc.addSigner({
 				token,
 				projectUuid: args.projectUuid,
 				email: meta.email,
 				firstName: meta.firstName,
 				lastName: meta.lastName,
-				sequence,
+				sequence: signingGroup,
 				signerType: isEnpSigner ? "ME" : "GUEST",
 			})
 
 			this.log.debug(
-				`DC addSigner project=${args.projectUuid.slice(0, 8)}… seq=${sequence} email=${meta.email} type=${isEnpSigner ? "ME" : "GUEST"}`
+				`DC addSigner project=${args.projectUuid.slice(0, 8)}… group=${signingGroup} order=${i + 1} email=${meta.email} type=${isEnpSigner ? "ME" : "GUEST"}`
 			)
 		}
 	}

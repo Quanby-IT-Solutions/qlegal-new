@@ -1,8 +1,8 @@
+import { pickTlpePaymentOption, type TlpePaymentOption } from "./tlpe-options"
+
 jest.mock("@/config/env.config", () => ({
 	env: { TLPE_PAYMENT_OPTION_CODE: "" },
 }))
-
-import { pickTlpePaymentOption, type TlpePaymentOption } from "./tlpe-options"
 
 const options: TlpePaymentOption[] = [
 	{ code: "opt-visa", value: "Visa", image: "https://example.com/visa.png" },

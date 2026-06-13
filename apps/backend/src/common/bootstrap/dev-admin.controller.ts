@@ -8,10 +8,7 @@ import { db } from "@/common/database/database.client"
 import { SessionContextService } from "@/common/session/session-context.service"
 import { env } from "@/config/env.config"
 
-import {
-	DEV_ADMIN_EMAIL,
-	DEV_SUPER_ADMIN_EMAIL,
-} from "./dev-admin.constants"
+import { DEV_ADMIN_EMAIL, DEV_SUPER_ADMIN_EMAIL } from "./dev-admin.constants"
 
 const DEV_OPERATOR_PLATFORM_ROLES: Record<string, "admin" | "super_admin"> = {
 	[DEV_ADMIN_EMAIL]: "admin",

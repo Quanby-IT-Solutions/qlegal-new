@@ -7,9 +7,7 @@ export function tlpePaymentLinkConfigured(): boolean {
 /** Checkout flow only needs Authorization, Secret, and API URL. Easy link also needs TLPE_PAYMENT_LINK_URL. */
 export function tlpeConfigured(): boolean {
 	return Boolean(
-		env.TLPE_AUTHORIZATION?.trim() &&
-			env.TLPE_SECRET?.trim() &&
-			env.TLPE_API_URL?.trim()
+		env.TLPE_AUTHORIZATION?.trim() && env.TLPE_SECRET?.trim() && env.TLPE_API_URL?.trim()
 	)
 }
 
@@ -58,7 +56,7 @@ export async function tlpeRequest<T>(
 		...options,
 		headers: {
 			"Content-Type": "application/json",
-			Authorization: tlpeAuthorizationHeader(),
+			"Authorization": tlpeAuthorizationHeader(),
 			...(options.headers as Record<string, string> | undefined),
 		},
 	})

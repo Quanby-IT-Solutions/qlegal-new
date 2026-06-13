@@ -14,6 +14,8 @@ import {
 	RefreshRegistryNotarizedDocumentResultSchema,
 	RegistryActIdSchema,
 	RegistryActSchema,
+	SubmitMonthlyNotarialBookResultSchema,
+	SubmitMonthlyNotarialBookSchema,
 	UpsertProtestProceedingsSchema,
 } from "./registry.schema.js"
 
@@ -106,6 +108,17 @@ export const registryContract = {
 		})
 		.input(UpsertProtestProceedingsSchema)
 		.output(ProtestProceedingsSchema),
+
+	submitMonthlyNotarialBook: oc
+		.route({
+			method: "POST",
+			path: "/registry/monthly-book/submit",
+			summary:
+				"Submit a calendar-month notarial book to the Supreme Court Portal (SCP) or ENA archive",
+			tags: ["Registry"],
+		})
+		.input(SubmitMonthlyNotarialBookSchema)
+		.output(SubmitMonthlyNotarialBookResultSchema),
 
 	get: oc
 		.route({

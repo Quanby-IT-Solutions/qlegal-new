@@ -76,7 +76,9 @@ export function signTlpeJwt(
 	if (alg === "RS256") {
 		const privateKey = loadRsaPrivateKey(secret)
 		if (!privateKey) throw new Error("TLPE_SECRET is not a valid RSA private key")
-		const signature = sign("RSA-SHA256", Buffer.from(data, "utf8"), privateKey).toString("base64url")
+		const signature = sign("RSA-SHA256", Buffer.from(data, "utf8"), privateKey).toString(
+			"base64url"
+		)
 		return `${data}.${signature}`
 	}
 
@@ -84,10 +86,7 @@ export function signTlpeJwt(
 	return `${data}.${signature}`
 }
 
-function verifyHs256<T extends Record<string, unknown>>(
-	token: string,
-	secret: string
-): T | null {
+function verifyHs256<T extends Record<string, unknown>>(token: string, secret: string): T | null {
 	const parts = token.split(".")
 	if (parts.length !== 3) return null
 	const [headerB64, payloadB64, sigB64] = parts

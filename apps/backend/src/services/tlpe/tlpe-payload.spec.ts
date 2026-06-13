@@ -1,3 +1,4 @@
+import { resolveTlpeSigningAlgorithm, signTlpeJwt, verifyTlpeJwt } from "./tlpe-jwt"
 import {
 	buildTlpeCheckoutJwtPayload,
 	buildTlpeDirectJwtPayload,
@@ -5,7 +6,6 @@ import {
 	buildTlpeRouterJwtPayload,
 	buildTlpeTransactionPayload,
 } from "./tlpe-payload"
-import { resolveTlpeSigningAlgorithm, signTlpeJwt, verifyTlpeJwt } from "./tlpe-jwt"
 
 const AUTH_TOKEN = "integrator-auth-token"
 const HMAC_SECRET = "test-hmac-secret"
@@ -47,7 +47,10 @@ describe("buildTlpeTransactionPayload", () => {
 			...baseInput,
 			customer: { email: "x@y.com", name: "Solo" },
 		})
-		const billing = (data.customer as Record<string, unknown>).billing_address as Record<string, string>
+		const billing = (data.customer as Record<string, unknown>).billing_address as Record<
+			string,
+			string
+		>
 		expect(billing.country_code).toBe("PH")
 		expect(billing.city_municipality).toBe("Manila")
 	})
@@ -88,18 +91,16 @@ describe("TLPE router JWT envelopes", () => {
 		})
 		const decoded = verifyTlpeJwt<typeof envelope>(token, HMAC_SECRET)
 		expect(decoded?.path).toBe("/checkout")
-		expect((decoded?.data as { payment: { merchant_reference_id: string } }).payment.merchant_reference_id).toBe(
-			"intent-abc-123"
-		)
+		expect(
+			(decoded?.data as { payment: { merchant_reference_id: string } }).payment
+				.merchant_reference_id
+		).toBe("intent-abc-123")
 	})
 })
 
 describe("buildTlpeEasyPaymentLinkBody", () => {
 	it("builds flat EPL body with key = Authorization ([Easy Payment Link](https://developers.tlpe.io/easy-payment-link/))", () => {
-		const body = buildTlpeEasyPaymentLinkBody(
-			{ ...baseInput, paymentOptionCode: "" },
-			AUTH_TOKEN
-		)
+		const body = buildTlpeEasyPaymentLinkBody({ ...baseInput, paymentOptionCode: "" }, AUTH_TOKEN)
 		expect(body.key).toBe(AUTH_TOKEN)
 		expect(body.customer).toBeDefined()
 		expect(body.payment).toMatchObject({

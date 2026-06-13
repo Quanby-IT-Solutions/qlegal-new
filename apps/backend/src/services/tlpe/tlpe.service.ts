@@ -2,8 +2,8 @@ import { Injectable } from "@nestjs/common"
 
 import { createTlpeCheckout } from "./tlpe-checkout"
 import { createEasyPaymentLink, type CreateEasyPaymentLinkInput } from "./tlpe-easy-payment-link"
-import { listTlpePaymentBrands } from "./tlpe-payment-brands"
 import { parseTlpeNotifyBody, type ParsedTlpeNotify } from "./tlpe-notify"
+import { listTlpePaymentBrands } from "./tlpe-payment-brands"
 import { syncTlpePayment, type TlpeSyncResult } from "./tlpe-sync"
 import {
 	tlpeAuthorizationHeader,

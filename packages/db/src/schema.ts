@@ -289,6 +289,8 @@ export const clientProfiles = createTable("client_profiles", t => ({
 	firstName: t.text("first_name").notNull(),
 	lastName: t.text("last_name").notNull(),
 	phoneE164: t.text("phone_e164"),
+	/** Principal home / mailing address */
+	homeStreet: t.text("home_street"),
 	organization: t.text("organization"),
 	position: t.text("position"),
 	identityStatus: t
@@ -723,13 +725,7 @@ export const appointments = createTable(
 			.notNull()
 			.default("pending")
 			.$type<
-				| "pending"
-				| "quote_sent"
-				| "confirmed"
-				| "in_session"
-				| "ended"
-				| "declined"
-				| "cancelled"
+				"pending" | "quote_sent" | "confirmed" | "in_session" | "ended" | "declined" | "cancelled"
 			>(),
 		scheduledAt: t.timestamp("scheduled_at").notNull(),
 		durationMinutes: t.integer("duration_minutes").notNull().default(60),

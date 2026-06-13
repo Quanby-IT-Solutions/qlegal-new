@@ -717,6 +717,8 @@ export class QuicksignService {
 					appointmentId,
 					enpUserId: row.enpUserId,
 					meetingEndedAt: new Date(),
+					onlyFileObjectId: row.documentFileObjectId ?? undefined,
+					allowDuringActiveSession: true,
 				})
 				if (created > 0) {
 					this.log.log(`QuickSign registry: ${created} act(s) for appointment ${appointmentId}`)
@@ -918,11 +920,7 @@ export class QuicksignService {
 		const isIen = input.sessionMode === "in_person"
 		const [clientSignDocumentUrl, enpSignDocumentUrl] = isIen
 			? [
-					this.ienAttestation.buildIenSignPageUrl(
-						apt.id,
-						row.documentFileObjectId,
-						"principal"
-					),
+					this.ienAttestation.buildIenSignPageUrl(apt.id, row.documentFileObjectId, "principal"),
 					this.ienAttestation.buildIenSignPageUrl(apt.id, row.documentFileObjectId, "enp"),
 				]
 			: await Promise.all([

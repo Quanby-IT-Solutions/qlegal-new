@@ -20,6 +20,10 @@ import {
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
+import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
+import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
+import { useNavigationLayout } from "@/features/navigation/context/navigation-layout-provider"
+import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
 import {
 	getNavItemsByRole,
 	isNavItemActive,
@@ -28,9 +32,6 @@ import {
 	type NavItem,
 	type SiteRole,
 } from "@/features/navigation/nav-config"
-import { useNavigationLayout } from "@/features/navigation/context/navigation-layout-provider"
-import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
-import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
@@ -392,6 +393,7 @@ export function SiteNav({
 	const activeRole: SiteRole = role || "client"
 	const { layout: navigationLayout } = useNavigationLayout()
 	const isEnpRole = activeRole === "enp" || activeRole === "attorney_enp"
+	const isClientRole = activeRole === "client"
 
 	if (isMeetingSessionPath(pathname)) {
 		return (
@@ -404,6 +406,10 @@ export function SiteNav({
 
 	if (isEnpRole && navigationLayout === "sidebar") {
 		return <EnpSidebarShell user={user}>{children}</EnpSidebarShell>
+	}
+
+	if (isClientRole && navigationLayout === "sidebar") {
+		return <ClientSidebarShell user={user}>{children}</ClientSidebarShell>
 	}
 
 	const baseNavItems = getNavItemsByRole(activeRole)

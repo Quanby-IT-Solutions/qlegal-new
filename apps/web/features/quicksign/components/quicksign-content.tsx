@@ -16,6 +16,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useAdvanceDocumentReviewQuicksignMutation } from "@/features/document-review/api/document-review.hooks"
 import {
 	clearReviewQuicksignBootstrap,
@@ -24,7 +25,6 @@ import {
 	saveReviewQuicksignBootstrap,
 	signerFromReviewBootstrap,
 } from "@/features/document-review/lib/review-quicksign-bootstrap"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { env } from "@/env"
 
 import {
@@ -116,10 +116,7 @@ export function QuickSignContent() {
 		const projects = (projectsQ.data as QuicksignProject[] | undefined) ?? []
 		const resumable = pickResumableProject(projects, persisted)
 
-		if (
-			resumable &&
-			(!reviewBootstrap || resumable.id === reviewBootstrap.quicksignProjectId)
-		) {
+		if (resumable && (!reviewBootstrap || resumable.id === reviewBootstrap.quicksignProjectId)) {
 			setState(prev => {
 				const fromProject = buildQuickSignStateFromProject(
 					resumable,
@@ -543,11 +540,7 @@ export function QuickSignContent() {
 						error={state.error}
 						onUpdate={s => patch({ signer: { ...state.signer, ...s } })}
 						onSubmit={handleAddSigner}
-						onBack={
-							state.ienFromReview
-								? undefined
-								: () => patch({ step: "upload" as WizardStep })
-						}
+						onBack={state.ienFromReview ? undefined : () => patch({ step: "upload" as WizardStep })}
 					/>
 				)}
 

@@ -153,11 +153,7 @@ const DOC_META = {
 	},
 }
 
-export function LegalDocumentSheet({
-	document,
-	externalUrl,
-	className,
-}: LegalDocumentSheetProps) {
+export function LegalDocumentSheet({ document, externalUrl, className }: LegalDocumentSheetProps) {
 	const meta = DOC_META[document]
 	const officialHref = externalUrl ?? meta.officialUrl
 
@@ -207,9 +203,7 @@ export function LegalDocumentSheet({
 					{meta.sections.map((s, i) => (
 						<React.Fragment key={s.section}>
 							<DocSection section={s.section} content={s.content} />
-							{i < meta.sections.length - 1 && (
-								<Separator className="opacity-40" />
-							)}
+							{i < meta.sections.length - 1 && <Separator className="opacity-40" />}
 						</React.Fragment>
 					))}
 				</div>
@@ -220,12 +214,7 @@ export function LegalDocumentSheet({
 					<p className="font-montserrat text-[10px] leading-snug text-[var(--muted-foreground)]">
 						This is a summary. View the official document for complete provisions.
 					</p>
-					<a
-						href={officialHref}
-						target="_blank"
-						rel="noreferrer noopener"
-						className="shrink-0"
-					>
+					<a href={officialHref} target="_blank" rel="noreferrer noopener" className="shrink-0">
 						<Button variant="outline" size="sm" className="font-montserrat gap-1.5 text-xs">
 							<HugeiconsIcon icon={LinkSquare01Icon} className="size-3.5" strokeWidth={2} />
 							Official Source

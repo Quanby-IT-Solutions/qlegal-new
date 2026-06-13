@@ -37,6 +37,8 @@ import {
 	type RecordIncompleteAct,
 	type RegistryAct,
 	type RequestCertifiedTrueCopy,
+	type SubmitMonthlyNotarialBook,
+	type SubmitMonthlyNotarialBookResult,
 	type SubmitVirtualEnbAccessRequest,
 	type UpsertProtestProceedings,
 } from "@repo/contracts"
@@ -46,8 +48,8 @@ import {
 	clientProfiles,
 	enbAccessRequests,
 	enpProfiles,
-	ienNotarialAttestations,
 	fileObjects,
+	ienNotarialAttestations,
 	meetingEnbSignatureRequests,
 	meetingSignatureRequests,
 	paymentIntents,
@@ -500,6 +502,8 @@ export class RegistryService {
 		 * ENB signing passes true so acts exist for principal acknowledgments during the session.
 		 */
 		allowDuringActiveSession?: boolean
+		/** When true, treat all meeting signers as signed even if DocOnChain status still lags. */
+		allowWhenMeetingSignaturesComplete?: boolean
 	}): Promise<{ created: number; skipped: number }> {
 		const meetingEndedAt = args.meetingEndedAt ?? new Date()
 		let created = 0
@@ -630,7 +634,17 @@ export class RegistryService {
 					)
 					continue
 				}
-				if (!isDoconchainProjectCompleted(dcDetails)) {
+				const meetingRows = await this.loadMeetingSignatureRows(
+					args.appointmentId,
+					link.fileObjectId
+				)
+				const meetingSignaturesComplete =
+					meetingRows.length > 0 && meetingRows.every(r => r.status === "signed")
+				const dcCompleted = isDoconchainProjectCompleted(dcDetails)
+				if (
+					!dcCompleted &&
+					!(args.allowWhenMeetingSignaturesComplete && meetingSignaturesComplete)
+				) {
 					skipped++
 					this.log.debug(
 						`Registry populate: DocOnChain project ${projectUuid.slice(0, 8)}… not COMPLETED at end (status=${dcDetails.projectStatus ?? "—"})`
@@ -643,11 +657,6 @@ export class RegistryService {
 					.from(quicksignSigners)
 					.where(eq(quicksignSigners.projectId, project.id))
 					.orderBy(asc(quicksignSigners.sequenceOrder), asc(quicksignSigners.createdAt))
-
-				const meetingRows = await this.loadMeetingSignatureRows(
-					args.appointmentId,
-					link.fileObjectId
-				)
 
 				const [fileRow] = await db
 					.select()
@@ -765,9 +774,12 @@ export class RegistryService {
 
 			await this.backfillMissingEnbBookPages(args.enpUserId, meetingEndedAt)
 
-			this.log.log(
-				`Ended meeting ${args.appointmentId}: ${created} registry act(s) created, ${skipped} document(s) skipped`
-			)
+			const summary = `Ended meeting ${args.appointmentId}: ${created} registry act(s) created, ${skipped} document(s) skipped`
+			if (created === 0 && skipped > 0) {
+				this.log.warn(`${summary} — check debug logs for DocOnChain COMPLETED / dedupe skips`)
+			} else {
+				this.log.log(summary)
+			}
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.error(
@@ -989,8 +1001,7 @@ export class RegistryService {
 				signerName: row.signerName?.trim() || row.signerEmail,
 				signerEmail: row.signerEmail,
 				confirmedAt: row.confirmedAt.toISOString(),
-				acknowledgmentText:
-					row.acknowledgmentText?.trim() || ienAttestationTextForRole(row.role),
+				acknowledgmentText: row.acknowledgmentText?.trim() || ienAttestationTextForRole(row.role),
 			})
 			byKey.set(key, list)
 		}
@@ -1004,9 +1015,7 @@ export class RegistryService {
 		})
 	}
 
-	private async loadAppointmentStatusForAct(
-		appointmentId: string | null
-	): Promise<string | null> {
+	private async loadAppointmentStatusForAct(appointmentId: string | null): Promise<string | null> {
 		if (!appointmentId) return null
 		const [appt] = await db
 			.select({ status: appointments.status })
@@ -1209,12 +1218,8 @@ export class RegistryService {
 			throw new BadRequestException("DocOnChain project is required")
 		}
 
-		const documentUrl =
-			row.documentUrl?.trim() && row.documentUrl.startsWith("http") ? row.documentUrl.trim() : null
-
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
-			registryDocumentUrl: documentUrl,
 		})
 	}
 
@@ -1323,7 +1328,10 @@ export class RegistryService {
 	}
 
 	/** Assign book/page to legacy rows so compliance ENB and SC export stay consistent. */
-	private async backfillMissingEnbBookPages(enpUserId: string, _referenceDate: Date): Promise<void> {
+	private async backfillMissingEnbBookPages(
+		enpUserId: string,
+		_referenceDate: Date
+	): Promise<void> {
 		const rows = await db
 			.select({
 				id: registryActs.id,
@@ -1448,8 +1456,7 @@ export class RegistryService {
 		const draftBook = input.draft.bookNo.trim()
 		const draftPage = input.draft.pageNo.trim()
 		const bookNo = draftBook || this.resolveEnbBookNo(now)
-		const pageNo =
-			draftPage || this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, now))
+		const pageNo = draftPage || this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, now))
 		const enbFields = this.registryEnbFields({ actNumber, pageNo, executedAt: now })
 
 		const [row] = await db
@@ -1649,6 +1656,65 @@ export class RegistryService {
 			return { bytes: buf, fileName }
 		} catch {
 			return null
+		}
+	}
+
+	private formatMonthlyBookLabel(bookYearKey: string): string {
+		const [yearStr, monthStr] = bookYearKey.split("-")
+		const year = Number.parseInt(yearStr ?? "", 10)
+		const month = Number.parseInt(monthStr ?? "", 10)
+		if (!Number.isFinite(year) || !Number.isFinite(month) || month < 1 || month > 12) {
+			return bookYearKey
+		}
+		const monthName = new Date(year, month - 1, 1).toLocaleString("en-US", { month: "long" })
+		return `Book ${month} — ${monthName} ${year}`
+	}
+
+	private bookYearKeyFromExecutedAt(executedAt: string): string | null {
+		const executed = new Date(executedAt)
+		if (Number.isNaN(executed.getTime())) return null
+		return `${executed.getFullYear()}-${String(executed.getMonth() + 1).padStart(2, "0")}`
+	}
+
+	/**
+	 * Placeholder for monthly notarial book submission to SCP or ENA.
+	 * Validates the book has entries and returns a structured response until integration ships.
+	 */
+	async submitMonthlyNotarialBook(
+		enpUserId: string,
+		input: SubmitMonthlyNotarialBook
+	): Promise<SubmitMonthlyNotarialBookResult> {
+		const acts = await this.findAllForEnp(enpUserId)
+		const monthActs = acts.filter(
+			a => this.bookYearKeyFromExecutedAt(a.executedAt) === input.bookYearKey
+		)
+
+		if (monthActs.length === 0) {
+			throw new BadRequestException(
+				`No notarial entries found for ${this.formatMonthlyBookLabel(input.bookYearKey)}.`
+			)
+		}
+
+		const pendingSyncCount = monthActs.filter(
+			a => a.scStatus !== "synced" && a.scStatus !== "approved"
+		).length
+
+		const bookLabel = this.formatMonthlyBookLabel(input.bookYearKey)
+		const destinationLabel =
+			input.destination === "scp" ? "Supreme Court Portal (SCP)" : "Electronic Notary Archive (ENA)"
+
+		this.log.log(
+			`Monthly notarial book submit placeholder: enp=${enpUserId} book=${input.bookYearKey} destination=${input.destination} entries=${monthActs.length}`
+		)
+
+		return {
+			status: "placeholder",
+			message: `Monthly book submission to ${destinationLabel} is not yet connected. ${monthActs.length} ${monthActs.length === 1 ? "entry" : "entries"} in ${bookLabel} would be submitted when integration is enabled.`,
+			bookLabel,
+			entryCount: monthActs.length,
+			pendingSyncCount,
+			destination: input.destination,
+			submittedAt: new Date().toISOString(),
 		}
 	}
 

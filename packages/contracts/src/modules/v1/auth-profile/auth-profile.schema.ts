@@ -53,7 +53,7 @@ export const UserProfileSchema = z.object({
 	mcleNumber: z.string().nullable(),
 	/** MCLE compliance date (`YYYY-MM-DD`) */
 	mcleDate: z.string().nullable(),
-	/** Home / residential address (ENP) */
+	/** Home / residential address (client principals and ENP) */
 	residentialAddress: z.string().nullable(),
 	/** Notarial commission jurisdiction (ENP); stored with region/city */
 	commissionArea: z.string().nullable(),

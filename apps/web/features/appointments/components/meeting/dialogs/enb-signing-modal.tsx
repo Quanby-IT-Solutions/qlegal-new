@@ -4,10 +4,10 @@ import * as React from "react"
 import { Loading03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { MeetingEnbSignatureRequest } from "@repo/contracts"
 import {
 	IEN_ATTESTATION_CHECKBOX_LABEL,
 	notarialAttestationTextFor,
+	type MeetingEnbSignatureRequest,
 	type NotarialAttestationActType,
 	type NotarialAttestationSessionMode,
 } from "@repo/contracts"
