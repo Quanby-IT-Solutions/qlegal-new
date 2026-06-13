@@ -9,8 +9,12 @@ import { AffidavitOfDiscrepancyEditor } from "@/features/legal-templates/compone
 import { SwornAffidavitNameDiscrepancyEditor } from "@/features/legal-templates/components/sworn-affidavit-name-discrepancy-editor"
 import { AffidavitOfUndertakingEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-editor"
 import { AffidavitOfUndertakingWithMinorEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-with-minor-editor"
+import { AffidavitOfUndertakingPsaBirthMarriageCertificateEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-psa-birth-marriage-certificate-editor"
+import { VerificationAndCertificationAgainstForumShoppingEditor } from "@/features/legal-templates/components/verification-and-certification-against-forum-shopping-editor"
 import { SwornStatementAssetsLiabilitiesNetWorthEditor } from "@/features/legal-templates/components/sworn-statement-assets-liabilities-net-worth-editor"
 import { AffidavitOfDesistanceEditor } from "@/features/legal-templates/components/affidavit-of-desistance-editor"
+import { PetitionForVoluntaryConfinementTreatmentEditor } from "@/features/legal-templates/components/petition-for-voluntary-confinement-treatment-editor"
+import { GsisBoardOfTrusteesPetitionEditor } from "@/features/legal-templates/components/gsis-board-of-trustees-petition-editor"
 
 // ── SVG icon for document templates ──────────────────────────────────────────
 function TemplateIcon({ className }: { className?: string }) {
@@ -101,6 +105,22 @@ export function LegalTemplatesHub() {
 
 	if (activeTemplate === "affidavit-of-undertaking-with-minor") {
 		return <AffidavitOfUndertakingWithMinorEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "affidavit-of-undertaking-psa-birth-marriage-certificate") {
+		return <AffidavitOfUndertakingPsaBirthMarriageCertificateEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "verification-and-certification-against-forum-shopping") {
+		return <VerificationAndCertificationAgainstForumShoppingEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "petition-for-voluntary-confinement-treatment") {
+		return <PetitionForVoluntaryConfinementTreatmentEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "gsis-board-of-trustees-petition") {
+		return <GsisBoardOfTrusteesPetitionEditor onBack={handleBack} />
 	}
 
 	if (activeTemplate === "sworn-statement-assets-liabilities-net-worth") {
