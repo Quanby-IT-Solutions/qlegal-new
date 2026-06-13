@@ -94,6 +94,8 @@ export type {
 	QuicksignProject,
 } from "./modules/v1/quicksign/quicksign.schema.js"
 export type {
+	CreateCtcPaymentResult,
+	CtcPaymentStatus,
 	RequestCertifiedTrueCopy,
 	SignedDocument,
 	SignedDocumentCtcRequest,
@@ -114,6 +116,8 @@ export type {
 	UpsertProtestProceedings,
 } from "./modules/v1/registry/registry.schema.js"
 export type {
+	CtcComplianceForm,
+	CtcPaymentMethod,
 	EnbEntryLookupResult,
 	LookupEnbEntryForAccess,
 	SubmitVirtualEnbAccessRequest,

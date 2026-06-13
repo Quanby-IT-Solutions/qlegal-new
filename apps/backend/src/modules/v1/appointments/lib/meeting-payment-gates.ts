@@ -46,6 +46,22 @@ async function findSucceededMeetingPaymentIntent(appointmentId: string) {
 	return row ?? null
 }
 
+async function findSucceededCtcPaymentIntent(requestId: string) {
+	const [row] = await db
+		.select({ id: paymentIntents.id })
+		.from(paymentIntents)
+		.where(
+			and(
+				eq(paymentIntents.enbAccessRequestId, requestId),
+				eq(paymentIntents.purpose, "ctc_request"),
+				eq(paymentIntents.status, "succeeded")
+			)
+		)
+		.orderBy(desc(paymentIntents.paidAt))
+		.limit(1)
+	return row ?? null
+}
+
 /**
  * ENP may always view notarized PDFs. Clients and witnesses (everyone else) must wait until
  * session fees are paid when document fees are required. After the session ends, principals
@@ -82,7 +98,10 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 		documentFileObjectId
 	) {
 		const [granted] = await db
-			.select({ id: enbAccessRequests.id })
+			.select({
+				id: enbAccessRequests.id,
+				requesterPaymentMethod: enbAccessRequests.requesterPaymentMethod,
+			})
 			.from(enbAccessRequests)
 			.where(
 				and(
@@ -99,6 +118,16 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 				message:
 					"View and download are available after your notary approves your certified true copy request",
 			})
+		}
+
+		if (granted.requesterPaymentMethod === "online") {
+			const paid = await findSucceededCtcPaymentIntent(granted.id)
+			if (!paid) {
+				throw new ORPCError("FORBIDDEN", {
+					message:
+						"Complete your certified true copy fee payment before viewing or downloading this document",
+				})
+			}
 		}
 	}
 }

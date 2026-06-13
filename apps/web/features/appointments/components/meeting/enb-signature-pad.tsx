@@ -1,18 +1,10 @@
 "use client"
 
 import * as React from "react"
-import dynamic from "next/dynamic"
+import SignatureCanvas from "react-signature-canvas"
 
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-
-import "@syncfusion/ej2-base/styles/material.css"
-import "@syncfusion/ej2-inputs/styles/material.css"
-
-const SignatureComponent = dynamic(
-	() => import("@syncfusion/ej2-react-inputs").then(m => m.SignatureComponent),
-	{ ssr: false }
-)
 
 export type EnbSignaturePadHandle = {
 	getSignatureDataUrl: () => string | null
@@ -21,66 +13,115 @@ export type EnbSignaturePadHandle = {
 
 export const EnbSignaturePad = React.forwardRef<
 	EnbSignaturePadHandle,
-	{ disabled?: boolean; className?: string; padHeight?: number }
->(function EnbSignaturePad({ disabled, className, padHeight = 140 }, ref) {
-	const signatureRef = React.useRef<any>(null)
-	const [ready, setReady] = React.useState(false)
+	{
+		disabled?: boolean
+		className?: string
+		padHeight?: number
+		/** Bump when a parent dialog opens so the canvas sizes after layout. */
+		layoutKey?: string | number | boolean | null
+	}
+>(function EnbSignaturePad({ disabled, className, padHeight = 140, layoutKey = null }, ref) {
+	const containerRef = React.useRef<HTMLDivElement>(null)
+	const padRef = React.useRef<SignatureCanvas | null>(null)
+	const lastWidthRef = React.useRef(0)
+	const [strokeColor, setStrokeColor] = React.useState("#f5f2fa")
+	const [padBackground, setPadBackground] = React.useState("#0b0414")
+
+	React.useLayoutEffect(() => {
+		const root = getComputedStyle(document.documentElement)
+		const fg = root.getPropertyValue("--foreground").trim()
+		const bg = root.getPropertyValue("--background").trim()
+		if (fg) setStrokeColor(fg)
+		if (bg) setPadBackground(bg)
+	}, [])
+
+	const fitCanvas = React.useCallback(
+		(force = false) => {
+			const container = containerRef.current
+			const pad = padRef.current
+			if (!container || !pad) return
+
+			const width = container.clientWidth
+			if (width < 1) return
+			if (!force && Math.abs(width - lastWidthRef.current) < 2 && lastWidthRef.current > 0) {
+				return
+			}
+			lastWidthRef.current = width
+
+			const canvas = pad.getCanvas()
+			const ratio = Math.max(window.devicePixelRatio || 1, 1)
+			canvas.width = Math.floor(width * ratio)
+			canvas.height = Math.floor(padHeight * ratio)
+			canvas.style.width = `${width}px`
+			canvas.style.height = `${padHeight}px`
+
+			const ctx = canvas.getContext("2d")
+			if (ctx) {
+				ctx.setTransform(1, 0, 0, 1, 0, 0)
+				ctx.scale(ratio, ratio)
+			}
+		},
+		[padHeight]
+	)
+
+	React.useLayoutEffect(() => {
+		lastWidthRef.current = 0
+		fitCanvas(true)
+		const id = window.requestAnimationFrame(() => fitCanvas(true))
+		return () => window.cancelAnimationFrame(id)
+	}, [fitCanvas, layoutKey])
 
 	React.useEffect(() => {
-		setReady(true)
-	}, [])
+		const container = containerRef.current
+		if (!container) return
+		const observer = new ResizeObserver(() => fitCanvas(false))
+		observer.observe(container)
+		return () => observer.disconnect()
+	}, [fitCanvas])
 
 	React.useImperativeHandle(ref, () => ({
 		getSignatureDataUrl: () => {
-			const instance = signatureRef.current
-			if (!instance) return null
-			if (typeof instance.isEmpty === "function" && instance.isEmpty()) return null
-			const data = instance.getSignature?.("Png")
-			return typeof data === "string" && data.length > 32 ? data : null
+			const pad = padRef.current
+			if (!pad || pad.isEmpty()) return null
+			const data = pad.toDataURL("image/png")
+			return data.length > 32 ? data : null
 		},
 		clear: () => {
-			signatureRef.current?.clear?.()
+			padRef.current?.clear()
 		},
 	}))
 
 	return (
 		<div className={cn("space-y-2", className)}>
-			<p className="text-muted-foreground text-xs">Draw your signature below</p>
+			<p className="text-muted-foreground text-sm">Draw your signature below</p>
 			<div
+				ref={containerRef}
 				className={cn(
-					"border-border bg-background overflow-hidden rounded-md border",
+					"border-border bg-background w-full overflow-hidden rounded-md border",
 					disabled && "pointer-events-none opacity-60"
 				)}
+				style={{ height: padHeight }}
 			>
-				{ready ? (
-					<SignatureComponent
-						ref={signatureRef}
-						id="enb-signature-pad"
-						height={`${padHeight}px`}
-						width="100%"
-						strokeColor="#111827"
-						backgroundColor="#ffffff"
-						minStrokeWidth={0.5}
-						maxStrokeWidth={2.5}
-						velocity={0.7}
-					/>
-				) : (
-					<div
-						className="text-muted-foreground flex items-center justify-center text-xs"
-						style={{ height: padHeight }}
-					>
-						Loading signature pad…
-					</div>
-				)}
+				<SignatureCanvas
+					ref={padRef}
+					penColor={strokeColor}
+					backgroundColor={padBackground}
+					minWidth={0.5}
+					maxWidth={2.5}
+					velocityFilterWeight={0.7}
+					canvasProps={{
+						className: "block w-full touch-none",
+						"aria-label": "Signature pad",
+					}}
+				/>
 			</div>
 			<div className="flex justify-end">
 				<Button
 					type="button"
 					variant="ghost"
 					size="sm"
-					className="text-xs"
 					disabled={disabled}
-					onClick={() => signatureRef.current?.clear?.()}
+					onClick={() => padRef.current?.clear()}
 				>
 					Clear signature
 				</Button>

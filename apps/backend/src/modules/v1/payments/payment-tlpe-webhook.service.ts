@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger } from "@nestjs/common"
 import { eq } from "drizzle-orm"
 
-import { appointments, paymentIntents } from "@repo/db/schema"
+import { appointments, enbAccessRequests, paymentIntents } from "@repo/db/schema"
 
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
@@ -65,10 +65,6 @@ export class PaymentTlpeWebhookService {
 			this.log.warn(`TLPE webhook for non-TLPE intent ${intent.id} (provider=${intent.provider})`)
 			return
 		}
-		if (intent.purpose !== "meeting_session") {
-			this.log.warn(`TLPE webhook for non-meeting intent ${intent.id}`)
-			return
-		}
 		if (intent.status === "succeeded") return
 
 		const now = new Date()
@@ -81,6 +77,33 @@ export class PaymentTlpeWebhookService {
 				...(transactionId && !intent.externalId ? { externalId: transactionId } : {}),
 			})
 			.where(eq(paymentIntents.id, intent.id))
+
+		if (intent.purpose === "ctc_request") {
+			const requestId = intent.enbAccessRequestId
+			if (!requestId) return
+
+			const [request] = await db
+				.select({
+					requesterUserId: enbAccessRequests.requesterUserId,
+					enpUserId: enbAccessRequests.enpUserId,
+				})
+				.from(enbAccessRequests)
+				.where(eq(enbAccessRequests.id, requestId))
+				.limit(1)
+			if (!request?.requesterUserId) return
+
+			const payload = { requestId, status: "succeeded" as const }
+			this.events.emitToUser(request.requesterUserId, "signed:ctc-payment-updated", payload)
+			if (request.enpUserId !== request.requesterUserId) {
+				this.events.emitToUser(request.enpUserId, "signed:ctc-payment-updated", payload)
+			}
+			return
+		}
+
+		if (intent.purpose !== "meeting_session") {
+			this.log.warn(`TLPE webhook for unsupported intent purpose ${intent.id} (${intent.purpose})`)
+			return
+		}
 
 		const appointmentId = intent.appointmentId
 		if (!appointmentId) return

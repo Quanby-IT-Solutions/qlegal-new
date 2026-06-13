@@ -8,12 +8,21 @@ import type { SignedDocumentCtcRequest } from "@repo/contracts"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
+import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
 	openNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 import { env } from "@/env"
+
+import { CtcPaymentPanel } from "./ctc-payment-panel"
 
 interface SignedDocumentActionsProps {
 	appointmentId: string
@@ -33,6 +42,13 @@ function ctcStatusBadge(ctc: SignedDocumentCtcRequest | null) {
 		)
 	}
 	if (ctc.outcome === "granted") {
+		if (ctc.paymentRequired && !ctc.paymentPaid) {
+			return (
+				<Badge variant="outline" className="text-[10px]">
+					CTC approved · payment due
+				</Badge>
+			)
+		}
 		return (
 			<Badge className="text-[10px]" title="Contact your notary to receive the certified copy">
 				CTC approved
@@ -62,10 +78,12 @@ export function SignedDocumentActions({
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
 
 	const [opening, setOpening] = React.useState(false)
+	const [payOpen, setPayOpen] = React.useState(false)
 	const ctcPending = ctcRequest?.outcome === "pending"
 	const ctcGranted = ctcRequest?.outcome === "granted"
+	const paymentDue = Boolean(ctcRequest?.paymentRequired && !ctcRequest?.paymentPaid)
 	const canRequestCtc = !ctcPending && !ctcGranted
-	const canViewNotarizedPdf = ctcGranted
+	const canViewNotarizedPdf = ctcGranted && !paymentDue
 
 	async function handleViewNotarizedPdf() {
 		setOpening(true)
@@ -118,6 +136,11 @@ export function SignedDocumentActions({
 				<VerifyDocumentLink variant="ghost" size="sm">
 					Verify
 				</VerifyDocumentLink>
+				{paymentDue && ctcRequest ? (
+					<Button type="button" size="sm" onClick={() => setPayOpen(true)}>
+						Pay CTC fee
+					</Button>
+				) : null}
 				{canRequestCtc ? (
 					<Button
 						type="button"
@@ -133,7 +156,13 @@ export function SignedDocumentActions({
 			{ctcRequest ? (
 				<div className="flex flex-col items-start gap-1 sm:items-end">
 					{ctcStatusBadge(ctcRequest)}
-					{ctcRequest.outcome === "granted" ? (
+					{ctcRequest.outcome === "granted" && paymentDue ? (
+						<p className="text-muted-foreground max-w-sm text-right text-[11px] leading-relaxed">
+							Your notary approved this request. Pay the certified true copy fee to unlock view and
+							download.
+						</p>
+					) : null}
+					{ctcRequest.outcome === "granted" && !paymentDue ? (
 						<p className="text-muted-foreground max-w-sm text-right text-[11px] leading-relaxed">
 							Your notary approved this request. View and download are now available.
 						</p>
@@ -141,7 +170,8 @@ export function SignedDocumentActions({
 					{ctcRequest.outcome === "pending" ? (
 						<p className="text-muted-foreground max-w-sm text-right text-[11px] leading-relaxed">
 							Your certified true copy request is pending notary approval. View and download unlock
-							after approval.
+							after approval
+							{ctcRequest.paymentRequired ? " and online payment" : ""}.
 						</p>
 					) : null}
 					{ctcRequest.outcome === "refused" && ctcRequest.refusalReason ? (
@@ -161,6 +191,20 @@ export function SignedDocumentActions({
 						</Button>
 					) : null}
 				</div>
+			) : null}
+
+			{ctcRequest && paymentDue ? (
+				<Dialog open={payOpen} onOpenChange={setPayOpen}>
+					<DialogContent className="max-w-lg gap-4 sm:max-w-xl">
+						<DialogHeader className="text-left">
+							<DialogTitle className="text-sm">Pay certified true copy fee</DialogTitle>
+							<DialogDescription className="text-xs">
+								Complete payment through AltPayNet for {documentTitle}.
+							</DialogDescription>
+						</DialogHeader>
+						<CtcPaymentPanel requestId={ctcRequest.id} onPaid={() => setPayOpen(false)} />
+					</DialogContent>
+				</Dialog>
 			) : null}
 		</div>
 	)
