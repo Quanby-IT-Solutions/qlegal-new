@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { ActTypeEnum } from "../shared/enums.js"
+import { ActTypeEnum, PaymentIntentStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
 
 export const RegistryCompletionStatusEnum = z.enum(["completed", "incomplete"])
@@ -109,10 +109,35 @@ export const SubmitVirtualEnbAccessRequestSchema = z
 		}
 	)
 
+export const CtcPaymentMethodEnum = z.enum(["cash", "online"])
+
+export type CtcPaymentMethod = z.infer<typeof CtcPaymentMethodEnum>
+
+/** ENP compliance form completed before granting a certified true copy. */
+export const CtcComplianceFormSchema = z.object({
+	requestingPartyIdentityCheck: z.string().min(1).max(500),
+	notarialActDate: z.string().min(1).max(100),
+	documentType: z.string().min(1).max(500),
+	principalNames: z.string().min(1).max(2000),
+	witnessNames: z.string().max(2000).optional(),
+	purposeOfRequest: z.string().min(1).max(2000),
+	entryRequested: z.string().min(1).max(200),
+	lawEnforcementCourtOrderAttached: z.boolean(),
+	lawEnforcementNotes: z.string().max(2000).optional(),
+	paymentMethod: CtcPaymentMethodEnum,
+})
+
 export const DecideEnbAccessRequestSchema = z.object({
 	id: z.string().min(1),
 	outcome: z.enum(["granted", "refused"]),
 	refusalReason: z.string().max(2000).optional(),
+	ctcCompliance: CtcComplianceFormSchema.optional(),
+	enpSignatureImageData: z
+		.string()
+		.min(32)
+		.max(600_000)
+		.refine(v => v.startsWith("data:image/"), "Signature image must be a data URL")
+		.optional(),
 })
 
 export const EnbAccessRequestSchema = z.object({
@@ -131,8 +156,13 @@ export const EnbAccessRequestSchema = z.object({
 	requesterSignatureImageData: z.string().nullable(),
 	requesterSignatureFileObjectId: z.string().nullable(),
 	identityEvidenceFileObjectId: z.string().nullable(),
+	requesterPaymentMethod: CtcPaymentMethodEnum.nullable().optional(),
+	paymentIntentId: z.string().nullable().optional(),
+	ctcPaymentStatus: PaymentIntentStatusEnum.nullable().optional(),
 	outcome: EnbAccessRequestOutcomeEnum,
 	refusalReason: z.string().nullable(),
+	enpSignatureImageData: z.string().nullable(),
+	ctcComplianceForm: CtcComplianceFormSchema.nullable(),
 	requestedAt: z.string(),
 	decidedAt: z.string().nullable(),
 	registryActTitle: z.string().nullable(),
@@ -144,6 +174,7 @@ export type ProtestProceedings = z.infer<typeof ProtestProceedingsSchema>
 export type UpsertProtestProceedings = z.infer<typeof UpsertProtestProceedingsSchema>
 export type RecordIncompleteAct = z.infer<typeof RecordIncompleteActSchema>
 export type CreateEnbAccessRequest = z.infer<typeof CreateEnbAccessRequestSchema>
+export type CtcComplianceForm = z.infer<typeof CtcComplianceFormSchema>
 export type DecideEnbAccessRequest = z.infer<typeof DecideEnbAccessRequestSchema>
 export type EnbAccessRequest = z.infer<typeof EnbAccessRequestSchema>
 export type LookupEnbEntryForAccess = z.infer<typeof LookupEnbEntryForAccessSchema>

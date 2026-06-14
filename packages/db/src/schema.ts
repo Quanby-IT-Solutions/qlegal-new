@@ -565,7 +565,7 @@ export const paymentIntents = createTable(
 		purpose: t
 			.text("purpose")
 			.notNull()
-			.$type<"exam_retake" | "meeting_session" | "commission_hearing" | "other">(),
+			.$type<"exam_retake" | "meeting_session" | "commission_hearing" | "ctc_request" | "other">(),
 		provider: t
 			.text("provider")
 			.notNull()
@@ -577,6 +577,9 @@ export const paymentIntents = createTable(
 		hearingRoomId: t
 			.text("hearing_room_id")
 			.references((): AnyPgColumn => commissionHearingRooms.id, { onDelete: "set null" }),
+		enbAccessRequestId: t
+			.text("enb_access_request_id")
+			.references((): AnyPgColumn => enbAccessRequests.id, { onDelete: "set null" }),
 		externalId: t.text("external_id"),
 		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
 		paidAt: t.timestamp("paid_at"),
@@ -592,6 +595,7 @@ export const paymentIntents = createTable(
 		index("payment_intents_purpose_idx").on(t.purpose),
 		index("payment_intents_appointment_id_idx").on(t.appointmentId),
 		index("payment_intents_hearing_room_id_idx").on(t.hearingRoomId),
+		index("payment_intents_enb_access_request_id_idx").on(t.enbAccessRequestId),
 	]
 )
 
@@ -1075,7 +1079,7 @@ export const meetingEnbSignatureRequests = createTable(
 		documentTitle: t.text("document_title").notNull(),
 		status: t.text("status").notNull().default("pending").$type<"pending" | "signed">(),
 		signatureAcknowledgment: t.text("signature_acknowledgment"),
-		/** PNG data URL from Syncfusion signature pad. */
+		/** PNG data URL from in-app signature pad. */
 		signatureImageData: t.text("signature_image_data"),
 		signedAt: t.timestamp("signed_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
@@ -1135,6 +1139,28 @@ export const enbAccessRequests = createTable(
 			.default("pending")
 			.$type<"pending" | "granted" | "refused">(),
 		refusalReason: t.text("refusal_reason"),
+		/** ENP e-signature when granting a certified true copy (Rule 24-10-14-SC access log). */
+		enpSignatureImageData: t.text("enp_signature_image_data"),
+		/** ENP-completed CTC compliance form fields at grant time. */
+		ctcComplianceForm: t
+			.jsonb("ctc_compliance_form")
+			.$type<{
+				requestingPartyIdentityCheck: string
+				notarialActDate: string
+				documentType: string
+				principalNames: string
+				witnessNames: string | null
+				purposeOfRequest: string
+				entryRequested: string
+				lawEnforcementCourtOrderAttached: boolean
+				lawEnforcementNotes: string | null
+				paymentMethod: "cash" | "online"
+			}>(),
+		/** Client-selected payment method when requesting a certified true copy. */
+		requesterPaymentMethod: t.text("requester_payment_method").$type<"cash" | "online" | null>(),
+		paymentIntentId: t
+			.text("payment_intent_id")
+			.references(() => paymentIntents.id, { onDelete: "set null" }),
 		requestedAt: t.timestamp("requested_at").notNull().defaultNow(),
 		decidedAt: t.timestamp("decided_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),

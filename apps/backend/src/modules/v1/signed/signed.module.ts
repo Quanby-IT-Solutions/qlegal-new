@@ -1,13 +1,17 @@
 import { Module } from "@nestjs/common"
 
-import { RegistryModule } from "@/modules/v1/registry/registry.module"
+import { TlpeModule } from "@/services/tlpe/tlpe.module"
 
+import { EventsModule } from "../events/events.module"
+import { RegistryModule } from "../registry/registry.module"
+import { CtcPaymentService } from "./ctc-payment.service"
 import { SignedController } from "./signed.controller"
 import { SignedService } from "./signed.service"
 
 @Module({
-	imports: [RegistryModule],
+	imports: [RegistryModule, TlpeModule, EventsModule],
 	controllers: [SignedController],
-	providers: [SignedService],
+	providers: [SignedService, CtcPaymentService],
+	exports: [CtcPaymentService],
 })
 export class SignedModule {}

@@ -4,7 +4,7 @@ import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { SignedDocument, UserProfile } from "@repo/contracts"
+import type { CtcPaymentMethod, SignedDocument, UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Card, CardContent } from "@/core/components/ui/card"
@@ -89,14 +89,22 @@ export function SignedContent() {
 
 	React.useEffect(() => {
 		if (!isClient) return
-		const off = subscribeQlegalEvent("appointments:updated", payload => {
+		const offUpdated = subscribeQlegalEvent("appointments:updated", payload => {
 			if (payload.status === "ended") {
 				void queryClient.invalidateQueries({
 					queryKey: signedApi.signed.listDocuments.key(),
 				})
 			}
 		})
-		return off
+		const offPayment = subscribeQlegalEvent("signed:ctc-payment-updated", () => {
+			void queryClient.invalidateQueries({
+				queryKey: signedApi.signed.listDocuments.key(),
+			})
+		})
+		return () => {
+			offUpdated()
+			offPayment()
+		}
 	}, [isClient, queryClient])
 	const grouped = React.useMemo(() => {
 		const docs = Array.isArray(listQ.data) ? (listQ.data as SignedDocument[]) : []
@@ -106,7 +114,7 @@ export function SignedContent() {
 	async function submitCtcRequest(input: {
 		requesterAddress: string
 		lawfulPurpose: string
-		signatureImageData: string
+		paymentMethod: CtcPaymentMethod
 	}) {
 		if (!ctcTarget) return
 		try {
@@ -115,7 +123,13 @@ export function SignedContent() {
 				documentFileId: ctcTarget.documentFileId,
 				...input,
 			})
-			toast.success("Certified true copy request sent to your notary.")
+			if (input.paymentMethod === "online") {
+				toast.success(
+					"Certified true copy request sent. Pay from this page after your notary approves."
+				)
+			} else {
+				toast.success("Certified true copy request sent to your notary.")
+			}
 			setCtcTarget(null)
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not submit your request."))
@@ -175,7 +189,7 @@ export function SignedContent() {
 			<div className="bg-muted/40 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
 				<p className="text-muted-foreground">
 					Request a certified true copy for each document you need. View and download unlock after
-					your notary approves. You can also verify a notarized PDF on our public checker.
+					your notary approves. Online payments are collected on this page before access is granted.
 				</p>
 				<VerifyDocumentLink variant="secondary">Verify a document</VerifyDocumentLink>
 			</div>

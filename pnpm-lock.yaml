@@ -366,15 +366,6 @@ importers:
       '@repo/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@syncfusion/ej2-base':
-        specifier: ^33.2.3
-        version: 33.2.3
-      '@syncfusion/ej2-inputs':
-        specifier: ^33.2.10
-        version: 33.2.10
-      '@syncfusion/ej2-react-inputs':
-        specifier: ^33.2.10
-        version: 33.2.10
       '@t3-oss/env-nextjs':
         specifier: 'catalog:'
         version: 0.13.10(typescript@5.9.3)(zod@4.3.5)
@@ -438,6 +429,9 @@ importers:
       react-resizable-panels:
         specifier: ^4.3.0
         version: 4.3.0(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
+      react-signature-canvas:
+        specifier: ^1.0.7
+        version: 1.0.7(prop-types@15.8.1)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
       recharts:
         specifier: 3.8.0
         version: 3.8.0(@types/react@19.2.7)(react-dom@19.2.3(react@19.2.3))(react-is@18.3.1)(react@19.2.3)(redux@5.0.1)
@@ -496,6 +490,9 @@ importers:
       '@types/react-dom':
         specifier: 19.2.3
         version: 19.2.3(@types/react@19.2.7)
+      '@types/react-signature-canvas':
+        specifier: ^1.0.7
+        version: 1.0.7
       '@vitejs/plugin-react':
         specifier: ^6.0.1
         version: 6.0.1(babel-plugin-react-compiler@1.0.0)(vite@8.0.3(@emnapi/core@1.5.0)(@emnapi/runtime@1.5.0)(@types/node@22.19.3)(esbuild@0.27.2)(jiti@2.6.1)(terser@5.44.0)(tsx@4.21.0))
@@ -3561,31 +3558,6 @@ packages:
   '@swc/types@0.1.25':
     resolution: {integrity: sha512-iAoY/qRhNH8a/hBvm3zKj9qQ4oc2+3w1unPJa2XvTK3XjeLXtzcCingVPw/9e5mn1+0yPqxcBGp9Jf0pkfMb1g==}
 
-  '@syncfusion/ej2-base@33.2.3':
-    resolution: {integrity: sha512-EmBGfKdf+4qmqRPjjjiVnYM/3WEuHaoXNYqYp6bzrwQXARzqgLXgvo+hQkGnRE6ge7WbHMkPkCGyfFxJOufZcw==}
-    hasBin: true
-
-  '@syncfusion/ej2-buttons@33.2.5':
-    resolution: {integrity: sha512-VXqWy3GS0+5i2KWCCwe9RhwSY4UiMIpVdUsYr0m92qL4m+ne/Yjcqa/NSRXLzZ8HhBjZYfF6ljr8c5WuILtMCQ==}
-
-  '@syncfusion/ej2-icons@33.2.3':
-    resolution: {integrity: sha512-9Y8zZPQCvQuk64p5J5Gp4uX1kH3pjNJd5Ho8qP8jOSfk90FBeSQ9O4CjcMbcNtZ9KLIajLU3gytV98R6FGE+OA==}
-
-  '@syncfusion/ej2-inputs@33.2.10':
-    resolution: {integrity: sha512-YfNwu5JOQ/wQE9PfVN9tRO3JyeAl3vKiXyq7JnhM3d/m+jTc4qdpdoTknwveJWbKEdubhfxyupgpKPH3fvyHaw==}
-
-  '@syncfusion/ej2-popups@33.2.7':
-    resolution: {integrity: sha512-KtTYiDOtvzuXnt3lNJlUrBKTxV8M+JID0XTEHvGmy8YjxorJ+TMvHxzW4WTizdeLxcHf/bzCLCc49P9uxZSTgg==}
-
-  '@syncfusion/ej2-react-base@33.2.3':
-    resolution: {integrity: sha512-QgEuZ8ZZBGo6HQNu2VGyYKakY9KYshQDTw+2wmmTDWZZNilbmi5OYXEdscIenrUur7fmsOGVOswv6xYTnuyf3g==}
-
-  '@syncfusion/ej2-react-inputs@33.2.10':
-    resolution: {integrity: sha512-Zwk0i3ocqrJA2FQDP72xIVNV46fBzNpXq0JRXId+BW/vYlX1SHeLk3jKhVBsgJpjkW84tCP4WG0T5Mt4jyJBbw==}
-
-  '@syncfusion/ej2-splitbuttons@33.2.6':
-    resolution: {integrity: sha512-jAV4YJYLky18UaLYng2OtJemcZBg5N7qjaE2rwPDVBDIe7jtXgXYTLCHRsSHezv3Q/K/7L1wA7eoBGl0csNFlg==}
-
   '@szmarczak/http-timer@5.0.1':
     resolution: {integrity: sha512-+PmQX0PiAYPMeVYe237LJAYvOMYW1j2rH5YROyS3b4CTVJum34HfRvKvAzozHAQG0TnHNdUfY9nCeUyRAs//cw==}
     engines: {node: '>=14.16'}
@@ -3994,6 +3966,9 @@ packages:
     peerDependencies:
       '@types/react': 19.2.7
 
+  '@types/react-signature-canvas@1.0.7':
+    resolution: {integrity: sha512-0ulzaUvcIQ0HdNB5fHj+KE7ztWhlhYRsi65TdPIRj/t+FD5Rr8NJKBv4/xLViz7HsUh/tgqsoyKeARrm9+gPIg==}
+
   '@types/react@19.2.7':
     resolution: {integrity: sha512-MWtvHrGZLFttgeEj28VXHxpmwYbor/ATPYbBfSFZEIRK0ecCFLl2Qo55z52Hss+UV9CRN7trSeq1zbgx7YDWWg==}
 
@@ -4005,6 +3980,9 @@ packages:
 
   '@types/serve-static@2.2.0':
     resolution: {integrity: sha512-8mam4H1NHLtu7nmtalF7eyBH14QyOASmcxHhSfEoRyr0nP/YdoesEtU+uSRvMe96TW/HPTtkoKqQLl53N7UXMQ==}
+
+  '@types/signature_pad@2.3.6':
+    resolution: {integrity: sha512-v3j92gCQJoxomHhd+yaG4Vsf8tRS/XbzWKqDv85UsqjMGy4zhokuwKe4b6vhbgncKkh+thF+gpz6+fypTtnFqQ==}
 
   '@types/stack-utils@2.0.3':
     resolution: {integrity: sha512-9aEbYZ3TbYMznPdcdr3SmIrLXwC/AKZXQeCf9Pgao5CKb8CyHuEX5jzWPTkvregvhRJHcpRO6BFoGW9ycaOkYw==}
@@ -7698,6 +7676,13 @@ packages:
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
 
+  react-signature-canvas@1.0.7:
+    resolution: {integrity: sha512-yo0x0uTMVmcClaqryuQu6F8xEVapk5zdM9/nuQ7GalDJWccoVNZPMmCFGK7U5r3I0mrEHPB9E5/rFSYUgZcfmA==}
+    peerDependencies:
+      prop-types: ^15.5.8
+      react: 0.14 - 19
+      react-dom: 0.14 - 19
+
   react-style-singleton@2.2.3:
     resolution: {integrity: sha512-b6jSvxvVnyptAiLjbkWLE/lOnR4lfTtDAl+eUC7RZy+QQWc6wRzIV2CE6xBuMmDxc2qIihtDCZD5NPOFl7fRBQ==}
     engines: {node: '>=10'}
@@ -7998,6 +7983,9 @@ packages:
   signal-exit@4.1.0:
     resolution: {integrity: sha512-bzyZ1e88w9O1iNJbKnOlvYTrWPDl46O1bG0D3XInv+9tkPrxrN8jUUTiFlDkkmKWgn1M6CfIA13SuGqOa9Korw==}
     engines: {node: '>=14'}
+
+  signature_pad@2.3.2:
+    resolution: {integrity: sha512-peYXLxOsIY6MES2TrRLDiNg2T++8gGbpP2yaC+6Ohtxr+a2dzoaqWosWDY9sWqTAAk6E/TyQO+LJw9zQwyu5kA==}
 
   simple-concat@1.0.1:
     resolution: {integrity: sha512-cSFtAPtRhljv69IK0hTVZQ+OfE9nePi/rtJmw5UjHeVyVroEqJXP1sFztKUy1qU+xvz3u/sfYJLa947b7nAN2Q==}
@@ -8395,6 +8383,9 @@ packages:
   tr46@6.0.0:
     resolution: {integrity: sha512-bLVMLPtstlZ4iMQHpFHTR7GAGj2jxi8Dg0s2h2MafAE4uSWF98FC/3MomU51iQAMf8/qDUbKWf5GxuvvVcXEhw==}
     engines: {node: '>=20'}
+
+  trim-canvas@0.1.2:
+    resolution: {integrity: sha512-nd4Ga3iLFV94mdhW9JFMLpQbHUyCQuhFOD71PEAt1NjtMD5wbZctzhX8c3agHNybMR5zXD1XTGoIEWk995E6pQ==}
 
   ts-api-utils@2.4.0:
     resolution: {integrity: sha512-3TaVTaAv2gTiMB35i3FiGJaRfwb3Pyn/j3m/bfAvGe8FB7CF6u+LMYqYlDh7reQf7UNvoTvdfAqHGmPGOSsPmA==}
@@ -12128,43 +12119,6 @@ snapshots:
     dependencies:
       '@swc/counter': 0.1.3
 
-  '@syncfusion/ej2-base@33.2.3':
-    dependencies:
-      '@syncfusion/ej2-icons': 33.2.3
-
-  '@syncfusion/ej2-buttons@33.2.5':
-    dependencies:
-      '@syncfusion/ej2-base': 33.2.3
-
-  '@syncfusion/ej2-icons@33.2.3': {}
-
-  '@syncfusion/ej2-inputs@33.2.10':
-    dependencies:
-      '@syncfusion/ej2-base': 33.2.3
-      '@syncfusion/ej2-buttons': 33.2.5
-      '@syncfusion/ej2-popups': 33.2.7
-      '@syncfusion/ej2-splitbuttons': 33.2.6
-
-  '@syncfusion/ej2-popups@33.2.7':
-    dependencies:
-      '@syncfusion/ej2-base': 33.2.3
-      '@syncfusion/ej2-buttons': 33.2.5
-
-  '@syncfusion/ej2-react-base@33.2.3':
-    dependencies:
-      '@syncfusion/ej2-base': 33.2.3
-
-  '@syncfusion/ej2-react-inputs@33.2.10':
-    dependencies:
-      '@syncfusion/ej2-base': 33.2.3
-      '@syncfusion/ej2-inputs': 33.2.10
-      '@syncfusion/ej2-react-base': 33.2.3
-
-  '@syncfusion/ej2-splitbuttons@33.2.6':
-    dependencies:
-      '@syncfusion/ej2-base': 33.2.3
-      '@syncfusion/ej2-popups': 33.2.7
-
   '@szmarczak/http-timer@5.0.1':
     dependencies:
       defer-to-connect: 2.0.1
@@ -12588,6 +12542,11 @@ snapshots:
     dependencies:
       '@types/react': 19.2.7
 
+  '@types/react-signature-canvas@1.0.7':
+    dependencies:
+      '@types/react': 19.2.7
+      '@types/signature_pad': 2.3.6
+
   '@types/react@19.2.7':
     dependencies:
       csstype: 3.2.3
@@ -12604,6 +12563,8 @@ snapshots:
     dependencies:
       '@types/http-errors': 2.0.5
       '@types/node': 22.19.3
+
+  '@types/signature_pad@2.3.6': {}
 
   '@types/stack-utils@2.0.3': {}
 
@@ -16642,6 +16603,14 @@ snapshots:
       react: 19.2.3
       react-dom: 19.2.3(react@19.2.3)
 
+  react-signature-canvas@1.0.7(prop-types@15.8.1)(react-dom@19.2.3(react@19.2.3))(react@19.2.3):
+    dependencies:
+      prop-types: 15.8.1
+      react: 19.2.3
+      react-dom: 19.2.3(react@19.2.3)
+      signature_pad: 2.3.2
+      trim-canvas: 0.1.2
+
   react-style-singleton@2.2.3(@types/react@19.2.7)(react@19.2.3):
     dependencies:
       get-nonce: 1.0.1
@@ -17031,6 +17000,8 @@ snapshots:
   signal-exit@3.0.7: {}
 
   signal-exit@4.1.0: {}
+
+  signature_pad@2.3.2: {}
 
   simple-concat@1.0.1:
     optional: true
@@ -17511,6 +17482,8 @@ snapshots:
   tr46@6.0.0:
     dependencies:
       punycode: 2.3.1
+
+  trim-canvas@0.1.2: {}
 
   ts-api-utils@2.4.0(typescript@5.9.3):
     dependencies:
