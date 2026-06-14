@@ -7,13 +7,14 @@ import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
 
+import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { Separator } from "@/core/components/ui/separator"
 import { Textarea } from "@/core/components/ui/textarea"
 import { TooltipProvider } from "@/core/components/ui/tooltip"
+import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
@@ -219,20 +220,53 @@ export function ProfilePageContent() {
 	const isCertified = isEnp && profile.certificateStatus === "active"
 	const showPersonalAddress = isClient || isEnp
 
-	return (
-		<div className="space-y-6">
-			<Card>
-				<CardHeader className="pb-2">
-					<CardTitle className="text-base">Account type</CardTitle>
-				</CardHeader>
-				<CardContent>
+	const accountTypeCard = (
+		<Card className={cn("border-border/80 shadow-sm", isEnp && "flex h-full flex-col")}>
+			<CardHeader className="pb-3">
+				<CardTitle className="text-base">Account type</CardTitle>
+			</CardHeader>
+			<CardContent className="space-y-4">
+				{isEnp ? (
+					<>
+						<div className="space-y-2">
+							<p className="text-muted-foreground text-xs font-medium">Role</p>
+							<Badge variant="secondary" className="h-7 px-3 text-sm font-semibold">
+								{roleDisplayLabel(profile.role)}
+							</Badge>
+						</div>
+						<p className="text-muted-foreground text-sm leading-relaxed">
+							Electronic Notary Public account with access to appointments, notarial book, and
+							document signing.
+						</p>
+					</>
+				) : (
 					<ReadOnlyField label="Role" value={roleDisplayLabel(profile.role)} />
-				</CardContent>
-			</Card>
+				)}
+			</CardContent>
+		</Card>
+	)
 
-			{profile.role === "client" || isEnpLike ? (
-				<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
-			) : null}
+	return (
+		<div className={isEnp ? "flex flex-col gap-5" : "space-y-6"}>
+			{isEnp ? (
+				<div className="grid gap-4 lg:grid-cols-12">
+					<div className="h-full lg:col-span-4 xl:col-span-3">{accountTypeCard}</div>
+					<div className="h-full lg:col-span-8 xl:col-span-9">
+						<IdentityVerificationCard
+							profile={profile}
+							onRefetch={refetchProfile}
+							className="flex h-full flex-col"
+						/>
+					</div>
+				</div>
+			) : (
+				<>
+					{accountTypeCard}
+					{profile.role === "client" || isEnpLike ? (
+						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
+					) : null}
+				</>
+			)}
 
 			{/* Personal information */}
 			<EditableCard title="Personal Information" onSave={savePersonal}>
@@ -527,41 +561,44 @@ export function ProfilePageContent() {
 			)}
 
 			{isEnp && (
-				<>
-					<Separator />
-					<EnpDocumentTypesCard />
-				</>
-			)}
+				<div
+					className={cn(
+						"grid gap-4",
+						isCertified ? "lg:grid-cols-3" : "grid-cols-1"
+					)}
+				>
+					<div className={cn(isCertified && "lg:col-span-2")}>
+						<EnpDocumentTypesCard />
+					</div>
 
-			{/* Download certificate — for certified ENPs */}
-			{isCertified && (
-				<>
-					<Separator />
-					<Card>
-						<CardHeader>
-							<CardTitle>Certificate</CardTitle>
-						</CardHeader>
-						<CardContent className="flex items-center gap-3">
-							<p className="text-muted-foreground flex-1 text-sm">
-								Your ENP certificate is available for download.
-							</p>
-							<Button
-								variant="outline"
-								onClick={() => {
-									if (isLmsCertificateDownloadAvailable(profile.certificateId)) {
-										void downloadLmsCertificate()
-										return
-									}
-									toast.message("Certificate PDF", {
-										description: "Download will be available from your certification record.",
-									})
-								}}
-							>
-								Download my certificate
-							</Button>
-						</CardContent>
-					</Card>
-				</>
+					{isCertified ? (
+						<Card className="border-border/80 shadow-sm">
+							<CardHeader>
+								<CardTitle>Certificate</CardTitle>
+							</CardHeader>
+							<CardContent className="space-y-4">
+								<p className="text-muted-foreground text-sm">
+									Your ENP certificate is available for download.
+								</p>
+								<Button
+									variant="outline"
+									className="w-full sm:w-auto"
+									onClick={() => {
+										if (isLmsCertificateDownloadAvailable(profile.certificateId)) {
+											void downloadLmsCertificate()
+											return
+										}
+										toast.message("Certificate PDF", {
+											description: "Download will be available from your certification record.",
+										})
+									}}
+								>
+									Download my certificate
+								</Button>
+							</CardContent>
+						</Card>
+					) : null}
+				</div>
 			)}
 		</div>
 	)

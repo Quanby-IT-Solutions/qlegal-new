@@ -6,7 +6,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { AnimatePresence, motion } from "framer-motion"
-import { useTheme } from "next-themes"
+import { useThemeTransition } from "@/core/context/theme-provider"
 
 import { Logo } from "@/core/components/logo"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
@@ -373,7 +373,7 @@ export function SiteNav({
 	const [userMenuOpen, setUserMenuOpen] = React.useState(false)
 	const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
 
-	const { resolvedTheme, setTheme } = useTheme()
+	const { resolvedTheme, setTheme } = useThemeTransition()
 	const signOut = useSignOutMutation()
 	const conversationsQuery = useConversationsQuery()
 
