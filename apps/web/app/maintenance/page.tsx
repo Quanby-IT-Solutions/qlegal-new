@@ -1,15 +1,8 @@
 import type { Metadata } from "next"
-import { WrenchIcon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+import Image from "next/image"
 
 import { env } from "@/env"
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/core/components/ui/card"
+import { Card, CardContent } from "@/core/components/ui/card"
 
 export const metadata: Metadata = {
 	title: "Under Maintenance",
@@ -53,17 +46,22 @@ export default async function MaintenancePage() {
 
 	return (
 		<main className="bg-background flex min-h-screen items-center justify-center p-6">
-			<Card className="w-full max-w-md text-center">
-				<CardHeader className="items-center gap-4">
-					<div className="bg-muted text-muted-foreground flex size-16 items-center justify-center rounded-full">
-						<HugeiconsIcon icon={WrenchIcon} className="size-8" strokeWidth={2} />
-					</div>
-					<CardTitle className="text-2xl">Under Maintenance</CardTitle>
-					<CardDescription className="text-base">{message}</CardDescription>
-				</CardHeader>
-				<CardContent>
+			<Card className="w-full max-w-lg overflow-hidden text-center">
+				<div className="bg-muted">
+					<Image
+						src="/under_maintenance.png"
+						alt="Under maintenance"
+						width={600}
+						height={400}
+						priority
+						className="h-auto w-full"
+					/>
+				</div>
+				<CardContent className="space-y-3 pt-6">
+					<h1 className="text-2xl font-semibold">We&apos;re Under Maintenance</h1>
+					<p className="text-muted-foreground text-base">{message}</p>
 					<p className="text-muted-foreground text-sm">
-						Thank you for your patience. This page will refresh access automatically once
+						Thank you for your patience — this page will restore access automatically once
 						maintenance is complete.
 					</p>
 				</CardContent>
