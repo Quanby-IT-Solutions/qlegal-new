@@ -42,6 +42,20 @@ export const MaintenanceDismissResponseSchema = z.object({
 	ok: z.literal(true),
 })
 
+/** Live maintenance-mode kill-switch state (public). */
+export const MaintenanceStatusSchema = z.object({
+	enabled: z.boolean(),
+	message: z.string().nullable(),
+})
+
+/** Admin payload to toggle the live maintenance-mode kill switch. */
+export const SetMaintenanceModeSchema = z.object({
+	enabled: z.boolean(),
+	message: z.string().max(2000).optional(),
+})
+
 export type MaintenanceAudience = z.infer<typeof MaintenanceAudienceEnum>
 export type MaintenanceWindow = z.infer<typeof MaintenanceWindowSchema>
 export type CreateMaintenanceWindowInput = z.infer<typeof CreateMaintenanceWindowSchema>
+export type MaintenanceStatus = z.infer<typeof MaintenanceStatusSchema>
+export type SetMaintenanceModeInput = z.infer<typeof SetMaintenanceModeSchema>

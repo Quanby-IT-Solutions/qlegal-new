@@ -4,7 +4,9 @@ import type {
 	AdminRegistryOversightEntry,
 	AdminUser,
 	CreateMaintenanceWindowInput,
+	MaintenanceStatus,
 	MaintenanceWindow,
+	SetMaintenanceModeInput,
 	SubOrg,
 	UserRole,
 } from "@repo/contracts"
@@ -170,6 +172,29 @@ export function useAdminMaintenanceWindowsQuery(includePast = false) {
 			input: { includePast },
 			staleTime: 30 * 1000,
 		}),
+	})
+}
+
+export function useMaintenanceStatusQuery() {
+	return useQuery<MaintenanceStatus>({
+		...api.maintenance.getStatus.queryOptions({
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useSetMaintenanceModeMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SetMaintenanceModeInput) =>
+			(
+				orpcClient as {
+					maintenance: { setMode: (input: SetMaintenanceModeInput) => Promise<MaintenanceStatus> }
+				}
+			).maintenance.setMode(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.maintenance.getStatus.key() })
+		},
 	})
 }
 

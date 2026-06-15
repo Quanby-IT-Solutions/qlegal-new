@@ -45,6 +45,10 @@ const config: NextConfig = {
 		"@t3-oss/env-nextjs",
 	],
 
+	images: {
+		localPatterns: [{ pathname: "/**" }],
+	},
+
 	typescript: { ignoreBuildErrors: true },
 	reactCompiler: true,
 

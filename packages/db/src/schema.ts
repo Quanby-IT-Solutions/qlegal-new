@@ -539,6 +539,22 @@ export const maintenanceWindows = createTable(
 	]
 )
 
+/**
+ * Live maintenance-mode kill switch (single row, id = "singleton").
+ * When `enabled` is true, the web middleware locks non-admins to `/maintenance`
+ * and the backend `MaintenanceGuard` returns 503 for non-admin routes.
+ * Distinct from `maintenanceWindows` (scheduled banner notices).
+ */
+export const maintenanceMode = createTable("maintenance_mode", t => ({
+	id: t.text("id").primaryKey().default("singleton"),
+	enabled: t.boolean("enabled").notNull().default(false),
+	message: t.text("message"),
+	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
+		onDelete: "set null",
+	}),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
 // ============================================================================
 // CERT EXAM + PAYMENTS (E3)
 // ============================================================================
@@ -881,6 +897,27 @@ export const quicksignSigners = createTable(
 	t => [
 		index("quicksign_signers_project_id_idx").on(t.projectId),
 		index("quicksign_signers_email_idx").on(t.email),
+	]
+)
+
+export const quicksignProjectDocumentTypes = createTable(
+	"quicksign_project_document_types",
+	t => ({
+		projectId: t
+			.text("project_id")
+			.notNull()
+			.references(() => quicksignProjects.id, { onDelete: "cascade" }),
+		enpDocumentTypeId: t
+			.text("enp_document_type_id")
+			.notNull()
+			.references(() => enpDocumentTypes.id, { onDelete: "restrict" }),
+		/** Freeze the price at QuickSign creation time for auditability. */
+		pricePhpSnapshot: t.integer("price_php_snapshot").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.projectId, t.enpDocumentTypeId] }),
+		index("quicksign_project_document_types_project_id_idx").on(t.projectId),
 	]
 )
 
@@ -1909,6 +1946,7 @@ export const relations = defineRelations(
 		complianceAccessLog,
 		complianceExports,
 		maintenanceWindows,
+		maintenanceMode,
 		paymentIntents,
 		examVersions,
 		examQuestions,
@@ -1927,8 +1965,12 @@ export const relations = defineRelations(
 		commissionHearingOppositions,
 		commissionHearingMessages,
 		commissionHearingRoomParticipants,
+		enpDocumentTypes,
+		appointmentDocumentTypes,
+		documentReviewRequestDocumentTypes,
 		quicksignProjects,
 		quicksignSigners,
+		quicksignProjectDocumentTypes,
 		ienNotarialAttestations,
 		meetingSignatureRequests,
 		meetingEnbSignatureRequests,
@@ -2204,11 +2246,22 @@ export const relations = defineRelations(
 				to: r.appointments.id,
 			}),
 			signers: r.many.quicksignSigners(),
+			documentTypes: r.many.quicksignProjectDocumentTypes(),
 		},
 		quicksignSigners: {
 			project: r.one.quicksignProjects({
 				from: r.quicksignSigners.projectId,
 				to: r.quicksignProjects.id,
+			}),
+		},
+		quicksignProjectDocumentTypes: {
+			project: r.one.quicksignProjects({
+				from: r.quicksignProjectDocumentTypes.projectId,
+				to: r.quicksignProjects.id,
+			}),
+			documentType: r.one.enpDocumentTypes({
+				from: r.quicksignProjectDocumentTypes.enpDocumentTypeId,
+				to: r.enpDocumentTypes.id,
 			}),
 		},
 		meetingSignatureRequests: {
@@ -2476,6 +2529,7 @@ export const schema = Object.assign(
 		complianceAccessLog,
 		complianceExports,
 		maintenanceWindows,
+		maintenanceMode,
 		paymentIntents,
 		examVersions,
 		examQuestions,
@@ -2494,8 +2548,12 @@ export const schema = Object.assign(
 		commissionHearingOppositions,
 		commissionHearingMessages,
 		commissionHearingRoomParticipants,
+		enpDocumentTypes,
+		appointmentDocumentTypes,
+		documentReviewRequestDocumentTypes,
 		quicksignProjects,
 		quicksignSigners,
+		quicksignProjectDocumentTypes,
 		ienNotarialAttestations,
 		meetingSignatureRequests,
 		meetingEnbSignatureRequests,
