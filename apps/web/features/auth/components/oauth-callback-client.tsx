@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { motion } from "framer-motion"
+import { motion } from "motion/react"
 
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"

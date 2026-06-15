@@ -5,8 +5,7 @@ import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { AnimatePresence, motion } from "framer-motion"
-import { useThemeTransition } from "@/core/context/theme-provider"
+import { AnimatePresence, motion } from "motion/react"
 
 import { Logo } from "@/core/components/logo"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
@@ -17,6 +16,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/core/components/ui/dropdown-menu"
+import { useThemeTransition } from "@/core/context/theme-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"

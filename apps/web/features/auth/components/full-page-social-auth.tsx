@@ -4,7 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { motion } from "framer-motion"
+import { motion } from "motion/react"
 
 import { getApiUrl, getAppUrl } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"

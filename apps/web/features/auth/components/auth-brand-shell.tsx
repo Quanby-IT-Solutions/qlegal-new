@@ -2,7 +2,8 @@
 
 import * as React from "react"
 import Image from "next/image"
-import { motion } from "framer-motion"
+import { motion } from "motion/react"
+
 import { useThemeTransition } from "@/core/context/theme-provider"
 
 interface AuthBrandShellProps {
