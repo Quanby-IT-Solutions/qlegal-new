@@ -8,6 +8,8 @@ import {
 	appointmentDocuments,
 	appointments,
 	clientProfiles,
+	documentReviewRequestFiles,
+	documentReviewRequests,
 	enpDocumentTypes,
 	enpProfiles,
 	meetingSignatureRequests,
@@ -50,6 +52,14 @@ function formatEnpName(row: {
 }): string {
 	const parts = [row.prefix, row.firstName, row.lastName, row.suffix].filter(Boolean)
 	return parts.join(" ").trim() || "ENP"
+}
+
+function splitDisplayName(name: string): { firstName: string; lastName: string } {
+	const trimmed = name.trim()
+	const parts = trimmed.split(/\s+/).filter(Boolean)
+	if (parts.length === 0) return { firstName: "Client", lastName: "." }
+	if (parts.length === 1) return { firstName: parts[0]!, lastName: "." }
+	return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") }
 }
 
 function throwQuicksign(
@@ -481,9 +491,17 @@ export class QuicksignService {
 		if (!row.doconchainProjectUuid) {
 			throwQuicksign("INVALID_STATE", "DOCONCHAIN project is not ready yet")
 		}
-		const signers = await this.loadSigners(id)
+		let signers = await this.loadSigners(id)
 		const enp = await this.loadEnpRow(ctx.userId)
 		if (!enp) throw new ORPCError("BAD_REQUEST", { message: "ENP profile missing" })
+
+		if (signers.length === 0) {
+			const reviewSigner = await this.resolveReviewClientSignerForProject(id)
+			if (reviewSigner) {
+				await this.registerSigner(row, reviewSigner, ctx.userId, 1)
+				signers = await this.loadSigners(id)
+			}
+		}
 
 		this.dc.clearTokenCacheForEmail(enp.email)
 		const orgFb = doconchainOrgEmailFallback()
@@ -582,6 +600,43 @@ export class QuicksignService {
 			this.log.debug(
 				`DC addSigner quicksign pre-plot project=…${args.projectUuid.slice(-8)} seq=${i + 1} email=${signer.email} type=${isEnpSigner ? "ME" : "GUEST"}`
 			)
+		}
+	}
+
+	private async resolveReviewClientSignerForProject(
+		projectId: string
+	): Promise<{ firstName: string; lastName: string; email: string } | null> {
+		const [row] = await db
+			.select({
+				email: users.email,
+				firstName: clientProfiles.firstName,
+				lastName: clientProfiles.lastName,
+				userName: users.name,
+			})
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.innerJoin(users, eq(users.id, documentReviewRequests.clientUserId))
+			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
+			.where(eq(documentReviewRequestFiles.quicksignProjectId, projectId))
+			.limit(1)
+
+		if (!row?.email) return null
+
+		let firstName = row.firstName?.trim() ?? ""
+		let lastName = row.lastName?.trim() ?? ""
+		if (!firstName && !lastName && row.userName) {
+			const split = splitDisplayName(row.userName)
+			firstName = split.firstName
+			lastName = split.lastName
+		}
+
+		return {
+			email: row.email.trim(),
+			firstName: firstName || "Client",
+			lastName: lastName || ".",
 		}
 	}
 

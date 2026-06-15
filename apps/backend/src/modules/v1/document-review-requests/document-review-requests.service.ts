@@ -25,8 +25,10 @@ import {
 } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-session-invite-email"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { publicAppUrl } from "@/config/env.config"
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
@@ -53,6 +55,17 @@ function formatEnpName(row: {
 }): string {
 	const parts = [row.prefix, row.firstName, row.lastName, row.suffix].filter(Boolean)
 	return parts.join(" ").trim() || "ENP"
+}
+
+function formatNotarizationLabel(
+	type:
+		| "acknowledgment"
+		| "jurat"
+		| "oath_affirmation"
+		| "copy_certification"
+		| "signature_witnessing"
+): string {
+	return type.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())
 }
 
 @Injectable()
@@ -374,12 +387,19 @@ export class DocumentReviewRequestsService {
 		const enpName = await this.loadDisplayName(row.enpUserId)
 		if (clientUser?.email) {
 			try {
-				await this.email.sendTransactional(clientUser.email, "appointment_confirmed", {
-					appointmentTitle: row.title,
-					scheduledAt: scheduledAt.toISOString(),
+				const clientName = await this.loadDisplayName(row.clientUserId)
+				const appBase = publicAppUrl()
+				const lobbyUrl = `${appBase}/appointments/${createdAppt.id}/lobby`
+				const primaryDocumentTitle = fileLinks[0]?.displayName?.trim() || row.title
+				const invite = buildQuicksignSessionInviteEmail({
+					recipientName: clientName,
 					enpName,
-					declineReason: "",
+					documentTitle: primaryDocumentTitle,
+					notarizationTypeLabel: formatNotarizationLabel(createdAppt.notarizationType),
+					joinSessionUrl: lobbyUrl,
+					signDocumentUrl: lobbyUrl,
 				})
+				await this.email.sendQuicksignSessionInvite(clientUser.email, invite)
 			} catch (e) {
 				this.log.warn(
 					`approval email failed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 280)
@@ -714,11 +734,13 @@ export class DocumentReviewRequestsService {
 			subOrgId,
 			displayName: documentTitle,
 		})
+		const clientSigner = await this.loadClientSignerInfo(args.review.clientUserId)
 
 		const project = await this.quicksign.create(ctx, {
 			title: documentTitle,
 			description: `QuickSign · ${args.notarizationType}`,
 			documentFileId: qsFileId,
+			signer: clientSigner,
 		})
 
 		const now = new Date()
@@ -737,7 +759,6 @@ export class DocumentReviewRequestsService {
 			.set({ activeQuicksignProjectId: project.id, updatedAt: now })
 			.where(eq(documentReviewRequests.id, args.review.id))
 
-		const clientSigner = await this.loadClientSignerInfo(args.review.clientUserId)
 		const fileLinks = await this.loadOrderedReviewFiles(args.review.id)
 
 		return {

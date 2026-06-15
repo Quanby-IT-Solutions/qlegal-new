@@ -24,6 +24,13 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/core/components/ui/select"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
@@ -35,7 +42,11 @@ import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
 
-import type { MeetingPayload, NotarizationType } from "../lib/fixtures"
+import {
+	NOTARIZATION_TYPE_OPTIONS,
+	type MeetingPayload,
+	type NotarizationType,
+} from "../lib/fixtures"
 import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
 
 interface PrincipalSignerStatus {
@@ -72,6 +83,7 @@ interface StepCreateMeetingProps {
 	onContinueReviewQueue?: () => void
 	isAdvancingReview?: boolean
 	notarizationType?: NotarizationType
+	onNotarizationTypeChange?: (notarizationType: NotarizationType) => void
 }
 
 function formatSignedAt(iso: string | null): string | null {
@@ -113,6 +125,7 @@ export function StepCreateMeeting({
 	onContinueReviewQueue,
 	isAdvancingReview = false,
 	notarizationType = "acknowledgment",
+	onNotarizationTypeChange,
 }: StepCreateMeetingProps) {
 	const [copied, setCopied] = React.useState<"client" | "sign" | null>(null)
 	const [enpAcknowledged, setEnpAcknowledged] = React.useState(false)
@@ -448,6 +461,25 @@ export function StepCreateMeeting({
 				</div>
 
 				<div className="space-y-1.5">
+					<Label htmlFor="qs-notarization-type">Notarization Type</Label>
+					<Select
+						value={notarizationType}
+						onValueChange={value => onNotarizationTypeChange?.(value as NotarizationType)}
+					>
+						<SelectTrigger id="qs-notarization-type" className="w-full">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{NOTARIZATION_TYPE_OPTIONS.map(option => (
+								<SelectItem key={option.value} value={option.value}>
+									{option.label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</div>
+
+				<div className="space-y-1.5">
 					<Label htmlFor="qs-meeting-notes">Notes (optional)</Label>
 					<Textarea
 						id="qs-meeting-notes"
@@ -487,12 +519,11 @@ export function StepCreateMeeting({
 					</p>
 				) : null}
 
-				<div className="flex gap-2">
+				<div className="flex items-center justify-between gap-2">
 					<Button variant="outline" onClick={onBack} disabled={isLoading}>
 						Back
 					</Button>
 					<Button
-						className="flex-1"
 						onClick={() => void handleSendForSigning()}
 						disabled={
 							isLoading || recordEnpAttestation.isPending || !signerEmail || !enpAttestationReady

@@ -20,7 +20,7 @@ export function StepSelectTypes({ selectedIds, onChange }: StepSelectTypesProps)
 	const documentTypesQ = useMyEnpDocumentTypesQuery()
 
 	return (
-		<Card className="mx-auto max-w-lg">
+		<Card className="mx-auto w-full max-w-lg">
 			<CardHeader>
 				<CardTitle>Document type(s)</CardTitle>
 				<CardDescription>Choose one or more of your types. This controls pricing.</CardDescription>

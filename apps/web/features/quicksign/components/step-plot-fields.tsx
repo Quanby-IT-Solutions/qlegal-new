@@ -13,7 +13,6 @@ interface StepPlotFieldsProps {
 	error: string | null
 	onOpenPlotter: () => void
 	onManualConfirm: () => void
-	onBack: () => void
 }
 
 export function StepPlotFields({
@@ -24,7 +23,6 @@ export function StepPlotFields({
 	error,
 	onOpenPlotter,
 	onManualConfirm,
-	onBack,
 }: StepPlotFieldsProps) {
 	const plotBusy = isOpeningPlotter || isConfirmingPlot
 
@@ -75,12 +73,6 @@ export function StepPlotFields({
 						<p>{error}</p>
 					</div>
 				) : null}
-
-				<div className="flex gap-2">
-					<Button variant="outline" onClick={onBack} disabled={plotBusy}>
-						Back
-					</Button>
-				</div>
 			</CardContent>
 		</Card>
 	)

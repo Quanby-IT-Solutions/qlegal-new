@@ -25,7 +25,6 @@ import {
 	saveReviewQuicksignBootstrap,
 	signerFromReviewBootstrap,
 } from "@/features/document-review/lib/review-quicksign-bootstrap"
-import { env } from "@/env"
 
 import {
 	useCompleteQuicksignPlottingMutation,
@@ -80,7 +79,8 @@ export function QuickSignContent() {
 
 	const plotting = useQuicksignPlotting({
 		projectId: state.projectId,
-		documentName: state.upload.fileName.trim() || null,
+		documentName:
+			state.upload.fileName.trim() || state.upload.file?.name.replace(/\.pdf$/i, "") || null,
 		onPlotterOpened: () => {
 			setState(prev => ({
 				...prev,
@@ -234,7 +234,7 @@ export function QuickSignContent() {
 
 	async function handleUploadSubmit() {
 		const { upload } = state
-		if (!upload.file || !upload.fileName.trim()) return
+		if (!upload.file) return
 		if (!subOrgId) {
 			patch({
 				error: "Your profile is missing an organization context. Complete ENP setup and try again.",
@@ -245,14 +245,21 @@ export function QuickSignContent() {
 		patch({ isLoading: true, error: null, errorCode: null })
 
 		try {
+			const title =
+				upload.fileName.trim() || upload.file.name.replace(/\.pdf$/i, "").trim() || upload.file.name
 			const { fileObjectId } = await uploadQuicksignOriginalFile({
 				file: upload.file,
 				subOrgId,
 			})
-			patch({ documentFileId: fileObjectId })
-
+			patch({
+				documentFileId: fileObjectId,
+				upload: {
+					...state.upload,
+					fileName: title,
+				},
+			})
 			const project = await createProject.mutateAsync({
-				title: upload.fileName.trim(),
+				title,
 				description: `QuickSign · ${upload.notarizationType}`,
 				documentFileId: fileObjectId,
 				signer: {
@@ -264,9 +271,17 @@ export function QuickSignContent() {
 			})
 
 			if (!project.doconchainProjectUuid) {
-				throw new Error("DocOnChain project was not created. Use Retry to try again.")
+				throw new Error("DocOnChain project was not created. Try again.")
 			}
 
+			patch({
+				documentFileId: fileObjectId,
+				upload: {
+					...state.upload,
+					file: null,
+					fileName: title,
+				},
+			})
 			applyProjectSuccess(project.id)
 		} catch (e) {
 			const { message, code, projectId } = getQuicksignErrorDetails(
@@ -439,7 +454,6 @@ export function QuickSignContent() {
 		state.meetingCreated
 
 	const stepIndex = WIZARD_STEPS.findIndex(s => s.key === state.step)
-	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const signerComplete =
 		state.signer.firstName.trim().length > 0 &&
 		state.signer.lastName.trim().length > 0 &&
@@ -449,22 +463,52 @@ export function QuickSignContent() {
 			? signerComplete
 			: state.step === "select_types"
 				? state.documentTypeIds.length > 0
-				: state.step === "plot_fields"
-					? state.plotFields.confirmed || state.plotFields.enpAlreadyPlotted
-					: false
+				: state.step === "upload"
+					? Boolean(state.projectId && state.documentFileId)
+					: state.step === "plot_fields"
+						? state.plotFields.confirmed || state.plotFields.enpAlreadyPlotted
+						: false
+	const canCreateProjectFromUpload =
+		state.step === "upload" &&
+		!state.projectId &&
+		!state.documentFileId &&
+		state.upload.file !== null &&
+		!state.isLoading
+	const uploadPrimaryLabel =
+		state.projectId && state.documentFileId
+			? "Continue"
+			: state.isLoading
+				? "Creating…"
+				: "Create Project"
 
 	function goBack() {
 		if (state.step === "select_types") patch({ step: "assign_signer" })
 		if (state.step === "upload") patch({ step: "select_types" })
-		if (state.step === "plot_fields") patch({ step: state.ienFromReview ? "assign_signer" : "upload" })
+		if (state.step === "plot_fields")
+			patch({ step: state.ienFromReview ? "assign_signer" : "upload" })
 		if (state.step === "create_meeting") patch({ step: "plot_fields" })
 	}
 
 	function goNext() {
 		if (!canGoNext) return
-		if (state.step === "assign_signer") patch({ step: "select_types", error: null, errorCode: null })
+		if (state.step === "assign_signer")
+			patch({ step: "select_types", error: null, errorCode: null })
 		if (state.step === "select_types") patch({ step: "upload", error: null, errorCode: null })
-		if (state.step === "plot_fields") patch({ step: "create_meeting", error: null, errorCode: null })
+		if (state.step === "upload") patch({ step: "plot_fields", error: null, errorCode: null })
+		if (state.step === "plot_fields")
+			patch({ step: "create_meeting", error: null, errorCode: null })
+	}
+
+	function handleFooterPrimary() {
+		if (state.step === "upload") {
+			if (state.projectId && state.documentFileId) {
+				patch({ step: "plot_fields", error: null, errorCode: null })
+				return
+			}
+			void handleUploadSubmit()
+			return
+		}
+		goNext()
 	}
 
 	return (
@@ -580,11 +624,14 @@ export function QuickSignContent() {
 				{sessionReady && state.step === "upload" && (
 					<StepUpload
 						upload={state.upload}
+						savedDocumentName={
+							state.documentFileId ? state.upload.fileName.trim() || "Uploaded document" : null
+						}
+						hasCreatedProject={Boolean(state.projectId && state.documentFileId)}
 						isLoading={state.isLoading}
 						error={state.error}
 						errorCode={state.errorCode}
 						onUpdate={u => patch({ upload: { ...state.upload, ...u } })}
-						onSubmit={handleUploadSubmit}
 						onRetry={handleRetryProject}
 						onRecreate={handleRecreateProject}
 						canRetryWithoutReupload={Boolean(state.documentFileId)}
@@ -600,7 +647,6 @@ export function QuickSignContent() {
 						error={state.error}
 						onOpenPlotter={() => void plotting.openPlotter()}
 						onManualConfirm={() => plotting.setPlotConfirmOpen(true)}
-						onBack={goBack}
 					/>
 				)}
 
@@ -632,6 +678,9 @@ export function QuickSignContent() {
 						onContinueReviewQueue={() => void handleContinueReviewQueue()}
 						isAdvancingReview={advanceReviewQuicksign.isPending}
 						notarizationType={state.upload.notarizationType}
+						onNotarizationTypeChange={notarizationType =>
+							patch({ upload: { ...state.upload, notarizationType } })
+						}
 					/>
 				)}
 
@@ -650,11 +699,26 @@ export function QuickSignContent() {
 							>
 								Back
 							</Button>
-							{state.step !== "upload" ? (
-								<Button type="button" onClick={goNext} disabled={!canGoNext || state.isLoading}>
-									Next
+							{state.step === "upload" ? (
+								<Button
+									type="button"
+									onClick={handleFooterPrimary}
+									disabled={
+										state.isLoading ||
+										(!canCreateProjectFromUpload && !Boolean(state.projectId && state.documentFileId))
+									}
+								>
+									{uploadPrimaryLabel}
 								</Button>
-							) : null}
+							) : (
+								<Button
+									type="button"
+									onClick={handleFooterPrimary}
+									disabled={!canGoNext || state.isLoading}
+								>
+									Continue
+								</Button>
+							)}
 						</div>
 					)}
 			</div>
