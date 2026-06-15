@@ -900,6 +900,27 @@ export const quicksignSigners = createTable(
 	]
 )
 
+export const quicksignProjectDocumentTypes = createTable(
+	"quicksign_project_document_types",
+	t => ({
+		projectId: t
+			.text("project_id")
+			.notNull()
+			.references(() => quicksignProjects.id, { onDelete: "cascade" }),
+		enpDocumentTypeId: t
+			.text("enp_document_type_id")
+			.notNull()
+			.references(() => enpDocumentTypes.id, { onDelete: "restrict" }),
+		/** Freeze the price at QuickSign creation time for auditability. */
+		pricePhpSnapshot: t.integer("price_php_snapshot").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.projectId, t.enpDocumentTypeId] }),
+		index("quicksign_project_document_types_project_id_idx").on(t.projectId),
+	]
+)
+
 /** IEN checkbox acknowledgments captured before DocOnChain signing (ENP, principal, witness). */
 export const ienNotarialAttestations = createTable(
 	"ien_notarial_attestations",
@@ -1944,8 +1965,12 @@ export const relations = defineRelations(
 		commissionHearingOppositions,
 		commissionHearingMessages,
 		commissionHearingRoomParticipants,
+		enpDocumentTypes,
+		appointmentDocumentTypes,
+		documentReviewRequestDocumentTypes,
 		quicksignProjects,
 		quicksignSigners,
+		quicksignProjectDocumentTypes,
 		ienNotarialAttestations,
 		meetingSignatureRequests,
 		meetingEnbSignatureRequests,
@@ -2221,11 +2246,22 @@ export const relations = defineRelations(
 				to: r.appointments.id,
 			}),
 			signers: r.many.quicksignSigners(),
+			documentTypes: r.many.quicksignProjectDocumentTypes(),
 		},
 		quicksignSigners: {
 			project: r.one.quicksignProjects({
 				from: r.quicksignSigners.projectId,
 				to: r.quicksignProjects.id,
+			}),
+		},
+		quicksignProjectDocumentTypes: {
+			project: r.one.quicksignProjects({
+				from: r.quicksignProjectDocumentTypes.projectId,
+				to: r.quicksignProjects.id,
+			}),
+			documentType: r.one.enpDocumentTypes({
+				from: r.quicksignProjectDocumentTypes.enpDocumentTypeId,
+				to: r.enpDocumentTypes.id,
 			}),
 		},
 		meetingSignatureRequests: {
@@ -2512,8 +2548,12 @@ export const schema = Object.assign(
 		commissionHearingOppositions,
 		commissionHearingMessages,
 		commissionHearingRoomParticipants,
+		enpDocumentTypes,
+		appointmentDocumentTypes,
+		documentReviewRequestDocumentTypes,
 		quicksignProjects,
 		quicksignSigners,
+		quicksignProjectDocumentTypes,
 		ienNotarialAttestations,
 		meetingSignatureRequests,
 		meetingEnbSignatureRequests,
