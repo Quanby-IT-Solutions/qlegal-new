@@ -4,7 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { motion } from "framer-motion"
+import { motion } from "motion/react"
 
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc, orpcClient } from "@/services/orpc/client"
