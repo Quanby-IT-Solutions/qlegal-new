@@ -4,6 +4,7 @@ import { and, asc, desc, eq, max, sql } from "drizzle-orm"
 
 import type { QuicksignErrorCode, QuicksignProject } from "@repo/contracts"
 import {
+	appointmentDocumentTypes,
 	appointmentDocuments,
 	appointments,
 	clientProfiles,
@@ -948,6 +949,25 @@ export class QuicksignService {
 			documentType: input.notarizationType,
 			createdAt: now,
 		})
+
+		const projectDocumentTypes = await db
+			.select({
+				enpDocumentTypeId: quicksignProjectDocumentTypes.enpDocumentTypeId,
+				pricePhpSnapshot: quicksignProjectDocumentTypes.pricePhpSnapshot,
+			})
+			.from(quicksignProjectDocumentTypes)
+			.where(eq(quicksignProjectDocumentTypes.projectId, row.id))
+
+		if (projectDocumentTypes.length) {
+			await db.insert(appointmentDocumentTypes).values(
+				projectDocumentTypes.map(t => ({
+					appointmentId: apt.id,
+					enpDocumentTypeId: t.enpDocumentTypeId,
+					pricePhpSnapshot: t.pricePhpSnapshot,
+					createdAt: now,
+				}))
+			)
+		}
 
 		await db
 			.update(quicksignProjects)
