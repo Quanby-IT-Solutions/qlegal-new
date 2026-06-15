@@ -22,6 +22,8 @@ import { DeedOfAbsoluteSaleEditor } from "@/features/legal-templates/components/
 import { SpecialPowerOfAttorneyEditor } from "@/features/legal-templates/components/special-power-of-attorney-editor"
 import { DeedOfDonationEditor } from "@/features/legal-templates/components/deed-of-donation-editor"
 import { ContractOfLeaseEditor } from "@/features/legal-templates/components/contract-of-lease-editor"
+import { RealEstateMortgageEditor } from "@/features/legal-templates/components/real-estate-mortgage-editor"
+import { ContractOfServicesEditor } from "@/features/legal-templates/components/contract-of-services-editor"
 
 const AFFIDAVIT_TEMPLATE_IDS: TemplateId[] = [
 	"affidavit-of-loss",
@@ -187,6 +189,14 @@ export function LegalTemplatesHub() {
 
 	if (activeTemplate === "contract-of-lease") {
 		return <ContractOfLeaseEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "real-estate-mortgage") {
+		return <RealEstateMortgageEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "contract-of-services") {
+		return <ContractOfServicesEditor onBack={handleBack} />
 	}
 
 	return (

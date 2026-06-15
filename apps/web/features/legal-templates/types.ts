@@ -17,6 +17,8 @@ export type TemplateId =
 	| "special-power-of-attorney"
 	| "deed-of-donation"
 	| "contract-of-lease"
+	| "real-estate-mortgage"
+	| "contract-of-services"
 
 export interface TemplateInfo {
 	id: TemplateId
@@ -131,6 +133,18 @@ export const LEGAL_TEMPLATES: TemplateInfo[] = [
 		title: "Contract of Lease",
 		description:
 			"Lease agreement for residential property with lessor/lessee details, rental terms, conditions, and acknowledgment.",
+	},
+	{
+		id: "real-estate-mortgage",
+		title: "Real Estate Mortgage",
+		description:
+			"Mortgage agreement template covering mortgagor/mortgagee details, loan terms, collateral property description, and acknowledgment.",
+	},
+	{
+		id: "contract-of-services",
+		title: "Contract of Services",
+		description:
+			"Service contract template for client-provider engagements with scope, billing terms, compliance clauses, and acknowledgment.",
 	},
 ]
 
@@ -1345,4 +1359,154 @@ export const defaultContractOfLease: ContractOfLeaseData = {
 	idType: "",
 	idNumber: "",
 	idValidUntil: "",
+}
+
+// Real Estate Mortgage
+export interface RealEstateMortgageData {
+	executionPlace: string
+	mortgagorName: string
+	mortgagorCivilStatus: string
+	mortgagorAddress: string
+	mortgageeName: string
+	mortgageeCivilStatus: string
+	mortgageeAddress: string
+	loanAmountWords: string
+	loanAmountFigures: string
+	propertyLocation: string
+	propertyTctCctNo: string
+	propertyDescription: string
+	registeredDeedsOffice: string
+	propertyAreaSqm: string
+	interestRate: string
+	paymentPeriodYears: string
+	executionDay: string
+	executionMonthYear: string
+	executionCity: string
+	mortgagorSignatureName: string
+	mortgageeSignatureName: string
+	mortgagorSpouseName: string
+	mortgageeSpouseName: string
+	witness1Name: string
+	witness2Name: string
+	notaryCityProvince: string
+	ackDay: string
+	ackMonthYear: string
+	ackIdName1: string
+	ackIdDetails1: string
+	ackIdName2: string
+	ackIdDetails2: string
+}
+
+export const defaultRealEstateMortgage: RealEstateMortgageData = {
+	executionPlace: "",
+	mortgagorName: "",
+	mortgagorCivilStatus: "single",
+	mortgagorAddress: "",
+	mortgageeName: "",
+	mortgageeCivilStatus: "single",
+	mortgageeAddress: "",
+	loanAmountWords: "",
+	loanAmountFigures: "",
+	propertyLocation: "",
+	propertyTctCctNo: "",
+	propertyDescription: "",
+	registeredDeedsOffice: "",
+	propertyAreaSqm: "",
+	interestRate: "",
+	paymentPeriodYears: "",
+	executionDay: "",
+	executionMonthYear: "",
+	executionCity: "",
+	mortgagorSignatureName: "",
+	mortgageeSignatureName: "",
+	mortgagorSpouseName: "",
+	mortgageeSpouseName: "",
+	witness1Name: "",
+	witness2Name: "",
+	notaryCityProvince: "",
+	ackDay: "",
+	ackMonthYear: "",
+	ackIdName1: "",
+	ackIdDetails1: "",
+	ackIdName2: "",
+	ackIdDetails2: "",
+}
+
+// Contract of Services
+export interface ContractOfServicesData {
+	serviceProviderName: string
+	serviceProviderAddress: string
+	serviceProviderRepresentative: string
+	serviceProviderRepresentativeSpouseName: string
+	clientName: string
+	clientAddress: string
+	clientRepresentative: string
+	clientRepresentativeSpouseName: string
+	serviceDescription: string
+	workLocation: string
+	scopeOfWork: string
+	qualificationPersonnel: string
+	monthlyBillingRate: string
+	billingDueDays: string
+	taxRatePercent: string
+	advanceAdminFeePercent: string
+	lateInterestPercentPerMonth: string
+	overdayRate: string
+	overtimeRateMultiplier: string
+	holidayWorkDescription: string
+	benefitsDescription: string
+	bondAmount: string
+	personnelTravel: string
+	effectivityDay: string
+	effectivityMonthYear: string
+	effectivityCity: string
+	providerSignatoryName: string
+	clientSignatoryName: string
+	providerWitnessName: string
+	clientWitnessName: string
+	notaryCityProvince: string
+	ackDay: string
+	ackMonthYear: string
+	personName: string
+	proofOfIdentity: string
+	typeOfProofPresented: string
+}
+
+export const defaultContractOfServices: ContractOfServicesData = {
+	serviceProviderName: "XCORP",
+	serviceProviderAddress: "",
+	serviceProviderRepresentative: "",
+	serviceProviderRepresentativeSpouseName: "",
+	clientName: "CLIENT",
+	clientAddress: "",
+	clientRepresentative: "",
+	clientRepresentativeSpouseName: "",
+	serviceDescription: "the business",
+	workLocation: "",
+	scopeOfWork: "",
+	qualificationPersonnel: "",
+	monthlyBillingRate: "",
+	billingDueDays: "15",
+	taxRatePercent: "12",
+	advanceAdminFeePercent: "10",
+	lateInterestPercentPerMonth: "2",
+	overdayRate: "",
+	overtimeRateMultiplier: "1.5",
+	holidayWorkDescription: "",
+	benefitsDescription: "",
+	bondAmount: "",
+	personnelTravel: "",
+	effectivityDay: "",
+	effectivityMonthYear: "",
+	effectivityCity: "",
+	providerSignatoryName: "",
+	clientSignatoryName: "",
+	providerWitnessName: "",
+	clientWitnessName: "",
+	notaryCityProvince: "",
+	ackDay: "",
+	ackMonthYear: "",
+	personName: "",
+	proofOfIdentity: "",
+	typeOfProofPresented: "",
 }

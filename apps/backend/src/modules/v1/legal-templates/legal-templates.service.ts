@@ -33,7 +33,9 @@ export class LegalTemplatesService {
 				| "gsis-board-of-trustees-petition"
 				| "sworn-statement-assets-liabilities-net-worth"
 				| "affidavit-of-desistance"
-				| "contract-of-lease",
+				| "contract-of-lease"
+				| "real-estate-mortgage"
+				| "contract-of-services",
 			data: row.data as Record<string, unknown>,
 			updatedAt: row.updatedAt.toISOString(),
 			createdAt: row.createdAt.toISOString(),
@@ -78,7 +80,9 @@ export class LegalTemplatesService {
 				| "gsis-board-of-trustees-petition"
 				| "sworn-statement-assets-liabilities-net-worth"
 				| "affidavit-of-desistance"
-				| "contract-of-lease",
+				| "contract-of-lease"
+				| "real-estate-mortgage"
+				| "contract-of-services",
 			data: row.data as Record<string, unknown>,
 			updatedAt: row.updatedAt.toISOString(),
 			createdAt: row.createdAt.toISOString(),
