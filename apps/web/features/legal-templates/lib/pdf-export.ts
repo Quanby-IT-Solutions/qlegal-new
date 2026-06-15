@@ -1,21 +1,30 @@
-import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
+﻿import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
 
-import {
-	defaultSwornStatementAssetsLiabilitiesNetWorth,
-	type AffidavitOfDesistanceData,
-	type AffidavitOfDiscrepancyData,
-	type AffidavitOfLossData,
-	type AffidavitOfUndertakingData,
-	type AffidavitOfUndertakingPsaBirthMarriageCertificateData,
-	type AffidavitOfUndertakingWithMinorData,
-	type GsisBoardOfTrusteesPetitionData,
-	type PetitionForVoluntaryConfinementTreatmentData,
-	type SwornAffidavitNameDiscrepancyData,
-	type SwornStatementAssetsLiabilitiesNetWorthData,
-	type VerificationAndCertificationAgainstForumShoppingData,
+import type {
+	AffidavitOfDesistanceData,
+	AffidavitOfDiscrepancyData,
+	AffidavitOfLossData,
+	AffidavitOfUndertakingData,
+	AffidavitOfUndertakingPsaBirthMarriageCertificateData,
+	AffidavitOfUndertakingWithMinorData,
+	ContractOfLeaseData,
+	CopyCertificationData,
+	DeedOfAbsoluteSaleData,
+	DeedOfDonationData,
+	GsisBoardOfTrusteesPetitionData,
+	JudicialAffidavitData,
+	OmnibusSwornStatementData,
+	PetitionForVoluntaryConfinementTreatmentData,
+	RealEstateMortgageData,
+	SpecialPowerOfAttorneyData,
+	SwornAffidavitNameDiscrepancyData,
+	SwornStatementAssetsLiabilitiesNetWorthData,
+	VerificationAndCertificationAgainstForumShoppingData,
+	ContractOfServicesData,
 } from "../types"
+import { defaultSwornStatementAssetsLiabilitiesNetWorth } from "../types"
 
-// ── Layout constants ──────────────────────────────────────────────────────────
+// â”€â”€ Layout constants â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const PAGE_W = 612 // Letter width (pts)
 const PAGE_H = 792 // Letter height (pts)
 const MARGIN_H = 72 // 1-inch horizontal margin
@@ -30,7 +39,7 @@ const SIZE_SM = 9
 const SIZE_BODY = 10
 const SIZE_TITLE = 12
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+// â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
 	const words = text.split(" ")
 	const lines: string[] = []
@@ -80,7 +89,7 @@ function drawCentred(page: PDFPage, text: string, y: number, font: PDFFont, size
 /** Returns a blank field representation. */
 const f = (value: string, fallback = "_____________") => (value.trim() ? value : fallback)
 
-// ── Affidavit of Loss ─────────────────────────────────────────────────────────
+// â”€â”€ Affidavit of Loss â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export async function exportAffidavitOfLoss(data: AffidavitOfLossData): Promise<void> {
 	const pdf = await PDFDocument.create()
 	const regular = await pdf.embedFont(StandardFonts.TimesRoman)
@@ -176,8 +185,8 @@ export async function exportAffidavitOfLoss(data: AffidavitOfLossData): Promise<
 		color: MUTED,
 	})
 	y -= LH_SM
-	page.drawText("Affiant", { x: x + 20, y, size: SIZE_SM, font: regular, color: INK })
-	page.drawText("Affiant", { x: x + sigColW + 40, y, size: SIZE_SM, font: regular, color: INK })
+	page.drawText(f(data.affiantLabelLeft, "Affiant"), { x: x + 20, y, size: SIZE_SM, font: regular, color: INK })
+	page.drawText(f(data.affiantLabelRight, "Affiant"), { x: x + sigColW + 40, y, size: SIZE_SM, font: regular, color: INK })
 	y -= LH * 2
 
 	// Subscribed
@@ -186,35 +195,45 @@ export async function exportAffidavitOfLoss(data: AffidavitOfLossData): Promise<
 	y -= LH
 
 	ensureSpace(90)
-	page.drawText("Govt. Issued I.D.", { x: x + 50, y, size: SIZE_SM, font: bold, color: INK })
-	page.drawText("Valid Until", { x: x + 250, y, size: SIZE_SM, font: bold, color: INK })
+	const idNameStartX = x + 20
+	const idNameEndX = x + 220
+	const idNumberStartX = x + 240
+	const idNumberEndX = x + 360
+	const idValidStartX = x + 380
+	const idValidEndX = x + 480
+
+	page.drawText("Govt. Issued I.D.", { x: idNameStartX, y, size: SIZE_SM, font: bold, color: INK })
+	page.drawText("ID Number", { x: idNumberStartX, y, size: SIZE_SM, font: bold, color: INK })
+	page.drawText("Valid Until", { x: idValidStartX, y, size: SIZE_SM, font: bold, color: INK })
 	y -= LH * 2.5
 
 	// ID lines
-	const idStartX = x + 20
-	const idEndX = x + 180
-	const dateStartX = x + 220
-	const dateEndX = x + 320
-	for (let i = 0; i < 3; i++) {
-		page.drawLine({
-			start: { x: idStartX, y },
-			end: { x: idEndX, y },
-			thickness: 0.5,
-			color: MUTED,
-		})
-		page.drawLine({
-			start: { x: dateStartX, y },
-			end: { x: dateEndX, y },
-			thickness: 0.5,
-			color: MUTED,
-		})
+	const idRows = [
+		{ type: data.govId1Type, number: data.govId1Number, validUntil: data.govId1ValidUntil },
+		{ type: data.govId2Type, number: data.govId2Number, validUntil: data.govId2ValidUntil },
+		{ type: data.govId3Type, number: data.govId3Number, validUntil: data.govId3ValidUntil },
+	]
+
+	for (const row of idRows) {
+		page.drawLine({ start: { x: idNameStartX, y }, end: { x: idNameEndX, y }, thickness: 0.5, color: MUTED })
+		page.drawLine({ start: { x: idNumberStartX, y }, end: { x: idNumberEndX, y }, thickness: 0.5, color: MUTED })
+		page.drawLine({ start: { x: idValidStartX, y }, end: { x: idValidEndX, y }, thickness: 0.5, color: MUTED })
+		if (row.type.trim()) {
+			page.drawText(row.type, { x: idNameStartX + 2, y: y + 3, size: SIZE_SM, font: regular, color: INK })
+		}
+		if (row.number.trim()) {
+			page.drawText(row.number, { x: idNumberStartX + 2, y: y + 3, size: SIZE_SM, font: regular, color: INK })
+		}
+		if (row.validUntil.trim()) {
+			page.drawText(row.validUntil, { x: idValidStartX + 2, y: y + 3, size: SIZE_SM, font: regular, color: INK })
+		}
 		y -= LH * 1.8
 	}
 
 	await downloadPdf(pdf, `affidavit-of-loss-${Date.now()}.pdf`)
 }
 
-// ── Affidavit of Discrepancy ──────────────────────────────────────────────────
+// â”€â”€ Affidavit of Discrepancy â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export async function exportAffidavitOfDiscrepancy(
 	data: AffidavitOfDiscrepancyData
 ): Promise<void> {
@@ -391,7 +410,7 @@ export async function exportAffidavitOfDiscrepancy(
 	await downloadPdf(pdf, `affidavit-of-discrepancy-${Date.now()}.pdf`)
 }
 
-// ── Sworn Affidavit of Name Discrepancy ──────────────────────────────────────
+// â”€â”€ Sworn Affidavit of Name Discrepancy â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export async function exportSwornAffidavitNameDiscrepancy(
 	data: SwornAffidavitNameDiscrepancyData
 ): Promise<void> {
@@ -547,7 +566,7 @@ export async function exportSwornAffidavitNameDiscrepancy(
 	await downloadPdf(pdf, `affidavit-of-name-discrepancy-stocks-${Date.now()}.pdf`)
 }
 
-// ── Affidavit of Undertaking ─────────────────────────────────────────────────
+// â”€â”€ Affidavit of Undertaking â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export async function exportAffidavitOfUndertaking(
 	data: AffidavitOfUndertakingData
 ): Promise<void> {
@@ -867,7 +886,7 @@ export async function exportAffidavitOfUndertaking(
 	await downloadPdf(pdf, `affidavit-of-undertaking-${Date.now()}.pdf`)
 }
 
-// ── Affidavit of Undertaking with Minor ───────────────────────────────────────
+// â”€â”€ Affidavit of Undertaking with Minor â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export async function exportAffidavitOfUndertakingWithMinor(
 	data: AffidavitOfUndertakingWithMinorData
 ): Promise<void> {
@@ -994,24 +1013,10 @@ export async function exportAffidavitOfUndertakingWithMinor(
 	const subscribed = `SUBSCRIBE AND SWORN TO before me this___ in day of____, 20____ in ${f(data.subscribedLocation, "Philippines")}. Affiant exhibited to me his/her ${f(data.governmentIdType, "ID")} No. ${f(data.governmentIdNumber, "_____")}, issued on ${f(data.governmentIdDate, "_____")} thereon as proof of her identity.`
 	drawParagraphWithPageBreak(subscribed, x)
 
-	y -= LH * 2.2
-
-	// NOTARY PUBLIC section
-	y = drawCentred(page, "NOTARY PUBLIC", y, regular, SIZE_SM)
-	y -= LH
-
-	page.drawText(`Doc. No. _______`, { x, y, size: SIZE_SM, font: regular, color: INK })
-	y -= LH_SM
-	page.drawText(`Page No. ______`, { x, y, size: SIZE_SM, font: regular, color: INK })
-	y -= LH_SM
-	page.drawText(`Book No. ______`, { x, y, size: SIZE_SM, font: regular, color: INK })
-	y -= LH_SM
-	page.drawText(`Series of ______`, { x, y, size: SIZE_SM, font: regular, color: INK })
-
 	await downloadPdf(pdf, `affidavit-of-undertaking-with-minor-${Date.now()}.pdf`)
 }
 
-// ── Affidavit of Undertaking to Submit PSA Copy of Birth/Marriage Certificate ─
+// â”€â”€ Affidavit of Undertaking to Submit PSA Copy of Birth/Marriage Certificate â”€
 export async function exportAffidavitOfUndertakingPsaBirthMarriageCertificate(
 	data: AffidavitOfUndertakingPsaBirthMarriageCertificateData
 ): Promise<void> {
@@ -1299,7 +1304,7 @@ export async function exportAffidavitOfUndertakingPsaBirthMarriageCertificate(
 	)
 }
 
-// ── Sworn Statement of Assets, Liabilities and Net Worth ────────────────────
+// â”€â”€ Sworn Statement of Assets, Liabilities and Net Worth â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export async function exportSwornStatementAssetsLiabilitiesNetWorth(
 	data: SwornStatementAssetsLiabilitiesNetWorthData
 ): Promise<void> {
@@ -1992,7 +1997,7 @@ export async function exportSwornStatementAssetsLiabilitiesNetWorth(
 	await downloadPdf(pdf, `sworn-statement-assets-liabilities-net-worth-${Date.now()}.pdf`)
 }
 
-// ── Affidavit of Desistance ──────────────────────────────────────────────────
+// â”€â”€ Affidavit of Desistance â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export async function exportAffidavitOfDesistance(data: AffidavitOfDesistanceData): Promise<void> {
 	const pdf = await PDFDocument.create()
 	const regular = await pdf.embedFont(StandardFonts.TimesRoman)
@@ -2103,7 +2108,7 @@ export async function exportAffidavitOfDesistance(data: AffidavitOfDesistanceDat
 	await downloadPdf(pdf, `affidavit-of-desistance-${Date.now()}.pdf`)
 }
 
-// ── Verification and Certification Against Forum Shopping ───────────────────
+// â”€â”€ Verification and Certification Against Forum Shopping â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export async function exportVerificationAndCertificationAgainstForumShopping(
 	data: VerificationAndCertificationAgainstForumShoppingData
 ): Promise<void> {
@@ -2187,52 +2192,11 @@ export async function exportVerificationAndCertificationAgainstForumShopping(
 
 	const subscribed = `SUBSCRIBED AND SWORN to before me this ${f(data.subscribedDay, "____")} day of ${f(data.subscribedMonth, "____________")}, ${f(data.subscribedYear, "20__")}, at ${f(data.city, "Quezon City, Metro Manila")}. The affiant exhibited to me his/her ${f(data.idType, "competent proof of identity")} ${f(data.idNumber, "____________")}.`
 	drawParagraphWithPageBreak(subscribed, x, CONTENT_W, SIZE_SM)
-	y -= 24
-
-	page.drawText("NOTARY PUBLIC", {
-		x: PAGE_W - MARGIN_H - 120,
-		y,
-		size: SIZE_SM,
-		font: bold,
-		color: INK,
-	})
-	y -= 28
-	page.drawText(`Doc No. ${f(data.docNo, "_______")}`, {
-		x,
-		y,
-		size: SIZE_SM,
-		font: regular,
-		color: INK,
-	})
-	y -= LH_SM
-	page.drawText(`Page No. ${f(data.pageNo, "_______")}`, {
-		x,
-		y,
-		size: SIZE_SM,
-		font: regular,
-		color: INK,
-	})
-	y -= LH_SM
-	page.drawText(`Book No. ${f(data.bookNo, "_______")}`, {
-		x,
-		y,
-		size: SIZE_SM,
-		font: regular,
-		color: INK,
-	})
-	y -= LH_SM
-	page.drawText(`Series of ${f(data.seriesOf, "20__")}`, {
-		x,
-		y,
-		size: SIZE_SM,
-		font: regular,
-		color: INK,
-	})
 
 	await downloadPdf(pdf, `verification-and-certification-against-forum-shopping-${Date.now()}.pdf`)
 }
 
-// ── Petition for Voluntary Confinement for Treatment ───────────────────────
+// â”€â”€ Petition for Voluntary Confinement for Treatment â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export async function exportPetitionForVoluntaryConfinementTreatment(
 	data: PetitionForVoluntaryConfinementTreatmentData
 ): Promise<void> {
@@ -2573,52 +2537,11 @@ export async function exportPetitionForVoluntaryConfinementTreatment(
 		SIZE_SM,
 		SIZE_SM * 1.5
 	)
-	y -= LH * 2
-	page.drawLine({
-		start: { x: PAGE_W - 220, y },
-		end: { x: PAGE_W - 80, y },
-		thickness: 0.7,
-		color: INK,
-	})
-	y -= LH_SM
-	page.drawText("Notary Public", { x: PAGE_W - 170, y, size: SIZE_SM, font: regular, color: INK })
-	y -= LH * 2.4
-	page.drawText(`Doc. No. ${f(data.docNo, "____")}`, {
-		x,
-		y,
-		size: SIZE_SM,
-		font: regular,
-		color: INK,
-	})
-	y -= LH_SM
-	page.drawText(`Page No. ${f(data.pageNo, "____")}`, {
-		x,
-		y,
-		size: SIZE_SM,
-		font: regular,
-		color: INK,
-	})
-	y -= LH_SM
-	page.drawText(`Book No. ${f(data.bookNo, "____")}`, {
-		x,
-		y,
-		size: SIZE_SM,
-		font: regular,
-		color: INK,
-	})
-	y -= LH_SM
-	page.drawText(`Series of ${f(data.seriesOf, "____")}`, {
-		x,
-		y,
-		size: SIZE_SM,
-		font: regular,
-		color: INK,
-	})
 
 	await downloadPdf(pdf, `petition-for-voluntary-confinement-treatment-${Date.now()}.pdf`)
 }
 
-// ── GSIS Board of Trustees Petition ─────────────────────────────────────────
+// â”€â”€ GSIS Board of Trustees Petition â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export async function exportGsisBoardOfTrusteesPetition(
 	data: GsisBoardOfTrusteesPetitionData
 ): Promise<void> {
@@ -2844,53 +2767,707 @@ export async function exportGsisBoardOfTrusteesPetition(
 	drawLineValue(258, y + 3, 108, data.idDescription, SMALL)
 	page.drawText("with No.", { x: 372, y, size: BODY, font: regular, color: INK })
 	drawLineValue(420, y + 3, 100, data.idNumber, SMALL)
-	y -= 14
-	drawLineValue(44, y + 3, 112)
-	y -= 44
-	page.drawText("Notary Public", { x: 277, y, size: BODY, font: regular, color: INK })
-	y -= 66
-	page.drawText(`Doc. No. ${f(data.docNo, "____")}`, {
-		x: 44,
-		y,
-		size: BODY,
-		font: regular,
-		color: INK,
-	})
-	y -= 14
-	page.drawText(`Page No. ${f(data.pageNo, "____")}  Book No. ${f(data.bookNo, "____")}`, {
-		x: 44,
-		y,
-		size: BODY,
-		font: regular,
-		color: INK,
-	})
-	y -= 14
-	page.drawText(`Series of ${f(data.seriesOf, "2016")}.`, {
-		x: 44,
-		y,
-		size: BODY,
-		font: regular,
-		color: INK,
-	})
-	y -= 42
-	page.drawText("Copy furnished:", { x: 44, y, size: BODY, font: regular, color: INK })
-	y -= 34
-	page.drawText("COMMITTEE ON CLAIMS", { x: 44, y, size: 16, font: bold, color: INK })
-	y -= 18
-	page.drawText("Government Service Insurance System", {
-		x: 44,
-		y,
-		size: BODY,
-		font: regular,
-		color: INK,
-	})
-	y -= 14
-	page.drawText("Pasay City, Metro Manila", { x: 44, y, size: BODY, font: regular, color: INK })
+	y -= 56
+	const hasCopyFurnished = [
+		data.copyFurnishedLabel,
+		data.copyFurnishedTitle,
+		data.copyFurnishedOffice,
+		data.copyFurnishedAddress,
+	].some(value => (value ?? "").trim())
+	if (hasCopyFurnished) {
+		page.drawText(f(data.copyFurnishedLabel, "Copy furnished:"), { x: 44, y, size: BODY, font: regular, color: INK })
+		y -= 34
+		page.drawText(f(data.copyFurnishedTitle, "COMMITTEE ON CLAIMS"), { x: 44, y, size: 16, font: bold, color: INK })
+		y -= 18
+		page.drawText(f(data.copyFurnishedOffice, "Government Service Insurance System"), { x: 44, y, size: BODY, font: regular, color: INK })
+		y -= 14
+		page.drawText(f(data.copyFurnishedAddress, "Pasay City, Metro Manila"), { x: 44, y, size: BODY, font: regular, color: INK })
+	}
 
 	await downloadPdf(pdf, `gsis-board-of-trustees-petition-${Date.now()}.pdf`)
 }
 
-// ── Download helper ───────────────────────────────────────────────────────────
+// â”€â”€ Judicial Affidavit â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+export async function exportJudicialAffidavit(
+	data: JudicialAffidavitData
+): Promise<void> {
+	const pdf = await PDFDocument.create()
+	const regular = await pdf.embedFont(StandardFonts.Courier)
+	const bold = await pdf.embedFont(StandardFonts.CourierBold)
+
+	let page = pdf.addPage([PAGE_W, PAGE_H])
+	const LH = SIZE_BODY * 1.5
+	const x = MARGIN_H
+	let y = PAGE_H - MARGIN_TOP
+
+	const drawWithBreak = (text: string, size = SIZE_BODY, font: PDFFont = regular, indent = 0) => {
+		const lines = wrapText(text, font, size, CONTENT_W - indent)
+		for (const line of lines) {
+			if (y < MARGIN_BOTTOM + LH) {
+				page = pdf.addPage([PAGE_W, PAGE_H])
+				y = PAGE_H - MARGIN_TOP
+			}
+			page.drawText(line, { x: x + indent, y, size, font, color: INK })
+			y -= LH
+		}
+	}
+
+	drawWithBreak("REPUBLIC OF THE PHILIPPINES")
+	drawWithBreak("REGIONAL TRIAL COURT")
+	drawWithBreak(`${f(data.branchNumber, "Branch Number")}, ${f(data.courtCityProvince, "City/Province")}`)
+	y -= LH
+	drawWithBreak(f(data.caseTitle, "Case Title"))
+	drawWithBreak(f(data.caseNumber, "Case Number"))
+	y -= LH
+	drawWithBreak(`JUDICIAL AFFIDAVIT OF ${f(data.witnessName, "Name of Witness")}`, SIZE_BODY, bold)
+	y -= LH
+
+	drawWithBreak(
+		`I, ${f(data.witnessName, "Name of Witness")}, of legal age, Filipino, ${f(data.civilStatus, "civil status")}, and residing at ${f(data.address, "complete address")}, after having been duly sworn to in accordance with law, depose and state that:`
+	)
+	y -= LH * 0.5
+	drawWithBreak("PRELIMINARY STATEMENTS:", SIZE_BODY, bold)
+	drawWithBreak(`1. I am a witness for the ${f(data.partyName, "plaintiff/defendant/People of the Philippines")} in the above-captioned case.`)
+	drawWithBreak("2. The purpose of this affidavit is to present my testimony in lieu of direct examination, pursuant to the Judicial Affidavit Rule.")
+	drawWithBreak("3. I am executing this affidavit freely and voluntarily, fully aware of its contents and of my obligation to tell the truth.")
+	y -= LH * 0.5
+	drawWithBreak("QUESTIONS AND ANSWERS:", SIZE_BODY, bold)
+	for (const line of (data.questionAnswers.trim() || "[Set forth questions and corresponding answers]").split("\n")) {
+		drawWithBreak(line)
+	}
+	y -= LH * 0.5
+	drawWithBreak("WITNESS'S ATTESTATION:", SIZE_BODY, bold)
+	drawWithBreak("IN WITNESS WHEREOF, I attest that I have read this Judicial Affidavit and fully understand its contents. I understand I can be charged with perjury if I make any false statement.")
+	y -= LH * 0.5
+	drawWithBreak("(SIGNATURE OF WITNESS)")
+	drawWithBreak(f(data.witnessSignatureName, "Name of Witness"))
+	drawWithBreak("Affiant")
+	y -= LH * 0.5
+	drawWithBreak("LAWYER'S ATTESTATION:", SIZE_BODY, bold)
+	drawWithBreak(`I, ${f(data.lawyerName, "Name of Lawyer")}, counsel for the ${f(data.partyRepresented, "party")}, hereby certify and state that:`)
+	drawWithBreak(`1. I personally examined the witness, ${f(data.witnessName, "Name of Witness")}.`)
+	drawWithBreak("2. I explained to her/him the substance of the questions and answers as recorded in this Judicial Affidavit.")
+	drawWithBreak("3. I informed her/him of the obligation to tell the truth and the liabilities for false testimony.")
+	y -= LH * 0.5
+	drawWithBreak("(SIGNATURE OF LAWYER)")
+	drawWithBreak(f(data.lawyerName, "Name of Lawyer"))
+	drawWithBreak(`PTR No. ${f(data.lawyerPtrNo, "____")}`)
+	drawWithBreak(`Roll of Attorneys No. ${f(data.lawyerRollNo, "____")}`)
+	drawWithBreak(f(data.lawyerAddressContact, "Address and Contact Information"))
+	y -= LH * 0.5
+	drawWithBreak(
+		`SUBSCRIBED AND SWORN TO before me this ${f(data.subscribedDay, "__")} day of ${f(data.subscribedMonth, "________")}, 20${f(data.subscribedYear, "__")}, affiant exhibiting to me her/his ${f(data.idProof, "competent proof of identity")}.`
+	)
+
+	await downloadPdf(pdf, `judicial-affidavit-${Date.now()}.pdf`)
+}
+
+// â”€â”€ Omnibus Sworn Statement â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+export async function exportOmnibusSwornStatement(
+	data: OmnibusSwornStatementData
+): Promise<void> {
+	const pdf = await PDFDocument.create()
+	const regular = await pdf.embedFont(StandardFonts.Helvetica)
+	const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
+
+	let page = pdf.addPage([PAGE_W, PAGE_H])
+	const LH = SIZE_BODY * 1.55
+	const x = MARGIN_H
+	let y = PAGE_H - MARGIN_TOP
+
+	const drawWithBreak = (text: string, size = SIZE_BODY, font: PDFFont = regular, indent = 0) => {
+		const lines = wrapText(text, font, size, CONTENT_W - indent)
+		for (const line of lines) {
+			if (y < MARGIN_BOTTOM + LH) {
+				page = pdf.addPage([PAGE_W, PAGE_H])
+				y = PAGE_H - MARGIN_TOP
+			}
+			page.drawText(line, { x: x + indent, y, size, font, color: INK })
+			y -= LH
+		}
+	}
+
+	drawWithBreak("Omnibus Sworn Statement", SIZE_TITLE + 8, bold)
+	y -= LH
+	drawWithBreak("REPUBLIC OF THE PHILIPPINES )")
+	drawWithBreak(`CITY/MUNICIPALITY OF ${f(data.cityMunicipality, "_______")} ) S.S.`)
+	y -= LH
+	drawWithBreak("AFFIDAVIT", SIZE_TITLE, bold)
+	y -= LH
+
+	drawWithBreak(
+		`I, ${f(data.affiantName, "Name of Affiant")}, of legal age, ${f(data.civilStatus, "Civil Status")}, ${f(data.nationality, "Nationality")}, and residing at ${f(data.affiantAddress, "Address of Affiant")}, after having been duly sworn in accordance with law, do hereby depose and state that:`
+	)
+	y -= LH * 0.5
+
+	drawWithBreak("1. Select one, delete the other:")
+	if (data.showClause1SoleProprietorship !== false) {
+		drawWithBreak(`If a sole proprietorship: I am the sole proprietor of ${f(data.bidderName, "Name of Bidder")} with office address at ${f(data.bidderAddress, "Address of Bidder")};`, SIZE_BODY, regular, 16)
+	}
+	if (data.showClause1Entity !== false) {
+		drawWithBreak(`If a partnership, corporation, cooperative, or joint venture: I am the duly authorized and designated representative of ${f(data.bidderName, "Name of Bidder")} with office address at ${f(data.bidderAddress, "Address of Bidder")};`, SIZE_BODY, regular, 16)
+	}
+
+	drawWithBreak("2. Select one, delete the other:")
+	if (data.showClause2SoleProprietorship !== false) {
+		drawWithBreak(`If a sole proprietorship: As the owner and sole proprietor of ${f(data.bidderName, "Name of Bidder")}, I have full power and authority to represent it in the bidding for ${f(data.projectName, "Name of the Project")} of ${f(data.procuringEntity, "Name of the Procuring Entity")};`, SIZE_BODY, regular, 16)
+	}
+	if (data.showClause2Entity !== false) {
+		drawWithBreak(`If a partnership, corporation, cooperative, or joint venture: I am granted full power and authority to represent ${f(data.bidderName, "Name of Bidder")} in the bidding as shown in the attached authority document;`, SIZE_BODY, regular, 16)
+	}
+
+	drawWithBreak(`3. ${f(data.bidderName, "Name of Bidder")} is not blacklisted or barred from bidding by the Government of the Philippines or any agency, office, corporation, or local government unit.`)
+	drawWithBreak("4. Each of the documents submitted in satisfaction of the bidding requirements is an authentic copy of the original, complete, and all statements and information provided therein are true and correct;")
+	drawWithBreak(`5. ${f(data.bidderName, "Name of Bidder")} is authorizing the Head of the Procuring Entity or its duly authorized representative(s) to verify all the documents submitted;`)
+
+	drawWithBreak("6. Select one, delete the rest:")
+	if (data.showClause6SoleProprietorship !== false) {
+		drawWithBreak("If a sole proprietorship: I am not related to the Head of the Procuring Entity, members of the BAC, Technical Working Group, and BAC Secretariat, by consanguinity or affinity up to the third civil degree;", SIZE_BODY, regular, 16)
+	}
+	if (data.showClause6Partnership !== false) {
+		drawWithBreak(`If a partnership or cooperative: None of the officers and members of ${f(data.bidderName, "Name of Bidder")} is related to the Head of the Procuring Entity, members of the BAC, Technical Working Group, and BAC Secretariat, by consanguinity or affinity up to the third civil degree;`, SIZE_BODY, regular, 16)
+	}
+	if (data.showClause6Corporation !== false) {
+		drawWithBreak(`If a corporation or joint venture: None of the officers, directors, and controlling stockholders of ${f(data.bidderName, "Name of Bidder")} is related to the Head of the Procuring Entity, members of the BAC, Technical Working Group, and BAC Secretariat, by consanguinity or affinity up to the third civil degree;`, SIZE_BODY, regular, 16)
+	}
+
+	drawWithBreak(`7. ${f(data.bidderName, "Name of Bidder")} complies with existing labor laws and standards; and`)
+	drawWithBreak(`8. ${f(data.bidderName, "Name of Bidder")} is aware of and has undertaken the following responsibilities as a Bidder:`)
+	drawWithBreak("1. Carefully examine all of the Bidding Documents;", SIZE_BODY, regular, 24)
+	drawWithBreak("2. Acknowledge all conditions, local or otherwise, affecting the implementation of the Contract;", SIZE_BODY, regular, 24)
+	drawWithBreak("3. Made an estimate of the facilities available and needed for the contract to be bid, if any; and", SIZE_BODY, regular, 24)
+	drawWithBreak(`4. Inquire or secure Supplemental/Bid Bulletin(s) issued for the ${f(data.projectName, "Name of the Project")}.`, SIZE_BODY, regular, 24)
+	y -= LH
+
+	drawWithBreak(
+		`IN WITNESS WHEREOF, I have hereunto set my hand this ${f(data.witnessDay, "__")} day of ${f(data.witnessMonth, "____")}, 20${f(data.witnessYear, "__")} at ${f(data.witnessPlace, "____________")}, Philippines.`
+	)
+	y -= LH * 2
+
+	page.drawLine({ start: { x: x + 230, y }, end: { x: x + CONTENT_W, y }, thickness: 0.8, color: INK })
+	y -= LH
+	drawWithBreak(f(data.authorizedSignatory, "Bidder's Representative/Authorized Signatory"), SIZE_BODY + 1, regular, 230)
+
+	await downloadPdf(pdf, `omnibus-sworn-statement-${Date.now()}.pdf`)
+}
+
+// â”€â”€ Copy Certification â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+export async function exportCopyCertification(
+	data: CopyCertificationData
+): Promise<void> {
+	const pdf = await PDFDocument.create()
+	const regular = await pdf.embedFont(StandardFonts.Helvetica)
+	const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
+
+	let page = pdf.addPage([PAGE_W, PAGE_H])
+	const LH = SIZE_BODY * 1.55
+	const x = MARGIN_H
+	let y = PAGE_H - MARGIN_TOP
+
+	const drawWithBreak = (text: string, size = SIZE_BODY, font: PDFFont = regular, indent = 0) => {
+		const lines = wrapText(text, font, size, CONTENT_W - indent)
+		for (const line of lines) {
+			if (y < MARGIN_BOTTOM + LH) {
+				page = pdf.addPage([PAGE_W, PAGE_H])
+				y = PAGE_H - MARGIN_TOP
+			}
+			page.drawText(line, { x: x + indent, y, size, font, color: INK })
+			y -= LH
+		}
+	}
+
+	drawWithBreak("Standard Copy Certification Template", SIZE_TITLE + 4, regular)
+	y -= LH
+	drawWithBreak("REPUBLIC OF THE PHILIPPINES)")
+	drawWithBreak(`CITY OF ${f(data.city)} ) S.S.`)
+	y -= LH * 0.5
+	drawWithBreak("COPY CERTIFICATION", SIZE_TITLE, bold)
+	y -= LH * 0.5
+
+	drawWithBreak(
+		`I, ${f(data.notaryPublicName, "NAME OF NOTARY PUBLIC")}, a Notary Public in the City and Province of ${f(data.cityProvince, "City/Province")}, do hereby depose and state:`
+	)
+	y -= LH * 0.4
+
+	drawWithBreak(`1. That an original ${f(data.documentName, "Name of Document")} issued on ${f(data.issuingEntity, "Date Issued by Issuing Entity")} was presented to me on [Date Presented];`)
+	const numCopies = parseInt(data.numberOfCopies) || 0
+	const copyLabel = numCopies === 1 ? "copy" : "copies"
+	drawWithBreak(`2. That I have caused or supervised the copying of the said document ${f(data.numberOfCopies, "[number]")} ${copyLabel};`)
+	drawWithBreak("3. That I have compared the copy of said document with the original copy; and")
+	drawWithBreak("4. That I certify, after having determined, that the said copy is accurate and complete compared with the original document copy.")
+	y -= LH * 0.4
+
+	drawWithBreak(`This certification is issued upon the request of ${f(data.clientOwnerName, "Client/Owner Name")} for all legal purposes.`)
+	y -= LH * 0.4
+	drawWithBreak(`Given this ${f(data.givenDay, "___")} day of ${f(data.givenMonth, "__________")}, 20${f(data.givenYear, "__")} at ${f(data.givenPlace, "_____________")}, Philippines.`)
+	y -= LH * 0.6
+
+	drawWithBreak(f(data.signatureNotaryPublic, "Signature of Notary Public"))
+	drawWithBreak(f(data.printedNameNotaryPublic, "PRINTED NAME OF NOTARY PUBLIC"))
+	drawWithBreak(`Notary Public for ${f(data.cityProvince, "City/Province")}`)
+	drawWithBreak(`Notarial Commission No. ${f(data.notarialCommissionNumber, "Commission Number")}`)
+	drawWithBreak(`Until ${f(data.commissionValidUntil, "December 31, 20__")}`)
+	drawWithBreak(`Roll of Attorneys No. ${f(data.rollOfAttorneysNo, "Roll Number")}`)
+	drawWithBreak(`IBP No. ${f(data.ibpNo, "Lifetime/Annual Number")} / ${f(data.ibpDateChapter, "Date/Chapter")}`)
+	drawWithBreak(`PTR No. ${f(data.ptrNo, "Number")} / ${f(data.ptrDateLocation, "Date/Location")}`)
+	drawWithBreak(`MCLE Compliance No. ${f(data.mcleComplianceNo, "Number")} / ${f(data.mcleDate, "Date")}`)
+
+	await downloadPdf(pdf, `copy-certification-${Date.now()}.pdf`)
+}
+
+// Deed of Absolute Sale
+export async function exportDeedOfAbsoluteSale(data: DeedOfAbsoluteSaleData): Promise<void> {
+	const pdf = await PDFDocument.create()
+	const page = pdf.addPage([612, 792])
+	const helvetica = await pdf.embedFont(StandardFonts.Helvetica)
+	const helveticaBold = await pdf.embedFont(StandardFonts.HelveticaBold)
+
+	let y = 720
+
+	page.drawText("DEED OF ABSOLUTE SALE", {
+		x: 236,
+		y: y,
+		font: helveticaBold,
+		size: 12,
+	})
+
+	y -= 40
+
+	const content = `KNOW ALL MEN BY THESE PRESENTS: This Deed of Absolute Sale is made and executed by: ${f(data.sellerName)}, ${f(data.sellerAge)} years of legal age, ${data.sellerMaritalStatus}, Filipino, and residing at ${f(data.sellerAddress)} (hereinafter referred to as the SELLER); AND - ${f(data.buyerName)}, ${f(data.buyerAge)} years of legal age, ${data.buyerMaritalStatus}, Filipino, and residing at ${f(data.buyerAddress)} (hereinafter referred to as the BUYER).
+
+WITNESSETH: That the SELLER is the registered owner of a certain parcel of land together with all the improvements found therein, as evidenced by Transfer Certificate of Title (TCT) No. ${f(data.propertyTCT)} situated in ${f(data.propertyLocation)}, Philippines, and more particularly described as follows, to wit: ${f(data.propertyImprovements)}, containing an area of ${f(data.propertyArea)} ${data.propertyAreaUnit} including all the existing improvements erected thereon.
+
+That for and in consideration of the sum of ${f(data.price)}, receipt in full is hereby acknowledged. The SELLER/s do hereby SELL, TRANSFER and CONVEY, unto the said BUYER/s, their heirs and assigns, the above-described parcel of lot, with all the improvements found thereon. That the SELLER/s hereby warrants that the title over the land above described, with full right to dispose of the same, free from all liens and encumbrances.
+
+IN WITNESS WHEREOF, I have hereunto signed this deed of absolute sale, this ${f(data.transactionDay)} day of ${f(data.transactionMonth)}, 20${f(data.transactionYear)} at ${f(data.transactionPlace)}, ${f(data.transactionCity)}.
+
+${f(data.sellerName)}
+SELLER
+
+Signed in the presence of:
+
+__________________________          __________________________
+${f(data.witness1Name)}                    ${f(data.witness2Name)}
+Witness                                           Witness
+
+ACKNOWLEDGMENT
+(REPUBLIC OF THE PHILIPPINES)
+${f(data.transactionCity)} SS.
+
+BEFORE ME, A Notary Public for the City of ${f(data.transactionCity)}, this ${f(data.transactionDay)} day of ${f(data.transactionMonth)}, 20${f(data.transactionYear)}, personally appeared the foregoing instrument and they acknowledged to me that the same is their free and voluntary act and deed.
+
+IN WITNESS WHEREOF, I have hereunto set my hand the day, year and place above written.
+
+${f(data.notaryName)}
+Notary Public for ${f(data.transactionCity)}
+Notarial Commission No. ${f(data.notaryCommissionNo)}
+Until ${f(data.notaryCommissionValidUntil)}
+Roll of Attorneys No. ${f(data.rollOfAttorneysNo)}
+IBP No. ${f(data.ibpNo)} / ${f(data.ibpDateChapter)}
+PTR No. ${f(data.ptrNo)} / ${f(data.ptrDateLocation)}
+MCLE Compliance No. ${f(data.mcleNo)} / ${f(data.mcleDate)}`
+
+	y = drawParagraph(page, content, 72, y, helvetica, 10, 468, 14)
+
+	await downloadPdf(pdf, `deed-of-absolute-sale-${Date.now()}.pdf`)
+}
+
+// Special Power of Attorney
+export async function exportSpecialPowerOfAttorney(data: SpecialPowerOfAttorneyData): Promise<void> {
+	const pdf = await PDFDocument.create()
+	const page = pdf.addPage([612, 792])
+	const helvetica = await pdf.embedFont(StandardFonts.Helvetica)
+	const helveticaBold = await pdf.embedFont(StandardFonts.HelveticaBold)
+
+	let y = 720
+
+	page.drawText("SPECIAL POWER OF ATTORNEY", {
+		x: 210,
+		y: y,
+		font: helveticaBold,
+		size: 12,
+	})
+
+	y -= 40
+
+	const content = `KNOW ALL MEN BY THESE PRESENTS:
+
+WE, ${f(data.principalName)}, ${data.principalMaritalStatus}, of legal age, with residence and postal address at ${f(data.principalResidence)}, ${f(data.principalPostalAddress)}, do hereby APPOINT our true and legal representative to act for and in our name and stead and to perform the following acts:
+
+1. To ask for sale, and come to an agreement with the prospective buyer and therefor to receive payment from the sale of our property more particularly described as follows: ${f(data.propertyDescription)}
+
+HEREBY GRANTING unto our representative full power and authority to execute and perform every act necessary to render effective the power to ${f(data.powersGranted)}, as though we ourselves have so performed, and HEREBY APPROVING ALL that he may do by virtue hereof with full right of substitution of his person and revocation of this instrument.
+
+IN WITNESS WHEREOF, WE HAVE HEREUNTO SET OUR HANDS THIS ${f(data.executionDay)} DAY OF ${f(data.executionMonth).toUpperCase()}, 20${f(data.executionYear)} AT ${f(data.executionPlace).toUpperCase()}.
+
+_______________________________
+${f(data.principalName)}
+(Name of Principal)
+
+_______________________________
+${f(data.agentName)}
+(Name of Agent/Attorney-in-Fact)
+
+Republic of the Philippines
+${f(data.cityProvince)}
+
+BEFORE ME, personally appeared:
+
+Name                          CTC Number                    Date/Place Issued
+
+Known to me and to me known to be the same persons who executed the foregoing instrument and acknowledged to me that the same is their free and voluntary act and deed.
+
+WITNESS MY HAND AND SEAL, on the date and place first above written.
+
+${f(data.notaryName)}
+Notary Public for ${f(data.cityProvince)}
+Notarial Commission No. ${f(data.notaryCommissionNo)}
+Until ${f(data.notaryCommissionValidUntil)}
+Roll of Attorneys No. ${f(data.rollOfAttorneysNo)}
+IBP No. ${f(data.ibpNo)} / ${f(data.ibpDateChapter)}
+PTR No. ${f(data.ptrNo)} / ${f(data.ptrDateLocation)}
+MCLE Compliance No. ${f(data.mcleNo)} / ${f(data.mcleDate)}`
+
+	y = drawParagraph(page, content, 72, y, helvetica, 10, 468, 14)
+
+	await downloadPdf(pdf, `special-power-of-attorney-${Date.now()}.pdf`)
+}
+
+// Deed of Donation
+export async function exportDeedOfDonation(data: DeedOfDonationData): Promise<void> {
+	const pdf = await PDFDocument.create()
+	const page = pdf.addPage([612, 792])
+	const helvetica = await pdf.embedFont(StandardFonts.Helvetica)
+	const helveticaBold = await pdf.embedFont(StandardFonts.HelveticaBold)
+
+	let y = 720
+
+	page.drawText("DEED OF DONATION", {
+		x: 236,
+		y: y,
+		font: helveticaBold,
+		size: 12,
+	})
+
+	y -= 40
+
+	const content = `KNOW ALL MEN BY THESE PRESENTS:
+
+This DEED OF DONATION, made and executed into by and among:
+
+${f(data.donorName)}, (Name of Registered Owner/Donor) (${data.donorCivilStatus}) of legal age, Filipino, and residents of (${f(data.donorAddress)}) (address), hereinafter referred to as the DONOR;
+
+- and -
+
+${f(data.doneeeName)}, (Name of DONEE) (${data.doneneCivilStatus}) of legal age, Filipino, and residents of (${f(data.doneeAddress)}) (address), hereinafter referred to as the DONEE;
+
+WITNESSETH: THAT
+
+The DONOR is the registered owner of a parcel of land located in ${f(data.propertyLocation)}, more particularly described as follows:
+
+TCT No. ${f(data.propertyTCT)}
+
+${f(data.technicalDescription)}
+
+For and in consideration of the love and affection which the DONOR has for the DONEE who is ${f(data.donationPurpose)}, said DONOR by these presents does hereby RECEIVE AND ACCEPT the gift and donation made in his favor by the DONOR.
+
+IN WITNESS WHEREOF, the parties to this Deed of Donation have hereunto set their hand on ${f(data.executionDay)} in ${f(data.executionPlace)}.
+
+_______________________________          _______________________________
+${f(data.donorName)}                            ${f(data.doneeeName)}
+Donor                                                  Donee
+
+Signed in the presence of:
+
+__________________________          __________________________
+${f(data.witness1Name)}                    ${f(data.witness2Name)}
+Witness                                           Witness
+
+ACKNOWLEDGMENT
+(REPUBLIC OF THE PHILIPPINES)
+${f(data.propertyCityProvince)} SS.
+
+BEFORE ME, a Notary Public for and in ${f(data.executionCity)} on ${f(data.executionDay)} personally appeared the foregoing instrument and they acknowledged to me that the same is their free and voluntary act and deed.
+
+IN WITNESS WHEREOF, I have hereunto set my hand the day, year and place above written.
+
+${f(data.notaryName)}
+Notary Public for ${f(data.propertyCityProvince)}
+Notarial Commission No. ${f(data.notaryCommissionNo)}
+Until ${f(data.notaryCommissionValidUntil)}
+Roll of Attorneys No. ${f(data.rollOfAttorneysNo)}
+IBP No. ${f(data.ibpNo)} / ${f(data.ibpDateChapter)}
+PTR No. ${f(data.ptrNo)} / ${f(data.ptrDateLocation)}
+MCLE Compliance No. ${f(data.mcleNo)} / ${f(data.mcleDate)}`
+
+	y = drawParagraph(page, content, 72, y, helvetica, 10, 468, 14)
+
+	await downloadPdf(pdf, `deed-of-donation-${Date.now()}.pdf`)
+}
+
+// Contract of Lease
+export async function exportContractOfLease(data: ContractOfLeaseData): Promise<void> {
+	const pdf = await PDFDocument.create()
+	const page = pdf.addPage([612, 792])
+	const helvetica = await pdf.embedFont(StandardFonts.Helvetica)
+	const helveticaBold = await pdf.embedFont(StandardFonts.HelveticaBold)
+
+	let y = 720
+
+	page.drawText("CONTRACT OF LEASE", {
+		x: 228,
+		y,
+		font: helveticaBold,
+		size: 12,
+	})
+
+	y -= 36
+
+	const content = `Republic of the Philippines) ${f(data.city)} )\n\ns.s.\n\nKNOW ALL MEN BY THESE PRESENTS:\n\nThis CONTRACT OF LEASE, made and entered into this ${f(data.contractDay, "___")} day of ${f(data.contractMonth)}, ${f(data.contractYear)} at the City of ${f(data.contractCity)}, by and between: ${f(data.lessorName)}, of legal age, ${f(data.lessorCivilStatus)}, and residing at ${f(data.lessorAddress)}, and hereinafter referred to as the LESSOR;\n\n-and-\n\n${f(data.lesseeName)}, also of legal age, ${f(data.lesseeCivilStatus)} and residing at ${f(data.lesseeAddress)}, and hereinafter referred to as the LESSEE,\n\nWITNESSETH: That\n\nWHEREAS, the LESSOR is the registered and absolute owner of a house and lot situated at ${f(data.propertyAddress)};\n\nWHEREAS, the LESSEE is willing to lease said property from the LESSOR under the following terms and conditions:\n\n1. That the lease shall be for a period of one year from ${f(data.leaseStartDate)} up to ${f(data.leaseEndDate)};\n2. That the LESSEE shall pay a monthly rental of ${f(data.monthlyRent)}, payable every ${f(data.rentDueDay)} day of the month;\n3. That the LESSEE upon signing pays ${f(data.depositAmount)} pesos, representing two (2) months deposit and one (1) month advance;\n4. That electric and water bills shall be for the account of the LESSEE;\n5. That the leased premises shall be devoted exclusively for residential purposes only;\n6. That all improvements introduced on the premises shall require prior consent of the LESSOR;\n7. That expenses for repair caused by the LESSEE shall be shouldered by the LESSEE;\n8. That the leased premises shall not be subleased without written consent and approval of the LESSOR;\n9. That if premises is not surrendered upon expiration, LESSEE shall be liable for damages;\n10. That the LESSEE shall return the premises in as good condition as reasonable wear and tear permits;\n11. That in case of rental arrears, the LESSOR may take possession of tenant property to offset arrears;\n12. That in case the premises is abandoned, the LESSOR may repossess without prejudice to legal action;\n13. That the LESSOR may increase rental by ten percent (10%) per year upon renewal by mutual agreement;\n14. That the LESSEE shall maintain cleanliness and peaceful condition inside and outside the premises;\n15. That the LESSEE has read and understood all provisions of this contract.\n\nIN WITNESS WHEREOF, the parties have hereunto set their hands this ${f(data.witnessDay, "___")} day of ${f(data.witnessMonth)}, ${f(data.witnessYear)} at the City of ${f(data.witnessCity)}, Philippines.\n\n${f(data.lesseeSignatureName, "Signature of Lessee")}\n${f(data.lessorSignatureName, "Signature of Lessor")}\n\nSIGNED IN THE PRESENCE OF:\n${f(data.witness1Name)}\n${f(data.witness2Name)}\n\nREPUBLIC OF THE PHILIPPINES)\n${f(data.notaryCity)} ) S.S.\n\nACKNOWLEDGEMENT\n\nBEFORE ME, a Notary Public for and in ${f(data.notaryCity)}, this ${f(data.ackDay, "___")} day of ${f(data.ackMonth)}, 20${f(data.ackYear, "__")}, personally came and appeared ${f(data.idPresentedBy)} showing a competent proof of identification: ${f(data.idType)} ${f(data.idNumber)} valid until ${f(data.idValidUntil)}, known to me and to me known to be the same person who executed the foregoing instrument and acknowledged that the same is his free and voluntary act and deed.\n\nWITNESS MY HAND AND SEAL....................`
+
+	y = drawParagraph(page, content, 72, y, helvetica, 10, 468, 14)
+
+	await downloadPdf(pdf, `contract-of-lease-${Date.now()}.pdf`)
+}
+
+// Real Estate Mortgage
+export async function exportRealEstateMortgage(data: RealEstateMortgageData): Promise<void> {
+	const pdf = await PDFDocument.create()
+	const page = pdf.addPage([612, 792])
+	const helvetica = await pdf.embedFont(StandardFonts.Helvetica)
+	const helveticaBold = await pdf.embedFont(StandardFonts.HelveticaBold)
+
+	let y = 720
+
+	page.drawText("REAL ESTATE MORTGAGE", {
+		x: 208,
+		y,
+		font: helveticaBold,
+		size: 12,
+	})
+
+	y -= 36
+
+	const content = `KNOW ALL MEN BY THESE PRESENTS:\n\nThis REAL ESTATE MORTGAGE (REM), made and executed in ${f(data.executionPlace)}, Philippines, by and between:\n\n${f(data.mortgagorName)}, of legal age, single/married to ${f(data.mortgagorSpouseName)}, Filipino/doing business within the Philippines, and with residence/principal address at ${f(data.mortgagorAddress)}, hereinafter referred to as the MORTGAGOR/BORROWER;\n\n-and-\n\n${f(data.mortgageeName)}, of legal age, single/married to ${f(data.mortgageeSpouseName)}, Filipino/doing business within the Philippines, and with residence/principal address at ${f(data.mortgageeAddress)}, hereinafter referred to as the MORTGAGEE/LENDER.\n\nWITNESSETH THAT:\n\nThis agreement is entered into by the parties for the purpose of obtaining a loan in the sum of ${f(data.loanAmountWords)} PESOS (${f(data.loanAmountFigures)}), Philippine currency, to be paid by the MORTGAGOR/BORROWER, who hereby by way of MORTGAGE, unto the said MORTGAGEE/LENDER, his/her/their heirs and assigns, that certain parcel of land, together with all the buildings and improvements thereon, situated in ${f(data.propertyLocation)}, more particularly described as follows:\n\nTCT/CCT No. ${f(data.propertyTctCctNo)}\n\n${f(data.propertyDescription)}\n\nof which real property, the MORTGAGOR is the registered owner in accordance with the provisions of the Presidential Decree No. 1529 (PD 1529) or the Property Registration Decree, as evidenced by Original/Transfer/Condominium (OCT/TCT/CCT) No. ${f(data.propertyTctCctNo)}, registered at the Register of Deeds of ${f(data.registeredDeedsOffice)}, with an area of ${f(data.propertyAreaSqm)} square meters (____ sq. m.);\n\nWHEREAS, the MORTGAGOR/BORROWER shall not dispose or transfer the said parcel of land without the knowledge and consent of the MORTGAGEE/LENDER;\n\nWHEREAS, in the event of default by the MORTGAGOR/BORROWER, the obligation to pay the above-mentioned consideration shall be payable with interest. Failure to pay shall subject the MORTGAGEE/LENDER to file a Petition for Extrajudicial or Judicial Foreclosure of Mortgage in accordance with the provisions of Act 3135 and/or of the Rules of Court;\n\nPROVIDED, HOWEVER, that if the MORTGAGOR/BORROWER shall pay or cause to be paid to said MORTGAGEE/LENDER, his/her/their heirs or assigns, the sum of ${f(data.loanAmountFigures)} PESOS (${f(data.loanAmountWords)}), to be paid within a period of ${f(data.paymentPeriodYears)} years/months and after the execution of this REAL ESTATE MORTGAGE, together with interest thereon at the rate of ${f(data.interestRate)} percent (____%) per annum/month, then this mortgage shall be discharged and of no effect;\n\nOTHERWISE, this REM shall remain in full force and shall be enforceable in the manner provided for by law.\n\nIN WITNESS WHEREOF, I have hereunto set my hand this ${f(data.executionDay)} day of ${f(data.executionMonthYear)}, 20____, in ${f(data.executionCity)}, Philippines.\n\n${f(data.mortgagorSignatureName)}\n(Full name and signature of the Mortgagor/Borrower)\n\n${f(data.mortgageeSignatureName)}\n(Full name and signature of the Mortgagee/Lender)\n\nWith marital consent:\n${f(data.mortgagorSpouseName)}\n(Full name and signature of the Mortgagor's/Borrower's Spouse)\n\n${f(data.mortgageeSpouseName)}\n(Full name and signature of the Mortgagee's/Lender's Spouse)\n\nSIGNED IN THE PRESENCE OF:\n${f(data.witness1Name)}\n${f(data.witness2Name)}\n\nACKNOWLEDGMENT\nREPUBLIC OF THE PHILIPPINES\n${f(data.notaryCityProvince)}\n\nBEFORE ME, a Notary Public for and in ${f(data.notaryCityProvince)}, this ${f(data.ackDay)} day of ${f(data.ackMonthYear)}, personally appeared:\n${f(data.ackIdName1)} - ${f(data.ackIdDetails1)}\n${f(data.ackIdName2)} - ${f(data.ackIdDetails2)}\n\nKnown to me to be the same persons who executed the foregoing instrument, and acknowledged that the same is/are his/her/their free act and voluntary deed.`
+
+	y = drawParagraph(page, content, 72, y, helvetica, 10, 468, 14)
+
+	await downloadPdf(pdf, `real-estate-mortgage-${Date.now()}.pdf`)
+}
+
+// Contract of Services
+export async function exportContractOfServices(data: ContractOfServicesData): Promise<void> {
+	const pdf = await PDFDocument.create()
+	const helvetica = await pdf.embedFont(StandardFonts.Helvetica)
+	const helveticaBold = await pdf.embedFont(StandardFonts.HelveticaBold)
+
+	let page = pdf.addPage([PAGE_W, PAGE_H])
+	const LH = SIZE_BODY * 1.55
+	const LH_SM = SIZE_SM * 1.4
+	let y = PAGE_H - MARGIN_TOP
+	const x = MARGIN_H
+	const indentX = x + 28
+
+	const drawParagraphWithPageBreak = (
+		text: string,
+		xPos: number,
+		font: PDFFont = helvetica,
+		size = SIZE_BODY,
+		maxWidth = CONTENT_W,
+		lineHeight = LH
+	) => {
+		const lines = wrapText(text, font, size, maxWidth)
+		for (const line of lines) {
+			if (y < MARGIN_BOTTOM + lineHeight) {
+				page = pdf.addPage([PAGE_W, PAGE_H])
+				y = PAGE_H - MARGIN_TOP
+			}
+			page.drawText(line, { x: xPos, y, size, font, color: INK })
+			y -= lineHeight
+		}
+	}
+
+	// Title
+	y = drawCentred(page, "CONTRACT OF SERVICES", y, helveticaBold, SIZE_TITLE)
+	y -= LH * 0.5
+
+	// Opening
+	drawParagraphWithPageBreak("KNOW ALL MEN BY THESE PRESENTS:", x, helvetica, SIZE_BODY)
+	y -= LH * 0.3
+
+	// Parties intro
+	const partiesIntro = `This Contract of Services ("Contract") made and executed by and between:`
+	drawParagraphWithPageBreak(partiesIntro, x, helvetica, SIZE_BODY)
+	y -= LH * 0.3
+
+	// Provider party
+	const providerText = `${f(data.serviceProviderName)}, a corporation duly organized and existing under Philippine laws, with business address at ${f(data.serviceProviderAddress)}, represented by its ${f(data.serviceProviderRepresentative)};`
+	drawParagraphWithPageBreak(providerText, x, helvetica, SIZE_BODY)
+	y -= LH * 0.3
+
+	// And connector
+	page.drawText("-and-", { x: (PAGE_W - helvetica.widthOfTextAtSize("-and-", SIZE_BODY)) / 2, y, size: SIZE_BODY, font: helvetica, color: INK })
+	y -= LH
+
+	// Client party
+	const clientText = `${f(data.clientName)}, a corporation organized and existing under Philippine laws with office address at ${f(data.clientAddress)}, represented by its ${f(data.clientRepresentative)} ("CLIENT").`
+	drawParagraphWithPageBreak(clientText, x, helvetica, SIZE_BODY)
+	y -= LH * 0.3
+
+	// Parties definition
+	const partiesDef = `(Each of ${f(data.serviceProviderName)} and the CLIENT shall be referred to as a "Party"; and collectively as the "Parties").`
+	drawParagraphWithPageBreak(partiesDef, x, helvetica, SIZE_BODY)
+	y -= LH
+
+	// RECITALS
+	page.drawText("RECITALS:", { x, y, size: SIZE_BODY, font: helveticaBold, color: INK })
+	y -= LH
+
+	// Recital A
+	const recitalA = `A. ${f(data.serviceProviderName)} with Certificate of Filing of Amended Articles of Incorporation/Company Registration No. _____ issued by Securities and Exchange Commission Main Office on _____ is an independent service provider with substantial capital, equipment, and expertise, engaged in ${f(data.serviceDescription)} services; and`
+	drawParagraphWithPageBreak(recitalA, x, helvetica, SIZE_BODY)
+	y -= LH * 0.5
+
+	// Recital B
+	const recitalB = `B. The CLIENT, relying on the representations of ${f(data.serviceProviderName)} and in need of the Services, has accepted XCORP's offer to supply the service requirements of the CLIENT under the terms and conditions specified hereunder.`
+	drawParagraphWithPageBreak(recitalB, x, helvetica, SIZE_BODY)
+	y -= LH
+
+	// NOW THEREFORE
+	const nowTherefore = `NOW, THEREFORE, for and in consideration of the foregoing premises and the terms and conditions hereunder set forth, the parties hereto agree as follows:`
+	drawParagraphWithPageBreak(nowTherefore, x, helvetica, SIZE_BODY)
+	y -= LH * 0.5
+
+	// Term 1: Scope of Work
+	const term1 = `1. Scope of Work â€” The CLIENT hereby engages ${f(data.serviceProviderName)} to provide the CLIENT, within ten (10) days from receipt of request or execution of this Contract, the services identified in Annex "A", as required by the CLIENT in the areas of clerical, technical, professional, and similar services, including but not limited to: ${f(data.scopeOfWork)} (the "Services").`
+	drawParagraphWithPageBreak(term1, indentX, helvetica, SIZE_SM)
+	y -= LH_SM * 0.5
+
+	// Term 2: Qualification
+	const term2 = `2. Qualification â€” ${f(data.serviceProviderName)} shall assign personnel who possess the necessary skills and qualifications as required by the CLIENT ("Personnel") for the performance of the Services.`
+	drawParagraphWithPageBreak(term2, indentX, helvetica, SIZE_SM)
+	y -= LH_SM * 0.5
+
+	// Term 3: Place of Work
+	const term3 = `3. Place of Work â€” The Personnel's regular place of work will be at ${f(data.workLocation)}. XCORP Personnel may only be assigned to work at other locations upon the approval of XCORP.`
+	drawParagraphWithPageBreak(term3, indentX, helvetica, SIZE_SM)
+	y -= LH_SM * 0.5
+
+	// Term 4: Supplies, Tools and Equipment
+	const term4 = `4. Supplies, Tools and Equipment â€” ${f(data.serviceProviderName)} shall provide the necessary standard supplies, tools, equipment, and other facilities to be used by its Personnel assigned to the CLIENT, which shall be maintained by XCORP in good working condition for the duration of the Contract.`
+	drawParagraphWithPageBreak(term4, indentX, helvetica, SIZE_SM)
+	y -= LH_SM * 0.5
+
+	// Term 5: Consideration
+	const term5 = `5. Consideration â€” For and in consideration of the Services to be rendered by ${f(data.serviceProviderName)}, the CLIENT shall pay XCORP the billing rates as provided in the "Monthly Billing Rates" attached as Annex "B" and made an integral part of this Contract. The rates quoted include government mandatory contribution and Administrative Service Fee of ${f(data.advanceAdminFeePercent)}%. Value Added Tax (VAT). The rates, however, shall be subject to proportionate wage increase in the minimum wage, wage rates, wage related benefits, mandatory government contributions, tax rates, other fees and the additional costs incidental to any change in billing procedures subsequently imposed by CLIENT. The CLIENT shall have a non-extendible period of 15 days from receipt of any invoice showing any unpaid charges for billing adjustment, failing which, the billing shall be considered final.`
+	drawParagraphWithPageBreak(term5, indentX, helvetica, SIZE_SM)
+	y -= LH_SM * 0.5
+
+	// Term 6: Cash Advance/Reimbursement
+	const term6 = `6. Cash Advance/Reimbursement - Should the Personnel need to travel within or outside Metro Cebu in the performance of the Services to the CLIENT, XCORP may advance the travel expense subject to reimbursement by CLIENT, provided that the CLIENT will send a written request for the required travel at least five (5) days prior to travel. The Personnel's travel expense in the form of cash advances and/or reimbursement shall be charged ten percent (10%) interest and must be reimbursed by the CLIENT within sixty (60) days after the travel.`
+	drawParagraphWithPageBreak(term6, indentX, helvetica, SIZE_SM)
+	y -= LH_SM * 0.5
+
+	// Term 7: Mode of Payment
+	const term7 = `7. Mode of Payment - All bills shall be paid within fifteen (15) calendar days from receipt thereof. Bills unpaid after fifteen (15) calendar days shall automatically earn interest at the monthly rate provided herein as part of the billing. A fraction of a month shall be considered as one month. Non-payment of bills for two (2) consecutive months or more shall be a support for XCORP to terminate the Contract.`
+	drawParagraphWithPageBreak(term7, indentX, helvetica, SIZE_SM)
+	y -= LH_SM * 0.5
+
+	// Term 8: Overtime and Services Rendered on Holidays
+	const term8 = `8. Overtime and Services Rendered on Holidays â€” For services rendered over and above the eight (8) hour regular working time and/or during night shift/rest day/holiday/rest day, XCORP shall charge overtime, night differential and holiday pay as the case may be at rates as allowed under applicable government rules and regulations and other laws of the Republic of the Philippines. XSERV shall be in charge of monitoring of the service in question by its Personnel.`
+	drawParagraphWithPageBreak(term8, indentX, helvetica, SIZE_SM)
+	y -= LH_SM * 0.5
+
+	// Term 9: Benefits under Labor Code
+	const term9 = `9. Benefits under Labor Code and Special Laws â€” Entitlement of the Personnel under labor laws and other special laws, shall be included in XCORP's billing, which shall be billed to the CLIENT when the employees concerned become entitled to such benefit as provided for under the law. XCORP shall, at the end of each billing period, submit to CLIENT an affidavit to the effect that it has paid all of its Personnel assigned to CLIENT all their compensation and/or benefits, if any, for such period in accordance with the labor laws.`
+	drawParagraphWithPageBreak(term9, indentX, helvetica, SIZE_SM)
+	y -= LH_SM * 0.5
+
+	// Term 10: Posting of Bond
+	const term10 = `10. Posting of Bond - The CLIENT may require ${f(data.serviceProviderName)} to furnish a bond, renewable every year, on condition that the bond shall answer for the wages due XCORP Personnel should XCORP fail to pay the same.`
+	drawParagraphWithPageBreak(term10, indentX, helvetica, SIZE_SM)
+	y -= LH_SM * 0.5
+
+	// Term 11: No Employer-Employee Relationship
+	const term11 = `11. No Employer-Employee Relationship â€” XCORP warrants that it is an independent contractor duly registered with the Department of Labor and Employment. It is expressly understood that there is NO EMPLOYER-EMPLOYEE RELATIONSHIP between the CLIENT and the Personnel and that XCORP as the employer shall be solely responsible for the claims and/or demands of the Personnel.`
+	drawParagraphWithPageBreak(term11, indentX, helvetica, SIZE_SM)
+	y -= LH * 0.8
+
+	// IN WITNESS WHEREOF
+	const witnessWhereof = `IN WITNESS WHEREOF, the Parties, through their duly authorized representative, have hereunto set their hands on ${f(data.effectivityDay)} at the ${f(data.effectivityCity)}, Philippines.`
+	drawParagraphWithPageBreak(witnessWhereof, x, helvetica, SIZE_BODY)
+	y -= LH * 1.5
+
+	// Signature lines
+	page.drawText("_____________________", { x, y, size: SIZE_BODY, font: helvetica, color: INK })
+	page.drawText("_____________________", { x: x + 250, y, size: SIZE_BODY, font: helvetica, color: INK })
+	y -= LH * 1.5
+
+	// By line
+	page.drawText("By:", { x, y, size: SIZE_BODY, font: helvetica, color: INK })
+	y -= LH * 1.5
+
+	// Representative lines
+	page.drawText("_____________________", { x, y, size: SIZE_BODY, font: helvetica, color: INK })
+	page.drawText("_____________________", { x: x + 250, y, size: SIZE_BODY, font: helvetica, color: INK })
+	y -= LH * 1.8
+
+	// SIGNED IN THE PRESENCE OF
+	page.drawText("SIGNED IN THE PRESENCE OF:", { x: (PAGE_W - helvetica.widthOfTextAtSize("SIGNED IN THE PRESENCE OF:", SIZE_BODY)) / 2, y, size: SIZE_BODY, font: helvetica, color: INK })
+	y -= LH * 1.8
+
+	// Witness lines
+	page.drawText("_____________________", { x, y, size: SIZE_BODY, font: helvetica, color: INK })
+	page.drawText("_____________________", { x: x + 250, y, size: SIZE_BODY, font: helvetica, color: INK })
+	y -= LH * 1.5
+
+	// ACKNOWLEDGMENT section
+	if (y < MARGIN_BOTTOM + LH * 6) {
+		page = pdf.addPage([PAGE_W, PAGE_H])
+		y = PAGE_H - MARGIN_TOP
+	}
+
+	page.drawText("ACKNOWLEDGMENT", { x: (PAGE_W - helvetica.widthOfTextAtSize("ACKNOWLEDGMENT", SIZE_BODY)) / 2, y, size: SIZE_BODY, font: helveticaBold, color: INK })
+	y -= LH
+
+	page.drawText("REPUBLIC OF THE PHILIPPINES )", { x, y, size: SIZE_SM, font: helvetica, color: INK })
+	y -= LH_SM
+	page.drawText(`${f(data.notaryCityProvince)} ) S.S.`, { x, y, size: SIZE_SM, font: helvetica, color: INK })
+	y -= LH_SM * 1.5
+
+	const ackText = `6, a Notary Public for and in the above jurisdiction on this day of ____, personally appeared:`
+	drawParagraphWithPageBreak(ackText, x, helvetica, SIZE_SM)
+	y -= LH_SM
+
+	// Names and proof
+	page.drawText("Name", { x, y, size: SIZE_SM, font: helveticaBold, color: INK })
+	page.drawText("Proof of Identity", { x: x + 150, y, size: SIZE_SM, font: helveticaBold, color: INK })
+	page.drawText("Type of Proof Presented", { x: x + 300, y, size: SIZE_SM, font: helveticaBold, color: INK })
+	y -= LH_SM * 1.3
+
+	page.drawText("_____________________", { x, y, size: SIZE_SM, font: helvetica, color: INK })
+	page.drawText("_____________________", { x: x + 150, y, size: SIZE_SM, font: helvetica, color: INK })
+	page.drawText("_____________________", { x: x + 300, y, size: SIZE_SM, font: helvetica, color: INK })
+	y -= LH_SM * 1.8
+
+	// Final acknowledgment text
+	const finalAck = `Known to me and to me known to be the same persons who executed the foregoing instrument and they acknowledged to me that the same is their free and voluntary act and deed as well as of the corporations which they represent and that they are duly authorized to do the same.`
+	drawParagraphWithPageBreak(finalAck, x, helvetica, SIZE_SM)
+	y -= LH_SM * 1.5
+
+	// Notary signature
+	page.drawText("WITNESS MY HAND AND OFFICIAL SEAL the last day of the day, month and year first above written.", {
+		x,
+		y,
+		size: SIZE_SM,
+		font: helvetica,
+		color: INK,
+	})
+
+	await downloadPdf(pdf, `contract-of-services-${Date.now()}.pdf`)
+}
+
+	// â”€â”€ Download helper â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 async function downloadPdf(pdf: PDFDocument, filename: string): Promise<void> {
 	const bytes = await pdf.save()
 	const blob = new Blob([Uint8Array.from(bytes)], { type: "application/pdf" })

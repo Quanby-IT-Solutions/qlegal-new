@@ -3,7 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { CtcPaymentStatus, TlpePaymentBrand } from "@repo/contracts"
+import type { CtcPaymentStatus, MeetingPaymentBrands, TlpePaymentBrand } from "@repo/contracts"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
@@ -127,13 +127,14 @@ export function CtcPaymentPanel({
 	const status = statusQ.data as CtcPaymentStatus | undefined
 	const paid = status?.paid ?? false
 	const tlpeTestMode = status?.tlpeTestMode ?? false
-	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
+	const brandsData = brandsQ.data as MeetingPaymentBrands | undefined
+	const brands = React.useMemo<TlpePaymentBrand[]>(() => brandsData?.brands ?? [], [brandsData?.brands])
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 
 	React.useEffect(() => {
 		if (!brands.length) return
 		setSelectedBrandLabel(prev => {
-			if (prev && brands.some(b => b.label === prev)) return prev
+			if (prev && brands.some((b: TlpePaymentBrand) => b.label === prev)) return prev
 			return defaultPaymentBrandLabel(brands)
 		})
 	}, [brands])
@@ -218,7 +219,7 @@ export function CtcPaymentPanel({
 						onValueChange={(value: unknown) => setSelectedBrandLabel(String(value ?? ""))}
 						className="gap-2"
 					>
-						{brands.map(brand => {
+						{brands.map((brand: TlpePaymentBrand) => {
 							const domId = `ctc-pay-${brand.label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
 							return (
 								<div key={brand.label} className="flex items-center gap-3">
