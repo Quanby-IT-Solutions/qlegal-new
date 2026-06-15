@@ -32,11 +32,13 @@ interface SignedDocumentActionsProps {
 	onRequestCertifiedTrueCopy: () => void
 }
 
-function ctcStatusBadge(ctc: SignedDocumentCtcRequest | null) {
-	if (!ctc) return null
+export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
 	if (ctc.outcome === "pending") {
 		return (
-			<Badge variant="outline" className="text-[10px]">
+			<Badge
+				variant="outline"
+				className="border-amber-500/50 bg-amber-500/15 text-[10px] font-medium text-amber-100"
+			>
 				CTC pending
 			</Badge>
 		)
@@ -44,13 +46,16 @@ function ctcStatusBadge(ctc: SignedDocumentCtcRequest | null) {
 	if (ctc.outcome === "granted") {
 		if (ctc.paymentRequired && !ctc.paymentPaid) {
 			return (
-				<Badge variant="outline" className="text-[10px]">
+				<Badge
+					variant="outline"
+					className="border-amber-500/50 bg-amber-500/15 text-[10px] font-medium text-amber-100"
+				>
 					CTC approved · payment due
 				</Badge>
 			)
 		}
 		return (
-			<Badge className="text-[10px]" title="Contact your notary to receive the certified copy">
+			<Badge className="text-[10px] font-medium" title="Certified true copy request approved">
 				CTC approved
 			</Badge>
 		)
@@ -155,7 +160,6 @@ export function SignedDocumentActions({
 			</div>
 			{ctcRequest ? (
 				<div className="flex flex-col items-start gap-1 sm:items-end">
-					{ctcStatusBadge(ctcRequest)}
 					{ctcRequest.outcome === "granted" && paymentDue ? (
 						<p className="text-muted-foreground max-w-sm text-right text-[11px] leading-relaxed">
 							Your notary approved this request. Pay the certified true copy fee to unlock view and

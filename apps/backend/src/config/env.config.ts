@@ -90,7 +90,7 @@ export const env = createEnv({
 		TLPE_AUTHORIZATION: z.string().optional(),
 		TLPE_SECRET: z.string().optional(),
 		TLPE_API_URL: z.string().url().optional(),
-		/** Dynamic Easy Payment Link URL from AltPayNet (optional; checkout used when unset) */
+		/** Dynamic Easy Payment Link URL from AltPayNet (required for TLPE meeting/CTC payments). */
 		TLPE_PAYMENT_LINK_URL: z.string().url().optional(),
 		/** Optional payment option code from GET /options (e.g. QRPH brand JWT) */
 		TLPE_PAYMENT_OPTION_CODE: z.string().optional(),

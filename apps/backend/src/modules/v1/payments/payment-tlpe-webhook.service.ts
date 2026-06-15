@@ -1,9 +1,11 @@
-import { BadRequestException, Injectable, Logger } from "@nestjs/common"
+import { BadRequestException, Injectable, Logger, UnauthorizedException } from "@nestjs/common"
 import { eq } from "drizzle-orm"
 
 import { appointments, enbAccessRequests, paymentIntents } from "@repo/db/schema"
 
 import { TlpeService } from "@/services/tlpe/tlpe.service"
+import { validateTlpeNotifyAuthorization } from "@/services/tlpe/tlpe-notify"
+import { tlpeAuthorizationHeader } from "@/services/tlpe/tlpe.client"
 import { db } from "@/common/database/database.client"
 
 import { EventsService } from "../events/events.service"
@@ -17,8 +19,12 @@ export class PaymentTlpeWebhookService {
 		private readonly events: EventsService
 	) {}
 
-	async handleRawWebhook(rawBody: Buffer): Promise<void> {
-		const parsed = this.tlpe.parseNotifyBody(rawBody.toString("utf8"))
+	async handleRawWebhook(headers: Record<string, unknown>, rawBody: Buffer): Promise<void> {
+		if (!validateTlpeNotifyAuthorization(headers, tlpeAuthorizationHeader())) {
+			throw new UnauthorizedException("Invalid or missing TLPE Authorization header")
+		}
+
+		const parsed = this.tlpe.parseNotifyBody(rawBody.toString("utf8"), headers)
 		if (!parsed) {
 			throw new BadRequestException("Invalid TLPE notify payload")
 		}

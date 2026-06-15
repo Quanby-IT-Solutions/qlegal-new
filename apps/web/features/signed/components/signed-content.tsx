@@ -23,7 +23,7 @@ import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import { useRequestCertifiedTrueCopyMutation, useSignedDocumentsQuery } from "../api/signed.hooks"
 import { defaultRequesterAddress, RequestCtcModal } from "./request-ctc-modal"
-import { SignedDocumentActions } from "./signed-document-actions"
+import { CtcStatusBadge, SignedDocumentActions } from "./signed-document-actions"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const signedApi = orpc as any
@@ -224,21 +224,26 @@ export function SignedContent() {
 									{group.documents.map(doc => (
 										<li
 											key={doc.id}
-											className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+											className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between"
 										>
-											<div className="min-w-0">
-												<p className="truncate text-sm font-medium">{doc.documentTitle}</p>
+											<div className="min-w-0 flex-1 space-y-1">
+												{doc.ctcRequest ? <CtcStatusBadge ctc={doc.ctcRequest} /> : null}
+												<p className="text-sm leading-snug font-medium break-words">
+													{doc.documentTitle}
+												</p>
 												{doc.documentType ? (
 													<p className="text-muted-foreground text-xs">{doc.documentType}</p>
 												) : null}
 											</div>
-											<SignedDocumentActions
-												appointmentId={doc.appointmentId}
-												documentFileId={doc.documentFileId}
-												documentTitle={doc.documentTitle}
-												ctcRequest={doc.ctcRequest}
-												onRequestCertifiedTrueCopy={() => setCtcTarget(doc)}
-											/>
+											<div className="shrink-0 sm:max-w-[min(100%,20rem)]">
+												<SignedDocumentActions
+													appointmentId={doc.appointmentId}
+													documentFileId={doc.documentFileId}
+													documentTitle={doc.documentTitle}
+													ctcRequest={doc.ctcRequest}
+													onRequestCertifiedTrueCopy={() => setCtcTarget(doc)}
+												/>
+											</div>
 										</li>
 									))}
 								</ul>
@@ -256,7 +261,7 @@ export function SignedContent() {
 				defaultAddress={defaultRequesterAddress(profile)}
 				kycVerified={kycVerified}
 				isSubmitting={requestCtc.isPending}
-				onSubmit={input => void submitCtcRequest(input)}
+				onSubmit={submitCtcRequest}
 			/>
 		</div>
 	)

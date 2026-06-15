@@ -1,12 +1,15 @@
 "use client"
 
 import * as React from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { EnbAccessRequest, RegistryAct as RegistryActApi, UserProfile } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { orpc } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 import {
 	useEnbAccessRequestsQuery,
@@ -51,6 +54,9 @@ import { SubmitMonthlyNotarialBookDialog } from "./submit-monthly-notarial-book-
 
 const DEFAULT_REGISTRY_PAGE_SIZE: RegistryPageSize = 10
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const registryApi = orpc as any
+
 export function RegistryContent() {
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -59,6 +65,7 @@ export function RegistryContent() {
 
 	const listQ = useRegistryActsQuery(Boolean(isEnp && !profileQ.isPending))
 	const enbRequestsQ = useEnbAccessRequestsQuery(Boolean(isEnp && !profileQ.isPending))
+	const queryClient = useQueryClient()
 	const bulkMutation = useRegistryBulkScSyncMutation()
 	const submitMonthlyMutation = useSubmitMonthlyNotarialBookMutation()
 	const [decideRequestId, setDecideRequestId] = React.useState<string | null>(null)
@@ -104,6 +111,15 @@ export function RegistryContent() {
 	const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
 	const safePage = Math.min(page, totalPages)
 	const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
+
+	React.useEffect(() => {
+		if (!isEnp) return
+		return subscribeQlegalEvent("signed:ctc-payment-updated", () => {
+			void queryClient.invalidateQueries({
+				queryKey: registryApi.registry.listEnbAccessRequests.key(),
+			})
+		})
+	}, [isEnp, queryClient])
 
 	React.useEffect(() => {
 		setPage(1)

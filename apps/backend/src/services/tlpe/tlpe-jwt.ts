@@ -151,3 +151,11 @@ export function verifyTlpeJwt<T extends Record<string, unknown>>(
 	}
 	return verifyHs256<T>(token, secret)
 }
+
+/** Reject expired notify JWTs ([notify docs](https://developers.tlpe.io/post-notify-payment-result/)). */
+export function isTlpeJwtNotExpired(payload: Record<string, unknown>, skewSeconds = 30): boolean {
+	const exp = payload.exp
+	if (typeof exp !== "number" || !Number.isFinite(exp)) return false
+	const now = Math.floor(Date.now() / 1000)
+	return exp >= now - skewSeconds
+}

@@ -5,10 +5,11 @@ import { toast } from "sonner"
 
 import type { CtcPaymentStatus, TlpePaymentBrand } from "@repo/contracts"
 
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 import {
 	useCreateCtcPaymentMutation,
 	useCtcPaymentBrandsQuery,
@@ -24,8 +25,6 @@ import {
 	MeetingPaymentQrCanvas,
 } from "@/features/appointments/components/meeting/meeting-payment-qr"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
-import { cn } from "@/core/lib/utils"
-import { buttonVariants } from "@/core/components/ui/button"
 
 function formatFeePhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -39,10 +38,12 @@ function defaultPaymentBrandLabel(brands: TlpePaymentBrand[]): string {
 function CtcPaymentLinkDisplay({
 	paymentUrl,
 	brandLabel,
+	brandImage,
 	tlpeTestMode,
 }: {
 	paymentUrl: string
 	brandLabel: string | null
+	brandImage?: string
 	tlpeTestMode: boolean
 }) {
 	const ewallet = isEwalletPaymentBrand(brandLabel)
@@ -54,7 +55,13 @@ function CtcPaymentLinkDisplay({
 	return (
 		<div className="flex flex-col items-center gap-3">
 			{brandLabel ? (
-				<p className="text-muted-foreground text-center text-xs">Paying with {brandLabel}</p>
+				<p className="text-muted-foreground flex items-center justify-center gap-2 text-center text-xs">
+					{brandImage ? (
+						// eslint-disable-next-line @next/next/no-img-element -- TLPE brand icon from API
+						<img src={brandImage} alt="" className="size-5 object-contain" />
+					) : null}
+					Paying with {brandLabel}
+				</p>
 			) : null}
 
 			{linkOnly && ewallet ? (
@@ -169,6 +176,8 @@ export function CtcPaymentPanel({
 	const qrPayload = status?.qrCode?.trim() ?? ""
 	const checkoutUrl = status?.checkoutUrl?.trim() ?? ""
 	const activeBrandLabel = status?.selectedPaymentBrand ?? null
+	const displayBrandLabel = (activeBrandLabel ?? selectedBrandLabel) || null
+	const displayBrandImage = brands.find(b => b.label === displayBrandLabel)?.image
 
 	if (paid) {
 		return (
@@ -212,10 +221,17 @@ export function CtcPaymentPanel({
 						{brands.map(brand => {
 							const domId = `ctc-pay-${brand.label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
 							return (
-								<div key={brand.label} className="flex items-center gap-2">
+								<div key={brand.label} className="flex items-center gap-3">
 									<RadioGroupItem value={brand.label} id={domId} disabled={createPayment.isPending} />
-									<Label htmlFor={domId} className="font-normal">
-										{brand.label}
+									<Label
+										htmlFor={domId}
+										className="flex flex-1 cursor-pointer items-center gap-2 font-normal"
+									>
+										{brand.image ? (
+											// eslint-disable-next-line @next/next/no-img-element -- TLPE brand icon from API
+											<img src={brand.image} alt="" className="size-5 object-contain" />
+										) : null}
+										<span className="text-sm font-medium">{brand.label}</span>
 									</Label>
 								</div>
 							)
@@ -253,7 +269,8 @@ export function CtcPaymentPanel({
 			{qrPayload || checkoutUrl ? (
 				<CtcPaymentLinkDisplay
 					paymentUrl={qrPayload || checkoutUrl}
-					brandLabel={(activeBrandLabel ?? selectedBrandLabel) || null}
+					brandLabel={displayBrandLabel}
+					brandImage={displayBrandImage}
 					tlpeTestMode={tlpeTestMode}
 				/>
 			) : null}

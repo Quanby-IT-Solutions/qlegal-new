@@ -1,5 +1,5 @@
-AltPayNet TLPE — meeting session payments (Easy Payment Link)
-================================================================
+AltPayNet TLPE — meeting session + CTC payments (Dynamic Easy Payment Link)
+=============================================================================
 
 Docs: https://developers.tlpe.io/
 
@@ -17,23 +17,26 @@ Environment (apps/backend/.env)
 TLPE_AUTHORIZATION=        # Integrator token (Authorization header + Easy Link `key`)
 TLPE_SECRET=               # RSA private key (PKCS#8) or HMAC secret for JWT signing
 TLPE_API_URL=              # https://test-api.tlpe.io (test) or https://api.tlpe.io (live)
-TLPE_PAYMENT_LINK_URL=     # Optional — Easy Payment Link URL from AltPayNet
-TLPE_PAYMENT_OPTION_CODE=  # Optional — force a brand from GET /options (checkout mode)
+TLPE_PAYMENT_LINK_URL=     # Required — dynamic Easy Payment Link URL from AltPayNet
+TLPE_PAYMENT_OPTION_CODE=  # Optional — pre-select a brand from GET /options on EPL
 TLPE_CALLBACK_URL=         # Optional redirect after hosted payment
 
-When TLPE_PAYMENT_LINK_URL is unset, checkout mode is used (POST /checkout + signed JWT).
+All four TLPE_* credentials above (including TLPE_PAYMENT_LINK_URL) must be set for
+meeting and CTC online payments. Checkout (POST /checkout) is not used.
 
 Fee breakdown env vars still use MEETING_HITPAY_QRPH_FEE_* names (processing fee estimate).
 
 Flow
 ----
-1. Client POST meeting-payment → payment_intents row (provider=tlpe, pending).
-2. Backend creates hosted URL:
-   - Easy Link (if TLPE_PAYMENT_LINK_URL set): POST payment link URL with `key` = Authorization
-   - Checkout (default): GET /options → POST /checkout with RS256/HS256 signed JWT payload
-3. { link | payment_url } stored as metadata.checkoutUrl.
-4. Client scans QR (QuickChart on link) or opens hosted page.
-5. TLPE POST notify → POST /api/v1/payments/tlpe/webhook (JWT body, nested `data.result`).
+1. Client starts payment → payment_intents row (provider=tlpe, pending).
+2. Backend POSTs to TLPE_PAYMENT_LINK_URL with amount, reference, customer, fees.
+3. AltPayNet returns a unique `link` per transaction; stored as metadata.checkoutUrl.
+4. Client opens hosted page (e.g. Open in Maya, QR Ph).
+5. TLPE POST notify → POST /api/v1/payments/tlpe/webhook
+   Docs: https://developers.tlpe.io/post-notify-payment-result/
+   - Header: Authorization (integrator token, must match TLPE_AUTHORIZATION)
+   - Body: application/json { "payload": "<JWT>" } signed HS256 with TLPE_SECRET
+   - Verify signature + exp before updating payment_intents (never save unverified data)
 6. Fallback: POST /sync on status poll while unpaid.
 
 Webhook registration (AltPayNet)
@@ -57,9 +60,9 @@ Code layout
   apps/backend/src/modules/v1/appointments/lib/meeting-payment-provider.ts
 
 Tests:
-  tlpe-payload.spec.ts       — transaction body, checkout/direct JWT envelopes, EPL body
+  tlpe-payload.spec.ts       — transaction body, JWT envelopes, EPL body
   tlpe-options.spec.ts       — GET /options brand selection (QR Ph preference)
-  tlpe-integrations.spec.ts  — Checkout, Direct Payment, Easy Payment Link flows
+  tlpe-integrations.spec.ts  — Easy Payment Link flows
   tlpe-sync.spec.ts          — POST /sync status parsing
   tlpe-jwt.spec.ts           — HS256/RS256 signing
   tlpe-notify.spec.ts        — webhook JWT parsing
