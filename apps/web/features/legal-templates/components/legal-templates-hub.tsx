@@ -3,19 +3,24 @@
 import * as React from "react"
 
 import { cn } from "@/core/lib/utils"
+import { AffidavitOfLossEditor } from "@/features/legal-templates/components/affidavit-of-loss-editor"
+import { LEGAL_TEMPLATES, type TemplateId } from "@/features/legal-templates/types"
 import { AffidavitOfDesistanceEditor } from "@/features/legal-templates/components/affidavit-of-desistance-editor"
 import { AffidavitOfDiscrepancyEditor } from "@/features/legal-templates/components/affidavit-of-discrepancy-editor"
 import { SwornAffidavitNameDiscrepancyEditor } from "@/features/legal-templates/components/sworn-affidavit-name-discrepancy-editor"
 import { JudicialAffidavitEditor } from "@/features/legal-templates/components/judicial-affidavit-editor"
 import { AffidavitOfUndertakingEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-editor"
+import { AffidavitOfUndertakingWithMinorEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-with-minor-editor"
 import { AffidavitOfUndertakingPsaBirthMarriageCertificateEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-psa-birth-marriage-certificate-editor"
 import { OmnibusSwornStatementEditor } from "@/features/legal-templates/components/omnibus-sworn-statement-editor"
 import { CopyCertificationEditor } from "@/features/legal-templates/components/copy-certification-editor"
 import { VerificationAndCertificationAgainstForumShoppingEditor } from "@/features/legal-templates/components/verification-and-certification-against-forum-shopping-editor"
 import { SwornStatementAssetsLiabilitiesNetWorthEditor } from "@/features/legal-templates/components/sworn-statement-assets-liabilities-net-worth-editor"
-import { AffidavitOfDesistanceEditor } from "@/features/legal-templates/components/affidavit-of-desistance-editor"
 import { PetitionForVoluntaryConfinementTreatmentEditor } from "@/features/legal-templates/components/petition-for-voluntary-confinement-treatment-editor"
 import { GsisBoardOfTrusteesPetitionEditor } from "@/features/legal-templates/components/gsis-board-of-trustees-petition-editor"
+import { DeedOfAbsoluteSaleEditor } from "@/features/legal-templates/components/deed-of-absolute-sale-editor"
+import { SpecialPowerOfAttorneyEditor } from "@/features/legal-templates/components/special-power-of-attorney-editor"
+import { DeedOfDonationEditor } from "@/features/legal-templates/components/deed-of-donation-editor"
 
 const AFFIDAVIT_TEMPLATE_IDS: TemplateId[] = [
 	"affidavit-of-loss",
@@ -165,6 +170,18 @@ export function LegalTemplatesHub() {
 
 	if (activeTemplate === "affidavit-of-desistance") {
 		return <AffidavitOfDesistanceEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "deed-of-absolute-sale") {
+		return <DeedOfAbsoluteSaleEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "special-power-of-attorney") {
+		return <SpecialPowerOfAttorneyEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "deed-of-donation") {
+		return <DeedOfDonationEditor onBack={handleBack} />
 	}
 
 	return (

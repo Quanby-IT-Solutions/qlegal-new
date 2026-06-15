@@ -13,6 +13,9 @@ export type TemplateId =
 	| "gsis-board-of-trustees-petition"
 	| "sworn-statement-assets-liabilities-net-worth"
 	| "affidavit-of-desistance"
+	| "deed-of-absolute-sale"
+	| "special-power-of-attorney"
+	| "deed-of-donation"
 
 export interface TemplateInfo {
 	id: TemplateId
@@ -103,6 +106,24 @@ export const LEGAL_TEMPLATES: TemplateInfo[] = [
 		title: "Affidavit of Desistance",
 		description:
 			"Affidavit for voluntary withdrawal of a criminal complaint and request for dismissal.",
+	},
+	{
+		id: "deed-of-absolute-sale",
+		title: "Deed of Absolute Sale",
+		description:
+			"Deed for the absolute sale and transfer of real property with seller and buyer information, property details, and notarial acknowledgment.",
+	},
+	{
+		id: "special-power-of-attorney",
+		title: "Special Power of Attorney",
+		description:
+			"SPA document granting specific powers to an agent/attorney-in-fact to act on behalf of the principal for designated purposes.",
+	},
+	{
+		id: "deed-of-donation",
+		title: "Deed of Donation",
+		description:
+			"Deed for the donation of real property with donor and donee information, property details, love and affection consideration, and notarial acknowledgment.",
 	},
 ]
 
@@ -1051,4 +1072,193 @@ export const defaultSwornAffidavitNameDiscrepancy: SwornAffidavitNameDiscrepancy
 	pageNo: "",
 	bookNo: "",
 	seriesOf: "",
+}
+
+// Deed of Absolute Sale
+export interface DeedOfAbsoluteSaleData {
+	sellerName: string
+	sellerAge: string
+	sellerMaritalStatus: string
+	sellerAddress: string
+	buyerName: string
+	buyerAge: string
+	buyerMaritalStatus: string
+	buyerAddress: string
+	propertyTCT: string
+	propertyLocation: string
+	propertyArea: string
+	propertyAreaUnit: string
+	propertyImprovements: string
+	price: string
+	witness1Name: string
+	witness2Name: string
+	transactionDay: string
+	transactionMonth: string
+	transactionYear: string
+	transactionPlace: string
+	transactionCity: string
+	notaryName: string
+	notaryCommissionNo: string
+	notaryCommissionValidUntil: string
+	rollOfAttorneysNo: string
+	ibpNo: string
+	ibpDateChapter: string
+	ptrNo: string
+	ptrDateLocation: string
+	mcleNo: string
+	mcleDate: string
+}
+
+export const defaultDeedOfAbsoluteSale: DeedOfAbsoluteSaleData = {
+	sellerName: "",
+	sellerAge: "",
+	sellerMaritalStatus: "single",
+	sellerAddress: "",
+	buyerName: "",
+	buyerAge: "",
+	buyerMaritalStatus: "single",
+	buyerAddress: "",
+	propertyTCT: "",
+	propertyLocation: "",
+	propertyArea: "",
+	propertyAreaUnit: "SQM",
+	propertyImprovements: "",
+	price: "",
+	witness1Name: "",
+	witness2Name: "",
+	transactionDay: "",
+	transactionMonth: "",
+	transactionYear: "",
+	transactionPlace: "",
+	transactionCity: "Philippines",
+	notaryName: "",
+	notaryCommissionNo: "",
+	notaryCommissionValidUntil: "",
+	rollOfAttorneysNo: "",
+	ibpNo: "",
+	ibpDateChapter: "",
+	ptrNo: "",
+	ptrDateLocation: "",
+	mcleNo: "",
+	mcleDate: "",
+}
+
+// Special Power of Attorney
+export interface SpecialPowerOfAttorneyData {
+	principalName: string
+	principalAge: string
+	principalResidence: string
+	principalPostalAddress: string
+	principalMaritalStatus: string
+	agentName: string
+	agentPostalAddress: string
+	powersGranted: string
+	propertyDescription: string
+	executionDay: string
+	executionMonth: string
+	executionYear: string
+	executionPlace: string
+	cityProvince: string
+	notaryName: string
+	notaryCommissionNo: string
+	notaryCommissionValidUntil: string
+	rollOfAttorneysNo: string
+	ibpNo: string
+	ibpDateChapter: string
+	ptrNo: string
+	ptrDateLocation: string
+	mcleNo: string
+	mcleDate: string
+}
+
+export const defaultSpecialPowerOfAttorney: SpecialPowerOfAttorneyData = {
+	principalName: "",
+	principalAge: "",
+	principalResidence: "",
+	principalPostalAddress: "",
+	principalMaritalStatus: "single",
+	agentName: "",
+	agentPostalAddress: "",
+	powersGranted: "to execute and perform every act necessary to render effective the power to sell the foregoing properties",
+	propertyDescription: "property more particularly described as follows:",
+	executionDay: "",
+	executionMonth: "",
+	executionYear: "",
+	executionPlace: "",
+	cityProvince: "",
+	notaryName: "",
+	notaryCommissionNo: "",
+	notaryCommissionValidUntil: "",
+	rollOfAttorneysNo: "",
+	ibpNo: "",
+	ibpDateChapter: "",
+	ptrNo: "",
+	ptrDateLocation: "",
+	mcleNo: "",
+	mcleDate: "",
+}
+
+// Deed of Donation
+export interface DeedOfDonationData {
+	donorName: string
+	donorAddress: string
+	donorCivilStatus: string
+	donorTCT: string
+	doneeeName: string
+	doneeAddress: string
+	doneneCivilStatus: string
+	propertyLocation: string
+	propertyCityProvince: string
+	propertyTCT: string
+	technicalDescription: string
+	donationPurpose: string
+	executionDay: string
+	executionMonth: string
+	executionYear: string
+	executionPlace: string
+	executionCity: string
+	witness1Name: string
+	witness2Name: string
+	notaryName: string
+	notaryCommissionNo: string
+	notaryCommissionValidUntil: string
+	rollOfAttorneysNo: string
+	ibpNo: string
+	ibpDateChapter: string
+	ptrNo: string
+	ptrDateLocation: string
+	mcleNo: string
+	mcleDate: string
+}
+
+export const defaultDeedOfDonation: DeedOfDonationData = {
+	donorName: "",
+	donorAddress: "",
+	donorCivilStatus: "single",
+	donorTCT: "",
+	doneeeName: "",
+	doneeAddress: "",
+	doneneCivilStatus: "single",
+	propertyLocation: "",
+	propertyCityProvince: "",
+	propertyTCT: "",
+	technicalDescription: "",
+	donationPurpose: "love and affection",
+	executionDay: "",
+	executionMonth: "",
+	executionYear: "",
+	executionPlace: "",
+	executionCity: "Philippines",
+	witness1Name: "",
+	witness2Name: "",
+	notaryName: "",
+	notaryCommissionNo: "",
+	notaryCommissionValidUntil: "",
+	rollOfAttorneysNo: "",
+	ibpNo: "",
+	ibpDateChapter: "",
+	ptrNo: "",
+	ptrDateLocation: "",
+	mcleNo: "",
+	mcleDate: "",
 }

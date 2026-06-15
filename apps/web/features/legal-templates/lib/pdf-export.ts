@@ -8,10 +8,13 @@ import type {
 	AffidavitOfUndertakingPsaBirthMarriageCertificateData,
 	AffidavitOfUndertakingWithMinorData,
 	CopyCertificationData,
+	DeedOfAbsoluteSaleData,
+	DeedOfDonationData,
 	GsisBoardOfTrusteesPetitionData,
 	JudicialAffidavitData,
 	OmnibusSwornStatementData,
 	PetitionForVoluntaryConfinementTreatmentData,
+	SpecialPowerOfAttorneyData,
 	SwornAffidavitNameDiscrepancyData,
 	SwornStatementAssetsLiabilitiesNetWorthData,
 	VerificationAndCertificationAgainstForumShoppingData,
@@ -3006,6 +3009,196 @@ export async function exportCopyCertification(
 	drawWithBreak(`MCLE Compliance No. ${f(data.mcleComplianceNo, "Number")} / ${f(data.mcleDate, "Date")}`)
 
 	await downloadPdf(pdf, `copy-certification-${Date.now()}.pdf`)
+}
+
+// Deed of Absolute Sale
+export async function exportDeedOfAbsoluteSale(data: DeedOfAbsoluteSaleData): Promise<void> {
+	const pdf = await PDFDocument.create()
+	const page = pdf.addPage([612, 792])
+	const helvetica = await pdf.embedFont(StandardFonts.Helvetica)
+	const helveticaBold = await pdf.embedFont(StandardFonts.HelveticaBold)
+
+	let y = 720
+
+	page.drawText("DEED OF ABSOLUTE SALE", {
+		x: 236,
+		y: y,
+		font: helveticaBold,
+		size: 12,
+	})
+
+	y -= 40
+
+	const content = `KNOW ALL MEN BY THESE PRESENTS: This Deed of Absolute Sale is made and executed by: ${f(data.sellerName)}, ${f(data.sellerAge)} years of legal age, ${data.sellerMaritalStatus}, Filipino, and residing at ${f(data.sellerAddress)} (hereinafter referred to as the SELLER); AND - ${f(data.buyerName)}, ${f(data.buyerAge)} years of legal age, ${data.buyerMaritalStatus}, Filipino, and residing at ${f(data.buyerAddress)} (hereinafter referred to as the BUYER).
+
+WITNESSETH: That the SELLER is the registered owner of a certain parcel of land together with all the improvements found therein, as evidenced by Transfer Certificate of Title (TCT) No. ${f(data.propertyTCT)} situated in ${f(data.propertyLocation)}, Philippines, and more particularly described as follows, to wit: ${f(data.propertyImprovements)}, containing an area of ${f(data.propertyArea)} ${data.propertyAreaUnit} including all the existing improvements erected thereon.
+
+That for and in consideration of the sum of ${f(data.price)}, receipt in full is hereby acknowledged. The SELLER/s do hereby SELL, TRANSFER and CONVEY, unto the said BUYER/s, their heirs and assigns, the above-described parcel of lot, with all the improvements found thereon. That the SELLER/s hereby warrants that the title over the land above described, with full right to dispose of the same, free from all liens and encumbrances.
+
+IN WITNESS WHEREOF, I have hereunto signed this deed of absolute sale, this ${f(data.transactionDay)} day of ${f(data.transactionMonth)}, 20${f(data.transactionYear)} at ${f(data.transactionPlace)}, ${f(data.transactionCity)}.
+
+${f(data.sellerName)}
+SELLER
+
+Signed in the presence of:
+
+__________________________          __________________________
+${f(data.witness1Name)}                    ${f(data.witness2Name)}
+Witness                                           Witness
+
+ACKNOWLEDGMENT
+(REPUBLIC OF THE PHILIPPINES)
+${f(data.transactionCity)} SS.
+
+BEFORE ME, A Notary Public for the City of ${f(data.transactionCity)}, this ${f(data.transactionDay)} day of ${f(data.transactionMonth)}, 20${f(data.transactionYear)}, personally appeared the foregoing instrument and they acknowledged to me that the same is their free and voluntary act and deed.
+
+IN WITNESS WHEREOF, I have hereunto set my hand the day, year and place above written.
+
+${f(data.notaryName)}
+Notary Public for ${f(data.transactionCity)}
+Notarial Commission No. ${f(data.notaryCommissionNo)}
+Until ${f(data.notaryCommissionValidUntil)}
+Roll of Attorneys No. ${f(data.rollOfAttorneysNo)}
+IBP No. ${f(data.ibpNo)} / ${f(data.ibpDateChapter)}
+PTR No. ${f(data.ptrNo)} / ${f(data.ptrDateLocation)}
+MCLE Compliance No. ${f(data.mcleNo)} / ${f(data.mcleDate)}`
+
+	y = wrapText(content, y, page, helvetica, 10, 72, 540, 36)
+
+	await downloadPdf(pdf, `deed-of-absolute-sale-${Date.now()}.pdf`)
+}
+
+// Special Power of Attorney
+export async function exportSpecialPowerOfAttorney(data: SpecialPowerOfAttorneyData): Promise<void> {
+	const pdf = await PDFDocument.create()
+	const page = pdf.addPage([612, 792])
+	const helvetica = await pdf.embedFont(StandardFonts.Helvetica)
+	const helveticaBold = await pdf.embedFont(StandardFonts.HelveticaBold)
+
+	let y = 720
+
+	page.drawText("SPECIAL POWER OF ATTORNEY", {
+		x: 210,
+		y: y,
+		font: helveticaBold,
+		size: 12,
+	})
+
+	y -= 40
+
+	const content = `KNOW ALL MEN BY THESE PRESENTS:
+
+WE, ${f(data.principalName)}, ${data.principalMaritalStatus}, of legal age, with residence and postal address at ${f(data.principalResidence)}, ${f(data.principalPostalAddress)}, do hereby APPOINT our true and legal representative to act for and in our name and stead and to perform the following acts:
+
+1. To ask for sale, and come to an agreement with the prospective buyer and therefor to receive payment from the sale of our property more particularly described as follows: ${f(data.propertyDescription)}
+
+HEREBY GRANTING unto our representative full power and authority to execute and perform every act necessary to render effective the power to ${f(data.powersGranted)}, as though we ourselves have so performed, and HEREBY APPROVING ALL that he may do by virtue hereof with full right of substitution of his person and revocation of this instrument.
+
+IN WITNESS WHEREOF, WE HAVE HEREUNTO SET OUR HANDS THIS ${f(data.executionDay)} DAY OF ${f(data.executionMonth).toUpperCase()}, 20${f(data.executionYear)} AT ${f(data.executionPlace).toUpperCase()}.
+
+_______________________________
+${f(data.principalName)}
+(Name of Principal)
+
+_______________________________
+${f(data.agentName)}
+(Name of Agent/Attorney-in-Fact)
+
+Republic of the Philippines
+${f(data.cityProvince)}
+
+BEFORE ME, personally appeared:
+
+Name                          CTC Number                    Date/Place Issued
+
+Known to me and to me known to be the same persons who executed the foregoing instrument and acknowledged to me that the same is their free and voluntary act and deed.
+
+WITNESS MY HAND AND SEAL, on the date and place first above written.
+
+${f(data.notaryName)}
+Notary Public for ${f(data.cityProvince)}
+Notarial Commission No. ${f(data.notaryCommissionNo)}
+Until ${f(data.notaryCommissionValidUntil)}
+Roll of Attorneys No. ${f(data.rollOfAttorneysNo)}
+IBP No. ${f(data.ibpNo)} / ${f(data.ibpDateChapter)}
+PTR No. ${f(data.ptrNo)} / ${f(data.ptrDateLocation)}
+MCLE Compliance No. ${f(data.mcleNo)} / ${f(data.mcleDate)}`
+
+	y = wrapText(content, y, page, helvetica, 10, 72, 540, 36)
+
+	await downloadPdf(pdf, `special-power-of-attorney-${Date.now()}.pdf`)
+}
+
+// Deed of Donation
+export async function exportDeedOfDonation(data: DeedOfDonationData): Promise<void> {
+	const pdf = await PDFDocument.create()
+	const page = pdf.addPage([612, 792])
+	const helvetica = await pdf.embedFont(StandardFonts.Helvetica)
+	const helveticaBold = await pdf.embedFont(StandardFonts.HelveticaBold)
+
+	let y = 720
+
+	page.drawText("DEED OF DONATION", {
+		x: 236,
+		y: y,
+		font: helveticaBold,
+		size: 12,
+	})
+
+	y -= 40
+
+	const content = `KNOW ALL MEN BY THESE PRESENTS:
+
+This DEED OF DONATION, made and executed into by and among:
+
+${f(data.donorName)}, (Name of Registered Owner/Donor) (${data.donorCivilStatus}) of legal age, Filipino, and residents of (${f(data.donorAddress)}) (address), hereinafter referred to as the DONOR;
+
+- and -
+
+${f(data.doneeeName)}, (Name of DONEE) (${data.doneneCivilStatus}) of legal age, Filipino, and residents of (${f(data.doneeAddress)}) (address), hereinafter referred to as the DONEE;
+
+WITNESSETH: THAT
+
+The DONOR is the registered owner of a parcel of land located in ${f(data.propertyLocation)}, more particularly described as follows:
+
+TCT No. ${f(data.propertyTCT)}
+
+${f(data.technicalDescription)}
+
+For and in consideration of the love and affection which the DONOR has for the DONEE who is ${f(data.donationPurpose)}, said DONOR by these presents does hereby RECEIVE AND ACCEPT the gift and donation made in his favor by the DONOR.
+
+IN WITNESS WHEREOF, the parties to this Deed of Donation have hereunto set their hand on ${f(data.executionDay)} in ${f(data.executionPlace)}.
+
+_______________________________          _______________________________
+${f(data.donorName)}                            ${f(data.doneeeName)}
+Donor                                                  Donee
+
+Signed in the presence of:
+
+__________________________          __________________________
+${f(data.witness1Name)}                    ${f(data.witness2Name)}
+Witness                                           Witness
+
+ACKNOWLEDGMENT
+(REPUBLIC OF THE PHILIPPINES)
+${f(data.propertyCityProvince)} SS.
+
+BEFORE ME, a Notary Public for and in ${f(data.executionCity)} on ${f(data.executionDay)} personally appeared the foregoing instrument and they acknowledged to me that the same is their free and voluntary act and deed.
+
+IN WITNESS WHEREOF, I have hereunto set my hand the day, year and place above written.
+
+${f(data.notaryName)}
+Notary Public for ${f(data.propertyCityProvince)}
+Notarial Commission No. ${f(data.notaryCommissionNo)}
+Until ${f(data.notaryCommissionValidUntil)}
+Roll of Attorneys No. ${f(data.rollOfAttorneysNo)}
+IBP No. ${f(data.ibpNo)} / ${f(data.ibpDateChapter)}
+PTR No. ${f(data.ptrNo)} / ${f(data.ptrDateLocation)}
+MCLE Compliance No. ${f(data.mcleNo)} / ${f(data.mcleDate)}`
+
+	y = wrapText(content, y, page, helvetica, 10, 72, 540, 36)
+
+	await downloadPdf(pdf, `deed-of-donation-${Date.now()}.pdf`)
 }
 
 // ── Download helper ───────────────────────────────────────────────────────────
