@@ -117,16 +117,6 @@ function DocumentPreview({ data }: { data: PetitionForVoluntaryConfinementTreatm
 				<div className="flex justify-end mt-16 mb-1"><div className="w-48 border-b border-black" /></div>
 				<div className="text-right mr-8 mb-8">Affiant / Petitioner</div>
 				<p className="text-[9pt] text-justify mb-8">SUBSCRIBED and sworn to before me this <span className="underline">{b(data.subscribedDay, "____")}</span> day of <span className="underline">{b(data.subscribedMonth, "____________")}</span>, <span className="underline">{b(data.subscribedYear, "20__")}</span>, affiant / Petitioner exhibited to me his/her Community Tax Certificate No. <span className="underline">{b(data.verificationCtcNo)}</span>, issued on <span className="underline">{b(data.verificationCtcIssuedOn)}</span> at <span className="underline">{b(data.verificationCtcIssuedAt)}</span>.</p>
-				<div className="text-center mt-12 mb-10">
-					<div className="w-48 border-b border-black mx-auto" />
-					<div className="font-bold text-[9pt]">Notary Public</div>
-				</div>
-				<div className="text-[9pt] space-y-1">
-					<div>Doc. No. {b(data.docNo, "____")}</div>
-					<div>Book No. {b(data.bookNo, "____")}</div>
-					<div>Page No. {b(data.pageNo, "____")}</div>
-					<div>Series of {b(data.seriesOf, "____")}</div>
-				</div>
 			</Page>
 		</div>
 	)
@@ -210,10 +200,6 @@ export function PetitionForVoluntaryConfinementTreatmentEditor({ onBack }: { onB
 						<Field label="CTC No." id="verificationCtcNo" value={data.verificationCtcNo} onChange={set("verificationCtcNo")} />
 						<Field label="CTC Issued On" id="verificationCtcIssuedOn" value={data.verificationCtcIssuedOn} onChange={set("verificationCtcIssuedOn")} />
 						<Field label="CTC Issued At" id="verificationCtcIssuedAt" value={data.verificationCtcIssuedAt} onChange={set("verificationCtcIssuedAt")} />
-						<Field label="Doc No." id="docNo" value={data.docNo} onChange={set("docNo")} />
-						<Field label="Page No." id="pageNo" value={data.pageNo} onChange={set("pageNo")} />
-						<Field label="Book No." id="bookNo" value={data.bookNo} onChange={set("bookNo")} />
-						<Field label="Series Of" id="seriesOf" value={data.seriesOf} onChange={set("seriesOf")} />
 					</div>
 				</div>
 				<div className="flex-1 overflow-auto">

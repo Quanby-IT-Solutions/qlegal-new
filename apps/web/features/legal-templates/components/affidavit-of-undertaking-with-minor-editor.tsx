@@ -184,21 +184,6 @@ function DocumentPreview({ data }: { data: AffidavitOfUndertakingWithMinorData }
 				<span className="underline">{b(data.governmentIdDate, "_____")}</span> thereon as proof of
 				her identity.
 			</p>
-
-			<div className="h-10" />
-
-			<div className="text-center">
-				<div className="text-[9pt]">NOTARY PUBLIC</div>
-			</div>
-
-			<div className="h-6" />
-
-			<div className="text-[9pt] space-y-1">
-				<div>Doc. No. _______</div>
-				<div>Page No. ______</div>
-				<div>Book No. ______</div>
-				<div>Series of ______</div>
-			</div>
 		</div>
 	)
 }

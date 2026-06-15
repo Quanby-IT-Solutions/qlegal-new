@@ -2,9 +2,12 @@ export type TemplateId =
 	| "affidavit-of-loss"
 	| "affidavit-of-discrepancy"
 	| "sworn-affidavit-name-discrepancy"
+	| "judicial-affidavit"
 	| "affidavit-of-undertaking"
 	| "affidavit-of-undertaking-with-minor"
 	| "affidavit-of-undertaking-psa-birth-marriage-certificate"
+	| "omnibus-sworn-statement"
+	| "copy-certification"
 	| "verification-and-certification-against-forum-shopping"
 	| "petition-for-voluntary-confinement-treatment"
 	| "gsis-board-of-trustees-petition"
@@ -37,6 +40,12 @@ export const LEGAL_TEMPLATES: TemplateInfo[] = [
 			"Attests that different name variations in records and stock documents refer to one and the same person.",
 	},
 	{
+		id: "judicial-affidavit",
+		title: "Judicial Affidavit (Affirmation or Oath)",
+		description:
+			"Judicial affidavit format with witness attestation, lawyer attestation, and oath section for court submission.",
+	},
+	{
 		id: "affidavit-of-undertaking",
 		title: "Affidavit of Undertaking (LUC Form No. 2)",
 		description:
@@ -53,6 +62,18 @@ export const LEGAL_TEMPLATES: TemplateInfo[] = [
 		title: "Affidavit of Undertaking to Submit PSA Copy of Birth/Marriage Certificate",
 		description:
 			"Affidavit for bar examinees who need to explain PSA birth or marriage certificate deficiencies and commit to submit corrected documents.",
+	},
+	{
+		id: "omnibus-sworn-statement",
+		title: "Omnibus Sworn Statement",
+		description:
+			"Procurement omnibus sworn statement template with bidder declarations and authorized signatory section.",
+	},
+	{
+		id: "copy-certification",
+		title: "Copy Certification",
+		description:
+			"Standard copy certification template for notarial attestation of conformity with an original document.",
 	},
 	{
 		id: "verification-and-certification-against-forum-shopping",
@@ -113,6 +134,148 @@ export interface AffidavitOfDesistanceData {
 	idNumber: string
 }
 
+export interface JudicialAffidavitData {
+	branchNumber: string
+	courtCityProvince: string
+	caseTitle: string
+	caseNumber: string
+	witnessName: string
+	civilStatus: string
+	address: string
+	partyName: string
+	questionAnswers: string
+	witnessSignatureName: string
+	lawyerName: string
+	partyRepresented: string
+	lawyerPtrNo: string
+	lawyerRollNo: string
+	lawyerAddressContact: string
+	subscribedDay: string
+	subscribedMonth: string
+	subscribedYear: string
+	idProof: string
+}
+
+export const defaultJudicialAffidavit: JudicialAffidavitData = {
+	branchNumber: "",
+	courtCityProvince: "",
+	caseTitle: "",
+	caseNumber: "",
+	witnessName: "",
+	civilStatus: "single",
+	address: "",
+	partyName: "plaintiff/defendant/People of the Philippines",
+	questionAnswers: "Q1: [Question]\nA1: [Answer]\n\nQ2: [Question]\nA2: [Answer]",
+	witnessSignatureName: "",
+	lawyerName: "",
+	partyRepresented: "",
+	lawyerPtrNo: "",
+	lawyerRollNo: "",
+	lawyerAddressContact: "",
+	subscribedDay: "",
+	subscribedMonth: "",
+	subscribedYear: "",
+	idProof: "competent proof of identity",
+}
+
+export interface OmnibusSwornStatementData {
+	cityMunicipality: string
+	affiantName: string
+	civilStatus: string
+	nationality: string
+	affiantAddress: string
+	bidderName: string
+	bidderAddress: string
+	projectName: string
+	procuringEntity: string
+	showClause1SoleProprietorship: boolean
+	showClause1Entity: boolean
+	showClause2SoleProprietorship: boolean
+	showClause2Entity: boolean
+	showClause6SoleProprietorship: boolean
+	showClause6Partnership: boolean
+	showClause6Corporation: boolean
+	witnessDay: string
+	witnessMonth: string
+	witnessYear: string
+	witnessPlace: string
+	authorizedSignatory: string
+}
+
+export interface CopyCertificationData {
+	city: string
+	notaryPublicName: string
+	cityProvince: string
+	documentName: string
+	issuingEntity: string
+	numberOfCopies: string
+	clientOwnerName: string
+	givenDay: string
+	givenMonth: string
+	givenYear: string
+	givenPlace: string
+	signatureNotaryPublic: string
+	printedNameNotaryPublic: string
+	notarialCommissionNumber: string
+	commissionValidUntil: string
+	rollOfAttorneysNo: string
+	ibpNo: string
+	ibpDateChapter: string
+	ptrNo: string
+	ptrDateLocation: string
+	mcleComplianceNo: string
+	mcleDate: string
+}
+
+export const defaultCopyCertification: CopyCertificationData = {
+	city: "",
+	notaryPublicName: "",
+	cityProvince: "",
+	documentName: "",
+	issuingEntity: "",
+	numberOfCopies: "",
+	clientOwnerName: "",
+	givenDay: "",
+	givenMonth: "",
+	givenYear: "",
+	givenPlace: "",
+	signatureNotaryPublic: "",
+	printedNameNotaryPublic: "",
+	notarialCommissionNumber: "",
+	commissionValidUntil: "",
+	rollOfAttorneysNo: "",
+	ibpNo: "",
+	ibpDateChapter: "",
+	ptrNo: "",
+	ptrDateLocation: "",
+	mcleComplianceNo: "",
+	mcleDate: "",
+}
+
+export const defaultOmnibusSwornStatement: OmnibusSwornStatementData = {
+	cityMunicipality: "",
+	affiantName: "",
+	civilStatus: "single",
+	nationality: "Filipino",
+	affiantAddress: "",
+	bidderName: "",
+	bidderAddress: "",
+	projectName: "",
+	procuringEntity: "",
+	showClause1SoleProprietorship: true,
+	showClause1Entity: true,
+	showClause2SoleProprietorship: true,
+	showClause2Entity: true,
+	showClause6SoleProprietorship: true,
+	showClause6Partnership: true,
+	showClause6Corporation: true,
+	witnessDay: "",
+	witnessMonth: "",
+	witnessYear: "",
+	witnessPlace: "",
+	authorizedSignatory: "Bidder's Representative/Authorized Signatory",
+}
+
 export const defaultAffidavitOfDesistance: AffidavitOfDesistanceData = {
 	cityMunicipality: "",
 	affiantName: "",
@@ -161,10 +324,6 @@ export interface VerificationAndCertificationAgainstForumShoppingData {
 	subscribedYear: string
 	idType: string
 	idNumber: string
-	docNo: string
-	pageNo: string
-	bookNo: string
-	seriesOf: string
 }
 
 export const defaultVerificationAndCertificationAgainstForumShopping: VerificationAndCertificationAgainstForumShoppingData = {
@@ -188,10 +347,6 @@ export const defaultVerificationAndCertificationAgainstForumShopping: Verificati
 	subscribedYear: "",
 	idType: "competent proof of identity",
 	idNumber: "",
-	docNo: "",
-	pageNo: "",
-	bookNo: "",
-	seriesOf: "",
 }
 
 export interface PetitionForVoluntaryConfinementTreatmentData {
@@ -219,10 +374,6 @@ export interface PetitionForVoluntaryConfinementTreatmentData {
 	verificationCtcNo: string
 	verificationCtcIssuedOn: string
 	verificationCtcIssuedAt: string
-	docNo: string
-	pageNo: string
-	bookNo: string
-	seriesOf: string
 }
 
 export const defaultPetitionForVoluntaryConfinementTreatment: PetitionForVoluntaryConfinementTreatmentData = {
@@ -250,10 +401,6 @@ export const defaultPetitionForVoluntaryConfinementTreatment: PetitionForVolunta
 	verificationCtcNo: "",
 	verificationCtcIssuedOn: "",
 	verificationCtcIssuedAt: "",
-	docNo: "",
-	pageNo: "",
-	bookNo: "",
-	seriesOf: "",
 }
 
 export interface GsisBoardOfTrusteesPetitionData {
@@ -285,10 +432,10 @@ export interface GsisBoardOfTrusteesPetitionData {
 	subscribedYear: string
 	idDescription: string
 	idNumber: string
-	docNo: string
-	pageNo: string
-	bookNo: string
-	seriesOf: string
+	copyFurnishedLabel: string
+	copyFurnishedTitle: string
+	copyFurnishedOffice: string
+	copyFurnishedAddress: string
 }
 
 export const defaultGsisBoardOfTrusteesPetition: GsisBoardOfTrusteesPetitionData = {
@@ -321,10 +468,10 @@ export const defaultGsisBoardOfTrusteesPetition: GsisBoardOfTrusteesPetitionData
 	subscribedYear: "2016",
 	idDescription: "",
 	idNumber: "",
-	docNo: "",
-	pageNo: "",
-	bookNo: "",
-	seriesOf: "2016",
+	copyFurnishedLabel: "Copy furnished:",
+	copyFurnishedTitle: "COMMITTEE ON CLAIMS",
+	copyFurnishedOffice: "Government Service Insurance System",
+	copyFurnishedAddress: "Pasay City, Metro Manila",
 }
 
 export interface SwornStatementChildRow {
@@ -597,10 +744,6 @@ export interface AffidavitOfUndertakingPsaBirthMarriageCertificateData {
 	subscribedCityMunicipality: string
 	idType: string
 	idNumber: string
-	docNo: string
-	pageNo: string
-	bookNo: string
-	seriesOf: string
 }
 
 export const defaultAffidavitOfUndertakingPsaBirthMarriageCertificate: AffidavitOfUndertakingPsaBirthMarriageCertificateData = {
@@ -638,10 +781,6 @@ export const defaultAffidavitOfUndertakingPsaBirthMarriageCertificate: Affidavit
 	subscribedCityMunicipality: "",
 	idType: "Driver's License",
 	idNumber: "",
-	docNo: "",
-	pageNo: "",
-	bookNo: "",
-	seriesOf: "",
 }
 
 export interface UndertakingPaymentRow {
@@ -710,6 +849,8 @@ export const defaultAffidavitOfUndertaking: AffidavitOfUndertakingData = {
 export interface AffidavitOfLossData {
 	city: string
 	affiantName: string
+	affiantLabelLeft: string
+	affiantLabelRight: string
 	legalAge: string
 	address: string
 	itemDescription: string
@@ -729,6 +870,15 @@ export interface AffidavitOfLossData {
 	swornDay: string
 	swornMonth: string
 	swornYear: string
+	govId1Type: string
+	govId1Number: string
+	govId1ValidUntil: string
+	govId2Type: string
+	govId2Number: string
+	govId2ValidUntil: string
+	govId3Type: string
+	govId3Number: string
+	govId3ValidUntil: string
 	docNo: string
 	pageNo: string
 	bookNo: string
@@ -738,6 +888,8 @@ export interface AffidavitOfLossData {
 export const defaultAffidavitOfLoss: AffidavitOfLossData = {
 	city: "",
 	affiantName: "",
+	affiantLabelLeft: "Affiant",
+	affiantLabelRight: "Affiant",
 	legalAge: "",
 	address: "",
 	itemDescription: "",
@@ -756,6 +908,15 @@ export const defaultAffidavitOfLoss: AffidavitOfLossData = {
 	swornDay: "",
 	swornMonth: "",
 	swornYear: "",
+	govId1Type: "",
+	govId1Number: "",
+	govId1ValidUntil: "",
+	govId2Type: "",
+	govId2Number: "",
+	govId2ValidUntil: "",
+	govId3Type: "",
+	govId3Number: "",
+	govId3ValidUntil: "",
 	docNo: "",
 	pageNo: "",
 	bookNo: "",

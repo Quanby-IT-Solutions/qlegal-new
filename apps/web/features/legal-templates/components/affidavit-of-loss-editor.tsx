@@ -65,6 +65,11 @@ function Field({
 // ── Document preview ──────────────────────────────────────────────────────────
 function DocumentPreview({ data }: { data: AffidavitOfLossData }) {
 	const b = (v: string, fb = "_____________") => blank(v, fb)
+	const idRows = [
+		{ type: data.govId1Type, number: data.govId1Number, validUntil: data.govId1ValidUntil },
+		{ type: data.govId2Type, number: data.govId2Number, validUntil: data.govId2ValidUntil },
+		{ type: data.govId3Type, number: data.govId3Number, validUntil: data.govId3ValidUntil },
+	]
 
 	return (
 		<div
@@ -136,8 +141,8 @@ function DocumentPreview({ data }: { data: AffidavitOfLossData }) {
 				<div className="flex-1 border-b border-black" />
 			</div>
 			<div className="flex gap-8 mb-6">
-				<div className="flex-1 text-[9pt]">Affiant</div>
-				<div className="flex-1 text-[9pt]">Affiant</div>
+				<div className="flex-1 text-[9pt]">{b(data.affiantLabelLeft, "Affiant")}</div>
+				<div className="flex-1 text-[9pt]">{b(data.affiantLabelRight, "Affiant")}</div>
 			</div>
 
 			{/* Subscribed */}
@@ -150,17 +155,18 @@ function DocumentPreview({ data }: { data: AffidavitOfLossData }) {
 			</p>
 
 			{/* ID table header */}
-			<div className="flex gap-16 text-[9pt] font-bold mb-1 ml-12">
-				<span>Govt. Issued I.D.</span>
-				<span>Valid Until</span>
+			<div className="ml-4 mb-1 flex items-center gap-3 text-[9pt] font-bold">
+				<span className="w-[220px]">Govt. Issued I.D.</span>
+				<span className="w-[120px]">ID Number</span>
+				<span className="w-[100px]">Valid Until</span>
 			</div>
 
 			{/* ID lines */}
-			{[0, 1, 2].map(i => (
-				<div key={i} className="flex gap-6 mb-4 ml-4">
-					<div className="flex-1 border-b border-black" />
-					<div className="w-28 border-b border-black" />
-					<div className="w-28 border-b border-black" />
+			{idRows.map((row, i) => (
+				<div key={i} className="ml-4 mb-4 flex items-center gap-3 text-[9pt]">
+					<div className="w-[220px] border-b border-black pb-0.5">{b(row.type)}</div>
+					<div className="w-[120px] border-b border-black pb-0.5">{b(row.number)}</div>
+					<div className="w-[100px] border-b border-black pb-0.5">{b(row.validUntil)}</div>
 				</div>
 			))}
 
@@ -269,6 +275,8 @@ export function AffidavitOfLossEditor({ onBack }: { onBack: () => void }) {
 							Signing Details
 						</p>
 						<div className="space-y-3">
+							<Field label="Left Signature Label" id="affiantLabelLeft" value={data.affiantLabelLeft} onChange={set("affiantLabelLeft")} placeholder="e.g. Affiant" />
+							<Field label="Right Signature Label" id="affiantLabelRight" value={data.affiantLabelRight} onChange={set("affiantLabelRight")} placeholder="e.g. Affiant" />
 							<Field label="Day of Signing" id="witnessDay" value={data.witnessDay} onChange={set("witnessDay")} placeholder="e.g. 12" />
 							<Field label="Month of Signing" id="witnessMonth" value={data.witnessMonth} onChange={set("witnessMonth")} placeholder="e.g. June" />
 							<Field label="Year of Signing (20__)" id="witnessYear" value={data.witnessYear} onChange={set("witnessYear")} placeholder="e.g. 26" />
@@ -286,6 +294,25 @@ export function AffidavitOfLossEditor({ onBack }: { onBack: () => void }) {
 							<Field label="Sworn Day" id="swornDay" value={data.swornDay} onChange={set("swornDay")} placeholder="e.g. 12" />
 							<Field label="Sworn Month" id="swornMonth" value={data.swornMonth} onChange={set("swornMonth")} placeholder="e.g. June" />
 							<Field label="Sworn Year (20__)" id="swornYear" value={data.swornYear} onChange={set("swornYear")} placeholder="e.g. 26" />
+						</div>
+					</div>
+
+					<Separator />
+
+					<div>
+						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+							Government Issued IDs
+						</p>
+						<div className="space-y-3">
+							<Field label="ID 1 Type" id="govId1Type" value={data.govId1Type} onChange={set("govId1Type")} placeholder="e.g. Driver's License" />
+							<Field label="ID 1 Number" id="govId1Number" value={data.govId1Number} onChange={set("govId1Number")} placeholder="e.g. N01-23-456789" />
+							<Field label="ID 1 Valid Until" id="govId1ValidUntil" value={data.govId1ValidUntil} onChange={set("govId1ValidUntil")} placeholder="e.g. 12/31/2027" />
+							<Field label="ID 2 Type" id="govId2Type" value={data.govId2Type} onChange={set("govId2Type")} placeholder="Optional" />
+							<Field label="ID 2 Number" id="govId2Number" value={data.govId2Number} onChange={set("govId2Number")} placeholder="Optional" />
+							<Field label="ID 2 Valid Until" id="govId2ValidUntil" value={data.govId2ValidUntil} onChange={set("govId2ValidUntil")} placeholder="Optional" />
+							<Field label="ID 3 Type" id="govId3Type" value={data.govId3Type} onChange={set("govId3Type")} placeholder="Optional" />
+							<Field label="ID 3 Number" id="govId3Number" value={data.govId3Number} onChange={set("govId3Number")} placeholder="Optional" />
+							<Field label="ID 3 Valid Until" id="govId3ValidUntil" value={data.govId3ValidUntil} onChange={set("govId3ValidUntil")} placeholder="Optional" />
 						</div>
 					</div>
 
