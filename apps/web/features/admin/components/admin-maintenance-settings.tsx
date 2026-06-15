@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import type { CreateMaintenanceWindowInput, MaintenanceWindow } from "@repo/contracts"
 
+import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
 	Card,
@@ -16,12 +17,15 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { Switch } from "@/core/components/ui/switch"
 import { Textarea } from "@/core/components/ui/textarea"
 import {
 	useAdminMaintenanceWindowsQuery,
 	useCancelMaintenanceWindowMutation,
 	useCompleteMaintenanceWindowMutation,
 	useCreateMaintenanceWindowMutation,
+	useMaintenanceStatusQuery,
+	useSetMaintenanceModeMutation,
 } from "@/features/admin/api/admin.hooks"
 
 function toIsoFromLocal(value: string): string {
@@ -104,6 +108,87 @@ function MaintenanceWindowRow({ item }: { item: MaintenanceWindow }) {
 	)
 }
 
+function MaintenanceKillSwitch() {
+	const statusQ = useMaintenanceStatusQuery()
+	const setMode = useSetMaintenanceModeMutation()
+	const enabled = statusQ.data?.enabled ?? false
+	const [message, setMessage] = React.useState("")
+
+	React.useEffect(() => {
+		setMessage(statusQ.data?.message ?? "")
+	}, [statusQ.data?.message])
+
+	const apply = (nextEnabled: boolean) => {
+		void setMode
+			.mutateAsync({ enabled: nextEnabled, message: message.trim() || undefined })
+			.then(() => {
+				toast.success(nextEnabled ? "Maintenance mode enabled" : "Maintenance mode disabled")
+			})
+			.catch((err: unknown) => {
+				const text = err instanceof Error ? err.message : "Could not update maintenance mode"
+				toast.error(text)
+			})
+	}
+
+	return (
+		<Card className={enabled ? "border-destructive" : undefined}>
+			<CardHeader>
+				<div className="flex items-center justify-between gap-3">
+					<CardTitle>Maintenance Mode</CardTitle>
+					<Badge variant={enabled ? "destructive" : "secondary"}>
+						{enabled ? "ON — site locked" : "OFF"}
+					</Badge>
+				</div>
+				<CardDescription>
+					When enabled, all non-admin visitors are locked to the maintenance page and the API
+					returns 503 (mobile included). Admins keep full access.
+				</CardDescription>
+			</CardHeader>
+			<CardContent className="space-y-4">
+				<div className="space-y-2">
+					<Label htmlFor="maintenance-mode-message">Message shown on the maintenance page</Label>
+					<Textarea
+						id="maintenance-mode-message"
+						value={message}
+						onChange={e => setMessage(e.target.value)}
+						maxLength={2000}
+						rows={3}
+						placeholder="Leave blank to use the default message."
+						disabled={statusQ.isPending}
+					/>
+				</div>
+				<div className="flex items-center justify-between gap-4 rounded-md border p-3">
+					<div className="space-y-0.5">
+						<p className="text-sm font-semibold">
+							{enabled ? "Maintenance mode is ON" : "Maintenance mode is OFF"}
+						</p>
+						<p className="text-muted-foreground text-xs">
+							Toggle to {enabled ? "restore" : "lock"} access immediately.
+						</p>
+					</div>
+					<Switch
+						checked={enabled}
+						disabled={statusQ.isPending || setMode.isPending}
+						onCheckedChange={apply}
+						aria-label="Toggle maintenance mode"
+					/>
+				</div>
+				{enabled ? null : (
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						disabled={statusQ.isPending || setMode.isPending}
+						onClick={() => apply(false)}
+					>
+						Save message
+					</Button>
+				)}
+			</CardContent>
+		</Card>
+	)
+}
+
 export function AdminMaintenanceSettings() {
 	const maintenanceQ = useAdminMaintenanceWindowsQuery()
 	const create = useCreateMaintenanceWindowMutation()
@@ -142,6 +227,8 @@ export function AdminMaintenanceSettings() {
 
 	return (
 		<div className="space-y-6">
+			<MaintenanceKillSwitch />
+
 			<Card>
 				<CardHeader>
 					<CardTitle>Schedule Maintenance Notice</CardTitle>
