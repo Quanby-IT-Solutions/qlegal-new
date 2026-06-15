@@ -2,7 +2,6 @@ import type { Metadata } from "next"
 import Image from "next/image"
 
 import { env } from "@/env"
-import { Card, CardContent } from "@/core/components/ui/card"
 
 export const metadata: Metadata = {
 	title: "Under Maintenance",
@@ -45,27 +44,23 @@ export default async function MaintenancePage() {
 	const message = await loadMaintenanceMessage()
 
 	return (
-		<main className="bg-background flex min-h-screen items-center justify-center p-6">
-			<Card className="w-full max-w-lg overflow-hidden text-center">
-				<div className="bg-muted">
-					<Image
-						src="/under_maintenance.png"
-						alt="Under maintenance"
-						width={600}
-						height={400}
-						priority
-						className="h-auto w-full"
-					/>
-				</div>
-				<CardContent className="space-y-3 pt-6">
-					<h1 className="text-2xl font-semibold">We&apos;re Under Maintenance</h1>
-					<p className="text-muted-foreground text-base">{message}</p>
-					<p className="text-muted-foreground text-sm">
-						Thank you for your patience — this page will restore access automatically once
-						maintenance is complete.
-					</p>
-				</CardContent>
-			</Card>
+		<main className="bg-background flex min-h-screen flex-col items-center justify-center gap-6 p-6 text-center">
+			<Image
+				src="/under_maintenance.png"
+				alt="Under maintenance"
+				width={600}
+				height={400}
+				priority
+				className="h-auto w-full max-w-md"
+			/>
+			<div className="max-w-xl space-y-3">
+				<h1 className="text-3xl font-semibold">We&apos;re Under Maintenance</h1>
+				<p className="text-muted-foreground text-base">{message}</p>
+				<p className="text-muted-foreground text-sm">
+					Thank you for your patience — this page will restore access automatically once
+					maintenance is complete.
+				</p>
+			</div>
 		</main>
 	)
 }
