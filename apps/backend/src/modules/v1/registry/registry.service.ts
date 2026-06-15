@@ -48,10 +48,11 @@ import {
 	clientProfiles,
 	enbAccessRequests,
 	enpProfiles,
-	ienNotarialAttestations,
 	fileObjects,
+	ienNotarialAttestations,
 	meetingEnbSignatureRequests,
 	meetingSignatureRequests,
+	paymentIntents,
 	quicksignProjects,
 	quicksignSigners,
 	registryActs,
@@ -640,7 +641,10 @@ export class RegistryService {
 				const meetingSignaturesComplete =
 					meetingRows.length > 0 && meetingRows.every(r => r.status === "signed")
 				const dcCompleted = isDoconchainProjectCompleted(dcDetails)
-				if (!dcCompleted && !(args.allowWhenMeetingSignaturesComplete && meetingSignaturesComplete)) {
+				if (
+					!dcCompleted &&
+					!(args.allowWhenMeetingSignaturesComplete && meetingSignaturesComplete)
+				) {
 					skipped++
 					this.log.debug(
 						`Registry populate: DocOnChain project ${projectUuid.slice(0, 8)}… not COMPLETED at end (status=${dcDetails.projectStatus ?? "—"})`
@@ -997,8 +1001,7 @@ export class RegistryService {
 				signerName: row.signerName?.trim() || row.signerEmail,
 				signerEmail: row.signerEmail,
 				confirmedAt: row.confirmedAt.toISOString(),
-				acknowledgmentText:
-					row.acknowledgmentText?.trim() || ienAttestationTextForRole(row.role),
+				acknowledgmentText: row.acknowledgmentText?.trim() || ienAttestationTextForRole(row.role),
 			})
 			byKey.set(key, list)
 		}
@@ -1012,9 +1015,7 @@ export class RegistryService {
 		})
 	}
 
-	private async loadAppointmentStatusForAct(
-		appointmentId: string | null
-	): Promise<string | null> {
+	private async loadAppointmentStatusForAct(appointmentId: string | null): Promise<string | null> {
 		if (!appointmentId) return null
 		const [appt] = await db
 			.select({ status: appointments.status })
@@ -1217,12 +1218,8 @@ export class RegistryService {
 			throw new BadRequestException("DocOnChain project is required")
 		}
 
-		const documentUrl =
-			row.documentUrl?.trim() && row.documentUrl.startsWith("http") ? row.documentUrl.trim() : null
-
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
-			registryDocumentUrl: documentUrl,
 		})
 	}
 
@@ -1331,7 +1328,10 @@ export class RegistryService {
 	}
 
 	/** Assign book/page to legacy rows so compliance ENB and SC export stay consistent. */
-	private async backfillMissingEnbBookPages(enpUserId: string, _referenceDate: Date): Promise<void> {
+	private async backfillMissingEnbBookPages(
+		enpUserId: string,
+		_referenceDate: Date
+	): Promise<void> {
 		const rows = await db
 			.select({
 				id: registryActs.id,
@@ -1456,8 +1456,7 @@ export class RegistryService {
 		const draftBook = input.draft.bookNo.trim()
 		const draftPage = input.draft.pageNo.trim()
 		const bookNo = draftBook || this.resolveEnbBookNo(now)
-		const pageNo =
-			draftPage || this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, now))
+		const pageNo = draftPage || this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, now))
 		const enbFields = this.registryEnbFields({ actNumber, pageNo, executedAt: now })
 
 		const [row] = await db
@@ -1686,7 +1685,9 @@ export class RegistryService {
 		input: SubmitMonthlyNotarialBook
 	): Promise<SubmitMonthlyNotarialBookResult> {
 		const acts = await this.findAllForEnp(enpUserId)
-		const monthActs = acts.filter(a => this.bookYearKeyFromExecutedAt(a.executedAt) === input.bookYearKey)
+		const monthActs = acts.filter(
+			a => this.bookYearKeyFromExecutedAt(a.executedAt) === input.bookYearKey
+		)
 
 		if (monthActs.length === 0) {
 			throw new BadRequestException(
@@ -1700,9 +1701,7 @@ export class RegistryService {
 
 		const bookLabel = this.formatMonthlyBookLabel(input.bookYearKey)
 		const destinationLabel =
-			input.destination === "scp"
-				? "Supreme Court Portal (SCP)"
-				: "Electronic Notary Archive (ENA)"
+			input.destination === "scp" ? "Supreme Court Portal (SCP)" : "Electronic Notary Archive (ENA)"
 
 		this.log.log(
 			`Monthly notarial book submit placeholder: enp=${enpUserId} book=${input.bookYearKey} destination=${input.destination} entries=${monthActs.length}`
@@ -1956,10 +1955,12 @@ export class RegistryService {
 			.select({
 				request: enbAccessRequests,
 				act: registryActs,
+				paymentStatus: paymentIntents.status,
 			})
 			.from(enbAccessRequests)
 			.leftJoin(registryActs, eq(enbAccessRequests.registryActId, registryActs.id))
 			.leftJoin(appointments, eq(enbAccessRequests.appointmentId, appointments.id))
+			.leftJoin(paymentIntents, eq(enbAccessRequests.paymentIntentId, paymentIntents.id))
 			.where(
 				or(
 					eq(enbAccessRequests.enpUserId, enpUserId),
@@ -1969,8 +1970,13 @@ export class RegistryService {
 			)
 			.orderBy(desc(enbAccessRequests.requestedAt))
 
-		return rows.map(({ request, act }) =>
-			this.mapEnbAccessRequestRow(request, act?.title ?? null, act ? entryNumberForRow(act) : null)
+		return rows.map(({ request, act, paymentStatus }) =>
+			this.mapEnbAccessRequestRow(
+				request,
+				act?.title ?? null,
+				act ? entryNumberForRow(act) : null,
+				paymentStatus ?? null
+			)
 		)
 	}
 
@@ -2167,7 +2173,8 @@ export class RegistryService {
 				requesterName,
 				requesterAddress: input.requesterAddress.trim(),
 				lawfulPurpose: input.lawfulPurpose.trim(),
-				requesterSignatureImageData: input.signatureImageData,
+				requesterPaymentMethod: input.paymentMethod,
+				requesterSignatureImageData: null,
 				requesterSignatureFileObjectId: null,
 				identityEvidenceFileObjectId: null,
 				outcome: "pending",
@@ -2384,12 +2391,55 @@ export class RegistryService {
 			throw new BadRequestException("Refusal reason is required when denying a request")
 		}
 
+		if (existing.certifiedTrueCopy && input.outcome === "granted") {
+			if (!input.ctcCompliance) {
+				throw new BadRequestException(
+					"Complete the certified true copy compliance form before granting this request"
+				)
+			}
+			if (!input.enpSignatureImageData?.trim()) {
+				throw new BadRequestException(
+					"Electronic Notary Public signature is required before granting a certified true copy"
+				)
+			}
+			if (
+				input.ctcCompliance.lawEnforcementCourtOrderAttached &&
+				!input.ctcCompliance.lawEnforcementNotes?.trim()
+			) {
+				throw new BadRequestException(
+					"Describe the attached court order when the requesting party is law enforcement"
+				)
+			}
+		}
+
 		const now = new Date()
 		const [row] = await db
 			.update(enbAccessRequests)
 			.set({
 				outcome: input.outcome,
 				refusalReason: input.outcome === "refused" ? (input.refusalReason?.trim() ?? null) : null,
+				enpSignatureImageData:
+					existing.certifiedTrueCopy && input.outcome === "granted"
+						? (input.enpSignatureImageData?.trim() ?? null)
+						: existing.enpSignatureImageData,
+				ctcComplianceForm:
+					existing.certifiedTrueCopy && input.outcome === "granted"
+						? {
+								requestingPartyIdentityCheck:
+									input.ctcCompliance!.requestingPartyIdentityCheck.trim(),
+								notarialActDate: input.ctcCompliance!.notarialActDate.trim(),
+								documentType: input.ctcCompliance!.documentType.trim(),
+								principalNames: input.ctcCompliance!.principalNames.trim(),
+								witnessNames: input.ctcCompliance!.witnessNames?.trim() || null,
+								purposeOfRequest: input.ctcCompliance!.purposeOfRequest.trim(),
+								entryRequested: input.ctcCompliance!.entryRequested.trim(),
+								lawEnforcementCourtOrderAttached:
+									input.ctcCompliance!.lawEnforcementCourtOrderAttached,
+								lawEnforcementNotes:
+									input.ctcCompliance!.lawEnforcementNotes?.trim() || null,
+								paymentMethod: input.ctcCompliance!.paymentMethod,
+							}
+						: existing.ctcComplianceForm,
 				decidedAt: now,
 				updatedAt: now,
 			})
@@ -2483,7 +2533,8 @@ export class RegistryService {
 	private mapEnbAccessRequestRow(
 		row: typeof enbAccessRequests.$inferSelect,
 		registryActTitle: string | null,
-		entryNumber: string | null
+		entryNumber: string | null,
+		ctcPaymentStatus: typeof paymentIntents.$inferSelect["status"] | null = null
 	): EnbAccessRequest {
 		return {
 			id: row.id,
@@ -2501,8 +2552,19 @@ export class RegistryService {
 			requesterSignatureImageData: row.requesterSignatureImageData ?? null,
 			requesterSignatureFileObjectId: row.requesterSignatureFileObjectId,
 			identityEvidenceFileObjectId: row.identityEvidenceFileObjectId,
+			requesterPaymentMethod: row.requesterPaymentMethod ?? null,
+			paymentIntentId: row.paymentIntentId ?? null,
+			ctcPaymentStatus,
 			outcome: row.outcome,
 			refusalReason: row.refusalReason,
+			enpSignatureImageData: row.enpSignatureImageData ?? null,
+			ctcComplianceForm: row.ctcComplianceForm
+				? {
+						...row.ctcComplianceForm,
+						witnessNames: row.ctcComplianceForm.witnessNames ?? undefined,
+						lawEnforcementNotes: row.ctcComplianceForm.lawEnforcementNotes ?? undefined,
+					}
+				: null,
 			requestedAt: row.requestedAt.toISOString(),
 			decidedAt: row.decidedAt?.toISOString() ?? null,
 			registryActTitle,

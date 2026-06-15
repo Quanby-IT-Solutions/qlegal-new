@@ -96,9 +96,7 @@ export function BookingQuoteReviewDialog({
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] overflow-x-hidden overflow-y-auto sm:max-w-2xl">
 				<DialogHeader>
-					<DialogTitle>
-						{mode === "decline" ? "Decline quote" : "Review notary quote"}
-					</DialogTitle>
+					<DialogTitle>{mode === "decline" ? "Decline quote" : "Review notary quote"}</DialogTitle>
 					<DialogDescription>
 						{mode === "decline"
 							? "Tell your notary why you are declining this quote."
@@ -118,9 +116,7 @@ export function BookingQuoteReviewDialog({
 										className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm"
 									>
 										<div className="min-w-0">
-											<p className="truncate font-medium">
-												{line.documentName ?? "Document"}
-											</p>
+											<p className="truncate font-medium">{line.documentName ?? "Document"}</p>
 											<p className="text-muted-foreground text-xs">
 												{line.documentType
 													? (NOTARIZATION_TYPE_LABELS[
@@ -138,7 +134,7 @@ export function BookingQuoteReviewDialog({
 						)}
 
 						{appointment?.quoteNotes ? (
-							<div className="rounded-lg bg-muted/50 p-3 text-sm">
+							<div className="bg-muted/50 rounded-lg p-3 text-sm">
 								<p className="text-muted-foreground mb-1 text-xs font-medium">Notary notes</p>
 								<p>{appointment.quoteNotes}</p>
 							</div>
@@ -175,11 +171,7 @@ export function BookingQuoteReviewDialog({
 							<Button type="button" variant="outline" onClick={() => setMode("review")}>
 								Back
 							</Button>
-							<Button
-								type="submit"
-								variant="destructive"
-								disabled={declineQuote.isPending}
-							>
+							<Button type="submit" variant="destructive" disabled={declineQuote.isPending}>
 								{declineQuote.isPending ? "Declining…" : "Decline quote"}
 							</Button>
 						</DialogFooter>

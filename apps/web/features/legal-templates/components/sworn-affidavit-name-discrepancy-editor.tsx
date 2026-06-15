@@ -5,8 +5,6 @@ import * as React from "react"
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { Textarea } from "@/core/components/ui/textarea"
-import { Separator } from "@/core/components/ui/separator"
 import {
 	Select,
 	SelectContent,
@@ -14,11 +12,13 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
-import {
-	type SwornAffidavitNameDiscrepancyData,
-	defaultSwornAffidavitNameDiscrepancy,
-} from "@/features/legal-templates/types"
+import { Separator } from "@/core/components/ui/separator"
+import { Textarea } from "@/core/components/ui/textarea"
 import { exportSwornAffidavitNameDiscrepancy } from "@/features/legal-templates/lib/pdf-export"
+import {
+	defaultSwornAffidavitNameDiscrepancy,
+	type SwornAffidavitNameDiscrepancyData,
+} from "@/features/legal-templates/types"
 
 const DRAFT_KEY = "qlegal:legal-template:sworn-affidavit-name-discrepancy"
 
@@ -38,11 +38,11 @@ function normalizeSwornAffidavitNameDiscrepancyData(
 ): SwornAffidavitNameDiscrepancyData {
 	const { explanation2, explanation3, explanations, ...rest } = raw
 	const normalizedExplanations = Array.isArray(explanations)
-		? explanations.map(explanation => typeof explanation === "string" ? explanation : "")
+		? explanations.map(explanation => (typeof explanation === "string" ? explanation : ""))
 		: [explanation2, explanation3].filter(
-			(explanation): explanation is string =>
-				typeof explanation === "string" && explanation.trim().length > 0
-		)
+				(explanation): explanation is string =>
+					typeof explanation === "string" && explanation.trim().length > 0
+			)
 
 	return {
 		...defaultSwornAffidavitNameDiscrepancy,
@@ -102,26 +102,26 @@ function DocumentPreview({ data }: { data: SwornAffidavitNameDiscrepancyData }) 
 	return (
 		<div
 			id="legal-template-print-area"
-			className="bg-white text-black font-serif text-[10pt] leading-relaxed px-24 py-24 min-h-264 w-204 shrink-0 shadow-lg"
+			className="min-h-264 w-204 shrink-0 bg-white px-24 py-24 font-serif text-[10pt] leading-relaxed text-black shadow-lg"
 			style={{ fontFamily: "Times New Roman, Times, serif" }}
 		>
 			{/* Header */}
-			<div className="text-[9pt] mb-1">Republic of the Philippines</div>
+			<div className="mb-1 text-[9pt]">Republic of the Philippines</div>
 			<div className="text-[9pt]">
 				City of <span className="underline">{b(data.city)}</span>
 			</div>
-			<div className="text-[9pt] mb-6">
+			<div className="mb-6 text-[9pt]">
 				<span className="underline">{b(data.province)}</span> ) S.S.
 			</div>
 
 			{/* Title */}
-			<div className="text-center font-bold text-[12pt] underline mb-6">
+			<div className="mb-6 text-center text-[12pt] font-bold underline">
 				AFFIDAVIT OF NAME DISCREPANCY
 			</div>
 
 			{/* Opening paragraph */}
 			<p className="mb-4 text-justify">
-				I, <span className="underline font-bold">{b(data.affiantName)}</span>, of legal age,{" "}
+				I, <span className="font-bold underline">{b(data.affiantName)}</span>, of legal age,{" "}
 				<span className="underline">{data.civilStatus || "single/married"}</span>, Filipino citizen,
 				residing at <span className="underline">{b(data.address)}</span>, after having duly sworn to
 				in accordance with law, do hereby depose and say that:
@@ -134,9 +134,9 @@ function DocumentPreview({ data }: { data: SwornAffidavitNameDiscrepancyData }) 
 					<span className="font-bold">1.</span>&nbsp; When I/He/She received the{" "}
 					<span className="underline">{b(data.companyName, "Name of Stocks")}</span> Stock
 					Certificate No. <span className="underline">{b(data.stockCertificateNo)}</span>,
-					my/his/her name appeared as{" "}
-					<span className="underline">{b(data.nameAppearedAs)}</span>, whereas in all my/his/her
-					documents and other records <span className="underline">{b(data.recordsName)}</span>.
+					my/his/her name appeared as <span className="underline">{b(data.nameAppearedAs)}</span>,
+					whereas in all my/his/her documents and other records{" "}
+					<span className="underline">{b(data.recordsName)}</span>.
 				</p>
 
 				{explanations.map((explanation, index) => (
@@ -148,8 +148,9 @@ function DocumentPreview({ data }: { data: SwornAffidavitNameDiscrepancyData }) 
 
 				{/* Name variants item */}
 				<p className="text-justify">
-					<span className="font-bold">{namesItemNumber}.</span>&nbsp; I am executing this Affidavit to attest to
-					the fact that the names <span className="underline">{b(data.name1, "Name1")}</span>,{" "}
+					<span className="font-bold">{namesItemNumber}.</span>&nbsp; I am executing this Affidavit
+					to attest to the fact that the names{" "}
+					<span className="underline">{b(data.name1, "Name1")}</span>,{" "}
 					<span className="underline">{b(data.name2, "Name2")}</span>, and{" "}
 					<span className="underline">{b(data.name3, "Name3")}</span>, refers to one and the same
 					person.
@@ -157,28 +158,27 @@ function DocumentPreview({ data }: { data: SwornAffidavitNameDiscrepancyData }) 
 
 				{/* Indemnity item */}
 				<p className="text-justify">
-					<span className="font-bold">{indemnityItemNumber}.</span>&nbsp; I hereby further agree and undertake to hold
-					free and harmless and to indemnify{" "}
+					<span className="font-bold">{indemnityItemNumber}.</span>&nbsp; I hereby further agree and
+					undertake to hold free and harmless and to indemnify{" "}
 					<span className="underline">{b(data.companyName, "Name of Stocks")}</span>, its stock
-					transfer agent{" "}
-					<span className="underline">____________________________</span>, and their respective
-					directors, officers and employees, of any and all claims, damages, charges, expenses, and
-					liabilities of whatever nature that may arise from or in connection with the processing of
-					stock-related transactions.
+					transfer agent <span className="underline">____________________________</span>, and their
+					respective directors, officers and employees, of any and all claims, damages, charges,
+					expenses, and liabilities of whatever nature that may arise from or in connection with the
+					processing of stock-related transactions.
 				</p>
 
 				{/* Closing item */}
 				<p className="text-justify">
-					<span className="font-bold">{closingItemNumber}.</span>&nbsp; Finally, I am executing this Affidavit to
-					attest to the truth of the foregoing statements and for all legal intents and purposes it
-					may serve.
+					<span className="font-bold">{closingItemNumber}.</span>&nbsp; Finally, I am executing this
+					Affidavit to attest to the truth of the foregoing statements and for all legal intents and
+					purposes it may serve.
 				</p>
 			</div>
 
 			<div className="h-8" />
 
 			{/* IN WITNESS WHEREOF */}
-			<p className="italic mb-8 text-justify">
+			<p className="mb-8 text-justify italic">
 				IN WITNESS WHEREOF, I have hereunto affixed my signature this{" "}
 				<span className="underline">{b(data.signDay, "____")}</span> day of{" "}
 				<span className="underline">{b(data.signMonth, "_______")}</span>, 20
@@ -187,18 +187,17 @@ function DocumentPreview({ data }: { data: SwornAffidavitNameDiscrepancyData }) 
 			</p>
 
 			{/* Affiant signature */}
-			<div className="flex justify-center mb-1">
+			<div className="mb-1 flex justify-center">
 				<div className="w-48 border-b border-black" />
 			</div>
-			<div className="text-center text-[9pt] mb-6">Affiant</div>
+			<div className="mb-6 text-center text-[9pt]">Affiant</div>
 
 			{/* Subscribed */}
-			<p className="text-justify text-[9pt] mb-4">
+			<p className="mb-4 text-justify text-[9pt]">
 				SUBSCRIBED AND SWORN to before me this{" "}
 				<span className="underline">{b(data.swornDate)}</span> at{" "}
 				<span className="underline">{b(data.swornAt)}</span>, Philippines.
 			</p>
-
 		</div>
 	)
 }
@@ -268,7 +267,7 @@ export function SwornAffidavitNameDiscrepancyEditor({ onBack }: { onBack: () => 
 	return (
 		<div className="flex flex-col gap-4">
 			{/* Toolbar */}
-			<div className="flex items-center gap-3 flex-wrap">
+			<div className="flex flex-wrap items-center gap-3">
 				<Button variant="outline" size="sm" onClick={onBack}>
 					← Templates
 				</Button>
@@ -285,25 +284,45 @@ export function SwornAffidavitNameDiscrepancyEditor({ onBack }: { onBack: () => 
 				{/* Form */}
 				<div className="w-80 shrink-0 space-y-4 overflow-y-auto pr-2">
 					<div>
-						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Venue
 						</p>
 						<div className="space-y-3">
-							<Field label="City" id="city" value={data.city} onChange={set("city")} placeholder="e.g. Manila" />
-							<Field label="Province / Region" id="province" value={data.province} onChange={set("province")} placeholder="e.g. Metro Manila" />
+							<Field
+								label="City"
+								id="city"
+								value={data.city}
+								onChange={set("city")}
+								placeholder="e.g. Manila"
+							/>
+							<Field
+								label="Province / Region"
+								id="province"
+								value={data.province}
+								onChange={set("province")}
+								placeholder="e.g. Metro Manila"
+							/>
 						</div>
 					</div>
 
 					<Separator />
 
 					<div>
-						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Affiant Information
 						</p>
 						<div className="space-y-3">
-							<Field label="Affiant Full Name" id="affiantName" value={data.affiantName} onChange={set("affiantName")} placeholder="Full legal name" />
+							<Field
+								label="Affiant Full Name"
+								id="affiantName"
+								value={data.affiantName}
+								onChange={set("affiantName")}
+								placeholder="Full legal name"
+							/>
 							<div className="space-y-1.5">
-								<Label htmlFor="civilStatus" className="text-xs font-medium">Civil Status</Label>
+								<Label htmlFor="civilStatus" className="text-xs font-medium">
+									Civil Status
+								</Label>
 								<Select value={data.civilStatus} onValueChange={setSelect("civilStatus")}>
 									<SelectTrigger id="civilStatus" className="h-8 text-sm">
 										<SelectValue>{data.civilStatus || "Select civil status"}</SelectValue>
@@ -314,21 +333,52 @@ export function SwornAffidavitNameDiscrepancyEditor({ onBack }: { onBack: () => 
 									</SelectContent>
 								</Select>
 							</div>
-							<Field label="Complete Address" id="address" value={data.address} onChange={set("address")} placeholder="Complete residential address" multiline />
+							<Field
+								label="Complete Address"
+								id="address"
+								value={data.address}
+								onChange={set("address")}
+								placeholder="Complete residential address"
+								multiline
+							/>
 						</div>
 					</div>
 
 					<Separator />
 
 					<div>
-						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Stock Details
 						</p>
 						<div className="space-y-3">
-							<Field label="Company / Stock Name" id="companyName" value={data.companyName} onChange={set("companyName")} placeholder="e.g. ABC Corporation" />
-							<Field label="Certificate No." id="stockCertificateNo" value={data.stockCertificateNo} onChange={set("stockCertificateNo")} placeholder="Certificate number" />
-							<Field label="Name Appeared As (on certificate)" id="nameAppearedAs" value={data.nameAppearedAs} onChange={set("nameAppearedAs")} placeholder="Name as shown on certificate" />
-							<Field label="Name in All Records" id="recordsName" value={data.recordsName} onChange={set("recordsName")} placeholder="Correct name in all documents" />
+							<Field
+								label="Company / Stock Name"
+								id="companyName"
+								value={data.companyName}
+								onChange={set("companyName")}
+								placeholder="e.g. ABC Corporation"
+							/>
+							<Field
+								label="Certificate No."
+								id="stockCertificateNo"
+								value={data.stockCertificateNo}
+								onChange={set("stockCertificateNo")}
+								placeholder="Certificate number"
+							/>
+							<Field
+								label="Name Appeared As (on certificate)"
+								id="nameAppearedAs"
+								value={data.nameAppearedAs}
+								onChange={set("nameAppearedAs")}
+								placeholder="Name as shown on certificate"
+							/>
+							<Field
+								label="Name in All Records"
+								id="recordsName"
+								value={data.recordsName}
+								onChange={set("recordsName")}
+								placeholder="Correct name in all documents"
+							/>
 						</div>
 					</div>
 
@@ -336,10 +386,15 @@ export function SwornAffidavitNameDiscrepancyEditor({ onBack }: { onBack: () => 
 
 					<div>
 						<div className="mb-3 flex items-center justify-between gap-3">
-							<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
 								Explanations
 							</p>
-							<Button variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={addExplanation}>
+							<Button
+								variant="outline"
+								size="sm"
+								className="h-6 px-2 text-xs"
+								onClick={addExplanation}
+							>
 								+ Add Explanation
 							</Button>
 						</div>
@@ -347,16 +402,27 @@ export function SwornAffidavitNameDiscrepancyEditor({ onBack }: { onBack: () => 
 							{data.explanations.map((explanation, index) => (
 								<div key={index} className="space-y-2 rounded-md border p-3">
 									<div className="flex items-center justify-between gap-3">
-										<span className="text-xs font-medium text-muted-foreground">
+										<span className="text-muted-foreground text-xs font-medium">
 											Explanation {index + 2}
 										</span>
 										{data.explanations.length > 1 && (
-											<button type="button" onClick={() => removeExplanation(index)} className="text-xs text-destructive hover:underline">
+											<button
+												type="button"
+												onClick={() => removeExplanation(index)}
+												className="text-destructive text-xs hover:underline"
+											>
 												Remove
 											</button>
 										)}
 									</div>
-									<Field label={`Item ${index + 2}`} id={`explanation${index}`} value={explanation} onChange={setExplanation(index)} placeholder="Explain the discrepancy" multiline />
+									<Field
+										label={`Item ${index + 2}`}
+										id={`explanation${index}`}
+										value={explanation}
+										onChange={setExplanation(index)}
+										placeholder="Explain the discrepancy"
+										multiline
+									/>
 								</div>
 							))}
 						</div>
@@ -365,51 +431,113 @@ export function SwornAffidavitNameDiscrepancyEditor({ onBack }: { onBack: () => 
 					<Separator />
 
 					<div>
-						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Name Variants (Item {nameVariantsItemNumber})
 						</p>
 						<div className="space-y-3">
-							<Field label="Name 1" id="name1" value={data.name1} onChange={set("name1")} placeholder="First name variant" />
-							<Field label="Name 2" id="name2" value={data.name2} onChange={set("name2")} placeholder="Second name variant" />
-							<Field label="Name 3" id="name3" value={data.name3} onChange={set("name3")} placeholder="Third name variant" />
+							<Field
+								label="Name 1"
+								id="name1"
+								value={data.name1}
+								onChange={set("name1")}
+								placeholder="First name variant"
+							/>
+							<Field
+								label="Name 2"
+								id="name2"
+								value={data.name2}
+								onChange={set("name2")}
+								placeholder="Second name variant"
+							/>
+							<Field
+								label="Name 3"
+								id="name3"
+								value={data.name3}
+								onChange={set("name3")}
+								placeholder="Third name variant"
+							/>
 						</div>
 					</div>
 
 					<Separator />
 
 					<div>
-						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Signing Details
 						</p>
 						<div className="space-y-3">
-							<Field label="Day" id="signDay" value={data.signDay} onChange={set("signDay")} placeholder="e.g. 12" />
-							<Field label="Month" id="signMonth" value={data.signMonth} onChange={set("signMonth")} placeholder="e.g. June" />
-							<Field label="Year (20__)" id="signYear" value={data.signYear} onChange={set("signYear")} placeholder="e.g. 26" />
-							<Field label="City / Location" id="signCity" value={data.signCity} onChange={set("signCity")} placeholder="e.g. Manila" />
+							<Field
+								label="Day"
+								id="signDay"
+								value={data.signDay}
+								onChange={set("signDay")}
+								placeholder="e.g. 12"
+							/>
+							<Field
+								label="Month"
+								id="signMonth"
+								value={data.signMonth}
+								onChange={set("signMonth")}
+								placeholder="e.g. June"
+							/>
+							<Field
+								label="Year (20__)"
+								id="signYear"
+								value={data.signYear}
+								onChange={set("signYear")}
+								placeholder="e.g. 26"
+							/>
+							<Field
+								label="City / Location"
+								id="signCity"
+								value={data.signCity}
+								onChange={set("signCity")}
+								placeholder="e.g. Manila"
+							/>
 						</div>
 					</div>
 
 					<Separator />
 
 					<div>
-						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Sworn / Notarial
 						</p>
 						<div className="space-y-3">
-							<Field label="Sworn Date" id="swornDate" value={data.swornDate} onChange={set("swornDate")} placeholder="e.g. June 12, 2026" />
-							<Field label="Sworn At" id="swornAt" value={data.swornAt} onChange={set("swornAt")} placeholder="e.g. City of Manila" />
+							<Field
+								label="Sworn Date"
+								id="swornDate"
+								value={data.swornDate}
+								onChange={set("swornDate")}
+								placeholder="e.g. June 12, 2026"
+							/>
+							<Field
+								label="Sworn At"
+								id="swornAt"
+								value={data.swornAt}
+								onChange={set("swornAt")}
+								placeholder="e.g. City of Manila"
+							/>
 						</div>
 					</div>
 				</div>
 
 				{/* Document preview */}
 				<div className="flex-1 overflow-auto">
-					<div className="flex items-center gap-2 mb-3">
-						<span className="text-xs text-muted-foreground">Document Preview</span>
-						<span className="text-xs bg-muted rounded px-1.5 py-0.5">Live</span>
+					<div className="mb-3 flex items-center gap-2">
+						<span className="text-muted-foreground text-xs">Document Preview</span>
+						<span className="bg-muted rounded px-1.5 py-0.5 text-xs">Live</span>
 					</div>
 					<div className="overflow-auto rounded-lg border bg-gray-100 p-4">
-						<div className="origin-top-left" style={{ transform: "scale(0.75)", transformOrigin: "top left", width: "612pt", marginBottom: "-25%" }}>
+						<div
+							className="origin-top-left"
+							style={{
+								transform: "scale(0.75)",
+								transformOrigin: "top left",
+								width: "612pt",
+								marginBottom: "-25%",
+							}}
+						>
 							<DocumentPreview data={data} />
 						</div>
 					</div>

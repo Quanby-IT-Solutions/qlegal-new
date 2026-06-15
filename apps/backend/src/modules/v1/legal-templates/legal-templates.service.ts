@@ -12,10 +12,7 @@ export class LegalTemplatesService {
 			.select()
 			.from(legalTemplateDrafts)
 			.where(
-				and(
-					eq(legalTemplateDrafts.userId, userId),
-					eq(legalTemplateDrafts.templateId, templateId)
-				)
+				and(eq(legalTemplateDrafts.userId, userId), eq(legalTemplateDrafts.templateId, templateId))
 			)
 			.limit(1)
 

@@ -44,8 +44,8 @@ import { env } from "@/env"
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
-import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { AppointmentRow } from "./appointment-row"
+import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { DeclineDialog } from "./decline-dialog"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
 
@@ -276,10 +276,7 @@ export function AppointmentsContent() {
 												</p>
 											</div>
 											<div className="flex shrink-0 items-center gap-2">
-												<Badge
-													variant={STATUS_VARIANT[a.status]}
-													className={STATUS_BADGE_UI}
-												>
+												<Badge variant={STATUS_VARIANT[a.status]} className={STATUS_BADGE_UI}>
 													{STATUS_LABELS[a.status]}
 												</Badge>
 												{showJoinSlot &&
@@ -330,11 +327,7 @@ export function AppointmentsContent() {
 												<p className="text-muted-foreground text-xs leading-snug">
 													Review the proposed acts and fees, then accept or decline.
 												</p>
-												<Button
-													size="sm"
-													type="button"
-													onClick={() => setClientQuoteTarget(a)}
-												>
+												<Button size="sm" type="button" onClick={() => setClientQuoteTarget(a)}>
 													Review quote
 												</Button>
 											</div>

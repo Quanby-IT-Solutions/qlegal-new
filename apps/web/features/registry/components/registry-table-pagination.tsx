@@ -1,17 +1,9 @@
 "use client"
 
 import { Button } from "@/core/components/ui/button"
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-} from "@/core/components/ui/select"
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 
-import {
-	REGISTRY_PAGE_SIZE_OPTIONS,
-	type RegistryPageSize,
-} from "../lib/notarial-book-filters"
+import { REGISTRY_PAGE_SIZE_OPTIONS, type RegistryPageSize } from "../lib/notarial-book-filters"
 
 export function RegistryTablePagination({
 	page,

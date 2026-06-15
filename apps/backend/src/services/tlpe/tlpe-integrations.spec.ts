@@ -4,8 +4,8 @@
  */
 import { createTlpeCheckout } from "./tlpe-checkout"
 import { createEasyPaymentLink } from "./tlpe-easy-payment-link"
-import { buildTlpeCheckoutJwtPayload, buildTlpeDirectJwtPayload } from "./tlpe-payload"
 import { resolveTlpeSigningAlgorithm, signTlpeJwt } from "./tlpe-jwt"
+import { buildTlpeCheckoutJwtPayload, buildTlpeDirectJwtPayload } from "./tlpe-payload"
 import { TlpeService } from "./tlpe.service"
 
 const tlpeRequest = jest.fn()
@@ -50,15 +50,13 @@ describe("Checkout Payment Integration", () => {
 	})
 
 	it("GET /options then POST /checkout with signed JWT payload", async () => {
-		tlpeRequest
-			.mockResolvedValueOnce([{ code: "opt-qr", value: "QR Ph" }])
-			.mockResolvedValueOnce({
-				data: {
-					transaction_id: "TRX-CHECKOUT-1",
-					status_code: "OK.01.00",
-					payment_url: "https://test-pwp.tlpe.io/web/checkout?id=TRX-CHECKOUT-1",
-				},
-			})
+		tlpeRequest.mockResolvedValueOnce([{ code: "opt-qr", value: "QR Ph" }]).mockResolvedValueOnce({
+			data: {
+				transaction_id: "TRX-CHECKOUT-1",
+				status_code: "OK.01.00",
+				payment_url: "https://test-pwp.tlpe.io/web/checkout?id=TRX-CHECKOUT-1",
+			},
+		})
 
 		const result = await createTlpeCheckout(paymentInput)
 
@@ -72,7 +70,9 @@ describe("Checkout Payment Integration", () => {
 			})
 		)
 
-		const checkoutBody = JSON.parse(tlpeRequest.mock.calls[1]![1].body as string) as { payload: string }
+		const checkoutBody = JSON.parse(tlpeRequest.mock.calls[1]![1].body as string) as {
+			payload: string
+		}
 		const [, payloadB64] = checkoutBody.payload.split(".")
 		const decoded = JSON.parse(Buffer.from(payloadB64!, "base64url").toString("utf8")) as {
 			path: string
@@ -86,11 +86,9 @@ describe("Checkout Payment Integration", () => {
 	})
 
 	it("throws when checkout response omits payment_url", async () => {
-		tlpeRequest
-			.mockResolvedValueOnce([{ code: "opt-qr", value: "QR Ph" }])
-			.mockResolvedValueOnce({
-				data: { status_code: "ER.02.30", status_description: "Invalid parameters" },
-			})
+		tlpeRequest.mockResolvedValueOnce([{ code: "opt-qr", value: "QR Ph" }]).mockResolvedValueOnce({
+			data: { status_code: "ER.02.30", status_description: "Invalid parameters" },
+		})
 
 		await expect(createTlpeCheckout(paymentInput)).rejects.toThrow(/TLPE checkout failed/)
 	})
@@ -203,14 +201,12 @@ describe("TlpeService integration routing", () => {
 
 	it("falls back to Checkout when TLPE_PAYMENT_LINK_URL is unset", async () => {
 		tlpePaymentLinkConfigured.mockReturnValue(false)
-		tlpeRequest
-			.mockResolvedValueOnce([{ code: "opt-qr", value: "QR Ph" }])
-			.mockResolvedValueOnce({
-				data: {
-					transaction_id: "TRX-2",
-					payment_url: "https://test-pwp.tlpe.io/web/checkout?id=TRX-2",
-				},
-			})
+		tlpeRequest.mockResolvedValueOnce([{ code: "opt-qr", value: "QR Ph" }]).mockResolvedValueOnce({
+			data: {
+				transaction_id: "TRX-2",
+				payment_url: "https://test-pwp.tlpe.io/web/checkout?id=TRX-2",
+			},
+		})
 
 		const result = await service.createEasyPaymentLink(paymentInput)
 		expect(tlpeRequest).toHaveBeenCalledWith("/checkout", expect.any(Object))

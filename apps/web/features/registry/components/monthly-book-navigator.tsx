@@ -31,8 +31,9 @@ export function MonthlyBookNavigator({
 		return (
 			<div className="bg-muted/30 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
 				<p className="text-muted-foreground min-w-0 flex-1">
-					Showing entries from <span className="text-foreground font-medium">all monthly books</span>{" "}
-					({entryCount} total). Select a monthly book to browse one month at a time.
+					Showing entries from{" "}
+					<span className="text-foreground font-medium">all monthly books</span> ({entryCount}{" "}
+					total). Select a monthly book to browse one month at a time.
 				</p>
 				<Button
 					type="button"

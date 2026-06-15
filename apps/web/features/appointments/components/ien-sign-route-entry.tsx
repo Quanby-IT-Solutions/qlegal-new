@@ -5,11 +5,11 @@ import type { Route } from "next"
 import { useRouter, useSearchParams } from "next/navigation"
 
 import {
+	notarialAttestationTextFor,
 	type Appointment,
 	type IenAttestationRole,
 	type ListIenAttestationsResponse,
 	type ResolveIenSignUrlResponse,
-	notarialAttestationTextFor,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -23,12 +23,12 @@ import {
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { authClient } from "@/services/better-auth/auth-client"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import {
 	useListAppointmentIenAttestationsQuery,
 	useRecordAppointmentIenAttestationMutation,
 	useResolveIenSignUrlMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
-import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { IEN_ATTESTATION_ROLE_LABELS } from "@/features/appointments/lib/ien-attestation-texts"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
@@ -84,7 +84,8 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		router.replace(`/login?redirect=${encodeURIComponent(returnPath)}` as Route)
 	}, [returnPath, router, session?.user?.id, sessionPending])
 
-	const attestations = (attestationsQ.data as ListIenAttestationsResponse | undefined)?.attestations ?? []
+	const attestations =
+		(attestationsQ.data as ListIenAttestationsResponse | undefined)?.attestations ?? []
 
 	const userAttested = React.useMemo(() => {
 		if (!userId) return false
@@ -185,8 +186,8 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			<CardHeader>
 				<CardTitle className="text-base">Acknowledge before signing</CardTitle>
 				<CardDescription>
-					As the {roleLabel.toLowerCase()}, confirm the notarial statement below before opening
-					the document for electronic signing.
+					As the {roleLabel.toLowerCase()}, confirm the notarial statement below before opening the
+					document for electronic signing.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
@@ -204,7 +205,11 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					</p>
 				) : null}
 
-				<Button className="w-full" disabled={!acknowledged || busy} onClick={() => void handleContinue()}>
+				<Button
+					className="w-full"
+					disabled={!acknowledged || busy}
+					onClick={() => void handleContinue()}
+				>
 					{busy && <Spinner className="mr-2" />}
 					Continue to sign document
 				</Button>

@@ -6,11 +6,11 @@ import { CheckmarkCircle02Icon, Loading03Icon } from "@hugeicons/core-free-icons
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
+	notarialAttestationTextFor,
 	type DocumentReviewQuicksignQueue,
 	type ListIenAttestationsResponse,
 	type ListMeetingDocumentSignersResult,
 	type QuicksignProject,
-	notarialAttestationTextFor,
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -26,13 +26,13 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Textarea } from "@/core/components/ui/textarea"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	useListQuicksignIenAttestationsQuery,
 	useRecordQuicksignIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
-import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
 
 import type { MeetingPayload, NotarizationType } from "../lib/fixtures"
@@ -123,7 +123,8 @@ export function StepCreateMeeting({
 	})
 	const recordEnpAttestation = useRecordQuicksignIenAttestationMutation()
 	const enpAlreadyAttested = React.useMemo(() => {
-		const rows = (ienAttestationsQ.data as ListIenAttestationsResponse | undefined)?.attestations ?? []
+		const rows =
+			(ienAttestationsQ.data as ListIenAttestationsResponse | undefined)?.attestations ?? []
 		return rows.some(a => a.role === "enp")
 	}, [ienAttestationsQ.data])
 	const enpAttestationReady = !ienFromReview || enpAlreadyAttested || enpAcknowledged
@@ -369,11 +370,7 @@ export function StepCreateMeeting({
 					) : null}
 
 					{signingComplete && reviewQueue?.hasMore && onContinueReviewQueue ? (
-						<Button
-							className="w-full"
-							onClick={onContinueReviewQueue}
-							disabled={isAdvancingReview}
-						>
+						<Button className="w-full" onClick={onContinueReviewQueue} disabled={isAdvancingReview}>
 							{isAdvancingReview
 								? "Loading next document…"
 								: `Continue to document ${reviewQueue.currentIndex + 1} of ${reviewQueue.totalDocuments}`}
@@ -498,10 +495,7 @@ export function StepCreateMeeting({
 						className="flex-1"
 						onClick={() => void handleSendForSigning()}
 						disabled={
-							isLoading ||
-							recordEnpAttestation.isPending ||
-							!signerEmail ||
-							!enpAttestationReady
+							isLoading || recordEnpAttestation.isPending || !signerEmail || !enpAttestationReady
 						}
 					>
 						{(isLoading || recordEnpAttestation.isPending) && <Spinner className="mr-2" />}

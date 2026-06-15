@@ -41,8 +41,9 @@ function hasBlankNotarialTemplateLines(sample: string): boolean {
 		/Page\s*No\.\s*_{2,}/i.test(sample) &&
 		/Book\s*No\.\s*_{2,}/i.test(sample)
 
-	const blankCredentialLines = [hasBlankRollLine, hasBlankPtrLine, hasBlankIbpLine].filter(Boolean)
-		.length
+	const blankCredentialLines = [hasBlankRollLine, hasBlankPtrLine, hasBlankIbpLine].filter(
+		Boolean
+	).length
 	if (blankCredentialLines >= 2) return true
 	if (hasBlankDocBlock && blankCredentialLines >= 1) return true
 	if (hasBlankDocBlock) return true

@@ -65,4 +65,36 @@ export class SignedController {
 			return this.service.requestCertifiedTrueCopy(ctx, input)
 		})
 	}
+
+	@Implement(v1.signed.getCtcPaymentStatus)
+	async getCtcPaymentStatus(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.signed.getCtcPaymentStatus).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return this.service.getCtcPaymentStatus(ctx, input.requestId)
+		})
+	}
+
+	@Implement(v1.signed.listCtcPaymentBrands)
+	async listCtcPaymentBrands(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.signed.listCtcPaymentBrands).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return this.service.listCtcPaymentBrands(ctx, input.requestId)
+		})
+	}
+
+	@Implement(v1.signed.createCtcPayment)
+	async createCtcPayment(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.signed.createCtcPayment).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return this.service.createCtcPayment(ctx, input.requestId, input.paymentOptionCode)
+		})
+	}
+
+	@Implement(v1.signed.simulateCtcPayment)
+	async simulateCtcPayment(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.signed.simulateCtcPayment).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return this.service.simulateCtcPayment(ctx, input.requestId)
+		})
+	}
 }

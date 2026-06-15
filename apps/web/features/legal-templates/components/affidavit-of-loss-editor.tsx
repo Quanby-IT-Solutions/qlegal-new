@@ -5,14 +5,11 @@ import * as React from "react"
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { Textarea } from "@/core/components/ui/textarea"
 import { Separator } from "@/core/components/ui/separator"
+import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
-import {
-	type AffidavitOfLossData,
-	defaultAffidavitOfLoss,
-} from "@/features/legal-templates/types"
 import { exportAffidavitOfLoss } from "@/features/legal-templates/lib/pdf-export"
+import { defaultAffidavitOfLoss, type AffidavitOfLossData } from "@/features/legal-templates/types"
 
 const DRAFT_KEY = "qlegal:legal-template:affidavit-of-loss"
 
@@ -74,7 +71,7 @@ function DocumentPreview({ data }: { data: AffidavitOfLossData }) {
 	return (
 		<div
 			id="legal-template-print-area"
-			className="bg-white text-black font-serif text-[10pt] leading-relaxed px-[72pt] py-[72pt] min-h-[792pt] w-[612pt] shrink-0 shadow-lg"
+			className="min-h-[792pt] w-[612pt] shrink-0 bg-white px-[72pt] py-[72pt] font-serif text-[10pt] leading-relaxed text-black shadow-lg"
 			style={{ fontFamily: "Times New Roman, Times, serif" }}
 		>
 			{/* Header */}
@@ -86,9 +83,7 @@ function DocumentPreview({ data }: { data: AffidavitOfLossData }) {
 			<div className="h-8" />
 
 			{/* Title */}
-			<div className="text-center font-bold text-[12pt] underline mb-6">
-				AFFIDAVIT OF LOSS
-			</div>
+			<div className="mb-6 text-center text-[12pt] font-bold underline">AFFIDAVIT OF LOSS</div>
 
 			{/* Opening paragraph */}
 			<p className="mb-4 text-justify">
@@ -109,7 +104,13 @@ function DocumentPreview({ data }: { data: AffidavitOfLossData }) {
 					<span className="underline">{b(data.dateDay, "__")}</span>th of{" "}
 					<span className="underline">{b(data.dateMonth, "_____________")}</span>, 20
 					<span className="underline">{b(data.dateYear, "__")}</span>,{" "}
-					<span className="underline">{b(data.lossCircumstances, "___________________________________________________________")}</span>;
+					<span className="underline">
+						{b(
+							data.lossCircumstances,
+							"___________________________________________________________"
+						)}
+					</span>
+					;
 				</p>
 				<p className="text-justify">
 					<span className="font-bold">3.</span>&nbsp; That after diligent search{" "}
@@ -118,16 +119,16 @@ function DocumentPreview({ data }: { data: AffidavitOfLossData }) {
 					found anymore;
 				</p>
 				<p className="text-justify">
-					<span className="font-bold">4.</span>&nbsp; That I am executing this affidavit in order
-					to attest to the truth of the foregoing circumstances and for the purpose of reporting
-					the loss to the <span className="underline">{b(data.reportingTo)}</span>.
+					<span className="font-bold">4.</span>&nbsp; That I am executing this affidavit in order to
+					attest to the truth of the foregoing circumstances and for the purpose of reporting the
+					loss to the <span className="underline">{b(data.reportingTo)}</span>.
 				</p>
 			</div>
 
 			<div className="h-6" />
 
 			{/* IN WITNESS WHEREOF */}
-			<p className="italic mb-8 text-justify">
+			<p className="mb-8 text-justify italic">
 				IN WITNESS WHEREOF, I have hereunto set my hand this{" "}
 				<span className="underline">{b(data.witnessDay, "___")}</span> day of{" "}
 				<span className="underline">{b(data.witnessMonth, "_______")}</span>, 20
@@ -136,7 +137,7 @@ function DocumentPreview({ data }: { data: AffidavitOfLossData }) {
 			</p>
 
 			{/* Signature lines */}
-			<div className="flex gap-8 mb-2">
+			<div className="mb-2 flex gap-8">
 				<div className="flex-1 border-b border-black" />
 				<div className="flex-1 border-b border-black" />
 			</div>
@@ -169,7 +170,6 @@ function DocumentPreview({ data }: { data: AffidavitOfLossData }) {
 					<div className="w-[100px] border-b border-black pb-0.5">{b(row.validUntil)}</div>
 				</div>
 			))}
-
 		</div>
 	)
 }
@@ -211,7 +211,7 @@ export function AffidavitOfLossEditor({ onBack }: { onBack: () => void }) {
 	return (
 		<div className="flex flex-col gap-4">
 			{/* Toolbar */}
-			<div className="flex items-center gap-3 flex-wrap">
+			<div className="flex flex-wrap items-center gap-3">
 				<Button variant="outline" size="sm" onClick={onBack}>
 					← Templates
 				</Button>
@@ -228,50 +228,125 @@ export function AffidavitOfLossEditor({ onBack }: { onBack: () => void }) {
 				{/* Form */}
 				<div className="w-80 shrink-0 space-y-4 overflow-y-auto pr-2">
 					<div>
-						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Document Details
 						</p>
 						<div className="space-y-3">
-							<Field label="City" id="city" value={data.city} onChange={set("city")} placeholder="e.g. Manila" />
-							<Field label="Affiant Full Name" id="affiantName" value={data.affiantName} onChange={set("affiantName")} placeholder="Full legal name" />
-							<Field label="Legal Age" id="legalAge" value={data.legalAge} onChange={set("legalAge")} placeholder="e.g. 35" />
-							<Field label="Residential Address" id="address" value={data.address} onChange={set("address")} placeholder="Complete address" multiline />
+							<Field
+								label="City"
+								id="city"
+								value={data.city}
+								onChange={set("city")}
+								placeholder="e.g. Manila"
+							/>
+							<Field
+								label="Affiant Full Name"
+								id="affiantName"
+								value={data.affiantName}
+								onChange={set("affiantName")}
+								placeholder="Full legal name"
+							/>
+							<Field
+								label="Legal Age"
+								id="legalAge"
+								value={data.legalAge}
+								onChange={set("legalAge")}
+								placeholder="e.g. 35"
+							/>
+							<Field
+								label="Residential Address"
+								id="address"
+								value={data.address}
+								onChange={set("address")}
+								placeholder="Complete address"
+								multiline
+							/>
 						</div>
 					</div>
 
 					<Separator />
 
 					<div>
-						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Lost Item
 						</p>
 						<div className="space-y-3">
-							<Field label="Item Description" id="itemDescription" value={data.itemDescription} onChange={set("itemDescription")} placeholder="e.g. Driver's License, Passport" multiline />
-							<Field label="Item Type" id="itemType" value={data.itemType} onChange={set("itemType")} placeholder="e.g. ID card, wallet" />
-
+							<Field
+								label="Item Description"
+								id="itemDescription"
+								value={data.itemDescription}
+								onChange={set("itemDescription")}
+								placeholder="e.g. Driver's License, Passport"
+								multiline
+							/>
+							<Field
+								label="Item Type"
+								id="itemType"
+								value={data.itemType}
+								onChange={set("itemType")}
+								placeholder="e.g. ID card, wallet"
+							/>
 						</div>
 					</div>
 
 					<Separator />
 
 					<div>
-						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Circumstances of Loss
 						</p>
 						<div className="space-y-3">
-							<Field label="Day of Loss" id="dateDay" value={data.dateDay} onChange={set("dateDay")} placeholder="e.g. 15" />
-							<Field label="Month of Loss" id="dateMonth" value={data.dateMonth} onChange={set("dateMonth")} placeholder="e.g. June" />
-							<Field label="Year (20__)" id="dateYear" value={data.dateYear} onChange={set("dateYear")} placeholder="e.g. 25" />
-					<Field label="Loss Description" id="lossCircumstances" value={data.lossCircumstances} onChange={set("lossCircumstances")} placeholder="e.g. my Driver's License must have slipped from my pocket, or I left it in my drawer…" multiline />
-							<Field label="Search Description" id="searchDescription" value={data.searchDescription} onChange={set("searchDescription")} placeholder="Describe search efforts" multiline />
-							<Field label="Reporting To" id="reportingTo" value={data.reportingTo} onChange={set("reportingTo")} placeholder="e.g. issuing authority" />
+							<Field
+								label="Day of Loss"
+								id="dateDay"
+								value={data.dateDay}
+								onChange={set("dateDay")}
+								placeholder="e.g. 15"
+							/>
+							<Field
+								label="Month of Loss"
+								id="dateMonth"
+								value={data.dateMonth}
+								onChange={set("dateMonth")}
+								placeholder="e.g. June"
+							/>
+							<Field
+								label="Year (20__)"
+								id="dateYear"
+								value={data.dateYear}
+								onChange={set("dateYear")}
+								placeholder="e.g. 25"
+							/>
+							<Field
+								label="Loss Description"
+								id="lossCircumstances"
+								value={data.lossCircumstances}
+								onChange={set("lossCircumstances")}
+								placeholder="e.g. my Driver's License must have slipped from my pocket, or I left it in my drawer…"
+								multiline
+							/>
+							<Field
+								label="Search Description"
+								id="searchDescription"
+								value={data.searchDescription}
+								onChange={set("searchDescription")}
+								placeholder="Describe search efforts"
+								multiline
+							/>
+							<Field
+								label="Reporting To"
+								id="reportingTo"
+								value={data.reportingTo}
+								onChange={set("reportingTo")}
+								placeholder="e.g. issuing authority"
+							/>
 						</div>
 					</div>
 
 					<Separator />
 
 					<div>
-						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Signing Details
 						</p>
 						<div className="space-y-3">
@@ -287,13 +362,31 @@ export function AffidavitOfLossEditor({ onBack }: { onBack: () => void }) {
 					<Separator />
 
 					<div>
-						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Sworn Before Notary
 						</p>
 						<div className="space-y-3">
-							<Field label="Sworn Day" id="swornDay" value={data.swornDay} onChange={set("swornDay")} placeholder="e.g. 12" />
-							<Field label="Sworn Month" id="swornMonth" value={data.swornMonth} onChange={set("swornMonth")} placeholder="e.g. June" />
-							<Field label="Sworn Year (20__)" id="swornYear" value={data.swornYear} onChange={set("swornYear")} placeholder="e.g. 26" />
+							<Field
+								label="Sworn Day"
+								id="swornDay"
+								value={data.swornDay}
+								onChange={set("swornDay")}
+								placeholder="e.g. 12"
+							/>
+							<Field
+								label="Sworn Month"
+								id="swornMonth"
+								value={data.swornMonth}
+								onChange={set("swornMonth")}
+								placeholder="e.g. June"
+							/>
+							<Field
+								label="Sworn Year (20__)"
+								id="swornYear"
+								value={data.swornYear}
+								onChange={set("swornYear")}
+								placeholder="e.g. 26"
+							/>
 						</div>
 					</div>
 
@@ -320,12 +413,20 @@ export function AffidavitOfLossEditor({ onBack }: { onBack: () => void }) {
 
 				{/* Document preview */}
 				<div className="flex-1 overflow-auto">
-					<div className="flex items-center gap-2 mb-3">
-						<span className="text-xs text-muted-foreground">Document Preview</span>
-						<span className="text-xs bg-muted rounded px-1.5 py-0.5">Live</span>
+					<div className="mb-3 flex items-center gap-2">
+						<span className="text-muted-foreground text-xs">Document Preview</span>
+						<span className="bg-muted rounded px-1.5 py-0.5 text-xs">Live</span>
 					</div>
 					<div className="overflow-auto rounded-lg border bg-gray-100 p-4">
-						<div className="origin-top-left" style={{ transform: "scale(0.75)", transformOrigin: "top left", width: "612pt", marginBottom: "-25%" }}>
+						<div
+							className="origin-top-left"
+							style={{
+								transform: "scale(0.75)",
+								transformOrigin: "top left",
+								width: "612pt",
+								marginBottom: "-25%",
+							}}
+						>
 							<DocumentPreview data={data} />
 						</div>
 					</div>

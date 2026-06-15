@@ -36,8 +36,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
 				typeof (nestedError as Record<string, unknown>).message === "string"
 					? ((nestedError as Record<string, unknown>).message as string)
 					: undefined
-			message =
-				(responseObj.message as string | string[]) || nestedMessage || exception.message
+			message = (responseObj.message as string | string[]) || nestedMessage || exception.message
 
 			// Only include details if there's meaningful extra info beyond message/statusCode/error
 			const extraDetails = Object.fromEntries(

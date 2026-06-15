@@ -17,11 +17,11 @@ import {
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import { useCreateAppointmentMutation } from "@/features/appointments/api/appointments.hooks"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	DocumentsUploadStep,
 	type UploadedDocument,
 } from "@/features/document-review/components/documents-upload-step"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 import { EnpDocumentTypeMultiSelect } from "@/features/enp-document-types/components/enp-document-type-multi-select"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"

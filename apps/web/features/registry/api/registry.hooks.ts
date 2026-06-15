@@ -76,12 +76,9 @@ export function useRecordIncompleteActMutation() {
 
 export function useEnbAccessRequestsQuery(enabled = true) {
 	return useQuery<EnbAccessRequest[]>({
-		queryKey: [...api.registry.listEnbAccessRequests.key()],
-		queryFn: async () => {
-			const result = await (orpcClient as any).registry.listEnbAccessRequests()
-			return Array.isArray(result) ? (result as EnbAccessRequest[]) : []
-		},
-		staleTime: 30_000,
+		...api.registry.listEnbAccessRequests.queryOptions({
+			staleTime: 30_000,
+		}),
 		enabled,
 	})
 }

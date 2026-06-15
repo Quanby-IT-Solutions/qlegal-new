@@ -5,7 +5,11 @@ import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { Appointment, AppointmentAttachment, AppointmentBookedDocumentType } from "@repo/contracts"
+import type {
+	Appointment,
+	AppointmentAttachment,
+	AppointmentBookedDocumentType,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -18,12 +22,7 @@ import {
 } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-} from "@/core/components/ui/select"
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import { useSendBookingQuoteMutation } from "@/features/appointments/api/appointments.hooks"
 import {
@@ -98,7 +97,9 @@ export function SendBookingQuoteDialog({
 	const bookedTypes = bookedTypesQ.data as AppointmentBookedDocumentType[] | undefined
 
 	function patchLine(fileObjectId: string, patch: Partial<QuoteLineDraft>) {
-		setLines(prev => prev.map(line => (line.fileObjectId === fileObjectId ? { ...line, ...patch } : line)))
+		setLines(prev =>
+			prev.map(line => (line.fileObjectId === fileObjectId ? { ...line, ...patch } : line))
+		)
 	}
 
 	function selectBookedType(fileObjectId: string, typeId: string) {
@@ -197,9 +198,7 @@ export function SendBookingQuoteDialog({
 						<form id="send-booking-quote-form" onSubmit={handleSubmit} className="space-y-4 pb-4">
 							<div className="space-y-3">
 								{lines.map(line => {
-									const selectedBookedType = bookedTypes?.find(
-										t => t.id === line.enpDocumentTypeId
-									)
+									const selectedBookedType = bookedTypes?.find(t => t.id === line.enpDocumentTypeId)
 									const isViewBusy =
 										fileBusy?.id === line.fileObjectId && fileBusy.action === "view"
 									const isDownloadBusy =
@@ -226,9 +225,7 @@ export function SendBookingQuoteDialog({
 															className="size-3.5 shrink-0"
 															strokeWidth={2}
 														/>
-														<span className="ml-1.5">
-															{isViewBusy ? "Opening…" : "View"}
-														</span>
+														<span className="ml-1.5">{isViewBusy ? "Opening…" : "View"}</span>
 													</Button>
 													<Button
 														type="button"
@@ -236,9 +233,7 @@ export function SendBookingQuoteDialog({
 														size="sm"
 														className="h-8"
 														disabled={anyFileBusy}
-														onClick={() =>
-															void handleDownload(line.fileObjectId, line.label)
-														}
+														onClick={() => void handleDownload(line.fileObjectId, line.label)}
 													>
 														<HugeiconsIcon
 															icon={Download04FreeIcons}
@@ -252,84 +247,82 @@ export function SendBookingQuoteDialog({
 												</div>
 											</div>
 											<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-											<div className="space-y-1">
-												<Label className="text-xs">Notarial act</Label>
-												<Select
-													value={line.notarizationType}
-													onValueChange={v =>
-														patchLine(line.fileObjectId, {
-															notarizationType: v as NotarizationType,
-														})
-													}
-												>
-													<SelectTrigger className="w-full min-w-0">
-														<span className="truncate text-left">
-															{NOTARIZATION_TYPE_LABELS[line.notarizationType]}
-														</span>
-													</SelectTrigger>
-													<SelectContent>
-														{actOptions.map(opt => (
-															<SelectItem key={opt} value={opt}>
-																{NOTARIZATION_TYPE_LABELS[opt]}
-															</SelectItem>
-														))}
-													</SelectContent>
-												</Select>
+												<div className="space-y-1">
+													<Label className="text-xs">Notarial act</Label>
+													<Select
+														value={line.notarizationType}
+														onValueChange={v =>
+															patchLine(line.fileObjectId, {
+																notarizationType: v as NotarizationType,
+															})
+														}
+													>
+														<SelectTrigger className="w-full min-w-0">
+															<span className="truncate text-left">
+																{NOTARIZATION_TYPE_LABELS[line.notarizationType]}
+															</span>
+														</SelectTrigger>
+														<SelectContent>
+															{actOptions.map(opt => (
+																<SelectItem key={opt} value={opt}>
+																	{NOTARIZATION_TYPE_LABELS[opt]}
+																</SelectItem>
+															))}
+														</SelectContent>
+													</Select>
+												</div>
+												<div className="space-y-1">
+													<Label className="text-xs">Fee (PHP)</Label>
+													<Input
+														type="number"
+														min={1}
+														step={1}
+														inputMode="numeric"
+														placeholder="e.g. 500"
+														value={line.feePhp}
+														onChange={e => patchLine(line.fileObjectId, { feePhp: e.target.value })}
+													/>
+												</div>
 											</div>
-											<div className="space-y-1">
-												<Label className="text-xs">Fee (PHP)</Label>
-												<Input
-													type="number"
-													min={1}
-													step={1}
-													inputMode="numeric"
-													placeholder="e.g. 500"
-													value={line.feePhp}
-													onChange={e =>
-														patchLine(line.fileObjectId, { feePhp: e.target.value })
-													}
-												/>
-											</div>
+											{(bookedTypes?.length ?? 0) > 0 && (
+												<div className="space-y-1">
+													<Label className="text-xs">Booked service type</Label>
+													<Select
+														value={line.enpDocumentTypeId || undefined}
+														onValueChange={v => selectBookedType(line.fileObjectId, v ?? "")}
+													>
+														<SelectTrigger className="w-full min-w-0">
+															<span className="truncate text-left">
+																{selectedBookedType
+																	? `${selectedBookedType.name} (₱${selectedBookedType.pricePhpSnapshot.toLocaleString("en-PH")})`
+																	: "Select type"}
+															</span>
+														</SelectTrigger>
+														<SelectContent>
+															{bookedTypes?.map(type => (
+																<SelectItem key={type.id} value={type.id}>
+																	{type.name} (₱{type.pricePhpSnapshot.toLocaleString("en-PH")})
+																</SelectItem>
+															))}
+														</SelectContent>
+													</Select>
+												</div>
+											)}
 										</div>
-										{(bookedTypes?.length ?? 0) > 0 && (
-											<div className="space-y-1">
-												<Label className="text-xs">Booked service type</Label>
-												<Select
-													value={line.enpDocumentTypeId || undefined}
-													onValueChange={v => selectBookedType(line.fileObjectId, v ?? "")}
-												>
-													<SelectTrigger className="w-full min-w-0">
-														<span className="truncate text-left">
-															{selectedBookedType
-																? `${selectedBookedType.name} (₱${selectedBookedType.pricePhpSnapshot.toLocaleString("en-PH")})`
-																: "Select type"}
-														</span>
-													</SelectTrigger>
-													<SelectContent>
-														{bookedTypes?.map(type => (
-															<SelectItem key={type.id} value={type.id}>
-																{type.name} (₱{type.pricePhpSnapshot.toLocaleString("en-PH")})
-															</SelectItem>
-														))}
-													</SelectContent>
-												</Select>
-											</div>
-										)}
-									</div>
-								)
-							})}
-						</div>
+									)
+								})}
+							</div>
 
-						<div className="space-y-1.5">
-							<Label htmlFor="quote-notes">Notes for client (optional)</Label>
-							<Textarea
-								id="quote-notes"
-								value={notes}
-								onChange={e => setNotes(e.target.value)}
-								rows={2}
-								placeholder="Any clarifications about acts or fees…"
-							/>
-						</div>
+							<div className="space-y-1.5">
+								<Label htmlFor="quote-notes">Notes for client (optional)</Label>
+								<Textarea
+									id="quote-notes"
+									value={notes}
+									onChange={e => setNotes(e.target.value)}
+									rows={2}
+									placeholder="Any clarifications about acts or fees…"
+								/>
+							</div>
 
 							<p className="text-sm font-medium">
 								Total quoted: ₱{totalPhp.toLocaleString("en-PH")}

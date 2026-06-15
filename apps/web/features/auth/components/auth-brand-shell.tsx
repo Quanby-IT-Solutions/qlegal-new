@@ -3,7 +3,7 @@
 import * as React from "react"
 import Image from "next/image"
 import { motion } from "framer-motion"
-import { useTheme } from "next-themes"
+import { useThemeTransition } from "@/core/context/theme-provider"
 
 interface AuthBrandShellProps {
 	children: React.ReactNode
@@ -23,7 +23,7 @@ interface AuthBrandShellProps {
  * scrollable right column that hosts the page-specific content via `children`.
  */
 export function AuthBrandShell({ children, footer, desktopAlign = "start" }: AuthBrandShellProps) {
-	const { theme, setTheme } = useTheme()
+	const { theme, setTheme } = useThemeTransition()
 	const [mounted, setMounted] = React.useState(false)
 
 	React.useEffect(() => {

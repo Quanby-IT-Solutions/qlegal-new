@@ -15,40 +15,44 @@ function formatElapsed(totalSeconds: number) {
 	return h > 0 ? `${pad2(h)}:${pad2(m)}:${pad2(s)}` : `${pad2(m)}:${pad2(s)}`
 }
 
-/** Live elapsed timer for principals/guests while the ENP is recording. */
+/** Live elapsed timer for participants while someone else is recording the session. */
 export function MeetingRecordingStatusBanner({
 	sessionRoomId,
-	isEnp,
+	selfUserId,
 }: {
 	sessionRoomId: string
-	isEnp: boolean
+	selfUserId?: string | null
 }) {
 	const [active, setActive] = React.useState(false)
 	const [startedAtMs, setStartedAtMs] = React.useState<number | null>(null)
 	const [elapsed, setElapsed] = React.useState(0)
+	const [recorderUserId, setRecorderUserId] = React.useState<string | null>(null)
 
 	React.useEffect(() => {
-		if (isEnp) return undefined
 		const off = subscribeQlegalEvent("session:recording-notice", payload => {
-			if (payload.sessionRoomId !== sessionRoomId) return
-			if (payload.status === "started") {
+			const notice = payload as typeof payload & { senderUserId?: string }
+			if (notice.sessionRoomId !== sessionRoomId) return
+			if (notice.status === "started") {
 				setActive(true)
 				setStartedAtMs(null)
 				setElapsed(0)
+				setRecorderUserId(notice.senderUserId ?? null)
 			}
-			if (payload.status === "acknowledged") {
-				const parsed = payload.startedAt ? Date.parse(payload.startedAt) : Number.NaN
+			if (notice.status === "acknowledged") {
+				const parsed = notice.startedAt ? Date.parse(notice.startedAt) : Number.NaN
 				setStartedAtMs(Number.isFinite(parsed) ? parsed : Date.now())
 				setActive(true)
+				setRecorderUserId(notice.senderUserId ?? null)
 			}
-			if (payload.status === "stopped") {
+			if (notice.status === "stopped") {
 				setActive(false)
 				setStartedAtMs(null)
 				setElapsed(0)
+				setRecorderUserId(null)
 			}
 		})
 		return () => off()
-	}, [isEnp, sessionRoomId])
+	}, [sessionRoomId])
 
 	React.useEffect(() => {
 		if (!active || startedAtMs === null) return undefined
@@ -58,7 +62,8 @@ export function MeetingRecordingStatusBanner({
 		return () => window.clearInterval(id)
 	}, [active, startedAtMs])
 
-	if (isEnp || !active) return null
+	if (!active) return null
+	if (recorderUserId && selfUserId && recorderUserId === selfUserId) return null
 
 	return (
 		<span

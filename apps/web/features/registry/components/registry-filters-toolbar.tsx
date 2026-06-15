@@ -7,12 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-} from "@/core/components/ui/select"
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 
 import { REGISTRY_ACT_TYPE_LABELS, type RegistryActType } from "../lib/fixtures"
 import {

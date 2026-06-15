@@ -512,7 +512,9 @@ export class AuthProfileService {
 				ptrNumber: enpInProgress ? (enpRow?.ptrNo ?? null) : null,
 				ibpNumber: enpInProgress ? (enpRow?.ibpNo ?? null) : null,
 				mcleNumber: enpInProgress ? (enpRow?.mcleNo ?? null) : null,
-				residentialAddress: enpInProgress ? (enpRow?.homeStreet ?? null) : null,
+				residentialAddress: enpInProgress
+					? (enpRow?.homeStreet ?? null)
+					: (clientRow.homeStreet ?? null),
 				commissionArea: enpInProgress ? (enpRow?.cityProvince ?? null) : null,
 				identityStatus: mapIdentityFromEnp(
 					enpInProgress && enpRow ? enpRow.identityStatus : clientRow.identityStatus
@@ -659,6 +661,10 @@ export class AuthProfileService {
 			}
 			if (data.position !== undefined) {
 				clientPatch.position = data.position || null
+				clientDirty = true
+			}
+			if (data.residentialAddress !== undefined) {
+				clientPatch.homeStreet = data.residentialAddress || null
 				clientDirty = true
 			}
 			if (clientDirty) {

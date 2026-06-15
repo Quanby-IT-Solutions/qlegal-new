@@ -119,7 +119,9 @@ export function buildTlpeRouterJwtPayload(
 }
 
 /** Signed checkout JWT — POST /checkout ([docs](https://developers.tlpe.io/post-payment-checkout/)). */
-export function buildTlpeCheckoutJwtPayload(data: Record<string, unknown>): Record<string, unknown> {
+export function buildTlpeCheckoutJwtPayload(
+	data: Record<string, unknown>
+): Record<string, unknown> {
 	return buildTlpeRouterJwtPayload("/checkout", data)
 }
 

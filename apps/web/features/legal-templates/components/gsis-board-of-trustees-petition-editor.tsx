@@ -9,8 +9,8 @@ import { Separator } from "@/core/components/ui/separator"
 import { Textarea } from "@/core/components/ui/textarea"
 import { exportGsisBoardOfTrusteesPetition } from "@/features/legal-templates/lib/pdf-export"
 import {
-	type GsisBoardOfTrusteesPetitionData,
 	defaultGsisBoardOfTrusteesPetition,
+	type GsisBoardOfTrusteesPetitionData,
 } from "@/features/legal-templates/types"
 
 const DRAFT_KEY = "qlegal:legal-template:gsis-board-of-trustees-petition"
@@ -75,7 +75,9 @@ function Page({ children }: { children: React.ReactNode }) {
 }
 
 function LineField({ value, width = "w-full" }: { value: string; width?: string }) {
-	return <div className={`border-b border-black leading-none pb-0.5 ${width}`}>{value || "\u00A0"}</div>
+	return (
+		<div className={`border-b border-black pb-0.5 leading-none ${width}`}>{value || "\u00A0"}</div>
+	)
 }
 
 function DocumentPreview({ data }: { data: GsisBoardOfTrusteesPetitionData }) {
@@ -106,23 +108,35 @@ function DocumentPreview({ data }: { data: GsisBoardOfTrusteesPetitionData }) {
 
 				<div className="mt-12 grid grid-cols-[1.2fr_0.9fr] gap-6 text-[10pt]">
 					<div>
-						<div className="font-bold uppercase">IN THE MATTER OF {blank(data.caseTitle, "___________")}</div>
-						<div className="mt-2 text-[8pt]">(Case Title from the Decision of the Committee on Claims)</div>
+						<div className="font-bold uppercase">
+							IN THE MATTER OF {blank(data.caseTitle, "___________")}
+						</div>
+						<div className="mt-2 text-[8pt]">
+							(Case Title from the Decision of the Committee on Claims)
+						</div>
 						<div className="mt-2 flex items-center gap-2 text-[8pt]">
 							<span>dated</span>
-							<div className="w-32 border-b border-black">{data.committeeDecisionDate || "\u00A0"}</div>
+							<div className="w-32 border-b border-black">
+								{data.committeeDecisionDate || "\u00A0"}
+							</div>
 						</div>
-						<div className="mt-4 text-center">{blank(data.petitionerName, "(Name of Petitioner)")},</div>
+						<div className="mt-4 text-center">
+							{blank(data.petitionerName, "(Name of Petitioner)")},
+						</div>
 						<div className="text-[8pt]">(copy from COC Decision)</div>
 						<div className="mt-4 text-center italic">Petitioner.</div>
 					</div>
 					<div className="pt-12 text-[10pt]">
 						<div className="mt-6">GSIS Case No. {blank(data.gsisCaseNo, "____")}</div>
-						<div className="mt-3 text-right text-[8pt]">[Case No. {blank(data.committeeCaseNo, "____")}]</div>
+						<div className="mt-3 text-right text-[8pt]">
+							[Case No. {blank(data.committeeCaseNo, "____")}]
+						</div>
 					</div>
 				</div>
 
-				<div className="mt-5 text-center text-[10pt]">x - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - x</div>
+				<div className="mt-5 text-center text-[10pt]">
+					x - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - x
+				</div>
 				<div className="mt-3 text-center text-[11pt] tracking-[0.35em] underline">PETITION</div>
 
 				<div className="mt-10 text-center text-[12pt] font-bold">I. Timeliness of the Petition</div>
@@ -161,10 +175,14 @@ function DocumentPreview({ data }: { data: GsisBoardOfTrusteesPetitionData }) {
 			<Page>
 				<div className="mt-2 text-center text-[18pt] font-bold">IV. Prayer</div>
 				<div className="mt-10 min-h-24 text-[10pt] leading-relaxed">
-					{data.prayerText ? <p className="text-justify whitespace-pre-wrap">{data.prayerText}</p> : null}
+					{data.prayerText ? (
+						<p className="text-justify whitespace-pre-wrap">{data.prayerText}</p>
+					) : null}
 				</div>
 
-				<div className="mt-10 w-36 border-b border-black text-center text-[9pt]">{data.datePlace || "(Date, Place)"}</div>
+				<div className="mt-10 w-36 border-b border-black text-center text-[9pt]">
+					{data.datePlace || "(Date, Place)"}
+				</div>
 
 				<div className="mt-12 grid grid-cols-2 gap-8 text-center text-[9pt]">
 					<div>
@@ -178,18 +196,62 @@ function DocumentPreview({ data }: { data: GsisBoardOfTrusteesPetitionData }) {
 
 				<div className="mt-10 text-[10pt] font-bold underline">VERIFICATION / CERTIFICATION</div>
 				<p className="mt-4 text-[10pt] leading-relaxed">
-					I, <span className="inline-block min-w-44 border-b border-black px-1 text-center">{blank(data.verificationPetitionerName, "(Name of Petitioner)")}</span>, resident of <span className="inline-block min-w-44 border-b border-black px-1 text-center">{blank(data.verificationResidence)}</span>, of legal age, and after having been duly sworn to in accordance with law, hereby depose and state:
+					I,{" "}
+					<span className="inline-block min-w-44 border-b border-black px-1 text-center">
+						{blank(data.verificationPetitionerName, "(Name of Petitioner)")}
+					</span>
+					, resident of{" "}
+					<span className="inline-block min-w-44 border-b border-black px-1 text-center">
+						{blank(data.verificationResidence)}
+					</span>
+					, of legal age, and after having been duly sworn to in accordance with law, hereby depose
+					and state:
 				</p>
 
 				<div className="mt-6 space-y-2 pl-8 text-[10pt] leading-relaxed">
-					<div className="grid grid-cols-[24px_1fr] gap-2"><div>1.</div><div>That I am the petitioner in the above-titled case;</div></div>
-					<div className="grid grid-cols-[24px_1fr] gap-2"><div>2.</div><div>That I caused the preparation and filing of the foregoing Petition;</div></div>
-					<div className="grid grid-cols-[24px_1fr] gap-2"><div>3.</div><div>That I have read and fully understood the contents thereof and that the same are true and correct based on my personal knowledge and/or based on authentic records; and</div></div>
-					<div className="grid grid-cols-[24px_1fr] gap-2"><div>4.</div><div>{blank(data.verificationStatement4)}</div></div>
+					<div className="grid grid-cols-[24px_1fr] gap-2">
+						<div>1.</div>
+						<div>That I am the petitioner in the above-titled case;</div>
+					</div>
+					<div className="grid grid-cols-[24px_1fr] gap-2">
+						<div>2.</div>
+						<div>That I caused the preparation and filing of the foregoing Petition;</div>
+					</div>
+					<div className="grid grid-cols-[24px_1fr] gap-2">
+						<div>3.</div>
+						<div>
+							That I have read and fully understood the contents thereof and that the same are true
+							and correct based on my personal knowledge and/or based on authentic records; and
+						</div>
+					</div>
+					<div className="grid grid-cols-[24px_1fr] gap-2">
+						<div>4.</div>
+						<div>{blank(data.verificationStatement4)}</div>
+					</div>
 				</div>
 
 				<p className="mt-8 text-[10pt] leading-relaxed">
-					SUBSCRIBED AND SWORN TO BEFORE ME this <span className="inline-block min-w-12 border-b border-black px-1 text-center">{blank(data.subscribedDay, "____")}</span> day of <span className="inline-block min-w-16 border-b border-black px-1 text-center">{blank(data.subscribedMonth, "________")}</span>, <span className="inline-block min-w-12 border-b border-black px-1 text-center">{blank(data.subscribedYear, "2016")}</span>, affiant exhibiting to me his <span className="inline-block min-w-32 border-b border-black px-1 text-center">{blank(data.idDescription)}</span> with No. <span className="inline-block min-w-28 border-b border-black px-1 text-center">{blank(data.idNumber)}</span>.
+					SUBSCRIBED AND SWORN TO BEFORE ME this{" "}
+					<span className="inline-block min-w-12 border-b border-black px-1 text-center">
+						{blank(data.subscribedDay, "____")}
+					</span>{" "}
+					day of{" "}
+					<span className="inline-block min-w-16 border-b border-black px-1 text-center">
+						{blank(data.subscribedMonth, "________")}
+					</span>
+					,{" "}
+					<span className="inline-block min-w-12 border-b border-black px-1 text-center">
+						{blank(data.subscribedYear, "2016")}
+					</span>
+					, affiant exhibiting to me his{" "}
+					<span className="inline-block min-w-32 border-b border-black px-1 text-center">
+						{blank(data.idDescription)}
+					</span>{" "}
+					with No.{" "}
+					<span className="inline-block min-w-28 border-b border-black px-1 text-center">
+						{blank(data.idNumber)}
+					</span>
+					.
 				</p>
 
 				{hasCopyFurnished ? (
@@ -260,39 +322,157 @@ export function GsisBoardOfTrusteesPetitionEditor({ onBack }: { onBack: () => vo
 			<div className="flex gap-6" style={{ height: "calc(100vh - 140px)" }}>
 				<div className="w-md shrink-0 space-y-4 overflow-y-auto pr-2">
 					<div className="space-y-3">
-						<Field label="Case Title" id="caseTitle" value={data.caseTitle} onChange={set("caseTitle")} />
-						<Field label="Committee Decision Date" id="committeeDecisionDate" value={data.committeeDecisionDate} onChange={set("committeeDecisionDate")} />
-						<Field label="Petitioner Name" id="petitionerName" value={data.petitionerName} onChange={set("petitionerName")} />
-						<Field label="GSIS Case No." id="gsisCaseNo" value={data.gsisCaseNo} onChange={set("gsisCaseNo")} />
-						<Field label="Committee Case No." id="committeeCaseNo" value={data.committeeCaseNo} onChange={set("committeeCaseNo")} />
-						<Field label="Timeliness of Petition" id="timelinessText" value={data.timelinessText} onChange={set("timelinessText")} multiline />
+						<Field
+							label="Case Title"
+							id="caseTitle"
+							value={data.caseTitle}
+							onChange={set("caseTitle")}
+						/>
+						<Field
+							label="Committee Decision Date"
+							id="committeeDecisionDate"
+							value={data.committeeDecisionDate}
+							onChange={set("committeeDecisionDate")}
+						/>
+						<Field
+							label="Petitioner Name"
+							id="petitionerName"
+							value={data.petitionerName}
+							onChange={set("petitionerName")}
+						/>
+						<Field
+							label="GSIS Case No."
+							id="gsisCaseNo"
+							value={data.gsisCaseNo}
+							onChange={set("gsisCaseNo")}
+						/>
+						<Field
+							label="Committee Case No."
+							id="committeeCaseNo"
+							value={data.committeeCaseNo}
+							onChange={set("committeeCaseNo")}
+						/>
+						<Field
+							label="Timeliness of Petition"
+							id="timelinessText"
+							value={data.timelinessText}
+							onChange={set("timelinessText")}
+							multiline
+						/>
 					</div>
 
 					<Separator />
 
 					<div className="space-y-3">
-						<Field label="Statement of Facts 1" id="statementOfFacts1" value={data.statementOfFacts1} onChange={set("statementOfFacts1")} />
-						<Field label="Statement of Facts 2" id="statementOfFacts2" value={data.statementOfFacts2} onChange={set("statementOfFacts2")} />
-						<Field label="Statement of Facts 3" id="statementOfFacts3" value={data.statementOfFacts3} onChange={set("statementOfFacts3")} />
-						<Field label="Statement of Facts 4" id="statementOfFacts4" value={data.statementOfFacts4} onChange={set("statementOfFacts4")} />
-						<Field label="Statement of Facts 5" id="statementOfFacts5" value={data.statementOfFacts5} onChange={set("statementOfFacts5")} />
-						<Field label="Arguments Line 1" id="argumentsLine1" value={data.argumentsLine1} onChange={set("argumentsLine1")} />
-						<Field label="Arguments Line 2" id="argumentsLine2" value={data.argumentsLine2} onChange={set("argumentsLine2")} />
-						<Field label="Arguments Line 3" id="argumentsLine3" value={data.argumentsLine3} onChange={set("argumentsLine3")} />
-						<Field label="Arguments Line 4" id="argumentsLine4" value={data.argumentsLine4} onChange={set("argumentsLine4")} />
-						<Field label="Prayer" id="prayerText" value={data.prayerText} onChange={set("prayerText")} multiline />
+						<Field
+							label="Statement of Facts 1"
+							id="statementOfFacts1"
+							value={data.statementOfFacts1}
+							onChange={set("statementOfFacts1")}
+						/>
+						<Field
+							label="Statement of Facts 2"
+							id="statementOfFacts2"
+							value={data.statementOfFacts2}
+							onChange={set("statementOfFacts2")}
+						/>
+						<Field
+							label="Statement of Facts 3"
+							id="statementOfFacts3"
+							value={data.statementOfFacts3}
+							onChange={set("statementOfFacts3")}
+						/>
+						<Field
+							label="Statement of Facts 4"
+							id="statementOfFacts4"
+							value={data.statementOfFacts4}
+							onChange={set("statementOfFacts4")}
+						/>
+						<Field
+							label="Statement of Facts 5"
+							id="statementOfFacts5"
+							value={data.statementOfFacts5}
+							onChange={set("statementOfFacts5")}
+						/>
+						<Field
+							label="Arguments Line 1"
+							id="argumentsLine1"
+							value={data.argumentsLine1}
+							onChange={set("argumentsLine1")}
+						/>
+						<Field
+							label="Arguments Line 2"
+							id="argumentsLine2"
+							value={data.argumentsLine2}
+							onChange={set("argumentsLine2")}
+						/>
+						<Field
+							label="Arguments Line 3"
+							id="argumentsLine3"
+							value={data.argumentsLine3}
+							onChange={set("argumentsLine3")}
+						/>
+						<Field
+							label="Arguments Line 4"
+							id="argumentsLine4"
+							value={data.argumentsLine4}
+							onChange={set("argumentsLine4")}
+						/>
+						<Field
+							label="Prayer"
+							id="prayerText"
+							value={data.prayerText}
+							onChange={set("prayerText")}
+							multiline
+						/>
 					</div>
 
 					<Separator />
 
 					<div className="space-y-3">
-						<Field label="Date, Place" id="datePlace" value={data.datePlace} onChange={set("datePlace")} />
-						<Field label="Signatory Name" id="signatoryName" value={data.signatoryName} onChange={set("signatoryName")} />
-						<Field label="Signatory Title / Second Line" id="signatoryTitle" value={data.signatoryTitle} onChange={set("signatoryTitle")} />
-						<Field label="Verification Petitioner Name" id="verificationPetitionerName" value={data.verificationPetitionerName} onChange={set("verificationPetitionerName")} />
-						<Field label="Verification Residence" id="verificationResidence" value={data.verificationResidence} onChange={set("verificationResidence")} />
-						<Field label="Verification Legal Age" id="verificationLegalAge" value={data.verificationLegalAge} onChange={set("verificationLegalAge")} />
-						<Field label="Verification Paragraph 4" id="verificationStatement4" value={data.verificationStatement4} onChange={set("verificationStatement4")} multiline />
+						<Field
+							label="Date, Place"
+							id="datePlace"
+							value={data.datePlace}
+							onChange={set("datePlace")}
+						/>
+						<Field
+							label="Signatory Name"
+							id="signatoryName"
+							value={data.signatoryName}
+							onChange={set("signatoryName")}
+						/>
+						<Field
+							label="Signatory Title / Second Line"
+							id="signatoryTitle"
+							value={data.signatoryTitle}
+							onChange={set("signatoryTitle")}
+						/>
+						<Field
+							label="Verification Petitioner Name"
+							id="verificationPetitionerName"
+							value={data.verificationPetitionerName}
+							onChange={set("verificationPetitionerName")}
+						/>
+						<Field
+							label="Verification Residence"
+							id="verificationResidence"
+							value={data.verificationResidence}
+							onChange={set("verificationResidence")}
+						/>
+						<Field
+							label="Verification Legal Age"
+							id="verificationLegalAge"
+							value={data.verificationLegalAge}
+							onChange={set("verificationLegalAge")}
+						/>
+						<Field
+							label="Verification Paragraph 4"
+							id="verificationStatement4"
+							value={data.verificationStatement4}
+							onChange={set("verificationStatement4")}
+							multiline
+						/>
 					</div>
 
 					<Separator />
@@ -317,11 +497,18 @@ export function GsisBoardOfTrusteesPetitionEditor({ onBack }: { onBack: () => vo
 
 				<div className="flex-1 overflow-auto">
 					<div className="mb-3 flex items-center gap-2">
-						<span className="text-xs text-muted-foreground">Document Preview</span>
-						<span className="rounded bg-muted px-1.5 py-0.5 text-xs">Live</span>
+						<span className="text-muted-foreground text-xs">Document Preview</span>
+						<span className="bg-muted rounded px-1.5 py-0.5 text-xs">Live</span>
 					</div>
 					<div className="overflow-auto rounded-lg border bg-gray-100 p-4">
-						<div style={{ transform: "scale(0.62)", transformOrigin: "top left", width: "816px", marginBottom: "-78%" }}>
+						<div
+							style={{
+								transform: "scale(0.62)",
+								transformOrigin: "top left",
+								width: "816px",
+								marginBottom: "-78%",
+							}}
+						>
 							<DocumentPreview data={data} />
 						</div>
 					</div>

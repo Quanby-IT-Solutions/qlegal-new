@@ -39,7 +39,6 @@ import {
 	openNotarialRegisterPrintWindow,
 } from "../lib/notarial-register-export"
 import { BulkSyncDialog } from "./bulk-sync-dialog"
-import { SubmitMonthlyNotarialBookDialog } from "./submit-monthly-notarial-book-dialog"
 import { EnbAccessRequestsPanel } from "./enb-access-requests-panel"
 import { MonthlyBookNavigator } from "./monthly-book-navigator"
 import { RecordIncompleteActDialog } from "./record-incomplete-act-dialog"
@@ -48,6 +47,7 @@ import { RegistryKpiTiles } from "./registry-kpi-tiles"
 import { RegistryTable } from "./registry-table"
 import { RegistryTablePagination } from "./registry-table-pagination"
 import { RoleGate } from "./role-gate"
+import { SubmitMonthlyNotarialBookDialog } from "./submit-monthly-notarial-book-dialog"
 
 const DEFAULT_REGISTRY_PAGE_SIZE: RegistryPageSize = 10
 
@@ -177,8 +177,7 @@ export function RegistryContent() {
 	}, [acts, resolvedBookKey])
 
 	const monthlyBookPendingSync = React.useMemo(
-		() =>
-			monthlyBookActs.filter(a => a.scSync === "pending" || a.scSync === "not_started").length,
+		() => monthlyBookActs.filter(a => a.scSync === "pending" || a.scSync === "not_started").length,
 		[monthlyBookActs]
 	)
 
@@ -232,7 +231,7 @@ export function RegistryContent() {
 			: "No registry acts match your search or filters."
 
 	return (
-		<div className="min-w-0 w-full space-y-4">
+		<div className="w-full min-w-0 space-y-4">
 			{loadFailed ? (
 				<div className="bg-destructive/10 text-destructive border-destructive/30 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
 					<span>
@@ -346,6 +345,7 @@ export function RegistryContent() {
 			<div className="rounded-lg border p-4">
 				<EnbAccessRequestsPanel
 					registryActOptions={registryActOptions}
+					registryActs={acts}
 					requests={enbRequests}
 					isLoading={enbRequestsQ.isLoading}
 					isError={enbRequestsQ.isError}

@@ -3,7 +3,8 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { EnbAccessRequest } from "@repo/contracts"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import type { CtcComplianceForm, EnbAccessRequest } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -38,9 +39,12 @@ import {
 	useCreateEnbAccessRequestMutation,
 	useDecideEnbAccessRequestMutation,
 } from "../api/registry.hooks"
+import type { RegistryAct } from "../lib/fixtures"
+import { CtcGrantComplianceDialog } from "./ctc-grant-compliance-dialog"
 
 interface EnbAccessRequestsPanelProps {
 	registryActOptions: { id: string; label: string }[]
+	registryActs?: RegistryAct[]
 	requests: EnbAccessRequest[]
 	isLoading?: boolean
 	isError?: boolean
@@ -57,6 +61,7 @@ function outcomeBadge(outcome: EnbAccessRequest["outcome"]) {
 
 export function EnbAccessRequestsPanel({
 	registryActOptions,
+	registryActs = [],
 	requests,
 	isLoading = false,
 	isError = false,
@@ -120,9 +125,22 @@ export function EnbAccessRequestsPanel({
 		}
 	}
 
-	async function submitDecision(outcome: "granted" | "refused") {
+	const linkedRegistryAct = React.useMemo(() => {
+		if (!decideTarget?.registryActId) return undefined
+		return registryActs.find(a => a.id === decideTarget.registryActId)
+	}, [decideTarget?.registryActId, registryActs])
+
+	async function submitDecision(
+		outcome: "granted" | "refused",
+		opts?: {
+			ctcCompliance?: CtcComplianceForm
+			enpSignatureImageData?: string
+			refusalReason?: string
+		}
+	) {
 		if (!decideTarget) return
-		if (outcome === "refused" && !refusalReason.trim()) {
+		const resolvedRefusalReason = opts?.refusalReason ?? refusalReason
+		if (outcome === "refused" && !resolvedRefusalReason.trim()) {
 			toast.error("Refusal reason is required")
 			return
 		}
@@ -130,13 +148,15 @@ export function EnbAccessRequestsPanel({
 			await decideMutation.mutateAsync({
 				id: decideTarget.id,
 				outcome,
-				refusalReason: outcome === "refused" ? refusalReason.trim() : undefined,
+				refusalReason: outcome === "refused" ? resolvedRefusalReason.trim() : undefined,
+				ctcCompliance: opts?.ctcCompliance,
+				enpSignatureImageData: opts?.enpSignatureImageData,
 			})
 			toast.success(outcome === "granted" ? "Request granted" : "Request refused and recorded")
 			setDecideTarget(null)
 			setRefusalReason("")
 		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not update request")
+			toast.error(getOrpcMutationErrorMessage(e, "Could not update request"))
 		}
 	}
 
@@ -228,9 +248,11 @@ export function EnbAccessRequestsPanel({
 								<TableCell>{outcomeBadge(row.outcome)}</TableCell>
 								<TableCell>
 									{row.outcome === "pending" ? (
-										<Button size="sm" variant="outline" onClick={() => setDecideTarget(row)}>
-											Decide
-										</Button>
+										<div className="flex flex-col items-end gap-1">
+											<Button size="sm" variant="outline" onClick={() => setDecideTarget(row)}>
+												Decide
+											</Button>
+										</div>
 									) : row.refusalReason ? (
 										<span className="text-muted-foreground text-xs">{row.refusalReason}</span>
 									) : null}
@@ -322,54 +344,66 @@ export function EnbAccessRequestsPanel({
 				</DialogContent>
 			</Dialog>
 
-			<Dialog open={Boolean(decideTarget)} onOpenChange={open => !open && setDecideTarget(null)}>
-				<DialogContent>
-					<DialogHeader>
-						<DialogTitle>Decide access request</DialogTitle>
-						<DialogDescription>
-							{decideTarget?.requesterName}
-							{decideTarget?.certifiedTrueCopy ? " — certified true copy" : ""} —{" "}
-							{decideTarget?.lawfulPurpose}
-						</DialogDescription>
-					</DialogHeader>
-					{decideTarget?.requesterAddress ? (
-						<p className="text-muted-foreground text-xs">
-							<span className="font-medium">Address:</span> {decideTarget.requesterAddress}
-						</p>
-					) : null}
-					{decideTarget?.registryActTitle ? (
-						<p className="text-muted-foreground text-xs">
-							<span className="font-medium">Document:</span> {decideTarget.registryActTitle}
-							{decideTarget.entryNumber ? ` · ${decideTarget.entryNumber}` : ""}
-						</p>
-					) : null}
-					<div className="space-y-2">
-						<Label htmlFor="refusal-reason">Refusal reason (required if refusing)</Label>
-						<Textarea
-							id="refusal-reason"
-							value={refusalReason}
-							onChange={e => setRefusalReason(e.target.value)}
-							rows={3}
-						/>
-					</div>
-					<DialogFooter className="gap-2 sm:gap-0">
-						<Button
-							variant="outline"
-							disabled={decideMutation.isPending}
-							onClick={() => void submitDecision("granted")}
-						>
-							Grant
-						</Button>
-						<Button
-							variant="destructive"
-							disabled={decideMutation.isPending}
-							onClick={() => void submitDecision("refused")}
-						>
-							Refuse
-						</Button>
-					</DialogFooter>
-				</DialogContent>
-			</Dialog>
+			{decideTarget?.certifiedTrueCopy ? (
+				<CtcGrantComplianceDialog
+					open={Boolean(decideTarget)}
+					onOpenChange={open => !open && setDecideTarget(null)}
+					request={decideTarget}
+					registryAct={linkedRegistryAct}
+					isSubmitting={decideMutation.isPending}
+					onGrant={({ ctcCompliance, enpSignatureImageData }) =>
+						void submitDecision("granted", { ctcCompliance, enpSignatureImageData })
+					}
+					onRefuse={reason => void submitDecision("refused", { refusalReason: reason })}
+				/>
+			) : (
+				<Dialog open={Boolean(decideTarget)} onOpenChange={open => !open && setDecideTarget(null)}>
+					<DialogContent>
+						<DialogHeader>
+							<DialogTitle>Decide access request</DialogTitle>
+							<DialogDescription>
+								{decideTarget?.requesterName} — {decideTarget?.lawfulPurpose}
+							</DialogDescription>
+						</DialogHeader>
+						{decideTarget?.requesterAddress ? (
+							<p className="text-muted-foreground text-xs">
+								<span className="font-medium">Address:</span> {decideTarget.requesterAddress}
+							</p>
+						) : null}
+						{decideTarget?.registryActTitle ? (
+							<p className="text-muted-foreground text-xs">
+								<span className="font-medium">Document:</span> {decideTarget.registryActTitle}
+								{decideTarget.entryNumber ? ` · ${decideTarget.entryNumber}` : ""}
+							</p>
+						) : null}
+						<div className="space-y-2">
+							<Label htmlFor="refusal-reason">Refusal reason (required if refusing)</Label>
+							<Textarea
+								id="refusal-reason"
+								value={refusalReason}
+								onChange={e => setRefusalReason(e.target.value)}
+								rows={3}
+							/>
+						</div>
+						<DialogFooter className="gap-2 sm:gap-0">
+							<Button
+								variant="outline"
+								disabled={decideMutation.isPending}
+								onClick={() => void submitDecision("granted")}
+							>
+								Grant
+							</Button>
+							<Button
+								variant="destructive"
+								disabled={decideMutation.isPending}
+								onClick={() => void submitDecision("refused")}
+							>
+								Refuse
+							</Button>
+						</DialogFooter>
+					</DialogContent>
+				</Dialog>
+			)}
 		</div>
 	)
 }

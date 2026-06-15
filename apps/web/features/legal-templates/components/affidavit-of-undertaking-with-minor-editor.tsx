@@ -5,8 +5,6 @@ import * as React from "react"
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { Textarea } from "@/core/components/ui/textarea"
-import { Separator } from "@/core/components/ui/separator"
 import {
 	Select,
 	SelectContent,
@@ -14,11 +12,13 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
-import {
-	type AffidavitOfUndertakingWithMinorData,
-	defaultAffidavitOfUndertakingWithMinor,
-} from "@/features/legal-templates/types"
+import { Separator } from "@/core/components/ui/separator"
+import { Textarea } from "@/core/components/ui/textarea"
 import { exportAffidavitOfUndertakingWithMinor } from "@/features/legal-templates/lib/pdf-export"
+import {
+	defaultAffidavitOfUndertakingWithMinor,
+	type AffidavitOfUndertakingWithMinorData,
+} from "@/features/legal-templates/types"
 
 const DRAFT_KEY = "qlegal:legal-template:affidavit-of-undertaking-with-minor"
 
@@ -97,7 +97,8 @@ function DocumentPreview({ data }: { data: AffidavitOfUndertakingWithMinorData }
 		return data.companionLines.map((line, idx) => (
 			<span key={idx}>
 				{idx > 0 && " and "}
-				<span className="underline">{b(line.name)}</span>, <span className="underline">{b(line.civilStatus, "single")}</span>
+				<span className="underline">{b(line.name)}</span>,{" "}
+				<span className="underline">{b(line.civilStatus, "single")}</span>
 			</span>
 		))
 	})()
@@ -105,34 +106,35 @@ function DocumentPreview({ data }: { data: AffidavitOfUndertakingWithMinorData }
 	return (
 		<div
 			id="legal-template-print-area"
-			className="bg-white text-black font-serif text-[10pt] leading-relaxed px-[72pt] py-[72pt] min-h-[792pt] w-[612pt] shrink-0 shadow-lg"
+			className="min-h-[792pt] w-[612pt] shrink-0 bg-white px-[72pt] py-[72pt] font-serif text-[10pt] leading-relaxed text-black shadow-lg"
 			style={{ fontFamily: "Times New Roman, Times, serif" }}
 		>
-			<div className="text-center mb-8">
+			<div className="mb-8 text-center">
 				<div className="text-[12pt] font-bold">Republic of the Philippines</div>
 			</div>
 
 			<p className="mb-4 text-justify">
-				I/We {companionDisplay} of legal age, <span className="underline">{b(data.companionLegalAge, "__")}</span>, and
-				residing at <span className="underline">{b(data.companionAddress)}</span>, after having
-				been sworn to in accordance with the law do hereby depose and state that:
+				I/We {companionDisplay} of legal age,{" "}
+				<span className="underline">{b(data.companionLegalAge, "__")}</span>, and residing at{" "}
+				<span className="underline">{b(data.companionAddress)}</span>, after having been sworn to in
+				accordance with the law do hereby depose and state that:
 			</p>
 
 			<div className="ml-5 space-y-3">
 				<p className="text-justify">
 					<span className="font-bold">1.</span> That I/am/we are the companion of minor{" "}
 					<span className="underline">{b(data.minorFirstName)}</span>{" "}
-					<span className="underline">{b(data.minorLastName, "(name of minor)")}</span> who
-					together with me/us will travel to <span className="underline">{b(data.travelCountry)}</span>{" "}
-					(date of travel) for the purpose of{" "}
+					<span className="underline">{b(data.minorLastName, "(name of minor)")}</span> who together
+					with me/us will travel to <span className="underline">{b(data.travelCountry)}</span> (date
+					of travel) for the purpose of{" "}
 					<span className="underline">{b(data.travelPurpose, "(country)")}</span> on{" "}
 					<span className="underline">{b(data.travelDateStart)}</span>.
 				</p>
 				<p className="text-justify">
 					<span className="font-bold">2.</span> That said minor is the child of{" "}
 					<span className="underline">{b(data.minorParentFirstName)}</span>{" "}
-					<span className="underline">{b(data.minorParentLastName, "(name of parent(s))")}</span> who
-					gave their full consent and permission to me as companion of their daughter/son.
+					<span className="underline">{b(data.minorParentLastName, "(name of parent(s))")}</span>{" "}
+					who gave their full consent and permission to me as companion of their daughter/son.
 				</p>
 				<p className="text-justify">
 					<span className="font-bold">3.</span> That I am/We are the{" "}
@@ -140,16 +142,16 @@ function DocumentPreview({ data }: { data: AffidavitOfUndertakingWithMinorData }
 				</p>
 				<p className="text-justify">
 					<span className="font-bold">4.</span> That I/We hereby undertake and affirm that I/We
-					together with the minor will return to the Philippines as soon as we finish the
-					duration of our <span className="underline">{b(data.returnDate, "(purpose of travel)")}</span>{" "}
-					in <span className="underline">{b(data.returnCountry, "Philippines")}</span>.
+					together with the minor will return to the Philippines as soon as we finish the duration
+					of our <span className="underline">{b(data.returnDate, "(purpose of travel)")}</span> in{" "}
+					<span className="underline">{b(data.returnCountry, "Philippines")}</span>.
 				</p>
 				<p className="text-justify">
 					<span className="font-bold">5.</span> That I/We assume full responsibility over the
-					minor's safety and welfare during the entire duration of our travel and stay at
-					(place where minor(s) is to stay) and hold the staff, officers and/or any employee of
-					DSWB Field Office MIMAROPA free and harmless from all and any liability arising from the
-					processing of this application.
+					minor's safety and welfare during the entire duration of our travel and stay at (place
+					where minor(s) is to stay) and hold the staff, officers and/or any employee of DSWB Field
+					Office MIMAROPA free and harmless from all and any liability arising from the processing
+					of this application.
 				</p>
 				<p className="text-justify">
 					<span className="font-bold">6.</span> That this affidavit was executed for the purpose of
@@ -164,13 +166,14 @@ function DocumentPreview({ data }: { data: AffidavitOfUndertakingWithMinorData }
 				<span className="underline">{b(data.signatureDay, "___")}</span> th day of{" "}
 				<span className="underline">{b(data.signatureMonth, "_______")}</span>, 20
 				<span className="underline">{b(data.signatureYear, "__")}</span> in{" "}
-				<span className="underline">{b(data.signatureLocation, "_____________")}</span>, Philippines.
+				<span className="underline">{b(data.signatureLocation, "_____________")}</span>,
+				Philippines.
 			</p>
 
 			<div className="h-8" />
 
-			<div className="text-center mb-8">
-				<div className="border-b border-black w-48 mx-auto" />
+			<div className="mb-8 text-center">
+				<div className="mx-auto w-48 border-b border-black" />
 				<div className="font-bold">AFFIANT</div>
 			</div>
 
@@ -179,8 +182,8 @@ function DocumentPreview({ data }: { data: AffidavitOfUndertakingWithMinorData }
 			<p className="text-justify">
 				SUBSCRIBE AND SWORN TO before me this___ in day of____, 20____ in{" "}
 				<span className="underline">{b(data.subscribedLocation, "Philippines")}</span>. Affiant
-				exhibited to me his/her <span className="underline">{b(data.governmentIdType, "ID")}</span> No.{" "}
-				<span className="underline">{b(data.governmentIdNumber, "_____")}</span>, issued on{" "}
+				exhibited to me his/her <span className="underline">{b(data.governmentIdType, "ID")}</span>{" "}
+				No. <span className="underline">{b(data.governmentIdNumber, "_____")}</span>, issued on{" "}
 				<span className="underline">{b(data.governmentIdDate, "_____")}</span> thereon as proof of
 				her identity.
 			</p>
@@ -228,7 +231,7 @@ export function AffidavitOfUndertakingWithMinorEditor({ onBack }: { onBack: () =
 
 	return (
 		<div className="flex flex-col gap-4">
-			<div className="flex items-center gap-3 flex-wrap">
+			<div className="flex flex-wrap items-center gap-3">
 				<Button variant="outline" size="sm" onClick={onBack}>
 					← Templates
 				</Button>
@@ -244,7 +247,7 @@ export function AffidavitOfUndertakingWithMinorEditor({ onBack }: { onBack: () =
 			<div className="flex gap-6" style={{ height: "calc(100vh - 140px)" }}>
 				<div className="w-96 shrink-0 space-y-4 overflow-y-auto pr-2">
 					<div>
-						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Companion
 						</p>
 						<div className="ml-5 space-y-3">
@@ -276,11 +279,9 @@ export function AffidavitOfUndertakingWithMinorEditor({ onBack }: { onBack: () =
 											>
 												<SelectTrigger id={`companion-status-${idx}`} className="h-8 text-sm">
 													<SelectValue>
-														{line.civilStatus ? (
-															line.civilStatus.charAt(0).toUpperCase() + line.civilStatus.slice(1)
-														) : (
-															"Select status"
-														)}
+														{line.civilStatus
+															? line.civilStatus.charAt(0).toUpperCase() + line.civilStatus.slice(1)
+															: "Select status"}
 													</SelectValue>
 												</SelectTrigger>
 												<SelectContent>
@@ -329,7 +330,7 @@ export function AffidavitOfUndertakingWithMinorEditor({ onBack }: { onBack: () =
 					<Separator />
 
 					<div>
-						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Shared Details
 						</p>
 						<div className="space-y-3">
@@ -354,7 +355,7 @@ export function AffidavitOfUndertakingWithMinorEditor({ onBack }: { onBack: () =
 					<Separator />
 
 					<div>
-						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Minor
 						</p>
 						<div className="space-y-3">
@@ -399,7 +400,7 @@ export function AffidavitOfUndertakingWithMinorEditor({ onBack }: { onBack: () =
 					<Separator />
 
 					<div>
-						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Travel Details
 						</p>
 						<div className="space-y-3">
@@ -445,7 +446,7 @@ export function AffidavitOfUndertakingWithMinorEditor({ onBack }: { onBack: () =
 					<Separator />
 
 					<div>
-						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Signature Details
 						</p>
 						<div className="space-y-3">
@@ -483,7 +484,7 @@ export function AffidavitOfUndertakingWithMinorEditor({ onBack }: { onBack: () =
 					<Separator />
 
 					<div>
-						<p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Notary Details
 						</p>
 						<div className="space-y-3">
@@ -541,9 +542,9 @@ export function AffidavitOfUndertakingWithMinorEditor({ onBack }: { onBack: () =
 				</div>
 
 				<div className="flex-1 overflow-auto">
-					<div className="flex items-center gap-2 mb-3">
-						<span className="text-xs text-muted-foreground">Document Preview</span>
-						<span className="text-xs bg-muted rounded px-1.5 py-0.5">Live</span>
+					<div className="mb-3 flex items-center gap-2">
+						<span className="text-muted-foreground text-xs">Document Preview</span>
+						<span className="bg-muted rounded px-1.5 py-0.5 text-xs">Live</span>
 					</div>
 					<div className="overflow-auto rounded-lg border bg-gray-100 p-4">
 						<div

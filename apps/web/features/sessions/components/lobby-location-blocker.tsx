@@ -24,12 +24,12 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
-import { cn } from "@/core/lib/utils"
 import { useGeolocation } from "@/core/hooks/use-geolocation"
 import {
 	isTrustedServerIpForWebrtc,
 	useWebrtcLeakDetection,
 } from "@/core/hooks/use-webrtc-leak-detection"
+import { cn } from "@/core/lib/utils"
 import {
 	useLocationVerification,
 	useQuickVpnCheck,
@@ -480,50 +480,50 @@ export function LobbyLocationBlocker({
 
 	return (
 		<>
-			<div className={cn("min-h-0 h-full", className)}>
-			<Card className="h-full">
-				<CardHeader>
-					<CardTitle className="text-base">Confirm your location</CardTitle>
-					<CardDescription>
-						After identity liveness is complete, we check for VPN or proxy first. Only when your
-						network is clear do we request GPS and verify you are in the Philippines.
-					</CardDescription>
-				</CardHeader>
-				<CardContent>
-					<div className="flex items-start gap-3">
-						<HugeiconsIcon
-							icon={statusIcon}
-							className={`mt-0.5 size-5 shrink-0 ${iconClass}`}
-							strokeWidth={2}
-						/>
-						<div className="space-y-1">
-							<p className="text-sm font-medium">{statusLabel}</p>
-							{locationStatus === "verified" &&
-								verificationResult?.details?.formattedAddress &&
-								verificationResult.details.formattedAddress !== statusLabel && (
+			<div className={cn("h-full min-h-0", className)}>
+				<Card className="h-full">
+					<CardHeader>
+						<CardTitle className="text-base">Confirm your location</CardTitle>
+						<CardDescription>
+							After identity liveness is complete, we check for VPN or proxy first. Only when your
+							network is clear do we request GPS and verify you are in the Philippines.
+						</CardDescription>
+					</CardHeader>
+					<CardContent>
+						<div className="flex items-start gap-3">
+							<HugeiconsIcon
+								icon={statusIcon}
+								className={`mt-0.5 size-5 shrink-0 ${iconClass}`}
+								strokeWidth={2}
+							/>
+							<div className="space-y-1">
+								<p className="text-sm font-medium">{statusLabel}</p>
+								{locationStatus === "verified" &&
+									verificationResult?.details?.formattedAddress &&
+									verificationResult.details.formattedAddress !== statusLabel && (
+										<p className="text-muted-foreground text-xs">
+											{verificationResult.details.formattedAddress}
+										</p>
+									)}
+								{!livenessVerified ? (
 									<p className="text-muted-foreground text-xs">
-										{verificationResult.details.formattedAddress}
+										Complete identity liveness above first. Location access will be requested after
+										that step succeeds.
 									</p>
-								)}
-							{!livenessVerified ? (
-								<p className="text-muted-foreground text-xs">
-									Complete identity liveness above first. Location access will be requested after
-									that step succeeds.
-								</p>
-							) : locationStatus === "vpn_detected" ? (
-								<p className="text-muted-foreground text-xs">
-									Disconnect your VPN or proxy, then tap &quot;Try again&quot; in the dialog to
-									continue.
-								</p>
-							) : locationStatus !== "verified" ? (
-								<p className="text-muted-foreground text-xs">
-									Your browser may show a permission prompt — please allow location access.
-								</p>
-							) : null}
+								) : locationStatus === "vpn_detected" ? (
+									<p className="text-muted-foreground text-xs">
+										Disconnect your VPN or proxy, then tap &quot;Try again&quot; in the dialog to
+										continue.
+									</p>
+								) : locationStatus !== "verified" ? (
+									<p className="text-muted-foreground text-xs">
+										Your browser may show a permission prompt — please allow location access.
+									</p>
+								) : null}
+							</div>
 						</div>
-					</div>
-				</CardContent>
-			</Card>
+					</CardContent>
+				</Card>
 			</div>
 
 			<VpnDetectedDialog

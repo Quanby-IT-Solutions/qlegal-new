@@ -597,20 +597,33 @@ function DocumentInstrumentCard({
 									: "Notarized PDF is available after the client completes session fee payment."}
 							</p>
 						) : preparingNotarized ? (
-							<div className="flex flex-wrap items-center gap-2">
-								<Button
-									type="button"
-									size="sm"
-									className="h-8 text-xs"
-									disabled
-									title="Waiting for DocOnChain to finish notarization"
-								>
-									<Spinner className="mr-1.5 size-3.5" />
-									Preparing notarized…
-								</Button>
+							<div className="flex flex-col gap-2">
+								<div className="flex flex-wrap items-center gap-2">
+									<Button
+										type="button"
+										size="sm"
+										className="h-8 text-xs"
+										disabled
+										title="Waiting for DocOnChain to publish the completed notarized document"
+									>
+										<Spinner className="mr-1.5 size-3.5" />
+										Preparing notarized…
+									</Button>
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										className="h-8 text-xs"
+										disabled
+										title="Waiting for DocOnChain to publish the completed notarized document"
+									>
+										<Spinner className="mr-1.5 size-3.5" />
+										Download
+									</Button>
+								</div>
 								<p className="text-muted-foreground text-xs leading-relaxed">
-									All signatures are in. The notarial seal is being applied — this usually takes a
-									minute.
+									All signatures are in. Waiting for DocOnChain to finish notarization and publish
+									the sealed document — this usually takes a minute.
 								</p>
 							</div>
 						) : (

@@ -40,8 +40,8 @@ import { doconchainOrgEmailFallback } from "@/config/env.config"
 import { assertMeetingNotarizedPdfViewAllowed } from "@/modules/v1/appointments/lib/meeting-payment-gates"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
-import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
@@ -394,7 +394,31 @@ export class MeetingSignersService {
 
 		const notarizationStatus = qs?.status ?? null
 		const notarizedStoredInDb = Boolean(qs?.notarizedFileObjectId?.trim())
-		const notarizedPdfReady = completed
+		let notarizedPdfReady = false
+		if (completed) {
+			if (notarizedStoredInDb) {
+				notarizedPdfReady = true
+			} else {
+				const projectUuid = qs?.doconchainProjectUuid?.trim()
+				if (projectUuid) {
+					const enp = await this.loadEnpRow(apt.enpUserId)
+					if (enp?.email) {
+						try {
+							const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+							notarizedPdfReady = await this.dc.isSealedNotarizedPdfPublished({
+								token,
+								projectUuid,
+							})
+						} catch (e) {
+							const msg = e instanceof Error ? e.message : String(e)
+							this.log.debug(
+								`Meeting notarized PDF readiness probe skipped project=${projectUuid.slice(0, 8)}…: ${msg.slice(0, 120)}`
+							)
+						}
+					}
+				}
+			}
+		}
 
 		return {
 			signers,
@@ -611,9 +635,7 @@ export class MeetingSignersService {
 				})
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`Registry act sync before notarized PDF view skipped: ${msg.slice(0, 200)}`
-				)
+				this.log.warn(`Registry act sync before notarized PDF view skipped: ${msg.slice(0, 200)}`)
 			}
 		}
 

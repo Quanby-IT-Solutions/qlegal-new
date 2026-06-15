@@ -2,8 +2,11 @@ import { HttpException, Injectable, Logger } from "@nestjs/common"
 import { and, eq, isNull, like } from "drizzle-orm"
 import type { Response } from "express"
 
-import { formatEnbEntryNumber, resolveNotarialBookFooterFields } from "@repo/contracts"
-import type { NotarialBookFooterFields } from "@repo/contracts"
+import {
+	formatEnbEntryNumber,
+	resolveNotarialBookFooterFields,
+	type NotarialBookFooterFields,
+} from "@repo/contracts"
 import {
 	enpProfiles,
 	meetingSignatureRequests,
@@ -16,7 +19,10 @@ import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapt
 import { db } from "@/common/database/database.client"
 import { doconchainOrgEmailFallback } from "@/config/env.config"
 import { FilesService } from "@/modules/v1/files/files.service"
-import { looksLikePdfStrictlyMissingDoconchainNotarialSeal } from "@/utils/doconchain-sealed-pdf-heuristic"
+import {
+	looksLikePdfMissingDoconchainNotarialSeal,
+	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
+} from "@/utils/doconchain-sealed-pdf-heuristic"
 import { stampNotarialBookFooterOnPdf } from "@/utils/stamp-enb-entry-on-notarized-pdf"
 
 const ARCHIVE_RETRY_DELAYS_MS = [0, 3_000, 8_000, 20_000, 45_000, 90_000]
@@ -172,7 +178,7 @@ export class NotarizedPdfArchiveService {
 	async streamQuicksignNotarizedPdf(
 		quicksignProjectId: string,
 		res: Response,
-		opts?: { download?: boolean; registryDocumentUrl?: string | null }
+		opts?: { download?: boolean }
 	): Promise<void> {
 		const [row] = await db
 			.select({
@@ -201,7 +207,7 @@ export class NotarizedPdfArchiveService {
 			filename: "notarized-document.pdf",
 		}
 
-		const pdfBytes = await this.resolveNotarizedPdfBytes(row, projectUuid, opts?.registryDocumentUrl)
+		const pdfBytes = await this.resolveNotarizedPdfBytes(row, projectUuid)
 		if (pdfBytes?.length) {
 			const stamped = await this.stampPdfForProject(pdfBytes, projectUuid)
 			this.dc.streamPdfBufferToExpressResponse(res, stamped, streamOpts)
@@ -227,6 +233,11 @@ export class NotarizedPdfArchiveService {
 		return Boolean(bytes?.length && bytes.subarray(0, 4).toString("ascii") === "%PDF")
 	}
 
+	/** DocOnChain sign-only interim PDFs have blank SC template lines but no electronic notarial block. */
+	private isSealedNotarizedPdfBytes(bytes: Buffer): boolean {
+		return !looksLikePdfMissingDoconchainNotarialSeal(bytes)
+	}
+
 	private async listDoconchainTokenCandidates(enpEmail: string): Promise<string[]> {
 		const emails = [enpEmail.trim()].filter(Boolean)
 		const org = doconchainOrgEmailFallback()?.trim()
@@ -250,12 +261,16 @@ export class NotarizedPdfArchiveService {
 			enpUserId: string
 			notarizedFileObjectId: string | null
 		},
-		projectUuid: string,
-		registryDocumentUrl?: string | null
+		projectUuid: string
 	): Promise<Buffer | null> {
 		if (row.notarizedFileObjectId) {
 			const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
-			if (this.isValidPdfBuffer(stored)) return stored
+			if (this.isValidPdfBuffer(stored) && this.isSealedNotarizedPdfBytes(stored)) return stored
+			if (this.isValidPdfBuffer(stored) && !this.isSealedNotarizedPdfBytes(stored)) {
+				this.log.debug(
+					`Stored notarized PDF is interim (no DocOnChain seal) — refetching project=${projectUuid.slice(0, 8)}…`
+				)
+			}
 		}
 
 		this.scheduleArchiveToS3(row.id)
@@ -279,22 +294,9 @@ export class NotarizedPdfArchiveService {
 				token,
 				projectUuid,
 				tryVault: true,
-				forceVaultScan: false,
+				forceVaultScan: true,
 			})
-			if (this.isValidPdfBuffer(fromDc)) return fromDc
-		}
-
-		for (const token of tokens) {
-			let url =
-				registryDocumentUrl?.trim() && registryDocumentUrl.startsWith("http")
-					? registryDocumentUrl.trim()
-					: null
-			if (!url) {
-				url = (await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })) ?? null
-			}
-			if (!url?.startsWith("http")) continue
-			const fromUrl = await this.dc.fetchHttpsPdfBytes(url, token)
-			if (this.isValidPdfBuffer(fromUrl)) return fromUrl
+			if (this.isValidPdfBuffer(fromDc) && this.isSealedNotarizedPdfBytes(fromDc)) return fromDc
 		}
 
 		return null
