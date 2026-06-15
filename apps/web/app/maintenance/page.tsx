@@ -46,7 +46,7 @@ export default async function MaintenancePage() {
 	return (
 		<main className="bg-background flex min-h-screen flex-col items-center justify-center gap-6 p-6 text-center">
 			<Image
-				src="/under_maintenance.png"
+				src="/under_maintenance.png?v=2"
 				alt="Under maintenance"
 				width={600}
 				height={400}
