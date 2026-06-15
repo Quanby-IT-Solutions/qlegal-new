@@ -44,6 +44,15 @@ export const QuicksignProjectSchema = z.object({
 			order: z.number().int(),
 		})
 	),
+	documentTypes: z
+		.array(
+			z.object({
+				id: z.string(),
+				name: z.string(),
+				pricePhpSnapshot: z.number().int(),
+			})
+		)
+		.default([]),
 	expiresAt: z.string().nullable(),
 	completedAt: z.string().nullable(),
 	/** Present on GET after DocOnChain + meeting signer sync. */
@@ -57,6 +66,14 @@ export const CreateQuicksignProjectSchema = z.object({
 	title: z.string().min(1).max(255),
 	description: z.string().optional(),
 	documentFileId: z.string().min(1),
+	signer: z
+		.object({
+			firstName: z.string().min(1).max(120),
+			lastName: z.string().min(1).max(120),
+			email: z.string().email(),
+		})
+		.optional(),
+	enpDocumentTypeIds: z.array(z.string().min(1)).min(1).max(10).optional(),
 })
 
 export const QuicksignIdSchema = z.object({

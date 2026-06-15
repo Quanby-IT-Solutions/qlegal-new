@@ -1,7 +1,13 @@
 import { Injectable, NotFoundException } from "@nestjs/common"
 import { and, asc, eq, gte, inArray, isNull } from "drizzle-orm"
 
-import { clientProfiles, enpProfiles, maintenanceWindows, users } from "@repo/db/schema"
+import {
+	clientProfiles,
+	enpProfiles,
+	maintenanceMode,
+	maintenanceWindows,
+	users,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
@@ -11,6 +17,10 @@ type CreateMaintenanceInput = V1Inputs["maintenance"]["createForAdmin"]
 type ListAdminInput = V1Inputs["maintenance"]["listForAdmin"]
 type ListUserInput = V1Inputs["maintenance"]["listForUser"]
 type MaintenanceWindowDto = V1Outputs["maintenance"]["listForAdmin"][number]
+type SetModeInput = V1Inputs["maintenance"]["setMode"]
+type MaintenanceStatusDto = V1Outputs["maintenance"]["getStatus"]
+
+const MAINTENANCE_MODE_ROW_ID = "singleton"
 
 @Injectable()
 export class MaintenanceService {
@@ -127,5 +137,47 @@ export class MaintenanceService {
 			.orderBy(asc(maintenanceWindows.startsAt))
 
 		return rows.map(r => this.toDto(r))
+	}
+
+	/** Read the live maintenance-mode kill switch. Public — no auth. */
+	async getMode(): Promise<MaintenanceStatusDto> {
+		const [row] = await db
+			.select()
+			.from(maintenanceMode)
+			.where(eq(maintenanceMode.id, MAINTENANCE_MODE_ROW_ID))
+			.limit(1)
+		return {
+			enabled: row?.enabled ?? false,
+			message: row?.message ?? null,
+		}
+	}
+
+	/** Toggle the live maintenance-mode kill switch (upsert singleton row). */
+	async setMode(input: SetModeInput, actorUserId: string): Promise<MaintenanceStatusDto> {
+		const message = input.message?.trim() ? input.message.trim() : null
+		const now = new Date()
+		const [row] = await db
+			.insert(maintenanceMode)
+			.values({
+				id: MAINTENANCE_MODE_ROW_ID,
+				enabled: input.enabled,
+				message,
+				updatedByUserId: actorUserId,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: maintenanceMode.id,
+				set: {
+					enabled: input.enabled,
+					message,
+					updatedByUserId: actorUserId,
+					updatedAt: now,
+				},
+			})
+			.returning()
+		return {
+			enabled: row?.enabled ?? input.enabled,
+			message: row?.message ?? message,
+		}
 	}
 }

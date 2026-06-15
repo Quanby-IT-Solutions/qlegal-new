@@ -5,8 +5,10 @@ import {
 	CreateMaintenanceWindowSchema,
 	ListMaintenanceWindowsInputSchema,
 	MaintenanceDismissResponseSchema,
+	MaintenanceStatusSchema,
 	MaintenanceWindowIdSchema,
 	MaintenanceWindowSchema,
+	SetMaintenanceModeSchema,
 	UserMaintenanceNoticesInputSchema,
 } from "./maintenance.schema.js"
 
@@ -60,4 +62,24 @@ export const maintenanceContract = {
 		})
 		.input(UserMaintenanceNoticesInputSchema)
 		.output(z.array(MaintenanceWindowSchema)),
+
+	getStatus: oc
+		.route({
+			method: "GET",
+			path: "/maintenance/status",
+			summary: "Get live maintenance-mode kill-switch state (public)",
+			tags: ["Maintenance"],
+		})
+		.input(z.object({}).default({}))
+		.output(MaintenanceStatusSchema),
+
+	setMode: oc
+		.route({
+			method: "POST",
+			path: "/admin/maintenance/mode",
+			summary: "Toggle live maintenance-mode kill switch (admin)",
+			tags: ["Maintenance"],
+		})
+		.input(SetMaintenanceModeSchema)
+		.output(MaintenanceStatusSchema),
 }
