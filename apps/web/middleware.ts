@@ -106,7 +106,7 @@ export async function middleware(req: NextRequest) {
 
 	// Maintenance-mode gate (runs before MFA gating).
 	if (!isMaintenanceBypass(pathname)) {
-		const envOn = process.env.MAINTENANCE_MODE === "true"
+		const envOn = process.env.MAINTENANCE_MODE?.toLowerCase() === "true"
 		if (envOn || (await isDbMaintenanceOn())) {
 			const next = req.nextUrl.clone()
 			next.pathname = "/maintenance"

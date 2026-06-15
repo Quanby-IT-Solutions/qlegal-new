@@ -26,8 +26,8 @@ export const env = createEnv({
 		BACKEND_PROXY_ORIGIN: z.url().optional(),
 		/** Staff password for onboarding manual-completion unlock (server-only). */
 		ONBOARDING_MANUAL_UNLOCK_PASSWORD: z.string().min(1).optional(),
-		/** Emergency maintenance-mode kill switch. When `"true"`, middleware locks non-admins to `/maintenance` regardless of the DB flag. */
-		MAINTENANCE_MODE: z.enum(["true", "false"]).optional(),
+		/** Emergency maintenance-mode kill switch. Case-insensitive `"true"` locks non-admins to `/maintenance` regardless of the DB flag. */
+		MAINTENANCE_MODE: z.string().optional(),
 	},
 
 	/**
