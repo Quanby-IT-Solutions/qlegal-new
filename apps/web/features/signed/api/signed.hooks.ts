@@ -51,7 +51,7 @@ export function useCtcPaymentStatusQuery(requestId: string | undefined) {
 }
 
 export function useCtcPaymentBrandsQuery(requestId: string | undefined) {
-	return useQuery({
+	return useQuery<MeetingPaymentBrands>({
 		...api.signed.listCtcPaymentBrands.queryOptions({
 			input: { requestId: requestId ?? "__skip__" },
 		}),

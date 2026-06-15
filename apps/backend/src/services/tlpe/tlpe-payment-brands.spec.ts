@@ -8,7 +8,7 @@ import {
 import { tlpePaymentLinkConfigured, tlpeTestMode } from "./tlpe.client"
 
 jest.mock("./tlpe.client", () => ({
-	tlpePaymentLinkConfigured: jest.fn(() => false),
+	tlpePaymentLinkConfigured: jest.fn(() => true),
 	tlpeTestMode: jest.fn(() => false),
 }))
 
@@ -65,22 +65,23 @@ describe("mapTlpeOptionToBrand", () => {
 describe("listTlpePaymentBrands", () => {
 	beforeEach(() => {
 		fetchOptions.mockReset()
-		paymentLinkConfigured.mockReturnValue(false)
+		paymentLinkConfigured.mockReturnValue(true)
 		testMode.mockReturnValue(false)
 	})
 
-	it("returns brands from GET /options with checkout integration", async () => {
+	it("returns brands from GET /options with Easy Payment Link integration", async () => {
 		fetchOptions.mockResolvedValue(sampleOptions)
 
 		const result = await listTlpePaymentBrands()
 
 		expect(fetchOptions).toHaveBeenCalled()
-		expect(result.integrationProcess).toBe("checkout")
+		expect(result.integrationProcess).toBe("easy_payment_link")
 		expect(result.brands).toHaveLength(5)
 		expect(result.brands.map(b => b.label)).toEqual(["Visa", "GCash", "QR Ph", "Maya", "GrabPay"])
+		expect(result.brands.every(b => b.checkoutProcess === "easy_payment_link_selector")).toBe(true)
 	})
 
-	it("hides GrabPay on TLPE test API where checkout returns ER.02.00", async () => {
+	it("hides GrabPay on TLPE test API where hosted payment may fail", async () => {
 		testMode.mockReturnValue(true)
 		fetchOptions.mockResolvedValue(sampleOptions)
 
@@ -90,13 +91,10 @@ describe("listTlpePaymentBrands", () => {
 		expect(result.brands).toHaveLength(4)
 	})
 
-	it("reports easy_payment_link when TLPE_PAYMENT_LINK_URL is set", async () => {
+	it("requires TLPE_PAYMENT_LINK_URL for integration process", () => {
+		paymentLinkConfigured.mockReturnValue(false)
+		expect(() => resolveTlpeIntegrationProcess()).toThrow(/TLPE_PAYMENT_LINK_URL/)
 		paymentLinkConfigured.mockReturnValue(true)
-		fetchOptions.mockResolvedValue(sampleOptions.slice(0, 1))
-
-		const result = await listTlpePaymentBrands()
-
-		expect(result.integrationProcess).toBe("easy_payment_link")
 		expect(resolveTlpeIntegrationProcess()).toBe("easy_payment_link")
 	})
 })

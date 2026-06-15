@@ -59,6 +59,60 @@ function outcomeBadge(outcome: EnbAccessRequest["outcome"]) {
 	return <Badge variant="outline">Pending</Badge>
 }
 
+function ctcPaymentBadge(row: EnbAccessRequest) {
+	if (!row.certifiedTrueCopy) {
+		return <span className="text-muted-foreground text-xs">—</span>
+	}
+
+	if (row.requesterPaymentMethod !== "online") {
+		return (
+			<Badge variant="outline" className="text-[9px]">
+				Cash
+			</Badge>
+		)
+	}
+
+	const status = row.ctcPaymentStatus
+	if (status === "succeeded") {
+		return (
+			<Badge className="bg-emerald-600/90 text-[9px] hover:bg-emerald-600/90">Paid online</Badge>
+		)
+	}
+	if (status === "processing" || status === "pending") {
+		return (
+			<Badge
+				variant="outline"
+				className="border-amber-500/50 bg-amber-500/15 text-[9px] text-amber-100"
+			>
+				Payment pending
+			</Badge>
+		)
+	}
+	if (status === "failed") {
+		return (
+			<Badge variant="destructive" className="text-[9px]">
+				Payment failed
+			</Badge>
+		)
+	}
+	if (status === "cancelled") {
+		return (
+			<Badge variant="outline" className="text-[9px]">
+				Payment cancelled
+			</Badge>
+		)
+	}
+
+	return (
+		<Badge
+			variant="outline"
+			className="border-amber-500/50 bg-amber-500/15 text-[9px] text-amber-100"
+		>
+			Unpaid
+		</Badge>
+	)
+}
+
 export function EnbAccessRequestsPanel({
 	registryActOptions,
 	registryActs = [],
@@ -125,10 +179,9 @@ export function EnbAccessRequestsPanel({
 		}
 	}
 
-	const linkedRegistryAct = React.useMemo(() => {
-		if (!decideTarget?.registryActId) return undefined
-		return registryActs.find(a => a.id === decideTarget.registryActId)
-	}, [decideTarget?.registryActId, registryActs])
+	const linkedRegistryAct = decideTarget?.registryActId
+		? registryActs.find(a => a.id === decideTarget.registryActId)
+		: undefined
 
 	async function submitDecision(
 		outcome: "granted" | "refused",
@@ -208,6 +261,7 @@ export function EnbAccessRequestsPanel({
 							<TableHead>Requester</TableHead>
 							<TableHead>Type</TableHead>
 							<TableHead>Entry</TableHead>
+							<TableHead>Payment</TableHead>
 							<TableHead>Outcome</TableHead>
 							<TableHead />
 						</TableRow>
@@ -245,6 +299,7 @@ export function EnbAccessRequestsPanel({
 								<TableCell className="font-mono text-xs">
 									{row.entryNumber ?? row.bookNo ?? "—"}
 								</TableCell>
+								<TableCell>{ctcPaymentBadge(row)}</TableCell>
 								<TableCell>{outcomeBadge(row.outcome)}</TableCell>
 								<TableCell>
 									{row.outcome === "pending" ? (

@@ -1,8 +1,7 @@
 import { Injectable } from "@nestjs/common"
 
-import { createTlpeCheckout } from "./tlpe-checkout"
 import { createEasyPaymentLink, type CreateEasyPaymentLinkInput } from "./tlpe-easy-payment-link"
-import { parseTlpeNotifyBody, type ParsedTlpeNotify } from "./tlpe-notify"
+import { parseTlpeNotifyBody, readTlpeNotifyHeader, type ParsedTlpeNotify } from "./tlpe-notify"
 import { listTlpePaymentBrands } from "./tlpe-payment-brands"
 import { syncTlpePayment, type TlpeSyncResult } from "./tlpe-sync"
 import {
@@ -28,33 +27,31 @@ export class TlpeService {
 		return tlpeDevTestSimulateEnabled()
 	}
 
-	/**
-	 * Create a hosted payment URL. Uses Easy Payment Link when TLPE_PAYMENT_LINK_URL is set,
-	 * otherwise Checkout (POST /checkout) per [TLPE docs](https://developers.tlpe.io/).
-	 */
-	async listPaymentBrands() {
-		return listTlpePaymentBrands()
+	/** Create a dynamic Easy Payment Link ([docs](https://developers.tlpe.io/easy-payment-link/)). */
+	async createEasyPaymentLink(input: CreateEasyPaymentLinkInput) {
+		if (!tlpePaymentLinkConfigured()) {
+			throw new Error(
+				"TLPE_PAYMENT_LINK_URL is not configured. AltPayNet Easy Payment Link is required for meeting and CTC payments."
+			)
+		}
+		return createEasyPaymentLink(input)
 	}
 
-	async createEasyPaymentLink(input: CreateEasyPaymentLinkInput) {
-		if (tlpePaymentLinkConfigured()) {
-			return createEasyPaymentLink(input)
-		}
-
-		const checkout = await createTlpeCheckout(input)
-		return {
-			link: checkout.link,
-			transactionId: checkout.transactionId,
-			tlpeTransactionId: checkout.tlpeTransactionId,
-		}
+	async listPaymentBrands() {
+		return listTlpePaymentBrands()
 	}
 
 	async syncPayment(transactionId: string): Promise<TlpeSyncResult> {
 		return syncTlpePayment(transactionId)
 	}
 
-	parseNotifyBody(rawBody: string): ParsedTlpeNotify | null {
-		const authorization = tlpeConfigured() ? tlpeAuthorizationHeader() : undefined
+	parseNotifyBody(rawBody: string, headers?: Record<string, unknown>): ParsedTlpeNotify | null {
+		const authorization =
+			headers !== undefined
+				? readTlpeNotifyHeader(headers, "authorization")
+				: tlpeConfigured()
+					? tlpeAuthorizationHeader()
+					: undefined
 		return parseTlpeNotifyBody(rawBody, tlpeSecret(), authorization)
 	}
 }

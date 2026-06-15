@@ -22,8 +22,12 @@ export interface TlpePaymentBrandWithProcess {
 }
 
 export function resolveTlpeIntegrationProcess(): TlpeIntegrationProcess {
-	if (tlpePaymentLinkConfigured()) return "easy_payment_link"
-	return "checkout"
+	if (!tlpePaymentLinkConfigured()) {
+		throw new Error(
+			"TLPE_PAYMENT_LINK_URL is not configured. AltPayNet Easy Payment Link is required."
+		)
+	}
+	return "easy_payment_link"
 }
 
 function normalizeBrandLabel(value: string): string {

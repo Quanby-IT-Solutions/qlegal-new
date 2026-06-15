@@ -1,11 +1,9 @@
 /**
- * TLPE integration coverage — Checkout, Direct Payment, Easy Payment Link.
+ * TLPE integration coverage — Easy Payment Link (dynamic), Direct Payment helpers.
  * Docs: https://developers.tlpe.io/
  */
-import { createTlpeCheckout } from "./tlpe-checkout"
 import { createEasyPaymentLink } from "./tlpe-easy-payment-link"
-import { resolveTlpeSigningAlgorithm, signTlpeJwt } from "./tlpe-jwt"
-import { buildTlpeCheckoutJwtPayload, buildTlpeDirectJwtPayload } from "./tlpe-payload"
+import { buildTlpeDirectJwtPayload } from "./tlpe-payload"
 import { TlpeService } from "./tlpe.service"
 
 const tlpeRequest = jest.fn()
@@ -20,14 +18,14 @@ jest.mock("./tlpe.client", () => ({
 	tlpeConfigured: () => true,
 	tlpeTestMode: () => true,
 	tlpeDevTestSimulateEnabled: () => true,
-	tlpePaymentLinkConfigured: jest.fn(),
+	tlpePaymentLinkConfigured: jest.fn(() => true),
 }))
 
 jest.mock("@/config/env.config", () => ({
 	env: {
 		TLPE_CALLBACK_URL: "https://example.com/appointments",
 		TLPE_PAYMENT_OPTION_CODE: "",
-		TLPE_PAYMENT_LINK_URL: "",
+		TLPE_PAYMENT_LINK_URL: "https://test-pay.tlpe.io/link/merchant-1",
 	},
 }))
 
@@ -43,61 +41,6 @@ const paymentInput = {
 	description: "Meeting fees",
 	customer: { email: "pay@example.com", name: "Pay Client" },
 }
-
-describe("Checkout Payment Integration", () => {
-	beforeEach(() => {
-		tlpeRequest.mockReset()
-	})
-
-	it("GET /options then POST /checkout with signed JWT payload", async () => {
-		tlpeRequest.mockResolvedValueOnce([{ code: "opt-qr", value: "QR Ph" }]).mockResolvedValueOnce({
-			data: {
-				transaction_id: "TRX-CHECKOUT-1",
-				status_code: "OK.01.00",
-				payment_url: "https://test-pwp.tlpe.io/web/checkout?id=TRX-CHECKOUT-1",
-			},
-		})
-
-		const result = await createTlpeCheckout(paymentInput)
-
-		expect(tlpeRequest).toHaveBeenNthCalledWith(1, "/options", { method: "GET" })
-		expect(tlpeRequest).toHaveBeenNthCalledWith(
-			2,
-			"/checkout",
-			expect.objectContaining({
-				method: "POST",
-				body: expect.stringContaining('"payload"'),
-			})
-		)
-
-		const checkoutBody = JSON.parse(tlpeRequest.mock.calls[1]![1].body as string) as {
-			payload: string
-		}
-		const [, payloadB64] = checkoutBody.payload.split(".")
-		const decoded = JSON.parse(Buffer.from(payloadB64!, "base64url").toString("utf8")) as {
-			path: string
-			method: string
-		}
-		expect(decoded.path).toBe("/checkout")
-		expect(decoded.method).toBe("POST")
-
-		expect(result.link).toBe("https://test-pwp.tlpe.io/web/checkout?id=TRX-CHECKOUT-1")
-		expect(result.tlpeTransactionId).toBe("TRX-CHECKOUT-1")
-	})
-
-	it("throws when checkout response omits payment_url", async () => {
-		tlpeRequest.mockResolvedValueOnce([{ code: "opt-qr", value: "QR Ph" }]).mockResolvedValueOnce({
-			data: { status_code: "ER.02.30", status_description: "Invalid parameters" },
-		})
-
-		await expect(createTlpeCheckout(paymentInput)).rejects.toThrow(/TLPE checkout failed/)
-	})
-
-	it("throws when /options returns no brands", async () => {
-		tlpeRequest.mockResolvedValueOnce([])
-		await expect(createTlpeCheckout(paymentInput)).rejects.toThrow(/no payment options/)
-	})
-})
 
 describe("Direct Payment Integration", () => {
 	it("builds POST /payment JWT envelope for server-to-server flow", () => {
@@ -122,16 +65,9 @@ describe("Direct Payment Integration", () => {
 
 		expect(envelope.path).toBe("/payment")
 		expect(envelope.method).toBe("POST")
-
-		const token = signTlpeJwt(envelope, "test-hmac-secret", {
-			algorithm: resolveTlpeSigningAlgorithm("test-hmac-secret", "https://test-api.tlpe.io"),
-		})
-		expect(token.split(".")).toHaveLength(3)
 	})
 
-	it("documents that meeting payments use Checkout, not Direct Payment", () => {
-		// Direct Payment is card/server-to-server; qLegal meeting fees use hosted checkout (QR Ph).
-		expect(buildTlpeCheckoutJwtPayload({}).path).toBe("/checkout")
+	it("documents that qLegal uses Easy Payment Link, not Direct Payment", () => {
 		expect(buildTlpeDirectJwtPayload({}).path).toBe("/payment")
 	})
 })
@@ -199,18 +135,13 @@ describe("TlpeService integration routing", () => {
 		expect(result.link).toBe("https://test-pay.tlpe.io/pay/epl-1")
 	})
 
-	it("falls back to Checkout when TLPE_PAYMENT_LINK_URL is unset", async () => {
+	it("throws when TLPE_PAYMENT_LINK_URL is unset", async () => {
 		tlpePaymentLinkConfigured.mockReturnValue(false)
-		tlpeRequest.mockResolvedValueOnce([{ code: "opt-qr", value: "QR Ph" }]).mockResolvedValueOnce({
-			data: {
-				transaction_id: "TRX-2",
-				payment_url: "https://test-pwp.tlpe.io/web/checkout?id=TRX-2",
-			},
-		})
 
-		const result = await service.createEasyPaymentLink(paymentInput)
-		expect(tlpeRequest).toHaveBeenCalledWith("/checkout", expect.any(Object))
-		expect(result.link).toBe("https://test-pwp.tlpe.io/web/checkout?id=TRX-2")
-		expect(result).toHaveProperty("tlpeTransactionId", "TRX-2")
+		await expect(service.createEasyPaymentLink(paymentInput)).rejects.toThrow(
+			/TLPE_PAYMENT_LINK_URL is not configured/
+		)
+		expect(tlpeRequest).not.toHaveBeenCalled()
+		expect(fetchMock).not.toHaveBeenCalled()
 	})
 })
