@@ -33,6 +33,63 @@ function isAllowedPath(pathname: string): boolean {
 	return false
 }
 
+/**
+ * URL prefixes that stay reachable while maintenance mode is on, so an admin
+ * can sign in (and pass MFA) and reach `/admin` to toggle the switch off.
+ * `/admin/*` is gated server-side by `(admin)/layout.tsx`.
+ */
+const MAINTENANCE_BYPASS_PREFIXES = [
+	"/maintenance",
+	"/admin",
+	"/login",
+	"/register",
+	"/mfa",
+	"/verify-email",
+	"/oauth",
+	"/sso",
+	"/session",
+	"/onboarding",
+]
+
+function isMaintenanceBypass(pathname: string): boolean {
+	if (pathname.startsWith("/_next/")) return true
+	if (pathname === "/favicon.ico") return true
+	if (pathname.startsWith("/api/")) return true
+	return MAINTENANCE_BYPASS_PREFIXES.some(
+		p => pathname === p || pathname.startsWith(`${p}/`)
+	)
+}
+
+const MAINTENANCE_STATUS_TTL_MS = 15_000
+let maintenanceStatusCache: { enabled: boolean; at: number } | null = null
+
+async function isDbMaintenanceOn(): Promise<boolean> {
+	const now = Date.now()
+	if (maintenanceStatusCache && now - maintenanceStatusCache.at < MAINTENANCE_STATUS_TTL_MS) {
+		return maintenanceStatusCache.enabled
+	}
+	const base = nestApiBase()
+	const version = env.NEXT_PUBLIC_API_VERSION.replace(/^\//, "")
+	try {
+		const res = await fetch(`${base}/${version}/maintenance/status`, {
+			headers: { accept: "application/json" },
+			cache: "no-store",
+		})
+		if (!res.ok) {
+			// Fail open — never lock the site on a transient API error.
+			maintenanceStatusCache = { enabled: false, at: now }
+			return false
+		}
+		const data = (await res.json()) as { enabled?: boolean } | null
+		const enabled = data?.enabled === true
+		maintenanceStatusCache = { enabled, at: now }
+		return enabled
+	} catch {
+		maintenanceStatusCache = { enabled: false, at: now }
+		return false
+	}
+}
+
 function hasLikelyAuthCookie(req: NextRequest): boolean {
 	// Better Auth cookie name is typically `better-auth.session_token` (but can vary).
 	// We keep it permissive and just check for any cookie named `session_token` or containing `better-auth`.
@@ -46,6 +103,17 @@ function hasLikelyAuthCookie(req: NextRequest): boolean {
 
 export async function middleware(req: NextRequest) {
 	const { pathname } = req.nextUrl
+
+	// Maintenance-mode gate (runs before MFA gating).
+	if (!isMaintenanceBypass(pathname)) {
+		const envOn = process.env.MAINTENANCE_MODE === "true"
+		if (envOn || (await isDbMaintenanceOn())) {
+			const next = req.nextUrl.clone()
+			next.pathname = "/maintenance"
+			next.search = ""
+			return NextResponse.rewrite(next)
+		}
+	}
 
 	if (isAllowedPath(pathname)) return NextResponse.next()
 
