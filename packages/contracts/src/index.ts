@@ -90,6 +90,7 @@ export type {
 	VerifyLocationResult,
 } from "./modules/v1/sessions/location-verification.schema.js"
 export type {
+	CreateQuicksignProject,
 	QuicksignErrorCode,
 	QuicksignProject,
 } from "./modules/v1/quicksign/quicksign.schema.js"
