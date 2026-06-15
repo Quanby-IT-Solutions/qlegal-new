@@ -159,6 +159,8 @@ export type {
 	MaintenanceAudience,
 	MaintenanceWindow,
 	CreateMaintenanceWindowInput,
+	MaintenanceStatus,
+	SetMaintenanceModeInput,
 } from "./modules/v1/maintenance/maintenance.schema.js"
 export type {
 	IenAttestationEntry,
