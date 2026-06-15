@@ -539,6 +539,22 @@ export const maintenanceWindows = createTable(
 	]
 )
 
+/**
+ * Live maintenance-mode kill switch (single row, id = "singleton").
+ * When `enabled` is true, the web middleware locks non-admins to `/maintenance`
+ * and the backend `MaintenanceGuard` returns 503 for non-admin routes.
+ * Distinct from `maintenanceWindows` (scheduled banner notices).
+ */
+export const maintenanceMode = createTable("maintenance_mode", t => ({
+	id: t.text("id").primaryKey().default("singleton"),
+	enabled: t.boolean("enabled").notNull().default(false),
+	message: t.text("message"),
+	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
+		onDelete: "set null",
+	}),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
 // ============================================================================
 // CERT EXAM + PAYMENTS (E3)
 // ============================================================================
@@ -1909,6 +1925,7 @@ export const relations = defineRelations(
 		complianceAccessLog,
 		complianceExports,
 		maintenanceWindows,
+		maintenanceMode,
 		paymentIntents,
 		examVersions,
 		examQuestions,
@@ -2476,6 +2493,7 @@ export const schema = Object.assign(
 		complianceAccessLog,
 		complianceExports,
 		maintenanceWindows,
+		maintenanceMode,
 		paymentIntents,
 		examVersions,
 		examQuestions,
