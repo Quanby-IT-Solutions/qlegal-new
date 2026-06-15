@@ -96,6 +96,11 @@ const clientNotifications: Notification[] = [
 
 const clientQuickActions = [
 	{
+		label: "Legal Templates",
+		href: "/legal-templates" as Route,
+		icon: Edit02Icon,
+	},
+	{
 		label: "Book Notarization",
 		href: "/find-notary" as Route,
 		icon: Calendar03FreeIcons,
@@ -114,6 +119,7 @@ const clientQuickActions = [
 
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
+	"/legal-templates": Edit02Icon,
 	"/find-notary": Search01Icon,
 	"/appointments": Calendar03FreeIcons,
 	"/recordings": CameraVideoFreeIcons,

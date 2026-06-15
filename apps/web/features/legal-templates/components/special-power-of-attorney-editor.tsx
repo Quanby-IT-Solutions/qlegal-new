@@ -149,6 +149,8 @@ export function SpecialPowerOfAttorneyEditor({ onBack }: { onBack: () => void })
 		}
 		return defaultSpecialPowerOfAttorney
 	})
+	const [exporting, setExporting] = React.useState(false)
+	const [saved, setSaved] = React.useState(false)
 
 	const set = (key: FieldKey) => (value: string) => {
 		setData(prev => {
@@ -160,13 +162,40 @@ export function SpecialPowerOfAttorneyEditor({ onBack }: { onBack: () => void })
 		})
 	}
 
-	const downloadPdf = () => {
-		exportSpecialPowerOfAttorney(data)
+	const handleSave = () => {
+		if (typeof window !== "undefined") {
+			localStorage.setItem(DRAFT_KEY, JSON.stringify(data))
+		}
+		setSaved(true)
+		setTimeout(() => setSaved(false), 2000)
+	}
+
+	const handleExport = async () => {
+		setExporting(true)
+		try {
+			await exportSpecialPowerOfAttorney(data)
+		} finally {
+			setExporting(false)
+		}
 	}
 
 	return (
-		<div className="flex gap-6 h-full">
-			<div className="flex-1 space-y-6 overflow-y-auto pr-4">
+		<div className="flex flex-col gap-4">
+			<div className="flex flex-wrap items-center gap-3">
+				<Button variant="outline" size="sm" onClick={onBack}>
+					← Templates
+				</Button>
+				<div className="flex-1" />
+				<Button variant="outline" size="sm" onClick={handleSave}>
+					{saved ? "Saved ✓" : "Save Draft"}
+				</Button>
+				<Button size="sm" onClick={handleExport} disabled={exporting}>
+					{exporting ? "Generating PDF…" : "Export PDF"}
+				</Button>
+			</div>
+
+			<div className="flex gap-6" style={{ height: "calc(100vh - 140px)" }}>
+				<div className="w-80 shrink-0 space-y-4 overflow-y-auto pr-2">
 				<div className="space-y-3">
 					<div className="font-semibold">Principal Information</div>
 					<Field label="Principal Name" id="principalName" value={data.principalName} onChange={set("principalName")} />
@@ -219,22 +248,15 @@ export function SpecialPowerOfAttorneyEditor({ onBack }: { onBack: () => void })
 					<Field label="MCLE Date" id="mcleDate" value={data.mcleDate} onChange={set("mcleDate")} />
 				</div>
 
-				<div className="flex gap-2 sticky bottom-0 bg-white pt-4">
-					<Button onClick={onBack} variant="outline">
-						Back
-					</Button>
-					<Button onClick={downloadPdf} className="flex-1">
-						Download PDF
-					</Button>
 				</div>
-			</div>
 
-			<div className="flex-1 overflow-y-auto border-l">
-				<div
-					className="bg-gray-100 p-4 inline-block origin-top-left"
-					style={{ transform: "scale(0.68)", transformOrigin: "top left", marginRight: "-32%" }}
-				>
-					<DocumentPreview data={data} />
+				<div className="flex-1 overflow-y-auto border-l">
+					<div
+						className="bg-gray-100 p-4 inline-block origin-top-left"
+						style={{ transform: "scale(0.68)", transformOrigin: "top left", marginRight: "-32%" }}
+					>
+						<DocumentPreview data={data} />
+					</div>
 				</div>
 			</div>
 		</div>
