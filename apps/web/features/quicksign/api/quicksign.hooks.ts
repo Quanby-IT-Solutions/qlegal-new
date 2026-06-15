@@ -1,12 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import { orpc, orpcClient } from "@/services/orpc/client"
+import type { CreateQuicksignProject, EnpDocumentType } from "@repo/contracts"
 
-type CreateQuicksignProjectInput = {
-	title: string
-	description?: string
-	documentFileId: string
-}
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { orpc, orpcClient } from "@/services/orpc/client"
 
 type QuicksignAddSignerInput = {
 	id: string
@@ -62,11 +59,25 @@ export function useQuicksignProjectQuery(
 export function useCreateQuicksignProjectMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: CreateQuicksignProjectInput) =>
+		mutationFn: async (input: CreateQuicksignProject) =>
 			(orpcClient as any).quicksign.create(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
 		},
+	})
+}
+
+export function useMyEnpDocumentTypesQuery() {
+	const me = useAuthProfileMeQuery()
+	const enpId = me.data?.id ?? null
+
+	return useQuery<EnpDocumentType[]>({
+		...api.enpDocumentType.listForEnp.queryOptions({
+			input: { enpId: enpId ?? "__none__" },
+		}),
+		enabled: Boolean(enpId),
+		staleTime: 0,
+		refetchOnMount: "always",
 	})
 }
 
