@@ -7,6 +7,7 @@ import type {
 	AffidavitOfUndertakingData,
 	AffidavitOfUndertakingPsaBirthMarriageCertificateData,
 	AffidavitOfUndertakingWithMinorData,
+	ContractOfLeaseData,
 	CopyCertificationData,
 	DeedOfAbsoluteSaleData,
 	DeedOfDonationData,
@@ -19,6 +20,7 @@ import type {
 	SwornStatementAssetsLiabilitiesNetWorthData,
 	VerificationAndCertificationAgainstForumShoppingData,
 } from "../types"
+import { defaultSwornStatementAssetsLiabilitiesNetWorth } from "../types"
 
 // ── Layout constants ──────────────────────────────────────────────────────────
 const PAGE_W = 612 // Letter width (pts)
@@ -3063,7 +3065,7 @@ IBP No. ${f(data.ibpNo)} / ${f(data.ibpDateChapter)}
 PTR No. ${f(data.ptrNo)} / ${f(data.ptrDateLocation)}
 MCLE Compliance No. ${f(data.mcleNo)} / ${f(data.mcleDate)}`
 
-	y = wrapText(content, y, page, helvetica, 10, 72, 540, 36)
+	y = drawParagraph(page, content, 72, y, helvetica, 10, 468, 14)
 
 	await downloadPdf(pdf, `deed-of-absolute-sale-${Date.now()}.pdf`)
 }
@@ -3124,7 +3126,7 @@ IBP No. ${f(data.ibpNo)} / ${f(data.ibpDateChapter)}
 PTR No. ${f(data.ptrNo)} / ${f(data.ptrDateLocation)}
 MCLE Compliance No. ${f(data.mcleNo)} / ${f(data.mcleDate)}`
 
-	y = wrapText(content, y, page, helvetica, 10, 72, 540, 36)
+	y = drawParagraph(page, content, 72, y, helvetica, 10, 468, 14)
 
 	await downloadPdf(pdf, `special-power-of-attorney-${Date.now()}.pdf`)
 }
@@ -3196,9 +3198,34 @@ IBP No. ${f(data.ibpNo)} / ${f(data.ibpDateChapter)}
 PTR No. ${f(data.ptrNo)} / ${f(data.ptrDateLocation)}
 MCLE Compliance No. ${f(data.mcleNo)} / ${f(data.mcleDate)}`
 
-	y = wrapText(content, y, page, helvetica, 10, 72, 540, 36)
+	y = drawParagraph(page, content, 72, y, helvetica, 10, 468, 14)
 
 	await downloadPdf(pdf, `deed-of-donation-${Date.now()}.pdf`)
+}
+
+// Contract of Lease
+export async function exportContractOfLease(data: ContractOfLeaseData): Promise<void> {
+	const pdf = await PDFDocument.create()
+	const page = pdf.addPage([612, 792])
+	const helvetica = await pdf.embedFont(StandardFonts.Helvetica)
+	const helveticaBold = await pdf.embedFont(StandardFonts.HelveticaBold)
+
+	let y = 720
+
+	page.drawText("CONTRACT OF LEASE", {
+		x: 228,
+		y,
+		font: helveticaBold,
+		size: 12,
+	})
+
+	y -= 36
+
+	const content = `Republic of the Philippines) ${f(data.city)} )\n\ns.s.\n\nKNOW ALL MEN BY THESE PRESENTS:\n\nThis CONTRACT OF LEASE, made and entered into this ${f(data.contractDay, "___")} day of ${f(data.contractMonth)}, ${f(data.contractYear)} at the City of ${f(data.contractCity)}, by and between: ${f(data.lessorName)}, of legal age, ${f(data.lessorCivilStatus)}, and residing at ${f(data.lessorAddress)}, and hereinafter referred to as the LESSOR;\n\n-and-\n\n${f(data.lesseeName)}, also of legal age, ${f(data.lesseeCivilStatus)} and residing at ${f(data.lesseeAddress)}, and hereinafter referred to as the LESSEE,\n\nWITNESSETH: That\n\nWHEREAS, the LESSOR is the registered and absolute owner of a house and lot situated at ${f(data.propertyAddress)};\n\nWHEREAS, the LESSEE is willing to lease said property from the LESSOR under the following terms and conditions:\n\n1. That the lease shall be for a period of one year from ${f(data.leaseStartDate)} up to ${f(data.leaseEndDate)};\n2. That the LESSEE shall pay a monthly rental of ${f(data.monthlyRent)}, payable every ${f(data.rentDueDay)} day of the month;\n3. That the LESSEE upon signing pays ${f(data.depositAmount)} pesos, representing two (2) months deposit and one (1) month advance;\n4. That electric and water bills shall be for the account of the LESSEE;\n5. That the leased premises shall be devoted exclusively for residential purposes only;\n6. That all improvements introduced on the premises shall require prior consent of the LESSOR;\n7. That expenses for repair caused by the LESSEE shall be shouldered by the LESSEE;\n8. That the leased premises shall not be subleased without written consent and approval of the LESSOR;\n9. That if premises is not surrendered upon expiration, LESSEE shall be liable for damages;\n10. That the LESSEE shall return the premises in as good condition as reasonable wear and tear permits;\n11. That in case of rental arrears, the LESSOR may take possession of tenant property to offset arrears;\n12. That in case the premises is abandoned, the LESSOR may repossess without prejudice to legal action;\n13. That the LESSOR may increase rental by ten percent (10%) per year upon renewal by mutual agreement;\n14. That the LESSEE shall maintain cleanliness and peaceful condition inside and outside the premises;\n15. That the LESSEE has read and understood all provisions of this contract.\n\nIN WITNESS WHEREOF, the parties have hereunto set their hands this ${f(data.witnessDay, "___")} day of ${f(data.witnessMonth)}, ${f(data.witnessYear)} at the City of ${f(data.witnessCity)}, Philippines.\n\n${f(data.lesseeSignatureName, "Signature of Lessee")}\n${f(data.lessorSignatureName, "Signature of Lessor")}\n\nSIGNED IN THE PRESENCE OF:\n${f(data.witness1Name)}\n${f(data.witness2Name)}\n\nREPUBLIC OF THE PHILIPPINES)\n${f(data.notaryCity)} ) S.S.\n\nACKNOWLEDGEMENT\n\nBEFORE ME, a Notary Public for and in ${f(data.notaryCity)}, this ${f(data.ackDay, "___")} day of ${f(data.ackMonth)}, 20${f(data.ackYear, "__")}, personally came and appeared ${f(data.idPresentedBy)} showing a competent proof of identification: ${f(data.idType)} ${f(data.idNumber)} valid until ${f(data.idValidUntil)}, known to me and to me known to be the same person who executed the foregoing instrument and acknowledged that the same is his free and voluntary act and deed.\n\nWITNESS MY HAND AND SEAL....................`
+
+	y = drawParagraph(page, content, 72, y, helvetica, 10, 468, 14)
+
+	await downloadPdf(pdf, `contract-of-lease-${Date.now()}.pdf`)
 }
 
 // ── Download helper ───────────────────────────────────────────────────────────

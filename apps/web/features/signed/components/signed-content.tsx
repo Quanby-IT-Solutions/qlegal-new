@@ -256,7 +256,7 @@ export function SignedContent() {
 				defaultAddress={defaultRequesterAddress(profile)}
 				kycVerified={kycVerified}
 				isSubmitting={requestCtc.isPending}
-				onSubmit={input => void submitCtcRequest(input)}
+				onSubmit={submitCtcRequest}
 			/>
 		</div>
 	)

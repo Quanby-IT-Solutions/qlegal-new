@@ -12,6 +12,7 @@ export const TemplateIdSchema = z.enum([
 	"gsis-board-of-trustees-petition",
 	"sworn-statement-assets-liabilities-net-worth",
 	"affidavit-of-desistance",
+	"contract-of-lease",
 ])
 
 export type TemplateId = z.infer<typeof TemplateIdSchema>

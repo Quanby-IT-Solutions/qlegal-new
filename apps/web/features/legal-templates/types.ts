@@ -16,6 +16,7 @@ export type TemplateId =
 	| "deed-of-absolute-sale"
 	| "special-power-of-attorney"
 	| "deed-of-donation"
+	| "contract-of-lease"
 
 export interface TemplateInfo {
 	id: TemplateId
@@ -124,6 +125,12 @@ export const LEGAL_TEMPLATES: TemplateInfo[] = [
 		title: "Deed of Donation",
 		description:
 			"Deed for the donation of real property with donor and donee information, property details, love and affection consideration, and notarial acknowledgment.",
+	},
+	{
+		id: "contract-of-lease",
+		title: "Contract of Lease",
+		description:
+			"Lease agreement for residential property with lessor/lessee details, rental terms, conditions, and acknowledgment.",
 	},
 ]
 
@@ -1261,4 +1268,81 @@ export const defaultDeedOfDonation: DeedOfDonationData = {
 	ptrDateLocation: "",
 	mcleNo: "",
 	mcleDate: "",
+}
+
+// Contract of Lease
+export interface ContractOfLeaseData {
+	city: string
+	lessorName: string
+	lessorAge: string
+	lessorCivilStatus: string
+	lessorAddress: string
+	lesseeName: string
+	lesseeAge: string
+	lesseeCivilStatus: string
+	lesseeAddress: string
+	contractDay: string
+	contractMonth: string
+	contractYear: string
+	contractCity: string
+	propertyAddress: string
+	leaseStartDate: string
+	leaseEndDate: string
+	monthlyRent: string
+	rentDueDay: string
+	depositAmount: string
+	witnessDay: string
+	witnessMonth: string
+	witnessYear: string
+	witnessCity: string
+	lesseeSignatureName: string
+	lessorSignatureName: string
+	witness1Name: string
+	witness2Name: string
+	notaryCity: string
+	ackDay: string
+	ackMonth: string
+	ackYear: string
+	idPresentedBy: string
+	idType: string
+	idNumber: string
+	idValidUntil: string
+}
+
+export const defaultContractOfLease: ContractOfLeaseData = {
+	city: "",
+	lessorName: "",
+	lessorAge: "",
+	lessorCivilStatus: "married",
+	lessorAddress: "",
+	lesseeName: "",
+	lesseeAge: "",
+	lesseeCivilStatus: "married",
+	lesseeAddress: "",
+	contractDay: "",
+	contractMonth: "August",
+	contractYear: "",
+	contractCity: "Makati",
+	propertyAddress: "",
+	leaseStartDate: "",
+	leaseEndDate: "",
+	monthlyRent: "",
+	rentDueDay: "",
+	depositAmount: "",
+	witnessDay: "",
+	witnessMonth: "",
+	witnessYear: "",
+	witnessCity: "",
+	lesseeSignatureName: "Signature of Lessee",
+	lessorSignatureName: "Signature of Lessor",
+	witness1Name: "",
+	witness2Name: "",
+	notaryCity: "",
+	ackDay: "",
+	ackMonth: "",
+	ackYear: "",
+	idPresentedBy: "LESSOR/LESSEE",
+	idType: "",
+	idNumber: "",
+	idValidUntil: "",
 }

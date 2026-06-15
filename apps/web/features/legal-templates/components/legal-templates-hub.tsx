@@ -21,6 +21,7 @@ import { GsisBoardOfTrusteesPetitionEditor } from "@/features/legal-templates/co
 import { DeedOfAbsoluteSaleEditor } from "@/features/legal-templates/components/deed-of-absolute-sale-editor"
 import { SpecialPowerOfAttorneyEditor } from "@/features/legal-templates/components/special-power-of-attorney-editor"
 import { DeedOfDonationEditor } from "@/features/legal-templates/components/deed-of-donation-editor"
+import { ContractOfLeaseEditor } from "@/features/legal-templates/components/contract-of-lease-editor"
 
 const AFFIDAVIT_TEMPLATE_IDS: TemplateId[] = [
 	"affidavit-of-loss",
@@ -182,6 +183,10 @@ export function LegalTemplatesHub() {
 
 	if (activeTemplate === "deed-of-donation") {
 		return <DeedOfDonationEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "contract-of-lease") {
+		return <ContractOfLeaseEditor onBack={handleBack} />
 	}
 
 	return (

@@ -20,12 +20,13 @@ export function useLegalTemplateDraftQuery(templateId: TemplateId) {
 /** Upsert (save) the current form data to the database. */
 export function useUpsertLegalTemplateDraftMutation() {
 	const queryClient = useQueryClient()
+	type UpsertDraftInput = { templateId: TemplateId; data: Record<string, unknown> }
 
-	return useMutation({
-		mutationFn: async (input: { templateId: TemplateId; data: Record<string, unknown> }) =>
+	return useMutation<unknown, Error, UpsertDraftInput>({
+		mutationFn: async (input: UpsertDraftInput) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any
 			(orpcClient as any).legalTemplates.upsertDraft(input),
-		onSuccess: (_result: unknown, variables: { templateId: TemplateId }) => {
+		onSuccess: (_result, variables) => {
 			void queryClient.invalidateQueries({
 				queryKey: [
 					...api.legalTemplates.getDraft.key(),
