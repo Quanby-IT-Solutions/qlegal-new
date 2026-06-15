@@ -83,27 +83,32 @@ export function CtcGrantComplianceDialog({
 
 	function submitGrant() {
 		setError(null)
-		if (!form.notarialActDate.trim()) {
+		const current = form
+		if (!current) {
+			setError("Compliance form is not ready yet.")
+			return
+		}
+		if (!current.notarialActDate.trim()) {
 			setError("Date of the notarial act is required.")
 			return
 		}
-		if (!form.documentType.trim()) {
+		if (!current.documentType.trim()) {
 			setError("Type of notarial document is required.")
 			return
 		}
-		if (!form.principalNames.trim()) {
+		if (!current.principalNames.trim()) {
 			setError("Name of principals is required.")
 			return
 		}
-		if (!form.purposeOfRequest.trim()) {
+		if (!current.purposeOfRequest.trim()) {
 			setError("Purpose of the request is required.")
 			return
 		}
-		if (!form.entryRequested.trim()) {
+		if (!current.entryRequested.trim()) {
 			setError("Entry requested is required.")
 			return
 		}
-		if (form.lawEnforcementCourtOrderAttached && !form.lawEnforcementNotes?.trim()) {
+		if (current.lawEnforcementCourtOrderAttached && !current.lawEnforcementNotes?.trim()) {
 			setError("Describe the court order when the requesting party is law enforcement.")
 			return
 		}
@@ -114,9 +119,9 @@ export function CtcGrantComplianceDialog({
 		}
 		onGrant({
 			ctcCompliance: {
-				...form,
-				witnessNames: form.witnessNames?.trim() || undefined,
-				lawEnforcementNotes: form.lawEnforcementNotes?.trim() || undefined,
+				...current,
+				witnessNames: current.witnessNames?.trim() || undefined,
+				lawEnforcementNotes: current.lawEnforcementNotes?.trim() || undefined,
 			},
 			enpSignatureImageData,
 		})

@@ -603,20 +603,6 @@ export function AffidavitOfUndertakingPsaBirthMarriageCertificateEditor({
 							onChange={set("idNumber")}
 						/>
 					</div>
-
-					<Separator />
-
-					<div className="space-y-3">
-						<Field label="Doc. No." id="docNo" value={data.docNo} onChange={set("docNo")} />
-						<Field label="Page No." id="pageNo" value={data.pageNo} onChange={set("pageNo")} />
-						<Field label="Book No." id="bookNo" value={data.bookNo} onChange={set("bookNo")} />
-						<Field
-							label="Series Of"
-							id="seriesOf"
-							value={data.seriesOf}
-							onChange={set("seriesOf")}
-						/>
-					</div>
 				</div>
 
 				<div className="flex-1 overflow-auto">

@@ -116,22 +116,6 @@ function DocumentPreview({ data }: { data: VerificationAndCertificationAgainstFo
 				<span className="underline">{b(data.idType, "competent proof of identity")}</span>{" "}
 				<span className="underline">{b(data.idNumber, "____________")}</span>.
 			</p>
-
-			<div className="mt-6 mb-4 text-center text-[9pt] font-bold">NOTARY PUBLIC</div>
-			<div className="space-y-1 text-[9pt]">
-				<div>
-					Doc No. <span className="underline">{b(data.docNo, "_______")}</span>
-				</div>
-				<div>
-					Page No. <span className="underline">{b(data.pageNo, "_______")}</span>
-				</div>
-				<div>
-					Book No. <span className="underline">{b(data.bookNo, "_______")}</span>
-				</div>
-				<div>
-					Series of <span className="underline">{b(data.seriesOf, "20__")}</span>
-				</div>
-			</div>
 		</div>
 	)
 }
@@ -309,21 +293,6 @@ export function VerificationAndCertificationAgainstForumShoppingEditor({
 							id="idNumber"
 							value={data.idNumber}
 							onChange={set("idNumber")}
-						/>
-					</div>
-
-					<Separator />
-
-					<div className="space-y-3">
-						<Field label="Doc No." id="docNo" value={data.docNo} onChange={set("docNo")} />
-						<Field label="Page No." id="pageNo" value={data.pageNo} onChange={set("pageNo")} />
-						<Field label="Book No." id="bookNo" value={data.bookNo} onChange={set("bookNo")} />
-						<Field
-							label="Series Of"
-							id="seriesOf"
-							value={data.seriesOf}
-							onChange={set("seriesOf")}
-							placeholder="20__"
 						/>
 					</div>
 				</div>

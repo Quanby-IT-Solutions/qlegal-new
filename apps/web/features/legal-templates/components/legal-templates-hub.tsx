@@ -3,18 +3,38 @@
 import * as React from "react"
 
 import { cn } from "@/core/lib/utils"
+import { AffidavitOfLossEditor } from "@/features/legal-templates/components/affidavit-of-loss-editor"
+import { LEGAL_TEMPLATES, type TemplateId } from "@/features/legal-templates/types"
 import { AffidavitOfDesistanceEditor } from "@/features/legal-templates/components/affidavit-of-desistance-editor"
 import { AffidavitOfDiscrepancyEditor } from "@/features/legal-templates/components/affidavit-of-discrepancy-editor"
-import { AffidavitOfLossEditor } from "@/features/legal-templates/components/affidavit-of-loss-editor"
-import { AffidavitOfUndertakingEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-editor"
-import { AffidavitOfUndertakingPsaBirthMarriageCertificateEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-psa-birth-marriage-certificate-editor"
-import { AffidavitOfUndertakingWithMinorEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-with-minor-editor"
-import { GsisBoardOfTrusteesPetitionEditor } from "@/features/legal-templates/components/gsis-board-of-trustees-petition-editor"
-import { PetitionForVoluntaryConfinementTreatmentEditor } from "@/features/legal-templates/components/petition-for-voluntary-confinement-treatment-editor"
 import { SwornAffidavitNameDiscrepancyEditor } from "@/features/legal-templates/components/sworn-affidavit-name-discrepancy-editor"
-import { SwornStatementAssetsLiabilitiesNetWorthEditor } from "@/features/legal-templates/components/sworn-statement-assets-liabilities-net-worth-editor"
+import { JudicialAffidavitEditor } from "@/features/legal-templates/components/judicial-affidavit-editor"
+import { AffidavitOfUndertakingEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-editor"
+import { AffidavitOfUndertakingWithMinorEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-with-minor-editor"
+import { AffidavitOfUndertakingPsaBirthMarriageCertificateEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-psa-birth-marriage-certificate-editor"
+import { OmnibusSwornStatementEditor } from "@/features/legal-templates/components/omnibus-sworn-statement-editor"
+import { CopyCertificationEditor } from "@/features/legal-templates/components/copy-certification-editor"
 import { VerificationAndCertificationAgainstForumShoppingEditor } from "@/features/legal-templates/components/verification-and-certification-against-forum-shopping-editor"
-import { LEGAL_TEMPLATES, type TemplateId } from "@/features/legal-templates/types"
+import { SwornStatementAssetsLiabilitiesNetWorthEditor } from "@/features/legal-templates/components/sworn-statement-assets-liabilities-net-worth-editor"
+import { PetitionForVoluntaryConfinementTreatmentEditor } from "@/features/legal-templates/components/petition-for-voluntary-confinement-treatment-editor"
+import { GsisBoardOfTrusteesPetitionEditor } from "@/features/legal-templates/components/gsis-board-of-trustees-petition-editor"
+import { DeedOfAbsoluteSaleEditor } from "@/features/legal-templates/components/deed-of-absolute-sale-editor"
+import { SpecialPowerOfAttorneyEditor } from "@/features/legal-templates/components/special-power-of-attorney-editor"
+import { DeedOfDonationEditor } from "@/features/legal-templates/components/deed-of-donation-editor"
+import { ContractOfLeaseEditor } from "@/features/legal-templates/components/contract-of-lease-editor"
+import { RealEstateMortgageEditor } from "@/features/legal-templates/components/real-estate-mortgage-editor"
+import { ContractOfServicesEditor } from "@/features/legal-templates/components/contract-of-services-editor"
+
+const AFFIDAVIT_TEMPLATE_IDS: TemplateId[] = [
+	"affidavit-of-loss",
+	"affidavit-of-discrepancy",
+	"sworn-affidavit-name-discrepancy",
+	"judicial-affidavit",
+	"affidavit-of-undertaking",
+	"affidavit-of-undertaking-with-minor",
+	"affidavit-of-undertaking-psa-birth-marriage-certificate",
+	"affidavit-of-desistance",
+]
 
 // ── SVG icon for document templates ──────────────────────────────────────────
 function TemplateIcon({ className }: { className?: string }) {
@@ -94,6 +114,8 @@ function TemplateCard({
 // ── Hub ───────────────────────────────────────────────────────────────────────
 export function LegalTemplatesHub() {
 	const [activeTemplate, setActiveTemplate] = React.useState<TemplateId | null>(null)
+	const affidavitTemplates = LEGAL_TEMPLATES.filter(template => AFFIDAVIT_TEMPLATE_IDS.includes(template.id))
+	const otherTemplates = LEGAL_TEMPLATES.filter(template => !AFFIDAVIT_TEMPLATE_IDS.includes(template.id))
 
 	const handleBack = () => setActiveTemplate(null)
 
@@ -107,6 +129,10 @@ export function LegalTemplatesHub() {
 
 	if (activeTemplate === "sworn-affidavit-name-discrepancy") {
 		return <SwornAffidavitNameDiscrepancyEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "judicial-affidavit") {
+		return <JudicialAffidavitEditor onBack={handleBack} />
 	}
 
 	if (activeTemplate === "affidavit-of-undertaking") {
@@ -133,12 +159,44 @@ export function LegalTemplatesHub() {
 		return <GsisBoardOfTrusteesPetitionEditor onBack={handleBack} />
 	}
 
+	if (activeTemplate === "omnibus-sworn-statement") {
+		return <OmnibusSwornStatementEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "copy-certification") {
+		return <CopyCertificationEditor onBack={handleBack} />
+	}
+
 	if (activeTemplate === "sworn-statement-assets-liabilities-net-worth") {
 		return <SwornStatementAssetsLiabilitiesNetWorthEditor onBack={handleBack} />
 	}
 
 	if (activeTemplate === "affidavit-of-desistance") {
 		return <AffidavitOfDesistanceEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "deed-of-absolute-sale") {
+		return <DeedOfAbsoluteSaleEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "special-power-of-attorney") {
+		return <SpecialPowerOfAttorneyEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "deed-of-donation") {
+		return <DeedOfDonationEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "contract-of-lease") {
+		return <ContractOfLeaseEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "real-estate-mortgage") {
+		return <RealEstateMortgageEditor onBack={handleBack} />
+	}
+
+	if (activeTemplate === "contract-of-services") {
+		return <ContractOfServicesEditor onBack={handleBack} />
 	}
 
 	return (
@@ -151,16 +209,49 @@ export function LegalTemplatesHub() {
 				</p>
 			</div>
 
-			{/* Template grid */}
-			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-				{LEGAL_TEMPLATES.map(template => (
-					<TemplateCard
-						key={template.id}
-						title={template.title}
-						description={template.description}
-						onClick={() => setActiveTemplate(template.id)}
-					/>
-				))}
+			{/* Affidavit templates folder */}
+			<div className="space-y-3">
+				<div className="flex items-center gap-2">
+					<h2 className="text-sm font-semibold tracking-wide uppercase text-muted-foreground">
+						Affidavits
+					</h2>
+					<span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+						{affidavitTemplates.length}
+					</span>
+				</div>
+				<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+					{affidavitTemplates.map(template => (
+						<TemplateCard
+							key={template.id}
+							title={template.title}
+							description={template.description}
+							badge="Affidavit"
+							onClick={() => setActiveTemplate(template.id)}
+						/>
+					))}
+				</div>
+			</div>
+
+			{/* Other legal templates */}
+			<div className="space-y-3">
+				<div className="flex items-center gap-2">
+					<h2 className="text-sm font-semibold tracking-wide uppercase text-muted-foreground">
+						Other Legal Forms
+					</h2>
+					<span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+						{otherTemplates.length}
+					</span>
+				</div>
+				<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+					{otherTemplates.map(template => (
+						<TemplateCard
+							key={template.id}
+							title={template.title}
+							description={template.description}
+							onClick={() => setActiveTemplate(template.id)}
+						/>
+					))}
+				</div>
 			</div>
 
 			{/* Info note */}

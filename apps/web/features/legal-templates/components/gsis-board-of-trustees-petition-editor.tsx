@@ -17,8 +17,9 @@ const DRAFT_KEY = "qlegal:legal-template:gsis-board-of-trustees-petition"
 
 type FieldKey = keyof GsisBoardOfTrusteesPetitionData
 
-function blank(value: string, fallback = "________________") {
-	return value.trim() ? value : fallback
+function blank(value: string | null | undefined, fallback = "________________") {
+	const safeValue = value ?? ""
+	return safeValue.trim() ? safeValue : fallback
 }
 
 function Field({
@@ -87,12 +88,13 @@ function DocumentPreview({ data }: { data: GsisBoardOfTrusteesPetitionData }) {
 		data.statementOfFacts4,
 		data.statementOfFacts5,
 	]
-	const argumentLines = [
-		data.argumentsLine1,
-		data.argumentsLine2,
-		data.argumentsLine3,
-		data.argumentsLine4,
-	]
+	const argumentLines = [data.argumentsLine1, data.argumentsLine2, data.argumentsLine3, data.argumentsLine4]
+	const hasCopyFurnished = [
+		data.copyFurnishedLabel,
+		data.copyFurnishedTitle,
+		data.copyFurnishedOffice,
+		data.copyFurnishedAddress,
+	].some(value => (value ?? "").trim())
 
 	return (
 		<div className="space-y-6">
@@ -252,22 +254,14 @@ function DocumentPreview({ data }: { data: GsisBoardOfTrusteesPetitionData }) {
 					.
 				</p>
 
-				<div className="mt-12 text-center text-[10pt]">Notary Public</div>
-
-				<div className="mt-10 text-[10pt] leading-tight">
-					<div>Doc. No. {blank(data.docNo, "____")}</div>
-					<div>
-						Page No. {blank(data.pageNo, "____")} Book No. {blank(data.bookNo, "____")}
+				{hasCopyFurnished ? (
+					<div className="mt-14 text-[10pt]">
+						<div>{blank(data.copyFurnishedLabel, "Copy furnished:")}</div>
+						<div className="mt-4 text-[18pt] font-bold uppercase">{blank(data.copyFurnishedTitle, "COMMITTEE ON CLAIMS")}</div>
+						<div className="mt-1">{blank(data.copyFurnishedOffice, "Government Service Insurance System")}</div>
+						<div>{blank(data.copyFurnishedAddress, "Pasay City, Metro Manila")}</div>
 					</div>
-					<div>Series of {blank(data.seriesOf, "2016")}.</div>
-				</div>
-
-				<div className="mt-14 text-[10pt]">
-					<div>Copy furnished:</div>
-					<div className="mt-4 text-[18pt] font-bold uppercase">Committee on Claims</div>
-					<div className="mt-1">Government Service Insurance System</div>
-					<div>Pasay City, Metro Manila</div>
-				</div>
+				) : null}
 			</Page>
 		</div>
 	)
@@ -484,45 +478,20 @@ export function GsisBoardOfTrusteesPetitionEditor({ onBack }: { onBack: () => vo
 					<Separator />
 
 					<div className="space-y-3">
-						<Field
-							label="Subscribed Day"
-							id="subscribedDay"
-							value={data.subscribedDay}
-							onChange={set("subscribedDay")}
-						/>
-						<Field
-							label="Subscribed Month"
-							id="subscribedMonth"
-							value={data.subscribedMonth}
-							onChange={set("subscribedMonth")}
-						/>
-						<Field
-							label="Subscribed Year"
-							id="subscribedYear"
-							value={data.subscribedYear}
-							onChange={set("subscribedYear")}
-						/>
-						<Field
-							label="ID Description"
-							id="idDescription"
-							value={data.idDescription}
-							onChange={set("idDescription")}
-						/>
-						<Field
-							label="ID Number"
-							id="idNumber"
-							value={data.idNumber}
-							onChange={set("idNumber")}
-						/>
-						<Field label="Doc No." id="docNo" value={data.docNo} onChange={set("docNo")} />
-						<Field label="Page No." id="pageNo" value={data.pageNo} onChange={set("pageNo")} />
-						<Field label="Book No." id="bookNo" value={data.bookNo} onChange={set("bookNo")} />
-						<Field
-							label="Series Of"
-							id="seriesOf"
-							value={data.seriesOf}
-							onChange={set("seriesOf")}
-						/>
+						<Field label="Subscribed Day" id="subscribedDay" value={data.subscribedDay} onChange={set("subscribedDay")} />
+						<Field label="Subscribed Month" id="subscribedMonth" value={data.subscribedMonth} onChange={set("subscribedMonth")} />
+						<Field label="Subscribed Year" id="subscribedYear" value={data.subscribedYear} onChange={set("subscribedYear")} />
+						<Field label="ID Description" id="idDescription" value={data.idDescription} onChange={set("idDescription")} />
+						<Field label="ID Number" id="idNumber" value={data.idNumber} onChange={set("idNumber")} />
+					</div>
+
+					<Separator />
+
+					<div className="space-y-3">
+						<Field label="Copy Furnished Label" id="copyFurnishedLabel" value={data.copyFurnishedLabel} onChange={set("copyFurnishedLabel")} placeholder="Copy furnished:" />
+						<Field label="Copy Furnished Title" id="copyFurnishedTitle" value={data.copyFurnishedTitle} onChange={set("copyFurnishedTitle")} placeholder="COMMITTEE ON CLAIMS" />
+						<Field label="Copy Furnished Office" id="copyFurnishedOffice" value={data.copyFurnishedOffice} onChange={set("copyFurnishedOffice")} placeholder="Government Service Insurance System" />
+						<Field label="Copy Furnished Address" id="copyFurnishedAddress" value={data.copyFurnishedAddress} onChange={set("copyFurnishedAddress")} placeholder="Pasay City, Metro Manila" />
 					</div>
 				</div>
 
