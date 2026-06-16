@@ -41,6 +41,7 @@ import {
 	useLookupEnbEntryMutation,
 	useSubmitVirtualEnbAccessMutation,
 } from "../api/enb-access.hooks"
+import { EnbGrantedViewDialog } from "./enb-granted-view-dialog"
 
 const ACK_TEXT =
 	"I virtually request to inspect and/or copy entries in the Electronic Notarial Book described below and affirm that the information provided is true."
@@ -117,6 +118,7 @@ export function EnbAccessRequestContent() {
 	const [lawfulPurpose, setLawfulPurpose] = React.useState("")
 	const [lookup, setLookup] = React.useState<EnbEntryLookupResult | null>(null)
 	const [formError, setFormError] = React.useState<string | null>(null)
+	const [viewRequest, setViewRequest] = React.useState<EnbAccessRequest | null>(null)
 
 	React.useEffect(() => {
 		if (!profile) return
@@ -197,6 +199,14 @@ export function EnbAccessRequestContent() {
 
 	return (
 		<div className="space-y-6">
+			<EnbGrantedViewDialog
+				request={viewRequest}
+				open={Boolean(viewRequest)}
+				onOpenChange={open => {
+					if (!open) setViewRequest(null)
+				}}
+			/>
+
 			<div className="bg-muted/40 rounded-lg border px-4 py-3 text-sm">
 				<p className="text-muted-foreground">
 					Under ENB Rule (c), you may{" "}
@@ -242,7 +252,7 @@ export function EnbAccessRequestContent() {
 								id="enb-book"
 								value={bookNo}
 								onChange={e => setBookNo(e.target.value)}
-								placeholder="e.g. ENB-2026-01"
+								placeholder="e.g. 6 (June monthly book)"
 							/>
 						</div>
 
@@ -370,6 +380,7 @@ export function EnbAccessRequestContent() {
 									<TableHead>Type</TableHead>
 									<TableHead>Entry</TableHead>
 									<TableHead>Outcome</TableHead>
+									<TableHead className="text-right">Action</TableHead>
 								</TableRow>
 							</TableHeader>
 							<TableBody>
@@ -382,7 +393,35 @@ export function EnbAccessRequestContent() {
 										<TableCell className="font-mono text-xs">
 											{row.entryNumber ?? row.bookNo ?? "—"}
 										</TableCell>
-										<TableCell>{outcomeBadge(row.outcome)}</TableCell>
+										<TableCell>
+											<div className="space-y-1">
+												{outcomeBadge(row.outcome)}
+												{row.outcome === "refused" && row.refusalReason ? (
+													<p className="text-muted-foreground text-[10px] leading-snug">
+														{row.refusalReason}
+													</p>
+												) : null}
+											</div>
+										</TableCell>
+										<TableCell className="text-right">
+											{row.outcome === "granted" ? (
+												<Button
+													type="button"
+													variant="secondary"
+													size="sm"
+													className="h-7 text-xs"
+													onClick={() => setViewRequest(row)}
+												>
+													View entries
+												</Button>
+											) : row.outcome === "pending" ? (
+												<span className="text-muted-foreground text-[10px]">
+													Awaiting notary
+												</span>
+											) : (
+												<span className="text-muted-foreground text-[10px]">—</span>
+											)}
+										</TableCell>
 									</TableRow>
 								))}
 							</TableBody>

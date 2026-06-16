@@ -5,46 +5,72 @@ import type {
 	EnbEntryLookupResult,
 	LookupEnbEntryForAccess,
 	SubmitVirtualEnbAccessRequest,
+	ViewGrantedEnbResult,
 } from "@repo/contracts"
 
-import { orpc as api } from "@/services/orpc/client"
+import { orpc, orpcClient } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-const orpcClient = api as any
+const api = orpc as any
 
 export function useEnbAccessMyRequestsQuery(enabled = true) {
 	return useQuery<EnbAccessRequest[]>({
-		queryKey: [...orpcClient.enbAccess.listMyRequests.key()],
-		queryFn: async () => {
-			const result = await orpcClient.enbAccess.listMyRequests()
-			return Array.isArray(result) ? (result as EnbAccessRequest[]) : []
-		},
-		enabled,
-		staleTime: 30 * 1000,
+		...api.enbAccess.listMyRequests.queryOptions({
+			enabled,
+			staleTime: 30 * 1000,
+		}),
 	})
 }
 
 export function useLookupEnbEntryMutation() {
 	return useMutation({
-		mutationFn: async (input: LookupEnbEntryForAccess) => {
-			const result = await orpcClient.enbAccess.lookupEntry(input)
-			return result as EnbEntryLookupResult
-		},
+		mutationFn: async (input: LookupEnbEntryForAccess) =>
+			(
+				orpcClient as {
+					enbAccess: {
+						lookupEntry: (input: LookupEnbEntryForAccess) => Promise<EnbEntryLookupResult>
+					}
+				}
+			).enbAccess.lookupEntry(input),
 	})
 }
 
 export function useSubmitVirtualEnbAccessMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: SubmitVirtualEnbAccessRequest) => {
-			const result = await orpcClient.enbAccess.submitVirtualRequest(input)
-			return result as EnbAccessRequest
-		},
+		mutationFn: async (input: SubmitVirtualEnbAccessRequest) =>
+			(
+				orpcClient as {
+					enbAccess: {
+						submitVirtualRequest: (
+							input: SubmitVirtualEnbAccessRequest
+						) => Promise<EnbAccessRequest>
+					}
+				}
+			).enbAccess.submitVirtualRequest(input),
 		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: orpcClient.enbAccess.listMyRequests.key() })
+			await queryClient.invalidateQueries({ queryKey: api.enbAccess.listMyRequests.key() })
 			await queryClient.invalidateQueries({
-				queryKey: orpcClient.registry.listEnbAccessRequests.key(),
+				queryKey: api.registry.listEnbAccessRequests.key(),
 			})
 		},
+	})
+}
+
+export function useViewGrantedEnbQuery(
+	requestId: string | null,
+	page: number,
+	pageSize = 10
+) {
+	return useQuery<ViewGrantedEnbResult>({
+		...api.enbAccess.viewGrantedEnb.queryOptions({
+			input: {
+				requestId: requestId ?? "",
+				limit: pageSize,
+				offset: (page - 1) * pageSize,
+			},
+			enabled: Boolean(requestId),
+			staleTime: 30 * 1000,
+		}),
 	})
 }

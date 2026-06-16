@@ -122,6 +122,8 @@ export type {
 	EnbEntryLookupResult,
 	LookupEnbEntryForAccess,
 	SubmitVirtualEnbAccessRequest,
+	ViewGrantedEnbInput,
+	ViewGrantedEnbResult,
 } from "./modules/v1/registry/enb-compliance.schema.js"
 export {
 	formatEnbEntryNumber,
