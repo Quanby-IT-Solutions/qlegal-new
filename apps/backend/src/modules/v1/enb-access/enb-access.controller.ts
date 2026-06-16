@@ -4,6 +4,7 @@ import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
+import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
@@ -49,7 +50,7 @@ export class EnbAccessController {
 	async lookupEntry(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.enbAccess.lookupEntry).handler(async ({ input, context }) => {
 			const ctx = resolveQlegalAuth(context, session, req)
-			return this.service.lookupEntry(ctx, input)
+			return runOrpcHandler(() => this.service.lookupEntry(ctx, input))
 		})
 	}
 
@@ -61,7 +62,7 @@ export class EnbAccessController {
 	async submitVirtualRequest(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.enbAccess.submitVirtualRequest).handler(async ({ input, context }) => {
 			const ctx = resolveQlegalAuth(context, session, req)
-			return this.service.submitVirtualRequest(ctx, input)
+			return runOrpcHandler(() => this.service.submitVirtualRequest(ctx, input))
 		})
 	}
 
@@ -69,7 +70,15 @@ export class EnbAccessController {
 	async listMyRequests(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.enbAccess.listMyRequests).handler(async ({ context }) => {
 			const ctx = resolveQlegalAuth(context, session, req)
-			return this.service.listMyRequests(ctx)
+			return runOrpcHandler(() => this.service.listMyRequests(ctx))
+		})
+	}
+
+	@Implement(v1.enbAccess.viewGrantedEnb)
+	async viewGrantedEnb(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.enbAccess.viewGrantedEnb).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.viewGrantedEnb(ctx, input))
 		})
 	}
 }

@@ -3,6 +3,7 @@ import { forwardRef, Module } from "@nestjs/common"
 import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 import { NotarizedPdfDeliveryModule } from "@/services/email/notarized-pdf-delivery.module"
 
+import { AppointmentsModule } from "../appointments/appointments.module"
 import { EnpDocumentTypesModule } from "../enp-document-types/enp-document-types.module"
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
@@ -20,6 +21,7 @@ import { QuicksignService } from "./quicksign.service"
 		EventsModule,
 		RegistryModule,
 		NotarizedPdfDeliveryModule,
+		forwardRef(() => AppointmentsModule),
 		forwardRef(() => SessionsModule),
 	],
 	controllers: [QuicksignController],

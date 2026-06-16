@@ -59,6 +59,7 @@ import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
 import { clientNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
+import { SiteSidebarHeaderNotices } from "@/features/navigation/components/site-sidebar-notices"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 interface ClientSidebarShellProps {
@@ -105,22 +106,13 @@ const clientQuickActions = [
 		href: "/find-notary" as Route,
 		icon: Calendar03FreeIcons,
 	},
-	{
-		label: "Upload Document",
-		href: "/upload-document" as Route,
-		icon: Upload04Icon,
-	},
-	{
-		label: "Find a Notary",
-		href: "/find-notary" as Route,
-		icon: Search01Icon,
-	},
 ]
 
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
 	"/legal-templates": Edit02Icon,
 	"/find-notary": Search01Icon,
+	"/upload-document": Upload04Icon,
 	"/appointments": Calendar03FreeIcons,
 	"/recordings": CameraVideoFreeIcons,
 	"/document-reviews": Edit02Icon,
@@ -419,13 +411,17 @@ export function ClientSidebarShell({ user, children }: ClientSidebarShellProps) 
 				</Sidebar>
 
 				<SidebarInset className="min-w-0">
-					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b px-4 backdrop-blur">
-						<SidebarTrigger />
-						<span className="font-poppins text-sm font-semibold md:hidden">Quanby Legal</span>
-						<div className="ml-auto flex items-center gap-2">
-							<ClientNotificationsMenu />
-							<ThemeSwitcher />
+					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-30 shrink-0 border-b backdrop-blur">
+						<div className="flex h-14 items-center gap-3 px-4">
+							<SidebarTrigger />
+							<span className="font-poppins text-sm font-semibold md:hidden">Quanby Legal</span>
+							<SiteSidebarHeaderNotices className="hidden min-w-0 flex-1 md:block" />
+							<div className="ml-auto flex shrink-0 items-center gap-2">
+								<ClientNotificationsMenu />
+								<ThemeSwitcher />
+							</div>
 						</div>
+						<SiteSidebarHeaderNotices className="px-4 has-[*[role=alert]]:pb-3 md:hidden" />
 					</header>
 
 					<main className="flex min-w-0 flex-1 flex-col overflow-x-hidden">

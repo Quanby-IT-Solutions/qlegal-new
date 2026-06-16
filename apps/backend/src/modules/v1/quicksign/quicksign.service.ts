@@ -33,6 +33,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
 
+import { AppointmentsService } from "../appointments/appointments.service"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertEnpSessionAccess } from "../auth-profile/lib/assert-enp-session-access"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -86,6 +87,8 @@ export class QuicksignService {
 		private readonly doconchainProvision: DoconchainProjectProvisionService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		private readonly events: EventsService,
+		@Inject(forwardRef(() => AppointmentsService))
+		private readonly appointments: AppointmentsService,
 		@Inject(forwardRef(() => SessionsService))
 		private readonly sessions: SessionsService,
 		@Inject(forwardRef(() => MeetingSignersService))
@@ -808,7 +811,9 @@ export class QuicksignService {
 			}
 		}
 
-		if (allSigned || dcCompleted) {
+		const signingComplete = allSigned || dcCompleted || row.status === "completed"
+
+		if (signingComplete) {
 			const now = new Date()
 			if (row.status !== "completed") {
 				await db
@@ -823,14 +828,14 @@ export class QuicksignService {
 
 		if (!appointmentId) {
 			return {
-				signingComplete: allSigned || dcCompleted || row.status === "completed",
+				signingComplete,
 				registrySynced: false,
 			}
 		}
 
 		let registrySynced = await this.hasRegistryActForAppointment(appointmentId, row.enpUserId)
 
-		if (dcCompleted && !registrySynced) {
+		if ((dcCompleted || allSigned) && !registrySynced) {
 			try {
 				const { created } = await this.registry.syncActsFromEndedMeeting({
 					appointmentId,
@@ -838,6 +843,7 @@ export class QuicksignService {
 					meetingEndedAt: new Date(),
 					onlyFileObjectId: row.documentFileObjectId ?? undefined,
 					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: allSigned,
 				})
 				if (created > 0) {
 					this.log.log(`QuickSign registry: ${created} act(s) for appointment ${appointmentId}`)
@@ -851,8 +857,22 @@ export class QuicksignService {
 			}
 		}
 
+		if (signingComplete) {
+			try {
+				await this.appointments.completeIenQuicksignAppointmentForNotarialBook(
+					appointmentId,
+					row.enpUserId
+				)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`IEN QuickSign notarial book completion for appointment ${appointmentId}: ${msg.slice(0, 280)}`
+				)
+			}
+		}
+
 		return {
-			signingComplete: allSigned || dcCompleted || row.status === "completed",
+			signingComplete,
 			registrySynced,
 		}
 	}

@@ -6,6 +6,8 @@ import {
 	EnbEntryLookupResultSchema,
 	LookupEnbEntryForAccessSchema,
 	SubmitVirtualEnbAccessRequestSchema,
+	ViewGrantedEnbInputSchema,
+	ViewGrantedEnbResultSchema,
 } from "../registry/enb-compliance.schema.js"
 
 export const enbAccessContract = {
@@ -37,4 +39,14 @@ export const enbAccessContract = {
 			tags: ["ENB Access"],
 		})
 		.output(z.array(EnbAccessRequestSchema)),
+
+	viewGrantedEnb: oc
+		.route({
+			method: "GET",
+			path: "/enb-access/granted/{requestId}/entries",
+			summary: "Read-only ENB entries after a granted virtual inspect/copy request",
+			tags: ["ENB Access"],
+		})
+		.input(ViewGrantedEnbInputSchema)
+		.output(ViewGrantedEnbResultSchema),
 }

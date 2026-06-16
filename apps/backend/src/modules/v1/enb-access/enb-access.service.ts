@@ -6,6 +6,8 @@ import type {
 	EnbEntryLookupResult,
 	LookupEnbEntryForAccess,
 	SubmitVirtualEnbAccessRequest,
+	ViewGrantedEnbInput,
+	ViewGrantedEnbResult,
 } from "@repo/contracts"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
@@ -39,5 +41,13 @@ export class EnbAccessService {
 	async listMyRequests(ctx: QlegalSessionContext | null): Promise<EnbAccessRequest[]> {
 		const requesterUserId = this.assertAuthenticated(ctx)
 		return this.registry.listEnbAccessRequestsForRequester(requesterUserId)
+	}
+
+	async viewGrantedEnb(
+		ctx: QlegalSessionContext | null,
+		input: ViewGrantedEnbInput
+	): Promise<ViewGrantedEnbResult> {
+		const requesterUserId = this.assertAuthenticated(ctx)
+		return this.registry.viewGrantedEnbForRequester(requesterUserId, input)
 	}
 }

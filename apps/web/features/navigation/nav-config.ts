@@ -19,6 +19,7 @@ export const clientNavItems: NavItem[] = [
 		shortLabel: "Find Notary",
 		href: "/find-notary" as Route,
 	},
+	{ label: "Upload Document", href: "/upload-document" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
 	{ label: "Recordings", href: "/recordings" as Route, overflow: true },
 	{
