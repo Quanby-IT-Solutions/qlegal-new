@@ -85,7 +85,14 @@ function governmentIdSuppressedBannerMessage(
 	return `Your government-issued ID expires in ${days} calendar day${days === 1 ? "" : "s"} (valid until ${expiryLabel}). Renew your ID and complete identity verification again.`
 }
 
-export function GovernmentIdExpiryNotice() {
+function expiryBannerClassName(variant: "header" | "sidebar") {
+	if (variant === "sidebar") {
+		return "border-destructive/40 bg-destructive/10 text-destructive flex min-w-0 flex-wrap items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs leading-snug font-medium sm:px-3 sm:py-2 sm:text-sm"
+	}
+	return "border-destructive/50 bg-destructive/15 text-destructive flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b px-4 py-2.5 text-center text-sm font-medium"
+}
+
+export function GovernmentIdExpiryNotice({ variant = "header" }: { variant?: "header" | "sidebar" }) {
 	const profileQ = useAuthProfileMeQuery()
 	const dismiss = useDismissGovernmentIdExpiryWarningMutation()
 	const snooze = useSnoozeGovernmentIdExpiryWarningMutation()
@@ -135,19 +142,13 @@ export function GovernmentIdExpiryNotice() {
 	return (
 		<>
 			{validation.blocked ? (
-				<div
-					role="alert"
-					className="border-destructive/50 bg-destructive/15 text-destructive flex items-center justify-center gap-2 border-b px-4 py-2.5 text-center text-sm font-medium"
-				>
-					<HugeiconsIcon icon={Alert02FreeIcons} className="size-4 shrink-0" strokeWidth={2} />
+				<div role="alert" className={expiryBannerClassName(variant)}>
+					<HugeiconsIcon icon={Alert02FreeIcons} className="size-3.5 shrink-0 sm:size-4" strokeWidth={2} />
 					<span>{blockedBody}</span>
 				</div>
 			) : suppressedBanner ? (
-				<div
-					role="alert"
-					className="border-destructive/50 bg-destructive/15 text-destructive flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b px-4 py-2.5 text-center text-sm font-medium"
-				>
-					<HugeiconsIcon icon={Alert02FreeIcons} className="size-4 shrink-0" strokeWidth={2} />
+				<div role="alert" className={expiryBannerClassName(variant)}>
+					<HugeiconsIcon icon={Alert02FreeIcons} className="size-3.5 shrink-0 sm:size-4" strokeWidth={2} />
 					<span>{governmentIdSuppressedBannerMessage(validation, expiryLabel)}</span>
 					<Link href="/profile?focus=kyc" className="font-semibold underline underline-offset-2">
 						Identity verification
