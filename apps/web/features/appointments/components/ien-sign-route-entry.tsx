@@ -30,6 +30,7 @@ import {
 	useResolveIenSignUrlMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
+import { IenPresenceGate } from "@/features/appointments/components/ien-presence-gate"
 import { IEN_ATTESTATION_ROLE_LABELS } from "@/features/appointments/lib/ien-attestation-texts"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
@@ -68,7 +69,12 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const [acknowledged, setAcknowledged] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
 	const [redirecting, setRedirecting] = React.useState(false)
+	const [presenceGateRequired, setPresenceGateRequired] = React.useState(false)
 	const redirectAttemptedRef = React.useRef(false)
+
+	// The IEN sign page is only reached for in-person QuickSign; gate signing behind the
+	// mutual liveness + proximity presence check before resolving the DocOnChain sign URL.
+	const isInPersonQuickSign = apt?.sessionMode === "in_person" && apt?.kind === "quicksign"
 
 	const returnPath = React.useMemo(() => {
 		const params = new URLSearchParams()
@@ -124,8 +130,22 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 
 	React.useEffect(() => {
 		if (!userId || !documentFileId || !userAttested || attestationsQ.isPending) return
+		// Wait for the appointment so we know whether the presence gate applies.
+		if (!apt) return
+		if (isInPersonQuickSign) {
+			setPresenceGateRequired(true)
+			return
+		}
 		void redirectToSign()
-	}, [attestationsQ.isPending, documentFileId, redirectToSign, userAttested, userId])
+	}, [
+		apt,
+		attestationsQ.isPending,
+		documentFileId,
+		isInPersonQuickSign,
+		redirectToSign,
+		userAttested,
+		userId,
+	])
 
 	async function handleContinue() {
 		if (!documentFileId) {
@@ -141,6 +161,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				acknowledged: true,
 			})
 			redirectAttemptedRef.current = false
+			if (isInPersonQuickSign) {
+				setPresenceGateRequired(true)
+				return
+			}
 			await redirectToSign()
 		} catch (e) {
 			setError(getOrpcMutationErrorMessage(e))
@@ -175,6 +199,19 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				<Spinner />
 				{userAttested ? "Opening document signing…" : "Loading…"}
 			</div>
+		)
+	}
+
+	if (presenceGateRequired && !redirecting) {
+		return (
+			<IenPresenceGate
+				appointmentId={appointmentId}
+				role={role}
+				onGateOpen={() => {
+					redirectAttemptedRef.current = false
+					void redirectToSign()
+				}}
+			/>
 		)
 	}
 

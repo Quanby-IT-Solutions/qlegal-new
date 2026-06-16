@@ -25,6 +25,7 @@ import {
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
+import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
@@ -240,6 +241,17 @@ export class IenAttestationService {
 				attestationRequired: true,
 				attestationComplete: false,
 			}
+		}
+
+		// Hard mutual presence gate: both parties must have a fresh liveness pass + be nearby
+		// before either signing document opens. Re-checked here so the client cannot skip the
+		// UI gate by calling resolve directly.
+		const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
+		if (!gateOpen) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Complete the in-person presence check (liveness + proximity to the other party) before opening the document to sign.",
+			})
 		}
 
 		const signDocumentUrl = await this.resolveDoconchainSignUrl(project, apt, role, ctx.userId)

@@ -90,6 +90,13 @@ export type {
 	VerifyLocationResult,
 } from "./modules/v1/sessions/location-verification.schema.js"
 export type {
+	CapturePresenceInput,
+	PresenceBlockedReason,
+	PresenceCaptureResult,
+	PresenceStatusInput,
+	PresenceStatusResult,
+} from "./modules/v1/sessions/session-presence.schema.js"
+export type {
 	CreateQuicksignProject,
 	QuicksignErrorCode,
 	QuicksignProject,

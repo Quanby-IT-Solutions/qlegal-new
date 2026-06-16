@@ -2,7 +2,7 @@
 import "dotenv/config"
 
 import { hashPassword } from "better-auth/crypto"
-import { inArray, or } from "drizzle-orm"
+import { and, inArray, notInArray, or } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/node-postgres"
 import { Pool } from "pg"
 
@@ -332,10 +332,17 @@ async function seedDatabase() {
 	]
 
 	const seededUserIds = seedUsers.map(user => user.id)
+	const seededUserEmails = seedUsers.map(user => user.email)
 	const seededTicketEmails = seedTickets.map(ticket => ticket.email)
 
 	try {
 		await db.transaction(async tx => {
+			// Dev bootstrap (better-auth sign-up) may create users with the same emails but
+			// different IDs; remove them so seed IDs and foreign keys stay stable.
+			await tx
+				.delete(users)
+				.where(and(inArray(users.email, seededUserEmails), notInArray(users.id, seededUserIds)))
+
 			for (const user of seedUsers) {
 				await tx
 					.insert(users)
