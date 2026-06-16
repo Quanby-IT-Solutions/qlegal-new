@@ -367,28 +367,29 @@ export interface VerificationAndCertificationAgainstForumShoppingData {
 	idNumber: string
 }
 
-export const defaultVerificationAndCertificationAgainstForumShopping: VerificationAndCertificationAgainstForumShoppingData = {
-	city: "Quezon City",
-	affiantName: "",
-	legalAge: "",
-	civilStatus: "single",
-	address: "",
-	complaintDescription:
-		"That I am the complainant in the above-entitled administrative case, and I have caused the preparation of the foregoing formal charge and affidavit; I have read and understood its content and the same are true and correct to my own personal knowledge and based on authentic records.",
-	noOtherActionStatement:
-		"That I have not commenced any other case/action or proceeding involving the same issues before this office, the different People's Law Enforcement Board of other Cities/Municipalities, the NAPOLCOM or other PNP administrative and disciplinary authority/machinery, and that to the best of my knowledge no such action or other Cities/Municipalities, the NAPOLCOM or the PNP administrative and disciplinary authority/machinery.",
-	undertakingStatement:
-		"That if I should thereafter learn a similar action or proceedings has been filed or is pending before this office, the different People's Law Enforcement Board of other Cities/Municipalities, the NAPOLCOM or other PNP administrative/disciplinary authority/machinery I undertake to promptly inform the said office/agencies of that fact within five (5) days therefrom.",
-	signatureDay: "",
-	signatureMonth: "",
-	signatureYear: "",
-	signatureCity: "Quezon City, Metro Manila",
-	subscribedDay: "",
-	subscribedMonth: "",
-	subscribedYear: "",
-	idType: "competent proof of identity",
-	idNumber: "",
-}
+export const defaultVerificationAndCertificationAgainstForumShopping: VerificationAndCertificationAgainstForumShoppingData =
+	{
+		city: "Quezon City",
+		affiantName: "",
+		legalAge: "",
+		civilStatus: "single",
+		address: "",
+		complaintDescription:
+			"That I am the complainant in the above-entitled administrative case, and I have caused the preparation of the foregoing formal charge and affidavit; I have read and understood its content and the same are true and correct to my own personal knowledge and based on authentic records.",
+		noOtherActionStatement:
+			"That I have not commenced any other case/action or proceeding involving the same issues before this office, the different People's Law Enforcement Board of other Cities/Municipalities, the NAPOLCOM or other PNP administrative and disciplinary authority/machinery, and that to the best of my knowledge no such action or other Cities/Municipalities, the NAPOLCOM or the PNP administrative and disciplinary authority/machinery.",
+		undertakingStatement:
+			"That if I should thereafter learn a similar action or proceedings has been filed or is pending before this office, the different People's Law Enforcement Board of other Cities/Municipalities, the NAPOLCOM or other PNP administrative/disciplinary authority/machinery I undertake to promptly inform the said office/agencies of that fact within five (5) days therefrom.",
+		signatureDay: "",
+		signatureMonth: "",
+		signatureYear: "",
+		signatureCity: "Quezon City, Metro Manila",
+		subscribedDay: "",
+		subscribedMonth: "",
+		subscribedYear: "",
+		idType: "competent proof of identity",
+		idNumber: "",
+	}
 
 export interface PetitionForVoluntaryConfinementTreatmentData {
 	branch: string
@@ -417,32 +418,33 @@ export interface PetitionForVoluntaryConfinementTreatmentData {
 	verificationCtcIssuedAt: string
 }
 
-export const defaultPetitionForVoluntaryConfinementTreatment: PetitionForVoluntaryConfinementTreatmentData = {
-	branch: "",
-	spNo: "",
-	executiveDirectorName: "Undersecretary EDGAR C. GALVANTE",
-	drugDependentName: "",
-	dependentResidence: "",
-	applicationDate: "",
-	examinationDate: "",
-	doctorName: "",
-	rehabCenterName: "",
-	rehabCenterAddress: "",
-	temporaryConfinementFacility: "",
-	petitionMonth: "",
-	petitionDay: "",
-	petitionYear: "",
-	attorneyName: "",
-	representativeName: "",
-	verificationAffiantName: "",
-	verificationLegalAge: "",
-	subscribedDay: "",
-	subscribedMonth: "",
-	subscribedYear: "",
-	verificationCtcNo: "",
-	verificationCtcIssuedOn: "",
-	verificationCtcIssuedAt: "",
-}
+export const defaultPetitionForVoluntaryConfinementTreatment: PetitionForVoluntaryConfinementTreatmentData =
+	{
+		branch: "",
+		spNo: "",
+		executiveDirectorName: "Undersecretary EDGAR C. GALVANTE",
+		drugDependentName: "",
+		dependentResidence: "",
+		applicationDate: "",
+		examinationDate: "",
+		doctorName: "",
+		rehabCenterName: "",
+		rehabCenterAddress: "",
+		temporaryConfinementFacility: "",
+		petitionMonth: "",
+		petitionDay: "",
+		petitionYear: "",
+		attorneyName: "",
+		representativeName: "",
+		verificationAffiantName: "",
+		verificationLegalAge: "",
+		subscribedDay: "",
+		subscribedMonth: "",
+		subscribedYear: "",
+		verificationCtcNo: "",
+		verificationCtcIssuedOn: "",
+		verificationCtcIssuedAt: "",
+	}
 
 export interface GsisBoardOfTrusteesPetitionData {
 	caseTitle: string
@@ -806,42 +808,43 @@ export interface AffidavitOfUndertakingPsaBirthMarriageCertificateData {
 	idNumber: string
 }
 
-export const defaultAffidavitOfUndertakingPsaBirthMarriageCertificate: AffidavitOfUndertakingPsaBirthMarriageCertificateData = {
-	cityMunicipality: "",
-	affiantSurname: "",
-	affiantGivenName: "",
-	affiantMiddleName: "",
-	affiantSuffix: "",
-	affiantAddress: "",
-	affiantLegalAge: "",
-	affiantCitizenship: "Filipino",
-	applicantType: "New Applicant",
-	barExaminationYear: "2026",
-	noBirthRecord: false,
-	recentlyMarriedNoMarriageCertificate: false,
-	needsCorrectionEntries: false,
-	correctionRows: [
-		{ category: "", incorrectEntry: "", correctEntry: "" },
-		{ category: "", incorrectEntry: "", correctEntry: "" },
-		{ category: "", incorrectEntry: "", correctEntry: "" },
-		{ category: "", incorrectEntry: "", correctEntry: "" },
-	],
-	filingDate: "",
-	filingOfficeType: "LCR",
-	filingPlace: "",
-	proofOfFilingDescription: "attached proof of filing",
-	submitByDate: "October 13, 2026 (Tuesday)",
-	witnessDay: "",
-	witnessMonth: "",
-	witnessYear: "",
-	witnessCityMunicipality: "",
-	subscribedDay: "",
-	subscribedMonth: "",
-	subscribedYear: "",
-	subscribedCityMunicipality: "",
-	idType: "Driver's License",
-	idNumber: "",
-}
+export const defaultAffidavitOfUndertakingPsaBirthMarriageCertificate: AffidavitOfUndertakingPsaBirthMarriageCertificateData =
+	{
+		cityMunicipality: "",
+		affiantSurname: "",
+		affiantGivenName: "",
+		affiantMiddleName: "",
+		affiantSuffix: "",
+		affiantAddress: "",
+		affiantLegalAge: "",
+		affiantCitizenship: "Filipino",
+		applicantType: "New Applicant",
+		barExaminationYear: "2026",
+		noBirthRecord: false,
+		recentlyMarriedNoMarriageCertificate: false,
+		needsCorrectionEntries: false,
+		correctionRows: [
+			{ category: "", incorrectEntry: "", correctEntry: "" },
+			{ category: "", incorrectEntry: "", correctEntry: "" },
+			{ category: "", incorrectEntry: "", correctEntry: "" },
+			{ category: "", incorrectEntry: "", correctEntry: "" },
+		],
+		filingDate: "",
+		filingOfficeType: "LCR",
+		filingPlace: "",
+		proofOfFilingDescription: "attached proof of filing",
+		submitByDate: "October 13, 2026 (Tuesday)",
+		witnessDay: "",
+		witnessMonth: "",
+		witnessYear: "",
+		witnessCityMunicipality: "",
+		subscribedDay: "",
+		subscribedMonth: "",
+		subscribedYear: "",
+		subscribedCityMunicipality: "",
+		idType: "Driver's License",
+		idNumber: "",
+	}
 
 export interface UndertakingPaymentRow {
 	name: string
@@ -1200,7 +1203,8 @@ export const defaultSpecialPowerOfAttorney: SpecialPowerOfAttorneyData = {
 	principalMaritalStatus: "single",
 	agentName: "",
 	agentPostalAddress: "",
-	powersGranted: "to execute and perform every act necessary to render effective the power to sell the foregoing properties",
+	powersGranted:
+		"to execute and perform every act necessary to render effective the power to sell the foregoing properties",
 	propertyDescription: "property more particularly described as follows:",
 	executionDay: "",
 	executionMonth: "",

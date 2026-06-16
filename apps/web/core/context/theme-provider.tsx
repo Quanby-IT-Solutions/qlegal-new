@@ -1,17 +1,8 @@
 "use client"
 
-import {
-	createContext,
-	useCallback,
-	useContext,
-	type ReactNode,
-} from "react"
+import { createContext, useCallback, useContext, type ReactNode } from "react"
+import { ThemeProvider as NextThemesProvider, useTheme, type ThemeProviderProps } from "next-themes"
 import { flushSync } from "react-dom"
-import {
-	ThemeProvider as NextThemesProvider,
-	useTheme,
-	type ThemeProviderProps,
-} from "next-themes"
 
 type ThemeTransitionContextValue = {
 	setThemeWithTransition: (theme: string) => void

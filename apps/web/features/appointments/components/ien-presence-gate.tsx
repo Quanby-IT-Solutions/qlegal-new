@@ -12,7 +12,11 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "motion/react"
 import { toast } from "sonner"
 
-import type { IenAttestationRole, PresenceStatusResult, VerifyLocationResult } from "@repo/contracts"
+import type {
+	IenAttestationRole,
+	PresenceStatusResult,
+	VerifyLocationResult,
+} from "@repo/contracts"
 
 import { Logo } from "@/core/components/logo"
 import { Button } from "@/core/components/ui/button"
@@ -23,9 +27,9 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
-import { cn } from "@/core/lib/utils"
 import { useGeolocation } from "@/core/hooks/use-geolocation"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 import {
 	useSessionLivenessStatusQuery,
 	useStartHostedLivenessMutation,
@@ -83,7 +87,11 @@ function PresenceStepIndicator({ steps }: { steps: PresenceStep[] }) {
 									)}
 								>
 									{isComplete ? (
-										<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-4" strokeWidth={2} />
+										<HugeiconsIcon
+											icon={CheckmarkCircle02Icon}
+											className="size-4"
+											strokeWidth={2}
+										/>
 									) : (
 										i + 1
 									)}
@@ -373,7 +381,10 @@ export function IenPresenceGate({ appointmentId, role, onGateOpen }: IenPresence
 
 	const showLivenessRetry = !livenessVerified && error && !startLiveness.isPending
 	const showRecapture =
-		livenessVerified && !selfCaptured && !capturing && (error || presence?.blockedReason === "too_far")
+		livenessVerified &&
+		!selfCaptured &&
+		!capturing &&
+		(error || presence?.blockedReason === "too_far")
 
 	function handleRecapture() {
 		setError(null)
@@ -400,9 +411,7 @@ export function IenPresenceGate({ appointmentId, role, onGateOpen }: IenPresence
 							/>
 						}
 					>
-						<p>
-							They need to complete verification on their device. This updates automatically.
-						</p>
+						<p>They need to complete verification on their device. This updates automatically.</p>
 					</StatusPanel>
 				)
 			case "counterpart_stale":
@@ -430,7 +439,11 @@ export function IenPresenceGate({ appointmentId, role, onGateOpen }: IenPresence
 						variant="error"
 						title="Too far apart"
 						icon={
-							<HugeiconsIcon icon={MapPinFreeIcons} className="text-destructive size-5" strokeWidth={2} />
+							<HugeiconsIcon
+								icon={MapPinFreeIcons}
+								className="text-destructive size-5"
+								strokeWidth={2}
+							/>
 						}
 					>
 						<p>
@@ -455,7 +468,9 @@ export function IenPresenceGate({ appointmentId, role, onGateOpen }: IenPresence
 	}
 
 	const showGeneralError =
-		error && presence?.blockedReason !== "too_far" && !(selfCaptured && presence?.counterpartRequired)
+		error &&
+		presence?.blockedReason !== "too_far" &&
+		!(selfCaptured && presence?.counterpartRequired)
 
 	return (
 		<div className="fixed inset-0 z-10 flex items-center justify-center overflow-hidden overscroll-none px-4 py-4 sm:px-6 sm:py-6">
@@ -512,7 +527,7 @@ export function IenPresenceGate({ appointmentId, role, onGateOpen }: IenPresence
 					/>
 
 					<CardHeader className="space-y-2 pb-1 sm:space-y-3 sm:pb-2">
-						<span className="border-border bg-(--background)/60 text-muted-foreground inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] tracking-wide uppercase backdrop-blur sm:text-[11px]">
+						<span className="border-border text-muted-foreground inline-flex w-fit items-center gap-1.5 rounded-full border bg-(--background)/60 px-2.5 py-1 font-mono text-[10px] tracking-wide uppercase backdrop-blur sm:text-[11px]">
 							<span
 								className="bg-chart-5 inline-flex size-1.5 animate-pulse rounded-full"
 								aria-hidden="true"
@@ -547,13 +562,24 @@ export function IenPresenceGate({ appointmentId, role, onGateOpen }: IenPresence
 						</div>
 
 						{showLivenessRetry ? (
-							<Button type="button" size="sm" className="w-full" onClick={() => void runHostedLiveness()}>
+							<Button
+								type="button"
+								size="sm"
+								className="w-full"
+								onClick={() => void runHostedLiveness()}
+							>
 								Retry liveness check
 							</Button>
 						) : null}
 
 						{showRecapture && presence?.blockedReason !== "too_far" ? (
-							<Button type="button" variant="outline" size="sm" className="w-full" onClick={handleRecapture}>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								className="w-full"
+								onClick={handleRecapture}
+							>
 								Re-capture my location
 							</Button>
 						) : null}
@@ -588,7 +614,11 @@ export function IenPresenceGate({ appointmentId, role, onGateOpen }: IenPresence
 								variant="error"
 								title="Something went wrong"
 								icon={
-									<HugeiconsIcon icon={AlertCircleFreeIcons} className="text-destructive size-5" strokeWidth={2} />
+									<HugeiconsIcon
+										icon={AlertCircleFreeIcons}
+										className="text-destructive size-5"
+										strokeWidth={2}
+									/>
 								}
 							>
 								<p role="alert">{error}</p>

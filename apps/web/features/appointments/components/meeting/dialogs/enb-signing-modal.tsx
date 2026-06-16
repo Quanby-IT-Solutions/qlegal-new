@@ -133,7 +133,7 @@ export function EnbSigningModal({
 								disabled={Boolean(signingRequestId)}
 							/>
 						) : (
-							<div className="space-y-2 rounded-lg border bg-muted/30 p-4">
+							<div className="bg-muted/30 space-y-2 rounded-lg border p-4">
 								<p className="text-sm font-medium">Acknowledgment</p>
 								<div className="bg-background max-h-56 overflow-y-auto rounded-md border px-3 py-2">
 									<p className="text-sm leading-relaxed">{ENB_ACK_TEXT}</p>

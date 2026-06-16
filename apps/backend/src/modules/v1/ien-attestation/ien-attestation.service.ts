@@ -25,10 +25,10 @@ import {
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
-import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
+import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
 
 type AppointmentRow = typeof appointments.$inferSelect
 

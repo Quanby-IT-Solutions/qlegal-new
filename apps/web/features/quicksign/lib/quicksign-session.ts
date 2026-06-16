@@ -222,7 +222,9 @@ export function buildQuickSignStateFromProject(
 		projectId: project.id,
 		projectRef: formatQuicksignProjectLabel(project.id),
 		documentFileId:
-			samePersisted && persisted?.documentFileId ? persisted.documentFileId : project.documentFileId,
+			samePersisted && persisted?.documentFileId
+				? persisted.documentFileId
+				: project.documentFileId,
 		upload: {
 			file: null,
 			fileName:

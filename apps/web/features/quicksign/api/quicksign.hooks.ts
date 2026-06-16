@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type { CreateQuicksignProject, EnpDocumentType } from "@repo/contracts"
 
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 type QuicksignAddSignerInput = {
 	id: string

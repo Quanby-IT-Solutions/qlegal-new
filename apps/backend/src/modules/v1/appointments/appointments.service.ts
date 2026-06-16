@@ -2931,7 +2931,10 @@ export class AppointmentsService {
 				declineReason: row.declineReason,
 				quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
 				quoteNotes: row.quoteNotes,
-				quoteTotalPhp: row.quoteSentAt != null ? (feeTotalMap.get(row.id) ?? 0) : null,
+				quoteTotalPhp:
+					row.quoteSentAt !== null && row.quoteSentAt !== undefined
+						? (feeTotalMap.get(row.id) ?? 0)
+						: null,
 				documentsCount: countMap.get(row.id) ?? 0,
 				canStart,
 				canRejoin: computeCanRejoin(row.status),

@@ -4,8 +4,8 @@ import { and, asc, desc, eq, max, sql } from "drizzle-orm"
 
 import type { QuicksignErrorCode, QuicksignProject } from "@repo/contracts"
 import {
-	appointmentDocumentTypes,
 	appointmentDocuments,
+	appointmentDocumentTypes,
 	appointments,
 	clientProfiles,
 	documentReviewRequestFiles,
@@ -36,8 +36,8 @@ import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.conf
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertEnpSessionAccess } from "../auth-profile/lib/assert-enp-session-access"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
-import { EventsService } from "../events/events.service"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
+import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { RegistryService } from "../registry/registry.service"

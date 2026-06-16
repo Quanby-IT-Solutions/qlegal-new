@@ -7,9 +7,9 @@ import { toast } from "sonner"
 import type { EnbAccessRequest, RegistryAct as RegistryActApi, UserProfile } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
 	useEnbAccessRequestsQuery,

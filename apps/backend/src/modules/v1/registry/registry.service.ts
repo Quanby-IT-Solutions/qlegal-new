@@ -2435,8 +2435,7 @@ export class RegistryService {
 								entryRequested: input.ctcCompliance!.entryRequested.trim(),
 								lawEnforcementCourtOrderAttached:
 									input.ctcCompliance!.lawEnforcementCourtOrderAttached,
-								lawEnforcementNotes:
-									input.ctcCompliance!.lawEnforcementNotes?.trim() || null,
+								lawEnforcementNotes: input.ctcCompliance!.lawEnforcementNotes?.trim() || null,
 								paymentMethod: input.ctcCompliance!.paymentMethod,
 							}
 						: existing.ctcComplianceForm,
@@ -2534,7 +2533,7 @@ export class RegistryService {
 		row: typeof enbAccessRequests.$inferSelect,
 		registryActTitle: string | null,
 		entryNumber: string | null,
-		ctcPaymentStatus: typeof paymentIntents.$inferSelect["status"] | null = null
+		ctcPaymentStatus: (typeof paymentIntents.$inferSelect)["status"] | null = null
 	): EnbAccessRequest {
 		return {
 			id: row.id,

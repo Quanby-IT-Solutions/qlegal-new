@@ -242,7 +242,8 @@ export class SessionPresenceService {
 			})
 		}
 
-		const locationOk = (await getRecentAllowedLocationAudit(ctx.userId, input.appointmentId)) !== null
+		const locationOk =
+			(await getRecentAllowedLocationAudit(ctx.userId, input.appointmentId)) !== null
 		if (!locationOk) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Verify your location before capturing your presence.",
@@ -264,7 +265,12 @@ export class SessionPresenceService {
 
 		await db
 			.insert(sessionPresenceCaptures)
-			.values({ id: randomUUID(), appointmentId: input.appointmentId, userId: ctx.userId, ...values })
+			.values({
+				id: randomUUID(),
+				appointmentId: input.appointmentId,
+				userId: ctx.userId,
+				...values,
+			})
 			.onConflictDoUpdate({
 				target: [sessionPresenceCaptures.appointmentId, sessionPresenceCaptures.userId],
 				set: values,
@@ -288,10 +294,7 @@ export class SessionPresenceService {
 	}
 
 	/** Mirror the computed distance/proximity onto the persisted rows for audit/inspection. */
-	private async persistComputed(
-		appointmentId: string,
-		state: PresenceStatusResult
-	): Promise<void> {
+	private async persistComputed(appointmentId: string, state: PresenceStatusResult): Promise<void> {
 		try {
 			await db
 				.update(sessionPresenceCaptures)

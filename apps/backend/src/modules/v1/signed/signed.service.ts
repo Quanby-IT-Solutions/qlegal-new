@@ -257,8 +257,7 @@ export class SignedService {
 							requesterPaymentMethod: ctc.requesterPaymentMethod ?? null,
 							paymentRequired: ctc.requesterPaymentMethod === "online",
 							paymentPaid:
-								ctc.requesterPaymentMethod !== "online" ||
-								ctc.paymentStatus === "succeeded",
+								ctc.requesterPaymentMethod !== "online" || ctc.paymentStatus === "succeeded",
 							paymentStatus: ctc.paymentStatus ?? null,
 						}
 					: null,

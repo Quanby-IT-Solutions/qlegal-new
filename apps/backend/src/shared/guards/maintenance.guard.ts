@@ -72,9 +72,7 @@ export class MaintenanceGuard implements CanActivate {
 		if (isBypassPath(url)) return true
 
 		const envOn = process.env.MAINTENANCE_MODE?.toLowerCase() === "true"
-		const { enabled, message } = envOn
-			? { enabled: true, message: null }
-			: await readMode()
+		const { enabled, message } = envOn ? { enabled: true, message: null } : await readMode()
 
 		if (!enabled) return true
 

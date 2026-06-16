@@ -137,7 +137,11 @@ export function CtcGrantComplianceDialog({
 	}
 
 	return (
-		<Dialog open={open} disablePointerDismissal onOpenChange={next => !isSubmitting && onOpenChange(next)}>
+		<Dialog
+			open={open}
+			disablePointerDismissal
+			onOpenChange={next => !isSubmitting && onOpenChange(next)}
+		>
 			<DialogContent
 				className="flex max-h-[92vh] max-w-[min(100vw-1.5rem,56rem)] flex-col gap-5 overflow-y-auto p-6 sm:max-w-[min(100vw-2rem,56rem)] sm:p-8"
 				showCloseButton={!isSubmitting}
@@ -145,9 +149,9 @@ export function CtcGrantComplianceDialog({
 				<DialogHeader className="text-left">
 					<DialogTitle>Certified true copy — compliance form</DialogTitle>
 					<DialogDescription className="text-sm leading-relaxed">
-						Complete this form and sign as the Electronic Notary Public before granting the certified
-						true copy request from {request.requesterName}. The client&apos;s identity was verified
-						through eKYC at request time; your signature attests this ENB access log entry.
+						Complete this form and sign as the Electronic Notary Public before granting the
+						certified true copy request from {request.requesterName}. The client&apos;s identity was
+						verified through eKYC at request time; your signature attests this ENB access log entry.
 					</DialogDescription>
 				</DialogHeader>
 
@@ -262,7 +266,9 @@ export function CtcGrantComplianceDialog({
 							<FormRow label="Payment (cash or online)">
 								<Select
 									value={form.paymentMethod}
-									onValueChange={v => patch("paymentMethod", v as CtcComplianceForm["paymentMethod"])}
+									onValueChange={v =>
+										patch("paymentMethod", v as CtcComplianceForm["paymentMethod"])
+									}
 									disabled={isSubmitting}
 								>
 									<SelectTrigger className="h-10 w-full max-w-xs text-sm">
@@ -324,12 +330,7 @@ export function CtcGrantComplianceDialog({
 						Cancel
 					</Button>
 					{mode === "grant" ? (
-						<Button
-							type="button"
-							size="sm"
-							disabled={isSubmitting}
-							onClick={() => submitGrant()}
-						>
+						<Button type="button" size="sm" disabled={isSubmitting} onClick={() => submitGrant()}>
 							{isSubmitting ? "Granting…" : "Grant certified true copy"}
 						</Button>
 					) : (

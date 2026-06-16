@@ -9,9 +9,9 @@ export function tlpePaymentLinkConfigured(): boolean {
 export function tlpeConfigured(): boolean {
 	return Boolean(
 		env.TLPE_AUTHORIZATION?.trim() &&
-			env.TLPE_SECRET?.trim() &&
-			env.TLPE_API_URL?.trim() &&
-			env.TLPE_PAYMENT_LINK_URL?.trim()
+		env.TLPE_SECRET?.trim() &&
+		env.TLPE_API_URL?.trim() &&
+		env.TLPE_PAYMENT_LINK_URL?.trim()
 	)
 }
 
