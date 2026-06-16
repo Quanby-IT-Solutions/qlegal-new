@@ -92,7 +92,11 @@ function expiryBannerClassName(variant: "header" | "sidebar") {
 	return "border-destructive/50 bg-destructive/15 text-destructive flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b px-4 py-2.5 text-center text-sm font-medium"
 }
 
-export function GovernmentIdExpiryNotice({ variant = "header" }: { variant?: "header" | "sidebar" }) {
+export function GovernmentIdExpiryNotice({
+	variant = "header",
+}: {
+	variant?: "header" | "sidebar"
+}) {
 	const profileQ = useAuthProfileMeQuery()
 	const dismiss = useDismissGovernmentIdExpiryWarningMutation()
 	const snooze = useSnoozeGovernmentIdExpiryWarningMutation()
@@ -143,12 +147,20 @@ export function GovernmentIdExpiryNotice({ variant = "header" }: { variant?: "he
 		<>
 			{validation.blocked ? (
 				<div role="alert" className={expiryBannerClassName(variant)}>
-					<HugeiconsIcon icon={Alert02FreeIcons} className="size-3.5 shrink-0 sm:size-4" strokeWidth={2} />
+					<HugeiconsIcon
+						icon={Alert02FreeIcons}
+						className="size-3.5 shrink-0 sm:size-4"
+						strokeWidth={2}
+					/>
 					<span>{blockedBody}</span>
 				</div>
 			) : suppressedBanner ? (
 				<div role="alert" className={expiryBannerClassName(variant)}>
-					<HugeiconsIcon icon={Alert02FreeIcons} className="size-3.5 shrink-0 sm:size-4" strokeWidth={2} />
+					<HugeiconsIcon
+						icon={Alert02FreeIcons}
+						className="size-3.5 shrink-0 sm:size-4"
+						strokeWidth={2}
+					/>
 					<span>{governmentIdSuppressedBannerMessage(validation, expiryLabel)}</span>
 					<Link href="/profile?focus=kyc" className="font-semibold underline underline-offset-2">
 						Identity verification

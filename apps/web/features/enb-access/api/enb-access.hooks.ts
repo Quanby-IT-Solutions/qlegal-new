@@ -57,11 +57,7 @@ export function useSubmitVirtualEnbAccessMutation() {
 	})
 }
 
-export function useViewGrantedEnbQuery(
-	requestId: string | null,
-	page: number,
-	pageSize = 10
-) {
+export function useViewGrantedEnbQuery(requestId: string | null, page: number, pageSize = 10) {
 	return useQuery<ViewGrantedEnbResult>({
 		...api.enbAccess.viewGrantedEnb.queryOptions({
 			input: {

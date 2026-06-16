@@ -57,9 +57,9 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
+import { SiteSidebarHeaderNotices } from "@/features/navigation/components/site-sidebar-notices"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
 import { clientNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
-import { SiteSidebarHeaderNotices } from "@/features/navigation/components/site-sidebar-notices"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 interface ClientSidebarShellProps {

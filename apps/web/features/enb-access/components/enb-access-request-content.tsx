@@ -415,9 +415,7 @@ export function EnbAccessRequestContent() {
 													View entries
 												</Button>
 											) : row.outcome === "pending" ? (
-												<span className="text-muted-foreground text-[10px]">
-													Awaiting notary
-												</span>
+												<span className="text-muted-foreground text-[10px]">Awaiting notary</span>
 											) : (
 												<span className="text-muted-foreground text-[10px]">—</span>
 											)}

@@ -2400,10 +2400,7 @@ export class RegistryService {
 		}
 
 		const scope = req.registryActId ? ("entry" as const) : ("book" as const)
-		const conditions = [
-			eq(registryActs.enpUserId, req.enpUserId),
-			eq(registryActs.bookNo, bookNo),
-		]
+		const conditions = [eq(registryActs.enpUserId, req.enpUserId), eq(registryActs.bookNo, bookNo)]
 		if (req.registryActId) {
 			conditions.push(eq(registryActs.id, req.registryActId))
 		}
@@ -2435,8 +2432,7 @@ export class RegistryService {
 			.offset(offset)
 
 		const enpName = await this.loadEnpDisplayName(req.enpUserId)
-		const entryNumber =
-			scope === "entry" && rows[0] ? entryNumberForRow(rows[0]) : null
+		const entryNumber = scope === "entry" && rows[0] ? entryNumberForRow(rows[0]) : null
 
 		return {
 			requestId: req.id,

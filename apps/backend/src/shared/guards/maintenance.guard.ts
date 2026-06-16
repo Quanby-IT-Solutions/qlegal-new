@@ -44,12 +44,7 @@ function isBypassPath(url: string): boolean {
 
 function isMissingMaintenanceModeTable(error: unknown): boolean {
 	const cause = error instanceof Error && "cause" in error ? error.cause : error
-	return (
-		typeof cause === "object" &&
-		cause !== null &&
-		"code" in cause &&
-		cause.code === "42P01"
-	)
+	return typeof cause === "object" && cause !== null && "code" in cause && cause.code === "42P01"
 }
 
 async function readMode(): Promise<{ enabled: boolean; message: string | null }> {

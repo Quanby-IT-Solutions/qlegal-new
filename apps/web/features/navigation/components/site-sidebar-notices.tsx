@@ -1,8 +1,8 @@
 "use client"
 
+import { cn } from "@/core/lib/utils"
 import { EnpCommissionExpiryNotice } from "@/features/dashboard/components/enp-commission-expiry-notice"
 import { GovernmentIdExpiryNotice } from "@/features/dashboard/components/government-id-expiry-notice"
-import { cn } from "@/core/lib/utils"
 
 export function SiteSidebarHeaderNotices({ className }: { className?: string }) {
 	return (
