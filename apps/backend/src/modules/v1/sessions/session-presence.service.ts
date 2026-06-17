@@ -30,9 +30,15 @@ type PresenceRole = "enp" | "client"
 interface AppointmentParties {
 	enpUserId: string | null
 	clientUserId: string | null
+	kind: "standard" | "quicksign" | "commission_hearing"
+	sessionMode: "remote" | "in_person" | "hybrid"
 }
 
 type SelfState = PresenceStatusResult["self"]
+
+function isSequentialIenQuicksign(apt: AppointmentParties): boolean {
+	return apt.sessionMode === "in_person" && apt.kind === "quicksign"
+}
 
 function presenceTtlMs(): number {
 	return env.SESSION_PRESENCE_TTL_MIN * 60_000
@@ -45,7 +51,12 @@ function isFresh(capturedAt: Date | null | undefined, ttlMs: number): boolean {
 
 async function loadAppointmentParties(appointmentId: string): Promise<AppointmentParties> {
 	const [apt] = await db
-		.select({ enpUserId: appointments.enpUserId, clientUserId: appointments.clientUserId })
+		.select({
+			enpUserId: appointments.enpUserId,
+			clientUserId: appointments.clientUserId,
+			kind: appointments.kind,
+			sessionMode: appointments.sessionMode,
+		})
 		.from(appointments)
 		.where(eq(appointments.id, appointmentId))
 		.limit(1)
@@ -106,7 +117,9 @@ export async function evaluatePresenceGate(
 
 	const role = resolveRole(userId, apt)
 	const counterpartUserId = role === "enp" ? apt.clientUserId : apt.enpUserId
-	const counterpartRequired = Boolean(counterpartUserId) && counterpartUserId !== userId
+	const sequentialIenQuicksign = isSequentialIenQuicksign(apt)
+	const counterpartRequired =
+		!sequentialIenQuicksign && Boolean(counterpartUserId) && counterpartUserId !== userId
 
 	const ttlMs = presenceTtlMs()
 	const radiusMeters = env.SESSION_PROXIMITY_MAX_M

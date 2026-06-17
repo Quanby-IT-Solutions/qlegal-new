@@ -5,6 +5,7 @@ import SignatureCanvas from "react-signature-canvas"
 
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import { normalizeEnbSignatureCanvas } from "@/features/appointments/lib/normalize-enb-signature-image"
 
 export type EnbSignaturePadHandle = {
 	getSignatureDataUrl: () => string | null
@@ -24,16 +25,9 @@ export const EnbSignaturePad = React.forwardRef<
 	const containerRef = React.useRef<HTMLDivElement>(null)
 	const padRef = React.useRef<SignatureCanvas | null>(null)
 	const lastWidthRef = React.useRef(0)
-	const [strokeColor, setStrokeColor] = React.useState("#f5f2fa")
-	const [padBackground, setPadBackground] = React.useState("#0b0414")
-
-	React.useLayoutEffect(() => {
-		const root = getComputedStyle(document.documentElement)
-		const fg = root.getPropertyValue("--foreground").trim()
-		const bg = root.getPropertyValue("--background").trim()
-		if (fg) setStrokeColor(fg)
-		if (bg) setPadBackground(bg)
-	}, [])
+	/** Archival signatures must not follow theme colors (dark ink on white for registry display). */
+	const penColor = "#111111"
+	const padBackground = "#ffffff"
 
 	const fitCanvas = React.useCallback(
 		(force = false) => {
@@ -83,8 +77,8 @@ export const EnbSignaturePad = React.forwardRef<
 		getSignatureDataUrl: () => {
 			const pad = padRef.current
 			if (!pad || pad.isEmpty()) return null
-			const data = pad.toDataURL("image/png")
-			return data.length > 32 ? data : null
+			const normalized = normalizeEnbSignatureCanvas(pad.getCanvas())
+			return normalized && normalized.length > 32 ? normalized : null
 		},
 		clear: () => {
 			padRef.current?.clear()
@@ -97,14 +91,14 @@ export const EnbSignaturePad = React.forwardRef<
 			<div
 				ref={containerRef}
 				className={cn(
-					"border-border bg-background w-full overflow-hidden rounded-md border",
+					"border-border w-full overflow-hidden rounded-md border bg-white",
 					disabled && "pointer-events-none opacity-60"
 				)}
 				style={{ height: padHeight }}
 			>
 				<SignatureCanvas
 					ref={padRef}
-					penColor={strokeColor}
+					penColor={penColor}
 					backgroundColor={padBackground}
 					minWidth={0.5}
 					maxWidth={2.5}

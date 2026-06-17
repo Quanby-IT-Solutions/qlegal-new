@@ -857,20 +857,6 @@ export class QuicksignService {
 			}
 		}
 
-		if (signingComplete) {
-			try {
-				await this.appointments.completeIenQuicksignAppointmentForNotarialBook(
-					appointmentId,
-					row.enpUserId
-				)
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`IEN QuickSign notarial book completion for appointment ${appointmentId}: ${msg.slice(0, 280)}`
-				)
-			}
-		}
-
 		return {
 			signingComplete,
 			registrySynced,

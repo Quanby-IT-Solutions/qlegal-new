@@ -74,7 +74,7 @@ export class RegistryController {
 			try {
 				await this.appointments.repairCompletedIenQuicksignAppointmentsForEnp(enpUserId)
 			} catch {
-				/* best-effort: IEN review QuickSign may have completed without ending the appointment */
+				/* best-effort: IEN review QuickSign may have completed ENB without ending the appointment */
 			}
 			return this.service.findAllForEnp(enpUserId)
 		})

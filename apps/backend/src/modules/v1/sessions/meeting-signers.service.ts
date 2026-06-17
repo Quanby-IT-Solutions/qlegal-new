@@ -275,6 +275,36 @@ export class MeetingSignersService {
 		await this.assertCanParticipateInMeeting(ctx, apt)
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 
+		let [qs] = await db
+			.select({
+				id: quicksignProjects.id,
+				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				plotCompletedAt: quicksignProjects.plotCompletedAt,
+				status: quicksignProjects.status,
+				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+			})
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.enpUserId, apt.enpUserId),
+					eq(quicksignProjects.documentFileObjectId, documentId)
+				)
+			)
+			.limit(1)
+
+		const projectUuid = qs?.doconchainProjectUuid?.trim()
+		if (projectUuid && qs?.plotCompletedAt) {
+			const enp = await this.loadEnpRow(apt.enpUserId)
+			if (enp?.email) {
+				await this.syncMeetingSignaturesFromDoconchain(
+					apt.id,
+					documentId,
+					projectUuid,
+					enp.email
+				)
+			}
+		}
+
 		const rows = await db
 			.select({
 				signerUserId: meetingSignatureRequests.signerUserId,
@@ -295,23 +325,6 @@ export class MeetingSignersService {
 		const userIds = rows.map(r => r.signerUserId)
 		const emails = await this.loadEmails(userIds)
 		const names = await this.loadDisplayNames(userIds)
-
-		let [qs] = await db
-			.select({
-				id: quicksignProjects.id,
-				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
-				plotCompletedAt: quicksignProjects.plotCompletedAt,
-				status: quicksignProjects.status,
-				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
-			})
-			.from(quicksignProjects)
-			.where(
-				and(
-					eq(quicksignProjects.enpUserId, apt.enpUserId),
-					eq(quicksignProjects.documentFileObjectId, documentId)
-				)
-			)
-			.limit(1)
 
 		const qsSignerCount = qs
 			? (
@@ -357,35 +370,23 @@ export class MeetingSignersService {
 
 		if (completed && qs?.id) {
 			const quicksignProjectId = qs.id
-			const projectUuid = qs.doconchainProjectUuid?.trim()
 			if (projectUuid && qs.status !== "completed") {
-				const enp = await this.loadEnpRow(apt.enpUserId)
-				if (enp?.email) {
-					const dcCompleted = await this.syncMeetingSignaturesFromDoconchain(
-						apt.id,
-						documentId,
-						projectUuid,
-						enp.email
-					)
-					if (dcCompleted) {
-						const now = new Date()
-						await db
-							.update(quicksignProjects)
-							.set({ status: "completed", completedAt: now, updatedAt: now })
-							.where(eq(quicksignProjects.id, qs.id))
-						;[qs] = await db
-							.select({
-								id: quicksignProjects.id,
-								doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
-								plotCompletedAt: quicksignProjects.plotCompletedAt,
-								status: quicksignProjects.status,
-								notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
-							})
-							.from(quicksignProjects)
-							.where(eq(quicksignProjects.id, qs.id))
-							.limit(1)
-					}
-				}
+				const now = new Date()
+				await db
+					.update(quicksignProjects)
+					.set({ status: "completed", completedAt: now, updatedAt: now })
+					.where(eq(quicksignProjects.id, qs.id))
+				;[qs] = await db
+					.select({
+						id: quicksignProjects.id,
+						doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+						plotCompletedAt: quicksignProjects.plotCompletedAt,
+						status: quicksignProjects.status,
+						notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+					})
+					.from(quicksignProjects)
+					.where(eq(quicksignProjects.id, qs.id))
+					.limit(1)
 			}
 
 			this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(quicksignProjectId)

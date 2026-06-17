@@ -243,14 +243,18 @@ export class IenAttestationService {
 			}
 		}
 
-		// Hard mutual presence gate: both parties must have a fresh liveness pass + be nearby
-		// before either signing document opens. Re-checked here so the client cannot skip the
-		// UI gate by calling resolve directly.
+		if (role === "enp") {
+			await this.assertPrincipalSignedBeforeEnp(appointmentId, documentFileId)
+		}
+
+		// Re-checked server-side so the client cannot skip the UI gate by calling resolve directly.
 		const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
 		if (!gateOpen) {
 			throw new ORPCError("BAD_REQUEST", {
 				message:
-					"Complete the in-person presence check (liveness + proximity to the other party) before opening the document to sign.",
+					role === "enp"
+						? "Complete your in-person presence check (liveness + location) before opening the notary signing session."
+						: "Complete your in-person presence check (liveness + location) before opening the document to sign.",
 			})
 		}
 
@@ -300,6 +304,29 @@ export class IenAttestationService {
 		if (!row) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Acknowledge the IEN notarial certification before sending signing links",
+			})
+		}
+	}
+
+	private async assertPrincipalSignedBeforeEnp(
+		appointmentId: string,
+		documentFileId: string
+	): Promise<void> {
+		const [principal] = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerRole, "principal")
+				)
+			)
+			.limit(1)
+
+		if (!principal || principal.status !== "signed") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Wait for the principal to finish signing before opening your notary signing link",
 			})
 		}
 	}

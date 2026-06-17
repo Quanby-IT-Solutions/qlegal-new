@@ -539,9 +539,9 @@ export function IenPresenceGate({ appointmentId, role, onGateOpen }: IenPresence
 								Verify in-person presence
 							</CardTitle>
 							<CardDescription className="text-sm leading-relaxed">
-								Before the document opens, we automatically run a quick selfie liveness check and
-								confirm you are physically together with the {cpLabel}. Both of you must complete
-								this.
+								{role === "principal"
+									? "Complete your selfie liveness and location check to open the document for signing."
+									: "Complete your selfie liveness and location check before applying your notary signature."}
 							</CardDescription>
 						</div>
 					</CardHeader>

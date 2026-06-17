@@ -223,7 +223,7 @@ export class AppointmentsService {
 
 	/**
 	 * IEN document-review QuickSign has no video "end session" step. End the linked appointment
-	 * once DocOnChain signing completes so registry acts become visible in the notarial book.
+	 * once ENB signing completes so registry acts are finalized for the notarial book.
 	 */
 	async completeIenQuicksignAppointmentForNotarialBook(
 		appointmentId: string,
@@ -245,6 +245,13 @@ export class AppointmentsService {
 		}
 
 		if (row.status !== "in_session") return false
+
+		if (row.enbSigningStatus !== "completed") {
+			this.log.debug(
+				`IEN QuickSign appointment ${appointmentId}: defer end until ENB signing completes`
+			)
+			return false
+		}
 
 		const [updated] = await db
 			.update(appointments)
@@ -275,7 +282,7 @@ export class AppointmentsService {
 		return true
 	}
 
-	/** Backfill stuck IEN review QuickSign rows before loading the notarial book. */
+	/** Backfill IEN review QuickSign rows that finished ENB but stayed in_session. */
 	async repairCompletedIenQuicksignAppointmentsForEnp(enpUserId: string): Promise<void> {
 		const stuck = await db
 			.selectDistinct({ appointmentId: appointments.id })
@@ -287,6 +294,7 @@ export class AppointmentsService {
 					eq(appointments.kind, "quicksign"),
 					eq(appointments.sessionMode, "in_person"),
 					eq(appointments.status, "in_session"),
+					eq(appointments.enbSigningStatus, "completed"),
 					eq(quicksignProjects.status, "completed")
 				)
 			)
