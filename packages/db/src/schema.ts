@@ -823,6 +823,54 @@ export const livenessValidations = createTable(
 	]
 )
 
+/**
+ * Per-party point-in-time verified presence for the in-person QuickSign presence gate.
+ * One current row per (appointmentId, userId) — a fresh capture upserts the row. The
+ * haversine distance between the two parties' fresh captures drives the hard mutual gate
+ * that blocks signing until both are nearby + liveness-pass.
+ */
+export const sessionPresenceCaptures = createTable(
+	"session_presence_captures",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** Captured from the appointment row at gate time. */
+		role: t.text("role").notNull().$type<"enp" | "client">(),
+		latitude: t.doublePrecision("latitude").notNull(),
+		longitude: t.doublePrecision("longitude").notNull(),
+		accuracyMeters: t.doublePrecision("accuracy_meters"),
+		/** Snapshot booleans at capture time (preconditions verified server-side). */
+		locationVerified: t.boolean("location_verified").notNull().default(false),
+		livenessPassed: t.boolean("liveness_passed").notNull().default(false),
+		/** Distance to the counterpart's latest fresh capture, computed at capture/poll time. */
+		distanceToCounterpartM: t.doublePrecision("distance_to_counterpart_m"),
+		withinRadius: t.boolean("within_radius"),
+		status: t
+			.text("status")
+			.notNull()
+			.default("pending")
+			.$type<"pending" | "ready" | "stale" | "failed">(),
+		capturedAt: t.timestamp("captured_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("session_presence_appt_user_uq").on(t.appointmentId, t.userId),
+		index("session_presence_appointment_idx").on(t.appointmentId),
+		index("session_presence_captured_at_idx").on(t.capturedAt),
+	]
+)
+
 // ============================================================================
 // QUICKSIGN + DOCONCHAIN (E6)
 // ============================================================================
@@ -1179,20 +1227,18 @@ export const enbAccessRequests = createTable(
 		/** ENP e-signature when granting a certified true copy (Rule 24-10-14-SC access log). */
 		enpSignatureImageData: t.text("enp_signature_image_data"),
 		/** ENP-completed CTC compliance form fields at grant time. */
-		ctcComplianceForm: t
-			.jsonb("ctc_compliance_form")
-			.$type<{
-				requestingPartyIdentityCheck: string
-				notarialActDate: string
-				documentType: string
-				principalNames: string
-				witnessNames: string | null
-				purposeOfRequest: string
-				entryRequested: string
-				lawEnforcementCourtOrderAttached: boolean
-				lawEnforcementNotes: string | null
-				paymentMethod: "cash" | "online"
-			}>(),
+		ctcComplianceForm: t.jsonb("ctc_compliance_form").$type<{
+			requestingPartyIdentityCheck: string
+			notarialActDate: string
+			documentType: string
+			principalNames: string
+			witnessNames: string | null
+			purposeOfRequest: string
+			entryRequested: string
+			lawEnforcementCourtOrderAttached: boolean
+			lawEnforcementNotes: string | null
+			paymentMethod: "cash" | "online"
+		}>(),
 		/** Client-selected payment method when requesting a certified true copy. */
 		requesterPaymentMethod: t.text("requester_payment_method").$type<"cash" | "online" | null>(),
 		paymentIntentId: t
@@ -1955,6 +2001,7 @@ export const relations = defineRelations(
 		examAttemptAnswers,
 		appointments,
 		livenessValidations,
+		sessionPresenceCaptures,
 		appointmentDocuments,
 		documentReviewRequests,
 		documentReviewRequestFiles,
@@ -2538,6 +2585,7 @@ export const schema = Object.assign(
 		examAttemptAnswers,
 		appointments,
 		livenessValidations,
+		sessionPresenceCaptures,
 		appointmentDocuments,
 		documentReviewRequests,
 		documentReviewRequestFiles,

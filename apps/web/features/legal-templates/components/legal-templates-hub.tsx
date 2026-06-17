@@ -3,27 +3,27 @@
 import * as React from "react"
 
 import { cn } from "@/core/lib/utils"
-import { AffidavitOfLossEditor } from "@/features/legal-templates/components/affidavit-of-loss-editor"
-import { LEGAL_TEMPLATES, type TemplateId } from "@/features/legal-templates/types"
 import { AffidavitOfDesistanceEditor } from "@/features/legal-templates/components/affidavit-of-desistance-editor"
 import { AffidavitOfDiscrepancyEditor } from "@/features/legal-templates/components/affidavit-of-discrepancy-editor"
-import { SwornAffidavitNameDiscrepancyEditor } from "@/features/legal-templates/components/sworn-affidavit-name-discrepancy-editor"
-import { JudicialAffidavitEditor } from "@/features/legal-templates/components/judicial-affidavit-editor"
+import { AffidavitOfLossEditor } from "@/features/legal-templates/components/affidavit-of-loss-editor"
 import { AffidavitOfUndertakingEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-editor"
-import { AffidavitOfUndertakingWithMinorEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-with-minor-editor"
 import { AffidavitOfUndertakingPsaBirthMarriageCertificateEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-psa-birth-marriage-certificate-editor"
-import { OmnibusSwornStatementEditor } from "@/features/legal-templates/components/omnibus-sworn-statement-editor"
-import { CopyCertificationEditor } from "@/features/legal-templates/components/copy-certification-editor"
-import { VerificationAndCertificationAgainstForumShoppingEditor } from "@/features/legal-templates/components/verification-and-certification-against-forum-shopping-editor"
-import { SwornStatementAssetsLiabilitiesNetWorthEditor } from "@/features/legal-templates/components/sworn-statement-assets-liabilities-net-worth-editor"
-import { PetitionForVoluntaryConfinementTreatmentEditor } from "@/features/legal-templates/components/petition-for-voluntary-confinement-treatment-editor"
-import { GsisBoardOfTrusteesPetitionEditor } from "@/features/legal-templates/components/gsis-board-of-trustees-petition-editor"
-import { DeedOfAbsoluteSaleEditor } from "@/features/legal-templates/components/deed-of-absolute-sale-editor"
-import { SpecialPowerOfAttorneyEditor } from "@/features/legal-templates/components/special-power-of-attorney-editor"
-import { DeedOfDonationEditor } from "@/features/legal-templates/components/deed-of-donation-editor"
+import { AffidavitOfUndertakingWithMinorEditor } from "@/features/legal-templates/components/affidavit-of-undertaking-with-minor-editor"
 import { ContractOfLeaseEditor } from "@/features/legal-templates/components/contract-of-lease-editor"
-import { RealEstateMortgageEditor } from "@/features/legal-templates/components/real-estate-mortgage-editor"
 import { ContractOfServicesEditor } from "@/features/legal-templates/components/contract-of-services-editor"
+import { CopyCertificationEditor } from "@/features/legal-templates/components/copy-certification-editor"
+import { DeedOfAbsoluteSaleEditor } from "@/features/legal-templates/components/deed-of-absolute-sale-editor"
+import { DeedOfDonationEditor } from "@/features/legal-templates/components/deed-of-donation-editor"
+import { GsisBoardOfTrusteesPetitionEditor } from "@/features/legal-templates/components/gsis-board-of-trustees-petition-editor"
+import { JudicialAffidavitEditor } from "@/features/legal-templates/components/judicial-affidavit-editor"
+import { OmnibusSwornStatementEditor } from "@/features/legal-templates/components/omnibus-sworn-statement-editor"
+import { PetitionForVoluntaryConfinementTreatmentEditor } from "@/features/legal-templates/components/petition-for-voluntary-confinement-treatment-editor"
+import { RealEstateMortgageEditor } from "@/features/legal-templates/components/real-estate-mortgage-editor"
+import { SpecialPowerOfAttorneyEditor } from "@/features/legal-templates/components/special-power-of-attorney-editor"
+import { SwornAffidavitNameDiscrepancyEditor } from "@/features/legal-templates/components/sworn-affidavit-name-discrepancy-editor"
+import { SwornStatementAssetsLiabilitiesNetWorthEditor } from "@/features/legal-templates/components/sworn-statement-assets-liabilities-net-worth-editor"
+import { VerificationAndCertificationAgainstForumShoppingEditor } from "@/features/legal-templates/components/verification-and-certification-against-forum-shopping-editor"
+import { LEGAL_TEMPLATES, type TemplateId } from "@/features/legal-templates/types"
 
 const AFFIDAVIT_TEMPLATE_IDS: TemplateId[] = [
 	"affidavit-of-loss",
@@ -114,8 +114,12 @@ function TemplateCard({
 // ── Hub ───────────────────────────────────────────────────────────────────────
 export function LegalTemplatesHub() {
 	const [activeTemplate, setActiveTemplate] = React.useState<TemplateId | null>(null)
-	const affidavitTemplates = LEGAL_TEMPLATES.filter(template => AFFIDAVIT_TEMPLATE_IDS.includes(template.id))
-	const otherTemplates = LEGAL_TEMPLATES.filter(template => !AFFIDAVIT_TEMPLATE_IDS.includes(template.id))
+	const affidavitTemplates = LEGAL_TEMPLATES.filter(template =>
+		AFFIDAVIT_TEMPLATE_IDS.includes(template.id)
+	)
+	const otherTemplates = LEGAL_TEMPLATES.filter(
+		template => !AFFIDAVIT_TEMPLATE_IDS.includes(template.id)
+	)
 
 	const handleBack = () => setActiveTemplate(null)
 
@@ -212,10 +216,10 @@ export function LegalTemplatesHub() {
 			{/* Affidavit templates folder */}
 			<div className="space-y-3">
 				<div className="flex items-center gap-2">
-					<h2 className="text-sm font-semibold tracking-wide uppercase text-muted-foreground">
+					<h2 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
 						Affidavits
 					</h2>
-					<span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+					<span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[10px] font-medium">
 						{affidavitTemplates.length}
 					</span>
 				</div>
@@ -235,10 +239,10 @@ export function LegalTemplatesHub() {
 			{/* Other legal templates */}
 			<div className="space-y-3">
 				<div className="flex items-center gap-2">
-					<h2 className="text-sm font-semibold tracking-wide uppercase text-muted-foreground">
+					<h2 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
 						Other Legal Forms
 					</h2>
-					<span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+					<span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[10px] font-medium">
 						{otherTemplates.length}
 					</span>
 				</div>

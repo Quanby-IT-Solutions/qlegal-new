@@ -18,6 +18,8 @@ import { MeetingDocumentNotarizedController } from "./meeting-document-notarized
 import { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 import { MeetingSignersService } from "./meeting-signers.service"
 import { SessionLivenessService } from "./session-liveness.service"
+import { SessionPresenceController } from "./session-presence.controller"
+import { SessionPresenceService } from "./session-presence.service"
 import { SessionsController } from "./sessions.controller"
 import { SessionsService } from "./sessions.service"
 
@@ -35,10 +37,12 @@ import { SessionsService } from "./sessions.service"
 		SessionsController,
 		MeetingDocumentNotarizedController,
 		LocationVerificationController,
+		SessionPresenceController,
 	],
 	providers: [
 		SessionsService,
 		SessionLivenessService,
+		SessionPresenceService,
 		HypervergeLivenessService,
 		HypervergeKycLogsService,
 		MeetingSignersService,

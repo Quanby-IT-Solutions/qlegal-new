@@ -11,8 +11,8 @@ import { v1 } from "@/config/api-versions.config"
 import { env } from "@/config/env.config"
 import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
 
-import { applyCommonScenario, applyDelay, getMockScenario } from "../mock-data/mock-scenario.util"
 import { AppointmentsService } from "../appointments/appointments.service"
+import { applyCommonScenario, applyDelay, getMockScenario } from "../mock-data/mock-scenario.util"
 import { RegistryService } from "./registry.service"
 
 /**

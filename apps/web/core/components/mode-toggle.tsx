@@ -3,8 +3,8 @@
 import { useSyncExternalStore } from "react"
 import { ComputerIcon, Moon01Icon, Sun01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useThemeTransition } from "@/core/context/theme-provider"
 
+import { useThemeTransition } from "@/core/context/theme-provider"
 import { cn } from "@/core/lib/utils"
 
 const modes = [

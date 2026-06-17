@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import { locationVerificationContract } from "./location-verification.contract.js"
+import { sessionPresenceContract } from "./session-presence.contract.js"
 import {
 	CompleteSessionLivenessInputSchema,
 	CompleteSessionLivenessResponseSchema,
@@ -308,4 +309,5 @@ export const sessionsContract = {
 		.output(SignMeetingEnbEntryResultSchema),
 
 	locationVerification: locationVerificationContract,
+	presence: sessionPresenceContract,
 }

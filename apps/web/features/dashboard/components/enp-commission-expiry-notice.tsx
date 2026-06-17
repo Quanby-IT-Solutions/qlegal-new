@@ -99,7 +99,11 @@ function commissionBannerClassName(variant: "header" | "sidebar") {
 	return "border-destructive/50 bg-destructive/15 text-destructive flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b px-4 py-2.5 text-center text-sm font-medium"
 }
 
-export function EnpCommissionExpiryNotice({ variant = "header" }: { variant?: "header" | "sidebar" }) {
+export function EnpCommissionExpiryNotice({
+	variant = "header",
+}: {
+	variant?: "header" | "sidebar"
+}) {
 	const profileQ = useAuthProfileMeQuery()
 	const dismiss = useDismissCommissionExpiryWarningMutation()
 	const snooze = useSnoozeCommissionExpiryWarningMutation()
@@ -142,12 +146,20 @@ export function EnpCommissionExpiryNotice({ variant = "header" }: { variant?: "h
 		<>
 			{validation.blocked ? (
 				<div role="alert" className={commissionBannerClassName(variant)}>
-					<HugeiconsIcon icon={Alert02FreeIcons} className="size-3.5 shrink-0 sm:size-4" strokeWidth={2} />
+					<HugeiconsIcon
+						icon={Alert02FreeIcons}
+						className="size-3.5 shrink-0 sm:size-4"
+						strokeWidth={2}
+					/>
 					<span>{enpCommissionBlockedBody(profile)}</span>
 				</div>
 			) : suppressedBanner ? (
 				<div role="alert" className={commissionBannerClassName(variant)}>
-					<HugeiconsIcon icon={Alert02FreeIcons} className="size-3.5 shrink-0 sm:size-4" strokeWidth={2} />
+					<HugeiconsIcon
+						icon={Alert02FreeIcons}
+						className="size-3.5 shrink-0 sm:size-4"
+						strokeWidth={2}
+					/>
 					<span>{commissionSuppressedBannerMessage(validation, expiryLabel)}</span>
 					<Link
 						href="/profile?focus=notarial"

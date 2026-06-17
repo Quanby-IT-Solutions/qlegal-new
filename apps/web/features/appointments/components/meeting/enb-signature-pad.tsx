@@ -110,7 +110,7 @@ export const EnbSignaturePad = React.forwardRef<
 					maxWidth={2.5}
 					velocityFilterWeight={0.7}
 					canvasProps={{
-						className: "block w-full touch-none",
+						"className": "block w-full touch-none",
 						"aria-label": "Signature pad",
 					}}
 				/>

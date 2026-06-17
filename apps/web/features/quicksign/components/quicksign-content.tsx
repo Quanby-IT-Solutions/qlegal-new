@@ -705,7 +705,8 @@ export function QuickSignContent() {
 									onClick={handleFooterPrimary}
 									disabled={
 										state.isLoading ||
-										(!canCreateProjectFromUpload && !Boolean(state.projectId && state.documentFileId))
+										(!canCreateProjectFromUpload &&
+											!Boolean(state.projectId && state.documentFileId))
 									}
 								>
 									{uploadPrimaryLabel}

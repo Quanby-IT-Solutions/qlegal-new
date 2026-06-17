@@ -88,7 +88,12 @@ function DocumentPreview({ data }: { data: GsisBoardOfTrusteesPetitionData }) {
 		data.statementOfFacts4,
 		data.statementOfFacts5,
 	]
-	const argumentLines = [data.argumentsLine1, data.argumentsLine2, data.argumentsLine3, data.argumentsLine4]
+	const argumentLines = [
+		data.argumentsLine1,
+		data.argumentsLine2,
+		data.argumentsLine3,
+		data.argumentsLine4,
+	]
 	const hasCopyFurnished = [
 		data.copyFurnishedLabel,
 		data.copyFurnishedTitle,
@@ -257,8 +262,12 @@ function DocumentPreview({ data }: { data: GsisBoardOfTrusteesPetitionData }) {
 				{hasCopyFurnished ? (
 					<div className="mt-14 text-[10pt]">
 						<div>{blank(data.copyFurnishedLabel, "Copy furnished:")}</div>
-						<div className="mt-4 text-[18pt] font-bold uppercase">{blank(data.copyFurnishedTitle, "COMMITTEE ON CLAIMS")}</div>
-						<div className="mt-1">{blank(data.copyFurnishedOffice, "Government Service Insurance System")}</div>
+						<div className="mt-4 text-[18pt] font-bold uppercase">
+							{blank(data.copyFurnishedTitle, "COMMITTEE ON CLAIMS")}
+						</div>
+						<div className="mt-1">
+							{blank(data.copyFurnishedOffice, "Government Service Insurance System")}
+						</div>
 						<div>{blank(data.copyFurnishedAddress, "Pasay City, Metro Manila")}</div>
 					</div>
 				) : null}
@@ -478,20 +487,69 @@ export function GsisBoardOfTrusteesPetitionEditor({ onBack }: { onBack: () => vo
 					<Separator />
 
 					<div className="space-y-3">
-						<Field label="Subscribed Day" id="subscribedDay" value={data.subscribedDay} onChange={set("subscribedDay")} />
-						<Field label="Subscribed Month" id="subscribedMonth" value={data.subscribedMonth} onChange={set("subscribedMonth")} />
-						<Field label="Subscribed Year" id="subscribedYear" value={data.subscribedYear} onChange={set("subscribedYear")} />
-						<Field label="ID Description" id="idDescription" value={data.idDescription} onChange={set("idDescription")} />
-						<Field label="ID Number" id="idNumber" value={data.idNumber} onChange={set("idNumber")} />
+						<Field
+							label="Subscribed Day"
+							id="subscribedDay"
+							value={data.subscribedDay}
+							onChange={set("subscribedDay")}
+						/>
+						<Field
+							label="Subscribed Month"
+							id="subscribedMonth"
+							value={data.subscribedMonth}
+							onChange={set("subscribedMonth")}
+						/>
+						<Field
+							label="Subscribed Year"
+							id="subscribedYear"
+							value={data.subscribedYear}
+							onChange={set("subscribedYear")}
+						/>
+						<Field
+							label="ID Description"
+							id="idDescription"
+							value={data.idDescription}
+							onChange={set("idDescription")}
+						/>
+						<Field
+							label="ID Number"
+							id="idNumber"
+							value={data.idNumber}
+							onChange={set("idNumber")}
+						/>
 					</div>
 
 					<Separator />
 
 					<div className="space-y-3">
-						<Field label="Copy Furnished Label" id="copyFurnishedLabel" value={data.copyFurnishedLabel} onChange={set("copyFurnishedLabel")} placeholder="Copy furnished:" />
-						<Field label="Copy Furnished Title" id="copyFurnishedTitle" value={data.copyFurnishedTitle} onChange={set("copyFurnishedTitle")} placeholder="COMMITTEE ON CLAIMS" />
-						<Field label="Copy Furnished Office" id="copyFurnishedOffice" value={data.copyFurnishedOffice} onChange={set("copyFurnishedOffice")} placeholder="Government Service Insurance System" />
-						<Field label="Copy Furnished Address" id="copyFurnishedAddress" value={data.copyFurnishedAddress} onChange={set("copyFurnishedAddress")} placeholder="Pasay City, Metro Manila" />
+						<Field
+							label="Copy Furnished Label"
+							id="copyFurnishedLabel"
+							value={data.copyFurnishedLabel}
+							onChange={set("copyFurnishedLabel")}
+							placeholder="Copy furnished:"
+						/>
+						<Field
+							label="Copy Furnished Title"
+							id="copyFurnishedTitle"
+							value={data.copyFurnishedTitle}
+							onChange={set("copyFurnishedTitle")}
+							placeholder="COMMITTEE ON CLAIMS"
+						/>
+						<Field
+							label="Copy Furnished Office"
+							id="copyFurnishedOffice"
+							value={data.copyFurnishedOffice}
+							onChange={set("copyFurnishedOffice")}
+							placeholder="Government Service Insurance System"
+						/>
+						<Field
+							label="Copy Furnished Address"
+							id="copyFurnishedAddress"
+							value={data.copyFurnishedAddress}
+							onChange={set("copyFurnishedAddress")}
+							placeholder="Pasay City, Metro Manila"
+						/>
 					</div>
 				</div>
 

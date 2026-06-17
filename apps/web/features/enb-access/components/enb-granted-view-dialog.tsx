@@ -26,7 +26,8 @@ interface EnbGrantedViewDialogProps {
 
 export function EnbGrantedViewDialog({ request, open, onOpenChange }: EnbGrantedViewDialogProps) {
 	const [page, setPage] = React.useState(1)
-	const requestId = open && request?.outcome === "granted" && !request.certifiedTrueCopy ? request.id : null
+	const requestId =
+		open && request?.outcome === "granted" && !request.certifiedTrueCopy ? request.id : null
 
 	React.useEffect(() => {
 		if (open) setPage(1)
@@ -47,15 +48,11 @@ export function EnbGrantedViewDialog({ request, open, onOpenChange }: EnbGranted
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="flex h-[min(88vh,42rem)] w-[min(98vw,88rem)] max-w-[min(98vw,88rem)] flex-col gap-4 overflow-hidden p-5 sm:max-w-[min(98vw,88rem)]">
 				<DialogHeader className="shrink-0 text-left">
-					<DialogTitle className="text-base">
-						Electronic Notarial Book — read-only view
-					</DialogTitle>
+					<DialogTitle className="text-base">Electronic Notarial Book — read-only view</DialogTitle>
 					<DialogDescription className="text-xs">
 						{request
 							? `${request.requestType === "copy" ? "Copy" : "Inspect"} request granted on ${
-									request.decidedAt
-										? new Date(request.decidedAt).toLocaleDateString()
-										: "—"
+									request.decidedAt ? new Date(request.decidedAt).toLocaleDateString() : "—"
 								}. Registry metadata only — document files are not included here.`
 							: "Granted virtual ENB access through the ENF."}
 					</DialogDescription>

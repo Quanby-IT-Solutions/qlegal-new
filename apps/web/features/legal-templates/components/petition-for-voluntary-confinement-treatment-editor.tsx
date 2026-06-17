@@ -226,9 +226,20 @@ function DocumentPreview({ data }: { data: PetitionForVoluntaryConfinementTreatm
 				<div className="mt-16 mb-1 flex justify-end">
 					<div className="w-48 border-b border-black" />
 				</div>
-				<div className="flex justify-end mt-16 mb-1"><div className="w-48 border-b border-black" /></div>
-				<div className="text-right mr-8 mb-8">Affiant / Petitioner</div>
-				<p className="text-[9pt] text-justify mb-8">SUBSCRIBED and sworn to before me this <span className="underline">{b(data.subscribedDay, "____")}</span> day of <span className="underline">{b(data.subscribedMonth, "____________")}</span>, <span className="underline">{b(data.subscribedYear, "20__")}</span>, affiant / Petitioner exhibited to me his/her Community Tax Certificate No. <span className="underline">{b(data.verificationCtcNo)}</span>, issued on <span className="underline">{b(data.verificationCtcIssuedOn)}</span> at <span className="underline">{b(data.verificationCtcIssuedAt)}</span>.</p>
+				<div className="mt-16 mb-1 flex justify-end">
+					<div className="w-48 border-b border-black" />
+				</div>
+				<div className="mr-8 mb-8 text-right">Affiant / Petitioner</div>
+				<p className="mb-8 text-justify text-[9pt]">
+					SUBSCRIBED and sworn to before me this{" "}
+					<span className="underline">{b(data.subscribedDay, "____")}</span> day of{" "}
+					<span className="underline">{b(data.subscribedMonth, "____________")}</span>,{" "}
+					<span className="underline">{b(data.subscribedYear, "20__")}</span>, affiant / Petitioner
+					exhibited to me his/her Community Tax Certificate No.{" "}
+					<span className="underline">{b(data.verificationCtcNo)}</span>, issued on{" "}
+					<span className="underline">{b(data.verificationCtcIssuedOn)}</span> at{" "}
+					<span className="underline">{b(data.verificationCtcIssuedAt)}</span>.
+				</p>
 			</Page>
 		</div>
 	)
@@ -384,14 +395,55 @@ export function PetitionForVoluntaryConfinementTreatmentEditor({ onBack }: { onB
 					</div>
 					<Separator />
 					<div className="space-y-3">
-						<Field label="Verification Affiant Name" id="verificationAffiantName" value={data.verificationAffiantName} onChange={set("verificationAffiantName")} />
-						<Field label="Verification Legal Age" id="verificationLegalAge" value={data.verificationLegalAge} onChange={set("verificationLegalAge")} />
-						<Field label="Subscribed Day" id="subscribedDay" value={data.subscribedDay} onChange={set("subscribedDay")} />
-						<Field label="Subscribed Month" id="subscribedMonth" value={data.subscribedMonth} onChange={set("subscribedMonth")} />
-						<Field label="Subscribed Year" id="subscribedYear" value={data.subscribedYear} onChange={set("subscribedYear")} placeholder="20__" />
-						<Field label="CTC No." id="verificationCtcNo" value={data.verificationCtcNo} onChange={set("verificationCtcNo")} />
-						<Field label="CTC Issued On" id="verificationCtcIssuedOn" value={data.verificationCtcIssuedOn} onChange={set("verificationCtcIssuedOn")} />
-						<Field label="CTC Issued At" id="verificationCtcIssuedAt" value={data.verificationCtcIssuedAt} onChange={set("verificationCtcIssuedAt")} />
+						<Field
+							label="Verification Affiant Name"
+							id="verificationAffiantName"
+							value={data.verificationAffiantName}
+							onChange={set("verificationAffiantName")}
+						/>
+						<Field
+							label="Verification Legal Age"
+							id="verificationLegalAge"
+							value={data.verificationLegalAge}
+							onChange={set("verificationLegalAge")}
+						/>
+						<Field
+							label="Subscribed Day"
+							id="subscribedDay"
+							value={data.subscribedDay}
+							onChange={set("subscribedDay")}
+						/>
+						<Field
+							label="Subscribed Month"
+							id="subscribedMonth"
+							value={data.subscribedMonth}
+							onChange={set("subscribedMonth")}
+						/>
+						<Field
+							label="Subscribed Year"
+							id="subscribedYear"
+							value={data.subscribedYear}
+							onChange={set("subscribedYear")}
+							placeholder="20__"
+						/>
+						<Field
+							label="CTC No."
+							id="verificationCtcNo"
+							value={data.verificationCtcNo}
+							onChange={set("verificationCtcNo")}
+						/>
+						<Field
+							label="CTC Issued On"
+							id="verificationCtcIssuedOn"
+							value={data.verificationCtcIssuedOn}
+							onChange={set("verificationCtcIssuedOn")}
+						/>
+						<Field
+							label="CTC Issued At"
+							id="verificationCtcIssuedAt"
+							value={data.verificationCtcIssuedAt}
+							onChange={set("verificationCtcIssuedAt")}
+						/>
 					</div>
 				</div>
 				<div className="flex-1 overflow-auto">

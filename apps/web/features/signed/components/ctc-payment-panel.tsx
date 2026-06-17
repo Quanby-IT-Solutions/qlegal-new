@@ -10,12 +10,7 @@ import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
-import {
-	useCreateCtcPaymentMutation,
-	useCtcPaymentBrandsQuery,
-	useCtcPaymentStatusQuery,
-	useSimulateCtcPaymentMutation,
-} from "@/features/signed/api/signed.hooks"
+import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 import {
 	isCardPaymentBrand,
 	isEmvQrPhPayload,
@@ -24,7 +19,12 @@ import {
 	isQrPhPaymentBrand,
 	MeetingPaymentQrCanvas,
 } from "@/features/appointments/components/meeting/meeting-payment-qr"
-import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
+import {
+	useCreateCtcPaymentMutation,
+	useCtcPaymentBrandsQuery,
+	useCtcPaymentStatusQuery,
+	useSimulateCtcPaymentMutation,
+} from "@/features/signed/api/signed.hooks"
 
 function formatFeePhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -65,7 +65,7 @@ function CtcPaymentLinkDisplay({
 			) : null}
 
 			{linkOnly && ewallet ? (
-				<p className="text-destructive/90 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-center text-xs leading-relaxed">
+				<p className="text-destructive/90 border-destructive/30 bg-destructive/5 rounded-md border px-3 py-2 text-center text-xs leading-relaxed">
 					Tap <span className="font-medium">Open in {brandLabel}</span> below — do not scan with the
 					wallet app.
 					{tlpeTestMode ? " In TLPE test mode use Mark paid (sandbox test) locally." : null}
@@ -128,7 +128,10 @@ export function CtcPaymentPanel({
 	const paid = status?.paid ?? false
 	const tlpeTestMode = status?.tlpeTestMode ?? false
 	const brandsData = brandsQ.data as MeetingPaymentBrands | undefined
-	const brands = React.useMemo<TlpePaymentBrand[]>(() => brandsData?.brands ?? [], [brandsData?.brands])
+	const brands = React.useMemo<TlpePaymentBrand[]>(
+		() => brandsData?.brands ?? [],
+		[brandsData?.brands]
+	)
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 
 	React.useEffect(() => {
@@ -200,7 +203,9 @@ export function CtcPaymentPanel({
 					<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
 				</div>
 			) : (
-				<p className="text-lg font-semibold tabular-nums">{formatFeePhp(status?.totalFeePhp ?? 0)}</p>
+				<p className="text-lg font-semibold tabular-nums">
+					{formatFeePhp(status?.totalFeePhp ?? 0)}
+				</p>
 			)}
 
 			{tlpeTestMode ? (
@@ -220,10 +225,17 @@ export function CtcPaymentPanel({
 						className="gap-2"
 					>
 						{brands.map((brand: TlpePaymentBrand) => {
-							const domId = `ctc-pay-${brand.label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
+							const domId = `ctc-pay-${brand.label
+								.trim()
+								.toLowerCase()
+								.replace(/[^a-z0-9]+/g, "-")}`
 							return (
 								<div key={brand.label} className="flex items-center gap-3">
-									<RadioGroupItem value={brand.label} id={domId} disabled={createPayment.isPending} />
+									<RadioGroupItem
+										value={brand.label}
+										id={domId}
+										disabled={createPayment.isPending}
+									/>
 									<Label
 										htmlFor={domId}
 										className="flex flex-1 cursor-pointer items-center gap-2 font-normal"

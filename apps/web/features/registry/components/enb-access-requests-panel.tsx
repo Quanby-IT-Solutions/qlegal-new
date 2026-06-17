@@ -3,7 +3,6 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import type { CtcComplianceForm, EnbAccessRequest } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -34,6 +33,7 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { Textarea } from "@/core/components/ui/textarea"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import {
 	useCreateEnbAccessRequestMutation,

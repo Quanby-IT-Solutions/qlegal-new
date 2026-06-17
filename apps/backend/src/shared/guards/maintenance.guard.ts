@@ -44,12 +44,7 @@ function isBypassPath(url: string): boolean {
 
 function isMissingMaintenanceModeTable(error: unknown): boolean {
 	const cause = error instanceof Error && "cause" in error ? error.cause : error
-	return (
-		typeof cause === "object" &&
-		cause !== null &&
-		"code" in cause &&
-		cause.code === "42P01"
-	)
+	return typeof cause === "object" && cause !== null && "code" in cause && cause.code === "42P01"
 }
 
 async function readMode(): Promise<{ enabled: boolean; message: string | null }> {
@@ -93,9 +88,7 @@ export class MaintenanceGuard implements CanActivate {
 		if (isBypassPath(url)) return true
 
 		const envOn = process.env.MAINTENANCE_MODE?.toLowerCase() === "true"
-		const { enabled, message } = envOn
-			? { enabled: true, message: null }
-			: await readMode()
+		const { enabled, message } = envOn ? { enabled: true, message: null } : await readMode()
 
 		if (!enabled) return true
 

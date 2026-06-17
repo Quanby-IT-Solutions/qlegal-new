@@ -28,7 +28,11 @@ function fmt(iso: string | null): string {
 	return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : d.toISOString().slice(0, 10)
 }
 
-export function EnbBookSummary({ data }: { data: Pick<ViewGrantedEnbResult, "enpName" | "bookNo" | "actCount" | "firstActAt" | "lastActAt"> }) {
+export function EnbBookSummary({
+	data,
+}: {
+	data: Pick<ViewGrantedEnbResult, "enpName" | "bookNo" | "actCount" | "firstActAt" | "lastActAt">
+}) {
 	return (
 		<div className="text-muted-foreground grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-4">
 			<p className="min-w-0">
@@ -139,9 +143,7 @@ export function EnbEntriesReadonlyPanel({
 								<PaginationPrevious
 									href="#"
 									text="Previous"
-									className={
-										page <= 1 || isFetching ? "pointer-events-none opacity-50" : undefined
-									}
+									className={page <= 1 || isFetching ? "pointer-events-none opacity-50" : undefined}
 									onClick={e => {
 										e.preventDefault()
 										if (page > 1 && !isFetching) onPageChange(page - 1)
@@ -158,9 +160,7 @@ export function EnbEntriesReadonlyPanel({
 									href="#"
 									text="Next"
 									className={
-										page >= totalPages || isFetching
-											? "pointer-events-none opacity-50"
-											: undefined
+										page >= totalPages || isFetching ? "pointer-events-none opacity-50" : undefined
 									}
 									onClick={e => {
 										e.preventDefault()

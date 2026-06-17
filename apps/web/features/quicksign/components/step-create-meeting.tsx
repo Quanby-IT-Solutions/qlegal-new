@@ -352,17 +352,24 @@ export function StepCreateMeeting({
 						<Button
 							className="w-full"
 							variant="secondary"
-							disabled={!principalHasSigned || enpHasSigned}
+							// In-person IEN uses a mutual presence gate: the notary must verify their own
+							// liveness + location nearby BEFORE the principal can sign, so this stays open
+							// from the start. Hybrid/remote keeps the original principal-signs-first order.
+							disabled={enpHasSigned || (!ienFromReview && !principalHasSigned)}
 							title={
 								enpHasSigned
 									? "You have already signed as notary"
-									: principalHasSigned
-										? "Open your notary signing session in DocOnChain"
-										: "Available after the principal finishes signing"
+									: ienFromReview
+										? "Verify your presence (liveness + location) next to the principal, then sign"
+										: principalHasSigned
+											? "Open your notary signing session in DocOnChain"
+											: "Available after the principal finishes signing"
 							}
 							onClick={() => window.open(enpSignDocumentUrl, "_blank", "noopener,noreferrer")}
 						>
-							Sign document now (ENP)
+							{ienFromReview && !principalHasSigned
+								? "Verify presence & sign (ENP)"
+								: "Sign document now (ENP)"}
 						</Button>
 					) : null}
 
