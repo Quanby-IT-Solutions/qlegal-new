@@ -34,6 +34,10 @@ import {
 } from "@/core/components/ui/table"
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import {
+	EnbSignaturePad,
+	type EnbSignaturePadHandle,
+} from "@/features/appointments/components/meeting/enb-signature-pad"
 
 import {
 	useCreateEnbAccessRequestMutation,
@@ -125,6 +129,7 @@ export function EnbAccessRequestsPanel({
 }: EnbAccessRequestsPanelProps) {
 	const createMutation = useCreateEnbAccessRequestMutation()
 	const decideMutation = useDecideEnbAccessRequestMutation()
+	const grantPadRef = React.useRef<EnbSignaturePadHandle | null>(null)
 
 	const [createOpen, setCreateOpen] = React.useState(false)
 	const [decideTarget, setDecideTarget] = React.useState<EnbAccessRequest | null>(null)
@@ -148,6 +153,12 @@ export function EnbAccessRequestsPanel({
 			onOpenDecideRequestIdChange?.(null)
 		}
 	}, [openDecideRequestId, onOpenDecideRequestIdChange, rows])
+
+	React.useEffect(() => {
+		if (!decideTarget || decideTarget.certifiedTrueCopy) return
+		setRefusalReason("")
+		grantPadRef.current?.clear()
+	}, [decideTarget])
 
 	async function submitCreate() {
 		if (!requesterName.trim() || !requesterAddress.trim() || !lawfulPurpose.trim()) {
@@ -412,8 +423,17 @@ export function EnbAccessRequestsPanel({
 					onRefuse={reason => void submitDecision("refused", { refusalReason: reason })}
 				/>
 			) : (
-				<Dialog open={Boolean(decideTarget)} onOpenChange={open => !open && setDecideTarget(null)}>
-					<DialogContent>
+				<Dialog
+					open={Boolean(decideTarget)}
+					onOpenChange={open => {
+						if (!open) {
+							setDecideTarget(null)
+							setRefusalReason("")
+							grantPadRef.current?.clear()
+						}
+					}}
+				>
+					<DialogContent className="max-w-lg">
 						<DialogHeader>
 							<DialogTitle>Decide access request</DialogTitle>
 							<DialogDescription>
@@ -440,11 +460,32 @@ export function EnbAccessRequestsPanel({
 								rows={3}
 							/>
 						</div>
+						<div className="space-y-2 border-t pt-4">
+							<div>
+								<p className="text-sm font-medium">Electronic Notary Public — e-signature</p>
+								<p className="text-muted-foreground text-xs">
+									Sign below to grant inspect or copy access. Your signature is recorded in the ENB
+									access log with the requester&apos;s virtual request.
+								</p>
+							</div>
+							<EnbSignaturePad
+								ref={grantPadRef}
+								disabled={decideMutation.isPending}
+								padHeight={140}
+							/>
+						</div>
 						<DialogFooter className="gap-2 sm:gap-0">
 							<Button
 								variant="outline"
 								disabled={decideMutation.isPending}
-								onClick={() => void submitDecision("granted")}
+								onClick={() => {
+									const enpSignatureImageData = grantPadRef.current?.getSignatureDataUrl()
+									if (!enpSignatureImageData) {
+										toast.error("Draw your e-signature before granting this request.")
+										return
+									}
+									void submitDecision("granted", { enpSignatureImageData })
+								}}
 							>
 								Grant
 							</Button>

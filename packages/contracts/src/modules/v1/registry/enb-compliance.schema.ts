@@ -128,18 +128,23 @@ export const CtcComplianceFormSchema = z.object({
 	paymentMethod: CtcPaymentMethodEnum,
 })
 
-export const DecideEnbAccessRequestSchema = z.object({
-	id: z.string().min(1),
-	outcome: z.enum(["granted", "refused"]),
-	refusalReason: z.string().max(2000).optional(),
-	ctcCompliance: CtcComplianceFormSchema.optional(),
-	enpSignatureImageData: z
-		.string()
-		.min(32)
-		.max(600_000)
-		.refine(v => v.startsWith("data:image/"), "Signature image must be a data URL")
-		.optional(),
-})
+export const DecideEnbAccessRequestSchema = z
+	.object({
+		id: z.string().min(1),
+		outcome: z.enum(["granted", "refused"]),
+		refusalReason: z.string().max(2000).optional(),
+		ctcCompliance: CtcComplianceFormSchema.optional(),
+		enpSignatureImageData: z
+			.string()
+			.min(32)
+			.max(600_000)
+			.refine(v => v.startsWith("data:image/"), "Signature image must be a data URL")
+			.optional(),
+	})
+	.refine(data => data.outcome === "refused" || Boolean(data.enpSignatureImageData?.trim()), {
+		message: "Electronic Notary Public signature is required when granting ENB access",
+		path: ["enpSignatureImageData"],
+	})
 
 export const EnbAccessRequestSchema = z.object({
 	id: z.string(),

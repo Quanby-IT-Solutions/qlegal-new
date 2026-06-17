@@ -2487,15 +2487,16 @@ export class RegistryService {
 			throw new BadRequestException("Refusal reason is required when denying a request")
 		}
 
+		if (input.outcome === "granted" && !input.enpSignatureImageData?.trim()) {
+			throw new BadRequestException(
+				"Electronic Notary Public signature is required before granting ENB access"
+			)
+		}
+
 		if (existing.certifiedTrueCopy && input.outcome === "granted") {
 			if (!input.ctcCompliance) {
 				throw new BadRequestException(
 					"Complete the certified true copy compliance form before granting this request"
-				)
-			}
-			if (!input.enpSignatureImageData?.trim()) {
-				throw new BadRequestException(
-					"Electronic Notary Public signature is required before granting a certified true copy"
 				)
 			}
 			if (
@@ -2515,7 +2516,7 @@ export class RegistryService {
 				outcome: input.outcome,
 				refusalReason: input.outcome === "refused" ? (input.refusalReason?.trim() ?? null) : null,
 				enpSignatureImageData:
-					existing.certifiedTrueCopy && input.outcome === "granted"
+					input.outcome === "granted"
 						? (input.enpSignatureImageData?.trim() ?? null)
 						: existing.enpSignatureImageData,
 				ctcComplianceForm:
