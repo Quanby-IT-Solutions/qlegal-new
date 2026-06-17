@@ -5,6 +5,7 @@ import {
 	MeetingFeeBreakdownSchema,
 } from "../appointments/appointments.schema.js"
 import {
+	CtcComplianceFormSchema,
 	CtcPaymentMethodEnum,
 	EnbAccessRequestOutcomeEnum,
 	type CtcPaymentMethod,
@@ -39,6 +40,8 @@ export const SignedDocumentSchema = z.object({
 	appointmentKind: z.enum(["standard", "quicksign"]),
 	notarizationType: AppointmentNotarizationTypeEnum,
 	completedAt: z.string(),
+	/** Registry book/entry label for CTC compliance prefill (e.g. `Book 6 / Entry 103`). */
+	registryEntryHint: z.string().nullable(),
 	/** Latest certified true copy request for this document, if any. */
 	ctcRequest: SignedDocumentCtcRequestSchema.nullable(),
 })
@@ -47,8 +50,13 @@ export const RequestCertifiedTrueCopySchema = z.object({
 	appointmentId: z.string().uuid(),
 	documentFileId: z.string().min(1),
 	requesterAddress: z.string().min(1).max(1000),
-	lawfulPurpose: z.string().min(3).max(2000),
-	paymentMethod: CtcPaymentMethodEnum.default("cash"),
+	signatureImageData: z
+		.string()
+		.min(32)
+		.max(600_000)
+		.refine(v => v.startsWith("data:image/"), "Signature image must be a data URL"),
+	/** Requester-completed ENB compliance form (template fields). */
+	enbCompliance: CtcComplianceFormSchema,
 })
 
 export const CtcRequestIdSchema = z.object({

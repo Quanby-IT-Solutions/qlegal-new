@@ -5,9 +5,11 @@ import { TimestampFields } from "../shared/schemas.js"
 
 export const RegistryCompletionStatusEnum = z.enum(["completed", "incomplete"])
 
-export const EnbAccessRequestTypeEnum = z.enum(["inspect", "copy"])
+export const EnbAccessRequestTypeEnum = z.enum(["inspect", "copy", "disposal"])
 
 export const EnbAccessRequestOutcomeEnum = z.enum(["pending", "granted", "refused"])
+
+export const EnbAccessRequestModeEnum = z.enum(["physical", "virtual"])
 
 export const ProtestNoticeSchema = z.object({
 	toWhom: z.string().min(1),
@@ -52,6 +54,34 @@ export const RecordIncompleteActSchema = z.object({
 	incompleteCircumstances: z.string().min(1).max(5000),
 })
 
+export const CtcPaymentMethodEnum = z.enum(["cash", "online"])
+
+export type CtcPaymentMethod = z.infer<typeof CtcPaymentMethodEnum>
+
+/** ENP compliance form completed before granting a certified true copy. */
+export const CtcComplianceFormSchema = z
+	.object({
+		requestingPartyIdentityCheck: z.string().min(1).max(500),
+		notarialActDate: z.string().min(1).max(100),
+		documentType: z.string().min(1).max(500),
+		principalNames: z.string().min(1).max(2000),
+		witnessNames: z.string().max(2000).optional(),
+		purposeOfRequest: z.string().min(1).max(2000),
+		entryRequested: z.string().min(1).max(200),
+		lawEnforcementCourtOrderAttached: z.boolean(),
+		lawEnforcementNotes: z.string().max(2000).optional(),
+		paymentMethod: CtcPaymentMethodEnum,
+	})
+	.refine(
+		data =>
+			!data.lawEnforcementCourtOrderAttached || Boolean(data.lawEnforcementNotes?.trim()),
+		{
+			message:
+				"Describe the attached court order when the requesting party is law enforcement",
+			path: ["lawEnforcementNotes"],
+		}
+	)
+
 export const CreateEnbAccessRequestSchema = z.object({
 	registryActId: z.string().min(1).optional(),
 	bookNo: z.string().max(50).optional(),
@@ -59,8 +89,18 @@ export const CreateEnbAccessRequestSchema = z.object({
 	requesterName: z.string().min(1).max(300),
 	requesterAddress: z.string().min(1).max(1000),
 	lawfulPurpose: z.string().min(1).max(2000),
-	requesterSignatureFileObjectId: z.string().min(1).optional(),
+	/** Evidence of identity for the requesting party (optional file upload). */
 	identityEvidenceFileObjectId: z.string().min(1).optional(),
+	/** Uploaded e-signature image or capture reference (optional). */
+	requesterSignatureFileObjectId: z.string().min(1).optional(),
+	/** PNG data URL from an in-app signature pad. */
+	requesterSignatureImageData: z
+		.string()
+		.min(32)
+		.max(600_000)
+		.refine(v => v.startsWith("data:image/"), "Signature image must be a data URL"),
+	/** Compliance fields mirroring the ENB access form template (includes payment method). */
+	enbCompliance: CtcComplianceFormSchema,
 })
 
 /** Validate a notarial book entry before a virtual inspect/copy request (Rule 24-10-14-SC c). */
@@ -81,7 +121,7 @@ export const EnbEntryLookupResultSchema = z.object({
 	executedAt: z.string().nullable(),
 })
 
-/** Virtual inspect/copy request through the ENF (any authenticated requester). */
+/** Inspect/copy request through the ENF (any authenticated requester). */
 export const SubmitVirtualEnbAccessRequestSchema = z
 	.object({
 		enpUserId: z.string().min(1),
@@ -89,14 +129,19 @@ export const SubmitVirtualEnbAccessRequestSchema = z
 		bookNo: z.string().min(1).max(50).optional(),
 		entryNumber: z.string().min(1).max(80).optional(),
 		requestType: EnbAccessRequestTypeEnum,
+		requestMode: EnbAccessRequestModeEnum.default("virtual"),
 		requesterName: z.string().min(1).max(300),
 		requesterAddress: z.string().min(1).max(1000),
 		lawfulPurpose: z.string().min(3).max(2000),
+		/** Evidence of identity for the requesting party (required). */
+		identityEvidenceFileObjectId: z.string().min(1).optional(),
 		signatureImageData: z
 			.string()
 			.min(32)
 			.max(600_000)
 			.refine(v => v.startsWith("data:image/"), "Signature image must be a data URL"),
+		/** Compliance fields mirroring the ENB access form template (includes payment method). */
+		enbCompliance: CtcComplianceFormSchema,
 	})
 	.refine(
 		data =>
@@ -108,23 +153,28 @@ export const SubmitVirtualEnbAccessRequestSchema = z
 				"Provide a registry entry (book + entry number) or a book number for book-level access",
 		}
 	)
+	.refine(data => data.requestMode !== "physical" || data.enbCompliance.paymentMethod === "cash", {
+		message: "Physical ENB access requests must use cash payment",
+		path: ["enbCompliance", "paymentMethod"],
+	})
 
-export const CtcPaymentMethodEnum = z.enum(["cash", "online"])
-
-export type CtcPaymentMethod = z.infer<typeof CtcPaymentMethodEnum>
-
-/** ENP compliance form completed before granting a certified true copy. */
-export const CtcComplianceFormSchema = z.object({
-	requestingPartyIdentityCheck: z.string().min(1).max(500),
-	notarialActDate: z.string().min(1).max(100),
-	documentType: z.string().min(1).max(500),
-	principalNames: z.string().min(1).max(2000),
-	witnessNames: z.string().max(2000).optional(),
-	purposeOfRequest: z.string().min(1).max(2000),
-	entryRequested: z.string().min(1).max(200),
-	lawEnforcementCourtOrderAttached: z.boolean(),
-	lawEnforcementNotes: z.string().max(2000).optional(),
-	paymentMethod: CtcPaymentMethodEnum,
+export const GrantedEnbScopedEntrySchema = z.object({
+	requestId: z.string(),
+	requestType: EnbAccessRequestTypeEnum,
+	bookNo: z.string().nullable(),
+	entries: z.array(
+		z.object({
+			registryActId: z.string(),
+			entryNumber: z.string().nullable(),
+			bookNo: z.string().nullable(),
+			pageNo: z.string().nullable(),
+			title: z.string(),
+			actType: z.string(),
+			parties: z.array(z.object({ name: z.string(), role: z.string() })),
+			executedAt: z.string(),
+			hasDocument: z.boolean(),
+		})
+	),
 })
 
 export const DecideEnbAccessRequestSchema = z.object({
@@ -146,6 +196,7 @@ export const EnbAccessRequestSchema = z.object({
 	registryActId: z.string().nullable(),
 	bookNo: z.string().nullable(),
 	requestType: EnbAccessRequestTypeEnum,
+	requestMode: EnbAccessRequestModeEnum.nullable().optional(),
 	certifiedTrueCopy: z.boolean().default(false),
 	requesterUserId: z.string().nullable(),
 	appointmentId: z.string().nullable(),
@@ -156,6 +207,8 @@ export const EnbAccessRequestSchema = z.object({
 	requesterSignatureImageData: z.string().nullable(),
 	requesterSignatureFileObjectId: z.string().nullable(),
 	identityEvidenceFileObjectId: z.string().nullable(),
+	/** ENB access compliance form fields at request time. */
+	enbComplianceForm: CtcComplianceFormSchema.nullable().optional(),
 	requesterPaymentMethod: CtcPaymentMethodEnum.nullable().optional(),
 	paymentIntentId: z.string().nullable().optional(),
 	ctcPaymentStatus: PaymentIntentStatusEnum.nullable().optional(),
@@ -180,3 +233,4 @@ export type EnbAccessRequest = z.infer<typeof EnbAccessRequestSchema>
 export type LookupEnbEntryForAccess = z.infer<typeof LookupEnbEntryForAccessSchema>
 export type EnbEntryLookupResult = z.infer<typeof EnbEntryLookupResultSchema>
 export type SubmitVirtualEnbAccessRequest = z.infer<typeof SubmitVirtualEnbAccessRequestSchema>
+export type GrantedEnbScopedEntry = z.infer<typeof GrantedEnbScopedEntrySchema>

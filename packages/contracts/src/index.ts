@@ -123,12 +123,14 @@ export type {
 	LookupEnbEntryForAccess,
 	SubmitVirtualEnbAccessRequest,
 } from "./modules/v1/registry/enb-compliance.schema.js"
+export type { GrantedEnbScopedEntry } from "./modules/v1/registry/enb-compliance.schema.js"
 export {
 	formatEnbEntryNumber,
 	parseDocumentNoFromActNumber,
 	resolveNotarialBookFooterFields,
 	type NotarialBookFooterFields,
 } from "./utils/enb-entry-number.js"
+export { formatEnbEntryRequested } from "./utils/enb-entry-requested.js"
 export type {
 	BootstrapRole,
 	DismissCommissionExpiryWarning,

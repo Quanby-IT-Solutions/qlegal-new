@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type { CtcPaymentStatus, MeetingPaymentBrands } from "@repo/contracts"
+import type { CtcPaymentStatus, MeetingPaymentBrands, RequestCertifiedTrueCopy } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 
@@ -20,13 +20,8 @@ export function useSignedDocumentsQuery(enabled: boolean) {
 export function useRequestCertifiedTrueCopyMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: (input: {
-			appointmentId: string
-			documentFileId: string
-			requesterAddress: string
-			lawfulPurpose: string
-			paymentMethod: "cash" | "online"
-		}) => (orpcClient as any).signed.requestCertifiedTrueCopy(input),
+		mutationFn: (input: RequestCertifiedTrueCopy) =>
+			(orpcClient as any).signed.requestCertifiedTrueCopy(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() })
 			await queryClient.invalidateQueries({ queryKey: api.registry.list.key() })

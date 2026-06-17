@@ -3,12 +3,15 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { EnbAccessRequest, EnbEntryLookupResult, UserProfile } from "@repo/contracts"
+import type {
+	EnbAccessRequest,
+	GrantedEnbScopedEntry,
+	UserProfile,
+} from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
-import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
 	Select,
@@ -25,7 +28,6 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
-import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import {
@@ -34,16 +36,23 @@ import {
 } from "@/features/appointments/components/meeting/enb-signature-pad"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
-import { defaultRequesterAddress } from "@/features/signed/components/request-ctc-modal"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { useQueryClient } from "@tanstack/react-query"
+import { orpc } from "@/services/orpc/client"
 
 import {
 	useEnbAccessMyRequestsQuery,
-	useLookupEnbEntryMutation,
 	useSubmitVirtualEnbAccessMutation,
+	useViewGrantedEnbEntryMutation,
 } from "../api/enb-access.hooks"
-
-const ACK_TEXT =
-	"I virtually request to inspect and/or copy entries in the Electronic Notarial Book described below and affirm that the information provided is true."
+import {
+	createDefaultEnbComplianceFormState,
+	toEnbCompliancePayload,
+	validateEnbComplianceFormState,
+	type EnbComplianceFormState,
+} from "../lib/enb-compliance-form"
+import { EnbComplianceRequestFields } from "./enb-compliance-request-fields"
+import { EnbAccessPaymentPanel } from "./enb-access-payment-panel"
 
 function outcomeBadge(outcome: EnbAccessRequest["outcome"]) {
 	if (outcome === "granted") return <Badge className="text-[10px]">Granted</Badge>
@@ -64,36 +73,26 @@ function defaultRequesterName(profile: UserProfile | undefined): string {
 	return profile?.name?.trim() ?? ""
 }
 
-function EntryPreview({ lookup }: { lookup: EnbEntryLookupResult }) {
-	return (
-		<div className="bg-muted/40 space-y-1 rounded-md border px-3 py-2 text-xs">
-			<p>
-				<span className="text-muted-foreground">Notary:</span>{" "}
-				<span className="font-medium">{lookup.enpName}</span>
-			</p>
-			<p>
-				<span className="text-muted-foreground">Book:</span>{" "}
-				<span className="font-mono font-medium">{lookup.bookNo}</span>
-			</p>
-			{lookup.entryNumber ? (
-				<p>
-					<span className="text-muted-foreground">Entry:</span>{" "}
-					<span className="font-mono font-medium">{lookup.entryNumber}</span>
-					{lookup.pageNo ? (
-						<span className="text-muted-foreground"> · Page {lookup.pageNo}</span>
-					) : null}
-				</p>
-			) : (
-				<p className="text-muted-foreground">Book-level request (all entries in this book)</p>
-			)}
-			{lookup.title ? (
-				<p>
-					<span className="text-muted-foreground">Document:</span>{" "}
-					<span className="font-medium">{lookup.title}</span>
-				</p>
-			) : null}
-		</div>
-	)
+function parseEntryRequested(raw: string): { bookNo: string; entryNumber?: string } | null {
+	const trimmed = raw.trim()
+	if (!trimmed) return null
+
+	// Accept: "Book 12 / Entry 103", "12 / 103", "ENB-2026-01", "Book ENB-2026-01"
+	const normalized = trimmed.replace(/\s+/g, " ")
+	const pieces = normalized
+		.split(/\/|,|\|/g)
+		.map(p => p.trim())
+		.filter(Boolean)
+
+	const first = pieces[0] ?? ""
+	const second = pieces[1] ?? ""
+
+	const bookNo = first.replace(/^book\s+/i, "").trim()
+	const entry = second.replace(/^entry\s+/i, "").trim()
+
+	if (!bookNo) return null
+	if (entry) return { bookNo, entryNumber: entry }
+	return { bookNo }
 }
 
 export function EnbAccessRequestContent() {
@@ -104,64 +103,69 @@ export function EnbAccessRequestContent() {
 
 	const directoryQ = useNotaryDirectoryQuery({})
 	const myRequestsQ = useEnbAccessMyRequestsQuery(!profileQ.isPending)
-	const lookupMutation = useLookupEnbEntryMutation()
 	const submitMutation = useSubmitVirtualEnbAccessMutation()
+	const viewGrantedMutation = useViewGrantedEnbEntryMutation()
+	const queryClient = useQueryClient()
+
+	React.useEffect(() => {
+		const invalidate = () => {
+			void queryClient.invalidateQueries({
+				queryKey: (orpc as any).enbAccess.listMyRequests.key(),
+			})
+		}
+		const off = subscribeQlegalEvent("enb-access:payment-updated", invalidate)
+		return () => off()
+	}, [queryClient])
 
 	const padRef = React.useRef<EnbSignaturePadHandle | null>(null)
+	const [requestMode, setRequestMode] = React.useState<"physical" | "virtual">("virtual")
 	const [enpUserId, setEnpUserId] = React.useState("")
-	const [bookNo, setBookNo] = React.useState("")
-	const [entryNumber, setEntryNumber] = React.useState("")
-	const [requestType, setRequestType] = React.useState<"inspect" | "copy">("inspect")
-	const [requesterName, setRequesterName] = React.useState("")
-	const [requesterAddress, setRequesterAddress] = React.useState("")
-	const [lawfulPurpose, setLawfulPurpose] = React.useState("")
-	const [lookup, setLookup] = React.useState<EnbEntryLookupResult | null>(null)
+	const [compliance, setCompliance] = React.useState<EnbComplianceFormState>(() =>
+		createDefaultEnbComplianceFormState()
+	)
 	const [formError, setFormError] = React.useState<string | null>(null)
 
 	React.useEffect(() => {
 		if (!profile) return
-		setRequesterName(defaultRequesterName(profile))
-		setRequesterAddress(defaultRequesterAddress(profile))
+		setCompliance(prev => ({
+			...prev,
+			requesterName: defaultRequesterName(profile),
+		}))
 	}, [profile])
 
 	React.useEffect(() => {
-		setLookup(null)
-	}, [enpUserId, bookNo, entryNumber])
+		if (requestMode === "physical") {
+			setCompliance(prev => ({ ...prev, paymentMethod: "cash" }))
+		}
+	}, [requestMode])
 
 	const notaries = directoryQ.data ?? []
+	const selectedNotaryLabel = React.useMemo(() => {
+		const match = notaries.find(n => n.id === enpUserId)
+		if (!match) return ""
+		const cityPart = match.city ? ` · ${match.city}` : ""
+		return `${match.firstName} ${match.lastName}${cityPart}`.trim()
+	}, [notaries, enpUserId])
 	const myRequests = Array.isArray(myRequestsQ.data) ? myRequestsQ.data : []
 	const virtualRequests = myRequests.filter(r => !r.certifiedTrueCopy)
-
-	async function handleLookup() {
-		if (!enpUserId.trim() || !bookNo.trim()) {
-			toast.error("Select a notary and enter a book number first.")
-			return
-		}
-		try {
-			const result = await lookupMutation.mutateAsync({
-				enpUserId: enpUserId.trim(),
-				bookNo: bookNo.trim(),
-				entryNumber: entryNumber.trim() || undefined,
-			})
-			setLookup(result)
-		} catch (e) {
-			setLookup(null)
-			toast.error(getOrpcMutationErrorMessage(e, "Could not find that ENB entry."))
-		}
-	}
+	const [payTarget, setPayTarget] = React.useState<EnbAccessRequest | null>(null)
+	const [viewTarget, setViewTarget] = React.useState<GrantedEnbScopedEntry | null>(null)
 
 	async function handleSubmit() {
 		setFormError(null)
-		if (!enpUserId.trim() || !bookNo.trim()) {
-			setFormError("Select a notary and enter a book number.")
+		if (!enpUserId.trim()) {
+			setFormError("Select a notary (ENP).")
 			return
 		}
-		if (!lookup) {
-			setFormError("Look up the book or entry before submitting.")
+
+		const parsedEntry = parseEntryRequested(compliance.entryRequested)
+		if (!parsedEntry) {
+			setFormError("Entry requested is required (book no. with optional entry no.).")
 			return
 		}
-		if (!requesterName.trim() || !requesterAddress.trim() || !lawfulPurpose.trim()) {
-			setFormError("Name, address, and lawful purpose are required.")
+		const complianceError = validateEnbComplianceFormState(compliance)
+		if (complianceError) {
+			setFormError(complianceError)
 			return
 		}
 		const signatureImageData = padRef.current?.getSignatureDataUrl()
@@ -173,18 +177,25 @@ export function EnbAccessRequestContent() {
 		try {
 			await submitMutation.mutateAsync({
 				enpUserId: enpUserId.trim(),
-				registryActId: lookup.registryActId ?? undefined,
-				bookNo: bookNo.trim(),
-				entryNumber: entryNumber.trim() || undefined,
-				requestType,
-				requesterName: requesterName.trim(),
-				requesterAddress: requesterAddress.trim(),
-				lawfulPurpose: lawfulPurpose.trim(),
+				bookNo: parsedEntry.bookNo,
+				entryNumber: parsedEntry.entryNumber,
+				// ENB Access form (template) does not capture request type; default to inspect.
+				requestType: "inspect",
+				requestMode,
+				requesterName: compliance.requesterName.trim(),
+				requesterAddress: "—",
+				lawfulPurpose: compliance.purposeOfRequest.trim(),
+				enbCompliance: toEnbCompliancePayload(compliance),
 				signatureImageData,
 			})
-			toast.success("Virtual ENB access request sent to the notary.")
-			setLookup(null)
-			setLawfulPurpose("")
+			toast.success(
+				requestMode === "virtual"
+					? "Virtual ENB access request sent to the notary."
+					: "Physical ENB access request sent to the notary."
+			)
+			setCompliance(prev => ({
+				...createDefaultEnbComplianceFormState(defaultRequesterName(profile)),
+			}))
 			padRef.current?.clear()
 		} catch (e) {
 			setFormError(getOrpcMutationErrorMessage(e, "Could not submit your request."))
@@ -196,34 +207,54 @@ export function EnbAccessRequestContent() {
 	}
 
 	return (
-		<div className="space-y-6">
+		<div className="mx-auto w-full max-w-5xl space-y-6">
 			<div className="bg-muted/40 rounded-lg border px-4 py-3 text-sm">
 				<p className="text-muted-foreground">
 					Under ENB Rule (c), you may{" "}
-					<strong className="text-foreground font-medium">virtually request</strong> to inspect or
-					copy entries in an Electronic Notarial Book through the ENF. Your notary reviews and
-					grants or refuses the request — the same workflow as appearing in person.
+					<strong className="text-foreground font-medium">
+						{requestMode === "virtual" ? "virtually request" : "physically request"}
+					</strong>{" "}
+					to inspect or copy entries in an Electronic Notarial Book
+					{requestMode === "virtual"
+						? " through the ENF. Your notary reviews and grants or refuses the request — the same workflow as appearing in person."
+						: ". Submit this form before or when you appear in person; your notary will review and record the outcome."}
 				</p>
 			</div>
 
 			{isClient && !kycVerified ? (
 				<p className="text-destructive text-sm" role="alert">
-					Complete identity verification on your Profile before submitting a virtual ENB access
-					request.
+					Complete identity verification on your Profile before submitting an ENB access request.
 				</p>
 			) : null}
 
 			<Card>
 				<CardHeader>
-					<CardTitle className="text-base">Submit virtual inspect / copy request</CardTitle>
+					<CardTitle className="text-base">Submit ENB access request</CardTitle>
 				</CardHeader>
-				<CardContent className="space-y-4">
-					<div className="grid gap-4 sm:grid-cols-2">
-						<div className="space-y-2 sm:col-span-2">
+				<CardContent className="space-y-6">
+					<div className="grid gap-5 md:grid-cols-2">
+						<div className="space-y-2 md:col-span-2">
+							<Label htmlFor="enb-request-mode">Request mode</Label>
+							<Select
+								value={requestMode}
+								onValueChange={v => setRequestMode((v ?? "virtual") as "physical" | "virtual")}
+							>
+								<SelectTrigger id="enb-request-mode" className="w-full">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="virtual">Virtually inspect or request</SelectItem>
+									<SelectItem value="physical">Physically inspect or request</SelectItem>
+								</SelectContent>
+							</Select>
+						</div>
+						<div className="space-y-2 md:col-span-2">
 							<Label htmlFor="enb-notary">Notary (ENP)</Label>
 							<Select value={enpUserId} onValueChange={v => setEnpUserId(v ?? "")}>
 								<SelectTrigger id="enb-notary" className="w-full">
-									<SelectValue />
+									<span className="flex-1 text-left">
+										{selectedNotaryLabel || "Select a notary"}
+									</span>
 								</SelectTrigger>
 								<SelectContent>
 									{notaries.map(n => (
@@ -235,99 +266,15 @@ export function EnbAccessRequestContent() {
 								</SelectContent>
 							</Select>
 						</div>
-
-						<div className="space-y-2">
-							<Label htmlFor="enb-book">Book number</Label>
-							<Input
-								id="enb-book"
-								value={bookNo}
-								onChange={e => setBookNo(e.target.value)}
-								placeholder="e.g. ENB-2026-01"
-							/>
-						</div>
-
-						<div className="space-y-2">
-							<Label htmlFor="enb-entry">Entry number (optional)</Label>
-							<Input
-								id="enb-entry"
-								value={entryNumber}
-								onChange={e => setEntryNumber(e.target.value)}
-								placeholder="e.g. 16-016-06-2026"
-							/>
-							<p className="text-muted-foreground text-[11px]">
-								Leave blank to request access to the whole book.
-							</p>
-						</div>
-
-						<div className="space-y-2 sm:col-span-2">
-							<Button
-								type="button"
-								variant="secondary"
-								size="sm"
-								disabled={lookupMutation.isPending || !enpUserId || !bookNo.trim()}
-								onClick={() => void handleLookup()}
-							>
-								{lookupMutation.isPending ? "Looking up…" : "Look up entry"}
-							</Button>
-						</div>
 					</div>
 
-					{lookup ? <EntryPreview lookup={lookup} /> : null}
-
-					<div className="grid gap-4 sm:grid-cols-2">
-						<div className="space-y-2">
-							<Label htmlFor="enb-request-type">Request type</Label>
-							<Select
-								value={requestType}
-								onValueChange={v => setRequestType(v as "inspect" | "copy")}
-							>
-								<SelectTrigger id="enb-request-type">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="inspect">Inspect</SelectItem>
-									<SelectItem value="copy">Copy</SelectItem>
-								</SelectContent>
-							</Select>
-						</div>
-					</div>
-
-					<div className="space-y-1.5">
-						<p className="text-muted-foreground text-xs">Acknowledgment</p>
-						<div className="bg-muted/40 rounded-md border px-3 py-2">
-							<p className="text-xs leading-relaxed">{ACK_TEXT}</p>
-						</div>
-					</div>
-
-					<div className="grid gap-4 sm:grid-cols-2">
-						<div className="space-y-2">
-							<Label htmlFor="enb-name">Your name</Label>
-							<Input
-								id="enb-name"
-								value={requesterName}
-								onChange={e => setRequesterName(e.target.value)}
-							/>
-						</div>
-						<div className="space-y-2 sm:col-span-2">
-							<Label htmlFor="enb-address">Your address</Label>
-							<Textarea
-								id="enb-address"
-								value={requesterAddress}
-								onChange={e => setRequesterAddress(e.target.value)}
-								rows={2}
-							/>
-						</div>
-						<div className="space-y-2 sm:col-span-2">
-							<Label htmlFor="enb-purpose">Lawful purpose</Label>
-							<Textarea
-								id="enb-purpose"
-								value={lawfulPurpose}
-								onChange={e => setLawfulPurpose(e.target.value)}
-								placeholder="e.g. Court subpoena compliance, title transfer, due diligence"
-								rows={3}
-							/>
-						</div>
-					</div>
+					<EnbComplianceRequestFields
+						idPrefix="enb"
+						values={compliance}
+						onChange={patch => setCompliance(prev => ({ ...prev, ...patch }))}
+						disabled={submitMutation.isPending || (isClient && !kycVerified)}
+						lockPaymentToCash={requestMode === "physical"}
+					/>
 
 					<EnbSignaturePad
 						ref={padRef}
@@ -342,10 +289,14 @@ export function EnbAccessRequestContent() {
 
 					<Button
 						type="button"
-						disabled={submitMutation.isPending || !lookup || (isClient && !kycVerified)}
+						disabled={submitMutation.isPending || (isClient && !kycVerified)}
 						onClick={() => void handleSubmit()}
 					>
-						{submitMutation.isPending ? "Submitting…" : "Submit virtual request"}
+						{submitMutation.isPending
+							? "Submitting…"
+							: requestMode === "virtual"
+								? "Submit virtual request"
+								: "Submit physical request"}
 					</Button>
 				</CardContent>
 			</Card>
@@ -367,9 +318,12 @@ export function EnbAccessRequestContent() {
 							<TableHeader>
 								<TableRow>
 									<TableHead>Date</TableHead>
+									<TableHead>Mode</TableHead>
 									<TableHead>Type</TableHead>
 									<TableHead>Entry</TableHead>
+									<TableHead>Payment</TableHead>
 									<TableHead>Outcome</TableHead>
+									<TableHead />
 								</TableRow>
 							</TableHeader>
 							<TableBody>
@@ -378,11 +332,57 @@ export function EnbAccessRequestContent() {
 										<TableCell className="text-xs">
 											{new Date(row.requestedAt).toLocaleDateString()}
 										</TableCell>
+										<TableCell className="text-xs capitalize">
+											{row.requestMode === "physical" ? "Physical" : "Virtual"}
+										</TableCell>
 										<TableCell className="text-xs capitalize">{row.requestType}</TableCell>
 										<TableCell className="font-mono text-xs">
 											{row.entryNumber ?? row.bookNo ?? "—"}
 										</TableCell>
+										<TableCell className="text-xs">
+											{row.requesterPaymentMethod === "online" ? (
+												row.ctcPaymentStatus === "succeeded" ? (
+													<span className="text-emerald-600">Paid</span>
+												) : (
+													<Button
+														size="sm"
+														variant="secondary"
+														onClick={() => setPayTarget(row)}
+													>
+														Pay
+													</Button>
+												)
+											) : (
+												<span className="text-muted-foreground">Cash</span>
+											)}
+										</TableCell>
 										<TableCell>{outcomeBadge(row.outcome)}</TableCell>
+										<TableCell>
+											{row.outcome === "granted" &&
+											(row.requesterPaymentMethod !== "online" ||
+												row.ctcPaymentStatus === "succeeded") ? (
+												<Button
+													size="sm"
+													variant="outline"
+													disabled={viewGrantedMutation.isPending}
+													onClick={() => {
+														void viewGrantedMutation
+															.mutateAsync(row.id)
+															.then(setViewTarget)
+															.catch(err =>
+																toast.error(
+																	getOrpcMutationErrorMessage(
+																		err,
+																		"Could not load granted entry"
+																	)
+																)
+															)
+													}}
+												>
+													View entry
+												</Button>
+											) : null}
+										</TableCell>
 									</TableRow>
 								))}
 							</TableBody>
@@ -390,6 +390,52 @@ export function EnbAccessRequestContent() {
 					)}
 				</CardContent>
 			</Card>
+
+			{payTarget ? (
+				<Card>
+					<CardHeader>
+						<CardTitle className="text-base">Pay ENB access request</CardTitle>
+					</CardHeader>
+					<CardContent className="space-y-3">
+						<EnbAccessPaymentPanel requestId={payTarget.id} onPaid={() => setPayTarget(null)} />
+						<Button variant="outline" onClick={() => setPayTarget(null)}>
+							Close
+						</Button>
+					</CardContent>
+				</Card>
+			) : null}
+
+			{viewTarget ? (
+				<Card>
+					<CardHeader>
+						<CardTitle className="text-base">Granted ENB entry access</CardTitle>
+					</CardHeader>
+					<CardContent className="space-y-3">
+						<p className="text-muted-foreground text-xs">
+							Scoped to your approved {viewTarget.requestType} request
+							{viewTarget.bookNo ? ` · Book ${viewTarget.bookNo}` : ""}.
+						</p>
+						<div className="space-y-2">
+							{viewTarget.entries.map(entry => (
+								<div key={entry.registryActId} className="rounded-md border px-3 py-2 text-xs">
+									<p className="font-mono font-medium">
+										{entry.entryNumber ?? entry.registryActId}
+										{entry.pageNo ? ` · p. ${entry.pageNo}` : ""}
+									</p>
+									<p className="font-medium">{entry.title}</p>
+									<p className="text-muted-foreground capitalize">{entry.actType}</p>
+									<p className="text-muted-foreground">
+										{new Date(entry.executedAt).toLocaleString()}
+									</p>
+								</div>
+							))}
+						</div>
+						<Button variant="outline" onClick={() => setViewTarget(null)}>
+							Close
+						</Button>
+					</CardContent>
+				</Card>
+			) : null}
 		</div>
 	)
 }

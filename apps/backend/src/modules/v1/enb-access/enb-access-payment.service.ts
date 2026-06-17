@@ -1,0 +1,417 @@
+import { BadRequestException, Injectable, Logger } from "@nestjs/common"
+import { ORPCError } from "@orpc/server"
+import { and, desc, eq, inArray } from "drizzle-orm"
+
+import { enbAccessRequests, paymentIntents, users } from "@repo/db/schema"
+import type { CtcPaymentStatus, CreateCtcPaymentResult } from "@repo/contracts"
+
+import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
+import { EventsService } from "@/modules/v1/events/events.service"
+import { TlpeService } from "@/services/tlpe/tlpe.service"
+import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
+import {
+	isTlpeBrandUnavailableOnTestApi,
+	tlpeBrandUnavailableMessage,
+} from "@/services/tlpe/tlpe-brand-availability"
+import { tlpeConfigured, tlpeDevTestSimulateEnabled, tlpeTestMode } from "@/services/tlpe/tlpe.client"
+
+@Injectable()
+export class EnbAccessPaymentService {
+	private readonly log = new Logger(EnbAccessPaymentService.name)
+
+	constructor(
+		private readonly tlpe: TlpeService,
+		private readonly events: EventsService
+	) {}
+
+	private async loadRequesterOwnedRequest(requestId: string, requesterUserId: string) {
+		const [row] = await db
+			.select()
+			.from(enbAccessRequests)
+			.where(and(eq(enbAccessRequests.id, requestId), eq(enbAccessRequests.requesterUserId, requesterUserId)))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: "ENB access request not found" })
+		if (row.requesterPaymentMethod !== "online") {
+			throw new ORPCError("BAD_REQUEST", { message: "Online payment is not required for this request" })
+		}
+		if (row.outcome === "refused") {
+			throw new ORPCError("BAD_REQUEST", { message: "Payment is not available for refused requests" })
+		}
+		return row
+	}
+
+	private breakdown(totalPhp: number) {
+		// ENB access fee breakdown currently mirrors a flat notarial fee.
+		return {
+			notarialFeePhp: totalPhp,
+			convenienceFeePhp: 0,
+			processingFeePhp: 0,
+			vatPhp: 0,
+			totalPhp,
+		}
+	}
+
+	private async findSucceededIntent(requestId: string) {
+		const [row] = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.enbAccessRequestId, requestId),
+					eq(paymentIntents.purpose, "enb_access_request"),
+					eq(paymentIntents.provider, "tlpe"),
+					eq(paymentIntents.status, "succeeded")
+				)
+			)
+			.orderBy(desc(paymentIntents.createdAt))
+			.limit(1)
+		return row
+	}
+
+	private async findActiveIntent(requestId: string) {
+		const [row] = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.enbAccessRequestId, requestId),
+					eq(paymentIntents.purpose, "enb_access_request"),
+					eq(paymentIntents.provider, "tlpe"),
+					inArray(paymentIntents.status, ["pending", "processing"])
+				)
+			)
+			.orderBy(desc(paymentIntents.createdAt))
+			.limit(1)
+		return row
+	}
+
+	private emitPaymentUpdated(requestId: string, requesterUserId: string, enpUserId: string) {
+		const payload = { requestId, status: "succeeded" as const }
+		this.events.emitToUser(requesterUserId, "enb-access:payment-updated", payload)
+		if (enpUserId !== requesterUserId) {
+			this.events.emitToUser(enpUserId, "enb-access:payment-updated", payload)
+		}
+	}
+
+	private async markSucceeded(
+		intent: typeof paymentIntents.$inferSelect,
+		requesterUserId: string,
+		enpUserId: string,
+		externalId?: string
+	): Promise<typeof paymentIntents.$inferSelect> {
+		if (intent.status === "succeeded") return intent
+		const now = new Date()
+		const [updated] = await db
+			.update(paymentIntents)
+			.set({
+				status: "succeeded",
+				paidAt: now,
+				updatedAt: now,
+				...(externalId && !intent.externalId ? { externalId } : {}),
+			})
+			.where(eq(paymentIntents.id, intent.id))
+			.returning()
+		const finalRow = updated ?? intent
+
+		if (finalRow.enbAccessRequestId) {
+			await db
+				.update(enbAccessRequests)
+				.set({ paymentIntentId: finalRow.id, updatedAt: now })
+				.where(eq(enbAccessRequests.id, finalRow.enbAccessRequestId))
+			this.emitPaymentUpdated(finalRow.enbAccessRequestId, requesterUserId, enpUserId)
+		}
+
+		return finalRow
+	}
+
+	private async trySyncFromTlpe(
+		intent: typeof paymentIntents.$inferSelect,
+		requesterUserId: string,
+		enpUserId: string
+	): Promise<typeof paymentIntents.$inferSelect | null> {
+		if (!this.tlpe.isConfigured()) return null
+		const candidates = [intent.externalId?.trim(), intent.id.trim()].filter((id): id is string =>
+			Boolean(id)
+		)
+		if (!candidates.length) return null
+
+		for (const transactionId of [...new Set(candidates)]) {
+			try {
+				const remote = await this.tlpe.syncPayment(transactionId)
+				if (!remote.paid) continue
+				return await this.markSucceeded(intent, requesterUserId, enpUserId, remote.transactionId)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`TLPE ENB access sync failed for intent ${intent.id} (${transactionId}): ${msg}`
+				)
+			}
+		}
+		return null
+	}
+
+	async syncPendingOnlinePaymentsForRequester(requesterUserId: string): Promise<void> {
+		if (!this.tlpe.isConfigured()) return
+
+		const rows = await db
+			.select({
+				id: enbAccessRequests.id,
+				enpUserId: enbAccessRequests.enpUserId,
+			})
+			.from(enbAccessRequests)
+			.where(
+				and(
+					eq(enbAccessRequests.requesterUserId, requesterUserId),
+					eq(enbAccessRequests.requesterPaymentMethod, "online"),
+					eq(enbAccessRequests.outcome, "pending"),
+					eq(enbAccessRequests.certifiedTrueCopy, false)
+				)
+			)
+
+		for (const row of rows) {
+			const succeeded = await this.findSucceededIntent(row.id)
+			if (succeeded) continue
+			const active = await this.findActiveIntent(row.id)
+			if (!active) continue
+			await this.trySyncFromTlpe(active, requesterUserId, row.enpUserId)
+		}
+	}
+
+	private shapeStatus(requestId: string, intent: typeof paymentIntents.$inferSelect | null): CtcPaymentStatus {
+		const total = env.CTC_FEE_PHP
+		const breakdown = this.breakdown(total)
+		const meta = intent?.metadata && typeof intent.metadata === "object" ? (intent.metadata as Record<string, unknown>) : null
+		const qrCode = typeof meta?.qrCode === "string" ? meta.qrCode : null
+		const checkoutUrl = typeof meta?.checkoutUrl === "string" ? meta.checkoutUrl : null
+		const selectedPaymentBrand = typeof meta?.paymentBrandLabel === "string" ? meta.paymentBrandLabel : null
+		const paid = intent?.status === "succeeded"
+
+		return {
+			requestId,
+			required: true,
+			totalFeePhp: total,
+			breakdown,
+			paid: Boolean(paid),
+			paymentIntentId: intent?.id ?? null,
+			status: intent?.status ?? null,
+			qrCode,
+			checkoutUrl,
+			paymentProvider: "tlpe",
+			tlpeTestMode: tlpeTestMode(),
+			selectedPaymentBrand,
+		}
+	}
+
+	async getPaymentStatus(ctx: { userId: string } | null, requestId: string): Promise<CtcPaymentStatus> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const request = await this.loadRequesterOwnedRequest(requestId, ctx.userId)
+
+		const succeeded = await this.findSucceededIntent(requestId)
+		if (succeeded) return this.shapeStatus(requestId, succeeded)
+
+		const active = await this.findActiveIntent(requestId)
+		if (active) {
+			const synced = await this.trySyncFromTlpe(active, request.requesterUserId!, request.enpUserId)
+			return this.shapeStatus(requestId, synced ?? active)
+		}
+
+		return this.shapeStatus(requestId, null)
+	}
+
+	async listPaymentBrands(ctx: { userId: string } | null, requestId: string) {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		await this.loadRequesterOwnedRequest(requestId, ctx.userId)
+		if (!tlpeConfigured()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", { message: "AltPayNet TLPE is not configured on this server" })
+		}
+		return this.tlpe.listPaymentBrands()
+	}
+
+	async createPayment(
+		ctx: { userId: string } | null,
+		requestId: string,
+		paymentOptionCode?: string
+	): Promise<CreateCtcPaymentResult> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const request = await this.loadRequesterOwnedRequest(requestId, ctx.userId)
+
+		const existingPaid = await this.findSucceededIntent(requestId)
+		if (existingPaid) {
+			const shaped = this.shapeStatus(requestId, existingPaid)
+			return { ...shaped, paymentIntentId: existingPaid.id, status: existingPaid.status }
+		}
+
+		if (!tlpeConfigured()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", { message: "AltPayNet TLPE is not configured on this server" })
+		}
+
+		const now = new Date()
+		await db
+			.update(paymentIntents)
+			.set({ status: "cancelled", updatedAt: now })
+			.where(
+				and(
+					eq(paymentIntents.enbAccessRequestId, requestId),
+					eq(paymentIntents.purpose, "enb_access_request"),
+					inArray(paymentIntents.status, ["pending", "processing"])
+				)
+			)
+
+		const [requesterUser] = await db
+			.select({ email: users.email, name: users.name })
+			.from(users)
+			.where(eq(users.id, request.requesterUserId!))
+			.limit(1)
+
+		const total = env.CTC_FEE_PHP
+		const breakdown = this.breakdown(total)
+
+		const [intent] = await db
+			.insert(paymentIntents)
+			.values({
+				userId: request.requesterUserId!,
+				enbAccessRequestId: requestId,
+				amount: total,
+				currency: "PHP",
+				status: "pending",
+				description: `ENB access request · ${request.requestType}`,
+				purpose: "enb_access_request",
+				provider: "tlpe",
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+
+		if (!intent) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create payment intent" })
+		}
+
+		await db
+			.update(enbAccessRequests)
+			.set({ paymentIntentId: intent.id, updatedAt: now })
+			.where(eq(enbAccessRequests.id, requestId))
+
+		try {
+			const explicitPreference = paymentOptionCode?.trim()
+			const resolvedOption = explicitPreference
+				? await resolveTlpePaymentOption(explicitPreference)
+				: await resolveTlpePaymentOption()
+
+			if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
+				throw new ORPCError("BAD_REQUEST", { message: tlpeBrandUnavailableMessage(explicitPreference) })
+			}
+			if (explicitPreference && !resolvedOption) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: `Payment brand \"${explicitPreference}\" is not available from AltPayNet`,
+				})
+			}
+
+			const tlpeResult = await this.tlpe.createEasyPaymentLink({
+				amountPhp: total,
+				transactionId: intent.id,
+				description: `ENB access request · ${request.requestType}`,
+				customer: {
+					email: requesterUser?.email,
+					name: requesterUser?.name,
+				},
+				convenienceFixedFeePhp: breakdown.processingFeePhp,
+				paymentOptionCode: resolvedOption?.value ?? explicitPreference,
+			})
+
+			const tlpeExternalId =
+				"tlpeTransactionId" in tlpeResult && typeof tlpeResult.tlpeTransactionId === "string"
+					? tlpeResult.tlpeTransactionId
+					: tlpeResult.transactionId
+
+			const [updated] = await db
+				.update(paymentIntents)
+				.set({
+					externalId: tlpeExternalId,
+					status: "processing",
+					metadata: {
+						feeBreakdown: breakdown,
+						checkoutUrl: tlpeResult.link,
+						merchantReferenceId: intent.id,
+						paymentOptionCode: resolvedOption?.code ?? null,
+						paymentBrandLabel: resolvedOption?.value ?? null,
+					},
+					updatedAt: new Date(),
+				})
+				.where(eq(paymentIntents.id, intent.id))
+				.returning()
+
+			const finalRow = updated ?? intent
+			const shaped = this.shapeStatus(requestId, finalRow)
+			return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
+		} catch (e) {
+			await db.update(paymentIntents).set({ status: "failed", updatedAt: new Date() }).where(eq(paymentIntents.id, intent.id))
+			if (e instanceof ORPCError) throw e
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new ORPCError("BAD_GATEWAY", { message: `AltPayNet payment request failed: ${msg}` })
+		}
+	}
+
+	async simulatePayment(ctx: { userId: string } | null, requestId: string): Promise<CtcPaymentStatus> {
+		if (!tlpeDevTestSimulateEnabled()) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "ENB access payment simulation is only available in development with TLPE test API",
+			})
+		}
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		await this.loadRequesterOwnedRequest(requestId, ctx.userId)
+
+		const succeeded = await this.findSucceededIntent(requestId)
+		if (succeeded) return this.shapeStatus(requestId, succeeded)
+
+		const now = new Date()
+		const active = await this.findActiveIntent(requestId)
+		const total = env.CTC_FEE_PHP
+		const breakdown = this.breakdown(total)
+
+		let finalIntent = active
+		if (active) {
+			const [updated] = await db
+				.update(paymentIntents)
+				.set({
+					status: "succeeded",
+					paidAt: now,
+					updatedAt: now,
+					metadata: {
+						...(typeof active.metadata === "object" && active.metadata ? (active.metadata as Record<string, unknown>) : {}),
+						feeBreakdown: breakdown,
+						simulatedSandbox: true,
+					},
+				})
+				.where(eq(paymentIntents.id, active.id))
+				.returning()
+			finalIntent = updated ?? active
+		} else {
+			throw new ORPCError("BAD_REQUEST", { message: "Start payment before simulating it" })
+		}
+
+		if (!finalIntent) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not simulate ENB access payment" })
+		}
+
+		await db
+			.update(enbAccessRequests)
+			.set({ paymentIntentId: finalIntent.id, updatedAt: now })
+			.where(eq(enbAccessRequests.id, requestId))
+
+		const [request] = await db
+			.select({
+				requesterUserId: enbAccessRequests.requesterUserId,
+				enpUserId: enbAccessRequests.enpUserId,
+			})
+			.from(enbAccessRequests)
+			.where(eq(enbAccessRequests.id, requestId))
+			.limit(1)
+		if (request?.requesterUserId) {
+			this.emitPaymentUpdated(requestId, request.requesterUserId, request.enpUserId)
+		}
+
+		return this.shapeStatus(requestId, finalIntent)
+	}
+}
+

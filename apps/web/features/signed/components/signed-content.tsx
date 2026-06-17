@@ -4,7 +4,7 @@ import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { CtcPaymentMethod, SignedDocument, UserProfile } from "@repo/contracts"
+import type { CtcComplianceForm, SignedDocument, UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Card, CardContent } from "@/core/components/ui/card"
@@ -22,7 +22,7 @@ import { VerifyDocumentLink } from "@/features/document-verification/components/
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import { useRequestCertifiedTrueCopyMutation, useSignedDocumentsQuery } from "../api/signed.hooks"
-import { defaultRequesterAddress, RequestCtcModal } from "./request-ctc-modal"
+import { defaultRequesterAddress, defaultRequesterName, RequestCtcModal } from "./request-ctc-modal"
 import { CtcStatusBadge, SignedDocumentActions } from "./signed-document-actions"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -113,17 +113,19 @@ export function SignedContent() {
 
 	async function submitCtcRequest(input: {
 		requesterAddress: string
-		lawfulPurpose: string
-		paymentMethod: CtcPaymentMethod
+		enbCompliance: CtcComplianceForm
+		signatureImageData: string
 	}) {
 		if (!ctcTarget) return
 		try {
 			await requestCtc.mutateAsync({
 				appointmentId: ctcTarget.appointmentId,
 				documentFileId: ctcTarget.documentFileId,
-				...input,
+				requesterAddress: input.requesterAddress,
+				enbCompliance: input.enbCompliance,
+				signatureImageData: input.signatureImageData,
 			})
-			if (input.paymentMethod === "online") {
+			if (input.enbCompliance.paymentMethod === "online") {
 				toast.success(
 					"Certified true copy request sent. Pay from this page after your notary approves."
 				)
@@ -257,7 +259,10 @@ export function SignedContent() {
 				open={Boolean(ctcTarget)}
 				onOpenChange={open => !open && setCtcTarget(null)}
 				documentTitle={ctcTarget?.documentTitle ?? ""}
+				documentType={ctcTarget?.documentType}
 				enpName={ctcTarget?.enpName ?? "your notary"}
+				entryHint={ctcTarget?.registryEntryHint}
+				requesterName={defaultRequesterName(profile)}
 				defaultAddress={defaultRequesterAddress(profile)}
 				kycVerified={kycVerified}
 				isSubmitting={requestCtc.isPending}

@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common"
 
-import { createEasyPaymentLink, type CreateEasyPaymentLinkInput } from "./tlpe-easy-payment-link"
+import { createTlpeCheckout } from "./tlpe-checkout"
+import type { CreateEasyPaymentLinkInput } from "./tlpe-easy-payment-link"
 import { parseTlpeNotifyBody, readTlpeNotifyHeader, type ParsedTlpeNotify } from "./tlpe-notify"
 import { listTlpePaymentBrands } from "./tlpe-payment-brands"
 import { syncTlpePayment, type TlpeSyncResult } from "./tlpe-sync"
@@ -8,7 +9,6 @@ import {
 	tlpeAuthorizationHeader,
 	tlpeConfigured,
 	tlpeDevTestSimulateEnabled,
-	tlpePaymentLinkConfigured,
 	tlpeSecret,
 	tlpeTestMode,
 } from "./tlpe.client"
@@ -27,18 +27,21 @@ export class TlpeService {
 		return tlpeDevTestSimulateEnabled()
 	}
 
-	/** Create a dynamic Easy Payment Link ([docs](https://developers.tlpe.io/easy-payment-link/)). */
-	async createEasyPaymentLink(input: CreateEasyPaymentLinkInput) {
-		if (!tlpePaymentLinkConfigured()) {
-			throw new Error(
-				"TLPE_PAYMENT_LINK_URL is not configured. AltPayNet Easy Payment Link is required for meeting and CTC payments."
-			)
-		}
-		return createEasyPaymentLink(input)
-	}
-
 	async listPaymentBrands() {
 		return listTlpePaymentBrands()
+	}
+
+	/**
+	 * Create a hosted payment URL via Checkout (POST /checkout).
+	 * ([checkout docs](https://developers.tlpe.io/post-payment-checkout/))
+	 */
+	async createEasyPaymentLink(input: CreateEasyPaymentLinkInput) {
+		const checkout = await createTlpeCheckout(input)
+		return {
+			link: checkout.link,
+			transactionId: checkout.transactionId,
+			tlpeTransactionId: checkout.tlpeTransactionId,
+		}
 	}
 
 	async syncPayment(transactionId: string): Promise<TlpeSyncResult> {

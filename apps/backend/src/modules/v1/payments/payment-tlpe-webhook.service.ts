@@ -84,9 +84,14 @@ export class PaymentTlpeWebhookService {
 			})
 			.where(eq(paymentIntents.id, intent.id))
 
-		if (intent.purpose === "ctc_request") {
+		if (intent.purpose === "ctc_request" || intent.purpose === "enb_access_request") {
 			const requestId = intent.enbAccessRequestId
 			if (!requestId) return
+
+			await db
+				.update(enbAccessRequests)
+				.set({ paymentIntentId: intent.id, updatedAt: now })
+				.where(eq(enbAccessRequests.id, requestId))
 
 			const [request] = await db
 				.select({
@@ -99,9 +104,11 @@ export class PaymentTlpeWebhookService {
 			if (!request?.requesterUserId) return
 
 			const payload = { requestId, status: "succeeded" as const }
-			this.events.emitToUser(request.requesterUserId, "signed:ctc-payment-updated", payload)
+			const eventType =
+				intent.purpose === "ctc_request" ? "signed:ctc-payment-updated" : "enb-access:payment-updated"
+			this.events.emitToUser(request.requesterUserId, eventType, payload)
 			if (request.enpUserId !== request.requesterUserId) {
-				this.events.emitToUser(request.enpUserId, "signed:ctc-payment-updated", payload)
+				this.events.emitToUser(request.enpUserId, eventType, payload)
 			}
 			return
 		}
