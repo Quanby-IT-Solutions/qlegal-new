@@ -10,6 +10,7 @@ import type {
 	LookupEnbEntryForAccess,
 	SubmitVirtualEnbAccessRequest,
 	GrantedEnbScopedEntry,
+	ViewGrantedEnbResult,
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -238,5 +239,19 @@ export function useViewGrantedEnbEntryMutation() {
 			const result = await (orpcClient as any).enbAccess.viewGrantedEntry({ requestId })
 			return result as GrantedEnbScopedEntry
 		},
+	})
+}
+
+export function useViewGrantedEnbQuery(requestId: string | null, page: number, pageSize = 10) {
+	return useQuery<ViewGrantedEnbResult>({
+		...api.enbAccess.viewGrantedEnb.queryOptions({
+			input: {
+				requestId: requestId ?? "",
+				limit: pageSize,
+				offset: (page - 1) * pageSize,
+			},
+			enabled: Boolean(requestId),
+			staleTime: 30 * 1000,
+		}),
 	})
 }

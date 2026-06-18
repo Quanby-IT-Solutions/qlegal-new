@@ -12,12 +12,7 @@ import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
-import {
-	useCreateCtcPaymentMutation,
-	useCtcPaymentBrandsQuery,
-	useCtcPaymentStatusQuery,
-	useSimulateCtcPaymentMutation,
-} from "@/features/signed/api/signed.hooks"
+import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 import {
 	isCardPaymentBrand,
 	isEmvQrPhPayload,
@@ -26,7 +21,12 @@ import {
 	isQrPhPaymentBrand,
 	MeetingPaymentQrCanvas,
 } from "@/features/appointments/components/meeting/meeting-payment-qr"
-import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
+import {
+	useCreateCtcPaymentMutation,
+	useCtcPaymentBrandsQuery,
+	useCtcPaymentStatusQuery,
+	useSimulateCtcPaymentMutation,
+} from "@/features/signed/api/signed.hooks"
 import { orpc } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -125,7 +125,10 @@ export function CtcPaymentPanel({
 	const paid = status?.paid ?? false
 	const tlpeTestMode = status?.tlpeTestMode ?? false
 	const brandsData = brandsQ.data as MeetingPaymentBrands | undefined
-	const brands = React.useMemo<TlpePaymentBrand[]>(() => brandsData?.brands ?? [], [brandsData?.brands])
+	const brands = React.useMemo<TlpePaymentBrand[]>(
+		() => brandsData?.brands ?? [],
+		[brandsData?.brands]
+	)
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 
 	React.useEffect(() => {
@@ -207,7 +210,9 @@ export function CtcPaymentPanel({
 					<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
 				</div>
 			) : (
-				<p className="text-lg font-semibold tabular-nums">{formatFeePhp(status?.totalFeePhp ?? 0)}</p>
+				<p className="text-lg font-semibold tabular-nums">
+					{formatFeePhp(status?.totalFeePhp ?? 0)}
+				</p>
 			)}
 
 			{brandsQ.isLoading ? (
@@ -221,10 +226,17 @@ export function CtcPaymentPanel({
 						className="gap-2"
 					>
 						{brands.map((brand: TlpePaymentBrand) => {
-							const domId = `ctc-pay-${brand.label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
+							const domId = `ctc-pay-${brand.label
+								.trim()
+								.toLowerCase()
+								.replace(/[^a-z0-9]+/g, "-")}`
 							return (
 								<div key={brand.label} className="flex items-center gap-3">
-									<RadioGroupItem value={brand.label} id={domId} disabled={createPayment.isPending} />
+									<RadioGroupItem
+										value={brand.label}
+										id={domId}
+										disabled={createPayment.isPending}
+									/>
 									<Label
 										htmlFor={domId}
 										className="flex flex-1 cursor-pointer items-center gap-2 font-normal"

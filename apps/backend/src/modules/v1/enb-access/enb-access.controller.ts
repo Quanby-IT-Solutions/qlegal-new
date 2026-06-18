@@ -4,8 +4,8 @@ import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
-import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
 
@@ -83,6 +83,14 @@ export class EnbAccessController {
 		return implement(v1.enbAccess.viewGrantedEntry).handler(async ({ input, context }) => {
 			const ctx = resolveQlegalAuth(context, session, req)
 			return runOrpcHandler(() => this.service.viewGrantedEntry(ctx, String(input.requestId)))
+		})
+	}
+
+	@Implement(v1.enbAccess.viewGrantedEnb)
+	async viewGrantedEnb(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.enbAccess.viewGrantedEnb).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.viewGrantedEnb(ctx, input))
 		})
 	}
 

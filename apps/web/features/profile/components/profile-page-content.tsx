@@ -561,12 +561,7 @@ export function ProfilePageContent() {
 			)}
 
 			{isEnp && (
-				<div
-					className={cn(
-						"grid gap-4",
-						isCertified ? "lg:grid-cols-3" : "grid-cols-1"
-					)}
-				>
+				<div className={cn("grid gap-4", isCertified ? "lg:grid-cols-3" : "grid-cols-1")}>
 					<div className={cn(isCertified && "lg:col-span-2")}>
 						<EnpDocumentTypesCard />
 					</div>

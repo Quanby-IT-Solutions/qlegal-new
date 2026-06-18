@@ -20,6 +20,7 @@ import { useRegistryRefreshNotarizedDocumentMutation } from "../api/registry.hoo
 import { displayEntryNumber, notarizedPdfDownloadFilename, type RegistryAct } from "../lib/fixtures"
 import { scNotarialActLabel, scNotarizationMode } from "../lib/sc-notarial-act-labels"
 import { ProtestProceedingsForm } from "./protest-proceedings-form"
+import { EnbSignaturePreview } from "./enb-signature-preview"
 
 function formatRegistryDateTime(iso: string): string {
 	const date = new Date(iso)
@@ -286,7 +287,10 @@ export function RegistryExpandPanel({
 			<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">
 				<div className="min-w-0 space-y-1">
 					<p className="text-sm font-medium">ENB electronic signatures</p>
-					<p className="text-muted-foreground text-xs wrap-break-word">Rule §4 · live session</p>
+					<p className="text-muted-foreground text-xs wrap-break-word">
+						Rule §4 · live session · principal and witness e-signatures (ENP acknowledgment is
+						recorded above)
+					</p>
 				</div>
 
 				{hasEnbSignatures ? (
@@ -297,16 +301,11 @@ export function RegistryExpandPanel({
 								className="bg-muted/30 flex min-w-0 flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center"
 							>
 								{sig.signatureImageData ? (
-									<div className="bg-background shrink-0 self-start rounded border p-1.5">
-										{/* eslint-disable-next-line @next/next/no-img-element */}
-										<img
-											src={
-												sig.signatureImageData.startsWith("data:")
-													? sig.signatureImageData
-													: `data:image/png;base64,${sig.signatureImageData}`
-											}
+									<div className="shrink-0 self-start rounded border border-border bg-white p-2 shadow-sm">
+										<EnbSignaturePreview
+											signatureImageData={sig.signatureImageData}
 											alt={`Signature of ${sig.signerName}`}
-											className="max-h-14 max-w-36 object-contain"
+											className="h-20 w-48 object-contain"
 										/>
 									</div>
 								) : null}

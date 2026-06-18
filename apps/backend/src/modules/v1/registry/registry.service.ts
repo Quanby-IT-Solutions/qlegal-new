@@ -19,6 +19,7 @@ import {
 	like,
 	lt,
 	or,
+	sql,
 } from "drizzle-orm"
 import type { Response } from "express"
 
@@ -44,6 +45,8 @@ import {
 	type UpsertProtestProceedings,
 	type GrantedEnbScopedEntry,
 	type CtcComplianceForm,
+	type ViewGrantedEnbInput,
+	type ViewGrantedEnbResult,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -2466,7 +2469,7 @@ export class RegistryService {
 				title: act.title,
 				enpName,
 				actType: act.actType,
-				executedAt: act.executedAt?.toISOString() ?? null,
+				executedAt: toIso(act.executedAt),
 			}
 		}
 
@@ -2746,6 +2749,99 @@ export class RegistryService {
 		}
 	}
 
+	async viewGrantedEnbForRequester(
+		requesterUserId: string,
+		input: ViewGrantedEnbInput
+	): Promise<ViewGrantedEnbResult> {
+		const [req] = await db
+			.select()
+			.from(enbAccessRequests)
+			.where(eq(enbAccessRequests.id, input.requestId.trim()))
+			.limit(1)
+		if (!req) throw new NotFoundException("ENB access request not found")
+		if (req.requesterUserId !== requesterUserId) {
+			throw new ForbiddenException("You may only view ENB entries for your own access requests")
+		}
+		if (req.certifiedTrueCopy) {
+			throw new BadRequestException(
+				"Certified true copy requests are fulfilled on the Signed documents page"
+			)
+		}
+		if (req.outcome !== "granted") {
+			throw new BadRequestException("ENB access has not been granted yet")
+		}
+		if (!req.decidedAt) {
+			throw new BadRequestException("This granted request is missing a decision timestamp")
+		}
+
+		const bookNo = req.bookNo?.trim()
+		if (!bookNo) {
+			throw new BadRequestException("This request is not linked to a notarial book")
+		}
+
+		const scope = req.registryActId ? ("entry" as const) : ("book" as const)
+		const conditions = [eq(registryActs.enpUserId, req.enpUserId), eq(registryActs.bookNo, bookNo)]
+		if (req.registryActId) {
+			conditions.push(eq(registryActs.id, req.registryActId))
+		}
+
+		const whereClause = and(...conditions)
+		const [summaryRow] = await db
+			.select({
+				actCount: count(registryActs.id),
+				firstActAt: sql<Date | null>`min(${registryActs.executedAt})`,
+				lastActAt: sql<Date | null>`max(${registryActs.executedAt})`,
+			})
+			.from(registryActs)
+			.where(whereClause)
+
+		const actCount = Number(summaryRow?.actCount ?? 0)
+		if (actCount === 0) {
+			throw new NotFoundException("No registry entries found for this granted access scope")
+		}
+
+		const limit = scope === "entry" ? 1 : input.limit
+		const offset = scope === "entry" ? 0 : input.offset
+
+		const rows = await db
+			.select()
+			.from(registryActs)
+			.where(whereClause)
+			.orderBy(asc(registryActs.executedAt), asc(registryActs.actNumber))
+			.limit(limit)
+			.offset(offset)
+
+		const enpName = await this.loadEnpDisplayName(req.enpUserId)
+		const entryNumber = scope === "entry" && rows[0] ? entryNumberForRow(rows[0]) : null
+
+		return {
+			requestId: req.id,
+			requestType: req.requestType,
+			grantedAt: req.decidedAt.toISOString(),
+			scope,
+			entryNumber,
+			enpUserId: req.enpUserId,
+			enpName,
+			bookNo,
+			actCount,
+			firstActAt: toIso(summaryRow?.firstActAt),
+			lastActAt: toIso(summaryRow?.lastActAt),
+			entries: rows.map(row => ({
+				id: row.id,
+				actNumber: row.actNumber,
+				actType: row.actType,
+				title: row.title,
+				parties: row.parties as { name: string; role: string }[],
+				executedAt: executedAtToIso(row.executedAt),
+				bookNo: row.bookNo,
+				pageNo: row.pageNo,
+				feePhp: row.feePhp,
+				scStatus: row.scStatus,
+				hasDocument: Boolean(row.documentUrl?.trim()),
+			})),
+		}
+	}
+
 	async decideEnbAccessRequest(
 		enpUserId: string,
 		input: DecideEnbAccessRequest
@@ -2791,10 +2887,24 @@ export class RegistryService {
 			}
 		}
 
-		if (input.outcome === "granted") {
-			if (!input.enpSignatureImageData?.trim()) {
+		if (input.outcome === "granted" && !input.enpSignatureImageData?.trim()) {
+			throw new BadRequestException(
+				"Electronic Notary Public signature is required before granting ENB access"
+			)
+		}
+
+		if (existing.certifiedTrueCopy && input.outcome === "granted") {
+			if (!input.ctcCompliance) {
 				throw new BadRequestException(
-					"Electronic Notary Public signature is required before granting an ENB access request"
+					"Complete the certified true copy compliance form before granting this request"
+				)
+			}
+			if (
+				input.ctcCompliance.lawEnforcementCourtOrderAttached &&
+				!input.ctcCompliance.lawEnforcementNotes?.trim()
+			) {
+				throw new BadRequestException(
+					"Describe the attached court order when the requesting party is law enforcement"
 				)
 			}
 		}
@@ -2930,7 +3040,7 @@ export class RegistryService {
 		row: typeof enbAccessRequests.$inferSelect,
 		registryActTitle: string | null,
 		entryNumber: string | null,
-		ctcPaymentStatus: typeof paymentIntents.$inferSelect["status"] | null = null
+		ctcPaymentStatus: (typeof paymentIntents.$inferSelect)["status"] | null = null
 	): EnbAccessRequest {
 		return {
 			id: row.id,

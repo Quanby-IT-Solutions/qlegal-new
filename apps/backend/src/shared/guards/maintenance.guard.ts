@@ -42,19 +42,35 @@ function isBypassPath(url: string): boolean {
 	return false
 }
 
+function isMissingMaintenanceModeTable(error: unknown): boolean {
+	const cause = error instanceof Error && "cause" in error ? error.cause : error
+	return typeof cause === "object" && cause !== null && "code" in cause && cause.code === "42P01"
+}
+
 async function readMode(): Promise<{ enabled: boolean; message: string | null }> {
 	const now = Date.now()
 	if (cache && now - cache.at < CACHE_TTL_MS) {
 		return { enabled: cache.enabled, message: cache.message }
 	}
-	const [row] = await db
-		.select()
-		.from(maintenanceMode)
-		.where(eq(maintenanceMode.id, MAINTENANCE_MODE_ROW_ID))
-		.limit(1)
-	const value = { enabled: row?.enabled ?? false, message: row?.message ?? null }
-	cache = { ...value, at: now }
-	return value
+
+	try {
+		const [row] = await db
+			.select()
+			.from(maintenanceMode)
+			.where(eq(maintenanceMode.id, MAINTENANCE_MODE_ROW_ID))
+			.limit(1)
+		const value = { enabled: row?.enabled ?? false, message: row?.message ?? null }
+		cache = { ...value, at: now }
+		return value
+	} catch (error) {
+		// Schema ahead of DB (e.g. local dev before migrate/push) — treat as off.
+		if (isMissingMaintenanceModeTable(error)) {
+			const value = { enabled: false, message: null }
+			cache = { ...value, at: now }
+			return value
+		}
+		throw error
+	}
 }
 
 /**
@@ -72,9 +88,7 @@ export class MaintenanceGuard implements CanActivate {
 		if (isBypassPath(url)) return true
 
 		const envOn = process.env.MAINTENANCE_MODE?.toLowerCase() === "true"
-		const { enabled, message } = envOn
-			? { enabled: true, message: null }
-			: await readMode()
+		const { enabled, message } = envOn ? { enabled: true, message: null } : await readMode()
 
 		if (!enabled) return true
 

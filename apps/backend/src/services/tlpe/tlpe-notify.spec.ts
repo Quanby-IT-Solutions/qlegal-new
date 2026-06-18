@@ -1,8 +1,5 @@
 import { signTlpeJwt } from "./tlpe-jwt"
-import {
-	parseTlpeNotifyBody,
-	validateTlpeNotifyAuthorization,
-} from "./tlpe-notify"
+import { parseTlpeNotifyBody, validateTlpeNotifyAuthorization } from "./tlpe-notify"
 import { TLPE_STATUS_SUCCEEDED } from "./tlpe-status"
 
 function notifyClaims(data: Record<string, unknown>) {
@@ -47,11 +44,7 @@ describe("parseTlpeNotifyBody", () => {
 			}),
 			secret
 		)
-		const parsed = parseTlpeNotifyBody(
-			JSON.stringify({ payload: token }),
-			secret,
-			authorization
-		)
+		const parsed = parseTlpeNotifyBody(JSON.stringify({ payload: token }), secret, authorization)
 		expect(parsed?.transactionId).toBe("TRX-10001")
 		expect(parsed?.referenceNumber).toBe("intent-abc")
 		expect(parsed?.paid).toBe(true)
@@ -79,7 +72,9 @@ describe("parseTlpeNotifyBody", () => {
 			}),
 			secret
 		)
-		expect(parseTlpeNotifyBody(JSON.stringify({ payload: token }), secret, authorization)).toBeNull()
+		expect(
+			parseTlpeNotifyBody(JSON.stringify({ payload: token }), secret, authorization)
+		).toBeNull()
 	})
 
 	it("returns null for invalid token", () => {
@@ -96,8 +91,8 @@ describe("validateTlpeNotifyAuthorization", () => {
 
 	it("rejects missing or mismatched Authorization header", () => {
 		expect(validateTlpeNotifyAuthorization({}, "integrator-token")).toBe(false)
-		expect(
-			validateTlpeNotifyAuthorization({ authorization: "wrong" }, "integrator-token")
-		).toBe(false)
+		expect(validateTlpeNotifyAuthorization({ authorization: "wrong" }, "integrator-token")).toBe(
+			false
+		)
 	})
 })

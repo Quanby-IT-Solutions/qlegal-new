@@ -377,10 +377,12 @@ export function AppointmentMeetingContent({
 		if (result.status === "completed") {
 			toast.success("ENB signing complete. You may end the session.")
 		} else if (wasAlreadyActive) {
-			toast.info("Signing prompts sent again to participants who have not signed yet.")
+			toast.info("Signing prompts emailed again to participants who have not signed yet.")
 			if (myEnbPending.length > 0) setEnbModalOpen(true)
 		} else {
-			toast.success("Notarization complete. Principals will be prompted to sign the notarial book.")
+			toast.success(
+				"Notarization complete. Principals were emailed a direct link to sign the notarial book."
+			)
 		}
 	}
 

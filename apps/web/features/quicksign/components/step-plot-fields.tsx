@@ -57,11 +57,7 @@ export function StepPlotFields({
 							<Badge variant="default" className="w-fit">
 								Plotter opened — close the window when finished
 							</Badge>
-							<Button
-								variant="default"
-								onClick={onManualConfirm}
-								disabled={plotBusy}
-							>
+							<Button variant="default" onClick={onManualConfirm} disabled={plotBusy}>
 								I&apos;ve finished plotting
 							</Button>
 						</>

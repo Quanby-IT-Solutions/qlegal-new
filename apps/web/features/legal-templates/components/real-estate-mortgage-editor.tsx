@@ -9,8 +9,8 @@ import { Separator } from "@/core/components/ui/separator"
 import { Textarea } from "@/core/components/ui/textarea"
 import { exportRealEstateMortgage } from "@/features/legal-templates/lib/pdf-export"
 import {
-	type RealEstateMortgageData,
 	defaultRealEstateMortgage,
+	type RealEstateMortgageData,
 } from "@/features/legal-templates/types"
 
 const DRAFT_KEY = "qlegal:legal-template:real-estate-mortgage"
@@ -69,20 +69,20 @@ function DocumentPreview({ data }: { data: RealEstateMortgageData }) {
 	return (
 		<div
 			id="legal-template-print-area"
-			className="bg-white text-black font-sans text-[10pt] leading-relaxed px-20 py-20 min-h-264 w-204 shrink-0 shadow-lg"
+			className="min-h-264 w-204 shrink-0 bg-white px-20 py-20 font-sans text-[10pt] leading-relaxed text-black shadow-lg"
 		>
 			<div className="mb-6 text-center font-bold">REAL ESTATE MORTGAGE</div>
 
 			<p className="mb-4">KNOW ALL MEN BY THESE PRESENTS:</p>
 			<p className="mb-4 text-justify">
-				This REAL ESTATE MORTGAGE (REM), made and executed in {b(data.executionPlace)},
-				Philippines, by and between:
+				This REAL ESTATE MORTGAGE (REM), made and executed in {b(data.executionPlace)}, Philippines,
+				by and between:
 			</p>
 
 			<div className="mb-1 text-center">{line}</div>
 			<p className="mb-3 text-center text-[8pt]">
-				(State the full name of the mortgagor/borrower if natural person; if juridical entity,
-				state full name and authorized signatory)
+				(State the full name of the mortgagor/borrower if natural person; if juridical entity, state
+				full name and authorized signatory)
 			</p>
 			<p className="mb-4 text-justify">
 				{b(data.mortgagorName)}, of legal age, single/married to {b(data.mortgagorSpouseName)},
@@ -93,14 +93,12 @@ function DocumentPreview({ data }: { data: RealEstateMortgageData }) {
 				(If the mortgagor/borrower has an authorized representative, a Special Power of
 				Attorney/Board Resolution/Secretary's Certificate must be attached as Annex "____")
 			</p>
-			<p className="mb-4 text-justify">
-				-and-
-			</p>
+			<p className="mb-4 text-justify">-and-</p>
 
 			<div className="mb-1 text-center">{line}</div>
 			<p className="mb-3 text-center text-[8pt]">
-				(State the full name of the mortgagee/lender if natural person; if juridical entity,
-				state full name and authorized signatory)
+				(State the full name of the mortgagee/lender if natural person; if juridical entity, state
+				full name and authorized signatory)
 			</p>
 			<p className="mb-4 text-justify">
 				{b(data.mortgageeName)}, of legal age, single/married to {b(data.mortgageeSpouseName)},
@@ -108,25 +106,25 @@ function DocumentPreview({ data }: { data: RealEstateMortgageData }) {
 				{b(data.mortgageeAddress)}, hereinafter referred to as the MORTGAGEE/LENDER,
 			</p>
 			<p className="mb-4 text-justify">
-				(If the mortgagee/lender has an authorized representative, a Special Power of
-				Attorney/Board Resolution/Secretary's Certificate must be attached as Annex "____")
+				(If the mortgagee/lender has an authorized representative, a Special Power of Attorney/Board
+				Resolution/Secretary's Certificate must be attached as Annex "____")
 			</p>
 
 			<p className="mb-4 text-center font-bold">WITNESSETH THAT:</p>
 			<p className="mb-4 text-justify">
-				This agreement is entered into by the parties for the purpose of obtaining a loan in the
-				sum of {b(data.loanAmountWords)} PESOS ({b(data.loanAmountFigures)}), Philippine currency,
-				to be paid by the MORTGAGOR/BORROWER, who hereby by way of MORTGAGE, unto the said
+				This agreement is entered into by the parties for the purpose of obtaining a loan in the sum
+				of {b(data.loanAmountWords)} PESOS ({b(data.loanAmountFigures)}), Philippine currency, to be
+				paid by the MORTGAGOR/BORROWER, who hereby by way of MORTGAGE, unto the said
 				MORTGAGEE/LENDER, his/her/their heirs and assigns, that certain parcel of land, together
-				with all buildings and improvements thereon, situated in {b(data.propertyLocation)},
-				more particularly described as follows:
+				with all buildings and improvements thereon, situated in {b(data.propertyLocation)}, more
+				particularly described as follows:
 			</p>
 			<p className="mb-2 text-center font-semibold">TCT NO. {b(data.propertyTctCctNo)}</p>
 			<p className="mb-2 text-center text-[8pt]">
 				(TECHNICAL DESCRIPTION OF THE PROPERTY - indicate Lot No., Block No., Plan No. for Land
 				Properties/Unit Description for Condominium/Parking Units)
 			</p>
-			<p className="mb-4 whitespace-pre-line text-justify">
+			<p className="mb-4 text-justify whitespace-pre-line">
 				{b(
 					data.propertyDescription,
 					`${line}\n${line}\n${line}\n${line}\n${line}\n${line}\n${line}\n${line}`
@@ -154,9 +152,9 @@ function DocumentPreview({ data }: { data: RealEstateMortgageData }) {
 				PROVIDED, HOWEVER, that if the MORTGAGOR/BORROWER shall pay or cause to be paid to said
 				MORTGAGEE/LENDER, his/her/their heirs or assigns, the sum of {b(data.loanAmountFigures)}
 				PESOS ({b(data.loanAmountWords)}), to be paid within a period of
-				{b(data.paymentPeriodYears)} years/months and after execution of this REAL ESTATE
-				MORTGAGE, together with interest thereon at the rate of {b(data.interestRate)} percent
-				(____%) per annum/month, then this mortgage shall be discharged and of no effect;
+				{b(data.paymentPeriodYears)} years/months and after execution of this REAL ESTATE MORTGAGE,
+				together with interest thereon at the rate of {b(data.interestRate)} percent (____%) per
+				annum/month, then this mortgage shall be discharged and of no effect;
 			</p>
 			<p className="mb-4 text-justify">
 				OTHERWISE, this REM shall remain in full force and shall be enforceable in the manner
@@ -205,17 +203,21 @@ function DocumentPreview({ data }: { data: RealEstateMortgageData }) {
 					{b(data.ackDay)} day of {b(data.ackMonthYear)}, personally appeared:
 				</p>
 				<p className="mb-1">Name | Proof of Identity | Date and Place Issued</p>
-				<p className="mb-1">{b(data.ackIdName1)} | {b(data.ackIdDetails1)} | _____________</p>
-				<p className="mb-4">{b(data.ackIdName2)} | {b(data.ackIdDetails2)} | _____________</p>
+				<p className="mb-1">
+					{b(data.ackIdName1)} | {b(data.ackIdDetails1)} | _____________
+				</p>
+				<p className="mb-4">
+					{b(data.ackIdName2)} | {b(data.ackIdDetails2)} | _____________
+				</p>
 				<p className="text-justify">
-					Known to me to be the same persons who executed the foregoing instrument, and
-					acknowledged that the same is/are his/her/their free act and voluntary deed.
+					Known to me to be the same persons who executed the foregoing instrument, and acknowledged
+					that the same is/are his/her/their free act and voluntary deed.
 				</p>
 				<p className="mt-4 text-justify">
-					This instrument consisting of _________ (___) pages, including wherein this
-					acknowledgment is written, has been signed by the parties and their instrumental
-					witnesses on each and every page and on the space provided for their signature, and
-					relates to _____________ (_____) parcels of land.
+					This instrument consisting of _________ (___) pages, including wherein this acknowledgment
+					is written, has been signed by the parties and their instrumental witnesses on each and
+					every page and on the space provided for their signature, and relates to _____________
+					(_____) parcels of land.
 				</p>
 				<p className="mt-4 text-justify">
 					WITNESS MY HAND AND SEAL, at {b(data.notaryCityProvince)}, on this ______ day of
@@ -292,68 +294,232 @@ export function RealEstateMortgageEditor({ onBack }: { onBack: () => void }) {
 				<div className="w-80 shrink-0 space-y-4 overflow-y-auto pr-2">
 					<div className="space-y-3">
 						<div className="font-semibold">Mortgagor Details</div>
-						<Field label="Mortgagor Name" id="mortgagorName" value={data.mortgagorName} onChange={set("mortgagorName")} />
-						<Field label="Civil Status" id="mortgagorCivilStatus" value={data.mortgagorCivilStatus} onChange={set("mortgagorCivilStatus")} />
-						<Field label="Address" id="mortgagorAddress" value={data.mortgagorAddress} onChange={set("mortgagorAddress")} multiline />
+						<Field
+							label="Mortgagor Name"
+							id="mortgagorName"
+							value={data.mortgagorName}
+							onChange={set("mortgagorName")}
+						/>
+						<Field
+							label="Civil Status"
+							id="mortgagorCivilStatus"
+							value={data.mortgagorCivilStatus}
+							onChange={set("mortgagorCivilStatus")}
+						/>
+						<Field
+							label="Address"
+							id="mortgagorAddress"
+							value={data.mortgagorAddress}
+							onChange={set("mortgagorAddress")}
+							multiline
+						/>
 					</div>
 
 					<Separator />
 
 					<div className="space-y-3">
 						<div className="font-semibold">Mortgagee Details</div>
-						<Field label="Mortgagee Name" id="mortgageeName" value={data.mortgageeName} onChange={set("mortgageeName")} />
-						<Field label="Civil Status" id="mortgageeCivilStatus" value={data.mortgageeCivilStatus} onChange={set("mortgageeCivilStatus")} />
-						<Field label="Address" id="mortgageeAddress" value={data.mortgageeAddress} onChange={set("mortgageeAddress")} multiline />
+						<Field
+							label="Mortgagee Name"
+							id="mortgageeName"
+							value={data.mortgageeName}
+							onChange={set("mortgageeName")}
+						/>
+						<Field
+							label="Civil Status"
+							id="mortgageeCivilStatus"
+							value={data.mortgageeCivilStatus}
+							onChange={set("mortgageeCivilStatus")}
+						/>
+						<Field
+							label="Address"
+							id="mortgageeAddress"
+							value={data.mortgageeAddress}
+							onChange={set("mortgageeAddress")}
+							multiline
+						/>
 					</div>
 
 					<Separator />
 
 					<div className="space-y-3">
 						<div className="font-semibold">Loan and Property</div>
-						<Field label="Execution Place" id="executionPlace" value={data.executionPlace} onChange={set("executionPlace")} />
-						<Field label="Loan Amount (Words)" id="loanAmountWords" value={data.loanAmountWords} onChange={set("loanAmountWords")} multiline />
-						<Field label="Loan Amount (Figures)" id="loanAmountFigures" value={data.loanAmountFigures} onChange={set("loanAmountFigures")} />
-						<Field label="Property Location" id="propertyLocation" value={data.propertyLocation} onChange={set("propertyLocation")} />
-						<Field label="TCT/CCT No." id="propertyTctCctNo" value={data.propertyTctCctNo} onChange={set("propertyTctCctNo")} />
-						<Field label="Property Description" id="propertyDescription" value={data.propertyDescription} onChange={set("propertyDescription")} multiline />
-						<Field label="Register of Deeds Office" id="registeredDeedsOffice" value={data.registeredDeedsOffice} onChange={set("registeredDeedsOffice")} />
-						<Field label="Area (sq. m.)" id="propertyAreaSqm" value={data.propertyAreaSqm} onChange={set("propertyAreaSqm")} />
-						<Field label="Interest Rate" id="interestRate" value={data.interestRate} onChange={set("interestRate")} />
-						<Field label="Payment Period (years)" id="paymentPeriodYears" value={data.paymentPeriodYears} onChange={set("paymentPeriodYears")} />
+						<Field
+							label="Execution Place"
+							id="executionPlace"
+							value={data.executionPlace}
+							onChange={set("executionPlace")}
+						/>
+						<Field
+							label="Loan Amount (Words)"
+							id="loanAmountWords"
+							value={data.loanAmountWords}
+							onChange={set("loanAmountWords")}
+							multiline
+						/>
+						<Field
+							label="Loan Amount (Figures)"
+							id="loanAmountFigures"
+							value={data.loanAmountFigures}
+							onChange={set("loanAmountFigures")}
+						/>
+						<Field
+							label="Property Location"
+							id="propertyLocation"
+							value={data.propertyLocation}
+							onChange={set("propertyLocation")}
+						/>
+						<Field
+							label="TCT/CCT No."
+							id="propertyTctCctNo"
+							value={data.propertyTctCctNo}
+							onChange={set("propertyTctCctNo")}
+						/>
+						<Field
+							label="Property Description"
+							id="propertyDescription"
+							value={data.propertyDescription}
+							onChange={set("propertyDescription")}
+							multiline
+						/>
+						<Field
+							label="Register of Deeds Office"
+							id="registeredDeedsOffice"
+							value={data.registeredDeedsOffice}
+							onChange={set("registeredDeedsOffice")}
+						/>
+						<Field
+							label="Area (sq. m.)"
+							id="propertyAreaSqm"
+							value={data.propertyAreaSqm}
+							onChange={set("propertyAreaSqm")}
+						/>
+						<Field
+							label="Interest Rate"
+							id="interestRate"
+							value={data.interestRate}
+							onChange={set("interestRate")}
+						/>
+						<Field
+							label="Payment Period (years)"
+							id="paymentPeriodYears"
+							value={data.paymentPeriodYears}
+							onChange={set("paymentPeriodYears")}
+						/>
 					</div>
 
 					<Separator />
 
 					<div className="space-y-3">
 						<div className="font-semibold">Execution and Signatures</div>
-						<Field label="Execution Day" id="executionDay" value={data.executionDay} onChange={set("executionDay")} />
-						<Field label="Execution Month/Year" id="executionMonthYear" value={data.executionMonthYear} onChange={set("executionMonthYear")} />
-						<Field label="Execution City" id="executionCity" value={data.executionCity} onChange={set("executionCity")} />
-						<Field label="Mortgagor Signatory" id="mortgagorSignatureName" value={data.mortgagorSignatureName} onChange={set("mortgagorSignatureName")} />
-						<Field label="Mortgagee Signatory" id="mortgageeSignatureName" value={data.mortgageeSignatureName} onChange={set("mortgageeSignatureName")} />
-						<Field label="Mortgagor Spouse" id="mortgagorSpouseName" value={data.mortgagorSpouseName} onChange={set("mortgagorSpouseName")} />
-						<Field label="Mortgagee Spouse" id="mortgageeSpouseName" value={data.mortgageeSpouseName} onChange={set("mortgageeSpouseName")} />
-						<Field label="Witness 1" id="witness1Name" value={data.witness1Name} onChange={set("witness1Name")} />
-						<Field label="Witness 2" id="witness2Name" value={data.witness2Name} onChange={set("witness2Name")} />
+						<Field
+							label="Execution Day"
+							id="executionDay"
+							value={data.executionDay}
+							onChange={set("executionDay")}
+						/>
+						<Field
+							label="Execution Month/Year"
+							id="executionMonthYear"
+							value={data.executionMonthYear}
+							onChange={set("executionMonthYear")}
+						/>
+						<Field
+							label="Execution City"
+							id="executionCity"
+							value={data.executionCity}
+							onChange={set("executionCity")}
+						/>
+						<Field
+							label="Mortgagor Signatory"
+							id="mortgagorSignatureName"
+							value={data.mortgagorSignatureName}
+							onChange={set("mortgagorSignatureName")}
+						/>
+						<Field
+							label="Mortgagee Signatory"
+							id="mortgageeSignatureName"
+							value={data.mortgageeSignatureName}
+							onChange={set("mortgageeSignatureName")}
+						/>
+						<Field
+							label="Mortgagor Spouse"
+							id="mortgagorSpouseName"
+							value={data.mortgagorSpouseName}
+							onChange={set("mortgagorSpouseName")}
+						/>
+						<Field
+							label="Mortgagee Spouse"
+							id="mortgageeSpouseName"
+							value={data.mortgageeSpouseName}
+							onChange={set("mortgageeSpouseName")}
+						/>
+						<Field
+							label="Witness 1"
+							id="witness1Name"
+							value={data.witness1Name}
+							onChange={set("witness1Name")}
+						/>
+						<Field
+							label="Witness 2"
+							id="witness2Name"
+							value={data.witness2Name}
+							onChange={set("witness2Name")}
+						/>
 					</div>
 
 					<Separator />
 
 					<div className="space-y-3">
 						<div className="font-semibold">Acknowledgment</div>
-						<Field label="Notary City/Province" id="notaryCityProvince" value={data.notaryCityProvince} onChange={set("notaryCityProvince")} />
-						<Field label="Acknowledgment Day" id="ackDay" value={data.ackDay} onChange={set("ackDay")} />
-						<Field label="Acknowledgment Month/Year" id="ackMonthYear" value={data.ackMonthYear} onChange={set("ackMonthYear")} />
-						<Field label="Appearing Party 1" id="ackIdName1" value={data.ackIdName1} onChange={set("ackIdName1")} />
-						<Field label="Proof of Identity 1" id="ackIdDetails1" value={data.ackIdDetails1} onChange={set("ackIdDetails1")} />
-						<Field label="Appearing Party 2" id="ackIdName2" value={data.ackIdName2} onChange={set("ackIdName2")} />
-						<Field label="Proof of Identity 2" id="ackIdDetails2" value={data.ackIdDetails2} onChange={set("ackIdDetails2")} />
+						<Field
+							label="Notary City/Province"
+							id="notaryCityProvince"
+							value={data.notaryCityProvince}
+							onChange={set("notaryCityProvince")}
+						/>
+						<Field
+							label="Acknowledgment Day"
+							id="ackDay"
+							value={data.ackDay}
+							onChange={set("ackDay")}
+						/>
+						<Field
+							label="Acknowledgment Month/Year"
+							id="ackMonthYear"
+							value={data.ackMonthYear}
+							onChange={set("ackMonthYear")}
+						/>
+						<Field
+							label="Appearing Party 1"
+							id="ackIdName1"
+							value={data.ackIdName1}
+							onChange={set("ackIdName1")}
+						/>
+						<Field
+							label="Proof of Identity 1"
+							id="ackIdDetails1"
+							value={data.ackIdDetails1}
+							onChange={set("ackIdDetails1")}
+						/>
+						<Field
+							label="Appearing Party 2"
+							id="ackIdName2"
+							value={data.ackIdName2}
+							onChange={set("ackIdName2")}
+						/>
+						<Field
+							label="Proof of Identity 2"
+							id="ackIdDetails2"
+							value={data.ackIdDetails2}
+							onChange={set("ackIdDetails2")}
+						/>
 					</div>
 				</div>
 
 				<div className="flex-1 overflow-y-auto border-l">
 					<div
-						className="bg-gray-100 p-4 inline-block origin-top-left"
+						className="inline-block origin-top-left bg-gray-100 p-4"
 						style={{ transform: "scale(0.68)", transformOrigin: "top left", marginRight: "-32%" }}
 					>
 						<DocumentPreview data={data} />

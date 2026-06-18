@@ -57,8 +57,8 @@ export default async function MaintenancePage() {
 				<h1 className="text-3xl font-semibold">We&apos;re Under Maintenance</h1>
 				<p className="text-muted-foreground text-base">{message}</p>
 				<p className="text-muted-foreground text-sm">
-					Thank you for your patience — this page will restore access automatically once
-					maintenance is complete.
+					Thank you for your patience — this page will restore access automatically once maintenance
+					is complete.
 				</p>
 			</div>
 		</main>

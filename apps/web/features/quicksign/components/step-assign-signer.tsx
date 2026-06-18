@@ -17,10 +17,7 @@ interface StepAssignSignerProps {
 	onChange: (next: SignerPayload) => void
 }
 
-export function StepAssignSigner({
-	signer,
-	onChange,
-}: StepAssignSignerProps) {
+export function StepAssignSigner({ signer, onChange }: StepAssignSignerProps) {
 	return (
 		<Card className="mx-auto max-w-lg">
 			<CardHeader>

@@ -4,8 +4,8 @@ import { and, asc, desc, eq, max, sql } from "drizzle-orm"
 
 import type { QuicksignErrorCode, QuicksignProject } from "@repo/contracts"
 import {
-	appointmentDocumentTypes,
 	appointmentDocuments,
+	appointmentDocumentTypes,
 	appointments,
 	clientProfiles,
 	documentReviewRequestFiles,
@@ -33,11 +33,12 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
 
+import { AppointmentsService } from "../appointments/appointments.service"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertEnpSessionAccess } from "../auth-profile/lib/assert-enp-session-access"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
-import { EventsService } from "../events/events.service"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
+import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { RegistryService } from "../registry/registry.service"
@@ -86,6 +87,8 @@ export class QuicksignService {
 		private readonly doconchainProvision: DoconchainProjectProvisionService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		private readonly events: EventsService,
+		@Inject(forwardRef(() => AppointmentsService))
+		private readonly appointments: AppointmentsService,
 		@Inject(forwardRef(() => SessionsService))
 		private readonly sessions: SessionsService,
 		@Inject(forwardRef(() => MeetingSignersService))
@@ -808,7 +811,9 @@ export class QuicksignService {
 			}
 		}
 
-		if (allSigned || dcCompleted) {
+		const signingComplete = allSigned || dcCompleted || row.status === "completed"
+
+		if (signingComplete) {
 			const now = new Date()
 			if (row.status !== "completed") {
 				await db
@@ -823,14 +828,14 @@ export class QuicksignService {
 
 		if (!appointmentId) {
 			return {
-				signingComplete: allSigned || dcCompleted || row.status === "completed",
+				signingComplete,
 				registrySynced: false,
 			}
 		}
 
 		let registrySynced = await this.hasRegistryActForAppointment(appointmentId, row.enpUserId)
 
-		if (dcCompleted && !registrySynced) {
+		if ((dcCompleted || allSigned) && !registrySynced) {
 			try {
 				const { created } = await this.registry.syncActsFromEndedMeeting({
 					appointmentId,
@@ -838,6 +843,7 @@ export class QuicksignService {
 					meetingEndedAt: new Date(),
 					onlyFileObjectId: row.documentFileObjectId ?? undefined,
 					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: allSigned,
 				})
 				if (created > 0) {
 					this.log.log(`QuickSign registry: ${created} act(s) for appointment ${appointmentId}`)
@@ -852,7 +858,7 @@ export class QuicksignService {
 		}
 
 		return {
-			signingComplete: allSigned || dcCompleted || row.status === "completed",
+			signingComplete,
 			registrySynced,
 		}
 	}

@@ -28,6 +28,7 @@ import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
+import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
 
 type AppointmentRow = typeof appointments.$inferSelect
 
@@ -242,6 +243,21 @@ export class IenAttestationService {
 			}
 		}
 
+		if (role === "enp") {
+			await this.assertPrincipalSignedBeforeEnp(appointmentId, documentFileId)
+		}
+
+		// Re-checked server-side so the client cannot skip the UI gate by calling resolve directly.
+		const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
+		if (!gateOpen) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					role === "enp"
+						? "Complete your in-person presence check (liveness + location) before opening the notary signing session."
+						: "Complete your in-person presence check (liveness + location) before opening the document to sign.",
+			})
+		}
+
 		const signDocumentUrl = await this.resolveDoconchainSignUrl(project, apt, role, ctx.userId)
 		return {
 			signDocumentUrl,
@@ -288,6 +304,29 @@ export class IenAttestationService {
 		if (!row) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Acknowledge the IEN notarial certification before sending signing links",
+			})
+		}
+	}
+
+	private async assertPrincipalSignedBeforeEnp(
+		appointmentId: string,
+		documentFileId: string
+	): Promise<void> {
+		const [principal] = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerRole, "principal")
+				)
+			)
+			.limit(1)
+
+		if (!principal || principal.status !== "signed") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Wait for the principal to finish signing before opening your notary signing link",
 			})
 		}
 	}

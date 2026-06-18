@@ -1,8 +1,8 @@
 import { ORPCError } from "@orpc/server"
 
 import {
-	appointmentDocumentTypes,
 	appointmentDocuments,
+	appointmentDocumentTypes,
 	appointments,
 	quicksignProjectDocumentTypes,
 	quicksignProjects,
@@ -249,6 +249,9 @@ function createService() {
 	const events = {
 		emitToUser: jest.fn(),
 	}
+	const appointments = {
+		completeIenQuicksignAppointmentForNotarialBook: jest.fn().mockResolvedValue(false),
+	}
 	const sessions = {
 		ensureRoomForAppointment: jest.fn().mockResolvedValue(undefined),
 	}
@@ -271,6 +274,7 @@ function createService() {
 		doconchainProvision as never,
 		email as never,
 		events as never,
+		appointments as never,
 		sessions as never,
 		meetingSigners as never,
 		registry as never,

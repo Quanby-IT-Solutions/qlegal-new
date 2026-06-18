@@ -7,6 +7,8 @@ import {
 	GrantedEnbScopedEntrySchema,
 	LookupEnbEntryForAccessSchema,
 	SubmitVirtualEnbAccessRequestSchema,
+	ViewGrantedEnbInputSchema,
+	ViewGrantedEnbResultSchema,
 } from "../registry/enb-compliance.schema.js"
 import { MeetingPaymentBrandsSchema } from "../appointments/appointments.schema.js"
 import {
@@ -55,6 +57,16 @@ export const enbAccessContract = {
 		})
 		.input(CtcRequestIdSchema)
 		.output(GrantedEnbScopedEntrySchema),
+
+	viewGrantedEnb: oc
+		.route({
+			method: "GET",
+			path: "/enb-access/granted/{requestId}/entries",
+			summary: "Read-only ENB entries after a granted virtual inspect/copy request",
+			tags: ["ENB Access"],
+		})
+		.input(ViewGrantedEnbInputSchema)
+		.output(ViewGrantedEnbResultSchema),
 
 	getPaymentStatus: oc
 		.route({

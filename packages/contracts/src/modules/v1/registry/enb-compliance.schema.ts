@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { EnbEntrySchema } from "../compliance-audit/compliance-audit.schema.js"
 import { ActTypeEnum, PaymentIntentStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
 
@@ -177,18 +178,23 @@ export const GrantedEnbScopedEntrySchema = z.object({
 	),
 })
 
-export const DecideEnbAccessRequestSchema = z.object({
-	id: z.string().min(1),
-	outcome: z.enum(["granted", "refused"]),
-	refusalReason: z.string().max(2000).optional(),
-	ctcCompliance: CtcComplianceFormSchema.optional(),
-	enpSignatureImageData: z
-		.string()
-		.min(32)
-		.max(600_000)
-		.refine(v => v.startsWith("data:image/"), "Signature image must be a data URL")
-		.optional(),
-})
+export const DecideEnbAccessRequestSchema = z
+	.object({
+		id: z.string().min(1),
+		outcome: z.enum(["granted", "refused"]),
+		refusalReason: z.string().max(2000).optional(),
+		ctcCompliance: CtcComplianceFormSchema.optional(),
+		enpSignatureImageData: z
+			.string()
+			.min(32)
+			.max(600_000)
+			.refine(v => v.startsWith("data:image/"), "Signature image must be a data URL")
+			.optional(),
+	})
+	.refine(data => data.outcome === "refused" || Boolean(data.enpSignatureImageData?.trim()), {
+		message: "Electronic Notary Public signature is required when granting ENB access",
+		path: ["enpSignatureImageData"],
+	})
 
 export const EnbAccessRequestSchema = z.object({
 	id: z.string(),
@@ -223,6 +229,28 @@ export const EnbAccessRequestSchema = z.object({
 	...TimestampFields,
 })
 
+/** Principal read-only ENB view after a granted virtual inspect/copy request. */
+export const ViewGrantedEnbInputSchema = z.object({
+	requestId: z.string().min(1),
+	limit: z.coerce.number().int().min(1).max(50).default(20),
+	offset: z.coerce.number().int().min(0).default(0),
+})
+
+export const ViewGrantedEnbResultSchema = z.object({
+	requestId: z.string(),
+	requestType: EnbAccessRequestTypeEnum,
+	grantedAt: z.string(),
+	scope: z.enum(["book", "entry"]),
+	entryNumber: z.string().nullable(),
+	enpUserId: z.string(),
+	enpName: z.string(),
+	bookNo: z.string(),
+	actCount: z.number().int(),
+	firstActAt: z.string().nullable(),
+	lastActAt: z.string().nullable(),
+	entries: z.array(EnbEntrySchema),
+})
+
 export type ProtestProceedings = z.infer<typeof ProtestProceedingsSchema>
 export type UpsertProtestProceedings = z.infer<typeof UpsertProtestProceedingsSchema>
 export type RecordIncompleteAct = z.infer<typeof RecordIncompleteActSchema>
@@ -234,3 +262,5 @@ export type LookupEnbEntryForAccess = z.infer<typeof LookupEnbEntryForAccessSche
 export type EnbEntryLookupResult = z.infer<typeof EnbEntryLookupResultSchema>
 export type SubmitVirtualEnbAccessRequest = z.infer<typeof SubmitVirtualEnbAccessRequestSchema>
 export type GrantedEnbScopedEntry = z.infer<typeof GrantedEnbScopedEntrySchema>
+export type ViewGrantedEnbInput = z.infer<typeof ViewGrantedEnbInputSchema>
+export type ViewGrantedEnbResult = z.infer<typeof ViewGrantedEnbResultSchema>

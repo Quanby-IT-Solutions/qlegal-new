@@ -5,7 +5,6 @@ import { toast } from "sonner"
 
 import type {
 	EnbAccessRequest,
-	GrantedEnbScopedEntry,
 	UserProfile,
 } from "@repo/contracts"
 
@@ -43,7 +42,6 @@ import {
 	useEnbAccessMyRequestsQuery,
 	useEnbAccessPaymentReturnFromAltPayNet,
 	useSubmitVirtualEnbAccessMutation,
-	useViewGrantedEnbEntryMutation,
 } from "../api/enb-access.hooks"
 import {
 	createDefaultEnbComplianceFormState,
@@ -53,6 +51,7 @@ import {
 } from "../lib/enb-compliance-form"
 import { EnbComplianceRequestFields } from "./enb-compliance-request-fields"
 import { EnbAccessPaymentPanel } from "./enb-access-payment-panel"
+import { EnbGrantedViewDialog } from "./enb-granted-view-dialog"
 
 function outcomeBadge(outcome: EnbAccessRequest["outcome"]) {
 	if (outcome === "granted") return <Badge className="text-[10px]">Granted</Badge>
@@ -106,7 +105,6 @@ export function EnbAccessRequestContent() {
 	const { confirmingRequestId, clearConfirmingRequestId } = useEnbAccessPaymentReturnFromAltPayNet()
 	const myRequestsQ = useEnbAccessMyRequestsQuery(!profileQ.isPending, Boolean(confirmingRequestId))
 	const submitMutation = useSubmitVirtualEnbAccessMutation()
-	const viewGrantedMutation = useViewGrantedEnbEntryMutation()
 
 	const refetchMyRequests = React.useCallback(() => {
 		void myRequestsQ.refetch()
@@ -124,6 +122,7 @@ export function EnbAccessRequestContent() {
 		createDefaultEnbComplianceFormState()
 	)
 	const [formError, setFormError] = React.useState<string | null>(null)
+	const [viewRequest, setViewRequest] = React.useState<EnbAccessRequest | null>(null)
 
 	React.useEffect(() => {
 		if (!profile) return
@@ -152,7 +151,6 @@ export function EnbAccessRequestContent() {
 	)
 	const virtualRequests = myRequests.filter(r => !r.certifiedTrueCopy)
 	const [payTarget, setPayTarget] = React.useState<EnbAccessRequest | null>(null)
-	const [viewTarget, setViewTarget] = React.useState<GrantedEnbScopedEntry | null>(null)
 
 	React.useEffect(() => {
 		if (!pathname.includes("/enb-access")) return
@@ -250,6 +248,14 @@ export function EnbAccessRequestContent() {
 
 	return (
 		<div className="mx-auto w-full max-w-5xl space-y-6">
+			<EnbGrantedViewDialog
+				request={viewRequest}
+				open={Boolean(viewRequest)}
+				onOpenChange={open => {
+					if (!open) setViewRequest(null)
+				}}
+			/>
+
 			<div className="bg-muted/40 rounded-lg border px-4 py-3 text-sm">
 				<p className="text-muted-foreground">
 					Under ENB Rule (c), you may{" "}
@@ -365,7 +371,7 @@ export function EnbAccessRequestContent() {
 									<TableHead>Entry</TableHead>
 									<TableHead>Payment</TableHead>
 									<TableHead>Outcome</TableHead>
-									<TableHead />
+									<TableHead className="text-right">Action</TableHead>
 								</TableRow>
 							</TableHeader>
 							<TableBody>
@@ -400,32 +406,34 @@ export function EnbAccessRequestContent() {
 												<span className="text-muted-foreground">Cash</span>
 											)}
 										</TableCell>
-										<TableCell>{outcomeBadge(row.outcome)}</TableCell>
 										<TableCell>
+											<div className="space-y-1">
+												{outcomeBadge(row.outcome)}
+												{row.outcome === "refused" && row.refusalReason ? (
+													<p className="text-muted-foreground text-[10px] leading-snug">
+														{row.refusalReason}
+													</p>
+												) : null}
+											</div>
+										</TableCell>
+										<TableCell className="text-right">
 											{row.outcome === "granted" &&
 											(row.requesterPaymentMethod !== "online" ||
 												row.ctcPaymentStatus === "succeeded") ? (
 												<Button
+													type="button"
+													variant="secondary"
 													size="sm"
-													variant="outline"
-													disabled={viewGrantedMutation.isPending}
-													onClick={() => {
-														void viewGrantedMutation
-															.mutateAsync(row.id)
-															.then(setViewTarget)
-															.catch(err =>
-																toast.error(
-																	getOrpcMutationErrorMessage(
-																		err,
-																		"Could not load granted entry"
-																	)
-																)
-															)
-													}}
+													className="h-7 text-xs"
+													onClick={() => setViewRequest(row)}
 												>
-													View entry
+													View entries
 												</Button>
-											) : null}
+											) : row.outcome === "pending" ? (
+												<span className="text-muted-foreground text-[10px]">Awaiting notary</span>
+											) : (
+												<span className="text-muted-foreground text-[10px]">—</span>
+											)}
 										</TableCell>
 									</TableRow>
 								))}
@@ -443,38 +451,6 @@ export function EnbAccessRequestContent() {
 					<CardContent className="space-y-3">
 						<EnbAccessPaymentPanel requestId={payTarget.id} onPaid={handlePaymentComplete} />
 						<Button variant="outline" onClick={() => setPayTarget(null)}>
-							Close
-						</Button>
-					</CardContent>
-				</Card>
-			) : null}
-
-			{viewTarget ? (
-				<Card>
-					<CardHeader>
-						<CardTitle className="text-base">Granted ENB entry access</CardTitle>
-					</CardHeader>
-					<CardContent className="space-y-3">
-						<p className="text-muted-foreground text-xs">
-							Scoped to your approved {viewTarget.requestType} request
-							{viewTarget.bookNo ? ` · Book ${viewTarget.bookNo}` : ""}.
-						</p>
-						<div className="space-y-2">
-							{viewTarget.entries.map(entry => (
-								<div key={entry.registryActId} className="rounded-md border px-3 py-2 text-xs">
-									<p className="font-mono font-medium">
-										{entry.entryNumber ?? entry.registryActId}
-										{entry.pageNo ? ` · p. ${entry.pageNo}` : ""}
-									</p>
-									<p className="font-medium">{entry.title}</p>
-									<p className="text-muted-foreground capitalize">{entry.actType}</p>
-									<p className="text-muted-foreground">
-										{new Date(entry.executedAt).toLocaleString()}
-									</p>
-								</div>
-							))}
-						</div>
-						<Button variant="outline" onClick={() => setViewTarget(null)}>
 							Close
 						</Button>
 					</CardContent>

@@ -9,17 +9,17 @@ import type {
 } from "@repo/contracts"
 import { enbAccessRequests, paymentIntents, users } from "@repo/db/schema"
 
-import { env } from "@/config/env.config"
-import { db } from "@/common/database/database.client"
-import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { computeMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
-import { EventsService } from "@/modules/v1/events/events.service"
-import { tlpeConfigured, tlpeDevTestSimulateEnabled } from "@/services/tlpe/tlpe.client"
 import {
 	isTlpeBrandUnavailableOnTestApi,
 	tlpeBrandUnavailableMessage,
 } from "@/services/tlpe/tlpe-brand-availability"
 import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
+import { tlpeConfigured, tlpeDevTestSimulateEnabled } from "@/services/tlpe/tlpe.client"
+import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { env } from "@/config/env.config"
+import { computeMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
+import { EventsService } from "@/modules/v1/events/events.service"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { tlpeSignedCtcPaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
 
@@ -406,7 +406,10 @@ export class CtcPaymentService {
 		}
 	}
 
-	async simulatePayment(ctx: QlegalSessionContext | null, requestId: string): Promise<CtcPaymentStatus> {
+	async simulatePayment(
+		ctx: QlegalSessionContext | null,
+		requestId: string
+	): Promise<CtcPaymentStatus> {
 		if (!tlpeDevTestSimulateEnabled()) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "CTC payment simulation is only available in development with TLPE test API",
@@ -481,7 +484,8 @@ export class CtcPaymentService {
 		const succeeded = await this.findSucceededIntent(requestId)
 		if (!succeeded) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "The client must complete online payment before you can grant this certified true copy",
+				message:
+					"The client must complete online payment before you can grant this certified true copy",
 			})
 		}
 	}

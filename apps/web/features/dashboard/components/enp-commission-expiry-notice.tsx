@@ -92,7 +92,18 @@ function commissionSuppressedBannerMessage(
 	return `Your notarial commission expires in ${days} calendar day${days === 1 ? "" : "s"} (valid until ${expiryLabel}). Renew with the Supreme Court and update your profile.`
 }
 
-export function EnpCommissionExpiryNotice() {
+function commissionBannerClassName(variant: "header" | "sidebar") {
+	if (variant === "sidebar") {
+		return "border-destructive/40 bg-destructive/10 text-destructive flex min-w-0 flex-wrap items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs leading-snug font-medium sm:px-3 sm:py-2 sm:text-sm"
+	}
+	return "border-destructive/50 bg-destructive/15 text-destructive flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b px-4 py-2.5 text-center text-sm font-medium"
+}
+
+export function EnpCommissionExpiryNotice({
+	variant = "header",
+}: {
+	variant?: "header" | "sidebar"
+}) {
 	const profileQ = useAuthProfileMeQuery()
 	const dismiss = useDismissCommissionExpiryWarningMutation()
 	const snooze = useSnoozeCommissionExpiryWarningMutation()
@@ -134,19 +145,21 @@ export function EnpCommissionExpiryNotice() {
 	return (
 		<>
 			{validation.blocked ? (
-				<div
-					role="alert"
-					className="border-destructive/50 bg-destructive/15 text-destructive flex items-center justify-center gap-2 border-b px-4 py-2.5 text-center text-sm font-medium"
-				>
-					<HugeiconsIcon icon={Alert02FreeIcons} className="size-4 shrink-0" strokeWidth={2} />
+				<div role="alert" className={commissionBannerClassName(variant)}>
+					<HugeiconsIcon
+						icon={Alert02FreeIcons}
+						className="size-3.5 shrink-0 sm:size-4"
+						strokeWidth={2}
+					/>
 					<span>{enpCommissionBlockedBody(profile)}</span>
 				</div>
 			) : suppressedBanner ? (
-				<div
-					role="alert"
-					className="border-destructive/50 bg-destructive/15 text-destructive flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b px-4 py-2.5 text-center text-sm font-medium"
-				>
-					<HugeiconsIcon icon={Alert02FreeIcons} className="size-4 shrink-0" strokeWidth={2} />
+				<div role="alert" className={commissionBannerClassName(variant)}>
+					<HugeiconsIcon
+						icon={Alert02FreeIcons}
+						className="size-3.5 shrink-0 sm:size-4"
+						strokeWidth={2}
+					/>
 					<span>{commissionSuppressedBannerMessage(validation, expiryLabel)}</span>
 					<Link
 						href="/profile?focus=notarial"

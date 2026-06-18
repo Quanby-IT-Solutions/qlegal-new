@@ -11,6 +11,7 @@ import { v1 } from "@/config/api-versions.config"
 import { env } from "@/config/env.config"
 import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
 
+import { AppointmentsService } from "../appointments/appointments.service"
 import { applyCommonScenario, applyDelay, getMockScenario } from "../mock-data/mock-scenario.util"
 import { EnbAccessPaymentService } from "../enb-access/enb-access-payment.service"
 import { RegistryService } from "./registry.service"
@@ -55,6 +56,7 @@ async function resolveRegistryEnpUserId(
 export class RegistryController {
 	constructor(
 		private readonly service: RegistryService,
+		private readonly appointments: AppointmentsService,
 		private readonly rateLimit: SlidingWindowRateLimitService,
 		private readonly enbAccessPayments: EnbAccessPaymentService
 	) {}
@@ -70,6 +72,11 @@ export class RegistryController {
 				await this.service.repopulateLatestEndedMeetingIfMissing(enpUserId)
 			} catch {
 				/* best-effort: latest ended meeting may have been missed at end-session */
+			}
+			try {
+				await this.appointments.repairCompletedIenQuicksignAppointmentsForEnp(enpUserId)
+			} catch {
+				/* best-effort: IEN review QuickSign may have completed ENB without ending the appointment */
 			}
 			return this.service.findAllForEnp(enpUserId)
 		})

@@ -280,6 +280,19 @@ export const env = createEnv({
 		SESSION_EMBASSY_RADIUS_KM: z.coerce.number().positive().default(1),
 		/** Max GPS accuracy (metres) accepted before the lobby returns `gps_accuracy_low`. */
 		SESSION_GPS_MAX_ACCURACY_M: z.coerce.number().positive().default(200),
+		/** Max distance (metres) between the two in-person QuickSign parties for the presence gate to open. */
+		SESSION_PROXIMITY_MAX_M: z.coerce.number().positive().default(100),
+		/**
+		 * Max age (minutes) of a presence GPS capture before it is treated as stale. Governs the
+		 * mutual co-presence window — both parties' captures must fall inside it. Generous enough to
+		 * cover each side doing a liveness redirect + GPS fix during the same in-person session.
+		 */
+		SESSION_PRESENCE_TTL_MIN: z.coerce.number().int().min(1).max(120).default(15),
+		/**
+		 * When `true` and NODE_ENV is `development`, skip the proximity check in the presence gate
+		 * (liveness + location still run). Only intended for local single-machine testing.
+		 */
+		SESSION_DEV_RELAX_PROXIMITY: z.enum(["true", "false"]).optional(),
 
 		/**
 		 * QLearn LMS ENP integration. QLegal calls QLearn's `/integration/*` APIs.

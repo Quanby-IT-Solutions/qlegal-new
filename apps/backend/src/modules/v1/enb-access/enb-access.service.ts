@@ -9,6 +9,8 @@ import type {
 	CtcPaymentStatus,
 	CreateCtcPaymentResult,
 	GrantedEnbScopedEntry,
+	ViewGrantedEnbInput,
+	ViewGrantedEnbResult,
 } from "@repo/contracts"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
@@ -56,6 +58,14 @@ export class EnbAccessService {
 	): Promise<GrantedEnbScopedEntry> {
 		const requesterUserId = this.assertAuthenticated(ctx)
 		return this.registry.getGrantedScopedEntryForRequester(requesterUserId, requestId)
+	}
+
+	async viewGrantedEnb(
+		ctx: QlegalSessionContext | null,
+		input: ViewGrantedEnbInput
+	): Promise<ViewGrantedEnbResult> {
+		const requesterUserId = this.assertAuthenticated(ctx)
+		return this.registry.viewGrantedEnbForRequester(requesterUserId, input)
 	}
 
 	async getPaymentStatus(ctx: QlegalSessionContext | null, requestId: string): Promise<CtcPaymentStatus> {

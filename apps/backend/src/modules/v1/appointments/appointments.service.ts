@@ -222,6 +222,96 @@ export class AppointmentsService {
 		})()
 	}
 
+	/**
+	 * IEN document-review QuickSign has no video "end session" step. End the linked appointment
+	 * once ENB signing completes so registry acts are finalized for the notarial book.
+	 */
+	async completeIenQuicksignAppointmentForNotarialBook(
+		appointmentId: string,
+		enpUserId: string
+	): Promise<boolean> {
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row || row.enpUserId !== enpUserId) return false
+		if (row.kind !== "quicksign" || row.sessionMode !== "in_person") return false
+
+		const now = new Date()
+
+		if (row.status === "ended") {
+			this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
+			return true
+		}
+
+		if (row.status !== "in_session") return false
+
+		if (row.enbSigningStatus !== "completed") {
+			this.log.debug(
+				`IEN QuickSign appointment ${appointmentId}: defer end until ENB signing completes`
+			)
+			return false
+		}
+
+		const [updated] = await db
+			.update(appointments)
+			.set({
+				status: "ended",
+				canStart: false,
+				canRejoin: false,
+				updatedAt: now,
+			})
+			.where(eq(appointments.id, appointmentId))
+			.returning()
+
+		if (!updated) return false
+
+		await this.sessions.endRoomForAppointment(appointmentId)
+		await this.markQuicksignProjectsCompletedWhenMeetingEnds(appointmentId, enpUserId)
+		this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
+
+		const payload = { appointmentId, status: "ended" as const }
+		this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
+		if (row.enpUserId !== row.clientUserId) {
+			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
+		}
+
+		this.log.log(
+			`IEN QuickSign appointment ${appointmentId} ended for notarial book (document-review path)`
+		)
+		return true
+	}
+
+	/** Backfill IEN review QuickSign rows that finished ENB but stayed in_session. */
+	async repairCompletedIenQuicksignAppointmentsForEnp(enpUserId: string): Promise<void> {
+		const stuck = await db
+			.selectDistinct({ appointmentId: appointments.id })
+			.from(appointments)
+			.innerJoin(quicksignProjects, eq(quicksignProjects.appointmentId, appointments.id))
+			.where(
+				and(
+					eq(appointments.enpUserId, enpUserId),
+					eq(appointments.kind, "quicksign"),
+					eq(appointments.sessionMode, "in_person"),
+					eq(appointments.status, "in_session"),
+					eq(appointments.enbSigningStatus, "completed"),
+					eq(quicksignProjects.status, "completed")
+				)
+			)
+
+		for (const row of stuck) {
+			try {
+				await this.completeIenQuicksignAppointmentForNotarialBook(row.appointmentId, enpUserId)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`IEN QuickSign repair for appointment ${row.appointmentId}: ${msg.slice(0, 200)}`
+				)
+			}
+		}
+	}
+
 	async searchDirectory(input: DirectorySearchInput): Promise<NotaryDirectoryEntry[]> {
 		const conditions = [
 			eq(enpProfiles.certificateStatus, "certified"),

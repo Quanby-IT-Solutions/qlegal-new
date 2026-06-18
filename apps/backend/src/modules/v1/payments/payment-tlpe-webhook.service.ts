@@ -3,9 +3,9 @@ import { eq } from "drizzle-orm"
 
 import { appointments, enbAccessRequests, paymentIntents } from "@repo/db/schema"
 
-import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { validateTlpeNotifyAuthorization } from "@/services/tlpe/tlpe-notify"
 import { tlpeAuthorizationHeader } from "@/services/tlpe/tlpe.client"
+import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 
 import { EventsService } from "../events/events.service"

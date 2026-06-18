@@ -48,6 +48,7 @@ import {
 	type NotarizationType,
 } from "../lib/fixtures"
 import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
+import { QuicksignEnbSigningSection } from "./quicksign-enb-signing-section"
 
 interface PrincipalSignerStatus {
 	email: string
@@ -192,7 +193,16 @@ export function StepCreateMeeting({
 	const registrySynced = project?.registrySynced ?? registrySyncedInitial
 
 	const enpSignerRow = meetingSigners?.signers.find(s => s.role === "notary")
-	const enpHasSigned = enpSignerRow?.status === "signed"
+	const enpFromProject = React.useMemo(() => {
+		const notaryEmail = enpSignerRow?.email?.trim().toLowerCase()
+		if (!notaryEmail || !project?.signatories?.length) return null
+		return (
+			project.signatories.find(s => s.email.trim().toLowerCase() === notaryEmail) ??
+			project.signatories[project.signatories.length - 1]
+		)
+	}, [enpSignerRow?.email, project?.signatories])
+	const enpHasSigned =
+		enpSignerRow?.status === "signed" || enpFromProject?.signedAt != null
 
 	const principalFromPoll = React.useMemo(() => {
 		const signatories = project?.signatories
@@ -294,10 +304,12 @@ export function StepCreateMeeting({
 										Document fully signed
 									</p>
 									<p className="text-muted-foreground text-xs leading-relaxed">
-										All required signatures are complete.
-										{registrySynced
-											? " This act has been added to your notarial registry."
-											: " Registry entry will appear once DocOnChain finalizes the project."}
+										All required document signatures are complete.
+										{ienFromReview
+											? " Use Complete notarization below so the principal can sign the notarial book."
+											: registrySynced
+												? " This act has been added to your notarial registry."
+												: " Registry entry will appear once DocOnChain finalizes the project."}
 									</p>
 								</div>
 								<QuicksignNotarizedPdfActions
@@ -352,17 +364,19 @@ export function StepCreateMeeting({
 						<Button
 							className="w-full"
 							variant="secondary"
-							disabled={!principalHasSigned || enpHasSigned}
+							disabled={enpHasSigned || !principalHasSigned}
 							title={
 								enpHasSigned
 									? "You have already signed as notary"
 									: principalHasSigned
-										? "Open your notary signing session in DocOnChain"
+										? ienFromReview
+											? "Verify your presence (liveness + location) next to the principal, then sign"
+											: "Open your notary signing session in DocOnChain"
 										: "Available after the principal finishes signing"
 							}
 							onClick={() => window.open(enpSignDocumentUrl, "_blank", "noopener,noreferrer")}
 						>
-							Sign document now (ENP)
+							{ienFromReview ? "Verify presence & sign (ENP)" : "Sign document now (ENP)"}
 						</Button>
 					) : null}
 
@@ -380,6 +394,17 @@ export function StepCreateMeeting({
 								</Button>
 							</div>
 						</div>
+					) : null}
+
+					{ienFromReview && signingComplete && appointmentId && documentFileId ? (
+						<QuicksignEnbSigningSection
+							appointmentId={appointmentId}
+							documentFileId={documentFileId}
+							documentTitle={documentTitle}
+							notarizationType={notarizationType}
+							signerEmail={signerEmail}
+							documentSigningComplete={signingComplete}
+						/>
 					) : null}
 
 					{signingComplete && reviewQueue?.hasMore && onContinueReviewQueue ? (
