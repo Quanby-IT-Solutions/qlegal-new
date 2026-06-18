@@ -11,14 +11,6 @@ import type {
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
-import { Label } from "@/core/components/ui/label"
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/core/components/ui/select"
 import {
 	Table,
 	TableBody,
@@ -27,12 +19,6 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
-import {
-	EnbSignaturePad,
-	type EnbSignaturePadHandle,
-} from "@/features/appointments/components/meeting/enb-signature-pad"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
@@ -41,16 +27,9 @@ import { usePathname } from "next/navigation"
 import {
 	useEnbAccessMyRequestsQuery,
 	useEnbAccessPaymentReturnFromAltPayNet,
-	useSubmitVirtualEnbAccessMutation,
 } from "../api/enb-access.hooks"
-import {
-	createDefaultEnbComplianceFormState,
-	toEnbCompliancePayload,
-	validateEnbComplianceFormState,
-	type EnbComplianceFormState,
-} from "../lib/enb-compliance-form"
-import { EnbComplianceRequestFields } from "./enb-compliance-request-fields"
 import { EnbAccessPaymentPanel } from "./enb-access-payment-panel"
+import { EnbAccessRequestDialog } from "./enb-access-request-dialog"
 import { EnbGrantedViewDialog } from "./enb-granted-view-dialog"
 
 function outcomeBadge(outcome: EnbAccessRequest["outcome"]) {
@@ -68,32 +47,6 @@ function outcomeBadge(outcome: EnbAccessRequest["outcome"]) {
 	)
 }
 
-function defaultRequesterName(profile: UserProfile | undefined): string {
-	return profile?.name?.trim() ?? ""
-}
-
-function parseEntryRequested(raw: string): { bookNo: string; entryNumber?: string } | null {
-	const trimmed = raw.trim()
-	if (!trimmed) return null
-
-	// Accept: "Book 12 / Entry 103", "12 / 103", "ENB-2026-01", "Book ENB-2026-01"
-	const normalized = trimmed.replace(/\s+/g, " ")
-	const pieces = normalized
-		.split(/\/|,|\|/g)
-		.map(p => p.trim())
-		.filter(Boolean)
-
-	const first = pieces[0] ?? ""
-	const second = pieces[1] ?? ""
-
-	const bookNo = first.replace(/^book\s+/i, "").trim()
-	const entry = second.replace(/^entry\s+/i, "").trim()
-
-	if (!bookNo) return null
-	if (entry) return { bookNo, entryNumber: entry }
-	return { bookNo }
-}
-
 export function EnbAccessRequestContent() {
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -101,7 +54,6 @@ export function EnbAccessRequestContent() {
 	const isClient = profile?.role === "client"
 
 	const pathname = usePathname()
-	const directoryQ = useNotaryDirectoryQuery({})
 	const paymentCompleteToastedRef = React.useRef<string | null>(null)
 	const { returnRequestId } = useEnbAccessPaymentReturnFromAltPayNet(requestId => {
 		if (paymentCompleteToastedRef.current === requestId) return
@@ -109,7 +61,6 @@ export function EnbAccessRequestContent() {
 		toast.success("Payment complete.")
 	})
 	const myRequestsQ = useEnbAccessMyRequestsQuery(!profileQ.isPending)
-	const submitMutation = useSubmitVirtualEnbAccessMutation()
 
 	const refetchMyRequests = React.useCallback(() => {
 		void myRequestsQ.refetch()
@@ -120,36 +71,9 @@ export function EnbAccessRequestContent() {
 		return () => off()
 	}, [refetchMyRequests])
 
-	const padRef = React.useRef<EnbSignaturePadHandle | null>(null)
-	const [requestMode, setRequestMode] = React.useState<"physical" | "virtual">("virtual")
-	const [enpUserId, setEnpUserId] = React.useState("")
-	const [compliance, setCompliance] = React.useState<EnbComplianceFormState>(() =>
-		createDefaultEnbComplianceFormState()
-	)
-	const [formError, setFormError] = React.useState<string | null>(null)
 	const [viewRequest, setViewRequest] = React.useState<EnbAccessRequest | null>(null)
+	const [showRequestForm, setShowRequestForm] = React.useState(false)
 
-	React.useEffect(() => {
-		if (!profile) return
-		setCompliance(prev => ({
-			...prev,
-			requesterName: defaultRequesterName(profile),
-		}))
-	}, [profile])
-
-	React.useEffect(() => {
-		if (requestMode === "physical") {
-			setCompliance(prev => ({ ...prev, paymentMethod: "cash" }))
-		}
-	}, [requestMode])
-
-	const notaries = React.useMemo(() => directoryQ.data ?? [], [directoryQ.data])
-	const selectedNotaryLabel = React.useMemo(() => {
-		const match = notaries.find(n => n.id === enpUserId)
-		if (!match) return ""
-		const cityPart = match.city ? ` · ${match.city}` : ""
-		return `${match.firstName} ${match.lastName}${cityPart}`.trim()
-	}, [notaries, enpUserId])
 	const myRequests = React.useMemo(
 		() => (Array.isArray(myRequestsQ.data) ? myRequestsQ.data : []),
 		[myRequestsQ.data]
@@ -177,57 +101,6 @@ export function EnbAccessRequestContent() {
 		}
 	}, [payTarget, virtualRequests])
 
-	async function handleSubmit() {
-		setFormError(null)
-		if (!enpUserId.trim()) {
-			setFormError("Select a notary (ENP).")
-			return
-		}
-
-		const parsedEntry = parseEntryRequested(compliance.entryRequested)
-		if (!parsedEntry) {
-			setFormError("Entry requested is required (book no. with optional entry no.).")
-			return
-		}
-		const complianceError = validateEnbComplianceFormState(compliance)
-		if (complianceError) {
-			setFormError(complianceError)
-			return
-		}
-		const signatureImageData = padRef.current?.getSignatureDataUrl()
-		if (!signatureImageData) {
-			setFormError("Draw your e-signature in the pad above.")
-			return
-		}
-
-		try {
-			await submitMutation.mutateAsync({
-				enpUserId: enpUserId.trim(),
-				bookNo: parsedEntry.bookNo,
-				entryNumber: parsedEntry.entryNumber,
-				// ENB Access form (template) does not capture request type; default to inspect.
-				requestType: "inspect",
-				requestMode,
-				requesterName: compliance.requesterName.trim(),
-				requesterAddress: "—",
-				lawfulPurpose: compliance.purposeOfRequest.trim(),
-				enbCompliance: toEnbCompliancePayload(compliance),
-				signatureImageData,
-			})
-			toast.success(
-				requestMode === "virtual"
-					? "Virtual ENB access request sent to the notary."
-					: "Physical ENB access request sent to the notary."
-			)
-			setCompliance(() => ({
-				...createDefaultEnbComplianceFormState(defaultRequesterName(profile)),
-			}))
-			padRef.current?.clear()
-		} catch (e) {
-			setFormError(getOrpcMutationErrorMessage(e, "Could not submit your request."))
-		}
-	}
-
 	if (profileQ.isPending) {
 		return <p className="text-muted-foreground text-sm">Loading…</p>
 	}
@@ -242,16 +115,20 @@ export function EnbAccessRequestContent() {
 				}}
 			/>
 
+			<EnbAccessRequestDialog
+				open={showRequestForm}
+				onOpenChange={setShowRequestForm}
+				profile={profile}
+				kycVerified={kycVerified}
+				isClient={isClient}
+			/>
+
 			<div className="bg-muted/40 rounded-lg border px-4 py-3 text-sm">
 				<p className="text-muted-foreground">
-					Under ENB Rule (c), you may{" "}
-					<strong className="text-foreground font-medium">
-						{requestMode === "virtual" ? "virtually request" : "physically request"}
-					</strong>{" "}
-					to inspect or copy entries in an Electronic Notarial Book
-					{requestMode === "virtual"
-						? " through the ENF. Your notary reviews and grants or refuses the request — the same workflow as appearing in person."
-						: ". Submit this form before or when you appear in person; your notary will review and record the outcome."}
+					Under ENB Rule (c), you may virtually or physically request to inspect or copy entries
+					in an Electronic Notarial Book. Your notary reviews and grants or refuses each request.
+					Certified true copy requests from Signed documents are handled separately on your
+					notary&apos;s registry.
 				</p>
 			</div>
 
@@ -263,80 +140,6 @@ export function EnbAccessRequestContent() {
 
 			<Card>
 				<CardHeader>
-					<CardTitle className="text-base">Submit ENB access request</CardTitle>
-				</CardHeader>
-				<CardContent className="space-y-6">
-					<div className="grid gap-5 md:grid-cols-2">
-						<div className="space-y-2 md:col-span-2">
-							<Label htmlFor="enb-request-mode">Request mode</Label>
-							<Select
-								value={requestMode}
-								onValueChange={v => setRequestMode((v ?? "virtual") as "physical" | "virtual")}
-							>
-								<SelectTrigger id="enb-request-mode" className="w-full">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="virtual">Virtually inspect or request</SelectItem>
-									<SelectItem value="physical">Physically inspect or request</SelectItem>
-								</SelectContent>
-							</Select>
-						</div>
-						<div className="space-y-2 md:col-span-2">
-							<Label htmlFor="enb-notary">Notary (ENP)</Label>
-							<Select value={enpUserId} onValueChange={v => setEnpUserId(v ?? "")}>
-								<SelectTrigger id="enb-notary" className="w-full">
-									<span className="flex-1 text-left">
-										{selectedNotaryLabel || "Select a notary"}
-									</span>
-								</SelectTrigger>
-								<SelectContent>
-									{notaries.map(n => (
-										<SelectItem key={n.id} value={n.id}>
-											{n.firstName} {n.lastName}
-											{n.city ? ` · ${n.city}` : ""}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</div>
-					</div>
-
-					<EnbComplianceRequestFields
-						idPrefix="enb"
-						values={compliance}
-						onChange={patch => setCompliance(prev => ({ ...prev, ...patch }))}
-						disabled={submitMutation.isPending || (isClient && !kycVerified)}
-						lockPaymentToCash={requestMode === "physical"}
-					/>
-
-					<EnbSignaturePad
-						ref={padRef}
-						disabled={submitMutation.isPending || (isClient && !kycVerified)}
-					/>
-
-					{formError ? (
-						<p className="text-destructive text-xs" role="alert">
-							{formError}
-						</p>
-					) : null}
-
-					<Button
-						type="button"
-						disabled={submitMutation.isPending || (isClient && !kycVerified)}
-						onClick={() => void handleSubmit()}
-					>
-						{submitMutation.isPending
-							? "Submitting…"
-							: requestMode === "virtual"
-								? "Submit virtual request"
-								: "Submit physical request"}
-					</Button>
-				</CardContent>
-			</Card>
-
-			<Card>
-				<CardHeader>
 					<CardTitle className="text-base">Your ENB access requests</CardTitle>
 				</CardHeader>
 				<CardContent>
@@ -344,8 +147,7 @@ export function EnbAccessRequestContent() {
 						<p className="text-muted-foreground text-sm">Loading your requests…</p>
 					) : virtualRequests.length === 0 ? (
 						<p className="text-muted-foreground text-sm">
-							No virtual inspect or copy requests yet. Certified true copy requests from Signed
-							documents appear on your notary&apos;s registry separately.
+							No virtual inspect or copy requests yet.
 						</p>
 					) : (
 						<Table>
@@ -428,6 +230,14 @@ export function EnbAccessRequestContent() {
 					)}
 				</CardContent>
 			</Card>
+
+			<Button
+				type="button"
+				disabled={isClient && !kycVerified}
+				onClick={() => setShowRequestForm(true)}
+			>
+				Request inspect access
+			</Button>
 
 			{payTarget ? (
 				<Card>
