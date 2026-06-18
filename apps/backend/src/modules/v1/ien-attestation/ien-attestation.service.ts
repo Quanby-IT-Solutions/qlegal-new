@@ -11,6 +11,7 @@ import {
 	type ListIenAttestationsResponse,
 	type NotarialAttestationActType,
 	type ResolveIenSignUrlResponse,
+	type SigningMode,
 } from "@repo/contracts"
 import {
 	appointments,
@@ -75,6 +76,7 @@ export class IenAttestationService {
 			notarizationType: actType,
 			sessionMode: "in_person",
 			role: "enp",
+			signingMode: project.signingMode,
 		})
 		const now = new Date()
 		await db
@@ -162,6 +164,7 @@ export class IenAttestationService {
 			notarizationType: apt.notarizationType,
 			sessionMode: apt.sessionMode,
 			role,
+			signingMode: project.signingMode,
 		})
 		const now = new Date()
 		await db
@@ -349,14 +352,37 @@ export class IenAttestationService {
 		notarizationType: NotarialAttestationActType
 		sessionMode: AppointmentRow["sessionMode"]
 		role: IenAttestationRole
+		signingMode: SigningMode
 	}): string {
 		const text = notarialAttestationTextFor({
 			notarizationType: args.notarizationType,
 			sessionMode: args.sessionMode,
 			role: args.role,
-			signingMode: "live",
+			signingMode: args.signingMode,
 		})
 		if (!text) {
+			if (
+				args.signingMode === "pre_signed" &&
+				(args.notarizationType === "jurat" ||
+					args.notarizationType === "signature_witnessing" ||
+					args.notarizationType === "copy_certification")
+			) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Pre-signed notarization is not available for this notarial act",
+				})
+			}
+			// Some roles have no pre-signed-specific statement (e.g. the ENP for a pre-signed
+			// acknowledgment). The ENP's notarial certification still applies, so fall back to the
+			// live certificate for that role rather than blocking the act.
+			if (args.signingMode === "pre_signed") {
+				const liveText = notarialAttestationTextFor({
+					notarizationType: args.notarizationType,
+					sessionMode: args.sessionMode,
+					role: args.role,
+					signingMode: "live",
+				})
+				if (liveText) return liveText
+			}
 			throw new ORPCError("BAD_REQUEST", {
 				message: `No notarial attestation text is configured for role ${args.role}`,
 			})
@@ -427,6 +453,7 @@ export class IenAttestationService {
 			})),
 			requiredRoles,
 			attestationRequired,
+			signingMode: project.signingMode,
 		}
 	}
 

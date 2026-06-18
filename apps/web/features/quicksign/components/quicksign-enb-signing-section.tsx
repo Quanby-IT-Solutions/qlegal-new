@@ -8,8 +8,8 @@ import { toast } from "sonner"
 import {
 	notarialAttestationTextFor,
 	requiresNotarialAttestation,
+	type ListIenAttestationsResponse,
 	type MeetingEnbSigningStatus,
-	type NotarizationType,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -28,6 +28,8 @@ import {
 import { EnbSigningModal } from "@/features/appointments/components/meeting/dialogs/enb-signing-modal"
 import { NotarialAttestationDialog } from "@/features/appointments/components/meeting/dialogs/notarial-attestation-dialog"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+
+import type { NotarizationType } from "../lib/fixtures"
 
 interface QuicksignEnbSigningSectionProps {
 	appointmentId: string
@@ -74,19 +76,23 @@ export function QuicksignEnbSigningSection({
 		kind: "quicksign",
 		sessionMode: "in_person",
 	})
+	const attestations = attestationsQ.data as ListIenAttestationsResponse | undefined
 	const enpAlreadyAttested = React.useMemo(() => {
-		const rows = attestationsQ.data?.attestations ?? []
+		const rows = attestations?.attestations ?? []
 		return rows.some(a => a.role === "enp")
-	}, [attestationsQ.data])
+	}, [attestations])
 
 	const enpAttestationText = React.useMemo(
-		() =>
-			notarialAttestationTextFor({
+		() => {
+			const text = notarialAttestationTextFor({
 				notarizationType,
 				sessionMode: "in_person",
 				role: "enp",
-			}) ?? "",
-		[notarizationType]
+				signingMode: attestations?.signingMode ?? "live",
+			})
+			return text ?? "Please confirm the notarial certification before completing notarization."
+		},
+		[attestations?.signingMode, notarizationType]
 	)
 
 	const principalEnbUrl = React.useMemo(() => {

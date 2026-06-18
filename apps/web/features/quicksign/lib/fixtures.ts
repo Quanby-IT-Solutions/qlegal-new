@@ -1,6 +1,6 @@
 "use client"
 
-import type { DocumentReviewQuicksignQueue, QuicksignErrorCode } from "@repo/contracts"
+import type { DocumentReviewQuicksignQueue, QuicksignErrorCode, SigningMode } from "@repo/contracts"
 
 export type NotarizationType =
 	| "acknowledgment"
@@ -15,6 +15,18 @@ export const NOTARIZATION_TYPE_OPTIONS: { value: NotarizationType; label: string
 	{ value: "oath_affirmation", label: "Oath / Affirmation" },
 	{ value: "copy_certification", label: "Copy Certification" },
 	{ value: "signature_witnessing", label: "Signature Witnessing" },
+]
+
+export function supportsPreSignedNotarization(type: NotarizationType): boolean {
+	return type === "acknowledgment" || type === "oath_affirmation"
+}
+
+export type QuickSignSessionMode = "remote" | "in_person" | "hybrid"
+
+export const SESSION_MODE_OPTIONS: { value: QuickSignSessionMode; label: string }[] = [
+	{ value: "remote", label: "Remote (Online)" },
+	{ value: "in_person", label: "In-Person" },
+	{ value: "hybrid", label: "Hybrid" },
 ]
 
 export type WizardStep =
@@ -81,6 +93,8 @@ export interface QuickSignState {
 	projectRef: string | null
 	/** Stored `qs_original` file id after upload (for retry without re-upload). */
 	documentFileId: string | null
+	signingMode: SigningMode
+	sessionMode: QuickSignSessionMode
 	signer: SignerPayload
 	signerAdded: boolean
 	documentTypeIds: string[]
@@ -122,6 +136,8 @@ export function createInitialQuickSignState(): QuickSignState {
 		projectId: null,
 		projectRef: null,
 		documentFileId: null,
+		signingMode: "live",
+		sessionMode: "in_person",
 		signer: { email: "", firstName: "", lastName: "" },
 		signerAdded: false,
 		documentTypeIds: [],
