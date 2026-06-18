@@ -21,7 +21,11 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
-import { useRequestCertifiedTrueCopyMutation, useSignedDocumentsQuery } from "../api/signed.hooks"
+import {
+	useRequestCertifiedTrueCopyMutation,
+	useSignedCtcPaymentReturnFromAltPayNet,
+	useSignedDocumentsQuery,
+} from "../api/signed.hooks"
 import { defaultRequesterAddress, defaultRequesterName, RequestCtcModal } from "./request-ctc-modal"
 import { CtcStatusBadge, SignedDocumentActions } from "./signed-document-actions"
 
@@ -83,6 +87,7 @@ export function SignedContent() {
 	const isClient = profile?.role === "client"
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 
+	useSignedCtcPaymentReturnFromAltPayNet()
 	const listQ = useSignedDocumentsQuery(Boolean(isClient && !profileQ.isPending))
 	const requestCtc = useRequestCertifiedTrueCopyMutation()
 	const [ctcTarget, setCtcTarget] = React.useState<SignedDocument | null>(null)

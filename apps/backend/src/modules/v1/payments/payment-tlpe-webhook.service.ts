@@ -74,13 +74,16 @@ export class PaymentTlpeWebhookService {
 		if (intent.status === "succeeded") return
 
 		const now = new Date()
+		const shouldStoreExternalId =
+			Boolean(transactionId) &&
+			(!intent.externalId || intent.externalId === intent.id)
 		await db
 			.update(paymentIntents)
 			.set({
 				status: "succeeded",
 				paidAt: now,
 				updatedAt: now,
-				...(transactionId && !intent.externalId ? { externalId: transactionId } : {}),
+				...(shouldStoreExternalId && transactionId ? { externalId: transactionId } : {}),
 			})
 			.where(eq(paymentIntents.id, intent.id))
 

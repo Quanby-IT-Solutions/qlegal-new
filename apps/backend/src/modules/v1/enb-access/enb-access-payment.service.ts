@@ -15,8 +15,10 @@ import {
 	isTlpeBrandUnavailableOnTestApi,
 	tlpeBrandUnavailableMessage,
 } from "@/services/tlpe/tlpe-brand-availability"
-import { tlpeConfigured, tlpeDevTestSimulateEnabled, tlpeTestMode } from "@/services/tlpe/tlpe.client"
+import { tlpeConfigured, tlpeDevTestSimulateEnabled } from "@/services/tlpe/tlpe.client"
 import { tlpeEnbAccessPaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
+import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
+import { resolveTlpeCheckoutExternalId } from "@/services/tlpe/tlpe-sync-transaction-ids"
 
 @Injectable()
 export class EnbAccessPaymentService {
@@ -57,13 +59,12 @@ export class EnbAccessPaymentService {
 				and(
 					eq(paymentIntents.enbAccessRequestId, requestId),
 					eq(paymentIntents.purpose, "enb_access_request"),
-					eq(paymentIntents.provider, "tlpe"),
 					eq(paymentIntents.status, "succeeded")
 				)
 			)
-			.orderBy(desc(paymentIntents.createdAt))
+			.orderBy(desc(paymentIntents.paidAt))
 			.limit(1)
-		return row
+		return row ?? null
 	}
 
 	private async findActiveIntent(requestId: string) {
@@ -74,13 +75,12 @@ export class EnbAccessPaymentService {
 				and(
 					eq(paymentIntents.enbAccessRequestId, requestId),
 					eq(paymentIntents.purpose, "enb_access_request"),
-					eq(paymentIntents.provider, "tlpe"),
 					inArray(paymentIntents.status, ["pending", "processing"])
 				)
 			)
 			.orderBy(desc(paymentIntents.createdAt))
 			.limit(1)
-		return row
+		return row ?? null
 	}
 
 	private emitPaymentUpdated(requestId: string, requesterUserId: string, enpUserId: string) {
@@ -105,7 +105,9 @@ export class EnbAccessPaymentService {
 				status: "succeeded",
 				paidAt: now,
 				updatedAt: now,
-				...(externalId && !intent.externalId ? { externalId } : {}),
+				...(externalId && (!intent.externalId || intent.externalId === intent.id)
+					? { externalId }
+					: {}),
 			})
 			.where(eq(paymentIntents.id, intent.id))
 			.returning()
@@ -128,30 +130,17 @@ export class EnbAccessPaymentService {
 		enpUserId: string
 	): Promise<typeof paymentIntents.$inferSelect | null> {
 		if (!this.tlpe.isConfigured()) return null
-		const meta =
-			intent.metadata && typeof intent.metadata === "object" && !Array.isArray(intent.metadata)
-				? (intent.metadata as Record<string, unknown>)
-				: null
-		const merchantReferenceId =
-			typeof meta?.merchantReferenceId === "string" ? meta.merchantReferenceId.trim() : ""
-		const candidates = [intent.externalId?.trim(), merchantReferenceId, intent.id.trim()].filter(
-			(id): id is string => Boolean(id)
-		)
-		if (!candidates.length) return null
 
-		for (const transactionId of [...new Set(candidates)]) {
-			try {
-				const remote = await this.tlpe.syncPayment(transactionId)
-				if (!remote.paid) continue
-				return await this.markSucceeded(intent, requesterUserId, enpUserId, remote.transactionId)
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`TLPE ENB access sync failed for intent ${intent.id} (${transactionId}): ${msg}`
-				)
-			}
-		}
-		return null
+		const remote = await trySyncPaymentIntentFromTlpe({
+			intentId: intent.id,
+			externalId: intent.externalId,
+			metadata: intent.metadata,
+			log: this.log,
+			logLabel: "TLPE ENB access sync failed",
+		})
+		if (!remote) return null
+
+		return this.markSucceeded(intent, requesterUserId, enpUserId, remote.transactionId)
 	}
 
 	async syncPendingOnlinePaymentsForRequester(requesterUserId: string): Promise<void> {
@@ -210,27 +199,45 @@ export class EnbAccessPaymentService {
 		}
 	}
 
+	private paymentMetadata(row: typeof paymentIntents.$inferSelect): {
+		qrCode: string | null
+		checkoutUrl: string | null
+		paymentBrandLabel: string | null
+	} {
+		const meta =
+			typeof row.metadata === "object" && row.metadata
+				? (row.metadata as Record<string, unknown>)
+				: {}
+		const checkoutUrl =
+			typeof meta.checkoutUrl === "string" ? meta.checkoutUrl.trim() || null : null
+		const qrCode = typeof meta.qrCode === "string" ? meta.qrCode.trim() || null : null
+		const paymentBrandLabel =
+			typeof meta.paymentBrandLabel === "string" ? meta.paymentBrandLabel.trim() || null : null
+		return {
+			qrCode: qrCode ?? checkoutUrl,
+			checkoutUrl,
+			paymentBrandLabel,
+		}
+	}
+
 	private shapeStatus(requestId: string, intent: typeof paymentIntents.$inferSelect | null): CtcPaymentStatus {
 		const { breakdown } = this.resolveEnbAccessFees()
-		const meta = intent?.metadata && typeof intent.metadata === "object" ? (intent.metadata as Record<string, unknown>) : null
-		const qrCode = typeof meta?.qrCode === "string" ? meta.qrCode : null
-		const checkoutUrl = typeof meta?.checkoutUrl === "string" ? meta.checkoutUrl : null
-		const selectedPaymentBrand = typeof meta?.paymentBrandLabel === "string" ? meta.paymentBrandLabel : null
 		const paid = intent?.status === "succeeded"
+		const meta = intent ? this.paymentMetadata(intent) : null
 
 		return {
 			requestId,
 			required: true,
 			totalFeePhp: breakdown.totalPhp,
 			breakdown,
-			paid: Boolean(paid),
+			paid,
 			paymentIntentId: intent?.id ?? null,
 			status: intent?.status ?? null,
-			qrCode,
-			checkoutUrl,
+			qrCode: meta?.qrCode ?? null,
+			checkoutUrl: meta?.checkoutUrl ?? null,
 			paymentProvider: "tlpe",
-			tlpeTestMode: tlpeTestMode(),
-			selectedPaymentBrand,
+			tlpeTestMode: tlpeDevTestSimulateEnabled(),
+			selectedPaymentBrand: meta?.paymentBrandLabel ?? null,
 		}
 	}
 
@@ -256,7 +263,12 @@ export class EnbAccessPaymentService {
 		if (!tlpeConfigured()) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", { message: "AltPayNet TLPE is not configured on this server" })
 		}
-		return this.tlpe.listPaymentBrands()
+		try {
+			return await this.tlpe.listPaymentBrands()
+		} catch (e) {
+			const message = e instanceof Error ? e.message : "Could not load TLPE payment brands"
+			throw new ORPCError("BAD_GATEWAY", { message })
+		}
 	}
 
 	async createPayment(
@@ -351,15 +363,15 @@ export class EnbAccessPaymentService {
 				paymentOptionCode: resolvedOption?.value ?? explicitPreference,
 			})
 
-			const tlpeExternalId =
-				"tlpeTransactionId" in tlpeResult && typeof tlpeResult.tlpeTransactionId === "string"
-					? tlpeResult.tlpeTransactionId
-					: tlpeResult.transactionId
+			const tlpeExternalId = resolveTlpeCheckoutExternalId(
+				tlpeResult.tlpeTransactionId,
+				intent.id
+			)
 
 			const [updated] = await db
 				.update(paymentIntents)
 				.set({
-					externalId: tlpeExternalId,
+					...(tlpeExternalId ? { externalId: tlpeExternalId } : {}),
 					status: "processing",
 					metadata: {
 						feeBreakdown: breakdown,

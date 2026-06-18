@@ -132,39 +132,18 @@ export function EnbAccessPaymentPanel({
 		})
 	}, [brands])
 
-	const refetchPaymentAndList = React.useCallback(async () => {
-		const result = await statusQ.refetch()
-		const latest = result.data as CtcPaymentStatus | undefined
-		if (latest?.paid) {
-			queryClient.setQueryData(
-				api.enbAccess.listMyRequests.key(),
-				(old: { id: string; ctcPaymentStatus?: string | null }[] | undefined) =>
-					old?.map(row =>
-						row.id === requestId ? { ...row, ctcPaymentStatus: "succeeded" as const } : row
-					) ?? old
-			)
-		}
-		await queryClient.refetchQueries({ queryKey: api.enbAccess.listMyRequests.key() })
-	}, [queryClient, requestId, statusQ])
-
-	useRefetchOnPaymentReturn(() => void refetchPaymentAndList(), Boolean(requestId) && !paid)
+	useRefetchOnPaymentReturn(() => void statusQ.refetch(), Boolean(requestId) && !paid)
 
 	React.useEffect(() => {
 		if (!paid) return
-		let cancelled = false
-		void (async () => {
-			await Promise.all([
-				queryClient.refetchQueries({
-					queryKey: api.enbAccess.getPaymentStatus.key({ input: { requestId } }),
-				}),
-				queryClient.refetchQueries({ queryKey: api.enbAccess.listMyRequests.key() }),
-				queryClient.refetchQueries({ queryKey: api.registry.listEnbAccessRequests.key() }),
-			])
-			if (!cancelled) onPaid?.()
-		})()
-		return () => {
-			cancelled = true
-		}
+		void queryClient.invalidateQueries({ queryKey: api.enbAccess.listMyRequests.key() })
+		void queryClient.invalidateQueries({
+			queryKey: api.enbAccess.getPaymentStatus.key({ input: { requestId } }),
+		})
+		void queryClient.invalidateQueries({
+			queryKey: api.registry.listEnbAccessRequests.key(),
+		})
+		onPaid?.()
 	}, [paid, onPaid, queryClient, requestId])
 
 	async function handleCreatePayment() {

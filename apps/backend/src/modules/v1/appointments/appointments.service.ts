@@ -49,6 +49,8 @@ import {
 import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { tlpeMeetingPaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
+import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
+import { resolveTlpeCheckoutExternalId } from "@/services/tlpe/tlpe-sync-transaction-ids"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
@@ -2059,28 +2061,21 @@ export class AppointmentsService {
 	): Promise<typeof paymentIntents.$inferSelect | null> {
 		if (!this.tlpe.isConfigured()) return null
 
-		const candidates = [intent.externalId?.trim(), intent.id.trim()].filter((id): id is string =>
-			Boolean(id)
+		const remote = await trySyncPaymentIntentFromTlpe({
+			intentId: intent.id,
+			externalId: intent.externalId,
+			metadata: intent.metadata,
+			log: this.log,
+			logLabel: "TLPE payment sync failed",
+		})
+		if (!remote) return null
+
+		return this.markMeetingPaymentIntentSucceeded(
+			intent,
+			apt.clientUserId,
+			apt.enpUserId,
+			remote.transactionId
 		)
-		if (!candidates.length) return null
-
-		for (const transactionId of [...new Set(candidates)]) {
-			try {
-				const remote = await this.tlpe.syncPayment(transactionId)
-				if (!remote.paid) continue
-
-				return await this.markMeetingPaymentIntentSucceeded(
-					intent,
-					apt.clientUserId,
-					apt.enpUserId,
-					remote.transactionId
-				)
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(`TLPE payment sync failed for intent ${intent.id} (${transactionId}): ${msg}`)
-			}
-		}
-		return null
 	}
 
 	/** Cancel in-flight HitPay requests when session document fees change. */
@@ -2299,15 +2294,15 @@ export class AppointmentsService {
 					paymentOptionCode: resolvedOption?.value ?? explicitPreference,
 				})
 
-				const tlpeExternalId =
-					"tlpeTransactionId" in tlpeResult && typeof tlpeResult.tlpeTransactionId === "string"
-						? tlpeResult.tlpeTransactionId
-						: tlpeResult.transactionId
+				const tlpeExternalId = resolveTlpeCheckoutExternalId(
+					tlpeResult.tlpeTransactionId,
+					intent.id
+				)
 
 				const [updated] = await db
 					.update(paymentIntents)
 					.set({
-						externalId: tlpeExternalId,
+						...(tlpeExternalId ? { externalId: tlpeExternalId } : {}),
 						status: "processing",
 						metadata: {
 							feeBreakdown: breakdown,

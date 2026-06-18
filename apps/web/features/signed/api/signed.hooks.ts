@@ -1,3 +1,4 @@
+import * as React from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
@@ -7,6 +8,11 @@ import type {
 	SignedDocument,
 } from "@repo/contracts"
 
+import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
+import {
+	TLPE_UNPAID_LIST_POLL_MS,
+	unpaidTlpePaymentPollMs,
+} from "@/core/lib/tlpe-payment-poll"
 import { orpc, orpcClient } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -31,15 +37,24 @@ export function useSignedDocumentsQuery(enabled: boolean) {
 			) {
 				return false
 			}
-			return 2_000
+			return TLPE_UNPAID_LIST_POLL_MS
 		},
 	})
 }
 
-function unpaidCtcPaymentPollMs(data: CtcPaymentStatus | undefined): number | false {
-	if (!data || data.paid) return false
-	const hasActiveCheckout = Boolean(data.checkoutUrl?.trim() || data.qrCode?.trim())
-	return hasActiveCheckout ? 1_500 : 2_000
+/** After AltPayNet redirects back to /signed?payment=return&requestId=… */
+export function useSignedCtcPaymentReturnFromAltPayNet(onSynced?: (requestId: string) => void) {
+	const queryClient = useQueryClient()
+	const onSyncedRef = React.useRef(onSynced)
+	onSyncedRef.current = onSynced
+
+	const refetchList = React.useCallback(async () => {
+		await queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() })
+		const requestId = new URLSearchParams(window.location.search).get("requestId")?.trim()
+		if (requestId) onSyncedRef.current?.(requestId)
+	}, [queryClient])
+
+	useTlpePaymentReturnRefetch(refetchList, "/signed")
 }
 
 export function useRequestCertifiedTrueCopyMutation() {
@@ -63,7 +78,7 @@ export function useCtcPaymentStatusQuery(requestId: string | undefined) {
 		enabled: Boolean(requestId),
 		staleTime: 0,
 		refetchOnWindowFocus: true,
-		refetchInterval: query => unpaidCtcPaymentPollMs(query.state.data as CtcPaymentStatus | undefined),
+		refetchInterval: query => unpaidTlpePaymentPollMs(query.state.data as CtcPaymentStatus | undefined),
 	})
 }
 

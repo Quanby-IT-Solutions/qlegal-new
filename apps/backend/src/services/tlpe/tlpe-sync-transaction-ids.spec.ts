@@ -1,0 +1,48 @@
+import {
+	resolveTlpeCheckoutExternalId,
+	resolveTlpeSyncTransactionIds,
+} from "./tlpe-sync-transaction-ids"
+
+describe("resolveTlpeCheckoutExternalId", () => {
+	it("returns TLPE transaction id when present", () => {
+		expect(resolveTlpeCheckoutExternalId("260618025336MPV1496", "intent-1")).toBe(
+			"260618025336MPV1496"
+		)
+	})
+
+	it("returns null when TLPE id is missing or same as merchant reference", () => {
+		expect(resolveTlpeCheckoutExternalId(null, "intent-1")).toBeNull()
+		expect(resolveTlpeCheckoutExternalId("intent-1", "intent-1")).toBeNull()
+	})
+})
+
+describe("resolveTlpeSyncTransactionIds", () => {
+	it("uses only TLPE external id after checkout", () => {
+		expect(
+			resolveTlpeSyncTransactionIds({
+				externalId: "260618025336MPV1496",
+				intentId: "f461ebc6-a0dd-4bc1-b00b-0853b1ab1a4e",
+				metadata: { merchantReferenceId: "f461ebc6-a0dd-4bc1-b00b-0853b1ab1a4e" },
+			})
+		).toEqual(["260618025336MPV1496"])
+	})
+
+	it("skips sync when external id is the internal intent uuid", () => {
+		expect(
+			resolveTlpeSyncTransactionIds({
+				externalId: "91a52046-658d-4156-86a1-e73c59c30763",
+				intentId: "91a52046-658d-4156-86a1-e73c59c30763",
+			})
+		).toEqual([])
+	})
+
+	it("skips sync before TLPE assigns a gateway transaction id", () => {
+		expect(
+			resolveTlpeSyncTransactionIds({
+				externalId: null,
+				intentId: "intent-1",
+				metadata: { merchantReferenceId: "intent-1" },
+			})
+		).toEqual([])
+	})
+})

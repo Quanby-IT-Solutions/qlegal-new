@@ -102,8 +102,13 @@ export function EnbAccessRequestContent() {
 
 	const pathname = usePathname()
 	const directoryQ = useNotaryDirectoryQuery({})
-	const { confirmingRequestId, clearConfirmingRequestId } = useEnbAccessPaymentReturnFromAltPayNet()
-	const myRequestsQ = useEnbAccessMyRequestsQuery(!profileQ.isPending, Boolean(confirmingRequestId))
+	const paymentCompleteToastedRef = React.useRef<string | null>(null)
+	const { returnRequestId } = useEnbAccessPaymentReturnFromAltPayNet(requestId => {
+		if (paymentCompleteToastedRef.current === requestId) return
+		paymentCompleteToastedRef.current = requestId
+		toast.success("Payment complete.")
+	})
+	const myRequestsQ = useEnbAccessMyRequestsQuery(!profileQ.isPending)
 	const submitMutation = useSubmitVirtualEnbAccessMutation()
 
 	const refetchMyRequests = React.useCallback(() => {
@@ -158,25 +163,6 @@ export function EnbAccessRequestContent() {
 		// Refetch when navigating back to ENB Access (in-app module switch).
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- pathname-only
 	}, [pathname])
-
-	const paymentCompleteToastedRef = React.useRef<string | null>(null)
-	const notifyPaymentComplete = React.useCallback(
-		(requestId: string) => {
-			if (paymentCompleteToastedRef.current === requestId) return
-			paymentCompleteToastedRef.current = requestId
-			clearConfirmingRequestId()
-			toast.success("Payment complete.")
-		},
-		[clearConfirmingRequestId]
-	)
-
-	React.useEffect(() => {
-		if (!confirmingRequestId) return
-		const row = myRequests.find(r => r.id === confirmingRequestId && !r.certifiedTrueCopy)
-		if (row?.ctcPaymentStatus === "succeeded") {
-			notifyPaymentComplete(confirmingRequestId)
-		}
-	}, [confirmingRequestId, myRequests, notifyPaymentComplete])
 
 	const handlePaymentComplete = React.useCallback(() => {
 		setPayTarget(null)
@@ -391,7 +377,7 @@ export function EnbAccessRequestContent() {
 											{row.requesterPaymentMethod === "online" ? (
 												row.ctcPaymentStatus === "succeeded" ? (
 													<span className="text-emerald-600">Paid</span>
-												) : confirmingRequestId === row.id ? (
+												) : returnRequestId === row.id ? (
 													<span className="text-muted-foreground">Confirming…</span>
 												) : (
 													<Button
