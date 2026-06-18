@@ -43,6 +43,7 @@ function stepFromProject(project: QuicksignProject): WizardStep {
 export type PersistedQuicksignSession = {
 	projectId?: string | null
 	documentFileId?: string | null
+	signingMode?: QuickSignState["signingMode"]
 	step?: WizardStep
 	upload?: Omit<QuickSignState["upload"], "file">
 	plotFields?: PlotFieldsState
@@ -103,6 +104,7 @@ export function savePersistedQuicksignSession(state: QuickSignState): void {
 	const payload: PersistedQuicksignSession = {
 		projectId: state.projectId,
 		documentFileId: state.documentFileId,
+		signingMode: state.signingMode,
 		step: state.step,
 		upload: {
 			fileName: state.upload.fileName,
@@ -225,6 +227,7 @@ export function buildQuickSignStateFromProject(
 			samePersisted && persisted?.documentFileId
 				? persisted.documentFileId
 				: project.documentFileId,
+		signingMode: project.signingMode,
 		upload: {
 			file: null,
 			fileName:

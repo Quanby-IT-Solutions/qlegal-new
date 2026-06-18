@@ -11,6 +11,7 @@ import {
 	type ListIenAttestationsResponse,
 	type ListMeetingDocumentSignersResult,
 	type QuicksignProject,
+	type SigningMode,
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -22,6 +23,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { Checkbox } from "@/core/components/ui/checkbox"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -44,6 +46,7 @@ import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hoo
 
 import {
 	NOTARIZATION_TYPE_OPTIONS,
+	supportsPreSignedNotarization,
 	type MeetingPayload,
 	type NotarizationType,
 } from "../lib/fixtures"
@@ -85,6 +88,8 @@ interface StepCreateMeetingProps {
 	isAdvancingReview?: boolean
 	notarizationType?: NotarizationType
 	onNotarizationTypeChange?: (notarizationType: NotarizationType) => void
+	signingMode?: SigningMode
+	onSigningModeChange?: (signingMode: SigningMode) => void
 }
 
 function formatSignedAt(iso: string | null): string | null {
@@ -127,6 +132,8 @@ export function StepCreateMeeting({
 	isAdvancingReview = false,
 	notarizationType = "acknowledgment",
 	onNotarizationTypeChange,
+	signingMode = "live",
+	onSigningModeChange,
 }: StepCreateMeetingProps) {
 	const [copied, setCopied] = React.useState<"client" | "sign" | null>(null)
 	const [enpAcknowledged, setEnpAcknowledged] = React.useState(false)
@@ -193,16 +200,19 @@ export function StepCreateMeeting({
 	const registrySynced = project?.registrySynced ?? registrySyncedInitial
 
 	const enpSignerRow = meetingSigners?.signers.find(s => s.role === "notary")
+	const projectSignatories = project?.signatories
 	const enpFromProject = React.useMemo(() => {
 		const notaryEmail = enpSignerRow?.email?.trim().toLowerCase()
-		if (!notaryEmail || !project?.signatories?.length) return null
+		if (!notaryEmail || !projectSignatories?.length) return null
 		return (
-			project.signatories.find(s => s.email.trim().toLowerCase() === notaryEmail) ??
-			project.signatories[project.signatories.length - 1]
+			projectSignatories.find(s => s.email.trim().toLowerCase() === notaryEmail) ??
+			projectSignatories[projectSignatories.length - 1]
 		)
-	}, [enpSignerRow?.email, project?.signatories])
+	}, [enpSignerRow?.email, projectSignatories])
 	const enpHasSigned =
-		enpSignerRow?.status === "signed" || enpFromProject?.signedAt != null
+		enpSignerRow?.status === "signed" ||
+		(enpFromProject?.signedAt !== undefined && enpFromProject.signedAt !== null)
+	const canUsePreSigned = supportsPreSignedNotarization(notarizationType)
 
 	const principalFromPoll = React.useMemo(() => {
 		const signatories = project?.signatories
@@ -503,6 +513,28 @@ export function StepCreateMeeting({
 						</SelectContent>
 					</Select>
 				</div>
+
+				{canUsePreSigned ? (
+					<div className="border-border flex gap-3 rounded-md border p-3">
+						<Checkbox
+							id="qs-pre-signed"
+							checked={signingMode === "pre_signed"}
+							onCheckedChange={checked =>
+								onSigningModeChange?.(checked === true ? "pre_signed" : "live")
+							}
+							disabled={isLoading}
+						/>
+						<div className="space-y-1">
+							<Label htmlFor="qs-pre-signed" className="text-sm font-medium">
+								This document was signed before this session (pre-signed).
+							</Label>
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								The principal and you will confirm the signatures already affixed, instead of
+								signing live.
+							</p>
+						</div>
+					</div>
+				) : null}
 
 				<div className="space-y-1.5">
 					<Label htmlFor="qs-meeting-notes">Notes (optional)</Label>

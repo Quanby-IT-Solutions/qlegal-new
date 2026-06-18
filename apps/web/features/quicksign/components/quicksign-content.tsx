@@ -33,15 +33,18 @@ import {
 	useQuicksignProjectQuery,
 	useQuicksignProjectsQuery,
 	useRetryQuicksignDcProjectMutation,
+	useSetQuicksignSigningModeMutation,
 } from "../api/quicksign.hooks"
 import { useQuicksignPlotting } from "../api/use-quicksign-plotting"
 import { buildScheduledAtIso } from "../lib/build-meeting-schedule"
 import {
 	createInitialQuickSignState,
 	FIXTURE_FAILURE_OPTIONS,
+	supportsPreSignedNotarization,
 	WIZARD_STEPS,
 	type FixtureFailure,
 	type QuickSignState,
+	type NotarizationType,
 	type WizardStep,
 } from "../lib/fixtures"
 import { formatQuicksignProjectLabel, getQuicksignErrorDetails } from "../lib/quicksign-error"
@@ -75,6 +78,7 @@ export function QuickSignContent() {
 	const completePlotting = useCompleteQuicksignPlottingMutation()
 	const retryDc = useRetryQuicksignDcProjectMutation()
 	const finalizeMeeting = useFinalizeQuicksignMutation()
+	const setSigningMode = useSetQuicksignSigningModeMutation(state.projectId)
 	const advanceReviewQuicksign = useAdvanceDocumentReviewQuicksignMutation()
 
 	const plotting = useQuicksignPlotting({
@@ -140,6 +144,7 @@ export function QuickSignContent() {
 				projectId: reviewBootstrap.quicksignProjectId,
 				projectRef: formatQuicksignProjectLabel(reviewBootstrap.quicksignProjectId),
 				documentFileId: reviewBootstrap.documentFileId,
+				signingMode: "live",
 				upload: {
 					file: null,
 					fileName: reviewBootstrap.documentTitle,
@@ -158,6 +163,7 @@ export function QuickSignContent() {
 					fixtureFailure: persisted.fixtureFailure ?? prev.fixtureFailure,
 					step: persisted.step ?? initial.step,
 					documentFileId: persisted.documentFileId ?? null,
+					signingMode: persisted.signingMode ?? initial.signingMode,
 					signer: persisted.signer ?? initial.signer,
 					documentTypeIds: persisted.documentTypeIds ?? initial.documentTypeIds,
 					upload: {
@@ -186,6 +192,19 @@ export function QuickSignContent() {
 		const persisted = loadPersistedQuicksignSession()
 		setState(prev => mergeQuickSignStateFromProject(prev, project, persisted))
 	}, [activeProjectQ.data, sessionReady, state.projectId])
+
+	React.useEffect(() => {
+		if (
+			state.signingMode !== "pre_signed" ||
+			supportsPreSignedNotarization(state.upload.notarizationType)
+		) {
+			return
+		}
+		patch({ signingMode: "live" })
+		if (state.projectId) {
+			void setSigningMode.mutateAsync("live")
+		}
+	}, [state.signingMode, state.upload.notarizationType, state.projectId, setSigningMode])
 
 	const plotRepairAttemptedRef = React.useRef<string | null>(null)
 	React.useEffect(() => {
@@ -262,6 +281,7 @@ export function QuickSignContent() {
 				title,
 				description: `QuickSign · ${upload.notarizationType}`,
 				documentFileId: fileObjectId,
+				signingMode: state.signingMode,
 				signer: {
 					email: state.signer.email.trim(),
 					firstName: state.signer.firstName.trim(),
@@ -316,6 +336,7 @@ export function QuickSignContent() {
 						title: state.upload.fileName.trim(),
 						description: `QuickSign · ${state.upload.notarizationType}`,
 						documentFileId: state.documentFileId,
+						signingMode: state.signingMode,
 						signer: {
 							email: state.signer.email.trim(),
 							firstName: state.signer.firstName.trim(),
@@ -411,6 +432,7 @@ export function QuickSignContent() {
 				projectId: bootstrap.quicksignProjectId,
 				projectRef: formatQuicksignProjectLabel(bootstrap.quicksignProjectId),
 				documentFileId: bootstrap.documentFileId,
+				signingMode: "live",
 				upload: {
 					file: null,
 					fileName: bootstrap.documentTitle,
@@ -444,6 +466,26 @@ export function QuickSignContent() {
 	function handleStartNewQuicksign() {
 		handleStartAnother()
 		toast.info("QuickSign reset. Upload a new document to begin.")
+	}
+
+	function handleNotarizationTypeChange(notarizationType: NotarizationType) {
+		const nextSigningMode = supportsPreSignedNotarization(notarizationType)
+			? state.signingMode
+			: "live"
+		patch({
+			upload: { ...state.upload, notarizationType },
+			signingMode: nextSigningMode,
+		})
+		if (state.projectId && nextSigningMode !== state.signingMode) {
+			void setSigningMode.mutateAsync(nextSigningMode)
+		}
+	}
+
+	function handleSigningModeChange(signingMode: QuickSignState["signingMode"]) {
+		patch({ signingMode })
+		if (state.projectId) {
+			void setSigningMode.mutateAsync(signingMode)
+		}
 	}
 
 	const hasQuicksignProgress =
@@ -678,9 +720,9 @@ export function QuickSignContent() {
 						onContinueReviewQueue={() => void handleContinueReviewQueue()}
 						isAdvancingReview={advanceReviewQuicksign.isPending}
 						notarizationType={state.upload.notarizationType}
-						onNotarizationTypeChange={notarizationType =>
-							patch({ upload: { ...state.upload, notarizationType } })
-						}
+						onNotarizationTypeChange={handleNotarizationTypeChange}
+						signingMode={state.signingMode}
+						onSigningModeChange={handleSigningModeChange}
 					/>
 				)}
 

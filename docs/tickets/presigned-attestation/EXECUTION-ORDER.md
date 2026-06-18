@@ -102,6 +102,6 @@ one commit. Never batch.
 - [x] BE-03-service-resolve-signing-mode
 - [x] BE-04-backend-tests
 - [x] FE-01-api-hooks
-- [ ] FE-02-enp-setup-checkbox
+- [x] FE-02-enp-setup-checkbox
 - [ ] FE-03-attestation-text-wiring
 - [ ] FE-04-manual-verify

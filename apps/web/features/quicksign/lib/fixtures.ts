@@ -1,6 +1,6 @@
 "use client"
 
-import type { DocumentReviewQuicksignQueue, QuicksignErrorCode } from "@repo/contracts"
+import type { DocumentReviewQuicksignQueue, QuicksignErrorCode, SigningMode } from "@repo/contracts"
 
 export type NotarizationType =
 	| "acknowledgment"
@@ -16,6 +16,10 @@ export const NOTARIZATION_TYPE_OPTIONS: { value: NotarizationType; label: string
 	{ value: "copy_certification", label: "Copy Certification" },
 	{ value: "signature_witnessing", label: "Signature Witnessing" },
 ]
+
+export function supportsPreSignedNotarization(type: NotarizationType): boolean {
+	return type === "acknowledgment" || type === "oath_affirmation"
+}
 
 export type WizardStep =
 	| "assign_signer"
@@ -81,6 +85,7 @@ export interface QuickSignState {
 	projectRef: string | null
 	/** Stored `qs_original` file id after upload (for retry without re-upload). */
 	documentFileId: string | null
+	signingMode: SigningMode
 	signer: SignerPayload
 	signerAdded: boolean
 	documentTypeIds: string[]
@@ -122,6 +127,7 @@ export function createInitialQuickSignState(): QuickSignState {
 		projectId: null,
 		projectRef: null,
 		documentFileId: null,
+		signingMode: "live",
 		signer: { email: "", firstName: "", lastName: "" },
 		signerAdded: false,
 		documentTypeIds: [],
