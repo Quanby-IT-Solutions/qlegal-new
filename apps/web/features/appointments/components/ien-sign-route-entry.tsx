@@ -324,6 +324,15 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					{busy && <Spinner className="mr-2" />}
 					Continue to sign document
 				</Button>
+
+				<Button
+					variant="outline"
+					className="w-full"
+					disabled={busy}
+					onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+				>
+					Back to meeting
+				</Button>
 			</CardContent>
 		</Card>
 	)
