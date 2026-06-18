@@ -57,9 +57,11 @@ function formatFeePhp(amount: number): string {
 function MeetingPaymentLinkDisplay({
 	paymentUrl,
 	brandLabel,
+	suppressWarnings = false,
 }: {
 	paymentUrl: string
 	brandLabel: string | null
+	suppressWarnings?: boolean
 }) {
 	const ewallet = isEwalletPaymentBrand(brandLabel)
 	const qrPh = isQrPhPaymentBrand(brandLabel)
@@ -73,7 +75,7 @@ function MeetingPaymentLinkDisplay({
 				<p className="text-muted-foreground text-center text-xs">Paying with {brandLabel}</p>
 			) : null}
 
-			{linkOnly && ewallet ? (
+			{!suppressWarnings && linkOnly && ewallet ? (
 				<p className="text-destructive/90 border-destructive/30 bg-destructive/5 rounded-md border px-3 py-2 text-center text-xs leading-relaxed">
 					Do not use GCash&apos;s Scan QR for this payment. GCash only accepts its own merchant QR
 					codes — AltPayNet gives us a web link, which is why you see &quot;QR is not valid.&quot;
@@ -82,7 +84,7 @@ function MeetingPaymentLinkDisplay({
 				</p>
 			) : null}
 
-			{linkOnly && qrPh && !ewallet ? (
+			{!suppressWarnings && linkOnly && qrPh && !ewallet ? (
 				<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
 					Do not scan with GCash for QR Ph. Tap Open QR Ph checkout, then scan the QR on the
 					AltPayNet page with your <span className="font-medium">banking app</span> (BDO, BPI,
@@ -312,13 +314,7 @@ export function MeetingPaymentPanel({
 			const brandLabel = selectedBrandLabel || status?.selectedPaymentBrand || "payment"
 			toast.success(
 				devTestMode
-					? paymentProvider === "hitpay"
-						? "Payment link ready. HitPay sandbox cannot complete QRPH on the hosted page—use “Mark paid (sandbox test)” below."
-						: isEwalletPaymentBrand(brandLabel)
-							? `${brandLabel} link ready. Open in browser — TLPE test wallets often show “page unavailable”; use Mark paid (sandbox test) locally.`
-							: isQrPhPaymentBrand(brandLabel)
-								? `${brandLabel} checkout ready. Open the payment page — scan the QR Ph code shown there with your bank app.`
-								: `${brandLabel} payment ready. Open the payment link or use “Mark paid (sandbox test)” to skip a real charge.`
+					? `${brandLabel} payment link ready.`
 					: isEwalletPaymentBrand(brandLabel)
 						? `${brandLabel} link ready. Tap “Open in ${brandLabel}” — do not scan with the wallet app.`
 						: `${brandLabel} payment ready. Scan with your app or open the payment link.`
@@ -412,16 +408,6 @@ export function MeetingPaymentPanel({
 					</p>
 				) : (
 					<>
-						{sandboxTestMode && paymentProvider === "hitpay" ? (
-							<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
-								HitPay sandbox cannot finish PHP payments on the hosted page—QRPh, GCash, and Pay
-								all return &quot;Unknown error&quot; (500 on HitPay&apos;s API). That is expected.
-								Use &quot;Mark paid (sandbox test)&quot; in this panel, or switch to production
-								HitPay keys in apps/backend/.env to test a real charge like the Transactions
-								dashboard.
-							</p>
-						) : null}
-
 						{qrStale ? (
 							<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
 								{isClient
@@ -487,6 +473,7 @@ export function MeetingPaymentPanel({
 							<MeetingPaymentLinkDisplay
 								paymentUrl={qrPayload || checkoutUrl}
 								brandLabel={(activeBrandLabel ?? selectedBrandLabel) || null}
+								suppressWarnings={devTestMode}
 							/>
 						) : null}
 
