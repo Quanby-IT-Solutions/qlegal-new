@@ -7,6 +7,7 @@ import type { CtcComplianceForm, EnbAccessRequest } from "@repo/contracts"
 import { Badge } from "@/core/components/ui/badge"
 
 import { resolveRequesterComplianceForm } from "../lib/resolve-requester-compliance"
+import { EnbSignaturePreview } from "@/features/registry/components/enb-signature-preview"
 
 function SummaryRow({ label, value }: { label: string; value: ReactNode }) {
 	if (value === null || value === undefined || value === "") return null
@@ -106,10 +107,9 @@ export function EnbComplianceFormSummary({ request }: { request: EnbAccessReques
 			{request.requesterSignatureImageData ? (
 				<div className="space-y-2 rounded-lg border px-3 py-3">
 					<p className="text-sm font-medium">Requester e-signature</p>
-					<img
-						src={request.requesterSignatureImageData}
+					<EnbSignaturePreview
+						signatureImageData={request.requesterSignatureImageData}
 						alt="Requester signature"
-						className="bg-background max-h-28 rounded border object-contain"
 					/>
 				</div>
 			) : null}

@@ -130,7 +130,7 @@ export function RequestCtcModal({
 						lockEntryRequested={Boolean(entryHint?.trim())}
 					/>
 
-					<EnbSignaturePad ref={padRef} disabled={isSubmitting || !kycVerified} />
+					<EnbSignaturePad ref={padRef} disabled={isSubmitting || !kycVerified} layoutKey={open} />
 				</div>
 
 				{formError ? (

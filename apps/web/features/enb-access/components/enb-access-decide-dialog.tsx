@@ -136,7 +136,7 @@ export function EnbAccessDecideDialog({
 										: `Sign below to attest this ${request.requestType} access log entry.`}
 								</p>
 							</div>
-							<EnbSignaturePad ref={padRef} disabled={isSubmitting} padHeight={160} />
+							<EnbSignaturePad ref={padRef} disabled={isSubmitting} padHeight={160} layoutKey={open} />
 						</div>
 					</div>
 				) : (
