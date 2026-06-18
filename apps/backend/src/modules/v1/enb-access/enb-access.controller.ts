@@ -74,11 +74,61 @@ export class EnbAccessController {
 		})
 	}
 
+	@Implement(v1.enbAccess.viewGrantedEntry)
+	@AuditEvent({
+		eventType: "enb.granted_entry_viewed",
+		targetTable: "enb_access_requests",
+	})
+	async viewGrantedEntry(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.enbAccess.viewGrantedEntry).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.viewGrantedEntry(ctx, String(input.requestId)))
+		})
+	}
+
 	@Implement(v1.enbAccess.viewGrantedEnb)
 	async viewGrantedEnb(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.enbAccess.viewGrantedEnb).handler(async ({ input, context }) => {
 			const ctx = resolveQlegalAuth(context, session, req)
 			return runOrpcHandler(() => this.service.viewGrantedEnb(ctx, input))
+		})
+	}
+
+	@Implement(v1.enbAccess.getPaymentStatus)
+	async getPaymentStatus(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.enbAccess.getPaymentStatus).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.getPaymentStatus(ctx, String(input.requestId)))
+		})
+	}
+
+	@Implement(v1.enbAccess.listPaymentBrands)
+	async listPaymentBrands(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.enbAccess.listPaymentBrands).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.listPaymentBrands(ctx, String(input.requestId)))
+		})
+	}
+
+	@Implement(v1.enbAccess.createPayment)
+	async createPayment(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.enbAccess.createPayment).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() =>
+				this.service.createPayment(
+					ctx,
+					String(input.requestId),
+					typeof input.paymentOptionCode === "string" ? input.paymentOptionCode : undefined
+				)
+			)
+		})
+	}
+
+	@Implement(v1.enbAccess.simulatePayment)
+	async simulatePayment(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.enbAccess.simulatePayment).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.simulatePayment(ctx, String(input.requestId)))
 		})
 	}
 }

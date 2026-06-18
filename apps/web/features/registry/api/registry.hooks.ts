@@ -78,8 +78,23 @@ export function useEnbAccessRequestsQuery(enabled = true) {
 	return useQuery<EnbAccessRequest[]>({
 		...api.registry.listEnbAccessRequests.queryOptions({
 			staleTime: 30_000,
+			refetchOnWindowFocus: true,
 		}),
 		enabled,
+		refetchInterval: query => {
+			const rows = query.state.data as EnbAccessRequest[] | undefined
+			if (
+				!rows?.some(
+					row =>
+						row.requesterPaymentMethod === "online" &&
+						row.outcome === "pending" &&
+						row.ctcPaymentStatus !== "succeeded"
+				)
+			) {
+				return false
+			}
+			return 2_000
+		},
 	})
 }
 
