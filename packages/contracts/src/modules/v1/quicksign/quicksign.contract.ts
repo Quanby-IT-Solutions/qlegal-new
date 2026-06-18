@@ -14,6 +14,7 @@ import {
 	QuicksignIdSchema,
 	QuicksignPlotLinkResponseSchema,
 	QuicksignProjectSchema,
+	SetQuicksignSigningModeSchema,
 } from "./quicksign.schema.js"
 
 export const quicksignContract = {
@@ -78,6 +79,16 @@ export const quicksignContract = {
 			tags: ["QuickSign"],
 		})
 		.input(QuicksignIdSchema)
+		.output(QuicksignProjectSchema),
+
+	setSigningMode: oc
+		.route({
+			method: "PATCH",
+			path: "/quicksign/{id}/signing-mode",
+			summary: "Set whether the QuickSign document is live or pre-signed",
+			tags: ["QuickSign"],
+		})
+		.input(SetQuicksignSigningModeSchema)
 		.output(QuicksignProjectSchema),
 
 	/** Retry DOCONCHAIN project creation with the same uploaded file (no re-upload). */

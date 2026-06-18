@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 export const IenAttestationRoleEnum = z.enum(["enp", "principal", "witness"])
+export const SigningModeEnum = z.enum(["live", "pre_signed"])
 
 export const RecordQuicksignIenAttestationSchema = z.object({
 	id: z.coerce.string(),
@@ -52,6 +53,7 @@ export const ListIenAttestationsResponseSchema = z.object({
 	attestations: z.array(IenAttestationEntrySchema),
 	requiredRoles: z.array(IenAttestationRoleEnum),
 	attestationRequired: z.boolean(),
+	signingMode: SigningModeEnum,
 })
 
 export const ResolveIenSignUrlResponseSchema = z.object({
@@ -64,3 +66,4 @@ export type IenAttestationRole = z.infer<typeof IenAttestationRoleEnum>
 export type IenAttestationEntry = z.infer<typeof IenAttestationEntrySchema>
 export type ListIenAttestationsResponse = z.infer<typeof ListIenAttestationsResponseSchema>
 export type ResolveIenSignUrlResponse = z.infer<typeof ResolveIenSignUrlResponseSchema>
+export type SigningMode = z.infer<typeof SigningModeEnum>

@@ -100,7 +100,9 @@ export type {
 	CreateQuicksignProject,
 	QuicksignErrorCode,
 	QuicksignProject,
+	SetQuicksignSigningMode,
 } from "./modules/v1/quicksign/quicksign.schema.js"
+export { SetQuicksignSigningModeSchema } from "./modules/v1/quicksign/quicksign.schema.js"
 export type {
 	CreateCtcPaymentResult,
 	CtcPaymentStatus,
@@ -177,7 +179,9 @@ export type {
 	IenAttestationRole,
 	ListIenAttestationsResponse,
 	ResolveIenSignUrlResponse,
+	SigningMode,
 } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
+export { SigningModeEnum } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
 export {
 	IEN_ATTESTATION_CHECKBOX_LABEL,
 	IEN_ATTESTATION_ROLE_LABELS,

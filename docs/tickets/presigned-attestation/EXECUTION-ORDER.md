@@ -98,7 +98,7 @@ then rename `Bxx-name.md` → `Bxx-name.DONE.md` and tick its box below. One tic
 one commit. Never batch.
 
 - [x] BE-01-db-signing-mode-column
-- [ ] BE-02-contract-signing-mode
+- [x] BE-02-contract-signing-mode
 - [ ] BE-03-service-resolve-signing-mode
 - [ ] BE-04-backend-tests
 - [ ] FE-01-api-hooks
