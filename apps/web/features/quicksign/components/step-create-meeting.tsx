@@ -145,8 +145,13 @@ export function StepCreateMeeting({
 	const [enpAcknowledged, setEnpAcknowledged] = React.useState(false)
 	const [attestError, setAttestError] = React.useState<string | null>(null)
 
+	// In-person QuickSign is an IEN act: the ENP must record their notarial certification
+	// before signing links are sent. This applies to any in-person session, not only the
+	// ones bootstrapped from a document-review approval.
+	const requiresEnpAttestation = sessionMode === "in_person"
+
 	const ienAttestationsQ = useListQuicksignIenAttestationsQuery(quicksignProjectId, {
-		enabled: ienFromReview && Boolean(quicksignProjectId) && !meetingCreated,
+		enabled: requiresEnpAttestation && Boolean(quicksignProjectId) && !meetingCreated,
 	})
 	const recordEnpAttestation = useRecordQuicksignIenAttestationMutation()
 	const enpAlreadyAttested = React.useMemo(() => {
@@ -154,7 +159,7 @@ export function StepCreateMeeting({
 			(ienAttestationsQ.data as ListIenAttestationsResponse | undefined)?.attestations ?? []
 		return rows.some(a => a.role === "enp")
 	}, [ienAttestationsQ.data])
-	const enpAttestationReady = !ienFromReview || enpAlreadyAttested || enpAcknowledged
+	const enpAttestationReady = !requiresEnpAttestation || enpAlreadyAttested || enpAcknowledged
 
 	const enpAttestationText = React.useMemo(
 		() =>
@@ -162,14 +167,15 @@ export function StepCreateMeeting({
 				notarizationType,
 				sessionMode: "in_person",
 				role: "enp",
+				signingMode,
 			}) ?? "",
-		[notarizationType]
+		[notarizationType, signingMode]
 	)
 
 	async function handleSendForSigning() {
 		if (!enpAttestationReady) return
 		setAttestError(null)
-		if (ienFromReview && quicksignProjectId && !enpAlreadyAttested) {
+		if (requiresEnpAttestation && quicksignProjectId && !enpAlreadyAttested) {
 			try {
 				await recordEnpAttestation.mutateAsync({
 					id: quicksignProjectId,
@@ -578,7 +584,7 @@ export function StepCreateMeeting({
 					empty to start the session immediately.
 				</p>
 
-				{ienFromReview && !enpAlreadyAttested ? (
+				{requiresEnpAttestation && !enpAlreadyAttested ? (
 					<IenAttestationPrompt
 						role="enp"
 						attestationText={enpAttestationText}
