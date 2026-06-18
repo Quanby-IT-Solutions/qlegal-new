@@ -2893,22 +2893,6 @@ export class RegistryService {
 			)
 		}
 
-		if (existing.certifiedTrueCopy && input.outcome === "granted") {
-			if (!input.ctcCompliance) {
-				throw new BadRequestException(
-					"Complete the certified true copy compliance form before granting this request"
-				)
-			}
-			if (
-				input.ctcCompliance.lawEnforcementCourtOrderAttached &&
-				!input.ctcCompliance.lawEnforcementNotes?.trim()
-			) {
-				throw new BadRequestException(
-					"Describe the attached court order when the requesting party is law enforcement"
-				)
-			}
-		}
-
 		const ctcComplianceForGrant =
 			existing.certifiedTrueCopy && input.outcome === "granted"
 				? await this.resolveCtcComplianceForGrant(existing, enpUserId, input.ctcCompliance)

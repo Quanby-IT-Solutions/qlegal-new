@@ -323,7 +323,7 @@ export function AppointmentsContent() {
 												you accept the quote and they start the meeting.
 											</p>
 										) : a.status === "quote_sent" ? (
-											<div className="flex flex-wrap items-center gap-2">
+											<div className="space-y-2">
 												<p className="text-muted-foreground text-xs leading-snug">
 													Review the proposed acts and fees, then accept or decline.
 												</p>
