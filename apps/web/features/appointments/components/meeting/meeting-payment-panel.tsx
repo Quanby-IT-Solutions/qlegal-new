@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
@@ -23,8 +24,13 @@ import {
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { cn } from "@/core/lib/utils"
 import { buildSessionChargesExportInput } from "@/features/appointments/lib/export-session-charges"
+import { orpc } from "@/services/orpc/client"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
 
 import {
 	useAppointmentAttachmentsQuery,
@@ -51,11 +57,9 @@ function formatFeePhp(amount: number): string {
 function MeetingPaymentLinkDisplay({
 	paymentUrl,
 	brandLabel,
-	tlpeTestMode,
 }: {
 	paymentUrl: string
 	brandLabel: string | null
-	tlpeTestMode: boolean
 }) {
 	const ewallet = isEwalletPaymentBrand(brandLabel)
 	const qrPh = isQrPhPaymentBrand(brandLabel)
@@ -75,9 +79,6 @@ function MeetingPaymentLinkDisplay({
 					codes — AltPayNet gives us a web link, which is why you see &quot;QR is not valid.&quot;
 					Tap <span className="font-medium">Open in {brandLabel}</span> below and pay in your
 					browser instead.
-					{tlpeTestMode
-						? " In TLPE test mode the wallet page may still fail; use Mark paid (sandbox test)."
-						: null}
 				</p>
 			) : null}
 
@@ -263,6 +264,7 @@ export function MeetingPaymentPanel({
 	isClient: boolean
 	isEnp: boolean
 }) {
+	const queryClient = useQueryClient()
 	const statusQ = useMeetingPaymentStatusQuery(appointmentId)
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
 	const createPayment = useCreateMeetingPaymentMutation(appointmentId)
@@ -292,6 +294,15 @@ export function MeetingPaymentPanel({
 			return defaultPaymentBrandLabel(brands)
 		})
 	}, [brands])
+
+	useRefetchOnPaymentReturn(() => void statusQ.refetch(), Boolean(appointmentId) && required && !paid)
+
+	React.useEffect(() => {
+		if (!paid || !required) return
+		void queryClient.invalidateQueries({
+			queryKey: api.appointment.getMeetingPaymentStatus.key({ input: { id: appointmentId } }),
+		})
+	}, [paid, required, queryClient, appointmentId])
 
 	async function handleCreatePayment() {
 		try {
@@ -410,12 +421,6 @@ export function MeetingPaymentPanel({
 								dashboard.
 							</p>
 						) : null}
-						{tlpeTestMode && paymentProvider === "tlpe" ? (
-							<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
-								TLPE test API: GrabPay is not enabled on test — use Maya, GCash, or QR Ph. Sandbox
-								wallet pages may still fail; use Mark paid (sandbox test) to continue locally.
-							</p>
-						) : null}
 
 						{qrStale ? (
 							<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
@@ -482,7 +487,6 @@ export function MeetingPaymentPanel({
 							<MeetingPaymentLinkDisplay
 								paymentUrl={qrPayload || checkoutUrl}
 								brandLabel={(activeBrandLabel ?? selectedBrandLabel) || null}
-								tlpeTestMode={tlpeTestMode}
 							/>
 						) : null}
 
@@ -496,8 +500,8 @@ export function MeetingPaymentPanel({
 
 						{isClient && !paid && (qrPayload || checkoutUrl) ? (
 							<p className="text-muted-foreground text-center text-xs">
-								Already paid? This page checks payment status every few seconds and will show paid
-								once AltPayNet confirms.
+								Already paid? Return to this tab after checkout — payment status refreshes
+								immediately when AltPayNet confirms.
 							</p>
 						) : null}
 

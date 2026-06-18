@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type { CtcPaymentStatus, MeetingPaymentBrands, RequestCertifiedTrueCopy } from "@repo/contracts"
+import type {
+	CtcPaymentStatus,
+	MeetingPaymentBrands,
+	RequestCertifiedTrueCopy,
+	SignedDocument,
+} from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 
@@ -14,7 +19,27 @@ export function useSignedDocumentsQuery(enabled: boolean) {
 			refetchOnWindowFocus: true,
 		}),
 		enabled,
+		refetchInterval: query => {
+			const rows = query.state.data as SignedDocument[] | undefined
+			if (
+				!rows?.some(
+					row =>
+						row.ctcRequest?.requesterPaymentMethod === "online" &&
+						row.ctcRequest.outcome === "pending" &&
+						!row.ctcRequest.paymentPaid
+				)
+			) {
+				return false
+			}
+			return 2_000
+		},
 	})
+}
+
+function unpaidCtcPaymentPollMs(data: CtcPaymentStatus | undefined): number | false {
+	if (!data || data.paid) return false
+	const hasActiveCheckout = Boolean(data.checkoutUrl?.trim() || data.qrCode?.trim())
+	return hasActiveCheckout ? 1_500 : 2_000
 }
 
 export function useRequestCertifiedTrueCopyMutation() {
@@ -36,12 +61,9 @@ export function useCtcPaymentStatusQuery(requestId: string | undefined) {
 			input: { requestId: requestId ?? "__skip__" },
 		}),
 		enabled: Boolean(requestId),
-		staleTime: 5 * 1000,
-		refetchInterval: query => {
-			const data = query.state.data as CtcPaymentStatus | undefined
-			if (!data || data.paid) return false
-			return 5_000
-		},
+		staleTime: 0,
+		refetchOnWindowFocus: true,
+		refetchInterval: query => unpaidCtcPaymentPollMs(query.state.data as CtcPaymentStatus | undefined),
 	})
 }
 

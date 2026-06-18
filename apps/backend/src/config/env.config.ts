@@ -320,6 +320,23 @@ export function publicAppUrl(): string {
 	return "http://localhost:3001"
 }
 
+/**
+ * Browser return URL for AltPayNet after hosted checkout.
+ * In development, always use localhost unless PUBLIC_APP_URL is set — avoids stale ngrok tunnels.
+ */
+export function tlpePaymentReturnBaseUrl(): string {
+	const explicit = env.PUBLIC_APP_URL?.trim()
+	if (explicit) return explicit.replace(/\/$/, "")
+	if (env.NODE_ENV === "development") {
+		return "http://localhost:3001"
+	}
+	const auth = process.env.BETTER_AUTH_URL?.trim()
+	if (auth) return auth.replace(/\/$/, "")
+	const frontend = process.env.FRONTEND_URL?.trim()
+	if (frontend) return frontend.replace(/\/$/, "")
+	return "http://localhost:3001"
+}
+
 /** Terms of Service URL for email footers; falls back to `{PUBLIC_APP_URL}/terms`. */
 export function termsUrl(): string {
 	return env.NEXT_PUBLIC_TERMS_URL?.trim() || `${publicAppUrl()}/terms`

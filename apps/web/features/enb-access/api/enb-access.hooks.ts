@@ -1,3 +1,4 @@
+import * as React from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
@@ -12,32 +13,93 @@ import type {
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { useRouter, useSearchParams } from "next/navigation"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
 
-export function useEnbAccessMyRequestsQuery(enabled = true) {
+const PAYMENT_LIVE_SYNC_MS = 1_000
+const PAYMENT_CONFIRMING_SYNC_MS = 500
+const PAYMENT_RETURN_BURST_DELAYS_MS = [0, 300, 600, 1_000, 1_500, 2_500, 4_000, 6_000, 9_000, 12_000] as const
+
+function sleep(ms: number) {
+	return new Promise<void>(resolve => {
+		window.setTimeout(resolve, ms)
+	})
+}
+
+function isQueryCancelledError(error: unknown): boolean {
+	return (
+		error instanceof Error &&
+		(error.name === "CancelledError" || /cancelled/i.test(error.message))
+	)
+}
+
+async function fetchQuerySafe<T>(
+	queryClient: ReturnType<typeof useQueryClient>,
+	options: Parameters<ReturnType<typeof useQueryClient>["fetchQuery"]>[0]
+): Promise<T | undefined> {
+	try {
+		return (await queryClient.fetchQuery(options)) as T
+	} catch (error) {
+		if (isQueryCancelledError(error)) return undefined
+		throw error
+	}
+}
+
+async function refreshEnbAccessListWithPaymentSync(
+	queryClient: ReturnType<typeof useQueryClient>
+): Promise<EnbAccessRequest[] | undefined> {
+	return fetchQuerySafe<EnbAccessRequest[]>(queryClient, {
+		...api.enbAccess.listMyRequests.queryOptions(),
+		staleTime: 0,
+	})
+}
+
+async function syncEnbAccessPaymentUntilPaid(
+	queryClient: ReturnType<typeof useQueryClient>,
+	requestId: string,
+	isCancelled?: () => boolean
+): Promise<boolean> {
+	for (const delay of PAYMENT_RETURN_BURST_DELAYS_MS) {
+		if (isCancelled?.()) return false
+		if (delay > 0) await sleep(delay)
+		if (isCancelled?.()) return false
+		const rows = await refreshEnbAccessListWithPaymentSync(queryClient)
+		if (rows?.find(row => row.id === requestId)?.ctcPaymentStatus === "succeeded") {
+			return true
+		}
+	}
+	return false
+}
+
+export function useEnbAccessMyRequestsQuery(enabled = true, confirmingPayment = false) {
 	return useQuery<EnbAccessRequest[]>({
 		...api.enbAccess.listMyRequests.queryOptions({
-			staleTime: 30 * 1000,
+			staleTime: 0,
 			refetchOnWindowFocus: true,
+			refetchOnMount: "always",
 		}),
 		enabled,
+		refetchIntervalInBackground: true,
 		refetchInterval: query => {
 			const rows = query.state.data as EnbAccessRequest[] | undefined
-			if (
-				!rows?.some(
-					row =>
-						row.requesterPaymentMethod === "online" &&
-						row.outcome === "pending" &&
-						row.ctcPaymentStatus !== "succeeded"
-				)
-			) {
-				return false
-			}
-			return 5_000
+			const hasUnpaidOnline = rows?.some(
+				row =>
+					row.requesterPaymentMethod === "online" &&
+					row.outcome === "pending" &&
+					row.ctcPaymentStatus !== "succeeded"
+			)
+			if (!hasUnpaidOnline && !confirmingPayment) return false
+			return confirmingPayment ? PAYMENT_CONFIRMING_SYNC_MS : PAYMENT_LIVE_SYNC_MS
 		},
 	})
+}
+
+function unpaidPaymentPollMs(data: CtcPaymentStatus | undefined): number | false {
+	if (!data || data.paid) return false
+	const hasActiveCheckout = Boolean(data.checkoutUrl?.trim() || data.qrCode?.trim())
+	return hasActiveCheckout ? 800 : PAYMENT_LIVE_SYNC_MS
 }
 
 export function useLookupEnbEntryMutation() {
@@ -71,13 +133,63 @@ export function useEnbAccessPaymentStatusQuery(requestId: string | undefined) {
 			input: { requestId: requestId ?? "__skip__" },
 		}),
 		enabled: Boolean(requestId),
-		staleTime: 5 * 1000,
-		refetchInterval: query => {
-			const data = query.state.data as CtcPaymentStatus | undefined
-			if (!data || data.paid) return false
-			return 5_000
-		},
+		staleTime: 0,
+		refetchOnWindowFocus: true,
+		refetchIntervalInBackground: true,
+		refetchInterval: query => unpaidPaymentPollMs(query.state.data as CtcPaymentStatus | undefined),
 	})
+}
+
+/** After AltPayNet redirects back to /enb-access?payment=return&requestId=… */
+export function useEnbAccessPaymentReturnFromAltPayNet(
+	onSynced?: (requestId: string, paid: boolean) => void
+) {
+	const queryClient = useQueryClient()
+	const router = useRouter()
+	const searchParams = useSearchParams()
+	const returnRequestId = searchParams.get("requestId")?.trim() ?? ""
+	const isPaymentReturn = searchParams.get("payment") === "return" && Boolean(returnRequestId)
+	const [confirmingRequestId, setConfirmingRequestId] = React.useState<string | null>(null)
+	const onSyncedRef = React.useRef(onSynced)
+	onSyncedRef.current = onSynced
+	const handledReturnRef = React.useRef<string | null>(null)
+
+	React.useEffect(() => {
+		if (!isPaymentReturn) {
+			handledReturnRef.current = null
+			return
+		}
+		if (handledReturnRef.current === returnRequestId) return
+
+		handledReturnRef.current = returnRequestId
+		setConfirmingRequestId(prev => (prev === returnRequestId ? prev : returnRequestId))
+
+		let cancelled = false
+		void (async () => {
+			try {
+				const paid = await syncEnbAccessPaymentUntilPaid(
+					queryClient,
+					returnRequestId,
+					() => cancelled
+				)
+				if (cancelled) return
+				onSyncedRef.current?.(returnRequestId, paid)
+				router.replace("/enb-access", { scroll: false })
+			} catch (error) {
+				if (!isQueryCancelledError(error)) throw error
+			}
+		})()
+
+		return () => {
+			cancelled = true
+		}
+	}, [isPaymentReturn, queryClient, returnRequestId, router])
+
+	const clearConfirmingRequestId = React.useCallback(() => {
+		setConfirmingRequestId(null)
+	}, [])
+
+	return { confirmingRequestId, clearConfirmingRequestId }
 }
 
 export function useEnbAccessPaymentBrandsQuery(requestId: string | undefined) {

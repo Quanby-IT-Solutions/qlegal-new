@@ -2791,10 +2791,10 @@ export class RegistryService {
 			}
 		}
 
-		if (existing.certifiedTrueCopy && input.outcome === "granted") {
+		if (input.outcome === "granted") {
 			if (!input.enpSignatureImageData?.trim()) {
 				throw new BadRequestException(
-					"Electronic Notary Public signature is required before granting a certified true copy"
+					"Electronic Notary Public signature is required before granting an ENB access request"
 				)
 			}
 		}
@@ -2815,7 +2815,7 @@ export class RegistryService {
 				outcome: input.outcome,
 				refusalReason: input.outcome === "refused" ? (input.refusalReason?.trim() ?? null) : null,
 				enpSignatureImageData:
-					existing.certifiedTrueCopy && input.outcome === "granted"
+					input.outcome === "granted"
 						? (input.enpSignatureImageData?.trim() ?? null)
 						: existing.enpSignatureImageData,
 				ctcComplianceForm:

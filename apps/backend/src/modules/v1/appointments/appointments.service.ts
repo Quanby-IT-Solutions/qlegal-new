@@ -48,6 +48,7 @@ import {
 } from "@/services/tlpe/tlpe-brand-availability"
 import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
+import { tlpeMeetingPaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
@@ -2198,6 +2199,7 @@ export class AppointmentsService {
 					amountPhp: breakdown.totalPhp,
 					transactionId: intent.id,
 					description: `Meeting fees · ${row.title}`,
+					callbackUrl: tlpeMeetingPaymentCallbackUrl(appointmentId),
 					customer: {
 						email: clientUser?.email,
 						name: clientUser?.name,
@@ -2931,7 +2933,7 @@ export class AppointmentsService {
 				declineReason: row.declineReason,
 				quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
 				quoteNotes: row.quoteNotes,
-				quoteTotalPhp: row.quoteSentAt != null ? (feeTotalMap.get(row.id) ?? 0) : null,
+				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,
 				documentsCount: countMap.get(row.id) ?? 0,
 				canStart,
 				canRejoin: computeCanRejoin(row.status),

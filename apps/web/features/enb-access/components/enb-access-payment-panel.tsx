@@ -10,6 +10,7 @@ import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { cn } from "@/core/lib/utils"
+import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 import {
@@ -41,12 +42,10 @@ function EnbAccessPaymentLinkDisplay({
 	paymentUrl,
 	brandLabel,
 	brandImage,
-	tlpeTestMode,
 }: {
 	paymentUrl: string
 	brandLabel: string | null
 	brandImage?: string
-	tlpeTestMode: boolean
 }) {
 	const ewallet = isEwalletPaymentBrand(brandLabel)
 	const qrPh = isQrPhPaymentBrand(brandLabel)
@@ -63,14 +62,6 @@ function EnbAccessPaymentLinkDisplay({
 						<img src={brandImage} alt="" className="size-5 object-contain" />
 					) : null}
 					Paying with {brandLabel}
-				</p>
-			) : null}
-
-			{linkOnly && ewallet ? (
-				<p className="text-destructive/90 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-center text-xs leading-relaxed">
-					Tap <span className="font-medium">Open in {brandLabel}</span> below — do not scan with the
-					wallet app.
-					{tlpeTestMode ? " In TLPE test mode use Mark paid (sandbox test) locally." : null}
 				</p>
 			) : null}
 
@@ -141,14 +132,40 @@ export function EnbAccessPaymentPanel({
 		})
 	}, [brands])
 
+	const refetchPaymentAndList = React.useCallback(async () => {
+		const result = await statusQ.refetch()
+		const latest = result.data as CtcPaymentStatus | undefined
+		if (latest?.paid) {
+			queryClient.setQueryData(
+				api.enbAccess.listMyRequests.key(),
+				(old: { id: string; ctcPaymentStatus?: string | null }[] | undefined) =>
+					old?.map(row =>
+						row.id === requestId ? { ...row, ctcPaymentStatus: "succeeded" as const } : row
+					) ?? old
+			)
+		}
+		await queryClient.refetchQueries({ queryKey: api.enbAccess.listMyRequests.key() })
+	}, [queryClient, requestId, statusQ])
+
+	useRefetchOnPaymentReturn(() => void refetchPaymentAndList(), Boolean(requestId) && !paid)
+
 	React.useEffect(() => {
 		if (!paid) return
-		void queryClient.invalidateQueries({ queryKey: api.enbAccess.listMyRequests.key() })
-		void queryClient.invalidateQueries({
-			queryKey: api.registry.listEnbAccessRequests.key(),
-		})
-		onPaid?.()
-	}, [paid, onPaid, queryClient])
+		let cancelled = false
+		void (async () => {
+			await Promise.all([
+				queryClient.refetchQueries({
+					queryKey: api.enbAccess.getPaymentStatus.key({ input: { requestId } }),
+				}),
+				queryClient.refetchQueries({ queryKey: api.enbAccess.listMyRequests.key() }),
+				queryClient.refetchQueries({ queryKey: api.registry.listEnbAccessRequests.key() }),
+			])
+			if (!cancelled) onPaid?.()
+		})()
+		return () => {
+			cancelled = true
+		}
+	}, [paid, onPaid, queryClient, requestId])
 
 	async function handleCreatePayment() {
 		try {
@@ -206,12 +223,6 @@ export function EnbAccessPaymentPanel({
 					<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>
 					<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
 				</div>
-			) : null}
-
-			{tlpeTestMode ? (
-				<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
-					TLPE test API: wallet pages may fail — use Mark paid (sandbox test) to continue locally.
-				</p>
 			) : null}
 
 			{brandsQ.isLoading ? (
@@ -277,8 +288,14 @@ export function EnbAccessPaymentPanel({
 					paymentUrl={qrPayload || checkoutUrl}
 					brandLabel={displayBrandLabel}
 					brandImage={displayBrandImage}
-					tlpeTestMode={tlpeTestMode}
 				/>
+			) : null}
+
+			{qrPayload || checkoutUrl ? (
+				<p className="text-muted-foreground text-center text-xs leading-relaxed">
+					Already paid? Return to this tab after checkout — payment status refreshes automatically
+					when AltPayNet confirms.
+				</p>
 			) : null}
 		</div>
 	)

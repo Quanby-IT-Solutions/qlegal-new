@@ -57,10 +57,6 @@ export function EnbAccessDecideDialog({
 
 	function submitGrant() {
 		setError(null)
-		if (!isCtc) {
-			onGrant()
-			return
-		}
 		const enpSignatureImageData = padRef.current?.getSignatureDataUrl()
 		if (!enpSignatureImageData) {
 			setError("Draw your electronic signature as the Electronic Notary Public.")
@@ -87,8 +83,9 @@ export function EnbAccessDecideDialog({
 		</>
 	) : (
 		<>
-			Review the requester&apos;s compliance form below before granting or refusing this{" "}
-			{request.requestMode === "physical" ? "physical" : "virtual"} {request.requestType} request.
+			Review the requester&apos;s compliance form below, then sign as the Electronic Notary Public
+			to grant this {request.requestMode === "physical" ? "physical" : "virtual"}{" "}
+			{request.requestType} request.
 		</>
 	)
 
@@ -128,19 +125,19 @@ export function EnbAccessDecideDialog({
 					<div className="space-y-4">
 						<EnbComplianceFormSummary request={request} />
 
-						{isCtc ? (
-							<div className="space-y-3 rounded-lg border px-4 py-4">
-								<div>
-									<p className="text-sm font-medium">
-										Electronic Notary Public — Electronic Signature
-									</p>
-									<p className="text-muted-foreground mt-1 text-sm">
-										Sign below to attest this certified true copy access log entry.
-									</p>
-								</div>
-								<EnbSignaturePad ref={padRef} disabled={isSubmitting} padHeight={160} />
+						<div className="space-y-3 rounded-lg border px-4 py-4">
+							<div>
+								<p className="text-sm font-medium">
+									Electronic Notary Public — Electronic Signature
+								</p>
+								<p className="text-muted-foreground mt-1 text-sm">
+									{isCtc
+										? "Sign below to attest this certified true copy access log entry."
+										: `Sign below to attest this ${request.requestType} access log entry.`}
+								</p>
 							</div>
-						) : null}
+							<EnbSignaturePad ref={padRef} disabled={isSubmitting} padHeight={160} />
+						</div>
 					</div>
 				) : (
 					<div className="space-y-4">

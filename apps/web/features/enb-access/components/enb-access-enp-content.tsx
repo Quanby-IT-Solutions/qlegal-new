@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { useQueryClient } from "@tanstack/react-query"
 
 import type { EnbAccessRequest, RegistryAct as RegistryActApi } from "@repo/contracts"
 
@@ -11,21 +10,17 @@ import {
 	useRegistryActsQuery,
 } from "@/features/registry/api/registry.hooks"
 import { mapApiRegistryActToRow } from "@/features/registry/lib/map-api-registry-act"
+import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 import { EnbAccessRequestsPanel } from "./enb-access-requests-panel"
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-const registryApi = orpc as any
 
 export function EnbAccessEnpContent() {
 	const profileQ = useAuthProfileMeQuery()
 	const isEnp = profileQ.data?.role === "enp"
 	const searchParams = useSearchParams()
 	const router = useRouter()
-	const queryClient = useQueryClient()
 
 	const decideFromUrl = searchParams.get("decide")
 	const [openDecideRequestId, setOpenDecideRequestId] = React.useState<string | null>(
@@ -75,20 +70,27 @@ export function EnbAccessEnpContent() {
 		)
 	}, [enbRequestsFromActs, enbRequestsFromQuery])
 
+	const refetchEnbRequests = React.useCallback(() => {
+		void enbRequestsQ.refetch()
+	}, [enbRequestsQ])
+
+	const hasUnpaidOnlineRequest = enbRequests.some(
+		row =>
+			row.requesterPaymentMethod === "online" &&
+			row.outcome === "pending" &&
+			row.ctcPaymentStatus !== "succeeded"
+	)
+	useRefetchOnPaymentReturn(refetchEnbRequests, Boolean(isEnp) && hasUnpaidOnlineRequest)
+
 	React.useEffect(() => {
 		if (!isEnp) return
-		const invalidate = () => {
-			void queryClient.invalidateQueries({
-				queryKey: registryApi.registry.listEnbAccessRequests.key(),
-			})
-		}
-		const offCtc = subscribeQlegalEvent("signed:ctc-payment-updated", invalidate)
-		const offEnb = subscribeQlegalEvent("enb-access:payment-updated", invalidate)
+		const offCtc = subscribeQlegalEvent("signed:ctc-payment-updated", refetchEnbRequests)
+		const offEnb = subscribeQlegalEvent("enb-access:payment-updated", refetchEnbRequests)
 		return () => {
 			offCtc()
 			offEnb()
 		}
-	}, [isEnp, queryClient])
+	}, [isEnp, refetchEnbRequests])
 
 	if (profileQ.isPending) {
 		return <p className="text-muted-foreground text-sm">Loading…</p>

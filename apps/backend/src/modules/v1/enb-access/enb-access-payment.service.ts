@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from "@nestjs/common"
+import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray } from "drizzle-orm"
 
@@ -7,6 +7,7 @@ import type { CtcPaymentStatus, CreateCtcPaymentResult } from "@repo/contracts"
 
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
+import { computeMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
@@ -15,6 +16,7 @@ import {
 	tlpeBrandUnavailableMessage,
 } from "@/services/tlpe/tlpe-brand-availability"
 import { tlpeConfigured, tlpeDevTestSimulateEnabled, tlpeTestMode } from "@/services/tlpe/tlpe.client"
+import { tlpeEnbAccessPaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
 
 @Injectable()
 export class EnbAccessPaymentService {
@@ -41,15 +43,10 @@ export class EnbAccessPaymentService {
 		return row
 	}
 
-	private breakdown(totalPhp: number) {
-		// ENB access fee breakdown currently mirrors a flat notarial fee.
-		return {
-			notarialFeePhp: totalPhp,
-			convenienceFeePhp: 0,
-			processingFeePhp: 0,
-			vatPhp: 0,
-			totalPhp,
-		}
+	private resolveEnbAccessFees() {
+		const baseFeePhp = Math.max(1, Math.floor(env.CTC_FEE_PHP))
+		const breakdown = computeMeetingPaymentBreakdown(baseFeePhp)
+		return { baseFeePhp, breakdown }
 	}
 
 	private async findSucceededIntent(requestId: string) {
@@ -131,8 +128,14 @@ export class EnbAccessPaymentService {
 		enpUserId: string
 	): Promise<typeof paymentIntents.$inferSelect | null> {
 		if (!this.tlpe.isConfigured()) return null
-		const candidates = [intent.externalId?.trim(), intent.id.trim()].filter((id): id is string =>
-			Boolean(id)
+		const meta =
+			intent.metadata && typeof intent.metadata === "object" && !Array.isArray(intent.metadata)
+				? (intent.metadata as Record<string, unknown>)
+				: null
+		const merchantReferenceId =
+			typeof meta?.merchantReferenceId === "string" ? meta.merchantReferenceId.trim() : ""
+		const candidates = [intent.externalId?.trim(), merchantReferenceId, intent.id.trim()].filter(
+			(id): id is string => Boolean(id)
 		)
 		if (!candidates.length) return null
 
@@ -178,9 +181,37 @@ export class EnbAccessPaymentService {
 		}
 	}
 
+	async syncPendingOnlinePaymentsForEnp(enpUserId: string): Promise<void> {
+		if (!this.tlpe.isConfigured()) return
+
+		const rows = await db
+			.select({
+				id: enbAccessRequests.id,
+				requesterUserId: enbAccessRequests.requesterUserId,
+				enpUserId: enbAccessRequests.enpUserId,
+			})
+			.from(enbAccessRequests)
+			.where(
+				and(
+					eq(enbAccessRequests.enpUserId, enpUserId),
+					eq(enbAccessRequests.requesterPaymentMethod, "online"),
+					eq(enbAccessRequests.outcome, "pending"),
+					eq(enbAccessRequests.certifiedTrueCopy, false)
+				)
+			)
+
+		for (const row of rows) {
+			if (!row.requesterUserId) continue
+			const succeeded = await this.findSucceededIntent(row.id)
+			if (succeeded) continue
+			const active = await this.findActiveIntent(row.id)
+			if (!active) continue
+			await this.trySyncFromTlpe(active, row.requesterUserId, row.enpUserId)
+		}
+	}
+
 	private shapeStatus(requestId: string, intent: typeof paymentIntents.$inferSelect | null): CtcPaymentStatus {
-		const total = env.CTC_FEE_PHP
-		const breakdown = this.breakdown(total)
+		const { breakdown } = this.resolveEnbAccessFees()
 		const meta = intent?.metadata && typeof intent.metadata === "object" ? (intent.metadata as Record<string, unknown>) : null
 		const qrCode = typeof meta?.qrCode === "string" ? meta.qrCode : null
 		const checkoutUrl = typeof meta?.checkoutUrl === "string" ? meta.checkoutUrl : null
@@ -190,7 +221,7 @@ export class EnbAccessPaymentService {
 		return {
 			requestId,
 			required: true,
-			totalFeePhp: total,
+			totalFeePhp: breakdown.totalPhp,
 			breakdown,
 			paid: Boolean(paid),
 			paymentIntentId: intent?.id ?? null,
@@ -264,8 +295,8 @@ export class EnbAccessPaymentService {
 			.where(eq(users.id, request.requesterUserId!))
 			.limit(1)
 
-		const total = env.CTC_FEE_PHP
-		const breakdown = this.breakdown(total)
+		const { breakdown } = this.resolveEnbAccessFees()
+		const total = breakdown.totalPhp
 
 		const [intent] = await db
 			.insert(paymentIntents)
@@ -311,6 +342,7 @@ export class EnbAccessPaymentService {
 				amountPhp: total,
 				transactionId: intent.id,
 				description: `ENB access request · ${request.requestType}`,
+				callbackUrl: tlpeEnbAccessPaymentCallbackUrl(requestId),
 				customer: {
 					email: requesterUser?.email,
 					name: requesterUser?.name,
@@ -366,8 +398,7 @@ export class EnbAccessPaymentService {
 
 		const now = new Date()
 		const active = await this.findActiveIntent(requestId)
-		const total = env.CTC_FEE_PHP
-		const breakdown = this.breakdown(total)
+		const { breakdown } = this.resolveEnbAccessFees()
 
 		let finalIntent = active
 		if (active) {

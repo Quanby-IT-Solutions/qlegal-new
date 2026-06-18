@@ -21,6 +21,7 @@ import {
 } from "@/services/tlpe/tlpe-brand-availability"
 import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
+import { tlpeSignedCtcPaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
 
 @Injectable()
 export class CtcPaymentService {
@@ -171,6 +172,10 @@ export class CtcPaymentService {
 			.returning()
 		const finalRow = updated ?? intent
 		if (finalRow.enbAccessRequestId) {
+			await db
+				.update(enbAccessRequests)
+				.set({ paymentIntentId: finalRow.id, updatedAt: now })
+				.where(eq(enbAccessRequests.id, finalRow.enbAccessRequestId))
 			this.emitPaymentUpdated(finalRow.enbAccessRequestId, clientUserId, enpUserId)
 		}
 		return finalRow
@@ -198,6 +203,33 @@ export class CtcPaymentService {
 			}
 		}
 		return null
+	}
+
+	async syncPendingOnlinePaymentsForClient(clientUserId: string): Promise<void> {
+		if (!this.tlpe.isConfigured()) return
+
+		const rows = await db
+			.select({
+				id: enbAccessRequests.id,
+				enpUserId: enbAccessRequests.enpUserId,
+			})
+			.from(enbAccessRequests)
+			.where(
+				and(
+					eq(enbAccessRequests.requesterUserId, clientUserId),
+					eq(enbAccessRequests.requesterPaymentMethod, "online"),
+					eq(enbAccessRequests.outcome, "pending"),
+					eq(enbAccessRequests.certifiedTrueCopy, true)
+				)
+			)
+
+		for (const row of rows) {
+			const succeeded = await this.findSucceededIntent(row.id)
+			if (succeeded) continue
+			const active = await this.findActiveIntent(row.id)
+			if (!active) continue
+			await this.trySyncFromTlpe(active, clientUserId, row.enpUserId)
+		}
 	}
 
 	async getPaymentStatus(
@@ -327,6 +359,7 @@ export class CtcPaymentService {
 				amountPhp: breakdown.totalPhp,
 				transactionId: intent.id,
 				description: `Certified true copy · ${request.requesterName}`,
+				callbackUrl: tlpeSignedCtcPaymentCallbackUrl(requestId),
 				customer: {
 					email: clientUser?.email,
 					name: clientUser?.name,

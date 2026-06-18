@@ -79,6 +79,7 @@ export class SignedService {
 	async listDocuments(ctx: QlegalSessionContext | null): Promise<SignedDocument[]> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertClientAccess(ctx)
+		await this.ctcPayment.syncPendingOnlinePaymentsForClient(ctx.userId)
 
 		const sigAgg = db
 			.select({

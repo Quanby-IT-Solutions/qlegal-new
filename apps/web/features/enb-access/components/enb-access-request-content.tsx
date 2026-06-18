@@ -37,11 +37,11 @@ import {
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
-import { useQueryClient } from "@tanstack/react-query"
-import { orpc } from "@/services/orpc/client"
+import { usePathname } from "next/navigation"
 
 import {
 	useEnbAccessMyRequestsQuery,
+	useEnbAccessPaymentReturnFromAltPayNet,
 	useSubmitVirtualEnbAccessMutation,
 	useViewGrantedEnbEntryMutation,
 } from "../api/enb-access.hooks"
@@ -101,21 +101,21 @@ export function EnbAccessRequestContent() {
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const isClient = profile?.role === "client"
 
+	const pathname = usePathname()
 	const directoryQ = useNotaryDirectoryQuery({})
-	const myRequestsQ = useEnbAccessMyRequestsQuery(!profileQ.isPending)
+	const { confirmingRequestId, clearConfirmingRequestId } = useEnbAccessPaymentReturnFromAltPayNet()
+	const myRequestsQ = useEnbAccessMyRequestsQuery(!profileQ.isPending, Boolean(confirmingRequestId))
 	const submitMutation = useSubmitVirtualEnbAccessMutation()
 	const viewGrantedMutation = useViewGrantedEnbEntryMutation()
-	const queryClient = useQueryClient()
+
+	const refetchMyRequests = React.useCallback(() => {
+		void myRequestsQ.refetch()
+	}, [myRequestsQ])
 
 	React.useEffect(() => {
-		const invalidate = () => {
-			void queryClient.invalidateQueries({
-				queryKey: (orpc as any).enbAccess.listMyRequests.key(),
-			})
-		}
-		const off = subscribeQlegalEvent("enb-access:payment-updated", invalidate)
+		const off = subscribeQlegalEvent("enb-access:payment-updated", refetchMyRequests)
 		return () => off()
-	}, [queryClient])
+	}, [refetchMyRequests])
 
 	const padRef = React.useRef<EnbSignaturePadHandle | null>(null)
 	const [requestMode, setRequestMode] = React.useState<"physical" | "virtual">("virtual")
@@ -139,17 +139,59 @@ export function EnbAccessRequestContent() {
 		}
 	}, [requestMode])
 
-	const notaries = directoryQ.data ?? []
+	const notaries = React.useMemo(() => directoryQ.data ?? [], [directoryQ.data])
 	const selectedNotaryLabel = React.useMemo(() => {
 		const match = notaries.find(n => n.id === enpUserId)
 		if (!match) return ""
 		const cityPart = match.city ? ` · ${match.city}` : ""
 		return `${match.firstName} ${match.lastName}${cityPart}`.trim()
 	}, [notaries, enpUserId])
-	const myRequests = Array.isArray(myRequestsQ.data) ? myRequestsQ.data : []
+	const myRequests = React.useMemo(
+		() => (Array.isArray(myRequestsQ.data) ? myRequestsQ.data : []),
+		[myRequestsQ.data]
+	)
 	const virtualRequests = myRequests.filter(r => !r.certifiedTrueCopy)
 	const [payTarget, setPayTarget] = React.useState<EnbAccessRequest | null>(null)
 	const [viewTarget, setViewTarget] = React.useState<GrantedEnbScopedEntry | null>(null)
+
+	React.useEffect(() => {
+		if (!pathname.includes("/enb-access")) return
+		void myRequestsQ.refetch()
+		// Refetch when navigating back to ENB Access (in-app module switch).
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- pathname-only
+	}, [pathname])
+
+	const paymentCompleteToastedRef = React.useRef<string | null>(null)
+	const notifyPaymentComplete = React.useCallback(
+		(requestId: string) => {
+			if (paymentCompleteToastedRef.current === requestId) return
+			paymentCompleteToastedRef.current = requestId
+			clearConfirmingRequestId()
+			toast.success("Payment complete.")
+		},
+		[clearConfirmingRequestId]
+	)
+
+	React.useEffect(() => {
+		if (!confirmingRequestId) return
+		const row = myRequests.find(r => r.id === confirmingRequestId && !r.certifiedTrueCopy)
+		if (row?.ctcPaymentStatus === "succeeded") {
+			notifyPaymentComplete(confirmingRequestId)
+		}
+	}, [confirmingRequestId, myRequests, notifyPaymentComplete])
+
+	const handlePaymentComplete = React.useCallback(() => {
+		setPayTarget(null)
+		toast.success("Payment complete.")
+	}, [])
+
+	React.useEffect(() => {
+		if (!payTarget) return
+		const fresh = virtualRequests.find(row => row.id === payTarget.id)
+		if (fresh?.ctcPaymentStatus === "succeeded") {
+			setPayTarget(null)
+		}
+	}, [payTarget, virtualRequests])
 
 	async function handleSubmit() {
 		setFormError(null)
@@ -193,7 +235,7 @@ export function EnbAccessRequestContent() {
 					? "Virtual ENB access request sent to the notary."
 					: "Physical ENB access request sent to the notary."
 			)
-			setCompliance(prev => ({
+			setCompliance(() => ({
 				...createDefaultEnbComplianceFormState(defaultRequesterName(profile)),
 			}))
 			padRef.current?.clear()
@@ -343,6 +385,8 @@ export function EnbAccessRequestContent() {
 											{row.requesterPaymentMethod === "online" ? (
 												row.ctcPaymentStatus === "succeeded" ? (
 													<span className="text-emerald-600">Paid</span>
+												) : confirmingRequestId === row.id ? (
+													<span className="text-muted-foreground">Confirming…</span>
 												) : (
 													<Button
 														size="sm"
@@ -397,7 +441,7 @@ export function EnbAccessRequestContent() {
 						<CardTitle className="text-base">Pay ENB access request</CardTitle>
 					</CardHeader>
 					<CardContent className="space-y-3">
-						<EnbAccessPaymentPanel requestId={payTarget.id} onPaid={() => setPayTarget(null)} />
+						<EnbAccessPaymentPanel requestId={payTarget.id} onPaid={handlePaymentComplete} />
 						<Button variant="outline" onClick={() => setPayTarget(null)}>
 							Close
 						</Button>
