@@ -55,22 +55,33 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	})
 	const aptQ = useAppointmentQuery(appointmentId)
 	const apt = aptQ.data as Appointment | undefined
+	const attestationResponse = attestationsQ.data as ListIenAttestationsResponse | undefined
 	const attestationText = React.useMemo(() => {
 		if (!apt) return ""
+		const text = notarialAttestationTextFor({
+			notarizationType: apt.notarizationType,
+			sessionMode: apt.sessionMode,
+			role,
+			signingMode: attestationResponse?.signingMode ?? "live",
+		})
 		return (
+			text ??
 			notarialAttestationTextFor({
 				notarizationType: apt.notarizationType,
 				sessionMode: apt.sessionMode,
 				role,
-			}) ?? ""
+				signingMode: "live",
+			}) ??
+			IEN_ATTESTATION_ROLE_LABELS[role]
 		)
-	}, [apt, role])
+	}, [apt, attestationResponse?.signingMode, role])
 	const recordAttestation = useRecordAppointmentIenAttestationMutation()
 	const resolveSignUrl = useResolveIenSignUrlMutation()
-	const meetingSignersQ = useListMeetingDocumentSignersQuery(appointmentId, documentFileId, {
-		enabled: Boolean(userId && documentFileId && role === "enp"),
-		pollWhileSigning: role === "enp",
-	})
+	const meetingSignersQ = useListMeetingDocumentSignersQuery(
+		role === "enp" ? appointmentId : undefined,
+		role === "enp" ? documentFileId : undefined,
+		{ pollWhileSigning: role === "enp" }
+	)
 
 	const [acknowledged, setAcknowledged] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
@@ -103,8 +114,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		router.replace(`/login?redirect=${encodeURIComponent(returnPath)}` as Route)
 	}, [returnPath, router, session?.user?.id, sessionPending])
 
-	const attestations =
-		(attestationsQ.data as ListIenAttestationsResponse | undefined)?.attestations ?? []
+	const attestations = attestationResponse?.attestations ?? []
 
 	const userAttested = React.useMemo(() => {
 		if (!userId) return false
