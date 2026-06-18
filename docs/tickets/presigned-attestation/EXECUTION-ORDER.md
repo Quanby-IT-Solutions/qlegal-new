@@ -100,7 +100,7 @@ one commit. Never batch.
 - [x] BE-01-db-signing-mode-column
 - [x] BE-02-contract-signing-mode
 - [x] BE-03-service-resolve-signing-mode
-- [ ] BE-04-backend-tests
+- [x] BE-04-backend-tests
 - [ ] FE-01-api-hooks
 - [ ] FE-02-enp-setup-checkbox
 - [ ] FE-03-attestation-text-wiring
