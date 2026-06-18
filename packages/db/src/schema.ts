@@ -581,7 +581,14 @@ export const paymentIntents = createTable(
 		purpose: t
 			.text("purpose")
 			.notNull()
-			.$type<"exam_retake" | "meeting_session" | "commission_hearing" | "ctc_request" | "other">(),
+			.$type<
+				| "exam_retake"
+				| "meeting_session"
+				| "commission_hearing"
+				| "ctc_request"
+				| "enb_access_request"
+				| "other"
+			>(),
 		provider: t
 			.text("provider")
 			.notNull()
@@ -1193,7 +1200,9 @@ export const enbAccessRequests = createTable(
 			.text("registry_act_id")
 			.references(() => registryActs.id, { onDelete: "set null" }),
 		bookNo: t.text("book_no"),
-		requestType: t.text("request_type").notNull().$type<"inspect" | "copy">(),
+		requestType: t.text("request_type").notNull().$type<"inspect" | "copy" | "disposal">(),
+		/** Request entry channel. */
+		requestMode: t.text("request_mode").$type<"physical" | "virtual" | null>(),
 		/** Principal-initiated certified true copy of a notarized document. */
 		certifiedTrueCopy: t.boolean("certified_true_copy").notNull().default(false),
 		/** Logged-in client who submitted the request (when applicable). */
@@ -1227,18 +1236,35 @@ export const enbAccessRequests = createTable(
 		/** ENP e-signature when granting a certified true copy (Rule 24-10-14-SC access log). */
 		enpSignatureImageData: t.text("enp_signature_image_data"),
 		/** ENP-completed CTC compliance form fields at grant time. */
-		ctcComplianceForm: t.jsonb("ctc_compliance_form").$type<{
-			requestingPartyIdentityCheck: string
-			notarialActDate: string
-			documentType: string
-			principalNames: string
-			witnessNames: string | null
-			purposeOfRequest: string
-			entryRequested: string
-			lawEnforcementCourtOrderAttached: boolean
-			lawEnforcementNotes: string | null
-			paymentMethod: "cash" | "online"
-		}>(),
+		ctcComplianceForm: t
+			.jsonb("ctc_compliance_form")
+			.$type<{
+				requestingPartyIdentityCheck: string
+				notarialActDate: string
+				documentType: string
+				principalNames: string
+				witnessNames: string | null
+				purposeOfRequest: string
+				entryRequested: string
+				lawEnforcementCourtOrderAttached: boolean
+				lawEnforcementNotes: string | null
+				paymentMethod: "cash" | "online"
+			}>(),
+		/** ENB access compliance form fields captured at request time (template-aligned). */
+		enbComplianceForm: t
+			.jsonb("enb_compliance_form")
+			.$type<{
+				requestingPartyIdentityCheck: string
+				notarialActDate: string
+				documentType: string
+				principalNames: string
+				witnessNames: string | null
+				purposeOfRequest: string
+				entryRequested: string
+				lawEnforcementCourtOrderAttached: boolean
+				lawEnforcementNotes: string | null
+				paymentMethod: "cash" | "online"
+			} | null>(),
 		/** Client-selected payment method when requesting a certified true copy. */
 		requesterPaymentMethod: t.text("requester_payment_method").$type<"cash" | "online" | null>(),
 		paymentIntentId: t

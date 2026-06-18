@@ -15,12 +15,15 @@ import {
 } from "@/services/tlpe/tlpe-brand-availability"
 import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
 import { tlpeConfigured, tlpeDevTestSimulateEnabled } from "@/services/tlpe/tlpe.client"
-import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
 import { computeMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { EventsService } from "@/modules/v1/events/events.service"
+import { TlpeService } from "@/services/tlpe/tlpe.service"
+import { tlpeSignedCtcPaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
+import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
+import { resolveTlpeCheckoutExternalId } from "@/services/tlpe/tlpe-sync-transaction-ids"
 
 @Injectable()
 export class CtcPaymentService {
@@ -165,12 +168,18 @@ export class CtcPaymentService {
 				status: "succeeded",
 				paidAt: now,
 				updatedAt: now,
-				...(externalId && !intent.externalId ? { externalId } : {}),
+				...(externalId && (!intent.externalId || intent.externalId === intent.id)
+					? { externalId }
+					: {}),
 			})
 			.where(eq(paymentIntents.id, intent.id))
 			.returning()
 		const finalRow = updated ?? intent
 		if (finalRow.enbAccessRequestId) {
+			await db
+				.update(enbAccessRequests)
+				.set({ paymentIntentId: finalRow.id, updatedAt: now })
+				.where(eq(enbAccessRequests.id, finalRow.enbAccessRequestId))
 			this.emitPaymentUpdated(finalRow.enbAccessRequestId, clientUserId, enpUserId)
 		}
 		return finalRow
@@ -182,22 +191,44 @@ export class CtcPaymentService {
 		enpUserId: string
 	): Promise<typeof paymentIntents.$inferSelect | null> {
 		if (!this.tlpe.isConfigured()) return null
-		const candidates = [intent.externalId?.trim(), intent.id.trim()].filter((id): id is string =>
-			Boolean(id)
-		)
-		if (!candidates.length) return null
 
-		for (const transactionId of [...new Set(candidates)]) {
-			try {
-				const remote = await this.tlpe.syncPayment(transactionId)
-				if (!remote.paid) continue
-				return await this.markSucceeded(intent, clientUserId, enpUserId, remote.transactionId)
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(`TLPE CTC sync failed for intent ${intent.id} (${transactionId}): ${msg}`)
-			}
+		const remote = await trySyncPaymentIntentFromTlpe({
+			intentId: intent.id,
+			externalId: intent.externalId,
+			metadata: intent.metadata,
+			log: this.log,
+			logLabel: "TLPE CTC sync failed",
+		})
+		if (!remote) return null
+
+		return this.markSucceeded(intent, clientUserId, enpUserId, remote.transactionId)
+	}
+
+	async syncPendingOnlinePaymentsForClient(clientUserId: string): Promise<void> {
+		if (!this.tlpe.isConfigured()) return
+
+		const rows = await db
+			.select({
+				id: enbAccessRequests.id,
+				enpUserId: enbAccessRequests.enpUserId,
+			})
+			.from(enbAccessRequests)
+			.where(
+				and(
+					eq(enbAccessRequests.requesterUserId, clientUserId),
+					eq(enbAccessRequests.requesterPaymentMethod, "online"),
+					eq(enbAccessRequests.outcome, "pending"),
+					eq(enbAccessRequests.certifiedTrueCopy, true)
+				)
+			)
+
+		for (const row of rows) {
+			const succeeded = await this.findSucceededIntent(row.id)
+			if (succeeded) continue
+			const active = await this.findActiveIntent(row.id)
+			if (!active) continue
+			await this.trySyncFromTlpe(active, clientUserId, row.enpUserId)
 		}
-		return null
 	}
 
 	async getPaymentStatus(
@@ -327,6 +358,7 @@ export class CtcPaymentService {
 				amountPhp: breakdown.totalPhp,
 				transactionId: intent.id,
 				description: `Certified true copy · ${request.requesterName}`,
+				callbackUrl: tlpeSignedCtcPaymentCallbackUrl(requestId),
 				customer: {
 					email: clientUser?.email,
 					name: clientUser?.name,
@@ -335,15 +367,15 @@ export class CtcPaymentService {
 				paymentOptionCode: resolvedOption?.value ?? explicitPreference,
 			})
 
-			const tlpeExternalId =
-				"tlpeTransactionId" in tlpeResult && typeof tlpeResult.tlpeTransactionId === "string"
-					? tlpeResult.tlpeTransactionId
-					: tlpeResult.transactionId
+			const tlpeExternalId = resolveTlpeCheckoutExternalId(
+				tlpeResult.tlpeTransactionId,
+				intent.id
+			)
 
 			const [updated] = await db
 				.update(paymentIntents)
 				.set({
-					externalId: tlpeExternalId,
+					...(tlpeExternalId ? { externalId: tlpeExternalId } : {}),
 					status: "processing",
 					metadata: {
 						feeBreakdown: breakdown,

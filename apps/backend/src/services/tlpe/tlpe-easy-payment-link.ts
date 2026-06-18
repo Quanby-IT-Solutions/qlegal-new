@@ -13,6 +13,8 @@ export interface CreateEasyPaymentLinkInput {
 	convenienceFixedFeePhp?: number
 	/** TLPE payment option code from GET /options; pre-selects brand on EPL when set. */
 	paymentOptionCode?: string
+	/** Browser return URL after hosted checkout (overrides TLPE_CALLBACK_URL). */
+	callbackUrl?: string
 }
 
 export interface EasyPaymentLinkResult {
@@ -33,7 +35,7 @@ export async function createEasyPaymentLink(
 ): Promise<EasyPaymentLinkResult> {
 	const paymentLinkUrl = tlpePaymentLinkUrl()
 	const authorizationToken = tlpeAuthorizationHeader()
-	const callbackUrl = env.TLPE_CALLBACK_URL?.trim() || undefined
+	const callbackUrl = input.callbackUrl?.trim() || env.TLPE_CALLBACK_URL?.trim() || undefined
 
 	const body = buildTlpeEasyPaymentLinkBody(
 		{

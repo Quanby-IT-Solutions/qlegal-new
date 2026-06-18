@@ -1,13 +1,24 @@
+import * as React from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	CtcPaymentStatus,
+	MeetingPaymentBrands,
+	CreateCtcPaymentResult,
 	EnbAccessRequest,
 	EnbEntryLookupResult,
 	LookupEnbEntryForAccess,
 	SubmitVirtualEnbAccessRequest,
+	GrantedEnbScopedEntry,
 	ViewGrantedEnbResult,
 } from "@repo/contracts"
 
+import {
+	TLPE_UNPAID_LIST_POLL_MS,
+	unpaidTlpePaymentPollMs,
+} from "@/core/lib/tlpe-payment-poll"
+import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
+import { useSearchParams } from "next/navigation"
 import { orpc, orpcClient } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -16,43 +27,129 @@ const api = orpc as any
 export function useEnbAccessMyRequestsQuery(enabled = true) {
 	return useQuery<EnbAccessRequest[]>({
 		...api.enbAccess.listMyRequests.queryOptions({
-			enabled,
-			staleTime: 30 * 1000,
+			staleTime: 0,
+			refetchOnWindowFocus: true,
+			refetchOnMount: "always",
 		}),
+		enabled,
+		refetchInterval: query => {
+			const rows = query.state.data as EnbAccessRequest[] | undefined
+			const hasUnpaidOnline = rows?.some(
+				row =>
+					row.requesterPaymentMethod === "online" &&
+					row.outcome === "pending" &&
+					row.ctcPaymentStatus !== "succeeded"
+			)
+			if (!hasUnpaidOnline) return false
+			return TLPE_UNPAID_LIST_POLL_MS
+		},
 	})
+}
+
+/** After AltPayNet redirects back to /enb-access?payment=return&requestId=… */
+export function useEnbAccessPaymentReturnFromAltPayNet(
+	onSynced?: (requestId: string) => void
+) {
+	const queryClient = useQueryClient()
+	const searchParams = useSearchParams()
+	const onSyncedRef = React.useRef(onSynced)
+	onSyncedRef.current = onSynced
+	const returnRequestId =
+		searchParams.get("payment") === "return" ? searchParams.get("requestId")?.trim() ?? "" : ""
+
+	const refetchList = React.useCallback(async () => {
+		await queryClient.invalidateQueries({ queryKey: api.enbAccess.listMyRequests.key() })
+		const requestId = new URLSearchParams(window.location.search).get("requestId")?.trim()
+		if (requestId) onSyncedRef.current?.(requestId)
+	}, [queryClient])
+
+	useTlpePaymentReturnRefetch(refetchList, "/enb-access")
+
+	return { returnRequestId }
 }
 
 export function useLookupEnbEntryMutation() {
 	return useMutation({
-		mutationFn: async (input: LookupEnbEntryForAccess) =>
-			(
-				orpcClient as {
-					enbAccess: {
-						lookupEntry: (input: LookupEnbEntryForAccess) => Promise<EnbEntryLookupResult>
-					}
-				}
-			).enbAccess.lookupEntry(input),
+		mutationFn: async (input: LookupEnbEntryForAccess) => {
+			const result = await (orpcClient as any).enbAccess.lookupEntry(input)
+			return result as EnbEntryLookupResult
+		},
 	})
 }
 
 export function useSubmitVirtualEnbAccessMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: SubmitVirtualEnbAccessRequest) =>
-			(
-				orpcClient as {
-					enbAccess: {
-						submitVirtualRequest: (
-							input: SubmitVirtualEnbAccessRequest
-						) => Promise<EnbAccessRequest>
-					}
-				}
-			).enbAccess.submitVirtualRequest(input),
+		mutationFn: async (input: SubmitVirtualEnbAccessRequest) => {
+			const result = await (orpcClient as any).enbAccess.submitVirtualRequest(input)
+			return result as EnbAccessRequest
+		},
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.enbAccess.listMyRequests.key() })
 			await queryClient.invalidateQueries({
 				queryKey: api.registry.listEnbAccessRequests.key(),
 			})
+		},
+	})
+}
+
+export function useEnbAccessPaymentStatusQuery(requestId: string | undefined) {
+	return useQuery({
+		...api.enbAccess.getPaymentStatus.queryOptions({
+			input: { requestId: requestId ?? "__skip__" },
+		}),
+		enabled: Boolean(requestId),
+		staleTime: 0,
+		refetchOnWindowFocus: true,
+		refetchInterval: query => unpaidTlpePaymentPollMs(query.state.data as CtcPaymentStatus | undefined),
+	})
+}
+
+export function useEnbAccessPaymentBrandsQuery(requestId: string | undefined) {
+	return useQuery<MeetingPaymentBrands>({
+		...api.enbAccess.listPaymentBrands.queryOptions({
+			input: { requestId: requestId ?? "__skip__" },
+		}),
+		enabled: Boolean(requestId),
+		staleTime: 60 * 1000,
+	})
+}
+
+export function useCreateEnbAccessPaymentMutation(requestId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (input?: { paymentOptionCode?: string }) =>
+			(orpcClient as any).enbAccess.createPayment({
+				requestId,
+				paymentOptionCode: input?.paymentOptionCode,
+			}) as Promise<CreateCtcPaymentResult>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.enbAccess.getPaymentStatus.key({ input: { requestId } }),
+			})
+			await queryClient.invalidateQueries({ queryKey: api.enbAccess.listMyRequests.key() })
+		},
+	})
+}
+
+export function useSimulateEnbAccessPaymentMutation(requestId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: () => (orpcClient as any).enbAccess.simulatePayment({ requestId }) as Promise<CtcPaymentStatus>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.enbAccess.getPaymentStatus.key({ input: { requestId } }),
+			})
+			await queryClient.invalidateQueries({ queryKey: api.enbAccess.listMyRequests.key() })
+		},
+	})
+}
+
+export function useViewGrantedEnbEntryMutation() {
+	return useMutation({
+		mutationFn: async (requestId: string) => {
+			const result = await (orpcClient as any).enbAccess.viewGrantedEntry({ requestId })
+			return result as GrantedEnbScopedEntry
 		},
 	})
 }

@@ -44,6 +44,7 @@ export const enpNavItems: NavItem[] = [
 		overflow: true,
 	},
 	{ label: "Notarial Book", shortLabel: "Notarial Book", href: "/registry" as Route },
+	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
 	{ label: "QuickSign", href: "/quicksign" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 ]

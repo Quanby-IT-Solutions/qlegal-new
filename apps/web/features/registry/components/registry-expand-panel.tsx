@@ -301,13 +301,12 @@ export function RegistryExpandPanel({
 								className="bg-muted/30 flex min-w-0 flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center"
 							>
 								{sig.signatureImageData ? (
-									<div className="shrink-0 self-start rounded border border-border bg-white p-2 shadow-sm">
-										<EnbSignaturePreview
-											signatureImageData={sig.signatureImageData}
-											alt={`Signature of ${sig.signerName}`}
-											className="h-20 w-48 object-contain"
-										/>
-									</div>
+									<EnbSignaturePreview
+										signatureImageData={sig.signatureImageData}
+										alt={`Signature of ${sig.signerName}`}
+										className="h-20 w-48 shrink-0 self-start shadow-sm"
+										imageClassName="max-h-20"
+									/>
 								) : null}
 								<div className="min-w-0 flex-1 space-y-0.5">
 									<p className="text-sm font-medium wrap-break-word">{sig.signerName}</p>

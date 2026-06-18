@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { CtcPaymentStatus, MeetingPaymentBrands, TlpePaymentBrand } from "@repo/contracts"
@@ -8,6 +9,7 @@ import type { CtcPaymentStatus, MeetingPaymentBrands, TlpePaymentBrand } from "@
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
+import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
@@ -25,6 +27,10 @@ import {
 	useCtcPaymentStatusQuery,
 	useSimulateCtcPaymentMutation,
 } from "@/features/signed/api/signed.hooks"
+import { orpc } from "@/services/orpc/client"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
 
 function formatFeePhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -39,12 +45,10 @@ function CtcPaymentLinkDisplay({
 	paymentUrl,
 	brandLabel,
 	brandImage,
-	tlpeTestMode,
 }: {
 	paymentUrl: string
 	brandLabel: string | null
 	brandImage?: string
-	tlpeTestMode: boolean
 }) {
 	const ewallet = isEwalletPaymentBrand(brandLabel)
 	const qrPh = isQrPhPaymentBrand(brandLabel)
@@ -61,14 +65,6 @@ function CtcPaymentLinkDisplay({
 						<img src={brandImage} alt="" className="size-5 object-contain" />
 					) : null}
 					Paying with {brandLabel}
-				</p>
-			) : null}
-
-			{linkOnly && ewallet ? (
-				<p className="text-destructive/90 border-destructive/30 bg-destructive/5 rounded-md border px-3 py-2 text-center text-xs leading-relaxed">
-					Tap <span className="font-medium">Open in {brandLabel}</span> below — do not scan with the
-					wallet app.
-					{tlpeTestMode ? " In TLPE test mode use Mark paid (sandbox test) locally." : null}
 				</p>
 			) : null}
 
@@ -119,6 +115,7 @@ export function CtcPaymentPanel({
 	onPaid?: () => void
 	compact?: boolean
 }) {
+	const queryClient = useQueryClient()
 	const statusQ = useCtcPaymentStatusQuery(requestId)
 	const brandsQ = useCtcPaymentBrandsQuery(requestId)
 	const createPayment = useCreateCtcPaymentMutation(requestId)
@@ -142,9 +139,19 @@ export function CtcPaymentPanel({
 		})
 	}, [brands])
 
+	useRefetchOnPaymentReturn(() => void statusQ.refetch(), Boolean(requestId) && !paid)
+
 	React.useEffect(() => {
-		if (paid) onPaid?.()
-	}, [paid, onPaid])
+		if (!paid) return
+		void queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() })
+		void queryClient.invalidateQueries({
+			queryKey: api.signed.getCtcPaymentStatus.key({ input: { requestId } }),
+		})
+		void queryClient.invalidateQueries({
+			queryKey: api.registry.listEnbAccessRequests.key(),
+		})
+		onPaid?.()
+	}, [paid, onPaid, queryClient, requestId])
 
 	async function handleCreatePayment() {
 		try {
@@ -207,12 +214,6 @@ export function CtcPaymentPanel({
 					{formatFeePhp(status?.totalFeePhp ?? 0)}
 				</p>
 			)}
-
-			{tlpeTestMode ? (
-				<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
-					TLPE test API: wallet pages may fail — use Mark paid (sandbox test) to continue locally.
-				</p>
-			) : null}
 
 			{brandsQ.isLoading ? (
 				<p className="text-muted-foreground text-xs">Loading payment methods…</p>
@@ -284,7 +285,6 @@ export function CtcPaymentPanel({
 					paymentUrl={qrPayload || checkoutUrl}
 					brandLabel={displayBrandLabel}
 					brandImage={displayBrandImage}
-					tlpeTestMode={tlpeTestMode}
 				/>
 			) : null}
 		</div>

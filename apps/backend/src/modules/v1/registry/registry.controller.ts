@@ -13,6 +13,7 @@ import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
 
 import { AppointmentsService } from "../appointments/appointments.service"
 import { applyCommonScenario, applyDelay, getMockScenario } from "../mock-data/mock-scenario.util"
+import { EnbAccessPaymentService } from "../enb-access/enb-access-payment.service"
 import { RegistryService } from "./registry.service"
 
 /**
@@ -56,7 +57,8 @@ export class RegistryController {
 	constructor(
 		private readonly service: RegistryService,
 		private readonly appointments: AppointmentsService,
-		private readonly rateLimit: SlidingWindowRateLimitService
+		private readonly rateLimit: SlidingWindowRateLimitService,
+		private readonly enbAccessPayments: EnbAccessPaymentService
 	) {}
 
 	@Implement(v1.registry.list)
@@ -86,6 +88,7 @@ export class RegistryController {
 		return implement(v1.registry.listEnbAccessRequests).handler(async ({ context }) => {
 			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
 			applyCommonScenario(getMockScenario(req), "ENB Access Requests")
+			await this.enbAccessPayments.syncPendingOnlinePaymentsForEnp(enpUserId)
 			return this.service.listEnbAccessRequests(enpUserId)
 		})
 	}
