@@ -46,9 +46,11 @@ import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hoo
 
 import {
 	NOTARIZATION_TYPE_OPTIONS,
+	SESSION_MODE_OPTIONS,
 	supportsPreSignedNotarization,
 	type MeetingPayload,
 	type NotarizationType,
+	type QuickSignSessionMode,
 } from "../lib/fixtures"
 import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
 import { QuicksignEnbSigningSection } from "./quicksign-enb-signing-section"
@@ -90,6 +92,8 @@ interface StepCreateMeetingProps {
 	onNotarizationTypeChange?: (notarizationType: NotarizationType) => void
 	signingMode?: SigningMode
 	onSigningModeChange?: (signingMode: SigningMode) => void
+	sessionMode?: QuickSignSessionMode
+	onSessionModeChange?: (sessionMode: QuickSignSessionMode) => void
 }
 
 function formatSignedAt(iso: string | null): string | null {
@@ -134,6 +138,8 @@ export function StepCreateMeeting({
 	onNotarizationTypeChange,
 	signingMode = "live",
 	onSigningModeChange,
+	sessionMode = "in_person",
+	onSessionModeChange,
 }: StepCreateMeetingProps) {
 	const [copied, setCopied] = React.useState<"client" | "sign" | null>(null)
 	const [enpAcknowledged, setEnpAcknowledged] = React.useState(false)
@@ -493,6 +499,25 @@ export function StepCreateMeeting({
 							onChange={e => onUpdate({ time: e.target.value })}
 						/>
 					</div>
+				</div>
+
+				<div className="space-y-1.5">
+					<Label htmlFor="qs-session-mode">Session Mode</Label>
+					<Select
+						value={sessionMode}
+						onValueChange={value => onSessionModeChange?.(value as QuickSignSessionMode)}
+					>
+						<SelectTrigger id="qs-session-mode" className="w-full">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{SESSION_MODE_OPTIONS.map(option => (
+								<SelectItem key={option.value} value={option.value}>
+									{option.label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
 				</div>
 
 				<div className="space-y-1.5">

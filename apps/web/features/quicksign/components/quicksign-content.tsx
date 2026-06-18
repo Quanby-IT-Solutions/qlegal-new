@@ -145,6 +145,7 @@ export function QuickSignContent() {
 				projectRef: formatQuicksignProjectLabel(reviewBootstrap.quicksignProjectId),
 				documentFileId: reviewBootstrap.documentFileId,
 				signingMode: "live",
+				sessionMode: "in_person",
 				upload: {
 					file: null,
 					fileName: reviewBootstrap.documentTitle,
@@ -164,6 +165,7 @@ export function QuickSignContent() {
 					step: persisted.step ?? initial.step,
 					documentFileId: persisted.documentFileId ?? null,
 					signingMode: persisted.signingMode ?? initial.signingMode,
+					sessionMode: persisted.sessionMode ?? initial.sessionMode,
 					signer: persisted.signer ?? initial.signer,
 					documentTypeIds: persisted.documentTypeIds ?? initial.documentTypeIds,
 					upload: {
@@ -374,7 +376,7 @@ export function QuickSignContent() {
 				scheduledAt: buildScheduledAtIso(state.meeting.date, state.meeting.time),
 				title: state.upload.fileName.trim() || undefined,
 				notarizationType: state.upload.notarizationType,
-				sessionMode: state.ienFromReview ? "in_person" : "hybrid",
+				sessionMode: state.sessionMode,
 				notes: state.meeting.notes.trim() || undefined,
 			})
 
@@ -486,6 +488,10 @@ export function QuickSignContent() {
 		if (state.projectId) {
 			void setSigningMode.mutateAsync(signingMode)
 		}
+	}
+
+	function handleSessionModeChange(sessionMode: QuickSignState["sessionMode"]) {
+		patch({ sessionMode })
 	}
 
 	const hasQuicksignProgress =
@@ -723,6 +729,8 @@ export function QuickSignContent() {
 						onNotarizationTypeChange={handleNotarizationTypeChange}
 						signingMode={state.signingMode}
 						onSigningModeChange={handleSigningModeChange}
+						sessionMode={state.sessionMode}
+						onSessionModeChange={handleSessionModeChange}
 					/>
 				)}
 
