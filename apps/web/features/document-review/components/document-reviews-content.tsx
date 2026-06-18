@@ -134,7 +134,7 @@ export function DocumentReviewsContent() {
 	return (
 		<>
 			<Tabs value={activeTab} onValueChange={v => setActiveTab(v as StatusTab)} className="w-full">
-				<TabsList className="h-auto w-full max-w-full flex-wrap justify-start gap-1">
+				<TabsList className="h-auto w-full flex-wrap justify-start gap-1 sm:w-auto">
 					{TAB_ORDER.map(t => (
 						<TabsTrigger key={t.key} value={t.key} className="shrink-0">
 							{t.label}
@@ -158,17 +158,17 @@ export function DocumentReviewsContent() {
 						</div>
 					) : (
 						filtered.map(r => (
-							<Card key={r.id}>
-								<CardContent className="space-y-3 py-4">
-									<div className="flex flex-wrap items-center justify-between gap-2">
-										<div className="min-w-0">
-											<p className="truncate text-sm font-semibold">{r.title}</p>
+							<Card key={r.id} className="overflow-hidden">
+								<CardContent className="space-y-4 py-4">
+									<div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+										<div className="min-w-0 flex-1 space-y-1">
+											<p className="text-base font-semibold wrap-break-word">{r.title}</p>
 											<p className="text-muted-foreground text-xs">
 												{isEnp ? `From ${r.clientName}` : `To ${r.enpName}`} ·{" "}
 												{formatTimestamp(r.createdAt)}
 											</p>
 										</div>
-										<div className="flex shrink-0 items-center gap-2">
+										<div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end">
 											<Badge variant={STATUS_VARIANT[r.status]} className="text-[10px]">
 												{r.status}
 											</Badge>
@@ -195,7 +195,7 @@ export function DocumentReviewsContent() {
 										</div>
 									</div>
 
-									<div className="grid gap-2 text-xs sm:grid-cols-3">
+									<div className="grid gap-3 text-xs sm:grid-cols-2 xl:grid-cols-3">
 										<div>
 											<p className="text-muted-foreground uppercase">Session Mode</p>
 											<p className="mt-0.5">{sessionModeLabel(r.sessionMode)}</p>
@@ -215,7 +215,7 @@ export function DocumentReviewsContent() {
 									</div>
 
 									{r.files.length > 0 && (
-										<div className="space-y-1.5">
+										<div className="grid gap-2 lg:grid-cols-2">
 											{r.files.map(f => {
 												const isViewBusy =
 													fileBusy?.id === f.fileObjectId && fileBusy.action === "view"
