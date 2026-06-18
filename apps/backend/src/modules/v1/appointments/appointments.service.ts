@@ -630,7 +630,9 @@ export class AppointmentsService {
 				.where(
 					and(
 						eq(appointmentDocuments.appointmentId, appointmentId),
-						eq(fileObjects.purpose, "appointment_attachment"),
+						// QuickSign-linked docs keep their original `qs_original` purpose, so accept
+						// both — otherwise the uploaded QuickSign document never shows in-session.
+						inArray(fileObjects.purpose, ["appointment_attachment", "qs_original"]),
 						isNull(fileObjects.deletedAt)
 					)
 				)

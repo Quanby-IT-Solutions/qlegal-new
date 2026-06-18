@@ -906,6 +906,7 @@ export const quicksignProjects = createTable(
 			.$type<
 				"draft" | "pending_signatures" | "partially_signed" | "completed" | "expired" | "cancelled"
 			>(),
+		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		doconchainProjectUuid: t.text("doconchain_project_uuid"),
 		/** Sealed notarized PDF copied from DocOnChain vault into our object storage. */
 		notarizedFileObjectId: t

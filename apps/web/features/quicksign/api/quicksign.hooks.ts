@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type { CreateQuicksignProject, EnpDocumentType } from "@repo/contracts"
+import type { CreateQuicksignProject, EnpDocumentType, SigningMode } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -114,6 +114,29 @@ export function useCompleteQuicksignPlottingMutation() {
 		mutationFn: async (id: string) => (orpcClient as any).quicksign.completePlotting({ id }),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+		},
+	})
+}
+
+export function useSetQuicksignSigningModeMutation(projectId: string | null) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (signingMode: SigningMode) =>
+			(orpcClient as any).quicksign.setSigningMode({
+				id: projectId ?? "",
+				signingMode,
+			}),
+		onSuccess: async () => {
+			if (!projectId) return
+			await Promise.all([
+				queryClient.invalidateQueries({
+					queryKey: api.quicksign.get.key({ input: { id: projectId } }),
+				}),
+				queryClient.invalidateQueries({
+					queryKey: api.quicksign.listIenAttestations.key({ input: { id: projectId } }),
+				}),
+				queryClient.invalidateQueries({ queryKey: api.quicksign.key() }),
+			])
 		},
 	})
 }

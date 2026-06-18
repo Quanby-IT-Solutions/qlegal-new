@@ -2,7 +2,12 @@ import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, max, sql } from "drizzle-orm"
 
-import type { QuicksignErrorCode, QuicksignProject } from "@repo/contracts"
+import type {
+	CreateQuicksignProject,
+	QuicksignErrorCode,
+	QuicksignProject,
+	SigningMode,
+} from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointmentDocumentTypes,
@@ -217,6 +222,7 @@ export class QuicksignService {
 			ownerId: row.enpUserId,
 			ownerName,
 			status: row.status,
+			signingMode: row.signingMode,
 			documentFileId: row.documentFileObjectId,
 			documentUrl: this.documentUrlPlaceholder(row.documentFileObjectId),
 			doconchainProjectUuid: row.doconchainProjectUuid,
@@ -285,13 +291,7 @@ export class QuicksignService {
 
 	async create(
 		ctx: QlegalSessionContext | null,
-		input: {
-			title: string
-			description?: string
-			documentFileId: string
-			signer?: { firstName: string; lastName: string; email: string }
-			enpDocumentTypeIds?: string[]
-		}
+		input: CreateQuicksignProject
 	) {
 		ctx = await this.assertEnp(ctx)
 		await this.assertCommissionForNotarialActs(ctx)
@@ -316,6 +316,7 @@ export class QuicksignService {
 				title: input.title,
 				description: input.description ?? null,
 				status: "draft",
+				signingMode: input.signingMode ?? "live",
 				expiresAt: new Date(now.getTime() + 14 * 86400000),
 				createdAt: now,
 				updatedAt: now,
@@ -654,6 +655,19 @@ export class QuicksignService {
 			.where(eq(quicksignProjects.id, id))
 			.returning()
 		const signers = await this.loadSigners(id)
+		return this.shapeProject(updated!, signers)
+	}
+
+	async setSigningMode(ctx: QlegalSessionContext | null, id: string, signingMode: SigningMode) {
+		ctx = await this.assertEnp(ctx)
+		const row = await this.loadProjectForEnp(id, ctx.userId)
+		const now = new Date()
+		const [updated] = await db
+			.update(quicksignProjects)
+			.set({ signingMode, updatedAt: now })
+			.where(eq(quicksignProjects.id, row.id))
+			.returning()
+		const signers = await this.loadSigners(row.id)
 		return this.shapeProject(updated!, signers)
 	}
 

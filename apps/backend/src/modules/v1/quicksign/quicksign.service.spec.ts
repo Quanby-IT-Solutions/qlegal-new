@@ -86,6 +86,7 @@ jest.mock("@repo/db/schema", () => {
 			"title",
 			"description",
 			"status",
+			"signingMode",
 			"doconchainProjectUuid",
 			"plotCompletedAt",
 			"appointmentId",
@@ -218,6 +219,7 @@ const baseProject = {
 	title: "Document",
 	description: null,
 	status: "pending_signatures" as const,
+	signingMode: "live" as const,
 	doconchainProjectUuid: "dc-1",
 	notarizedFileObjectId: null,
 	plotCompletedAt: null,
@@ -388,7 +390,9 @@ describe("QuicksignService", () => {
 				{ id: "dt-1", pricePhp: 250 },
 				{ id: "dt-2", pricePhp: 400 },
 			])
-			mockInsertReturning(quicksignProjects, [{ ...baseProject, status: "draft" }])
+			const projectInsert = mockInsertReturning(quicksignProjects, [
+				{ ...baseProject, status: "draft" },
+			])
 			mockUpdateReturning(quicksignProjects, [baseProject])
 			const documentTypeInsert = mockInsertValues(quicksignProjectDocumentTypes)
 			const signerInsert = mockInsertReturning(quicksignSigners, [
@@ -427,6 +431,9 @@ describe("QuicksignService", () => {
 			expect(doconchainProvision.createProjectUuidFromPdfFile).toHaveBeenCalledWith(
 				expect.objectContaining({ fileObjectId: "file-1", documentName: "Document" })
 			)
+			expect(projectInsert.values).toHaveBeenCalledWith(
+				expect.objectContaining({ signingMode: "live" })
+			)
 			expect(documentTypeInsert.values).toHaveBeenCalledWith([
 				expect.objectContaining({
 					projectId: "qs-1",
@@ -459,11 +466,14 @@ describe("QuicksignService", () => {
 				{ id: "dt-1", name: "Affidavit", pricePhpSnapshot: 250 },
 				{ id: "dt-2", name: "Acknowledgment", pricePhpSnapshot: 400 },
 			])
+			expect(result.signingMode).toBe("live")
 		})
 
 		it("keeps legacy create behavior when signer and document types are omitted", async () => {
 			const { service, dc, enpDocumentTypes } = createService()
-			mockInsertReturning(quicksignProjects, [{ ...baseProject, status: "draft" }])
+			const projectInsert = mockInsertReturning(quicksignProjects, [
+				{ ...baseProject, status: "draft" },
+			])
 			mockUpdateReturning(quicksignProjects, [baseProject])
 			mockSelectRows([])
 
@@ -474,8 +484,31 @@ describe("QuicksignService", () => {
 
 			expect(enpDocumentTypes.resolveAndValidateSelection).not.toHaveBeenCalled()
 			expect(dc.addSigner).not.toHaveBeenCalled()
+			expect(projectInsert.values).toHaveBeenCalledWith(
+				expect.objectContaining({ signingMode: "live" })
+			)
 			expect(mockDb.insert).toHaveBeenCalledTimes(1)
 			expect(result.documentTypes).toEqual([])
+		})
+
+		it("persists pre-signed mode when provided", async () => {
+			const { service } = createService()
+			const projectInsert = mockInsertReturning(quicksignProjects, [
+				{ ...baseProject, status: "draft", signingMode: "pre_signed" },
+			])
+			mockUpdateReturning(quicksignProjects, [{ ...baseProject, signingMode: "pre_signed" }])
+			mockSelectRows([])
+
+			const result = await service.create(ctx, {
+				title: "Document",
+				documentFileId: "file-1",
+				signingMode: "pre_signed",
+			})
+
+			expect(projectInsert.values).toHaveBeenCalledWith(
+				expect.objectContaining({ signingMode: "pre_signed" })
+			)
+			expect(result.signingMode).toBe("pre_signed")
 		})
 
 		it("rejects invalid document type selections before creating a project", async () => {
@@ -555,6 +588,38 @@ describe("QuicksignService", () => {
 
 			expect(mockDb.insert).toHaveBeenCalledTimes(2)
 			expect(mockDb.insert).not.toHaveBeenCalledWith(appointmentDocumentTypes)
+		})
+	})
+
+	describe("setSigningMode", () => {
+		it("updates signing mode for the authenticated ENP project", async () => {
+			const { service } = createService()
+			const loadProjectForEnp = jest.spyOn(service as any, "loadProjectForEnp")
+			const update = mockUpdateReturning(quicksignProjects, [
+				{ ...baseProject, signingMode: "pre_signed" },
+			])
+			mockSelectRows([])
+
+			const result = await service.setSigningMode(ctx, "qs-1", "pre_signed")
+
+			expect(loadProjectForEnp).toHaveBeenCalledWith("qs-1", "enp-1")
+			expect(update.set).toHaveBeenCalledWith(
+				expect.objectContaining({ signingMode: "pre_signed" })
+			)
+			expect(result.signingMode).toBe("pre_signed")
+		})
+
+		it("rejects a project outside the authenticated ENP scope", async () => {
+			const { service } = createService()
+			jest
+				.spyOn(service as any, "loadProjectForEnp")
+				.mockRejectedValueOnce(new ORPCError("NOT_FOUND", { message: "QuickSign not found" }))
+
+			await expect(service.setSigningMode(ctx, "qs-foreign", "pre_signed")).rejects.toBeInstanceOf(
+				ORPCError
+			)
+
+			expect(mockDb.update).not.toHaveBeenCalled()
 		})
 	})
 })

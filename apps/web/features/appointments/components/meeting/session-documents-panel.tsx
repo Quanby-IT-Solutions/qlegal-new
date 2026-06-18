@@ -314,6 +314,7 @@ function DocumentInstrumentCard({
 	createProject,
 	notarizedPdfLocked,
 	isClientViewer,
+	isInPersonQuickSign,
 }: {
 	attachment: AppointmentAttachment
 	index: number
@@ -330,6 +331,8 @@ function DocumentInstrumentCard({
 	/** Clients/witnesses: hide notarized view/download until session payment succeeds. */
 	notarizedPdfLocked: boolean
 	isClientViewer: boolean
+	/** In-person (IEN) QuickSign: signing goes through the acknowledge-before-sign page. */
+	isInPersonQuickSign: boolean
 }) {
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, attachment.fileObjectId, {
 		pollWhileSigning: true,
@@ -796,6 +799,7 @@ function DocumentInstrumentCard({
 						isSigningPending={documentSigning.isSigningPending}
 						isPlottingAction={documentSigning.isPlottingAction}
 						isDocumentPlotted={isPlotted}
+						isInPersonQuickSign={isInPersonQuickSign}
 					/>
 				) : null}
 			</CardContent>
@@ -853,6 +857,8 @@ export function SessionDocumentsPanel({
 	)
 	const aptQ = useAppointmentQuery(appointmentId)
 	const appointment = aptQ.data as Appointment | undefined
+	const isInPersonQuickSign =
+		appointment?.sessionMode === "in_person" && appointment?.kind === "quicksign"
 	const q = useAppointmentAttachmentsQuery(appointmentId)
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointmentId)
 	const linkDoc = useLinkMeetingDocumentMutation(appointmentId)
@@ -970,6 +976,7 @@ export function SessionDocumentsPanel({
 				createProject={createProject}
 				notarizedPdfLocked={notarizedPdfLocked}
 				isClientViewer={isClient}
+				isInPersonQuickSign={isInPersonQuickSign}
 			/>
 		))
 	}

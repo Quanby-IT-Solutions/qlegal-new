@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import { useRouter } from "next/navigation"
 import { Edit02Icon, Loading03Icon, UserMultiple02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -52,6 +54,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	isSigningPending,
 	isPlottingAction,
 	isDocumentPlotted,
+	isInPersonQuickSign = false,
 }: {
 	meetingId: string
 	documentId: string
@@ -71,7 +74,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 	isSigningPending: boolean
 	isPlottingAction: boolean
 	isDocumentPlotted: boolean
+	/** In-person (IEN) QuickSign: route signing through the acknowledge-before-sign page. */
+	isInPersonQuickSign?: boolean
 }) {
+	const router = useRouter()
 	const [isSignerModalOpen, setIsSignerModalOpen] = React.useState(false)
 
 	const assignmentsQ = useListMeetingDocumentSignerAssignmentsQuery(meetingId, documentId)
@@ -271,6 +277,17 @@ export const DocumentActions = React.memo(function DocumentActions({
 					className="h-9 w-full text-xs"
 					disabled={!isUsersTurnToSign || signLoading}
 					onClick={() => {
+						if (isInPersonQuickSign) {
+							const role = isEnp
+								? "enp"
+								: currentUserId && signerRoles[currentUserId] === "witness"
+									? "witness"
+									: "principal"
+							router.push(
+								`/appointments/${meetingId}/ien-sign?documentFileId=${encodeURIComponent(documentId)}&role=${role}` as Route
+							)
+							return
+						}
 						if (!currentUserEmail) return
 						onSignClick(currentUserEmail, documentId, false)
 					}}
