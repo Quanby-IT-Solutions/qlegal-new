@@ -3,7 +3,11 @@ import { createHash, randomUUID } from "node:crypto"
 import type { Response as ExpressResponse } from "express"
 
 import { doconchainDevMockOnFailure, doconchainOrgEmailFallback, env } from "@/config/env.config"
-import { looksLikePdfMissingDoconchainNotarialSeal } from "@/utils/doconchain-sealed-pdf-heuristic"
+import {
+	isAcceptableSealedNotarizedPdf,
+	pdfHasBlankNotarialTemplateLines,
+	pdfHasQlegalFooterWithoutDoconchainSeal,
+} from "@/utils/doconchain-sealed-pdf-heuristic"
 
 import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
 import {
@@ -2829,9 +2833,11 @@ export class DoconchainAdapterService {
 		return false
 	}
 
-	/** Reject DocOnChain sign-only PDFs that still show blank SC notarial template lines. */
+	/** Reject DocOnChain sign-only PDFs that still lack the electronic notarial certification block. */
 	private isInterimSignOnlyNotarizedPdf(buf: Buffer): boolean {
-		return looksLikePdfMissingDoconchainNotarialSeal(buf)
+		if (pdfHasBlankNotarialTemplateLines(buf)) return true
+		if (pdfHasQlegalFooterWithoutDoconchainSeal(buf)) return true
+		return !isAcceptableSealedNotarizedPdf(buf, true)
 	}
 
 	/** Download sealed notarized PDF bytes (cache → project fast URL → optional vault in fast path). */

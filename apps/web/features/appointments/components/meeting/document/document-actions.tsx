@@ -146,8 +146,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const showSignDocument =
 		hasDoconchainProject &&
 		isDocumentPlotted &&
-		isCurrentUserSigner &&
-		!currentUserSigned &&
+		isUsersTurnToSign &&
 		!allSignersDone
 
 	const handleSignersChange = React.useCallback(

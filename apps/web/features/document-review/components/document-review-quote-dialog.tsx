@@ -50,9 +50,14 @@ export function DocumentReviewQuoteDialog({
 
 	function handleAccept() {
 		if (!request || acceptQuote.isPending) return
+		const isRen = request.sessionMode === "remote"
 		acceptQuote.mutate(request.id, {
 			onSuccess: () => {
-				toast.success("Quote accepted — your REN meeting is scheduled")
+				toast.success(
+					isRen
+						? "Quote accepted — your REN meeting is scheduled"
+						: "Quote accepted — visit your notary for in-person signing"
+				)
 				onOpenChange(false)
 				onResponded?.()
 			},
@@ -87,6 +92,8 @@ export function DocumentReviewQuoteDialog({
 
 	const quotedLines =
 		request?.files.filter(f => typeof f.feePhp === "number" && f.feePhp > 0) ?? []
+	const isRen = request?.sessionMode === "remote"
+	const scheduleLabel = isRen ? "meeting" : "visit"
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -96,7 +103,7 @@ export function DocumentReviewQuoteDialog({
 					<DialogDescription>
 						{mode === "decline"
 							? "Tell your notary why you are declining this quote."
-							: "Your notary reviewed your document and proposed the following fees and meeting time."}
+							: `Your notary reviewed your document and proposed the following fees and ${scheduleLabel} time.`}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -104,13 +111,21 @@ export function DocumentReviewQuoteDialog({
 					<div className="space-y-4">
 						{request?.quoteScheduledAt ? (
 							<div className="bg-muted/50 rounded-lg p-3 text-sm">
-								<p className="text-muted-foreground mb-1 text-xs font-medium">Proposed meeting</p>
+								<p className="text-muted-foreground mb-1 text-xs font-medium">
+									Proposed {scheduleLabel}
+								</p>
 								<p>{formatSlotIso(request.quoteScheduledAt)}</p>
 							</div>
 						) : (
 							<div className="bg-muted/50 rounded-lg p-3 text-sm">
-								<p className="text-muted-foreground mb-1 text-xs font-medium">Meeting time</p>
-								<p>Your notary will coordinate the session after you accept.</p>
+								<p className="text-muted-foreground mb-1 text-xs font-medium capitalize">
+									{scheduleLabel} time
+								</p>
+								<p>
+									{isRen
+										? "Your notary will coordinate the session after you accept."
+										: "Your notary will coordinate the in-person visit after you accept."}
+								</p>
 							</div>
 						)}
 

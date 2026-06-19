@@ -199,6 +199,9 @@ export function SendReviewQuoteDialog({
 		return sum + (Number.isFinite(fee) && fee > 0 ? fee : 0)
 	}, 0)
 
+	const isRen = request?.sessionMode === "remote"
+	const scheduleLabel = isRen ? "Meeting" : "Visit"
+
 	const bookedTypes = docTypesQ.data ?? []
 
 	return (
@@ -208,8 +211,10 @@ export function SendReviewQuoteDialog({
 					<DialogHeader>
 						<DialogTitle>Send review quote</DialogTitle>
 						<DialogDescription>
-							Validate the document and set per-document fees. Meeting time and notarial act are
-							optional — the client must accept before the REN session is scheduled.
+							Validate the document and set per-document fees.{" "}
+							{isRen
+								? "Meeting time and notarial act are optional — the client must accept before the REN session is scheduled."
+								: "Visit time and notarial act are optional — the client must accept before you open QuickSign."}
 						</DialogDescription>
 					</DialogHeader>
 
@@ -236,7 +241,7 @@ export function SendReviewQuoteDialog({
 
 							<div className="grid gap-3 sm:grid-cols-2">
 								<div className="space-y-1.5">
-									<Label htmlFor="rq-date">Meeting date (optional)</Label>
+									<Label htmlFor="rq-date">{scheduleLabel} date (optional)</Label>
 									<Input
 										id="rq-date"
 										type="date"
@@ -245,7 +250,7 @@ export function SendReviewQuoteDialog({
 									/>
 								</div>
 								<div className="space-y-1.5">
-									<Label htmlFor="rq-time">Meeting time (optional)</Label>
+									<Label htmlFor="rq-time">{scheduleLabel} time (optional)</Label>
 									<Input
 										id="rq-time"
 										type="time"

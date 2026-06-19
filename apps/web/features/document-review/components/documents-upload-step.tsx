@@ -21,12 +21,22 @@ interface DocumentsUploadStepProps {
 	notaryId: string | null
 	uploaded: UploadedDocument[]
 	onChange: (next: UploadedDocument[] | ((prev: UploadedDocument[]) => UploadedDocument[])) => void
+	onUploadingChange?: (uploading: boolean) => void
 }
 
-export function DocumentsUploadStep({ notaryId, uploaded, onChange }: DocumentsUploadStepProps) {
+export function DocumentsUploadStep({
+	notaryId,
+	uploaded,
+	onChange,
+	onUploadingChange,
+}: DocumentsUploadStepProps) {
 	const inputRef = React.useRef<HTMLInputElement | null>(null)
 	const [busy, setBusy] = React.useState<{ name: string; progress: number } | null>(null)
 	const [isDraggingOver, setIsDraggingOver] = React.useState(false)
+
+	React.useEffect(() => {
+		onUploadingChange?.(busy !== null)
+	}, [busy, onUploadingChange])
 
 	async function handleFiles(fileList: FileList | null) {
 		if (!fileList || fileList.length === 0) return

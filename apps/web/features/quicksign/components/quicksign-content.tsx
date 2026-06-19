@@ -17,7 +17,11 @@ import {
 } from "@/core/components/ui/select"
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { useAdvanceDocumentReviewQuicksignMutation } from "@/features/document-review/api/document-review.hooks"
+import {
+	useAdvanceDocumentReviewQuicksignMutation,
+	useDocumentReviewRequestsQuery,
+} from "@/features/document-review/api/document-review.hooks"
+import { findReviewQuicksignQueueForProject } from "@/features/document-review/lib/find-review-quicksign-queue"
 import {
 	clearReviewQuicksignBootstrap,
 	loadReviewQuicksignBootstrap,
@@ -70,6 +74,7 @@ export function QuickSignContent() {
 	const profile = profileQ.data as UserProfile | undefined
 	const subOrgId = profile?.subOrgId ?? null
 	const projectsQ = useQuicksignProjectsQuery()
+	const reviewListQ = useDocumentReviewRequestsQuery()
 	const activeProjectQ = useQuicksignProjectQuery(state.projectId, {
 		enabled: sessionReady && Boolean(state.projectId),
 	})
@@ -187,6 +192,21 @@ export function QuickSignContent() {
 		if (!sessionReady || !state.projectId) return
 		savePersistedQuicksignSession(state)
 	}, [sessionReady, state])
+
+	React.useEffect(() => {
+		if (!sessionReady || !state.projectId || state.reviewQueue) return
+		const reviews = reviewListQ.data
+		if (!reviews?.length) return
+
+		const queue = findReviewQuicksignQueueForProject(reviews, state.projectId)
+		if (!queue) return
+
+		setState(prev => ({
+			...prev,
+			reviewQueue: queue,
+			ienFromReview: true,
+		}))
+	}, [sessionReady, state.projectId, state.reviewQueue, reviewListQ.data])
 
 	React.useEffect(() => {
 		const project = activeProjectQ.data as QuicksignProject | undefined
@@ -376,7 +396,7 @@ export function QuickSignContent() {
 				scheduledAt: buildScheduledAtIso(state.meeting.date, state.meeting.time),
 				title: state.upload.fileName.trim() || undefined,
 				notarizationType: state.upload.notarizationType,
-				sessionMode: state.sessionMode,
+				sessionMode: state.ienFromReview ? "in_person" : state.sessionMode,
 				notes: state.meeting.notes.trim() || undefined,
 			})
 
@@ -384,6 +404,7 @@ export function QuickSignContent() {
 				isLoading: false,
 				meetingCreated: true,
 				appointmentId: result.appointmentId,
+				sessionMode: state.ienFromReview ? "in_person" : state.sessionMode,
 				clientJoinLink: result.clientJoinUrl,
 				enpJoinLink: result.enpJoinUrl,
 				signDocumentUrl: result.signDocumentUrl,
@@ -614,10 +635,10 @@ export function QuickSignContent() {
 			) : null}
 
 			<div className="flex min-h-[60vh] w-full flex-col items-center justify-center gap-6">
-				{sessionReady && state.reviewQueue && state.ienFromReview && (
+				{sessionReady && state.reviewQueue && state.reviewQueue.totalDocuments > 1 && (
 					<p className="text-muted-foreground max-w-lg text-center text-sm">
-						From document review — document {state.reviewQueue.currentIndex} of{" "}
-						{state.reviewQueue.totalDocuments}
+						{state.ienFromReview ? "From document review — " : ""}
+						Document {state.reviewQueue.currentIndex} of {state.reviewQueue.totalDocuments}
 					</p>
 				)}
 

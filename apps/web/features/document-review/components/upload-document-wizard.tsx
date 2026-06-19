@@ -69,6 +69,7 @@ export function UploadDocumentWizard() {
 	const [notary, setNotary] = React.useState<NotaryDirectoryEntry | null>(null)
 	const [documentTypeIds, setDocumentTypeIds] = React.useState<string[]>([])
 	const [documents, setDocuments] = React.useState<UploadedDocument[]>([])
+	const [docsUploading, setDocsUploading] = React.useState(false)
 	const [details, setDetails] = React.useState<DetailsFormValue>(emptyDetails)
 
 	const createMutation = useCreateDocumentReviewRequestMutation()
@@ -93,7 +94,7 @@ export function UploadDocumentWizard() {
 	}
 
 	async function submit() {
-		if (!notary) return
+		if (!notary || docsUploading) return
 		const slotIsos = details.slots.map(slotToIso).filter((v): v is string => Boolean(v))
 
 		try {
@@ -167,6 +168,7 @@ export function UploadDocumentWizard() {
 							notaryId={notary?.id ?? null}
 							uploaded={documents}
 							onChange={setDocuments}
+							onUploadingChange={setDocsUploading}
 						/>
 					)}
 					{currentStep.key === "details" && <DetailsStep value={details} onChange={setDetails} />}
@@ -190,8 +192,16 @@ export function UploadDocumentWizard() {
 						Continue
 					</Button>
 				) : (
-					<Button type="button" onClick={() => void submit()} disabled={createMutation.isPending}>
-						{createMutation.isPending ? "Sending…" : "Send for Review"}
+					<Button
+						type="button"
+						onClick={() => void submit()}
+						disabled={createMutation.isPending || docsUploading}
+					>
+						{createMutation.isPending
+							? "Sending…"
+							: docsUploading
+								? "Uploading…"
+								: "Send for Review"}
 					</Button>
 				)}
 			</div>

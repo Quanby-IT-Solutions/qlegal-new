@@ -350,7 +350,6 @@ function DocumentInstrumentCard({
 	const isPlotted = documentSigning.isDocumentPlotted(attachment.fileObjectId, plotCompletedAt)
 	const signingComplete = signersResult?.completed ?? false
 	const notarizedPdfReady = signersResult?.notarizedPdfReady ?? false
-	const notarizedStoredInDb = signersResult?.notarizedStoredInDb ?? false
 	const preparingNotarized = signingComplete && !notarizedPdfReady && !signersStatusLoading
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
@@ -371,8 +370,7 @@ function DocumentInstrumentCard({
 	)
 	const [feeDraftError, setFeeDraftError] = React.useState<string | null>(null)
 	const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false)
-	const serverProjectUuid =
-		signersResult?.doconchainProjectUuid?.trim() ?? attachment.doconchainProjectUuid?.trim() ?? null
+	const serverProjectUuid = attachment.doconchainProjectUuid?.trim() ?? null
 	const hasDoconchainProject = Boolean(serverProjectUuid)
 	const isPrincipalUpload = attachment.uploadedByPrincipal === true
 	const isCreatingProjectThis =
@@ -600,47 +598,19 @@ function DocumentInstrumentCard({
 									: "Notarized PDF is available after the client completes session fee payment."}
 							</p>
 						) : preparingNotarized ? (
-							<div className="flex flex-col gap-2">
-								<div className="flex flex-wrap items-center gap-2">
-									<Button
-										type="button"
-										size="sm"
-										className="h-8 text-xs"
-										disabled
-										title="Waiting for DocOnChain to publish the completed notarized document"
-									>
-										<Spinner className="mr-1.5 size-3.5" />
-										Preparing notarized…
-									</Button>
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										className="h-8 text-xs"
-										disabled
-										title="Waiting for DocOnChain to publish the completed notarized document"
-									>
-										<Spinner className="mr-1.5 size-3.5" />
-										Download
-									</Button>
-								</div>
-								<p className="text-muted-foreground text-xs leading-relaxed">
-									All signatures are in. Waiting for DocOnChain to finish notarization and publish
-									the sealed document — this usually takes a minute.
-								</p>
-							</div>
-						) : (
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								All signatures are in. Waiting for DocOnChain to finish notarization and publish
+								the sealed document — View and Download will appear here when ready (usually
+								within a minute).
+							</p>
+						) : notarizedPdfReady ? (
 							<>
 								<Button
 									type="button"
 									size="sm"
 									className="h-8 text-xs"
-									title={
-										notarizedStoredInDb
-											? "Sealed notarized PDF (stored copy)"
-											: "Sealed notarized PDF from DocOnChain"
-									}
-									disabled={!notarizedPdfReady || notarizedPdfOpening}
+									title="Sealed notarized PDF with electronic notarial certificate"
+									disabled={notarizedPdfOpening}
 									onClick={() => void handleViewNotarizedPdf()}
 								>
 									{notarizedPdfOpening ? (
@@ -649,7 +619,7 @@ function DocumentInstrumentCard({
 											Opening…
 										</>
 									) : (
-										"View notarized"
+										"View"
 									)}
 								</Button>
 								<Button
@@ -657,12 +627,8 @@ function DocumentInstrumentCard({
 									variant="outline"
 									size="sm"
 									className="h-8 text-xs"
-									title={
-										notarizedStoredInDb
-											? "Download sealed copy from storage"
-											: "Download sealed PDF from DocOnChain"
-									}
-									disabled={!notarizedPdfReady || notarizedPdfOpening}
+									title="Download sealed notarized PDF with electronic notarial certificate"
+									disabled={notarizedPdfOpening}
 									onClick={() => void handleDownloadNotarizedPdf()}
 								>
 									{notarizedPdfOpening ? (
@@ -675,7 +641,7 @@ function DocumentInstrumentCard({
 									)}
 								</Button>
 							</>
-						)
+						) : null
 					) : (
 						<>
 							<a
@@ -859,7 +825,9 @@ export function SessionDocumentsPanel({
 	const appointment = aptQ.data as Appointment | undefined
 	const isInPersonQuickSign =
 		appointment?.sessionMode === "in_person" && appointment?.kind === "quicksign"
-	const q = useAppointmentAttachmentsQuery(appointmentId)
+	const q = useAppointmentAttachmentsQuery(appointmentId, {
+		refetchIntervalMs: appointment?.status === "in_session" ? 5_000 : false,
+	})
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointmentId)
 	const linkDoc = useLinkMeetingDocumentMutation(appointmentId)
 	const principalUpload = usePrincipalMeetingDocumentUploadMutation(appointmentId)
@@ -870,21 +838,9 @@ export function SessionDocumentsPanel({
 	const participantsQ = useMeetingSignerParticipantsQuery(appointmentId)
 	const items = React.useMemo(() => {
 		const raw = (q.data as AppointmentAttachment[] | undefined) ?? []
-		const sorted = [...raw].sort(
+		return [...raw].sort(
 			(a, b) => new Date(b.linkedAt).getTime() - new Date(a.linkedAt).getTime()
 		)
-		const seenIds = new Set<string>()
-		const seenContent = new Set<string>()
-		const out: AppointmentAttachment[] = []
-		for (const att of sorted) {
-			if (seenIds.has(att.fileObjectId)) continue
-			const contentKey = `${att.documentName ?? ""}|${att.sizeBytes ?? 0}`
-			if (contentKey !== "|0" && seenContent.has(contentKey)) continue
-			seenIds.add(att.fileObjectId)
-			if (contentKey !== "|0") seenContent.add(contentKey)
-			out.push(att)
-		}
-		return out
 	}, [q.data])
 	const bookedTypes = (bookedTypesQ.data as AppointmentBookedDocumentType[] | undefined) ?? []
 	const hasBookedSections = bookedTypes.length > 0

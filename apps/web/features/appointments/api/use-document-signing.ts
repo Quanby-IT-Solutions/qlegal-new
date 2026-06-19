@@ -129,6 +129,11 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 				}),
 			})
 			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSignerAssignments.key({
+					input: { meetingId, documentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
 				queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
 			})
 		},
@@ -231,13 +236,11 @@ export function useDocumentSigning(meetingId: string, isEnp: boolean) {
 				setPlottingDocumentId(documentId)
 
 				try {
-					const result = (await (orpcClient as any).session.initiateMeetingSigning({
+					const result = (await (orpcClient as any).session.generateMeetingDocumentPlotLink({
 						meetingId,
 						documentId,
-						email: signerEmail,
-						isPlotting: true,
-					})) as { link: string }
-					const plotLink = extractDoconchainLink(result) ?? result.link
+					})) as { plotLink: string }
+					const plotLink = extractDoconchainLink(result) ?? result.plotLink
 
 					const plotTab = openDoconchainTab(plotLink)
 					if (!plotTab) {

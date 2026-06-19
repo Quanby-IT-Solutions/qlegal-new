@@ -42,10 +42,6 @@ import { EnpDocumentTypesService } from "../enp-document-types/enp-document-type
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { QuicksignService } from "../quicksign/quicksign.service"
-import {
-	dedupeAppointmentDocumentLinksByContent,
-	dedupeFileObjectIdsByContent,
-} from "../appointments/lib/dedupe-appointment-document-links"
 
 function splitDisplayName(name: string): { firstName: string; lastName: string } {
 	const trimmed = name.trim()
@@ -196,26 +192,13 @@ export class DocumentReviewRequestsService {
 			input.documents.map(d => d.fileObjectId)
 		)
 
-		const uploadFileIds = input.documents.map(d => d.fileObjectId)
-		const uploadMetaRows = uploadFileIds.length
-			? await db
-					.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
-					.from(fileObjects)
-					.where(inArray(fileObjects.id, uploadFileIds))
-			: []
-		const uploadMetaById = new Map(
-			uploadMetaRows.map(r => [r.id, { id: r.id, sha256: r.sha256 }])
-		)
-		const uploadDisplayById = new Map(
-			input.documents.map(d => [d.fileObjectId, d.displayName ?? null])
-		)
-		const uniqueUploadIds = dedupeFileObjectIdsByContent(
-			uploadFileIds,
-			uploadMetaById,
-			uploadDisplayById
-		)
-		const uploadDocById = new Map(input.documents.map(d => [d.fileObjectId, d]))
-		const uniqueDocuments = uniqueUploadIds.map(id => uploadDocById.get(id)!)
+		// Keep every client upload as a separate review file (even byte-identical PDFs).
+		const seenFileIds = new Set<string>()
+		const uniqueDocuments = input.documents.filter(doc => {
+			if (seenFileIds.has(doc.fileObjectId)) return false
+			seenFileIds.add(doc.fileObjectId)
+			return true
+		})
 
 		const proposedSlots = (input.proposedSlots ?? []).map(iso => {
 			const d = new Date(iso)
@@ -292,7 +275,9 @@ export class DocumentReviewRequestsService {
 				message: "Remote session reviews use the quote flow. Send a quote instead of approving.",
 			})
 		}
-		return this.approveForQuicksign(ctx, input)
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Send a quote first. The client must accept before QuickSign begins.",
+		})
 	}
 
 	async sendQuote(
@@ -301,12 +286,6 @@ export class DocumentReviewRequestsService {
 	): Promise<DocumentReviewRequest> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const row = await this.assertEnpCanRespondToReview(ctx, input.id)
-
-		if (row.sessionMode !== "remote") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Quotes are only used for remote (REN) document reviews",
-			})
-		}
 
 		let quoteScheduledAt: Date | null = null
 		const scheduledAtRaw = input.scheduledAt?.trim()
@@ -432,24 +411,49 @@ export class DocumentReviewRequestsService {
 			})
 		}
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
-		const scheduledAt = this.resolveQuoteMeetingTime(row)
 		const primaryNotarizationType =
 			row.notarizationType ?? fileLinks.find(f => f.notarizationType)?.notarizationType ?? "acknowledgment"
 
-		const result = await this.createRenMeetingFromReview(row, {
-			scheduledAt,
-			durationMinutes: row.quoteDurationMinutes ?? 60,
+		if (row.sessionMode === "remote") {
+			const scheduledAt = this.resolveQuoteMeetingTime(row)
+			const result = await this.createRenMeetingFromReview(row, {
+				scheduledAt,
+				durationMinutes: row.quoteDurationMinutes ?? 60,
+				notarizationType: primaryNotarizationType,
+				notes: row.quoteNotes,
+			})
+
+			if (!result.appointment) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Appointment create failed" })
+			}
+
+			this.events.emitToUser(row.enpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: "approved",
+				appointmentId: result.appointment.id,
+			})
+
+			return result
+		}
+
+		const enpCtx = await this.buildEnpSessionContext(row.enpUserId)
+		const result = await this.approveForQuicksign(enpCtx, {
+			id: row.id,
+			approvalPath: "quicksign",
 			notarizationType: primaryNotarizationType,
-			notes: row.quoteNotes,
 		})
 
 		this.events.emitToUser(row.enpUserId, "document-review:updated", {
 			reviewRequestId: row.id,
 			status: "approved",
-			appointmentId: result.appointment.id,
+			quicksignProjectId: result.quicksign?.quicksignProjectId,
 		})
 
-		return result
+		return {
+			reviewRequest: result.reviewRequest,
+			appointment: null,
+			quicksign: result.quicksign,
+		}
 	}
 
 	async declineQuote(
@@ -586,26 +590,11 @@ export class DocumentReviewRequestsService {
 		const fileIds = fileLinks.map(f => f.fileObjectId)
 		const fileMetaRows = fileIds.length
 			? await db
-					.select({ id: fileObjects.id, s3Key: fileObjects.s3Key, sha256: fileObjects.sha256 })
+					.select({ id: fileObjects.id, s3Key: fileObjects.s3Key })
 					.from(fileObjects)
 					.where(inArray(fileObjects.id, fileIds))
 			: []
 		const s3KeyByFileId = new Map(fileMetaRows.map(r => [r.id, r.s3Key]))
-
-		const linkRowsForDedupe = fileLinks.map(f => {
-			const meta = fileMetaRows.find(m => m.id === f.fileObjectId)
-			const s3Key = s3KeyByFileId.get(f.fileObjectId)
-			const displayName =
-				f.displayName?.trim() || (s3Key ? fileNameFromS3Key(s3Key) : null)
-			return {
-				fileObjectId: f.fileObjectId,
-				sha256: meta?.sha256 ?? "",
-				displayName,
-				linkedAt: now,
-				source: f,
-			}
-		})
-		const dedupedLinkRows = dedupeAppointmentDocumentLinksByContent(linkRowsForDedupe)
 
 		const reviewDocTypes = await db
 			.select({
@@ -639,14 +628,16 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Appointment create failed" })
 		}
 
-		if (dedupedLinkRows.length) {
+		if (fileLinks.length) {
 			await db.insert(appointmentDocuments).values(
-				dedupedLinkRows.map(row => {
-					const f = row.source
+				fileLinks.map(f => {
+					const s3Key = s3KeyByFileId.get(f.fileObjectId)
+					const displayName =
+						f.displayName?.trim() || (s3Key ? fileNameFromS3Key(s3Key) : null)
 					return {
 						appointmentId: createdAppt.id,
 						fileObjectId: f.fileObjectId,
-						displayName: row.displayName,
+						displayName,
 						documentType: f.notarizationType ?? input.notarizationType,
 						feePhp: f.feePhp ?? null,
 						enpDocumentTypeId: f.enpDocumentTypeId ?? null,
@@ -1000,6 +991,17 @@ export class DocumentReviewRequestsService {
 			currentIndex,
 			completedCount,
 			hasMore: currentIndex < totalDocuments,
+		}
+	}
+
+	private async buildEnpSessionContext(enpUserId: string): Promise<QlegalSessionContext> {
+		const subOrgId = await this.resolveEnpSubOrgId(enpUserId)
+		return {
+			userId: enpUserId,
+			sessionId: "document-review-quote-accept",
+			role: "enp",
+			subOrgIds: [subOrgId],
+			complianceAuditAccess: false,
 		}
 	}
 

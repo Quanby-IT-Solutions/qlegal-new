@@ -21,6 +21,8 @@ interface QuicksignNotarizedPdfActionsProps {
 	registrySynced: boolean
 	/** When false, signatures are still syncing in our DB / DocOnChain. */
 	canAccessNotarized: boolean
+	/** When false, DocOnChain has not published the sealed PDF yet. */
+	notarizedPdfReady?: boolean
 }
 
 export function QuicksignNotarizedPdfActions({
@@ -29,6 +31,7 @@ export function QuicksignNotarizedPdfActions({
 	documentTitle,
 	registrySynced,
 	canAccessNotarized,
+	notarizedPdfReady = false,
 }: QuicksignNotarizedPdfActionsProps) {
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const notarizedPdfBase = `${apiBase}/v1/sessions/meetings/${appointmentId}/documents/${documentFileId}/notarized-pdf`
@@ -62,42 +65,48 @@ export function QuicksignNotarizedPdfActions({
 		}
 	}
 
+	const showPdfActions = canAccessNotarized && notarizedPdfReady
+
 	return (
 		<div className="space-y-2">
 			<p className="text-xs font-medium text-green-600 dark:text-green-500">
 				{!canAccessNotarized
 					? "Syncing signature status from DocOnChain…"
-					: "All signatures complete — use View or Download for the notarized PDF"}
+					: !notarizedPdfReady
+						? "All signatures are in. Waiting for DocOnChain to publish the sealed notarized PDF…"
+						: "Sealed notarized PDF is ready — use View or Download."}
 			</p>
-			<div className="flex flex-wrap gap-2">
-				<Button
-					type="button"
-					size="sm"
-					title="Sealed notarized PDF from DocOnChain"
-					disabled={opening || !canAccessNotarized}
-					onClick={() => void handleViewNotarizedPdf()}
-				>
-					{opening ? "Loading PDF…" : "View"}
-				</Button>
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
-					title="Sealed notarized PDF from DocOnChain"
-					disabled={opening || !canAccessNotarized}
-					onClick={() => void handleDownloadNotarizedPdf()}
-				>
-					Download
-				</Button>
-				{registrySynced ? (
-					<Link
-						href={"/registry" as Route}
-						className={cn(buttonVariants({ variant: "outline", size: "sm" }), "inline-flex")}
+			{showPdfActions ? (
+				<div className="flex flex-wrap gap-2">
+					<Button
+						type="button"
+						size="sm"
+						title="Sealed notarized PDF with electronic notarial certificate"
+						disabled={opening}
+						onClick={() => void handleViewNotarizedPdf()}
 					>
-						Open registry
-					</Link>
-				) : null}
-			</div>
+						{opening ? "Loading PDF…" : "View"}
+					</Button>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						title="Download sealed notarized PDF"
+						disabled={opening}
+						onClick={() => void handleDownloadNotarizedPdf()}
+					>
+						Download
+					</Button>
+					{registrySynced ? (
+						<Link
+							href={"/registry" as Route}
+							className={cn(buttonVariants({ variant: "outline", size: "sm" }), "inline-flex")}
+						>
+							Open registry
+						</Link>
+					) : null}
+				</div>
+			) : null}
 		</div>
 	)
 }

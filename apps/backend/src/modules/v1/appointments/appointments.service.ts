@@ -68,11 +68,6 @@ import type { SessionsService } from "../sessions/sessions.service"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
 import {
-	dedupeAppointmentDocumentLinksByContent,
-	dedupeFileObjectIdsByContent,
-	type AppointmentDocumentLinkRow,
-} from "./lib/dedupe-appointment-document-links"
-import {
 	getMeetingPaymentProvider,
 	isMeetingPaymentDevSimulateAllowed,
 	isMeetingPaymentProviderConfigured,
@@ -644,16 +639,7 @@ export class AppointmentsService {
 				)
 				.orderBy(desc(appointmentDocuments.createdAt))
 
-			const dedupedLinks = dedupeAppointmentDocumentLinksByContent(links)
-			if (dedupedLinks.length < links.length) {
-				await this.pruneDuplicateAppointmentDocumentLinks(
-					appointmentId,
-					links,
-					dedupedLinks.map(l => l.fileObjectId)
-				)
-			}
-
-			const fileIds = [...new Set(dedupedLinks.map(l => l.fileObjectId))]
+			const fileIds = [...new Set(links.map(l => l.fileObjectId))]
 			const qsByFile = new Map<string, { id: string; doconchainProjectUuid: string | null }>()
 			if (fileIds.length > 0) {
 				const qsRows = await db
@@ -681,7 +667,7 @@ export class AppointmentsService {
 				}
 			}
 
-			return dedupedLinks.map((r, idx) => {
+			return links.map((r, idx) => {
 				const qs = qsByFile.get(r.fileObjectId)
 				const mimeRaw = r.mime
 				const mimeStr =
@@ -1684,19 +1670,12 @@ export class AppointmentsService {
 		const fileIds = bookingDocs.map(d => d.fileObjectId)
 		await this.assertAppointmentFiles(ctx.userId, fileIds)
 
-		const fileMetaRows = fileIds.length
-			? await db
-					.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
-					.from(fileObjects)
-					.where(inArray(fileObjects.id, fileIds))
-			: []
-		const metaById = new Map(fileMetaRows.map(r => [r.id, { id: r.id, sha256: r.sha256 }]))
-		const displayNameById = new Map(
-			bookingDocs.map(d => [d.fileObjectId, d.displayName ?? null])
-		)
-		const uniqueFileIds = dedupeFileObjectIdsByContent(fileIds, metaById, displayNameById)
-		const docsById = new Map(bookingDocs.map(d => [d.fileObjectId, d]))
-		const uniqueBookingDocs = uniqueFileIds.map(id => docsById.get(id)!)
+		const seenFileIds = new Set<string>()
+		const uniqueBookingDocs = bookingDocs.filter(doc => {
+			if (seenFileIds.has(doc.fileObjectId)) return false
+			seenFileIds.add(doc.fileObjectId)
+			return true
+		})
 
 		const now = new Date()
 		const [inserted] = await db
@@ -1919,32 +1898,11 @@ export class AppointmentsService {
 				)
 			)
 
-		const deduped = dedupeAppointmentDocumentLinksByContent(rows)
-
 		let total = 0
-		for (const r of deduped) {
+		for (const r of rows) {
 			if (typeof r.feePhp === "number" && r.feePhp > 0) total += Math.floor(r.feePhp)
 		}
 		return total
-	}
-
-	private async pruneDuplicateAppointmentDocumentLinks(
-		appointmentId: string,
-		links: AppointmentDocumentLinkRow[],
-		keepFileObjectIds: string[]
-	): Promise<void> {
-		const keep = new Set(keepFileObjectIds)
-		const removeIds = links.filter(l => !keep.has(l.fileObjectId)).map(l => l.fileObjectId)
-		if (!removeIds.length) return
-
-		await db
-			.delete(appointmentDocuments)
-			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointmentId),
-					inArray(appointmentDocuments.fileObjectId, removeIds)
-				)
-			)
 	}
 
 	private async resolveMeetingPaymentFees(appointmentId: string): Promise<{

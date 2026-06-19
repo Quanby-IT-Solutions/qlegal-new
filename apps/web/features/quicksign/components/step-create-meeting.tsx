@@ -41,6 +41,7 @@ import {
 	useRecordQuicksignIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
 
@@ -94,6 +95,15 @@ interface StepCreateMeetingProps {
 	onSigningModeChange?: (signingMode: SigningMode) => void
 	sessionMode?: QuickSignSessionMode
 	onSessionModeChange?: (sessionMode: QuickSignSessionMode) => void
+}
+
+function ReviewQueueBadge({ reviewQueue }: { reviewQueue: DocumentReviewQuicksignQueue }) {
+	if (reviewQueue.totalDocuments <= 1) return null
+	return (
+		<Badge variant="outline" className="mt-2 text-xs font-normal">
+			Document {reviewQueue.currentIndex} of {reviewQueue.totalDocuments}
+		</Badge>
+	)
 }
 
 function formatSignedAt(iso: string | null): string | null {
@@ -200,6 +210,7 @@ export function StepCreateMeeting({
 		meetingCreated ? (documentFileId ?? undefined) : undefined,
 		{ pollWhileSigning: true }
 	)
+	const appointmentQ = useAppointmentQuery(meetingCreated ? (appointmentId ?? undefined) : undefined)
 	const project = projectQuery.data as QuicksignProject | undefined
 	const meetingSigners = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 
@@ -210,6 +221,11 @@ export function StepCreateMeeting({
 			meetingSigners.signedCount === meetingSigners.totalCount)
 	const signingComplete = allSignersSigned || (project?.signingComplete ?? signingCompleteInitial)
 	const registrySynced = project?.registrySynced ?? registrySyncedInitial
+	const notarizedPdfReady = meetingSigners?.notarizedPdfReady ?? false
+	const isIenSession =
+		ienFromReview ||
+		sessionMode === "in_person" ||
+		appointmentQ.data?.sessionMode === "in_person"
 
 	const enpSignerRow = meetingSigners?.signers.find(s => s.role === "notary")
 	const projectSignatories = project?.signatories
@@ -258,6 +274,7 @@ export function StepCreateMeeting({
 				<CardHeader className="text-center">
 					<div className="text-primary mx-auto mb-2 text-4xl">✓</div>
 					<CardTitle>Meeting Created</CardTitle>
+					{reviewQueue ? <ReviewQueueBadge reviewQueue={reviewQueue} /> : null}
 					<CardDescription>
 						Project <strong>{projectRef}</strong> is ready. An invite was sent to{" "}
 						<strong>{signerEmail || "the signer"}</strong>.
@@ -327,7 +344,7 @@ export function StepCreateMeeting({
 									</p>
 									<p className="text-muted-foreground text-xs leading-relaxed">
 										All required document signatures are complete.
-										{ienFromReview
+										{isIenSession
 											? " Use Complete notarization below so the principal can sign the notarial book."
 											: registrySynced
 												? " This act has been added to your notarial registry."
@@ -340,6 +357,7 @@ export function StepCreateMeeting({
 									documentTitle={documentTitle}
 									registrySynced={registrySynced}
 									canAccessNotarized={allSignersSigned}
+									notarizedPdfReady={notarizedPdfReady}
 								/>
 							</div>
 						</div>
@@ -366,7 +384,7 @@ export function StepCreateMeeting({
 						</div>
 					) : null}
 
-					{!ienFromReview ? (
+					{!isIenSession ? (
 						<div className="space-y-1.5">
 							<Label className="text-xs">Signer join link (hybrid session lobby)</Label>
 							<div className="flex gap-2">
@@ -418,7 +436,7 @@ export function StepCreateMeeting({
 						</div>
 					) : null}
 
-					{ienFromReview && signingComplete && appointmentId && documentFileId ? (
+					{isIenSession && signingComplete && appointmentId && documentFileId ? (
 						<QuicksignEnbSigningSection
 							appointmentId={appointmentId}
 							documentFileId={documentFileId}
@@ -437,7 +455,7 @@ export function StepCreateMeeting({
 						</Button>
 					) : null}
 
-					{!ienFromReview ? (
+					{!isIenSession ? (
 						<div className="flex flex-col gap-2 sm:flex-row">
 							<Button
 								variant="outline"
@@ -464,8 +482,8 @@ export function StepCreateMeeting({
 					</Button>
 
 					<Badge variant="secondary" className="w-fit text-xs">
-						{ienFromReview
-							? "In-person e-sign (no video meeting)"
+						{isIenSession
+							? "In-person e-sign (IEN)"
 							: meeting.date && meeting.time
 								? `Scheduled: ${meeting.date} at ${meeting.time}`
 								: "Available now — hybrid session"}
@@ -479,6 +497,7 @@ export function StepCreateMeeting({
 		<Card className="mx-auto max-w-lg">
 			<CardHeader>
 				<CardTitle>{ienFromReview ? "Send for signing" : "Create Meeting"}</CardTitle>
+				{reviewQueue ? <ReviewQueueBadge reviewQueue={reviewQueue} /> : null}
 				<CardDescription>
 					{ienFromReview
 						? `Send signing links for project ${projectRef}. The principal (${signerEmail || "—"}) signs in person — no video meeting.`
@@ -507,24 +526,30 @@ export function StepCreateMeeting({
 					</div>
 				</div>
 
-				<div className="space-y-1.5">
-					<Label htmlFor="qs-session-mode">Session Mode</Label>
-					<Select
-						value={sessionMode}
-						onValueChange={value => onSessionModeChange?.(value as QuickSignSessionMode)}
-					>
-						<SelectTrigger id="qs-session-mode" className="w-full">
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							{SESSION_MODE_OPTIONS.map(option => (
-								<SelectItem key={option.value} value={option.value}>
-									{option.label}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-				</div>
+				{!ienFromReview ? (
+					<div className="space-y-1.5">
+						<Label htmlFor="qs-session-mode">Session Mode</Label>
+						<Select
+							value={sessionMode}
+							onValueChange={value => onSessionModeChange?.(value as QuickSignSessionMode)}
+						>
+							<SelectTrigger id="qs-session-mode" className="w-full">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{SESSION_MODE_OPTIONS.map(option => (
+									<SelectItem key={option.value} value={option.value}>
+										{option.label}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+				) : (
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						This review is in-person (IEN). Signing links are sent without a video meeting.
+					</p>
+				)}
 
 				<div className="space-y-1.5">
 					<Label htmlFor="qs-notarization-type">Notarization Type</Label>

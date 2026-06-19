@@ -10,6 +10,19 @@ import { setupSwagger } from "@/config/swagger.config"
 
 const logger = new Logger("Bootstrap")
 
+function sleep(ms: number): Promise<void> {
+	return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+function isAddressInUseError(error: unknown): boolean {
+	return (
+		typeof error === "object" &&
+		error !== null &&
+		"code" in error &&
+		(error as NodeJS.ErrnoException).code === "EADDRINUSE"
+	)
+}
+
 /**
  * Configure URI-based API versioning (e.g., /api/v1/*, /api/v2/*)
  */
@@ -25,6 +38,7 @@ function setupVersioning(app: INestApplication): void {
 async function createApplication(): Promise<INestApplication> {
 	logger.log("Creating NestJS application...")
 	const app = await NestFactory.create(AppModule, { bodyParser: false })
+	app.enableShutdownHooks()
 	app.useWebSocketAdapter(new IoAdapter(app))
 	configureCors(app)
 
@@ -51,10 +65,23 @@ async function createApplication(): Promise<INestApplication> {
  */
 async function startApplication(app: INestApplication): Promise<void> {
 	const port = env.PORT
-	await app.listen(port)
+	const maxAttempts = env.NODE_ENV === "development" ? 12 : 1
 
-	logger.log(`Application is running on: http://localhost:${port}`)
-	logger.log(`Environment: ${env.NODE_ENV}`)
+	for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+		try {
+			await app.listen(port)
+			logger.log(`Application is running on: http://localhost:${port}`)
+			logger.log(`Environment: ${env.NODE_ENV}`)
+			return
+		} catch (error) {
+			if (!isAddressInUseError(error) || attempt >= maxAttempts) throw error
+			const delayMs = attempt * 500
+			logger.warn(
+				`Port ${port} busy (watch reload); retrying in ${delayMs}ms (${attempt}/${maxAttempts})…`
+			)
+			await sleep(delayMs)
+		}
+	}
 }
 
 /**

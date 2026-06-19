@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
 	AppointmentAttachment,
@@ -18,7 +18,7 @@ const api = orpc as any
 
 export function useAppointmentAttachmentsQuery(
 	appointmentId: string | undefined,
-	options?: { enabled?: boolean }
+	options?: { enabled?: boolean; refetchIntervalMs?: number | false }
 ) {
 	return useQuery({
 		...api.appointment.listAttachments.queryOptions({
@@ -27,6 +27,7 @@ export function useAppointmentAttachmentsQuery(
 		enabled: Boolean(appointmentId) && options?.enabled !== false,
 		staleTime: 15 * 1000,
 		retry: 1,
+		refetchInterval: options?.refetchIntervalMs === false ? false : options?.refetchIntervalMs,
 	})
 }
 
@@ -291,9 +292,19 @@ export function useCreateMeetingDocumentProjectMutation(appointmentId: string) {
 				fileObjectId: input.fileObjectId,
 				...(input.feePhp !== undefined ? { feePhp: input.feePhp } : {}),
 			}) as Promise<AppointmentAttachment>,
-		onSuccess: async () => {
+		onSuccess: async (_data, variables) => {
 			await queryClient.invalidateQueries({
 				queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSigners.key({
+					input: { meetingId: appointmentId, documentId: variables.fileObjectId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSignerAssignments.key({
+					input: { meetingId: appointmentId, documentId: variables.fileObjectId },
+				}),
 			})
 		},
 	})
@@ -367,8 +378,7 @@ export function useListMeetingDocumentSignersQuery(
 			},
 		}),
 		enabled: Boolean(meetingId && documentId),
-		staleTime: 30 * 1000,
-		placeholderData: keepPreviousData,
+		staleTime: 5 * 1000,
 		refetchOnMount: "always",
 		refetchInterval: query => {
 			if (!options?.pollWhileSigning) return false
@@ -376,10 +386,14 @@ export function useListMeetingDocumentSignersQuery(
 				| {
 						completed?: boolean
 						plotCompletedAt?: string | null
+						doconchainProjectUuid?: string | null
+						totalCount?: number
 						notarizedPdfReady?: boolean
 				  }
 				| undefined
-			if (!data?.plotCompletedAt) return false
+			if (!data?.doconchainProjectUuid) return false
+			if (!data.plotCompletedAt) return 4_000
+			if (data.totalCount === 0) return 4_000
 			if (!data.completed) return 4_000
 			if (!data.notarizedPdfReady) return 4_000
 			return false
