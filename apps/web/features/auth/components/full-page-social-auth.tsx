@@ -88,7 +88,10 @@ function AuthColumnHeading({
 				{badgeLabel}
 			</span>
 			<div className="space-y-1 sm:space-y-2">
-				<h1 className="font-poppins text-2xl font-bold tracking-tight text-[var(--foreground)] sm:text-3xl lg:text-4xl">
+				<h1
+					data-testid="auth-heading"
+					className="font-poppins text-2xl font-bold tracking-tight text-[var(--foreground)] sm:text-3xl lg:text-4xl"
+				>
 					{title}
 				</h1>
 				<p className="font-montserrat text-xs leading-snug text-balance text-[var(--muted-foreground)] sm:hidden">

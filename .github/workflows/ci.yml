@@ -292,7 +292,7 @@ jobs:
         run: pnpm turbo build --filter=@repo/web
         env:
           NEXT_PUBLIC_APP_URL: http://localhost:3001
-          NEXT_PUBLIC_API_BASE_URL: http://localhost:3000/api
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:3001/api
           NEXT_PUBLIC_API_VERSION: "v1"
 
       - name: Prepare standalone server
