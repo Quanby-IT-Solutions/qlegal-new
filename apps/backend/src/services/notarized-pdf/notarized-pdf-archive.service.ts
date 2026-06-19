@@ -287,10 +287,7 @@ export class NotarizedPdfArchiveService {
 			if (this.isValidPdfBuffer(stored) && pdfHasDoconchainNotarialSeal(stored)) return true
 			if (this.isValidPdfBuffer(stored) && pdfHasBlankNotarialTemplateLines(stored)) {
 				await this.clearInvalidStoredNotarizedPdf(projectId)
-			} else if (
-				this.isValidPdfBuffer(stored) &&
-				pdfHasQlegalFooterWithoutDoconchainSeal(stored)
-			) {
+			} else if (this.isValidPdfBuffer(stored) && pdfHasQlegalFooterWithoutDoconchainSeal(stored)) {
 				// Fall through — may still be sealed with compressed certification block
 			} else if (this.isValidPdfBuffer(stored) && this.isSealedNotarizedPdfBytes(stored, false)) {
 				return true
@@ -364,7 +361,8 @@ export class NotarizedPdfArchiveService {
 	): Promise<Buffer | null> {
 		if (row.notarizedFileObjectId) {
 			const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
-			if (this.isValidPdfBuffer(stored) && this.isSealedNotarizedPdfBytes(stored, true)) return stored
+			if (this.isValidPdfBuffer(stored) && this.isSealedNotarizedPdfBytes(stored, true))
+				return stored
 			if (this.isValidPdfBuffer(stored)) {
 				this.log.debug(
 					`Stored notarized PDF is interim (no DocOnChain seal) — refetching project=${projectUuid.slice(0, 8)}…`
@@ -396,7 +394,8 @@ export class NotarizedPdfArchiveService {
 				tryVault: true,
 				forceVaultScan: true,
 			})
-			if (this.isValidPdfBuffer(fromDc) && this.isSealedNotarizedPdfBytes(fromDc, true)) return fromDc
+			if (this.isValidPdfBuffer(fromDc) && this.isSealedNotarizedPdfBytes(fromDc, true))
+				return fromDc
 		}
 
 		return null

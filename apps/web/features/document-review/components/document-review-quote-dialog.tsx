@@ -90,8 +90,7 @@ export function DocumentReviewQuoteDialog({
 		)
 	}
 
-	const quotedLines =
-		request?.files.filter(f => typeof f.feePhp === "number" && f.feePhp > 0) ?? []
+	const quotedLines = request?.files.filter(f => typeof f.feePhp === "number" && f.feePhp > 0) ?? []
 	const isRen = request?.sessionMode === "remote"
 	const scheduleLabel = isRen ? "meeting" : "visit"
 

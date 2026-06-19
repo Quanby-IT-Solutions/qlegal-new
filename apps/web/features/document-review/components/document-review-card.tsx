@@ -152,16 +152,14 @@ export function DocumentReviewCard({
 								</Button>
 							</>
 						)}
-						{r.status === "approved" &&
-							r.approvedPath === "meeting" &&
-							r.approvedAppointmentId && (
-								<Link
-									href={`/appointments/${r.approvedAppointmentId}/lobby`}
-									className={buttonVariants({ size: "sm" })}
-								>
-									Open lobby
-								</Link>
-							)}
+						{r.status === "approved" && r.approvedPath === "meeting" && r.approvedAppointmentId && (
+							<Link
+								href={`/appointments/${r.approvedAppointmentId}/lobby`}
+								className={buttonVariants({ size: "sm" })}
+							>
+								Open lobby
+							</Link>
+						)}
 					</div>
 				</div>
 
@@ -215,7 +213,9 @@ export function DocumentReviewCard({
 				{r.status === "approved" && r.approvedPath === "quicksign" && (
 					<ReviewCallout className="border-primary/20 bg-primary/5">
 						<p className="font-medium">
-							{isEnp ? "IEN quote accepted — QuickSign ready" : "Approved for in-person notarization"}
+							{isEnp
+								? "IEN quote accepted — QuickSign ready"
+								: "Approved for in-person notarization"}
 						</p>
 						<p className="text-muted-foreground mt-0.5">
 							{isEnp

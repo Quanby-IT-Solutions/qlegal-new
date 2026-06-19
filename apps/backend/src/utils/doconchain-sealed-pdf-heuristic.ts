@@ -80,7 +80,10 @@ export function pdfHasQlegalFooterWithoutDoconchainSeal(pdf: Buffer): boolean {
  * When DocOnChain reports Document Completed, trust that signal if the PDF is not
  * clearly an interim template (seal text may live in compressed streams we cannot scan).
  */
-export function isAcceptableSealedNotarizedPdf(pdf: Buffer, trustDoconchainPublished = false): boolean {
+export function isAcceptableSealedNotarizedPdf(
+	pdf: Buffer,
+	trustDoconchainPublished = false
+): boolean {
 	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return false
 	if (pdfHasDoconchainNotarialSeal(pdf)) return true
 	if (pdfHasBlankNotarialTemplateLines(pdf)) return false

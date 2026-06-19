@@ -634,8 +634,7 @@ export class DocumentReviewRequestsService {
 			await db.insert(appointmentDocuments).values(
 				fileLinks.map(f => {
 					const s3Key = s3KeyByFileId.get(f.fileObjectId)
-					const displayName =
-						f.displayName?.trim() || (s3Key ? fileNameFromS3Key(s3Key) : null)
+					const displayName = f.displayName?.trim() || (s3Key ? fileNameFromS3Key(s3Key) : null)
 					return {
 						appointmentId: createdAppt.id,
 						fileObjectId: f.fileObjectId,

@@ -36,12 +36,12 @@ import {
 import { Spinner } from "@/core/components/ui/spinner"
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import {
 	useListQuicksignIenAttestationsQuery,
 	useRecordQuicksignIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
-import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
 
@@ -210,7 +210,9 @@ export function StepCreateMeeting({
 		meetingCreated ? (documentFileId ?? undefined) : undefined,
 		{ pollWhileSigning: true }
 	)
-	const appointmentQ = useAppointmentQuery(meetingCreated ? (appointmentId ?? undefined) : undefined)
+	const appointmentQ = useAppointmentQuery(
+		meetingCreated ? (appointmentId ?? undefined) : undefined
+	)
 	const project = projectQuery.data as QuicksignProject | undefined
 	const meetingSigners = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 
@@ -223,9 +225,7 @@ export function StepCreateMeeting({
 	const registrySynced = project?.registrySynced ?? registrySyncedInitial
 	const notarizedPdfReady = meetingSigners?.notarizedPdfReady ?? false
 	const isIenSession =
-		ienFromReview ||
-		sessionMode === "in_person" ||
-		appointmentQ.data?.sessionMode === "in_person"
+		ienFromReview || sessionMode === "in_person" || appointmentQ.data?.sessionMode === "in_person"
 
 	const enpSignerRow = meetingSigners?.signers.find(s => s.role === "notary")
 	const projectSignatories = project?.signatories

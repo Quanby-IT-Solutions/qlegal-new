@@ -274,9 +274,7 @@ export function buildQuickSignStateFromProject(
 		registrySynced: samePersisted ? (persisted.registrySynced ?? false) : false,
 		reviewQueue: samePersisted ? (persisted.reviewQueue ?? null) : null,
 		ienFromReview:
-			samePersisted && (persisted.ienFromReview || persisted.reviewQueue)
-				? true
-				: false,
+			samePersisted && (persisted.ienFromReview || persisted.reviewQueue) ? true : false,
 	}
 }
 

@@ -599,9 +599,9 @@ function DocumentInstrumentCard({
 							</p>
 						) : preparingNotarized ? (
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								All signatures are in. Waiting for DocOnChain to finish notarization and publish
-								the sealed document — View and Download will appear here when ready (usually
-								within a minute).
+								All signatures are in. Waiting for DocOnChain to finish notarization and publish the
+								sealed document — View and Download will appear here when ready (usually within a
+								minute).
 							</p>
 						) : notarizedPdfReady ? (
 							<>
@@ -838,9 +838,7 @@ export function SessionDocumentsPanel({
 	const participantsQ = useMeetingSignerParticipantsQuery(appointmentId)
 	const items = React.useMemo(() => {
 		const raw = (q.data as AppointmentAttachment[] | undefined) ?? []
-		return [...raw].sort(
-			(a, b) => new Date(b.linkedAt).getTime() - new Date(a.linkedAt).getTime()
-		)
+		return [...raw].sort((a, b) => new Date(b.linkedAt).getTime() - new Date(a.linkedAt).getTime())
 	}, [q.data])
 	const bookedTypes = (bookedTypesQ.data as AppointmentBookedDocumentType[] | undefined) ?? []
 	const hasBookedSections = bookedTypes.length > 0
