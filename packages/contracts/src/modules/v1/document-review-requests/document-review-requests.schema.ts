@@ -140,11 +140,6 @@ export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.ex
 	declineReason: z.string().min(1).max(2000),
 })
 
-export const AcceptDocumentReviewQuoteResponseSchema = z.object({
-	reviewRequest: DocumentReviewRequestSchema,
-	appointment: AppointmentSchema,
-})
-
 export const ApproveDocumentReviewQuicksignBootstrapSchema = z.object({
 	quicksignProjectId: z.string(),
 	documentFileId: z.string(),
@@ -154,6 +149,12 @@ export const ApproveDocumentReviewQuicksignBootstrapSchema = z.object({
 	clientFirstName: z.string(),
 	clientLastName: z.string(),
 	notarizationType: AppointmentNotarizationTypeEnum,
+})
+
+export const AcceptDocumentReviewQuoteResponseSchema = z.object({
+	reviewRequest: DocumentReviewRequestSchema,
+	appointment: AppointmentSchema.nullable(),
+	quicksign: ApproveDocumentReviewQuicksignBootstrapSchema.nullable().optional(),
 })
 
 export const ApproveDocumentReviewRequestResponseSchema = z.object({

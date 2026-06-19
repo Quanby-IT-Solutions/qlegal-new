@@ -144,11 +144,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const hasNoSignersSelected = signerUserIds.length === 0
 
 	const showSignDocument =
-		hasDoconchainProject &&
-		isDocumentPlotted &&
-		isCurrentUserSigner &&
-		!currentUserSigned &&
-		!allSignersDone
+		hasDoconchainProject && isDocumentPlotted && isUsersTurnToSign && !allSignersDone
 
 	const handleSignersChange = React.useCallback(
 		async (userIds: string[], roles: Record<string, SignerRole>) => {

@@ -12,7 +12,7 @@ export default function FindNotaryPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Find a Notary"
-				description="Search for an electronic notary public, upload your document, and send it for remote (REN) review. Your notary will validate it, send a quote, and schedule a video session after you accept."
+				description="Search for an electronic notary public, upload your document, and choose remote (REN) or in-person (IEN) review. Your notary validates the document and either sends a quote for a video session or approves it for QuickSign."
 			/>
 			<NotaryDirectoryContent />
 		</div>

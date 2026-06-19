@@ -46,7 +46,7 @@ export function selectAppointmentList(data: unknown): AppointmentListResponse | 
 }
 
 export function useAppointmentQuery(appointmentId: string | undefined) {
-	return useQuery({
+	return useQuery<Appointment>({
 		...api.appointment.get.queryOptions({
 			input: { id: appointmentId ?? "__none__" },
 		}),

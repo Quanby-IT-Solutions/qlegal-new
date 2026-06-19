@@ -16,6 +16,8 @@ import { LandingAdminLoginDialog } from "@/features/landing/components/landing-a
 import { LandingSuperAdminLoginDialog } from "@/features/landing/components/landing-super-admin-login-dialog"
 import { env } from "@/env"
 
+const AUTH_HOME_HREF = "/" as Route
+
 interface SSOErrorDetails {
 	message: string
 	code?: string
@@ -64,16 +66,24 @@ function AuthColumnHeading({
 		heading === "Welcome back" ? (
 			<>
 				Welcome back to{" "}
-				<span className="bg-gradient-to-r from-[var(--primary)] via-[var(--accent)] to-[var(--secondary)] bg-clip-text text-transparent">
+				<Link
+					href={AUTH_HOME_HREF}
+					aria-label="Go to QLegal home"
+					className="rounded-md bg-gradient-to-r from-[var(--primary)] via-[var(--accent)] to-[var(--secondary)] bg-clip-text text-transparent transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:outline-none"
+				>
 					QLegal
-				</span>
+				</Link>
 			</>
 		) : (
 			<>
 				Create your{" "}
-				<span className="bg-gradient-to-r from-[var(--primary)] via-[var(--accent)] to-[var(--secondary)] bg-clip-text text-transparent">
+				<Link
+					href={AUTH_HOME_HREF}
+					aria-label="Go to QLegal home"
+					className="rounded-md bg-gradient-to-r from-[var(--primary)] via-[var(--accent)] to-[var(--secondary)] bg-clip-text text-transparent transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:outline-none"
+				>
 					QLegal
-				</span>{" "}
+				</Link>{" "}
 				account
 			</>
 		)
@@ -88,7 +98,10 @@ function AuthColumnHeading({
 				{badgeLabel}
 			</span>
 			<div className="space-y-1 sm:space-y-2">
-				<h1 className="font-poppins text-2xl font-bold tracking-tight text-[var(--foreground)] sm:text-3xl lg:text-4xl">
+				<h1
+					data-testid="auth-heading"
+					className="font-poppins text-2xl font-bold tracking-tight text-[var(--foreground)] sm:text-3xl lg:text-4xl"
+				>
 					{title}
 				</h1>
 				<p className="font-montserrat text-xs leading-snug text-balance text-[var(--muted-foreground)] sm:hidden">

@@ -1,6 +1,8 @@
 import {
+	isAcceptableSealedNotarizedPdf,
 	looksLikePdfMissingDoconchainNotarialSeal,
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
+	pdfHasDoconchainNotarialSeal,
 } from "./doconchain-sealed-pdf-heuristic"
 
 describe("looksLikePdfMissingDoconchainNotarialSeal", () => {
@@ -26,5 +28,24 @@ describe("looksLikePdfMissingDoconchainNotarialSeal", () => {
 	it("strict mode rejects unknown PDFs without seal markers", () => {
 		const fakePdf = Buffer.from(`%PDF-1.4\n…signed body only…\n`)
 		expect(looksLikePdfStrictlyMissingDoconchainNotarialSeal(fakePdf)).toBe(true)
+	})
+
+	it("pdfHasDoconchainNotarialSeal requires readable seal markers", () => {
+		const sealed = Buffer.from(`%PDF-1.4\nELECTRONIC NOTARY PUBLIC\n`)
+		const interim = Buffer.from(`%PDF-1.4\nDoc. No. 57;\nPage No. 57;\n`)
+		expect(pdfHasDoconchainNotarialSeal(sealed)).toBe(true)
+		expect(pdfHasDoconchainNotarialSeal(interim)).toBe(false)
+	})
+
+	it("isAcceptableSealedNotarizedPdf trusts DocOnChain when streams are compressed", () => {
+		const compressedLike = Buffer.from(`%PDF-1.4\n/Filter/FlateDecode\n`)
+		expect(isAcceptableSealedNotarizedPdf(compressedLike, false)).toBe(false)
+		expect(isAcceptableSealedNotarizedPdf(compressedLike, true)).toBe(true)
+	})
+
+	it("accepts ENB-footer PDF when DocOnChain publish is trusted (seal may be compressed)", () => {
+		const enbStamped = Buffer.from(`%PDF-1.4\nqlegal-notarial-book-footer\nDoc. No. 57;\n`)
+		expect(isAcceptableSealedNotarizedPdf(enbStamped, false)).toBe(false)
+		expect(isAcceptableSealedNotarizedPdf(enbStamped, true)).toBe(true)
 	})
 })

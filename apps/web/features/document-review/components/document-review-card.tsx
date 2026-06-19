@@ -30,7 +30,6 @@ interface DocumentReviewCardProps {
 	onReviewQuote?: (request: DocumentReviewRequest) => void
 	onSendQuote?: (request: DocumentReviewRequest) => void
 	onReject?: (request: DocumentReviewRequest) => void
-	onApproveIen?: (request: DocumentReviewRequest) => void
 }
 
 function formatTimestamp(iso: string | Date): string {
@@ -59,7 +58,6 @@ export function DocumentReviewCard({
 	onReviewQuote,
 	onSendQuote,
 	onReject,
-	onApproveIen,
 }: DocumentReviewCardProps) {
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
@@ -144,23 +142,13 @@ export function DocumentReviewCard({
 								Cancel
 							</Button>
 						)}
-						{isEnp && r.status === "pending" && r.sessionMode === "remote" && (
+						{isEnp && r.status === "pending" && (
 							<>
 								<Button size="sm" variant="outline" onClick={() => onReject?.(r)}>
 									Reject
 								</Button>
 								<Button size="sm" onClick={() => onSendQuote?.(r)}>
 									Send quote
-								</Button>
-							</>
-						)}
-						{isEnp && r.status === "pending" && r.sessionMode !== "remote" && (
-							<>
-								<Button size="sm" variant="outline" onClick={() => onReject?.(r)}>
-									Reject
-								</Button>
-								<Button size="sm" onClick={() => onApproveIen?.(r)}>
-									Approve (IEN)
 								</Button>
 							</>
 						)}
@@ -181,9 +169,13 @@ export function DocumentReviewCard({
 							{isEnp ? "Awaiting client acceptance" : "Quote ready for your review"}
 						</p>
 						<p className="text-muted-foreground mt-0.5">
-							{r.quoteScheduledAt
-								? `Proposed meeting ${formatSlotIso(r.quoteScheduledAt)}`
-								: "Meeting time to be coordinated after acceptance"}
+							{r.sessionMode === "remote"
+								? r.quoteScheduledAt
+									? `Proposed meeting ${formatSlotIso(r.quoteScheduledAt)}`
+									: "Meeting time to be coordinated after acceptance"
+								: r.quoteScheduledAt
+									? `Proposed visit ${formatSlotIso(r.quoteScheduledAt)}`
+									: "Visit time to be coordinated after acceptance"}
 						</p>
 						{r.quoteNotes ? (
 							<p className="text-muted-foreground mt-1.5 whitespace-pre-wrap">{r.quoteNotes}</p>
@@ -218,16 +210,30 @@ export function DocumentReviewCard({
 					</ReviewCallout>
 				)}
 
-				{r.status === "approved" && r.approvedPath === "quicksign" && isEnp && (
+				{r.status === "approved" && r.approvedPath === "quicksign" && (
 					<ReviewCallout className="border-primary/20 bg-primary/5">
-						QuickSign (in-person) queue
-						{r.quicksignQueue
-							? ` — document ${r.quicksignQueue.currentIndex} of ${r.quicksignQueue.totalDocuments}`
-							: ""}
-						.{" "}
-						<Link className="font-medium underline underline-offset-2" href="/quicksign">
-							Continue in QuickSign
-						</Link>
+						<p className="font-medium">
+							{isEnp
+								? "IEN quote accepted — QuickSign ready"
+								: "Approved for in-person notarization"}
+						</p>
+						<p className="text-muted-foreground mt-0.5">
+							{isEnp
+								? "Open QuickSign when the client is with you at the office."
+								: "Visit your notary at the agreed time. They will complete signing in QuickSign."}
+						</p>
+						{isEnp ? (
+							<p className="mt-1.5">
+								QuickSign queue
+								{r.quicksignQueue
+									? ` — document ${r.quicksignQueue.currentIndex} of ${r.quicksignQueue.totalDocuments}`
+									: ""}
+								.{" "}
+								<Link className="font-medium underline underline-offset-2" href="/quicksign">
+									Continue in QuickSign
+								</Link>
+							</p>
+						) : null}
 					</ReviewCallout>
 				)}
 

@@ -16,7 +16,6 @@ import {
 	useDocumentReviewRequestsQuery,
 	type DocumentReviewRequest,
 } from "../api/document-review.hooks"
-import { ApproveReviewDialog } from "./approve-review-dialog"
 import { DocumentReviewCard } from "./document-review-card"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
@@ -46,7 +45,6 @@ export function DocumentReviewsContent() {
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
 
 	const [activeTab, setActiveTab] = React.useState<StatusTab>("all")
-	const [approveTarget, setApproveTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [quoteTarget, setQuoteTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [reviewQuoteTarget, setReviewQuoteTarget] = React.useState<DocumentReviewRequest | null>(
 		null
@@ -134,18 +132,12 @@ export function DocumentReviewsContent() {
 								onReviewQuote={setReviewQuoteTarget}
 								onSendQuote={setQuoteTarget}
 								onReject={setRejectTarget}
-								onApproveIen={setApproveTarget}
 							/>
 						))
 					)}
 				</TabsContent>
 			</Tabs>
 
-			<ApproveReviewDialog
-				request={approveTarget}
-				open={approveTarget !== null}
-				onOpenChange={open => !open && setApproveTarget(null)}
-			/>
 			<SendReviewQuoteDialog
 				request={quoteTarget}
 				open={quoteTarget !== null}

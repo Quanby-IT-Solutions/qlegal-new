@@ -58,7 +58,7 @@ export const documentReviewRequestsContract = {
 		.route({
 			method: "POST",
 			path: "/document-review-requests/{id}/send-quote",
-			summary: "ENP accepts a valid REN review and sends a per-document quote to the client",
+			summary: "ENP validates the review and sends a per-document quote to the client",
 			tags: ["Document Review Requests"],
 		})
 		.input(SendDocumentReviewQuoteSchema)
@@ -68,7 +68,7 @@ export const documentReviewRequestsContract = {
 		.route({
 			method: "POST",
 			path: "/document-review-requests/{id}/accept-quote",
-			summary: "Client accepts the ENP quote; a confirmed REN meeting is created",
+			summary: "Client accepts the ENP quote (REN meeting or IEN QuickSign)",
 			tags: ["Document Review Requests"],
 		})
 		.input(DocumentReviewRequestIdSchema)

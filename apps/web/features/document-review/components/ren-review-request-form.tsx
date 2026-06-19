@@ -10,6 +10,13 @@ import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
@@ -17,7 +24,32 @@ import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import type { NotaryProfile } from "@/features/notary-directory/lib/fixtures"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
+import type { WizardSessionMode } from "../lib/constants"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
+
+const REVIEW_SESSION_MODES = [
+	{
+		value: "remote" as const,
+		label: "Remote (REN)",
+		description:
+			"Your notary validates the document, sends a quote, and schedules a video session. After you accept, you join the lobby and sign during the remote meeting.",
+	},
+	{
+		value: "in_person" as const,
+		label: "In-person (IEN)",
+		description:
+			"Your notary validates the document and approves it for in-person electronic notarization. Signing continues in QuickSign at the notary's office.",
+	},
+] satisfies { value: WizardSessionMode; label: string; description: string }[]
+
+function availableSessionModes(notary: NotaryProfile): typeof REVIEW_SESSION_MODES {
+	const modes = notary.availableModes
+	if (!modes.length) return [...REVIEW_SESSION_MODES]
+	return REVIEW_SESSION_MODES.filter(option => {
+		if (option.value === "remote") return modes.includes("remote")
+		return modes.includes("in-person")
+	})
+}
 
 interface RenReviewRequestFormProps {
 	notary: NotaryProfile
@@ -37,9 +69,23 @@ function mutationErrorMessage(error: unknown): string {
 
 export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenReviewRequestFormProps) {
 	const router = useRouter()
+	const sessionModeOptions = React.useMemo(() => availableSessionModes(notary), [notary])
+	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode>(
+		sessionModeOptions[0]?.value ?? "remote"
+	)
 	const [title, setTitle] = React.useState("")
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
+	const [docsUploading, setDocsUploading] = React.useState(false)
+
+	React.useEffect(() => {
+		if (!sessionModeOptions.some(option => option.value === sessionMode)) {
+			setSessionMode(sessionModeOptions[0]?.value ?? "remote")
+		}
+	}, [sessionMode, sessionModeOptions])
+
+	const selectedMode =
+		sessionModeOptions.find(option => option.value === sessionMode) ?? sessionModeOptions[0]
 
 	const createMutation = useCreateDocumentReviewRequestMutation()
 	const profileQ = useAuthProfileMeQuery()
@@ -50,14 +96,14 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!kycVerified || !isValid || createMutation.isPending) return
+		if (!kycVerified || !isValid || createMutation.isPending || docsUploading) return
 
 		try {
 			await createMutation.mutateAsync({
 				enpId: notary.id,
 				title: title.trim(),
 				note: note.trim() || undefined,
-				sessionMode: "remote",
+				sessionMode,
 				documentTypeIds: [],
 				documents: uploadedDocs.map(doc => ({
 					fileObjectId: doc.fileObjectId,
@@ -85,20 +131,43 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 		<Card>
 			<CardHeader>
 				<CardTitle className="text-sm">
-					Send for REN review — {notary.firstName} {notary.lastName}
+					Send for review — {notary.firstName} {notary.lastName}
 				</CardTitle>
 			</CardHeader>
 			<CardContent>
 				<form onSubmit={handleSubmit} className="space-y-4">
-					<p className="text-muted-foreground text-xs leading-relaxed">
-						Upload your document for review. Your notary will validate it, set the notarial service
-						and fee in a quote, and schedule a remote session after you accept.
-					</p>
+					{sessionModeOptions.length > 1 ? (
+						<div className="space-y-1.5">
+							<Label htmlFor="review-session-mode">Notarization mode</Label>
+							<Select
+								value={sessionMode}
+								onValueChange={v => setSessionMode(v as WizardSessionMode)}
+							>
+								<SelectTrigger id="review-session-mode" className="w-full">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									{sessionModeOptions.map(option => (
+										<SelectItem key={option.value} value={option.value}>
+											{option.label}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
+					) : selectedMode ? (
+						<p className="text-muted-foreground text-xs font-medium">{selectedMode.label}</p>
+					) : null}
+					{selectedMode ? (
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							{selectedMode.description}
+						</p>
+					) : null}
 
 					<div className="space-y-1.5">
-						<Label htmlFor="ren-title">Title</Label>
+						<Label htmlFor="review-title">Title</Label>
 						<Input
-							id="ren-title"
+							id="review-title"
 							placeholder="e.g. Affidavit of loss, SPA, deed of sale"
 							value={title}
 							onChange={e => setTitle(e.target.value)}
@@ -107,9 +176,9 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 					</div>
 
 					<div className="space-y-1.5">
-						<Label htmlFor="ren-note">Notes (optional)</Label>
+						<Label htmlFor="review-note">Notes (optional)</Label>
 						<Textarea
-							id="ren-note"
+							id="review-note"
 							placeholder="Anything the notary should know before reviewing…"
 							value={note}
 							onChange={e => setNote(e.target.value)}
@@ -123,6 +192,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 							notaryId={notary.id}
 							uploaded={uploadedDocs}
 							onChange={setUploadedDocs}
+							onUploadingChange={setDocsUploading}
 						/>
 					</div>
 
@@ -130,8 +200,15 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 						<Button type="button" variant="outline" onClick={onCancel}>
 							Cancel
 						</Button>
-						<Button type="submit" disabled={!kycVerified || !isValid || createMutation.isPending}>
-							{createMutation.isPending ? "Sending…" : "Send for review"}
+						<Button
+							type="submit"
+							disabled={!kycVerified || !isValid || createMutation.isPending || docsUploading}
+						>
+							{createMutation.isPending
+								? "Sending…"
+								: docsUploading
+									? "Uploading…"
+									: "Send for review"}
 						</Button>
 					</div>
 				</form>

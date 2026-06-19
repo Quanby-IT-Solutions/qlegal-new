@@ -181,10 +181,10 @@ export function NotaryDirectoryContent() {
 			<Dialog open={bookingNotary !== null} onOpenChange={open => !open && setBookingNotary(null)}>
 				<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
 					<DialogHeader>
-						<DialogTitle>Remote notarization (REN)</DialogTitle>
+						<DialogTitle>Send document for review</DialogTitle>
 						<DialogDescription>
-							Upload your document for review. Your notary will validate it, send a quote, and
-							schedule a video session after you accept.
+							Choose remote (REN) or in-person (IEN) notarization, upload your document, and send it
+							to the notary for validation.
 						</DialogDescription>
 					</DialogHeader>
 					{bookingNotary && (
