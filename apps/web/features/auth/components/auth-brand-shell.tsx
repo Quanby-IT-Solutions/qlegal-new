@@ -1,10 +1,15 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import Image from "next/image"
+import Link from "next/link"
 import { motion } from "motion/react"
 
+import { Logo } from "@/core/components/logo"
 import { useThemeTransition } from "@/core/context/theme-provider"
+
+const AUTH_HOME_HREF = "/" as Route
 
 interface AuthBrandShellProps {
 	children: React.ReactNode
@@ -67,6 +72,15 @@ export function AuthBrandShell({ children, footer, desktopAlign = "start" }: Aut
 
 			<div className="pointer-events-none absolute inset-y-0 left-[8%] hidden w-px bg-red-500/10 lg:block" />
 			<div className="pointer-events-none absolute inset-y-0 left-[8.2%] hidden w-px bg-red-500/5 lg:block" />
+
+			<div className="absolute top-4 left-4 z-50 lg:hidden sm:top-6 sm:left-6">
+				<Logo
+					href={AUTH_HOME_HREF}
+					text="QLegal"
+					size="sm"
+					className="bg-background/70 px-2 py-1 text-sm shadow-sm backdrop-blur"
+				/>
+			</div>
 
 			{/* Top Right Header for Theme Switcher */}
 			<div className="absolute top-4 right-4 z-50 sm:top-6 sm:right-6">
@@ -198,14 +212,20 @@ export function AuthBrandShell({ children, footer, desktopAlign = "start" }: Aut
 						transition={{ type: "spring", stiffness: 100, damping: 18 }}
 						className="flex flex-col gap-4"
 					>
-						<Image
-							src="/qlegal_long.png"
-							alt="Q LEGAL Logo"
-							width={320}
-							height={90}
-							priority
-							className="h-16 w-auto object-contain brightness-0 drop-shadow-[0_4px_12px_rgba(0,0,0,0.3)] invert md:h-20"
-						/>
+						<Link
+							href={AUTH_HOME_HREF}
+							aria-label="Go to QLegal home"
+							className="w-fit rounded-md transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0414] focus-visible:outline-none"
+						>
+							<Image
+								src="/qlegal_long.png"
+								alt="Q LEGAL Logo"
+								width={320}
+								height={90}
+								priority
+								className="h-16 w-auto object-contain brightness-0 drop-shadow-[0_4px_12px_rgba(0,0,0,0.3)] invert md:h-20"
+							/>
+						</Link>
 					</motion.div>
 
 					<div className="space-y-4 md:space-y-6">
