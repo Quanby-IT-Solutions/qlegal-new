@@ -73,7 +73,7 @@ export function AuthBrandShell({ children, footer, desktopAlign = "start" }: Aut
 			<div className="pointer-events-none absolute inset-y-0 left-[8%] hidden w-px bg-red-500/10 lg:block" />
 			<div className="pointer-events-none absolute inset-y-0 left-[8.2%] hidden w-px bg-red-500/5 lg:block" />
 
-			<div className="absolute top-4 left-4 z-50 lg:hidden sm:top-6 sm:left-6">
+			<div className="absolute top-4 left-4 z-50 sm:top-6 sm:left-6 lg:hidden">
 				<Logo
 					href={AUTH_HOME_HREF}
 					text="QLegal"
