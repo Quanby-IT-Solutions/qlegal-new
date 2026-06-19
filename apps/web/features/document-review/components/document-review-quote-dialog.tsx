@@ -139,8 +139,7 @@ export function DocumentReviewQuoteDialog({
 										<p className="truncate font-medium">{line.displayName ?? "Document"}</p>
 										<p className="text-muted-foreground text-xs">
 											{line.notarizationType
-												? (NOTARIZATION_TYPE_LABELS[line.notarizationType] ??
-													line.notarizationType)
+												? (NOTARIZATION_TYPE_LABELS[line.notarizationType] ?? line.notarizationType)
 												: "Notarial act"}
 										</p>
 									</div>

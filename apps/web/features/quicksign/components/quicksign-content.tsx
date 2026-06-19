@@ -47,8 +47,8 @@ import {
 	supportsPreSignedNotarization,
 	WIZARD_STEPS,
 	type FixtureFailure,
-	type QuickSignState,
 	type NotarizationType,
+	type QuickSignState,
 	type WizardStep,
 } from "../lib/fixtures"
 import { formatQuicksignProjectLabel, getQuicksignErrorDetails } from "../lib/quicksign-error"

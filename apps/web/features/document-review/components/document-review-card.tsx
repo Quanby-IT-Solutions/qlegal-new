@@ -16,8 +16,8 @@ import {
 	formatBytes,
 	formatSlotIso,
 	notarizationLabel,
-	reviewStatusLabel,
 	REVIEW_STATUS_VARIANT,
+	reviewStatusLabel,
 	sessionModeLabel,
 } from "../lib/constants"
 import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
@@ -42,20 +42,9 @@ function hasQuotedFees(request: DocumentReviewRequest): boolean {
 	return request.files.some(f => typeof f.feePhp === "number" && f.feePhp > 0)
 }
 
-function ReviewCallout({
-	children,
-	className,
-}: {
-	children: React.ReactNode
-	className?: string
-}) {
+function ReviewCallout({ children, className }: { children: React.ReactNode; className?: string }) {
 	return (
-		<div
-			className={cn(
-				"rounded-lg border px-3 py-2.5 text-xs leading-relaxed",
-				className
-			)}
-		>
+		<div className={cn("rounded-lg border px-3 py-2.5 text-xs leading-relaxed", className)}>
 			{children}
 		</div>
 	)
@@ -75,8 +64,7 @@ export function DocumentReviewCard({
 		action: "view" | "download"
 	} | null>(null)
 
-	const isQuoted =
-		r.status === "quote_sent" || (r.status === "approved" && hasQuotedFees(r))
+	const isQuoted = r.status === "quote_sent" || (r.status === "approved" && hasQuotedFees(r))
 	const quotedTotal =
 		typeof r.quoteTotalPhp === "number" && r.quoteTotalPhp > 0 ? r.quoteTotalPhp : null
 	const partyLine = isEnp ? `From ${r.clientName}` : `To ${r.enpName}`
@@ -269,10 +257,7 @@ export function DocumentReviewCard({
 							const anyBusy = fileBusy !== null
 							const showQuote = isQuoted && typeof f.feePhp === "number" && f.feePhp > 0
 							return (
-								<li
-									key={f.fileObjectId}
-									className="flex items-center gap-3 px-3 py-2.5 text-xs"
-								>
+								<li key={f.fileObjectId} className="flex items-center gap-3 px-3 py-2.5 text-xs">
 									<div className="min-w-0 flex-1">
 										<p className="truncate font-medium">{f.displayName ?? "Document"}</p>
 										<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">

@@ -1,5 +1,5 @@
-import type { Metadata } from "next"
 import { Suspense } from "react"
+import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
 import { EnbAccessPageContent } from "@/features/enb-access/components/enb-access-page-content"

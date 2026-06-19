@@ -412,7 +412,9 @@ export class DocumentReviewRequestsService {
 		}
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
 		const primaryNotarizationType =
-			row.notarizationType ?? fileLinks.find(f => f.notarizationType)?.notarizationType ?? "acknowledgment"
+			row.notarizationType ??
+			fileLinks.find(f => f.notarizationType)?.notarizationType ??
+			"acknowledgment"
 
 		if (row.sessionMode === "remote") {
 			const scheduledAt = this.resolveQuoteMeetingTime(row)

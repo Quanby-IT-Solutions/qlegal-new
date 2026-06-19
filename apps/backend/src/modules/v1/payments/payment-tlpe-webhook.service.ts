@@ -75,8 +75,7 @@ export class PaymentTlpeWebhookService {
 
 		const now = new Date()
 		const shouldStoreExternalId =
-			Boolean(transactionId) &&
-			(!intent.externalId || intent.externalId === intent.id)
+			Boolean(transactionId) && (!intent.externalId || intent.externalId === intent.id)
 		await db
 			.update(paymentIntents)
 			.set({
@@ -108,7 +107,9 @@ export class PaymentTlpeWebhookService {
 
 			const payload = { requestId, status: "succeeded" as const }
 			const eventType =
-				intent.purpose === "ctc_request" ? "signed:ctc-payment-updated" : "enb-access:payment-updated"
+				intent.purpose === "ctc_request"
+					? "signed:ctc-payment-updated"
+					: "enb-access:payment-updated"
 			this.events.emitToUser(request.requesterUserId, eventType, payload)
 			if (request.enpUserId !== request.requesterUserId) {
 				this.events.emitToUser(request.enpUserId, eventType, payload)

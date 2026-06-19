@@ -73,7 +73,7 @@ export const CreateQuicksignProjectSchema = z.object({
 			firstName: z.string().min(1).max(120),
 			lastName: z.string().min(1).max(120),
 			email: z.string().email(),
-	})
+		})
 		.optional(),
 	enpDocumentTypeIds: z.array(z.string().min(1)).min(1).max(10).optional(),
 	signingMode: SigningModeEnum.default("live").optional(),

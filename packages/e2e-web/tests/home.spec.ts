@@ -1,15 +1,17 @@
-import { expect, test } from "@playwright/test"
+import { test } from "@playwright/test"
 
-import { continueWithGoogleButton, expectLoginPageReady } from "./auth-helpers"
+import { continueWithGoogleButton, expectLandingPageReady, expectLoginPageReady } from "./auth-helpers"
 
 test.describe("home page", () => {
-	test("unauthenticated users are redirected to /login", async ({ page }) => {
+	test("landing page loads for unauthenticated users", async ({ page }) => {
 		await page.goto("/")
-		await expectLoginPageReady(page)
+		await expectLandingPageReady(page)
 	})
 
-	test("login page exposes Continue with Google", async ({ page }) => {
+	test("Sign in navigates to login with Continue with Google", async ({ page }) => {
 		await page.goto("/")
-		await expect(continueWithGoogleButton(page)).toBeVisible()
+		await page.getByRole("link", { name: /^sign in$/i }).first().click()
+		await expectLoginPageReady(page)
+		await continueWithGoogleButton(page).waitFor({ state: "visible" })
 	})
 })

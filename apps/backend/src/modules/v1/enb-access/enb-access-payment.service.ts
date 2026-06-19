@@ -2,23 +2,23 @@ import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray } from "drizzle-orm"
 
+import type { CreateCtcPaymentResult, CtcPaymentStatus } from "@repo/contracts"
 import { enbAccessRequests, paymentIntents, users } from "@repo/db/schema"
-import type { CtcPaymentStatus, CreateCtcPaymentResult } from "@repo/contracts"
 
-import { db } from "@/common/database/database.client"
-import { env } from "@/config/env.config"
-import { computeMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
-import { EventsService } from "@/modules/v1/events/events.service"
-import { TlpeService } from "@/services/tlpe/tlpe.service"
-import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
 import {
 	isTlpeBrandUnavailableOnTestApi,
 	tlpeBrandUnavailableMessage,
 } from "@/services/tlpe/tlpe-brand-availability"
-import { tlpeConfigured, tlpeDevTestSimulateEnabled } from "@/services/tlpe/tlpe.client"
 import { tlpeEnbAccessPaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
 import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
+import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
 import { resolveTlpeCheckoutExternalId } from "@/services/tlpe/tlpe-sync-transaction-ids"
+import { tlpeConfigured, tlpeDevTestSimulateEnabled } from "@/services/tlpe/tlpe.client"
+import { TlpeService } from "@/services/tlpe/tlpe.service"
+import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
+import { computeMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
+import { EventsService } from "@/modules/v1/events/events.service"
 
 @Injectable()
 export class EnbAccessPaymentService {
@@ -33,14 +33,23 @@ export class EnbAccessPaymentService {
 		const [row] = await db
 			.select()
 			.from(enbAccessRequests)
-			.where(and(eq(enbAccessRequests.id, requestId), eq(enbAccessRequests.requesterUserId, requesterUserId)))
+			.where(
+				and(
+					eq(enbAccessRequests.id, requestId),
+					eq(enbAccessRequests.requesterUserId, requesterUserId)
+				)
+			)
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: "ENB access request not found" })
 		if (row.requesterPaymentMethod !== "online") {
-			throw new ORPCError("BAD_REQUEST", { message: "Online payment is not required for this request" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Online payment is not required for this request",
+			})
 		}
 		if (row.outcome === "refused") {
-			throw new ORPCError("BAD_REQUEST", { message: "Payment is not available for refused requests" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Payment is not available for refused requests",
+			})
 		}
 		return row
 	}
@@ -220,7 +229,10 @@ export class EnbAccessPaymentService {
 		}
 	}
 
-	private shapeStatus(requestId: string, intent: typeof paymentIntents.$inferSelect | null): CtcPaymentStatus {
+	private shapeStatus(
+		requestId: string,
+		intent: typeof paymentIntents.$inferSelect | null
+	): CtcPaymentStatus {
 		const { breakdown } = this.resolveEnbAccessFees()
 		const paid = intent?.status === "succeeded"
 		const meta = intent ? this.paymentMetadata(intent) : null
@@ -241,7 +253,10 @@ export class EnbAccessPaymentService {
 		}
 	}
 
-	async getPaymentStatus(ctx: { userId: string } | null, requestId: string): Promise<CtcPaymentStatus> {
+	async getPaymentStatus(
+		ctx: { userId: string } | null,
+		requestId: string
+	): Promise<CtcPaymentStatus> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const request = await this.loadRequesterOwnedRequest(requestId, ctx.userId)
 
@@ -261,7 +276,9 @@ export class EnbAccessPaymentService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.loadRequesterOwnedRequest(requestId, ctx.userId)
 		if (!tlpeConfigured()) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", { message: "AltPayNet TLPE is not configured on this server" })
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "AltPayNet TLPE is not configured on this server",
+			})
 		}
 		try {
 			return await this.tlpe.listPaymentBrands()
@@ -286,7 +303,9 @@ export class EnbAccessPaymentService {
 		}
 
 		if (!tlpeConfigured()) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", { message: "AltPayNet TLPE is not configured on this server" })
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "AltPayNet TLPE is not configured on this server",
+			})
 		}
 
 		const now = new Date()
@@ -342,7 +361,9 @@ export class EnbAccessPaymentService {
 				: await resolveTlpePaymentOption()
 
 			if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
-				throw new ORPCError("BAD_REQUEST", { message: tlpeBrandUnavailableMessage(explicitPreference) })
+				throw new ORPCError("BAD_REQUEST", {
+					message: tlpeBrandUnavailableMessage(explicitPreference),
+				})
 			}
 			if (explicitPreference && !resolvedOption) {
 				throw new ORPCError("BAD_REQUEST", {
@@ -363,10 +384,7 @@ export class EnbAccessPaymentService {
 				paymentOptionCode: resolvedOption?.value ?? explicitPreference,
 			})
 
-			const tlpeExternalId = resolveTlpeCheckoutExternalId(
-				tlpeResult.tlpeTransactionId,
-				intent.id
-			)
+			const tlpeExternalId = resolveTlpeCheckoutExternalId(tlpeResult.tlpeTransactionId, intent.id)
 
 			const [updated] = await db
 				.update(paymentIntents)
@@ -389,17 +407,24 @@ export class EnbAccessPaymentService {
 			const shaped = this.shapeStatus(requestId, finalRow)
 			return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
 		} catch (e) {
-			await db.update(paymentIntents).set({ status: "failed", updatedAt: new Date() }).where(eq(paymentIntents.id, intent.id))
+			await db
+				.update(paymentIntents)
+				.set({ status: "failed", updatedAt: new Date() })
+				.where(eq(paymentIntents.id, intent.id))
 			if (e instanceof ORPCError) throw e
 			const msg = e instanceof Error ? e.message : String(e)
 			throw new ORPCError("BAD_GATEWAY", { message: `AltPayNet payment request failed: ${msg}` })
 		}
 	}
 
-	async simulatePayment(ctx: { userId: string } | null, requestId: string): Promise<CtcPaymentStatus> {
+	async simulatePayment(
+		ctx: { userId: string } | null,
+		requestId: string
+	): Promise<CtcPaymentStatus> {
 		if (!tlpeDevTestSimulateEnabled()) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "ENB access payment simulation is only available in development with TLPE test API",
+				message:
+					"ENB access payment simulation is only available in development with TLPE test API",
 			})
 		}
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
@@ -421,7 +446,9 @@ export class EnbAccessPaymentService {
 					paidAt: now,
 					updatedAt: now,
 					metadata: {
-						...(typeof active.metadata === "object" && active.metadata ? (active.metadata as Record<string, unknown>) : {}),
+						...(typeof active.metadata === "object" && active.metadata
+							? (active.metadata as Record<string, unknown>)
+							: {}),
 						feeBreakdown: breakdown,
 						simulatedSandbox: true,
 					},
@@ -434,7 +461,9 @@ export class EnbAccessPaymentService {
 		}
 
 		if (!finalIntent) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not simulate ENB access payment" })
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Could not simulate ENB access payment",
+			})
 		}
 
 		await db
@@ -457,4 +486,3 @@ export class EnbAccessPaymentService {
 		return this.shapeStatus(requestId, finalIntent)
 	}
 }
-

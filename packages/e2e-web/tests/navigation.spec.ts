@@ -1,25 +1,22 @@
-import { expect, test } from "@playwright/test"
+import { test } from "@playwright/test"
 
-import { expectLoginPageReady, expectRegisterPageReady } from "./auth-helpers"
+import {
+	expectLoginPageReady,
+	expectProtectedRouteRedirectsHome,
+	expectRegisterPageReady,
+} from "./auth-helpers"
 
 test.describe("protected route guards", () => {
-	test("redirects /dashboard to /login when unauthenticated", async ({ page }) => {
-		await page.goto("/dashboard")
-		await expectLoginPageReady(page)
+	test("redirects /dashboard to home when unauthenticated", async ({ page }) => {
+		await expectProtectedRouteRedirectsHome(page, "/dashboard")
 	})
 
-	test("redirects /examples/todos to /login when unauthenticated", async ({ page }) => {
-		await page.goto("/examples/todos")
-		await expectLoginPageReady(page)
+	test("redirects /examples/todos to home when unauthenticated", async ({ page }) => {
+		await expectProtectedRouteRedirectsHome(page, "/examples/todos")
 	})
 })
 
 test.describe("auth page cross-links", () => {
-	test("visiting / redirects unauthenticated users to /login", async ({ page }) => {
-		await page.goto("/")
-		await expect(page).toHaveURL(/\/login/)
-	})
-
 	test("login page Create an account link navigates to /register", async ({ page }) => {
 		await page.goto("/login")
 		await page.getByRole("link", { name: /^create an account$/i }).click()

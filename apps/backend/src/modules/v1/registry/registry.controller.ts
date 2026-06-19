@@ -12,8 +12,8 @@ import { env } from "@/config/env.config"
 import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
 
 import { AppointmentsService } from "../appointments/appointments.service"
-import { applyCommonScenario, applyDelay, getMockScenario } from "../mock-data/mock-scenario.util"
 import { EnbAccessPaymentService } from "../enb-access/enb-access-payment.service"
+import { applyCommonScenario, applyDelay, getMockScenario } from "../mock-data/mock-scenario.util"
 import { RegistryService } from "./registry.service"
 
 /**

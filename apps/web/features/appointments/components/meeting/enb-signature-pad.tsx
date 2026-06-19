@@ -62,8 +62,8 @@ export const EnbSignaturePad = React.forwardRef<
 					maxWidth={2.5}
 					velocityFilterWeight={0.7}
 					canvasProps={{
-						className: "block w-full touch-none bg-black",
-						style: {
+						"className": "block w-full touch-none bg-black",
+						"style": {
 							width: "100%",
 							height: padHeight,
 							backgroundColor: PAD_BACKGROUND,
@@ -74,13 +74,7 @@ export const EnbSignaturePad = React.forwardRef<
 				/>
 			</div>
 			<div className="flex justify-end">
-				<Button
-					type="button"
-					variant="ghost"
-					size="sm"
-					disabled={disabled}
-					onClick={clearPad}
-				>
+				<Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={clearPad}>
 					Clear signature
 				</Button>
 			</div>
