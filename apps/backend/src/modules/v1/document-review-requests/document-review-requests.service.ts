@@ -3,16 +3,20 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm"
 
 import type {
+	AcceptDocumentReviewQuoteResponse,
 	AdvanceDocumentReviewQuicksignResponse,
 	ApproveDocumentReviewQuicksignBootstrap,
 	ApproveDocumentReviewRequest,
 	ApproveDocumentReviewRequestResponse,
 	CreateDocumentReviewRequest,
+	DeclineDocumentReviewQuote,
 	DocumentReviewQuicksignQueue,
 	DocumentReviewRequest,
+	SendDocumentReviewQuote,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
+	appointmentDocumentTypes,
 	appointments,
 	clientProfiles,
 	documentReviewRequestDocumentTypes,
@@ -38,6 +42,10 @@ import { EnpDocumentTypesService } from "../enp-document-types/enp-document-type
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { QuicksignService } from "../quicksign/quicksign.service"
+import {
+	dedupeAppointmentDocumentLinksByContent,
+	dedupeFileObjectIdsByContent,
+} from "../appointments/lib/dedupe-appointment-document-links"
 
 function splitDisplayName(name: string): { firstName: string; lastName: string } {
 	const trimmed = name.trim()
@@ -66,6 +74,15 @@ function formatNotarizationLabel(
 		| "signature_witnessing"
 ): string {
 	return type.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())
+}
+
+function fileNameFromS3Key(key: string): string {
+	const base = key.split("/").pop() ?? key
+	try {
+		return decodeURIComponent(base)
+	} catch {
+		return base
+	}
 }
 
 @Injectable()
@@ -166,12 +183,39 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 		}
 
-		const selectedDocTypes = await this.enpDocTypes.resolveAndValidateSelection({
-			enpId: input.enpId,
-			documentTypeIds: input.documentTypeIds,
-		})
+		const documentTypeIds = input.documentTypeIds ?? []
+		const selectedDocTypes = documentTypeIds.length
+			? await this.enpDocTypes.resolveAndValidateSelection({
+					enpId: input.enpId,
+					documentTypeIds,
+				})
+			: []
 
-		await this.assertClientUploadFiles(ctx.userId, input.fileObjectIds)
+		await this.assertClientUploadFiles(
+			ctx.userId,
+			input.documents.map(d => d.fileObjectId)
+		)
+
+		const uploadFileIds = input.documents.map(d => d.fileObjectId)
+		const uploadMetaRows = uploadFileIds.length
+			? await db
+					.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
+					.from(fileObjects)
+					.where(inArray(fileObjects.id, uploadFileIds))
+			: []
+		const uploadMetaById = new Map(
+			uploadMetaRows.map(r => [r.id, { id: r.id, sha256: r.sha256 }])
+		)
+		const uploadDisplayById = new Map(
+			input.documents.map(d => [d.fileObjectId, d.displayName ?? null])
+		)
+		const uniqueUploadIds = dedupeFileObjectIdsByContent(
+			uploadFileIds,
+			uploadMetaById,
+			uploadDisplayById
+		)
+		const uploadDocById = new Map(input.documents.map(d => [d.fileObjectId, d]))
+		const uniqueDocuments = uniqueUploadIds.map(id => uploadDocById.get(id)!)
 
 		const proposedSlots = (input.proposedSlots ?? []).map(iso => {
 			const d = new Date(iso)
@@ -202,22 +246,25 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
 		}
 
-		const fileRows = input.fileObjectIds.map((fid, index) => ({
+		const fileRows = uniqueDocuments.map((doc, index) => ({
 			reviewRequestId: inserted.id,
-			fileObjectId: fid,
+			fileObjectId: doc.fileObjectId,
+			displayName: doc.displayName?.trim() || null,
 			sortOrder: index,
 			createdAt: now,
 		}))
 		await db.insert(documentReviewRequestFiles).values(fileRows)
 
-		await db.insert(documentReviewRequestDocumentTypes).values(
-			selectedDocTypes.map(t => ({
-				reviewRequestId: inserted.id,
-				enpDocumentTypeId: t.id,
-				pricePhpSnapshot: Math.floor(t.pricePhp),
-				createdAt: now,
-			}))
-		)
+		if (selectedDocTypes.length) {
+			await db.insert(documentReviewRequestDocumentTypes).values(
+				selectedDocTypes.map(t => ({
+					reviewRequestId: inserted.id,
+					enpDocumentTypeId: t.id,
+					pricePhpSnapshot: Math.floor(t.pricePhp),
+					createdAt: now,
+				}))
+			)
+		}
 
 		this.events.emitToUser(input.enpId, "document-review:pending", {
 			reviewRequestId: inserted.id,
@@ -232,12 +279,222 @@ export class DocumentReviewRequestsService {
 		input: ApproveDocumentReviewRequest
 	): Promise<ApproveDocumentReviewRequestResponse> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		await this.assertEnpCanRespondToReview(ctx, input.id)
+		const row = await this.assertEnpCanRespondToReview(ctx, input.id)
 
-		if (input.approvalPath === "quicksign") {
-			return this.approveForQuicksign(ctx, input)
+		if (input.approvalPath === "meeting") {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Remote (REN) reviews require sending a quote first. Use send-quote after validating the document.",
+			})
 		}
-		return this.approveForMeeting(ctx, input)
+		if (row.sessionMode === "remote") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Remote session reviews use the quote flow. Send a quote instead of approving.",
+			})
+		}
+		return this.approveForQuicksign(ctx, input)
+	}
+
+	async sendQuote(
+		ctx: QlegalSessionContext | null,
+		input: SendDocumentReviewQuote
+	): Promise<DocumentReviewRequest> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const row = await this.assertEnpCanRespondToReview(ctx, input.id)
+
+		if (row.sessionMode !== "remote") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Quotes are only used for remote (REN) document reviews",
+			})
+		}
+
+		let quoteScheduledAt: Date | null = null
+		const scheduledAtRaw = input.scheduledAt?.trim()
+		if (scheduledAtRaw) {
+			const scheduledAt = new Date(scheduledAtRaw)
+			if (Number.isNaN(scheduledAt.getTime())) {
+				throw new ORPCError("BAD_REQUEST", { message: "Invalid scheduledAt timestamp" })
+			}
+			quoteScheduledAt = scheduledAt
+		}
+
+		const fileLinks = await this.loadOrderedReviewFiles(row.id)
+		if (!fileLinks.length) {
+			throw new ORPCError("BAD_REQUEST", { message: "This review has no documents to quote" })
+		}
+
+		const linkedIds = new Set(fileLinks.map(f => f.fileObjectId))
+		const lineIds = new Set(input.lineItems.map(li => li.fileObjectId))
+		if (linkedIds.size !== lineIds.size || [...linkedIds].some(id => !lineIds.has(id))) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Quote must include exactly one line item per uploaded document",
+			})
+		}
+
+		const bookedTypes = await db
+			.select({ enpDocumentTypeId: documentReviewRequestDocumentTypes.enpDocumentTypeId })
+			.from(documentReviewRequestDocumentTypes)
+			.where(eq(documentReviewRequestDocumentTypes.reviewRequestId, row.id))
+		const bookedTypeIds = new Set(bookedTypes.map(t => t.enpDocumentTypeId))
+		const enpCatalogTypeIds = new Set<string>()
+		const quoteEnpTypeIds = [
+			...new Set(
+				input.lineItems
+					.map(li => li.enpDocumentTypeId?.trim())
+					.filter((id): id is string => Boolean(id))
+			),
+		]
+		if (quoteEnpTypeIds.length) {
+			const catalogRows = await this.enpDocTypes.resolveAndValidateSelection({
+				enpId: row.enpUserId,
+				documentTypeIds: quoteEnpTypeIds,
+			})
+			for (const catalogRow of catalogRows) enpCatalogTypeIds.add(catalogRow.id)
+		}
+
+		const now = new Date()
+		for (const item of input.lineItems) {
+			const enpDocTypeId = item.enpDocumentTypeId?.trim()
+			if (enpDocTypeId) {
+				if (bookedTypeIds.size > 0 && !bookedTypeIds.has(enpDocTypeId)) {
+					throw new ORPCError("BAD_REQUEST", {
+						message: "Document type is not part of this review request",
+					})
+				}
+				if (!enpCatalogTypeIds.has(enpDocTypeId)) {
+					throw new ORPCError("BAD_REQUEST", {
+						message: "Document type is not valid for this ENP",
+					})
+				}
+			}
+			await db
+				.update(documentReviewRequestFiles)
+				.set({
+					notarizationType: item.notarizationType,
+					feePhp: Math.floor(item.feePhp),
+					enpDocumentTypeId: enpDocTypeId ?? null,
+				})
+				.where(
+					and(
+						eq(documentReviewRequestFiles.reviewRequestId, row.id),
+						eq(documentReviewRequestFiles.fileObjectId, item.fileObjectId)
+					)
+				)
+		}
+
+		const primaryNotarizationType =
+			input.notarizationType ?? input.lineItems[0]?.notarizationType ?? row.notarizationType
+
+		const [updated] = await db
+			.update(documentReviewRequests)
+			.set({
+				status: "quote_sent",
+				...(primaryNotarizationType ? { notarizationType: primaryNotarizationType } : {}),
+				quoteSentAt: now,
+				quoteNotes: input.notes?.trim() || null,
+				quoteScheduledAt,
+				quoteDurationMinutes: input.durationMinutes ?? null,
+				updatedAt: now,
+			})
+			.where(eq(documentReviewRequests.id, row.id))
+			.returning()
+
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
+		}
+
+		this.events.emitToUser(row.clientUserId, "document-review:updated", {
+			reviewRequestId: row.id,
+			status: "quote_sent",
+		})
+
+		return (await this.shapeMany([updated]))[0]!
+	}
+
+	async acceptQuote(
+		ctx: QlegalSessionContext | null,
+		reviewId: string
+	): Promise<AcceptDocumentReviewQuoteResponse> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, reviewId))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${reviewId} not found` })
+		if (row.clientUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", { message: "Only the client can accept a review quote" })
+		}
+		if (row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only review requests with a sent quote can be accepted",
+			})
+		}
+		const fileLinks = await this.loadOrderedReviewFiles(row.id)
+		const scheduledAt = this.resolveQuoteMeetingTime(row)
+		const primaryNotarizationType =
+			row.notarizationType ?? fileLinks.find(f => f.notarizationType)?.notarizationType ?? "acknowledgment"
+
+		const result = await this.createRenMeetingFromReview(row, {
+			scheduledAt,
+			durationMinutes: row.quoteDurationMinutes ?? 60,
+			notarizationType: primaryNotarizationType,
+			notes: row.quoteNotes,
+		})
+
+		this.events.emitToUser(row.enpUserId, "document-review:updated", {
+			reviewRequestId: row.id,
+			status: "approved",
+			appointmentId: result.appointment.id,
+		})
+
+		return result
+	}
+
+	async declineQuote(
+		ctx: QlegalSessionContext | null,
+		input: DeclineDocumentReviewQuote
+	): Promise<DocumentReviewRequest> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, input.id))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
+		if (row.clientUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", { message: "Only the client can decline a review quote" })
+		}
+		if (row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only review requests with a sent quote can be declined",
+			})
+		}
+
+		const now = new Date()
+		const [updated] = await db
+			.update(documentReviewRequests)
+			.set({
+				status: "declined",
+				declineReason: input.declineReason.trim(),
+				respondedAt: now,
+				updatedAt: now,
+			})
+			.where(eq(documentReviewRequests.id, input.id))
+			.returning()
+
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to decline quote" })
+		}
+
+		this.events.emitToUser(row.enpUserId, "document-review:updated", {
+			reviewRequestId: row.id,
+			status: "declined",
+		})
+
+		return (await this.shapeMany([updated]))[0]!
 	}
 
 	async advanceQuicksign(
@@ -299,25 +556,64 @@ export class DocumentReviewRequestsService {
 		}
 	}
 
-	private async approveForMeeting(
-		ctx: QlegalSessionContext,
-		input: ApproveDocumentReviewRequest
-	): Promise<ApproveDocumentReviewRequestResponse> {
-		const [row] = await db
-			.select()
-			.from(documentReviewRequests)
-			.where(eq(documentReviewRequests.id, input.id))
-			.limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
+	private resolveQuoteMeetingTime(row: typeof documentReviewRequests.$inferSelect): Date {
+		if (row.quoteScheduledAt) return row.quoteScheduledAt
 
-		const scheduledAt = new Date(input.scheduledAt!)
-		if (Number.isNaN(scheduledAt.getTime())) {
-			throw new ORPCError("BAD_REQUEST", { message: "Invalid scheduledAt timestamp" })
+		const proposedSlots = Array.isArray(row.proposedSlots) ? row.proposedSlots : []
+		for (const slot of proposedSlots) {
+			const d = new Date(slot)
+			if (!Number.isNaN(d.getTime())) return d
 		}
 
+		const fallback = new Date()
+		fallback.setMinutes(0, 0, 0)
+		fallback.setHours(fallback.getHours() + 1)
+		return fallback
+	}
+
+	private async createRenMeetingFromReview(
+		row: typeof documentReviewRequests.$inferSelect,
+		input: {
+			scheduledAt: Date
+			durationMinutes: number
+			notarizationType: ApproveDocumentReviewRequest["notarizationType"]
+			notes?: string | null
+		}
+	): Promise<AcceptDocumentReviewQuoteResponse> {
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
-		const sessionMode = input.sessionMode ?? "remote"
 		const now = new Date()
+
+		const fileIds = fileLinks.map(f => f.fileObjectId)
+		const fileMetaRows = fileIds.length
+			? await db
+					.select({ id: fileObjects.id, s3Key: fileObjects.s3Key, sha256: fileObjects.sha256 })
+					.from(fileObjects)
+					.where(inArray(fileObjects.id, fileIds))
+			: []
+		const s3KeyByFileId = new Map(fileMetaRows.map(r => [r.id, r.s3Key]))
+
+		const linkRowsForDedupe = fileLinks.map(f => {
+			const meta = fileMetaRows.find(m => m.id === f.fileObjectId)
+			const s3Key = s3KeyByFileId.get(f.fileObjectId)
+			const displayName =
+				f.displayName?.trim() || (s3Key ? fileNameFromS3Key(s3Key) : null)
+			return {
+				fileObjectId: f.fileObjectId,
+				sha256: meta?.sha256 ?? "",
+				displayName,
+				linkedAt: now,
+				source: f,
+			}
+		})
+		const dedupedLinkRows = dedupeAppointmentDocumentLinksByContent(linkRowsForDedupe)
+
+		const reviewDocTypes = await db
+			.select({
+				enpDocumentTypeId: documentReviewRequestDocumentTypes.enpDocumentTypeId,
+				pricePhpSnapshot: documentReviewRequestDocumentTypes.pricePhpSnapshot,
+			})
+			.from(documentReviewRequestDocumentTypes)
+			.where(eq(documentReviewRequestDocumentTypes.reviewRequestId, row.id))
 
 		const [createdAppt] = await db
 			.insert(appointments)
@@ -328,13 +624,11 @@ export class DocumentReviewRequestsService {
 				description: row.note,
 				status: "confirmed",
 				kind: "standard",
-				scheduledAt,
-				durationMinutes: input.durationMinutes ?? 60,
-				location: input.location ?? null,
-				meetingUrl: input.meetingUrl ?? null,
+				scheduledAt: input.scheduledAt,
+				durationMinutes: input.durationMinutes,
 				notes: input.notes ?? null,
 				notarizationType: input.notarizationType,
-				sessionMode,
+				sessionMode: "remote",
 				confirmedAt: now,
 				createdAt: now,
 				updatedAt: now,
@@ -345,12 +639,29 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Appointment create failed" })
 		}
 
-		if (fileLinks.length) {
+		if (dedupedLinkRows.length) {
 			await db.insert(appointmentDocuments).values(
-				fileLinks.map(f => ({
+				dedupedLinkRows.map(row => {
+					const f = row.source
+					return {
+						appointmentId: createdAppt.id,
+						fileObjectId: f.fileObjectId,
+						displayName: row.displayName,
+						documentType: f.notarizationType ?? input.notarizationType,
+						feePhp: f.feePhp ?? null,
+						enpDocumentTypeId: f.enpDocumentTypeId ?? null,
+						createdAt: now,
+					}
+				})
+			)
+		}
+
+		if (reviewDocTypes.length) {
+			await db.insert(appointmentDocumentTypes).values(
+				reviewDocTypes.map(t => ({
 					appointmentId: createdAppt.id,
-					fileObjectId: f.fileObjectId,
-					displayName: f.displayName,
+					enpDocumentTypeId: t.enpDocumentTypeId,
+					pricePhpSnapshot: t.pricePhpSnapshot,
 					createdAt: now,
 				}))
 			)
@@ -372,12 +683,6 @@ export class DocumentReviewRequestsService {
 		if (!updated) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to update review request" })
 		}
-
-		this.events.emitToUser(row.clientUserId, "document-review:updated", {
-			reviewRequestId: row.id,
-			status: "approved",
-			appointmentId: createdAppt.id,
-		})
 
 		const [clientUser] = await db
 			.select({ email: users.email })
@@ -423,7 +728,7 @@ export class DocumentReviewRequestsService {
 				scheduledAt: createdAppt.scheduledAt.toISOString(),
 				durationMinutes: createdAppt.durationMinutes,
 				location: createdAppt.location,
-				isVirtual: createdAppt.sessionMode === "remote",
+				isVirtual: true,
 				meetingUrl: createdAppt.meetingUrl,
 				notes: createdAppt.notes,
 				notarizationType: createdAppt.notarizationType,
@@ -439,7 +744,6 @@ export class DocumentReviewRequestsService {
 				createdAt: createdAppt.createdAt,
 				updatedAt: createdAppt.updatedAt,
 			},
-			quicksign: null,
 		}
 	}
 
@@ -582,8 +886,10 @@ export class DocumentReviewRequestsService {
 		if (row.clientUserId !== ctx.userId) {
 			throw new ORPCError("FORBIDDEN", { message: "Only the client can cancel this request" })
 		}
-		if (row.status !== "pending") {
-			throw new ORPCError("BAD_REQUEST", { message: "Only pending requests can be cancelled" })
+		if (row.status !== "pending" && row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only pending or quote-sent requests can be cancelled",
+			})
 		}
 
 		const now = new Date()
@@ -640,6 +946,9 @@ export class DocumentReviewRequestsService {
 				fileObjectId: documentReviewRequestFiles.fileObjectId,
 				displayName: documentReviewRequestFiles.displayName,
 				sortOrder: documentReviewRequestFiles.sortOrder,
+				notarizationType: documentReviewRequestFiles.notarizationType,
+				feePhp: documentReviewRequestFiles.feePhp,
+				enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
 				quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
 			})
 			.from(documentReviewRequestFiles)
@@ -929,6 +1238,9 @@ export class DocumentReviewRequestsService {
 						fileObjectId: documentReviewRequestFiles.fileObjectId,
 						displayName: documentReviewRequestFiles.displayName,
 						sortOrder: documentReviewRequestFiles.sortOrder,
+						notarizationType: documentReviewRequestFiles.notarizationType,
+						feePhp: documentReviewRequestFiles.feePhp,
+						enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
 						quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
 						mime: fileObjects.mime,
 						sizeBytes: fileObjects.sizeBytes,
@@ -960,6 +1272,9 @@ export class DocumentReviewRequestsService {
 				mimeType: f.mime ?? "application/octet-stream",
 				sizeBytes: sizeBytesNum,
 				sortOrder: f.sortOrder ?? 0,
+				notarizationType: f.notarizationType ?? null,
+				feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
+				enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 				quicksignProjectId: f.quicksignProjectId ?? null,
 				createdAt: dateToIsoOrEpoch(f.createdAt),
 			})
@@ -976,6 +1291,8 @@ export class DocumentReviewRequestsService {
 		const shaped: DocumentReviewRequest[] = []
 		for (const row of rows) {
 			const rawFiles = rawFilesByRequest.get(row.id) ?? []
+			const files = filesByRequest.get(row.id) ?? []
+			const quoteTotalPhp = files.reduce((sum, f) => sum + (f.feePhp ?? 0), 0)
 			shaped.push({
 				id: row.id,
 				clientId: row.clientUserId,
@@ -989,6 +1306,12 @@ export class DocumentReviewRequestsService {
 				status: row.status,
 				proposedSlots: Array.isArray(row.proposedSlots) ? row.proposedSlots : [],
 				rejectionReason: row.rejectionReason,
+				declineReason: row.declineReason,
+				quoteSentAt: dateToIsoOrNull(row.quoteSentAt),
+				quoteNotes: row.quoteNotes,
+				quoteScheduledAt: dateToIsoOrNull(row.quoteScheduledAt),
+				quoteDurationMinutes: row.quoteDurationMinutes,
+				quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : null,
 				approvedAppointmentId: row.approvedAppointmentId,
 				approvedPath: row.approvedPath ?? null,
 				activeQuicksignProjectId: row.activeQuicksignProjectId ?? null,

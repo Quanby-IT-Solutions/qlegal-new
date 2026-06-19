@@ -65,6 +65,11 @@ import type { SessionsService } from "../sessions/sessions.service"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
 import {
+	dedupeAppointmentDocumentLinksByContent,
+	dedupeFileObjectIdsByContent,
+	type AppointmentDocumentLinkRow,
+} from "./lib/dedupe-appointment-document-links"
+import {
 	getMeetingPaymentProvider,
 	isMeetingPaymentDevSimulateAllowed,
 	isMeetingPaymentProviderConfigured,
@@ -616,6 +621,7 @@ export class AppointmentsService {
 					linkedAt: appointmentDocuments.createdAt,
 					sizeBytes: fileObjects.sizeBytes,
 					s3Key: fileObjects.s3Key,
+					sha256: fileObjects.sha256,
 					ownerUserId: fileObjects.ownerUserId,
 					displayName: appointmentDocuments.displayName,
 					documentType: appointmentDocuments.documentType,
@@ -633,7 +639,16 @@ export class AppointmentsService {
 				)
 				.orderBy(desc(appointmentDocuments.createdAt))
 
-			const fileIds = [...new Set(links.map(l => l.fileObjectId))]
+			const dedupedLinks = dedupeAppointmentDocumentLinksByContent(links)
+			if (dedupedLinks.length < links.length) {
+				await this.pruneDuplicateAppointmentDocumentLinks(
+					appointmentId,
+					links,
+					dedupedLinks.map(l => l.fileObjectId)
+				)
+			}
+
+			const fileIds = [...new Set(dedupedLinks.map(l => l.fileObjectId))]
 			const qsByFile = new Map<string, { id: string; doconchainProjectUuid: string | null }>()
 			if (fileIds.length > 0) {
 				const qsRows = await db
@@ -661,7 +676,7 @@ export class AppointmentsService {
 				}
 			}
 
-			return links.map((r, idx) => {
+			return dedupedLinks.map((r, idx) => {
 				const qs = qsByFile.get(r.fileObjectId)
 				const mimeRaw = r.mime
 				const mimeStr =
@@ -880,6 +895,37 @@ export class AppointmentsService {
 
 		await this.assertEnpMeetingDocumentFile(ctx.userId, input.fileObjectId)
 
+		const [file] = await db
+			.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, input.fileObjectId),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!file) {
+			throw new ORPCError("BAD_REQUEST", { message: "File not found" })
+		}
+
+		const existingHashes = await db
+			.select({ sha256: fileObjects.sha256 })
+			.from(appointmentDocuments)
+			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+		if (existingHashes.some(row => row.sha256 === file.sha256)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"This document is already attached to the session. Use the existing copy to create the signing project.",
+			})
+		}
+
 		const displayName = input.documentName.trim()
 		const documentType = input.documentType.trim()
 		const bookedType = await this.resolveBookedDocumentTypeForUpload(
@@ -1028,7 +1074,7 @@ export class AppointmentsService {
 		await this.assertMeetingDocumentUploadAllowed(appointmentId)
 
 		const [file] = await db
-			.select({ id: fileObjects.id, ownerUserId: fileObjects.ownerUserId })
+			.select({ id: fileObjects.id, ownerUserId: fileObjects.ownerUserId, sha256: fileObjects.sha256 })
 			.from(fileObjects)
 			.where(
 				and(
@@ -1042,6 +1088,23 @@ export class AppointmentsService {
 		if (!file) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "File is missing, not owned by you, or not marked as an appointment attachment",
+			})
+		}
+
+		const existingHashes = await db
+			.select({ sha256: fileObjects.sha256 })
+			.from(appointmentDocuments)
+			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+		if (existingHashes.some(row => row.sha256 === file.sha256)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"This document is already attached to the session (from your review). The notary can start signing.",
 			})
 		}
 
@@ -1616,6 +1679,20 @@ export class AppointmentsService {
 		const fileIds = bookingDocs.map(d => d.fileObjectId)
 		await this.assertAppointmentFiles(ctx.userId, fileIds)
 
+		const fileMetaRows = fileIds.length
+			? await db
+					.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
+					.from(fileObjects)
+					.where(inArray(fileObjects.id, fileIds))
+			: []
+		const metaById = new Map(fileMetaRows.map(r => [r.id, { id: r.id, sha256: r.sha256 }]))
+		const displayNameById = new Map(
+			bookingDocs.map(d => [d.fileObjectId, d.displayName ?? null])
+		)
+		const uniqueFileIds = dedupeFileObjectIdsByContent(fileIds, metaById, displayNameById)
+		const docsById = new Map(bookingDocs.map(d => [d.fileObjectId, d]))
+		const uniqueBookingDocs = uniqueFileIds.map(id => docsById.get(id)!)
+
 		const now = new Date()
 		const [inserted] = await db
 			.insert(appointments)
@@ -1641,7 +1718,7 @@ export class AppointmentsService {
 		if (!inserted) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
 
 		await db.insert(appointmentDocuments).values(
-			bookingDocs.map(doc => ({
+			uniqueBookingDocs.map(doc => ({
 				appointmentId: inserted.id,
 				fileObjectId: doc.fileObjectId,
 				displayName: doc.displayName?.trim() || null,
@@ -1820,7 +1897,13 @@ export class AppointmentsService {
 
 	async computeMeetingSessionFeeTotal(appointmentId: string): Promise<number> {
 		const rows = await db
-			.select({ feePhp: appointmentDocuments.feePhp })
+			.select({
+				fileObjectId: appointmentDocuments.fileObjectId,
+				feePhp: appointmentDocuments.feePhp,
+				displayName: appointmentDocuments.displayName,
+				linkedAt: appointmentDocuments.createdAt,
+				sha256: fileObjects.sha256,
+			})
 			.from(appointmentDocuments)
 			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
 			.where(
@@ -1831,11 +1914,32 @@ export class AppointmentsService {
 				)
 			)
 
+		const deduped = dedupeAppointmentDocumentLinksByContent(rows)
+
 		let total = 0
-		for (const r of rows) {
+		for (const r of deduped) {
 			if (typeof r.feePhp === "number" && r.feePhp > 0) total += Math.floor(r.feePhp)
 		}
 		return total
+	}
+
+	private async pruneDuplicateAppointmentDocumentLinks(
+		appointmentId: string,
+		links: AppointmentDocumentLinkRow[],
+		keepFileObjectIds: string[]
+	): Promise<void> {
+		const keep = new Set(keepFileObjectIds)
+		const removeIds = links.filter(l => !keep.has(l.fileObjectId)).map(l => l.fileObjectId)
+		if (!removeIds.length) return
+
+		await db
+			.delete(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					inArray(appointmentDocuments.fileObjectId, removeIds)
+				)
+			)
 	}
 
 	private async resolveMeetingPaymentFees(appointmentId: string): Promise<{

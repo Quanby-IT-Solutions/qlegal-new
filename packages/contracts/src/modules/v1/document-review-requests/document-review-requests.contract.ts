@@ -2,13 +2,16 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	AcceptDocumentReviewQuoteResponseSchema,
 	AdvanceDocumentReviewQuicksignResponseSchema,
 	ApproveDocumentReviewRequestResponseSchema,
 	ApproveDocumentReviewRequestSchema,
 	CreateDocumentReviewRequestSchema,
+	DeclineDocumentReviewQuoteSchema,
 	DocumentReviewRequestIdSchema,
 	DocumentReviewRequestSchema,
 	RejectDocumentReviewRequestSchema,
+	SendDocumentReviewQuoteSchema,
 } from "./document-review-requests.schema.js"
 
 export const documentReviewRequestsContract = {
@@ -45,12 +48,41 @@ export const documentReviewRequestsContract = {
 		.route({
 			method: "POST",
 			path: "/document-review-requests/{id}/approve",
-			summary:
-				"ENP approves the review: REN creates a meeting, IEN starts a QuickSign document queue",
+			summary: "ENP approves IEN review: starts a QuickSign document queue",
 			tags: ["Document Review Requests"],
 		})
 		.input(ApproveDocumentReviewRequestSchema)
 		.output(ApproveDocumentReviewRequestResponseSchema),
+
+	sendQuote: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/send-quote",
+			summary: "ENP accepts a valid REN review and sends a per-document quote to the client",
+			tags: ["Document Review Requests"],
+		})
+		.input(SendDocumentReviewQuoteSchema)
+		.output(DocumentReviewRequestSchema),
+
+	acceptQuote: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/accept-quote",
+			summary: "Client accepts the ENP quote; a confirmed REN meeting is created",
+			tags: ["Document Review Requests"],
+		})
+		.input(DocumentReviewRequestIdSchema)
+		.output(AcceptDocumentReviewQuoteResponseSchema),
+
+	declineQuote: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/decline-quote",
+			summary: "Client declines the ENP quote",
+			tags: ["Document Review Requests"],
+		})
+		.input(DeclineDocumentReviewQuoteSchema)
+		.output(DocumentReviewRequestSchema),
 
 	advanceQuicksign: oc
 		.route({

@@ -3,8 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type {
 	ApproveDocumentReviewRequest,
 	CreateDocumentReviewRequest,
+	DeclineDocumentReviewQuote,
 	DocumentReviewRequest,
 	RejectDocumentReviewRequest,
+	SendDocumentReviewQuote,
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -88,6 +90,40 @@ export function useCancelDocumentReviewRequestMutation() {
 		mutationFn: async (id: string) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.cancel({ id }) as Promise<DocumentReviewRequest>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useSendDocumentReviewQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SendDocumentReviewQuote) =>
+			(orpcClient as any).documentReviewRequest.sendQuote(input) as Promise<DocumentReviewRequest>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useAcceptDocumentReviewQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) => (orpcClient as any).documentReviewRequest.acceptQuote({ id }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useDeclineDocumentReviewQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: DeclineDocumentReviewQuote) =>
+			(orpcClient as any).documentReviewRequest.declineQuote(
+				input
+			) as Promise<DocumentReviewRequest>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()
 		},

@@ -141,7 +141,7 @@ export function NotaryProfileSheet({
 							onOpenChange(false)
 						}}
 					>
-						Request Appointment
+						Send for review
 					</Button>
 				</SheetFooter>
 			</SheetContent>

@@ -4,13 +4,16 @@ import {
 	AppointmentNotarizationTypeEnum,
 	AppointmentSchema,
 	AppointmentSessionModeEnum,
+	BookingQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
 import { TimestampFields } from "../shared/schemas.js"
 
 export const DocumentReviewRequestStatusEnum = z.enum([
 	"pending",
+	"quote_sent",
 	"approved",
 	"rejected",
+	"declined",
 	"cancelled",
 ])
 
@@ -24,6 +27,9 @@ export const DocumentReviewRequestFileSchema = z.object({
 	mimeType: z.string(),
 	sizeBytes: z.number().int().nonnegative(),
 	sortOrder: z.number().int().nonnegative(),
+	notarizationType: AppointmentNotarizationTypeEnum.nullable(),
+	feePhp: z.number().int().nonnegative().nullable(),
+	enpDocumentTypeId: z.string().nullable(),
 	quicksignProjectId: z.string().nullable(),
 	createdAt: z.string(),
 })
@@ -51,6 +57,12 @@ export const DocumentReviewRequestSchema = z.object({
 	/** ISO timestamps the client suggested (may be empty) */
 	proposedSlots: z.array(z.string()),
 	rejectionReason: z.string().nullable(),
+	declineReason: z.string().nullable(),
+	quoteSentAt: z.string().nullable(),
+	quoteNotes: z.string().nullable(),
+	quoteScheduledAt: z.string().nullable(),
+	quoteDurationMinutes: z.number().int().positive().nullable(),
+	quoteTotalPhp: z.number().int().nonnegative().nullable(),
 	approvedAppointmentId: z.string().nullable(),
 	approvedPath: DocumentReviewApprovalPathEnum.nullable(),
 	activeQuicksignProjectId: z.string().nullable(),
@@ -66,10 +78,18 @@ export const CreateDocumentReviewRequestSchema = z.object({
 	note: z.string().max(2000).optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	sessionMode: AppointmentSessionModeEnum.default("remote"),
-	/** ENP-configured document type IDs selected by the client (1+ required). */
-	documentTypeIds: z.array(z.string().min(1)).min(1).max(10),
-	/** File IDs already uploaded as `appointment_attachment` in `qlegal-documents` */
-	fileObjectIds: z.array(z.string().min(1)).min(1).max(10),
+	/** Optional ENP catalog IDs pre-selected by the client (legacy). ENP sets services at quote time. */
+	documentTypeIds: z.array(z.string().min(1)).max(10).optional().default([]),
+	/** Files already uploaded as `appointment_attachment` in `qlegal-documents` */
+	documents: z
+		.array(
+			z.object({
+				fileObjectId: z.string().min(1),
+				displayName: z.string().min(1).max(255).optional(),
+			})
+		)
+		.min(1)
+		.max(10),
 	/** Optional ISO timestamps the client suggests (0–3 allowed) */
 	proposedSlots: z.array(z.string()).max(3).optional().default([]),
 })
@@ -108,6 +128,23 @@ export const RejectDocumentReviewRequestSchema = z.object({
 	rejectionReason: z.string().min(1).max(2000),
 })
 
+export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
+	scheduledAt: z.string().optional(),
+	durationMinutes: z.number().int().positive().optional(),
+	notarizationType: AppointmentNotarizationTypeEnum.optional(),
+	notes: z.string().max(2000).optional(),
+	lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(10),
+})
+
+export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
+	declineReason: z.string().min(1).max(2000),
+})
+
+export const AcceptDocumentReviewQuoteResponseSchema = z.object({
+	reviewRequest: DocumentReviewRequestSchema,
+	appointment: AppointmentSchema,
+})
+
 export const ApproveDocumentReviewQuicksignBootstrapSchema = z.object({
 	quicksignProjectId: z.string(),
 	documentFileId: z.string(),
@@ -136,6 +173,11 @@ export type DocumentReviewQuicksignQueue = z.infer<typeof DocumentReviewQuicksig
 export type CreateDocumentReviewRequest = z.infer<typeof CreateDocumentReviewRequestSchema>
 export type ApproveDocumentReviewRequest = z.infer<typeof ApproveDocumentReviewRequestSchema>
 export type RejectDocumentReviewRequest = z.infer<typeof RejectDocumentReviewRequestSchema>
+export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSchema>
+export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>
+export type AcceptDocumentReviewQuoteResponse = z.infer<
+	typeof AcceptDocumentReviewQuoteResponseSchema
+>
 export type ApproveDocumentReviewRequestResponse = z.infer<
 	typeof ApproveDocumentReviewRequestResponseSchema
 >

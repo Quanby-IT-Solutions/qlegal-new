@@ -1360,7 +1360,7 @@ export const documentReviewRequests = createTable(
 			.text("status")
 			.notNull()
 			.default("pending")
-			.$type<"pending" | "approved" | "rejected" | "cancelled">(),
+			.$type<"pending" | "quote_sent" | "approved" | "rejected" | "declined" | "cancelled">(),
 		/** Optional ISO timestamps the client suggests; ENP is not forced to pick one */
 		proposedSlots: t
 			.jsonb("proposed_slots")
@@ -1368,6 +1368,14 @@ export const documentReviewRequests = createTable(
 			.default(sql`'[]'::jsonb`)
 			.$type<string[]>(),
 		rejectionReason: t.text("rejection_reason"),
+		/** When the client declines an ENP quote (REN). */
+		declineReason: t.text("decline_reason"),
+		/** When the ENP sent a per-document quote to the client (REN). */
+		quoteSentAt: t.timestamp("quote_sent_at"),
+		quoteNotes: t.text("quote_notes"),
+		/** Proposed meeting time bundled with the quote. */
+		quoteScheduledAt: t.timestamp("quote_scheduled_at"),
+		quoteDurationMinutes: t.integer("quote_duration_minutes"),
 		/** When approved, the appointment row that was auto-created */
 		approvedAppointmentId: t
 			.text("approved_appointment_id")
@@ -1401,6 +1409,20 @@ export const documentReviewRequestFiles = createTable(
 			.notNull()
 			.references(() => fileObjects.id, { onDelete: "restrict" }),
 		displayName: t.text("display_name"),
+		/** Per-document notarial act and fee set when the ENP sends a quote (REN). */
+		notarizationType: t
+			.text("notarization_type")
+			.$type<
+				| "acknowledgment"
+				| "jurat"
+				| "oath_affirmation"
+				| "copy_certification"
+				| "signature_witnessing"
+			>(),
+		feePhp: t.integer("fee_php"),
+		enpDocumentTypeId: t
+			.text("enp_document_type_id")
+			.references(() => enpDocumentTypes.id, { onDelete: "set null" }),
 		/** Stable order within the review request (0-based). */
 		sortOrder: t.integer("sort_order").notNull().default(0),
 		/** QuickSign project created when this file enters the IEN queue */

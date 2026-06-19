@@ -864,7 +864,21 @@ export function SessionDocumentsPanel({
 	const participantsQ = useMeetingSignerParticipantsQuery(appointmentId)
 	const items = React.useMemo(() => {
 		const raw = (q.data as AppointmentAttachment[] | undefined) ?? []
-		return [...raw].sort((a, b) => new Date(b.linkedAt).getTime() - new Date(a.linkedAt).getTime())
+		const sorted = [...raw].sort(
+			(a, b) => new Date(b.linkedAt).getTime() - new Date(a.linkedAt).getTime()
+		)
+		const seenIds = new Set<string>()
+		const seenContent = new Set<string>()
+		const out: AppointmentAttachment[] = []
+		for (const att of sorted) {
+			if (seenIds.has(att.fileObjectId)) continue
+			const contentKey = `${att.documentName ?? ""}|${att.sizeBytes ?? 0}`
+			if (contentKey !== "|0" && seenContent.has(contentKey)) continue
+			seenIds.add(att.fileObjectId)
+			if (contentKey !== "|0") seenContent.add(contentKey)
+			out.push(att)
+		}
+		return out
 	}, [q.data])
 	const bookedTypes = (bookedTypesQ.data as AppointmentBookedDocumentType[] | undefined) ?? []
 	const hasBookedSections = bookedTypes.length > 0
@@ -887,7 +901,7 @@ export function SessionDocumentsPanel({
 	)
 	const currentUserId = profile?.id
 	const currentUserEmail = profile?.email
-	const canUploadDocuments = isEnp || (isClient && !isGuestParticipant)
+	const canUploadDocuments = isEnp || (isClient && !isGuestParticipant && items.length === 0)
 	const participantsLoaded = participantsQ.isSuccess
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const uploadsLocked = isMeetingDocumentUploadLocked(paymentStatus)
@@ -955,7 +969,7 @@ export function SessionDocumentsPanel({
 	function renderInstrumentCards(sectionItems: AppointmentAttachment[], indexOffset = 0) {
 		return sectionItems.map((att, idx) => (
 			<DocumentInstrumentCard
-				key={att.id}
+				key={att.fileObjectId}
 				attachment={att}
 				index={indexOffset + idx}
 				apiBaseWithoutSlash={base}
@@ -986,7 +1000,9 @@ export function SessionDocumentsPanel({
 								? "Upload instruments for this live session. Everyone in the meeting can view them here."
 								: isGuestParticipant
 									? "Documents for this session appear here. Sign when the notary assigns you as a witness."
-									: "Upload documents for this session. The ENP will create the signing project."}
+									: items.length > 0
+										? "Your reviewed document is attached. The ENP will create the signing project — no need to upload again."
+										: "Upload documents for this session. The ENP will create the signing project."}
 					</p>
 					{uploadsLocked ? (
 						<p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-emerald-800 dark:text-emerald-200">
@@ -1103,16 +1119,14 @@ export function SessionDocumentsPanel({
 							))
 						: renderInstrumentCards(items)}
 
-					{grouped.uncategorized.length > 0 ? (
+					{hasBookedSections && grouped.uncategorized.length > 0 ? (
 						<section className="space-y-3">
-							{hasBookedSections ? (
-								<div>
-									<h4 className="text-sm font-semibold">Other documents</h4>
-									<p className="text-muted-foreground text-xs">
-										Uploaded before document types were assigned to sections.
-									</p>
-								</div>
-							) : null}
+							<div>
+								<h4 className="text-sm font-semibold">Other documents</h4>
+								<p className="text-muted-foreground text-xs">
+									Uploaded before document types were assigned to sections.
+								</p>
+							</div>
 							<div className="flex flex-col gap-4">
 								{renderInstrumentCards(grouped.uncategorized)}
 							</div>
