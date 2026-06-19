@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
+import { MeetingPaymentBrandsSchema } from "../appointments/appointments.schema.js"
 import {
 	EnbAccessRequestSchema,
 	EnbEntryLookupResultSchema,
@@ -10,7 +11,6 @@ import {
 	ViewGrantedEnbInputSchema,
 	ViewGrantedEnbResultSchema,
 } from "../registry/enb-compliance.schema.js"
-import { MeetingPaymentBrandsSchema } from "../appointments/appointments.schema.js"
 import {
 	CreateCtcPaymentInputSchema,
 	CreateCtcPaymentResultSchema,

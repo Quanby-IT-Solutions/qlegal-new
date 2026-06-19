@@ -171,12 +171,8 @@ export function SendReviewQuoteDialog({
 		sendQuote.mutate(
 			{
 				id: request.id,
-				...(hasMeetingDate
-					? { scheduledAt: new Date(`${date}T${time}:00`).toISOString() }
-					: {}),
-				...(Number.isFinite(durationMinutes) && durationMinutes > 0
-					? { durationMinutes }
-					: {}),
+				...(hasMeetingDate ? { scheduledAt: new Date(`${date}T${time}:00`).toISOString() } : {}),
+				...(Number.isFinite(durationMinutes) && durationMinutes > 0 ? { durationMinutes } : {}),
 				...(primaryAct ? { notarizationType: primaryAct } : {}),
 				notes: notes.trim() || undefined,
 				lineItems,
@@ -281,13 +277,13 @@ export function SendReviewQuoteDialog({
 										</SelectTrigger>
 										<SelectContent>
 											<SelectItem value="__unset__">Use per-document acts</SelectItem>
-											{NOTARIZATION_TYPE_OPTIONS.filter(o =>
-												actOptions.includes(o.value)
-											).map(t => (
-												<SelectItem key={t.value} value={t.value}>
-													{t.label}
-												</SelectItem>
-											))}
+											{NOTARIZATION_TYPE_OPTIONS.filter(o => actOptions.includes(o.value)).map(
+												t => (
+													<SelectItem key={t.value} value={t.value}>
+														{t.label}
+													</SelectItem>
+												)
+											)}
 										</SelectContent>
 									</Select>
 								</div>
@@ -357,9 +353,7 @@ export function SendReviewQuoteDialog({
 														type="number"
 														min={1}
 														value={line.feePhp}
-														onChange={e =>
-															patchLine(line.fileObjectId, { feePhp: e.target.value })
-														}
+														onChange={e => patchLine(line.fileObjectId, { feePhp: e.target.value })}
 													/>
 												</div>
 												{bookedTypes.length > 0 && (
@@ -376,8 +370,8 @@ export function SendReviewQuoteDialog({
 															}}
 														>
 															<SelectTrigger className="w-full">
-																{bookedTypes.find(t => t.id === line.enpDocumentTypeId)
-																	?.name ?? "Select type"}
+																{bookedTypes.find(t => t.id === line.enpDocumentTypeId)?.name ??
+																	"Select type"}
 															</SelectTrigger>
 															<SelectContent>
 																{bookedTypes.map(t => (
@@ -412,7 +406,11 @@ export function SendReviewQuoteDialog({
 					)}
 				</div>
 				<DialogFooter className="border-t px-4 py-3">
-					<Button variant="outline" onClick={() => onOpenChange(false)} disabled={sendQuote.isPending}>
+					<Button
+						variant="outline"
+						onClick={() => onOpenChange(false)}
+						disabled={sendQuote.isPending}
+					>
 						Cancel
 					</Button>
 					<Button type="submit" form="send-review-quote-form" disabled={sendQuote.isPending}>

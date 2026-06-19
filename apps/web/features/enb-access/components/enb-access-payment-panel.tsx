@@ -9,9 +9,10 @@ import type { CtcPaymentMethod, CtcPaymentStatus, TlpePaymentBrand } from "@repo
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
-import { cn } from "@/core/lib/utils"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
+import { orpc } from "@/services/orpc/client"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 import {
 	isCardPaymentBrand,
@@ -28,7 +29,6 @@ import {
 	useEnbAccessPaymentStatusQuery,
 	useSimulateEnbAccessPaymentMutation,
 } from "../api/enb-access.hooks"
-import { orpc } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
@@ -215,10 +215,17 @@ export function EnbAccessPaymentPanel({
 						className="gap-2"
 					>
 						{brands.map(brand => {
-							const domId = `enb-pay-${brand.label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
+							const domId = `enb-pay-${brand.label
+								.trim()
+								.toLowerCase()
+								.replace(/[^a-z0-9]+/g, "-")}`
 							return (
 								<div key={brand.label} className="flex items-center gap-3">
-									<RadioGroupItem value={brand.label} id={domId} disabled={createPayment.isPending} />
+									<RadioGroupItem
+										value={brand.label}
+										id={domId}
+										disabled={createPayment.isPending}
+									/>
 									<Label
 										htmlFor={domId}
 										className="flex flex-1 cursor-pointer items-center gap-2 font-normal"
@@ -279,4 +286,3 @@ export function EnbAccessPaymentPanel({
 		</div>
 	)
 }
-

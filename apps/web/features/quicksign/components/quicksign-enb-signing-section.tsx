@@ -16,6 +16,7 @@ import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useListAppointmentIenAttestationsQuery,
 	useRecordAppointmentIenAttestationMutation,
@@ -27,7 +28,6 @@ import {
 } from "@/features/appointments/api/meeting.hooks"
 import { EnbSigningModal } from "@/features/appointments/components/meeting/dialogs/enb-signing-modal"
 import { NotarialAttestationDialog } from "@/features/appointments/components/meeting/dialogs/notarial-attestation-dialog"
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 import type { NotarizationType } from "../lib/fixtures"
 
@@ -82,18 +82,15 @@ export function QuicksignEnbSigningSection({
 		return rows.some(a => a.role === "enp")
 	}, [attestations])
 
-	const enpAttestationText = React.useMemo(
-		() => {
-			const text = notarialAttestationTextFor({
-				notarizationType,
-				sessionMode: "in_person",
-				role: "enp",
-				signingMode: attestations?.signingMode ?? "live",
-			})
-			return text ?? "Please confirm the notarial certification before completing notarization."
-		},
-		[attestations?.signingMode, notarizationType]
-	)
+	const enpAttestationText = React.useMemo(() => {
+		const text = notarialAttestationTextFor({
+			notarizationType,
+			sessionMode: "in_person",
+			role: "enp",
+			signingMode: attestations?.signingMode ?? "live",
+		})
+		return text ?? "Please confirm the notarial certification before completing notarization."
+	}, [attestations?.signingMode, notarizationType])
 
 	const principalEnbUrl = React.useMemo(() => {
 		if (typeof window === "undefined") return ""
@@ -219,14 +216,16 @@ export function QuicksignEnbSigningSection({
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							{enbSigningComplete ? (
 								<>
-									The principal has signed the electronic notarial book entry. This act is
-									recorded in your registry.
+									The principal has signed the electronic notarial book entry. This act is recorded
+									in your registry.
 								</>
 							) : enbSigningStatus === "active" ? (
 								<>
-									Waiting for <strong className="text-foreground">{signerEmail || "the principal"}</strong>{" "}
-									to sign the notarial book ({enbSignedCount}/{enbTotalRequests} signed). An email with
-									a direct signing link was sent — share the link below if they are on another device.
+									Waiting for{" "}
+									<strong className="text-foreground">{signerEmail || "the principal"}</strong> to
+									sign the notarial book ({enbSignedCount}/{enbTotalRequests} signed). An email with
+									a direct signing link was sent — share the link below if they are on another
+									device.
 								</>
 							) : (
 								<>

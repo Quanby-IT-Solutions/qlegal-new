@@ -5,14 +5,14 @@ import { useRouter, useSearchParams } from "next/navigation"
 
 import type { EnbAccessRequest, RegistryAct as RegistryActApi } from "@repo/contracts"
 
+import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	useEnbAccessRequestsQuery,
 	useRegistryActsQuery,
 } from "@/features/registry/api/registry.hooks"
 import { mapApiRegistryActToRow } from "@/features/registry/lib/map-api-registry-act"
-import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 import { EnbAccessRequestsPanel } from "./enb-access-requests-panel"
 
@@ -23,9 +23,7 @@ export function EnbAccessEnpContent() {
 	const router = useRouter()
 
 	const decideFromUrl = searchParams.get("decide")
-	const [openDecideRequestId, setOpenDecideRequestId] = React.useState<string | null>(
-		decideFromUrl
-	)
+	const [openDecideRequestId, setOpenDecideRequestId] = React.useState<string | null>(decideFromUrl)
 
 	React.useEffect(() => {
 		if (decideFromUrl) {

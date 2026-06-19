@@ -1,5 +1,4 @@
-import type { CtcComplianceForm } from "@repo/contracts"
-import { formatEnbEntryRequested } from "@repo/contracts"
+import { formatEnbEntryRequested, type CtcComplianceForm } from "@repo/contracts"
 
 export const DEFAULT_REQUESTING_PARTY_IDENTITY_CHECK = "E KYC (LIVENESS AND DETECTION)"
 

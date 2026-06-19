@@ -24,9 +24,9 @@ import {
 	useNotaryDirectoryQuery,
 	type NotaryDirectoryEntry,
 } from "@/features/appointments/api/appointments.hooks"
+import { RenReviewRequestForm } from "@/features/document-review/components/ren-review-request-form"
 
 import { PROVINCES, type NotaryProfile } from "../lib/fixtures"
-import { RenReviewRequestForm } from "@/features/document-review/components/ren-review-request-form"
 import { NotaryCard } from "./notary-card"
 import { NotaryProfileSheet } from "./notary-profile-sheet"
 

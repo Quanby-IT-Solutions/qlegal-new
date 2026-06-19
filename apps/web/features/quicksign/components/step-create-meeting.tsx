@@ -52,8 +52,8 @@ import {
 	type NotarizationType,
 	type QuickSignSessionMode,
 } from "../lib/fixtures"
-import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
 import { QuicksignEnbSigningSection } from "./quicksign-enb-signing-section"
+import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
 
 interface PrincipalSignerStatus {
 	email: string

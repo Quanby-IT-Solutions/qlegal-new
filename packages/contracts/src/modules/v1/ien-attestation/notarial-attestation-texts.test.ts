@@ -1,6 +1,43 @@
 import { describe, expect, it } from "vitest"
 
-import { notarialAttestationTextFor } from "./notarial-attestation-texts.js"
+import {
+	notarialAttestationChannel,
+	notarialAttestationTextFor,
+	requiresNotarialAttestation,
+	witnessAttestationApplies,
+} from "./notarial-attestation-texts.js"
+
+describe("notarialAttestationChannel", () => {
+	it("maps in-person sessions to IEN and remote/hybrid to REN", () => {
+		expect(notarialAttestationChannel("in_person")).toBe("ien")
+		expect(notarialAttestationChannel("remote")).toBe("ren")
+		expect(notarialAttestationChannel("hybrid")).toBe("ren")
+	})
+})
+
+describe("requiresNotarialAttestation", () => {
+	it("requires attestation for standard appointments and in-person quicksign", () => {
+		expect(requiresNotarialAttestation({ kind: "standard", sessionMode: "remote" })).toBe(true)
+		expect(requiresNotarialAttestation({ kind: "quicksign", sessionMode: "in_person" })).toBe(true)
+	})
+
+	it("skips attestation for commission hearings and remote quicksign", () => {
+		expect(requiresNotarialAttestation({ kind: "commission_hearing", sessionMode: "remote" })).toBe(
+			false
+		)
+		expect(requiresNotarialAttestation({ kind: "quicksign", sessionMode: "remote" })).toBe(false)
+	})
+})
+
+describe("witnessAttestationApplies", () => {
+	it("applies to acknowledgment, copy certification, and signature witnessing", () => {
+		expect(witnessAttestationApplies("acknowledgment")).toBe(true)
+		expect(witnessAttestationApplies("copy_certification")).toBe(true)
+		expect(witnessAttestationApplies("signature_witnessing")).toBe(true)
+		expect(witnessAttestationApplies("jurat")).toBe(false)
+		expect(witnessAttestationApplies("oath_affirmation")).toBe(false)
+	})
+})
 
 describe("notarialAttestationTextFor", () => {
 	it("returns pre-signed acknowledgment text for principal and witness across channels", () => {
@@ -94,5 +131,23 @@ describe("notarialAttestationTextFor", () => {
 				signingMode: "live",
 			})
 		).toContain("solemnly swear")
+
+		expect(
+			notarialAttestationTextFor({
+				notarizationType: "copy_certification",
+				sessionMode: "hybrid",
+				role: "witness",
+				signingMode: "live",
+			})
+		).toContain("witness")
+
+		expect(
+			notarialAttestationTextFor({
+				notarizationType: "oath_affirmation",
+				sessionMode: "in_person",
+				role: "witness",
+				signingMode: "live",
+			})
+		).toBeNull()
 	})
 })
