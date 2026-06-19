@@ -58,6 +58,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 				title: title.trim(),
 				note: note.trim() || undefined,
 				sessionMode: "remote",
+				documentTypeIds: [],
 				documents: uploadedDocs.map(doc => ({
 					fileObjectId: doc.fileObjectId,
 					displayName: doc.displayName,
@@ -129,10 +130,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 						<Button type="button" variant="outline" onClick={onCancel}>
 							Cancel
 						</Button>
-						<Button
-							type="submit"
-							disabled={!kycVerified || !isValid || createMutation.isPending}
-						>
+						<Button type="submit" disabled={!kycVerified || !isValid || createMutation.isPending}>
 							{createMutation.isPending ? "Sending…" : "Send for review"}
 						</Button>
 					</div>

@@ -296,12 +296,7 @@ export class MeetingSignersService {
 		if (projectUuid && qs?.plotCompletedAt) {
 			const enp = await this.loadEnpRow(apt.enpUserId)
 			if (enp?.email) {
-				await this.syncMeetingSignaturesFromDoconchain(
-					apt.id,
-					documentId,
-					projectUuid,
-					enp.email
-				)
+				await this.syncMeetingSignaturesFromDoconchain(apt.id, documentId, projectUuid, enp.email)
 			}
 		}
 

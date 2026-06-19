@@ -22,10 +22,7 @@ export class ConsoleEmailAdapter implements EmailAdapter {
 		this.log.debug(payload.text)
 	}
 
-	async sendEnbSigningInvite(
-		to: string,
-		payload: { subject: string; html: string; text: string }
-	) {
+	async sendEnbSigningInvite(to: string, payload: { subject: string; html: string; text: string }) {
 		this.log.log(`[email:enb_signing_invite] to=${to} subject=${payload.subject}`)
 		this.log.debug(payload.text)
 	}

@@ -19,8 +19,8 @@ import { env } from "@/env"
 import { useRegistryRefreshNotarizedDocumentMutation } from "../api/registry.hooks"
 import { displayEntryNumber, notarizedPdfDownloadFilename, type RegistryAct } from "../lib/fixtures"
 import { scNotarialActLabel, scNotarizationMode } from "../lib/sc-notarial-act-labels"
-import { ProtestProceedingsForm } from "./protest-proceedings-form"
 import { EnbSignaturePreview } from "./enb-signature-preview"
+import { ProtestProceedingsForm } from "./protest-proceedings-form"
 
 function formatRegistryDateTime(iso: string): string {
 	const date = new Date(iso)

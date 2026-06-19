@@ -94,10 +94,10 @@ export function RequestCtcModal({
 				<DialogHeader className="text-left">
 					<DialogTitle className="text-base">Request certified true copy</DialogTitle>
 					<DialogDescription className="text-sm leading-relaxed">
-						Complete the ENB compliance form below and sign as the requesting party. Your request
-						is sent to {enpName} for review. Your notary signs to grant the copy — they do not
-						re-enter this form. If you choose online payment, you can pay from the Signed page
-						after approval.
+						Complete the ENB compliance form below and sign as the requesting party. Your request is
+						sent to {enpName} for review. Your notary signs to grant the copy — they do not re-enter
+						this form. If you choose online payment, you can pay from the Signed page after
+						approval.
 					</DialogDescription>
 				</DialogHeader>
 

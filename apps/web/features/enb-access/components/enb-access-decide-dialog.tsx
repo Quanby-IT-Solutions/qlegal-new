@@ -90,14 +90,20 @@ export function EnbAccessDecideDialog({
 	)
 
 	return (
-		<Dialog open={open} disablePointerDismissal onOpenChange={next => !isSubmitting && onOpenChange(next)}>
+		<Dialog
+			open={open}
+			disablePointerDismissal
+			onOpenChange={next => !isSubmitting && onOpenChange(next)}
+		>
 			<DialogContent
 				className="flex max-h-[92vh] max-w-[min(100vw-1.5rem,42rem)] flex-col gap-4 overflow-y-auto sm:max-w-[min(100vw-2rem,42rem)]"
 				showCloseButton={!isSubmitting}
 			>
 				<DialogHeader className="text-left">
 					<DialogTitle>{dialogTitle}</DialogTitle>
-					<DialogDescription className="text-sm leading-relaxed">{dialogDescription}</DialogDescription>
+					<DialogDescription className="text-sm leading-relaxed">
+						{dialogDescription}
+					</DialogDescription>
 				</DialogHeader>
 
 				<div className="flex gap-2">
@@ -136,7 +142,12 @@ export function EnbAccessDecideDialog({
 										: `Sign below to attest this ${request.requestType} access log entry.`}
 								</p>
 							</div>
-							<EnbSignaturePad ref={padRef} disabled={isSubmitting} padHeight={160} layoutKey={open} />
+							<EnbSignaturePad
+								ref={padRef}
+								disabled={isSubmitting}
+								padHeight={160}
+								layoutKey={open}
+							/>
 						</div>
 					</div>
 				) : (
@@ -173,11 +184,7 @@ export function EnbAccessDecideDialog({
 					</Button>
 					{mode === "grant" ? (
 						<Button type="button" size="sm" disabled={isSubmitting} onClick={() => submitGrant()}>
-							{isSubmitting
-								? "Granting…"
-								: isCtc
-									? "Grant certified true copy"
-									: "Grant access"}
+							{isSubmitting ? "Granting…" : isCtc ? "Grant certified true copy" : "Grant access"}
 						</Button>
 					) : (
 						<Button

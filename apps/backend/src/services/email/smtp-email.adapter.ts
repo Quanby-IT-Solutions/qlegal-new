@@ -106,10 +106,7 @@ export class SmtpEmailAdapter implements EmailAdapter {
 		await this.deliver(to, payload.subject, payload.text, { html: payload.html })
 	}
 
-	async sendEnbSigningInvite(
-		to: string,
-		payload: { subject: string; html: string; text: string }
-	) {
+	async sendEnbSigningInvite(to: string, payload: { subject: string; html: string; text: string }) {
 		await this.deliver(to, payload.subject, payload.text, { html: payload.html })
 	}
 

@@ -1,7 +1,5 @@
 "use client"
 
-import type { EnbComplianceFormState } from "@/features/enb-access/lib/enb-compliance-form"
-
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -12,6 +10,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import type { EnbComplianceFormState } from "@/features/enb-access/lib/enb-compliance-form"
 
 interface EnbComplianceRequestFieldsProps {
 	idPrefix: string
@@ -137,9 +136,7 @@ export function EnbComplianceRequestFields({
 					</SelectTrigger>
 					<SelectContent>
 						<SelectItem value="cash">Cash</SelectItem>
-						{!lockPaymentToCash ? (
-							<SelectItem value="online">Online (AltPayNet)</SelectItem>
-						) : null}
+						{!lockPaymentToCash ? <SelectItem value="online">Online (AltPayNet)</SelectItem> : null}
 					</SelectContent>
 				</Select>
 				{lockPaymentToCash ? (

@@ -117,7 +117,10 @@ export function DocumentReviewsContent() {
 						</div>
 					) : filtered.length === 0 ? (
 						<div className="text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
-							No {activeTab === "all" ? "" : `${TAB_ORDER.find(t => t.key === activeTab)?.label?.toLowerCase() ?? activeTab} `}
+							No{" "}
+							{activeTab === "all"
+								? ""
+								: `${TAB_ORDER.find(t => t.key === activeTab)?.label?.toLowerCase() ?? activeTab} `}
 							review requests yet.
 						</div>
 					) : (

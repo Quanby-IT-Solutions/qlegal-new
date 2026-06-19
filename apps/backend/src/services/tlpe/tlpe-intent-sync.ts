@@ -1,8 +1,8 @@
 import type { Logger } from "@nestjs/common"
 
-import { resolveTlpeSyncTransactionIds } from "./tlpe-sync-transaction-ids"
-import { tlpeSyncThrottle } from "./tlpe-sync-throttle"
 import { syncTlpePayment } from "./tlpe-sync"
+import { tlpeSyncThrottle } from "./tlpe-sync-throttle"
+import { resolveTlpeSyncTransactionIds } from "./tlpe-sync-transaction-ids"
 
 export interface TlpeIntentSyncInput {
 	intentId: string
@@ -38,9 +38,7 @@ export async function trySyncPaymentIntentFromTlpe(
 			tlpeSyncThrottle.recordAttempt(input.intentId, e)
 			const msg = e instanceof Error ? e.message : String(e)
 			if (!msg.includes("429")) {
-				input.log.warn(
-					`${input.logLabel} for intent ${input.intentId} (${transactionId}): ${msg}`
-				)
+				input.log.warn(`${input.logLabel} for intent ${input.intentId} (${transactionId}): ${msg}`)
 			}
 			return null
 		}

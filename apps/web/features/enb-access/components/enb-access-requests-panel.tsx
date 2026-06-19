@@ -247,7 +247,9 @@ export function EnbAccessRequestsPanel({
 				onOpenChange={open => !open && setDecideTarget(null)}
 				request={decideTarget}
 				isSubmitting={decideMutation.isPending}
-				onGrant={opts => void submitDecision("granted", { enpSignatureImageData: opts?.enpSignatureImageData })}
+				onGrant={opts =>
+					void submitDecision("granted", { enpSignatureImageData: opts?.enpSignatureImageData })
+				}
 				onRefuse={reason => void submitDecision("refused", { refusalReason: reason })}
 			/>
 		</div>

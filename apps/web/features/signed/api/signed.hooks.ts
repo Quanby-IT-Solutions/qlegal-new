@@ -9,10 +9,7 @@ import type {
 } from "@repo/contracts"
 
 import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
-import {
-	TLPE_UNPAID_LIST_POLL_MS,
-	unpaidTlpePaymentPollMs,
-} from "@/core/lib/tlpe-payment-poll"
+import { TLPE_UNPAID_LIST_POLL_MS, unpaidTlpePaymentPollMs } from "@/core/lib/tlpe-payment-poll"
 import { orpc, orpcClient } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -46,7 +43,10 @@ export function useSignedDocumentsQuery(enabled: boolean) {
 export function useSignedCtcPaymentReturnFromAltPayNet(onSynced?: (requestId: string) => void) {
 	const queryClient = useQueryClient()
 	const onSyncedRef = React.useRef(onSynced)
-	onSyncedRef.current = onSynced
+
+	React.useEffect(() => {
+		onSyncedRef.current = onSynced
+	}, [onSynced])
 
 	const refetchList = React.useCallback(async () => {
 		await queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() })
@@ -78,7 +78,8 @@ export function useCtcPaymentStatusQuery(requestId: string | undefined) {
 		enabled: Boolean(requestId),
 		staleTime: 0,
 		refetchOnWindowFocus: true,
-		refetchInterval: query => unpaidTlpePaymentPollMs(query.state.data as CtcPaymentStatus | undefined),
+		refetchInterval: query =>
+			unpaidTlpePaymentPollMs(query.state.data as CtcPaymentStatus | undefined),
 	})
 }
 
