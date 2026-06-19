@@ -201,16 +201,19 @@ export type {
 	NotarialAttestationSigningMode,
 } from "./modules/v1/ien-attestation/notarial-attestation-texts.js"
 export type {
+	AcceptDocumentReviewQuoteResponse,
 	AdvanceDocumentReviewQuicksignResponse,
 	ApproveDocumentReviewQuicksignBootstrap,
 	ApproveDocumentReviewRequest,
 	ApproveDocumentReviewRequestResponse,
 	CreateDocumentReviewRequest,
+	DeclineDocumentReviewQuote,
 	DocumentReviewApprovalPath,
 	DocumentReviewQuicksignQueue,
 	DocumentReviewRequest,
 	DocumentReviewRequestFile,
 	RejectDocumentReviewRequest,
+	SendDocumentReviewQuote,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export type {
 	DenyEnpCommissionApplication,

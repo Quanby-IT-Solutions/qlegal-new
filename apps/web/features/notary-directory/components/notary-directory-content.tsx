@@ -26,7 +26,7 @@ import {
 } from "@/features/appointments/api/appointments.hooks"
 
 import { PROVINCES, type NotaryProfile } from "../lib/fixtures"
-import { AppointmentRequestForm } from "./appointment-request-form"
+import { RenReviewRequestForm } from "@/features/document-review/components/ren-review-request-form"
 import { NotaryCard } from "./notary-card"
 import { NotaryProfileSheet } from "./notary-profile-sheet"
 
@@ -181,13 +181,14 @@ export function NotaryDirectoryContent() {
 			<Dialog open={bookingNotary !== null} onOpenChange={open => !open && setBookingNotary(null)}>
 				<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
 					<DialogHeader>
-						<DialogTitle>Request Appointment</DialogTitle>
+						<DialogTitle>Remote notarization (REN)</DialogTitle>
 						<DialogDescription>
-							Book a notarization session with a registered ENP.
+							Upload your document for review. Your notary will validate it, send a quote, and
+							schedule a video session after you accept.
 						</DialogDescription>
 					</DialogHeader>
 					{bookingNotary && (
-						<AppointmentRequestForm
+						<RenReviewRequestForm
 							notary={bookingNotary}
 							onCancel={() => setBookingNotary(null)}
 							onSubmitted={() => setBookingNotary(null)}

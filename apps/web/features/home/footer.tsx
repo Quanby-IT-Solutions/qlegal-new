@@ -10,7 +10,6 @@ const footerGroups = [
 		label: "Platform",
 		items: [
 			{ title: "Find a notary", href: "/find-notary" },
-			{ title: "Upload document", href: "/upload-document" },
 			{ title: "Verify document", href: "/verify/document" },
 		],
 	},

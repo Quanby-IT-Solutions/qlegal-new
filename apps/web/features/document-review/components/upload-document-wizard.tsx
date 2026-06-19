@@ -104,7 +104,10 @@ export function UploadDocumentWizard() {
 				notarizationType: details.notarizationType || undefined,
 				sessionMode: details.sessionMode,
 				documentTypeIds,
-				fileObjectIds: documents.map(d => d.fileObjectId),
+				documents: documents.map(d => ({
+					fileObjectId: d.fileObjectId,
+					displayName: d.displayName,
+				})),
 				proposedSlots: slotIsos,
 			})
 			toast.success("Your document was sent for review")

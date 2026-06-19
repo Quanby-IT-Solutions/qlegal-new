@@ -1,16 +1,12 @@
 "use client"
 
 import * as React from "react"
-import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
-import { Card, CardContent } from "@/core/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -20,36 +16,23 @@ import {
 	useDocumentReviewRequestsQuery,
 	type DocumentReviewRequest,
 } from "../api/document-review.hooks"
-import { formatBytes, formatSlotIso, notarizationLabel, sessionModeLabel } from "../lib/constants"
-import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
 import { ApproveReviewDialog } from "./approve-review-dialog"
+import { DocumentReviewCard } from "./document-review-card"
+import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
+import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 
 type StatusTab = DocumentReviewRequest["status"] | "all"
 
 const TAB_ORDER: { key: StatusTab; label: string }[] = [
 	{ key: "all", label: "All" },
 	{ key: "pending", label: "Pending" },
-	{ key: "approved", label: "Approved" },
+	{ key: "quote_sent", label: "Quoted" },
+	{ key: "approved", label: "Accepted" },
 	{ key: "rejected", label: "Rejected" },
+	{ key: "declined", label: "Declined" },
 	{ key: "cancelled", label: "Cancelled" },
 ]
-
-const STATUS_VARIANT: Record<
-	DocumentReviewRequest["status"],
-	"default" | "secondary" | "outline" | "destructive"
-> = {
-	pending: "outline",
-	approved: "default",
-	rejected: "destructive",
-	cancelled: "outline",
-}
-
-function formatTimestamp(iso: string | Date): string {
-	const d = typeof iso === "string" ? new Date(iso) : iso
-	if (Number.isNaN(d.getTime())) return ""
-	return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
-}
 
 export function DocumentReviewsContent() {
 	const queryClient = useQueryClient()
@@ -64,11 +47,11 @@ export function DocumentReviewsContent() {
 
 	const [activeTab, setActiveTab] = React.useState<StatusTab>("all")
 	const [approveTarget, setApproveTarget] = React.useState<DocumentReviewRequest | null>(null)
+	const [quoteTarget, setQuoteTarget] = React.useState<DocumentReviewRequest | null>(null)
+	const [reviewQuoteTarget, setReviewQuoteTarget] = React.useState<DocumentReviewRequest | null>(
+		null
+	)
 	const [rejectTarget, setRejectTarget] = React.useState<DocumentReviewRequest | null>(null)
-	const [fileBusy, setFileBusy] = React.useState<{
-		id: string
-		action: "view" | "download"
-	} | null>(null)
 
 	React.useEffect(() => {
 		const offPending = subscribeQlegalEvent("document-review:pending", () => {
@@ -87,8 +70,10 @@ export function DocumentReviewsContent() {
 		const c: Record<StatusTab, number> = {
 			all: requests.length,
 			pending: 0,
+			quote_sent: 0,
 			approved: 0,
 			rejected: 0,
+			declined: 0,
 			cancelled: 0,
 		}
 		for (const r of requests) c[r.status]++
@@ -106,28 +91,6 @@ export function DocumentReviewsContent() {
 			toast.success("Request cancelled")
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Cancellation failed")
-		}
-	}
-
-	async function viewFile(fileObjectId: string) {
-		setFileBusy({ id: fileObjectId, action: "view" })
-		try {
-			await openReviewFile(fileObjectId)
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not open document")
-		} finally {
-			setFileBusy(null)
-		}
-	}
-
-	async function downloadFile(fileObjectId: string, name: string | null) {
-		setFileBusy({ id: fileObjectId, action: "download" })
-		try {
-			await downloadReviewFile(fileObjectId, name ?? "document.pdf")
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not download document")
-		} finally {
-			setFileBusy(null)
 		}
 	}
 
@@ -154,182 +117,22 @@ export function DocumentReviewsContent() {
 						</div>
 					) : filtered.length === 0 ? (
 						<div className="text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
-							No {activeTab === "all" ? "" : `${activeTab} `}review requests yet.
+							No {activeTab === "all" ? "" : `${TAB_ORDER.find(t => t.key === activeTab)?.label?.toLowerCase() ?? activeTab} `}
+							review requests yet.
 						</div>
 					) : (
 						filtered.map(r => (
-							<Card key={r.id} className="overflow-hidden">
-								<CardContent className="space-y-4 py-4">
-									<div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-										<div className="min-w-0 flex-1 space-y-1">
-											<p className="text-base font-semibold wrap-break-word">{r.title}</p>
-											<p className="text-muted-foreground text-xs">
-												{isEnp ? `From ${r.clientName}` : `To ${r.enpName}`} ·{" "}
-												{formatTimestamp(r.createdAt)}
-											</p>
-										</div>
-										<div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end">
-											<Badge variant={STATUS_VARIANT[r.status]} className="text-[10px]">
-												{r.status}
-											</Badge>
-											{!isEnp && r.status === "pending" && (
-												<Button
-													size="sm"
-													variant="outline"
-													onClick={() => void cancelRequest(r.id)}
-													disabled={cancelMutation.isPending}
-												>
-													Cancel
-												</Button>
-											)}
-											{isEnp && r.status === "pending" && (
-												<>
-													<Button size="sm" variant="outline" onClick={() => setRejectTarget(r)}>
-														Reject
-													</Button>
-													<Button size="sm" onClick={() => setApproveTarget(r)}>
-														Approve
-													</Button>
-												</>
-											)}
-										</div>
-									</div>
-
-									<div className="grid gap-3 text-xs sm:grid-cols-2 xl:grid-cols-3">
-										<div>
-											<p className="text-muted-foreground uppercase">Session Mode</p>
-											<p className="mt-0.5">{sessionModeLabel(r.sessionMode)}</p>
-										</div>
-										<div>
-											<p className="text-muted-foreground uppercase">Notarization</p>
-											<p className="mt-0.5">
-												{r.notarizationType
-													? notarizationLabel(r.notarizationType)
-													: "Notary decides"}
-											</p>
-										</div>
-										<div>
-											<p className="text-muted-foreground uppercase">Files</p>
-											<p className="mt-0.5">{r.files.length}</p>
-										</div>
-									</div>
-
-									{r.files.length > 0 && (
-										<div className="grid gap-2 lg:grid-cols-2">
-											{r.files.map(f => {
-												const isViewBusy =
-													fileBusy?.id === f.fileObjectId && fileBusy.action === "view"
-												const isDownloadBusy =
-													fileBusy?.id === f.fileObjectId && fileBusy.action === "download"
-												const anyBusy = fileBusy !== null
-												return (
-													<div
-														key={f.fileObjectId}
-														className="bg-muted/40 flex flex-wrap items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs"
-													>
-														<div className="min-w-0 flex-1">
-															<p className="truncate font-medium">{f.displayName ?? "Document"}</p>
-															<p className="text-muted-foreground">{formatBytes(f.sizeBytes)}</p>
-														</div>
-														{isEnp && (
-															<div className="flex shrink-0 items-center gap-1">
-																<Button
-																	type="button"
-																	size="sm"
-																	variant="ghost"
-																	className="h-7 px-2"
-																	onClick={() => void viewFile(f.fileObjectId)}
-																	disabled={anyBusy}
-																	aria-label={`View ${f.displayName ?? "document"}`}
-																>
-																	<HugeiconsIcon
-																		icon={ViewFreeIcons}
-																		className="size-3.5"
-																		strokeWidth={2}
-																	/>
-																	<span className="ml-1">{isViewBusy ? "Opening…" : "View"}</span>
-																</Button>
-																<Button
-																	type="button"
-																	size="sm"
-																	variant="ghost"
-																	className="h-7 px-2"
-																	onClick={() => void downloadFile(f.fileObjectId, f.displayName)}
-																	disabled={anyBusy}
-																	aria-label={`Download ${f.displayName ?? "document"}`}
-																>
-																	<HugeiconsIcon
-																		icon={Download04FreeIcons}
-																		className="size-3.5"
-																		strokeWidth={2}
-																	/>
-																	<span className="ml-1">
-																		{isDownloadBusy ? "Saving…" : "Download"}
-																	</span>
-																</Button>
-															</div>
-														)}
-													</div>
-												)
-											})}
-										</div>
-									)}
-
-									{r.proposedSlots.length > 0 && r.status === "pending" && (
-										<div>
-											<p className="text-muted-foreground text-xs uppercase">
-												Client preferred times
-											</p>
-											<div className="mt-1 flex flex-wrap gap-1.5">
-												{r.proposedSlots.map(s => (
-													<Badge key={s} variant="secondary" className="text-[10px]">
-														{formatSlotIso(s)}
-													</Badge>
-												))}
-											</div>
-										</div>
-									)}
-
-									{r.note && (
-										<div>
-											<p className="text-muted-foreground text-xs uppercase">Notes</p>
-											<p className="mt-0.5 text-xs whitespace-pre-wrap">{r.note}</p>
-										</div>
-									)}
-
-									{r.status === "rejected" && r.rejectionReason && (
-										<div className="bg-destructive/10 text-destructive rounded-md p-2 text-xs">
-											<p className="font-semibold uppercase">Rejected</p>
-											<p className="mt-0.5">{r.rejectionReason}</p>
-										</div>
-									)}
-
-									{r.status === "approved" &&
-										r.approvedPath === "meeting" &&
-										r.approvedAppointmentId && (
-											<div className="bg-primary/10 text-foreground rounded-md p-2 text-xs">
-												Meeting scheduled. See it on the{" "}
-												<a className="underline underline-offset-2" href="/appointments">
-													Appointments
-												</a>{" "}
-												page.
-											</div>
-										)}
-
-									{r.status === "approved" && r.approvedPath === "quicksign" && isEnp && (
-										<div className="bg-primary/10 text-foreground rounded-md p-2 text-xs">
-											QuickSign (in-person) queue
-											{r.quicksignQueue
-												? ` — document ${r.quicksignQueue.currentIndex} of ${r.quicksignQueue.totalDocuments}`
-												: ""}
-											.{" "}
-											<a className="underline underline-offset-2" href="/quicksign">
-												Continue in QuickSign
-											</a>
-										</div>
-									)}
-								</CardContent>
-							</Card>
+							<DocumentReviewCard
+								key={r.id}
+								request={r}
+								isEnp={isEnp}
+								onCancel={id => void cancelRequest(id)}
+								cancelPending={cancelMutation.isPending}
+								onReviewQuote={setReviewQuoteTarget}
+								onSendQuote={setQuoteTarget}
+								onReject={setRejectTarget}
+								onApproveIen={setApproveTarget}
+							/>
 						))
 					)}
 				</TabsContent>
@@ -339,6 +142,18 @@ export function DocumentReviewsContent() {
 				request={approveTarget}
 				open={approveTarget !== null}
 				onOpenChange={open => !open && setApproveTarget(null)}
+			/>
+			<SendReviewQuoteDialog
+				request={quoteTarget}
+				open={quoteTarget !== null}
+				onOpenChange={open => !open && setQuoteTarget(null)}
+				onSent={() => setActiveTab("quote_sent")}
+			/>
+			<DocumentReviewQuoteDialog
+				request={reviewQuoteTarget}
+				open={reviewQuoteTarget !== null}
+				onOpenChange={open => !open && setReviewQuoteTarget(null)}
+				onResponded={() => setActiveTab("approved")}
 			/>
 			<RejectReviewDialog
 				request={rejectTarget}

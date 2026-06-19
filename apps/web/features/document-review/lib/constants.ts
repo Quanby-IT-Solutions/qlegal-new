@@ -41,3 +41,45 @@ export function formatSlotIso(iso: string): string {
 		timeStyle: "short",
 	})
 }
+
+export type ReviewRequestStatus =
+	| "pending"
+	| "quote_sent"
+	| "approved"
+	| "rejected"
+	| "declined"
+	| "cancelled"
+
+export type ReviewApprovedPath = "meeting" | "quicksign" | null
+
+export function reviewStatusLabel(
+	status: ReviewRequestStatus,
+	approvedPath?: ReviewApprovedPath
+): string {
+	switch (status) {
+		case "pending":
+			return "Awaiting review"
+		case "quote_sent":
+			return "Quote sent"
+		case "approved":
+			return approvedPath === "meeting" ? "Scheduled" : "Approved"
+		case "rejected":
+			return "Rejected"
+		case "declined":
+			return "Quote declined"
+		case "cancelled":
+			return "Cancelled"
+	}
+}
+
+export const REVIEW_STATUS_VARIANT: Record<
+	ReviewRequestStatus,
+	"default" | "secondary" | "outline" | "destructive"
+> = {
+	pending: "outline",
+	quote_sent: "secondary",
+	approved: "default",
+	rejected: "destructive",
+	declined: "destructive",
+	cancelled: "outline",
+}
