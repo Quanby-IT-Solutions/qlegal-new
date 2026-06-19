@@ -35,6 +35,10 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { publicAppUrl } from "@/config/env.config"
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
+import {
+	dedupeAppointmentDocumentLinksByContent,
+	dedupeFileObjectIdsByContent,
+} from "../appointments/lib/dedupe-appointment-document-links"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
@@ -42,10 +46,6 @@ import { EnpDocumentTypesService } from "../enp-document-types/enp-document-type
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { QuicksignService } from "../quicksign/quicksign.service"
-import {
-	dedupeAppointmentDocumentLinksByContent,
-	dedupeFileObjectIdsByContent,
-} from "../appointments/lib/dedupe-appointment-document-links"
 
 function splitDisplayName(name: string): { firstName: string; lastName: string } {
 	const trimmed = name.trim()
@@ -203,9 +203,7 @@ export class DocumentReviewRequestsService {
 					.from(fileObjects)
 					.where(inArray(fileObjects.id, uploadFileIds))
 			: []
-		const uploadMetaById = new Map(
-			uploadMetaRows.map(r => [r.id, { id: r.id, sha256: r.sha256 }])
-		)
+		const uploadMetaById = new Map(uploadMetaRows.map(r => [r.id, { id: r.id, sha256: r.sha256 }]))
 		const uploadDisplayById = new Map(
 			input.documents.map(d => [d.fileObjectId, d.displayName ?? null])
 		)
@@ -434,7 +432,9 @@ export class DocumentReviewRequestsService {
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
 		const scheduledAt = this.resolveQuoteMeetingTime(row)
 		const primaryNotarizationType =
-			row.notarizationType ?? fileLinks.find(f => f.notarizationType)?.notarizationType ?? "acknowledgment"
+			row.notarizationType ??
+			fileLinks.find(f => f.notarizationType)?.notarizationType ??
+			"acknowledgment"
 
 		const result = await this.createRenMeetingFromReview(row, {
 			scheduledAt,
@@ -595,8 +595,7 @@ export class DocumentReviewRequestsService {
 		const linkRowsForDedupe = fileLinks.map(f => {
 			const meta = fileMetaRows.find(m => m.id === f.fileObjectId)
 			const s3Key = s3KeyByFileId.get(f.fileObjectId)
-			const displayName =
-				f.displayName?.trim() || (s3Key ? fileNameFromS3Key(s3Key) : null)
+			const displayName = f.displayName?.trim() || (s3Key ? fileNameFromS3Key(s3Key) : null)
 			return {
 				fileObjectId: f.fileObjectId,
 				sha256: meta?.sha256 ?? "",

@@ -89,6 +89,17 @@ export class DocumentReviewRequestsController {
 		})
 	}
 
+	@Implement(v1.documentReviewRequest.advanceQuicksign)
+	async advanceQuicksign(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.advanceQuicksign).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.advanceQuicksign(qlegal, input.id)
+			}
+		)
+	}
+
 	@Implement(v1.documentReviewRequest.sendQuote)
 	async sendQuote(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.sendQuote).handler(async ({ input, context }) => {
@@ -114,17 +125,6 @@ export class DocumentReviewRequestsController {
 			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.declineQuote(qlegal, input)
 		})
-	}
-
-	@Implement(v1.documentReviewRequest.advanceQuicksign)
-	async advanceQuicksign(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.documentReviewRequest.advanceQuicksign).handler(
-			async ({ input, context }) => {
-				requireAuthSession(session)
-				const qlegal = resolveQlegalContext(context, session, req)
-				return this.service.advanceQuicksign(qlegal, input.id)
-			}
-		)
 	}
 
 	@Implement(v1.documentReviewRequest.reject)

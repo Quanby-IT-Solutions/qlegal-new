@@ -74,11 +74,9 @@ export const CtcComplianceFormSchema = z
 		paymentMethod: CtcPaymentMethodEnum,
 	})
 	.refine(
-		data =>
-			!data.lawEnforcementCourtOrderAttached || Boolean(data.lawEnforcementNotes?.trim()),
+		data => !data.lawEnforcementCourtOrderAttached || Boolean(data.lawEnforcementNotes?.trim()),
 		{
-			message:
-				"Describe the attached court order when the requesting party is law enforcement",
+			message: "Describe the attached court order when the requesting party is law enforcement",
 			path: ["lawEnforcementNotes"],
 		}
 	)

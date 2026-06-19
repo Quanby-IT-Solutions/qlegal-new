@@ -210,10 +210,7 @@ export class SignedService {
 		}
 
 		const unpaidOnlineCtcIds = [...ctcByDocKey.values()]
-			.filter(
-				row =>
-					row.requesterPaymentMethod === "online" && row.paymentStatus !== "succeeded"
-			)
+			.filter(row => row.requesterPaymentMethod === "online" && row.paymentStatus !== "succeeded")
 			.map(row => row.id)
 		const succeededCtcRequestIds = new Set<string>()
 		if (unpaidOnlineCtcIds.length > 0) {
@@ -285,18 +282,17 @@ export class SignedService {
 								? "succeeded"
 								: (ctc.paymentStatus ?? null)
 							return {
-							id: ctc.id,
-							outcome: ctc.outcome,
-							refusalReason: ctc.refusalReason ?? null,
-							requestedAt: ctc.requestedAt.toISOString(),
-							decidedAt: ctc.decidedAt?.toISOString() ?? null,
-							requesterPaymentMethod: ctc.requesterPaymentMethod ?? null,
-							paymentRequired: ctc.requesterPaymentMethod === "online",
-							paymentPaid:
-								ctc.requesterPaymentMethod !== "online" ||
-								paymentStatus === "succeeded",
-							paymentStatus,
-						}
+								id: ctc.id,
+								outcome: ctc.outcome,
+								refusalReason: ctc.refusalReason ?? null,
+								requestedAt: ctc.requestedAt.toISOString(),
+								decidedAt: ctc.decidedAt?.toISOString() ?? null,
+								requesterPaymentMethod: ctc.requesterPaymentMethod ?? null,
+								paymentRequired: ctc.requesterPaymentMethod === "online",
+								paymentPaid:
+									ctc.requesterPaymentMethod !== "online" || paymentStatus === "succeeded",
+								paymentStatus,
+							}
 						})()
 					: null,
 			})

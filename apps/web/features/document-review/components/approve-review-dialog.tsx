@@ -30,10 +30,7 @@ import {
 	useApproveDocumentReviewRequestMutation,
 	type DocumentReviewRequest,
 } from "../api/document-review.hooks"
-import {
-	NOTARIZATION_TYPE_OPTIONS,
-	type WizardNotarizationType,
-} from "../lib/constants"
+import { NOTARIZATION_TYPE_OPTIONS, type WizardNotarizationType } from "../lib/constants"
 
 interface ApproveReviewDialogProps {
 	request: DocumentReviewRequest | null

@@ -1,9 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { useQueryClient } from "@tanstack/react-query"
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { AppointmentAttachment, MeetingPaymentStatus, TlpePaymentBrand } from "@repo/contracts"
@@ -23,14 +23,11 @@ import {
 } from "@/core/components/ui/collapsible"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
-import { buildSessionChargesExportInput } from "@/features/appointments/lib/export-session-charges"
 import { orpc } from "@/services/orpc/client"
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-const api = orpc as any
+import { buildSessionChargesExportInput } from "@/features/appointments/lib/export-session-charges"
 
 import {
 	useAppointmentAttachmentsQuery,
@@ -49,6 +46,9 @@ import {
 	MeetingPaymentQrCanvas,
 } from "./meeting-payment-qr"
 import { SessionChargesExportButtons } from "./session-charges-export-buttons"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
 
 function formatFeePhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -297,7 +297,10 @@ export function MeetingPaymentPanel({
 		})
 	}, [brands])
 
-	useRefetchOnPaymentReturn(() => void statusQ.refetch(), Boolean(appointmentId) && required && !paid)
+	useRefetchOnPaymentReturn(
+		() => void statusQ.refetch(),
+		Boolean(appointmentId) && required && !paid
+	)
 
 	React.useEffect(() => {
 		if (!paid || !required) return

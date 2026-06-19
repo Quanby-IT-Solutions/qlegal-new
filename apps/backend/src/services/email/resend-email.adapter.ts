@@ -61,10 +61,7 @@ export class ResendEmailAdapter implements EmailAdapter {
 		await this.deliverHtmlInvite(to, payload, "QuickSign invite")
 	}
 
-	async sendEnbSigningInvite(
-		to: string,
-		payload: { subject: string; html: string; text: string }
-	) {
+	async sendEnbSigningInvite(to: string, payload: { subject: string; html: string; text: string }) {
 		await this.deliverHtmlInvite(to, payload, "ENB signing invite")
 	}
 

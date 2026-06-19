@@ -1,12 +1,12 @@
-import { Inject, Injectable, Logger, forwardRef } from "@nestjs/common"
+import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray } from "drizzle-orm"
 
 import {
 	formatEnbEntryNumber,
+	requiresNotarialAttestation,
 	type MeetingEnbSignatureRequest,
 	type MeetingEnbSigningStatus,
-	requiresNotarialAttestation,
 	type SignMeetingEnbEntryInput,
 } from "@repo/contracts"
 import {
@@ -23,6 +23,8 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import { buildEnbSigningInviteEmail } from "@/services/email/enb-signing-invite-email"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
@@ -30,8 +32,6 @@ import { AppointmentsService } from "@/modules/v1/appointments/appointments.serv
 import { EventsService } from "@/modules/v1/events/events.service"
 import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
-import { buildEnbSigningInviteEmail } from "@/services/email/enb-signing-invite-email"
-import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
 
@@ -364,9 +364,7 @@ export class MeetingEnbSigningService {
 		}
 	}
 
-	private async finalizeIenQuicksignIfReady(
-		apt: typeof appointments.$inferSelect
-	): Promise<void> {
+	private async finalizeIenQuicksignIfReady(apt: typeof appointments.$inferSelect): Promise<void> {
 		if (apt.kind !== "quicksign" || apt.sessionMode !== "in_person") return
 		if (apt.enbSigningStatus !== "completed") return
 		try {
@@ -575,7 +573,9 @@ export class MeetingEnbSigningService {
 		return map
 	}
 
-	private async notifyPendingEnbSignersByEmail(apt: typeof appointments.$inferSelect): Promise<void> {
+	private async notifyPendingEnbSignersByEmail(
+		apt: typeof appointments.$inferSelect
+	): Promise<void> {
 		const all = await this.loadAllRequests(apt.id)
 		const pending = all.filter(r => r.status === "pending")
 		if (!pending.length) return

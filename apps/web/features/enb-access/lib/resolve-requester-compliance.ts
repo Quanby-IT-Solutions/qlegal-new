@@ -1,5 +1,8 @@
-import type { CtcComplianceForm, EnbAccessRequest } from "@repo/contracts"
-import { formatEnbEntryRequested } from "@repo/contracts"
+import {
+	formatEnbEntryRequested,
+	type CtcComplianceForm,
+	type EnbAccessRequest,
+} from "@repo/contracts"
 
 export function resolveRequesterComplianceForm(
 	request: EnbAccessRequest

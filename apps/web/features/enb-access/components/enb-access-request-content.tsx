@@ -1,12 +1,10 @@
 "use client"
 
 import * as React from "react"
+import { usePathname } from "next/navigation"
 import { toast } from "sonner"
 
-import type {
-	EnbAccessRequest,
-	UserProfile,
-} from "@repo/contracts"
+import type { EnbAccessRequest, UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -19,10 +17,9 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
-import { usePathname } from "next/navigation"
 
 import {
 	useEnbAccessMyRequestsQuery,
@@ -125,8 +122,8 @@ export function EnbAccessRequestContent() {
 
 			<div className="bg-muted/40 rounded-lg border px-4 py-3 text-sm">
 				<p className="text-muted-foreground">
-					Under ENB Rule (c), you may virtually or physically request to inspect or copy entries
-					in an Electronic Notarial Book. Your notary reviews and grants or refuses each request.
+					Under ENB Rule (c), you may virtually or physically request to inspect or copy entries in
+					an Electronic Notarial Book. Your notary reviews and grants or refuses each request.
 					Certified true copy requests from Signed documents are handled separately on your
 					notary&apos;s registry.
 				</p>
@@ -182,11 +179,7 @@ export function EnbAccessRequestContent() {
 												) : returnRequestId === row.id ? (
 													<span className="text-muted-foreground">Confirming…</span>
 												) : (
-													<Button
-														size="sm"
-														variant="secondary"
-														onClick={() => setPayTarget(row)}
-													>
+													<Button size="sm" variant="secondary" onClick={() => setPayTarget(row)}>
 														Pay
 													</Button>
 												)

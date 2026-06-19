@@ -25,3 +25,14 @@ export async function expectRegisterPageReady(page: Page) {
 	await expect(registerHeading(page)).toBeVisible()
 	await expect(continueWithGoogleButton(page)).toBeVisible()
 }
+
+export async function expectLandingPageReady(page: Page) {
+	await expect(page).toHaveURL(/\/$/)
+	await expect(page.getByRole("link", { name: /^sign in$/i }).first()).toBeVisible()
+}
+
+export async function expectProtectedRouteRedirectsHome(page: Page, path: string) {
+	await page.goto(path)
+	await expect(page).toHaveURL(/\/$/)
+	await expect(page.getByRole("link", { name: /^sign in$/i }).first()).toBeVisible()
+}

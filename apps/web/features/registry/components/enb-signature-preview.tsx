@@ -38,7 +38,7 @@ export function EnbSignaturePreview({
 	return (
 		<div
 			className={cn(
-				"flex min-h-24 w-full items-center justify-center overflow-hidden rounded-md border border-border bg-black",
+				"border-border flex min-h-24 w-full items-center justify-center overflow-hidden rounded-md border bg-black",
 				className
 			)}
 			style={{ backgroundColor: "#000000" }}

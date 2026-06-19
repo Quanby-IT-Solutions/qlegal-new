@@ -13,17 +13,17 @@ import {
 	isTlpeBrandUnavailableOnTestApi,
 	tlpeBrandUnavailableMessage,
 } from "@/services/tlpe/tlpe-brand-availability"
+import { tlpeSignedCtcPaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
+import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
 import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
+import { resolveTlpeCheckoutExternalId } from "@/services/tlpe/tlpe-sync-transaction-ids"
 import { tlpeConfigured, tlpeDevTestSimulateEnabled } from "@/services/tlpe/tlpe.client"
+import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
 import { computeMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { EventsService } from "@/modules/v1/events/events.service"
-import { TlpeService } from "@/services/tlpe/tlpe.service"
-import { tlpeSignedCtcPaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
-import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
-import { resolveTlpeCheckoutExternalId } from "@/services/tlpe/tlpe-sync-transaction-ids"
 
 @Injectable()
 export class CtcPaymentService {
@@ -367,10 +367,7 @@ export class CtcPaymentService {
 				paymentOptionCode: resolvedOption?.value ?? explicitPreference,
 			})
 
-			const tlpeExternalId = resolveTlpeCheckoutExternalId(
-				tlpeResult.tlpeTransactionId,
-				intent.id
-			)
+			const tlpeExternalId = resolveTlpeCheckoutExternalId(tlpeResult.tlpeTransactionId, intent.id)
 
 			const [updated] = await db
 				.update(paymentIntents)

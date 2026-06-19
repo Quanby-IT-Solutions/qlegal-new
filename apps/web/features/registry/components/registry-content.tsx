@@ -18,11 +18,7 @@ import {
 	useRegistryBulkScSyncMutation,
 	useSubmitMonthlyNotarialBookMutation,
 } from "../api/registry.hooks"
-import {
-	generateCsvContent,
-	type RegistryAct,
-	type RegistryActType,
-} from "../lib/fixtures"
+import { generateCsvContent, type RegistryAct, type RegistryActType } from "../lib/fixtures"
 import { mapApiRegistryActToRow } from "../lib/map-api-registry-act"
 import {
 	actMatchesSearch,

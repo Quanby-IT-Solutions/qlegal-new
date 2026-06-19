@@ -289,10 +289,7 @@ export class QuicksignService {
 		return this.shapeProject(freshRow ?? row, signers, { signingComplete, registrySynced })
 	}
 
-	async create(
-		ctx: QlegalSessionContext | null,
-		input: CreateQuicksignProject
-	) {
+	async create(ctx: QlegalSessionContext | null, input: CreateQuicksignProject) {
 		ctx = await this.assertEnp(ctx)
 		await this.assertCommissionForNotarialActs(ctx)
 		const subOrgIds = await this.resolveSubOrgIds(ctx)

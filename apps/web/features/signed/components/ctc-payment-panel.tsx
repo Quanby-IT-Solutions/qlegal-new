@@ -12,6 +12,7 @@ import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { orpc } from "@/services/orpc/client"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 import {
 	isCardPaymentBrand,
@@ -27,7 +28,6 @@ import {
 	useCtcPaymentStatusQuery,
 	useSimulateCtcPaymentMutation,
 } from "@/features/signed/api/signed.hooks"
-import { orpc } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any

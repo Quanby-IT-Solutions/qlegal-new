@@ -30,10 +30,12 @@ import {
 	type BulkScSyncResult,
 	type CreateEnbAccessRequest,
 	type CreateRegistryAct,
+	type CtcComplianceForm,
 	type DecideEnbAccessRequest,
 	type EnbAccessRequest,
 	type EnbEntryLookupResult,
 	type FinalizeSessionDraftInput,
+	type GrantedEnbScopedEntry,
 	type LookupEnbEntryForAccess,
 	type ProtestProceedings,
 	type RecordIncompleteAct,
@@ -43,8 +45,6 @@ import {
 	type SubmitMonthlyNotarialBookResult,
 	type SubmitVirtualEnbAccessRequest,
 	type UpsertProtestProceedings,
-	type GrantedEnbScopedEntry,
-	type CtcComplianceForm,
 	type ViewGrantedEnbInput,
 	type ViewGrantedEnbResult,
 } from "@repo/contracts"
@@ -2001,8 +2001,7 @@ export class RegistryService {
 
 			const byParsedFileId = actRowsForApt.find(
 				row =>
-					parseRegistryActDescription(row.description).documentFileObjectId ===
-					pair.documentFileId
+					parseRegistryActDescription(row.description).documentFileObjectId === pair.documentFileId
 			)
 			const act =
 				byParsedFileId ??
@@ -2026,18 +2025,20 @@ export class RegistryService {
 			id: string
 			paymentIntentId: string | null
 			requesterPaymentMethod: "cash" | "online" | null
-			joinedStatus: typeof paymentIntents.$inferSelect["status"] | null
+			joinedStatus: (typeof paymentIntents.$inferSelect)["status"] | null
 		}>
-	): Promise<Map<string, typeof paymentIntents.$inferSelect["status"] | null>> {
-		const statusByRequestId = new Map<string, typeof paymentIntents.$inferSelect["status"] | null>()
+	): Promise<Map<string, (typeof paymentIntents.$inferSelect)["status"] | null>> {
+		const statusByRequestId = new Map<
+			string,
+			(typeof paymentIntents.$inferSelect)["status"] | null
+		>()
 		for (const row of rows) {
 			statusByRequestId.set(row.id, row.joinedStatus ?? null)
 		}
 
 		const needsSucceededLookup = rows.filter(
 			row =>
-				row.requesterPaymentMethod === "online" &&
-				statusByRequestId.get(row.id) !== "succeeded"
+				row.requesterPaymentMethod === "online" && statusByRequestId.get(row.id) !== "succeeded"
 		)
 		if (needsSucceededLookup.length === 0) return statusByRequestId
 
@@ -2139,10 +2140,7 @@ export class RegistryService {
 	}
 
 	private assertEnbComplianceForm(compliance: CtcComplianceForm): void {
-		if (
-			compliance.lawEnforcementCourtOrderAttached &&
-			!compliance.lawEnforcementNotes?.trim()
-		) {
+		if (compliance.lawEnforcementCourtOrderAttached && !compliance.lawEnforcementNotes?.trim()) {
 			throw new BadRequestException(
 				"Describe the attached court order when the requesting party is law enforcement"
 			)
@@ -2150,7 +2148,7 @@ export class RegistryService {
 	}
 
 	private normalizeStoredEnbComplianceForm(
-		form: NonNullable<typeof enbAccessRequests.$inferSelect["enbComplianceForm"]>
+		form: NonNullable<(typeof enbAccessRequests.$inferSelect)["enbComplianceForm"]>
 	): CtcComplianceForm {
 		return {
 			...form,
@@ -2167,8 +2165,7 @@ export class RegistryService {
 		const principalNames =
 			parties
 				.filter(
-					p =>
-						p.role.toLowerCase().includes("principal") || p.role.toLowerCase() === "signer"
+					p => p.role.toLowerCase().includes("principal") || p.role.toLowerCase() === "signer"
 				)
 				.map(p => p.name)
 				.join(", ") ||
@@ -2228,9 +2225,7 @@ export class RegistryService {
 			)
 			.limit(1)
 		if (!paid) {
-			throw new ForbiddenException(
-				"Complete online payment before accessing this ENB entry"
-			)
+			throw new ForbiddenException("Complete online payment before accessing this ENB entry")
 		}
 	}
 
@@ -2536,7 +2531,10 @@ export class RegistryService {
 			throw new BadRequestException("Provide a registry entry or book number for this request")
 		}
 
-		if (input.enbCompliance.paymentMethod !== "cash" && (input.requestMode ?? "virtual") === "physical") {
+		if (
+			input.enbCompliance.paymentMethod !== "cash" &&
+			(input.requestMode ?? "virtual") === "physical"
+		) {
 			throw new BadRequestException("Physical ENB access requests must be recorded as cash payment")
 		}
 
@@ -2912,24 +2910,22 @@ export class RegistryService {
 					input.outcome === "granted"
 						? (input.enpSignatureImageData?.trim() ?? null)
 						: existing.enpSignatureImageData,
-				ctcComplianceForm:
-					ctcComplianceForGrant
-						? {
-								requestingPartyIdentityCheck:
-									ctcComplianceForGrant.requestingPartyIdentityCheck.trim(),
-								notarialActDate: ctcComplianceForGrant.notarialActDate.trim(),
-								documentType: ctcComplianceForGrant.documentType.trim(),
-								principalNames: ctcComplianceForGrant.principalNames.trim(),
-								witnessNames: ctcComplianceForGrant.witnessNames?.trim() || null,
-								purposeOfRequest: ctcComplianceForGrant.purposeOfRequest.trim(),
-								entryRequested: ctcComplianceForGrant.entryRequested.trim(),
-								lawEnforcementCourtOrderAttached:
-									ctcComplianceForGrant.lawEnforcementCourtOrderAttached,
-								lawEnforcementNotes:
-									ctcComplianceForGrant.lawEnforcementNotes?.trim() || null,
-								paymentMethod: ctcComplianceForGrant.paymentMethod,
-							}
-						: existing.ctcComplianceForm,
+				ctcComplianceForm: ctcComplianceForGrant
+					? {
+							requestingPartyIdentityCheck:
+								ctcComplianceForGrant.requestingPartyIdentityCheck.trim(),
+							notarialActDate: ctcComplianceForGrant.notarialActDate.trim(),
+							documentType: ctcComplianceForGrant.documentType.trim(),
+							principalNames: ctcComplianceForGrant.principalNames.trim(),
+							witnessNames: ctcComplianceForGrant.witnessNames?.trim() || null,
+							purposeOfRequest: ctcComplianceForGrant.purposeOfRequest.trim(),
+							entryRequested: ctcComplianceForGrant.entryRequested.trim(),
+							lawEnforcementCourtOrderAttached:
+								ctcComplianceForGrant.lawEnforcementCourtOrderAttached,
+							lawEnforcementNotes: ctcComplianceForGrant.lawEnforcementNotes?.trim() || null,
+							paymentMethod: ctcComplianceForGrant.paymentMethod,
+						}
+					: existing.ctcComplianceForm,
 				decidedAt: now,
 				updatedAt: now,
 			})

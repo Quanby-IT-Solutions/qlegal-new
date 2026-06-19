@@ -1237,35 +1237,31 @@ export const enbAccessRequests = createTable(
 		/** ENP e-signature when granting a certified true copy (Rule 24-10-14-SC access log). */
 		enpSignatureImageData: t.text("enp_signature_image_data"),
 		/** ENP-completed CTC compliance form fields at grant time. */
-		ctcComplianceForm: t
-			.jsonb("ctc_compliance_form")
-			.$type<{
-				requestingPartyIdentityCheck: string
-				notarialActDate: string
-				documentType: string
-				principalNames: string
-				witnessNames: string | null
-				purposeOfRequest: string
-				entryRequested: string
-				lawEnforcementCourtOrderAttached: boolean
-				lawEnforcementNotes: string | null
-				paymentMethod: "cash" | "online"
-			}>(),
+		ctcComplianceForm: t.jsonb("ctc_compliance_form").$type<{
+			requestingPartyIdentityCheck: string
+			notarialActDate: string
+			documentType: string
+			principalNames: string
+			witnessNames: string | null
+			purposeOfRequest: string
+			entryRequested: string
+			lawEnforcementCourtOrderAttached: boolean
+			lawEnforcementNotes: string | null
+			paymentMethod: "cash" | "online"
+		}>(),
 		/** ENB access compliance form fields captured at request time (template-aligned). */
-		enbComplianceForm: t
-			.jsonb("enb_compliance_form")
-			.$type<{
-				requestingPartyIdentityCheck: string
-				notarialActDate: string
-				documentType: string
-				principalNames: string
-				witnessNames: string | null
-				purposeOfRequest: string
-				entryRequested: string
-				lawEnforcementCourtOrderAttached: boolean
-				lawEnforcementNotes: string | null
-				paymentMethod: "cash" | "online"
-			} | null>(),
+		enbComplianceForm: t.jsonb("enb_compliance_form").$type<{
+			requestingPartyIdentityCheck: string
+			notarialActDate: string
+			documentType: string
+			principalNames: string
+			witnessNames: string | null
+			purposeOfRequest: string
+			entryRequested: string
+			lawEnforcementCourtOrderAttached: boolean
+			lawEnforcementNotes: string | null
+			paymentMethod: "cash" | "online"
+		} | null>(),
 		/** Client-selected payment method when requesting a certified true copy. */
 		requesterPaymentMethod: t.text("requester_payment_method").$type<"cash" | "online" | null>(),
 		paymentIntentId: t

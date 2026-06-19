@@ -2,13 +2,13 @@ import { Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 
 import type {
+	CreateCtcPaymentResult,
+	CtcPaymentStatus,
 	EnbAccessRequest,
 	EnbEntryLookupResult,
+	GrantedEnbScopedEntry,
 	LookupEnbEntryForAccess,
 	SubmitVirtualEnbAccessRequest,
-	CtcPaymentStatus,
-	CreateCtcPaymentResult,
-	GrantedEnbScopedEntry,
 	ViewGrantedEnbInput,
 	ViewGrantedEnbResult,
 } from "@repo/contracts"
@@ -68,7 +68,10 @@ export class EnbAccessService {
 		return this.registry.viewGrantedEnbForRequester(requesterUserId, input)
 	}
 
-	async getPaymentStatus(ctx: QlegalSessionContext | null, requestId: string): Promise<CtcPaymentStatus> {
+	async getPaymentStatus(
+		ctx: QlegalSessionContext | null,
+		requestId: string
+	): Promise<CtcPaymentStatus> {
 		const requesterUserId = this.assertAuthenticated(ctx)
 		return this.payments.getPaymentStatus({ userId: requesterUserId }, requestId)
 	}
@@ -87,7 +90,10 @@ export class EnbAccessService {
 		return this.payments.createPayment({ userId: requesterUserId }, requestId, paymentOptionCode)
 	}
 
-	async simulatePayment(ctx: QlegalSessionContext | null, requestId: string): Promise<CtcPaymentStatus> {
+	async simulatePayment(
+		ctx: QlegalSessionContext | null,
+		requestId: string
+	): Promise<CtcPaymentStatus> {
 		const requesterUserId = this.assertAuthenticated(ctx)
 		return this.payments.simulatePayment({ userId: requesterUserId }, requestId)
 	}

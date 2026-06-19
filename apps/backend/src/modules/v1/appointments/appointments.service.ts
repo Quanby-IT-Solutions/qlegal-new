@@ -46,11 +46,11 @@ import {
 	isTlpeBrandUnavailableOnTestApi,
 	tlpeBrandUnavailableMessage,
 } from "@/services/tlpe/tlpe-brand-availability"
-import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
-import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { tlpeMeetingPaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
 import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
+import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
 import { resolveTlpeCheckoutExternalId } from "@/services/tlpe/tlpe-sync-transaction-ids"
+import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
@@ -65,13 +65,13 @@ import { FilesService } from "../files/files.service"
 import { RegistryService } from "../registry/registry.service"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { SessionsService } from "../sessions/sessions.service"
-import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
-import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
 import {
 	dedupeAppointmentDocumentLinksByContent,
 	dedupeFileObjectIdsByContent,
 	type AppointmentDocumentLinkRow,
 } from "./lib/dedupe-appointment-document-links"
+import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
+import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
 import {
 	getMeetingPaymentProvider,
 	isMeetingPaymentDevSimulateAllowed,
@@ -903,12 +903,7 @@ export class AppointmentsService {
 		const [file] = await db
 			.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
 			.from(fileObjects)
-			.where(
-				and(
-					eq(fileObjects.id, input.fileObjectId),
-					isNull(fileObjects.deletedAt)
-				)
-			)
+			.where(and(eq(fileObjects.id, input.fileObjectId), isNull(fileObjects.deletedAt)))
 			.limit(1)
 		if (!file) {
 			throw new ORPCError("BAD_REQUEST", { message: "File not found" })
@@ -919,10 +914,7 @@ export class AppointmentsService {
 			.from(appointmentDocuments)
 			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
 			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointmentId),
-					isNull(fileObjects.deletedAt)
-				)
+				and(eq(appointmentDocuments.appointmentId, appointmentId), isNull(fileObjects.deletedAt))
 			)
 		if (existingHashes.some(row => row.sha256 === file.sha256)) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -1079,7 +1071,11 @@ export class AppointmentsService {
 		await this.assertMeetingDocumentUploadAllowed(appointmentId)
 
 		const [file] = await db
-			.select({ id: fileObjects.id, ownerUserId: fileObjects.ownerUserId, sha256: fileObjects.sha256 })
+			.select({
+				id: fileObjects.id,
+				ownerUserId: fileObjects.ownerUserId,
+				sha256: fileObjects.sha256,
+			})
 			.from(fileObjects)
 			.where(
 				and(
@@ -1101,10 +1097,7 @@ export class AppointmentsService {
 			.from(appointmentDocuments)
 			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
 			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointmentId),
-					isNull(fileObjects.deletedAt)
-				)
+				and(eq(appointmentDocuments.appointmentId, appointmentId), isNull(fileObjects.deletedAt))
 			)
 		if (existingHashes.some(row => row.sha256 === file.sha256)) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -1691,9 +1684,7 @@ export class AppointmentsService {
 					.where(inArray(fileObjects.id, fileIds))
 			: []
 		const metaById = new Map(fileMetaRows.map(r => [r.id, { id: r.id, sha256: r.sha256 }]))
-		const displayNameById = new Map(
-			bookingDocs.map(d => [d.fileObjectId, d.displayName ?? null])
-		)
+		const displayNameById = new Map(bookingDocs.map(d => [d.fileObjectId, d.displayName ?? null]))
 		const uniqueFileIds = dedupeFileObjectIdsByContent(fileIds, metaById, displayNameById)
 		const docsById = new Map(bookingDocs.map(d => [d.fileObjectId, d]))
 		const uniqueBookingDocs = uniqueFileIds.map(id => docsById.get(id)!)
@@ -2012,6 +2003,25 @@ export class AppointmentsService {
 		return getMeetingPaymentProvider()
 	}
 
+	private normalizeMeetingPaymentIntentStatus(
+		status: string | null | undefined
+	): MeetingPaymentStatus["status"] {
+		if (!status) return null
+		const allowed: MeetingPaymentStatus["status"][] = [
+			"pending",
+			"processing",
+			"succeeded",
+			"failed",
+			"refunded",
+			"cancelled",
+		]
+		if (allowed.includes(status as MeetingPaymentStatus["status"])) {
+			return status as MeetingPaymentStatus["status"]
+		}
+		this.log.warn(`Unknown payment_intents.status "${status}" for meeting payment response`)
+		return null
+	}
+
 	private shapeMeetingPaymentStatus(
 		appointmentId: string,
 		breakdown: MeetingFeeBreakdown,
@@ -2040,7 +2050,7 @@ export class AppointmentsService {
 			breakdown,
 			paid,
 			paymentIntentId: intent?.id ?? null,
-			status: intent?.status ?? null,
+			status: this.normalizeMeetingPaymentIntentStatus(intent?.status),
 			qrCode: paid || qrStaleFinal ? null : meta.qrCode,
 			checkoutUrl: paid || qrStaleFinal ? null : meta.checkoutUrl,
 			qrStale: qrStaleFinal,
@@ -2217,30 +2227,42 @@ export class AppointmentsService {
 	): Promise<MeetingPaymentStatus> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		await assertMeetingParticipantAccess(ctx, row)
+		try {
+			const [row] = await db
+				.select()
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			if (!row)
+				throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+			await assertMeetingParticipantAccess(ctx, row)
 
-		const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId)
-		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		if (succeeded) {
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded)
-		}
-		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
-		if (active) {
-			const synced = await this.trySyncMeetingPaymentFromRemote(active, {
-				clientUserId: row.clientUserId,
-				enpUserId: row.enpUserId,
+			const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId)
+			const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
+			if (succeeded) {
+				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded)
+			}
+			const active = await this.findActiveMeetingPaymentIntent(appointmentId)
+			if (active) {
+				const synced = await this.trySyncMeetingPaymentFromRemote(active, {
+					clientUserId: row.clientUserId,
+					enpUserId: row.enpUserId,
+				})
+				const intent = synced ?? active
+				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent)
+			}
+			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null)
+		} catch (e) {
+			if (e instanceof ORPCError) throw e
+			const message = e instanceof Error ? e.message : String(e)
+			this.log.error(
+				`getMeetingPaymentStatus failed for appointment ${appointmentId}: ${message}`,
+				e instanceof Error ? e.stack : undefined
+			)
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: `Could not load meeting payment status: ${message}`,
 			})
-			const intent = synced ?? active
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent)
 		}
-		return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null)
 	}
 
 	async listMeetingPaymentBrands(

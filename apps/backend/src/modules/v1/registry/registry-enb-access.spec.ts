@@ -9,7 +9,9 @@ describe("RegistryService ENB access enforcement", () => {
 	})
 
 	it("requires online payment before granting", () => {
-		expect(source).toContain("Online payment must be completed before granting this ENB access request")
+		expect(source).toContain(
+			"Online payment must be completed before granting this ENB access request"
+		)
 	})
 
 	it("scopes granted entry access to request scope", () => {

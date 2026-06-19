@@ -205,7 +205,7 @@ export class AppointmentsController {
 		return implement(v1.appointment.getMeetingPaymentStatus).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
-			return this.service.getMeetingPaymentStatus(qlegal, input.id)
+			return this.service.getMeetingPaymentStatus(qlegal, String(input.id))
 		})
 	}
 

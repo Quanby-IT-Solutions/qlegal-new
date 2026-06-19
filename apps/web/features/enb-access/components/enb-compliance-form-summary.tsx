@@ -5,9 +5,9 @@ import type { ReactNode } from "react"
 import type { CtcComplianceForm, EnbAccessRequest } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
+import { EnbSignaturePreview } from "@/features/registry/components/enb-signature-preview"
 
 import { resolveRequesterComplianceForm } from "../lib/resolve-requester-compliance"
-import { EnbSignaturePreview } from "@/features/registry/components/enb-signature-preview"
 
 function SummaryRow({ label, value }: { label: string; value: ReactNode }) {
 	if (value === null || value === undefined || value === "") return null
