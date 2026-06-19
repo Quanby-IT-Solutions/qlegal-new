@@ -42,6 +42,7 @@ import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
+import { RegistryService } from "@/modules/v1/registry/registry.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
 
@@ -55,7 +56,8 @@ export class MeetingSignersService {
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly files: FilesService,
-		private readonly ienAttestation: IenAttestationService
+		private readonly ienAttestation: IenAttestationService,
+		private readonly registry: RegistryService
 	) {}
 
 	async listMeetingSignerParticipants(
@@ -273,6 +275,36 @@ export class MeetingSignersService {
 		await this.assertCanParticipateInMeeting(ctx, apt)
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 
+		let [qs] = await db
+			.select({
+				id: quicksignProjects.id,
+				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				plotCompletedAt: quicksignProjects.plotCompletedAt,
+				status: quicksignProjects.status,
+				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+			})
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.enpUserId, apt.enpUserId),
+					eq(quicksignProjects.documentFileObjectId, documentId)
+				)
+			)
+			.limit(1)
+
+		const projectUuid = qs?.doconchainProjectUuid?.trim()
+		if (projectUuid && qs?.plotCompletedAt) {
+			const enp = await this.loadEnpRow(apt.enpUserId)
+			if (enp?.email) {
+				await this.syncMeetingSignaturesFromDoconchain(
+					apt.id,
+					documentId,
+					projectUuid,
+					enp.email
+				)
+			}
+		}
+
 		const rows = await db
 			.select({
 				signerUserId: meetingSignatureRequests.signerUserId,
@@ -293,23 +325,6 @@ export class MeetingSignersService {
 		const userIds = rows.map(r => r.signerUserId)
 		const emails = await this.loadEmails(userIds)
 		const names = await this.loadDisplayNames(userIds)
-
-		let [qs] = await db
-			.select({
-				id: quicksignProjects.id,
-				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
-				plotCompletedAt: quicksignProjects.plotCompletedAt,
-				status: quicksignProjects.status,
-				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
-			})
-			.from(quicksignProjects)
-			.where(
-				and(
-					eq(quicksignProjects.enpUserId, apt.enpUserId),
-					eq(quicksignProjects.documentFileObjectId, documentId)
-				)
-			)
-			.limit(1)
 
 		const qsSignerCount = qs
 			? (
@@ -355,35 +370,23 @@ export class MeetingSignersService {
 
 		if (completed && qs?.id) {
 			const quicksignProjectId = qs.id
-			const projectUuid = qs.doconchainProjectUuid?.trim()
 			if (projectUuid && qs.status !== "completed") {
-				const enp = await this.loadEnpRow(apt.enpUserId)
-				if (enp?.email) {
-					const dcCompleted = await this.syncMeetingSignaturesFromDoconchain(
-						apt.id,
-						documentId,
-						projectUuid,
-						enp.email
-					)
-					if (dcCompleted) {
-						const now = new Date()
-						await db
-							.update(quicksignProjects)
-							.set({ status: "completed", completedAt: now, updatedAt: now })
-							.where(eq(quicksignProjects.id, qs.id))
-						;[qs] = await db
-							.select({
-								id: quicksignProjects.id,
-								doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
-								plotCompletedAt: quicksignProjects.plotCompletedAt,
-								status: quicksignProjects.status,
-								notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
-							})
-							.from(quicksignProjects)
-							.where(eq(quicksignProjects.id, qs.id))
-							.limit(1)
-					}
-				}
+				const now = new Date()
+				await db
+					.update(quicksignProjects)
+					.set({ status: "completed", completedAt: now, updatedAt: now })
+					.where(eq(quicksignProjects.id, qs.id))
+				;[qs] = await db
+					.select({
+						id: quicksignProjects.id,
+						doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+						plotCompletedAt: quicksignProjects.plotCompletedAt,
+						status: quicksignProjects.status,
+						notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+					})
+					.from(quicksignProjects)
+					.where(eq(quicksignProjects.id, qs.id))
+					.limit(1)
 			}
 
 			this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(quicksignProjectId)
@@ -392,7 +395,31 @@ export class MeetingSignersService {
 
 		const notarizationStatus = qs?.status ?? null
 		const notarizedStoredInDb = Boolean(qs?.notarizedFileObjectId?.trim())
-		const notarizedPdfReady = notarizationStatus === "completed"
+		let notarizedPdfReady = false
+		if (completed) {
+			if (notarizedStoredInDb) {
+				notarizedPdfReady = true
+			} else {
+				const projectUuid = qs?.doconchainProjectUuid?.trim()
+				if (projectUuid) {
+					const enp = await this.loadEnpRow(apt.enpUserId)
+					if (enp?.email) {
+						try {
+							const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+							notarizedPdfReady = await this.dc.isSealedNotarizedPdfPublished({
+								token,
+								projectUuid,
+							})
+						} catch (e) {
+							const msg = e instanceof Error ? e.message : String(e)
+							this.log.debug(
+								`Meeting notarized PDF readiness probe skipped project=${projectUuid.slice(0, 8)}…: ${msg.slice(0, 120)}`
+							)
+						}
+					}
+				}
+			}
+		}
 
 		return {
 			signers,
@@ -582,69 +609,40 @@ export class MeetingSignersService {
 			})
 		}
 
-		let notarizationStatus = qs.status
-		if (dcCompleted && notarizationStatus !== "completed") {
-			const now = new Date()
+		const now = new Date()
+		if ((dcCompleted || allSignedLocally) && qs.status !== "completed") {
 			await db
 				.update(quicksignProjects)
 				.set({ status: "completed", completedAt: now, updatedAt: now })
 				.where(eq(quicksignProjects.id, qs.id))
-			notarizationStatus = "completed"
 		}
 
-		if (notarizationStatus !== "completed") {
-			throw new HttpException(
-				{
-					success: false,
-					error: {
-						code: "NOTARIZED_PDF_NOT_READY",
-						message:
-							"Notarization is still in progress on DocOnChain. Wait until the document status is completed, then try again.",
-					},
-				},
-				425
-			)
-		}
-
-		if (allSignedLocally || dcCompleted) {
+		if (dcCompleted || allSignedLocally) {
 			if (!qs.notarizedPdfEmailedAt) {
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
 			}
 			this.notarizedArchive.scheduleArchiveToS3(qs.id)
 		}
 
-		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-
-		// Prefer live DocOnChain vault/project resolution so we do not serve a stale S3 copy
-		// archived before DocOnChain published the notarial seal (sign-only interim PDF).
-		const streamed = await this.dc.streamVaultNotarizedPdfToResponse({
-			token,
-			projectUuid,
-			res,
-			asAttachment: opts?.download === true,
-			forceVaultScan: true,
-		})
-		if (streamed) return
-
-		if (qs.notarizedFileObjectId) {
-			await this.files.pipeStoredFileToResponse(qs.notarizedFileObjectId, res, {
-				download: opts?.download === true,
-				filename: "notarized-document.pdf",
-			})
-			return
+		if (dcCompleted || allSignedLocally) {
+			try {
+				await this.registry.syncActsFromEndedMeeting({
+					appointmentId: apt.id,
+					enpUserId: apt.enpUserId,
+					meetingEndedAt: now,
+					onlyFileObjectId: documentId,
+					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: allSignedLocally,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(`Registry act sync before notarized PDF view skipped: ${msg.slice(0, 200)}`)
+			}
 		}
 
-		throw new HttpException(
-			{
-				success: false,
-				error: {
-					code: "NOTARIZED_PDF_NOT_READY",
-					message:
-						"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again.",
-				},
-			},
-			425
-		)
+		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
+			download: opts?.download === true,
+		})
 	}
 
 	async generateMeetingDocumentPlotLink(
@@ -695,10 +693,31 @@ export class MeetingSignersService {
 		if (orgFb) this.dc.clearTokenCacheForEmail(orgFb)
 
 		try {
+			const signers = [...assignments.signers]
+				.sort((a, b) => a.signingOrder - b.signingOrder)
+				.map(s => ({ userId: s.userId, role: s.role }))
+			const userMeta = await this.loadSignerUserMeta(signers.map(s => s.userId))
+
+			const projectUuid = await this.ensureDoconchainProjectForSignerAssignment({
+				apt,
+				documentId,
+				qs,
+				subOrgIds: await this.resolveEnpSubOrgIds(apt.enpUserId),
+				enpUserId: apt.enpUserId,
+				signers,
+				userMeta,
+			})
+			await this.syncDoconchainProjectSigners({
+				enpUserId: apt.enpUserId,
+				projectUuid,
+				signers,
+				userMeta,
+			})
+
 			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
 			const plotLink = await this.dc.getPlotLinkForBrowser({
 				token,
-				projectUuid: qs.doconchainProjectUuid,
+				projectUuid,
 			})
 			return { plotLink }
 		} catch (e) {
@@ -803,12 +822,6 @@ export class MeetingSignersService {
 			plotCompletedAt: qs?.plotCompletedAt,
 		})
 
-		await this.ienAttestation.assertUserAttestationBeforeMeetingSign({
-			apt,
-			documentFileId: documentId,
-			signerUserId: ctx.userId,
-		})
-
 		const enp = await this.loadEnpRow(apt.enpUserId)
 		if (!enp?.email) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -868,12 +881,6 @@ export class MeetingSignersService {
 			signerUserId: ctx.userId,
 			enpUserId: apt.enpUserId,
 			plotCompletedAt: qs?.plotCompletedAt,
-		})
-
-		await this.ienAttestation.assertUserAttestationBeforeMeetingSign({
-			apt,
-			documentFileId: documentId,
-			signerUserId: ctx.userId,
 		})
 
 		const enp = await this.loadEnpRow(apt.enpUserId)
@@ -1170,9 +1177,11 @@ export class MeetingSignersService {
 	}
 
 	/**
-	 * Registers signers on the DocOnChain draft project (insertion order + 1-based sequence:
-	 * non-notary parties first, notary last). ENP is already the project creator when
-	 * `creatorAsViewer` is false; addSigner may 409 for ME.
+	 * Registers signers on the DocOnChain draft project (insertion order: non-notary parties
+	 * first, notary last). DocOnChain `sequence` is the signing *group* (1 = same group), not
+	 * turn order — use 1 for every signer so principals/witnesses are not pushed to "next group".
+	 * QLegal enforces signing order via `meeting_signature_requests.signing_order`.
+	 * ENP is already the project creator when `creatorAsViewer` is false; addSigner may 409 for ME.
 	 */
 	private async syncDoconchainProjectSigners(args: {
 		enpUserId: string
@@ -1199,19 +1208,19 @@ export class MeetingSignersService {
 			}
 
 			const isEnpSigner = signer.userId === args.enpUserId
-			const sequence = i + 1
+			const signingGroup = 1
 			await this.dc.addSigner({
 				token,
 				projectUuid: args.projectUuid,
 				email: meta.email,
 				firstName: meta.firstName,
 				lastName: meta.lastName,
-				sequence,
+				sequence: signingGroup,
 				signerType: isEnpSigner ? "ME" : "GUEST",
 			})
 
 			this.log.debug(
-				`DC addSigner project=${args.projectUuid.slice(0, 8)}… seq=${sequence} email=${meta.email} type=${isEnpSigner ? "ME" : "GUEST"}`
+				`DC addSigner project=${args.projectUuid.slice(0, 8)}… group=${signingGroup} order=${i + 1} email=${meta.email} type=${isEnpSigner ? "ME" : "GUEST"}`
 			)
 		}
 	}

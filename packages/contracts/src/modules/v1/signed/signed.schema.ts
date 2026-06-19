@@ -1,7 +1,18 @@
 import { z } from "zod"
 
-import { AppointmentNotarizationTypeEnum } from "../appointments/appointments.schema.js"
-import { EnbAccessRequestOutcomeEnum } from "../registry/enb-compliance.schema.js"
+import {
+	AppointmentNotarizationTypeEnum,
+	MeetingFeeBreakdownSchema,
+} from "../appointments/appointments.schema.js"
+import {
+	CtcComplianceFormSchema,
+	CtcPaymentMethodEnum,
+	EnbAccessRequestOutcomeEnum,
+	type CtcPaymentMethod,
+} from "../registry/enb-compliance.schema.js"
+import { PaymentIntentStatusEnum } from "../shared/enums.js"
+
+export type { CtcPaymentMethod }
 
 export const SignedDocumentCtcRequestSchema = z.object({
 	id: z.string(),
@@ -9,6 +20,12 @@ export const SignedDocumentCtcRequestSchema = z.object({
 	refusalReason: z.string().nullable(),
 	requestedAt: z.string(),
 	decidedAt: z.string().nullable(),
+	requesterPaymentMethod: CtcPaymentMethodEnum.nullable().optional(),
+	/** True when client chose online payment and AltPayNet checkout is required. */
+	paymentRequired: z.boolean().optional(),
+	/** True when online payment has been confirmed. */
+	paymentPaid: z.boolean().optional(),
+	paymentStatus: PaymentIntentStatusEnum.nullable().optional(),
 })
 
 export const SignedDocumentSchema = z.object({
@@ -23,6 +40,8 @@ export const SignedDocumentSchema = z.object({
 	appointmentKind: z.enum(["standard", "quicksign"]),
 	notarizationType: AppointmentNotarizationTypeEnum,
 	completedAt: z.string(),
+	/** Registry book/entry label for CTC compliance prefill (e.g. `Book 6 / Entry 103`). */
+	registryEntryHint: z.string().nullable(),
 	/** Latest certified true copy request for this document, if any. */
 	ctcRequest: SignedDocumentCtcRequestSchema.nullable(),
 })
@@ -31,14 +50,45 @@ export const RequestCertifiedTrueCopySchema = z.object({
 	appointmentId: z.string().uuid(),
 	documentFileId: z.string().min(1),
 	requesterAddress: z.string().min(1).max(1000),
-	lawfulPurpose: z.string().min(3).max(2000),
 	signatureImageData: z
 		.string()
 		.min(32)
 		.max(600_000)
 		.refine(v => v.startsWith("data:image/"), "Signature image must be a data URL"),
+	/** Requester-completed ENB compliance form (template fields). */
+	enbCompliance: CtcComplianceFormSchema,
+})
+
+export const CtcRequestIdSchema = z.object({
+	requestId: z.string().min(1),
+})
+
+export const CtcPaymentStatusSchema = z.object({
+	requestId: z.string(),
+	required: z.boolean(),
+	totalFeePhp: z.number().int().nonnegative(),
+	breakdown: MeetingFeeBreakdownSchema,
+	paid: z.boolean(),
+	paymentIntentId: z.string().nullable(),
+	status: PaymentIntentStatusEnum.nullable(),
+	qrCode: z.string().nullable(),
+	checkoutUrl: z.string().nullable(),
+	paymentProvider: z.literal("tlpe").optional(),
+	tlpeTestMode: z.boolean().optional(),
+	selectedPaymentBrand: z.string().nullable().optional(),
+})
+
+export const CreateCtcPaymentResultSchema = CtcPaymentStatusSchema.extend({
+	paymentIntentId: z.string(),
+	status: PaymentIntentStatusEnum,
+})
+
+export const CreateCtcPaymentInputSchema = CtcRequestIdSchema.extend({
+	paymentOptionCode: z.string().min(1).optional(),
 })
 
 export type SignedDocument = z.infer<typeof SignedDocumentSchema>
 export type SignedDocumentCtcRequest = z.infer<typeof SignedDocumentCtcRequestSchema>
 export type RequestCertifiedTrueCopy = z.infer<typeof RequestCertifiedTrueCopySchema>
+export type CtcPaymentStatus = z.infer<typeof CtcPaymentStatusSchema>
+export type CreateCtcPaymentResult = z.infer<typeof CreateCtcPaymentResultSchema>

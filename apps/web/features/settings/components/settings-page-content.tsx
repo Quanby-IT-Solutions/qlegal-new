@@ -157,6 +157,7 @@ export function SettingsPageContent() {
 
 	const profile = profileQuery.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp"
+	const isClient = profile?.role === "client"
 
 	const sections = React.useMemo(() => {
 		if (!isEnp) return BASE_SECTIONS
@@ -591,7 +592,7 @@ export function SettingsPageContent() {
 								</span>
 							</div>
 
-							{isEnp ? (
+							{isEnp || isClient ? (
 								<div className="flex items-center justify-between gap-4 rounded-lg border p-4">
 									<div className="flex items-center gap-3">
 										<div className="bg-muted flex size-10 items-center justify-center rounded-lg">

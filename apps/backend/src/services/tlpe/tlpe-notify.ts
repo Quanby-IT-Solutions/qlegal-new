@@ -1,5 +1,33 @@
-import { verifyTlpeJwt } from "./tlpe-jwt"
+import { timingSafeEqual } from "node:crypto"
+
+import { isTlpeJwtNotExpired, verifyTlpeJwt } from "./tlpe-jwt"
 import { isTlpePaymentSucceeded } from "./tlpe-status"
+
+export function readTlpeNotifyHeader(
+	headers: Record<string, unknown>,
+	name: string
+): string | undefined {
+	const lower = name.toLowerCase()
+	for (const [k, v] of Object.entries(headers)) {
+		if (k.toLowerCase() !== lower) continue
+		if (Array.isArray(v)) return typeof v[0] === "string" ? v[0] : undefined
+		return typeof v === "string" ? v : undefined
+	}
+	return undefined
+}
+
+/** Require integrator Authorization header per TLPE notify webhook spec. */
+export function validateTlpeNotifyAuthorization(
+	headers: Record<string, unknown>,
+	expectedAuthorization: string
+): boolean {
+	const provided = readTlpeNotifyHeader(headers, "authorization")?.trim()
+	const expected = expectedAuthorization.trim()
+	if (!provided || !expected) return false
+	const a = Buffer.from(provided, "utf8")
+	const b = Buffer.from(expected, "utf8")
+	return a.length === b.length && timingSafeEqual(a, b)
+}
 
 export interface TlpeNotifyPayload extends Record<string, unknown> {
 	transaction_id?: string
@@ -57,7 +85,7 @@ function extractNotifyFields(decoded: TlpeNotifyPayload): {
 }
 
 /**
- * Parse TLPE notify webhook body. AltPayNet sends a JWT string or JSON with `payload` JWT.
+ * Parse TLPE notify webhook body (`application/json` with `payload` JWT, HS256 + secret).
  * ([notify docs](https://developers.tlpe.io/post-notify-payment-result/))
  */
 export function parseTlpeNotifyBody(
@@ -73,22 +101,21 @@ export function parseTlpeNotifyBody(
 	if (trimmed.startsWith("{")) {
 		try {
 			const outer = JSON.parse(trimmed) as Record<string, unknown>
-			if (typeof outer.payload === "string") {
+			if (typeof outer.payload === "string" && outer.payload.includes(".")) {
 				jwtToken = outer.payload
-			} else if (typeof outer.key === "string") {
-				jwtToken = outer.key
 			}
 		} catch {
 			return null
 		}
 	} else if (trimmed.includes(".")) {
+		// Some sandboxes POST the JWT directly; production uses `{ "payload": "<jwt>" }`.
 		jwtToken = trimmed
 	}
 
 	if (!jwtToken) return null
 
 	const decoded = verifyTlpeJwt<TlpeNotifyPayload>(jwtToken, secret, authorization)
-	if (!decoded) return null
+	if (!decoded || !isTlpeJwtNotExpired(decoded)) return null
 
 	const { transactionId, referenceNumber, statusCode } = extractNotifyFields(decoded)
 	if (!transactionId && !referenceNumber) return null

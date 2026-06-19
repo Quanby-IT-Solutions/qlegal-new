@@ -11,6 +11,7 @@ import {
 	type ListIenAttestationsResponse,
 	type ListMeetingDocumentSignersResult,
 	type QuicksignProject,
+	type SigningMode,
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -22,8 +23,16 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { Checkbox } from "@/core/components/ui/checkbox"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/core/components/ui/select"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
@@ -35,8 +44,16 @@ import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
 
-import type { MeetingPayload, NotarizationType } from "../lib/fixtures"
+import {
+	NOTARIZATION_TYPE_OPTIONS,
+	SESSION_MODE_OPTIONS,
+	supportsPreSignedNotarization,
+	type MeetingPayload,
+	type NotarizationType,
+	type QuickSignSessionMode,
+} from "../lib/fixtures"
 import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
+import { QuicksignEnbSigningSection } from "./quicksign-enb-signing-section"
 
 interface PrincipalSignerStatus {
 	email: string
@@ -72,6 +89,11 @@ interface StepCreateMeetingProps {
 	onContinueReviewQueue?: () => void
 	isAdvancingReview?: boolean
 	notarizationType?: NotarizationType
+	onNotarizationTypeChange?: (notarizationType: NotarizationType) => void
+	signingMode?: SigningMode
+	onSigningModeChange?: (signingMode: SigningMode) => void
+	sessionMode?: QuickSignSessionMode
+	onSessionModeChange?: (sessionMode: QuickSignSessionMode) => void
 }
 
 function formatSignedAt(iso: string | null): string | null {
@@ -113,13 +135,23 @@ export function StepCreateMeeting({
 	onContinueReviewQueue,
 	isAdvancingReview = false,
 	notarizationType = "acknowledgment",
+	onNotarizationTypeChange,
+	signingMode = "live",
+	onSigningModeChange,
+	sessionMode = "in_person",
+	onSessionModeChange,
 }: StepCreateMeetingProps) {
 	const [copied, setCopied] = React.useState<"client" | "sign" | null>(null)
 	const [enpAcknowledged, setEnpAcknowledged] = React.useState(false)
 	const [attestError, setAttestError] = React.useState<string | null>(null)
 
+	// In-person QuickSign is an IEN act: the ENP must record their notarial certification
+	// before signing links are sent. This applies to any in-person session, not only the
+	// ones bootstrapped from a document-review approval.
+	const requiresEnpAttestation = sessionMode === "in_person"
+
 	const ienAttestationsQ = useListQuicksignIenAttestationsQuery(quicksignProjectId, {
-		enabled: ienFromReview && Boolean(quicksignProjectId) && !meetingCreated,
+		enabled: requiresEnpAttestation && Boolean(quicksignProjectId) && !meetingCreated,
 	})
 	const recordEnpAttestation = useRecordQuicksignIenAttestationMutation()
 	const enpAlreadyAttested = React.useMemo(() => {
@@ -127,7 +159,7 @@ export function StepCreateMeeting({
 			(ienAttestationsQ.data as ListIenAttestationsResponse | undefined)?.attestations ?? []
 		return rows.some(a => a.role === "enp")
 	}, [ienAttestationsQ.data])
-	const enpAttestationReady = !ienFromReview || enpAlreadyAttested || enpAcknowledged
+	const enpAttestationReady = !requiresEnpAttestation || enpAlreadyAttested || enpAcknowledged
 
 	const enpAttestationText = React.useMemo(
 		() =>
@@ -135,14 +167,15 @@ export function StepCreateMeeting({
 				notarizationType,
 				sessionMode: "in_person",
 				role: "enp",
+				signingMode,
 			}) ?? "",
-		[notarizationType]
+		[notarizationType, signingMode]
 	)
 
 	async function handleSendForSigning() {
 		if (!enpAttestationReady) return
 		setAttestError(null)
-		if (ienFromReview && quicksignProjectId && !enpAlreadyAttested) {
+		if (requiresEnpAttestation && quicksignProjectId && !enpAlreadyAttested) {
 			try {
 				await recordEnpAttestation.mutateAsync({
 					id: quicksignProjectId,
@@ -179,7 +212,19 @@ export function StepCreateMeeting({
 	const registrySynced = project?.registrySynced ?? registrySyncedInitial
 
 	const enpSignerRow = meetingSigners?.signers.find(s => s.role === "notary")
-	const enpHasSigned = enpSignerRow?.status === "signed"
+	const projectSignatories = project?.signatories
+	const enpFromProject = React.useMemo(() => {
+		const notaryEmail = enpSignerRow?.email?.trim().toLowerCase()
+		if (!notaryEmail || !projectSignatories?.length) return null
+		return (
+			projectSignatories.find(s => s.email.trim().toLowerCase() === notaryEmail) ??
+			projectSignatories[projectSignatories.length - 1]
+		)
+	}, [enpSignerRow?.email, projectSignatories])
+	const enpHasSigned =
+		enpSignerRow?.status === "signed" ||
+		(enpFromProject?.signedAt !== undefined && enpFromProject.signedAt !== null)
+	const canUsePreSigned = supportsPreSignedNotarization(notarizationType)
 
 	const principalFromPoll = React.useMemo(() => {
 		const signatories = project?.signatories
@@ -281,10 +326,12 @@ export function StepCreateMeeting({
 										Document fully signed
 									</p>
 									<p className="text-muted-foreground text-xs leading-relaxed">
-										All required signatures are complete.
-										{registrySynced
-											? " This act has been added to your notarial registry."
-											: " Registry entry will appear once DocOnChain finalizes the project."}
+										All required document signatures are complete.
+										{ienFromReview
+											? " Use Complete notarization below so the principal can sign the notarial book."
+											: registrySynced
+												? " This act has been added to your notarial registry."
+												: " Registry entry will appear once DocOnChain finalizes the project."}
 									</p>
 								</div>
 								<QuicksignNotarizedPdfActions
@@ -339,17 +386,19 @@ export function StepCreateMeeting({
 						<Button
 							className="w-full"
 							variant="secondary"
-							disabled={!principalHasSigned || enpHasSigned}
+							disabled={enpHasSigned || !principalHasSigned}
 							title={
 								enpHasSigned
 									? "You have already signed as notary"
 									: principalHasSigned
-										? "Open your notary signing session in DocOnChain"
+										? ienFromReview
+											? "Verify your presence (liveness + location) next to the principal, then sign"
+											: "Open your notary signing session in DocOnChain"
 										: "Available after the principal finishes signing"
 							}
 							onClick={() => window.open(enpSignDocumentUrl, "_blank", "noopener,noreferrer")}
 						>
-							Sign document now (ENP)
+							{ienFromReview ? "Verify presence & sign (ENP)" : "Sign document now (ENP)"}
 						</Button>
 					) : null}
 
@@ -367,6 +416,17 @@ export function StepCreateMeeting({
 								</Button>
 							</div>
 						</div>
+					) : null}
+
+					{ienFromReview && signingComplete && appointmentId && documentFileId ? (
+						<QuicksignEnbSigningSection
+							appointmentId={appointmentId}
+							documentFileId={documentFileId}
+							documentTitle={documentTitle}
+							notarizationType={notarizationType}
+							signerEmail={signerEmail}
+							documentSigningComplete={signingComplete}
+						/>
 					) : null}
 
 					{signingComplete && reviewQueue?.hasMore && onContinueReviewQueue ? (
@@ -448,6 +508,66 @@ export function StepCreateMeeting({
 				</div>
 
 				<div className="space-y-1.5">
+					<Label htmlFor="qs-session-mode">Session Mode</Label>
+					<Select
+						value={sessionMode}
+						onValueChange={value => onSessionModeChange?.(value as QuickSignSessionMode)}
+					>
+						<SelectTrigger id="qs-session-mode" className="w-full">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{SESSION_MODE_OPTIONS.map(option => (
+								<SelectItem key={option.value} value={option.value}>
+									{option.label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</div>
+
+				<div className="space-y-1.5">
+					<Label htmlFor="qs-notarization-type">Notarization Type</Label>
+					<Select
+						value={notarizationType}
+						onValueChange={value => onNotarizationTypeChange?.(value as NotarizationType)}
+					>
+						<SelectTrigger id="qs-notarization-type" className="w-full">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{NOTARIZATION_TYPE_OPTIONS.map(option => (
+								<SelectItem key={option.value} value={option.value}>
+									{option.label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</div>
+
+				{canUsePreSigned ? (
+					<div className="border-border flex gap-3 rounded-md border p-3">
+						<Checkbox
+							id="qs-pre-signed"
+							checked={signingMode === "pre_signed"}
+							onCheckedChange={checked =>
+								onSigningModeChange?.(checked === true ? "pre_signed" : "live")
+							}
+							disabled={isLoading}
+						/>
+						<div className="space-y-1">
+							<Label htmlFor="qs-pre-signed" className="text-sm font-medium">
+								This document was signed before this session (pre-signed).
+							</Label>
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								The principal and you will confirm the signatures already affixed, instead of
+								signing live.
+							</p>
+						</div>
+					</div>
+				) : null}
+
+				<div className="space-y-1.5">
 					<Label htmlFor="qs-meeting-notes">Notes (optional)</Label>
 					<Textarea
 						id="qs-meeting-notes"
@@ -464,7 +584,7 @@ export function StepCreateMeeting({
 					empty to start the session immediately.
 				</p>
 
-				{ienFromReview && !enpAlreadyAttested ? (
+				{requiresEnpAttestation && !enpAlreadyAttested ? (
 					<IenAttestationPrompt
 						role="enp"
 						attestationText={enpAttestationText}
@@ -487,12 +607,11 @@ export function StepCreateMeeting({
 					</p>
 				) : null}
 
-				<div className="flex gap-2">
+				<div className="flex items-center justify-between gap-2">
 					<Button variant="outline" onClick={onBack} disabled={isLoading}>
 						Back
 					</Button>
 					<Button
-						className="flex-1"
 						onClick={() => void handleSendForSigning()}
 						disabled={
 							isLoading || recordEnpAttestation.isPending || !signerEmail || !enpAttestationReady

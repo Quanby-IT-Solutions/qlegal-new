@@ -4,14 +4,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/c
 
 interface RegistryKpiTilesProps {
 	total: number
-	monthly: number
+	currentBook: { label: string; count: number }
 	pendingSync: number
 }
 
-export function RegistryKpiTiles({ total, monthly, pendingSync }: RegistryKpiTilesProps) {
+export function RegistryKpiTiles({ total, currentBook, pendingSync }: RegistryKpiTilesProps) {
 	const tiles = [
 		{ label: "Total Acts", value: total },
-		{ label: "This Month", value: monthly },
+		{ label: currentBook.label, value: currentBook.count },
 		{ label: "Pending SC Sync", value: pendingSync },
 	]
 

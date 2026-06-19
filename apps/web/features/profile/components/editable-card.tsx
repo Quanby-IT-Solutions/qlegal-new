@@ -4,18 +4,20 @@ import * as React from "react"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { cn } from "@/core/lib/utils"
 
 interface EditableCardProps {
 	title: string
 	children: (editing: boolean) => React.ReactNode
 	onSave?: () => void
+	className?: string
 }
 
-export function EditableCard({ title, children, onSave }: EditableCardProps) {
+export function EditableCard({ title, children, onSave, className }: EditableCardProps) {
 	const [editing, setEditing] = React.useState(false)
 
 	return (
-		<Card>
+		<Card className={cn(className)}>
 			<CardHeader>
 				<CardTitle>{title}</CardTitle>
 				<CardAction>

@@ -5,8 +5,7 @@ import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { AnimatePresence, motion } from "framer-motion"
-import { useTheme } from "next-themes"
+import { AnimatePresence, motion } from "motion/react"
 
 import { Logo } from "@/core/components/logo"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
@@ -17,9 +16,11 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/core/components/ui/dropdown-menu"
+import { useThemeTransition } from "@/core/context/theme-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
+import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
 import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
 import { useNavigationLayout } from "@/features/navigation/context/navigation-layout-provider"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
@@ -306,15 +307,12 @@ interface QuickAction {
 }
 
 const mockQuickActions: Record<string, QuickAction[]> = {
-	client: [
-		{ label: "Book Notarization", href: "/find-notary" },
-		{ label: "Upload Document", href: "/upload-document" },
-		{ label: "Find a Notary", href: "/find-notary" },
-	],
+	client: [{ label: "Book Notarization", href: "/find-notary" }],
 	enp: [
 		{ label: "Review Document Requests", href: "/document-reviews" },
 		{ label: "Start QuickSign Session", href: "/quicksign" },
 		{ label: "Appointments", href: "/appointments" },
+		{ label: "Legal Templates", href: "/legal-templates" },
 	],
 	admin: [
 		{ label: "Create System User", href: "/admin/users" },
@@ -371,7 +369,7 @@ export function SiteNav({
 	const [userMenuOpen, setUserMenuOpen] = React.useState(false)
 	const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
 
-	const { resolvedTheme, setTheme } = useTheme()
+	const { resolvedTheme, setTheme } = useThemeTransition()
 	const signOut = useSignOutMutation()
 	const conversationsQuery = useConversationsQuery()
 
@@ -391,6 +389,7 @@ export function SiteNav({
 	const activeRole: SiteRole = role || "client"
 	const { layout: navigationLayout } = useNavigationLayout()
 	const isEnpRole = activeRole === "enp" || activeRole === "attorney_enp"
+	const isClientRole = activeRole === "client"
 
 	if (isMeetingSessionPath(pathname)) {
 		return (
@@ -403,6 +402,10 @@ export function SiteNav({
 
 	if (isEnpRole && navigationLayout === "sidebar") {
 		return <EnpSidebarShell user={user}>{children}</EnpSidebarShell>
+	}
+
+	if (isClientRole && navigationLayout === "sidebar") {
+		return <ClientSidebarShell user={user}>{children}</ClientSidebarShell>
 	}
 
 	const baseNavItems = getNavItemsByRole(activeRole)

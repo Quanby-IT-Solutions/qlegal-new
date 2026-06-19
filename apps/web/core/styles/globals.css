@@ -139,8 +139,43 @@
 	/* `100vw` / `w-screen` full-bleed layouts are wider than the layout viewport when a vertical scrollbar is present. */
 	html {
 		overflow-x: clip;
+		color-scheme: dark;
+	}
+	html.light {
+		color-scheme: light;
 	}
 	body {
 		@apply bg-background text-foreground;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	html.theme-transition-active *,
+	html.theme-transition-active *::before,
+	html.theme-transition-active *::after {
+		transition: none !important;
+	}
+
+	.theme-transition-overlay {
+		position: fixed;
+		inset: 0;
+		z-index: 999999;
+		pointer-events: none;
+		opacity: 1;
+	}
+
+	::view-transition-old(root),
+	::view-transition-new(root) {
+		animation-duration: 320ms;
+		animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+		mix-blend-mode: normal;
+	}
+
+	::view-transition-old(root) {
+		z-index: 1;
+	}
+
+	::view-transition-new(root) {
+		z-index: 2;
 	}
 }

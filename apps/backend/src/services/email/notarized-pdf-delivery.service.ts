@@ -123,12 +123,15 @@ export class NotarizedPdfDeliveryService {
 		}
 
 		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-		const pdf = await this.dc.fetchNotarizedPdfBytes({
+		const pdfBytes = await this.dc.fetchNotarizedPdfBytes({
 			token,
 			projectUuid,
 			tryVault: opts.tryVault,
+			forceVaultScan: opts.tryVault,
 		})
-		if (!pdf) return "retry"
+		if (!pdfBytes) return "retry"
+
+		const pdf = await this.notarizedArchive.stampPdfForProject(pdfBytes, projectUuid)
 
 		await this.notarizedArchive.archiveQuicksignProjectPdf(projectId, pdf).catch(e => {
 			const msg = e instanceof Error ? e.message : String(e)

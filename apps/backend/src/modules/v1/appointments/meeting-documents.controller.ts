@@ -236,8 +236,12 @@ export class MeetingDocumentsController {
 			throw e
 		}
 
-		if (appointment.enpUserId !== q.userId) {
-			throw new ForbiddenException("Only the assigned ENP may upload meeting recordings")
+		const isAssignedEnp = appointment.enpUserId === q.userId
+		const isAssignedPrincipal = appointment.clientUserId === q.userId
+		if (!isAssignedEnp && !isAssignedPrincipal) {
+			throw new ForbiddenException(
+				"Only the assigned ENP or principal may upload meeting recordings"
+			)
 		}
 		assertCanUploadMeetingRecording(appointment.status)
 

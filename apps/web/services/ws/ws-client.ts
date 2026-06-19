@@ -31,6 +31,8 @@ export type QlegalServerToClientEvents = {
 		appointmentId: string
 		status: "succeeded" | string
 	}) => void
+	"signed:ctc-payment-updated": (payload: { requestId: string; status: string }) => void
+	"enb-access:payment-updated": (payload: { requestId: string; status: string }) => void
 	"commission-hearing:payment-updated": (payload: {
 		hearingRoomId: string
 		status: string
@@ -179,6 +181,8 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("appointments:pending")
 	forward("appointments:updated")
 	forward("appointments:payment-updated")
+	forward("signed:ctc-payment-updated")
+	forward("enb-access:payment-updated")
 	forward("document-review:pending")
 	forward("document-review:updated")
 	forward("session:chat")

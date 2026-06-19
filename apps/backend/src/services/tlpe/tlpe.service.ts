@@ -1,15 +1,14 @@
 import { Injectable } from "@nestjs/common"
 
 import { createTlpeCheckout } from "./tlpe-checkout"
-import { createEasyPaymentLink, type CreateEasyPaymentLinkInput } from "./tlpe-easy-payment-link"
-import { parseTlpeNotifyBody, type ParsedTlpeNotify } from "./tlpe-notify"
+import type { CreateEasyPaymentLinkInput } from "./tlpe-easy-payment-link"
+import { parseTlpeNotifyBody, readTlpeNotifyHeader, type ParsedTlpeNotify } from "./tlpe-notify"
 import { listTlpePaymentBrands } from "./tlpe-payment-brands"
 import { syncTlpePayment, type TlpeSyncResult } from "./tlpe-sync"
 import {
 	tlpeAuthorizationHeader,
 	tlpeConfigured,
 	tlpeDevTestSimulateEnabled,
-	tlpePaymentLinkConfigured,
 	tlpeSecret,
 	tlpeTestMode,
 } from "./tlpe.client"
@@ -28,19 +27,15 @@ export class TlpeService {
 		return tlpeDevTestSimulateEnabled()
 	}
 
-	/**
-	 * Create a hosted payment URL. Uses Easy Payment Link when TLPE_PAYMENT_LINK_URL is set,
-	 * otherwise Checkout (POST /checkout) per [TLPE docs](https://developers.tlpe.io/).
-	 */
 	async listPaymentBrands() {
 		return listTlpePaymentBrands()
 	}
 
+	/**
+	 * Create a hosted payment URL via Checkout (POST /checkout).
+	 * ([checkout docs](https://developers.tlpe.io/post-payment-checkout/))
+	 */
 	async createEasyPaymentLink(input: CreateEasyPaymentLinkInput) {
-		if (tlpePaymentLinkConfigured()) {
-			return createEasyPaymentLink(input)
-		}
-
 		const checkout = await createTlpeCheckout(input)
 		return {
 			link: checkout.link,
@@ -53,8 +48,13 @@ export class TlpeService {
 		return syncTlpePayment(transactionId)
 	}
 
-	parseNotifyBody(rawBody: string): ParsedTlpeNotify | null {
-		const authorization = tlpeConfigured() ? tlpeAuthorizationHeader() : undefined
+	parseNotifyBody(rawBody: string, headers?: Record<string, unknown>): ParsedTlpeNotify | null {
+		const authorization =
+			headers !== undefined
+				? readTlpeNotifyHeader(headers, "authorization")
+				: tlpeConfigured()
+					? tlpeAuthorizationHeader()
+					: undefined
 		return parseTlpeNotifyBody(rawBody, tlpeSecret(), authorization)
 	}
 }

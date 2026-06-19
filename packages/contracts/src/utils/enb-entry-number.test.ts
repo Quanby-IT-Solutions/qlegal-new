@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { formatEnbEntryNumber, parseDocumentNoFromActNumber } from "./enb-entry-number.js"
+import {
+	formatEnbEntryNumber,
+	parseDocumentNoFromActNumber,
+	resolveNotarialBookFooterFields,
+} from "./enb-entry-number.js"
 
 describe("formatEnbEntryNumber", () => {
 	it("formats ACT-YYYY-NNN with page and date", () => {
@@ -51,6 +55,44 @@ describe("formatEnbEntryNumber", () => {
 				executedAt: "2026-03-01T00:00:00.000Z",
 			})
 		).toBe("2-001-03-2026")
+	})
+
+	it("uses monthly book page as document and page numbers (e.g. 106th July entry)", () => {
+		expect(
+			formatEnbEntryNumber({
+				actNumber: "ACT-2026-003",
+				pageNo: "106",
+				executedAt: "2026-07-15T12:00:00.000Z",
+			})
+		).toBe("106-106-07-2026")
+	})
+})
+
+describe("resolveNotarialBookFooterFields", () => {
+	it("maps July book 7 with 106th chronological entry", () => {
+		expect(
+			resolveNotarialBookFooterFields({
+				bookNo: "7",
+				pageNo: "106",
+				executedAt: "2026-07-15T12:00:00.000Z",
+				entryNumber: "106-106-07-2026",
+			})
+		).toEqual({
+			docNo: "106",
+			pageNo: "106",
+			bookNo: "7",
+			seriesYear: "2026",
+		})
+	})
+
+	it("returns null when book or page is missing", () => {
+		expect(
+			resolveNotarialBookFooterFields({
+				bookNo: null,
+				pageNo: "3",
+				executedAt: "2026-04-01T00:00:00.000Z",
+			})
+		).toBeNull()
 	})
 })
 

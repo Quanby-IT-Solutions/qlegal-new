@@ -10,6 +10,9 @@ const ENF_NAME = "Quanby Legal"
 const ENF_ACCREDITATION_PLACEHOLDER = "—"
 const FACILITY_NAME = "Quanby Legal — Electronic Notary Services"
 
+/** SC Electronic Notarial Book columns: entry no. (0) + cols 1–11 per Rule on Electronic Notarization. */
+export const NOTARIAL_REGISTER_COLUMN_COUNT = 12
+
 export type NotarialRegisterExportContext = {
 	profile: UserProfile
 	/** Site origin for absolute image URLs (required when HTML is opened via blob: URL). */
@@ -34,15 +37,6 @@ function escapeHtml(value: string): string {
 		.replace(/</g, "&lt;")
 		.replace(/>/g, "&gt;")
 		.replace(/"/g, "&quot;")
-}
-
-function normalizeSignatureImageSrc(data: string | null | undefined): string | null {
-	const trimmed = data?.trim()
-	if (!trimmed) return null
-	if (trimmed.startsWith("data:image")) return trimmed
-	if (trimmed.startsWith("data:")) return trimmed
-	// Syncfusion SignatureComponent returns raw PNG base64 without a data-URL prefix.
-	return `data:image/png;base64,${trimmed}`
 }
 
 function formatEnpDisplayName(profile: UserProfile): string {
@@ -71,91 +65,66 @@ function formatScDateTime(iso: string): string {
 	})
 }
 
-function formatPartyBlock(
-	names: { name: string; role: string }[],
+function formatPrincipalNameAddress(
+	principals: { name: string; role: string }[],
 	fallbackAddress: string | null
 ): string {
-	if (names.length === 0) return "—"
-	return names
-		.map(p => {
-			const role = p.role.trim()
-			const idEvidence = role && !/\bwitness\b/i.test(role) ? role : "Competent evidence on file"
-			const address = fallbackAddress?.trim() || "Address on file"
-			return `${p.name.trim()}, ${address}, ${idEvidence}`
-		})
-		.join("; ")
+	if (principals.length === 0) return "—"
+	const address = fallbackAddress?.trim() || "Address on file"
+	return principals.map(p => `${p.name.trim()}, ${address}`).join("; ")
 }
 
-function formatWitnessBlock(witnesses: string[], fallbackAddress: string | null): string {
+function formatWitnessNameAddress(witnesses: string[], fallbackAddress: string | null): string {
 	if (witnesses.length === 0) return "—"
 	const address = fallbackAddress?.trim() || "Address on file"
-	return witnesses.map(w => `${w.trim()}, ${address}, Competent evidence on file`).join("; ")
+	return witnesses.map(w => `${w.trim()}, ${address}`).join("; ")
 }
 
-function resolveStatus(act: RegistryAct): string {
-	if (act.completionStatus === "incomplete") {
-		const reason = act.incompleteReason?.trim()
-		const circumstances = act.incompleteCircumstances?.trim()
-		if (reason && circumstances) return `Not completed (${reason}; ${circumstances})`
-		if (reason) return `Not completed (${reason})`
-		return "Not completed (incomplete act recorded)"
+function formatCompetentEvidenceOfIdentity(act: RegistryAct): string {
+	const parts: string[] = []
+	for (const p of act.principals) {
+		const role = p.role.trim()
+		const evidence =
+			role && !/\bwitness\b/i.test(role) ? role : "Competent evidence of identity on file"
+		parts.push(`${p.name.trim()}: ${evidence}`)
 	}
-	if (act.scSync === "synced") {
-		return act.documentUrl?.trim() ? "Notarized" : "Notarized"
+	for (const w of act.witnesses) {
+		const name = w.trim()
+		if (name) parts.push(`${name}: Competent evidence of identity on file`)
 	}
-	if (act.scSync === "failed") {
-		const reason = act.scFailureReason?.trim()
-		return reason ? `Not completed (${reason})` : "Not completed"
-	}
-	if (act.pdfUploadPending) return "Not completed (document pending)"
-	return "Not completed"
+	return parts.length > 0 ? parts.join("; ") : "—"
 }
 
-function resolveLocation(act: RegistryAct, profile: UserProfile): string {
-	const geolocation = act.location?.trim()
-	if (geolocation && geolocation !== "—" && !geolocation.startsWith("Book ")) {
-		return geolocation
+function resolveFeeColumn(act: RegistryAct): string {
+	const fee = act.fee > 0 ? `PHP ${act.fee.toLocaleString("en-PH")}` : "PHP 0"
+	if (act.completionStatus === "completed") {
+		return `${fee} — quoted at booking; payment collected before notarization was completed`
 	}
-	const bookPage = act.bookNo?.trim() || act.pageNo?.trim()
-	if (bookPage) {
-		const parts = [
-			act.bookNo?.trim() ? `Book ${act.bookNo.trim()}` : null,
-			act.pageNo?.trim() ? `Page ${act.pageNo.trim()}` : null,
-		].filter(Boolean)
-		if (parts.length) return `Within the Philippines (${parts.join(", ")})`
+	if (act.appointmentId) {
+		return `${fee} — fee quoted at booking (payment pending notarization completion)`
+	}
+	return fee
+}
+
+/** Col. 8 — parties within the Philippines (or limited extraterritorial performance). */
+function resolveLocationStatement(act: RegistryAct, profile: UserProfile): string {
+	const geolocation = act.notarizationLocation?.trim() || act.location?.trim()
+	if (
+		geolocation &&
+		geolocation !== "—" &&
+		!geolocation.startsWith("Book ") &&
+		!/embassy|consular|honorary consul/i.test(geolocation)
+	) {
+		return `The electronic notarial act was executed while all parties concerned were situated within the Philippines (${geolocation}).`
+	}
+	if (geolocation && /embassy|consular|honorary consul/i.test(geolocation)) {
+		return `Limited extraterritorial performance: ${geolocation}`
 	}
 	const area = profile.commissionArea?.trim() || profile.regionProvinceCity?.trim()
-	if (area) return `Within the Philippines (${area})`
-	return "Within the Philippines (geolocation on file)"
-}
-
-/** SC col. 14 — mainly for notarial requests; for acts we use appointment purpose/notes when present. */
-function resolvePurposeOfRequest(act: RegistryAct): string {
-	const purpose = act.appointmentPurpose?.trim()
-	if (purpose) return purpose
-	return "—"
-}
-
-/** SC col. 15 — month/year, document type, principals & witnesses (auto-filled summary for acts). */
-function resolveDocumentInformationSpecified(act: RegistryAct): string {
-	const d = new Date(act.executedAt || act.date)
-	if (Number.isNaN(d.getTime())) return "—"
-
-	const month = d.toLocaleString("en-PH", { month: "long" })
-	const year = String(d.getFullYear())
-	const typeLabel = scNotarialActLabel(act.actType)
-	const principalNames =
-		act.principals
-			.map(p => p.name.trim())
-			.filter(Boolean)
-			.join(", ") || "None"
-	const witnessNames =
-		act.witnesses
-			.map(w => w.trim())
-			.filter(Boolean)
-			.join(", ") || "None"
-
-	return `${month}, ${year}; ${typeLabel}; Principals: ${principalNames}; Witnesses: ${witnessNames}`
+	if (area) {
+		return `The electronic notarial act was executed while all parties concerned were situated within the Philippines (${area}).`
+	}
+	return "The electronic notarial act was executed while all parties concerned were situated within the Philippines (geolocation verified at session lobby)."
 }
 
 function resolveDocumentReferenceNo(act: RegistryAct): string {
@@ -168,17 +137,92 @@ function resolveDocumentReferenceNo(act: RegistryAct): string {
 	return "—"
 }
 
-function resolveRemarks(act: RegistryAct): string {
+/** Col. 9 — IEN/REN mode and other circumstances the ENP deems significant. */
+function resolveModeAndCircumstances(act: RegistryAct): string {
+	const parts: string[] = [scNotarizationMode(act.sessionMode)]
+	const ref = resolveDocumentReferenceNo(act)
+	if (ref !== "—") parts.push(`Entry no. on instrument matches ENB: ${ref}`)
 	const enpAck = (act.ienNotarialAttestations ?? []).find(a => a.role === "enp")
 	if (enpAck) {
 		const when = enpAck.confirmedAt ? formatEnbSignatureWhen(enpAck.confirmedAt) : ""
-		return `ENP acknowledged (${enpAck.signerName}${when ? `, ${when}` : ""}): ${enpAck.acknowledgmentText}`
+		parts.push(
+			`ENP attestation (${enpAck.signerName}${when ? `, ${when}` : ""}): ${enpAck.acknowledgmentText}`
+		)
 	}
-	if (act.scFailureReason?.trim()) return act.scFailureReason.trim()
-	if (act.scSync === "pending" || act.scSync === "not_started") {
-		return "Pending Supreme Court registry sync"
+	if (act.appointmentPurpose?.trim()) {
+		parts.push(`Booking notes: ${act.appointmentPurpose.trim()}`)
+	}
+	if (act.documentUrl?.trim()) {
+		parts.push("Notarized electronic document and AVRs on file with the ENF")
+	}
+	if (act.scFailureReason?.trim()) {
+		parts.push(`Registry sync note: ${act.scFailureReason.trim()}`)
+	} else if (act.scSync === "pending" || act.scSync === "not_started") {
+		parts.push("Pending Supreme Court NENR sync")
+	}
+	if (act.actType === "protest") {
+		parts.push(
+			"Protest of draft/bill/note: full proceedings recorded in ENB protest proceedings (demand, presentation, notices)"
+		)
+	}
+	return parts.join("; ")
+}
+
+/** Col. 10 — reasons and circumstances for not completing the electronic notarial act. */
+function resolveIncompleteColumn(act: RegistryAct): string {
+	if (act.completionStatus === "incomplete") {
+		const reason = act.incompleteReason?.trim()
+		const circumstances = act.incompleteCircumstances?.trim()
+		if (reason && circumstances) return `${reason}. Circumstances: ${circumstances}`
+		if (reason) return reason
+		if (circumstances) return circumstances
+		return "Electronic notarial act not completed"
+	}
+	if (act.scSync === "failed" && act.scFailureReason?.trim()) {
+		return `Not completed for registry purposes: ${act.scFailureReason.trim()}`
+	}
+	if (act.pdfUploadPending) {
+		return "Not completed: notarized electronic document pending upload to ENF"
 	}
 	return "—"
+}
+
+/** Col. 11 — inspect/copy (and CTC) requests; separate ENB transactions when fees apply. */
+function resolveInspectCopyColumn(act: RegistryAct): string {
+	const requests = act.enbAccessRequests ?? []
+	if (requests.length === 0) return "—"
+
+	return requests
+		.map(req => {
+			const kind = req.certifiedTrueCopy
+				? "Certified true copy (CTC)"
+				: req.requestType === "copy"
+					? "Copy"
+					: "Inspect"
+			const outcome =
+				req.outcome === "granted"
+					? "Granted"
+					: req.outcome === "refused"
+						? `Refused — ${req.refusalReason?.trim() || "reason on file"}`
+						: "Pending ENP decision"
+			const decided = req.decidedAt ? formatScDateTime(req.decidedAt) : ""
+			const identity = req.identityEvidenceFileObjectId
+				? "Competent evidence of identity on file"
+				: "Identity evidence per ENF records"
+			const signature =
+				req.requesterSignatureImageData || req.requesterSignatureFileObjectId
+					? "Electronic signature on file"
+					: "Signature per ENF records"
+			return [
+				`${kind} request`,
+				`Requester: ${req.requesterName}, ${req.requesterAddress}`,
+				signature,
+				identity,
+				`Lawful purpose: ${req.lawfulPurpose}`,
+				`Outcome: ${outcome}${decided ? ` (${decided})` : ""}`,
+			].join("; ")
+		})
+		.join(" | ")
 }
 
 function formatEnbSignatureWhen(signedAt: string): string {
@@ -191,42 +235,6 @@ function formatEnbSignatureWhen(signedAt: string): string {
 	})
 }
 
-function formatIenAcknowledgmentBlock(att: RegistryAct["ienNotarialAttestations"][number]): string {
-	const when = att.confirmedAt ? formatEnbSignatureWhen(att.confirmedAt) : ""
-	return `<span class="auto" style="font-size:5.5pt;"><strong>${escapeHtml(att.signerName)}</strong> — acknowledged${when ? ` (${when})` : ""}: ${escapeHtml(att.acknowledgmentText)}</span>`
-}
-
-function formatEnbSignatureBlock(s: RegistryAct["principalEnbSignatures"][number]): string {
-	const when = s.signedAt ? formatEnbSignatureWhen(s.signedAt) : ""
-	const ack = s.signatureAcknowledgment?.trim()
-	const caption = ack
-		? `${escapeHtml(s.signerName)} — ${escapeHtml(ack)}`
-		: escapeHtml(s.signerName)
-	const imageSrc = normalizeSignatureImageSrc(s.signatureImageData)
-	const image = imageSrc
-		? `<img src="${escapeHtml(imageSrc)}" alt="Signature of ${escapeHtml(s.signerName)}" style="max-height:48px;max-width:180px;display:block;margin-bottom:2px;" />`
-		: ""
-	return `${image}<span class="auto" style="font-size:5.5pt;">${caption}${when ? ` (${when})` : ""}</span>`
-}
-
-function formatPrincipalEnbSignatures(act: RegistryAct): string {
-	const ien = (act.ienNotarialAttestations ?? []).filter(a => a.role === "principal")
-	const sigs = (act.principalEnbSignatures ?? []).filter(
-		s => !s.signerRole || s.signerRole === "principal"
-	)
-	const parts = [...ien.map(formatIenAcknowledgmentBlock), ...sigs.map(formatEnbSignatureBlock)]
-	if (!parts.length) return "[digital signature]"
-	return parts.join("<br>")
-}
-
-function formatWitnessEnbSignatures(act: RegistryAct): string {
-	const ien = (act.ienNotarialAttestations ?? []).filter(a => a.role === "witness")
-	const sigs = (act.principalEnbSignatures ?? []).filter(s => s.signerRole === "witness")
-	const parts = [...ien.map(formatIenAcknowledgmentBlock), ...sigs.map(formatEnbSignatureBlock)]
-	if (!parts.length) return "[digital signature]"
-	return parts.join("<br>")
-}
-
 function registerRowCells(act: RegistryAct, profile: UserProfile): string[] {
 	const addressFallback =
 		profile.officeAddress?.trim() ||
@@ -234,33 +242,21 @@ function registerRowCells(act: RegistryAct, profile: UserProfile): string[] {
 		profile.regionProvinceCity?.trim() ||
 		null
 	const auto = (text: string) => `<span class="auto">${escapeHtml(text)}</span>`
-	const autoHtml = (html: string) => `<span class="auto">${html}</span>`
 	const manual = (text: string) => `<span class="manual">${escapeHtml(text)}</span>`
-
-	const status = resolveStatus(act)
-	const statusHtml = act.documentUrl?.trim()
-		? `${manual(status)}<br><span class="auto" style="font-size:5.5pt;">Hyperlink to document file / AVRs on file</span>`
-		: manual(status)
 
 	return [
 		auto(displayEntryNumber(act)),
 		manual(scNotarialActLabel(act.actType)),
 		manual(formatScDateTime(act.executedAt)),
 		manual(act.documentTitle.trim() || "—"),
-		auto(formatPartyBlock(act.principals, addressFallback)),
-		autoHtml(formatPrincipalEnbSignatures(act)),
-		auto(formatWitnessBlock(act.witnesses, addressFallback)),
-		autoHtml(formatWitnessEnbSignatures(act)),
-		auto(act.fee > 0 ? `PHP ${act.fee.toLocaleString("en-PH")}` : "PHP"),
-		manual(resolveLocation(act, profile)),
-		auto(scNotarizationMode(act.sessionMode)),
-		auto(resolveRemarks(act)),
-		auto(resolveDocumentReferenceNo(act)),
-		act.appointmentPurpose?.trim()
-			? manual(resolvePurposeOfRequest(act))
-			: auto(resolvePurposeOfRequest(act)),
-		auto(resolveDocumentInformationSpecified(act)),
-		statusHtml,
+		auto(formatPrincipalNameAddress(act.principals, addressFallback)),
+		auto(formatWitnessNameAddress(act.witnesses, addressFallback)),
+		auto(formatCompetentEvidenceOfIdentity(act)),
+		auto(resolveFeeColumn(act)),
+		manual(resolveLocationStatement(act, profile)),
+		auto(resolveModeAndCircumstances(act)),
+		auto(resolveIncompleteColumn(act)),
+		auto(resolveInspectCopyColumn(act)),
 	]
 }
 
@@ -271,7 +267,9 @@ function buildRegisterBodyRows(acts: RegistryAct[], profile: UserProfile): strin
 		return `<tr>${cells.map(c => `<td>${c}</td>`).join("")}</tr>`
 	})
 	for (let i = rows.length; i < minRows; i++) {
-		rows.push(`<tr>${Array.from({ length: 16 }, () => "<td>&nbsp;</td>").join("")}</tr>`)
+		rows.push(
+			`<tr>${Array.from({ length: NOTARIAL_REGISTER_COLUMN_COUNT }, () => "<td>&nbsp;</td>").join("")}</tr>`
+		)
 	}
 	return rows.join("")
 }
@@ -507,21 +505,17 @@ export function buildNotarialRegisterHtml(
     <thead>
       <tr>
         <th>ENTRY NO.<br /><span style="font-weight:400;font-size:5pt;">Document No.-Page No.-Month No.-Year</span></th>
-        <th>NOTARIAL ACT<br />[or NOTARIAL REQUEST]</th>
-        <th>DATE &amp; TIME OF NOTARIZATION</th>
-        <th>DOCUMENT TITLE OR DESCRIPTION</th>
-        <th>NAME &amp; ADDRESS OF THE PRINCIPAL(S) [or Requesting Party(ies)] AND COMPETENT EVIDENCE OF IDENTITY</th>
-        <th>SIGNATURE OF PRINCIPAL(S) [or Requesting Party(ies)]</th>
-        <th>NAME &amp; ADDRESS OF WITNESS(ES) AND COMPETENT EVIDENCE OF IDENTITY</th>
-        <th>SIGNATURE OF WITNESS(ES)</th>
-        <th>FEES CHARGED</th>
-        <th>LOCATION OF THE PARTIES AT THE TIME OF NOTARIZATION</th>
-        <th>MODE OF NOTARIZATION [IEN or REN]</th>
-        <th>ENP&apos;S REMARKS</th>
-        <th>DOCUMENT REFERENCE NO.</th>
-        <th>PURPOSE OF REQUEST</th>
-        <th>DOCUMENT INFORMATION SPECIFIED BY THE REQUESTING PARTY</th>
-        <th>STATUS OF NOTARIAL ACT OR NOTARIAL REQUEST</th>
+        <th>ELECTRONIC NOTARIAL ACT EXECUTED</th>
+        <th>DATE AND TIME OF ELECTRONIC NOTARIAL ACT</th>
+        <th>TITLE OR DESCRIPTION OF NOTARIZED ELECTRONIC DOCUMENT</th>
+        <th>NAME AND ADDRESS OF EACH PRINCIPAL</th>
+        <th>NAME AND ADDRESS OF EACH WITNESS (IF ANY)</th>
+        <th>COMPETENT EVIDENCE OF IDENTITY (PRINCIPALS AND WITNESSES)</th>
+        <th>FEE CHARGED<br /><span style="font-weight:400;font-size:5pt;">Quoted at booking; payment collected before completion</span></th>
+        <th>STATEMENT: PARTIES WITHIN THE PHILIPPINES OR LIMITED EXTRATERRITORIAL VENUE</th>
+        <th>MODE OF NOTARIZATION (IEN/REN) AND OTHER SIGNIFICANT CIRCUMSTANCES</th>
+        <th>REASONS AND CIRCUMSTANCES FOR NOT COMPLETING THE ACT</th>
+        <th>INSPECT / COPY / CTC REQUESTS (REQUESTER, IDENTITY, PURPOSE, OUTCOME)</th>
       </tr>
     </thead>
     <tbody>${bodyRows}</tbody>

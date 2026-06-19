@@ -30,7 +30,7 @@ vi.mock("next/navigation", () => ({
 	}),
 }))
 
-vi.mock("framer-motion", async () => {
+vi.mock("motion/react", async () => {
 	const React = await import("react")
 	const createMotion = (tag: "div" | "p") => {
 		const Component = React.forwardRef<
@@ -38,7 +38,17 @@ vi.mock("framer-motion", async () => {
 			Record<string, unknown> & { children?: React.ReactNode }
 		>(
 			(
-				{ animate, children, exit, initial, transition, variants, whileHover, whileTap, ...props },
+				{
+					animate: _animate,
+					children,
+					exit: _exit,
+					initial: _initial,
+					transition: _transition,
+					variants: _variants,
+					whileHover: _whileHover,
+					whileTap: _whileTap,
+					...props
+				},
 				ref
 			) => React.createElement(tag, { ...props, ref }, children as React.ReactNode)
 		)

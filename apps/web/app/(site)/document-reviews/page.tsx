@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function DocumentReviewsPage() {
 	return (
-		<div className="mx-auto w-full max-w-3xl space-y-6">
+		<div className="w-full space-y-6">
 			<PageHeader
 				title="Document Reviews"
 				description="Track documents you've sent for review, or review documents sent to you."

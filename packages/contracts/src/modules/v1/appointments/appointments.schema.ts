@@ -33,6 +33,11 @@ export const AppointmentSchema = z.object({
 	sessionMode: AppointmentSessionModeEnum,
 	kind: z.enum(["standard", "quicksign", "commission_hearing"]).default("standard"),
 	declineReason: z.string().nullable().optional(),
+	/** Set when ENP sends a per-document booking quote. */
+	quoteSentAt: z.string().nullable().optional(),
+	quoteNotes: z.string().nullable().optional(),
+	/** Sum of quoted document fees (PHP), when a quote was sent. */
+	quoteTotalPhp: z.number().int().nonnegative().nullable().optional(),
 	documentsCount: z.number().int().nonnegative(),
 	canStart: z.boolean(),
 	canRejoin: z.boolean(),
@@ -57,8 +62,16 @@ export const CreateAppointmentSchema = z.object({
 	sessionMode: AppointmentSessionModeEnum,
 	/** ENP-configured document type IDs selected by the client (1+ required). */
 	documentTypeIds: z.array(z.string().min(1)).min(1).max(10),
-	/** File IDs already uploaded as `appointment_attachment` in `qlegal-documents` */
-	documentFileIds: z.array(z.string().min(1)).max(20).optional().default([]),
+	/** PDFs uploaded at booking (via `/files/for-notary`). At least one required. */
+	bookingDocuments: z
+		.array(
+			z.object({
+				fileObjectId: z.string().min(1),
+				displayName: z.string().min(1).optional(),
+			})
+		)
+		.min(1)
+		.max(20),
 	/** Plaintext invite token when booking via an ENP share link */
 	bookingInviteToken: z.string().min(8).optional(),
 })
@@ -75,6 +88,7 @@ export const ListAppointmentsInputSchema = PaginationInputSchema.extend({
 export const AppointmentStatusCountsSchema = z.object({
 	all: z.number().int().nonnegative(),
 	pending: z.number().int().nonnegative(),
+	quote_sent: z.number().int().nonnegative(),
 	confirmed: z.number().int().nonnegative(),
 	in_session: z.number().int().nonnegative(),
 	ended: z.number().int().nonnegative(),
@@ -260,6 +274,22 @@ export const UpdateAppointmentStatusSchema = z.object({
 	declineReason: z.string().min(1).optional(),
 })
 
+export const BookingQuoteLineItemSchema = z.object({
+	fileObjectId: z.string().min(1),
+	notarizationType: AppointmentNotarizationTypeEnum,
+	feePhp: z.number().int().positive(),
+	enpDocumentTypeId: z.string().min(1).optional(),
+})
+
+export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
+	notes: z.string().max(2000).optional(),
+	lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(20),
+})
+
+export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
+	declineReason: z.string().min(1).max(2000),
+})
+
 export const DirectorySearchSchema = z.object({
 	city: z.string().optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
@@ -307,6 +337,9 @@ export type Appointment = z.infer<typeof AppointmentSchema>
 export type AppointmentListResponse = z.infer<typeof AppointmentListResponseSchema>
 export type AppointmentStatusCounts = z.infer<typeof AppointmentStatusCountsSchema>
 export type CreateAppointment = z.infer<typeof CreateAppointmentSchema>
+export type BookingQuoteLineItem = z.infer<typeof BookingQuoteLineItemSchema>
+export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
+export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>
 export type ListAppointmentsInput = z.infer<typeof ListAppointmentsInputSchema>
 export type DirectorySearchInput = z.infer<typeof DirectorySearchSchema>
 export type NotaryDirectoryEntry = z.infer<typeof NotaryDirectoryEntrySchema>

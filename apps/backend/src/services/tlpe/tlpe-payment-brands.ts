@@ -1,6 +1,5 @@
 import { isTlpeBrandUnavailableOnTestApi } from "./tlpe-brand-availability"
 import { fetchTlpePaymentOptions, type TlpePaymentOption } from "./tlpe-options"
-import { tlpePaymentLinkConfigured } from "./tlpe.client"
 
 /** TLPE integration path used for meeting session payments on this server. */
 export type TlpeIntegrationProcess = "checkout" | "direct_payment" | "easy_payment_link"
@@ -22,7 +21,6 @@ export interface TlpePaymentBrandWithProcess {
 }
 
 export function resolveTlpeIntegrationProcess(): TlpeIntegrationProcess {
-	if (tlpePaymentLinkConfigured()) return "easy_payment_link"
 	return "checkout"
 }
 

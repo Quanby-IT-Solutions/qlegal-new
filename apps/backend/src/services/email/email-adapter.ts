@@ -25,6 +25,12 @@ export interface EmailAdapter {
 		payload: { subject: string; html: string; text: string }
 	): Promise<void>
 
+	/** HTML invite to sign electronic notarial book (ENB) entries after notarization. */
+	sendEnbSigningInvite(
+		to: string,
+		payload: { subject: string; html: string; text: string }
+	): Promise<void>
+
 	/** Sealed notarized PDF attachment for principals and witnesses (not ENP). */
 	sendNotarizedPdfDelivery(
 		to: string,

@@ -25,13 +25,8 @@ import {
 	type NotaryDirectoryEntry,
 } from "@/features/appointments/api/appointments.hooks"
 
-import {
-	NOTARIZATION_TYPES,
-	PROVINCES,
-	type NotarizationType,
-	type NotaryProfile,
-} from "../lib/fixtures"
-import { AppointmentRequestForm } from "./appointment-request-form"
+import { PROVINCES, type NotaryProfile } from "../lib/fixtures"
+import { RenReviewRequestForm } from "@/features/document-review/components/ren-review-request-form"
 import { NotaryCard } from "./notary-card"
 import { NotaryProfileSheet } from "./notary-profile-sheet"
 
@@ -63,14 +58,12 @@ function mapDirectoryEntryToNotary(entry: NotaryDirectoryEntry): NotaryProfile {
 
 export function NotaryDirectoryContent() {
 	const [province, setProvince] = React.useState("")
-	const [notarizationType, setNotarizationType] = React.useState<NotarizationType | "">("")
 	const [maxFee, setMaxFee] = React.useState(MAX_SLIDER_FEE)
 
 	const [profileNotary, setProfileNotary] = React.useState<NotaryProfile | null>(null)
 	const [profileOpen, setProfileOpen] = React.useState(false)
 	const [bookingNotary, setBookingNotary] = React.useState<NotaryProfile | null>(null)
 	const directoryQuery = useNotaryDirectoryQuery({
-		notarizationType: notarizationType || undefined,
 		maxBaseFee: maxFee < MAX_SLIDER_FEE ? maxFee : undefined,
 	})
 
@@ -97,7 +90,6 @@ export function NotaryDirectoryContent() {
 
 	function clearFilters() {
 		setProvince("")
-		setNotarizationType("")
 		setMaxFee(MAX_SLIDER_FEE)
 	}
 
@@ -116,31 +108,6 @@ export function NotaryDirectoryContent() {
 								{PROVINCES.map(p => (
 									<SelectItem key={p} value={p}>
 										{p}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</div>
-
-					<div className="w-48 space-y-1.5">
-						<Label className="text-xs">Notarization Type</Label>
-						<Select
-							value={notarizationType}
-							onValueChange={v => {
-								setNotarizationType((v as NotarizationType | null) ?? "")
-							}}
-						>
-							<SelectTrigger className="w-full">
-								{notarizationType ? (
-									<SelectValue />
-								) : (
-									<span className="text-muted-foreground">Any</span>
-								)}
-							</SelectTrigger>
-							<SelectContent>
-								{NOTARIZATION_TYPES.map(t => (
-									<SelectItem key={t.value} value={t.value}>
-										{t.label}
 									</SelectItem>
 								))}
 							</SelectContent>
@@ -214,13 +181,14 @@ export function NotaryDirectoryContent() {
 			<Dialog open={bookingNotary !== null} onOpenChange={open => !open && setBookingNotary(null)}>
 				<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
 					<DialogHeader>
-						<DialogTitle>Request Appointment</DialogTitle>
+						<DialogTitle>Remote notarization (REN)</DialogTitle>
 						<DialogDescription>
-							Book a notarization session with a registered ENP.
+							Upload your document for review. Your notary will validate it, send a quote, and
+							schedule a video session after you accept.
 						</DialogDescription>
 					</DialogHeader>
 					{bookingNotary && (
-						<AppointmentRequestForm
+						<RenReviewRequestForm
 							notary={bookingNotary}
 							onCancel={() => setBookingNotary(null)}
 							onSubmitted={() => setBookingNotary(null)}

@@ -59,6 +59,26 @@ function useIsClient() {
 	)
 }
 
+function LobbyReadinessStep({ label, done }: { label: string; done: boolean }) {
+	return (
+		<div
+			className={cn(
+				"flex items-center gap-2.5 rounded-lg border px-3 py-2.5",
+				done ? "border-emerald-500/30 bg-emerald-500/5" : "bg-background/70"
+			)}
+		>
+			<span
+				className={cn(
+					"size-2 shrink-0 rounded-full",
+					done ? "bg-emerald-500" : "bg-muted-foreground/35"
+				)}
+				aria-hidden
+			/>
+			<span className="text-xs font-medium">{label}</span>
+		</div>
+	)
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
 const api = orpc as any
 
@@ -403,17 +423,19 @@ export function AppointmentLobbyContent({
 		}
 	}
 
+	const sessionOpen = canEnterMeeting && !meetingNotStartedYet && !hearingOutsideStartWindow
+
 	return (
-		<div className="mx-auto flex max-w-2xl flex-col gap-6">
-			<div>
+		<div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+			<header className="space-y-1">
 				<Link
 					href={isGuestInvite ? ("/login" as Route) : lobbyBackHref}
-					className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ms-2 mb-2 inline-flex")}
+					className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ms-2 inline-flex")}
 				>
 					{isGuestInvite ? "← Account" : lobbyBackLabel}
 				</Link>
-				<h1 className="text-lg font-semibold tracking-tight">Session lobby</h1>
-				<p className="text-muted-foreground text-sm">
+				<h1 className="text-xl font-semibold tracking-tight">Session lobby</h1>
+				<p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
 					{isGuestInvite
 						? "You were invited to join a live notarization. Complete the checks below, then enter the meeting."
 						: isCommissionHearing
@@ -422,114 +444,147 @@ export function AppointmentLobbyContent({
 								: "Complete liveness and location verification, then join when the ENA opens the hearing."
 							: "Confirm each step below before opening the encrypted meeting room."}
 				</p>
-			</div>
+			</header>
 
-			<Card>
-				<CardHeader>
-					<CardTitle className="text-base">Title</CardTitle>
-					<CardDescription>Subject of this booking.</CardDescription>
-				</CardHeader>
-				<CardContent>
-					<p className="text-sm font-medium">{title}</p>
-				</CardContent>
-			</Card>
+			<div className="grid auto-rows-min gap-4 md:grid-cols-2 lg:grid-cols-12">
+				<Card className="h-full lg:col-span-4">
+					<CardHeader>
+						<CardTitle className="text-base">Title</CardTitle>
+						<CardDescription>Subject of this booking.</CardDescription>
+					</CardHeader>
+					<CardContent>
+						<p className="text-base leading-snug font-semibold">{title}</p>
+					</CardContent>
+				</Card>
 
-			<Card>
-				<CardHeader>
-					<CardTitle className="text-base">Participants</CardTitle>
-					<CardDescription>Parties joining this booking.</CardDescription>
-				</CardHeader>
-				<CardContent className="space-y-2 text-sm">
-					<div className="flex justify-between gap-4">
-						<span className="text-muted-foreground">
-							{isGuestInvite ? "You" : isCommissionHearing ? "ENA" : "Client"}
-						</span>
-						<span className="text-end font-medium">{clientLabel}</span>
-					</div>
-					<div className="flex justify-between gap-4">
-						<span className="text-muted-foreground">
-							{isCommissionHearing ? "Applicant (ENP)" : "Electronic Notary Public"}
-						</span>
-						<span className="text-end font-medium">{enpLabel}</span>
-					</div>
-				</CardContent>
-			</Card>
+				<Card className="h-full lg:col-span-8">
+					<CardHeader>
+						<CardTitle className="text-base">Participants</CardTitle>
+						<CardDescription>Parties joining this booking.</CardDescription>
+					</CardHeader>
+					<CardContent className="grid gap-3 sm:grid-cols-2">
+						<div className="bg-muted/40 rounded-lg px-3 py-2.5">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								{isGuestInvite ? "You" : isCommissionHearing ? "ENA" : "Client"}
+							</p>
+							<p className="mt-1 text-sm font-medium">{clientLabel}</p>
+						</div>
+						<div className="bg-muted/40 rounded-lg px-3 py-2.5">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								{isCommissionHearing ? "Applicant (ENP)" : "Electronic Notary Public"}
+							</p>
+							<p className="mt-1 text-sm font-medium">{enpLabel}</p>
+						</div>
+					</CardContent>
+				</Card>
 
-			{!isGuestInvite ? (
-				<LobbyHypervergeLivenessCheck
-					appointmentId={appointmentId}
-					guestInviteToken={guestInviteToken}
-					returnShell={lobbyReturnShell}
-					onVerifiedChange={setIdentityOk}
-				/>
-			) : null}
+				{!isGuestInvite ? (
+					<LobbyHypervergeLivenessCheck
+						className="lg:col-span-6"
+						appointmentId={appointmentId}
+						guestInviteToken={guestInviteToken}
+						returnShell={lobbyReturnShell}
+						onVerifiedChange={setIdentityOk}
+					/>
+				) : null}
 
-			{!isGuestInvite ? (
-				<LobbyLocationBlocker
-					appointmentId={appointmentId}
-					role={profile?.role ?? "client"}
-					livenessVerified={identityOk}
-					onVerifiedChange={setGeoOk}
-				/>
-			) : null}
+				{!isGuestInvite ? (
+					<LobbyLocationBlocker
+						className="lg:col-span-6"
+						appointmentId={appointmentId}
+						role={profile?.role ?? "client"}
+						livenessVerified={identityOk}
+						onVerifiedChange={setGeoOk}
+					/>
+				) : null}
 
-			{isEnaHost ? (
-				<p className="text-muted-foreground bg-muted/40 rounded-md p-3 text-sm leading-snug">
-					You are hosting this virtual summary hearing. Complete the identity and location checks
-					above, then start the session when the scheduled time arrives. The applicant will join
-					from their lobby after completing the same checks.
-				</p>
-			) : null}
-
-			{hearingOutsideStartWindow ? (
-				<p className="text-muted-foreground bg-muted/40 rounded-md p-3 text-sm leading-snug">
-					This hearing opens shortly before the scheduled start time. The Start button will activate
-					when the session window opens.
-				</p>
-			) : null}
-
-			{meetingNotStartedYet && (
-				<p className="text-muted-foreground bg-muted/40 rounded-md p-3 text-sm leading-snug">
-					Waiting for {isCommissionHearing ? "the ENA" : enpLabel} to start this{" "}
-					{isCommissionHearing ? "hearing" : "meeting"}. The Enter button will activate once the
-					session is open.
-				</p>
-			)}
-
-			{meetErr && <p className="text-destructive text-sm">{meetErr}</p>}
-
-			{isEnpForAppointment && commissionBlocked && !isCommissionHearing ? (
-				<p className="text-destructive bg-destructive/5 border-destructive/30 rounded-md border p-3 text-sm leading-snug">
-					Your notarial commission is not active. Update your profile before starting this session.
-				</p>
-			) : null}
-
-			<div className="flex flex-wrap gap-3">
-				<TooltipProvider delay={100}>
-					<Tooltip>
-						<TooltipTrigger
-							render={
-								<Button
-									disabled={busy}
-									aria-disabled={enterButtonBlocked}
-									type="button"
-									className={cn(
-										enterButtonBlocked && !busy && "hover:bg-primary cursor-not-allowed opacity-70"
-									)}
-									onClick={() => {
-										if (enterButtonBlocked) return
-										void enterMeeting()
-									}}
-								>
-									{enterButtonLabel}
-								</Button>
-							}
-						/>
-						{enterBlockedReason ? (
-							<TooltipContent className="max-w-80 text-left">{enterBlockedReason}</TooltipContent>
+				<Card className="bg-muted/20 lg:col-span-12">
+					<CardHeader className="border-b">
+						<CardTitle className="text-base">Ready to join</CardTitle>
+						<CardDescription>
+							Complete verification, then enter the encrypted{" "}
+							{isCommissionHearing ? "hearing" : "meeting"} room.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="space-y-4 pt-4">
+						{!isGuestInvite ? (
+							<div className="grid gap-2 sm:grid-cols-3">
+								<LobbyReadinessStep label="Identity liveness" done={identityOk} />
+								<LobbyReadinessStep label="Location verified" done={geoOk} />
+								<LobbyReadinessStep
+									label={isCommissionHearing ? "Hearing open" : "Session open"}
+									done={sessionOpen}
+								/>
+							</div>
 						) : null}
-					</Tooltip>
-				</TooltipProvider>
+
+						{isEnaHost ? (
+							<p className="text-muted-foreground bg-background/60 rounded-lg border p-3 text-sm leading-snug">
+								You are hosting this virtual summary hearing. Complete the identity and location
+								checks above, then start the session when the scheduled time arrives. The applicant
+								will join from their lobby after completing the same checks.
+							</p>
+						) : null}
+
+						{hearingOutsideStartWindow ? (
+							<p className="text-muted-foreground bg-background/60 rounded-lg border p-3 text-sm leading-snug">
+								This hearing opens shortly before the scheduled start time. The Start button will
+								activate when the session window opens.
+							</p>
+						) : null}
+
+						{meetingNotStartedYet ? (
+							<p className="text-muted-foreground bg-background/60 rounded-lg border p-3 text-sm leading-snug">
+								Waiting for {isCommissionHearing ? "the ENA" : enpLabel} to start this{" "}
+								{isCommissionHearing ? "hearing" : "meeting"}. The Enter button will activate once
+								the session is open.
+							</p>
+						) : null}
+
+						{meetErr ? <p className="text-destructive text-sm">{meetErr}</p> : null}
+
+						{isEnpForAppointment && commissionBlocked && !isCommissionHearing ? (
+							<p className="text-destructive bg-destructive/5 border-destructive/30 rounded-lg border p-3 text-sm leading-snug">
+								Your notarial commission is not active. Update your profile before starting this
+								session.
+							</p>
+						) : null}
+
+						<div className="flex flex-wrap items-center gap-3 pt-1">
+							<TooltipProvider delay={100}>
+								<Tooltip>
+									<TooltipTrigger
+										render={
+											<Button
+												size="lg"
+												disabled={busy}
+												aria-disabled={enterButtonBlocked}
+												type="button"
+												className={cn(
+													"min-w-[12rem]",
+													enterButtonBlocked &&
+														!busy &&
+														"hover:bg-primary cursor-not-allowed opacity-70"
+												)}
+												onClick={() => {
+													if (enterButtonBlocked) return
+													void enterMeeting()
+												}}
+											>
+												{enterButtonLabel}
+											</Button>
+										}
+									/>
+									{enterBlockedReason ? (
+										<TooltipContent className="max-w-80 text-left">
+											{enterBlockedReason}
+										</TooltipContent>
+									) : null}
+								</Tooltip>
+							</TooltipProvider>
+						</div>
+					</CardContent>
+				</Card>
 			</div>
 
 			{profile ? (

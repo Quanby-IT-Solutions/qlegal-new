@@ -9,6 +9,7 @@ import { PaymentTlpeWebhookService } from "./payment-tlpe-webhook.service"
 export class PaymentTlpeWebhookController {
 	constructor(private readonly webhook: PaymentTlpeWebhookService) {}
 
+	/** TLPE Notify Payment Result — https://developers.tlpe.io/post-notify-payment-result/ */
 	@Post("webhook")
 	@HttpCode(204)
 	async receive(@Req() req: Request, @Res() res: Response): Promise<void> {
@@ -17,7 +18,7 @@ export class PaymentTlpeWebhookController {
 			throw new BadRequestException("Missing raw body for TLPE notify")
 		}
 
-		await this.webhook.handleRawWebhook(raw)
+		await this.webhook.handleRawWebhook(req.headers as Record<string, unknown>, raw)
 		res.status(204).send()
 	}
 }

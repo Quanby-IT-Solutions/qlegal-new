@@ -5,10 +5,9 @@ import {
 	mapTlpeOptionToBrand,
 	resolveTlpeIntegrationProcess,
 } from "./tlpe-payment-brands"
-import { tlpePaymentLinkConfigured, tlpeTestMode } from "./tlpe.client"
+import { tlpeTestMode } from "./tlpe.client"
 
 jest.mock("./tlpe.client", () => ({
-	tlpePaymentLinkConfigured: jest.fn(() => false),
 	tlpeTestMode: jest.fn(() => false),
 }))
 
@@ -17,7 +16,6 @@ jest.mock("./tlpe-options", () => ({
 }))
 
 const fetchOptions = fetchTlpePaymentOptions as jest.Mock
-const paymentLinkConfigured = tlpePaymentLinkConfigured as jest.Mock
 const testMode = tlpeTestMode as jest.Mock
 
 const sampleOptions = [
@@ -65,11 +63,10 @@ describe("mapTlpeOptionToBrand", () => {
 describe("listTlpePaymentBrands", () => {
 	beforeEach(() => {
 		fetchOptions.mockReset()
-		paymentLinkConfigured.mockReturnValue(false)
 		testMode.mockReturnValue(false)
 	})
 
-	it("returns brands from GET /options with checkout integration", async () => {
+	it("returns brands from GET /options with Checkout integration", async () => {
 		fetchOptions.mockResolvedValue(sampleOptions)
 
 		const result = await listTlpePaymentBrands()
@@ -78,9 +75,10 @@ describe("listTlpePaymentBrands", () => {
 		expect(result.integrationProcess).toBe("checkout")
 		expect(result.brands).toHaveLength(5)
 		expect(result.brands.map(b => b.label)).toEqual(["Visa", "GCash", "QR Ph", "Maya", "GrabPay"])
+		expect(result.brands.some(b => b.checkoutProcess === "tlpe_hosted_checkout")).toBe(true)
 	})
 
-	it("hides GrabPay on TLPE test API where checkout returns ER.02.00", async () => {
+	it("hides GrabPay on TLPE test API where hosted payment may fail", async () => {
 		testMode.mockReturnValue(true)
 		fetchOptions.mockResolvedValue(sampleOptions)
 
@@ -90,13 +88,7 @@ describe("listTlpePaymentBrands", () => {
 		expect(result.brands).toHaveLength(4)
 	})
 
-	it("reports easy_payment_link when TLPE_PAYMENT_LINK_URL is set", async () => {
-		paymentLinkConfigured.mockReturnValue(true)
-		fetchOptions.mockResolvedValue(sampleOptions.slice(0, 1))
-
-		const result = await listTlpePaymentBrands()
-
-		expect(result.integrationProcess).toBe("easy_payment_link")
-		expect(resolveTlpeIntegrationProcess()).toBe("easy_payment_link")
+	it("resolves checkout as the integration process", () => {
+		expect(resolveTlpeIntegrationProcess()).toBe("checkout")
 	})
 })

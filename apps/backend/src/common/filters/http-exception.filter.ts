@@ -28,16 +28,30 @@ export class HttpExceptionFilter implements ExceptionFilter {
 			message = exceptionResponse
 		} else if (typeof exceptionResponse === "object" && exceptionResponse !== null) {
 			const responseObj = exceptionResponse as Record<string, unknown>
-			message = (responseObj.message as string | string[]) || exception.message
+			const nestedError = responseObj.error
+			const nestedMessage =
+				nestedError &&
+				typeof nestedError === "object" &&
+				nestedError !== null &&
+				typeof (nestedError as Record<string, unknown>).message === "string"
+					? ((nestedError as Record<string, unknown>).message as string)
+					: undefined
+			message = (responseObj.message as string | string[]) || nestedMessage || exception.message
 
 			// Only include details if there's meaningful extra info beyond message/statusCode/error
 			const extraDetails = Object.fromEntries(
 				Object.entries(responseObj).filter(
-					([key]) => !["message", "statusCode", "error"].includes(key)
+					([key]) => !["message", "statusCode", "error", "success"].includes(key)
 				)
 			)
 			if (Object.keys(extraDetails).length > 0) {
 				details = extraDetails
+			}
+			if (nestedError && typeof nestedError === "object" && nestedError !== null) {
+				const nested = nestedError as Record<string, unknown>
+				if (typeof nested.code === "string" && nested.code.trim()) {
+					details = { ...details, code: nested.code.trim() }
+				}
 			}
 		} else {
 			message = exception.message

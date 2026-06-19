@@ -14,6 +14,8 @@ export interface CreateTlpeCheckoutInput {
 	customer: TlpeCustomerInput
 	/** TLPE payment option code from GET /options; overrides env default. */
 	paymentOptionCode?: string
+	/** Browser return URL after hosted checkout (overrides TLPE_CALLBACK_URL). */
+	callbackUrl?: string
 }
 
 export interface TlpeCheckoutResult {
@@ -47,7 +49,7 @@ export async function createTlpeCheckout(
 		)
 	}
 
-	const callbackUrl = env.TLPE_CALLBACK_URL?.trim() || undefined
+	const callbackUrl = input.callbackUrl?.trim() || env.TLPE_CALLBACK_URL?.trim() || undefined
 	const transactionPayload = buildTlpeTransactionPayload({
 		amountPhp: input.amountPhp,
 		transactionId: input.transactionId,

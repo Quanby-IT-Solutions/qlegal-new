@@ -11,13 +11,22 @@ import {
 } from "./fixtures"
 import { formatQuicksignProjectLabel } from "./quicksign-error"
 
-const STORAGE_KEY = "qlegal-quicksign-wizard-session"
+const STORAGE_KEY = "qlegal-quicksign-wizard-session:v2"
+
+const WIZARD_STEP_VALUES: WizardStep[] = [
+	"assign_signer",
+	"select_types",
+	"upload",
+	"plot_fields",
+	"create_meeting",
+]
 
 const STEP_RANK: Record<WizardStep, number> = {
-	upload: 0,
-	add_signer: 1,
-	plot_fields: 2,
-	create_meeting: 3,
+	assign_signer: 0,
+	select_types: 1,
+	upload: 2,
+	plot_fields: 3,
+	create_meeting: 4,
 }
 
 function maxWizardStep(a: WizardStep, b: WizardStep): WizardStep {
@@ -26,16 +35,21 @@ function maxWizardStep(a: WizardStep, b: WizardStep): WizardStep {
 
 function stepFromProject(project: QuicksignProject): WizardStep {
 	if (!project.doconchainProjectUuid?.trim()) return "upload"
-	if (project.signatories.length === 0) return "add_signer"
+	if (project.signatories.length === 0) return "assign_signer"
 	if (!project.plotCompletedAt) return "plot_fields"
 	return "create_meeting"
 }
 
 export type PersistedQuicksignSession = {
-	projectId: string
+	projectId?: string | null
+	documentFileId?: string | null
+	signingMode?: QuickSignState["signingMode"]
+	sessionMode?: QuickSignState["sessionMode"]
 	step?: WizardStep
+	upload?: Omit<QuickSignState["upload"], "file">
 	plotFields?: PlotFieldsState
 	signer?: SignerPayload
+	documentTypeIds?: string[]
 	fixtureFailure?: FixtureFailure
 	meetingCreated?: boolean
 	meeting?: QuickSignState["meeting"]
@@ -64,21 +78,43 @@ export function loadPersistedQuicksignSession(): PersistedQuicksignSession | nul
 	try {
 		const raw = sessionStorage.getItem(STORAGE_KEY)
 		if (!raw) return null
-		const parsed = JSON.parse(raw) as PersistedQuicksignSession
-		if (typeof parsed.projectId !== "string" || !parsed.projectId.trim()) return null
+		const parsed = JSON.parse(raw) as PersistedQuicksignSession & { step?: string }
+		const step = WIZARD_STEP_VALUES.includes(parsed.step as WizardStep)
+			? (parsed.step as WizardStep)
+			: "assign_signer"
 		return parsed
+			? {
+					...parsed,
+					projectId:
+						typeof parsed.projectId === "string" && parsed.projectId.trim()
+							? parsed.projectId
+							: null,
+					step,
+					documentTypeIds: Array.isArray(parsed.documentTypeIds)
+						? parsed.documentTypeIds.filter(id => typeof id === "string" && id.trim())
+						: [],
+				}
+			: null
 	} catch {
 		return null
 	}
 }
 
 export function savePersistedQuicksignSession(state: QuickSignState): void {
-	if (typeof window === "undefined" || !state.projectId) return
+	if (typeof window === "undefined") return
 	const payload: PersistedQuicksignSession = {
 		projectId: state.projectId,
+		documentFileId: state.documentFileId,
+		signingMode: state.signingMode,
+		sessionMode: state.sessionMode,
 		step: state.step,
+		upload: {
+			fileName: state.upload.fileName,
+			notarizationType: state.upload.notarizationType,
+		},
 		plotFields: state.plotFields,
 		signer: state.signer,
+		documentTypeIds: state.documentTypeIds,
 		fixtureFailure: state.fixtureFailure,
 		meetingCreated: state.meetingCreated,
 		meeting: state.meeting,
@@ -179,6 +215,7 @@ export function buildQuickSignStateFromProject(
 		(persisted.signer.email.trim() || persisted.signer.firstName.trim())
 
 	const samePersisted = persisted?.projectId === project.id
+	const projectDocumentTypeIds = (project.documentTypes ?? []).map(t => t.id)
 	const meetingCreated =
 		Boolean(project.appointmentId) || (samePersisted && Boolean(persisted?.meetingCreated))
 
@@ -188,14 +225,28 @@ export function buildQuickSignStateFromProject(
 		step: deriveWizardStepFromProject(project, persisted),
 		projectId: project.id,
 		projectRef: formatQuicksignProjectLabel(project.id),
-		documentFileId: project.documentFileId,
+		documentFileId:
+			samePersisted && persisted?.documentFileId
+				? persisted.documentFileId
+				: project.documentFileId,
+		signingMode: project.signingMode,
+		sessionMode:
+			samePersisted && persisted?.sessionMode ? persisted.sessionMode : initial.sessionMode,
 		upload: {
 			file: null,
-			fileName: project.title,
-			notarizationType: parseNotarizationType(project.description),
+			fileName:
+				samePersisted && persisted?.upload?.fileName ? persisted.upload.fileName : project.title,
+			notarizationType:
+				samePersisted && persisted?.upload?.notarizationType
+					? persisted.upload.notarizationType
+					: parseNotarizationType(project.description),
 		},
 		signer: usePersistedSigner ? { ...signerFromDb, ...persisted!.signer } : signerFromDb,
 		signerAdded: project.signatories.length > 0,
+		documentTypeIds:
+			samePersisted && persisted?.documentTypeIds?.length
+				? persisted.documentTypeIds
+				: projectDocumentTypeIds,
 		plotFields:
 			samePersisted && persisted.plotFields
 				? {
@@ -253,6 +304,8 @@ export function mergeQuickSignStateFromProject(
 		registrySynced: next.registrySynced || prev.registrySynced,
 		reviewQueue: prev.reviewQueue ?? next.reviewQueue,
 		ienFromReview: prev.ienFromReview || next.ienFromReview,
+		sessionMode: prev.sessionMode,
+		documentTypeIds: prev.documentTypeIds.length ? prev.documentTypeIds : next.documentTypeIds,
 		plotFields: {
 			plotterOpened: prev.plotFields.plotterOpened || next.plotFields.plotterOpened,
 			confirmed: prev.plotFields.confirmed || next.plotFields.confirmed,

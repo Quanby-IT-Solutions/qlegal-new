@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
@@ -23,8 +24,13 @@ import {
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { cn } from "@/core/lib/utils"
 import { buildSessionChargesExportInput } from "@/features/appointments/lib/export-session-charges"
+import { orpc } from "@/services/orpc/client"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
 
 import {
 	useAppointmentAttachmentsQuery,
@@ -51,11 +57,11 @@ function formatFeePhp(amount: number): string {
 function MeetingPaymentLinkDisplay({
 	paymentUrl,
 	brandLabel,
-	tlpeTestMode,
+	suppressWarnings = false,
 }: {
 	paymentUrl: string
 	brandLabel: string | null
-	tlpeTestMode: boolean
+	suppressWarnings?: boolean
 }) {
 	const ewallet = isEwalletPaymentBrand(brandLabel)
 	const qrPh = isQrPhPaymentBrand(brandLabel)
@@ -69,19 +75,16 @@ function MeetingPaymentLinkDisplay({
 				<p className="text-muted-foreground text-center text-xs">Paying with {brandLabel}</p>
 			) : null}
 
-			{linkOnly && ewallet ? (
+			{!suppressWarnings && linkOnly && ewallet ? (
 				<p className="text-destructive/90 border-destructive/30 bg-destructive/5 rounded-md border px-3 py-2 text-center text-xs leading-relaxed">
 					Do not use GCash&apos;s Scan QR for this payment. GCash only accepts its own merchant QR
 					codes — AltPayNet gives us a web link, which is why you see &quot;QR is not valid.&quot;
 					Tap <span className="font-medium">Open in {brandLabel}</span> below and pay in your
 					browser instead.
-					{tlpeTestMode
-						? " In TLPE test mode the wallet page may still fail; use Mark paid (sandbox test)."
-						: null}
 				</p>
 			) : null}
 
-			{linkOnly && qrPh && !ewallet ? (
+			{!suppressWarnings && linkOnly && qrPh && !ewallet ? (
 				<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
 					Do not scan with GCash for QR Ph. Tap Open QR Ph checkout, then scan the QR on the
 					AltPayNet page with your <span className="font-medium">banking app</span> (BDO, BPI,
@@ -263,6 +266,7 @@ export function MeetingPaymentPanel({
 	isClient: boolean
 	isEnp: boolean
 }) {
+	const queryClient = useQueryClient()
 	const statusQ = useMeetingPaymentStatusQuery(appointmentId)
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
 	const createPayment = useCreateMeetingPaymentMutation(appointmentId)
@@ -293,6 +297,15 @@ export function MeetingPaymentPanel({
 		})
 	}, [brands])
 
+	useRefetchOnPaymentReturn(() => void statusQ.refetch(), Boolean(appointmentId) && required && !paid)
+
+	React.useEffect(() => {
+		if (!paid || !required) return
+		void queryClient.invalidateQueries({
+			queryKey: api.appointment.getMeetingPaymentStatus.key({ input: { id: appointmentId } }),
+		})
+	}, [paid, required, queryClient, appointmentId])
+
 	async function handleCreatePayment() {
 		try {
 			await createPayment.mutateAsync(
@@ -301,13 +314,7 @@ export function MeetingPaymentPanel({
 			const brandLabel = selectedBrandLabel || status?.selectedPaymentBrand || "payment"
 			toast.success(
 				devTestMode
-					? paymentProvider === "hitpay"
-						? "Payment link ready. HitPay sandbox cannot complete QRPH on the hosted page—use “Mark paid (sandbox test)” below."
-						: isEwalletPaymentBrand(brandLabel)
-							? `${brandLabel} link ready. Open in browser — TLPE test wallets often show “page unavailable”; use Mark paid (sandbox test) locally.`
-							: isQrPhPaymentBrand(brandLabel)
-								? `${brandLabel} checkout ready. Open the payment page — scan the QR Ph code shown there with your bank app.`
-								: `${brandLabel} payment ready. Open the payment link or use “Mark paid (sandbox test)” to skip a real charge.`
+					? `${brandLabel} payment link ready.`
 					: isEwalletPaymentBrand(brandLabel)
 						? `${brandLabel} link ready. Tap “Open in ${brandLabel}” — do not scan with the wallet app.`
 						: `${brandLabel} payment ready. Scan with your app or open the payment link.`
@@ -401,22 +408,6 @@ export function MeetingPaymentPanel({
 					</p>
 				) : (
 					<>
-						{sandboxTestMode && paymentProvider === "hitpay" ? (
-							<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
-								HitPay sandbox cannot finish PHP payments on the hosted page—QRPh, GCash, and Pay
-								all return &quot;Unknown error&quot; (500 on HitPay&apos;s API). That is expected.
-								Use &quot;Mark paid (sandbox test)&quot; in this panel, or switch to production
-								HitPay keys in apps/backend/.env to test a real charge like the Transactions
-								dashboard.
-							</p>
-						) : null}
-						{tlpeTestMode && paymentProvider === "tlpe" ? (
-							<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
-								TLPE test API: GrabPay is not enabled on test — use Maya, GCash, or QR Ph. Sandbox
-								wallet pages may still fail; use Mark paid (sandbox test) to continue locally.
-							</p>
-						) : null}
-
 						{qrStale ? (
 							<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
 								{isClient
@@ -482,7 +473,7 @@ export function MeetingPaymentPanel({
 							<MeetingPaymentLinkDisplay
 								paymentUrl={qrPayload || checkoutUrl}
 								brandLabel={(activeBrandLabel ?? selectedBrandLabel) || null}
-								tlpeTestMode={tlpeTestMode}
+								suppressWarnings={devTestMode}
 							/>
 						) : null}
 
@@ -496,8 +487,8 @@ export function MeetingPaymentPanel({
 
 						{isClient && !paid && (qrPayload || checkoutUrl) ? (
 							<p className="text-muted-foreground text-center text-xs">
-								Already paid? This page checks payment status every few seconds and will show paid
-								once AltPayNet confirms.
+								Already paid? Return to this tab after checkout — payment status refreshes
+								immediately when AltPayNet confirms.
 							</p>
 						) : null}
 

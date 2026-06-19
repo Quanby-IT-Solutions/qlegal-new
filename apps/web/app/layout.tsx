@@ -57,12 +57,7 @@ export default function RootLayout({
 				<AuthProvider>
 					<QueryProvider>
 						<NavigationLayoutProvider>
-							<ThemeProvider
-								attribute="class"
-								defaultTheme="system"
-								enableSystem
-								disableTransitionOnChange
-							>
+							<ThemeProvider attribute="class" defaultTheme="system" enableSystem>
 								<BreakpointIndicator />
 								{children}
 								<Toaster richColors closeButton />

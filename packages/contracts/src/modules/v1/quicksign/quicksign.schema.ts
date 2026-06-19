@@ -4,6 +4,7 @@ import {
 	AppointmentNotarizationTypeEnum,
 	AppointmentSessionModeEnum,
 } from "../appointments/appointments.schema.js"
+import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { QuicksignStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
 
@@ -28,6 +29,7 @@ export const QuicksignProjectSchema = z.object({
 	ownerId: z.string(),
 	ownerName: z.string(),
 	status: QuicksignStatusEnum,
+	signingMode: SigningModeEnum,
 	/** Stored file (`qs_original`); client uses authenticated files API to download. */
 	documentFileId: z.string(),
 	/** Convenience display URL (may be synthetic when no presign is embedded). */
@@ -44,6 +46,15 @@ export const QuicksignProjectSchema = z.object({
 			order: z.number().int(),
 		})
 	),
+	documentTypes: z
+		.array(
+			z.object({
+				id: z.string(),
+				name: z.string(),
+				pricePhpSnapshot: z.number().int(),
+			})
+		)
+		.default([]),
 	expiresAt: z.string().nullable(),
 	completedAt: z.string().nullable(),
 	/** Present on GET after DocOnChain + meeting signer sync. */
@@ -57,10 +68,24 @@ export const CreateQuicksignProjectSchema = z.object({
 	title: z.string().min(1).max(255),
 	description: z.string().optional(),
 	documentFileId: z.string().min(1),
+	signer: z
+		.object({
+			firstName: z.string().min(1).max(120),
+			lastName: z.string().min(1).max(120),
+			email: z.string().email(),
+	})
+		.optional(),
+	enpDocumentTypeIds: z.array(z.string().min(1)).min(1).max(10).optional(),
+	signingMode: SigningModeEnum.default("live").optional(),
 })
 
 export const QuicksignIdSchema = z.object({
 	id: z.coerce.string(),
+})
+
+export const SetQuicksignSigningModeSchema = z.object({
+	id: z.coerce.string(),
+	signingMode: SigningModeEnum,
 })
 
 export const QuicksignAddSignerSchema = z.object({
@@ -121,6 +146,7 @@ export const QuicksignFinalizeResponseSchema = z.object({
 
 export type QuicksignProject = z.infer<typeof QuicksignProjectSchema>
 export type CreateQuicksignProject = z.infer<typeof CreateQuicksignProjectSchema>
+export type SetQuicksignSigningMode = z.infer<typeof SetQuicksignSigningModeSchema>
 export type QuicksignAddSigner = z.infer<typeof QuicksignAddSignerSchema>
 export type QuicksignFinalize = z.infer<typeof QuicksignFinalizeSchema>
 export type QuicksignFinalizeResponse = z.infer<typeof QuicksignFinalizeResponseSchema>

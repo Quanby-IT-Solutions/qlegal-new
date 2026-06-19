@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type { EnbAccessRequest, ProtestProceedings, RecordIncompleteAct } from "@repo/contracts"
+import type {
+	EnbAccessRequest,
+	ProtestProceedings,
+	RecordIncompleteAct,
+	SubmitMonthlyNotarialBook,
+} from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 
@@ -13,6 +18,13 @@ export function useRegistryActsQuery(enabled: boolean) {
 			staleTime: 30 * 1000,
 		}),
 		enabled,
+	})
+}
+
+export function useSubmitMonthlyNotarialBookMutation() {
+	return useMutation({
+		mutationFn: async (input: SubmitMonthlyNotarialBook) =>
+			(orpcClient as any).registry.submitMonthlyNotarialBook(input),
 	})
 }
 
@@ -64,13 +76,25 @@ export function useRecordIncompleteActMutation() {
 
 export function useEnbAccessRequestsQuery(enabled = true) {
 	return useQuery<EnbAccessRequest[]>({
-		queryKey: [...api.registry.listEnbAccessRequests.key()],
-		queryFn: async () => {
-			const result = await (orpcClient as any).registry.listEnbAccessRequests()
-			return Array.isArray(result) ? (result as EnbAccessRequest[]) : []
-		},
-		staleTime: 30_000,
+		...api.registry.listEnbAccessRequests.queryOptions({
+			staleTime: 30_000,
+			refetchOnWindowFocus: true,
+		}),
 		enabled,
+		refetchInterval: query => {
+			const rows = query.state.data as EnbAccessRequest[] | undefined
+			if (
+				!rows?.some(
+					row =>
+						row.requesterPaymentMethod === "online" &&
+						row.outcome === "pending" &&
+						row.ctcPaymentStatus !== "succeeded"
+				)
+			) {
+				return false
+			}
+			return 2_000
+		},
 	})
 }
 

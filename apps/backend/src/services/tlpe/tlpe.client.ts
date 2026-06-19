@@ -1,10 +1,11 @@
 import { env } from "@/config/env.config"
 
+/** Easy Payment Link URL from AltPayNet onboarding (optional; checkout is used when unset). */
 export function tlpePaymentLinkConfigured(): boolean {
 	return Boolean(env.TLPE_PAYMENT_LINK_URL?.trim())
 }
 
-/** Checkout flow only needs Authorization, Secret, and API URL. Easy link also needs TLPE_PAYMENT_LINK_URL. */
+/** Checkout flow needs Authorization, Secret, and API URL. Easy link also needs TLPE_PAYMENT_LINK_URL. */
 export function tlpeConfigured(): boolean {
 	return Boolean(
 		env.TLPE_AUTHORIZATION?.trim() && env.TLPE_SECRET?.trim() && env.TLPE_API_URL?.trim()

@@ -120,9 +120,9 @@ type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
 function roleDisplayLabel(role: UserProfile["role"]): string {
 	switch (role) {
 		case "enp":
-			return "Attorney / ENP"
+			return "ENP"
 		case "client":
-			return "Client"
+			return "Principal"
 		case "admin":
 			return "Administrator"
 		case "sub_org_admin":
@@ -920,7 +920,7 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 				/>
 				<StatCard
 					label="Account"
-					title="Client"
+					title="Principal"
 					subtitle="Book notaries and manage appointments"
 					icon={UserCircleFreeIcons}
 				/>

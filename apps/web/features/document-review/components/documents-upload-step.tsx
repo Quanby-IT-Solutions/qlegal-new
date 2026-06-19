@@ -20,7 +20,7 @@ export interface UploadedDocument {
 interface DocumentsUploadStepProps {
 	notaryId: string | null
 	uploaded: UploadedDocument[]
-	onChange: (next: UploadedDocument[]) => void
+	onChange: (next: UploadedDocument[] | ((prev: UploadedDocument[]) => UploadedDocument[])) => void
 }
 
 export function DocumentsUploadStep({ notaryId, uploaded, onChange }: DocumentsUploadStepProps) {
@@ -57,7 +57,7 @@ export function DocumentsUploadStep({ notaryId, uploaded, onChange }: DocumentsU
 					sizeBytes: file.size,
 					mimeType: file.type || "application/octet-stream",
 				}
-				onChange([...uploaded, next])
+				onChange(prev => [...prev, next])
 				toast.success(`Uploaded ${file.name}`)
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : "Upload failed"

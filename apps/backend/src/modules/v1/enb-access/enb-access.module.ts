@@ -3,10 +3,11 @@ import { Module } from "@nestjs/common"
 import { RegistryModule } from "@/modules/v1/registry/registry.module"
 
 import { EnbAccessController } from "./enb-access.controller"
+import { EnbAccessPaymentModule } from "./enb-access-payment.module"
 import { EnbAccessService } from "./enb-access.service"
 
 @Module({
-	imports: [RegistryModule],
+	imports: [RegistryModule, EnbAccessPaymentModule],
 	controllers: [EnbAccessController],
 	providers: [EnbAccessService],
 })

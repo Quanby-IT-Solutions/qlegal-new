@@ -1,6 +1,6 @@
 "use client"
 
-import type { DocumentReviewQuicksignQueue, QuicksignErrorCode } from "@repo/contracts"
+import type { DocumentReviewQuicksignQueue, QuicksignErrorCode, SigningMode } from "@repo/contracts"
 
 export type NotarizationType =
 	| "acknowledgment"
@@ -17,13 +17,31 @@ export const NOTARIZATION_TYPE_OPTIONS: { value: NotarizationType; label: string
 	{ value: "signature_witnessing", label: "Signature Witnessing" },
 ]
 
-export type WizardStep = "upload" | "add_signer" | "plot_fields" | "create_meeting"
+export function supportsPreSignedNotarization(type: NotarizationType): boolean {
+	return type === "acknowledgment" || type === "oath_affirmation"
+}
+
+export type QuickSignSessionMode = "remote" | "in_person" | "hybrid"
+
+export const SESSION_MODE_OPTIONS: { value: QuickSignSessionMode; label: string }[] = [
+	{ value: "remote", label: "Remote (Online)" },
+	{ value: "in_person", label: "In-Person" },
+	{ value: "hybrid", label: "Hybrid" },
+]
+
+export type WizardStep =
+	| "assign_signer"
+	| "select_types"
+	| "upload"
+	| "plot_fields"
+	| "create_meeting"
 
 export const WIZARD_STEPS: { key: WizardStep; label: string; number: number }[] = [
-	{ key: "upload", label: "Upload Document", number: 1 },
-	{ key: "add_signer", label: "Add Signer", number: 2 },
-	{ key: "plot_fields", label: "Plot Fields", number: 3 },
-	{ key: "create_meeting", label: "Create Meeting", number: 4 },
+	{ key: "assign_signer", label: "Assign Signer", number: 1 },
+	{ key: "select_types", label: "Select Types", number: 2 },
+	{ key: "upload", label: "Upload Document", number: 3 },
+	{ key: "plot_fields", label: "Plot Fields", number: 4 },
+	{ key: "create_meeting", label: "Create Meeting", number: 5 },
 ]
 
 export interface UploadPayload {
@@ -75,8 +93,11 @@ export interface QuickSignState {
 	projectRef: string | null
 	/** Stored `qs_original` file id after upload (for retry without re-upload). */
 	documentFileId: string | null
+	signingMode: SigningMode
+	sessionMode: QuickSignSessionMode
 	signer: SignerPayload
 	signerAdded: boolean
+	documentTypeIds: string[]
 	plotFields: PlotFieldsState
 	meetingCreated: boolean
 	meeting: MeetingPayload
@@ -106,7 +127,7 @@ export interface QuickSignState {
 
 export function createInitialQuickSignState(): QuickSignState {
 	return {
-		step: "upload",
+		step: "assign_signer",
 		upload: {
 			file: null,
 			fileName: "",
@@ -115,8 +136,11 @@ export function createInitialQuickSignState(): QuickSignState {
 		projectId: null,
 		projectRef: null,
 		documentFileId: null,
+		signingMode: "live",
+		sessionMode: "in_person",
 		signer: { email: "", firstName: "", lastName: "" },
 		signerAdded: false,
+		documentTypeIds: [],
 		plotFields: { plotterOpened: false, confirmed: false, enpAlreadyPlotted: false },
 		meetingCreated: false,
 		meeting: { date: "", time: "", notes: "" },

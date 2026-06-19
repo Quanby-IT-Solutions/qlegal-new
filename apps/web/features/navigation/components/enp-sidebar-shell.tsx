@@ -8,6 +8,7 @@ import {
 	Calendar03FreeIcons,
 	CameraVideoFreeIcons,
 	Edit02Icon,
+	FileEditFreeIcons,
 	HelpCircleFreeIcons,
 	Home01Icon,
 	Logout01FreeIcons,
@@ -19,7 +20,7 @@ import {
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { motion } from "framer-motion"
+import { motion } from "motion/react"
 
 import { LogoIcon } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
@@ -55,6 +56,7 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
+import { SiteSidebarHeaderNotices } from "@/features/navigation/components/site-sidebar-notices"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
 import { enpNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
@@ -113,6 +115,11 @@ const enpQuickActions = [
 		label: "Appointments",
 		href: "/appointments" as Route,
 		icon: Calendar03FreeIcons,
+	},
+	{
+		label: "Legal Templates",
+		href: "/legal-templates" as Route,
+		icon: FileEditFreeIcons,
 	},
 ]
 
@@ -412,13 +419,17 @@ export function EnpSidebarShell({ user, children }: EnpSidebarShellProps) {
 				</Sidebar>
 
 				<SidebarInset className="min-w-0">
-					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b px-4 backdrop-blur">
-						<SidebarTrigger />
-						<span className="font-poppins text-sm font-semibold md:hidden">Quanby Legal</span>
-						<div className="ml-auto flex items-center gap-2">
-							<EnpNotificationsMenu />
-							<ThemeSwitcher />
+					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-30 shrink-0 border-b backdrop-blur">
+						<div className="flex h-14 items-center gap-3 px-4">
+							<SidebarTrigger />
+							<span className="font-poppins text-sm font-semibold md:hidden">Quanby Legal</span>
+							<SiteSidebarHeaderNotices className="hidden min-w-0 flex-1 md:block" />
+							<div className="ml-auto flex shrink-0 items-center gap-2">
+								<EnpNotificationsMenu />
+								<ThemeSwitcher />
+							</div>
 						</div>
+						<SiteSidebarHeaderNotices className="px-4 has-[*[role=alert]]:pb-3 md:hidden" />
 					</header>
 
 					<main className="flex min-w-0 flex-1 flex-col overflow-x-hidden">

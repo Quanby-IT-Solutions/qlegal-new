@@ -2,7 +2,14 @@ import { Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
 
-import type { EnbAccessRequest, RequestCertifiedTrueCopy, SignedDocument } from "@repo/contracts"
+import type {
+	CreateCtcPaymentResult,
+	CtcPaymentStatus,
+	EnbAccessRequest,
+	MeetingPaymentBrands,
+	RequestCertifiedTrueCopy,
+	SignedDocument,
+} from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
@@ -11,6 +18,7 @@ import {
 	enpProfiles,
 	fileObjects,
 	meetingSignatureRequests,
+	paymentIntents,
 	quicksignProjects,
 } from "@repo/db/schema"
 
@@ -18,6 +26,8 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
+
+import { CtcPaymentService } from "./ctc-payment.service"
 
 function formatEnpName(row: {
 	prefix: string | null
@@ -36,7 +46,10 @@ function fileNameFromS3Key(key: string): string {
 
 @Injectable()
 export class SignedService {
-	constructor(private readonly registry: RegistryService) {}
+	constructor(
+		private readonly registry: RegistryService,
+		private readonly ctcPayment: CtcPaymentService
+	) {}
 
 	private async assertClientAccess(ctx: QlegalSessionContext): Promise<void> {
 		if (ctx.role === "client") return
@@ -66,6 +79,7 @@ export class SignedService {
 	async listDocuments(ctx: QlegalSessionContext | null): Promise<SignedDocument[]> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertClientAccess(ctx)
+		await this.ctcPayment.syncPendingOnlinePaymentsForClient(ctx.userId)
 
 		const sigAgg = db
 			.select({
@@ -174,8 +188,12 @@ export class SignedService {
 				refusalReason: enbAccessRequests.refusalReason,
 				requestedAt: enbAccessRequests.requestedAt,
 				decidedAt: enbAccessRequests.decidedAt,
+				requesterPaymentMethod: enbAccessRequests.requesterPaymentMethod,
+				paymentIntentId: enbAccessRequests.paymentIntentId,
+				paymentStatus: paymentIntents.status,
 			})
 			.from(enbAccessRequests)
+			.leftJoin(paymentIntents, eq(enbAccessRequests.paymentIntentId, paymentIntents.id))
 			.where(
 				and(
 					eq(enbAccessRequests.requesterUserId, ctx.userId),
@@ -191,6 +209,29 @@ export class SignedService {
 			if (!ctcByDocKey.has(key)) ctcByDocKey.set(key, row)
 		}
 
+		const unpaidOnlineCtcIds = [...ctcByDocKey.values()]
+			.filter(
+				row =>
+					row.requesterPaymentMethod === "online" && row.paymentStatus !== "succeeded"
+			)
+			.map(row => row.id)
+		const succeededCtcRequestIds = new Set<string>()
+		if (unpaidOnlineCtcIds.length > 0) {
+			const succeededRows = await db
+				.select({ enbAccessRequestId: paymentIntents.enbAccessRequestId })
+				.from(paymentIntents)
+				.where(
+					and(
+						inArray(paymentIntents.enbAccessRequestId, unpaidOnlineCtcIds),
+						eq(paymentIntents.provider, "tlpe"),
+						eq(paymentIntents.status, "succeeded")
+					)
+				)
+			for (const row of succeededRows) {
+				if (row.enbAccessRequestId) succeededCtcRequestIds.add(row.enbAccessRequestId)
+			}
+		}
+
 		const enpIds = [...new Set(completedRows.map(r => r.enpUserId))]
 		const enpRows = await db
 			.select({
@@ -204,6 +245,13 @@ export class SignedService {
 			.where(inArray(enpProfiles.userId, enpIds))
 
 		const enpNames = new Map(enpRows.map(e => [e.userId, formatEnpName(e)]))
+
+		const entryHints = await this.registry.resolveEntryRequestedLabelsForAppointmentDocuments(
+			completedRows.map(r => ({
+				appointmentId: r.appointmentId,
+				documentFileId: r.fileObjectId,
+			}))
+		)
 
 		const seen = new Set<string>()
 		const out: SignedDocument[] = []
@@ -230,14 +278,26 @@ export class SignedService {
 				appointmentKind: r.kind === "quicksign" ? "quicksign" : "standard",
 				notarizationType: r.notarizationType,
 				completedAt: dateToIsoOrEpoch(completedAt),
+				registryEntryHint: entryHints.get(dedupeKey) ?? null,
 				ctcRequest: ctc
-					? {
+					? (() => {
+							const paymentStatus = succeededCtcRequestIds.has(ctc.id)
+								? "succeeded"
+								: (ctc.paymentStatus ?? null)
+							return {
 							id: ctc.id,
 							outcome: ctc.outcome,
 							refusalReason: ctc.refusalReason ?? null,
 							requestedAt: ctc.requestedAt.toISOString(),
 							decidedAt: ctc.decidedAt?.toISOString() ?? null,
+							requesterPaymentMethod: ctc.requesterPaymentMethod ?? null,
+							paymentRequired: ctc.requesterPaymentMethod === "online",
+							paymentPaid:
+								ctc.requesterPaymentMethod !== "online" ||
+								paymentStatus === "succeeded",
+							paymentStatus,
 						}
+						})()
 					: null,
 			})
 		}
@@ -253,6 +313,43 @@ export class SignedService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertClientAccess(ctx)
 		return this.registry.createPrincipalCertifiedTrueCopyRequest(ctx.userId, input)
+	}
+
+	async getCtcPaymentStatus(
+		ctx: QlegalSessionContext | null,
+		requestId: string
+	): Promise<CtcPaymentStatus> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		await this.assertClientAccess(ctx)
+		return this.ctcPayment.getPaymentStatus(ctx, requestId)
+	}
+
+	async listCtcPaymentBrands(
+		ctx: QlegalSessionContext | null,
+		requestId: string
+	): Promise<MeetingPaymentBrands> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		await this.assertClientAccess(ctx)
+		return this.ctcPayment.listPaymentBrands(ctx, requestId)
+	}
+
+	async createCtcPayment(
+		ctx: QlegalSessionContext | null,
+		requestId: string,
+		paymentOptionCode?: string
+	): Promise<CreateCtcPaymentResult> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		await this.assertClientAccess(ctx)
+		return this.ctcPayment.createPayment(ctx, requestId, paymentOptionCode)
+	}
+
+	async simulateCtcPayment(
+		ctx: QlegalSessionContext | null,
+		requestId: string
+	): Promise<CtcPaymentStatus> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		await this.assertClientAccess(ctx)
+		return this.ctcPayment.simulatePayment(ctx, requestId)
 	}
 }
 

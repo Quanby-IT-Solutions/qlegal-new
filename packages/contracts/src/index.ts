@@ -8,6 +8,11 @@ export * from "./contracts.js"
 
 // Re-export useful types from @orpc packages for convenience
 export type { ContractRouter } from "@orpc/contract"
+export type {
+	LegalTemplateDraft,
+	TemplateId,
+} from "./modules/v1/legal-templates/legal-templates.schema.js"
+export { TemplateIdSchema } from "./modules/v1/legal-templates/legal-templates.schema.js"
 
 // Commonly used inferred DTOs for web + services
 export type {
@@ -19,6 +24,9 @@ export type {
 	MeetingRecording,
 	MeetingDocumentTypePreset,
 	CreateAppointment,
+	DeclineBookingQuote,
+	SendBookingQuote,
+	BookingQuoteLineItem,
 	DirectorySearchInput,
 	ListAppointmentsInput,
 	NotaryDirectoryEntry,
@@ -82,10 +90,22 @@ export type {
 	VerifyLocationResult,
 } from "./modules/v1/sessions/location-verification.schema.js"
 export type {
+	CapturePresenceInput,
+	PresenceBlockedReason,
+	PresenceCaptureResult,
+	PresenceStatusInput,
+	PresenceStatusResult,
+} from "./modules/v1/sessions/session-presence.schema.js"
+export type {
+	CreateQuicksignProject,
 	QuicksignErrorCode,
 	QuicksignProject,
+	SetQuicksignSigningMode,
 } from "./modules/v1/quicksign/quicksign.schema.js"
+export { SetQuicksignSigningModeSchema } from "./modules/v1/quicksign/quicksign.schema.js"
 export type {
+	CreateCtcPaymentResult,
+	CtcPaymentStatus,
 	RequestCertifiedTrueCopy,
 	SignedDocument,
 	SignedDocumentCtcRequest,
@@ -101,14 +121,27 @@ export type {
 	ProtestProceedings,
 	RecordIncompleteAct,
 	RegistryAct,
+	SubmitMonthlyNotarialBook,
+	SubmitMonthlyNotarialBookResult,
 	UpsertProtestProceedings,
 } from "./modules/v1/registry/registry.schema.js"
 export type {
+	CtcComplianceForm,
+	CtcPaymentMethod,
 	EnbEntryLookupResult,
 	LookupEnbEntryForAccess,
 	SubmitVirtualEnbAccessRequest,
+	ViewGrantedEnbInput,
+	ViewGrantedEnbResult,
 } from "./modules/v1/registry/enb-compliance.schema.js"
-export { formatEnbEntryNumber, parseDocumentNoFromActNumber } from "./utils/enb-entry-number.js"
+export type { GrantedEnbScopedEntry } from "./modules/v1/registry/enb-compliance.schema.js"
+export {
+	formatEnbEntryNumber,
+	parseDocumentNoFromActNumber,
+	resolveNotarialBookFooterFields,
+	type NotarialBookFooterFields,
+} from "./utils/enb-entry-number.js"
+export { formatEnbEntryRequested } from "./utils/enb-entry-requested.js"
 export type {
 	BootstrapRole,
 	DismissCommissionExpiryWarning,
@@ -140,13 +173,17 @@ export type {
 	MaintenanceAudience,
 	MaintenanceWindow,
 	CreateMaintenanceWindowInput,
+	MaintenanceStatus,
+	SetMaintenanceModeInput,
 } from "./modules/v1/maintenance/maintenance.schema.js"
 export type {
 	IenAttestationEntry,
 	IenAttestationRole,
 	ListIenAttestationsResponse,
 	ResolveIenSignUrlResponse,
+	SigningMode,
 } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
+export { SigningModeEnum } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
 export {
 	IEN_ATTESTATION_CHECKBOX_LABEL,
 	IEN_ATTESTATION_ROLE_LABELS,
@@ -164,16 +201,19 @@ export type {
 	NotarialAttestationSigningMode,
 } from "./modules/v1/ien-attestation/notarial-attestation-texts.js"
 export type {
+	AcceptDocumentReviewQuoteResponse,
 	AdvanceDocumentReviewQuicksignResponse,
 	ApproveDocumentReviewQuicksignBootstrap,
 	ApproveDocumentReviewRequest,
 	ApproveDocumentReviewRequestResponse,
 	CreateDocumentReviewRequest,
+	DeclineDocumentReviewQuote,
 	DocumentReviewApprovalPath,
 	DocumentReviewQuicksignQueue,
 	DocumentReviewRequest,
 	DocumentReviewRequestFile,
 	RejectDocumentReviewRequest,
+	SendDocumentReviewQuote,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export type {
 	DenyEnpCommissionApplication,

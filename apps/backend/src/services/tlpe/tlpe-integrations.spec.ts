@@ -1,41 +1,30 @@
 /**
- * TLPE integration coverage — Checkout, Direct Payment, Easy Payment Link.
+ * TLPE integration coverage — Checkout, Direct Payment helpers.
  * Docs: https://developers.tlpe.io/
  */
 import { createTlpeCheckout } from "./tlpe-checkout"
-import { createEasyPaymentLink } from "./tlpe-easy-payment-link"
 import { resolveTlpeSigningAlgorithm, signTlpeJwt } from "./tlpe-jwt"
 import { buildTlpeCheckoutJwtPayload, buildTlpeDirectJwtPayload } from "./tlpe-payload"
 import { TlpeService } from "./tlpe.service"
 
 const tlpeRequest = jest.fn()
-const fetchMock = jest.fn()
 
 jest.mock("./tlpe.client", () => ({
 	tlpeApiBaseUrl: () => "https://test-api.tlpe.io",
 	tlpeSecret: () => "test-hmac-secret",
 	tlpeRequest: (...args: unknown[]) => tlpeRequest(...args),
 	tlpeAuthorizationHeader: () => "auth-token",
-	tlpePaymentLinkUrl: () => "https://test-pay.tlpe.io/link/merchant-1",
 	tlpeConfigured: () => true,
 	tlpeTestMode: () => true,
 	tlpeDevTestSimulateEnabled: () => true,
-	tlpePaymentLinkConfigured: jest.fn(),
 }))
 
 jest.mock("@/config/env.config", () => ({
 	env: {
 		TLPE_CALLBACK_URL: "https://example.com/appointments",
 		TLPE_PAYMENT_OPTION_CODE: "",
-		TLPE_PAYMENT_LINK_URL: "",
 	},
 }))
-
-global.fetch = fetchMock as unknown as typeof fetch
-
-const { tlpePaymentLinkConfigured } = jest.requireMock("./tlpe.client") as {
-	tlpePaymentLinkConfigured: jest.Mock
-}
 
 const paymentInput = {
 	amountPhp: 305,
@@ -130,50 +119,8 @@ describe("Direct Payment Integration", () => {
 	})
 
 	it("documents that meeting payments use Checkout, not Direct Payment", () => {
-		// Direct Payment is card/server-to-server; qLegal meeting fees use hosted checkout (QR Ph).
 		expect(buildTlpeCheckoutJwtPayload({}).path).toBe("/checkout")
 		expect(buildTlpeDirectJwtPayload({}).path).toBe("/payment")
-	})
-})
-
-describe("Easy Payment Link Integration", () => {
-	beforeEach(() => {
-		fetchMock.mockReset()
-	})
-
-	it("POST payment link URL with flat body and key (no Authorization header)", async () => {
-		fetchMock.mockResolvedValue({
-			ok: true,
-			json: async () => ({ link: "https://test-pay.tlpe.io/pay/session-abc" }),
-		})
-
-		const result = await createEasyPaymentLink({
-			...paymentInput,
-			convenienceFixedFeePhp: 20,
-		})
-
-		expect(fetchMock).toHaveBeenCalledWith(
-			"https://test-pay.tlpe.io/link/merchant-1",
-			expect.objectContaining({
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-			})
-		)
-
-		const body = JSON.parse(fetchMock.mock.calls[0]![1].body as string) as Record<string, unknown>
-		expect(body.key).toBe("auth-token")
-		expect(body).toHaveProperty("customer")
-		expect(body).toHaveProperty("payment")
-		expect((body.payment as Record<string, unknown>).convenienceFixedFee).toBe("20")
-		expect(body).not.toHaveProperty("payload")
-		expect(fetchMock.mock.calls[0]![1].headers).not.toHaveProperty("Authorization")
-
-		expect(result.link).toBe("https://test-pay.tlpe.io/pay/session-abc")
-	})
-
-	it("throws when EPL response omits link", async () => {
-		fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) })
-		await expect(createEasyPaymentLink(paymentInput)).rejects.toThrow(/missing link/)
 	})
 })
 
@@ -182,25 +129,9 @@ describe("TlpeService integration routing", () => {
 
 	beforeEach(() => {
 		tlpeRequest.mockReset()
-		fetchMock.mockReset()
-		tlpePaymentLinkConfigured.mockReset()
 	})
 
-	it("uses Easy Payment Link when TLPE_PAYMENT_LINK_URL is configured", async () => {
-		tlpePaymentLinkConfigured.mockReturnValue(true)
-		fetchMock.mockResolvedValue({
-			ok: true,
-			json: async () => ({ link: "https://test-pay.tlpe.io/pay/epl-1" }),
-		})
-
-		const result = await service.createEasyPaymentLink(paymentInput)
-		expect(fetchMock).toHaveBeenCalled()
-		expect(tlpeRequest).not.toHaveBeenCalled()
-		expect(result.link).toBe("https://test-pay.tlpe.io/pay/epl-1")
-	})
-
-	it("falls back to Checkout when TLPE_PAYMENT_LINK_URL is unset", async () => {
-		tlpePaymentLinkConfigured.mockReturnValue(false)
+	it("uses Checkout (POST /checkout) for hosted payment links", async () => {
 		tlpeRequest.mockResolvedValueOnce([{ code: "opt-qr", value: "QR Ph" }]).mockResolvedValueOnce({
 			data: {
 				transaction_id: "TRX-2",

@@ -1,8 +1,10 @@
-import { BadRequestException, Injectable, Logger } from "@nestjs/common"
+import { BadRequestException, Injectable, Logger, UnauthorizedException } from "@nestjs/common"
 import { eq } from "drizzle-orm"
 
-import { appointments, paymentIntents } from "@repo/db/schema"
+import { appointments, enbAccessRequests, paymentIntents } from "@repo/db/schema"
 
+import { validateTlpeNotifyAuthorization } from "@/services/tlpe/tlpe-notify"
+import { tlpeAuthorizationHeader } from "@/services/tlpe/tlpe.client"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 
@@ -17,8 +19,12 @@ export class PaymentTlpeWebhookService {
 		private readonly events: EventsService
 	) {}
 
-	async handleRawWebhook(rawBody: Buffer): Promise<void> {
-		const parsed = this.tlpe.parseNotifyBody(rawBody.toString("utf8"))
+	async handleRawWebhook(headers: Record<string, unknown>, rawBody: Buffer): Promise<void> {
+		if (!validateTlpeNotifyAuthorization(headers, tlpeAuthorizationHeader())) {
+			throw new UnauthorizedException("Invalid or missing TLPE Authorization header")
+		}
+
+		const parsed = this.tlpe.parseNotifyBody(rawBody.toString("utf8"), headers)
 		if (!parsed) {
 			throw new BadRequestException("Invalid TLPE notify payload")
 		}
@@ -65,22 +71,55 @@ export class PaymentTlpeWebhookService {
 			this.log.warn(`TLPE webhook for non-TLPE intent ${intent.id} (provider=${intent.provider})`)
 			return
 		}
-		if (intent.purpose !== "meeting_session") {
-			this.log.warn(`TLPE webhook for non-meeting intent ${intent.id}`)
-			return
-		}
 		if (intent.status === "succeeded") return
 
 		const now = new Date()
+		const shouldStoreExternalId =
+			Boolean(transactionId) &&
+			(!intent.externalId || intent.externalId === intent.id)
 		await db
 			.update(paymentIntents)
 			.set({
 				status: "succeeded",
 				paidAt: now,
 				updatedAt: now,
-				...(transactionId && !intent.externalId ? { externalId: transactionId } : {}),
+				...(shouldStoreExternalId && transactionId ? { externalId: transactionId } : {}),
 			})
 			.where(eq(paymentIntents.id, intent.id))
+
+		if (intent.purpose === "ctc_request" || intent.purpose === "enb_access_request") {
+			const requestId = intent.enbAccessRequestId
+			if (!requestId) return
+
+			await db
+				.update(enbAccessRequests)
+				.set({ paymentIntentId: intent.id, updatedAt: now })
+				.where(eq(enbAccessRequests.id, requestId))
+
+			const [request] = await db
+				.select({
+					requesterUserId: enbAccessRequests.requesterUserId,
+					enpUserId: enbAccessRequests.enpUserId,
+				})
+				.from(enbAccessRequests)
+				.where(eq(enbAccessRequests.id, requestId))
+				.limit(1)
+			if (!request?.requesterUserId) return
+
+			const payload = { requestId, status: "succeeded" as const }
+			const eventType =
+				intent.purpose === "ctc_request" ? "signed:ctc-payment-updated" : "enb-access:payment-updated"
+			this.events.emitToUser(request.requesterUserId, eventType, payload)
+			if (request.enpUserId !== request.requesterUserId) {
+				this.events.emitToUser(request.enpUserId, eventType, payload)
+			}
+			return
+		}
+
+		if (intent.purpose !== "meeting_session") {
+			this.log.warn(`TLPE webhook for unsupported intent purpose ${intent.id} (${intent.purpose})`)
+			return
+		}
 
 		const appointmentId = intent.appointmentId
 		if (!appointmentId) return

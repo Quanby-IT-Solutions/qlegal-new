@@ -1,4 +1,4 @@
-CREATE TABLE "appointment_document_types" (
+	CREATE TABLE "appointment_document_types" (
 	"appointment_id" text,
 	"enp_document_type_id" text,
 	"price_php_snapshot" integer NOT NULL,

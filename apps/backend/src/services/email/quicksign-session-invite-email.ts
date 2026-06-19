@@ -34,23 +34,23 @@ export function buildQuicksignSessionInviteEmail(args: {
 		`${args.enpName} has prepared "${args.documentTitle}" for your signature (${args.notarizationTypeLabel}).`,
 		"",
 		...ienNoticeText,
-		...(ien ? [] : ["Join the session:", args.joinSessionUrl, ""]),
+		"Join the session:",
+		args.joinSessionUrl,
+		"",
 		`${signCta}:`,
 		args.signDocumentUrl,
 		"",
 		"Quanby Legal — Electronic Notarization",
 	].join("\n")
 
-	const joinSessionBlock = ien
-		? ""
-		: `<tr><td style="padding:24px 0 12px;text-align:center;">
+	const joinSessionBlock = `<tr><td style="padding:24px 0 12px;text-align:center;">
             <a href="${args.joinSessionUrl}" style="display:inline-block;background:linear-gradient(135deg,#7c3aed,#ec4899);color:#ffffff;padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:700;font-size:15px;">
               Join session
             </a>
           </td></tr>`
 
 	const footerNote = ien
-		? `This is an in-person electronic notarization (IEN). Use <strong style="color:#a78bfa;">${escapeHtml(signCta)}</strong> to acknowledge the notarial statement, then complete your signature.`
+		? `This is an in-person electronic notarization (IEN). Use <strong style="color:#a78bfa;">Join session</strong> to enter the notarization session, or <strong style="color:#a78bfa;">${escapeHtml(signCta)}</strong> to acknowledge the notarial statement and complete your signature.`
 		: `Use <strong style="color:#a78bfa;">Join session</strong> for the hybrid video lobby, or <strong style="color:#a78bfa;">Sign document now</strong> to open the signing screen directly.`
 
 	const html = `<!DOCTYPE html>

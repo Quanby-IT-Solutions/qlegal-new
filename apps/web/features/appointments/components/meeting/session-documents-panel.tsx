@@ -314,6 +314,7 @@ function DocumentInstrumentCard({
 	createProject,
 	notarizedPdfLocked,
 	isClientViewer,
+	isInPersonQuickSign,
 }: {
 	attachment: AppointmentAttachment
 	index: number
@@ -330,6 +331,8 @@ function DocumentInstrumentCard({
 	/** Clients/witnesses: hide notarized view/download until session payment succeeds. */
 	notarizedPdfLocked: boolean
 	isClientViewer: boolean
+	/** In-person (IEN) QuickSign: signing goes through the acknowledge-before-sign page. */
+	isInPersonQuickSign: boolean
 }) {
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, attachment.fileObjectId, {
 		pollWhileSigning: true,
@@ -597,20 +600,33 @@ function DocumentInstrumentCard({
 									: "Notarized PDF is available after the client completes session fee payment."}
 							</p>
 						) : preparingNotarized ? (
-							<div className="flex flex-wrap items-center gap-2">
-								<Button
-									type="button"
-									size="sm"
-									className="h-8 text-xs"
-									disabled
-									title="Waiting for DocOnChain to finish notarization"
-								>
-									<Spinner className="mr-1.5 size-3.5" />
-									Preparing notarized…
-								</Button>
+							<div className="flex flex-col gap-2">
+								<div className="flex flex-wrap items-center gap-2">
+									<Button
+										type="button"
+										size="sm"
+										className="h-8 text-xs"
+										disabled
+										title="Waiting for DocOnChain to publish the completed notarized document"
+									>
+										<Spinner className="mr-1.5 size-3.5" />
+										Preparing notarized…
+									</Button>
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										className="h-8 text-xs"
+										disabled
+										title="Waiting for DocOnChain to publish the completed notarized document"
+									>
+										<Spinner className="mr-1.5 size-3.5" />
+										Download
+									</Button>
+								</div>
 								<p className="text-muted-foreground text-xs leading-relaxed">
-									All signatures are in. The notarial seal is being applied — this usually takes a
-									minute.
+									All signatures are in. Waiting for DocOnChain to finish notarization and publish
+									the sealed document — this usually takes a minute.
 								</p>
 							</div>
 						) : (
@@ -783,6 +799,7 @@ function DocumentInstrumentCard({
 						isSigningPending={documentSigning.isSigningPending}
 						isPlottingAction={documentSigning.isPlottingAction}
 						isDocumentPlotted={isPlotted}
+						isInPersonQuickSign={isInPersonQuickSign}
 					/>
 				) : null}
 			</CardContent>
@@ -840,6 +857,8 @@ export function SessionDocumentsPanel({
 	)
 	const aptQ = useAppointmentQuery(appointmentId)
 	const appointment = aptQ.data as Appointment | undefined
+	const isInPersonQuickSign =
+		appointment?.sessionMode === "in_person" && appointment?.kind === "quicksign"
 	const q = useAppointmentAttachmentsQuery(appointmentId)
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointmentId)
 	const linkDoc = useLinkMeetingDocumentMutation(appointmentId)
@@ -851,7 +870,21 @@ export function SessionDocumentsPanel({
 	const participantsQ = useMeetingSignerParticipantsQuery(appointmentId)
 	const items = React.useMemo(() => {
 		const raw = (q.data as AppointmentAttachment[] | undefined) ?? []
-		return [...raw].sort((a, b) => new Date(b.linkedAt).getTime() - new Date(a.linkedAt).getTime())
+		const sorted = [...raw].sort(
+			(a, b) => new Date(b.linkedAt).getTime() - new Date(a.linkedAt).getTime()
+		)
+		const seenIds = new Set<string>()
+		const seenContent = new Set<string>()
+		const out: AppointmentAttachment[] = []
+		for (const att of sorted) {
+			if (seenIds.has(att.fileObjectId)) continue
+			const contentKey = `${att.documentName ?? ""}|${att.sizeBytes ?? 0}`
+			if (contentKey !== "|0" && seenContent.has(contentKey)) continue
+			seenIds.add(att.fileObjectId)
+			if (contentKey !== "|0") seenContent.add(contentKey)
+			out.push(att)
+		}
+		return out
 	}, [q.data])
 	const bookedTypes = (bookedTypesQ.data as AppointmentBookedDocumentType[] | undefined) ?? []
 	const hasBookedSections = bookedTypes.length > 0
@@ -874,7 +907,7 @@ export function SessionDocumentsPanel({
 	)
 	const currentUserId = profile?.id
 	const currentUserEmail = profile?.email
-	const canUploadDocuments = isEnp || (isClient && !isGuestParticipant)
+	const canUploadDocuments = isEnp || (isClient && !isGuestParticipant && items.length === 0)
 	const participantsLoaded = participantsQ.isSuccess
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const uploadsLocked = isMeetingDocumentUploadLocked(paymentStatus)
@@ -942,7 +975,7 @@ export function SessionDocumentsPanel({
 	function renderInstrumentCards(sectionItems: AppointmentAttachment[], indexOffset = 0) {
 		return sectionItems.map((att, idx) => (
 			<DocumentInstrumentCard
-				key={att.id}
+				key={att.fileObjectId}
 				attachment={att}
 				index={indexOffset + idx}
 				apiBaseWithoutSlash={base}
@@ -957,6 +990,7 @@ export function SessionDocumentsPanel({
 				createProject={createProject}
 				notarizedPdfLocked={notarizedPdfLocked}
 				isClientViewer={isClient}
+				isInPersonQuickSign={isInPersonQuickSign}
 			/>
 		))
 	}
@@ -973,7 +1007,9 @@ export function SessionDocumentsPanel({
 								? "Upload instruments for this live session. Everyone in the meeting can view them here."
 								: isGuestParticipant
 									? "Documents for this session appear here. Sign when the notary assigns you as a witness."
-									: "Upload documents for this session. The ENP will create the signing project."}
+									: items.length > 0
+										? "Your reviewed document is attached. The ENP will create the signing project — no need to upload again."
+										: "Upload documents for this session. The ENP will create the signing project."}
 					</p>
 					{uploadsLocked ? (
 						<p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-emerald-800 dark:text-emerald-200">
@@ -1090,16 +1126,14 @@ export function SessionDocumentsPanel({
 							))
 						: renderInstrumentCards(items)}
 
-					{grouped.uncategorized.length > 0 ? (
+					{hasBookedSections && grouped.uncategorized.length > 0 ? (
 						<section className="space-y-3">
-							{hasBookedSections ? (
-								<div>
-									<h4 className="text-sm font-semibold">Other documents</h4>
-									<p className="text-muted-foreground text-xs">
-										Uploaded before document types were assigned to sections.
-									</p>
-								</div>
-							) : null}
+							<div>
+								<h4 className="text-sm font-semibold">Other documents</h4>
+								<p className="text-muted-foreground text-xs">
+									Uploaded before document types were assigned to sections.
+								</p>
+							</div>
 							<div className="flex flex-col gap-4">
 								{renderInstrumentCards(grouped.uncategorized)}
 							</div>

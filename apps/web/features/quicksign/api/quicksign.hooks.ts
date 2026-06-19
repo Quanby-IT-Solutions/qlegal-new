@@ -1,12 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import { orpc, orpcClient } from "@/services/orpc/client"
+import type { CreateQuicksignProject, EnpDocumentType, SigningMode } from "@repo/contracts"
 
-type CreateQuicksignProjectInput = {
-	title: string
-	description?: string
-	documentFileId: string
-}
+import { orpc, orpcClient } from "@/services/orpc/client"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 type QuicksignAddSignerInput = {
 	id: string
@@ -62,11 +59,25 @@ export function useQuicksignProjectQuery(
 export function useCreateQuicksignProjectMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: CreateQuicksignProjectInput) =>
+		mutationFn: async (input: CreateQuicksignProject) =>
 			(orpcClient as any).quicksign.create(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
 		},
+	})
+}
+
+export function useMyEnpDocumentTypesQuery() {
+	const me = useAuthProfileMeQuery()
+	const enpId = me.data?.id ?? null
+
+	return useQuery<EnpDocumentType[]>({
+		...api.enpDocumentType.listForEnp.queryOptions({
+			input: { enpId: enpId ?? "__none__" },
+		}),
+		enabled: Boolean(enpId),
+		staleTime: 0,
+		refetchOnMount: "always",
 	})
 }
 
@@ -103,6 +114,29 @@ export function useCompleteQuicksignPlottingMutation() {
 		mutationFn: async (id: string) => (orpcClient as any).quicksign.completePlotting({ id }),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+		},
+	})
+}
+
+export function useSetQuicksignSigningModeMutation(projectId: string | null) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (signingMode: SigningMode) =>
+			(orpcClient as any).quicksign.setSigningMode({
+				id: projectId ?? "",
+				signingMode,
+			}),
+		onSuccess: async () => {
+			if (!projectId) return
+			await Promise.all([
+				queryClient.invalidateQueries({
+					queryKey: api.quicksign.get.key({ input: { id: projectId } }),
+				}),
+				queryClient.invalidateQueries({
+					queryKey: api.quicksign.listIenAttestations.key({ input: { id: projectId } }),
+				}),
+				queryClient.invalidateQueries({ queryKey: api.quicksign.key() }),
+			])
 		},
 	})
 }

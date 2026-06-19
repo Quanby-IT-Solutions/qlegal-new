@@ -2,13 +2,23 @@ import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, max, sql } from "drizzle-orm"
 
-import type { QuicksignErrorCode, QuicksignProject } from "@repo/contracts"
+import type {
+	CreateQuicksignProject,
+	QuicksignErrorCode,
+	QuicksignProject,
+	SigningMode,
+} from "@repo/contracts"
 import {
 	appointmentDocuments,
+	appointmentDocumentTypes,
 	appointments,
 	clientProfiles,
+	documentReviewRequestFiles,
+	documentReviewRequests,
+	enpDocumentTypes,
 	enpProfiles,
 	meetingSignatureRequests,
+	quicksignProjectDocumentTypes,
 	quicksignProjects,
 	quicksignSigners,
 	registryActs,
@@ -28,9 +38,11 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
 
+import { AppointmentsService } from "../appointments/appointments.service"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertEnpSessionAccess } from "../auth-profile/lib/assert-enp-session-access"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
+import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
@@ -46,6 +58,14 @@ function formatEnpName(row: {
 }): string {
 	const parts = [row.prefix, row.firstName, row.lastName, row.suffix].filter(Boolean)
 	return parts.join(" ").trim() || "ENP"
+}
+
+function splitDisplayName(name: string): { firstName: string; lastName: string } {
+	const trimmed = name.trim()
+	const parts = trimmed.split(/\s+/).filter(Boolean)
+	if (parts.length === 0) return { firstName: "Client", lastName: "." }
+	if (parts.length === 1) return { firstName: parts[0]!, lastName: "." }
+	return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") }
 }
 
 function throwQuicksign(
@@ -72,13 +92,16 @@ export class QuicksignService {
 		private readonly doconchainProvision: DoconchainProjectProvisionService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		private readonly events: EventsService,
+		@Inject(forwardRef(() => AppointmentsService))
+		private readonly appointments: AppointmentsService,
 		@Inject(forwardRef(() => SessionsService))
 		private readonly sessions: SessionsService,
 		@Inject(forwardRef(() => MeetingSignersService))
 		private readonly meetingSigners: MeetingSignersService,
 		private readonly registry: RegistryService,
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
-		private readonly ienAttestation: IenAttestationService
+		private readonly ienAttestation: IenAttestationService,
+		private readonly enpDocumentTypes: EnpDocumentTypesService
 	) {}
 
 	private async resolveSubOrgIds(ctx: QlegalSessionContext): Promise<string[]> {
@@ -164,6 +187,22 @@ export class QuicksignService {
 			.orderBy(asc(quicksignSigners.sequenceOrder), asc(quicksignSigners.createdAt))
 	}
 
+	private async loadProjectDocumentTypes(projectId: string) {
+		return db
+			.select({
+				id: quicksignProjectDocumentTypes.enpDocumentTypeId,
+				name: enpDocumentTypes.name,
+				pricePhpSnapshot: quicksignProjectDocumentTypes.pricePhpSnapshot,
+			})
+			.from(quicksignProjectDocumentTypes)
+			.innerJoin(
+				enpDocumentTypes,
+				eq(enpDocumentTypes.id, quicksignProjectDocumentTypes.enpDocumentTypeId)
+			)
+			.where(eq(quicksignProjectDocumentTypes.projectId, projectId))
+			.orderBy(asc(quicksignProjectDocumentTypes.createdAt))
+	}
+
 	private documentUrlPlaceholder(fileId: string): string {
 		return `https://files.qlegal.invalid/${fileId}`
 	}
@@ -175,6 +214,7 @@ export class QuicksignService {
 	): Promise<QuicksignProject> {
 		const enpRow = await this.loadEnpRow(row.enpUserId)
 		const ownerName = enpRow ? formatEnpName(enpRow) : "ENP"
+		const documentTypes = await this.loadProjectDocumentTypes(row.id)
 		return {
 			id: row.id,
 			title: row.title,
@@ -182,6 +222,7 @@ export class QuicksignService {
 			ownerId: row.enpUserId,
 			ownerName,
 			status: row.status,
+			signingMode: row.signingMode,
 			documentFileId: row.documentFileObjectId,
 			documentUrl: this.documentUrlPlaceholder(row.documentFileObjectId),
 			doconchainProjectUuid: row.doconchainProjectUuid,
@@ -194,6 +235,7 @@ export class QuicksignService {
 				signedAt: s.signedAt?.toISOString() ?? null,
 				order: s.sequenceOrder,
 			})),
+			documentTypes,
 			expiresAt: row.expiresAt?.toISOString() ?? null,
 			completedAt: row.completedAt?.toISOString() ?? null,
 			signingComplete: opts?.signingComplete,
@@ -249,7 +291,7 @@ export class QuicksignService {
 
 	async create(
 		ctx: QlegalSessionContext | null,
-		input: { title: string; description?: string; documentFileId: string }
+		input: CreateQuicksignProject
 	) {
 		ctx = await this.assertEnp(ctx)
 		await this.assertCommissionForNotarialActs(ctx)
@@ -258,6 +300,12 @@ export class QuicksignService {
 			throw new ORPCError("BAD_REQUEST", { message: "No sub-organization context for QuickSign" })
 		}
 		await this.assertQsDocumentFile(input.documentFileId, ctx.userId, subOrgIds)
+		const selectedDocTypes = input.enpDocumentTypeIds?.length
+			? await this.enpDocumentTypes.resolveAndValidateSelection({
+					enpId: ctx.userId,
+					documentTypeIds: input.enpDocumentTypeIds,
+				})
+			: []
 
 		const now = new Date()
 		const [inserted] = await db
@@ -268,6 +316,7 @@ export class QuicksignService {
 				title: input.title,
 				description: input.description ?? null,
 				status: "draft",
+				signingMode: input.signingMode ?? "live",
 				expiresAt: new Date(now.getTime() + 14 * 86400000),
 				createdAt: now,
 				updatedAt: now,
@@ -294,8 +343,23 @@ export class QuicksignService {
 				})
 				.where(eq(quicksignProjects.id, inserted.id))
 				.returning()
-			return this.shapeProject(updated!, [])
+			if (selectedDocTypes.length) {
+				await db.insert(quicksignProjectDocumentTypes).values(
+					selectedDocTypes.map(t => ({
+						projectId: inserted.id,
+						enpDocumentTypeId: t.id,
+						pricePhpSnapshot: Math.floor(t.pricePhp),
+						createdAt: new Date(),
+					}))
+				)
+			}
+			if (input.signer) {
+				await this.registerSigner(updated!, input.signer, ctx.userId, 1)
+			}
+			const signers = await this.loadSigners(inserted.id)
+			return this.shapeProject(updated!, signers)
 		} catch (e) {
+			if (e instanceof ORPCError) throw e
 			const msg = e instanceof Error ? e.message : String(e)
 			if (msg.toLowerCase().includes("expired")) {
 				throwQuicksign(
@@ -361,8 +425,23 @@ export class QuicksignService {
 			.where(eq(quicksignSigners.projectId, row.id))
 		const seq = Number(seqRow?.maxSeq ?? 0) + 1
 
+		await this.registerSigner(row, input, ctx.userId, seq)
+		const signers = await this.loadSigners(row.id)
+		return this.shapeProject(row, signers)
+	}
+
+	private async registerSigner(
+		row: ProjectRow,
+		input: { firstName: string; lastName: string; email: string },
+		enpUserId: string,
+		sequenceOrder: number
+	): Promise<SignerRow> {
+		if (!row.doconchainProjectUuid) {
+			throwQuicksign("INVALID_STATE", "Create the DOCONCHAIN project before adding signers")
+		}
+
 		try {
-			const enp = await this.loadEnpRow(ctx.userId)
+			const enp = await this.loadEnpRow(enpUserId)
 			if (!enp) throw new Error("ENP profile missing")
 			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
 			const isEnpSigner = input.email.trim().toLowerCase() === enp.email.trim().toLowerCase()
@@ -372,12 +451,12 @@ export class QuicksignService {
 				email: input.email,
 				firstName: input.firstName,
 				lastName: input.lastName,
-				sequence: seq,
+				sequence: sequenceOrder,
 				signerType: isEnpSigner ? "ME" : "GUEST",
 				allowMock: false,
 			})
 			this.log.debug(
-				`DC addSigner quicksign project=…${row.doconchainProjectUuid.slice(-8)} seq=${seq} email=${input.email} type=${isEnpSigner ? "ME" : "GUEST"}`
+				`DC addSigner quicksign project=…${row.doconchainProjectUuid.slice(-8)} seq=${sequenceOrder} email=${input.email} type=${isEnpSigner ? "ME" : "GUEST"}`
 			)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
@@ -395,7 +474,7 @@ export class QuicksignService {
 				firstName: input.firstName,
 				lastName: input.lastName,
 				email: input.email,
-				sequenceOrder: seq,
+				sequenceOrder,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -403,8 +482,7 @@ export class QuicksignService {
 
 		if (!sig) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Signer insert failed" })
 
-		const signers = await this.loadSigners(row.id)
-		return this.shapeProject(row, signers)
+		return sig
 	}
 
 	async getPlotLink(
@@ -417,9 +495,17 @@ export class QuicksignService {
 		if (!row.doconchainProjectUuid) {
 			throwQuicksign("INVALID_STATE", "DOCONCHAIN project is not ready yet")
 		}
-		const signers = await this.loadSigners(id)
+		let signers = await this.loadSigners(id)
 		const enp = await this.loadEnpRow(ctx.userId)
 		if (!enp) throw new ORPCError("BAD_REQUEST", { message: "ENP profile missing" })
+
+		if (signers.length === 0) {
+			const reviewSigner = await this.resolveReviewClientSignerForProject(id)
+			if (reviewSigner) {
+				await this.registerSigner(row, reviewSigner, ctx.userId, 1)
+				signers = await this.loadSigners(id)
+			}
+		}
 
 		this.dc.clearTokenCacheForEmail(enp.email)
 		const orgFb = doconchainOrgEmailFallback()
@@ -521,6 +607,43 @@ export class QuicksignService {
 		}
 	}
 
+	private async resolveReviewClientSignerForProject(
+		projectId: string
+	): Promise<{ firstName: string; lastName: string; email: string } | null> {
+		const [row] = await db
+			.select({
+				email: users.email,
+				firstName: clientProfiles.firstName,
+				lastName: clientProfiles.lastName,
+				userName: users.name,
+			})
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.innerJoin(users, eq(users.id, documentReviewRequests.clientUserId))
+			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
+			.where(eq(documentReviewRequestFiles.quicksignProjectId, projectId))
+			.limit(1)
+
+		if (!row?.email) return null
+
+		let firstName = row.firstName?.trim() ?? ""
+		let lastName = row.lastName?.trim() ?? ""
+		if (!firstName && !lastName && row.userName) {
+			const split = splitDisplayName(row.userName)
+			firstName = split.firstName
+			lastName = split.lastName
+		}
+
+		return {
+			email: row.email.trim(),
+			firstName: firstName || "Client",
+			lastName: lastName || ".",
+		}
+	}
+
 	async completePlotting(ctx: QlegalSessionContext | null, id: string) {
 		ctx = await this.assertEnp(ctx)
 		await this.assertCommissionForNotarialActs(ctx)
@@ -532,6 +655,19 @@ export class QuicksignService {
 			.where(eq(quicksignProjects.id, id))
 			.returning()
 		const signers = await this.loadSigners(id)
+		return this.shapeProject(updated!, signers)
+	}
+
+	async setSigningMode(ctx: QlegalSessionContext | null, id: string, signingMode: SigningMode) {
+		ctx = await this.assertEnp(ctx)
+		const row = await this.loadProjectForEnp(id, ctx.userId)
+		const now = new Date()
+		const [updated] = await db
+			.update(quicksignProjects)
+			.set({ signingMode, updatedAt: now })
+			.where(eq(quicksignProjects.id, row.id))
+			.returning()
+		const signers = await this.loadSigners(row.id)
 		return this.shapeProject(updated!, signers)
 	}
 
@@ -689,7 +825,9 @@ export class QuicksignService {
 			}
 		}
 
-		if (allSigned || dcCompleted) {
+		const signingComplete = allSigned || dcCompleted || row.status === "completed"
+
+		if (signingComplete) {
 			const now = new Date()
 			if (row.status !== "completed") {
 				await db
@@ -704,19 +842,22 @@ export class QuicksignService {
 
 		if (!appointmentId) {
 			return {
-				signingComplete: allSigned || dcCompleted || row.status === "completed",
+				signingComplete,
 				registrySynced: false,
 			}
 		}
 
 		let registrySynced = await this.hasRegistryActForAppointment(appointmentId, row.enpUserId)
 
-		if (dcCompleted && !registrySynced) {
+		if ((dcCompleted || allSigned) && !registrySynced) {
 			try {
 				const { created } = await this.registry.syncActsFromEndedMeeting({
 					appointmentId,
 					enpUserId: row.enpUserId,
 					meetingEndedAt: new Date(),
+					onlyFileObjectId: row.documentFileObjectId ?? undefined,
+					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: allSigned,
 				})
 				if (created > 0) {
 					this.log.log(`QuickSign registry: ${created} act(s) for appointment ${appointmentId}`)
@@ -731,7 +872,7 @@ export class QuicksignService {
 		}
 
 		return {
-			signingComplete: allSigned || dcCompleted || row.status === "completed",
+			signingComplete,
 			registrySynced,
 		}
 	}
@@ -883,6 +1024,25 @@ export class QuicksignService {
 			documentType: input.notarizationType,
 			createdAt: now,
 		})
+
+		const projectDocumentTypes = await db
+			.select({
+				enpDocumentTypeId: quicksignProjectDocumentTypes.enpDocumentTypeId,
+				pricePhpSnapshot: quicksignProjectDocumentTypes.pricePhpSnapshot,
+			})
+			.from(quicksignProjectDocumentTypes)
+			.where(eq(quicksignProjectDocumentTypes.projectId, row.id))
+
+		if (projectDocumentTypes.length) {
+			await db.insert(appointmentDocumentTypes).values(
+				projectDocumentTypes.map(t => ({
+					appointmentId: apt.id,
+					enpDocumentTypeId: t.enpDocumentTypeId,
+					pricePhpSnapshot: t.pricePhpSnapshot,
+					createdAt: now,
+				}))
+			)
+		}
 
 		await db
 			.update(quicksignProjects)

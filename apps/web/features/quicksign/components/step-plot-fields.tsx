@@ -12,7 +12,7 @@ interface StepPlotFieldsProps {
 	isConfirmingPlot: boolean
 	error: string | null
 	onOpenPlotter: () => void
-	onBack: () => void
+	onManualConfirm: () => void
 }
 
 export function StepPlotFields({
@@ -22,7 +22,7 @@ export function StepPlotFields({
 	isConfirmingPlot,
 	error,
 	onOpenPlotter,
-	onBack,
+	onManualConfirm,
 }: StepPlotFieldsProps) {
 	const plotBusy = isOpeningPlotter || isConfirmingPlot
 
@@ -53,9 +53,14 @@ export function StepPlotFields({
 					</Button>
 
 					{plotterOpened ? (
-						<Badge variant="default" className="w-fit">
-							Plotter opened — close the window when finished
-						</Badge>
+						<>
+							<Badge variant="default" className="w-fit">
+								Plotter opened — close the window when finished
+							</Badge>
+							<Button variant="default" onClick={onManualConfirm} disabled={plotBusy}>
+								I&apos;ve finished plotting
+							</Button>
+						</>
 					) : null}
 				</div>
 
@@ -64,12 +69,6 @@ export function StepPlotFields({
 						<p>{error}</p>
 					</div>
 				) : null}
-
-				<div className="flex gap-2">
-					<Button variant="outline" onClick={onBack} disabled={plotBusy}>
-						Back
-					</Button>
-				</div>
 			</CardContent>
 		</Card>
 	)

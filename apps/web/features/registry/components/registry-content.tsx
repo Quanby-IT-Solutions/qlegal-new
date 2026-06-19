@@ -1,48 +1,60 @@
 "use client"
 
 import * as React from "react"
-import { Csv01Icon, Pdf01Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { useRouter } from "next/navigation"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { EnbAccessRequest, RegistryAct as RegistryActApi, UserProfile } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import { Input } from "@/core/components/ui/input"
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/core/components/ui/select"
+import { orpc } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
 	useEnbAccessRequestsQuery,
 	useRegistryActsQuery,
 	useRegistryBulkScSyncMutation,
+	useSubmitMonthlyNotarialBookMutation,
 } from "../api/registry.hooks"
 import {
-	displayEntryNumber,
 	generateCsvContent,
-	REGISTRY_ACT_TYPE_LABELS,
 	type RegistryAct,
 	type RegistryActType,
 } from "../lib/fixtures"
 import { mapApiRegistryActToRow } from "../lib/map-api-registry-act"
 import {
+	actMatchesSearch,
+	bookYearKey,
+	buildBookFilterOptions,
+	compareActsByBookOrder,
+	compareActsByNewest,
+	currentBookYearKey,
+	labelForBookYearKey,
+	resolveBookFilterKey,
+	type BookYearKey,
+	type RegistryBookSort,
+	type RegistryPageSize,
+} from "../lib/notarial-book-filters"
+import {
 	buildNotarialRegisterHtml,
 	openNotarialRegisterPrintWindow,
 } from "../lib/notarial-register-export"
 import { BulkSyncDialog } from "./bulk-sync-dialog"
-import { EnbAccessRequestsPanel } from "./enb-access-requests-panel"
+import { MonthlyBookNavigator } from "./monthly-book-navigator"
 import { RecordIncompleteActDialog } from "./record-incomplete-act-dialog"
+import { RegistryFiltersToolbar } from "./registry-filters-toolbar"
 import { RegistryKpiTiles } from "./registry-kpi-tiles"
 import { RegistryTable } from "./registry-table"
+import { RegistryTablePagination } from "./registry-table-pagination"
 import { RoleGate } from "./role-gate"
+import { SubmitMonthlyNotarialBookDialog } from "./submit-monthly-notarial-book-dialog"
 
-const ITEMS_PER_PAGE = 5
+const DEFAULT_REGISTRY_PAGE_SIZE: RegistryPageSize = 10
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const registryApi = orpc as any
 
 export function RegistryContent() {
 	const profileQ = useAuthProfileMeQuery()
@@ -52,8 +64,11 @@ export function RegistryContent() {
 
 	const listQ = useRegistryActsQuery(Boolean(isEnp && !profileQ.isPending))
 	const enbRequestsQ = useEnbAccessRequestsQuery(Boolean(isEnp && !profileQ.isPending))
+	const queryClient = useQueryClient()
+	const router = useRouter()
 	const bulkMutation = useRegistryBulkScSyncMutation()
-	const [decideRequestId, setDecideRequestId] = React.useState<string | null>(null)
+	const submitMonthlyMutation = useSubmitMonthlyNotarialBookMutation()
+	const [submitMonthlyOpen, setSubmitMonthlyOpen] = React.useState(false)
 
 	const rawList = Array.isArray(listQ.data) ? (listQ.data as RegistryActApi[]) : []
 	const acts = React.useMemo(() => rawList.map(mapApiRegistryActToRow), [rawList])
@@ -61,47 +76,75 @@ export function RegistryContent() {
 
 	const [search, setSearch] = React.useState("")
 	const [actTypeFilter, setActTypeFilter] = React.useState<RegistryActType | "all">("all")
+	const activeBookKey = React.useMemo(() => currentBookYearKey(), [])
+	const [bookFilter, setBookFilter] = React.useState<BookYearKey | "all">(activeBookKey)
+	const [sortBy, setSortBy] = React.useState<RegistryBookSort>("newest")
+	const [pageSize, setPageSize] = React.useState<RegistryPageSize>(DEFAULT_REGISTRY_PAGE_SIZE)
 	const [page, setPage] = React.useState(1)
 	const [bulkOpen, setBulkOpen] = React.useState(false)
 	const [incompleteOpen, setIncompleteOpen] = React.useState(false)
+
+	const bookFilterOptions = React.useMemo(
+		() => buildBookFilterOptions(acts, { anchorKey: activeBookKey }),
+		[acts, activeBookKey]
+	)
+	const resolvedBookKey = React.useMemo(() => resolveBookFilterKey(bookFilter), [bookFilter])
 
 	const filtered = React.useMemo(() => {
 		let result = acts
 		if (actTypeFilter !== "all") {
 			result = result.filter(a => a.actType === actTypeFilter)
 		}
-		if (search.trim()) {
-			const q = search.toLowerCase()
-			result = result.filter(
-				a =>
-					a.registryNo.toLowerCase().includes(q) ||
-					a.documentTitle.toLowerCase().includes(q) ||
-					a.nrid.toLowerCase().includes(q) ||
-					(a.projectUuid?.toLowerCase().includes(q) ?? false) ||
-					a.principals.some(p => p.name.toLowerCase().includes(q))
-			)
+		if (resolvedBookKey) {
+			result = result.filter(a => bookYearKey(a) === resolvedBookKey)
 		}
-		return result
-	}, [acts, actTypeFilter, search])
+		if (search.trim()) {
+			const q = search.trim()
+			result = result.filter(a => actMatchesSearch(a, q))
+		}
+		const sorted = [...result]
+		sorted.sort(sortBy === "book" ? compareActsByBookOrder : compareActsByNewest)
+		return sorted
+	}, [acts, actTypeFilter, resolvedBookKey, search, sortBy])
 
-	const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE))
+	const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
 	const safePage = Math.min(page, totalPages)
-	const paged = filtered.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE)
+	const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
+
+	React.useEffect(() => {
+		if (!isEnp) return
+		const invalidate = () => {
+			void queryClient.invalidateQueries({
+				queryKey: registryApi.registry.listEnbAccessRequests.key(),
+			})
+		}
+		const offCtc = subscribeQlegalEvent("signed:ctc-payment-updated", invalidate)
+		const offEnb = subscribeQlegalEvent("enb-access:payment-updated", invalidate)
+		return () => {
+			offCtc()
+			offEnb()
+		}
+	}, [isEnp, queryClient])
 
 	React.useEffect(() => {
 		setPage(1)
-	}, [search, actTypeFilter])
+	}, [search, actTypeFilter, bookFilter, sortBy, pageSize])
 
 	const kpis = React.useMemo(() => {
-		const now = new Date()
-		const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
 		const total = acts.length
-		const monthly = acts.filter(a => a.date.startsWith(ym)).length
+		const currentBookCount = acts.filter(a => bookYearKey(a) === activeBookKey).length
 		const pendingSync = acts.filter(
 			a => a.scSync === "pending" || a.scSync === "not_started"
 		).length
-		return { total, monthly, pendingSync }
-	}, [acts])
+		return {
+			total,
+			currentBook: {
+				label: labelForBookYearKey(activeBookKey),
+				count: currentBookCount,
+			},
+			pendingSync,
+		}
+	}, [acts, activeBookKey])
 
 	const enbRequestsFromActs = React.useMemo(() => {
 		const map = new Map<string, EnbAccessRequest>()
@@ -130,23 +173,26 @@ export function RegistryContent() {
 		r => r.certifiedTrueCopy && r.outcome === "pending"
 	).length
 
-	const reviewEnbRequest = React.useCallback((request: EnbAccessRequest) => {
-		setDecideRequestId(request.id)
-		document.getElementById("enb-access-requests")?.scrollIntoView({ behavior: "smooth" })
-	}, [])
-
-	const registryActOptions = React.useMemo(
-		() =>
-			acts.map(a => ({
-				id: a.id,
-				label: `${displayEntryNumber(a)} — ${a.documentTitle}`,
-			})),
-		[acts]
+	const reviewEnbRequest = React.useCallback(
+		(request: EnbAccessRequest) => {
+			router.push(`/enb-access?decide=${request.id}`)
+		},
+		[router]
 	)
 
 	const pendingIds = React.useMemo(
 		() => acts.filter(a => a.scSync === "pending" || a.scSync === "not_started").map(a => a.id),
 		[acts]
+	)
+
+	const monthlyBookActs = React.useMemo(() => {
+		if (!resolvedBookKey) return []
+		return acts.filter(a => bookYearKey(a) === resolvedBookKey)
+	}, [acts, resolvedBookKey])
+
+	const monthlyBookPendingSync = React.useMemo(
+		() => monthlyBookActs.filter(a => a.scSync === "pending" || a.scSync === "not_started").length,
+		[monthlyBookActs]
 	)
 
 	const runSync = React.useCallback(
@@ -217,7 +263,11 @@ export function RegistryContent() {
 				</div>
 			) : null}
 
-			<RegistryKpiTiles total={kpis.total} monthly={kpis.monthly} pendingSync={kpis.pendingSync} />
+			<RegistryKpiTiles
+				total={kpis.total}
+				currentBook={kpis.currentBook}
+				pendingSync={kpis.pendingSync}
+			/>
 
 			{pendingCtcCount > 0 ? (
 				<div className="bg-primary/10 border-primary/30 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
@@ -225,75 +275,39 @@ export function RegistryContent() {
 						<strong className="font-medium">{pendingCtcCount}</strong> principal certified true copy
 						request{pendingCtcCount === 1 ? "" : "s"} need your review.
 					</p>
-					<Button
-						size="sm"
-						variant="secondary"
-						onClick={() =>
-							document.getElementById("enb-access-requests")?.scrollIntoView({ behavior: "smooth" })
-						}
-					>
+					<Button size="sm" variant="secondary" onClick={() => router.push("/enb-access")}>
 						Review requests
 					</Button>
 				</div>
 			) : null}
 
-			<div className="bg-muted/40 rounded-lg border px-4 py-3 text-sm">
-				<p className="text-muted-foreground">
-					Notarial book entries follow the Supreme Court Electronic Notarial Register (16 columns).
-					<strong className="text-foreground font-medium"> Export PDF</strong> opens the landscape
-					SC register in a new tab — use{" "}
-					<strong className="text-foreground font-medium">Save as PDF</strong> in the print dialog.
-				</p>
-			</div>
+			<MonthlyBookNavigator
+				bookKey={resolvedBookKey}
+				activeBookKey={activeBookKey}
+				entryCount={resolvedBookKey ? monthlyBookActs.length : acts.length}
+				onSelectBook={key => setBookFilter(key)}
+				onSubmitBook={resolvedBookKey ? () => setSubmitMonthlyOpen(true) : undefined}
+				submitDisabled={submitMonthlyMutation.isPending}
+			/>
 
-			<div className="flex flex-wrap items-center gap-3">
-				<Input
-					placeholder="Search notarial book…"
-					value={search}
-					onChange={e => setSearch(e.target.value)}
-					className="w-full min-w-0 sm:w-60"
-				/>
-				<Select
-					value={actTypeFilter}
-					onValueChange={v => setActTypeFilter(v as RegistryActType | "all")}
-				>
-					<SelectTrigger className="w-full min-w-0 sm:w-48">
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent>
-						<SelectItem value="all">All Types</SelectItem>
-						{(Object.keys(REGISTRY_ACT_TYPE_LABELS) as RegistryActType[]).map(k => (
-							<SelectItem key={k} value={k}>
-								{REGISTRY_ACT_TYPE_LABELS[k]}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-
-				<div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
-					<Button size="sm" variant="outline" onClick={() => setIncompleteOpen(true)}>
-						Record incomplete act
-					</Button>
-					{pendingIds.length > 0 && (
-						<Button size="sm" variant="secondary" onClick={() => setBulkOpen(true)}>
-							Sync All Pending ({pendingIds.length})
-						</Button>
-					)}
-					<Button size="sm" variant="outline" onClick={handleExportCsv}>
-						<HugeiconsIcon icon={Csv01Icon} className="size-3.5" strokeWidth={2} />
-						Export CSV
-					</Button>
-					<Button
-						size="sm"
-						variant="outline"
-						onClick={handleExportPdf}
-						disabled={filtered.length === 0}
-					>
-						<HugeiconsIcon icon={Pdf01Icon} className="size-3.5" strokeWidth={2} />
-						Export PDF
-					</Button>
-				</div>
-			</div>
+			<RegistryFiltersToolbar
+				search={search}
+				onSearchChange={setSearch}
+				bookFilter={bookFilter}
+				onBookFilterChange={setBookFilter}
+				bookOptions={bookFilterOptions}
+				activeBookKey={activeBookKey}
+				sortBy={sortBy}
+				onSortChange={setSortBy}
+				actTypeFilter={actTypeFilter}
+				onActTypeFilterChange={setActTypeFilter}
+				pendingSyncCount={pendingIds.length}
+				onRecordIncomplete={() => setIncompleteOpen(true)}
+				onBulkSync={() => setBulkOpen(true)}
+				onExportCsv={handleExportCsv}
+				onExportPdf={handleExportPdf}
+				exportPdfDisabled={filtered.length === 0}
+			/>
 
 			<RegistryTable
 				acts={paged}
@@ -303,36 +317,17 @@ export function RegistryContent() {
 				onReviewEnbRequest={reviewEnbRequest}
 			/>
 
-			{filtered.length > 0 && (
-				<div className="flex items-center justify-between">
-					<p className="text-muted-foreground text-xs">
-						Showing {(safePage - 1) * ITEMS_PER_PAGE + 1}–
-						{Math.min(safePage * ITEMS_PER_PAGE, filtered.length)} of {filtered.length}
-					</p>
-					{totalPages > 1 ? (
-						<div className="flex gap-1">
-							<Button
-								size="sm"
-								variant="outline"
-								disabled={safePage <= 1}
-								onClick={() => setPage(p => p - 1)}
-							>
-								Previous
-							</Button>
-							<Button
-								size="sm"
-								variant="outline"
-								disabled={safePage >= totalPages}
-								onClick={() => setPage(p => p + 1)}
-							>
-								Next
-							</Button>
-						</div>
-					) : (
-						<span />
-					)}
-				</div>
-			)}
+			<RegistryTablePagination
+				page={safePage}
+				totalPages={totalPages}
+				pageSize={pageSize}
+				totalItems={filtered.length}
+				onPageChange={setPage}
+				onPageSizeChange={size => {
+					setPageSize(size)
+					setPage(1)
+				}}
+			/>
 
 			<BulkSyncDialog
 				open={bulkOpen}
@@ -342,19 +337,18 @@ export function RegistryContent() {
 				runBulkSync={ids => bulkMutation.mutateAsync(ids)}
 			/>
 
-			<RecordIncompleteActDialog open={incompleteOpen} onOpenChange={setIncompleteOpen} />
-
-			<div className="rounded-lg border p-4">
-				<EnbAccessRequestsPanel
-					registryActOptions={registryActOptions}
-					requests={enbRequests}
-					isLoading={enbRequestsQ.isLoading}
-					isError={enbRequestsQ.isError}
-					onRetry={() => void enbRequestsQ.refetch()}
-					openDecideRequestId={decideRequestId}
-					onOpenDecideRequestIdChange={setDecideRequestId}
+			{resolvedBookKey ? (
+				<SubmitMonthlyNotarialBookDialog
+					open={submitMonthlyOpen}
+					onOpenChange={setSubmitMonthlyOpen}
+					bookYearKey={resolvedBookKey}
+					entryCount={monthlyBookActs.length}
+					pendingSyncCount={monthlyBookPendingSync}
+					onSubmit={input => submitMonthlyMutation.mutateAsync(input)}
 				/>
-			</div>
+			) : null}
+
+			<RecordIncompleteActDialog open={incompleteOpen} onOpenChange={setIncompleteOpen} />
 		</div>
 	)
 }

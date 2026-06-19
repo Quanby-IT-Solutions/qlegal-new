@@ -58,3 +58,15 @@ export async function writeNotarizedPdfBytesCache(projectUuid: string, buf: Buff
 		/* disk cache is best-effort */
 	}
 }
+
+/** Drop a cached interim/sign-only PDF so the next fetch retries vault/project sealed sources. */
+export async function deleteNotarizedPdfBytesCache(projectUuid: string): Promise<void> {
+	const key = sanitizeProjectUuid(projectUuid)
+	if (!key) return
+	memory.delete(key)
+	try {
+		await fs.unlink(path.join(cacheDir(), `${key}.pdf`))
+	} catch {
+		/* ignore missing file */
+	}
+}

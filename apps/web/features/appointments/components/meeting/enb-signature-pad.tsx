@@ -1,86 +1,85 @@
 "use client"
 
 import * as React from "react"
-import dynamic from "next/dynamic"
+import SignatureCanvas from "react-signature-canvas"
 
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-
-import "@syncfusion/ej2-base/styles/material.css"
-import "@syncfusion/ej2-inputs/styles/material.css"
-
-const SignatureComponent = dynamic(
-	() => import("@syncfusion/ej2-react-inputs").then(m => m.SignatureComponent),
-	{ ssr: false }
-)
+import { normalizeEnbSignatureCanvas } from "@/features/appointments/lib/normalize-enb-signature-image"
 
 export type EnbSignaturePadHandle = {
 	getSignatureDataUrl: () => string | null
 	clear: () => void
 }
 
+const PAD_BACKGROUND = "#000000"
+/** Light ink on dark pad while drawing; export normalizes to black on white for storage. */
+const PEN_COLOR = "#f8fafc"
+
 export const EnbSignaturePad = React.forwardRef<
 	EnbSignaturePadHandle,
-	{ disabled?: boolean; className?: string; padHeight?: number }
->(function EnbSignaturePad({ disabled, className, padHeight = 140 }, ref) {
-	const signatureRef = React.useRef<any>(null)
-	const [ready, setReady] = React.useState(false)
+	{
+		disabled?: boolean
+		className?: string
+		padHeight?: number
+		/** Bump when a parent dialog opens so the canvas sizes after layout. */
+		layoutKey?: string | number | boolean | null
+	}
+>(function EnbSignaturePad({ disabled, className, padHeight = 140, layoutKey = null }, ref) {
+	const padRef = React.useRef<SignatureCanvas | null>(null)
+	const padInstanceKey = String(layoutKey ?? "default")
 
-	React.useEffect(() => {
-		setReady(true)
+	const clearPad = React.useCallback(() => {
+		padRef.current?.clear()
 	}, [])
 
 	React.useImperativeHandle(ref, () => ({
 		getSignatureDataUrl: () => {
-			const instance = signatureRef.current
-			if (!instance) return null
-			if (typeof instance.isEmpty === "function" && instance.isEmpty()) return null
-			const data = instance.getSignature?.("Png")
-			return typeof data === "string" && data.length > 32 ? data : null
+			const pad = padRef.current
+			if (!pad || pad.isEmpty()) return null
+			const normalized = normalizeEnbSignatureCanvas(pad.getCanvas())
+			return normalized && normalized.length > 32 ? normalized : null
 		},
-		clear: () => {
-			signatureRef.current?.clear?.()
-		},
+		clear: clearPad,
 	}))
 
 	return (
 		<div className={cn("space-y-2", className)}>
-			<p className="text-muted-foreground text-xs">Draw your signature below</p>
+			<p className="text-muted-foreground text-sm">Draw your signature below</p>
 			<div
 				className={cn(
-					"border-border bg-background overflow-hidden rounded-md border",
+					"border-border w-full overflow-hidden rounded-md border bg-black",
 					disabled && "pointer-events-none opacity-60"
 				)}
+				style={{ height: padHeight, backgroundColor: PAD_BACKGROUND }}
 			>
-				{ready ? (
-					<SignatureComponent
-						ref={signatureRef}
-						id="enb-signature-pad"
-						height={`${padHeight}px`}
-						width="100%"
-						strokeColor="#111827"
-						backgroundColor="#ffffff"
-						minStrokeWidth={0.5}
-						maxStrokeWidth={2.5}
-						velocity={0.7}
-					/>
-				) : (
-					<div
-						className="text-muted-foreground flex items-center justify-center text-xs"
-						style={{ height: padHeight }}
-					>
-						Loading signature pad…
-					</div>
-				)}
+				<SignatureCanvas
+					key={padInstanceKey}
+					ref={padRef}
+					penColor={PEN_COLOR}
+					backgroundColor={PAD_BACKGROUND}
+					minWidth={0.5}
+					maxWidth={2.5}
+					velocityFilterWeight={0.7}
+					canvasProps={{
+						className: "block w-full touch-none bg-black",
+						style: {
+							width: "100%",
+							height: padHeight,
+							backgroundColor: PAD_BACKGROUND,
+							display: "block",
+						},
+						"aria-label": "Signature pad",
+					}}
+				/>
 			</div>
 			<div className="flex justify-end">
 				<Button
 					type="button"
 					variant="ghost"
 					size="sm"
-					className="text-xs"
 					disabled={disabled}
-					onClick={() => signatureRef.current?.clear?.()}
+					onClick={clearPad}
 				>
 					Clear signature
 				</Button>

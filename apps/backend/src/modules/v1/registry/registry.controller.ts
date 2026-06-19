@@ -4,13 +4,16 @@ import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
+import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 import { env } from "@/config/env.config"
 import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
 
+import { AppointmentsService } from "../appointments/appointments.service"
 import { applyCommonScenario, applyDelay, getMockScenario } from "../mock-data/mock-scenario.util"
+import { EnbAccessPaymentService } from "../enb-access/enb-access-payment.service"
 import { RegistryService } from "./registry.service"
 
 /**
@@ -53,7 +56,9 @@ async function resolveRegistryEnpUserId(
 export class RegistryController {
 	constructor(
 		private readonly service: RegistryService,
-		private readonly rateLimit: SlidingWindowRateLimitService
+		private readonly appointments: AppointmentsService,
+		private readonly rateLimit: SlidingWindowRateLimitService,
+		private readonly enbAccessPayments: EnbAccessPaymentService
 	) {}
 
 	@Implement(v1.registry.list)
@@ -68,7 +73,23 @@ export class RegistryController {
 			} catch {
 				/* best-effort: latest ended meeting may have been missed at end-session */
 			}
+			try {
+				await this.appointments.repairCompletedIenQuicksignAppointmentsForEnp(enpUserId)
+			} catch {
+				/* best-effort: IEN review QuickSign may have completed ENB without ending the appointment */
+			}
 			return this.service.findAllForEnp(enpUserId)
+		})
+	}
+
+	/** Register before `get` (`/registry/:id`) so `enb-access-requests` is not treated as an act id. */
+	@Implement(v1.registry.listEnbAccessRequests)
+	async listEnbAccessRequests(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.listEnbAccessRequests).handler(async ({ context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			applyCommonScenario(getMockScenario(req), "ENB Access Requests")
+			await this.enbAccessPayments.syncPendingOnlinePaymentsForEnp(enpUserId)
+			return this.service.listEnbAccessRequests(enpUserId)
 		})
 	}
 
@@ -167,15 +188,6 @@ export class RegistryController {
 		})
 	}
 
-	@Implement(v1.registry.listEnbAccessRequests)
-	async listEnbAccessRequests(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.registry.listEnbAccessRequests).handler(async ({ context }) => {
-			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
-			applyCommonScenario(getMockScenario(req), "ENB Access Requests")
-			return this.service.listEnbAccessRequests(enpUserId)
-		})
-	}
-
 	@Implement(v1.registry.createEnbAccessRequest)
 	@AuditEvent({
 		eventType: "registry.enb_access_request_created",
@@ -198,7 +210,7 @@ export class RegistryController {
 		return implement(v1.registry.decideEnbAccessRequest).handler(async ({ input, context }) => {
 			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
 			applyCommonScenario(getMockScenario(req), "ENB Access Request")
-			return this.service.decideEnbAccessRequest(enpUserId, input)
+			return runOrpcHandler(() => this.service.decideEnbAccessRequest(enpUserId, input))
 		})
 	}
 
@@ -221,6 +233,19 @@ export class RegistryController {
 			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
 			applyCommonScenario(getMockScenario(req), "Protest Proceedings")
 			return this.service.upsertProtestProceedings(enpUserId, input)
+		})
+	}
+
+	@Implement(v1.registry.submitMonthlyNotarialBook)
+	@AuditEvent({
+		eventType: "registry.monthly_book_submit_requested",
+		targetTable: "registry_acts",
+	})
+	async submitMonthlyNotarialBook(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.submitMonthlyNotarialBook).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			applyCommonScenario(getMockScenario(req), "Monthly Notarial Book Submit")
+			return this.service.submitMonthlyNotarialBook(enpUserId, input)
 		})
 	}
 }

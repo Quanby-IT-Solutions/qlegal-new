@@ -1,7 +1,7 @@
 import { Controller, UseGuards } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
-import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
+import { AllowAnonymous, Session, type UserSession } from "@thallesp/nestjs-better-auth"
 
 import { v1 } from "@/config/api-versions.config"
 import { Roles } from "@/shared/decorators/roles.decorator"
@@ -59,6 +59,25 @@ export class MaintenanceController {
 			const userId = session.user?.id
 			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			return this.service.listForUser(userId, input)
+		})
+	}
+
+	@Implement(v1.maintenance.getStatus)
+	@AllowAnonymous()
+	async getStatus() {
+		return implement(v1.maintenance.getStatus).handler(async () => {
+			return this.service.getMode()
+		})
+	}
+
+	@Implement(v1.maintenance.setMode)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("admin", "super_admin")
+	async setMode(@Session() session: UserSession) {
+		return implement(v1.maintenance.setMode).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setMode(input, actorId)
 		})
 	}
 }

@@ -11,6 +11,7 @@ import {
 	type ListIenAttestationsResponse,
 	type NotarialAttestationActType,
 	type ResolveIenSignUrlResponse,
+	type SigningMode,
 } from "@repo/contracts"
 import {
 	appointments,
@@ -28,6 +29,7 @@ import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
+import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
 
 type AppointmentRow = typeof appointments.$inferSelect
 
@@ -74,6 +76,7 @@ export class IenAttestationService {
 			notarizationType: actType,
 			sessionMode: "in_person",
 			role: "enp",
+			signingMode: project.signingMode,
 		})
 		const now = new Date()
 		await db
@@ -161,6 +164,7 @@ export class IenAttestationService {
 			notarizationType: apt.notarizationType,
 			sessionMode: apt.sessionMode,
 			role,
+			signingMode: project.signingMode,
 		})
 		const now = new Date()
 		await db
@@ -195,6 +199,25 @@ export class IenAttestationService {
 		return this.buildListResponse(project, await this.loadAttestationRows(project.id), apt)
 	}
 
+	/** Records a notarial attestation when required; no-op if already recorded or not applicable. */
+	async recordAppointmentAttestationIfRequired(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		documentFileId: string,
+		role: IenAttestationRole
+	): Promise<void> {
+		if (!ctx?.userId) return
+
+		const apt = await this.loadAppointment(appointmentId)
+		if (!this.isAttestationRequired(apt)) return
+
+		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
+		const rows = await this.loadAttestationRows(project.id)
+		if (rows.some(r => r.userId === ctx.userId && r.role === role)) return
+
+		await this.recordAppointmentAttestation(ctx, appointmentId, documentFileId, role)
+	}
+
 	async resolveSignUrl(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
@@ -221,6 +244,21 @@ export class IenAttestationService {
 				attestationRequired: true,
 				attestationComplete: false,
 			}
+		}
+
+		if (role === "enp") {
+			await this.assertPrincipalSignedBeforeEnp(appointmentId, documentFileId)
+		}
+
+		// Re-checked server-side so the client cannot skip the UI gate by calling resolve directly.
+		const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
+		if (!gateOpen) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					role === "enp"
+						? "Complete your in-person presence check (liveness + location) before opening the notary signing session."
+						: "Complete your in-person presence check (liveness + location) before opening the document to sign.",
+			})
 		}
 
 		const signDocumentUrl = await this.resolveDoconchainSignUrl(project, apt, role, ctx.userId)
@@ -273,6 +311,29 @@ export class IenAttestationService {
 		}
 	}
 
+	private async assertPrincipalSignedBeforeEnp(
+		appointmentId: string,
+		documentFileId: string
+	): Promise<void> {
+		const [principal] = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerRole, "principal")
+				)
+			)
+			.limit(1)
+
+		if (!principal || principal.status !== "signed") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Wait for the principal to finish signing before opening your notary signing link",
+			})
+		}
+	}
+
 	async linkProjectAttestationsToAppointment(
 		projectId: string,
 		appointmentId: string
@@ -291,14 +352,37 @@ export class IenAttestationService {
 		notarizationType: NotarialAttestationActType
 		sessionMode: AppointmentRow["sessionMode"]
 		role: IenAttestationRole
+		signingMode: SigningMode
 	}): string {
 		const text = notarialAttestationTextFor({
 			notarizationType: args.notarizationType,
 			sessionMode: args.sessionMode,
 			role: args.role,
-			signingMode: "live",
+			signingMode: args.signingMode,
 		})
 		if (!text) {
+			if (
+				args.signingMode === "pre_signed" &&
+				(args.notarizationType === "jurat" ||
+					args.notarizationType === "signature_witnessing" ||
+					args.notarizationType === "copy_certification")
+			) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Pre-signed notarization is not available for this notarial act",
+				})
+			}
+			// Some roles have no pre-signed-specific statement (e.g. the ENP for a pre-signed
+			// acknowledgment). The ENP's notarial certification still applies, so fall back to the
+			// live certificate for that role rather than blocking the act.
+			if (args.signingMode === "pre_signed") {
+				const liveText = notarialAttestationTextFor({
+					notarizationType: args.notarizationType,
+					sessionMode: args.sessionMode,
+					role: args.role,
+					signingMode: "live",
+				})
+				if (liveText) return liveText
+			}
 			throw new ORPCError("BAD_REQUEST", {
 				message: `No notarial attestation text is configured for role ${args.role}`,
 			})
@@ -369,6 +453,7 @@ export class IenAttestationService {
 			})),
 			requiredRoles,
 			attestationRequired,
+			signingMode: project.signingMode,
 		}
 	}
 
@@ -466,8 +551,9 @@ export class IenAttestationService {
 	}
 
 	/**
-	 * Meeting uploads create `quicksign_projects` with `appointmentId` null until finalize;
-	 * signing/plotting resolves by ENP + file id (see `MeetingSignersService.loadQuicksignProjectForDocument`).
+	 * Meeting uploads create `quicksign_projects` with `appointmentId` null so multiple
+	 * instruments per appointment are allowed (`appointment_id` is unique on that table).
+	 * Resolve by ENP + file id (see `MeetingSignersService.loadQuicksignProjectForDocument`).
 	 */
 	private async loadProjectForAppointmentDocument(apt: AppointmentRow, documentFileId: string) {
 		const [project] = await db
@@ -486,14 +572,6 @@ export class IenAttestationService {
 		}
 		if (project.appointmentId && project.appointmentId !== apt.id) {
 			throw new ORPCError("NOT_FOUND", { message: "QuickSign project not found for this document" })
-		}
-		if (!project.appointmentId) {
-			const now = new Date()
-			await db
-				.update(quicksignProjects)
-				.set({ appointmentId: apt.id, updatedAt: now })
-				.where(eq(quicksignProjects.id, project.id))
-			return { ...project, appointmentId: apt.id, updatedAt: now }
 		}
 		return project
 	}

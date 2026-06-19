@@ -1,7 +1,8 @@
 import type { Metadata } from "next"
+import { Suspense } from "react"
 
 import { PageHeader } from "@/core/components/page-header"
-import { EnbAccessRequestContent } from "@/features/enb-access/components/enb-access-request-content"
+import { EnbAccessPageContent } from "@/features/enb-access/components/enb-access-page-content"
 
 export const metadata: Metadata = {
 	title: "ENB Access",
@@ -12,9 +13,11 @@ export default function EnbAccessPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Electronic Notarial Book access"
-				description="Virtually request to inspect or copy ENB entries through the ENF. Your notary will review and decide on each request."
+				description="Review inspect, copy, and certified true copy requests, or submit a virtual ENB access request through the ENF."
 			/>
-			<EnbAccessRequestContent />
+			<Suspense fallback={<p className="text-muted-foreground text-sm">Loading…</p>}>
+				<EnbAccessPageContent />
+			</Suspense>
 		</div>
 	)
 }
