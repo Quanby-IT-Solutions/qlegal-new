@@ -1361,7 +1361,6 @@ export const documentReviewRequests = createTable(
 			.references(() => users.id, { onDelete: "restrict" }),
 		enpUserId: t
 			.text("enp_user_id")
-			.notNull()
 			.references(() => users.id, { onDelete: "restrict" }),
 		title: t.text("title").notNull(),
 		note: t.text("note"),
@@ -1383,7 +1382,15 @@ export const documentReviewRequests = createTable(
 			.text("status")
 			.notNull()
 			.default("pending")
-			.$type<"pending" | "quote_sent" | "approved" | "rejected" | "declined" | "cancelled">(),
+			.$type<
+				| "open"
+				| "pending"
+				| "quote_sent"
+				| "approved"
+				| "rejected"
+				| "declined"
+				| "cancelled"
+			>(),
 		/** Optional ISO timestamps the client suggests; ENP is not forced to pick one */
 		proposedSlots: t
 			.jsonb("proposed_slots")

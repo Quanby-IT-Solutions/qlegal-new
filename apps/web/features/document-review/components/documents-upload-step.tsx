@@ -6,7 +6,7 @@ import { toast } from "sonner"
 import { Button } from "@/core/components/ui/button"
 import { Card } from "@/core/components/ui/card"
 import { Progress } from "@/core/components/ui/progress"
-import { uploadDocumentReviewFile } from "@/features/appointments/lib/upload-appointment-file"
+import { uploadDocumentReviewFile, uploadOpenDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 
 import { formatBytes, MAX_DOCUMENT_FILES } from "../lib/constants"
 
@@ -18,7 +18,8 @@ export interface UploadedDocument {
 }
 
 interface DocumentsUploadStepProps {
-	notaryId: string | null
+	/** When omitted, files upload to the open principal pool (no notary picked yet). */
+	notaryId?: string | null
 	uploaded: UploadedDocument[]
 	onChange: (next: UploadedDocument[] | ((prev: UploadedDocument[]) => UploadedDocument[])) => void
 	onUploadingChange?: (uploading: boolean) => void
@@ -40,10 +41,6 @@ export function DocumentsUploadStep({
 
 	async function handleFiles(fileList: FileList | null) {
 		if (!fileList || fileList.length === 0) return
-		if (!notaryId) {
-			toast.error("Pick a notary in the previous step before uploading documents.")
-			return
-		}
 		const remaining = MAX_DOCUMENT_FILES - uploaded.length
 		if (remaining <= 0) {
 			toast.error(`You can upload at most ${MAX_DOCUMENT_FILES} files per request.`)
@@ -58,7 +55,9 @@ export function DocumentsUploadStep({
 				const bump = setInterval(() => {
 					setBusy(prev => (prev ? { ...prev, progress: Math.min(prev.progress + 7, 85) } : null))
 				}, 200)
-				const { fileObjectId } = await uploadDocumentReviewFile({ file, notaryId })
+				const { fileObjectId } = notaryId
+					? await uploadDocumentReviewFile({ file, notaryId })
+					: await uploadOpenDocumentFile({ file })
 				clearInterval(bump)
 				setBusy({ name: file.name, progress: 100 })
 				const next: UploadedDocument = {

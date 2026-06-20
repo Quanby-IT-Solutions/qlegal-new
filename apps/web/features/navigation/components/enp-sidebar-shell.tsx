@@ -103,7 +103,7 @@ const enpNotifications: Notification[] = [
 const enpQuickActions = [
 	{
 		label: "Review Document Requests",
-		href: "/document-reviews" as Route,
+		href: "/appointments?tab=uploads" as Route,
 		icon: Edit02Icon,
 	},
 	{
@@ -127,7 +127,6 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
 	"/appointments": Calendar03FreeIcons,
 	"/recordings": CameraVideoFreeIcons,
-	"/document-reviews": Edit02Icon,
 	"/registry": Shield01FreeIcons,
 	"/quicksign": SignatureFreeIcons,
 	"/messages": Message01FreeIcons,

@@ -43,6 +43,7 @@ export function formatSlotIso(iso: string): string {
 }
 
 export type ReviewRequestStatus =
+	| "open"
 	| "pending"
 	| "quote_sent"
 	| "approved"
@@ -57,6 +58,8 @@ export function reviewStatusLabel(
 	approvedPath?: ReviewApprovedPath
 ): string {
 	switch (status) {
+		case "open":
+			return "Awaiting notary"
 		case "pending":
 			return "Awaiting review"
 		case "quote_sent":
@@ -76,6 +79,7 @@ export const REVIEW_STATUS_VARIANT: Record<
 	ReviewRequestStatus,
 	"default" | "secondary" | "outline" | "destructive"
 > = {
+	open: "secondary",
 	pending: "outline",
 	quote_sent: "secondary",
 	approved: "default",

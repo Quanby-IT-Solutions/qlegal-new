@@ -9,6 +9,7 @@ import {
 import { TimestampFields } from "../shared/schemas.js"
 
 export const DocumentReviewRequestStatusEnum = z.enum([
+	"open",
 	"pending",
 	"quote_sent",
 	"approved",
@@ -47,8 +48,8 @@ export const DocumentReviewRequestSchema = z.object({
 	id: z.string(),
 	clientId: z.string(),
 	clientName: z.string(),
-	enpId: z.string(),
-	enpName: z.string(),
+	enpId: z.string().nullable(),
+	enpName: z.string().nullable(),
 	title: z.string(),
 	note: z.string().nullable(),
 	notarizationType: AppointmentNotarizationTypeEnum.nullable(),
@@ -73,7 +74,8 @@ export const DocumentReviewRequestSchema = z.object({
 })
 
 export const CreateDocumentReviewRequestSchema = z.object({
-	enpId: z.string().min(1),
+	/** When omitted, the upload is posted to the open pool for any certified ENP to claim. */
+	enpId: z.string().min(1).optional(),
 	title: z.string().min(1).max(255),
 	note: z.string().max(2000).optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),

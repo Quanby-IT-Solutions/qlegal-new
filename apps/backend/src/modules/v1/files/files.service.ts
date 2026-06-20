@@ -11,11 +11,15 @@ import type { Express, Response } from "express"
 import {
 	appointmentDocuments,
 	appointments,
+	clientProfiles,
 	commissionHearingRooms,
+	documentReviewRequestFiles,
+	documentReviewRequests,
 	enpCommissionApplicationDocuments,
 	enpCommissionApplications,
 	enpProfiles,
 	fileObjects,
+	subOrgs,
 	users,
 } from "@repo/db/schema"
 
@@ -37,6 +41,14 @@ function safeOriginalName(name: string): string {
 		.replace(/[^\w.\-]+/g, "_")
 		.slice(0, 200)
 	return base.length > 0 ? base : "upload.bin"
+}
+
+function splitClientDisplayName(name: string): { firstName: string; lastName: string } {
+	const trimmed = name.trim()
+	const parts = trimmed.split(/\s+/).filter(Boolean)
+	if (parts.length === 0) return { firstName: "Client", lastName: "." }
+	if (parts.length === 1) return { firstName: parts[0]!, lastName: "." }
+	return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") }
 }
 
 async function sha256File(filePath: string): Promise<string> {
@@ -188,6 +200,89 @@ export class FilesService {
 		})
 	}
 
+	/**
+	 * Principal open-pool upload: stores under the client's personal sub-org so any
+	 * certified ENP can view after the request is posted (via document-review access).
+	 */
+	async uploadOpenDocumentForClient(args: {
+		userId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const subOrgId = await this.ensureClientPersonalSubOrgId(args.userId)
+		return this.uploadMultipart({
+			subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "appointment_attachment",
+		})
+	}
+
+	private async ensureClientPersonalSubOrgId(clientUserId: string): Promise<string> {
+		const [client] = await db
+			.select({
+				subOrgId: clientProfiles.subOrgId,
+				firstName: clientProfiles.firstName,
+				lastName: clientProfiles.lastName,
+			})
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, clientUserId))
+			.limit(1)
+
+		if (client?.subOrgId) return client.subOrgId
+
+		const [user] = await db
+			.select({ name: users.name })
+			.from(users)
+			.where(and(eq(users.id, clientUserId), isNull(users.deletedAt)))
+			.limit(1)
+
+		const displayName =
+			client && `${client.firstName} ${client.lastName}`.trim()
+				? `${client.firstName} ${client.lastName}`.trim()
+				: (user?.name?.trim() ?? "Client")
+
+		const now = new Date()
+		const [subOrg] = await db
+			.insert(subOrgs)
+			.values({
+				ownerId: clientUserId,
+				name: `${displayName} documents`,
+				kind: "personal",
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning({ id: subOrgs.id })
+
+		if (!subOrg?.id) {
+			throw new BadRequestException("Could not create document storage for your account")
+		}
+
+		if (client) {
+			await db
+				.update(clientProfiles)
+				.set({ subOrgId: subOrg.id, updatedAt: now })
+				.where(eq(clientProfiles.userId, clientUserId))
+		} else {
+			const { firstName, lastName } = splitClientDisplayName(displayName)
+			await db
+				.insert(clientProfiles)
+				.values({
+					userId: clientUserId,
+					firstName,
+					lastName,
+					subOrgId: subOrg.id,
+					updatedAt: now,
+				})
+				.onConflictDoUpdate({
+					target: clientProfiles.userId,
+					set: { subOrgId: subOrg.id, updatedAt: now },
+				})
+		}
+
+		return subOrg.id
+	}
+
 	async uploadCommissionOpposition(args: {
 		hearingRoomId: string
 		userId: string
@@ -308,6 +403,39 @@ export class FilesService {
 					return row
 				}
 				if (ctx.role === "sub_org_admin" && ctx.subOrgIds.includes(application.subOrgId)) {
+					return row
+				}
+			}
+		}
+
+		const [reviewLink] = await db
+			.select({
+				clientUserId: documentReviewRequests.clientUserId,
+				enpUserId: documentReviewRequests.enpUserId,
+				status: documentReviewRequests.status,
+			})
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(eq(documentReviewRequestFiles.fileObjectId, fileId))
+			.limit(1)
+
+		if (reviewLink) {
+			if (reviewLink.clientUserId === ctx.userId) {
+				return row
+			}
+			if (reviewLink.enpUserId === ctx.userId) {
+				return row
+			}
+			if (reviewLink.status === "open" && !reviewLink.enpUserId) {
+				const [enp] = await db
+					.select({ certificateStatus: enpProfiles.certificateStatus })
+					.from(enpProfiles)
+					.where(eq(enpProfiles.userId, ctx.userId))
+					.limit(1)
+				if (enp?.certificateStatus === "certified") {
 					return row
 				}
 			}

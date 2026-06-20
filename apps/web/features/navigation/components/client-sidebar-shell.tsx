@@ -97,6 +97,11 @@ const clientNotifications: Notification[] = [
 
 const clientQuickActions = [
 	{
+		label: "Upload a Document",
+		href: "/upload-document" as Route,
+		icon: Upload04Icon,
+	},
+	{
 		label: "Legal Templates",
 		href: "/legal-templates" as Route,
 		icon: Edit02Icon,
@@ -115,7 +120,6 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/upload-document": Upload04Icon,
 	"/appointments": Calendar03FreeIcons,
 	"/recordings": CameraVideoFreeIcons,
-	"/document-reviews": Edit02Icon,
 	"/signed": SignatureFreeIcons,
 	"/enb-access": Shield01FreeIcons,
 	"/messages": Message01FreeIcons,

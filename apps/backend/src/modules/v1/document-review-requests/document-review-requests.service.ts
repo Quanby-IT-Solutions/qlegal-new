@@ -43,6 +43,17 @@ import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { QuicksignService } from "../quicksign/quicksign.service"
 
+type DocumentReviewRequestRow = typeof documentReviewRequests.$inferSelect
+
+function requireAssignedEnpUserId(row: DocumentReviewRequestRow): string {
+	if (!row.enpUserId) {
+		throw new ORPCError("BAD_REQUEST", {
+			message: "This upload has no assigned notary yet",
+		})
+	}
+	return row.enpUserId
+}
+
 function splitDisplayName(name: string): { firstName: string; lastName: string } {
 	const trimmed = name.trim()
 	const parts = trimmed.split(/\s+/).filter(Boolean)
@@ -96,15 +107,25 @@ export class DocumentReviewRequestsService {
 	async list(ctx: QlegalSessionContext | null): Promise<DocumentReviewRequest[]> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
-		const rows = await db
-			.select()
-			.from(documentReviewRequests)
-			.where(
-				or(
+		const canBrowseOpenPool = await this.userIsCertifiedEnp(ctx.userId)
+		const visibility = canBrowseOpenPool
+			? or(
+					eq(documentReviewRequests.clientUserId, ctx.userId),
+					eq(documentReviewRequests.enpUserId, ctx.userId),
+					and(
+						isNull(documentReviewRequests.enpUserId),
+						eq(documentReviewRequests.status, "open")
+					)
+				)
+			: or(
 					eq(documentReviewRequests.clientUserId, ctx.userId),
 					eq(documentReviewRequests.enpUserId, ctx.userId)
 				)
-			)
+
+		const rows = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(visibility)
 			.orderBy(desc(documentReviewRequests.createdAt))
 
 		return this.shapeMany(rows)
@@ -120,7 +141,7 @@ export class DocumentReviewRequestsService {
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
 
-		this.assertAccess(ctx, row)
+		await this.assertAccessOrOpenPool(ctx, row)
 		return (await this.shapeMany([row]))[0]!
 	}
 
@@ -170,22 +191,33 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("FORBIDDEN", { message: clientGovId.detail })
 		}
 
-		const [enp] = await db
-			.select()
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, input.enpId))
-			.limit(1)
-		if (!enp || enp.certificateStatus !== "certified") {
-			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
-		}
+		const targetEnpId = input.enpId?.trim() || null
+		let selectedDocTypes: Awaited<
+			ReturnType<EnpDocumentTypesService["resolveAndValidateSelection"]>
+		> = []
 
-		const documentTypeIds = input.documentTypeIds ?? []
-		const selectedDocTypes = documentTypeIds.length
-			? await this.enpDocTypes.resolveAndValidateSelection({
-					enpId: input.enpId,
-					documentTypeIds,
-				})
-			: []
+		if (targetEnpId) {
+			const [enp] = await db
+				.select()
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, targetEnpId))
+				.limit(1)
+			if (!enp || enp.certificateStatus !== "certified") {
+				throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
+			}
+
+			const documentTypeIds = input.documentTypeIds ?? []
+			selectedDocTypes = documentTypeIds.length
+				? await this.enpDocTypes.resolveAndValidateSelection({
+						enpId: targetEnpId,
+						documentTypeIds,
+					})
+				: []
+		} else if ((input.documentTypeIds ?? []).length > 0) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Document types can only be selected when sending to a specific notary",
+			})
+		}
 
 		await this.assertClientUploadFiles(
 			ctx.userId,
@@ -213,12 +245,12 @@ export class DocumentReviewRequestsService {
 			.insert(documentReviewRequests)
 			.values({
 				clientUserId: ctx.userId,
-				enpUserId: input.enpId,
+				enpUserId: targetEnpId,
 				title: input.title.trim(),
 				note: input.note?.trim() || null,
 				notarizationType: input.notarizationType ?? null,
 				sessionMode: input.sessionMode,
-				status: "pending",
+				status: targetEnpId ? "pending" : "open",
 				proposedSlots,
 				createdAt: now,
 				updatedAt: now,
@@ -249,12 +281,62 @@ export class DocumentReviewRequestsService {
 			)
 		}
 
-		this.events.emitToUser(input.enpId, "document-review:pending", {
-			reviewRequestId: inserted.id,
-			clientId: ctx.userId,
-		})
+		if (targetEnpId) {
+			this.events.emitToUser(targetEnpId, "document-review:pending", {
+				reviewRequestId: inserted.id,
+				clientId: ctx.userId,
+			})
+		} else {
+			await this.notifyCertifiedEnpsOfOpenUpload(inserted.id, ctx.userId)
+		}
 
 		return (await this.shapeMany([inserted]))[0]!
+	}
+
+	async claim(ctx: QlegalSessionContext | null, id: string): Promise<DocumentReviewRequest> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const certified = await this.userIsCertifiedEnp(ctx.userId)
+		if (!certified) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only certified Electronic Notaries can claim open uploads",
+			})
+		}
+
+		const commission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+		if (!commission.ok) {
+			throw new ORPCError("FORBIDDEN", { message: commission.detail })
+		}
+
+		const now = new Date()
+		const [updated] = await db
+			.update(documentReviewRequests)
+			.set({
+				enpUserId: ctx.userId,
+				status: "pending",
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(documentReviewRequests.id, id),
+					eq(documentReviewRequests.status, "open"),
+					isNull(documentReviewRequests.enpUserId)
+				)
+			)
+			.returning()
+
+		if (!updated) {
+			throw new ORPCError("CONFLICT", {
+				message: "This upload was already claimed or is no longer available",
+			})
+		}
+
+		this.events.emitToUser(updated.clientUserId, "document-review:updated", {
+			reviewRequestId: updated.id,
+			status: "pending",
+		})
+
+		return (await this.shapeMany([updated]))[0]!
 	}
 
 	async approve(
@@ -325,7 +407,7 @@ export class DocumentReviewRequestsService {
 		]
 		if (quoteEnpTypeIds.length) {
 			const catalogRows = await this.enpDocTypes.resolveAndValidateSelection({
-				enpId: row.enpUserId,
+				enpId: requireAssignedEnpUserId(row),
 				documentTypeIds: quoteEnpTypeIds,
 			})
 			for (const catalogRow of catalogRows) enpCatalogTypeIds.add(catalogRow.id)
@@ -410,6 +492,7 @@ export class DocumentReviewRequestsService {
 				message: "Only review requests with a sent quote can be accepted",
 			})
 		}
+		const enpUserId = requireAssignedEnpUserId(row)
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
 		const primaryNotarizationType =
 			row.notarizationType ??
@@ -429,7 +512,7 @@ export class DocumentReviewRequestsService {
 				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Appointment create failed" })
 			}
 
-			this.events.emitToUser(row.enpUserId, "document-review:updated", {
+			this.events.emitToUser(enpUserId, "document-review:updated", {
 				reviewRequestId: row.id,
 				status: "approved",
 				appointmentId: result.appointment.id,
@@ -438,14 +521,14 @@ export class DocumentReviewRequestsService {
 			return result
 		}
 
-		const enpCtx = await this.buildEnpSessionContext(row.enpUserId)
+		const enpCtx = await this.buildEnpSessionContext(enpUserId)
 		const result = await this.approveForQuicksign(enpCtx, {
 			id: row.id,
 			approvalPath: "quicksign",
 			notarizationType: primaryNotarizationType,
 		})
 
-		this.events.emitToUser(row.enpUserId, "document-review:updated", {
+		this.events.emitToUser(enpUserId, "document-review:updated", {
 			reviewRequestId: row.id,
 			status: "approved",
 			quicksignProjectId: result.quicksign?.quicksignProjectId,
@@ -495,7 +578,7 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to decline quote" })
 		}
 
-		this.events.emitToUser(row.enpUserId, "document-review:updated", {
+		this.events.emitToUser(requireAssignedEnpUserId(row), "document-review:updated", {
 			reviewRequestId: row.id,
 			status: "declined",
 		})
@@ -578,7 +661,7 @@ export class DocumentReviewRequestsService {
 	}
 
 	private async createRenMeetingFromReview(
-		row: typeof documentReviewRequests.$inferSelect,
+		row: DocumentReviewRequestRow,
 		input: {
 			scheduledAt: Date
 			durationMinutes: number
@@ -606,11 +689,13 @@ export class DocumentReviewRequestsService {
 			.from(documentReviewRequestDocumentTypes)
 			.where(eq(documentReviewRequestDocumentTypes.reviewRequestId, row.id))
 
+		const enpUserId = requireAssignedEnpUserId(row)
+
 		const [createdAppt] = await db
 			.insert(appointments)
 			.values({
 				clientUserId: row.clientUserId,
-				enpUserId: row.enpUserId,
+				enpUserId,
 				title: row.title,
 				description: row.note,
 				status: "confirmed",
@@ -681,7 +766,7 @@ export class DocumentReviewRequestsService {
 			.from(users)
 			.where(eq(users.id, row.clientUserId))
 			.limit(1)
-		const enpName = await this.loadDisplayName(row.enpUserId)
+		const enpName = await this.loadDisplayName(enpUserId)
 		if (clientUser?.email) {
 			try {
 				const clientName = await this.loadDisplayName(row.clientUserId)
@@ -809,7 +894,7 @@ export class DocumentReviewRequestsService {
 			.where(eq(documentReviewRequests.id, id))
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
-		if (row.enpUserId !== ctx.userId) {
+		if (!row.enpUserId || row.enpUserId !== ctx.userId) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Only the assigned ENP can reject this request",
 			})
@@ -878,9 +963,9 @@ export class DocumentReviewRequestsService {
 		if (row.clientUserId !== ctx.userId) {
 			throw new ORPCError("FORBIDDEN", { message: "Only the client can cancel this request" })
 		}
-		if (row.status !== "pending" && row.status !== "quote_sent") {
+		if (row.status !== "pending" && row.status !== "quote_sent" && row.status !== "open") {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Only pending or quote-sent requests can be cancelled",
+				message: "Only open, pending, or quote-sent requests can be cancelled",
 			})
 		}
 
@@ -895,10 +980,12 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to cancel review request" })
 		}
 
-		this.events.emitToUser(row.enpUserId, "document-review:updated", {
-			reviewRequestId: row.id,
-			status: "cancelled",
-		})
+		if (row.enpUserId) {
+			this.events.emitToUser(row.enpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: "cancelled",
+			})
+		}
 
 		return (await this.shapeMany([updated]))[0]!
 	}
@@ -913,7 +1000,7 @@ export class DocumentReviewRequestsService {
 			.where(eq(documentReviewRequests.id, reviewId))
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${reviewId} not found` })
-		if (row.enpUserId !== ctx.userId) {
+		if (!row.enpUserId || row.enpUserId !== ctx.userId) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Only the assigned ENP can approve this request",
 			})
@@ -1149,14 +1236,52 @@ export class DocumentReviewRequestsService {
 		}
 	}
 
+	private async userIsCertifiedEnp(userId: string): Promise<boolean> {
+		const [enp] = await db
+			.select({ certificateStatus: enpProfiles.certificateStatus })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		return enp?.certificateStatus === "certified"
+	}
+
+	private async notifyCertifiedEnpsOfOpenUpload(
+		reviewRequestId: string,
+		clientId: string
+	): Promise<void> {
+		const enpRows = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(and(eq(enpProfiles.certificateStatus, "certified"), isNull(users.deletedAt)))
+
+		for (const enp of enpRows) {
+			this.events.emitToUser(enp.userId, "document-review:open", {
+				reviewRequestId,
+				clientId,
+			})
+		}
+	}
+
 	private assertAccess(
 		ctx: QlegalSessionContext,
 		row: typeof documentReviewRequests.$inferSelect
 	): void {
-		const ok = ctx.userId === row.clientUserId || ctx.userId === row.enpUserId
-		if (!ok) {
-			throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
+		if (ctx.userId === row.clientUserId) return
+		if (row.enpUserId && ctx.userId === row.enpUserId) return
+		throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
+	}
+
+	private async assertAccessOrOpenPool(
+		ctx: QlegalSessionContext,
+		row: typeof documentReviewRequests.$inferSelect
+	): Promise<void> {
+		if (ctx.userId === row.clientUserId) return
+		if (row.enpUserId && ctx.userId === row.enpUserId) return
+		if (row.status === "open" && !row.enpUserId && (await this.userIsCertifiedEnp(ctx.userId))) {
+			return
 		}
+		throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
 	}
 
 	private async assertClientUploadFiles(clientUserId: string, fileIds: string[]): Promise<void> {
@@ -1230,7 +1355,11 @@ export class DocumentReviewRequestsService {
 	): Promise<DocumentReviewRequest[]> {
 		if (!rows.length) return []
 
-		const userIds = [...new Set(rows.flatMap(r => [r.clientUserId, r.enpUserId]))]
+		const userIds = [
+			...new Set(
+				rows.flatMap(r => [r.clientUserId, r.enpUserId].filter((id): id is string => Boolean(id)))
+			),
+		]
 		const names = await this.loadDisplayNames(userIds)
 
 		const requestIds = rows.map(r => r.id)
@@ -1300,8 +1429,8 @@ export class DocumentReviewRequestsService {
 				id: row.id,
 				clientId: row.clientUserId,
 				clientName: names.get(row.clientUserId) ?? "Client",
-				enpId: row.enpUserId,
-				enpName: names.get(row.enpUserId) ?? "ENP",
+				enpId: row.enpUserId ?? null,
+				enpName: row.enpUserId ? (names.get(row.enpUserId) ?? "ENP") : null,
 				title: row.title,
 				note: row.note,
 				notarizationType: row.notarizationType,

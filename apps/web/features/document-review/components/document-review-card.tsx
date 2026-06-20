@@ -8,10 +8,18 @@ import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import { Card, CardContent } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardFooter,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
 
 import type { DocumentReviewRequest } from "../api/document-review.hooks"
+import type { DocumentReviewLayout } from "../lib/document-review-layout"
 import {
 	formatBytes,
 	formatSlotIso,
@@ -25,11 +33,19 @@ import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
 interface DocumentReviewCardProps {
 	request: DocumentReviewRequest
 	isEnp: boolean
+	layout?: DocumentReviewLayout
 	onCancel?: (id: string) => void
 	cancelPending?: boolean
+	onClaim?: (id: string) => void
+	claimPending?: boolean
 	onReviewQuote?: (request: DocumentReviewRequest) => void
 	onSendQuote?: (request: DocumentReviewRequest) => void
 	onReject?: (request: DocumentReviewRequest) => void
+	onMessageClient?: (request: DocumentReviewRequest) => void
+}
+
+function enpCanMessageClient(status: DocumentReviewRequest["status"]): boolean {
+	return status === "open" || status === "pending" || status === "quote_sent"
 }
 
 function formatTimestamp(iso: string | Date): string {
@@ -53,11 +69,15 @@ function ReviewCallout({ children, className }: { children: React.ReactNode; cla
 export function DocumentReviewCard({
 	request: r,
 	isEnp,
+	layout = "list",
 	onCancel,
 	cancelPending,
+	onClaim,
+	claimPending,
 	onReviewQuote,
 	onSendQuote,
 	onReject,
+	onMessageClient,
 }: DocumentReviewCardProps) {
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
@@ -67,7 +87,13 @@ export function DocumentReviewCard({
 	const isQuoted = r.status === "quote_sent" || (r.status === "approved" && hasQuotedFees(r))
 	const quotedTotal =
 		typeof r.quoteTotalPhp === "number" && r.quoteTotalPhp > 0 ? r.quoteTotalPhp : null
-	const partyLine = isEnp ? `From ${r.clientName}` : `To ${r.enpName}`
+	const partyLine = isEnp
+		? r.status === "open"
+			? `From ${r.clientName} · shared pool`
+			: `From ${r.clientName}`
+		: r.enpName
+			? `To ${r.enpName}`
+			: "Waiting for a notary to claim your upload"
 
 	async function viewFile(fileObjectId: string) {
 		setFileBusy({ id: fileObjectId, action: "view" })
@@ -89,6 +115,144 @@ export function DocumentReviewCard({
 		} finally {
 			setFileBusy(null)
 		}
+	}
+
+	const hasCardActions =
+		(!isEnp && (r.status === "pending" || r.status === "open" || r.status === "quote_sent")) ||
+		(isEnp && (r.status === "open" || r.status === "pending")) ||
+		Boolean(
+			r.status === "approved" && r.approvedPath === "meeting" && r.approvedAppointmentId
+		)
+
+	const actionButtons = (
+		<>
+			{!isEnp && (r.status === "pending" || r.status === "open") && onCancel && (
+				<Button
+					size="sm"
+					variant="outline"
+					onClick={() => onCancel(r.id)}
+					disabled={cancelPending}
+				>
+					Cancel
+				</Button>
+			)}
+			{!isEnp && r.status === "quote_sent" && onReviewQuote && (
+				<Button size="sm" onClick={() => onReviewQuote(r)}>
+					Review quote
+				</Button>
+			)}
+			{!isEnp && r.status === "quote_sent" && onCancel && (
+				<Button
+					size="sm"
+					variant="outline"
+					onClick={() => onCancel(r.id)}
+					disabled={cancelPending}
+				>
+					Cancel
+				</Button>
+			)}
+			{isEnp && enpCanMessageClient(r.status) && onMessageClient && (
+				<Button size="sm" variant="outline" onClick={() => onMessageClient(r)}>
+					Messages
+				</Button>
+			)}
+			{isEnp && r.status === "open" && onClaim && (
+				<Button size="sm" onClick={() => onClaim(r.id)} disabled={claimPending}>
+					{claimPending ? "Claiming…" : "Claim upload"}
+				</Button>
+			)}
+			{isEnp && r.status === "pending" && (
+				<>
+					<Button size="sm" variant="outline" onClick={() => onReject?.(r)}>
+						Reject
+					</Button>
+					<Button size="sm" onClick={() => onSendQuote?.(r)}>
+						Send quote
+					</Button>
+				</>
+			)}
+			{r.status === "approved" && r.approvedPath === "meeting" && r.approvedAppointmentId && (
+				<Link
+					href={`/appointments/${r.approvedAppointmentId}/lobby`}
+					className={buttonVariants({ size: "sm" })}
+				>
+					Open lobby
+				</Link>
+			)}
+		</>
+	)
+
+	if (layout === "grid") {
+		const firstFile = r.files[0]
+		return (
+			<Card size="sm" className="flex h-full flex-col">
+				<CardHeader className="border-b pb-3">
+					<div className="flex items-start justify-between gap-2">
+						<CardTitle className="line-clamp-2 text-sm leading-snug">{r.title}</CardTitle>
+						<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="shrink-0 text-[10px]">
+							{reviewStatusLabel(r.status, r.approvedPath)}
+						</Badge>
+					</div>
+					<CardDescription className="line-clamp-2 text-xs leading-snug">{partyLine}</CardDescription>
+				</CardHeader>
+
+				<CardContent className="flex flex-1 flex-col gap-3">
+					<div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+						<span>{formatTimestamp(r.createdAt)}</span>
+						<span aria-hidden>·</span>
+						<span>{sessionModeLabel(r.sessionMode)}</span>
+						{quotedTotal !== null ? (
+							<>
+								<span aria-hidden>·</span>
+								<span className="text-foreground font-medium">
+									₱{quotedTotal.toLocaleString("en-PH")}
+								</span>
+							</>
+						) : null}
+					</div>
+
+					{r.files.length > 0 ? (
+						<div className="bg-muted/40 flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+							<div className="min-w-0">
+								<p className="truncate text-xs font-medium">
+									{r.files.length === 1
+										? (firstFile?.displayName ?? "Document")
+										: `${r.files.length} documents`}
+								</p>
+								{firstFile?.sizeBytes ? (
+									<p className="text-muted-foreground text-[11px]">
+										{formatBytes(firstFile.sizeBytes)}
+									</p>
+								) : null}
+							</div>
+							{firstFile ? (
+								<Button
+									type="button"
+									size="sm"
+									variant="secondary"
+									onClick={() => void viewFile(firstFile.fileObjectId)}
+									disabled={fileBusy !== null}
+								>
+									View
+								</Button>
+							) : null}
+						</div>
+					) : null}
+
+					{r.status === "open" ? (
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							{isEnp
+								? "Shared with certified ENPs until claimed."
+								: "Waiting for a notary to claim."}
+						</p>
+					) : null}
+				</CardContent>
+
+				{hasCardActions ? (
+					<CardFooter className="flex flex-wrap gap-2 border-t">{actionButtons}</CardFooter>
+				) : null}
+			</Card>
+		)
 	}
 
 	return (
@@ -116,52 +280,21 @@ export function DocumentReviewCard({
 						</p>
 					</div>
 
-					<div className="flex shrink-0 flex-wrap items-center gap-2">
-						{!isEnp && r.status === "pending" && onCancel && (
-							<Button
-								size="sm"
-								variant="outline"
-								onClick={() => onCancel(r.id)}
-								disabled={cancelPending}
-							>
-								Cancel
-							</Button>
-						)}
-						{!isEnp && r.status === "quote_sent" && onReviewQuote && (
-							<Button size="sm" onClick={() => onReviewQuote(r)}>
-								Review quote
-							</Button>
-						)}
-						{!isEnp && r.status === "quote_sent" && onCancel && (
-							<Button
-								size="sm"
-								variant="outline"
-								onClick={() => onCancel(r.id)}
-								disabled={cancelPending}
-							>
-								Cancel
-							</Button>
-						)}
-						{isEnp && r.status === "pending" && (
-							<>
-								<Button size="sm" variant="outline" onClick={() => onReject?.(r)}>
-									Reject
-								</Button>
-								<Button size="sm" onClick={() => onSendQuote?.(r)}>
-									Send quote
-								</Button>
-							</>
-						)}
-						{r.status === "approved" && r.approvedPath === "meeting" && r.approvedAppointmentId && (
-							<Link
-								href={`/appointments/${r.approvedAppointmentId}/lobby`}
-								className={buttonVariants({ size: "sm" })}
-							>
-								Open lobby
-							</Link>
-						)}
-					</div>
+					<div className="flex shrink-0 flex-wrap items-center gap-2">{actionButtons}</div>
 				</div>
+
+				{r.status === "open" && (
+					<ReviewCallout className="border-border bg-muted/30">
+						<p className="font-medium">
+							{isEnp ? "New client upload" : "Waiting for a notary"}
+						</p>
+						<p className="text-muted-foreground mt-0.5">
+							{isEnp
+								? "Visible to all certified ENPs until someone claims it. Review the document(s), claim the upload, then contact the client in Messages."
+								: "Certified notaries can see your upload and will reach out when they are available."}
+						</p>
+					</ReviewCallout>
+				)}
 
 				{r.status === "quote_sent" && (
 					<ReviewCallout className="border-border bg-muted/30">

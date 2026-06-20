@@ -130,4 +130,15 @@ export function useDeclineDocumentReviewQuoteMutation() {
 	})
 }
 
+export function useClaimDocumentReviewRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) =>
+			(orpcClient as any).documentReviewRequest.claim({ id }) as Promise<DocumentReviewRequest>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
 export type { DocumentReviewRequest }

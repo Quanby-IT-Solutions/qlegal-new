@@ -25,11 +25,11 @@ import { NotaryPickerStep } from "./notary-picker-step"
 type StepKey = "notary" | "types" | "documents" | "details" | "review"
 
 const STEPS: { key: StepKey; label: string; description: string }[] = [
-	{ key: "notary", label: "Notary", description: "Pick who will review your document" },
+	{ key: "notary", label: "Notary", description: "Choose a notary to review your upload (or pick any available ENP)" },
 	{ key: "types", label: "Types", description: "Select the document type(s) for pricing" },
-	{ key: "documents", label: "Documents", description: "Upload the file(s) to be reviewed" },
+	{ key: "documents", label: "Documents", description: "Upload the PDF(s) you need notarized" },
 	{ key: "details", label: "Details", description: "Title, notes, and preferred times" },
-	{ key: "review", label: "Review", description: "Confirm and send the request" },
+	{ key: "review", label: "Review", description: "Confirm and submit your request" },
 ]
 
 function emptyDetails(): DetailsFormValue {
@@ -112,7 +112,7 @@ export function UploadDocumentWizard() {
 				proposedSlots: slotIsos,
 			})
 			toast.success("Your document was sent for review")
-			router.push("/document-reviews")
+			router.push("/appointments?tab=uploads")
 		} catch (e) {
 			toast.error(mutationErrorMessage(e))
 		}

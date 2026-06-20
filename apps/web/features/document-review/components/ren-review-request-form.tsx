@@ -113,7 +113,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 			})
 			toast.success("Document sent for review")
 			onSubmitted?.()
-			router.push("/document-reviews")
+			router.push("/appointments?tab=uploads")
 		} catch (error) {
 			toast.error(mutationErrorMessage(error))
 		}

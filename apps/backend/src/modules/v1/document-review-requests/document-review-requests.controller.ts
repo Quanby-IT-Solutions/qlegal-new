@@ -144,4 +144,13 @@ export class DocumentReviewRequestsController {
 			return this.service.cancel(qlegal, input.id)
 		})
 	}
+
+	@Implement(v1.documentReviewRequest.claim)
+	async claim(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.claim).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
+			return this.service.claim(qlegal, input.id)
+		})
+	}
 }

@@ -46,6 +46,8 @@ export type QlegalServerToClientEvents = {
 	}) => void
 	/** ENP inbox: a client uploaded a document for review */
 	"document-review:pending": (payload: { reviewRequestId: string; clientId: string }) => void
+	/** ENP inbox: client posted an open upload (no notary assigned yet) */
+	"document-review:open": (payload: { reviewRequestId: string; clientId: string }) => void
 	/** Client: ENP approved, rejected, or the request was cancelled */
 	"document-review:updated": (payload: {
 		reviewRequestId: string
@@ -184,6 +186,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("signed:ctc-payment-updated")
 	forward("enb-access:payment-updated")
 	forward("document-review:pending")
+	forward("document-review:open")
 	forward("document-review:updated")
 	forward("session:chat")
 	forward("session:recording-notice")

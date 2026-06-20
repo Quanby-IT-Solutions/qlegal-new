@@ -1,7 +1,8 @@
 import type { Metadata } from "next"
+import { Suspense } from "react"
 
 import { PageHeader } from "@/core/components/page-header"
-import { AppointmentsContent } from "@/features/appointments/components/appointments-content"
+import { NotarizationHubContent } from "@/features/appointments/components/notarization-hub-content"
 
 export const metadata: Metadata = {
 	title: "Appointments",
@@ -10,8 +11,13 @@ export const metadata: Metadata = {
 export default function AppointmentsPage() {
 	return (
 		<div className="w-full space-y-4">
-			<PageHeader title="Appointments" description="Manage your upcoming notarization sessions." />
-			<AppointmentsContent />
+			<PageHeader
+				title="Appointments"
+				description="Track document uploads and notarization sessions in one place."
+			/>
+			<Suspense fallback={<p className="text-muted-foreground text-sm">Loading…</p>}>
+				<NotarizationHubContent />
+			</Suspense>
 		</div>
 	)
 }
