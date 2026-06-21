@@ -15,11 +15,6 @@ export interface NavItem {
 export const clientNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{
-		label: "Upload a Document",
-		shortLabel: "Upload",
-		href: "/upload-document" as Route,
-	},
-	{
 		label: "Book Notarization",
 		shortLabel: "Book",
 		href: "/find-notary" as Route,

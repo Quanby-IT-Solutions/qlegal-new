@@ -372,16 +372,27 @@ function parseLmsCertificatePayload(
 		(typeof merged.issued_at === "string" && merged.issued_at) ||
 		undefined
 
-	const pdfUrl =
+	const pdfUrlRaw =
 		(typeof merged.pdfUrl === "string" && merged.pdfUrl) ||
 		(typeof merged.pdf_url === "string" && merged.pdf_url) ||
 		undefined
 
-	const downloadUrl =
+	const pdfUrl =
+		pdfUrlRaw && !/\.(png|jpe?g|gif|webp|svg)(\?|#|$)/i.test(pdfUrlRaw.trim().toLowerCase())
+			? pdfUrlRaw
+			: undefined
+
+	const downloadUrlRaw =
 		(typeof merged.downloadUrl === "string" && merged.downloadUrl) ||
 		(typeof merged.download_url === "string" && merged.download_url) ||
-		pdfUrl ||
-		(certificateNumber ? (buildDownloadUrl(certificateNumber, classCode) ?? undefined) : undefined)
+		undefined
+
+	const downloadUrl =
+		downloadUrlRaw &&
+		!/\.(png|jpe?g|gif|webp|svg)(\?|#|$)/i.test(downloadUrlRaw.trim().toLowerCase())
+			? downloadUrlRaw
+			: pdfUrl ||
+				(certificateNumber ? (buildDownloadUrl(certificateNumber, classCode) ?? undefined) : undefined)
 
 	const verifyUrl =
 		(typeof merged.verifyUrl === "string" && merged.verifyUrl) ||

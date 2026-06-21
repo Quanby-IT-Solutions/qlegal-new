@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
@@ -28,6 +29,7 @@ import {
 	reviewStatusLabel,
 	sessionModeLabel,
 } from "../lib/constants"
+import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
 import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
 
 interface DocumentReviewCardProps {
@@ -66,6 +68,97 @@ function ReviewCallout({ children, className }: { children: React.ReactNode; cla
 	)
 }
 
+function ReviewRequestFilesList({
+	files,
+	isQuoted,
+	fileBusy,
+	onView,
+	onDownload,
+	className,
+	compact = false,
+}: {
+	files: DocumentReviewRequest["files"]
+	isQuoted: boolean
+	fileBusy: { id: string; action: "view" | "download" } | null
+	onView: (fileObjectId: string) => void
+	onDownload: (fileObjectId: string, name: string | null) => void
+	className?: string
+	compact?: boolean
+}) {
+	if (files.length === 0) return null
+
+	return (
+		<ul
+			className={cn(
+				"divide-border divide-y overflow-hidden rounded-lg border",
+				compact && "max-h-52 overflow-y-auto",
+				className
+			)}
+		>
+			{files.map(f => {
+				const isViewBusy = fileBusy?.id === f.fileObjectId && fileBusy.action === "view"
+				const isDownloadBusy = fileBusy?.id === f.fileObjectId && fileBusy.action === "download"
+				const anyBusy = fileBusy !== null
+				const showQuote = isQuoted && typeof f.feePhp === "number" && f.feePhp > 0
+				return (
+					<li
+						key={f.fileObjectId}
+						className={cn("flex items-center gap-3 px-3 text-xs", compact ? "py-2" : "py-2.5")}
+					>
+						<div className="min-w-0 flex-1">
+							<p className="truncate font-medium" title={f.displayName ?? "Document"}>
+								{f.displayName ?? "Document"}
+							</p>
+							<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+								<span>{formatBytes(f.sizeBytes)}</span>
+								{showQuote && f.notarizationType ? (
+									<>
+										<span aria-hidden>·</span>
+										<Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal">
+											{notarizationLabel(f.notarizationType)}
+										</Badge>
+										<span aria-hidden>·</span>
+										<span className="text-foreground font-medium">
+											₱{f.feePhp!.toLocaleString("en-PH")}
+										</span>
+									</>
+								) : null}
+							</div>
+						</div>
+						<div className="flex shrink-0 items-center gap-0.5">
+							<Button
+								type="button"
+								size="icon-sm"
+								variant="ghost"
+								onClick={() => onView(f.fileObjectId)}
+								disabled={anyBusy}
+								aria-label={`View ${f.displayName ?? "document"}`}
+								title="View"
+							>
+								<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" strokeWidth={2} />
+							</Button>
+							<Button
+								type="button"
+								size="icon-sm"
+								variant="ghost"
+								onClick={() => onDownload(f.fileObjectId, f.displayName)}
+								disabled={anyBusy}
+								aria-label={`Download ${f.displayName ?? "document"}`}
+								title="Download"
+							>
+								<HugeiconsIcon icon={Download04FreeIcons} className="size-3.5" strokeWidth={2} />
+							</Button>
+							<span className="sr-only">
+								{isViewBusy ? "Opening…" : isDownloadBusy ? "Saving…" : ""}
+							</span>
+						</div>
+					</li>
+				)
+			})}
+		</ul>
+	)
+}
+
 export function DocumentReviewCard({
 	request: r,
 	isEnp,
@@ -79,10 +172,14 @@ export function DocumentReviewCard({
 	onReject,
 	onMessageClient,
 }: DocumentReviewCardProps) {
+	const router = useRouter()
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
 		action: "view" | "download"
 	} | null>(null)
+	const [quicksignLaunchBusy, setQuicksignLaunchBusy] = React.useState(false)
+	const isApprovedIenQuicksign =
+		r.status === "approved" && r.approvedPath === "quicksign" && Boolean(r.activeQuicksignProjectId)
 
 	const isQuoted = r.status === "quote_sent" || (r.status === "approved" && hasQuotedFees(r))
 	const quotedTotal =
@@ -117,9 +214,23 @@ export function DocumentReviewCard({
 		}
 	}
 
+	async function handleOpenQuicksign() {
+		if (!isApprovedIenQuicksign || quicksignLaunchBusy) return
+		setQuicksignLaunchBusy(true)
+		try {
+			await prepareReviewQuicksignSession(r)
+			router.push("/quicksign")
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : "Could not open QuickSign")
+		} finally {
+			setQuicksignLaunchBusy(false)
+		}
+	}
+
 	const hasCardActions =
 		(!isEnp && (r.status === "pending" || r.status === "open" || r.status === "quote_sent")) ||
 		(isEnp && (r.status === "open" || r.status === "pending")) ||
+		Boolean(isEnp && isApprovedIenQuicksign) ||
 		Boolean(
 			r.status === "approved" && r.approvedPath === "meeting" && r.approvedAppointmentId
 		)
@@ -179,11 +290,37 @@ export function DocumentReviewCard({
 					Open lobby
 				</Link>
 			)}
+			{isEnp && isApprovedIenQuicksign && (
+				<Button size="sm" onClick={() => void handleOpenQuicksign()} disabled={quicksignLaunchBusy}>
+					{quicksignLaunchBusy ? "Opening…" : "Open QuickSign"}
+				</Button>
+			)}
 		</>
 	)
 
+	const approvedQuicksignCallout =
+		r.status === "approved" && r.approvedPath === "quicksign" ? (
+			<ReviewCallout className="border-primary/20 bg-primary/5">
+				<p className="font-medium">
+					{isEnp
+						? "IEN quote accepted — QuickSign ready"
+						: "Approved for in-person notarization"}
+				</p>
+				<p className="text-muted-foreground mt-0.5">
+					{isEnp
+						? "When the client is with you at the office, open QuickSign to plot fields and complete signing."
+						: "Visit your notary at the agreed time. They will complete signing in QuickSign."}
+				</p>
+				{isEnp && r.quicksignQueue ? (
+					<p className="text-muted-foreground mt-1.5 text-xs">
+						Document {r.quicksignQueue.currentIndex} of {r.quicksignQueue.totalDocuments}
+						{r.quicksignQueue.hasMore ? " — more documents after this one is signed." : "."}
+					</p>
+				) : null}
+			</ReviewCallout>
+		) : null
+
 	if (layout === "grid") {
-		const firstFile = r.files[0]
 		return (
 			<Card size="sm" className="flex h-full flex-col">
 				<CardHeader className="border-b pb-3">
@@ -212,30 +349,18 @@ export function DocumentReviewCard({
 					</div>
 
 					{r.files.length > 0 ? (
-						<div className="bg-muted/40 flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
-							<div className="min-w-0">
-								<p className="truncate text-xs font-medium">
-									{r.files.length === 1
-										? (firstFile?.displayName ?? "Document")
-										: `${r.files.length} documents`}
-								</p>
-								{firstFile?.sizeBytes ? (
-									<p className="text-muted-foreground text-[11px]">
-										{formatBytes(firstFile.sizeBytes)}
-									</p>
-								) : null}
-							</div>
-							{firstFile ? (
-								<Button
-									type="button"
-									size="sm"
-									variant="secondary"
-									onClick={() => void viewFile(firstFile.fileObjectId)}
-									disabled={fileBusy !== null}
-								>
-									View
-								</Button>
-							) : null}
+						<div className="space-y-1.5">
+							<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+								{r.files.length === 1 ? "Document" : `${r.files.length} documents`}
+							</p>
+							<ReviewRequestFilesList
+								files={r.files}
+								isQuoted={isQuoted}
+								fileBusy={fileBusy}
+								onView={fileObjectId => void viewFile(fileObjectId)}
+								onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
+								compact={r.files.length > 3}
+							/>
 						</div>
 					) : null}
 
@@ -246,6 +371,17 @@ export function DocumentReviewCard({
 								: "Waiting for a notary to claim."}
 						</p>
 					) : null}
+
+					{r.note ? (
+						<p className="text-muted-foreground line-clamp-3 text-xs leading-relaxed">
+							<span className="text-foreground/80 font-medium">
+								{isEnp ? "Client note: " : "Your note: "}
+							</span>
+							<span className="whitespace-pre-wrap">{r.note}</span>
+						</p>
+					) : null}
+
+					{approvedQuicksignCallout}
 				</CardContent>
 
 				{hasCardActions ? (
@@ -343,32 +479,7 @@ export function DocumentReviewCard({
 					</ReviewCallout>
 				)}
 
-				{r.status === "approved" && r.approvedPath === "quicksign" && (
-					<ReviewCallout className="border-primary/20 bg-primary/5">
-						<p className="font-medium">
-							{isEnp
-								? "IEN quote accepted — QuickSign ready"
-								: "Approved for in-person notarization"}
-						</p>
-						<p className="text-muted-foreground mt-0.5">
-							{isEnp
-								? "Open QuickSign when the client is with you at the office."
-								: "Visit your notary at the agreed time. They will complete signing in QuickSign."}
-						</p>
-						{isEnp ? (
-							<p className="mt-1.5">
-								QuickSign queue
-								{r.quicksignQueue
-									? ` — document ${r.quicksignQueue.currentIndex} of ${r.quicksignQueue.totalDocuments}`
-									: ""}
-								.{" "}
-								<Link className="font-medium underline underline-offset-2" href="/quicksign">
-									Continue in QuickSign
-								</Link>
-							</p>
-						) : null}
-					</ReviewCallout>
-				)}
+				{r.status === "approved" && r.approvedPath === "quicksign" && approvedQuicksignCallout}
 
 				{r.proposedSlots.length > 0 && r.status === "pending" && (
 					<div className="flex flex-wrap items-center gap-1.5">
@@ -382,68 +493,13 @@ export function DocumentReviewCard({
 				)}
 
 				{r.files.length > 0 && (
-					<ul className="divide-border divide-y overflow-hidden rounded-lg border">
-						{r.files.map(f => {
-							const isViewBusy = fileBusy?.id === f.fileObjectId && fileBusy.action === "view"
-							const isDownloadBusy =
-								fileBusy?.id === f.fileObjectId && fileBusy.action === "download"
-							const anyBusy = fileBusy !== null
-							const showQuote = isQuoted && typeof f.feePhp === "number" && f.feePhp > 0
-							return (
-								<li key={f.fileObjectId} className="flex items-center gap-3 px-3 py-2.5 text-xs">
-									<div className="min-w-0 flex-1">
-										<p className="truncate font-medium">{f.displayName ?? "Document"}</p>
-										<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-											<span>{formatBytes(f.sizeBytes)}</span>
-											{showQuote && f.notarizationType && (
-												<>
-													<span aria-hidden>·</span>
-													<Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal">
-														{notarizationLabel(f.notarizationType)}
-													</Badge>
-													<span aria-hidden>·</span>
-													<span className="text-foreground font-medium">
-														₱{f.feePhp!.toLocaleString("en-PH")}
-													</span>
-												</>
-											)}
-										</div>
-									</div>
-									<div className="flex shrink-0 items-center gap-0.5">
-										<Button
-											type="button"
-											size="icon-sm"
-											variant="ghost"
-											onClick={() => void viewFile(f.fileObjectId)}
-											disabled={anyBusy}
-											aria-label={`View ${f.displayName ?? "document"}`}
-											title="View"
-										>
-											<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" strokeWidth={2} />
-										</Button>
-										<Button
-											type="button"
-											size="icon-sm"
-											variant="ghost"
-											onClick={() => void downloadFile(f.fileObjectId, f.displayName)}
-											disabled={anyBusy}
-											aria-label={`Download ${f.displayName ?? "document"}`}
-											title="Download"
-										>
-											<HugeiconsIcon
-												icon={Download04FreeIcons}
-												className="size-3.5"
-												strokeWidth={2}
-											/>
-										</Button>
-										<span className="sr-only">
-											{isViewBusy ? "Opening…" : isDownloadBusy ? "Saving…" : ""}
-										</span>
-									</div>
-								</li>
-							)
-						})}
-					</ul>
+					<ReviewRequestFilesList
+						files={r.files}
+						isQuoted={isQuoted}
+						fileBusy={fileBusy}
+						onView={fileObjectId => void viewFile(fileObjectId)}
+						onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
+					/>
 				)}
 
 				{r.note ? (

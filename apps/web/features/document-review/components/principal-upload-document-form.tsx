@@ -6,16 +6,28 @@ import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
 
+import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
-import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import {
+	isDocumentInstrumentSelectionValid,
+	resolveDocumentInstrumentTitle,
+} from "@/features/legal-templates/lib/document-instrument-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
+import { REVIEW_SESSION_MODES, type WizardSessionMode } from "../lib/constants"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 
 function mutationErrorMessage(error: unknown): string {
@@ -28,20 +40,35 @@ function mutationErrorMessage(error: unknown): string {
 	return "Could not submit your upload. Try again."
 }
 
-export function PrincipalUploadDocumentForm() {
+interface PrincipalUploadDocumentFormProps {
+	onCancel?: () => void
+	onSubmitted?: () => void
+}
+
+export function PrincipalUploadDocumentForm({
+	onCancel,
+	onSubmitted,
+}: PrincipalUploadDocumentFormProps = {}) {
 	const router = useRouter()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 
-	const [title, setTitle] = React.useState("")
+	const [instrumentSelected, setInstrumentSelected] = React.useState("")
+	const [instrumentCustomTitle, setInstrumentCustomTitle] = React.useState("")
+	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode>("remote")
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
 
 	const createMutation = useCreateDocumentReviewRequestMutation()
 
-	const isValid = title.trim() !== "" && uploadedDocs.length > 0
+	const title = resolveDocumentInstrumentTitle(instrumentSelected, instrumentCustomTitle)
+	const selectedMode =
+		REVIEW_SESSION_MODES.find(option => option.value === sessionMode) ?? REVIEW_SESSION_MODES[0]
+	const isValid =
+		isDocumentInstrumentSelectionValid(instrumentSelected, instrumentCustomTitle) &&
+		uploadedDocs.length > 0
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
@@ -49,9 +76,9 @@ export function PrincipalUploadDocumentForm() {
 
 		try {
 			await createMutation.mutateAsync({
-				title: title.trim(),
+				title,
 				note: note.trim() || undefined,
-				sessionMode: "remote",
+				sessionMode,
 				documentTypeIds: [],
 				documents: uploadedDocs.map(doc => ({
 					fileObjectId: doc.fileObjectId,
@@ -62,7 +89,11 @@ export function PrincipalUploadDocumentForm() {
 			toast.success(
 				"Document uploaded. A certified notary will review it and contact you through QLegal."
 			)
-			router.push("/appointments?tab=uploads")
+			if (onSubmitted) {
+				onSubmitted()
+			} else {
+				router.push("/find-notary")
+			}
 		} catch (error) {
 			toast.error(mutationErrorMessage(error))
 		}
@@ -90,15 +121,36 @@ export function PrincipalUploadDocumentForm() {
 					</p>
 
 					<div className="space-y-1.5">
-						<Label htmlFor="upload-title">Title</Label>
-						<Input
-							id="upload-title"
-							placeholder="e.g. Affidavit of loss, SPA, deed of sale"
-							value={title}
-							onChange={e => setTitle(e.target.value)}
-							autoComplete="off"
-						/>
+						<Label htmlFor="upload-session-mode">Notarization mode</Label>
+						<Select
+							value={sessionMode}
+							onValueChange={v => setSessionMode(v as WizardSessionMode)}
+						>
+							<SelectTrigger id="upload-session-mode" className="w-full">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{REVIEW_SESSION_MODES.map(option => (
+									<SelectItem key={option.value} value={option.value}>
+										{option.label}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						{selectedMode ? (
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								{selectedMode.description}
+							</p>
+						) : null}
 					</div>
+
+					<DocumentInstrumentSelect
+						id="upload-instrument"
+						selected={instrumentSelected}
+						customTitle={instrumentCustomTitle}
+						onSelectedChange={setInstrumentSelected}
+						onCustomTitleChange={setInstrumentCustomTitle}
+					/>
 
 					<div className="space-y-1.5">
 						<Label htmlFor="upload-note">Notes (optional)</Label>
@@ -120,7 +172,12 @@ export function PrincipalUploadDocumentForm() {
 						/>
 					</div>
 
-					<div className="flex justify-end pt-2">
+					<div className="flex justify-end gap-2 pt-2">
+						{onCancel ? (
+							<Button type="button" variant="outline" onClick={onCancel}>
+								Cancel
+							</Button>
+						) : null}
 						<Button
 							type="submit"
 							disabled={!kycVerified || !isValid || createMutation.isPending || docsUploading}

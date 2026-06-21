@@ -15,6 +15,10 @@ import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/ap
 import { EnpDocumentTypeMultiSelect } from "@/features/enp-document-types/components/enp-document-type-multi-select"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+import {
+	isDocumentInstrumentSelectionValid,
+	resolveDocumentInstrumentTitle,
+} from "@/features/legal-templates/lib/document-instrument-options"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
 import { formatBytes, formatSlotIso, notarizationLabel, sessionModeLabel } from "../lib/constants"
@@ -28,13 +32,14 @@ const STEPS: { key: StepKey; label: string; description: string }[] = [
 	{ key: "notary", label: "Notary", description: "Choose a notary to review your upload (or pick any available ENP)" },
 	{ key: "types", label: "Types", description: "Select the document type(s) for pricing" },
 	{ key: "documents", label: "Documents", description: "Upload the PDF(s) you need notarized" },
-	{ key: "details", label: "Details", description: "Title, notes, and preferred times" },
+	{ key: "details", label: "Details", description: "Document type, notes, and preferred times" },
 	{ key: "review", label: "Review", description: "Confirm and submit your request" },
 ]
 
 function emptyDetails(): DetailsFormValue {
 	return {
-		title: "",
+		instrumentSelected: "",
+		instrumentCustomTitle: "",
 		note: "",
 		notarizationType: "",
 		sessionMode: "remote",
@@ -81,7 +86,11 @@ export function UploadDocumentWizard() {
 		notary: Boolean(notary),
 		types: documentTypeIds.length > 0,
 		documents: documents.length > 0,
-		details: details.title.trim().length > 0 && details.sessionMode.length > 0,
+		details:
+			isDocumentInstrumentSelectionValid(
+				details.instrumentSelected,
+				details.instrumentCustomTitle
+			) && details.sessionMode.length > 0,
 		review: true,
 	}
 
@@ -100,7 +109,10 @@ export function UploadDocumentWizard() {
 		try {
 			await createMutation.mutateAsync({
 				enpId: notary.id,
-				title: details.title.trim(),
+				title: resolveDocumentInstrumentTitle(
+					details.instrumentSelected,
+					details.instrumentCustomTitle
+				),
 				note: details.note.trim() || undefined,
 				notarizationType: details.notarizationType || undefined,
 				sessionMode: details.sessionMode,
@@ -112,7 +124,7 @@ export function UploadDocumentWizard() {
 				proposedSlots: slotIsos,
 			})
 			toast.success("Your document was sent for review")
-			router.push("/appointments?tab=uploads")
+			router.push("/find-notary")
 		} catch (e) {
 			toast.error(mutationErrorMessage(e))
 		}
@@ -285,8 +297,13 @@ function ReviewSummary({
 
 			<section className="grid gap-3 sm:grid-cols-2">
 				<div>
-					<p className="text-muted-foreground text-xs tracking-wide uppercase">Title</p>
-					<p className="mt-1 font-medium">{details.title || "—"}</p>
+					<p className="text-muted-foreground text-xs tracking-wide uppercase">Document type</p>
+					<p className="mt-1 font-medium">
+						{resolveDocumentInstrumentTitle(
+							details.instrumentSelected,
+							details.instrumentCustomTitle
+						) || "—"}
+					</p>
 				</div>
 				<div>
 					<p className="text-muted-foreground text-xs tracking-wide uppercase">Session Mode</p>

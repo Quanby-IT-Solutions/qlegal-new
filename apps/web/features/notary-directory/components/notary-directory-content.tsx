@@ -32,6 +32,7 @@ import { NotaryProfileSheet } from "./notary-profile-sheet"
 
 const MAX_SLIDER_FEE = 1000
 const FEE_STEP = 50
+const ANY_PROVINCE = "any"
 
 function mapDirectoryEntryToNotary(entry: NotaryDirectoryEntry): NotaryProfile {
 	return {
@@ -57,7 +58,7 @@ function mapDirectoryEntryToNotary(entry: NotaryDirectoryEntry): NotaryProfile {
 }
 
 export function NotaryDirectoryContent() {
-	const [province, setProvince] = React.useState("")
+	const [province, setProvince] = React.useState(ANY_PROVINCE)
 	const [maxFee, setMaxFee] = React.useState(MAX_SLIDER_FEE)
 
 	const [profileNotary, setProfileNotary] = React.useState<NotaryProfile | null>(null)
@@ -71,7 +72,7 @@ export function NotaryDirectoryContent() {
 		() =>
 			(directoryQuery.data ?? [])
 				.filter(entry => {
-					if (!province) return true
+					if (province === ANY_PROVINCE) return true
 					return entry.province === province
 				})
 				.map(mapDirectoryEntryToNotary),
@@ -89,86 +90,97 @@ export function NotaryDirectoryContent() {
 	}
 
 	function clearFilters() {
-		setProvince("")
+		setProvince(ANY_PROVINCE)
 		setMaxFee(MAX_SLIDER_FEE)
 	}
 
+	const maxFeeLabel = maxFee >= MAX_SLIDER_FEE ? "Any" : `₱${maxFee.toLocaleString()}`
+
 	return (
 		<>
-			{/* Filters */}
-			<div className="bg-muted/40 rounded-lg border p-4">
-				<div className="flex flex-wrap items-end gap-4">
-					<div className="w-44 space-y-1.5">
-						<Label className="text-xs">Province / City</Label>
-						<Select value={province} onValueChange={v => setProvince(v ?? "")}>
-							<SelectTrigger className="w-full">
-								{province ? <SelectValue /> : <span className="text-muted-foreground">Any</span>}
-							</SelectTrigger>
-							<SelectContent>
-								{PROVINCES.map(p => (
-									<SelectItem key={p} value={p}>
-										{p}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</div>
-
-					<div className="w-56 space-y-1.5">
-						<Label className="text-xs">
-							Max Fee: {maxFee >= MAX_SLIDER_FEE ? "Any" : `₱${maxFee.toLocaleString()}`}
-						</Label>
-						<Slider
-							min={0}
-							max={MAX_SLIDER_FEE}
-							step={FEE_STEP}
-							value={[maxFee]}
-							onValueChange={v => {
-								const arr = Array.isArray(v) ? v : [v]
-								setMaxFee(arr[0] ?? MAX_SLIDER_FEE)
-							}}
-						/>
-					</div>
-
-					<Button variant="ghost" size="sm" onClick={clearFilters}>
-						Clear Filters
-					</Button>
-				</div>
-			</div>
-
-			{directoryQuery.isPending ? (
-				<LoadingState message="Loading registered ENPs..." />
-			) : directoryQuery.isError ? (
-				<ErrorState
-					message="Could not fetch registered ENPs right now. Please try again."
-					onRetry={() => void directoryQuery.refetch()}
-				/>
-			) : (
-				<>
-					{/* Results count */}
-					<p className="text-muted-foreground text-sm">
-						{notaries.length} registered ENP{notaries.length !== 1 ? "s" : ""} found
-					</p>
-
-					{/* Grid */}
-					{notaries.length === 0 ? (
-						<div className="text-muted-foreground rounded-lg border border-dashed p-12 text-center text-sm">
-							No registered ENPs match your filters. Try adjusting your search criteria.
+			<div className="space-y-4">
+				<div className="bg-muted/40 rounded-lg border p-4">
+					<div className="grid gap-4 sm:grid-cols-[minmax(11rem,12rem)_minmax(12rem,1fr)_auto] sm:items-end">
+						<div className="space-y-1.5">
+							<Label className="text-xs" htmlFor="notary-province-filter">
+								Province / City
+							</Label>
+							<Select
+								value={province}
+								onValueChange={value => setProvince(value ?? ANY_PROVINCE)}
+							>
+								<SelectTrigger id="notary-province-filter" className="w-full">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value={ANY_PROVINCE}>Any</SelectItem>
+									{PROVINCES.map(p => (
+										<SelectItem key={p} value={p}>
+											{p}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
 						</div>
-					) : (
-						<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-							{notaries.map(n => (
-								<NotaryCard
-									key={n.id}
-									notary={n}
-									onViewProfile={openProfile}
-									onRequestAppointment={startBooking}
+
+						<div className="space-y-1.5">
+							<Label className="text-xs" htmlFor="notary-max-fee-filter">
+								Max Fee: {maxFeeLabel}
+							</Label>
+							<div className="flex h-8 items-center px-1">
+								<Slider
+									id="notary-max-fee-filter"
+									min={0}
+									max={MAX_SLIDER_FEE}
+									step={FEE_STEP}
+									value={[maxFee]}
+									onValueChange={value => {
+										const next = Array.isArray(value) ? value[0] : value
+										setMaxFee(next ?? MAX_SLIDER_FEE)
+									}}
+									className="w-full"
 								/>
-							))}
+							</div>
 						</div>
-					)}
-				</>
-			)}
+
+						<Button variant="ghost" size="sm" className="h-8 self-end" onClick={clearFilters}>
+							Clear Filters
+						</Button>
+					</div>
+				</div>
+
+				{directoryQuery.isPending ? (
+					<LoadingState message="Loading registered ENPs..." />
+				) : directoryQuery.isError ? (
+					<ErrorState
+						message="Could not fetch registered ENPs right now. Please try again."
+						onRetry={() => void directoryQuery.refetch()}
+					/>
+				) : (
+					<>
+						<p className="text-muted-foreground text-sm">
+							{notaries.length} registered ENP{notaries.length !== 1 ? "s" : ""} found
+						</p>
+
+						{notaries.length === 0 ? (
+							<div className="text-muted-foreground rounded-lg border border-dashed p-12 text-center text-sm">
+								No registered ENPs match your filters. Try adjusting your search criteria.
+							</div>
+						) : (
+							<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+								{notaries.map(n => (
+									<NotaryCard
+										key={n.id}
+										notary={n}
+										onViewProfile={openProfile}
+										onRequestAppointment={startBooking}
+									/>
+								))}
+							</div>
+						)}
+					</>
+				)}
+			</div>
 
 			{/* Profile sheet */}
 			<NotaryProfileSheet

@@ -17,7 +17,6 @@ import {
 	Settings01FreeIcons,
 	Shield01FreeIcons,
 	SignatureFreeIcons,
-	Upload04Icon,
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -97,11 +96,6 @@ const clientNotifications: Notification[] = [
 
 const clientQuickActions = [
 	{
-		label: "Upload a Document",
-		href: "/upload-document" as Route,
-		icon: Upload04Icon,
-	},
-	{
 		label: "Legal Templates",
 		href: "/legal-templates" as Route,
 		icon: Edit02Icon,
@@ -117,7 +111,6 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
 	"/legal-templates": Edit02Icon,
 	"/find-notary": Search01Icon,
-	"/upload-document": Upload04Icon,
 	"/appointments": Calendar03FreeIcons,
 	"/recordings": CameraVideoFreeIcons,
 	"/signed": SignatureFreeIcons,

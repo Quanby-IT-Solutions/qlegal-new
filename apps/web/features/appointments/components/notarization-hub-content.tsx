@@ -11,10 +11,10 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import { AppointmentsContent } from "./appointments-content"
 
-type HubTab = "sessions" | "uploads"
+type EnpAppointmentsTab = "sessions" | "reviews"
 
-function hubTabFromParam(value: string | null): HubTab {
-	return value === "uploads" ? "uploads" : "sessions"
+function enpTabFromParam(value: string | null): EnpAppointmentsTab {
+	return value === "reviews" || value === "uploads" ? "reviews" : "sessions"
 }
 
 export function NotarizationHubContent() {
@@ -23,39 +23,45 @@ export function NotarizationHubContent() {
 	const searchParams = useSearchParams()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
-	const isEnp = profile?.role === "enp"
+	const isEnp = profile?.role === "enp" || profile?.role === "attorney_enp"
 
-	const activeTab = hubTabFromParam(searchParams.get("tab"))
+	const activeTab = enpTabFromParam(searchParams.get("tab"))
 
-	function setActiveTab(tab: HubTab) {
+	function setActiveTab(tab: EnpAppointmentsTab) {
 		const params = new URLSearchParams(searchParams.toString())
 		if (tab === "sessions") {
 			params.delete("tab")
 		} else {
-			params.set("tab", "uploads")
+			params.set("tab", "reviews")
 		}
 		const qs = params.toString()
 		router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
 	}
 
-	const uploadsLabel = isEnp ? "Document reviews" : "Uploads"
+	if (profileQ.isLoading) {
+		return <p className="text-muted-foreground text-sm">Loading…</p>
+	}
+
+	if (!isEnp) {
+		return <AppointmentsContent />
+	}
 
 	return (
 		<Tabs
 			value={activeTab}
-			onValueChange={value => setActiveTab(value as HubTab)}
+			onValueChange={value => setActiveTab(value as EnpAppointmentsTab)}
 			className="w-full space-y-4"
 		>
 			<TabsList>
 				<TabsTrigger value="sessions">Sessions</TabsTrigger>
-				<TabsTrigger value="uploads">{uploadsLabel}</TabsTrigger>
+				<TabsTrigger value="reviews">Document reviews</TabsTrigger>
 			</TabsList>
 
 			<TabsContent value="sessions" className="mt-0">
 				<AppointmentsContent />
 			</TabsContent>
 
-			<TabsContent value="uploads" className="mt-0">
+			<TabsContent value="reviews" className="mt-0">
 				<DocumentReviewsContent />
 			</TabsContent>
 		</Tabs>
