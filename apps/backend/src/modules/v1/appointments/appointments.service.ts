@@ -962,7 +962,8 @@ export class AppointmentsService {
 				)
 		}
 
-		await this.ensureDoconchainProjectForMeetingDocument({
+		const resolvedFileId = await this.ensureDoconchainProjectForMeetingDocument({
+			appointmentId,
 			enpUserId: ctx.userId,
 			ctx,
 			sessionMode: row.sessionMode,
@@ -973,7 +974,7 @@ export class AppointmentsService {
 		})
 
 		const list = await this.listAttachments(ctx, appointmentId)
-		const linked = list.find(a => a.fileObjectId === input.fileObjectId)
+		const linked = list.find(a => a.fileObjectId === resolvedFileId)
 		if (!linked) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", {
 				message: "Document linked but could not be loaded",
@@ -1256,7 +1257,8 @@ export class AppointmentsService {
 			})
 		}
 
-		await this.ensureDoconchainProjectForMeetingDocument({
+		const resolvedFileId = await this.ensureDoconchainProjectForMeetingDocument({
+			appointmentId,
 			enpUserId: ctx.userId,
 			ctx,
 			sessionMode: row.sessionMode,
@@ -1267,7 +1269,7 @@ export class AppointmentsService {
 		})
 
 		const list = await this.listAttachments(ctx, appointmentId)
-		const updated = list.find(a => a.fileObjectId === fileObjectId)
+		const updated = list.find(a => a.fileObjectId === resolvedFileId)
 		if (!updated) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", {
 				message: "Signing project created but document could not be loaded",
@@ -2877,10 +2879,96 @@ export class AppointmentsService {
 	}
 
 	/**
+	 * Review uploads live in the client sub-org; DocOnChain provisioning reads from the ENP tenant.
+	 * Copy linked meeting documents into the ENP sub-org when needed and repoint appointment rows.
+	 */
+	private async ensureMeetingDocumentInEnpTenant(args: {
+		appointmentId: string
+		enpUserId: string
+		fileObjectId: string
+		displayName: string
+	}): Promise<string> {
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, args.enpUserId))
+			.limit(1)
+		if (!enp?.subOrgId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "ENP has no organization context for document access",
+			})
+		}
+
+		const [inTenant] = await db
+			.select({ id: fileObjects.id })
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, args.fileObjectId),
+					eq(fileObjects.subOrgId, enp.subOrgId),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (inTenant) return args.fileObjectId
+
+		const [linked] = await db
+			.select({ appointmentId: appointmentDocuments.appointmentId })
+			.from(appointmentDocuments)
+			.innerJoin(appointments, eq(appointments.id, appointmentDocuments.appointmentId))
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, args.appointmentId),
+					eq(appointmentDocuments.fileObjectId, args.fileObjectId),
+					eq(appointments.enpUserId, args.enpUserId)
+				)
+			)
+			.limit(1)
+		if (!linked) {
+			throw new ORPCError("NOT_FOUND", {
+				message: "Document is not linked to this appointment",
+			})
+		}
+
+		const { fileObjectId: copiedId } = await this.files.copyReviewAttachmentToMeetingDocument({
+			sourceFileId: args.fileObjectId,
+			enpUserId: args.enpUserId,
+			subOrgId: enp.subOrgId,
+			displayName: args.displayName,
+		})
+
+		const now = new Date()
+		await db
+			.update(appointmentDocuments)
+			.set({ fileObjectId: copiedId })
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, args.appointmentId),
+					eq(appointmentDocuments.fileObjectId, args.fileObjectId)
+				)
+			)
+		await db
+			.update(quicksignProjects)
+			.set({ documentFileObjectId: copiedId, updatedAt: now })
+			.where(
+				and(
+					eq(quicksignProjects.enpUserId, args.enpUserId),
+					eq(quicksignProjects.documentFileObjectId, args.fileObjectId)
+				)
+			)
+
+		this.log.debug(
+			`Copied meeting document to ENP tenant appointment=${args.appointmentId} ${args.fileObjectId.slice(0, 8)}→${copiedId.slice(0, 8)}`
+		)
+		return copiedId
+	}
+
+	/**
 	 * Mint DocOnChain token for the uploading ENP email, create project from PDF, persist uuid on quicksign_projects.
 	 * `appointment_id` is left null so multiple meeting instruments per appointment are allowed (unique is per appointment on that column).
 	 */
 	private async ensureDoconchainProjectForMeetingDocument(args: {
+		appointmentId: string
 		enpUserId: string
 		ctx: QlegalSessionContext
 		sessionMode: "remote" | "in_person" | "hybrid"
@@ -2888,7 +2976,14 @@ export class AppointmentsService {
 		documentName: string
 		documentType: string
 		feePhp?: number
-	}): Promise<void> {
+	}): Promise<string> {
+		const fileObjectId = await this.ensureMeetingDocumentInEnpTenant({
+			appointmentId: args.appointmentId,
+			enpUserId: args.enpUserId,
+			fileObjectId: args.fileObjectId,
+			displayName: args.documentName,
+		})
+
 		const [existingQs] = await db
 			.select({
 				id: quicksignProjects.id,
@@ -2898,13 +2993,13 @@ export class AppointmentsService {
 			.where(
 				and(
 					eq(quicksignProjects.enpUserId, args.enpUserId),
-					eq(quicksignProjects.documentFileObjectId, args.fileObjectId)
+					eq(quicksignProjects.documentFileObjectId, fileObjectId)
 				)
 			)
 			.limit(1)
 
 		if (existingQs?.doconchainProjectUuid?.trim()) {
-			return
+			return fileObjectId
 		}
 
 		const subOrgIds = await this.resolveSubOrgIdsForEnp(args.ctx, args.enpUserId)
@@ -2914,7 +3009,7 @@ export class AppointmentsService {
 				enpUserId: args.enpUserId,
 				subOrgIds,
 				sessionMode: args.sessionMode,
-				fileObjectId: args.fileObjectId,
+				fileObjectId,
 				documentName: args.documentName,
 				logContext: "meeting.upload",
 			})
@@ -2932,12 +3027,12 @@ export class AppointmentsService {
 						updatedAt: now,
 					})
 					.where(eq(quicksignProjects.id, existingQs.id))
-				return
+				return fileObjectId
 			}
 
 			await db.insert(quicksignProjects).values({
 				enpUserId: args.enpUserId,
-				documentFileObjectId: args.fileObjectId,
+				documentFileObjectId: fileObjectId,
 				title: args.documentName,
 				description: qsDescription,
 				status: "pending_signatures",
@@ -2947,9 +3042,10 @@ export class AppointmentsService {
 				createdAt: now,
 				updatedAt: now,
 			})
+			return fileObjectId
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.error(`meeting DocOnChain project failed file=${args.fileObjectId}: ${msg}`)
+			this.log.error(`meeting DocOnChain project failed file=${fileObjectId}: ${msg}`)
 			throw new ORPCError("BAD_REQUEST", {
 				message: `Could not create DocOnChain project: ${msg.slice(0, 280)}`,
 			})

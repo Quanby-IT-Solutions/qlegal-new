@@ -283,11 +283,8 @@ export function DocumentReviewCard({
 				</>
 			)}
 			{r.status === "approved" && r.approvedPath === "meeting" && r.approvedAppointmentId && (
-				<Link
-					href={`/appointments/${r.approvedAppointmentId}/lobby`}
-					className={buttonVariants({ size: "sm" })}
-				>
-					Open lobby
+				<Link href="/appointments" className={buttonVariants({ size: "sm" })}>
+					Go to Appointments
 				</Link>
 			)}
 			{isEnp && isApprovedIenQuicksign && (
