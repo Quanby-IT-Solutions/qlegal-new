@@ -56,6 +56,13 @@ export {
 	DM_MESSAGES_DEFAULT_PAGE_SIZE,
 } from "./modules/v1/messages/messages.schema.js"
 export type {
+	CreateFilterTermInput,
+	FilterTerm,
+	ListFilterTermsInput,
+	SetFilterTermActiveInput,
+	UpdateFilterTermInput,
+} from "./modules/v1/content-filter/content-filter.schema.js"
+export type {
 	DocoChainPlotLinkResult,
 	DocoChainSignLinkResult,
 	InitiateMeetingSigningResult,
