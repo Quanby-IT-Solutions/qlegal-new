@@ -148,6 +148,13 @@ jest.mock("@/services/email/notarized-pdf-delivery.service", () => ({
 	NotarizedPdfDeliveryService: class NotarizedPdfDeliveryService {},
 }))
 
+jest.mock("@/services/notarized-pdf/notarized-pdf-archive.service", () => ({
+	NotarizedPdfArchiveService: class NotarizedPdfArchiveService {
+		scheduleArchiveToS3 = jest.fn()
+		probeQuicksignNotarizedPdfReady = jest.fn().mockResolvedValue(false)
+	},
+}))
+
 jest.mock("@/services/email/quicksign-session-invite-email", () => ({
 	buildQuicksignSessionInviteEmail: jest.fn().mockReturnValue({
 		subject: "Invite",
