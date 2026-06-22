@@ -6,8 +6,11 @@ import { DM_MESSAGES_DEFAULT_PAGE_SIZE } from "@repo/contracts"
 import { clientProfiles, dmConversations, dmMessages, enpProfiles, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { ContentFilterService } from "@/common/content-filter/content-filter.service"
 
 import { EventsService } from "../events/events.service"
+
+const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED" as never
 
 function sortedUserPair(a: string, b: string): [string, string] {
 	return a < b ? [a, b] : [b, a]
@@ -20,7 +23,14 @@ function convKeyFor(a: string, b: string): string {
 
 @Injectable()
 export class MessagesService {
-	constructor(private readonly events: EventsService) {}
+	constructor(
+		private readonly events: EventsService,
+		private readonly contentFilter: ContentFilterService
+	) {}
+
+	getFilterTerms() {
+		return this.contentFilter.getActiveTerms()
+	}
 
 	private async unreadCountFor(
 		conversationId: string,
@@ -437,6 +447,15 @@ export class MessagesService {
 			throw new ForbiddenException("You are not a participant in this conversation")
 		}
 
+		const verdict = this.contentFilter.scan(data.content)
+		if (verdict.blocked.length > 0) {
+			throw new ORPCError(MESSAGE_BLOCKED_ERROR_CODE, {
+				message: "Your message contains terms that are not allowed.",
+				data: { blocked: verdict.blocked.map(item => item.term) },
+			})
+		}
+		const safeContent = verdict.maskedText
+
 		const now = new Date()
 		const msgType = (data.type ?? "text") as "text" | "file" | "system" | "notification"
 		const [inserted] = await db
@@ -445,14 +464,14 @@ export class MessagesService {
 				conversationId: data.conversationId,
 				senderUserId,
 				type: msgType,
-				content: data.content,
+				content: safeContent,
 				fileUrl: data.fileUrl ?? null,
 				createdAt: now,
 			})
 			.returning()
 		const m = inserted!
 
-		const preview = data.content.length > 100 ? `${data.content.slice(0, 100)}…` : data.content
+		const preview = safeContent.length > 100 ? `${safeContent.slice(0, 100)}…` : safeContent
 		await db
 			.update(dmConversations)
 			.set({
