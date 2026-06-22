@@ -8,6 +8,7 @@ import { db } from "@/common/database/database.client"
 import { normalizeWithMap } from "./normalize"
 
 export type FilterTermAction = "mask" | "block"
+export type FilterTermCategory = "profanity" | "slur" | "competitor"
 
 export type FilterVerdict = {
 	blocked: { term: string; category: string }[]
@@ -17,7 +18,7 @@ export type FilterVerdict = {
 
 type CachedFilterTerm = {
 	normalized: string
-	category: string
+	category: FilterTermCategory
 	action: FilterTermAction
 }
 
