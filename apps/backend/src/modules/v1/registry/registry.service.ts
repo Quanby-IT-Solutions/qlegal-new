@@ -676,8 +676,11 @@ export class RegistryService {
 					continue
 				}
 
-				const dcDetails = await this.dc.getProjectDetails({ token: dcToken, projectUuid })
-				if (!dcDetails) {
+				const isPreSignedProject = project.signingMode === "pre_signed"
+				const dcDetails = isPreSignedProject
+					? null
+					: await this.dc.getProjectDetails({ token: dcToken, projectUuid })
+				if (!dcDetails && !isPreSignedProject) {
 					skipped++
 					this.log.debug(
 						`Registry populate: no DocOnChain project details for ${projectUuid.slice(0, 8)}… (appointment ${args.appointmentId})`
@@ -690,14 +693,23 @@ export class RegistryService {
 				)
 				const meetingSignaturesComplete =
 					meetingRows.length > 0 && meetingRows.every(r => r.status === "signed")
-				const dcCompleted = isDoconchainProjectCompleted(dcDetails)
+				const isPreSigned = project.signingMode === "pre_signed"
+				const dcCompleted = dcDetails ? isDoconchainProjectCompleted(dcDetails) : false
 				if (
+					!isPreSigned &&
 					!dcCompleted &&
 					!(args.allowWhenMeetingSignaturesComplete && meetingSignaturesComplete)
 				) {
 					skipped++
 					this.log.debug(
-						`Registry populate: DocOnChain project ${projectUuid.slice(0, 8)}… not COMPLETED at end (status=${dcDetails.projectStatus ?? "—"})`
+						`Registry populate: DocOnChain project ${projectUuid.slice(0, 8)}… not COMPLETED at end (status=${dcDetails?.projectStatus ?? "—"})`
+					)
+					continue
+				}
+				if (isPreSigned && !meetingSignaturesComplete) {
+					skipped++
+					this.log.debug(
+						`Registry populate: pre-signed project ${projectUuid.slice(0, 8)}… waiting for meeting signatures`
 					)
 					continue
 				}

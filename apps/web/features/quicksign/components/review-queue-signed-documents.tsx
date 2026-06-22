@@ -43,8 +43,10 @@ function ReviewQueueSignedDocumentRow({
 	)
 
 	const allSignersSigned = meetingSignersQ.data?.completed === true
+	const isPreSigned = project?.signingMode === "pre_signed"
 	const signingComplete = allSignersSigned || project?.signingComplete === true
 	const notarizedPdfReady =
+		isPreSigned ||
 		meetingSignersQ.data?.notarizedPdfReady === true ||
 		project?.notarizedPdfReady === true ||
 		signingComplete
@@ -68,6 +70,7 @@ function ReviewQueueSignedDocumentRow({
 				registrySynced={registrySynced}
 				canAccessNotarized={signingComplete}
 				notarizedPdfReady={notarizedPdfReady}
+				isPreSigned={isPreSigned}
 			/>
 		</div>
 	)

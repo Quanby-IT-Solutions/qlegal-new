@@ -1202,6 +1202,7 @@ export class DocumentReviewRequestsService {
 			clientFirstName: clientSigner.firstName,
 			clientLastName: clientSigner.lastName,
 			notarizationType: args.notarizationType,
+			signingMode: project.signingMode,
 		}
 	}
 

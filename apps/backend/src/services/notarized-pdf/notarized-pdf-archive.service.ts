@@ -203,6 +203,15 @@ export class NotarizedPdfArchiveService {
 	/**
 	 * Shared View/Download path for meeting session and registry — same resolution order.
 	 */
+	private isPreSignedProject(row: { signingMode: string }): boolean {
+		return row.signingMode === "pre_signed"
+	}
+
+	private async readPreSignedOriginalPdfBytes(documentFileObjectId: string): Promise<Buffer | null> {
+		const stored = await this.files.readStoredFileBuffer(documentFileObjectId)
+		return this.isValidPdfBuffer(stored) ? stored : null
+	}
+
 	async streamQuicksignNotarizedPdf(
 		quicksignProjectId: string,
 		res: Response,
@@ -212,6 +221,8 @@ export class NotarizedPdfArchiveService {
 			.select({
 				id: quicksignProjects.id,
 				enpUserId: quicksignProjects.enpUserId,
+				signingMode: quicksignProjects.signingMode,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 			})
@@ -219,8 +230,41 @@ export class NotarizedPdfArchiveService {
 			.where(eq(quicksignProjects.id, quicksignProjectId))
 			.limit(1)
 
-		const projectUuid = row?.doconchainProjectUuid?.trim()
-		if (!row || !projectUuid) {
+		if (!row) {
+			throw new HttpException(
+				{
+					message: "QuickSign project not found.",
+					error: { code: "NOT_FOUND", message: "QuickSign project not found." },
+				},
+				404
+			)
+		}
+
+		const projectUuid = row.doconchainProjectUuid?.trim()
+		const streamOpts = {
+			asAttachment: opts?.download === true,
+			filename: "notarized-document.pdf",
+		}
+
+		if (this.isPreSignedProject(row)) {
+			const original = await this.readPreSignedOriginalPdfBytes(row.documentFileObjectId)
+			if (original?.length) {
+				const stamped = projectUuid
+					? await this.stampPdfForProject(original, projectUuid)
+					: original
+				this.dc.streamPdfBufferToExpressResponse(res, stamped, streamOpts)
+				return
+			}
+			throw new HttpException(
+				{
+					message: "The pre-signed document file could not be loaded.",
+					error: { code: "NOT_FOUND", message: "The pre-signed document file could not be loaded." },
+				},
+				404
+			)
+		}
+
+		if (!projectUuid) {
 			throw new HttpException(
 				{
 					message: "DocOnChain project is required for this notarized document.",
@@ -228,11 +272,6 @@ export class NotarizedPdfArchiveService {
 				},
 				400
 			)
-		}
-
-		const streamOpts = {
-			asAttachment: opts?.download === true,
-			filename: "notarized-document.pdf",
 		}
 
 		const pdfBytes = await this.resolveNotarizedPdfBytes(row, projectUuid)
@@ -284,6 +323,8 @@ export class NotarizedPdfArchiveService {
 			.select({
 				id: quicksignProjects.id,
 				enpUserId: quicksignProjects.enpUserId,
+				signingMode: quicksignProjects.signingMode,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 			})
@@ -291,8 +332,15 @@ export class NotarizedPdfArchiveService {
 			.where(eq(quicksignProjects.id, projectId))
 			.limit(1)
 
-		const projectUuid = row?.doconchainProjectUuid?.trim()
-		if (!row || !projectUuid) return false
+		if (!row) return false
+
+		if (this.isPreSignedProject(row)) {
+			const original = await this.readPreSignedOriginalPdfBytes(row.documentFileObjectId)
+			return Boolean(original?.length)
+		}
+
+		const projectUuid = row.doconchainProjectUuid?.trim()
+		if (!projectUuid) return false
 
 		if (row.notarizedFileObjectId) {
 			const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)

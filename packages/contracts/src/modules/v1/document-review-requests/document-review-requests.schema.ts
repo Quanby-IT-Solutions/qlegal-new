@@ -155,6 +155,7 @@ export const ApproveDocumentReviewQuicksignBootstrapSchema = z.object({
 	clientFirstName: z.string(),
 	clientLastName: z.string(),
 	notarizationType: AppointmentNotarizationTypeEnum,
+	signingMode: SigningModeEnum.optional(),
 })
 
 export const AcceptDocumentReviewQuoteResponseSchema = z.object({

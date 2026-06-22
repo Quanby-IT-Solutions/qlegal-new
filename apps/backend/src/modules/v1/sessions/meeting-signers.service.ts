@@ -370,8 +370,9 @@ export class MeetingSignersService {
 
 		const notarizationStatus = qs?.status ?? null
 		const notarizedStoredInDb = Boolean(qs?.notarizedFileObjectId?.trim())
+		const isPreSigned = qs?.signingMode === "pre_signed"
 		let notarizedPdfReady = false
-		if (completed && qs?.id) {
+		if ((completed || isPreSigned) && qs?.id) {
 			try {
 				notarizedPdfReady = await this.notarizedArchive.probeQuicksignNotarizedPdfReady(qs.id)
 			} catch (e) {
@@ -1066,6 +1067,7 @@ export class MeetingSignersService {
 		doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 		plotCompletedAt: quicksignProjects.plotCompletedAt,
 		status: quicksignProjects.status,
+		signingMode: quicksignProjects.signingMode,
 		notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
 		notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 	} as const

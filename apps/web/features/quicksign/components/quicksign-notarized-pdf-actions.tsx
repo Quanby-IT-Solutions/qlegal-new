@@ -23,6 +23,8 @@ interface QuicksignNotarizedPdfActionsProps {
 	canAccessNotarized: boolean
 	/** When false, DocOnChain has not published the sealed PDF yet. */
 	notarizedPdfReady?: boolean
+	/** Pre-signed uploads use the original PDF instead of a DocOnChain sealed copy. */
+	isPreSigned?: boolean
 }
 
 export function QuicksignNotarizedPdfActions({
@@ -32,6 +34,7 @@ export function QuicksignNotarizedPdfActions({
 	registrySynced,
 	canAccessNotarized,
 	notarizedPdfReady = false,
+	isPreSigned = false,
 }: QuicksignNotarizedPdfActionsProps) {
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const notarizedPdfBase = `${apiBase}/v1/sessions/meetings/${appointmentId}/documents/${documentFileId}/notarized-pdf`
@@ -71,8 +74,10 @@ export function QuicksignNotarizedPdfActions({
 		<div className="space-y-2">
 			<p className="text-xs font-medium text-green-600 dark:text-green-500">
 				{!canAccessNotarized
-					? "Syncing signature status from DocOnChain…"
-					: "Sealed notarized PDF is ready — use View or Download."}
+					? "Syncing signature status…"
+					: isPreSigned
+						? "Pre-signed document is ready — use View or Download."
+						: "Sealed notarized PDF is ready — use View or Download."}
 			</p>
 			{showPdfActions ? (
 				<div className="flex flex-wrap gap-2">
@@ -80,9 +85,11 @@ export function QuicksignNotarizedPdfActions({
 						type="button"
 						size="sm"
 						title={
-							notarizedPdfReady
-								? "Sealed notarized PDF with electronic notarial certificate"
-								: "Try opening the notarized PDF (DocOnChain may still be sealing)"
+							isPreSigned
+								? "Open the pre-signed document uploaded by the principal"
+								: notarizedPdfReady
+									? "Sealed notarized PDF with electronic notarial certificate"
+									: "Try opening the notarized PDF (DocOnChain may still be sealing)"
 						}
 						disabled={opening}
 						onClick={() => void handleViewNotarizedPdf()}
