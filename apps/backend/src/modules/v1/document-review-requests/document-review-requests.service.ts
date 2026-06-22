@@ -45,6 +45,25 @@ import { QuicksignService } from "../quicksign/quicksign.service"
 
 type DocumentReviewRequestRow = typeof documentReviewRequests.$inferSelect
 
+function resolveQuicksignSigningModeFromReview(
+	reviewSigningMode: DocumentReviewRequestRow["signingMode"],
+	notarizationType: ApproveDocumentReviewRequest["notarizationType"]
+): "live" | "pre_signed" {
+	if (reviewSigningMode !== "pre_signed") return "live"
+	if (notarizationType === "acknowledgment" || notarizationType === "oath_affirmation") {
+		return "pre_signed"
+	}
+	return "live"
+}
+
+function normalizeReviewSigningMode(
+	sessionMode: CreateDocumentReviewRequest["sessionMode"],
+	signingMode: CreateDocumentReviewRequest["signingMode"] | undefined
+): "live" | "pre_signed" {
+	if (sessionMode !== "in_person") return "live"
+	return signingMode === "pre_signed" ? "pre_signed" : "live"
+}
+
 function requireAssignedEnpUserId(row: DocumentReviewRequestRow): string {
 	if (!row.enpUserId) {
 		throw new ORPCError("BAD_REQUEST", {
@@ -250,6 +269,7 @@ export class DocumentReviewRequestsService {
 				note: input.note?.trim() || null,
 				notarizationType: input.notarizationType ?? null,
 				sessionMode: input.sessionMode,
+				signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
 				status: targetEnpId ? "pending" : "open",
 				proposedSlots,
 				createdAt: now,
@@ -1149,6 +1169,10 @@ export class DocumentReviewRequestsService {
 			description: `QuickSign · ${args.notarizationType}`,
 			documentFileId: qsFileId,
 			signer: clientSigner,
+			signingMode: resolveQuicksignSigningModeFromReview(
+				args.review.signingMode,
+				args.notarizationType
+			),
 		})
 
 		const now = new Date()
@@ -1444,6 +1468,7 @@ export class DocumentReviewRequestsService {
 				note: row.note,
 				notarizationType: row.notarizationType,
 				sessionMode: row.sessionMode,
+				signingMode: row.signingMode,
 				status: row.status,
 				proposedSlots: Array.isArray(row.proposedSlots) ? row.proposedSlots : [],
 				rejectionReason: row.rejectionReason,

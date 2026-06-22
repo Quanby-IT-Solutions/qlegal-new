@@ -7,6 +7,7 @@ import {
 	isAcceptableSealedNotarizedPdf,
 	pdfHasBlankNotarialTemplateLines,
 	pdfHasQlegalFooterWithoutDoconchainSeal,
+	pdfLooksLikeDoconchainCertificateOfCompletion,
 } from "@/utils/doconchain-sealed-pdf-heuristic"
 
 import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
@@ -2835,6 +2836,7 @@ export class DoconchainAdapterService {
 
 	/** Reject DocOnChain sign-only PDFs that still lack the electronic notarial certification block. */
 	private isInterimSignOnlyNotarizedPdf(buf: Buffer): boolean {
+		if (pdfLooksLikeDoconchainCertificateOfCompletion(buf)) return true
 		if (pdfHasBlankNotarialTemplateLines(buf)) return true
 		if (pdfHasQlegalFooterWithoutDoconchainSeal(buf)) return true
 		return !isAcceptableSealedNotarizedPdf(buf, true)
@@ -2868,9 +2870,6 @@ export class DoconchainAdapterService {
 				const buf = await this.fetchPdfBytesFromUrl(url, args.token)
 				if (!buf || buf.length < 5 || buf.subarray(0, 4).toString("ascii") !== "%PDF") return null
 				if (this.isInterimSignOnlyNotarizedPdf(buf)) {
-					this.log.debug(
-						`[DocOnChain] interim sign-only PDF rejected (no notarial seal) project=…${projectUuid.slice(-12)}`
-					)
 					return null
 				}
 				await writeNotarizedPdfBytesCache(projectUuid, buf)

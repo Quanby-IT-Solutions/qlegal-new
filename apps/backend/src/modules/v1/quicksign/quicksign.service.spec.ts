@@ -262,6 +262,10 @@ function createService() {
 	}
 	const registry = {}
 	const notarizedPdfDelivery = {}
+	const notarizedArchive = {
+		scheduleArchiveToS3: jest.fn(),
+		probeQuicksignNotarizedPdfReady: jest.fn().mockResolvedValue(false),
+	}
 	const ienAttestation = {
 		assertEnpAttestationBeforeFinalize: jest.fn().mockResolvedValue(undefined),
 		linkProjectAttestationsToAppointment: jest.fn().mockResolvedValue(undefined),
@@ -281,6 +285,7 @@ function createService() {
 		meetingSigners as never,
 		registry as never,
 		notarizedPdfDelivery as never,
+		notarizedArchive as never,
 		ienAttestation as never,
 		enpDocumentTypes as never
 	)

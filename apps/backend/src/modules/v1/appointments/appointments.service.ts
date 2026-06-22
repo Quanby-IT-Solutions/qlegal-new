@@ -34,6 +34,7 @@ import {
 	paymentIntents,
 	quicksignProjects,
 	quicksignSigners,
+	registryActs,
 	users,
 } from "@repo/db/schema"
 
@@ -285,7 +286,7 @@ export class AppointmentsService {
 		return true
 	}
 
-	/** Backfill IEN review QuickSign rows that finished ENB but stayed in_session. */
+	/** Backfill IEN review QuickSign rows that finished ENB but stayed in_session, or lack registry acts. */
 	async repairCompletedIenQuicksignAppointmentsForEnp(enpUserId: string): Promise<void> {
 		const stuck = await db
 			.selectDistinct({ appointmentId: appointments.id })
@@ -304,6 +305,14 @@ export class AppointmentsService {
 
 		for (const row of stuck) {
 			try {
+				const [act] = await db
+					.select({ id: registryActs.id })
+					.from(registryActs)
+					.where(eq(registryActs.appointmentId, row.appointmentId))
+					.limit(1)
+				if (!act) {
+					this.populateNotarialRegistryOnMeetingEnd(row.appointmentId, enpUserId, new Date())
+				}
 				await this.completeIenQuicksignAppointmentForNotarialBook(row.appointmentId, enpUserId)
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)

@@ -22,6 +22,7 @@ export const clientNavItems: NavItem[] = [
 	{ label: "Appointments", href: "/appointments" as Route },
 	{ label: "Recordings", href: "/recordings" as Route, overflow: true },
 	{ label: "Signed", href: "/signed" as Route },
+	{ label: "Legal Templates", href: "/legal-templates" as Route },
 	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route, overflow: true },
 	{ label: "Messages", href: "/messages" as Route },
 ]
@@ -33,6 +34,7 @@ export const enpNavItems: NavItem[] = [
 	{ label: "Notarial Book", shortLabel: "Notarial Book", href: "/registry" as Route },
 	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
 	{ label: "QuickSign", href: "/quicksign" as Route },
+	{ label: "Legal Templates", href: "/legal-templates" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 ]
 

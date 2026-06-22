@@ -65,23 +65,25 @@ export function QuicksignNotarizedPdfActions({
 		}
 	}
 
-	const showPdfActions = canAccessNotarized && notarizedPdfReady
+	const showPdfActions = canAccessNotarized
 
 	return (
 		<div className="space-y-2">
 			<p className="text-xs font-medium text-green-600 dark:text-green-500">
 				{!canAccessNotarized
 					? "Syncing signature status from DocOnChain…"
-					: !notarizedPdfReady
-						? "All signatures are in. Waiting for DocOnChain to publish the sealed notarized PDF…"
-						: "Sealed notarized PDF is ready — use View or Download."}
+					: "Sealed notarized PDF is ready — use View or Download."}
 			</p>
 			{showPdfActions ? (
 				<div className="flex flex-wrap gap-2">
 					<Button
 						type="button"
 						size="sm"
-						title="Sealed notarized PDF with electronic notarial certificate"
+						title={
+							notarizedPdfReady
+								? "Sealed notarized PDF with electronic notarial certificate"
+								: "Try opening the notarized PDF (DocOnChain may still be sealing)"
+						}
 						disabled={opening}
 						onClick={() => void handleViewNotarizedPdf()}
 					>

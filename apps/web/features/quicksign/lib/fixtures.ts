@@ -44,6 +44,18 @@ export const WIZARD_STEPS: { key: WizardStep; label: string; number: number }[] 
 	{ key: "create_meeting", label: "Create Meeting", number: 5 },
 ]
 
+/** IEN QuickSign from an approved document review — upload + signer are already done. */
+export const IEN_REVIEW_WIZARD_STEPS: { key: WizardStep; label: string; number: number }[] = [
+	{ key: "upload", label: "Document", number: 1 },
+	{ key: "assign_signer", label: "Add signer", number: 2 },
+	{ key: "plot_fields", label: "Plot signature", number: 3 },
+	{ key: "create_meeting", label: "Complete signing", number: 4 },
+]
+
+export function wizardStepsForFlow(ienFromReview: boolean) {
+	return ienFromReview ? IEN_REVIEW_WIZARD_STEPS : WIZARD_STEPS
+}
+
 export interface UploadPayload {
 	file: File | null
 	fileName: string

@@ -19,6 +19,12 @@ const SEAL_POSITIVE_MARKERS = [
 	/Mode\s+of\s+Electronic\s+Notarization/i,
 ] as const
 
+/** DocOnChain audit-trail PDF — not the notarized instrument. */
+const CERTIFICATE_OF_COMPLETION_MARKERS = [
+	/CERTIFICATE\s+OF\s+COMPLETION/i,
+	/Recipient\s+Activity/i,
+] as const
+
 export type NotarizedPdfSealHeuristicOptions = {
 	/** When true, only accept PDFs with readable seal text or trusted completed source. */
 	strict?: boolean
@@ -75,6 +81,13 @@ export function pdfHasQlegalFooterWithoutDoconchainSeal(pdf: Buffer): boolean {
 	)
 }
 
+/** True when bytes are DocOnChain's Certificate of Completion (audit trail), not the notarized file. */
+export function pdfLooksLikeDoconchainCertificateOfCompletion(pdf: Buffer): boolean {
+	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return false
+	const sample = pdfBinarySample(pdf)
+	return CERTIFICATE_OF_COMPLETION_MARKERS.every(re => re.test(sample))
+}
+
 /**
  * Whether bytes are safe to treat as the final notarized PDF.
  * When DocOnChain reports Document Completed, trust that signal if the PDF is not
@@ -85,6 +98,7 @@ export function isAcceptableSealedNotarizedPdf(
 	trustDoconchainPublished = false
 ): boolean {
 	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return false
+	if (pdfLooksLikeDoconchainCertificateOfCompletion(pdf)) return false
 	if (pdfHasDoconchainNotarialSeal(pdf)) return true
 	if (pdfHasBlankNotarialTemplateLines(pdf)) return false
 	if (pdfHasQlegalFooterWithoutDoconchainSeal(pdf)) return trustDoconchainPublished
