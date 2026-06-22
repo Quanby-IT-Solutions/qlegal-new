@@ -2,10 +2,13 @@
 
 import * as React from "react"
 import { format, parseISO } from "date-fns"
+import { toast } from "sonner"
 
 import type { SessionChatMessage } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
+import { scan } from "@/core/lib/content-filter/client-filter"
+import { useFilterTerms } from "@/core/hooks/use-filter-terms"
 import {
 	Card,
 	CardContent,
@@ -29,8 +32,17 @@ export function SessionChatPanel({
 	isLoading: boolean
 }) {
 	const send = useSendSessionChatMutation()
+	const filterTermsQuery = useFilterTerms()
 	const [draft, setDraft] = React.useState("")
 	const bottomRef = React.useRef<HTMLDivElement>(null)
+	const draftFilter = React.useMemo(() => {
+		const terms = filterTermsQuery.data ?? []
+		if (!draft || terms.length === 0) {
+			return { blocked: [], masked: false, maskedText: draft }
+		}
+		return scan(draft, terms)
+	}, [draft, filterTermsQuery.data])
+	const hasBlock = draftFilter.blocked.length > 0
 
 	React.useEffect(() => {
 		bottomRef.current?.scrollIntoView({ behavior: "smooth" })
@@ -39,8 +51,21 @@ export function SessionChatPanel({
 	function submit() {
 		const body = draft.trim()
 		if (!body || send.isPending) return
+		if (hasBlock) return
 		setDraft("")
-		send.mutate({ sessionRoomId, body })
+		send.mutate(
+			{ sessionRoomId, body },
+			{
+				onError: error => {
+					setDraft(body)
+					if (isMessageBlockedError(error)) {
+						toast.error("This message can't be sent.")
+						return
+					}
+					toast.error("Could not send message. Please try again.")
+				},
+			}
+		)
 	}
 
 	return (
@@ -76,31 +101,53 @@ export function SessionChatPanel({
 					</div>
 				</div>
 				<form
-					className="flex shrink-0 gap-2"
+					className="shrink-0 space-y-1"
 					onSubmit={e => {
 						e.preventDefault()
 						submit()
 					}}
 				>
-					<Input
-						value={draft}
-						onChange={e => setDraft(e.target.value)}
-						placeholder="Type a message…"
-						maxLength={4000}
-						disabled={send.isPending}
-						title="Message is persisted on the server for this session"
-						className="min-w-0 flex-1 text-sm"
-					/>
-					<Button
-						type="submit"
-						size="sm"
-						disabled={send.isPending || !draft.trim()}
-						title="Send to all participants"
-					>
-						Send
-					</Button>
+					<div className="flex gap-2">
+						<Input
+							value={draft}
+							onChange={e => setDraft(e.target.value)}
+							placeholder="Type a message…"
+							maxLength={4000}
+							disabled={send.isPending}
+							title="Message is persisted on the server for this session"
+							className="min-w-0 flex-1 text-sm"
+							aria-invalid={hasBlock}
+						/>
+						<Button
+							type="submit"
+							size="sm"
+							disabled={send.isPending || hasBlock || !draft.trim()}
+							title="Send to all participants"
+						>
+							Send
+						</Button>
+					</div>
+					{hasBlock ? (
+						<p className="text-destructive text-xs" role="alert">
+							This message can't be sent.
+						</p>
+					) : draftFilter.masked && draftFilter.maskedText !== draft ? (
+						<p className="text-muted-foreground text-xs">Some words will be hidden before sending.</p>
+					) : null}
 				</form>
 			</CardContent>
 		</Card>
 	)
+}
+
+function isMessageBlockedError(error: unknown): boolean {
+	if (!error || typeof error !== "object") return false
+	const record = error as Record<string, unknown>
+	if (record.code === "MESSAGE_BLOCKED") return true
+	const data = record.data as Record<string, unknown> | undefined
+	if (data?.code === "MESSAGE_BLOCKED") return true
+	const body = record.body as Record<string, unknown> | undefined
+	if (body?.code === "MESSAGE_BLOCKED") return true
+	const nestedError = body?.error as Record<string, unknown> | undefined
+	return nestedError?.code === "MESSAGE_BLOCKED"
 }
