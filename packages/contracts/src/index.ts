@@ -48,6 +48,7 @@ export type {
 	GetMessagesInput,
 	Message,
 	MessageListResponse,
+	PublicMessageFilterTerm,
 	SearchDmPeersInput,
 	SendMessage,
 } from "./modules/v1/messages/messages.schema.js"
