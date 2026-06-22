@@ -613,17 +613,46 @@ export class RegistryService {
 					continue
 				}
 
-				const [project] = await db
+				const [projectByAppointment] = await db
 					.select()
 					.from(quicksignProjects)
 					.where(
 						and(
-							eq(quicksignProjects.enpUserId, args.enpUserId),
+							eq(quicksignProjects.appointmentId, args.appointmentId),
 							eq(quicksignProjects.documentFileObjectId, link.fileObjectId)
 						)
 					)
-					.orderBy(desc(quicksignProjects.createdAt))
 					.limit(1)
+
+				let project = projectByAppointment
+				if (!project) {
+					const [projectByAppointmentOnly] = await db
+						.select()
+						.from(quicksignProjects)
+						.where(eq(quicksignProjects.appointmentId, args.appointmentId))
+						.orderBy(desc(quicksignProjects.createdAt))
+						.limit(1)
+					if (
+						projectByAppointmentOnly &&
+						projectByAppointmentOnly.documentFileObjectId === link.fileObjectId
+					) {
+						project = projectByAppointmentOnly
+					}
+				}
+				if (!project) {
+					const [projectByFile] = await db
+						.select()
+						.from(quicksignProjects)
+						.where(
+							and(
+								eq(quicksignProjects.enpUserId, args.enpUserId),
+								eq(quicksignProjects.documentFileObjectId, link.fileObjectId)
+							)
+						)
+						.orderBy(desc(quicksignProjects.createdAt))
+						.limit(1)
+					project = projectByFile
+				}
 
 				const projectUuid = project?.doconchainProjectUuid?.trim()
 				if (!project || !projectUuid) {
@@ -1082,13 +1111,52 @@ export class RegistryService {
 		}
 	}
 
-	private async loadQuicksignProjectForDocument(enpUserId: string, documentFileObjectId: string) {
+	private async loadQuicksignProjectForDocument(
+		enpUserId: string,
+		documentFileObjectId: string,
+		appointmentId?: string | null
+	) {
+		if (appointmentId) {
+			const [byAppointmentDoc] = await db
+				.select({
+					id: quicksignProjects.id,
+					doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+					status: quicksignProjects.status,
+					notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+					documentFileObjectId: quicksignProjects.documentFileObjectId,
+				})
+				.from(quicksignProjects)
+				.where(
+					and(
+						eq(quicksignProjects.appointmentId, appointmentId),
+						eq(quicksignProjects.documentFileObjectId, documentFileObjectId)
+					)
+				)
+				.limit(1)
+			if (byAppointmentDoc) return byAppointmentDoc
+
+			const [byAppointment] = await db
+				.select({
+					id: quicksignProjects.id,
+					doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+					status: quicksignProjects.status,
+					notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+					documentFileObjectId: quicksignProjects.documentFileObjectId,
+				})
+				.from(quicksignProjects)
+				.where(eq(quicksignProjects.appointmentId, appointmentId))
+				.orderBy(desc(quicksignProjects.createdAt))
+				.limit(1)
+			if (byAppointment?.documentFileObjectId === documentFileObjectId) return byAppointment
+		}
+
 		const [row] = await db
 			.select({
 				id: quicksignProjects.id,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 				status: quicksignProjects.status,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
 			})
 			.from(quicksignProjects)
 			.where(
@@ -1113,10 +1181,15 @@ export class RegistryService {
 
 	private async resolveNotarizedPdfUrlForRegistryAct(
 		enpUserId: string,
-		documentFileObjectId: string
+		documentFileObjectId: string,
+		appointmentId?: string | null
 	): Promise<string | null> {
 		try {
-			const qs = await this.loadQuicksignProjectForDocument(enpUserId, documentFileObjectId)
+			const qs = await this.loadQuicksignProjectForDocument(
+				enpUserId,
+				documentFileObjectId,
+				appointmentId
+			)
 			const projectUuid = qs?.doconchainProjectUuid?.trim()
 			if (!projectUuid) return null
 
@@ -1164,7 +1237,11 @@ export class RegistryService {
 			}
 		}
 
-		const qs = await this.loadQuicksignProjectForDocument(enpUserId, documentFileObjectId)
+		const qs = await this.loadQuicksignProjectForDocument(
+			enpUserId,
+			documentFileObjectId,
+			row.appointmentId
+		)
 		const projectUuid = qs?.doconchainProjectUuid?.trim() || parsed.doconchainProjectUuid?.trim()
 
 		if (!documentCode && projectUuid) {
@@ -1204,7 +1281,11 @@ export class RegistryService {
 			return { available: true, documentUrl: row.documentUrl, documentCode }
 		}
 
-		const url = await this.resolveNotarizedPdfUrlForRegistryAct(enpUserId, documentFileObjectId)
+		const url = await this.resolveNotarizedPdfUrlForRegistryAct(
+			enpUserId,
+			documentFileObjectId,
+			row.appointmentId
+		)
 		if (!url) {
 			return { available: false, documentUrl: null, documentCode }
 		}
@@ -1234,7 +1315,11 @@ export class RegistryService {
 			)
 		}
 
-		const qs = await this.loadQuicksignProjectForDocument(enpUserId, documentFileObjectId)
+		const qs = await this.loadQuicksignProjectForDocument(
+			enpUserId,
+			documentFileObjectId,
+			row.appointmentId
+		)
 		if (!qs?.doconchainProjectUuid?.trim()) {
 			throw new BadRequestException("DocOnChain project is required")
 		}
@@ -1664,8 +1749,11 @@ export class RegistryService {
 		let url = row.documentUrl?.trim()
 		if (!opts?.forScSync && !url?.startsWith("http") && documentFileObjectId) {
 			url =
-				(await this.resolveNotarizedPdfUrlForRegistryAct(enpUserId, documentFileObjectId)) ??
-				undefined
+				(await this.resolveNotarizedPdfUrlForRegistryAct(
+					enpUserId,
+					documentFileObjectId,
+					row.appointmentId
+				)) ?? undefined
 		}
 		if (!url?.startsWith("http")) return null
 

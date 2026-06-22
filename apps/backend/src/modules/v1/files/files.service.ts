@@ -520,6 +520,21 @@ export class FilesService {
 	}
 
 	/**
+	 * Clone a review attachment into the ENP sub-org for meeting DocOnChain / session use.
+	 */
+	async copyReviewAttachmentToMeetingDocument(args: {
+		sourceFileId: string
+		enpUserId: string
+		subOrgId: string
+		displayName?: string
+	}): Promise<{ fileObjectId: string }> {
+		return this.copyReviewAttachmentForEnp({
+			...args,
+			purpose: "appointment_attachment",
+		})
+	}
+
+	/**
 	 * Clone a review attachment into a new `qs_original` owned by the ENP (for IEN QuickSign queue).
 	 */
 	async copyReviewAttachmentToQsOriginal(args: {
@@ -527,6 +542,19 @@ export class FilesService {
 		enpUserId: string
 		subOrgId: string
 		displayName?: string
+	}): Promise<{ fileObjectId: string }> {
+		return this.copyReviewAttachmentForEnp({
+			...args,
+			purpose: "qs_original",
+		})
+	}
+
+	private async copyReviewAttachmentForEnp(args: {
+		sourceFileId: string
+		enpUserId: string
+		subOrgId: string
+		displayName?: string
+		purpose: Extract<QlegalFilePurpose, "appointment_attachment" | "qs_original">
 	}): Promise<{ fileObjectId: string }> {
 		const [source] = await db
 			.select()
@@ -545,7 +573,7 @@ export class FilesService {
 
 		const { stream, contentType } = await this.openDownloadStreamById(args.sourceFileId)
 		const ext = source.mime?.includes("pdf") ? ".pdf" : ""
-		const tmpPath = join(os.tmpdir(), `qs-copy-${randomUUID()}${ext}`)
+		const tmpPath = join(os.tmpdir(), `enp-copy-${randomUUID()}${ext}`)
 		try {
 			await pipeline(stream, createWriteStream(tmpPath))
 			const fileStats = await stat(tmpPath)
@@ -563,7 +591,7 @@ export class FilesService {
 				userId: args.enpUserId,
 				file,
 				rawBucket: "qlegal-documents",
-				rawPurpose: "qs_original",
+				rawPurpose: args.purpose,
 			})
 		} finally {
 			try {

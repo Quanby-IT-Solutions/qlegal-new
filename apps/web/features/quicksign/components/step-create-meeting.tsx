@@ -23,7 +23,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
-import { Checkbox } from "@/core/components/ui/checkbox"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -48,13 +47,13 @@ import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hoo
 import {
 	NOTARIZATION_TYPE_OPTIONS,
 	SESSION_MODE_OPTIONS,
-	supportsPreSignedNotarization,
 	type MeetingPayload,
 	type NotarizationType,
 	type QuickSignSessionMode,
 } from "../lib/fixtures"
 import { QuicksignEnbSigningSection } from "./quicksign-enb-signing-section"
 import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
+import { ReviewQueueSignedDocuments } from "./review-queue-signed-documents"
 
 interface PrincipalSignerStatus {
 	email: string
@@ -92,7 +91,6 @@ interface StepCreateMeetingProps {
 	notarizationType?: NotarizationType
 	onNotarizationTypeChange?: (notarizationType: NotarizationType) => void
 	signingMode?: SigningMode
-	onSigningModeChange?: (signingMode: SigningMode) => void
 	sessionMode?: QuickSignSessionMode
 	onSessionModeChange?: (sessionMode: QuickSignSessionMode) => void
 }
@@ -147,7 +145,6 @@ export function StepCreateMeeting({
 	notarizationType = "acknowledgment",
 	onNotarizationTypeChange,
 	signingMode = "live",
-	onSigningModeChange,
 	sessionMode = "in_person",
 	onSessionModeChange,
 }: StepCreateMeetingProps) {
@@ -223,7 +220,10 @@ export function StepCreateMeeting({
 			meetingSigners.signedCount === meetingSigners.totalCount)
 	const signingComplete = allSignersSigned || (project?.signingComplete ?? signingCompleteInitial)
 	const registrySynced = project?.registrySynced ?? registrySyncedInitial
-	const notarizedPdfReady = meetingSigners?.notarizedPdfReady ?? false
+	const notarizedPdfReady =
+		meetingSigners?.notarizedPdfReady === true ||
+		project?.notarizedPdfReady === true ||
+		signingComplete
 	const isIenSession =
 		ienFromReview || sessionMode === "in_person" || appointmentQ.data?.sessionMode === "in_person"
 
@@ -240,8 +240,6 @@ export function StepCreateMeeting({
 	const enpHasSigned =
 		enpSignerRow?.status === "signed" ||
 		(enpFromProject?.signedAt !== undefined && enpFromProject.signedAt !== null)
-	const canUsePreSigned = supportsPreSignedNotarization(notarizationType)
-
 	const principalFromPoll = React.useMemo(() => {
 		const signatories = project?.signatories
 		if (!signatories?.length) return null
@@ -326,7 +324,33 @@ export function StepCreateMeeting({
 						</div>
 					</div>
 
-					{signingComplete && appointmentId && documentFileId ? (
+					{reviewQueue && reviewQueue.totalDocuments > 1 ? (
+						<>
+							<ReviewQueueSignedDocuments reviewRequestId={reviewQueue.reviewRequestId} />
+							{!signingComplete && principalHasSigned ? (
+								<div className="flex items-start gap-3 rounded-lg border p-3" role="status">
+									<HugeiconsIcon
+										icon={enpHasSigned ? CheckmarkCircle02Icon : Loading03Icon}
+										strokeWidth={2}
+										className={
+											enpHasSigned
+												? "text-primary mt-0.5 size-5 shrink-0"
+												: "text-muted-foreground mt-0.5 size-5 shrink-0"
+										}
+										aria-hidden
+									/>
+									<div className="min-w-0 space-y-1">
+										<p className="text-sm font-medium">Notary signing</p>
+										<p className="text-muted-foreground text-xs leading-relaxed">
+											{enpHasSigned
+												? "Your notary signature is recorded. Waiting for DocOnChain to seal the document…"
+												: "Complete your notary signature using the button below."}
+										</p>
+									</div>
+								</div>
+							) : null}
+						</>
+					) : signingComplete && appointmentId && documentFileId ? (
 						<div
 							className="flex items-start gap-3 rounded-lg border border-green-500/30 bg-green-500/5 p-3"
 							role="status"
@@ -569,28 +593,6 @@ export function StepCreateMeeting({
 						</SelectContent>
 					</Select>
 				</div>
-
-				{canUsePreSigned ? (
-					<div className="border-border flex gap-3 rounded-md border p-3">
-						<Checkbox
-							id="qs-pre-signed"
-							checked={signingMode === "pre_signed"}
-							onCheckedChange={checked =>
-								onSigningModeChange?.(checked === true ? "pre_signed" : "live")
-							}
-							disabled={isLoading}
-						/>
-						<div className="space-y-1">
-							<Label htmlFor="qs-pre-signed" className="text-sm font-medium">
-								This document was signed before this session (pre-signed).
-							</Label>
-							<p className="text-muted-foreground text-xs leading-relaxed">
-								The principal and you will confirm the signatures already affixed, instead of
-								signing live.
-							</p>
-						</div>
-					</div>
-				) : null}
 
 				<div className="space-y-1.5">
 					<Label htmlFor="qs-meeting-notes">Notes (optional)</Label>
