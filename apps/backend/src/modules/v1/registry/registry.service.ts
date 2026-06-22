@@ -21,6 +21,7 @@ import {
 	or,
 	sql,
 } from "drizzle-orm"
+// lt already imported
 import type { Response } from "express"
 
 import {
@@ -52,6 +53,8 @@ import {
 	appointmentDocuments,
 	appointments,
 	clientProfiles,
+	documentReviewRequestFiles,
+	documentReviewRequests,
 	enbAccessRequests,
 	enpProfiles,
 	fileObjects,
@@ -79,6 +82,8 @@ import { env } from "@/config/env.config"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
+import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
 
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 
@@ -436,6 +441,173 @@ export class RegistryService {
 		return best ?? new Date()
 	}
 
+	private async resolveProjectSigningModeForRegistry(
+		project: typeof quicksignProjects.$inferSelect
+	): Promise<typeof quicksignProjects.$inferSelect> {
+		await ensureReviewFileQuicksignLink(project.id)
+
+		const [reviewRow] = await db
+			.select({
+				reviewSigningMode: documentReviewRequests.signingMode,
+				notarizationType: documentReviewRequests.notarizationType,
+			})
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(eq(documentReviewRequestFiles.quicksignProjectId, project.id))
+			.limit(1)
+
+		if (!reviewRow) return project
+
+		const effectiveMode = resolveQuicksignSigningModeFromReview(
+			reviewRow.reviewSigningMode,
+			reviewRow.notarizationType ?? "acknowledgment"
+		)
+
+		if (effectiveMode === project.signingMode) return project
+
+		const now = new Date()
+		await db
+			.update(quicksignProjects)
+			.set({ signingMode: effectiveMode, updatedAt: now })
+			.where(eq(quicksignProjects.id, project.id))
+
+		return { ...project, signingMode: effectiveMode }
+	}
+
+	private async shouldDeferRegistryForReviewQueue(args: {
+		enpUserId: string
+		projectId: string
+	}): Promise<boolean> {
+		const [ctx] = await db
+			.select({
+				reviewRequestId: documentReviewRequestFiles.reviewRequestId,
+				sortOrder: documentReviewRequestFiles.sortOrder,
+			})
+			.from(documentReviewRequestFiles)
+			.where(eq(documentReviewRequestFiles.quicksignProjectId, args.projectId))
+			.limit(1)
+
+		if (!ctx || ctx.sortOrder <= 0) return false
+
+		const priorFiles = await db
+			.select({ fileObjectId: documentReviewRequestFiles.fileObjectId })
+			.from(documentReviewRequestFiles)
+			.where(
+				and(
+					eq(documentReviewRequestFiles.reviewRequestId, ctx.reviewRequestId),
+					lt(documentReviewRequestFiles.sortOrder, ctx.sortOrder)
+				)
+			)
+
+		for (const prior of priorFiles) {
+			const marker = `${MEETING_FILE_DEDUPE_PREFIX}${prior.fileObjectId}`
+			const [act] = await db
+				.select({ id: registryActs.id })
+				.from(registryActs)
+				.where(
+					and(
+						eq(registryActs.enpUserId, args.enpUserId),
+						like(registryActs.description, `%${marker}%`)
+					)
+				)
+				.limit(1)
+			if (!act) {
+				this.log.debug(
+					`Registry populate deferred: review queue position ${ctx.sortOrder + 1} waiting for earlier document(s)`
+				)
+				return true
+			}
+		}
+		return false
+	}
+
+	private async resolveRegistryExecutedAtForProject(args: {
+		projectId: string
+		project: typeof quicksignProjects.$inferSelect
+		signers: (typeof quicksignSigners.$inferSelect)[]
+		meetingRows: { signedAt: Date | null }[]
+		meetingEndedAt: Date
+	}): Promise<Date> {
+		const [reviewCtx] = await db
+			.select({
+				sortOrder: documentReviewRequestFiles.sortOrder,
+				reviewUpdatedAt: documentReviewRequests.updatedAt,
+				reviewCreatedAt: documentReviewRequests.createdAt,
+			})
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(eq(documentReviewRequestFiles.quicksignProjectId, args.projectId))
+			.limit(1)
+
+		if (!reviewCtx) {
+			return this.resolveExecutedAt(args.project, args.signers, args.meetingRows)
+		}
+
+		const base =
+			reviewCtx.reviewUpdatedAt ??
+			reviewCtx.reviewCreatedAt ??
+			args.meetingEndedAt
+		return new Date(base.getTime() + reviewCtx.sortOrder * 60_000)
+	}
+
+	private async syncMeetingSignaturesFromDoconchainForRegistry(
+		appointmentId: string,
+		documentFileId: string,
+		projectUuid: string,
+		dcToken: string
+	): Promise<void> {
+		try {
+			const details = await this.dc.getProjectDetails({ token: dcToken, projectUuid })
+			if (!details?.signers.length) return
+
+			const reqRows = await db
+				.select({
+					id: meetingSignatureRequests.id,
+					signerUserId: meetingSignatureRequests.signerUserId,
+					status: meetingSignatureRequests.status,
+				})
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, appointmentId),
+						eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
+					)
+				)
+
+			const now = new Date()
+			for (const row of reqRows) {
+				const [user] = await db
+					.select({ email: users.email })
+					.from(users)
+					.where(eq(users.id, row.signerUserId))
+					.limit(1)
+				const emailNorm = user?.email?.trim().toLowerCase()
+				if (!emailNorm) continue
+
+				const dcSigner = details.signers.find(
+					s => s.email.trim().toLowerCase() === emailNorm
+				)
+				if (!dcSigner?.signedAt || row.status === "signed") continue
+
+				await db
+					.update(meetingSignatureRequests)
+					.set({ status: "signed", signedAt: dcSigner.signedAt, updatedAt: now })
+					.where(eq(meetingSignatureRequests.id, row.id))
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.debug(
+				`Registry populate: meeting signature DC sync skipped for ${projectUuid.slice(0, 8)}… — ${msg.slice(0, 120)}`
+			)
+		}
+	}
+
 	private async buildPartiesForRegistryAct(
 		enpUserId: string,
 		enpDisplayName: string,
@@ -654,8 +826,25 @@ export class RegistryService {
 					project = projectByFile
 				}
 
-				const projectUuid = project?.doconchainProjectUuid?.trim()
-				if (!project || !projectUuid) {
+				if (!project) {
+					skipped++
+					continue
+				}
+
+				project = await this.resolveProjectSigningModeForRegistry(project)
+
+				const projectUuid = project.doconchainProjectUuid?.trim() ?? ""
+				if (!projectUuid && project.signingMode !== "pre_signed") {
+					skipped++
+					continue
+				}
+
+				if (
+					await this.shouldDeferRegistryForReviewQueue({
+						enpUserId: args.enpUserId,
+						projectId: project.id,
+					})
+				) {
 					skipped++
 					continue
 				}
@@ -677,9 +866,18 @@ export class RegistryService {
 				}
 
 				const isPreSignedProject = project.signingMode === "pre_signed"
-				const dcDetails = isPreSignedProject
-					? null
-					: await this.dc.getProjectDetails({ token: dcToken, projectUuid })
+				if (!isPreSignedProject && projectUuid) {
+					await this.syncMeetingSignaturesFromDoconchainForRegistry(
+						args.appointmentId,
+						link.fileObjectId,
+						projectUuid,
+						dcToken
+					)
+				}
+				const dcDetails =
+					isPreSignedProject || !projectUuid
+						? null
+						: await this.dc.getProjectDetails({ token: dcToken, projectUuid })
 				if (!dcDetails && !isPreSignedProject) {
 					skipped++
 					this.log.debug(
@@ -741,12 +939,13 @@ export class RegistryService {
 					enpEmailNorm
 				)
 
-				const executedAt =
-					project.completedAt instanceof Date
-						? project.completedAt
-						: project.completedAt
-							? new Date(project.completedAt)
-							: meetingEndedAt
+				const executedAt = await this.resolveRegistryExecutedAtForProject({
+					projectId: project.id,
+					project,
+					signers,
+					meetingRows,
+					meetingEndedAt,
+				})
 
 				let doconchainDocumentCode: string | null = null
 				try {

@@ -42,19 +42,9 @@ import { EnpDocumentTypesService } from "../enp-document-types/enp-document-type
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { QuicksignService } from "../quicksign/quicksign.service"
+import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 
 type DocumentReviewRequestRow = typeof documentReviewRequests.$inferSelect
-
-function resolveQuicksignSigningModeFromReview(
-	reviewSigningMode: DocumentReviewRequestRow["signingMode"],
-	notarizationType: ApproveDocumentReviewRequest["notarizationType"]
-): "live" | "pre_signed" {
-	if (reviewSigningMode !== "pre_signed") return "live"
-	if (notarizationType === "acknowledgment" || notarizationType === "oath_affirmation") {
-		return "pre_signed"
-	}
-	return "live"
-}
 
 function normalizeReviewSigningMode(
 	sessionMode: CreateDocumentReviewRequest["sessionMode"],

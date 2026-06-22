@@ -1,0 +1,195 @@
+import { and, asc, eq, isNull, sql } from "drizzle-orm"
+
+import type { SigningMode } from "@repo/contracts"
+import {
+	documentReviewRequestFiles,
+	documentReviewRequests,
+	quicksignProjects,
+} from "@repo/db/schema"
+
+import { db } from "@/common/database/database.client"
+
+import { resolveQuicksignSigningModeFromReview } from "./resolve-quicksign-signing-mode.js"
+
+/** Resolve batch-level signing mode for a QuickSign project linked to document review. */
+export async function resolveEffectiveQuicksignSigningMode(
+	projectId: string
+): Promise<SigningMode | null> {
+	await ensureReviewFileQuicksignLink(projectId)
+
+	const [project] = await db
+		.select({ signingMode: quicksignProjects.signingMode })
+		.from(quicksignProjects)
+		.where(eq(quicksignProjects.id, projectId))
+		.limit(1)
+	if (!project) return null
+
+	const [review] = await db
+		.select({
+			reviewSigningMode: documentReviewRequests.signingMode,
+			notarizationType: documentReviewRequests.notarizationType,
+		})
+		.from(documentReviewRequestFiles)
+		.innerJoin(
+			documentReviewRequests,
+			eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+		)
+		.where(eq(documentReviewRequestFiles.quicksignProjectId, projectId))
+		.limit(1)
+
+	if (!review) return project.signingMode
+
+	return resolveQuicksignSigningModeFromReview(
+		review.reviewSigningMode,
+		review.notarizationType ?? "acknowledgment"
+	)
+}
+
+/** Backfill `document_review_request_files.quicksign_project_id` when bootstrap missed it. */
+export async function ensureReviewFileQuicksignLink(projectId: string): Promise<void> {
+	const [existing] = await db
+		.select({ reviewRequestId: documentReviewRequestFiles.reviewRequestId })
+		.from(documentReviewRequestFiles)
+		.where(eq(documentReviewRequestFiles.quicksignProjectId, projectId))
+		.limit(1)
+	if (existing) return
+
+	const [project] = await db
+		.select({
+			id: quicksignProjects.id,
+			enpUserId: quicksignProjects.enpUserId,
+			title: quicksignProjects.title,
+			appointmentId: quicksignProjects.appointmentId,
+			documentFileObjectId: quicksignProjects.documentFileObjectId,
+		})
+		.from(quicksignProjects)
+		.where(eq(quicksignProjects.id, projectId))
+		.limit(1)
+	if (!project) return
+
+	const reviewBase = and(
+		eq(documentReviewRequests.enpUserId, project.enpUserId),
+		eq(documentReviewRequests.status, "approved"),
+		eq(documentReviewRequests.approvedPath, "quicksign")
+	)
+
+	if (project.documentFileObjectId) {
+		const [byFile] = await db
+			.select({
+				reviewRequestId: documentReviewRequestFiles.reviewRequestId,
+				fileObjectId: documentReviewRequestFiles.fileObjectId,
+			})
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(
+				and(
+					reviewBase,
+					eq(documentReviewRequestFiles.fileObjectId, project.documentFileObjectId),
+					isNull(documentReviewRequestFiles.quicksignProjectId)
+				)
+			)
+			.limit(1)
+
+		if (byFile) {
+			await db
+				.update(documentReviewRequestFiles)
+				.set({ quicksignProjectId: projectId })
+				.where(
+					and(
+						eq(documentReviewRequestFiles.reviewRequestId, byFile.reviewRequestId),
+						eq(documentReviewRequestFiles.fileObjectId, byFile.fileObjectId)
+					)
+				)
+			return
+		}
+	}
+
+	const titleNorm = project.title.trim().toLowerCase()
+
+	const unlinked = await db
+		.select({
+			reviewRequestId: documentReviewRequestFiles.reviewRequestId,
+			fileObjectId: documentReviewRequestFiles.fileObjectId,
+			displayName: documentReviewRequestFiles.displayName,
+			sortOrder: documentReviewRequestFiles.sortOrder,
+		})
+		.from(documentReviewRequestFiles)
+		.innerJoin(
+			documentReviewRequests,
+			eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+		)
+		.where(and(reviewBase, isNull(documentReviewRequestFiles.quicksignProjectId)))
+		.orderBy(asc(documentReviewRequestFiles.sortOrder))
+
+	for (const file of unlinked) {
+		if (
+			project.documentFileObjectId &&
+			file.fileObjectId !== project.documentFileObjectId
+		) {
+			continue
+		}
+
+		const displayNorm = file.displayName?.trim().toLowerCase() ?? ""
+		const titleMatches =
+			(displayNorm && titleNorm === displayNorm) ||
+			(displayNorm && titleNorm.includes(displayNorm)) ||
+			(displayNorm && displayNorm.includes(titleNorm)) ||
+			titleNorm.includes(`(${file.sortOrder + 1}/`)
+
+		if (!titleMatches) continue
+
+		await db
+			.update(documentReviewRequestFiles)
+			.set({ quicksignProjectId: projectId })
+			.where(
+				and(
+					eq(documentReviewRequestFiles.reviewRequestId, file.reviewRequestId),
+					eq(documentReviewRequestFiles.fileObjectId, file.fileObjectId)
+				)
+			)
+		return
+	}
+
+	if (project.appointmentId && project.documentFileObjectId) {
+		const [peer] = await db
+			.select({ reviewRequestId: documentReviewRequestFiles.reviewRequestId })
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(and(reviewBase, sql`${documentReviewRequestFiles.quicksignProjectId} IS NOT NULL`))
+			.limit(1)
+
+		if (peer) {
+			const [orphan] = await db
+				.select({
+					fileObjectId: documentReviewRequestFiles.fileObjectId,
+				})
+				.from(documentReviewRequestFiles)
+				.where(
+					and(
+						eq(documentReviewRequestFiles.reviewRequestId, peer.reviewRequestId),
+						eq(documentReviewRequestFiles.fileObjectId, project.documentFileObjectId),
+						isNull(documentReviewRequestFiles.quicksignProjectId)
+					)
+				)
+				.limit(1)
+
+			if (orphan) {
+				await db
+					.update(documentReviewRequestFiles)
+					.set({ quicksignProjectId: projectId })
+					.where(
+						and(
+							eq(documentReviewRequestFiles.reviewRequestId, peer.reviewRequestId),
+							eq(documentReviewRequestFiles.fileObjectId, orphan.fileObjectId)
+						)
+					)
+			}
+		}
+	}
+}

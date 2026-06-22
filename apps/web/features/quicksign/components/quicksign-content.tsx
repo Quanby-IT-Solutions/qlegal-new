@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { QuicksignProject, UserProfile } from "@repo/contracts"
@@ -29,6 +30,7 @@ import {
 	saveReviewQuicksignBootstrap,
 	signerFromReviewBootstrap,
 } from "@/features/document-review/lib/review-quicksign-bootstrap"
+import { orpc } from "@/services/orpc/client"
 
 import {
 	useCompleteQuicksignPlottingMutation,
@@ -68,6 +70,7 @@ import { StepSelectTypes } from "./step-select-types"
 import { StepUpload } from "./step-upload"
 
 export function QuickSignContent() {
+	const queryClient = useQueryClient()
 	const [state, setState] = React.useState<QuickSignState>(createInitialQuickSignState)
 	const [sessionReady, setSessionReady] = React.useState(false)
 	const profileQ = useAuthProfileMeQuery()
@@ -455,6 +458,8 @@ export function QuickSignContent() {
 				error: null,
 				errorCode: null,
 			})
+			void queryClient.invalidateQueries({ queryKey: orpc.session.key() })
+			void queryClient.invalidateQueries({ queryKey: orpc.quicksign.key() })
 			toast.success(
 				state.signingMode === "pre_signed"
 					? "Session created. Complete notarial book signing below."
@@ -518,6 +523,8 @@ export function QuickSignContent() {
 					? `Document ${bootstrap.queue.currentIndex} of ${bootstrap.queue.totalDocuments} — create the session and sign the notarial book.`
 					: `Document ${bootstrap.queue.currentIndex} of ${bootstrap.queue.totalDocuments} — plot signature fields.`
 			)
+			void queryClient.invalidateQueries({ queryKey: orpc.session.key() })
+			void queryClient.invalidateQueries({ queryKey: orpc.quicksign.key() })
 		} catch (e) {
 			patch({
 				isLoading: false,

@@ -98,19 +98,32 @@ export class MeetingEnbSigningService {
 
 		const now = new Date()
 		if (apt.enbSigningStatus === "not_started") {
-			const { created } = await this.registry.syncActsFromEndedMeeting({
-				appointmentId: apt.id,
-				enpUserId: apt.enpUserId,
-				meetingEndedAt: now,
-				allowDuringActiveSession: true,
-				allowWhenMeetingSignaturesComplete: true,
-			})
-			this.log.log(`ENB signing: synced ${created} draft registry act(s) for appointment ${apt.id}`)
+			const retryDelaysMs = [0, 3_000, 8_000, 15_000]
+			let created = 0
+			let acts: { id: string }[] = []
 
-			const acts = await db
-				.select({ id: registryActs.id })
-				.from(registryActs)
-				.where(eq(registryActs.appointmentId, apt.id))
+			for (const delayMs of retryDelaysMs) {
+				if (delayMs > 0) {
+					await new Promise(resolve => setTimeout(resolve, delayMs))
+				}
+				const result = await this.registry.syncActsFromEndedMeeting({
+					appointmentId: apt.id,
+					enpUserId: apt.enpUserId,
+					meetingEndedAt: now,
+					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: true,
+				})
+				created = result.created
+				acts = await db
+					.select({ id: registryActs.id })
+					.from(registryActs)
+					.where(eq(registryActs.appointmentId, apt.id))
+				if (acts.length > 0) break
+			}
+
+			this.log.log(
+				`ENB signing: synced ${created} draft registry act(s) for appointment ${apt.id}`
+			)
 
 			if (!acts.length) {
 				throw new ORPCError("BAD_REQUEST", {
@@ -402,6 +415,20 @@ export class MeetingEnbSigningService {
 		if (apt.kind !== "quicksign" || apt.sessionMode !== "in_person") return
 		if (apt.enbSigningStatus !== "completed") return
 		try {
+			const [existingAct] = await db
+				.select({ id: registryActs.id })
+				.from(registryActs)
+				.where(eq(registryActs.appointmentId, apt.id))
+				.limit(1)
+			if (!existingAct) {
+				await this.registry.syncActsFromEndedMeeting({
+					appointmentId: apt.id,
+					enpUserId: apt.enpUserId,
+					meetingEndedAt: new Date(),
+					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: true,
+				})
+			}
 			await this.appointments.completeIenQuicksignAppointmentForNotarialBook(apt.id, apt.enpUserId)
 			const projects = await db
 				.select({ id: quicksignProjects.id })
