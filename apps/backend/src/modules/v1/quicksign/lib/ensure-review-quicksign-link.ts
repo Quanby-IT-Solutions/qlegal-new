@@ -9,7 +9,7 @@ import {
 
 import { db } from "@/common/database/database.client"
 
-import { resolveQuicksignSigningModeFromReview } from "./resolve-quicksign-signing-mode.js"
+import { resolveQuicksignSigningModeFromReview } from "./resolve-quicksign-signing-mode"
 
 /** Resolve batch-level signing mode for a QuickSign project linked to document review. */
 export async function resolveEffectiveQuicksignSigningMode(

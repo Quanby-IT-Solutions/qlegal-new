@@ -107,9 +107,31 @@ jest.mock("@repo/db/schema", () => {
 			"updatedAt",
 		]),
 		registryActs: table("registryActs", []),
+		documentReviewRequestFiles: table("documentReviewRequestFiles", [
+			"reviewRequestId",
+			"fileObjectId",
+			"displayName",
+			"sortOrder",
+			"quicksignProjectId",
+		]),
+		documentReviewRequests: table("documentReviewRequests", [
+			"id",
+			"enpUserId",
+			"status",
+			"approvedPath",
+			"signingMode",
+			"notarizationType",
+			"updatedAt",
+			"createdAt",
+		]),
 		users: table("users", ["id", "email"]),
 	}
 })
+
+jest.mock("./lib/ensure-review-quicksign-link", () => ({
+	ensureReviewFileQuicksignLink: jest.fn().mockResolvedValue(undefined),
+	resolveEffectiveQuicksignSigningMode: jest.fn().mockResolvedValue("live"),
+}))
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {
