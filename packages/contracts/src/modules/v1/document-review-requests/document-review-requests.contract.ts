@@ -114,4 +114,14 @@ export const documentReviewRequestsContract = {
 		})
 		.input(DocumentReviewRequestIdSchema)
 		.output(DocumentReviewRequestSchema),
+
+	claim: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/claim",
+			summary: "Certified ENP claims an open client upload and becomes the assigned notary",
+			tags: ["Document Review Requests"],
+		})
+		.input(DocumentReviewRequestIdSchema)
+		.output(DocumentReviewRequestSchema),
 }

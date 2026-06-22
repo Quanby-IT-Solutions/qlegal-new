@@ -7,7 +7,6 @@ import { usePathname } from "next/navigation"
 import {
 	Calendar03FreeIcons,
 	CameraVideoFreeIcons,
-	Edit02Icon,
 	FileEditFreeIcons,
 	HelpCircleFreeIcons,
 	Home01Icon,
@@ -101,13 +100,13 @@ const enpNotifications: Notification[] = [
 ]
 
 const enpQuickActions = [
+	// {
+	// 	label: "Review Document Requests",
+	// 	href: "/appointments?tab=reviews" as Route,
+	// 	icon: Edit02Icon,
+	// },
 	{
-		label: "Review Document Requests",
-		href: "/document-reviews" as Route,
-		icon: Edit02Icon,
-	},
-	{
-		label: "Start QuickSign Session",
+		label: "Quick Sign",
 		href: "/quicksign" as Route,
 		icon: SignatureFreeIcons,
 	},
@@ -127,7 +126,6 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
 	"/appointments": Calendar03FreeIcons,
 	"/recordings": CameraVideoFreeIcons,
-	"/document-reviews": Edit02Icon,
 	"/registry": Shield01FreeIcons,
 	"/quicksign": SignatureFreeIcons,
 	"/messages": Message01FreeIcons,

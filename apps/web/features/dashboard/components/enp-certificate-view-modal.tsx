@@ -23,12 +23,15 @@ type EnpCertificateViewModalProps = {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	certificateId: string
+	/** QLearn student certificates page — shown when PDF proxy is unavailable. */
+	viewOnQlearnUrl?: string | null
 }
 
 export function EnpCertificateViewModal({
 	open,
 	onOpenChange,
 	certificateId,
+	viewOnQlearnUrl,
 }: EnpCertificateViewModalProps) {
 	const [pdfUrl, setPdfUrl] = React.useState<string | null>(null)
 	const [loading, setLoading] = React.useState(false)
@@ -88,8 +91,15 @@ export function EnpCertificateViewModal({
 							<Spinner className="size-8" />
 						</div>
 					) : error ? (
-						<div className="text-muted-foreground flex h-full min-h-[60vh] items-center justify-center px-6 text-center text-sm">
-							{error}
+						<div className="text-muted-foreground flex h-full min-h-[60vh] flex-col items-center justify-center gap-4 px-6 text-center text-sm">
+							<p>{error}</p>
+							{viewOnQlearnUrl ? (
+								<Button type="button" variant="outline" asChild>
+									<a href={viewOnQlearnUrl} target="_blank" rel="noopener noreferrer">
+										Open certificate on QLearn
+									</a>
+								</Button>
+							) : null}
 						</div>
 					) : pdfUrl ? (
 						<iframe

@@ -1,20 +1,25 @@
 import type { Metadata } from "next"
+import { Suspense } from "react"
 
 import { PageHeader } from "@/core/components/page-header"
-import { NotaryDirectoryContent } from "@/features/notary-directory/components/notary-directory-content"
+import { UploadDocumentDialogTrigger } from "@/features/document-review/components/upload-document-dialog"
+import { BookNotarizationContent } from "@/features/notary-directory/components/book-notarization-content"
 
 export const metadata: Metadata = {
-	title: "Find a Notary",
+	title: "Book Notarization",
 }
 
 export default function FindNotaryPage() {
 	return (
 		<div className="space-y-6">
 			<PageHeader
-				title="Find a Notary"
-				description="Search for an electronic notary public, upload your document, and choose remote (REN) or in-person (IEN) review. Your notary validates the document and either sends a quote for a video session or approves it for QuickSign."
+				title="Book Notarization"
+				description="Upload documents for notarization or search for an electronic notary public. Choose remote (REN) or in-person (IEN) review — your notary validates the document and either sends a quote for a video session or approves it for QuickSign."
+				actions={<UploadDocumentDialogTrigger />}
 			/>
-			<NotaryDirectoryContent />
+			<Suspense fallback={<p className="text-muted-foreground text-sm">Loading…</p>}>
+				<BookNotarizationContent />
+			</Suspense>
 		</div>
 	)
 }

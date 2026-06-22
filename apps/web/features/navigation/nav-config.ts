@@ -15,18 +15,12 @@ export interface NavItem {
 export const clientNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{
-		label: "Find a Notary",
-		shortLabel: "Find Notary",
+		label: "Book Notarization",
+		shortLabel: "Book",
 		href: "/find-notary" as Route,
 	},
 	{ label: "Appointments", href: "/appointments" as Route },
 	{ label: "Recordings", href: "/recordings" as Route, overflow: true },
-	{
-		label: "Document Reviews",
-		shortLabel: "Reviews",
-		href: "/document-reviews" as Route,
-		overflow: true,
-	},
 	{ label: "Signed", href: "/signed" as Route },
 	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route, overflow: true },
 	{ label: "Messages", href: "/messages" as Route },
@@ -36,12 +30,6 @@ export const enpNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
 	{ label: "Recordings", href: "/recordings" as Route, overflow: true },
-	{
-		label: "Document Reviews",
-		shortLabel: "Reviews",
-		href: "/document-reviews" as Route,
-		overflow: true,
-	},
 	{ label: "Notarial Book", shortLabel: "Notarial Book", href: "/registry" as Route },
 	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
 	{ label: "QuickSign", href: "/quicksign" as Route },

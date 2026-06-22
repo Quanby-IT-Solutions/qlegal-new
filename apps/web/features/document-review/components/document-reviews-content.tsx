@@ -13,10 +13,24 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
 	useCancelDocumentReviewRequestMutation,
+	useClaimDocumentReviewRequestMutation,
 	useDocumentReviewRequestsQuery,
 	type DocumentReviewRequest,
 } from "../api/document-review.hooks"
+import {
+	matchesDocumentReviewDateFilter,
+	type DocumentReviewDateFilter,
+} from "../lib/document-review-date-filter"
+import {
+	readDocumentReviewLayout,
+	writeDocumentReviewLayout,
+	type DocumentReviewLayout,
+} from "../lib/document-review-layout"
+import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
+
 import { DocumentReviewCard } from "./document-review-card"
+import { DocumentReviewDateFilterBar } from "./document-review-date-filter"
+import { DocumentReviewLayoutToggle } from "./document-review-layout-toggle"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
@@ -25,6 +39,7 @@ type StatusTab = DocumentReviewRequest["status"] | "all"
 
 const TAB_ORDER: { key: StatusTab; label: string }[] = [
 	{ key: "all", label: "All" },
+	{ key: "open", label: "Available" },
 	{ key: "pending", label: "Pending" },
 	{ key: "quote_sent", label: "Quoted" },
 	{ key: "approved", label: "Accepted" },
@@ -43,6 +58,7 @@ export function DocumentReviewsContent() {
 	const requests = React.useMemo(() => listQuery.data ?? [], [listQuery.data])
 
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
+	const claimMutation = useClaimDocumentReviewRequestMutation()
 
 	const [activeTab, setActiveTab] = React.useState<StatusTab>("all")
 	const [quoteTarget, setQuoteTarget] = React.useState<DocumentReviewRequest | null>(null)
@@ -50,8 +66,28 @@ export function DocumentReviewsContent() {
 		null
 	)
 	const [rejectTarget, setRejectTarget] = React.useState<DocumentReviewRequest | null>(null)
+	const [messageTarget, setMessageTarget] = React.useState<DocumentReviewRequest | null>(null)
+	const [dateFilter, setDateFilter] = React.useState<DocumentReviewDateFilter>("all")
+	const [layout, setLayout] = React.useState<DocumentReviewLayout>("list")
 
 	React.useEffect(() => {
+		setLayout(readDocumentReviewLayout())
+	}, [])
+
+	function handleLayoutChange(next: DocumentReviewLayout) {
+		setLayout(next)
+		writeDocumentReviewLayout(next)
+	}
+
+	const dateScopedRequests = React.useMemo(() => {
+		if (!isEnp || dateFilter === "all") return requests
+		return requests.filter(r => matchesDocumentReviewDateFilter(r.createdAt, dateFilter))
+	}, [requests, isEnp, dateFilter])
+
+	React.useEffect(() => {
+		const offOpen = subscribeQlegalEvent("document-review:open", () => {
+			void queryClient.invalidateQueries()
+		})
 		const offPending = subscribeQlegalEvent("document-review:pending", () => {
 			void queryClient.invalidateQueries()
 		})
@@ -59,6 +95,7 @@ export function DocumentReviewsContent() {
 			void queryClient.invalidateQueries()
 		})
 		return () => {
+			offOpen()
 			offPending()
 			offUpdated()
 		}
@@ -66,7 +103,8 @@ export function DocumentReviewsContent() {
 
 	const counts = React.useMemo(() => {
 		const c: Record<StatusTab, number> = {
-			all: requests.length,
+			all: dateScopedRequests.length,
+			open: 0,
 			pending: 0,
 			quote_sent: 0,
 			approved: 0,
@@ -74,14 +112,27 @@ export function DocumentReviewsContent() {
 			declined: 0,
 			cancelled: 0,
 		}
-		for (const r of requests) c[r.status]++
+		for (const r of dateScopedRequests) c[r.status]++
 		return c
-	}, [requests])
+	}, [dateScopedRequests])
 
 	const filtered = React.useMemo(
-		() => (activeTab === "all" ? requests : requests.filter(r => r.status === activeTab)),
-		[requests, activeTab]
+		() =>
+			activeTab === "all"
+				? dateScopedRequests
+				: dateScopedRequests.filter(r => r.status === activeTab),
+		[dateScopedRequests, activeTab]
 	)
+
+	async function claimRequest(id: string) {
+		try {
+			await claimMutation.mutateAsync(id)
+			toast.success("Upload claimed. Use Messages on the card to coordinate with the client.")
+			setActiveTab("pending")
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : "Could not claim this upload")
+		}
+	}
 
 	async function cancelRequest(id: string) {
 		try {
@@ -95,18 +146,29 @@ export function DocumentReviewsContent() {
 	return (
 		<>
 			<Tabs value={activeTab} onValueChange={v => setActiveTab(v as StatusTab)} className="w-full">
-				<TabsList className="h-auto w-full flex-wrap justify-start gap-1 sm:w-auto">
-					{TAB_ORDER.map(t => (
-						<TabsTrigger key={t.key} value={t.key} className="shrink-0">
-							{t.label}
-							<Badge variant="secondary" className="ml-1.5 text-[10px]">
-								{counts[t.key]}
-							</Badge>
-						</TabsTrigger>
-					))}
-				</TabsList>
+				{isEnp ? (
+					<DocumentReviewDateFilterBar
+						value={dateFilter}
+						onChange={setDateFilter}
+						className="mb-3"
+					/>
+				) : null}
 
-				<TabsContent value={activeTab} className="space-y-3 pt-4">
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<TabsList className="h-auto w-full flex-wrap justify-start gap-1 sm:w-auto">
+						{TAB_ORDER.map(t => (
+							<TabsTrigger key={t.key} value={t.key} className="shrink-0">
+								{t.label}
+								<Badge variant="secondary" className="ml-1.5 text-[10px]">
+									{counts[t.key]}
+								</Badge>
+							</TabsTrigger>
+						))}
+					</TabsList>
+					<DocumentReviewLayoutToggle layout={layout} onChange={handleLayoutChange} />
+				</div>
+
+				<TabsContent value={activeTab} className="pt-4">
 					{listQuery.isLoading ? (
 						<div className="text-muted-foreground text-sm">Loading…</div>
 					) : listQuery.isError ? (
@@ -115,25 +177,39 @@ export function DocumentReviewsContent() {
 						</div>
 					) : filtered.length === 0 ? (
 						<div className="text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
-							No{" "}
-							{activeTab === "all"
-								? ""
-								: `${TAB_ORDER.find(t => t.key === activeTab)?.label?.toLowerCase() ?? activeTab} `}
-							review requests yet.
+							{isEnp && dateFilter !== "all"
+								? "No uploads match this date range."
+								: `No ${
+										activeTab === "all"
+											? ""
+											: `${TAB_ORDER.find(t => t.key === activeTab)?.label?.toLowerCase() ?? activeTab} `
+									}review requests yet.`}
 						</div>
 					) : (
-						filtered.map(r => (
-							<DocumentReviewCard
-								key={r.id}
-								request={r}
-								isEnp={isEnp}
-								onCancel={id => void cancelRequest(id)}
-								cancelPending={cancelMutation.isPending}
-								onReviewQuote={setReviewQuoteTarget}
-								onSendQuote={setQuoteTarget}
-								onReject={setRejectTarget}
-							/>
-						))
+						<div
+							className={
+								layout === "grid"
+									? "grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+									: "flex flex-col gap-3"
+							}
+						>
+							{filtered.map(r => (
+								<DocumentReviewCard
+									key={r.id}
+									request={r}
+									isEnp={isEnp}
+									layout={layout}
+									onCancel={id => void cancelRequest(id)}
+									cancelPending={cancelMutation.isPending}
+									onClaim={id => void claimRequest(id)}
+									claimPending={claimMutation.isPending}
+									onReviewQuote={setReviewQuoteTarget}
+									onSendQuote={setQuoteTarget}
+									onReject={setRejectTarget}
+									onMessageClient={setMessageTarget}
+								/>
+							))}
+						</div>
 					)}
 				</TabsContent>
 			</Tabs>
@@ -154,6 +230,13 @@ export function DocumentReviewsContent() {
 				request={rejectTarget}
 				open={rejectTarget !== null}
 				onOpenChange={open => !open && setRejectTarget(null)}
+			/>
+			<DmPeerChatSheet
+				open={messageTarget !== null}
+				onOpenChange={open => !open && setMessageTarget(null)}
+				peerUserId={messageTarget?.clientId ?? null}
+				peerName={messageTarget?.clientName ?? "Client"}
+				contextLabel={messageTarget?.title}
 			/>
 		</>
 	)

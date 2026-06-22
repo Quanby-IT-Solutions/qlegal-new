@@ -307,10 +307,11 @@ interface QuickAction {
 }
 
 const mockQuickActions: Record<string, QuickAction[]> = {
-	client: [{ label: "Book Notarization", href: "/find-notary" }],
+	client: [
+		{ label: "Book Notarization", href: "/find-notary" },
+	],
 	enp: [
-		{ label: "Review Document Requests", href: "/document-reviews" },
-		{ label: "Start QuickSign Session", href: "/quicksign" },
+		{ label: "Quick Sign", href: "/quicksign" },
 		{ label: "Appointments", href: "/appointments" },
 		{ label: "Legal Templates", href: "/legal-templates" },
 	],
