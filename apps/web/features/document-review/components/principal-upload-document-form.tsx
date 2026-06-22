@@ -4,12 +4,14 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
-import type { UserProfile } from "@repo/contracts"
+import type { SigningMode, UserProfile } from "@repo/contracts"
 
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Checkbox } from "@/core/components/ui/checkbox"
 import { Label } from "@/core/components/ui/label"
+import { cn } from "@/core/lib/utils"
 import {
 	Select,
 	SelectContent,
@@ -57,6 +59,7 @@ export function PrincipalUploadDocumentForm({
 	const [instrumentSelected, setInstrumentSelected] = React.useState("")
 	const [instrumentCustomTitle, setInstrumentCustomTitle] = React.useState("")
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode>("remote")
+	const [signingMode, setSigningMode] = React.useState<SigningMode>("live")
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
@@ -66,6 +69,7 @@ export function PrincipalUploadDocumentForm({
 	const title = resolveDocumentInstrumentTitle(instrumentSelected, instrumentCustomTitle)
 	const selectedMode =
 		REVIEW_SESSION_MODES.find(option => option.value === sessionMode) ?? REVIEW_SESSION_MODES[0]
+	const isInPersonUpload = sessionMode === "in_person"
 	const isValid =
 		isDocumentInstrumentSelectionValid(instrumentSelected, instrumentCustomTitle) &&
 		uploadedDocs.length > 0
@@ -79,6 +83,7 @@ export function PrincipalUploadDocumentForm({
 				title,
 				note: note.trim() || undefined,
 				sessionMode,
+				signingMode: isInPersonUpload ? signingMode : "live",
 				documentTypeIds: [],
 				documents: uploadedDocs.map(doc => ({
 					fileObjectId: doc.fileObjectId,
@@ -115,8 +120,7 @@ export function PrincipalUploadDocumentForm({
 			<CardContent>
 				<form onSubmit={handleSubmit} className="space-y-4">
 					<p className="text-muted-foreground text-sm leading-relaxed">
-						Upload your PDF and add a short description. You do not need to pick a notary — any
-						available certified Electronic Notary can claim your upload and reach out to you in
+						Upload your PDF and add a short description. Any available certified Electronic Notary can claim your upload and reach out to you in
 						Messages.
 					</p>
 
@@ -124,7 +128,11 @@ export function PrincipalUploadDocumentForm({
 						<Label htmlFor="upload-session-mode">Notarization mode</Label>
 						<Select
 							value={sessionMode}
-							onValueChange={v => setSessionMode(v as WizardSessionMode)}
+							onValueChange={v => {
+								const mode = v as WizardSessionMode
+								setSessionMode(mode)
+								if (mode !== "in_person") setSigningMode("live")
+							}}
 						>
 							<SelectTrigger id="upload-session-mode" className="w-full">
 								<SelectValue />
@@ -161,6 +169,33 @@ export function PrincipalUploadDocumentForm({
 							onChange={e => setNote(e.target.value)}
 							rows={2}
 						/>
+					</div>
+
+					<div className="border-border flex gap-3 rounded-md border p-3">
+						<Checkbox
+							id="upload-pre-signed"
+							checked={signingMode === "pre_signed"}
+							disabled={!isInPersonUpload}
+							onCheckedChange={checked =>
+								setSigningMode(checked === true ? "pre_signed" : "live")
+							}
+						/>
+						<div className="space-y-1">
+							<Label
+								htmlFor="upload-pre-signed"
+								className={cn(
+									"text-sm font-medium",
+									!isInPersonUpload && "text-muted-foreground"
+								)}
+							>
+								This document was signed before this session (pre-signed).
+							</Label>
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								{isInPersonUpload
+									? "You and the notary will confirm signatures already affixed on the document, instead of signing live during QuickSign."
+									: "Available when notarization mode is In-person (IEN). Remote sessions use live signing during the video meeting."}
+							</p>
+						</div>
 					</div>
 
 					<div className="space-y-1.5">

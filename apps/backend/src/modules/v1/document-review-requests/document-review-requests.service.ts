@@ -45,6 +45,25 @@ import { QuicksignService } from "../quicksign/quicksign.service"
 
 type DocumentReviewRequestRow = typeof documentReviewRequests.$inferSelect
 
+function resolveQuicksignSigningModeFromReview(
+	reviewSigningMode: DocumentReviewRequestRow["signingMode"],
+	notarizationType: ApproveDocumentReviewRequest["notarizationType"]
+): "live" | "pre_signed" {
+	if (reviewSigningMode !== "pre_signed") return "live"
+	if (notarizationType === "acknowledgment" || notarizationType === "oath_affirmation") {
+		return "pre_signed"
+	}
+	return "live"
+}
+
+function normalizeReviewSigningMode(
+	sessionMode: CreateDocumentReviewRequest["sessionMode"],
+	signingMode: CreateDocumentReviewRequest["signingMode"] | undefined
+): "live" | "pre_signed" {
+	if (sessionMode !== "in_person") return "live"
+	return signingMode === "pre_signed" ? "pre_signed" : "live"
+}
+
 function requireAssignedEnpUserId(row: DocumentReviewRequestRow): string {
 	if (!row.enpUserId) {
 		throw new ORPCError("BAD_REQUEST", {
@@ -250,6 +269,7 @@ export class DocumentReviewRequestsService {
 				note: input.note?.trim() || null,
 				notarizationType: input.notarizationType ?? null,
 				sessionMode: input.sessionMode,
+				signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
 				status: targetEnpId ? "pending" : "open",
 				proposedSlots,
 				createdAt: now,
@@ -672,14 +692,29 @@ export class DocumentReviewRequestsService {
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
 		const now = new Date()
 
-		const fileIds = fileLinks.map(f => f.fileObjectId)
-		const fileMetaRows = fileIds.length
-			? await db
-					.select({ id: fileObjects.id, s3Key: fileObjects.s3Key })
-					.from(fileObjects)
-					.where(inArray(fileObjects.id, fileIds))
-			: []
-		const s3KeyByFileId = new Map(fileMetaRows.map(r => [r.id, r.s3Key]))
+		const enpUserId = requireAssignedEnpUserId(row)
+		const subOrgId = await this.resolveEnpSubOrgId(enpUserId)
+
+		const meetingFileLinks = await Promise.all(
+			fileLinks.map(async f => {
+				const s3Key = (
+					await db
+						.select({ s3Key: fileObjects.s3Key })
+						.from(fileObjects)
+						.where(eq(fileObjects.id, f.fileObjectId))
+						.limit(1)
+				)[0]?.s3Key
+				const displayName =
+					f.displayName?.trim() || (s3Key ? fileNameFromS3Key(s3Key) : "document.pdf")
+				const { fileObjectId } = await this.files.copyReviewAttachmentToMeetingDocument({
+					sourceFileId: f.fileObjectId,
+					enpUserId,
+					subOrgId,
+					displayName,
+				})
+				return { ...f, fileObjectId, displayName }
+			})
+		)
 
 		const reviewDocTypes = await db
 			.select({
@@ -688,8 +723,6 @@ export class DocumentReviewRequestsService {
 			})
 			.from(documentReviewRequestDocumentTypes)
 			.where(eq(documentReviewRequestDocumentTypes.reviewRequestId, row.id))
-
-		const enpUserId = requireAssignedEnpUserId(row)
 
 		const [createdAppt] = await db
 			.insert(appointments)
@@ -715,21 +748,17 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Appointment create failed" })
 		}
 
-		if (fileLinks.length) {
+		if (meetingFileLinks.length) {
 			await db.insert(appointmentDocuments).values(
-				fileLinks.map(f => {
-					const s3Key = s3KeyByFileId.get(f.fileObjectId)
-					const displayName = f.displayName?.trim() || (s3Key ? fileNameFromS3Key(s3Key) : null)
-					return {
-						appointmentId: createdAppt.id,
-						fileObjectId: f.fileObjectId,
-						displayName,
-						documentType: f.notarizationType ?? input.notarizationType,
-						feePhp: f.feePhp ?? null,
-						enpDocumentTypeId: f.enpDocumentTypeId ?? null,
-						createdAt: now,
-					}
-				})
+				meetingFileLinks.map(f => ({
+					appointmentId: createdAppt.id,
+					fileObjectId: f.fileObjectId,
+					displayName: f.displayName,
+					documentType: f.notarizationType ?? input.notarizationType,
+					feePhp: f.feePhp ?? null,
+					enpDocumentTypeId: f.enpDocumentTypeId ?? null,
+					createdAt: now,
+				}))
 			)
 		}
 
@@ -772,7 +801,7 @@ export class DocumentReviewRequestsService {
 				const clientName = await this.loadDisplayName(row.clientUserId)
 				const appBase = publicAppUrl()
 				const lobbyUrl = `${appBase}/appointments/${createdAppt.id}/lobby`
-				const primaryDocumentTitle = fileLinks[0]?.displayName?.trim() || row.title
+				const primaryDocumentTitle = meetingFileLinks[0]?.displayName?.trim() || row.title
 				const invite = buildQuicksignSessionInviteEmail({
 					recipientName: clientName,
 					enpName,
@@ -1140,6 +1169,10 @@ export class DocumentReviewRequestsService {
 			description: `QuickSign · ${args.notarizationType}`,
 			documentFileId: qsFileId,
 			signer: clientSigner,
+			signingMode: resolveQuicksignSigningModeFromReview(
+				args.review.signingMode,
+				args.notarizationType
+			),
 		})
 
 		const now = new Date()
@@ -1435,6 +1468,7 @@ export class DocumentReviewRequestsService {
 				note: row.note,
 				notarizationType: row.notarizationType,
 				sessionMode: row.sessionMode,
+				signingMode: row.signingMode,
 				status: row.status,
 				proposedSlots: Array.isArray(row.proposedSlots) ? row.proposedSlots : [],
 				rejectionReason: row.rejectionReason,

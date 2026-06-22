@@ -307,14 +307,8 @@ interface QuickAction {
 }
 
 const mockQuickActions: Record<string, QuickAction[]> = {
-	client: [
-		{ label: "Book Notarization", href: "/find-notary" },
-	],
-	enp: [
-		{ label: "Quick Sign", href: "/quicksign" },
-		{ label: "Appointments", href: "/appointments" },
-		{ label: "Legal Templates", href: "/legal-templates" },
-	],
+	client: [],
+	enp: [],
 	admin: [
 		{ label: "Create System User", href: "/admin/users" },
 		{ label: "View System Health", href: "/admin" },
@@ -557,8 +551,8 @@ export function SiteNav({
 
 					{/* Right Section: Controls & Profile */}
 					<div className="flex shrink-0 items-center gap-2 self-center sm:gap-3">
-						{/* Actions Panel (Plus Button) */}
-						<div className="relative">
+						{activeQuickActions.length > 0 ? (
+							<div className="relative">
 							<motion.button
 								whileHover={{ scale: 1.05 }}
 								whileTap={{ scale: 0.95 }}
@@ -615,6 +609,7 @@ export function SiteNav({
 								)}
 							</AnimatePresence>
 						</div>
+						) : null}
 
 						{/* Notifications Bell */}
 						<div className="relative">

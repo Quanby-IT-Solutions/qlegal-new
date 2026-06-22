@@ -1378,6 +1378,11 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default("remote")
 			.$type<"remote" | "in_person" | "hybrid">(),
+		signingMode: t
+			.text("signing_mode")
+			.notNull()
+			.default("live")
+			.$type<"live" | "pre_signed">(),
 		status: t
 			.text("status")
 			.notNull()

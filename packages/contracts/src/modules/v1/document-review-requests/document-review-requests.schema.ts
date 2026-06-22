@@ -6,6 +6,7 @@ import {
 	AppointmentSessionModeEnum,
 	BookingQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
+import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { TimestampFields } from "../shared/schemas.js"
 
 export const DocumentReviewRequestStatusEnum = z.enum([
@@ -54,6 +55,7 @@ export const DocumentReviewRequestSchema = z.object({
 	note: z.string().nullable(),
 	notarizationType: AppointmentNotarizationTypeEnum.nullable(),
 	sessionMode: AppointmentSessionModeEnum,
+	signingMode: SigningModeEnum,
 	status: DocumentReviewRequestStatusEnum,
 	/** ISO timestamps the client suggested (may be empty) */
 	proposedSlots: z.array(z.string()),
@@ -80,6 +82,8 @@ export const CreateDocumentReviewRequestSchema = z.object({
 	note: z.string().max(2000).optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	sessionMode: AppointmentSessionModeEnum.default("remote"),
+	/** IEN uploads: principal confirms signatures were affixed before the notary session. */
+	signingMode: SigningModeEnum.default("live").optional(),
 	/** Optional ENP catalog IDs pre-selected by the client (legacy). ENP sets services at quote time. */
 	documentTypeIds: z.array(z.string().min(1)).max(10).optional().default([]),
 	/** Files already uploaded as `appointment_attachment` in `qlegal-documents` */

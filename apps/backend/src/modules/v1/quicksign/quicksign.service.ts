@@ -33,6 +33,7 @@ import { DoconchainProjectProvisionService } from "@/services/doconchain/doconch
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
+import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-session-invite-email"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
@@ -100,6 +101,7 @@ export class QuicksignService {
 		private readonly meetingSigners: MeetingSignersService,
 		private readonly registry: RegistryService,
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
+		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly ienAttestation: IenAttestationService,
 		private readonly enpDocumentTypes: EnpDocumentTypesService
 	) {}
@@ -210,7 +212,7 @@ export class QuicksignService {
 	private async shapeProject(
 		row: ProjectRow,
 		signers: SignerRow[],
-		opts?: { signingComplete?: boolean; registrySynced?: boolean }
+		opts?: { signingComplete?: boolean; registrySynced?: boolean; notarizedPdfReady?: boolean }
 	): Promise<QuicksignProject> {
 		const enpRow = await this.loadEnpRow(row.enpUserId)
 		const ownerName = enpRow ? formatEnpName(enpRow) : "ENP"
@@ -240,6 +242,7 @@ export class QuicksignService {
 			completedAt: row.completedAt?.toISOString() ?? null,
 			signingComplete: opts?.signingComplete,
 			registrySynced: opts?.registrySynced,
+			notarizedPdfReady: opts?.notarizedPdfReady,
 			createdAt: row.createdAt,
 			updatedAt: row.updatedAt,
 		}
@@ -286,7 +289,23 @@ export class QuicksignService {
 			.where(eq(quicksignProjects.id, id))
 			.limit(1)
 		const signers = await this.loadSigners(id)
-		return this.shapeProject(freshRow ?? row, signers, { signingComplete, registrySynced })
+		let notarizedPdfReady = false
+		if (signingComplete) {
+			this.notarizedArchive.scheduleArchiveToS3(id)
+			try {
+				notarizedPdfReady = await this.notarizedArchive.probeQuicksignNotarizedPdfReady(id)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.debug(
+					`QuickSign notarized PDF readiness probe skipped project=${id}: ${msg.slice(0, 120)}`
+				)
+			}
+		}
+		return this.shapeProject(freshRow ?? row, signers, {
+			signingComplete,
+			registrySynced,
+			notarizedPdfReady,
+		})
 	}
 
 	async create(ctx: QlegalSessionContext | null, input: CreateQuicksignProject) {
@@ -835,6 +854,7 @@ export class QuicksignService {
 			if (!row.notarizedPdfEmailedAt) {
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(row.id)
 			}
+			this.notarizedArchive.scheduleArchiveToS3(row.id)
 		}
 
 		if (!appointmentId) {

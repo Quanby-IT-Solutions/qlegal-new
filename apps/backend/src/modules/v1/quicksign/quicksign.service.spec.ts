@@ -148,6 +148,13 @@ jest.mock("@/services/email/notarized-pdf-delivery.service", () => ({
 	NotarizedPdfDeliveryService: class NotarizedPdfDeliveryService {},
 }))
 
+jest.mock("@/services/notarized-pdf/notarized-pdf-archive.service", () => ({
+	NotarizedPdfArchiveService: class NotarizedPdfArchiveService {
+		scheduleArchiveToS3 = jest.fn()
+		probeQuicksignNotarizedPdfReady = jest.fn().mockResolvedValue(false)
+	},
+}))
+
 jest.mock("@/services/email/quicksign-session-invite-email", () => ({
 	buildQuicksignSessionInviteEmail: jest.fn().mockReturnValue({
 		subject: "Invite",
@@ -262,6 +269,10 @@ function createService() {
 	}
 	const registry = {}
 	const notarizedPdfDelivery = {}
+	const notarizedArchive = {
+		scheduleArchiveToS3: jest.fn(),
+		probeQuicksignNotarizedPdfReady: jest.fn().mockResolvedValue(false),
+	}
 	const ienAttestation = {
 		assertEnpAttestationBeforeFinalize: jest.fn().mockResolvedValue(undefined),
 		linkProjectAttestationsToAppointment: jest.fn().mockResolvedValue(undefined),
@@ -281,6 +292,7 @@ function createService() {
 		meetingSigners as never,
 		registry as never,
 		notarizedPdfDelivery as never,
+		notarizedArchive as never,
 		ienAttestation as never,
 		enpDocumentTypes as never
 	)

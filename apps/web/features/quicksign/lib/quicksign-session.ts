@@ -219,16 +219,34 @@ export function buildQuickSignStateFromProject(
 	const meetingCreated =
 		Boolean(project.appointmentId) || (samePersisted && Boolean(persisted?.meetingCreated))
 
+	const ienFromReview =
+		samePersisted && (persisted.ienFromReview || persisted.reviewQueue) ? true : false
+
+	let step = deriveWizardStepFromProject(project, persisted)
+	if (
+		ienFromReview &&
+		project.doconchainProjectUuid?.trim() &&
+		project.signatories.length > 0 &&
+		!project.plotCompletedAt &&
+		step !== "create_meeting"
+	) {
+		step = "plot_fields"
+	} else if (ienFromReview && project.plotCompletedAt) {
+		step = "create_meeting"
+	}
+
 	return {
 		...initial,
 		fixtureFailure: persisted?.fixtureFailure ?? fixtureFailure,
-		step: deriveWizardStepFromProject(project, persisted),
+		step,
 		projectId: project.id,
 		projectRef: formatQuicksignProjectLabel(project.id),
 		documentFileId:
-			samePersisted && persisted?.documentFileId
-				? persisted.documentFileId
-				: project.documentFileId,
+			project.appointmentId || !samePersisted
+				? project.documentFileId
+				: persisted?.documentFileId
+					? persisted.documentFileId
+					: project.documentFileId,
 		signingMode: project.signingMode,
 		sessionMode:
 			samePersisted && persisted?.sessionMode ? persisted.sessionMode : initial.sessionMode,
@@ -273,8 +291,7 @@ export function buildQuickSignStateFromProject(
 		signingComplete: samePersisted ? (persisted.signingComplete ?? false) : false,
 		registrySynced: samePersisted ? (persisted.registrySynced ?? false) : false,
 		reviewQueue: samePersisted ? (persisted.reviewQueue ?? null) : null,
-		ienFromReview:
-			samePersisted && (persisted.ienFromReview || persisted.reviewQueue) ? true : false,
+		ienFromReview,
 	}
 }
 
@@ -301,6 +318,7 @@ export function mergeQuickSignStateFromProject(
 		enpSignDocumentUrl: prev.enpSignDocumentUrl || next.enpSignDocumentUrl,
 		principalSignerStatus: prev.principalSignerStatus ?? next.principalSignerStatus,
 		appointmentId: next.appointmentId ?? prev.appointmentId,
+		documentFileId: next.documentFileId ?? prev.documentFileId,
 		signingComplete: next.signingComplete || prev.signingComplete,
 		registrySynced: next.registrySynced || prev.registrySynced,
 		reviewQueue: prev.reviewQueue ?? next.reviewQueue,
