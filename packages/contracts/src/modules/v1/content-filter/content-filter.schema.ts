@@ -59,6 +59,7 @@ export const DeleteFilterTermResultSchema = z.object({
 })
 
 export type FilterTerm = z.infer<typeof FilterTermSchema>
+export type FilterTermListResult = z.infer<typeof FilterTermListResultSchema>
 export type ListFilterTermsInput = z.infer<typeof ListFilterTermsSchema>
 export type CreateFilterTermInput = z.infer<typeof CreateFilterTermSchema>
 export type UpdateFilterTermInput = z.infer<typeof UpdateFilterTermSchema>

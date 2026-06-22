@@ -59,6 +59,7 @@ export {
 export type {
 	CreateFilterTermInput,
 	FilterTerm,
+	FilterTermListResult,
 	ListFilterTermsInput,
 	SetFilterTermActiveInput,
 	UpdateFilterTermInput,
