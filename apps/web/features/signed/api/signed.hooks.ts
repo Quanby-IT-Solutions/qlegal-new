@@ -96,11 +96,7 @@ export function useCtcPaymentBrandsQuery(requestId: string | undefined) {
 
 export function useCreateCtcPaymentMutation(requestId: string) {
 	const queryClient = useQueryClient()
-	return useMutation<
-		CreateCtcPaymentResult,
-		Error,
-		{ paymentOptionCode?: string } | undefined
-	>({
+	return useMutation<CreateCtcPaymentResult, Error, { paymentOptionCode?: string } | undefined>({
 		mutationFn: (input?: { paymentOptionCode?: string }) =>
 			(orpcClient as any).signed.createCtcPayment({
 				requestId,

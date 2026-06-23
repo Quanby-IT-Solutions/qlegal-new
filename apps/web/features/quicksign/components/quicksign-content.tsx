@@ -17,9 +17,6 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { orpc } from "@/services/orpc/client"
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-const api = orpc as any
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
@@ -71,6 +68,9 @@ import { StepCreateMeeting } from "./step-create-meeting"
 import { StepPlotFields } from "./step-plot-fields"
 import { StepSelectTypes } from "./step-select-types"
 import { StepUpload } from "./step-upload"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
 
 export function QuickSignContent() {
 	const queryClient = useQueryClient()

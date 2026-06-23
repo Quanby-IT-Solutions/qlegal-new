@@ -5,7 +5,6 @@ import { Download04FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import { cn } from "@/core/lib/utils"
 import {
 	Dialog,
 	DialogContent,
@@ -15,6 +14,7 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { Spinner } from "@/core/components/ui/spinner"
+import { cn } from "@/core/lib/utils"
 import {
 	downloadLmsCertificate,
 	fetchLmsCertificatePdf,
