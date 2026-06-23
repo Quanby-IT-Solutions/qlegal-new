@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import type { UseMutationResult } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
@@ -13,10 +14,12 @@ interface PaymentStatusLike {
 	paid?: boolean
 }
 
-interface TlpeCreatePaymentMutation {
-	mutateAsync: (input?: unknown) => Promise<unknown>
-	isPending: boolean
-}
+type TlpePaymentVariables = { paymentOptionCode?: string } | undefined
+
+type TlpeCreatePaymentMutation = Pick<
+	UseMutationResult<unknown, Error, TlpePaymentVariables>,
+	"mutateAsync" | "isPending"
+>
 
 interface UseAutoTlpePaymentLinkOptions {
 	enabled: boolean
@@ -25,10 +28,12 @@ interface UseAutoTlpePaymentLinkOptions {
 	createPayment: TlpeCreatePaymentMutation
 }
 
-interface UseAutoSinglePaymentLinkOptions {
+interface UseAutoSinglePaymentLinkOptions<
+	TVariables extends void | TlpePaymentVariables = void,
+> {
 	enabled: boolean
 	paymentStatus: PaymentStatusLike | undefined
-	createPayment: TlpeCreatePaymentMutation
+	createPayment: Pick<UseMutationResult<unknown, Error, TVariables>, "mutateAsync" | "isPending">
 }
 
 function formatCheckoutError(error: unknown): string {
@@ -118,11 +123,13 @@ export function useAutoTlpePaymentLink({
 }
 
 /** Auto-create checkout when there is no TLPE brand picker (e.g. HitPay QRPH hearing fee). */
-export function useAutoSinglePaymentLink({
+export function useAutoSinglePaymentLink<
+	TVariables extends void | TlpePaymentVariables = void,
+>({
 	enabled,
 	paymentStatus,
 	createPayment,
-}: UseAutoSinglePaymentLinkOptions) {
+}: UseAutoSinglePaymentLinkOptions<TVariables>) {
 	const paymentUrl = readPaymentUrl(paymentStatus)
 	const qrStale = paymentStatus?.qrStale ?? false
 	const linkReady = Boolean(paymentUrl) && !qrStale
@@ -156,8 +163,10 @@ export function useAutoSinglePaymentLink({
 		if (createPayment.isPending) return
 
 		attemptRef.current = true
-		void mutateAsyncRef
-			.current(undefined)
+		const startCheckout = mutateAsyncRef.current as (
+			input?: TlpePaymentVariables
+		) => Promise<unknown>
+		void startCheckout(undefined)
 			.then(() => {
 				failedRef.current = false
 				setCheckoutError(null)
