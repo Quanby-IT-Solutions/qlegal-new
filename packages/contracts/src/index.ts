@@ -24,6 +24,9 @@ export type {
 	MeetingRecording,
 	MeetingDocumentTypePreset,
 	CreateAppointment,
+	AcceptBookingQuote,
+	BookingQuotePaymentStatus,
+	CreateBookingQuotePaymentResult,
 	DeclineBookingQuote,
 	SendBookingQuote,
 	BookingQuoteLineItem,
@@ -201,6 +204,7 @@ export type {
 	NotarialAttestationSigningMode,
 } from "./modules/v1/ien-attestation/notarial-attestation-texts.js"
 export type {
+	AcceptDocumentReviewQuote,
 	AcceptDocumentReviewQuoteResponse,
 	AdvanceDocumentReviewQuicksignResponse,
 	ApproveDocumentReviewQuicksignBootstrap,

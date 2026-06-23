@@ -1,15 +1,18 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, ilike, inArray, isNull, lte, ne, or, sql } from "drizzle-orm"
+import { and, count, desc, eq, ilike, inArray, isNotNull, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm"
 
 import type {
+	AcceptBookingQuote,
 	Appointment,
 	AppointmentAttachment,
 	AppointmentBookedDocumentType,
 	AppointmentListResponse,
 	AppointmentStatusCounts,
+	BookingQuotePaymentStatus,
 	CreateAppointment,
+	CreateBookingQuotePaymentResult,
 	CreateMeetingPaymentResult,
 	DeclineBookingQuote,
 	DirectorySearchInput,
@@ -27,6 +30,7 @@ import {
 	appointmentDocumentTypes,
 	appointments,
 	clientProfiles,
+	documentReviewRequests,
 	enpDocumentTypes,
 	enpProfiles,
 	fileObjects,
@@ -47,7 +51,7 @@ import {
 	isTlpeBrandUnavailableOnTestApi,
 	tlpeBrandUnavailableMessage,
 } from "@/services/tlpe/tlpe-brand-availability"
-import { tlpeMeetingPaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
+import { tlpeBookingQuotePaymentCallbackUrl, tlpeMeetingPaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
 import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
 import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
 import { resolveTlpeCheckoutExternalId } from "@/services/tlpe/tlpe-sync-transaction-ids"
@@ -66,6 +70,12 @@ import { FilesService } from "../files/files.service"
 import { RegistryService } from "../registry/registry.service"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { SessionsService } from "../sessions/sessions.service"
+import {
+	bookingQuoteCashAllowed,
+	bookingQuoteRequiresOnlinePayment,
+} from "./lib/booking-quote-payment"
+import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
+import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-requests/lib/finalize-document-review-quote-payment"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
 import {
@@ -456,16 +466,50 @@ export class AppointmentsService {
 		return or(eq(appointments.enpUserId, ctx.userId), eq(appointments.clientUserId, ctx.userId))!
 	}
 
+	/** Hide unpaid document-review checkout appointments; show them once quote payment confirms. */
+	private excludeDocumentReviewStagingAppointments() {
+		const stagingQuoteAppointmentIds = db
+			.select({ id: documentReviewRequests.quoteAppointmentId })
+			.from(documentReviewRequests)
+			.where(isNotNull(documentReviewRequests.quoteAppointmentId))
+
+		return or(
+			notInArray(appointments.id, stagingQuoteAppointmentIds),
+			ne(appointments.status, "quote_sent")
+		)!
+	}
+
+	private appointmentsListWhere(
+		ctx: QlegalSessionContext,
+		input: ListAppointmentsInput
+	) {
+		const scopeWhere = this.appointmentsScopeWhere(ctx)
+		const visibilityWhere = and(
+			scopeWhere,
+			this.excludeDocumentReviewStagingAppointments(),
+			ctx.role === "client" ? ne(appointments.status, "quote_sent") : undefined
+		)
+		return input.status
+			? and(visibilityWhere, eq(appointments.status, input.status))
+			: visibilityWhere
+	}
+
 	private async countAppointmentsByStatus(
-		scopeWhere: ReturnType<AppointmentsService["appointmentsScopeWhere"]>
+		scopeWhere: ReturnType<AppointmentsService["appointmentsScopeWhere"]>,
+		ctx: QlegalSessionContext
 	): Promise<AppointmentStatusCounts> {
+		const visibilityWhere = and(
+			scopeWhere,
+			this.excludeDocumentReviewStagingAppointments(),
+			ctx.role === "client" ? ne(appointments.status, "quote_sent") : undefined
+		)
 		const grouped = await db
 			.select({
 				status: appointments.status,
 				total: count(),
 			})
 			.from(appointments)
-			.where(scopeWhere)
+			.where(visibilityWhere)
 			.groupBy(appointments.status)
 
 		const counts: AppointmentStatusCounts = {
@@ -495,10 +539,7 @@ export class AppointmentsService {
 		const page = input.page ?? 1
 		const limit = input.limit ?? 10
 		const offset = (page - 1) * limit
-		const scopeWhere = this.appointmentsScopeWhere(ctx)
-		const listWhere = input.status
-			? and(scopeWhere, eq(appointments.status, input.status))
-			: scopeWhere
+		const listWhere = this.appointmentsListWhere(ctx, input)
 
 		const [rows, totalRow, statusCounts] = await Promise.all([
 			db
@@ -509,7 +550,7 @@ export class AppointmentsService {
 				.limit(limit)
 				.offset(offset),
 			db.select({ total: count() }).from(appointments).where(listWhere),
-			this.countAppointmentsByStatus(scopeWhere),
+			this.countAppointmentsByStatus(this.appointmentsScopeWhere(ctx), ctx),
 		])
 
 		const total = Number(totalRow[0]?.total ?? 0)
@@ -1840,10 +1881,11 @@ export class AppointmentsService {
 
 	async acceptBookingQuote(
 		ctx: QlegalSessionContext | null,
-		appointmentId: string
+		input: AcceptBookingQuote
 	): Promise<Appointment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
+		const appointmentId = input.id
 		const [row] = await db
 			.select()
 			.from(appointments)
@@ -1854,13 +1896,105 @@ export class AppointmentsService {
 		if (ctx.userId !== row.clientUserId) {
 			throw new ORPCError("FORBIDDEN", { message: "Only the client can accept a booking quote" })
 		}
+		if (row.status === "confirmed" && row.bookingPaymentMethod) {
+			return (await this.shapeMany([row]))[0]!
+		}
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Only appointments with a sent quote can be accepted",
 			})
 		}
 
-		return this.updateStatus(ctx, appointmentId, "confirmed")
+		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
+		if (notarialFeePhp <= 0) {
+			return this.finalizeBookingQuoteAcceptance(row, null)
+		}
+
+		const paymentMethod = input.paymentMethod
+		if (paymentMethod === "cash") {
+			if (!bookingQuoteCashAllowed(row.sessionMode)) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Remote appointments must be paid online before confirmation",
+				})
+			}
+			return this.finalizeBookingQuoteAcceptance(row, "cash")
+		}
+
+		if (bookingQuoteRequiresOnlinePayment(row.sessionMode) && paymentMethod !== "online") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Complete online payment before accepting this quote",
+			})
+		}
+
+		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
+		if (!succeeded) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Complete online payment before accepting this quote",
+			})
+		}
+
+		return this.finalizeBookingQuoteAcceptance(row, "online")
+	}
+
+	private async finalizeBookingQuoteAcceptance(
+		row: typeof appointments.$inferSelect,
+		bookingPaymentMethod: "cash" | "online" | null
+	): Promise<Appointment> {
+		if (row.status === "confirmed") {
+			return (await this.shapeMany([row]))[0]!
+		}
+
+		const now = new Date()
+		const canStart = computeCanStart({
+			status: "confirmed",
+			scheduledAt: row.scheduledAt,
+			durationMinutes: row.durationMinutes,
+			now,
+			leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
+		})
+
+		const [updated] = await db
+			.update(appointments)
+			.set({
+				status: "confirmed",
+				bookingPaymentMethod,
+				confirmedAt: now,
+				canStart,
+				updatedAt: now,
+			})
+			.where(eq(appointments.id, row.id))
+			.returning()
+		if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
+
+		const shaped = (await this.shapeMany([updated]))[0]!
+		const payload = { appointmentId: row.id, status: "confirmed" as const }
+		this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
+		if (row.enpUserId !== row.clientUserId) {
+			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
+		}
+
+		const [clientUser] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, row.clientUserId))
+			.limit(1)
+		if (clientUser?.email) {
+			await this.email.sendTransactional(clientUser.email, "appointment_confirmed", {
+				appointmentTitle: row.title,
+				scheduledAt: row.scheduledAt.toISOString(),
+				enpName: shaped.enpName,
+				declineReason: "",
+			})
+		}
+
+		await tryFinalizeDocumentReviewAfterQuotePayment(row.id, (clientId, enpId, payload) => {
+			this.events.emitToUser(clientId, "document-review:updated", payload)
+			if (enpId && enpId !== clientId) {
+				this.events.emitToUser(enpId, "document-review:updated", payload)
+			}
+		})
+
+		return shaped
 	}
 
 	async declineBookingQuote(
@@ -1909,12 +2043,15 @@ export class AppointmentsService {
 		return total
 	}
 
-	private async resolveMeetingPaymentFees(appointmentId: string): Promise<{
+	private async resolveMeetingPaymentFees(
+		appointmentId: string,
+		paymentBrandLabel?: string | null
+	): Promise<{
 		notarialFeePhp: number
 		breakdown: MeetingFeeBreakdown
 	}> {
 		const notarialFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
-		const breakdown = computeMeetingPaymentBreakdown(notarialFeePhp)
+		const breakdown = computeMeetingPaymentBreakdown(notarialFeePhp, { paymentBrandLabel })
 		return { notarialFeePhp, breakdown }
 	}
 
@@ -2081,6 +2218,21 @@ export class AppointmentsService {
 
 		const finalRow = updated ?? intent
 		this.emitMeetingPaymentUpdated(appointmentId, clientUserId, enpUserId)
+		if (appointmentId) {
+			await tryConfirmAppointmentAfterOnlineBookingPayment(appointmentId, (clientId, enpId) => {
+				const payload = { appointmentId, status: "confirmed" as const }
+				this.events.emitToUser(clientId, "appointments:updated", payload)
+				if (enpId !== clientId) {
+					this.events.emitToUser(enpId, "appointments:updated", payload)
+				}
+			})
+			await tryFinalizeDocumentReviewAfterQuotePayment(appointmentId, (clientId, enpId, payload) => {
+				this.events.emitToUser(clientId, "document-review:updated", payload)
+				if (enpId && enpId !== clientId) {
+					this.events.emitToUser(enpId, "document-review:updated", payload)
+				}
+			})
+		}
 		return finalRow
 	}
 
@@ -2174,7 +2326,8 @@ export class AppointmentsService {
 		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 		if (!active) return
 
-		const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId)
+		const activeBrand = this.meetingPaymentMetadata(active).paymentBrandLabel
+		const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId, activeBrand)
 		if (Math.floor(active.amount) === breakdown.totalPhp) return
 
 		const now = new Date()
@@ -2194,7 +2347,8 @@ export class AppointmentsService {
 
 	async getMeetingPaymentStatus(
 		ctx: QlegalSessionContext | null,
-		appointmentId: string
+		appointmentId: string,
+		paymentOptionCode?: string
 	): Promise<MeetingPaymentStatus> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -2208,12 +2362,17 @@ export class AppointmentsService {
 				throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 			await assertMeetingParticipantAccess(ctx, row)
 
-			const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId)
+			const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 			const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
+			const previewBrand = paymentOptionCode?.trim() || null
+			const intentBrand = (active ?? succeeded)
+				? this.meetingPaymentMetadata(active ?? succeeded!).paymentBrandLabel
+				: null
+			const paymentBrandLabel = previewBrand ?? intentBrand
+			const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId, paymentBrandLabel)
 			if (succeeded) {
 				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded)
 			}
-			const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 			if (active) {
 				const synced = await this.trySyncMeetingPaymentFromRemote(active, {
 					clientUserId: row.clientUserId,
@@ -2243,7 +2402,11 @@ export class AppointmentsService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const [row] = await db
-			.select({ clientUserId: appointments.clientUserId, status: appointments.status })
+			.select({
+				clientUserId: appointments.clientUserId,
+				status: appointments.status,
+				bookingPaymentMethod: appointments.bookingPaymentMethod,
+			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
@@ -2255,9 +2418,14 @@ export class AppointmentsService {
 				message: "Only the client for this appointment can view payment brands",
 			})
 		}
-		if (row.status !== "in_session") {
+		if (row.bookingPaymentMethod) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Payment brands are only available while the meeting is in session",
+				message: "Session fees were paid when you accepted the booking quote",
+			})
+		}
+		if (row.status !== "in_session" && row.status !== "confirmed") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Payment brands are only available before or during the meeting",
 			})
 		}
 
@@ -2276,10 +2444,122 @@ export class AppointmentsService {
 		}
 	}
 
-	async createMeetingPayment(
+	async getBookingQuotePaymentStatus(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
 		paymentOptionCode?: string
+	): Promise<BookingQuotePaymentStatus> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (ctx.userId !== row.clientUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client for this appointment can view quote payment status",
+			})
+		}
+		if (row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Quote payment status is only available while a quote is open",
+			})
+		}
+
+		return this.getSessionFeePaymentStatusForRow(row, paymentOptionCode)
+	}
+
+	async listBookingQuotePaymentBrands(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<MeetingPaymentBrands> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select({ clientUserId: appointments.clientUserId, status: appointments.status })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+		if (ctx.userId !== row.clientUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client for this appointment can view payment brands",
+			})
+		}
+		if (row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Payment brands are only available while a quote is open",
+			})
+		}
+
+		const provider = getMeetingPaymentProvider()
+		if (provider !== "tlpe" || !this.tlpe.isConfigured()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "AltPayNet TLPE is not configured on this server",
+			})
+		}
+
+		try {
+			return await this.tlpe.listPaymentBrands()
+		} catch (e) {
+			const message = e instanceof Error ? e.message : "Could not load TLPE payment brands"
+			throw new ORPCError("BAD_GATEWAY", { message })
+		}
+	}
+
+	async createBookingQuotePayment(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		paymentOptionCode?: string
+	): Promise<CreateBookingQuotePaymentResult> {
+		return this.createSessionFeePayment(ctx, appointmentId, paymentOptionCode, {
+			allowedStatuses: ["quote_sent"],
+			callbackUrl: tlpeBookingQuotePaymentCallbackUrl(appointmentId),
+			statusErrorMessage: "Payment is only available while a quote is open",
+		})
+	}
+
+	private async getSessionFeePaymentStatusForRow(
+		row: typeof appointments.$inferSelect,
+		paymentOptionCode?: string
+	): Promise<MeetingPaymentStatus> {
+		const appointmentId = row.id
+		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
+		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
+		const previewBrand = paymentOptionCode?.trim() || null
+		const intentBrand = (active ?? succeeded)
+			? this.meetingPaymentMetadata(active ?? succeeded!).paymentBrandLabel
+			: null
+		const paymentBrandLabel = previewBrand ?? intentBrand
+		const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId, paymentBrandLabel)
+		if (succeeded) {
+			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded)
+		}
+		if (active) {
+			const synced = await this.trySyncMeetingPaymentFromRemote(active, {
+				clientUserId: row.clientUserId,
+				enpUserId: row.enpUserId,
+			})
+			const intent = synced ?? active
+			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent)
+		}
+		return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null)
+	}
+
+	private async createSessionFeePayment(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		paymentOptionCode: string | undefined,
+		opts: {
+			allowedStatuses: Array<(typeof appointments.$inferSelect)["status"]>
+			callbackUrl: string
+			statusErrorMessage: string
+		}
 	): Promise<CreateMeetingPaymentResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -2296,16 +2576,38 @@ export class AppointmentsService {
 				message: "Only the client for this appointment can pay session fees",
 			})
 		}
-		if (row.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Payment is only available while the meeting is in session",
-			})
+		if (!opts.allowedStatuses.includes(row.status)) {
+			throw new ORPCError("BAD_REQUEST", { message: opts.statusErrorMessage })
 		}
 
-		const { notarialFeePhp, breakdown } = await this.resolveMeetingPaymentFees(appointmentId)
+		const provider = getMeetingPaymentProvider()
+		const explicitPreference = paymentOptionCode?.trim() || undefined
+		let paymentBrandLabel: string | null = null
+		let tlpeResolvedOption: Awaited<ReturnType<typeof resolveTlpePaymentOption>> = null
+		if (provider === "tlpe") {
+			if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: tlpeBrandUnavailableMessage(explicitPreference),
+				})
+			}
+			tlpeResolvedOption = explicitPreference
+				? await resolveTlpePaymentOption(explicitPreference)
+				: await resolveTlpePaymentOption()
+			if (explicitPreference && !tlpeResolvedOption) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: `Payment brand "${explicitPreference}" is not available from AltPayNet`,
+				})
+			}
+			paymentBrandLabel = tlpeResolvedOption?.value ?? explicitPreference ?? null
+		}
+
+		const { notarialFeePhp, breakdown } = await this.resolveMeetingPaymentFees(
+			appointmentId,
+			paymentBrandLabel
+		)
 		if (notarialFeePhp <= 0) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "No session fees are set on uploaded documents",
+				message: "No session fees are set on this quote",
 			})
 		}
 
@@ -2315,7 +2617,6 @@ export class AppointmentsService {
 			return { ...shaped, paymentIntentId: existingPaid.id, status: existingPaid.status }
 		}
 
-		const provider = getMeetingPaymentProvider()
 		if (!isMeetingPaymentProviderConfigured(provider)) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
 				message: `${meetingPaymentProviderLabel(provider)} is not configured on this server`,
@@ -2362,35 +2663,17 @@ export class AppointmentsService {
 
 		try {
 			if (provider === "tlpe") {
-				const explicitPreference = paymentOptionCode?.trim()
-				const resolvedOption = explicitPreference
-					? await resolveTlpePaymentOption(explicitPreference)
-					: await resolveTlpePaymentOption()
-
-				if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
-					throw new ORPCError("BAD_REQUEST", {
-						message: tlpeBrandUnavailableMessage(explicitPreference),
-					})
-				}
-
-				if (explicitPreference && !resolvedOption) {
-					throw new ORPCError("BAD_REQUEST", {
-						message: `Payment brand "${explicitPreference}" is not available from AltPayNet`,
-					})
-				}
-
 				const tlpeResult = await this.tlpe.createEasyPaymentLink({
 					amountPhp: breakdown.totalPhp,
 					transactionId: intent.id,
 					description: `Meeting fees · ${row.title}`,
-					callbackUrl: tlpeMeetingPaymentCallbackUrl(appointmentId),
+					callbackUrl: opts.callbackUrl,
 					customer: {
 						email: clientUser?.email,
 						name: clientUser?.name,
 					},
 					convenienceFixedFeePhp: breakdown.processingFeePhp,
-					// Pass brand label — TLPE option JWTs expire between GET /options calls.
-					paymentOptionCode: resolvedOption?.value ?? explicitPreference,
+					paymentOptionCode: tlpeResolvedOption?.value ?? explicitPreference,
 				})
 
 				const tlpeExternalId = resolveTlpeCheckoutExternalId(
@@ -2407,8 +2690,8 @@ export class AppointmentsService {
 							feeBreakdown: breakdown,
 							checkoutUrl: tlpeResult.link,
 							merchantReferenceId: intent.id,
-							paymentOptionCode: resolvedOption?.code ?? null,
-							paymentBrandLabel: resolvedOption?.value ?? null,
+							paymentOptionCode: tlpeResolvedOption?.code ?? null,
+							paymentBrandLabel: tlpeResolvedOption?.value ?? null,
 						},
 						updatedAt: new Date(),
 					})
@@ -2461,6 +2744,35 @@ export class AppointmentsService {
 				message: `${meetingPaymentProviderLabel(provider)} payment request failed: ${msg}`,
 			})
 		}
+	}
+
+	async createMeetingPayment(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		paymentOptionCode?: string
+	): Promise<CreateMeetingPaymentResult> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+		if (row.bookingPaymentMethod) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Session fees were paid when you accepted the booking quote",
+			})
+		}
+
+		return this.createSessionFeePayment(ctx, appointmentId, paymentOptionCode, {
+			allowedStatuses: ["confirmed", "in_session"],
+			callbackUrl: tlpeMeetingPaymentCallbackUrl(appointmentId),
+			statusErrorMessage:
+				"Payment is only available for legacy appointments before or during the meeting",
+		})
 	}
 
 	/**
@@ -2566,6 +2878,13 @@ export class AppointmentsService {
 	}
 
 	async assertMeetingPaymentCompleteForEnd(appointmentId: string): Promise<void> {
+		const [row] = await db
+			.select({ bookingPaymentMethod: appointments.bookingPaymentMethod })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (row?.bookingPaymentMethod) return
+
 		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
 		if (notarialFeePhp <= 0) return
 
@@ -2715,6 +3034,24 @@ export class AppointmentsService {
 				if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
 				const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
 				if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+
+				const { notarialFeePhp } = await this.resolveMeetingPaymentFees(id)
+				if (notarialFeePhp > 0) {
+					if (row.bookingPaymentMethod === "cash") {
+						// Cash bookings are settled in person; no online intent required.
+					} else if (
+						row.bookingPaymentMethod === "online" ||
+						bookingQuoteRequiresOnlinePayment(row.sessionMode)
+					) {
+						const succeeded = await this.findSucceededMeetingPaymentIntent(id)
+						if (!succeeded) {
+							throw new ORPCError("FORBIDDEN", {
+								message:
+									"The client must complete online payment before you can start this meeting",
+							})
+						}
+					}
+				}
 			}
 		} else if (status === "ended") {
 			// Legacy-only compatibility: active commission hearings now use CommissionHearingsService.
@@ -3212,6 +3549,7 @@ export class AppointmentsService {
 				quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
 				quoteNotes: row.quoteNotes,
 				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,
+				bookingPaymentMethod: row.bookingPaymentMethod ?? null,
 				documentsCount: countMap.get(row.id) ?? 0,
 				canStart,
 				canRejoin: computeCanRejoin(row.status),

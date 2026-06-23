@@ -45,8 +45,12 @@ export function MeetingFeeBreakdownView({
 			aria-label="Session fee breakdown"
 		>
 			<BreakdownRow label="Notarial fee" amount={breakdown.notarialFeePhp} />
-			<BreakdownRow label="Convenience fee (5%)" amount={breakdown.convenienceFeePhp} />
-			<BreakdownRow label="Processing fee" amount={breakdown.processingFeePhp} hint="QRPH" />
+			<BreakdownRow label="Platform fee (5%)" amount={breakdown.convenienceFeePhp} />
+			<BreakdownRow
+				label="Processing fee"
+				amount={breakdown.processingFeePhp}
+				hint={breakdown.processingFeeLabel ?? "AltPayNet MDR"}
+			/>
 			<BreakdownRow label="VAT (12%)" amount={breakdown.vatPhp} />
 			<div
 				className={cn(

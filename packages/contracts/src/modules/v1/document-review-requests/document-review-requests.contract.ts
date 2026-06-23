@@ -3,6 +3,7 @@ import { z } from "zod"
 
 import {
 	AcceptDocumentReviewQuoteResponseSchema,
+	AcceptDocumentReviewQuoteSchema,
 	AdvanceDocumentReviewQuicksignResponseSchema,
 	ApproveDocumentReviewRequestResponseSchema,
 	ApproveDocumentReviewRequestSchema,
@@ -10,6 +11,8 @@ import {
 	DeclineDocumentReviewQuoteSchema,
 	DocumentReviewRequestIdSchema,
 	DocumentReviewRequestSchema,
+	EnsureDocumentReviewQuoteAppointmentResponseSchema,
+	EnsureDocumentReviewQuoteAppointmentSchema,
 	RejectDocumentReviewRequestSchema,
 	SendDocumentReviewQuoteSchema,
 } from "./document-review-requests.schema.js"
@@ -71,8 +74,18 @@ export const documentReviewRequestsContract = {
 			summary: "Client accepts the ENP quote (REN meeting or IEN QuickSign)",
 			tags: ["Document Review Requests"],
 		})
-		.input(DocumentReviewRequestIdSchema)
+		.input(AcceptDocumentReviewQuoteSchema)
 		.output(AcceptDocumentReviewQuoteResponseSchema),
+
+	ensureQuoteAppointment: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/quote-appointment",
+			summary: "Ensure a staging quote_sent appointment exists for Pay now checkout",
+			tags: ["Document Review Requests"],
+		})
+		.input(EnsureDocumentReviewQuoteAppointmentSchema)
+		.output(EnsureDocumentReviewQuoteAppointmentResponseSchema),
 
 	declineQuote: oc
 		.route({

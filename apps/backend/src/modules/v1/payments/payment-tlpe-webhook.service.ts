@@ -7,6 +7,9 @@ import { validateTlpeNotifyAuthorization } from "@/services/tlpe/tlpe-notify"
 import { tlpeAuthorizationHeader } from "@/services/tlpe/tlpe.client"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
+import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
+
+import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
 
 import { EventsService } from "../events/events.service"
 
@@ -137,5 +140,20 @@ export class PaymentTlpeWebhookService {
 		if (apt.enpUserId !== apt.clientUserId) {
 			this.events.emitToUser(apt.enpUserId, "appointments:payment-updated", payloadEvent)
 		}
+
+		await tryConfirmAppointmentAfterOnlineBookingPayment(appointmentId, (clientId, enpId) => {
+			const confirmedPayload = { appointmentId, status: "confirmed" as const }
+			this.events.emitToUser(clientId, "appointments:updated", confirmedPayload)
+			if (enpId !== clientId) {
+				this.events.emitToUser(enpId, "appointments:updated", confirmedPayload)
+			}
+		})
+
+		await tryFinalizeDocumentReviewAfterQuotePayment(appointmentId, (clientId, enpId, payload) => {
+			this.events.emitToUser(clientId, "document-review:updated", payload)
+			if (enpId && enpId !== clientId) {
+				this.events.emitToUser(enpId, "document-review:updated", payload)
+			}
+		})
 	}
 }

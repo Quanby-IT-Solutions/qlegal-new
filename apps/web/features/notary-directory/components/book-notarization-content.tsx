@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
 
+import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
 import { NotaryDirectoryContent } from "./notary-directory-content"
 
 type BookNotarizationTab = "uploads" | "notaries"
@@ -33,7 +34,9 @@ export function BookNotarizationContent() {
 	}
 
 	return (
-		<Tabs
+		<div className="space-y-6">
+			<BookNotarizationBookingQuotes />
+			<Tabs
 			value={activeTab}
 			onValueChange={value => setActiveTab(value as BookNotarizationTab)}
 			className="w-full space-y-4"
@@ -51,5 +54,6 @@ export function BookNotarizationContent() {
 				<NotaryDirectoryContent />
 			</TabsContent>
 		</Tabs>
+		</div>
 	)
 }

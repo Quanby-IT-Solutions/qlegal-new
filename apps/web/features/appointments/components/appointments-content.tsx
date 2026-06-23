@@ -45,7 +45,6 @@ import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../l
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
 import { AppointmentRow } from "./appointment-row"
-import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { DeclineDialog } from "./decline-dialog"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
 
@@ -117,7 +116,6 @@ export function AppointmentsContent() {
 	const [page, setPage] = React.useState(1)
 	const [declineTarget, setDeclineTarget] = React.useState<string | null>(null)
 	const [quoteTarget, setQuoteTarget] = React.useState<Appointment | null>(null)
-	const [clientQuoteTarget, setClientQuoteTarget] = React.useState<Appointment | null>(null)
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
 	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
 	const [commissionGateContext, setCommissionGateContext] =
@@ -319,18 +317,9 @@ export function AppointmentsContent() {
 										</p>
 										{a.status === "pending" ? (
 											<p className="text-muted-foreground text-xs leading-snug">
-												Your notary will review your documents and send a quote. Join appears after
-												you accept the quote and they start the meeting.
+												Your notary will review your documents and send a quote. Review and pay
+												under Book Notarization, then join here once the session is confirmed.
 											</p>
-										) : a.status === "quote_sent" ? (
-											<div className="space-y-2">
-												<p className="text-muted-foreground text-xs leading-snug">
-													Review the proposed acts and fees, then accept or decline.
-												</p>
-												<Button size="sm" type="button" onClick={() => setClientQuoteTarget(a)}>
-													Review quote
-												</Button>
-											</div>
 										) : meetingConfirmed && kycVerified ? (
 											<p className="text-muted-foreground text-xs leading-snug">
 												Join will be enabled once the notary starts this meeting.
@@ -355,14 +344,6 @@ export function AppointmentsContent() {
 						/>
 					</>
 				)}
-
-				<BookingQuoteReviewDialog
-					appointment={clientQuoteTarget}
-					open={clientQuoteTarget !== null}
-					onOpenChange={open => {
-						if (!open) setClientQuoteTarget(null)
-					}}
-				/>
 			</div>
 		)
 	}
@@ -444,14 +425,6 @@ export function AppointmentsContent() {
 					if (!open) setQuoteTarget(null)
 				}}
 				onSent={() => setActiveTab("quote_sent")}
-			/>
-
-			<BookingQuoteReviewDialog
-				appointment={clientQuoteTarget}
-				open={clientQuoteTarget !== null}
-				onOpenChange={open => {
-					if (!open) setClientQuoteTarget(null)
-				}}
 			/>
 
 			<Dialog open={kycGateOpen} onOpenChange={setKycGateOpen}>

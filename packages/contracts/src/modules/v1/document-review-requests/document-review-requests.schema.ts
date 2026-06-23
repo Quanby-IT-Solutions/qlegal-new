@@ -66,6 +66,8 @@ export const DocumentReviewRequestSchema = z.object({
 	quoteScheduledAt: z.string().nullable(),
 	quoteDurationMinutes: z.number().int().positive().nullable(),
 	quoteTotalPhp: z.number().int().nonnegative().nullable(),
+	/** Staging appointment for Pay now / TLPE checkout while quote is open. */
+	quoteAppointmentId: z.string().nullable().optional(),
 	approvedAppointmentId: z.string().nullable(),
 	approvedPath: DocumentReviewApprovalPathEnum.nullable(),
 	activeQuicksignProjectId: z.string().nullable(),
@@ -146,6 +148,17 @@ export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.ex
 	declineReason: z.string().min(1).max(2000),
 })
 
+export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
+	paymentMethod: z.enum(["cash", "online"]).optional(),
+})
+
+export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema
+
+export const EnsureDocumentReviewQuoteAppointmentResponseSchema = z.object({
+	appointmentId: z.string(),
+	reviewRequest: DocumentReviewRequestSchema,
+})
+
 export const ApproveDocumentReviewQuicksignBootstrapSchema = z.object({
 	quicksignProjectId: z.string(),
 	documentFileId: z.string(),
@@ -182,6 +195,7 @@ export type ApproveDocumentReviewRequest = z.infer<typeof ApproveDocumentReviewR
 export type RejectDocumentReviewRequest = z.infer<typeof RejectDocumentReviewRequestSchema>
 export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSchema>
 export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>
+export type AcceptDocumentReviewQuote = z.infer<typeof AcceptDocumentReviewQuoteSchema>
 export type AcceptDocumentReviewQuoteResponse = z.infer<
 	typeof AcceptDocumentReviewQuoteResponseSchema
 >

@@ -110,7 +110,21 @@ export function useSendDocumentReviewQuoteMutation() {
 export function useAcceptDocumentReviewQuoteMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (id: string) => (orpcClient as any).documentReviewRequest.acceptQuote({ id }),
+		mutationFn: async (input: { id: string; paymentMethod?: "cash" | "online" }) =>
+			(orpcClient as any).documentReviewRequest.acceptQuote(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useEnsureDocumentReviewQuoteAppointmentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (reviewId: string) =>
+			(orpcClient as any).documentReviewRequest.ensureQuoteAppointment({
+				id: reviewId,
+			}) as Promise<{ appointmentId: string; reviewRequest: DocumentReviewRequest }>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()
 		},

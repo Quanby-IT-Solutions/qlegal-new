@@ -516,6 +516,7 @@ export class MeetingSignersService {
 			documentFileObjectId: documentId,
 			appointmentStatus: apt.status,
 			clientUserId: apt.clientUserId,
+			bookingPaymentMethod: apt.bookingPaymentMethod,
 		})
 
 		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)

@@ -112,7 +112,13 @@ export function AppointmentMeetingContent({
 	const isClient = payload?.participantRole === "client"
 	const paymentQ = useMeetingPaymentStatusQuery(appointmentId)
 	const paymentStatus = paymentQ.data as MeetingPaymentStatus | undefined
-	const paymentBlocked = Boolean(paymentStatus?.required && !paymentStatus.paid)
+	const sessionFeesSatisfied =
+		Boolean(apt?.bookingPaymentMethod) ||
+		Boolean(paymentStatus?.paid) ||
+		!paymentStatus?.required
+	const paymentBlocked = Boolean(paymentStatus?.required && !sessionFeesSatisfied)
+	const showClientPaymentTab =
+		isClient && !apt?.bookingPaymentMethod && Boolean(paymentStatus?.required)
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
 		enabled: Boolean(payload?.sessionRoomId),
 	})
@@ -812,11 +818,13 @@ export function AppointmentMeetingContent({
 													<span
 														className={cn(
 															"size-1.5 shrink-0 rounded-full",
-															paymentStatus.paid ? "bg-emerald-500" : "bg-amber-500"
+															sessionFeesSatisfied ? "bg-emerald-500" : "bg-amber-500"
 														)}
 														title={
-															paymentStatus.paid
-																? "Client payment received"
+															sessionFeesSatisfied
+																? apt?.bookingPaymentMethod === "cash"
+																	? "Client will pay cash in person"
+																	: "Client payment received"
 																: "Awaiting client payment"
 														}
 														aria-hidden
@@ -824,7 +832,7 @@ export function AppointmentMeetingContent({
 												) : null}
 											</span>
 										</TabsTrigger>
-										{isClient ? (
+										{showClientPaymentTab ? (
 											<TabsTrigger value="payment" className="text-xs">
 												Payment
 											</TabsTrigger>
@@ -866,7 +874,7 @@ export function AppointmentMeetingContent({
 											documentSigning={documentSigning}
 										/>
 									</TabsContent>
-									{isClient ? (
+									{showClientPaymentTab ? (
 										<TabsContent
 											value="payment"
 											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
