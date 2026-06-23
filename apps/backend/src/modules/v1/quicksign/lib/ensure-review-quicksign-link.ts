@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, sql } from "drizzle-orm"
+import { and, asc, eq, isNull, or, sql } from "drizzle-orm"
 
 import type { SigningMode } from "@repo/contracts"
 import {
@@ -70,7 +70,10 @@ export async function ensureReviewFileQuicksignLink(projectId: string): Promise<
 	const reviewBase = and(
 		eq(documentReviewRequests.enpUserId, project.enpUserId),
 		eq(documentReviewRequests.status, "approved"),
-		eq(documentReviewRequests.approvedPath, "quicksign")
+		or(
+			eq(documentReviewRequests.approvedPath, "quicksign"),
+			eq(documentReviewRequests.approvedPath, "meeting")
+		)
 	)
 
 	if (project.documentFileObjectId) {

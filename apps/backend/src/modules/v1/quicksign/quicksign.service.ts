@@ -1,6 +1,6 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, max, sql } from "drizzle-orm"
+import { and, asc, desc, eq, isNull, max, sql } from "drizzle-orm"
 
 import type {
 	CreateQuicksignProject,
@@ -17,6 +17,7 @@ import {
 	documentReviewRequests,
 	enpDocumentTypes,
 	enpProfiles,
+	fileObjects,
 	meetingSignatureRequests,
 	quicksignProjectDocumentTypes,
 	quicksignProjects,
@@ -51,6 +52,7 @@ import { RegistryService } from "../registry/registry.service"
 import { MeetingSignersService } from "../sessions/meeting-signers.service"
 import { SessionsService } from "../sessions/sessions.service"
 import { ensureReviewFileQuicksignLink, resolveEffectiveQuicksignSigningMode } from "./lib/ensure-review-quicksign-link"
+import { completePreSignedDocumentSigning } from "./lib/complete-pre-signed-document-signing"
 
 function formatEnpName(row: {
 	prefix: string | null
@@ -394,6 +396,123 @@ export class QuicksignService {
 				`Could not create DOCONCHAIN project: ${msg.slice(0, 280)}`,
 				{ projectId: inserted.id }
 			)
+		}
+	}
+
+	/**
+	 * Bootstrap a QuickSign row for a meeting instrument (appointment_attachment file).
+	 * Used when REN review uploads are pre-signed so the session can skip live DocOnChain signing.
+	 */
+	async bootstrapMeetingDocumentProject(
+		ctx: QlegalSessionContext | null,
+		input: {
+			meetingFileObjectId: string
+			title: string
+			notarizationType: string
+			sessionMode: "remote" | "in_person" | "hybrid"
+			signingMode: SigningMode
+		}
+	): Promise<{ projectId: string }> {
+		ctx = await this.assertEnp(ctx)
+		await this.assertCommissionForNotarialActs(ctx)
+		const subOrgIds = await this.resolveSubOrgIds(ctx)
+		if (!subOrgIds.length) {
+			throw new ORPCError("BAD_REQUEST", { message: "No sub-organization context for QuickSign" })
+		}
+
+		const [file] = await db
+			.select({ id: fileObjects.id })
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, input.meetingFileObjectId),
+					eq(fileObjects.ownerUserId, ctx.userId),
+					eq(fileObjects.purpose, "appointment_attachment"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!file) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Meeting document file is missing or not owned by you",
+			})
+		}
+
+		const [existingQs] = await db
+			.select({ id: quicksignProjects.id, doconchainProjectUuid: quicksignProjects.doconchainProjectUuid })
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.enpUserId, ctx.userId),
+					eq(quicksignProjects.documentFileObjectId, input.meetingFileObjectId)
+				)
+			)
+			.limit(1)
+		if (existingQs?.doconchainProjectUuid?.trim()) {
+			return { projectId: existingQs.id }
+		}
+
+		const signingMode = input.signingMode
+		const now = new Date()
+		const description = `Meeting · ${input.notarizationType}`
+
+		try {
+			const uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
+				enpUserId: ctx.userId,
+				subOrgIds,
+				sessionMode: input.sessionMode,
+				fileObjectId: input.meetingFileObjectId,
+				documentName: input.title,
+				logContext: "meeting.upload",
+			})
+
+			if (existingQs) {
+				const [updated] = await db
+					.update(quicksignProjects)
+					.set({
+						doconchainProjectUuid: uuid,
+						title: input.title,
+						description,
+						signingMode,
+						status: "pending_signatures",
+						...(signingMode === "pre_signed" ? { plotCompletedAt: now } : {}),
+						updatedAt: now,
+					})
+					.where(eq(quicksignProjects.id, existingQs.id))
+					.returning()
+				if (!updated) {
+					throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "QuickSign update failed" })
+				}
+				return { projectId: updated.id }
+			}
+
+			const [inserted] = await db
+				.insert(quicksignProjects)
+				.values({
+					enpUserId: ctx.userId,
+					documentFileObjectId: input.meetingFileObjectId,
+					title: input.title,
+					description,
+					status: "pending_signatures",
+					signingMode,
+					doconchainProjectUuid: uuid,
+					appointmentId: null,
+					...(signingMode === "pre_signed" ? { plotCompletedAt: now } : {}),
+					expiresAt: new Date(now.getTime() + 14 * 86400000),
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+			if (!inserted) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "QuickSign create failed" })
+			}
+			return { projectId: inserted.id }
+		} catch (e) {
+			if (e instanceof ORPCError) throw e
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Could not create DocOnChain project: ${msg.slice(0, 280)}`,
+			})
 		}
 	}
 
@@ -822,33 +941,6 @@ export class QuicksignService {
 		return { allSigned: allSigned || dcCompleted, dcCompleted }
 	}
 
-	private async completePreSignedDocumentSigning(args: {
-		projectId: string
-		appointmentId: string
-		documentFileId: string
-	}): Promise<void> {
-		const now = new Date()
-		await db
-			.update(meetingSignatureRequests)
-			.set({ status: "signed", signedAt: now, updatedAt: now })
-			.where(
-				and(
-					eq(meetingSignatureRequests.appointmentId, args.appointmentId),
-					eq(meetingSignatureRequests.documentFileObjectId, args.documentFileId)
-				)
-			)
-
-		await db
-			.update(quicksignSigners)
-			.set({ signedAt: now, updatedAt: now })
-			.where(eq(quicksignSigners.projectId, args.projectId))
-
-		await db
-			.update(quicksignProjects)
-			.set({ status: "completed", completedAt: now, updatedAt: now })
-			.where(eq(quicksignProjects.id, args.projectId))
-	}
-
 	private async syncSigningProgressForProject(
 		row: ProjectRow,
 		enpEmail: string
@@ -1228,7 +1320,7 @@ export class QuicksignService {
 
 		const isPreSigned = row.signingMode === "pre_signed"
 		if (isPreSigned) {
-			await this.completePreSignedDocumentSigning({
+			await completePreSignedDocumentSigning({
 				projectId: row.id,
 				appointmentId: apt.id,
 				documentFileId: row.documentFileObjectId,

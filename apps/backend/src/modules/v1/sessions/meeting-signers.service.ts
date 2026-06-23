@@ -44,6 +44,7 @@ import { FilesService } from "@/modules/v1/files/files.service"
 import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
+import { completePreSignedDocumentSigning } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
 
@@ -160,11 +161,23 @@ export class MeetingSignersService {
 
     await this.assertDocumentOnAppointment(apt.id, documentId)
     const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
-    if (!qs?.doconchainProjectUuid) {
+    const isPreSigned = qs?.id
+      ? await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
+      : false
+    if (isPreSigned && !qs?.id) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "QuickSign project is required for this pre-signed document",
+      })
+    }
+    if (!isPreSigned && !qs?.doconchainProjectUuid) {
       throw new ORPCError("BAD_REQUEST", {
         message: "DocOnChain project is required before assigning signers",
       })
     }
+    if (!qs?.id) {
+      throw new ORPCError("BAD_REQUEST", { message: "QuickSign project is required" })
+    }
+    const quicksignProject = qs
 
     const participants = await this.listMeetingSignerParticipants(ctx, meetingId)
     const participantIds = new Set(participants.map(p => p.userId))
@@ -190,28 +203,30 @@ export class MeetingSignersService {
       }
     }
 
-    try {
-      const projectUuid = await this.ensureDoconchainProjectForSignerAssignment({
-        apt,
-        documentId,
-        qs,
-        subOrgIds: await this.resolveEnpSubOrgIds(apt.enpUserId),
-        enpUserId: apt.enpUserId,
-        signers,
-        userMeta,
-      })
-      await this.syncDoconchainProjectSigners({
-        enpUserId: apt.enpUserId,
-        projectUuid,
-        signers,
-        userMeta,
-      })
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e)
-      this.log.warn(`DocOnChain signer sync failed document=${documentId}: ${msg.slice(0, 280)}`)
-      throw new ORPCError("BAD_REQUEST", {
-        message: `Could not register signers in DocOnChain: ${msg.slice(0, 240)}`,
-      })
+    if (!isPreSigned) {
+      try {
+        const projectUuid = await this.ensureDoconchainProjectForSignerAssignment({
+          apt,
+          documentId,
+          qs: quicksignProject,
+          subOrgIds: await this.resolveEnpSubOrgIds(apt.enpUserId),
+          enpUserId: apt.enpUserId,
+          signers,
+          userMeta,
+        })
+        await this.syncDoconchainProjectSigners({
+          enpUserId: apt.enpUserId,
+          projectUuid,
+          signers,
+          userMeta,
+        })
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e)
+        this.log.warn(`DocOnChain signer sync failed document=${documentId}: ${msg.slice(0, 280)}`)
+        throw new ORPCError("BAD_REQUEST", {
+          message: `Could not register signers in DocOnChain: ${msg.slice(0, 240)}`,
+        })
+      }
     }
 
     const now = new Date()
@@ -241,14 +256,14 @@ export class MeetingSignersService {
       order += 1
     }
 
-    await db.delete(quicksignSigners).where(eq(quicksignSigners.projectId, qs.id))
+    await db.delete(quicksignSigners).where(eq(quicksignSigners.projectId, quicksignProject.id))
 
     order = 1
     for (const s of signers) {
       const meta = userMeta.get(s.userId)
       if (!meta) continue
       await db.insert(quicksignSigners).values({
-        projectId: qs.id,
+        projectId: quicksignProject.id,
         firstName: meta.firstName,
         lastName: meta.lastName,
         email: meta.email,
@@ -262,6 +277,27 @@ export class MeetingSignersService {
     this.log.debug(
       `setMeetingDocumentSigners appointment=${apt.id} document=${documentId} count=${signers.length}`
     )
+
+    if (isPreSigned) {
+      await completePreSignedDocumentSigning({
+        projectId: quicksignProject.id,
+        appointmentId: apt.id,
+        documentFileId: documentId,
+      })
+      try {
+        await this.registry.syncActsFromEndedMeeting({
+          appointmentId: apt.id,
+          enpUserId: apt.enpUserId,
+          meetingEndedAt: new Date(),
+          onlyFileObjectId: documentId,
+          allowDuringActiveSession: true,
+          allowWhenMeetingSignaturesComplete: true,
+        })
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e)
+        this.log.warn(`Registry act sync after pre-signed assign skipped: ${msg.slice(0, 200)}`)
+      }
+    }
 
     return this.listMeetingDocumentSignerAssignments(ctx, meetingId, documentId)
   }
@@ -278,8 +314,11 @@ export class MeetingSignersService {
 
     let qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
 
+    const isPreSigned = qs?.id
+      ? await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
+      : false
     const projectUuid = qs?.doconchainProjectUuid?.trim()
-    if (projectUuid) {
+    if (projectUuid && !isPreSigned) {
       const enp = await this.loadEnpRow(apt.enpUserId)
       if (enp?.email) {
         await this.syncMeetingSignaturesFromDoconchain(apt.id, documentId, projectUuid, enp.email)
@@ -374,11 +413,11 @@ export class MeetingSignersService {
     if (qs?.id) {
       await ensureReviewFileQuicksignLink(qs.id)
     }
-    const isPreSigned = qs?.id
+    const isPreSignedForPdf = qs?.id
       ? await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
       : false
     let notarizedPdfReady = false
-    if ((completed || isPreSigned) && qs?.id) {
+    if ((completed || isPreSignedForPdf) && qs?.id) {
       try {
         notarizedPdfReady = await this.notarizedArchive.probeQuicksignNotarizedPdfReady(qs.id)
       } catch (e) {
@@ -397,6 +436,7 @@ export class MeetingSignersService {
       completed,
       plotCompletedAt: qs?.plotCompletedAt?.toISOString() ?? null,
       doconchainProjectUuid: qs?.doconchainProjectUuid?.trim() ?? null,
+      signingMode: qs?.signingMode ?? "live",
       notarizedDocumentUrl,
       notarizationStatus,
       notarizedStoredInDb,
@@ -688,6 +728,7 @@ export class MeetingSignersService {
 
     await this.assertDocumentOnAppointment(apt.id, documentId)
     const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
+    await this.assertMeetingDocumentAllowsLiveSigning(qs)
     if (!qs?.doconchainProjectUuid) {
       throw new ORPCError("BAD_REQUEST", {
         message: "DocOnChain project is required before plotting",
@@ -771,6 +812,7 @@ export class MeetingSignersService {
 
     await this.assertDocumentOnAppointment(apt.id, documentId)
     const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
+    await this.assertMeetingDocumentAllowsLiveSigning(qs)
     if (!qs?.doconchainProjectUuid) {
       throw new ORPCError("BAD_REQUEST", { message: "DocOnChain project is required" })
     }
@@ -814,6 +856,9 @@ export class MeetingSignersService {
 
     await this.assertDocumentOnAppointment(apt.id, documentId)
     const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
+    if (isPlotting !== true) {
+      await this.assertMeetingDocumentAllowsLiveSigning(qs)
+    }
     const projectUuid = this.requireMeetingDoconchainProjectUuid(qs)
     this.logClientProjectUuidMismatch(projectUuidInput, projectUuid)
 
@@ -1133,6 +1178,17 @@ export class MeetingSignersService {
     notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
     notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
   } as const
+
+  private async assertMeetingDocumentAllowsLiveSigning(
+    qs: { id: string } | null | undefined
+  ): Promise<void> {
+    if (!qs?.id) return
+    if (await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Pre-signed documents skip live plotting and signing in DocOnChain",
+      })
+    }
+  }
 
   /**
    * Prefer the QuickSign row linked to this appointment (IEN review queues create one

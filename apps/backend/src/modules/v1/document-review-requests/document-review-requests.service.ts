@@ -62,7 +62,7 @@ function normalizeReviewSigningMode(
 	sessionMode: CreateDocumentReviewRequest["sessionMode"],
 	signingMode: CreateDocumentReviewRequest["signingMode"] | undefined
 ): "live" | "pre_signed" {
-	if (sessionMode !== "in_person") return "live"
+	void sessionMode
 	return signingMode === "pre_signed" ? "pre_signed" : "live"
 }
 
@@ -636,6 +636,13 @@ export class DocumentReviewRequestsService {
 						message: "Complete payment before accepting this quote",
 					})
 				}
+				const enpCtx = await this.buildEnpSessionContext(enpUserId)
+				const activeQuicksignProjectId = await this.bootstrapRenMeetingQuicksignForAppointment(
+					enpCtx,
+					row,
+					quoteAppointmentId,
+					primaryNotarizationType
+				)
 				const now = new Date()
 				await db
 					.update(documentReviewRequests)
@@ -643,6 +650,7 @@ export class DocumentReviewRequestsService {
 						status: "approved",
 						approvedPath: "meeting",
 						approvedAppointmentId: apt.id,
+						activeQuicksignProjectId,
 						respondedAt: now,
 						updatedAt: now,
 					})
@@ -830,22 +838,23 @@ export class DocumentReviewRequestsService {
 
 		const meetingFileLinks = await Promise.all(
 			fileLinks.map(async f => {
+				const reviewSourceFileId = f.fileObjectId
 				const s3Key = (
 					await db
 						.select({ s3Key: fileObjects.s3Key })
 						.from(fileObjects)
-						.where(eq(fileObjects.id, f.fileObjectId))
+						.where(eq(fileObjects.id, reviewSourceFileId))
 						.limit(1)
 				)[0]?.s3Key
 				const displayName =
 					f.displayName?.trim() || (s3Key ? fileNameFromS3Key(s3Key) : "document.pdf")
 				const { fileObjectId } = await this.files.copyReviewAttachmentToMeetingDocument({
-					sourceFileId: f.fileObjectId,
+					sourceFileId: reviewSourceFileId,
 					enpUserId,
 					subOrgId,
 					displayName,
 				})
-				return { ...f, fileObjectId, displayName }
+				return { ...f, reviewSourceFileId, fileObjectId, displayName }
 			})
 		)
 
@@ -906,13 +915,21 @@ export class DocumentReviewRequestsService {
 			)
 		}
 
+		const enpCtx = await this.buildEnpSessionContext(enpUserId)
+		const activeQuicksignProjectId = await this.bootstrapRenMeetingQuicksignProjects(
+			enpCtx,
+			row,
+			meetingFileLinks,
+			input.notarizationType
+		)
+
 		const [updated] = await db
 			.update(documentReviewRequests)
 			.set({
 				status: "approved",
 				approvedPath: "meeting",
 				approvedAppointmentId: createdAppt.id,
-				activeQuicksignProjectId: null,
+				activeQuicksignProjectId,
 				quoteScheduledAt: input.scheduledAt,
 				respondedAt: now,
 				updatedAt: now,
@@ -1268,6 +1285,90 @@ export class DocumentReviewRequestsService {
 			})
 		}
 		return enp.subOrgId
+	}
+
+	private async bootstrapRenMeetingQuicksignProjects(
+		ctx: QlegalSessionContext,
+		row: DocumentReviewRequestRow,
+		meetingFileLinks: {
+			reviewSourceFileId: string
+			fileObjectId: string
+			displayName: string | null
+			notarizationType?: ApproveDocumentReviewRequest["notarizationType"] | null
+		}[],
+		defaultNotarizationType: ApproveDocumentReviewRequest["notarizationType"]
+	): Promise<string | null> {
+		if (row.signingMode !== "pre_signed") return null
+
+		let firstProjectId: string | null = null
+		for (const link of meetingFileLinks) {
+			const notarizationType = link.notarizationType ?? defaultNotarizationType
+			const signingMode = resolveQuicksignSigningModeFromReview(row.signingMode, notarizationType)
+			if (signingMode !== "pre_signed") continue
+
+			const documentTitle = link.displayName?.trim() || row.title
+			const { projectId } = await this.quicksign.bootstrapMeetingDocumentProject(ctx, {
+				meetingFileObjectId: link.fileObjectId,
+				title: documentTitle,
+				notarizationType,
+				sessionMode: "remote",
+				signingMode,
+			})
+
+			if (!firstProjectId) firstProjectId = projectId
+
+			await db
+				.update(documentReviewRequestFiles)
+				.set({ quicksignProjectId: projectId })
+				.where(
+					and(
+						eq(documentReviewRequestFiles.reviewRequestId, row.id),
+						eq(documentReviewRequestFiles.fileObjectId, link.reviewSourceFileId)
+					)
+				)
+		}
+
+		return firstProjectId
+	}
+
+	private async bootstrapRenMeetingQuicksignForAppointment(
+		ctx: QlegalSessionContext,
+		row: DocumentReviewRequestRow,
+		appointmentId: string,
+		defaultNotarizationType: ApproveDocumentReviewRequest["notarizationType"]
+	): Promise<string | null> {
+		if (row.signingMode !== "pre_signed") return null
+
+		const reviewFiles = await this.loadOrderedReviewFiles(row.id)
+		const apptDocs = await db
+			.select({
+				fileObjectId: appointmentDocuments.fileObjectId,
+				displayName: appointmentDocuments.displayName,
+				documentType: appointmentDocuments.documentType,
+			})
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.appointmentId, appointmentId))
+			.orderBy(asc(appointmentDocuments.createdAt))
+
+		const meetingFileLinks = reviewFiles.map((reviewFile, index) => {
+			const apptDoc = apptDocs[index]
+			return {
+				reviewSourceFileId: reviewFile.fileObjectId,
+				fileObjectId: apptDoc?.fileObjectId ?? reviewFile.fileObjectId,
+				displayName: apptDoc?.displayName ?? reviewFile.displayName,
+				notarizationType:
+					(reviewFile.notarizationType ??
+						apptDoc?.documentType ??
+						defaultNotarizationType) as ApproveDocumentReviewRequest["notarizationType"],
+			}
+		})
+
+		return this.bootstrapRenMeetingQuicksignProjects(
+			ctx,
+			row,
+			meetingFileLinks,
+			defaultNotarizationType
+		)
 	}
 
 	private async bootstrapQuicksignForReviewFile(

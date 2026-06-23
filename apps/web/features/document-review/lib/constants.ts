@@ -21,7 +21,7 @@ export const REVIEW_SESSION_MODES = [
 		value: "remote" as const,
 		label: "Remote (REN)",
 		description:
-			"A notary validates your document, sends a quote, and schedules a video session. After you accept, you join the lobby and sign during the remote meeting.",
+			"A notary validates your document, sends a quote, and schedules a video session. After you accept, you join the lobby for remote notarization (live signing or pre-signed confirmation).",
 	},
 	{
 		value: "in_person" as const,
