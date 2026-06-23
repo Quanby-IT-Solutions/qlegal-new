@@ -3,7 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { Appointment, BookingQuotePaymentStatus } from "@repo/contracts"
+import type { Appointment } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -16,22 +16,10 @@ import {
 } from "@/core/components/ui/dialog"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
-import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import {
-	useAcceptBookingQuoteMutation,
-	useAppointmentQuery,
-	useBookingQuotePaymentBrandsQuery,
-	useBookingQuotePaymentStatusQuery,
-	useCreateBookingQuotePaymentMutation,
-} from "@/features/appointments/api/appointments.hooks"
-import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
-import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
-import {
-	defaultPaymentBrandLabel,
-	MeetingPaymentBrandPicker,
-	MeetingPaymentLinkDisplay,
-} from "@/features/appointments/components/meeting/meeting-payment-panel"
+import { useAcceptBookingQuoteMutation } from "@/features/appointments/api/appointments.hooks"
+
+import { BookingQuotePaymentPanel } from "./booking-quote-payment-panel"
 
 type PaymentMethodChoice = "online" | "cash"
 
@@ -53,61 +41,25 @@ export function BookingQuotePaymentDialog({
 }: BookingQuotePaymentDialogProps) {
 	const isInPerson = appointment.sessionMode === "in_person"
 	const [paymentMethod, setPaymentMethod] = React.useState<PaymentMethodChoice>("online")
-	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
+	const paidHandledRef = React.useRef(false)
 
 	const acceptQuote = useAcceptBookingQuoteMutation()
-	const aptQ = useAppointmentQuery(appointment.id)
-	const createPayment = useCreateBookingQuotePaymentMutation(appointment.id)
-
 	const showOnlineFlow = !isInPerson || paymentMethod === "online"
-	const paymentStatusQ = useBookingQuotePaymentStatusQuery(appointment.id, {
-		enabled: open && showOnlineFlow,
-		paymentOptionCode: selectedBrandLabel || undefined,
-	})
-	const paymentStatus = paymentStatusQ.data as BookingQuotePaymentStatus | undefined
-	const paid = paymentStatus?.paid ?? false
-	const showTlpeBrands = showOnlineFlow && !paid
-	const brandsQ = useBookingQuotePaymentBrandsQuery(appointment.id, {
-		enabled: open && showTlpeBrands,
-	})
-	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
 
 	React.useEffect(() => {
 		if (!open) {
 			setPaymentMethod("online")
-			setSelectedBrandLabel("")
+			paidHandledRef.current = false
 		}
 	}, [open])
 
-	React.useEffect(() => {
-		if (!brands.length) return
-		setSelectedBrandLabel(prev => {
-			if (prev && brands.some(b => b.label === prev)) return prev
-			return defaultPaymentBrandLabel(brands)
-		})
-	}, [brands])
-
-	useRefetchOnPaymentReturn(
-		() => {
-			void paymentStatusQ.refetch()
-			void aptQ.refetch()
-		},
-		open && showOnlineFlow && !paid
-	)
-
-	React.useEffect(() => {
-		if (!open || aptQ.data?.status !== "confirmed") return
+	const handlePaid = React.useCallback(() => {
+		if (paidHandledRef.current) return
+		paidHandledRef.current = true
 		toast.success("Payment received — appointment confirmed")
 		onOpenChange(false)
 		onConfirmed?.()
-	}, [aptQ.data?.status, onConfirmed, onOpenChange, open])
-
-	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
-		enabled: open && showOnlineFlow && !paid && showTlpeBrands,
-		selectedBrandLabel,
-		paymentStatus,
-		createPayment,
-	})
+	}, [onConfirmed, onOpenChange])
 
 	function handleAcceptCash() {
 		if (onAcceptCash) {
@@ -168,64 +120,11 @@ export function BookingQuotePaymentDialog({
 					) : null}
 
 					{showOnlineFlow ? (
-						<>
-							{paymentStatusQ.isLoading ? (
-								<p className="text-muted-foreground text-sm">Loading fee breakdown…</p>
-							) : paymentStatus?.breakdown ? (
-								<div className="space-y-2">
-									<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>
-									<MeetingFeeBreakdownView
-										breakdown={paymentStatus.breakdown}
-										className="w-full"
-									/>
-								</div>
-							) : null}
-
-							{paid ? (
-								<p className="text-center text-sm font-medium text-emerald-600">
-									Payment received — confirming your appointment…
-								</p>
-							) : (
-								<div className="space-y-3">
-									{showTlpeBrands ? (
-										brandsQ.isLoading ? (
-											<p className="text-muted-foreground text-xs">Loading payment options…</p>
-										) : brandsQ.isError ? (
-											<p className="text-destructive text-xs" role="alert">
-												Could not load payment methods.
-											</p>
-										) : brands.length > 0 ? (
-											<MeetingPaymentBrandPicker
-												brands={brands}
-												selectedLabel={selectedBrandLabel}
-												onSelect={setSelectedBrandLabel}
-												disabled={preparing}
-												defaultOpen={!linkReady}
-											/>
-										) : null
-									) : null}
-
-									{preparing ? (
-										<p className="text-muted-foreground text-center text-xs">
-											Preparing checkout…
-										</p>
-									) : null}
-
-									{checkoutError ? (
-										<p className="text-destructive text-center text-xs" role="alert">
-											{checkoutError}
-										</p>
-									) : null}
-
-									{linkReady && paymentUrl ? (
-										<MeetingPaymentLinkDisplay
-											paymentUrl={paymentUrl}
-											brandLabel={paymentStatus?.selectedPaymentBrand ?? selectedBrandLabel}
-										/>
-									) : null}
-								</div>
-							)}
-						</>
+						<BookingQuotePaymentPanel
+							appointmentId={appointment.id}
+							enabled={open && showOnlineFlow}
+							onPaid={handlePaid}
+						/>
 					) : (
 						<div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">
 							<p className="text-muted-foreground text-xs">
@@ -253,7 +152,7 @@ export function BookingQuotePaymentDialog({
 						>
 							{!onAcceptCash && acceptQuote.isPending ? "Confirming…" : "Confirm (pay cash)"}
 						</Button>
-					) : showOnlineFlow && paid ? null : showOnlineFlow ? (
+					) : showOnlineFlow ? (
 						<p className="text-muted-foreground self-center text-xs">
 							Complete checkout above to confirm
 						</p>

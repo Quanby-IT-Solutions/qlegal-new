@@ -10,6 +10,7 @@ interface PaymentStatusLike {
 	checkoutUrl?: string | null
 	selectedPaymentBrand?: string | null
 	qrStale?: boolean
+	paid?: boolean
 }
 
 interface TlpeCreatePaymentMutation {
@@ -73,6 +74,12 @@ export function useAutoTlpePaymentLink({
 
 	React.useEffect(() => {
 		if (!enabled || !selectedBrandLabel) return
+		if (paymentStatus?.paid) {
+			creatingForBrandRef.current = null
+			failedBrandRef.current = null
+			setCheckoutError(null)
+			return
+		}
 		if (linkReady) {
 			creatingForBrandRef.current = null
 			failedBrandRef.current = null
@@ -97,7 +104,7 @@ export function useAutoTlpePaymentLink({
 				setCheckoutError(message)
 				toast.error(message)
 			})
-	}, [enabled, selectedBrandLabel, linkReady, createPayment.isPending])
+	}, [enabled, selectedBrandLabel, linkReady, createPayment.isPending, paymentStatus?.paid])
 
 	return {
 		paymentUrl: linkReady ? paymentUrl : "",

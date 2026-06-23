@@ -1,9 +1,7 @@
 "use client"
 
 import * as React from "react"
-import type { Route } from "next"
 import { format, parseISO } from "date-fns"
-import { useRouter, useSearchParams } from "next/navigation"
 
 import type { Appointment } from "@repo/contracts"
 
@@ -12,6 +10,7 @@ import { Card, CardContent } from "@/core/components/ui/card"
 import {
 	selectAppointmentList,
 	useAppointmentsQuery,
+	useBookingQuotePaymentReturnFromAltPayNet,
 } from "@/features/appointments/api/appointments.hooks"
 import { BookingQuoteReviewDialog } from "@/features/appointments/components/booking-quote-review-dialog"
 import { SESSION_MODE_LABELS } from "@/features/appointments/lib/labels"
@@ -19,8 +18,6 @@ import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/d
 
 /** Direct booking appointments awaiting client quote review (excludes document-review staging). */
 export function BookNotarizationBookingQuotes() {
-	const router = useRouter()
-	const searchParams = useSearchParams()
 	const listQuery = useAppointmentsQuery({ status: "quote_sent", limit: 50 })
 	const reviewsQ = useDocumentReviewRequestsQuery()
 	const listResponse = selectAppointmentList(listQuery.data)
@@ -42,21 +39,13 @@ export function BookNotarizationBookingQuotes() {
 	const [quoteTarget, setQuoteTarget] = React.useState<Appointment | null>(null)
 	const [openPaymentInitially, setOpenPaymentInitially] = React.useState(false)
 
-	React.useEffect(() => {
-		if (searchParams.get("payment") !== "return") return
-		const appointmentId = searchParams.get("appointmentId")?.trim()
-		if (!appointmentId) return
+	useBookingQuotePaymentReturnFromAltPayNet(appointmentId => {
 		const match = directBookingQuotes.find(a => a.id === appointmentId)
 		if (match) {
 			setQuoteTarget(match)
 			setOpenPaymentInitially(true)
 		}
-		const next = new URLSearchParams(searchParams.toString())
-		next.delete("payment")
-		next.delete("appointmentId")
-		const qs = next.toString()
-		router.replace((qs ? `/find-notary?${qs}` : "/find-notary") as Route, { scroll: false })
-	}, [directBookingQuotes, router, searchParams])
+	})
 
 	if (listQuery.isLoading || directBookingQuotes.length === 0) {
 		return null

@@ -544,6 +544,9 @@ export class DocumentReviewRequestsService {
 		if (row.clientUserId !== ctx.userId) {
 			throw new ORPCError("FORBIDDEN", { message: "Only the client can accept a review quote" })
 		}
+		if (row.status === "approved") {
+			return this.buildAcceptQuoteResponseForApproved(row)
+		}
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Only review requests with a sent quote can be accepted",

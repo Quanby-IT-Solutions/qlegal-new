@@ -2463,7 +2463,7 @@ export class AppointmentsService {
 				message: "Only the client for this appointment can view quote payment status",
 			})
 		}
-		if (row.status !== "quote_sent") {
+		if (row.status !== "quote_sent" && row.status !== "confirmed") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Quote payment status is only available while a quote is open",
 			})
