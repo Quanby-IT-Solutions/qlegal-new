@@ -73,7 +73,7 @@ function CtcPaymentLinkDisplay({
 					rel="noopener noreferrer"
 					className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
 				>
-					Open in {brandLabel ?? "wallet"}
+					Checkout
 				</a>
 			) : card ? (
 				<a
@@ -82,7 +82,7 @@ function CtcPaymentLinkDisplay({
 					rel="noopener noreferrer"
 					className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
 				>
-					Open card checkout
+					Checkout
 				</a>
 			) : null}
 
@@ -93,7 +93,7 @@ function CtcPaymentLinkDisplay({
 					rel="noopener noreferrer"
 					className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
 				>
-					Open QR Ph checkout
+					Checkout
 				</a>
 			) : null}
 

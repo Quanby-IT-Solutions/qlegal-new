@@ -14,7 +14,7 @@ interface PaymentStatusLike {
 }
 
 interface TlpeCreatePaymentMutation {
-	mutateAsync: (input?: { paymentOptionCode?: string }) => Promise<unknown>
+	mutateAsync: (input?: unknown) => Promise<unknown>
 	isPending: boolean
 }
 
@@ -63,8 +63,11 @@ export function useAutoTlpePaymentLink({
 	const creatingForBrandRef = React.useRef<string | null>(null)
 	const failedBrandRef = React.useRef<string | null>(null)
 	const mutateAsyncRef = React.useRef(createPayment.mutateAsync)
-	mutateAsyncRef.current = createPayment.mutateAsync
 	const [checkoutError, setCheckoutError] = React.useState<string | null>(null)
+
+	React.useEffect(() => {
+		mutateAsyncRef.current = createPayment.mutateAsync
+	}, [createPayment.mutateAsync])
 
 	React.useEffect(() => {
 		failedBrandRef.current = null
@@ -131,8 +134,11 @@ export function useAutoSinglePaymentLink({
 	const attemptRef = React.useRef(false)
 	const failedRef = React.useRef(false)
 	const mutateAsyncRef = React.useRef(createPayment.mutateAsync)
-	mutateAsyncRef.current = createPayment.mutateAsync
 	const [checkoutError, setCheckoutError] = React.useState<string | null>(null)
+
+	React.useEffect(() => {
+		mutateAsyncRef.current = createPayment.mutateAsync
+	}, [createPayment.mutateAsync])
 
 	React.useEffect(() => {
 		if (!qrStale) return

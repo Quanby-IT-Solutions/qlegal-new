@@ -63,18 +63,6 @@ export function BookingQuotePaymentPanel({
 
 	const status = statusQ.data as BookingQuotePaymentStatus | undefined
 	const paid = status?.paid ?? false
-	const onPaidRef = React.useRef(onPaid)
-	const paidNotifiedRef = React.useRef(false)
-
-	React.useEffect(() => {
-		onPaidRef.current = onPaid
-	}, [onPaid])
-
-	React.useEffect(() => {
-		if (!enabled) {
-			paidNotifiedRef.current = false
-		}
-	}, [enabled])
 
 	const refetchStatus = React.useCallback(() => {
 		void statusQ.refetch()
@@ -99,12 +87,7 @@ export function BookingQuotePaymentPanel({
 	}, [appointmentId, enabled, paid, refetchStatus])
 
 	React.useEffect(() => {
-		if (!paid) {
-			paidNotifiedRef.current = false
-			return
-		}
-		if (paidNotifiedRef.current) return
-		paidNotifiedRef.current = true
+		if (!paid) return
 		void queryClient.invalidateQueries({
 			queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input: { id: appointmentId } }),
 		})
@@ -112,8 +95,8 @@ export function BookingQuotePaymentPanel({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 		})
 		void queryClient.invalidateQueries()
-		onPaidRef.current?.()
-	}, [appointmentId, paid, queryClient])
+		onPaid?.()
+	}, [appointmentId, onPaid, paid, queryClient])
 
 	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
 		enabled: enabled && !paid && brands.length > 0,
