@@ -16,7 +16,7 @@ interface PaymentStatusLike {
 
 type TlpePaymentVariables = { paymentOptionCode?: string } | undefined
 
-type TlpeCreatePaymentMutation = Pick<
+export type TlpeCreatePaymentMutation = Pick<
 	UseMutationResult<unknown, Error, TlpePaymentVariables>,
 	"mutateAsync" | "isPending"
 >

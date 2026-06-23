@@ -23,7 +23,7 @@ export function NotarizationHubContent() {
 	const searchParams = useSearchParams()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
-	const isEnp = profile?.role === "enp" || profile?.role === "attorney_enp"
+	const isEnp = profile?.role === "enp"
 
 	const activeTab = enpTabFromParam(searchParams.get("tab"))
 

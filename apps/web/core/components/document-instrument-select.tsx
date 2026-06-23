@@ -43,7 +43,7 @@ export function DocumentInstrumentSelect({
 				onValueChange={value => onSelectedChange(value ?? "")}
 			>
 				<SelectTrigger id={id} className="w-full">
-					<SelectValue placeholder={placeholder} />
+					<SelectValue>{selected || placeholder}</SelectValue>
 				</SelectTrigger>
 				<SelectContent>
 					{DOCUMENT_INSTRUMENT_OPTIONS.map(option => (

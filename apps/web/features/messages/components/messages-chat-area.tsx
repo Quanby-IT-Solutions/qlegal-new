@@ -280,7 +280,7 @@ export function MessagesChatArea() {
 				</div>
 				{draftHasBlock ? (
 					<p className="text-destructive mt-1 text-xs" role="alert">
-						This message can't be sent.
+						This message can&apos;t be sent.
 					</p>
 				) : draftMasked && draftMaskedText !== draft ? (
 					<p className="text-muted-foreground mt-1 text-xs">

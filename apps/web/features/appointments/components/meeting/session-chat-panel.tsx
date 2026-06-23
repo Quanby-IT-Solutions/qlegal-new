@@ -129,7 +129,7 @@ export function SessionChatPanel({
 					</div>
 					{hasBlock ? (
 						<p className="text-destructive text-xs" role="alert">
-							This message can't be sent.
+							This message can&apos;t be sent.
 						</p>
 					) : draftFilter.masked && draftFilter.maskedText !== draft ? (
 						<p className="text-muted-foreground text-xs">

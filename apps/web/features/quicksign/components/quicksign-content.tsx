@@ -69,6 +69,9 @@ import { StepPlotFields } from "./step-plot-fields"
 import { StepSelectTypes } from "./step-select-types"
 import { StepUpload } from "./step-upload"
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
+
 export function QuickSignContent() {
 	const queryClient = useQueryClient()
 	const [state, setState] = React.useState<QuickSignState>(createInitialQuickSignState)
@@ -462,8 +465,8 @@ export function QuickSignContent() {
 				error: null,
 				errorCode: null,
 			})
-			void queryClient.invalidateQueries({ queryKey: orpc.session.key() })
-			void queryClient.invalidateQueries({ queryKey: orpc.quicksign.key() })
+			void queryClient.invalidateQueries({ queryKey: api.session.key() })
+			void queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
 			toast.success(
 				state.signingMode === "pre_signed"
 					? "Session created. Complete notarial book signing below."
@@ -527,8 +530,8 @@ export function QuickSignContent() {
 					? `Document ${bootstrap.queue.currentIndex} of ${bootstrap.queue.totalDocuments} — create the session and sign the notarial book.`
 					: `Document ${bootstrap.queue.currentIndex} of ${bootstrap.queue.totalDocuments} — plot signature fields.`
 			)
-			void queryClient.invalidateQueries({ queryKey: orpc.session.key() })
-			void queryClient.invalidateQueries({ queryKey: orpc.quicksign.key() })
+			void queryClient.invalidateQueries({ queryKey: api.session.key() })
+			void queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
 		} catch (e) {
 			patch({
 				isLoading: false,

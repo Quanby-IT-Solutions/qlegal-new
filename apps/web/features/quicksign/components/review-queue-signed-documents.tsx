@@ -5,7 +5,12 @@ import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQuery } from "@tanstack/react-query"
 
-import type { DocumentReviewRequest, QuicksignProject, SigningMode } from "@repo/contracts"
+import type {
+	DocumentReviewRequest,
+	ListMeetingDocumentSignersResult,
+	QuicksignProject,
+	SigningMode,
+} from "@repo/contracts"
 
 import { orpc } from "@/services/orpc/client"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
@@ -55,7 +60,9 @@ function ReviewQueueSignedDocumentRow({
 		{ pollWhileSigning: true }
 	)
 
-	const allSignersSigned = meetingSignersQ.data?.completed === true
+	const signersResult = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
+
+	const allSignersSigned = signersResult?.completed === true
 	const isPreSigned =
 		project?.signingMode === "pre_signed" ||
 		isReviewPreSignedEligible(reviewSigningMode, notarizationType)
@@ -144,7 +151,7 @@ export function ReviewQueueSignedDocuments({ reviewRequestId }: ReviewQueueSigne
 							total={total}
 							title={row.title}
 							reviewSigningMode={reviewSigningMode}
-							notarizationType={notarizationType}
+							notarizationType={notarizationType ?? undefined}
 						/>
 					))}
 				</div>
