@@ -24,6 +24,7 @@ import {
 	isQrPhPaymentBrand,
 	MeetingPaymentQrCanvas,
 } from "@/features/appointments/components/meeting/meeting-payment-qr"
+import { defaultPaymentBrandLabel } from "@/features/appointments/components/meeting/meeting-payment-panel"
 
 import {
 	useCreateEnbAccessPaymentMutation,
@@ -33,11 +34,6 @@ import {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
-
-function defaultPaymentBrandLabel(brands: TlpePaymentBrand[]): string {
-	const qrPh = brands.find(b => /qr\s*ph|qrph/i.test(b.label))
-	return qrPh?.label ?? brands[0]?.label ?? ""
-}
 
 function EnbAccessPaymentLinkDisplay({
 	paymentUrl,

@@ -152,8 +152,9 @@ export function MeetingPaymentLinkDisplay({
 }
 
 export function defaultPaymentBrandLabel(brands: TlpePaymentBrand[]): string {
-	const qrPh = brands.find(b => /qr\s*ph|qrph/i.test(b.label))
-	return qrPh?.label ?? brands[0]?.label ?? ""
+	const mastercard = brands.find(b => /master\s*card|mastercard/i.test(b.label))
+	if (mastercard) return mastercard.label
+	return brands[0]?.label ?? ""
 }
 
 function brandDomId(label: string): string {

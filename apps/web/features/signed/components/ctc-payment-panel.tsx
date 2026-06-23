@@ -24,6 +24,7 @@ import {
 	isQrPhPaymentBrand,
 	MeetingPaymentQrCanvas,
 } from "@/features/appointments/components/meeting/meeting-payment-qr"
+import { defaultPaymentBrandLabel } from "@/features/appointments/components/meeting/meeting-payment-panel"
 import {
 	useCreateCtcPaymentMutation,
 	useCtcPaymentBrandsQuery,
@@ -35,11 +36,6 @@ const api = orpc as any
 
 function formatFeePhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
-}
-
-function defaultPaymentBrandLabel(brands: TlpePaymentBrand[]): string {
-	const qrPh = brands.find(b => /qr\s*ph|qrph/i.test(b.label))
-	return qrPh?.label ?? brands[0]?.label ?? ""
 }
 
 function CtcPaymentLinkDisplay({
