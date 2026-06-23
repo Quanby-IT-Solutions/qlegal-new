@@ -44,6 +44,7 @@ import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
 } from "../appointments/lib/booking-quote-payment"
+import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
@@ -596,18 +597,30 @@ export class DocumentReviewRequestsService {
 						.where(eq(appointments.id, quoteAppointmentId))
 				}
 			} else {
+				const paid = await this.findSucceededMeetingPaymentIntent(quoteAppointmentId)
 				if (apt.status !== "confirmed") {
-					throw new ORPCError("BAD_REQUEST", {
-						message: "Complete payment before accepting this quote",
-					})
-				}
-				if (apt.bookingPaymentMethod === "online") {
-					const paid = await this.findSucceededMeetingPaymentIntent(quoteAppointmentId)
 					if (!paid) {
 						throw new ORPCError("BAD_REQUEST", {
-							message: "Complete online payment before accepting this quote",
+							message: "Complete payment before accepting this quote",
 						})
 					}
+					await tryConfirmAppointmentAfterOnlineBookingPayment(
+						quoteAppointmentId,
+						(clientId, enpId) => {
+							const payload = {
+								appointmentId: quoteAppointmentId,
+								status: "confirmed" as const,
+							}
+							this.events.emitToUser(clientId, "appointments:updated", payload)
+							if (enpId !== clientId) {
+								this.events.emitToUser(enpId, "appointments:updated", payload)
+							}
+						}
+					)
+				} else if (apt.bookingPaymentMethod === "online" && !paid) {
+					throw new ORPCError("BAD_REQUEST", {
+						message: "Complete online payment before accepting this quote",
+					})
 				}
 			}
 
@@ -1641,7 +1654,10 @@ export class DocumentReviewRequestsService {
 				.from(appointments)
 				.where(eq(appointments.id, row.quoteAppointmentId))
 				.limit(1)
-			if (existing && existing.status === "quote_sent") {
+			if (
+				existing &&
+				(existing.status === "quote_sent" || existing.status === "confirmed")
+			) {
 				return existing.id
 			}
 		}

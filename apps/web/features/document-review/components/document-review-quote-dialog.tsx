@@ -203,8 +203,9 @@ export function DocumentReviewQuoteDialog({
 		if (!validateSlotBeforeAccept()) return
 		const input = buildAcceptInput()
 		if (!input) return
+		const acceptPayload = { ...input, paymentMethod: "online" as const }
 		if (isRen) {
-			acceptQuote.mutate(input, {
+			acceptQuote.mutate(acceptPayload, {
 				onSuccess: () => {
 					toast.success("Quote accepted — your REN meeting is scheduled")
 					onOpenChange(false)
@@ -216,7 +217,7 @@ export function DocumentReviewQuoteDialog({
 			})
 			return
 		}
-		acceptQuote.mutate(input, {
+		acceptQuote.mutate(acceptPayload, {
 			onSuccess: () => {
 				toast.success("Quote accepted — visit your notary for in-person signing")
 				onOpenChange(false)

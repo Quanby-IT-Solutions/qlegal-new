@@ -399,11 +399,13 @@ export function StepCreateMeeting({
                   </p>
                 </div>
                 <QuicksignNotarizedPdfActions
+                  quicksignProjectId={quicksignProjectId}
                   appointmentId={appointmentId}
                   documentFileId={documentFileId}
                   documentTitle={documentTitle}
                   registrySynced={registrySynced}
                   canAccessNotarized={signingComplete}
+                  notarizedPdfReady={project?.notarizedPdfReady ?? false}
                   isPreSigned={isPreSigned}
                 />
               </div>

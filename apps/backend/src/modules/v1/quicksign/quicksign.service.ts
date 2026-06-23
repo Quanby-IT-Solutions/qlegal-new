@@ -1,6 +1,7 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, isNull, max, sql } from "drizzle-orm"
+import type { Response } from "express"
 
 import type {
 	CreateQuicksignProject,
@@ -310,6 +311,64 @@ export class QuicksignService {
 			signingComplete,
 			registrySynced,
 			notarizedPdfReady,
+		})
+	}
+
+	/** Stream sealed notarized PDF by QuickSign project id (IEN multi-doc review queue). */
+	async streamNotarizedPdf(
+		ctx: QlegalSessionContext | null,
+		projectId: string,
+		res: Response,
+		opts?: { download?: boolean }
+	): Promise<void> {
+		ctx = await this.assertEnp(ctx)
+		const row = await this.loadProjectForEnp(projectId, ctx.userId)
+		await ensureReviewFileQuicksignLink(projectId)
+
+		const enpRow = await this.loadEnpRow(ctx.userId)
+		if (!enpRow?.email) {
+			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required" })
+		}
+		const enpEmail = enpRow.email.trim()
+
+		const progress = await this.syncSigningProgressForProject(row, enpEmail)
+		const isPreSigned = row.signingMode === "pre_signed"
+		if (!isPreSigned && !progress.signingComplete) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Notarized PDF is available after all required signatures are complete",
+			})
+		}
+
+		if (row.appointmentId && row.documentFileObjectId) {
+			const [apt] = await db
+				.select({ clientUserId: appointments.clientUserId })
+				.from(appointments)
+				.where(eq(appointments.id, row.appointmentId))
+				.limit(1)
+			await this.meetingSigners.ensureMeetingSignatureRequestsForQuicksignDocument(
+				row.appointmentId,
+				row.documentFileObjectId,
+				ctx.userId,
+				apt?.clientUserId ?? null
+			)
+		}
+
+		const projectUuid = row.doconchainProjectUuid?.trim()
+		await this.notarizedArchive.streamQuicksignNotarizedPdf(projectId, res, {
+			download: opts?.download === true,
+			beforeResolveAttempt:
+				!isPreSigned && projectUuid
+					? async () => {
+							if (row.appointmentId && row.documentFileObjectId) {
+								await this.syncMeetingSignaturesFromDoconchain(
+									row.appointmentId,
+									row.documentFileObjectId,
+									projectUuid,
+									enpEmail
+								)
+							}
+						}
+					: undefined,
 		})
 	}
 
@@ -1227,6 +1286,17 @@ export class QuicksignService {
 			throwQuicksign("INVALID_STATE", "Add at least one signer before finalizing")
 		}
 		if (row.appointmentId) {
+			const [linkedApt] = await db
+				.select({ clientUserId: appointments.clientUserId })
+				.from(appointments)
+				.where(eq(appointments.id, row.appointmentId))
+				.limit(1)
+			await this.meetingSigners.ensureMeetingSignatureRequestsForQuicksignDocument(
+				row.appointmentId,
+				row.documentFileObjectId,
+				ctx.userId,
+				linkedApt?.clientUserId ?? null
+			)
 			return this.buildFinalizeResponseForLinkedProject(ctx, row, signers)
 		}
 		if (!row.doconchainProjectUuid?.trim()) {

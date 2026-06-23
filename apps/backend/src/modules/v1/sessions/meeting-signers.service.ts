@@ -577,6 +577,13 @@ export class MeetingSignersService {
       throw new ORPCError("BAD_REQUEST", { message: "DocOnChain project is required" })
     }
 
+    await this.backfillMeetingSignatureRequestsIfMissing(
+      apt.id,
+      documentId,
+      apt.enpUserId,
+      apt.clientUserId
+    )
+
     const rowsBeforeSync = await db
       .select({ status: meetingSignatureRequests.status })
       .from(meetingSignatureRequests)
@@ -1152,6 +1159,73 @@ export class MeetingSignersService {
     if (!guest) {
       throw new ORPCError("FORBIDDEN", { message: "You cannot access this meeting" })
     }
+  }
+
+  /**
+   * IEN review queues create one QuickSign appointment per document. If finalize was retried
+   * after `appointment_id` was set but before signers were assigned, repair rows so PDF view works.
+   */
+  async ensureMeetingSignatureRequestsForQuicksignDocument(
+    appointmentId: string,
+    documentId: string,
+    enpUserId: string,
+    clientUserId: string | null
+  ): Promise<void> {
+    await this.backfillMeetingSignatureRequestsIfMissing(
+      appointmentId,
+      documentId,
+      enpUserId,
+      clientUserId
+    )
+  }
+
+  /**
+   * IEN review queues create one QuickSign appointment per document. If finalize was retried
+   * after `appointment_id` was set but before signers were assigned, repair rows so PDF view works.
+   */
+  private async backfillMeetingSignatureRequestsIfMissing(
+    appointmentId: string,
+    documentId: string,
+    enpUserId: string,
+    clientUserId: string | null
+  ): Promise<void> {
+    const [existing] = await db
+      .select({ id: meetingSignatureRequests.id })
+      .from(meetingSignatureRequests)
+      .where(
+        and(
+          eq(meetingSignatureRequests.appointmentId, appointmentId),
+          eq(meetingSignatureRequests.documentFileObjectId, documentId)
+        )
+      )
+      .limit(1)
+    if (existing) return
+
+    if (!clientUserId) return
+
+    const now = new Date()
+    await db.insert(meetingSignatureRequests).values([
+      {
+        appointmentId,
+        documentFileObjectId: documentId,
+        signerUserId: clientUserId,
+        signerRole: "principal",
+        signingOrder: 1,
+        status: "pending",
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        appointmentId,
+        documentFileObjectId: documentId,
+        signerUserId: enpUserId,
+        signerRole: "notary",
+        signingOrder: 2,
+        status: "pending",
+        createdAt: now,
+        updatedAt: now,
+      },
+    ])
   }
 
   private async assertDocumentOnAppointment(appointmentId: string, documentId: string) {

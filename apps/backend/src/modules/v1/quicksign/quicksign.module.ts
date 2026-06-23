@@ -12,6 +12,7 @@ import { IenAttestationModule } from "../ien-attestation/ien-attestation.module"
 import { RegistryModule } from "../registry/registry.module"
 import { SessionsModule } from "../sessions/sessions.module"
 import { QuicksignController } from "./quicksign.controller"
+import { QuicksignNotarizedController } from "./quicksign-notarized.controller"
 import { QuicksignService } from "./quicksign.service"
 
 @Module({
@@ -26,7 +27,7 @@ import { QuicksignService } from "./quicksign.service"
 		forwardRef(() => AppointmentsModule),
 		forwardRef(() => SessionsModule),
 	],
-	controllers: [QuicksignController],
+	controllers: [QuicksignController, QuicksignNotarizedController],
 	providers: [QuicksignService, emailAdapterProvider],
 	exports: [QuicksignService],
 })
