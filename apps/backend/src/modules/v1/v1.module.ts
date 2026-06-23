@@ -6,6 +6,7 @@ import { AuthProfileModule } from "./auth-profile/auth-profile.module"
 import { CertExamModule } from "./cert-exam/cert-exam.module"
 import { CommissionHearingsModule } from "./commission-hearings/commission-hearings.module"
 import { ComplianceAuditModule } from "./compliance-audit/compliance-audit.module"
+import { ContentFilterAdminModule } from "./content-filter/content-filter-admin.module"
 import { ContractAiModule } from "./contract-ai/contract-ai.module"
 import { DocumentReviewRequestsModule } from "./document-review-requests/document-review-requests.module"
 import { EmailMfaModule } from "./email-mfa/email-mfa.module"
@@ -54,6 +55,7 @@ import { VerifyModule } from "./verify/verify.module"
 		MaintenanceModule,
 		ContractAiModule,
 		AdminModule,
+		ContentFilterAdminModule,
 		ComplianceAuditModule,
 		VerifyModule,
 		EventsModule,

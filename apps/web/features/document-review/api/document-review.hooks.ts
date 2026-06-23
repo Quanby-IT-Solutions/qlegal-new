@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AcceptDocumentReviewQuote,
 	ApproveDocumentReviewRequest,
 	CreateDocumentReviewRequest,
 	DeclineDocumentReviewQuote,
@@ -110,7 +111,7 @@ export function useSendDocumentReviewQuoteMutation() {
 export function useAcceptDocumentReviewQuoteMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { id: string; paymentMethod?: "cash" | "online" }) =>
+		mutationFn: async (input: AcceptDocumentReviewQuote) =>
 			(orpcClient as any).documentReviewRequest.acceptQuote(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()

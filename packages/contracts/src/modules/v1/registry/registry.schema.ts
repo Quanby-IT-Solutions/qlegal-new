@@ -25,6 +25,12 @@ export const RegistryIenAttestationSchema = z.object({
 	acknowledgmentText: z.string(),
 })
 
+export const RegistryPartyIdentityEvidenceSchema = z.object({
+	name: z.string(),
+	role: RegistryEnbSignerRoleEnum,
+	governmentIdType: z.string(),
+})
+
 export const RegistryActSchema = z.object({
 	id: z.string(),
 	enpId: z.string(),
@@ -64,6 +70,8 @@ export const RegistryActSchema = z.object({
 	principalEnbSignatures: z.array(RegistryEnbSignatureSchema).default([]),
 	/** IEN checkbox acknowledgments captured before DocOnChain signing. */
 	ienNotarialAttestations: z.array(RegistryIenAttestationSchema).default([]),
+	/** KYC government ID type per principal/witness (from HyperVerge verification). */
+	partyIdentityEvidence: z.array(RegistryPartyIdentityEvidenceSchema).default([]),
 	/** ENB inspect/copy and certified true copy requests linked to this entry. */
 	enbAccessRequests: z.array(EnbAccessRequestSchema).default([]),
 	...TimestampFields,

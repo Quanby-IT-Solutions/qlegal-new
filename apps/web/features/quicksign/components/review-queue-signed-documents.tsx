@@ -6,7 +6,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { useQuery } from "@tanstack/react-query"
 
-import type { DocumentReviewRequest, QuicksignProject } from "@repo/contracts"
+import type { DocumentReviewRequest, QuicksignProject, SigningMode } from "@repo/contracts"
 
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
 import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
@@ -22,16 +22,30 @@ interface ReviewQueueSignedDocumentsProps {
 	reviewRequestId: string
 }
 
+type ReviewNotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
+
+function isReviewPreSignedEligible(
+	reviewSigningMode: SigningMode | undefined,
+	notarizationType: ReviewNotarizationType | undefined
+): boolean {
+	if (reviewSigningMode !== "pre_signed") return false
+	return notarizationType === "acknowledgment" || notarizationType === "oath_affirmation"
+}
+
 function ReviewQueueSignedDocumentRow({
 	projectId,
 	index,
 	total,
 	title,
+	reviewSigningMode,
+	notarizationType,
 }: {
 	projectId: string
 	index: number
 	total: number
 	title: string
+	reviewSigningMode: SigningMode | undefined
+	notarizationType: ReviewNotarizationType | undefined
 }) {
 	const projectQ = useQuicksignProjectQuery(projectId)
 	const project = projectQ.data as QuicksignProject | undefined
@@ -43,11 +57,12 @@ function ReviewQueueSignedDocumentRow({
 	)
 
 	const allSignersSigned = meetingSignersQ.data?.completed === true
-	const signingComplete = allSignersSigned || project?.signingComplete === true
-	const notarizedPdfReady =
-		meetingSignersQ.data?.notarizedPdfReady === true ||
-		project?.notarizedPdfReady === true ||
-		signingComplete
+	const isPreSigned =
+		project?.signingMode === "pre_signed" ||
+		isReviewPreSignedEligible(reviewSigningMode, notarizationType)
+	const signingComplete = isPreSigned
+		? project?.signingComplete === true || allSignersSigned
+		: allSignersSigned || project?.signingComplete === true
 	const registrySynced = project?.registrySynced ?? false
 
 	if (!signingComplete || !project?.appointmentId || !project.documentFileId) {
@@ -67,7 +82,7 @@ function ReviewQueueSignedDocumentRow({
 				documentTitle={label}
 				registrySynced={registrySynced}
 				canAccessNotarized={signingComplete}
-				notarizedPdfReady={notarizedPdfReady}
+				isPreSigned={isPreSigned}
 			/>
 		</div>
 	)
@@ -83,6 +98,8 @@ export function ReviewQueueSignedDocuments({ reviewRequestId }: ReviewQueueSigne
 	})
 	const files = reviewQ.data?.files ?? []
 	const total = files.length
+	const reviewSigningMode = reviewQ.data?.signingMode
+	const notarizationType = reviewQ.data?.notarizationType
 
 	const rows = files
 		.map((file, i) => ({
@@ -126,6 +143,8 @@ export function ReviewQueueSignedDocuments({ reviewRequestId }: ReviewQueueSigne
 							index={row.index}
 							total={total}
 							title={row.title}
+							reviewSigningMode={reviewSigningMode}
+							notarizationType={notarizationType}
 						/>
 					))}
 				</div>

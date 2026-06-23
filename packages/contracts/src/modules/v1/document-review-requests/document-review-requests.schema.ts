@@ -63,6 +63,8 @@ export const DocumentReviewRequestSchema = z.object({
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
 	quoteNotes: z.string().nullable(),
+	/** ISO timestamps the ENP offered with the quote (typically five). */
+	quoteProposedSlots: z.array(z.string()).default([]),
 	quoteScheduledAt: z.string().nullable(),
 	quoteDurationMinutes: z.number().int().positive().nullable(),
 	quoteTotalPhp: z.number().int().nonnegative().nullable(),
@@ -137,19 +139,22 @@ export const RejectDocumentReviewRequestSchema = z.object({
 })
 
 export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
-	scheduledAt: z.string().optional(),
+	/** Exactly five notarization time options for the client to choose from when accepting. */
+	quoteProposedSlots: z.array(z.string()).length(5),
 	durationMinutes: z.number().int().positive().optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	notes: z.string().max(2000).optional(),
 	lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(10),
 })
 
-export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
-	declineReason: z.string().min(1).max(2000),
+export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
+	/** Must match one of `quoteProposedSlots` when the quote includes offered times. */
+	selectedSlot: z.string().optional(),
+	paymentMethod: z.enum(["cash", "online"]).optional(),
 })
 
-export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
-	paymentMethod: z.enum(["cash", "online"]).optional(),
+export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
+	declineReason: z.string().min(1).max(2000),
 })
 
 export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema
@@ -168,6 +173,7 @@ export const ApproveDocumentReviewQuicksignBootstrapSchema = z.object({
 	clientFirstName: z.string(),
 	clientLastName: z.string(),
 	notarizationType: AppointmentNotarizationTypeEnum,
+	signingMode: SigningModeEnum.optional(),
 })
 
 export const AcceptDocumentReviewQuoteResponseSchema = z.object({
@@ -194,8 +200,8 @@ export type CreateDocumentReviewRequest = z.infer<typeof CreateDocumentReviewReq
 export type ApproveDocumentReviewRequest = z.infer<typeof ApproveDocumentReviewRequestSchema>
 export type RejectDocumentReviewRequest = z.infer<typeof RejectDocumentReviewRequestSchema>
 export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSchema>
-export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>
 export type AcceptDocumentReviewQuote = z.infer<typeof AcceptDocumentReviewQuoteSchema>
+export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>
 export type AcceptDocumentReviewQuoteResponse = z.infer<
 	typeof AcceptDocumentReviewQuoteResponseSchema
 >

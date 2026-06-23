@@ -28,8 +28,17 @@ import {
 	useSendDocumentReviewQuoteMutation,
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
-import { formatSlotIso, NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
+import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
 import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
+import {
+	buildDefaultWeekdayQuoteSlots,
+	emptyQuoteTimeSlots,
+	quoteSlotsToIsos,
+	slotsFromClientProposals,
+	validateQuoteSlotsForSubmit,
+	type QuoteTimeSlotDraft,
+} from "../lib/quote-time-slots"
+import { QuoteTimeSlotsPicker } from "./quote-time-slots-picker"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
 
@@ -48,17 +57,6 @@ interface SendReviewQuoteDialogProps {
 	onSent?: () => void
 }
 
-function isoToDateTime(iso: string): { date: string; time: string } | null {
-	const d = new Date(iso)
-	if (Number.isNaN(d.getTime())) return null
-	const yyyy = d.getFullYear()
-	const mm = String(d.getMonth() + 1).padStart(2, "0")
-	const dd = String(d.getDate()).padStart(2, "0")
-	const hh = String(d.getHours()).padStart(2, "0")
-	const mi = String(d.getMinutes()).padStart(2, "0")
-	return { date: `${yyyy}-${mm}-${dd}`, time: `${hh}:${mi}` }
-}
-
 export function SendReviewQuoteDialog({
 	request,
 	open,
@@ -69,8 +67,7 @@ export function SendReviewQuoteDialog({
 	const profileQ = useAuthProfileMeQuery()
 	const docTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
-	const [date, setDate] = React.useState("")
-	const [time, setTime] = React.useState("")
+	const [quoteSlots, setQuoteSlots] = React.useState<QuoteTimeSlotDraft[]>(emptyQuoteTimeSlots())
 	const [duration, setDuration] = React.useState("")
 	const [primaryAct, setPrimaryAct] = React.useState<NotarizationType | "">("")
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
@@ -100,28 +97,15 @@ export function SendReviewQuoteDialog({
 		setNotes("")
 		setDuration("")
 		setPrimaryAct(request.notarizationType ?? "")
-		const firstSlot = request.proposedSlots[0]
-		if (firstSlot) {
-			const parts = isoToDateTime(firstSlot)
-			if (parts) {
-				setDate(parts.date)
-				setTime(parts.time)
-				return
-			}
+		if (request.proposedSlots.length > 0) {
+			setQuoteSlots(slotsFromClientProposals(request.proposedSlots))
+		} else {
+			setQuoteSlots(buildDefaultWeekdayQuoteSlots())
 		}
-		setDate("")
-		setTime("")
 	}, [open, request, docTypesQ.data, defaultAct])
 
 	function patchLine(fileObjectId: string, patch: Partial<QuoteLineDraft>) {
 		setLines(prev => prev.map(l => (l.fileObjectId === fileObjectId ? { ...l, ...patch } : l)))
-	}
-
-	function pickSlot(iso: string) {
-		const parts = isoToDateTime(iso)
-		if (!parts) return
-		setDate(parts.date)
-		setTime(parts.time)
 	}
 
 	async function handleView(fileObjectId: string) {
@@ -150,6 +134,12 @@ export function SendReviewQuoteDialog({
 		e.preventDefault()
 		if (!request || sendQuote.isPending) return
 
+		const slotError = validateQuoteSlotsForSubmit(quoteSlots)
+		if (slotError) {
+			toast.error(slotError)
+			return
+		}
+
 		const lineItems = []
 		for (const line of lines) {
 			const fee = Number.parseInt(line.feePhp, 10)
@@ -166,11 +156,10 @@ export function SendReviewQuoteDialog({
 		}
 
 		const durationMinutes = Number.parseInt(duration, 10)
-		const hasMeetingDate = Boolean(date && time)
 		sendQuote.mutate(
 			{
 				id: request.id,
-				...(hasMeetingDate ? { scheduledAt: new Date(`${date}T${time}:00`).toISOString() } : {}),
+				quoteProposedSlots: quoteSlotsToIsos(quoteSlots),
 				...(Number.isFinite(durationMinutes) && durationMinutes > 0 ? { durationMinutes } : {}),
 				...(primaryAct ? { notarizationType: primaryAct } : {}),
 				notes: notes.trim() || undefined,
@@ -195,7 +184,7 @@ export function SendReviewQuoteDialog({
 	}, 0)
 
 	const isRen = request?.sessionMode === "remote"
-	const scheduleLabel = isRen ? "Meeting" : "Visit"
+	const scheduleLabel = isRen ? "meeting" : "visit"
 
 	const bookedTypes = docTypesQ.data ?? []
 
@@ -206,97 +195,61 @@ export function SendReviewQuoteDialog({
 					<DialogHeader className="space-y-2 pb-1 text-left">
 						<DialogTitle className="text-lg">Send review quote</DialogTitle>
 						<DialogDescription className="leading-relaxed">
-							Validate the document and set per-document fees.{" "}
-							{isRen
-								? "Meeting time and notarial act are optional — the client must accept before the REN session is scheduled."
-								: "Visit time and notarial act are optional — the client must accept before you open QuickSign."}
+							Validate the document and set per-document fees. Propose five {scheduleLabel} times —
+							your client picks one when they accept.
 						</DialogDescription>
 					</DialogHeader>
 
 					{request && (
 						<form id="send-review-quote-form" onSubmit={handleSubmit} className="mt-6 space-y-6">
-							{request.proposedSlots.length > 0 && (
-								<section className="space-y-2">
-									<Label className="text-sm font-medium">Client&apos;s preferred times</Label>
-									<div className="flex flex-wrap gap-2">
-										{request.proposedSlots.map(slot => (
-											<Button
-												key={slot}
-												type="button"
-												size="sm"
-												variant="outline"
-												onClick={() => pickSlot(slot)}
-											>
-												{formatSlotIso(slot)}
-											</Button>
-										))}
-									</div>
-								</section>
-							)}
+							<QuoteTimeSlotsPicker
+								value={quoteSlots}
+								onChange={setQuoteSlots}
+								clientProposedIsos={request.proposedSlots}
+								scheduleLabel={scheduleLabel}
+							/>
 
 							<section className="space-y-3">
-								<h3 className="text-sm font-medium">{scheduleLabel} details</h3>
-								<div className="bg-muted/30 space-y-4 rounded-lg border p-4">
-									<div className="grid gap-4 sm:grid-cols-2">
-										<div className="space-y-2">
-											<Label htmlFor="rq-date">{scheduleLabel} date (optional)</Label>
-											<Input
-												id="rq-date"
-												type="date"
-												className="w-full"
-												value={date}
-												onChange={e => setDate(e.target.value)}
-											/>
-										</div>
-										<div className="space-y-2">
-											<Label htmlFor="rq-time">{scheduleLabel} time (optional)</Label>
-											<Input
-												id="rq-time"
-												type="time"
-												className="w-full"
-												value={time}
-												onChange={e => setTime(e.target.value)}
-											/>
-										</div>
-										<div className="space-y-2">
-											<Label htmlFor="rq-duration">Duration in minutes (optional)</Label>
-											<Input
-												id="rq-duration"
-												type="number"
-												min={15}
-												max={240}
-												className="w-full"
-												placeholder="60"
-												value={duration}
-												onChange={e => setDuration(e.target.value)}
-											/>
-										</div>
-										<div className="space-y-2">
-											<Label htmlFor="rq-primary-act">Primary notarial act (optional)</Label>
-											<Select
-												value={primaryAct || "__unset__"}
-												onValueChange={v =>
-													setPrimaryAct(v === "__unset__" ? "" : (v as NotarizationType))
-												}
-											>
-												<SelectTrigger id="rq-primary-act" className="w-full">
-													{primaryAct
-														? (NOTARIZATION_TYPE_OPTIONS.find(o => o.value === primaryAct)
-																?.label ?? primaryAct)
-														: "Use per-document acts"}
-												</SelectTrigger>
-												<SelectContent>
-													<SelectItem value="__unset__">Use per-document acts</SelectItem>
-													{NOTARIZATION_TYPE_OPTIONS.filter(o =>
-														actOptions.includes(o.value)
-													).map(t => (
-														<SelectItem key={t.value} value={t.value}>
-															{t.label}
-														</SelectItem>
-													))}
-												</SelectContent>
-											</Select>
-										</div>
+								<h3 className="text-sm font-medium">Session details</h3>
+								<div className="bg-muted/30 grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
+									<div className="space-y-2">
+										<Label htmlFor="rq-duration">Duration in minutes (optional)</Label>
+										<Input
+											id="rq-duration"
+											type="number"
+											min={15}
+											max={240}
+											className="w-full"
+											placeholder="60"
+											value={duration}
+											onChange={e => setDuration(e.target.value)}
+										/>
+									</div>
+									<div className="space-y-2">
+										<Label htmlFor="rq-primary-act">Primary notarial act (optional)</Label>
+										<Select
+											value={primaryAct || "__unset__"}
+											onValueChange={v =>
+												setPrimaryAct(v === "__unset__" ? "" : (v as NotarizationType))
+											}
+										>
+											<SelectTrigger id="rq-primary-act" className="w-full">
+												{primaryAct
+													? (NOTARIZATION_TYPE_OPTIONS.find(o => o.value === primaryAct)
+															?.label ?? primaryAct)
+													: "Use per-document acts"}
+											</SelectTrigger>
+											<SelectContent>
+												<SelectItem value="__unset__">Use per-document acts</SelectItem>
+												{NOTARIZATION_TYPE_OPTIONS.filter(o =>
+													actOptions.includes(o.value)
+												).map(t => (
+													<SelectItem key={t.value} value={t.value}>
+														{t.label}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</Select>
 									</div>
 								</div>
 							</section>

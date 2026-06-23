@@ -1412,8 +1412,14 @@ export const documentReviewRequests = createTable(
 		/** When the ENP sent a per-document quote to the client (REN). */
 		quoteSentAt: t.timestamp("quote_sent_at"),
 		quoteNotes: t.text("quote_notes"),
-		/** Proposed meeting time bundled with the quote. */
+	/** Proposed meeting time bundled with the quote (legacy single slot; set when client accepts). */
 		quoteScheduledAt: t.timestamp("quote_scheduled_at"),
+		/** Up to five ISO timestamps the ENP offers; client picks one when accepting the quote. */
+		quoteProposedSlots: t
+			.jsonb("quote_proposed_slots")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<string[]>(),
 		quoteDurationMinutes: t.integer("quote_duration_minutes"),
 		/** Staging appointment (`quote_sent`) for pre-meeting fee collection. */
 		quoteAppointmentId: t
@@ -1964,6 +1970,40 @@ export const dmMessages = createTable(
 	t => [index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt)]
 )
 
+export const messageFilterTerms = createTable(
+	"message_filter_terms",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		term: t.text("term").notNull(),
+		normalized: t.text("normalized").notNull(),
+		language: t
+			.text("language")
+			.notNull()
+			.default("other")
+			.$type<"en" | "tl" | "ceb" | "ilo" | "hil" | "other">(),
+		category: t
+			.text("category")
+			.notNull()
+			.default("profanity")
+			.$type<"profanity" | "slur" | "competitor">(),
+		action: t
+			.text("action")
+			.notNull()
+			.default("mask")
+			.$type<"mask" | "block">(),
+		isActive: t.boolean("is_active").notNull().default(true),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("message_filter_terms_normalized_uq").on(t.normalized),
+		index("message_filter_terms_active_idx").on(t.isActive),
+	]
+)
+
 export const sessionRoomGuests = createTable(
 	"session_room_guests",
 	t => ({
@@ -2092,6 +2132,7 @@ export const relations = defineRelations(
 		registryActs,
 		dmConversations,
 		dmMessages,
+		messageFilterTerms,
 	},
 	r => ({
 		users: {
@@ -2676,6 +2717,7 @@ export const schema = Object.assign(
 		registryActs,
 		dmConversations,
 		dmMessages,
+		messageFilterTerms,
 		legalTemplateDrafts,
 	},
 	relations

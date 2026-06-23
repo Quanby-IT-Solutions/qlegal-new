@@ -55,6 +55,12 @@ export const MessageListResponseSchema = z.object({
 	nextCursor: z.string().nullable(),
 })
 
+export const PublicMessageFilterTermSchema = z.object({
+	normalized: z.string(),
+	action: z.enum(["mask", "block"]),
+	category: z.enum(["profanity", "slur", "competitor"]),
+})
+
 export const OpenDmConversationSchema = z.object({
 	peerUserId: z.string().min(1),
 })
@@ -93,6 +99,7 @@ export const DmPeerProfileSchema = z.object({
 export type Conversation = z.infer<typeof ConversationSchema>
 export type Message = z.infer<typeof MessageSchema>
 export type MessageListResponse = z.infer<typeof MessageListResponseSchema>
+export type PublicMessageFilterTerm = z.infer<typeof PublicMessageFilterTermSchema>
 export type GetMessagesInput = z.infer<typeof GetMessagesInputSchema>
 export type SendMessage = z.infer<typeof SendMessageSchema>
 export type DmPeer = z.infer<typeof DmPeerSchema>

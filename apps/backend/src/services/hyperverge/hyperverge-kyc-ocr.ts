@@ -1,5 +1,24 @@
 import type { HyperVergeLogsApiResponse } from "./hyperverge-kyc-logs.service"
 
+const ID_TYPE_FIELD_KEYS = [
+	"documentType",
+	"document_type",
+	"idType",
+	"id_type",
+	"typeOfId",
+	"type_of_id",
+	"cardType",
+	"card_type",
+	"idDocumentType",
+	"id_document_type",
+	"documentName",
+	"document_name",
+	"docType",
+	"doc_type",
+	"idName",
+	"id_name",
+] as const
+
 const EXPIRY_FIELD_KEYS = [
 	"expiryDate",
 	"expiry_date",
@@ -24,11 +43,24 @@ const EXPIRY_FIELD_KEYS = [
 const isRecord = (v: unknown): v is Record<string, unknown> =>
 	typeof v === "object" && v !== null && !Array.isArray(v)
 
+/** HyperVerge workflow step names (e.g. "ID Card Validation front") — not the government ID type. */
+export function isGenericHypervergeValidationModuleName(raw: string): boolean {
+	const normalized = raw.trim().toLowerCase()
+	if (!normalized) return true
+	if (/^id\s*card\s*validation\b/i.test(raw.trim())) return true
+	if (/\bvalidation\b/.test(normalized) && /\b(id|card|document|ocr)\b/.test(normalized)) {
+		return true
+	}
+	if (normalized === "id_validation" || normalized === "id validation") return true
+	return false
+}
+
 function normalizeFieldName(field: string): string {
 	return field.toLowerCase().replace(/[_\s-]/g, "")
 }
 
 const NORMALIZED_EXPIRY_KEYS = new Set(EXPIRY_FIELD_KEYS.map(normalizeFieldName))
+const NORMALIZED_ID_TYPE_KEYS = new Set(ID_TYPE_FIELD_KEYS.map(normalizeFieldName))
 
 function extractOcrValue(fieldValue: unknown): string | undefined {
 	if (typeof fieldValue === "string" && fieldValue.trim()) {
@@ -142,6 +174,122 @@ export function normalizeExpiryToYmd(raw: string): string | null {
 
 function isExpiryFieldKey(key: string): boolean {
 	return NORMALIZED_EXPIRY_KEYS.has(normalizeFieldName(key))
+}
+
+function isIdTypeFieldKey(key: string): boolean {
+	return NORMALIZED_ID_TYPE_KEYS.has(normalizeFieldName(key))
+}
+
+function idTypeFromKeyValueEntry(entry: Record<string, unknown>): string | null {
+	const name = entry.fieldName ?? entry.name ?? entry.key ?? entry.label ?? entry.field
+	if (typeof name !== "string" || !isIdTypeFieldKey(name)) return null
+	const raw = extractOcrValue(entry.value ?? entry.fieldValue ?? entry.text)
+	return raw?.trim() ? raw.trim() : null
+}
+
+/** Deep-scan HyperVerge payload for document-type fields. */
+export function findIdTypeInNode(node: unknown): string | null {
+	const maxDepth = 10
+	const maxNodes = 2000
+	let visited = 0
+
+	const walk = (n: unknown, depth: number): string | null => {
+		if (visited++ > maxNodes || depth > maxDepth) return null
+
+		if (Array.isArray(n)) {
+			for (const item of n) {
+				if (isRecord(item)) {
+					const fromKv = idTypeFromKeyValueEntry(item)
+					if (fromKv) return fromKv
+				}
+				const found = walk(item, depth + 1)
+				if (found) return found
+			}
+			return null
+		}
+
+		if (!isRecord(n)) return null
+
+		for (const [key, value] of Object.entries(n)) {
+			if (isIdTypeFieldKey(key)) {
+				const raw = extractOcrValue(value)
+				if (raw?.trim()) return raw.trim()
+			}
+		}
+
+		for (const value of Object.values(n)) {
+			const found = walk(value, depth + 1)
+			if (found) return found
+		}
+
+		return null
+	}
+
+	return walk(node, 0)
+}
+
+export function extractIdTypeFromOcr(ocr: Record<string, unknown>): string | null {
+	const raw = extractFieldFromOcr(ocr, ID_TYPE_FIELD_KEYS)
+	if (raw?.trim()) return raw.trim()
+	return findIdTypeInNode(ocr)
+}
+
+function extractIdTypeFromModuleName(module: unknown): string | null {
+	if (typeof module !== "string" || !module.trim()) return null
+	if (isGenericHypervergeValidationModuleName(module)) return null
+
+	const normalized = module.toLowerCase()
+	if (
+		normalized.includes("passport") ||
+		normalized.includes("license") ||
+		normalized.includes("licen") ||
+		normalized.includes("national") ||
+		normalized.includes("philid") ||
+		normalized.includes("philsys") ||
+		normalized.includes("umid") ||
+		normalized.includes("sss") ||
+		normalized.includes("prc") ||
+		normalized.includes("postal") ||
+		normalized.includes("voter")
+	) {
+		return module.trim()
+	}
+	return null
+}
+
+function pickOcrFieldsFromLogEntry(entry: Record<string, unknown>): Record<string, unknown> | null {
+	return findOcrFieldsDeep(entry)
+}
+
+/** Parse government ID type from Logs API response (module OCR + deep fallback). */
+export function extractIdTypeFromLogs(logs: HyperVergeLogsApiResponse): string | null {
+	const result = logs.result
+	if (isRecord(result) && Array.isArray(result.results)) {
+		for (const entry of result.results) {
+			if (!isRecord(entry)) continue
+			const fields = pickOcrFieldsFromLogEntry(entry)
+			if (fields) {
+				const fromOcr = extractIdTypeFromOcr(fields)
+				if (fromOcr) return fromOcr
+			}
+		}
+
+		for (const entry of result.results) {
+			if (!isRecord(entry)) continue
+			const fromModule =
+				extractIdTypeFromModuleName(entry.module) ??
+				extractIdTypeFromModuleName(entry.moduleId)
+			if (fromModule) return fromModule
+		}
+	}
+
+	const ocr = pickOcrFieldsFromLogs(logs)
+	if (ocr) {
+		const fromOcr = extractIdTypeFromOcr(ocr)
+		if (fromOcr) return fromOcr
+	}
+
+	return findIdTypeInNode(logs)
 }
 
 function expiryFromKeyValueEntry(entry: Record<string, unknown>): string | null {

@@ -1,6 +1,7 @@
 import { forwardRef, Module } from "@nestjs/common"
 
 import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
+import { ContentFilterModule } from "@/common/content-filter/content-filter.module"
 import { NotarizedPdfDeliveryModule } from "@/services/email/notarized-pdf-delivery.module"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { HypervergeLivenessService } from "@/services/hyperverge/hyperverge-liveness.service"
@@ -26,6 +27,7 @@ import { SessionsService } from "./sessions.service"
 @Module({
 	imports: [
 		EventsModule,
+		ContentFilterModule,
 		FilesModule,
 		IenAttestationModule,
 		NotarizedPdfDeliveryModule,

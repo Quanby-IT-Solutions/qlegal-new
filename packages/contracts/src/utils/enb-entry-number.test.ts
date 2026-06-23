@@ -7,7 +7,7 @@ import {
 } from "./enb-entry-number.js"
 
 describe("formatEnbEntryNumber", () => {
-	it("formats ACT-YYYY-NNN with page and date", () => {
+	it("uses year-to-date act sequence as document no with page and date", () => {
 		expect(
 			formatEnbEntryNumber({
 				actNumber: "ACT-2026-003",
@@ -57,28 +57,28 @@ describe("formatEnbEntryNumber", () => {
 		).toBe("2-001-03-2026")
 	})
 
-	it("uses monthly book page as document and page numbers (e.g. 106th July entry)", () => {
+	it("keeps document no from act sequence when monthly page differs (e.g. 561st doc, page 66)", () => {
 		expect(
 			formatEnbEntryNumber({
-				actNumber: "ACT-2026-003",
-				pageNo: "106",
-				executedAt: "2026-07-15T12:00:00.000Z",
+				actNumber: "ACT-2026-561",
+				pageNo: "66",
+				executedAt: "2026-06-22T12:00:00.000Z",
 			})
-		).toBe("106-106-07-2026")
+		).toBe("561-066-06-2026")
 	})
 })
 
 describe("resolveNotarialBookFooterFields", () => {
-	it("maps July book 7 with 106th chronological entry", () => {
+	it("maps doc no from act number, page from monthly book, book from month", () => {
 		expect(
 			resolveNotarialBookFooterFields({
 				bookNo: "7",
 				pageNo: "106",
 				executedAt: "2026-07-15T12:00:00.000Z",
-				entryNumber: "106-106-07-2026",
+				actNumber: "ACT-2026-561",
 			})
 		).toEqual({
-			docNo: "106",
+			docNo: "561",
 			pageNo: "106",
 			bookNo: "7",
 			seriesYear: "2026",

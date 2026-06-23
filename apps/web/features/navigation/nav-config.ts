@@ -46,6 +46,7 @@ export const adminNavItems: NavItem[] = [
 		href: "/admin/commission-applications" as Route,
 	},
 	{ label: "Users & Roles", shortLabel: "Users", href: "/admin/users" as Route },
+	{ label: "Message Filters", shortLabel: "Filters", href: "/admin/content-filter" as Route },
 	{
 		label: "Configuration",
 		shortLabel: "Config",
