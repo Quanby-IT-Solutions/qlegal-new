@@ -11,7 +11,6 @@ import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Label } from "@/core/components/ui/label"
-import { cn } from "@/core/lib/utils"
 import {
 	Select,
 	SelectContent,
@@ -83,7 +82,7 @@ export function PrincipalUploadDocumentForm({
 				title,
 				note: note.trim() || undefined,
 				sessionMode,
-				signingMode: isInPersonUpload ? signingMode : "live",
+				signingMode,
 				documentTypeIds: [],
 				documents: uploadedDocs.map(doc => ({
 					fileObjectId: doc.fileObjectId,
@@ -128,11 +127,7 @@ export function PrincipalUploadDocumentForm({
 						<Label htmlFor="upload-session-mode">Notarization mode</Label>
 						<Select
 							value={sessionMode}
-							onValueChange={v => {
-								const mode = v as WizardSessionMode
-								setSessionMode(mode)
-								if (mode !== "in_person") setSigningMode("live")
-							}}
+							onValueChange={v => setSessionMode(v as WizardSessionMode)}
 						>
 							<SelectTrigger id="upload-session-mode" className="w-full">
 								<SelectValue />
@@ -175,25 +170,18 @@ export function PrincipalUploadDocumentForm({
 						<Checkbox
 							id="upload-pre-signed"
 							checked={signingMode === "pre_signed"}
-							disabled={!isInPersonUpload}
 							onCheckedChange={checked =>
 								setSigningMode(checked === true ? "pre_signed" : "live")
 							}
 						/>
 						<div className="space-y-1">
-							<Label
-								htmlFor="upload-pre-signed"
-								className={cn(
-									"text-sm font-medium",
-									!isInPersonUpload && "text-muted-foreground"
-								)}
-							>
+							<Label htmlFor="upload-pre-signed" className="text-sm font-medium">
 								This document was signed before this session (pre-signed).
 							</Label>
 							<p className="text-muted-foreground text-xs leading-relaxed">
 								{isInPersonUpload
 									? "You and the notary will confirm signatures already affixed on the document, instead of signing live during QuickSign."
-									: "Available when notarization mode is In-person (IEN). Remote sessions use live signing during the video meeting."}
+									: "You and the notary will confirm signatures already affixed on the document during the remote video session, instead of live DocOnChain signing."}
 							</p>
 						</div>
 					</div>

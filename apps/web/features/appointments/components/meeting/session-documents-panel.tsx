@@ -351,7 +351,9 @@ function DocumentInstrumentCard({
 	const isPlotted = documentSigning.isDocumentPlotted(attachment.fileObjectId, plotCompletedAt)
 	const signingComplete = signersResult?.completed ?? false
 	const notarizedPdfReady = signersResult?.notarizedPdfReady ?? false
-	const preparingNotarized = signingComplete && !notarizedPdfReady && !signersStatusLoading
+	const isPreSigned = signersResult?.signingMode === "pre_signed"
+	const preparingNotarized =
+		signingComplete && !notarizedPdfReady && !signersStatusLoading && !isPreSigned
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -767,6 +769,7 @@ function DocumentInstrumentCard({
 						isPlottingAction={documentSigning.isPlottingAction}
 						isDocumentPlotted={isPlotted}
 						isInPersonQuickSign={isInPersonQuickSign}
+						isPreSigned={isPreSigned}
 					/>
 				) : null}
 			</CardContent>

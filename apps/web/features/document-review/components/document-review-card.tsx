@@ -269,7 +269,7 @@ export function DocumentReviewCard({
 			)}
 			{isEnp && r.status === "open" && onClaim && (
 				<Button size="sm" onClick={() => onClaim(r.id)} disabled={claimPending}>
-					{claimPending ? "Claiming…" : "Claim upload"}
+					{claimPending ? "Claiming…" : "Approve"}
 				</Button>
 			)}
 			{isEnp && r.status === "pending" && (
