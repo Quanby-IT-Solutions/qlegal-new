@@ -45,6 +45,10 @@ import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestat
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
 import { completePreSignedDocumentSigning } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
+import {
+	ensurePreSignedMeetingQuicksignRow,
+	isPreSignedMeetingDocument,
+} from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
 
@@ -160,15 +164,14 @@ export class MeetingSignersService {
     }
 
     await this.assertDocumentOnAppointment(apt.id, documentId)
-    const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
+    let qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
+    if (!qs?.id) {
+      await ensurePreSignedMeetingQuicksignRow(apt.enpUserId, apt.id, documentId)
+      qs = (await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)) ?? qs
+    }
     const isPreSigned = qs?.id
       ? await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
-      : false
-    if (isPreSigned && !qs?.id) {
-      throw new ORPCError("BAD_REQUEST", {
-        message: "QuickSign project is required for this pre-signed document",
-      })
-    }
+      : await isPreSignedMeetingDocument(apt.id, documentId)
     if (!isPreSigned && !qs?.doconchainProjectUuid) {
       throw new ORPCError("BAD_REQUEST", {
         message: "DocOnChain project is required before assigning signers",
@@ -316,7 +319,8 @@ export class MeetingSignersService {
 
     const isPreSigned = qs?.id
       ? await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
-      : false
+      : await isPreSignedMeetingDocument(apt.id, documentId)
+    const resolvedSigningMode = qs?.signingMode ?? (isPreSigned ? "pre_signed" : "live")
     const projectUuid = qs?.doconchainProjectUuid?.trim()
     if (projectUuid && !isPreSigned) {
       const enp = await this.loadEnpRow(apt.enpUserId)
@@ -436,7 +440,7 @@ export class MeetingSignersService {
       completed,
       plotCompletedAt: qs?.plotCompletedAt?.toISOString() ?? null,
       doconchainProjectUuid: qs?.doconchainProjectUuid?.trim() ?? null,
-      signingMode: qs?.signingMode ?? "live",
+      signingMode: resolvedSigningMode,
       notarizedDocumentUrl,
       notarizationStatus,
       notarizedStoredInDb,

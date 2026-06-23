@@ -70,6 +70,7 @@ import { FilesService } from "../files/files.service"
 import { RegistryService } from "../registry/registry.service"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { SessionsService } from "../sessions/sessions.service"
+import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
@@ -690,13 +691,17 @@ export class AppointmentsService {
 				.orderBy(desc(appointmentDocuments.createdAt))
 
 			const fileIds = [...new Set(links.map(l => l.fileObjectId))]
-			const qsByFile = new Map<string, { id: string; doconchainProjectUuid: string | null }>()
+			const qsByFile = new Map<
+				string,
+				{ id: string; doconchainProjectUuid: string | null; signingMode: "live" | "pre_signed" | null }
+			>()
 			if (fileIds.length > 0) {
 				const qsRows = await db
 					.select({
 						id: quicksignProjects.id,
 						documentFileObjectId: quicksignProjects.documentFileObjectId,
 						doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+						signingMode: quicksignProjects.signingMode,
 					})
 					.from(quicksignProjects)
 					.where(
@@ -712,10 +717,17 @@ export class AppointmentsService {
 						qsByFile.set(q.documentFileObjectId, {
 							id: q.id,
 							doconchainProjectUuid: q.doconchainProjectUuid,
+							signingMode: q.signingMode,
 						})
 					}
 				}
 			}
+
+			const [linkedReview] = await db
+				.select({ signingMode: documentReviewRequests.signingMode })
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.approvedAppointmentId, appointmentId))
+				.limit(1)
 
 			return links.map((r, idx) => {
 				const qs = qsByFile.get(r.fileObjectId)
@@ -754,6 +766,13 @@ export class AppointmentsService {
 				if (qs) {
 					out.quicksignProjectId = qs.id
 					out.doconchainProjectUuid = qs.doconchainProjectUuid
+					if (qs.signingMode) out.signingMode = qs.signingMode
+				}
+				if (!out.signingMode && linkedReview?.signingMode && docType) {
+					out.signingMode = resolveQuicksignSigningModeFromReview(
+						linkedReview.signingMode,
+						docType as Parameters<typeof resolveQuicksignSigningModeFromReview>[1]
+					)
 				}
 				if (r.ownerUserId) {
 					out.uploadedByUserId = r.ownerUserId

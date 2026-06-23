@@ -30,6 +30,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
 import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
+import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 
 type AppointmentRow = typeof appointments.$inferSelect
 
@@ -581,13 +582,21 @@ export class IenAttestationService {
 			)
 			.orderBy(desc(quicksignProjects.updatedAt))
 			.limit(1)
-		if (!project) {
-			throw new ORPCError("NOT_FOUND", { message: "QuickSign project not found for this document" })
+		if (project) {
+			if (project.appointmentId && project.appointmentId !== apt.id) {
+				throw new ORPCError("NOT_FOUND", { message: "QuickSign project not found for this document" })
+			}
+			return project
 		}
-		if (project.appointmentId && project.appointmentId !== apt.id) {
-			throw new ORPCError("NOT_FOUND", { message: "QuickSign project not found for this document" })
-		}
-		return project
+
+		const preSignedRow = await ensurePreSignedMeetingQuicksignRow(
+			apt.enpUserId,
+			apt.id,
+			documentFileId
+		)
+		if (preSignedRow) return preSignedRow
+
+		throw new ORPCError("NOT_FOUND", { message: "QuickSign project not found for this document" })
 	}
 
 	private async assertCanViewAppointmentAttestations(

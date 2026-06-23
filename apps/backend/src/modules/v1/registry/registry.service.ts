@@ -905,11 +905,13 @@ export class RegistryService {
 					continue
 				}
 				if (isPreSigned && !meetingSignaturesComplete) {
-					skipped++
-					this.log.debug(
-						`Registry populate: pre-signed project ${projectUuid.slice(0, 8)}… waiting for meeting signatures`
-					)
-					continue
+					if (!args.allowDuringActiveSession) {
+						skipped++
+						this.log.debug(
+							`Registry populate: pre-signed project ${projectUuid.slice(0, 8) || project.id.slice(0, 8)}… waiting for meeting signatures`
+						)
+						continue
+					}
 				}
 
 				const signers = await db

@@ -32,6 +32,10 @@ import { AppointmentsService } from "@/modules/v1/appointments/appointments.serv
 import { EventsService } from "@/modules/v1/events/events.service"
 import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
+import {
+	ensurePreSignedMeetingQuicksignRow,
+	isPreSignedMeetingDocument,
+} from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
@@ -564,6 +568,15 @@ export class MeetingEnbSigningService {
 		}
 
 		for (const doc of notarizable) {
+			if (await isPreSignedMeetingDocument(appointmentId, doc.fileObjectId)) {
+				await ensurePreSignedMeetingQuicksignRow(
+					enpUserId,
+					appointmentId,
+					doc.fileObjectId
+				)
+				continue
+			}
+
 			let [qs] = await db
 				.select({ status: quicksignProjects.status })
 				.from(quicksignProjects)

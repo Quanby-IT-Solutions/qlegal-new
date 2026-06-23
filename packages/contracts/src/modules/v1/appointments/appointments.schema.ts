@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { AppointmentStatusEnum } from "../shared/enums.js"
 import { PaginatedResponseMeta, PaginationInputSchema, TimestampFields } from "../shared/schemas.js"
 
@@ -144,6 +145,8 @@ export const AppointmentAttachmentSchema = z.object({
 	uploadedByPrincipal: z.boolean().optional(),
 	/** Notarial fee in PHP when set by the ENP. */
 	feePhp: z.number().int().positive().optional(),
+	/** Live vs pre-signed when a QuickSign project or review link applies. */
+	signingMode: SigningModeEnum.optional(),
 })
 
 export const MeetingRecordingSchema = z.object({

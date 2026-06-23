@@ -428,10 +428,10 @@ export function AppointmentMeetingContent({
 		if (!enpAttestationAcknowledged) return
 
 		const documentIds = ((attachmentsQ.data as AppointmentAttachment[] | undefined) ?? [])
-			.filter(a => a.quicksignProjectId)
+			.filter(a => Boolean(a.quicksignProjectId) || a.signingMode === "pre_signed")
 			.map(a => a.fileObjectId)
 		if (!documentIds.length) {
-			toast.error("No notarized documents found for this session.")
+			toast.error("No session documents found for notarial acknowledgment.")
 			return
 		}
 
