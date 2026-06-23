@@ -222,6 +222,8 @@ export function StepCreateMeeting({
   const signingComplete = isPreSigned
     ? allSignersSigned || project?.signingComplete === true || signingCompleteInitial
     : allSignersSigned || (project?.signingComplete ?? signingCompleteInitial)
+  const notarizedPdfReady =
+    meetingSigners?.notarizedPdfReady ?? project?.notarizedPdfReady ?? false
   const registrySynced = project?.registrySynced ?? registrySyncedInitial
   const isIenSession =
     ienFromReview || sessionMode === "in_person" || appointmentQ.data?.sessionMode === "in_person"
@@ -403,7 +405,8 @@ export function StepCreateMeeting({
                   documentFileId={documentFileId}
                   documentTitle={documentTitle}
                   registrySynced={registrySynced}
-                  canAccessNotarized={signingComplete}
+                  signingComplete={signingComplete}
+                  notarizedPdfReady={notarizedPdfReady}
                   isPreSigned={isPreSigned}
                 />
               </div>

@@ -49,9 +49,12 @@ export function useQuicksignProjectQuery(
     staleTime: 10 * 1000,
     refetchInterval: query => {
       if (!projectId) return false
-      const data = query.state.data as { signingComplete?: boolean } | undefined
-      if (data?.signingComplete) return false
-      return 4_000
+      const data = query.state.data as
+        | { signingComplete?: boolean; notarizedPdfReady?: boolean }
+        | undefined
+      if (!data?.signingComplete) return 4_000
+      if (!data.notarizedPdfReady) return 4_000
+      return false
     },
   })
 }

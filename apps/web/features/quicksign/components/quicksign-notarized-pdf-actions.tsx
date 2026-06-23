@@ -19,8 +19,10 @@ interface QuicksignNotarizedPdfActionsProps {
 	documentFileId: string
 	documentTitle: string
 	registrySynced: boolean
-	/** When true, show View/Download for this document. */
-	canAccessNotarized: boolean
+	/** All assigned signers have signed on DocOnChain / locally. */
+	signingComplete: boolean
+	/** DocOnChain has published the sealed notarized PDF (vault or project GET). */
+	notarizedPdfReady?: boolean
 	/** Pre-signed uploads use the original PDF instead of a DocOnChain sealed copy. */
 	isPreSigned?: boolean
 }
@@ -30,7 +32,8 @@ export function QuicksignNotarizedPdfActions({
 	documentFileId,
 	documentTitle,
 	registrySynced,
-	canAccessNotarized,
+	signingComplete,
+	notarizedPdfReady = false,
 	isPreSigned = false,
 }: QuicksignNotarizedPdfActionsProps) {
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
@@ -42,6 +45,9 @@ export function QuicksignNotarizedPdfActions({
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
 
 	const [opening, setOpening] = React.useState(false)
+
+	const preparingNotarized = signingComplete && !notarizedPdfReady
+	const canViewOrDownload = notarizedPdfReady
 
 	async function handleViewNotarizedPdf() {
 		setOpening(true)
@@ -67,16 +73,23 @@ export function QuicksignNotarizedPdfActions({
 
 	return (
 		<div className="space-y-2">
-			<p className="text-xs font-medium text-green-600 dark:text-green-500">
-				{!canAccessNotarized
-					? isPreSigned
-						? "Finishing session setup…"
-						: "Syncing signature status…"
-					: isPreSigned
+			{preparingNotarized ? (
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					All signatures are in. Waiting for DocOnChain to finish notarization and publish the sealed
+					document — View and Download will appear here when ready (usually within a minute).
+				</p>
+			) : canViewOrDownload ? (
+				<p className="text-xs font-medium text-green-600 dark:text-green-500">
+					{isPreSigned
 						? "Pre-signed document is ready — use View or Download."
 						: "Sealed notarized PDF is ready — use View or Download."}
-			</p>
-			{canAccessNotarized ? (
+				</p>
+			) : !signingComplete ? (
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					{isPreSigned ? "Finishing session setup…" : "Syncing signature status…"}
+				</p>
+			) : null}
+			{canViewOrDownload ? (
 				<div className="flex flex-wrap gap-2">
 					<Button
 						type="button"

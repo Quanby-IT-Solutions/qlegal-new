@@ -395,6 +395,7 @@ export function useListMeetingDocumentSignersQuery(
       if (!data.plotCompletedAt) return 4_000
       if (data.totalCount === 0) return 4_000
       if (!data.completed) return 4_000
+      if (!data.notarizedPdfReady) return 4_000
       return false
     },
   })
