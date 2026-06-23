@@ -34,6 +34,7 @@ import {
 	useCreateMeetingPaymentMutation,
 	useMeetingPaymentBrandsQuery,
 	useMeetingPaymentStatusQuery,
+	useSimulateMeetingPaymentMutation,
 } from "../../api/meeting.hooks"
 import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
@@ -80,7 +81,7 @@ export function MeetingPaymentLinkDisplay({
 					rel="noopener noreferrer"
 					className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
 				>
-					Open in {brandLabel ?? "wallet"}
+					Checkout
 				</a>
 			) : card ? (
 				<>
@@ -93,7 +94,7 @@ export function MeetingPaymentLinkDisplay({
 						rel="noopener noreferrer"
 						className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
 					>
-						Open card checkout
+						Checkout
 					</a>
 				</>
 			) : null}
@@ -105,7 +106,7 @@ export function MeetingPaymentLinkDisplay({
 					rel="noopener noreferrer"
 					className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
 				>
-					Open QR Ph checkout
+					Checkout
 				</a>
 			) : null}
 
@@ -131,7 +132,7 @@ export function MeetingPaymentLinkDisplay({
 						rel="noopener noreferrer"
 						className="text-primary text-center text-xs underline"
 					>
-						Open payment link
+						Checkout
 					</a>
 				</>
 			) : null}
@@ -143,7 +144,7 @@ export function MeetingPaymentLinkDisplay({
 					rel="noopener noreferrer"
 					className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
 				>
-					Open payment link
+					Checkout
 				</a>
 			) : null}
 		</div>
@@ -250,6 +251,7 @@ export function MeetingPaymentPanel({
 	const queryClient = useQueryClient()
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
 	const createPayment = useCreateMeetingPaymentMutation(appointmentId)
+	const simulatePayment = useSimulateMeetingPaymentMutation(appointmentId)
 
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 	const statusQ = useMeetingPaymentStatusQuery(appointmentId, {
@@ -260,6 +262,11 @@ export function MeetingPaymentPanel({
 	const paid = status?.paid ?? !required
 	const totalFeePhp = status?.totalFeePhp ?? 0
 	const paymentProvider = status?.paymentProvider ?? "tlpe"
+	const sandboxTestMode = status?.sandboxTestMode ?? false
+	const tlpeTestMode = status?.tlpeTestMode ?? false
+	const devTestMode = sandboxTestMode || tlpeTestMode
+	const hitpaySandboxSimulateOnly = sandboxTestMode && paymentProvider === "hitpay"
+	const showSimulateButton = devTestMode && isClient
 	const qrStale = status?.qrStale ?? false
 	const showTlpeBrands = isClient && !paid && paymentProvider === "tlpe"
 

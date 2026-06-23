@@ -3,7 +3,7 @@
 import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 
-import type { CtcPaymentMethod, CtcPaymentStatus, TlpePaymentBrand } from "@repo/contracts"
+import type { CtcPaymentStatus, TlpePaymentBrand } from "@repo/contracts"
 
 import { buttonVariants } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
@@ -70,7 +70,7 @@ function EnbAccessPaymentLinkDisplay({
 					rel="noopener noreferrer"
 					className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
 				>
-					Open in {brandLabel ?? "wallet"}
+					Checkout
 				</a>
 			) : card ? (
 				<a
@@ -79,7 +79,7 @@ function EnbAccessPaymentLinkDisplay({
 					rel="noopener noreferrer"
 					className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
 				>
-					Open card checkout
+					Checkout
 				</a>
 			) : null}
 
@@ -90,7 +90,7 @@ function EnbAccessPaymentLinkDisplay({
 					rel="noopener noreferrer"
 					className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
 				>
-					Open QR Ph checkout
+					Checkout
 				</a>
 			) : null}
 

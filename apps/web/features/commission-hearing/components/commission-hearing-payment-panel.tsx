@@ -116,7 +116,7 @@ export function CommissionHearingPaymentPanel({ hearingRoomId }: { hearingRoomId
 										rel="noopener noreferrer"
 										className="text-primary text-center text-xs underline"
 									>
-										Open HitPay checkout
+										Checkout
 									</a>
 								) : null}
 							</div>
