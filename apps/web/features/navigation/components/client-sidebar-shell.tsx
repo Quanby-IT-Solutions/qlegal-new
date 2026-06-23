@@ -17,7 +17,6 @@ import {
 	Settings01FreeIcons,
 	Shield01FreeIcons,
 	SignatureFreeIcons,
-	Upload04Icon,
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -95,27 +94,12 @@ const clientNotifications: Notification[] = [
 	},
 ]
 
-const clientQuickActions = [
-	{
-		label: "Legal Templates",
-		href: "/legal-templates" as Route,
-		icon: Edit02Icon,
-	},
-	{
-		label: "Book Notarization",
-		href: "/find-notary" as Route,
-		icon: Calendar03FreeIcons,
-	},
-]
-
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
 	"/legal-templates": Edit02Icon,
 	"/find-notary": Search01Icon,
-	"/upload-document": Upload04Icon,
 	"/appointments": Calendar03FreeIcons,
 	"/recordings": CameraVideoFreeIcons,
-	"/document-reviews": Edit02Icon,
 	"/signed": SignatureFreeIcons,
 	"/enb-access": Shield01FreeIcons,
 	"/messages": Message01FreeIcons,
@@ -228,26 +212,6 @@ function ClientSidebarNav({ unreadMsgCount }: { unreadMsgCount: number }) {
 					</SidebarGroupContent>
 				</SidebarGroup>
 			) : null}
-
-			<SidebarGroup className="py-1">
-				<ClientSectionLabel>Quick Actions</ClientSectionLabel>
-				<SidebarGroupContent>
-					<SidebarMenu>
-						{clientQuickActions.map(action => (
-							<SidebarMenuItem key={action.href + action.label}>
-								<SidebarMenuButton
-									tooltip={action.label}
-									render={<Link href={action.href} onClick={closeMobile} />}
-									className="text-muted-foreground hover:text-foreground h-8 text-xs"
-								>
-									<HugeiconsIcon icon={action.icon} className="size-4 shrink-0" strokeWidth={2} />
-									<span className="truncate">{action.label}</span>
-								</SidebarMenuButton>
-							</SidebarMenuItem>
-						))}
-					</SidebarMenu>
-				</SidebarGroupContent>
-			</SidebarGroup>
 		</>
 	)
 }

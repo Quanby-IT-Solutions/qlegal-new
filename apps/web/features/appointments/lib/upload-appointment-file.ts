@@ -162,6 +162,35 @@ export async function uploadDocumentReviewFile(args: {
 	return { fileObjectId: data.fileObjectId }
 }
 
+/** Open-pool principal upload — no notary selected yet. */
+export async function uploadOpenDocumentFile(args: {
+	file: File
+}): Promise<{ fileObjectId: string }> {
+	const err = validateMeetingDocumentFile(args.file)
+	if (err) throw new Error(err)
+
+	const form = new FormData()
+	form.append("file", args.file)
+
+	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const url = `${base}/v1/files/for-open-upload`
+	const res = await fetch(url, {
+		method: "POST",
+		body: form,
+		credentials: "include",
+	})
+
+	if (!res.ok) {
+		throw new Error(await readUploadErrorMessage(res))
+	}
+
+	const data = (await res.json()) as { fileObjectId?: string }
+	if (!data.fileObjectId) {
+		throw new Error("Upload succeeded but no file id was returned")
+	}
+	return { fileObjectId: data.fileObjectId }
+}
+
 /**
  * Principal/client upload helper. Hits the appointment-scoped endpoint that
  * uploads the file into the ENP's sub-org without provisioning a DocOnChain

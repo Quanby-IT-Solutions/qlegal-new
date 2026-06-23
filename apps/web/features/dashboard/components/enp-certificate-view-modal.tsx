@@ -4,7 +4,7 @@ import * as React from "react"
 import { Download04FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
 	Dialog,
 	DialogContent,
@@ -14,6 +14,7 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { Spinner } from "@/core/components/ui/spinner"
+import { cn } from "@/core/lib/utils"
 import {
 	downloadLmsCertificate,
 	fetchLmsCertificatePdf,
@@ -23,12 +24,15 @@ type EnpCertificateViewModalProps = {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	certificateId: string
+	/** QLearn student certificates page — shown when PDF proxy is unavailable. */
+	viewOnQlearnUrl?: string | null
 }
 
 export function EnpCertificateViewModal({
 	open,
 	onOpenChange,
 	certificateId,
+	viewOnQlearnUrl,
 }: EnpCertificateViewModalProps) {
 	const [pdfUrl, setPdfUrl] = React.useState<string | null>(null)
 	const [loading, setLoading] = React.useState(false)
@@ -88,8 +92,18 @@ export function EnpCertificateViewModal({
 							<Spinner className="size-8" />
 						</div>
 					) : error ? (
-						<div className="text-muted-foreground flex h-full min-h-[60vh] items-center justify-center px-6 text-center text-sm">
-							{error}
+						<div className="text-muted-foreground flex h-full min-h-[60vh] flex-col items-center justify-center gap-4 px-6 text-center text-sm">
+							<p>{error}</p>
+							{viewOnQlearnUrl ? (
+								<a
+									href={viewOnQlearnUrl}
+									target="_blank"
+									rel="noopener noreferrer"
+									className={cn(buttonVariants({ variant: "outline" }))}
+								>
+									Open certificate on QLearn
+								</a>
+							) : null}
 						</div>
 					) : pdfUrl ? (
 						<iframe

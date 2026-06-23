@@ -1,16 +1,23 @@
+import * as React from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AcceptBookingQuote,
 	Appointment,
 	AppointmentListResponse,
+	BookingQuotePaymentStatus,
 	CreateAppointment,
+	CreateBookingQuotePaymentResult,
 	DeclineBookingQuote,
 	DirectorySearchInput,
 	ListAppointmentsInput,
+	MeetingPaymentBrands,
 	NotaryDirectoryEntry,
 	SendBookingQuote,
 } from "@repo/contracts"
 
+import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
+import { unpaidTlpePaymentPollMs } from "@/core/lib/tlpe-payment-poll"
 import { orpc, orpcClient } from "@/services/orpc/client"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
@@ -112,10 +119,95 @@ export function useSendBookingQuoteMutation() {
 export function useAcceptBookingQuoteMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (appointmentId: string) =>
-			(orpcClient as any).appointment.acceptBookingQuote({ id: appointmentId }),
+		mutationFn: async (input: AcceptBookingQuote) =>
+			(orpcClient as any).appointment.acceptBookingQuote(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useBookingQuotePaymentStatusQuery(
+	appointmentId: string | undefined,
+	options?: { enabled?: boolean; paymentOptionCode?: string }
+) {
+	const paymentOptionCode = options?.paymentOptionCode?.trim() || undefined
+	return useQuery({
+		...api.appointment.getBookingQuotePaymentStatus.queryOptions({
+			input: {
+				id: appointmentId ?? "__skip__",
+				...(paymentOptionCode ? { paymentOptionCode } : {}),
+			},
+		}),
+		queryKey: api.appointment.getBookingQuotePaymentStatus.key({
+			input: {
+				id: appointmentId ?? "__skip__",
+				...(paymentOptionCode ? { paymentOptionCode } : {}),
+			},
+		}),
+		enabled: Boolean(appointmentId) && options?.enabled !== false,
+		staleTime: 0,
+		refetchOnWindowFocus: true,
+		refetchInterval: query =>
+			unpaidTlpePaymentPollMs(query.state.data as BookingQuotePaymentStatus | undefined),
+	})
+}
+
+/** After AltPayNet redirects back with ?payment=return&appointmentId=… */
+export function useBookingQuotePaymentReturnFromAltPayNet(
+	onSynced?: (appointmentId: string) => void,
+	returnPath = "/find-notary"
+) {
+	const queryClient = useQueryClient()
+	const onSyncedRef = React.useRef(onSynced)
+
+	React.useEffect(() => {
+		onSyncedRef.current = onSynced
+	}, [onSynced])
+
+	const refetch = React.useCallback(async () => {
+		const appointmentId = new URLSearchParams(window.location.search).get("appointmentId")?.trim()
+		if (!appointmentId) return
+		await queryClient.invalidateQueries({
+			queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input: { id: appointmentId } }),
+		})
+		await queryClient.invalidateQueries({
+			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+		})
+		onSyncedRef.current?.(appointmentId)
+	}, [queryClient])
+
+	useTlpePaymentReturnRefetch(refetch, returnPath)
+}
+
+export function useBookingQuotePaymentBrandsQuery(
+	appointmentId: string | undefined,
+	options?: { enabled?: boolean }
+) {
+	return useQuery<MeetingPaymentBrands>({
+		...api.appointment.getBookingQuotePaymentBrands.queryOptions({
+			input: { id: appointmentId ?? "__skip__" },
+		}),
+		enabled: Boolean(appointmentId) && options?.enabled !== false,
+		staleTime: 60 * 1000,
+		retry: 1,
+	})
+}
+
+export function useCreateBookingQuotePaymentMutation(appointmentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input?: { paymentOptionCode?: string }) =>
+			(orpcClient as any).appointment.createBookingQuotePayment({
+				id: appointmentId,
+				...(input?.paymentOptionCode ? { paymentOptionCode: input.paymentOptionCode } : {}),
+			}) as Promise<CreateBookingQuotePaymentResult>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.getBookingQuotePaymentStatus.key({
+					input: { id: appointmentId },
+				}),
+			})
 		},
 	})
 }

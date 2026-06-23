@@ -23,7 +23,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
-import { Checkbox } from "@/core/components/ui/checkbox"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -48,13 +47,13 @@ import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hoo
 import {
 	NOTARIZATION_TYPE_OPTIONS,
 	SESSION_MODE_OPTIONS,
-	supportsPreSignedNotarization,
 	type MeetingPayload,
 	type NotarizationType,
 	type QuickSignSessionMode,
 } from "../lib/fixtures"
 import { QuicksignEnbSigningSection } from "./quicksign-enb-signing-section"
 import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
+import { ReviewQueueSignedDocuments } from "./review-queue-signed-documents"
 
 interface PrincipalSignerStatus {
 	email: string
@@ -92,7 +91,6 @@ interface StepCreateMeetingProps {
 	notarizationType?: NotarizationType
 	onNotarizationTypeChange?: (notarizationType: NotarizationType) => void
 	signingMode?: SigningMode
-	onSigningModeChange?: (signingMode: SigningMode) => void
 	sessionMode?: QuickSignSessionMode
 	onSessionModeChange?: (sessionMode: QuickSignSessionMode) => void
 }
@@ -147,7 +145,6 @@ export function StepCreateMeeting({
 	notarizationType = "acknowledgment",
 	onNotarizationTypeChange,
 	signingMode = "live",
-	onSigningModeChange,
 	sessionMode = "in_person",
 	onSessionModeChange,
 }: StepCreateMeetingProps) {
@@ -221,13 +218,16 @@ export function StepCreateMeeting({
 		(meetingSigners !== undefined &&
 			meetingSigners.totalCount > 0 &&
 			meetingSigners.signedCount === meetingSigners.totalCount)
-	const signingComplete = allSignersSigned || (project?.signingComplete ?? signingCompleteInitial)
+	const isPreSigned = signingMode === "pre_signed"
+	const signingComplete = isPreSigned
+		? allSignersSigned || project?.signingComplete === true || signingCompleteInitial
+		: allSignersSigned || (project?.signingComplete ?? signingCompleteInitial)
 	const registrySynced = project?.registrySynced ?? registrySyncedInitial
-	const notarizedPdfReady = meetingSigners?.notarizedPdfReady ?? false
 	const isIenSession =
 		ienFromReview || sessionMode === "in_person" || appointmentQ.data?.sessionMode === "in_person"
 
 	const enpSignerRow = meetingSigners?.signers.find(s => s.role === "notary")
+	const principalSignerRow = meetingSigners?.signers.find(s => s.role === "principal")
 	const projectSignatories = project?.signatories
 	const enpFromProject = React.useMemo(() => {
 		const notaryEmail = enpSignerRow?.email?.trim().toLowerCase()
@@ -240,8 +240,6 @@ export function StepCreateMeeting({
 	const enpHasSigned =
 		enpSignerRow?.status === "signed" ||
 		(enpFromProject?.signedAt !== undefined && enpFromProject.signedAt !== null)
-	const canUsePreSigned = supportsPreSignedNotarization(notarizationType)
-
 	const principalFromPoll = React.useMemo(() => {
 		const signatories = project?.signatories
 		if (!signatories?.length) return null
@@ -257,8 +255,18 @@ export function StepCreateMeeting({
 		} satisfies PrincipalSignerStatus
 	}, [project?.signatories, signerEmail])
 
-	const principalStatus = principalFromPoll ?? principalSignerStatus
-	const principalHasSigned = principalStatus?.hasSigned ?? false
+	const principalStatus =
+		principalSignerRow !== undefined
+			? {
+					email: principalSignerRow.email,
+					name: principalSignerRow.displayName,
+					hasSigned: principalSignerRow.status === "signed",
+					signedAt: principalSignerRow.signedAt,
+				}
+			: (principalFromPoll ?? principalSignerStatus)
+
+	const principalHasSigned =
+		isPreSigned || principalSignerRow?.status === "signed" || (principalStatus?.hasSigned ?? false)
 	const principalLabel = principalStatus?.name || signerEmail || "Principal"
 
 	function handleCopy(value: string, kind: "client" | "sign") {
@@ -273,60 +281,97 @@ export function StepCreateMeeting({
 			<Card className="mx-auto max-w-lg">
 				<CardHeader className="text-center">
 					<div className="text-primary mx-auto mb-2 text-4xl">✓</div>
-					<CardTitle>Meeting Created</CardTitle>
+					<CardTitle>{isPreSigned ? "Session ready" : "Meeting Created"}</CardTitle>
 					{reviewQueue ? <ReviewQueueBadge reviewQueue={reviewQueue} /> : null}
 					<CardDescription>
-						Project <strong>{projectRef}</strong> is ready. An invite was sent to{" "}
-						<strong>{signerEmail || "the signer"}</strong>.
+						{isPreSigned ? (
+							<>
+								Project <strong>{projectRef}</strong> is ready. The principal&apos;s signature is
+								already on the document — complete notarial book signing below.
+							</>
+						) : (
+							<>
+								Project <strong>{projectRef}</strong> is ready. An invite was sent to{" "}
+								<strong>{signerEmail || "the signer"}</strong>.
+							</>
+						)}
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-4">
-					<div
-						className="flex items-start gap-3 rounded-lg border p-3"
-						role="status"
-						aria-live="polite"
-					>
-						{principalHasSigned ? (
-							<HugeiconsIcon
-								icon={CheckmarkCircle02Icon}
-								strokeWidth={2}
-								className="text-primary mt-0.5 size-5 shrink-0"
-								aria-hidden
-							/>
-						) : (
-							<HugeiconsIcon
-								icon={Loading03Icon}
-								strokeWidth={2}
-								className="text-muted-foreground mt-0.5 size-5 shrink-0"
-								aria-hidden
-							/>
-						)}
-						<div className="min-w-0 space-y-1">
-							<p className="text-sm font-medium">Principal signing</p>
-							<p className="text-muted-foreground text-xs leading-relaxed">
-								{principalHasSigned ? (
-									<>
-										<strong className="text-foreground">{principalLabel}</strong> has signed.
-										{formatSignedAt(principalStatus?.signedAt ?? null)
-											? ` (${formatSignedAt(principalStatus?.signedAt ?? null)})`
-											: null}{" "}
-										You can open your notary signing link below.
-									</>
-								) : (
-									<>
-										Waiting for <strong className="text-foreground">{principalLabel}</strong> to
-										sign first. The invite email includes their signing link — your notary link
-										unlocks after they complete signing.
-									</>
-								)}
-							</p>
-							{projectQuery.isFetching ? (
-								<p className="text-muted-foreground text-[11px]">Checking status…</p>
-							) : null}
+					{!isPreSigned ? (
+						<div
+							className="flex items-start gap-3 rounded-lg border p-3"
+							role="status"
+							aria-live="polite"
+						>
+							{principalHasSigned ? (
+								<HugeiconsIcon
+									icon={CheckmarkCircle02Icon}
+									strokeWidth={2}
+									className="text-primary mt-0.5 size-5 shrink-0"
+									aria-hidden
+								/>
+							) : (
+								<HugeiconsIcon
+									icon={Loading03Icon}
+									strokeWidth={2}
+									className="text-muted-foreground mt-0.5 size-5 shrink-0"
+									aria-hidden
+								/>
+							)}
+							<div className="min-w-0 space-y-1">
+								<p className="text-sm font-medium">Principal signing</p>
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									{principalHasSigned ? (
+										<>
+											<strong className="text-foreground">{principalLabel}</strong> has signed.
+											{formatSignedAt(principalStatus?.signedAt ?? null)
+												? ` (${formatSignedAt(principalStatus?.signedAt ?? null)})`
+												: null}{" "}
+											You can open your notary signing link below.
+										</>
+									) : (
+										<>
+											Waiting for <strong className="text-foreground">{principalLabel}</strong> to
+											sign first. The invite email includes their signing link — your notary link
+											unlocks after they complete signing.
+										</>
+									)}
+								</p>
+								{projectQuery.isFetching ? (
+									<p className="text-muted-foreground text-[11px]">Checking status…</p>
+								) : null}
+							</div>
 						</div>
-					</div>
+					) : null}
 
-					{signingComplete && appointmentId && documentFileId ? (
+					{reviewQueue && reviewQueue.totalDocuments > 1 ? (
+						<>
+							<ReviewQueueSignedDocuments reviewRequestId={reviewQueue.reviewRequestId} />
+							{!isPreSigned && !signingComplete && principalHasSigned ? (
+								<div className="flex items-start gap-3 rounded-lg border p-3" role="status">
+									<HugeiconsIcon
+										icon={enpHasSigned ? CheckmarkCircle02Icon : Loading03Icon}
+										strokeWidth={2}
+										className={
+											enpHasSigned
+												? "text-primary mt-0.5 size-5 shrink-0"
+												: "text-muted-foreground mt-0.5 size-5 shrink-0"
+										}
+										aria-hidden
+									/>
+									<div className="min-w-0 space-y-1">
+										<p className="text-sm font-medium">Notary signing</p>
+										<p className="text-muted-foreground text-xs leading-relaxed">
+											{enpHasSigned
+												? "Your notary signature is recorded. Waiting for DocOnChain to seal the document…"
+												: "Complete your notary signature using the button below."}
+										</p>
+									</div>
+								</div>
+							) : null}
+						</>
+					) : signingComplete && appointmentId && documentFileId ? (
 						<div
 							className="flex items-start gap-3 rounded-lg border border-green-500/30 bg-green-500/5 p-3"
 							role="status"
@@ -352,16 +397,18 @@ export function StepCreateMeeting({
 									</p>
 								</div>
 								<QuicksignNotarizedPdfActions
+									quicksignProjectId={quicksignProjectId}
 									appointmentId={appointmentId}
 									documentFileId={documentFileId}
 									documentTitle={documentTitle}
 									registrySynced={registrySynced}
-									canAccessNotarized={allSignersSigned}
-									notarizedPdfReady={notarizedPdfReady}
+									canAccessNotarized={signingComplete}
+									notarizedPdfReady={project?.notarizedPdfReady ?? false}
+									isPreSigned={isPreSigned}
 								/>
 							</div>
 						</div>
-					) : principalHasSigned ? (
+					) : principalHasSigned && !isPreSigned ? (
 						<div className="flex items-start gap-3 rounded-lg border p-3" role="status">
 							<HugeiconsIcon
 								icon={enpHasSigned ? CheckmarkCircle02Icon : Loading03Icon}
@@ -400,7 +447,7 @@ export function StepCreateMeeting({
 						</div>
 					) : null}
 
-					{enpSignDocumentUrl && !signingComplete ? (
+					{enpSignDocumentUrl && !signingComplete && !isPreSigned ? (
 						<Button
 							className="w-full"
 							variant="secondary"
@@ -420,7 +467,7 @@ export function StepCreateMeeting({
 						</Button>
 					) : null}
 
-					{signDocumentUrl && !signingComplete ? (
+					{signDocumentUrl && !signingComplete && !isPreSigned ? (
 						<div className="space-y-1.5">
 							<Label className="text-xs">Principal signing link (for your records)</Label>
 							<div className="flex gap-2">
@@ -496,12 +543,21 @@ export function StepCreateMeeting({
 	return (
 		<Card className="mx-auto max-w-lg">
 			<CardHeader>
-				<CardTitle>{ienFromReview ? "Send for signing" : "Create Meeting"}</CardTitle>
+				<CardTitle>
+					{isPreSigned ? "Create session" : ienFromReview ? "Send for signing" : "Create Meeting"}
+				</CardTitle>
 				{reviewQueue ? <ReviewQueueBadge reviewQueue={reviewQueue} /> : null}
 				<CardDescription>
-					{ienFromReview
-						? `Send signing links for project ${projectRef}. The principal (${signerEmail || "—"}) signs in person — no video meeting.`
-						: `Schedule a hybrid session for project ${projectRef}. The signer (${signerEmail || "—"}) will receive an email with links to join and sign.`}
+					{isPreSigned ? (
+						<>
+							The principal already signed this document before upload. Create the in-person session
+							for project <strong>{projectRef}</strong>, then complete notarial book signing.
+						</>
+					) : ienFromReview ? (
+						`Send signing links for project ${projectRef}. The principal (${signerEmail || "—"}) signs in person — no video meeting.`
+					) : (
+						`Schedule a hybrid session for project ${projectRef}. The signer (${signerEmail || "—"}) will receive an email with links to join and sign.`
+					)}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
@@ -570,28 +626,6 @@ export function StepCreateMeeting({
 					</Select>
 				</div>
 
-				{canUsePreSigned ? (
-					<div className="border-border flex gap-3 rounded-md border p-3">
-						<Checkbox
-							id="qs-pre-signed"
-							checked={signingMode === "pre_signed"}
-							onCheckedChange={checked =>
-								onSigningModeChange?.(checked === true ? "pre_signed" : "live")
-							}
-							disabled={isLoading}
-						/>
-						<div className="space-y-1">
-							<Label htmlFor="qs-pre-signed" className="text-sm font-medium">
-								This document was signed before this session (pre-signed).
-							</Label>
-							<p className="text-muted-foreground text-xs leading-relaxed">
-								The principal and you will confirm the signatures already affixed, instead of
-								signing live.
-							</p>
-						</div>
-					</div>
-				) : null}
-
 				<div className="space-y-1.5">
 					<Label htmlFor="qs-meeting-notes">Notes (optional)</Label>
 					<Textarea
@@ -604,9 +638,9 @@ export function StepCreateMeeting({
 				</div>
 
 				<p className="text-muted-foreground text-xs leading-relaxed">
-					The principal signs first, then you complete notary signing. The signer must already have
-					a client account using the same email you added in the previous step. Leave date and time
-					empty to start the session immediately.
+					{isPreSigned
+						? "No DocOnChain plotting or live document signing is required. After you create the session, sign the notarial book to finish this act."
+						: "The principal signs first, then you complete notary signing. The signer must already have a client account using the same email you added in the previous step. Leave date and time empty to start the session immediately."}
 				</p>
 
 				{requiresEnpAttestation && !enpAlreadyAttested ? (
@@ -643,7 +677,11 @@ export function StepCreateMeeting({
 						}
 					>
 						{(isLoading || recordEnpAttestation.isPending) && <Spinner className="mr-2" />}
-						{ienFromReview ? "Send signing links" : "Create Meeting"}
+						{isPreSigned
+							? "Create session"
+							: ienFromReview
+								? "Send signing links"
+								: "Create Meeting"}
 					</Button>
 				</div>
 			</CardContent>

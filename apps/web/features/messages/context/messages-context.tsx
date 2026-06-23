@@ -2,7 +2,10 @@
 
 import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 
+import { useFilterTerms } from "@/core/hooks/use-filter-terms"
+import { scan } from "@/core/lib/content-filter/client-filter"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc } from "@/services/orpc/client"
 import {
@@ -32,6 +35,10 @@ type MessagesContextValue = {
 	selectedId: string
 	selectedConversation: Conversation | undefined
 	draft: string
+	draftBlockedTerms: string[]
+	draftHasBlock: boolean
+	draftMasked: boolean
+	draftMaskedText: string
 	userId: string
 	isSending: boolean
 	isOpeningConversation: boolean
@@ -66,6 +73,14 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	)
 	const [selectedId, setSelectedId] = React.useState("")
 	const [draft, setDraft] = React.useState("")
+	const filterTermsQuery = useFilterTerms()
+	const draftFilter = React.useMemo(() => {
+		const terms = filterTermsQuery.data ?? []
+		if (!draft || terms.length === 0) {
+			return { blocked: [], masked: false, maskedText: draft }
+		}
+		return scan(draft, terms)
+	}, [draft, filterTermsQuery.data])
 
 	const messagesQuery = useConversationMessagesQuery(selectedId || null)
 	const thread = React.useMemo(() => flattenMessagePages(messagesQuery.data), [messagesQuery.data])
@@ -168,14 +183,22 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		const text = draft.trim()
 		if (!text || !selectedId) return
 		if (text.length > DM_MESSAGE_MAX_LENGTH) return
+		if (draftFilter.blocked.length > 0) return
 
 		send.mutate(
 			{ conversationId: selectedId, content: text, type: "text" },
 			{
-				onSettled: () => setDraft(""),
+				onSuccess: () => setDraft(""),
+				onError: error => {
+					if (isMessageBlockedError(error)) {
+						toast.error("This message can't be sent.")
+						return
+					}
+					toast.error("Could not send message. Please try again.")
+				},
 			}
 		)
-	}, [draft, selectedId, send])
+	}, [draft, draftFilter.blocked.length, selectedId, send])
 
 	const loadOlderMessages = React.useCallback(() => {
 		if (!hasOlderMessages || loadingOlderMessages) return
@@ -232,6 +255,10 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			selectedId,
 			selectedConversation,
 			draft,
+			draftBlockedTerms: draftFilter.blocked,
+			draftHasBlock: draftFilter.blocked.length > 0,
+			draftMasked: draftFilter.masked,
+			draftMaskedText: draftFilter.maskedText,
 			userId,
 			isSending: send.isPending,
 			isOpeningConversation: openConversation.isPending,
@@ -255,6 +282,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			selectedId,
 			selectedConversation,
 			draft,
+			draftFilter,
 			userId,
 			send.isPending,
 			openConversation.isPending,
@@ -269,6 +297,18 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	)
 
 	return <MessagesContext.Provider value={value}>{children}</MessagesContext.Provider>
+}
+
+function isMessageBlockedError(error: unknown): boolean {
+	if (!error || typeof error !== "object") return false
+	const record = error as Record<string, unknown>
+	if (record.code === "MESSAGE_BLOCKED") return true
+	const data = record.data as Record<string, unknown> | undefined
+	if (data?.code === "MESSAGE_BLOCKED") return true
+	const body = record.body as Record<string, unknown> | undefined
+	if (body?.code === "MESSAGE_BLOCKED") return true
+	const nestedError = body?.error as Record<string, unknown> | undefined
+	return nestedError?.code === "MESSAGE_BLOCKED"
 }
 
 export function useMessagesContext() {

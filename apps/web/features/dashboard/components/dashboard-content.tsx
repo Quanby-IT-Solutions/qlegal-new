@@ -459,7 +459,8 @@ function ProfileHeaderCard({ profile }: { profile: UserProfile }) {
 function issuedLmsCertificate(
 	data: LmsTrainingCertificate | undefined
 ): Extract<LmsTrainingCertificate, { issued: true }> | null {
-	return data?.issued === true ? data : null
+	if (data?.issued !== true || !data.certificateNumber?.trim()) return null
+	return data
 }
 
 function EnpDashboard({ profile }: { profile: UserProfile }) {
@@ -526,6 +527,12 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 		(lmsEnabled && !hasQlearnCertificate && (qlearnCertQ.isLoading || qlearnCertQ.isFetching))
 
 	const onDownloadCertificate = () => {
+		if (!canViewCertificate) {
+			toast.message("Certificate not ready", {
+				description: "Finish the Final Quiz on QLearn, then click Refresh on this page.",
+			})
+			return
+		}
 		if (lmsEnabled || isQlearnCertificateId(certId) || isQlearnCertificateId(profileCertId)) {
 			void downloadLmsCertificate()
 			return
@@ -712,11 +719,22 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 								{syncFromQlearn.isPending ? "Refreshing…" : "Refresh"}
 							</Button>
 						) : null}
+						{qlearnCert?.verifyUrl ? (
+							<Link
+								href={qlearnCert.verifyUrl}
+								target="_blank"
+								rel="noopener noreferrer"
+								className={buttonVariants({ variant: "outline", size: "lg" })}
+							>
+								View on QLearn
+							</Link>
+						) : null}
 					</div>
 					<EnpCertificateViewModal
 						open={certificateModalOpen}
 						onOpenChange={setCertificateModalOpen}
 						certificateId={certId}
+						viewOnQlearnUrl={qlearnCert?.verifyUrl}
 					/>
 				</CardContent>
 			</Card>

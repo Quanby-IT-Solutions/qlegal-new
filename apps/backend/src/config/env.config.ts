@@ -75,10 +75,10 @@ export const env = createEnv({
 		MEETING_CONVENIENCE_FEE_BPS: z.coerce.number().int().nonnegative().default(500),
 		/** VAT on notarial + convenience + processing (basis points; 1200 = 12%). */
 		MEETING_VAT_BPS: z.coerce.number().int().nonnegative().default(1200),
-		/** HitPay QRPH pass-through estimate (basis points; 100 = 1%). */
-		MEETING_HITPAY_QRPH_FEE_BPS: z.coerce.number().int().nonnegative().default(100),
-		/** Minimum HitPay QRPH fee in PHP when percent is lower. */
-		MEETING_HITPAY_QRPH_FEE_MIN_PHP: z.coerce.number().int().nonnegative().default(20),
+		/** AltPayNet QR Ph MDR flat pass-through (PHP per transaction; proposal: ₱15 @ T+3). */
+		MEETING_QRPH_MDR_FLAT_PHP: z.coerce.number().int().nonnegative().default(15),
+		/** AltPayNet PESONET MDR flat pass-through (PHP per transaction; proposal: ₱120 @ T+3). */
+		MEETING_PESONET_MDR_FLAT_PHP: z.coerce.number().int().nonnegative().default(120),
 
 		/** Meeting session payments: hitpay (sandbox dev) or tlpe (AltPayNet production). */
 		MEETING_PAYMENT_PROVIDER: z.enum(["hitpay", "tlpe"]).default("tlpe"),

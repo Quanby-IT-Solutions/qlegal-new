@@ -4,6 +4,7 @@ import * as React from "react"
 
 import type { Appointment, AppointmentBookedDocumentType } from "@repo/contracts"
 
+import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -19,6 +20,12 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { validateMeetingDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
+import {
+	DOCUMENT_INSTRUMENT_OPTIONS,
+	DOCUMENT_INSTRUMENT_OTHER_VALUE,
+	isDocumentInstrumentSelectionValid,
+	resolveDocumentInstrumentTitle,
+} from "@/features/legal-templates/lib/document-instrument-options"
 
 function parseFeePhpInput(raw: string): number | null {
 	const trimmed = raw.trim().replace(/,/g, "")
@@ -61,6 +68,8 @@ export function UploadDocumentModal({
 }: UploadDocumentModalProps) {
 	const [file, setFile] = React.useState<File | null>(null)
 	const [documentName, setDocumentName] = React.useState("")
+	const [instrumentSelected, setInstrumentSelected] = React.useState("")
+	const [instrumentCustomTitle, setInstrumentCustomTitle] = React.useState("")
 	const [fees, setFees] = React.useState("")
 	const [feesError, setFeesError] = React.useState<string | null>(null)
 	const [fileError, setFileError] = React.useState<string | null>(null)
@@ -70,6 +79,8 @@ export function UploadDocumentModal({
 	function resetForm() {
 		setFile(null)
 		setDocumentName("")
+		setInstrumentSelected("")
+		setInstrumentCustomTitle("")
 		setFees("")
 		setFeesError(null)
 		setFileError(null)
@@ -81,6 +92,20 @@ export function UploadDocumentModal({
 	}, [open])
 
 	const suggestedFeePhp = bookedDocumentType?.pricePhpSnapshot ?? defaultFeePhp ?? undefined
+
+	React.useEffect(() => {
+		if (!open || !isEnp || !bookedDocumentType?.name) return
+		const match = DOCUMENT_INSTRUMENT_OPTIONS.find(
+			option => option.value === bookedDocumentType.name
+		)
+		if (match) {
+			setInstrumentSelected(match.value)
+			setInstrumentCustomTitle("")
+			return
+		}
+		setInstrumentSelected(DOCUMENT_INSTRUMENT_OTHER_VALUE)
+		setInstrumentCustomTitle(bookedDocumentType.name)
+	}, [open, isEnp, bookedDocumentType?.name])
 
 	React.useEffect(() => {
 		if (!open || !isEnp) return
@@ -102,7 +127,7 @@ export function UploadDocumentModal({
 			return
 		}
 		setFile(next)
-		if (!documentName.trim()) {
+		if (!isEnp && !documentName.trim()) {
 			const base = next.name.replace(/\.(pdf|docx)$/i, "")
 			setDocumentName(base)
 		}
@@ -125,9 +150,11 @@ export function UploadDocumentModal({
 			setFileError("Select a document file to upload.")
 			return
 		}
-		const name = documentName.trim()
+		const name = isEnp
+			? resolveDocumentInstrumentTitle(instrumentSelected, instrumentCustomTitle)
+			: documentName.trim()
 		if (!name) {
-			setFormError("Enter a document name.")
+			setFormError(isEnp ? "Select a document type." : "Enter a document name.")
 			return
 		}
 		let feePhp: number | undefined
@@ -152,8 +179,10 @@ export function UploadDocumentModal({
 	}
 
 	const feePhpValid = !isEnp || parseFeePhpInput(fees) !== null
-	const canSubmit =
-		Boolean(file) && documentName.trim().length > 0 && feePhpValid && !fileError && !isSubmitting
+	const nameValid = isEnp
+		? isDocumentInstrumentSelectionValid(instrumentSelected, instrumentCustomTitle)
+		: documentName.trim().length > 0
+	const canSubmit = Boolean(file) && nameValid && feePhpValid && !fileError && !isSubmitting
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -211,16 +240,26 @@ export function UploadDocumentModal({
 						) : null}
 					</div>
 
-					<div className="space-y-1.5">
-						<Label htmlFor="meeting-doc-name">Document name</Label>
-						<Input
-							id="meeting-doc-name"
-							placeholder="e.g. Deed of Sale"
-							value={documentName}
-							onChange={e => setDocumentName(e.target.value)}
-							autoComplete="off"
+					{isEnp ? (
+						<DocumentInstrumentSelect
+							id="meeting-doc-instrument"
+							selected={instrumentSelected}
+							customTitle={instrumentCustomTitle}
+							onSelectedChange={setInstrumentSelected}
+							onCustomTitleChange={setInstrumentCustomTitle}
 						/>
-					</div>
+					) : (
+						<div className="space-y-1.5">
+							<Label htmlFor="meeting-doc-name">Document name</Label>
+							<Input
+								id="meeting-doc-name"
+								placeholder="e.g. Deed of Sale"
+								value={documentName}
+								onChange={e => setDocumentName(e.target.value)}
+								autoComplete="off"
+							/>
+						</div>
+					)}
 
 					{!isEnp && bookedDocumentType ? (
 						<div className="space-y-1.5">

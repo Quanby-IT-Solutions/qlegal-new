@@ -2,6 +2,7 @@ import * as React from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	CreateCtcPaymentResult,
 	CtcPaymentStatus,
 	MeetingPaymentBrands,
 	RequestCertifiedTrueCopy,
@@ -95,7 +96,7 @@ export function useCtcPaymentBrandsQuery(requestId: string | undefined) {
 
 export function useCreateCtcPaymentMutation(requestId: string) {
 	const queryClient = useQueryClient()
-	return useMutation({
+	return useMutation<CreateCtcPaymentResult, Error, { paymentOptionCode?: string } | undefined>({
 		mutationFn: (input?: { paymentOptionCode?: string }) =>
 			(orpcClient as any).signed.createCtcPayment({
 				requestId,

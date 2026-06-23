@@ -1,0 +1,69 @@
+import { formatAltPayNetMdrHint, resolveAltPayNetMdr } from "./altpaynet-mdr"
+import { computeMeetingPaymentBreakdown } from "./meeting-payment-breakdown"
+
+jest.mock("@/config/env.config", () => ({
+	env: {
+		MEETING_QRPH_MDR_FLAT_PHP: 15,
+		MEETING_PESONET_MDR_FLAT_PHP: 120,
+		MEETING_CONVENIENCE_FEE_BPS: 500,
+		MEETING_VAT_BPS: 1200,
+	},
+}))
+
+describe("resolveAltPayNetMdr", () => {
+	it("uses QR Ph flat fee by default", () => {
+		expect(resolveAltPayNetMdr(null)).toEqual({
+			kind: "flat",
+			amountPhp: 15,
+			label: "QR Ph",
+		})
+	})
+
+	it("maps Maya to 1.90%", () => {
+		expect(resolveAltPayNetMdr("Maya")).toEqual({
+			kind: "percent",
+			bps: 190,
+			label: "Maya",
+		})
+	})
+
+	it("maps GCash to 2.25%", () => {
+		expect(resolveAltPayNetMdr("GCash")).toEqual({
+			kind: "percent",
+			bps: 225,
+			label: "GCash",
+		})
+	})
+
+	it("maps Visa to 3.0%", () => {
+		expect(resolveAltPayNetMdr("VISA")).toEqual({
+			kind: "percent",
+			bps: 300,
+			label: "Card",
+		})
+	})
+})
+
+describe("computeMeetingPaymentBreakdown", () => {
+	it("applies QR Ph flat processing fee on top of convenience and VAT", () => {
+		const breakdown = computeMeetingPaymentBreakdown(1_000)
+		expect(breakdown.notarialFeePhp).toBe(1_000)
+		expect(breakdown.convenienceFeePhp).toBe(50)
+		expect(breakdown.processingFeePhp).toBe(15)
+		expect(breakdown.processingFeeLabel).toBe("QR Ph · ₱15 flat")
+		expect(breakdown.vatPhp).toBe(128)
+		expect(breakdown.totalPhp).toBe(1_193)
+	})
+
+	it("uses percent MDR when brand is Maya", () => {
+		const breakdown = computeMeetingPaymentBreakdown(1_000, { paymentBrandLabel: "Maya" })
+		expect(breakdown.processingFeePhp).toBe(20)
+		expect(breakdown.processingFeeLabel).toBe("Maya · 1.9%")
+	})
+
+	it("uses percent MDR when brand is GCash", () => {
+		const breakdown = computeMeetingPaymentBreakdown(1_000, { paymentBrandLabel: "GCash" })
+		expect(breakdown.processingFeePhp).toBe(24)
+		expect(formatAltPayNetMdrHint("GCash")).toBe("GCash · 2.25%")
+	})
+})

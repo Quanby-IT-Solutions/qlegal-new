@@ -1,9 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { toast } from "sonner"
 
-import { Button } from "@/core/components/ui/button"
 import {
 	Card,
 	CardContent,
@@ -11,12 +9,11 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { useAutoSinglePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useCommissionHearingPaymentStatusQuery,
 	useCreateCommissionHearingPaymentMutation,
-	useSimulateCommissionHearingPaymentMutation,
 } from "@/features/commission-hearing/api/commission-hearing.hooks"
 
 function formatFeePhp(amount: number): string {
@@ -46,15 +43,17 @@ function HearingQrImage({ payload }: { payload: string }) {
 export function CommissionHearingPaymentPanel({ hearingRoomId }: { hearingRoomId: string }) {
 	const statusQ = useCommissionHearingPaymentStatusQuery(hearingRoomId)
 	const createPayment = useCreateCommissionHearingPaymentMutation(hearingRoomId)
-	const simulatePayment = useSimulateCommissionHearingPaymentMutation(hearingRoomId)
 
 	const status = statusQ.data
 	const required = status?.required ?? false
 	const paid = status?.paid ?? !required
-	const sandboxTestMode = status?.sandboxTestMode ?? false
-	const qrPayload = status?.qrCode?.trim() ?? ""
-	const checkoutUrl = status?.checkoutUrl?.trim() ?? ""
 	const amountPhp = status?.amountPhp ?? 50
+
+	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoSinglePaymentLink({
+		enabled: required && !paid,
+		paymentStatus: status,
+		createPayment,
+	})
 
 	React.useEffect(() => {
 		const off = subscribeQlegalEvent("commission-hearing:payment-updated", event => {
@@ -63,28 +62,6 @@ export function CommissionHearingPaymentPanel({ hearingRoomId }: { hearingRoomId
 		})
 		return () => off()
 	}, [hearingRoomId, statusQ])
-
-	async function handleCreatePayment() {
-		try {
-			await createPayment.mutateAsync()
-			toast.success(
-				sandboxTestMode
-					? "Payment link ready. Use the sandbox Mark paid button after review."
-					: "QRPH payment ready. Scan with your banking app."
-			)
-		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not start QRPH payment."))
-		}
-	}
-
-	async function handleSimulatePayment() {
-		try {
-			await simulatePayment.mutateAsync()
-			toast.success("Sandbox payment marked as paid. You can join the hearing.")
-		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not simulate payment."))
-		}
-	}
 
 	if (statusQ.isLoading) {
 		return <p className="text-muted-foreground text-sm">Loading payment status...</p>
@@ -119,81 +96,38 @@ export function CommissionHearingPaymentPanel({ hearingRoomId }: { hearingRoomId
 					</p>
 				) : (
 					<>
-						{sandboxTestMode ? (
-							<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm leading-relaxed">
-								HitPay sandbox may not complete QRPH hosted checkout. Use Mark paid after confirming
-								the test payment flow.
+						{preparing ? (
+							<p className="text-muted-foreground text-center text-xs">Preparing checkout…</p>
+						) : null}
+
+						{checkoutError ? (
+							<p className="text-destructive text-center text-xs" role="alert">
+								{checkoutError}
 							</p>
 						) : null}
 
-						<div className="flex flex-col items-center gap-2 sm:flex-row sm:justify-center">
-							<Button
-								type="button"
-								size="sm"
-								className="w-full sm:w-auto"
-								disabled={createPayment.isPending}
-								onClick={() => void handleCreatePayment()}
-							>
-								{createPayment.isPending
-									? "Preparing QR..."
-									: qrPayload || checkoutUrl
-										? "Refresh QRPH QR"
-										: "Show QRPH QR"}
-							</Button>
-							{sandboxTestMode ? (
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									className="w-full sm:w-auto"
-									disabled={simulatePayment.isPending}
-									onClick={() => void handleSimulatePayment()}
-								>
-									{simulatePayment.isPending ? "Marking paid..." : "Mark paid"}
-								</Button>
-							) : null}
-						</div>
-
-						{qrPayload ? (
+						{linkReady && paymentUrl ? (
 							<div className="flex flex-col items-center gap-2">
-								<HearingQrImage payload={qrPayload} />
-								{qrPayload.startsWith("http") ? (
+								<HearingQrImage payload={paymentUrl} />
+								{paymentUrl.startsWith("http") ? (
 									<a
-										href={qrPayload}
+										href={paymentUrl}
 										target="_blank"
 										rel="noopener noreferrer"
 										className="text-primary text-center text-xs underline"
 									>
-										Open HitPay checkout in browser
+										Checkout
 									</a>
 								) : null}
 							</div>
 						) : null}
 
-						{!qrPayload && checkoutUrl ? (
-							<div className="flex flex-col items-center gap-2">
-								<HearingQrImage payload={checkoutUrl} />
-								<a
-									href={checkoutUrl}
-									target="_blank"
-									rel="noopener noreferrer"
-									className="text-primary text-center text-xs underline"
-								>
-									Open HitPay checkout
-								</a>
-							</div>
-						) : null}
-
-						{!qrPayload && !checkoutUrl ? (
-							<p className="text-muted-foreground text-center text-xs">
-								Tap Show QRPH QR to generate a payment code.
-							</p>
-						) : (
+						{linkReady ? (
 							<p className="text-muted-foreground text-center text-xs">
 								Already paid via your bank? This page checks every few seconds and will update once
 								HitPay confirms.
 							</p>
-						)}
+						) : null}
 					</>
 				)}
 			</CardContent>

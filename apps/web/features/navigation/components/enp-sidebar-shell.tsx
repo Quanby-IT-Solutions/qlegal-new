@@ -7,7 +7,6 @@ import { usePathname } from "next/navigation"
 import {
 	Calendar03FreeIcons,
 	CameraVideoFreeIcons,
-	Edit02Icon,
 	FileEditFreeIcons,
 	HelpCircleFreeIcons,
 	Home01Icon,
@@ -100,36 +99,13 @@ const enpNotifications: Notification[] = [
 	},
 ]
 
-const enpQuickActions = [
-	{
-		label: "Review Document Requests",
-		href: "/document-reviews" as Route,
-		icon: Edit02Icon,
-	},
-	{
-		label: "Start QuickSign Session",
-		href: "/quicksign" as Route,
-		icon: SignatureFreeIcons,
-	},
-	{
-		label: "Appointments",
-		href: "/appointments" as Route,
-		icon: Calendar03FreeIcons,
-	},
-	{
-		label: "Legal Templates",
-		href: "/legal-templates" as Route,
-		icon: FileEditFreeIcons,
-	},
-]
-
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
 	"/appointments": Calendar03FreeIcons,
 	"/recordings": CameraVideoFreeIcons,
-	"/document-reviews": Edit02Icon,
 	"/registry": Shield01FreeIcons,
 	"/quicksign": SignatureFreeIcons,
+	"/legal-templates": FileEditFreeIcons,
 	"/messages": Message01FreeIcons,
 }
 
@@ -240,26 +216,6 @@ function EnpSidebarNav({ unreadMsgCount }: { unreadMsgCount: number }) {
 					</SidebarGroupContent>
 				</SidebarGroup>
 			) : null}
-
-			<SidebarGroup className="py-1">
-				<EnpSectionLabel>Quick Actions</EnpSectionLabel>
-				<SidebarGroupContent>
-					<SidebarMenu>
-						{enpQuickActions.map(action => (
-							<SidebarMenuItem key={action.href}>
-								<SidebarMenuButton
-									tooltip={action.label}
-									render={<Link href={action.href} onClick={closeMobile} />}
-									className="text-muted-foreground hover:text-foreground h-8 text-xs"
-								>
-									<HugeiconsIcon icon={action.icon} className="size-4 shrink-0" strokeWidth={2} />
-									<span className="truncate">{action.label}</span>
-								</SidebarMenuButton>
-							</SidebarMenuItem>
-						))}
-					</SidebarMenu>
-				</SidebarGroupContent>
-			</SidebarGroup>
 		</>
 	)
 }

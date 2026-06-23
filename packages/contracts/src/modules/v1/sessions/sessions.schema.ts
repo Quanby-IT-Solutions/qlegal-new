@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { QuicksignStatusEnum, SessionStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
 
@@ -383,6 +384,8 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	notarizedDocumentUrl: z.string().nullable(),
 	/** QuickSign project status for this meeting document (`quicksign_projects.status`). */
 	notarizationStatus: QuicksignStatusEnum.nullable(),
+	/** `live` uses DocOnChain plot/sign; `pre_signed` confirms signatures already on the upload. */
+	signingMode: SigningModeEnum.default("live"),
 	/** Sealed PDF copied from DocOnChain into our object storage (`notarized_file_object_id`). */
 	notarizedStoredInDb: z.boolean(),
 	/** View/Download enabled when DocOnChain has published the sealed notarized PDF (`Document Completed` or vault completed). */

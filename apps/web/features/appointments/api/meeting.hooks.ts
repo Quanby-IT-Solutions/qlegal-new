@@ -69,11 +69,21 @@ export function useSendSessionChatMutation() {
 
 export function useMeetingPaymentStatusQuery(
 	appointmentId: string | undefined,
-	options?: { enabled?: boolean }
+	options?: { enabled?: boolean; paymentOptionCode?: string }
 ) {
+	const paymentOptionCode = options?.paymentOptionCode?.trim() || undefined
 	return useQuery({
 		...api.appointment.getMeetingPaymentStatus.queryOptions({
-			input: { id: appointmentId ?? "__skip__" },
+			input: {
+				id: appointmentId ?? "__skip__",
+				...(paymentOptionCode ? { paymentOptionCode } : {}),
+			},
+		}),
+		queryKey: api.appointment.getMeetingPaymentStatus.key({
+			input: {
+				id: appointmentId ?? "__skip__",
+				...(paymentOptionCode ? { paymentOptionCode } : {}),
+			},
 		}),
 		enabled: Boolean(appointmentId) && options?.enabled !== false,
 		staleTime: 0,
@@ -395,7 +405,6 @@ export function useListMeetingDocumentSignersQuery(
 			if (!data.plotCompletedAt) return 4_000
 			if (data.totalCount === 0) return 4_000
 			if (!data.completed) return 4_000
-			if (!data.notarizedPdfReady) return 4_000
 			return false
 		},
 	})

@@ -12,7 +12,6 @@ import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
-	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
@@ -29,8 +28,17 @@ import {
 	useSendDocumentReviewQuoteMutation,
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
-import { formatSlotIso, NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
+import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
+import {
+	buildDefaultWeekdayQuoteSlots,
+	emptyQuoteTimeSlots,
+	quoteSlotsToIsos,
+	slotsFromClientProposals,
+	validateQuoteSlotsForSubmit,
+	type QuoteTimeSlotDraft,
+} from "../lib/quote-time-slots"
 import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
+import { QuoteTimeSlotsPicker } from "./quote-time-slots-picker"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
 
@@ -49,17 +57,6 @@ interface SendReviewQuoteDialogProps {
 	onSent?: () => void
 }
 
-function isoToDateTime(iso: string): { date: string; time: string } | null {
-	const d = new Date(iso)
-	if (Number.isNaN(d.getTime())) return null
-	const yyyy = d.getFullYear()
-	const mm = String(d.getMonth() + 1).padStart(2, "0")
-	const dd = String(d.getDate()).padStart(2, "0")
-	const hh = String(d.getHours()).padStart(2, "0")
-	const mi = String(d.getMinutes()).padStart(2, "0")
-	return { date: `${yyyy}-${mm}-${dd}`, time: `${hh}:${mi}` }
-}
-
 export function SendReviewQuoteDialog({
 	request,
 	open,
@@ -70,8 +67,7 @@ export function SendReviewQuoteDialog({
 	const profileQ = useAuthProfileMeQuery()
 	const docTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
-	const [date, setDate] = React.useState("")
-	const [time, setTime] = React.useState("")
+	const [quoteSlots, setQuoteSlots] = React.useState<QuoteTimeSlotDraft[]>(emptyQuoteTimeSlots())
 	const [duration, setDuration] = React.useState("")
 	const [primaryAct, setPrimaryAct] = React.useState<NotarizationType | "">("")
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
@@ -101,28 +97,15 @@ export function SendReviewQuoteDialog({
 		setNotes("")
 		setDuration("")
 		setPrimaryAct(request.notarizationType ?? "")
-		const firstSlot = request.proposedSlots[0]
-		if (firstSlot) {
-			const parts = isoToDateTime(firstSlot)
-			if (parts) {
-				setDate(parts.date)
-				setTime(parts.time)
-				return
-			}
+		if (request.proposedSlots.length > 0) {
+			setQuoteSlots(slotsFromClientProposals(request.proposedSlots))
+		} else {
+			setQuoteSlots(buildDefaultWeekdayQuoteSlots())
 		}
-		setDate("")
-		setTime("")
 	}, [open, request, docTypesQ.data, defaultAct])
 
 	function patchLine(fileObjectId: string, patch: Partial<QuoteLineDraft>) {
 		setLines(prev => prev.map(l => (l.fileObjectId === fileObjectId ? { ...l, ...patch } : l)))
-	}
-
-	function pickSlot(iso: string) {
-		const parts = isoToDateTime(iso)
-		if (!parts) return
-		setDate(parts.date)
-		setTime(parts.time)
 	}
 
 	async function handleView(fileObjectId: string) {
@@ -151,6 +134,12 @@ export function SendReviewQuoteDialog({
 		e.preventDefault()
 		if (!request || sendQuote.isPending) return
 
+		const slotError = validateQuoteSlotsForSubmit(quoteSlots)
+		if (slotError) {
+			toast.error(slotError)
+			return
+		}
+
 		const lineItems = []
 		for (const line of lines) {
 			const fee = Number.parseInt(line.feePhp, 10)
@@ -167,11 +156,10 @@ export function SendReviewQuoteDialog({
 		}
 
 		const durationMinutes = Number.parseInt(duration, 10)
-		const hasMeetingDate = Boolean(date && time)
 		sendQuote.mutate(
 			{
 				id: request.id,
-				...(hasMeetingDate ? { scheduledAt: new Date(`${date}T${time}:00`).toISOString() } : {}),
+				quoteProposedSlots: quoteSlotsToIsos(quoteSlots),
 				...(Number.isFinite(durationMinutes) && durationMinutes > 0 ? { durationMinutes } : {}),
 				...(primaryAct ? { notarizationType: primaryAct } : {}),
 				notes: notes.trim() || undefined,
@@ -196,232 +184,236 @@ export function SendReviewQuoteDialog({
 	}, 0)
 
 	const isRen = request?.sessionMode === "remote"
-	const scheduleLabel = isRen ? "Meeting" : "Visit"
+	const scheduleLabel = isRen ? "meeting" : "visit"
 
 	const bookedTypes = docTypesQ.data ?? []
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-				<div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4">
-					<DialogHeader>
-						<DialogTitle>Send review quote</DialogTitle>
-						<DialogDescription>
-							Validate the document and set per-document fees.{" "}
-							{isRen
-								? "Meeting time and notarial act are optional — the client must accept before the REN session is scheduled."
-								: "Visit time and notarial act are optional — the client must accept before you open QuickSign."}
+			<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+				<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
+					<DialogHeader className="space-y-2 pb-1 text-left">
+						<DialogTitle className="text-lg">Send review quote</DialogTitle>
+						<DialogDescription className="leading-relaxed">
+							Validate the document and set per-document fees. Propose five {scheduleLabel} times —
+							your client picks one when they accept.
 						</DialogDescription>
 					</DialogHeader>
 
 					{request && (
-						<form id="send-review-quote-form" onSubmit={handleSubmit} className="space-y-4 pb-4">
-							{request.proposedSlots.length > 0 && (
-								<div className="space-y-1.5">
-									<Label className="text-xs">Client&apos;s preferred times</Label>
-									<div className="flex flex-wrap gap-1.5">
-										{request.proposedSlots.map(slot => (
-											<Button
-												key={slot}
-												type="button"
-												size="sm"
-												variant="outline"
-												onClick={() => pickSlot(slot)}
-											>
-												{formatSlotIso(slot)}
-											</Button>
-										))}
+						<form id="send-review-quote-form" onSubmit={handleSubmit} className="mt-6 space-y-6">
+							<QuoteTimeSlotsPicker
+								value={quoteSlots}
+								onChange={setQuoteSlots}
+								clientProposedIsos={request.proposedSlots}
+								scheduleLabel={scheduleLabel}
+							/>
+
+							<section className="space-y-3">
+								<h3 className="text-sm font-medium">Session details</h3>
+								<div className="bg-muted/30 grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
+									<div className="space-y-2">
+										<Label htmlFor="rq-duration">Duration in minutes (optional)</Label>
+										<Input
+											id="rq-duration"
+											type="number"
+											min={15}
+											max={240}
+											className="w-full"
+											placeholder="60"
+											value={duration}
+											onChange={e => setDuration(e.target.value)}
+										/>
+									</div>
+									<div className="space-y-2">
+										<Label htmlFor="rq-primary-act">Primary notarial act (optional)</Label>
+										<Select
+											value={primaryAct || "__unset__"}
+											onValueChange={v =>
+												setPrimaryAct(v === "__unset__" ? "" : (v as NotarizationType))
+											}
+										>
+											<SelectTrigger id="rq-primary-act" className="w-full">
+												{primaryAct
+													? (NOTARIZATION_TYPE_OPTIONS.find(o => o.value === primaryAct)?.label ??
+														primaryAct)
+													: "Use per-document acts"}
+											</SelectTrigger>
+											<SelectContent>
+												<SelectItem value="__unset__">Use per-document acts</SelectItem>
+												{NOTARIZATION_TYPE_OPTIONS.filter(o => actOptions.includes(o.value)).map(
+													t => (
+														<SelectItem key={t.value} value={t.value}>
+															{t.label}
+														</SelectItem>
+													)
+												)}
+											</SelectContent>
+										</Select>
 									</div>
 								</div>
-							)}
+							</section>
 
-							<div className="grid gap-3 sm:grid-cols-2">
-								<div className="space-y-1.5">
-									<Label htmlFor="rq-date">{scheduleLabel} date (optional)</Label>
-									<Input
-										id="rq-date"
-										type="date"
-										value={date}
-										onChange={e => setDate(e.target.value)}
-									/>
+							<section className="space-y-3">
+								<div className="flex items-baseline justify-between gap-3">
+									<h3 className="text-sm font-medium">Documents &amp; fees</h3>
+									<p className="text-muted-foreground text-xs">
+										{lines.length} document{lines.length === 1 ? "" : "s"}
+									</p>
 								</div>
-								<div className="space-y-1.5">
-									<Label htmlFor="rq-time">{scheduleLabel} time (optional)</Label>
-									<Input
-										id="rq-time"
-										type="time"
-										value={time}
-										onChange={e => setTime(e.target.value)}
-									/>
-								</div>
-								<div className="space-y-1.5">
-									<Label htmlFor="rq-duration">Duration in minutes (optional)</Label>
-									<Input
-										id="rq-duration"
-										type="number"
-										min={15}
-										max={240}
-										placeholder="60"
-										value={duration}
-										onChange={e => setDuration(e.target.value)}
-									/>
-								</div>
-								<div className="space-y-1.5">
-									<Label htmlFor="rq-primary-act">Primary notarial act (optional)</Label>
-									<Select
-										value={primaryAct || "__unset__"}
-										onValueChange={v =>
-											setPrimaryAct(v === "__unset__" ? "" : (v as NotarizationType))
-										}
-									>
-										<SelectTrigger id="rq-primary-act" className="w-full">
-											{primaryAct
-												? (NOTARIZATION_TYPE_OPTIONS.find(o => o.value === primaryAct)?.label ??
-													primaryAct)
-												: "Use per-document acts"}
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value="__unset__">Use per-document acts</SelectItem>
-											{NOTARIZATION_TYPE_OPTIONS.filter(o => actOptions.includes(o.value)).map(
-												t => (
-													<SelectItem key={t.value} value={t.value}>
-														{t.label}
-													</SelectItem>
-												)
-											)}
-										</SelectContent>
-									</Select>
-								</div>
-							</div>
 
-							<div className="space-y-3">
-								{lines.map(line => {
-									const isViewBusy =
-										fileBusy?.id === line.fileObjectId && fileBusy.action === "view"
-									const isDownloadBusy =
-										fileBusy?.id === line.fileObjectId && fileBusy.action === "download"
-									return (
-										<div key={line.fileObjectId} className="space-y-3 rounded-lg border p-3">
-											<div className="flex flex-wrap items-start justify-between gap-2">
-												<p className="text-sm font-medium break-all">{line.label}</p>
-												<div className="flex gap-1">
-													<Button
-														type="button"
-														variant="outline"
-														size="sm"
-														disabled={fileBusy !== null}
-														onClick={() => void handleView(line.fileObjectId)}
-													>
-														<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" />
-														<span className="ml-1">{isViewBusy ? "…" : "View"}</span>
-													</Button>
-													<Button
-														type="button"
-														variant="outline"
-														size="sm"
-														disabled={fileBusy !== null}
-														onClick={() => void handleDownload(line.fileObjectId, line.label)}
-													>
-														<HugeiconsIcon icon={Download04FreeIcons} className="size-3.5" />
-														<span className="ml-1">{isDownloadBusy ? "…" : "Save"}</span>
-													</Button>
+								<div className="space-y-4">
+									{lines.map((line, index) => {
+										const isViewBusy =
+											fileBusy?.id === line.fileObjectId && fileBusy.action === "view"
+										const isDownloadBusy =
+											fileBusy?.id === line.fileObjectId && fileBusy.action === "download"
+										return (
+											<article
+												key={line.fileObjectId}
+												className="bg-muted/20 space-y-4 rounded-lg border p-4"
+											>
+												<div className="flex items-start justify-between gap-3 border-b pb-3">
+													<div className="min-w-0 space-y-1">
+														<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+															Document {index + 1}
+														</p>
+														<p className="truncate text-sm font-medium" title={line.label}>
+															{line.label}
+														</p>
+													</div>
+													<div className="flex shrink-0 gap-2">
+														<Button
+															type="button"
+															variant="outline"
+															size="sm"
+															disabled={fileBusy !== null}
+															onClick={() => void handleView(line.fileObjectId)}
+														>
+															<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" />
+															<span className="ml-1.5">{isViewBusy ? "…" : "View"}</span>
+														</Button>
+														<Button
+															type="button"
+															variant="outline"
+															size="sm"
+															disabled={fileBusy !== null}
+															onClick={() => void handleDownload(line.fileObjectId, line.label)}
+														>
+															<HugeiconsIcon icon={Download04FreeIcons} className="size-3.5" />
+															<span className="ml-1.5">{isDownloadBusy ? "…" : "Save"}</span>
+														</Button>
+													</div>
 												</div>
-											</div>
-											<div className="grid gap-3 sm:grid-cols-2">
-												<div className="space-y-1.5">
-													<Label className="text-xs">Notarial act</Label>
-													<Select
-														value={line.notarizationType}
-														onValueChange={v =>
-															patchLine(line.fileObjectId, {
-																notarizationType: v as NotarizationType,
-															})
-														}
-													>
-														<SelectTrigger className="w-full">
-															{NOTARIZATION_TYPE_LABELS[line.notarizationType]}
-														</SelectTrigger>
-														<SelectContent>
-															{NOTARIZATION_TYPE_OPTIONS.filter(o =>
-																actOptions.includes(o.value)
-															).map(t => (
-																<SelectItem key={t.value} value={t.value}>
-																	{t.label}
-																</SelectItem>
-															))}
-														</SelectContent>
-													</Select>
-												</div>
-												<div className="space-y-1.5">
-													<Label className="text-xs">Fee (PHP)</Label>
-													<Input
-														type="number"
-														min={1}
-														value={line.feePhp}
-														onChange={e => patchLine(line.fileObjectId, { feePhp: e.target.value })}
-													/>
-												</div>
-												{bookedTypes.length > 0 && (
-													<div className="space-y-1.5 sm:col-span-2">
-														<Label className="text-xs">Notarial service (optional)</Label>
+
+												<div className="grid gap-4 sm:grid-cols-2">
+													<div className="space-y-2">
+														<Label>Notarial act</Label>
 														<Select
-															value={line.enpDocumentTypeId}
-															onValueChange={v => {
-																const t = bookedTypes.find(bt => bt.id === v)
+															value={line.notarizationType}
+															onValueChange={v =>
 																patchLine(line.fileObjectId, {
-																	enpDocumentTypeId: v ?? "",
-																	...(t ? { feePhp: String(t.pricePhp) } : {}),
+																	notarizationType: v as NotarizationType,
 																})
-															}}
+															}
 														>
 															<SelectTrigger className="w-full">
-																{bookedTypes.find(t => t.id === line.enpDocumentTypeId)?.name ??
-																	"Select type"}
+																{NOTARIZATION_TYPE_LABELS[line.notarizationType]}
 															</SelectTrigger>
 															<SelectContent>
-																{bookedTypes.map(t => (
-																	<SelectItem key={t.id} value={t.id}>
-																		{t.name} · ₱{t.pricePhp.toLocaleString("en-PH")}
+																{NOTARIZATION_TYPE_OPTIONS.filter(o =>
+																	actOptions.includes(o.value)
+																).map(t => (
+																	<SelectItem key={t.value} value={t.value}>
+																		{t.label}
 																	</SelectItem>
 																))}
 															</SelectContent>
 														</Select>
 													</div>
-												)}
-											</div>
-										</div>
-									)
-								})}
-							</div>
+													<div className="space-y-2">
+														<Label htmlFor={`rq-fee-${line.fileObjectId}`}>Fee (PHP)</Label>
+														<Input
+															id={`rq-fee-${line.fileObjectId}`}
+															type="number"
+															min={1}
+															className="w-full"
+															value={line.feePhp}
+															onChange={e =>
+																patchLine(line.fileObjectId, { feePhp: e.target.value })
+															}
+														/>
+													</div>
+													{bookedTypes.length > 0 && (
+														<div className="space-y-2 sm:col-span-2">
+															<Label>Notarial service (optional)</Label>
+															<Select
+																value={line.enpDocumentTypeId}
+																onValueChange={v => {
+																	const t = bookedTypes.find(bt => bt.id === v)
+																	patchLine(line.fileObjectId, {
+																		enpDocumentTypeId: v ?? "",
+																		...(t ? { feePhp: String(t.pricePhp) } : {}),
+																	})
+																}}
+															>
+																<SelectTrigger className="w-full">
+																	{bookedTypes.find(t => t.id === line.enpDocumentTypeId)?.name ??
+																		"Select type"}
+																</SelectTrigger>
+																<SelectContent>
+																	{bookedTypes.map(t => (
+																		<SelectItem key={t.id} value={t.id}>
+																			{t.name} · ₱{t.pricePhp.toLocaleString("en-PH")}
+																		</SelectItem>
+																	))}
+																</SelectContent>
+															</Select>
+														</div>
+													)}
+												</div>
+											</article>
+										)
+									})}
+								</div>
+							</section>
 
-							<div className="space-y-1.5">
+							<section className="space-y-2">
 								<Label htmlFor="rq-notes">Notes for client (optional)</Label>
 								<Textarea
 									id="rq-notes"
 									value={notes}
 									onChange={e => setNotes(e.target.value)}
-									rows={2}
+									rows={3}
+									placeholder="Add any instructions or context for the client…"
+									className="min-h-20 resize-none"
 								/>
-							</div>
-
-							<p className="text-sm font-semibold">
-								Total quoted: ₱{totalPhp.toLocaleString("en-PH")}
-							</p>
+							</section>
 						</form>
 					)}
 				</div>
-				<DialogFooter className="border-t px-4 py-3">
-					<Button
-						variant="outline"
-						onClick={() => onOpenChange(false)}
-						disabled={sendQuote.isPending}
-					>
-						Cancel
-					</Button>
-					<Button type="submit" form="send-review-quote-form" disabled={sendQuote.isPending}>
-						{sendQuote.isPending ? "Sending…" : "Send quote"}
-					</Button>
-				</DialogFooter>
+
+				<div className="bg-background flex shrink-0 flex-col gap-4 border-t px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+					<p className="text-muted-foreground text-sm leading-none">
+						Total quoted{" "}
+						<span className="text-foreground inline-flex items-baseline gap-1 text-base font-semibold tabular-nums">
+							<span>₱</span>
+							<span>{totalPhp.toLocaleString("en-PH")}</span>
+						</span>
+					</p>
+					<div className="flex shrink-0 flex-row justify-end gap-2">
+						<Button
+							variant="outline"
+							onClick={() => onOpenChange(false)}
+							disabled={sendQuote.isPending}
+						>
+							Cancel
+						</Button>
+						<Button type="submit" form="send-review-quote-form" disabled={sendQuote.isPending}>
+							{sendQuote.isPending ? "Sending…" : "Send quote"}
+						</Button>
+					</div>
+				</div>
 			</DialogContent>
 		</Dialog>
 	)

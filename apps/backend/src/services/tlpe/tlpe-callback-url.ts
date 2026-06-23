@@ -19,6 +19,12 @@ export function tlpeMeetingPaymentCallbackUrl(appointmentId: string): string {
 	)
 }
 
+/** AltPayNet redirect after booking quote session fee checkout (pre-meeting). */
+export function tlpeBookingQuotePaymentCallbackUrl(appointmentId: string): string {
+	const params = new URLSearchParams({ payment: "return", appointmentId })
+	return appUrlWithPath(`/find-notary?${params.toString()}`)
+}
+
 /** AltPayNet redirect after certified true copy fee checkout. */
 export function tlpeSignedCtcPaymentCallbackUrl(requestId: string): string {
 	const params = new URLSearchParams({ payment: "return", requestId })

@@ -15,6 +15,22 @@ export const SESSION_MODE_OPTIONS = [
 export type WizardNotarizationType = (typeof NOTARIZATION_TYPE_OPTIONS)[number]["value"]
 export type WizardSessionMode = (typeof SESSION_MODE_OPTIONS)[number]["value"]
 
+/** Principal-facing REN / IEN choice for document review uploads. */
+export const REVIEW_SESSION_MODES = [
+	{
+		value: "remote" as const,
+		label: "Remote (REN)",
+		description:
+			"A notary validates your document, sends a quote, and schedules a video session. After you accept, you join the lobby for remote notarization (live signing or pre-signed confirmation).",
+	},
+	{
+		value: "in_person" as const,
+		label: "In-person (IEN)",
+		description:
+			"A notary validates your document and approves it for in-person electronic notarization. Signing continues in QuickSign at the notary's office.",
+	},
+] satisfies { value: WizardSessionMode; label: string; description: string }[]
+
 export const MAX_DOCUMENT_FILES = 10
 export const MAX_PROPOSED_SLOTS = 3
 
@@ -43,6 +59,7 @@ export function formatSlotIso(iso: string): string {
 }
 
 export type ReviewRequestStatus =
+	| "open"
 	| "pending"
 	| "quote_sent"
 	| "approved"
@@ -57,6 +74,8 @@ export function reviewStatusLabel(
 	approvedPath?: ReviewApprovedPath
 ): string {
 	switch (status) {
+		case "open":
+			return "Awaiting notary"
 		case "pending":
 			return "Awaiting review"
 		case "quote_sent":
@@ -76,6 +95,7 @@ export const REVIEW_STATUS_VARIANT: Record<
 	ReviewRequestStatus,
 	"default" | "secondary" | "outline" | "destructive"
 > = {
+	open: "secondary",
 	pending: "outline",
 	quote_sent: "secondary",
 	approved: "default",

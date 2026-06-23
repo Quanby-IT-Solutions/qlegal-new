@@ -23,6 +23,7 @@ import {
 } from "@/core/components/ui/collapsible"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
+import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
@@ -54,14 +55,12 @@ function formatFeePhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
 }
 
-function MeetingPaymentLinkDisplay({
+export function MeetingPaymentLinkDisplay({
 	paymentUrl,
 	brandLabel,
-	suppressWarnings = false,
 }: {
 	paymentUrl: string
 	brandLabel: string | null
-	suppressWarnings?: boolean
 }) {
 	const ewallet = isEwalletPaymentBrand(brandLabel)
 	const qrPh = isQrPhPaymentBrand(brandLabel)
@@ -75,23 +74,6 @@ function MeetingPaymentLinkDisplay({
 				<p className="text-muted-foreground text-center text-xs">Paying with {brandLabel}</p>
 			) : null}
 
-			{!suppressWarnings && linkOnly && ewallet ? (
-				<p className="text-destructive/90 border-destructive/30 bg-destructive/5 rounded-md border px-3 py-2 text-center text-xs leading-relaxed">
-					Do not use GCash&apos;s Scan QR for this payment. GCash only accepts its own merchant QR
-					codes — AltPayNet gives us a web link, which is why you see &quot;QR is not valid.&quot;
-					Tap <span className="font-medium">Open in {brandLabel}</span> below and pay in your
-					browser instead.
-				</p>
-			) : null}
-
-			{!suppressWarnings && linkOnly && qrPh && !ewallet ? (
-				<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
-					Do not scan with GCash for QR Ph. Tap Open QR Ph checkout, then scan the QR on the
-					AltPayNet page with your <span className="font-medium">banking app</span> (BDO, BPI,
-					etc.).
-				</p>
-			) : null}
-
 			{ewallet ? (
 				<a
 					href={paymentUrl}
@@ -99,7 +81,7 @@ function MeetingPaymentLinkDisplay({
 					rel="noopener noreferrer"
 					className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
 				>
-					Open in {brandLabel ?? "wallet"}
+					Checkout
 				</a>
 			) : card ? (
 				<>
@@ -112,7 +94,7 @@ function MeetingPaymentLinkDisplay({
 						rel="noopener noreferrer"
 						className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
 					>
-						Open card checkout
+						Checkout
 					</a>
 				</>
 			) : null}
@@ -124,7 +106,7 @@ function MeetingPaymentLinkDisplay({
 					rel="noopener noreferrer"
 					className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
 				>
-					Open QR Ph checkout
+					Checkout
 				</a>
 			) : null}
 
@@ -150,7 +132,7 @@ function MeetingPaymentLinkDisplay({
 						rel="noopener noreferrer"
 						className="text-primary text-center text-xs underline"
 					>
-						Open payment link
+						Checkout
 					</a>
 				</>
 			) : null}
@@ -162,14 +144,14 @@ function MeetingPaymentLinkDisplay({
 					rel="noopener noreferrer"
 					className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
 				>
-					Open payment link
+					Checkout
 				</a>
 			) : null}
 		</div>
 	)
 }
 
-function defaultPaymentBrandLabel(brands: TlpePaymentBrand[]): string {
+export function defaultPaymentBrandLabel(brands: TlpePaymentBrand[]): string {
 	const qrPh = brands.find(b => /qr\s*ph|qrph/i.test(b.label))
 	return qrPh?.label ?? brands[0]?.label ?? ""
 }
@@ -181,7 +163,7 @@ function brandDomId(label: string): string {
 		.replace(/[^a-z0-9]+/g, "-")
 }
 
-function MeetingPaymentBrandPicker({
+export function MeetingPaymentBrandPicker({
 	brands,
 	selectedLabel,
 	onSelect,
@@ -267,11 +249,14 @@ export function MeetingPaymentPanel({
 	isEnp: boolean
 }) {
 	const queryClient = useQueryClient()
-	const statusQ = useMeetingPaymentStatusQuery(appointmentId)
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
 	const createPayment = useCreateMeetingPaymentMutation(appointmentId)
 	const simulatePayment = useSimulateMeetingPaymentMutation(appointmentId)
 
+	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
+	const statusQ = useMeetingPaymentStatusQuery(appointmentId, {
+		paymentOptionCode: selectedBrandLabel || undefined,
+	})
 	const status = statusQ.data as MeetingPaymentStatus | undefined
 	const required = status?.required ?? false
 	const paid = status?.paid ?? !required
@@ -287,7 +272,6 @@ export function MeetingPaymentPanel({
 
 	const brandsQ = useMeetingPaymentBrandsQuery(appointmentId, { enabled: showTlpeBrands })
 	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
-	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 
 	React.useEffect(() => {
 		if (!brands.length) return
@@ -309,23 +293,12 @@ export function MeetingPaymentPanel({
 		})
 	}, [paid, required, queryClient, appointmentId])
 
-	async function handleCreatePayment() {
-		try {
-			await createPayment.mutateAsync(
-				selectedBrandLabel ? { paymentOptionCode: selectedBrandLabel } : undefined
-			)
-			const brandLabel = selectedBrandLabel || status?.selectedPaymentBrand || "payment"
-			toast.success(
-				devTestMode
-					? `${brandLabel} payment link ready.`
-					: isEwalletPaymentBrand(brandLabel)
-						? `${brandLabel} link ready. Tap “Open in ${brandLabel}” — do not scan with the wallet app.`
-						: `${brandLabel} payment ready. Scan with your app or open the payment link.`
-			)
-		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not start payment."))
-		}
-	}
+	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
+		enabled: isClient && required && !paid && showTlpeBrands && !hitpaySandboxSimulateOnly,
+		selectedBrandLabel,
+		paymentStatus: status,
+		createPayment,
+	})
 
 	async function handleSimulatePayment() {
 		try {
@@ -363,6 +336,8 @@ export function MeetingPaymentPanel({
 
 	const qrPayload = status?.qrCode?.trim() ?? ""
 	const checkoutUrl = status?.checkoutUrl?.trim() ?? ""
+	const legacyPaymentUrl = qrPayload || checkoutUrl
+	const activeBrandLabel = status?.selectedPaymentBrand ?? null
 	const attachments = (attachmentsQ.data ?? []) as AppointmentAttachment[]
 	const chargesExportInput = buildSessionChargesExportInput(
 		appointmentId,
@@ -370,7 +345,12 @@ export function MeetingPaymentPanel({
 		attachments,
 		status
 	)
-	const activeBrandLabel = status?.selectedPaymentBrand ?? null
+	const displayPaymentUrl =
+		showTlpeBrands && !hitpaySandboxSimulateOnly ? paymentUrl : legacyPaymentUrl
+	const showPaymentLink =
+		showTlpeBrands && !hitpaySandboxSimulateOnly
+			? linkReady && Boolean(paymentUrl)
+			: Boolean(legacyPaymentUrl)
 
 	return (
 		<Card className="border-primary/25 shadow-sm" id="meeting-payment-panel">
@@ -414,8 +394,8 @@ export function MeetingPaymentPanel({
 						{qrStale ? (
 							<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
 								{isClient
-									? "Document fees changed. Select your payment method and tap Update payment link for the new total above."
-									: "Document fees changed. Ask the client to refresh payment for the new total."}
+									? "Document fees changed. Choose your payment method again for the updated total above."
+									: "Document fees changed. Ask the client to choose their payment method again for the new total."}
 							</p>
 						) : null}
 
@@ -431,71 +411,52 @@ export function MeetingPaymentPanel({
 									brands={brands}
 									selectedLabel={selectedBrandLabel}
 									onSelect={setSelectedBrandLabel}
-									disabled={createPayment.isPending}
-									defaultOpen={!(qrPayload || checkoutUrl) || qrStale}
+									disabled={preparing}
+									defaultOpen={!linkReady || qrStale}
 								/>
 							) : null
 						) : null}
 
-						{isClient ? (
-							<div className="flex w-full flex-col items-center gap-2 sm:flex-row sm:justify-center">
-								{!hitpaySandboxSimulateOnly ? (
-									<Button
-										type="button"
-										size="sm"
-										className="w-full sm:w-auto"
-										disabled={
-											createPayment.isPending ||
-											(showTlpeBrands && brands.length > 0 && !selectedBrandLabel)
-										}
-										onClick={() => void handleCreatePayment()}
-									>
-										{createPayment.isPending
-											? "Preparing…"
-											: qrStale || qrPayload || checkoutUrl
-												? "Update payment link"
-												: "Get payment link"}
-									</Button>
-								) : null}
-								{showSimulateButton ? (
-									<Button
-										type="button"
-										size="sm"
-										variant="outline"
-										className="w-full sm:w-auto"
-										disabled={simulatePayment.isPending}
-										onClick={() => void handleSimulatePayment()}
-									>
-										{simulatePayment.isPending ? "Marking paid…" : "Mark paid (sandbox test)"}
-									</Button>
-								) : null}
+						{isClient && showSimulateButton ? (
+							<div className="flex w-full justify-center">
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									className="w-full sm:w-auto"
+									disabled={simulatePayment.isPending}
+									onClick={() => void handleSimulatePayment()}
+								>
+									{simulatePayment.isPending ? "Marking paid…" : "Mark paid (sandbox test)"}
+								</Button>
 							</div>
 						) : null}
 
-						{isClient && !qrStale && (qrPayload || checkoutUrl) ? (
-							<MeetingPaymentLinkDisplay
-								paymentUrl={qrPayload || checkoutUrl}
-								brandLabel={(activeBrandLabel ?? selectedBrandLabel) || null}
-								suppressWarnings={devTestMode}
-							/>
+						{isClient && preparing && showTlpeBrands && !hitpaySandboxSimulateOnly ? (
+							<p className="text-muted-foreground text-center text-xs">Preparing checkout…</p>
 						) : null}
 
-						{!qrPayload && !checkoutUrl && isClient && !hitpaySandboxSimulateOnly ? (
-							<p className="text-muted-foreground text-center text-xs">
-								{brands.length > 0
-									? "Choose a payment method above, then tap Get payment link."
-									: "Tap Get payment link to start checkout for this session total."}
+						{isClient && checkoutError && showTlpeBrands && !hitpaySandboxSimulateOnly ? (
+							<p className="text-destructive text-center text-xs" role="alert">
+								{checkoutError}
 							</p>
 						) : null}
 
-						{isClient && !paid && (qrPayload || checkoutUrl) ? (
+						{isClient && showPaymentLink && !qrStale ? (
+							<MeetingPaymentLinkDisplay
+								paymentUrl={displayPaymentUrl}
+								brandLabel={(activeBrandLabel ?? selectedBrandLabel) || null}
+							/>
+						) : null}
+
+						{isClient && !paid && showPaymentLink ? (
 							<p className="text-muted-foreground text-center text-xs">
 								Already paid? Return to this tab after checkout — payment status refreshes
 								immediately when AltPayNet confirms.
 							</p>
 						) : null}
 
-						{!isClient && !paid && (qrPayload || checkoutUrl) ? (
+						{!isClient && !paid && legacyPaymentUrl ? (
 							<p className="text-muted-foreground text-center text-xs leading-relaxed">
 								Payment QR is shown only to the client. Ask them to open the Payment tab to pay{" "}
 								{formatFeePhp(totalFeePhp)}

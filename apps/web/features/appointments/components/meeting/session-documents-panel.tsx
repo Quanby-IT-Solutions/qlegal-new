@@ -157,6 +157,7 @@ function MeetingDocumentsPosTotal({
 		appointmentTitle,
 		lineItems: lineItemsFromAttachments(items, meetingDocumentDisplayName),
 		breakdown: paymentStatus?.breakdown,
+		paymentOption: paymentStatus?.selectedPaymentBrand ?? null,
 	}
 
 	return (
@@ -346,11 +347,17 @@ function DocumentInstrumentCard({
 	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined
 	const assignments = assignmentsQ.data as ListMeetingDocumentSignerAssignmentsResult | undefined
 	const signersStatusLoading = signersQ.isPending && signersResult === undefined
+	const serverProjectUuid = attachment.doconchainProjectUuid?.trim() ?? null
+	const hasDoconchainProject = Boolean(serverProjectUuid)
+	const hasSigningProject = hasDoconchainProject || Boolean(attachment.quicksignProjectId?.trim())
+	const isPreSigned =
+		attachment.signingMode === "pre_signed" || signersResult?.signingMode === "pre_signed"
 	const plotCompletedAt = signersResult?.plotCompletedAt
 	const isPlotted = documentSigning.isDocumentPlotted(attachment.fileObjectId, plotCompletedAt)
 	const signingComplete = signersResult?.completed ?? false
 	const notarizedPdfReady = signersResult?.notarizedPdfReady ?? false
-	const preparingNotarized = signingComplete && !notarizedPdfReady && !signersStatusLoading
+	const preparingNotarized =
+		signingComplete && !notarizedPdfReady && !signersStatusLoading && !isPreSigned
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -370,8 +377,6 @@ function DocumentInstrumentCard({
 	)
 	const [feeDraftError, setFeeDraftError] = React.useState<string | null>(null)
 	const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false)
-	const serverProjectUuid = attachment.doconchainProjectUuid?.trim() ?? null
-	const hasDoconchainProject = Boolean(serverProjectUuid)
 	const isPrincipalUpload = attachment.uploadedByPrincipal === true
 	const isCreatingProjectThis =
 		createProject.isPending && createProject.variables?.fileObjectId === attachment.fileObjectId
@@ -563,7 +568,7 @@ function DocumentInstrumentCard({
 				) : showFeeReadOnly ? (
 					<p className="text-muted-foreground text-xs">Fee: ₱{savedFeePhp.toLocaleString()}</p>
 				) : null}
-				{!hasDoconchainProject ? (
+				{!hasSigningProject && !isPreSigned ? (
 					isEnp ? (
 						<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
 							<p className="text-xs leading-relaxed">
@@ -587,8 +592,42 @@ function DocumentInstrumentCard({
 						</p>
 					)
 				) : null}
+				{/*
+				) : isPreSigned && !hasSigningProject ? (
+					<p className="text-muted-foreground rounded-md border border-dashed p-3 text-xs leading-relaxed">
+						Pre-signed document — assign signers below to confirm this act. No DocOnChain plotting or
+						live signing is required.
+					</p>
+				) : null}
+				*/}
 				<div className="flex flex-wrap items-center gap-2">
-					{signersStatusLoading ? (
+					{isPreSigned ? (
+						<>
+							<a
+								href={originalHref}
+								target="_blank"
+								rel="noopener noreferrer"
+								title="Pre-signed document (requires sign-in)"
+								className={cn(
+									buttonVariants({ variant: "outline", size: "sm" }),
+									"inline-flex h-8 text-xs"
+								)}
+							>
+								View
+							</a>
+							<a
+								href={originalHref}
+								download={downloadName}
+								title="Pre-signed document (requires sign-in)"
+								className={cn(
+									buttonVariants({ variant: "outline", size: "sm" }),
+									"inline-flex h-8 text-xs"
+								)}
+							>
+								Download
+							</a>
+						</>
+					) : signersStatusLoading ? (
 						<p className="text-muted-foreground text-xs">Loading…</p>
 					) : signingComplete ? (
 						notarizedPdfLocked ? (
@@ -742,11 +781,12 @@ function DocumentInstrumentCard({
 					</DialogContent>
 				</Dialog>
 
-				{hasDoconchainProject ? (
+				{/* Pre-signed REN: DocOnChain signer workflow disabled — document View/Download only above. */}
+				{hasSigningProject && !isPreSigned ? (
 					<DocumentActions
 						meetingId={meetingId}
 						documentId={attachment.fileObjectId}
-						hasDoconchainProject={hasDoconchainProject}
+						hasDoconchainProject={hasSigningProject}
 						participants={participants}
 						participantsLoaded={participantsLoaded}
 						isEnp={isEnp}
@@ -766,6 +806,7 @@ function DocumentInstrumentCard({
 						isPlottingAction={documentSigning.isPlottingAction}
 						isDocumentPlotted={isPlotted}
 						isInPersonQuickSign={isInPersonQuickSign}
+						isPreSigned={isPreSigned}
 					/>
 				) : null}
 			</CardContent>

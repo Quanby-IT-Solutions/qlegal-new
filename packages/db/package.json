@@ -56,6 +56,7 @@
 		"push:enb-backup": "pnpm build && drizzle-kit push --config drizzle.enb-backup.config.ts",
 		"seed": "pnpm push && tsx src/seed.ts",
 		"seed:exam": "tsx src/seed-exam-content.ts",
+		"db:seed:filters": "tsx src/seed/filter-terms.seed.ts",
 		"reconcile:enb-backup": "tsx scripts/reconcile-enb-backup.ts"
 	},
 	"dependencies": {

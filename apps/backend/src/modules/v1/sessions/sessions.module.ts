@@ -6,6 +6,7 @@ import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-l
 import { HypervergeLivenessService } from "@/services/hyperverge/hyperverge-liveness.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { NotarizedPdfArchiveModule } from "@/services/notarized-pdf/notarized-pdf-archive.module"
+import { ContentFilterModule } from "@/common/content-filter/content-filter.module"
 
 import { AppointmentsModule } from "../appointments/appointments.module"
 import { EventsModule } from "../events/events.module"
@@ -26,6 +27,7 @@ import { SessionsService } from "./sessions.service"
 @Module({
 	imports: [
 		EventsModule,
+		ContentFilterModule,
 		FilesModule,
 		IenAttestationModule,
 		NotarizedPdfDeliveryModule,

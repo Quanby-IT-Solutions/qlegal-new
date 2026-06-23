@@ -36,8 +36,8 @@ function maxWizardStep(a: WizardStep, b: WizardStep): WizardStep {
 function stepFromProject(project: QuicksignProject): WizardStep {
 	if (!project.doconchainProjectUuid?.trim()) return "upload"
 	if (project.signatories.length === 0) return "assign_signer"
-	if (!project.plotCompletedAt) return "plot_fields"
-	return "create_meeting"
+	if (project.signingMode === "pre_signed" || project.plotCompletedAt) return "create_meeting"
+	return "plot_fields"
 }
 
 export type PersistedQuicksignSession = {
@@ -219,16 +219,42 @@ export function buildQuickSignStateFromProject(
 	const meetingCreated =
 		Boolean(project.appointmentId) || (samePersisted && Boolean(persisted?.meetingCreated))
 
+	const ienFromReview =
+		samePersisted && (persisted.ienFromReview || persisted.reviewQueue) ? true : false
+
+	const isPreSignedReview = ienFromReview && project.signingMode === "pre_signed"
+
+	let step = deriveWizardStepFromProject(project, persisted)
+	if (
+		isPreSignedReview &&
+		project.doconchainProjectUuid?.trim() &&
+		project.signatories.length > 0
+	) {
+		step = "create_meeting"
+	} else if (
+		ienFromReview &&
+		project.doconchainProjectUuid?.trim() &&
+		project.signatories.length > 0 &&
+		!project.plotCompletedAt &&
+		step !== "create_meeting"
+	) {
+		step = "plot_fields"
+	} else if (ienFromReview && project.plotCompletedAt) {
+		step = "create_meeting"
+	}
+
 	return {
 		...initial,
 		fixtureFailure: persisted?.fixtureFailure ?? fixtureFailure,
-		step: deriveWizardStepFromProject(project, persisted),
+		step,
 		projectId: project.id,
 		projectRef: formatQuicksignProjectLabel(project.id),
 		documentFileId:
-			samePersisted && persisted?.documentFileId
-				? persisted.documentFileId
-				: project.documentFileId,
+			project.appointmentId || !samePersisted
+				? project.documentFileId
+				: persisted?.documentFileId
+					? persisted.documentFileId
+					: project.documentFileId,
 		signingMode: project.signingMode,
 		sessionMode:
 			samePersisted && persisted?.sessionMode ? persisted.sessionMode : initial.sessionMode,
@@ -251,14 +277,17 @@ export function buildQuickSignStateFromProject(
 			samePersisted && persisted.plotFields
 				? {
 						plotterOpened: persisted.plotFields.plotterOpened ?? false,
-						confirmed: persisted.plotFields.confirmed ?? Boolean(project.plotCompletedAt),
+						confirmed:
+							persisted.plotFields.confirmed ??
+							Boolean(project.plotCompletedAt || isPreSignedReview),
 						enpAlreadyPlotted:
-							persisted.plotFields.enpAlreadyPlotted ?? Boolean(project.plotCompletedAt),
+							persisted.plotFields.enpAlreadyPlotted ??
+							Boolean(project.plotCompletedAt || isPreSignedReview),
 					}
 				: {
 						plotterOpened: false,
-						confirmed: Boolean(project.plotCompletedAt),
-						enpAlreadyPlotted: Boolean(project.plotCompletedAt),
+						confirmed: Boolean(project.plotCompletedAt || isPreSignedReview),
+						enpAlreadyPlotted: Boolean(project.plotCompletedAt || isPreSignedReview),
 					},
 		meetingCreated,
 		meeting: samePersisted && persisted.meeting ? persisted.meeting : initial.meeting,
@@ -270,11 +299,15 @@ export function buildQuickSignStateFromProject(
 			samePersisted && persisted.principalSignerStatus ? persisted.principalSignerStatus : null,
 		appointmentId:
 			project.appointmentId ?? (samePersisted ? (persisted.appointmentId ?? null) : null),
-		signingComplete: samePersisted ? (persisted.signingComplete ?? false) : false,
-		registrySynced: samePersisted ? (persisted.registrySynced ?? false) : false,
+		signingComplete:
+			project.signingComplete === true ||
+			(isPreSignedReview && Boolean(project.appointmentId)) ||
+			(samePersisted ? (persisted.signingComplete ?? false) : false),
+		registrySynced:
+			project.registrySynced === true ||
+			(samePersisted ? (persisted.registrySynced ?? false) : false),
 		reviewQueue: samePersisted ? (persisted.reviewQueue ?? null) : null,
-		ienFromReview:
-			samePersisted && (persisted.ienFromReview || persisted.reviewQueue) ? true : false,
+		ienFromReview,
 	}
 }
 
@@ -301,6 +334,7 @@ export function mergeQuickSignStateFromProject(
 		enpSignDocumentUrl: prev.enpSignDocumentUrl || next.enpSignDocumentUrl,
 		principalSignerStatus: prev.principalSignerStatus ?? next.principalSignerStatus,
 		appointmentId: next.appointmentId ?? prev.appointmentId,
+		documentFileId: next.documentFileId ?? prev.documentFileId,
 		signingComplete: next.signingComplete || prev.signingComplete,
 		registrySynced: next.registrySynced || prev.registrySynced,
 		reviewQueue: prev.reviewQueue ?? next.reviewQueue,

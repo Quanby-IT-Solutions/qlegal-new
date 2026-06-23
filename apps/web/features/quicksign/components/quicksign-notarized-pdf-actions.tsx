@@ -15,26 +15,36 @@ import {
 import { env } from "@/env"
 
 interface QuicksignNotarizedPdfActionsProps {
+	/** Prefer project-scoped URL for IEN review queues (one appointment per document). */
+	quicksignProjectId?: string | null
 	appointmentId: string
 	documentFileId: string
 	documentTitle: string
 	registrySynced: boolean
-	/** When false, signatures are still syncing in our DB / DocOnChain. */
+	/** When true, show View/Download for this document. */
 	canAccessNotarized: boolean
-	/** When false, DocOnChain has not published the sealed PDF yet. */
+	/** When false, show preparing state while DocOnChain publishes the sealed PDF. */
 	notarizedPdfReady?: boolean
+	/** Pre-signed uploads use the original PDF instead of a DocOnChain sealed copy. */
+	isPreSigned?: boolean
 }
 
 export function QuicksignNotarizedPdfActions({
+	quicksignProjectId,
 	appointmentId,
 	documentFileId,
 	documentTitle,
 	registrySynced,
 	canAccessNotarized,
-	notarizedPdfReady = false,
+	notarizedPdfReady = true,
+	isPreSigned = false,
 }: QuicksignNotarizedPdfActionsProps) {
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
-	const notarizedPdfBase = `${apiBase}/v1/sessions/meetings/${appointmentId}/documents/${documentFileId}/notarized-pdf`
+	const meetingNotarizedPdfBase = `${apiBase}/v1/sessions/meetings/${appointmentId}/documents/${documentFileId}/notarized-pdf`
+	const projectNotarizedPdfBase = quicksignProjectId
+		? `${apiBase}/v1/quicksign/${quicksignProjectId}/notarized-pdf`
+		: null
+	const notarizedPdfBase = projectNotarizedPdfBase ?? meetingNotarizedPdfBase
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
 	const docName = documentTitle.trim() || "document.pdf"
@@ -42,6 +52,9 @@ export function QuicksignNotarizedPdfActions({
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
 
 	const [opening, setOpening] = React.useState(false)
+
+	const preparingNotarized = canAccessNotarized && !notarizedPdfReady && !isPreSigned
+	const canOpenNotarized = canAccessNotarized && (notarizedPdfReady || isPreSigned)
 
 	async function handleViewNotarizedPdf() {
 		setOpening(true)
@@ -65,23 +78,29 @@ export function QuicksignNotarizedPdfActions({
 		}
 	}
 
-	const showPdfActions = canAccessNotarized && notarizedPdfReady
-
 	return (
 		<div className="space-y-2">
 			<p className="text-xs font-medium text-green-600 dark:text-green-500">
 				{!canAccessNotarized
-					? "Syncing signature status from DocOnChain…"
-					: !notarizedPdfReady
-						? "All signatures are in. Waiting for DocOnChain to publish the sealed notarized PDF…"
-						: "Sealed notarized PDF is ready — use View or Download."}
+					? isPreSigned
+						? "Finishing session setup…"
+						: "Syncing signature status…"
+					: preparingNotarized
+						? "Preparing sealed notarized PDF…"
+						: isPreSigned
+							? "Pre-signed document is ready — use View or Download."
+							: "Sealed notarized PDF is ready — use View or Download."}
 			</p>
-			{showPdfActions ? (
+			{canOpenNotarized ? (
 				<div className="flex flex-wrap gap-2">
 					<Button
 						type="button"
 						size="sm"
-						title="Sealed notarized PDF with electronic notarial certificate"
+						title={
+							isPreSigned
+								? "Open the pre-signed document uploaded by the principal"
+								: "Sealed notarized PDF with electronic notarial certificate"
+						}
 						disabled={opening}
 						onClick={() => void handleViewNotarizedPdf()}
 					>

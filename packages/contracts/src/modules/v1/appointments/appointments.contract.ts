@@ -9,12 +9,16 @@ import {
 	ResolveIenSignUrlSchema,
 } from "../ien-attestation/ien-attestation.schema.js"
 import {
+	AcceptBookingQuoteSchema,
 	AppointmentAttachmentSchema,
 	AppointmentBookedDocumentTypeSchema,
 	AppointmentIdSchema,
 	AppointmentListResponseSchema,
 	AppointmentSchema,
+	BookingQuotePaymentStatusSchema,
 	CreateAppointmentSchema,
+	CreateBookingQuotePaymentInputSchema,
+	CreateBookingQuotePaymentResultSchema,
 	CreateMeetingDocumentProjectInputSchema,
 	CreateMeetingPaymentInputSchema,
 	CreateMeetingPaymentResultSchema,
@@ -22,6 +26,8 @@ import {
 	DeleteMeetingDocumentResultSchema,
 	DeleteMeetingRecordingInputSchema,
 	DirectorySearchSchema,
+	GetBookingQuotePaymentStatusInputSchema,
+	GetMeetingPaymentStatusInputSchema,
 	LinkMeetingDocumentInputSchema,
 	LinkMeetingRecordingInputSchema,
 	ListAppointmentsInputSchema,
@@ -195,7 +201,7 @@ export const appointmentsContract = {
 			summary: "Meeting session payment status (QRPH total for uploaded documents)",
 			tags: ["Appointments"],
 		})
-		.input(AppointmentIdSchema)
+		.input(GetMeetingPaymentStatusInputSchema)
 		.output(MeetingPaymentStatusSchema),
 
 	listMeetingPaymentBrands: oc
@@ -266,8 +272,38 @@ export const appointmentsContract = {
 			summary: "Client accepts the ENP booking quote",
 			tags: ["Appointments"],
 		})
-		.input(AppointmentIdSchema)
+		.input(AcceptBookingQuoteSchema)
 		.output(AppointmentSchema),
+
+	getBookingQuotePaymentStatus: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/booking-quote/payment",
+			summary: "Booking quote fee breakdown and payment status",
+			tags: ["Appointments"],
+		})
+		.input(GetBookingQuotePaymentStatusInputSchema)
+		.output(BookingQuotePaymentStatusSchema),
+
+	getBookingQuotePaymentBrands: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/booking-quote/payment/brands",
+			summary: "TLPE payment brands for booking quote checkout",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(MeetingPaymentBrandsSchema),
+
+	createBookingQuotePayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment",
+			summary: "Create TLPE checkout for booking quote session fees",
+			tags: ["Appointments"],
+		})
+		.input(CreateBookingQuotePaymentInputSchema)
+		.output(CreateBookingQuotePaymentResultSchema),
 
 	declineBookingQuote: oc
 		.route({

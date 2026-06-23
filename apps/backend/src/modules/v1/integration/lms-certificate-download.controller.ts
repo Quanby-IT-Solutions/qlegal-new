@@ -1,4 +1,15 @@
-import { Controller, Get, Req, Res, UseGuards, UseInterceptors } from "@nestjs/common"
+import {
+	BadGatewayException,
+	Controller,
+	Get,
+	HttpException,
+	Logger,
+	Req,
+	Res,
+	UseGuards,
+	UseInterceptors,
+} from "@nestjs/common"
+import { ORPCError } from "@orpc/server"
 import type { Request, Response } from "express"
 
 import { SessionContextInterceptor } from "@/common/session/session-context.interceptor"
@@ -6,9 +17,29 @@ import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 
 import { IntegrationService } from "./integration.service"
 
+function orpcErrorToHttpException(error: InstanceType<typeof ORPCError>): HttpException {
+	const status =
+		error.code === "BAD_REQUEST"
+			? 400
+			: error.code === "UNAUTHORIZED"
+				? 401
+				: error.code === "FORBIDDEN"
+					? 403
+					: error.code === "NOT_FOUND"
+						? 404
+						: error.code === "BAD_GATEWAY"
+							? 502
+							: error.code === "TOO_MANY_REQUESTS"
+								? 429
+								: 500
+	return new HttpException({ message: error.message, statusCode: status }, status)
+}
+
 @Controller({ path: "integration/lms/training/certificate", version: "1" })
 @UseGuards(QlegalSessionGuard)
 export class LmsCertificateDownloadController {
+	private readonly log = new Logger(LmsCertificateDownloadController.name)
+
 	constructor(private readonly integration: IntegrationService) {}
 
 	@Get("download")
@@ -23,6 +54,27 @@ export class LmsCertificateDownloadController {
 			res.status(401).json({ message: "Authentication required" })
 			return
 		}
-		await this.integration.streamCertificateDownload(userId, res, { download })
+		try {
+			await this.integration.streamCertificateDownload(userId, res, { download })
+		} catch (err) {
+			if (res.headersSent) {
+				this.log.error(
+					`Certificate download failed after response started user=${userId}: ${err instanceof Error ? err.message : String(err)}`
+				)
+				return
+			}
+			if (err instanceof HttpException) {
+				throw err
+			}
+			if (err instanceof ORPCError) {
+				throw orpcErrorToHttpException(err)
+			}
+			this.log.error(
+				`Certificate download failed user=${userId}: ${err instanceof Error ? err.message : String(err)}`
+			)
+			throw new BadGatewayException(
+				err instanceof Error ? err.message : "Could not download QLearn certificate"
+			)
+		}
 	}
 }

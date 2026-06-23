@@ -55,6 +55,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	isPlottingAction,
 	isDocumentPlotted,
 	isInPersonQuickSign = false,
+	isPreSigned = false,
 }: {
 	meetingId: string
 	documentId: string
@@ -76,6 +77,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 	isDocumentPlotted: boolean
 	/** In-person (IEN) QuickSign: route signing through the acknowledge-before-sign page. */
 	isInPersonQuickSign?: boolean
+	/** Pre-signed upload: confirm signers only; skip DocOnChain plot/sign. */
+	isPreSigned?: boolean
 }) {
 	const router = useRouter()
 	const [isSignerModalOpen, setIsSignerModalOpen] = React.useState(false)
@@ -144,7 +147,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const hasNoSignersSelected = signerUserIds.length === 0
 
 	const showSignDocument =
-		hasDoconchainProject && isDocumentPlotted && isUsersTurnToSign && !allSignersDone
+		!isPreSigned &&
+		hasDoconchainProject &&
+		isDocumentPlotted &&
+		isUsersTurnToSign &&
+		!allSignersDone
 
 	const handleSignersChange = React.useCallback(
 		async (userIds: string[], roles: Record<string, SignerRole>) => {
@@ -169,6 +176,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const showAddSigners =
 		isEnp &&
 		hasDoconchainProject &&
+		// isPreSigned — disabled; pre-signed docs skip DocOnChain signer assignment
 		participantsLoaded &&
 		signerUserIds.length === 0 &&
 		Boolean(enpUserId)
@@ -176,6 +184,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const showAssignedList = signerUserIds.length > 0 && rosterSigners.length > 0
 
 	const showPlotSignature =
+		!isPreSigned &&
 		!signersStatusLoading &&
 		isEnp &&
 		hasDoconchainProject &&
@@ -186,6 +195,12 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const statusMessage = React.useMemo(() => {
 		if (allSignersDone || signersStatusLoading) return null
+		// if (isPreSigned && isEnp && signerUserIds.length === 0) {
+		// 	return "Add signers to confirm this pre-signed document."
+		// }
+		// if (isPreSigned && !allSignersDone && signerUserIds.length > 0) {
+		// 	return "Pre-signed document — assign signers to confirm and finalize."
+		// }
 		if (userNotInSignerList && hasDoconchainProject && signerUserIds.length > 0) {
 			return "Add yourself as a signer to sign this document."
 		}
@@ -208,6 +223,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 		hasDoconchainProject,
 		internalPreviousSignersHaveSigned,
 		isDocumentPlotted,
+		isEnp,
+		isPreSigned,
 		isWaitingForEnpToPlot,
 		isUsersTurnToSign,
 		showPlotSignature,
@@ -221,6 +238,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 		if (currentUserSigned) return "text-green-600 dark:text-green-500"
 		return "text-amber-600 dark:text-amber-500"
 	}, [currentUserSigned, isUsersTurnToSign])
+
+	if (isPreSigned) {
+		// Pre-signed REN meeting: no DocOnChain plot/sign/signer UI — parent shows the document only.
+		return null
+	}
 
 	if (!hasDoconchainProject && !showAddSigners) return null
 

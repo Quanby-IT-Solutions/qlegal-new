@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AcceptDocumentReviewQuote,
 	ApproveDocumentReviewRequest,
 	CreateDocumentReviewRequest,
 	DeclineDocumentReviewQuote,
@@ -110,7 +111,21 @@ export function useSendDocumentReviewQuoteMutation() {
 export function useAcceptDocumentReviewQuoteMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (id: string) => (orpcClient as any).documentReviewRequest.acceptQuote({ id }),
+		mutationFn: async (input: AcceptDocumentReviewQuote) =>
+			(orpcClient as any).documentReviewRequest.acceptQuote(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useEnsureDocumentReviewQuoteAppointmentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (reviewId: string) =>
+			(orpcClient as any).documentReviewRequest.ensureQuoteAppointment({
+				id: reviewId,
+			}) as Promise<{ appointmentId: string; reviewRequest: DocumentReviewRequest }>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()
 		},
@@ -124,6 +139,17 @@ export function useDeclineDocumentReviewQuoteMutation() {
 			(orpcClient as any).documentReviewRequest.declineQuote(
 				input
 			) as Promise<DocumentReviewRequest>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useClaimDocumentReviewRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) =>
+			(orpcClient as any).documentReviewRequest.claim({ id }) as Promise<DocumentReviewRequest>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()
 		},

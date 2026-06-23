@@ -13,8 +13,6 @@ import {
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import { Input } from "@/core/components/ui/input"
-import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
@@ -28,6 +26,8 @@ import {
 } from "@/features/appointments/api/meeting.hooks"
 import { EnbSigningModal } from "@/features/appointments/components/meeting/dialogs/enb-signing-modal"
 import { NotarialAttestationDialog } from "@/features/appointments/components/meeting/dialogs/notarial-attestation-dialog"
+import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
+import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
 
 import type { NotarizationType } from "../lib/fixtures"
 
@@ -48,7 +48,6 @@ export function QuicksignEnbSigningSection({
 	signerEmail,
 	documentSigningComplete,
 }: QuicksignEnbSigningSectionProps) {
-	const [copied, setCopied] = React.useState(false)
 	const [enbModalOpen, setEnbModalOpen] = React.useState(false)
 	const [signingEnbRequestId, setSigningEnbRequestId] = React.useState<string | null>(null)
 	const [enpAttestationOpen, setEnpAttestationOpen] = React.useState(false)
@@ -92,10 +91,7 @@ export function QuicksignEnbSigningSection({
 		return text ?? "Please confirm the notarial certification before completing notarization."
 	}, [attestations?.signingMode, notarizationType])
 
-	const principalEnbUrl = React.useMemo(() => {
-		if (typeof window === "undefined") return ""
-		return `${window.location.origin}/appointments/${appointmentId}/enb-sign`
-	}, [appointmentId])
+	const principalEnbUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
 
 	React.useEffect(() => {
 		if (!documentSigningComplete) return undefined
@@ -120,7 +116,7 @@ export function QuicksignEnbSigningSection({
 			toast.info("Signing prompts emailed again to participants who have not signed yet.")
 		} else {
 			toast.success(
-				`Notarization complete. We emailed ${signerEmail || "the principal"} a link to sign the notarial book.`
+				`Notarization started. ${signerEmail || "The principal"} can scan the QR code below or use the email we sent.`
 			)
 		}
 	}
@@ -189,14 +185,6 @@ export function QuicksignEnbSigningSection({
 		}
 	}
 
-	function handleCopyPrincipalLink() {
-		if (!principalEnbUrl) return
-		navigator.clipboard.writeText(principalEnbUrl).then(() => {
-			setCopied(true)
-			setTimeout(() => setCopied(false), 2000)
-		})
-	}
-
 	return (
 		<>
 			<div className="flex items-start gap-3 rounded-lg border p-3" role="status">
@@ -223,9 +211,8 @@ export function QuicksignEnbSigningSection({
 								<>
 									Waiting for{" "}
 									<strong className="text-foreground">{signerEmail || "the principal"}</strong> to
-									sign the notarial book ({enbSignedCount}/{enbTotalRequests} signed). An email with
-									a direct signing link was sent — share the link below if they are on another
-									device.
+									sign the notarial book ({enbSignedCount}/{enbTotalRequests} signed). Use the QR
+									code below for in-person signing — email was also sent.
 								</>
 							) : (
 								<>
@@ -252,15 +239,10 @@ export function QuicksignEnbSigningSection({
 					) : null}
 
 					{enbSigningStatus === "active" && !enbSigningComplete && principalEnbUrl ? (
-						<div className="space-y-1.5">
-							<Label className="text-xs">Principal ENB signing link</Label>
-							<div className="flex gap-2">
-								<Input readOnly value={principalEnbUrl} className="text-xs" />
-								<Button size="sm" variant="outline" onClick={handleCopyPrincipalLink}>
-									{copied ? "Copied!" : "Copy"}
-								</Button>
-							</div>
-						</div>
+						<EnbPrincipalHandoffPanel
+							signUrl={principalEnbUrl}
+							principalLabel={signerEmail || "the principal"}
+						/>
 					) : null}
 				</div>
 			</div>

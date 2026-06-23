@@ -16,6 +16,8 @@ export interface SessionChargesExportInput {
 	appointmentTitle?: string
 	lineItems: SessionChargesLineItem[]
 	breakdown?: MeetingFeeBreakdown
+	/** TLPE brand label used for payment (e.g. Visa, GCash, QR Ph). */
+	paymentOption?: string | null
 }
 
 /** Receipt downloads are allowed only after a successful session payment. */
@@ -40,6 +42,7 @@ export function buildSessionChargesExportInput(
 		appointmentTitle,
 		lineItems: lineItemsFromAttachments(attachments),
 		breakdown: paymentStatus?.breakdown,
+		paymentOption: paymentStatus?.selectedPaymentBrand ?? null,
 	}
 }
 
@@ -48,6 +51,11 @@ function escapeCsvField(value: string): string {
 		return `"${value.replace(/"/g, '""')}"`
 	}
 	return value
+}
+
+function formatPaymentOptionLabel(paymentOption?: string | null): string | null {
+	const label = paymentOption?.trim()
+	return label || null
 }
 
 function formatPhpPlain(amount: number): string {
@@ -92,7 +100,7 @@ function createReceiptLayout(pageWidth: number, margin: number, regular: PDFFont
 	const amountRight = pageWidth - margin
 	const amountColWidth = regular.widthOfTextAtSize("PHP 9,999,999.99", RECEIPT_AMOUNT_SIZE) + 4
 	const labelMaxWidth = contentWidth - amountColWidth - 8
-	const metaLabels = ["Receipt no.", "Date", "Session", "Reference"]
+	const metaLabels = ["Receipt no.", "Date", "Session", "Reference", "Payment option"]
 	const metaLabelCol =
 		Math.max(...metaLabels.map(label => regular.widthOfTextAtSize(label, RECEIPT_FONT_SM))) + 14
 
@@ -275,8 +283,12 @@ async function buildSessionChargesReceiptPdf(
 ): Promise<Uint8Array> {
 	const lineCount = input.lineItems.length
 	const hasBreakdown = Boolean(input.breakdown)
+	const paymentOptionLabel = formatPaymentOptionLabel(input.paymentOption)
 	const headerBlock = 118
-	const metaBlock = input.appointmentTitle?.trim() ? 72 : 58
+	const metaBlock =
+		58 +
+		(input.appointmentTitle?.trim() ? RECEIPT_LINE : 0) +
+		(paymentOptionLabel ? RECEIPT_LINE : 0)
 	const tableHeader = 36
 	const itemsBlock = Math.max(lineCount, 1) * RECEIPT_LINE
 	const breakdownBlock = hasBreakdown ? 108 : 0
@@ -322,7 +334,12 @@ async function buildSessionChargesReceiptPdf(
 		y -= RECEIPT_LINE
 	}
 	drawReceiptMetaRow(page, regular, "Reference", input.appointmentId, y, layout)
-	y -= RECEIPT_LINE + 6
+	y -= RECEIPT_LINE
+	if (paymentOptionLabel) {
+		drawReceiptMetaRow(page, regular, "Payment option", paymentOptionLabel, y, layout)
+		y -= RECEIPT_LINE
+	}
+	y -= 6
 
 	drawReceiptDivider(page, y, RECEIPT_PAGE_WIDTH, margin)
 	y -= 16
@@ -383,7 +400,7 @@ async function buildSessionChargesReceiptPdf(
 		const b = input.breakdown
 		const summaryRows: [string, number][] = [
 			["Notarial fee", b.notarialFeePhp],
-			["Convenience fee (5%)", b.convenienceFeePhp],
+			["Platform fee (5%)", b.convenienceFeePhp],
 			["Processing fee", b.processingFeePhp],
 			["VAT (12%)", b.vatPhp],
 		]
@@ -463,6 +480,10 @@ export function buildSessionChargesCsv(input: SessionChargesExportInput): string
 	if (input.appointmentTitle?.trim()) {
 		rows.push(`Appointment title,${escapeCsvField(input.appointmentTitle.trim())}`)
 	}
+	const paymentOptionLabel = formatPaymentOptionLabel(input.paymentOption)
+	if (paymentOptionLabel) {
+		rows.push(`Payment option,${escapeCsvField(paymentOptionLabel)}`)
+	}
 	rows.push(`Generated at,${escapeCsvField(generatedAt)}`, "", "Document,Notarial fee (PHP)")
 
 	for (const item of input.lineItems) {
@@ -480,7 +501,7 @@ export function buildSessionChargesCsv(input: SessionChargesExportInput): string
 			"Fee breakdown",
 			"Line,Amount (PHP)",
 			`Notarial fee,${formatPhpPlain(b.notarialFeePhp)}`,
-			`Convenience fee (5%),${formatPhpPlain(b.convenienceFeePhp)}`,
+			`Platform fee (5%),${formatPhpPlain(b.convenienceFeePhp)}`,
 			`Processing fee,${formatPhpPlain(b.processingFeePhp)}`,
 			`VAT (12%),${formatPhpPlain(b.vatPhp)}`,
 			`Total,${formatPhpPlain(b.totalPhp)}`

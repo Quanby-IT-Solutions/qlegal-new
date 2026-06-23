@@ -16,8 +16,28 @@ export function isLocallyGeneratedCertificateId(certificateId?: string | null): 
 
 /** True when the QLearn certificate proxy download should be offered. */
 export function isLmsCertificateDownloadAvailable(certificateId?: string | null): boolean {
-	if (env.NEXT_PUBLIC_ENABLE_LMS_INTEGRATION === "true") return true
 	return isQlearnCertificateId(certificateId)
+}
+
+function parseDownloadErrorMessage(json: unknown, fallback: string): string {
+	if (!json || typeof json !== "object") return fallback
+	const body = json as Record<string, unknown>
+	if (typeof body.message === "string" && body.message.trim()) return body.message.trim()
+	const nested = body.error
+	if (nested && typeof nested === "object") {
+		const message = (nested as Record<string, unknown>).message
+		if (typeof message === "string" && message.trim()) return message.trim()
+	}
+	return fallback
+}
+
+async function blobLooksLikePdf(blob: Blob): Promise<boolean> {
+	const bytes = new Uint8Array(await blob.slice(0, 1024).arrayBuffer())
+	let prefix = ""
+	for (let i = 0; i < bytes.length; i++) {
+		prefix += String.fromCharCode(bytes[i]!)
+	}
+	return prefix.includes("%PDF-")
 }
 
 export function lmsCertificateDownloadHref(asAttachment = true): string {
@@ -32,8 +52,7 @@ export async function fetchLmsCertificatePdf(): Promise<{ blob: Blob; filename: 
 	if (!res.ok) {
 		let message = `Download failed (${res.status})`
 		try {
-			const json = (await res.json()) as { message?: string }
-			if (json.message?.trim()) message = json.message.trim()
+			message = parseDownloadErrorMessage(await res.json(), message)
 		} catch {
 			const text = await res.text().catch(() => "")
 			if (text.trim()) message = text.trim().slice(0, 240)
@@ -44,6 +63,12 @@ export async function fetchLmsCertificatePdf(): Promise<{ blob: Blob; filename: 
 	const blob = await res.blob()
 	if (blob.size < 256) {
 		throw new Error("Certificate file is empty or not ready yet.")
+	}
+
+	if (!(await blobLooksLikePdf(blob))) {
+		throw new Error(
+			"QLearn certificate PDF is not ready yet. Finish the Final Quiz on QLearn, wait a minute, then click Refresh."
+		)
 	}
 
 	const disposition = res.headers.get("content-disposition") ?? ""

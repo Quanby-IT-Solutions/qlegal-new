@@ -75,17 +75,22 @@ export async function assertMeetingNotarizedPdfViewAllowed(
 		documentFileObjectId?: string
 		appointmentStatus?: string
 		clientUserId?: string
+		bookingPaymentMethod?: "cash" | "online" | null
 	}
 ): Promise<void> {
 	if (viewerUserId === enpUserId) return
 
 	const notarialFeePhp = await computeMeetingSessionFeeTotal(appointmentId)
 	if (notarialFeePhp > 0) {
-		const succeeded = await findSucceededMeetingPaymentIntent(appointmentId)
-		if (!succeeded) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Complete session fee payment before viewing or downloading notarized documents",
-			})
+		if (opts?.bookingPaymentMethod === "cash") {
+			// Cash bookings settle in person; no online intent required.
+		} else {
+			const succeeded = await findSucceededMeetingPaymentIntent(appointmentId)
+			if (!succeeded) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Complete session fee payment before viewing or downloading notarized documents",
+				})
+			}
 		}
 	}
 

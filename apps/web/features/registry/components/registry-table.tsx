@@ -9,6 +9,7 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/core/c
 import { cn } from "@/core/lib/utils"
 
 import {
+	displayDocNo,
 	displayEntryNumber,
 	SC_SYNC_LABELS,
 	type RegistryAct,
@@ -87,9 +88,10 @@ export function RegistryTable({
 					<TableHeader>
 						<TableRow>
 							<TableHead className="w-8" />
-							<TableHead className="w-[8.5rem]">Entry no.</TableHead>
-							<TableHead className="w-[4.5rem] text-center">Book</TableHead>
+							<TableHead className="w-[4.5rem] text-center">Doc No.</TableHead>
 							<TableHead className="w-[4rem] text-center">Page</TableHead>
+							<TableHead className="w-[4.5rem] text-center">Book</TableHead>
+							<TableHead className="w-[8.5rem]">Entry no.</TableHead>
 							<TableHead className="w-[6.5rem]">Date</TableHead>
 							<TableHead className="w-[11rem]">Document</TableHead>
 							<TableHead className="w-[7.5rem]">Notarial act</TableHead>
@@ -128,6 +130,15 @@ export function RegistryTable({
 										<TableCell className="text-muted-foreground text-xs">
 											{expandedId === act.id ? "▾" : "▸"}
 										</TableCell>
+										<TableCell className="text-center font-mono text-xs font-medium tabular-nums">
+											{displayDocNo(act)}
+										</TableCell>
+										<TableCell className="text-center font-mono text-xs tabular-nums">
+											{act.pageNo?.trim() || "—"}
+										</TableCell>
+										<TableCell className="text-center font-mono text-xs tabular-nums">
+											{bookNoFromAct(act) ?? "—"}
+										</TableCell>
 										<TableCell className="font-mono text-xs">
 											<span className="block truncate" title={displayEntryNumber(act)}>
 												{displayEntryNumber(act)}
@@ -142,12 +153,6 @@ export function RegistryTable({
 													CTC pending
 												</Badge>
 											) : null}
-										</TableCell>
-										<TableCell className="text-center font-mono text-xs tabular-nums">
-											{bookNoFromAct(act) ?? "—"}
-										</TableCell>
-										<TableCell className="text-center font-mono text-xs tabular-nums">
-											{act.pageNo?.trim() || "—"}
 										</TableCell>
 										<TableCell className="text-xs">{act.date}</TableCell>
 										<TableCell className="truncate text-xs" title={act.documentTitle}>
@@ -185,7 +190,7 @@ export function RegistryTable({
 									</TableRow>
 									{expandedId === act.id ? (
 										<TableRow className="hover:bg-transparent">
-											<TableCell colSpan={13} className="min-w-0 p-0 whitespace-normal">
+											<TableCell colSpan={14} className="min-w-0 p-0 whitespace-normal">
 												<div
 													className="bg-muted/30 sticky left-0 border-t"
 													style={panelWidth > 0 ? { width: panelWidth } : undefined}
