@@ -94,6 +94,79 @@ describe("resolveNotarialBookFooterFields", () => {
 			})
 		).toBeNull()
 	})
+
+	it("derives doc no from entryNumber when actNumber is absent", () => {
+		expect(
+			resolveNotarialBookFooterFields({
+				bookNo: "4",
+				pageNo: "22",
+				executedAt: "2026-04-06T08:00:00.000Z",
+				entryNumber: "15-003-04-2026",
+			})
+		).toEqual({
+			docNo: "15",
+			pageNo: "22",
+			bookNo: "4",
+			seriesYear: "2026",
+		})
+	})
+
+	it("falls back to pageNo when actNumber and entryNumber are absent", () => {
+		expect(
+			resolveNotarialBookFooterFields({
+				bookNo: "6",
+				pageNo: "88",
+				executedAt: "2026-06-01T00:00:00.000Z",
+			})
+		).toEqual({
+			docNo: "88",
+			pageNo: "88",
+			bookNo: "6",
+			seriesYear: "2026",
+		})
+	})
+
+	it("falls back to pageNo when entryNumber has no leading document segment", () => {
+		expect(
+			resolveNotarialBookFooterFields({
+				bookNo: "3",
+				pageNo: "12",
+				executedAt: "2026-03-01T00:00:00.000Z",
+				entryNumber: "-003-03-2026",
+			})
+		).toEqual({
+			docNo: "12",
+			pageNo: "12",
+			bookNo: "3",
+			seriesYear: "2026",
+		})
+	})
+
+	it("returns null when executedAt is invalid", () => {
+		expect(
+			resolveNotarialBookFooterFields({
+				bookNo: "1",
+				pageNo: "5",
+				executedAt: "not-a-date",
+			})
+		).toBeNull()
+	})
+
+	it("accepts executedAt as a Date instance", () => {
+		expect(
+			resolveNotarialBookFooterFields({
+				bookNo: "8",
+				pageNo: "40",
+				executedAt: new Date("2026-08-20T12:00:00.000Z"),
+				entryNumber: "9-040-08-2026",
+			})
+		).toEqual({
+			docNo: "9",
+			pageNo: "40",
+			bookNo: "8",
+			seriesYear: "2026",
+		})
+	})
 })
 
 describe("parseDocumentNoFromActNumber", () => {
