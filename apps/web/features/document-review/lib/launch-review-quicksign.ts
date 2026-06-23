@@ -47,6 +47,7 @@ export function buildReviewQuicksignBootstrap(
 		clientLastName: fromSignatory?.lastName ?? fromClient.lastName,
 		notarizationType:
 			activeFile?.notarizationType ?? request.notarizationType ?? "acknowledgment",
+		signingMode: project.signingMode,
 	}
 
 	return { ...bootstrap, fromReview: true }

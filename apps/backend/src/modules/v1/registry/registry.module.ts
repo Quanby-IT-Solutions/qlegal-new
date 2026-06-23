@@ -1,6 +1,7 @@
 import { forwardRef, Module } from "@nestjs/common"
 
 import { DoconchainModule } from "@/services/doconchain/doconchain.module"
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { NotarizedPdfArchiveModule } from "@/services/notarized-pdf/notarized-pdf-archive.module"
 import { EnbBackupModule } from "@/common/enb-backup/enb-backup.module"
 import { AppointmentsModule } from "@/modules/v1/appointments/appointments.module"
@@ -21,7 +22,7 @@ import { RegistryService } from "./registry.service"
 		forwardRef(() => AppointmentsModule),
 	],
 	controllers: [RegistryController, RegistryActNotarizedController],
-	providers: [RegistryService],
+	providers: [RegistryService, HypervergeKycLogsService],
 	exports: [RegistryService],
 })
 export class RegistryModule {}

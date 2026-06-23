@@ -3,10 +3,10 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 /** Backend returns 425 when DocOnChain vault has not published the sealed PDF yet. */
 const RETRYABLE_NOTARIZED_PDF_STATUS = new Set([425, 503])
 
-/** User-initiated View/Download — still patient while DC publishes the seal. */
-const DEFAULT_MAX_ATTEMPTS = 10
-const DEFAULT_INITIAL_RETRY_DELAY_MS = 500
-const DEFAULT_MAX_RETRY_DELAY_MS = 2_500
+/** User-initiated View/Download — patient while DocOnChain publishes the seal. */
+const DEFAULT_MAX_ATTEMPTS = 24
+const DEFAULT_INITIAL_RETRY_DELAY_MS = 1_000
+const DEFAULT_MAX_RETRY_DELAY_MS = 4_000
 const DEFAULT_RETRY_BACKOFF = 1.25
 
 /** Background prefetch — fewer retries to avoid hammering the API. */

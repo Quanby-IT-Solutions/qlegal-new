@@ -52,8 +52,18 @@ export const IEN_REVIEW_WIZARD_STEPS: { key: WizardStep; label: string; number: 
 	{ key: "create_meeting", label: "Complete signing", number: 4 },
 ]
 
-export function wizardStepsForFlow(ienFromReview: boolean) {
-	return ienFromReview ? IEN_REVIEW_WIZARD_STEPS : WIZARD_STEPS
+/** IEN review with a pre-signed principal upload — skip plot + live DocOnChain signing. */
+export const IEN_REVIEW_PRE_SIGNED_WIZARD_STEPS: { key: WizardStep; label: string; number: number }[] =
+	[
+		{ key: "upload", label: "Document", number: 1 },
+		{ key: "assign_signer", label: "Add signer", number: 2 },
+		{ key: "create_meeting", label: "Finish document", number: 3 },
+	]
+
+export function wizardStepsForFlow(ienFromReview: boolean, signingMode: SigningMode = "live") {
+	if (!ienFromReview) return WIZARD_STEPS
+	if (signingMode === "pre_signed") return IEN_REVIEW_PRE_SIGNED_WIZARD_STEPS
+	return IEN_REVIEW_WIZARD_STEPS
 }
 
 export interface UploadPayload {

@@ -3,6 +3,7 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm"
 
 import type {
+	AcceptDocumentReviewQuote,
 	AcceptDocumentReviewQuoteResponse,
 	AdvanceDocumentReviewQuicksignResponse,
 	ApproveDocumentReviewQuicksignBootstrap,
@@ -42,19 +43,14 @@ import { EnpDocumentTypesService } from "../enp-document-types/enp-document-type
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { QuicksignService } from "../quicksign/quicksign.service"
+import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
+
+import {
+	parseQuoteProposedSlotsForSend,
+	resolveAcceptedQuoteSlot,
+} from "./lib/quote-proposed-slots.js"
 
 type DocumentReviewRequestRow = typeof documentReviewRequests.$inferSelect
-
-function resolveQuicksignSigningModeFromReview(
-	reviewSigningMode: DocumentReviewRequestRow["signingMode"],
-	notarizationType: ApproveDocumentReviewRequest["notarizationType"]
-): "live" | "pre_signed" {
-	if (reviewSigningMode !== "pre_signed") return "live"
-	if (notarizationType === "acknowledgment" || notarizationType === "oath_affirmation") {
-		return "pre_signed"
-	}
-	return "live"
-}
 
 function normalizeReviewSigningMode(
 	sessionMode: CreateDocumentReviewRequest["sessionMode"],
@@ -389,15 +385,7 @@ export class DocumentReviewRequestsService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const row = await this.assertEnpCanRespondToReview(ctx, input.id)
 
-		let quoteScheduledAt: Date | null = null
-		const scheduledAtRaw = input.scheduledAt?.trim()
-		if (scheduledAtRaw) {
-			const scheduledAt = new Date(scheduledAtRaw)
-			if (Number.isNaN(scheduledAt.getTime())) {
-				throw new ORPCError("BAD_REQUEST", { message: "Invalid scheduledAt timestamp" })
-			}
-			quoteScheduledAt = scheduledAt
-		}
+		const quoteProposedSlots = parseQuoteProposedSlotsForSend(input.quoteProposedSlots)
 
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
 		if (!fileLinks.length) {
@@ -473,7 +461,8 @@ export class DocumentReviewRequestsService {
 				...(primaryNotarizationType ? { notarizationType: primaryNotarizationType } : {}),
 				quoteSentAt: now,
 				quoteNotes: input.notes?.trim() || null,
-				quoteScheduledAt,
+				quoteProposedSlots,
+				quoteScheduledAt: null,
 				quoteDurationMinutes: input.durationMinutes ?? null,
 				updatedAt: now,
 			})
@@ -494,10 +483,11 @@ export class DocumentReviewRequestsService {
 
 	async acceptQuote(
 		ctx: QlegalSessionContext | null,
-		reviewId: string
+		input: AcceptDocumentReviewQuote
 	): Promise<AcceptDocumentReviewQuoteResponse> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
+		const reviewId = input.id
 		const [row] = await db
 			.select()
 			.from(documentReviewRequests)
@@ -519,8 +509,9 @@ export class DocumentReviewRequestsService {
 			fileLinks.find(f => f.notarizationType)?.notarizationType ??
 			"acknowledgment"
 
+		const scheduledAt = resolveAcceptedQuoteSlot(row, input.selectedSlot)
+
 		if (row.sessionMode === "remote") {
-			const scheduledAt = this.resolveQuoteMeetingTime(row)
 			const result = await this.createRenMeetingFromReview(row, {
 				scheduledAt,
 				durationMinutes: row.quoteDurationMinutes ?? 60,
@@ -542,6 +533,12 @@ export class DocumentReviewRequestsService {
 		}
 
 		const enpCtx = await this.buildEnpSessionContext(enpUserId)
+		const now = new Date()
+		await db
+			.update(documentReviewRequests)
+			.set({ quoteScheduledAt: scheduledAt, updatedAt: now })
+			.where(eq(documentReviewRequests.id, row.id))
+
 		const result = await this.approveForQuicksign(enpCtx, {
 			id: row.id,
 			approvalPath: "quicksign",
@@ -665,21 +662,6 @@ export class DocumentReviewRequestsService {
 		}
 	}
 
-	private resolveQuoteMeetingTime(row: typeof documentReviewRequests.$inferSelect): Date {
-		if (row.quoteScheduledAt) return row.quoteScheduledAt
-
-		const proposedSlots = Array.isArray(row.proposedSlots) ? row.proposedSlots : []
-		for (const slot of proposedSlots) {
-			const d = new Date(slot)
-			if (!Number.isNaN(d.getTime())) return d
-		}
-
-		const fallback = new Date()
-		fallback.setMinutes(0, 0, 0)
-		fallback.setHours(fallback.getHours() + 1)
-		return fallback
-	}
-
 	private async createRenMeetingFromReview(
 		row: DocumentReviewRequestRow,
 		input: {
@@ -780,6 +762,7 @@ export class DocumentReviewRequestsService {
 				approvedPath: "meeting",
 				approvedAppointmentId: createdAppt.id,
 				activeQuicksignProjectId: null,
+				quoteScheduledAt: input.scheduledAt,
 				respondedAt: now,
 				updatedAt: now,
 			})
@@ -1202,6 +1185,7 @@ export class DocumentReviewRequestsService {
 			clientFirstName: clientSigner.firstName,
 			clientLastName: clientSigner.lastName,
 			notarizationType: args.notarizationType,
+			signingMode: project.signingMode,
 		}
 	}
 
@@ -1475,6 +1459,7 @@ export class DocumentReviewRequestsService {
 				declineReason: row.declineReason,
 				quoteSentAt: dateToIsoOrNull(row.quoteSentAt),
 				quoteNotes: row.quoteNotes,
+				quoteProposedSlots: Array.isArray(row.quoteProposedSlots) ? row.quoteProposedSlots : [],
 				quoteScheduledAt: dateToIsoOrNull(row.quoteScheduledAt),
 				quoteDurationMinutes: row.quoteDurationMinutes,
 				quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : null,

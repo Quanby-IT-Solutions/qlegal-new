@@ -17,7 +17,7 @@ import {
 import { env } from "@/env"
 
 import { useRegistryRefreshNotarizedDocumentMutation } from "../api/registry.hooks"
-import { displayEntryNumber, notarizedPdfDownloadFilename, type RegistryAct } from "../lib/fixtures"
+import { displayDocNo, displayEntryNumber, notarizedPdfDownloadFilename, type RegistryAct } from "../lib/fixtures"
 import { scNotarialActLabel, scNotarizationMode } from "../lib/sc-notarial-act-labels"
 import { EnbSignaturePreview } from "./enb-signature-preview"
 import { ProtestProceedingsForm } from "./protest-proceedings-form"
@@ -118,14 +118,15 @@ export function RegistryExpandPanel({
 	const principalNames =
 		act.principals.length > 0 ? act.principals.map(p => p.name).join(", ") : "—"
 	const witnessNames = act.witnesses.length > 0 ? act.witnesses.join(", ") : "None"
-	const bookPage =
-		act.bookNo && act.pageNo
-			? `Book ${act.bookNo} · Page ${act.pageNo}`
-			: act.bookNo
-				? `Book ${act.bookNo}`
-				: act.pageNo
-					? `Page ${act.pageNo}`
-					: "—"
+	const bookPage = (() => {
+		const doc = displayDocNo(act)
+		const page = act.pageNo?.trim()
+		const book = act.bookNo?.trim()
+		const parts = [`Doc ${doc}`]
+		if (page) parts.push(`Page ${page}`)
+		if (book) parts.push(`Book ${book}`)
+		return parts.length > 1 ? parts.join(" · ") : "—"
+	})()
 	const hasEnbSignatures = act.principalEnbSignatures.length > 0
 	const hasIenAttestations = act.ienNotarialAttestations.length > 0
 
@@ -243,7 +244,7 @@ export function RegistryExpandPanel({
 			<div className="bg-background grid min-w-0 gap-4 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-3">
 				<DetailRow label="Principal(s)" value={principalNames} />
 				<DetailRow label="Witnesses" value={witnessNames} />
-				<DetailRow label="Book / page" value={bookPage} />
+				<DetailRow label="Doc / page / book" value={bookPage} />
 				<DetailRow label="Date & time" value={formatRegistryDateTime(act.executedAt)} />
 				{act.location ? <DetailRow label="Location" value={act.location} /> : null}
 				{act.appointmentPurpose?.trim() ? (

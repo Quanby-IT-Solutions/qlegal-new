@@ -1,4 +1,4 @@
-import type { RegistryAct } from "./fixtures"
+import { displayDocNo, type RegistryAct } from "./fixtures"
 
 const MONTH_NAMES = [
 	"January",
@@ -179,6 +179,7 @@ export function compareActsByNewest(a: RegistryAct, b: RegistryAct): number {
 export function actMatchesSearch(act: RegistryAct, query: string): boolean {
 	const q = query.toLowerCase()
 	return (
+		displayDocNo(act).toLowerCase().includes(q) ||
 		act.registryNo.toLowerCase().includes(q) ||
 		(act.entryNumber?.toLowerCase().includes(q) ?? false) ||
 		(act.bookNo?.toLowerCase().includes(q) ?? false) ||

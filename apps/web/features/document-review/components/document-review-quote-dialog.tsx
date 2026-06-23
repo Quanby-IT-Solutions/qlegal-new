@@ -15,6 +15,7 @@ import {
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
+import { cn } from "@/core/lib/utils"
 
 import {
 	useAcceptDocumentReviewQuoteMutation,
@@ -40,31 +41,54 @@ export function DocumentReviewQuoteDialog({
 	const declineQuote = useDeclineDocumentReviewQuoteMutation()
 	const [declineReason, setDeclineReason] = React.useState("")
 	const [mode, setMode] = React.useState<"review" | "decline">("review")
+	const [selectedSlot, setSelectedSlot] = React.useState("")
+
+	const offeredSlots = React.useMemo(() => {
+		if (!request) return []
+		if (request.quoteProposedSlots.length > 0) return request.quoteProposedSlots
+		if (request.quoteScheduledAt) return [request.quoteScheduledAt]
+		return []
+	}, [request])
 
 	React.useEffect(() => {
 		if (!open) {
 			setDeclineReason("")
 			setMode("review")
+			setSelectedSlot("")
+			return
 		}
-	}, [open])
+		if (offeredSlots.length === 1) {
+			setSelectedSlot(offeredSlots[0] ?? "")
+		}
+	}, [open, offeredSlots])
 
 	function handleAccept() {
 		if (!request || acceptQuote.isPending) return
+		if (offeredSlots.length > 0 && !selectedSlot) {
+			toast.error("Choose one of the proposed times before accepting")
+			return
+		}
 		const isRen = request.sessionMode === "remote"
-		acceptQuote.mutate(request.id, {
-			onSuccess: () => {
-				toast.success(
-					isRen
-						? "Quote accepted — your REN meeting is scheduled"
-						: "Quote accepted — visit your notary for in-person signing"
-				)
-				onOpenChange(false)
-				onResponded?.()
+		acceptQuote.mutate(
+			{
+				id: request.id,
+				...(selectedSlot ? { selectedSlot } : {}),
 			},
-			onError: err => {
-				toast.error(err instanceof Error ? err.message : "Could not accept quote")
-			},
-		})
+			{
+				onSuccess: () => {
+					toast.success(
+						isRen
+							? "Quote accepted — your REN meeting is scheduled"
+							: "Quote accepted — visit your notary for in-person signing"
+					)
+					onOpenChange(false)
+					onResponded?.()
+				},
+				onError: err => {
+					toast.error(err instanceof Error ? err.message : "Could not accept quote")
+				},
+			}
+		)
 	}
 
 	function handleDecline(e: React.FormEvent) {
@@ -102,18 +126,45 @@ export function DocumentReviewQuoteDialog({
 					<DialogDescription>
 						{mode === "decline"
 							? "Tell your notary why you are declining this quote."
-							: `Your notary reviewed your document and proposed the following fees and ${scheduleLabel} time.`}
+							: `Your notary reviewed your document and proposed fees plus ${offeredSlots.length || "optional"} ${scheduleLabel} time${offeredSlots.length === 1 ? "" : "s"}.`}
 					</DialogDescription>
 				</DialogHeader>
 
 				{mode === "review" ? (
 					<div className="space-y-4">
-						{request?.quoteScheduledAt ? (
-							<div className="bg-muted/50 rounded-lg p-3 text-sm">
-								<p className="text-muted-foreground mb-1 text-xs font-medium">
-									Proposed {scheduleLabel}
+						{offeredSlots.length > 0 ? (
+							<div className="space-y-2">
+								<p className="text-muted-foreground text-xs font-medium">
+									Choose your preferred {scheduleLabel} time
 								</p>
-								<p>{formatSlotIso(request.quoteScheduledAt)}</p>
+								<div className="space-y-2">
+									{offeredSlots.map((slot, index) => {
+										const active = selectedSlot === slot
+										return (
+											<button
+												key={slot}
+												type="button"
+												onClick={() => setSelectedSlot(slot)}
+												className={cn(
+													"hover:bg-muted/60 flex w-full items-center gap-3 rounded-lg border p-3 text-left text-sm transition-colors",
+													active && "border-primary bg-primary/5 ring-primary/30 ring-1"
+												)}
+											>
+												<span
+													className={cn(
+														"flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold",
+														active
+															? "border-primary bg-primary text-primary-foreground"
+															: "bg-background text-muted-foreground"
+													)}
+												>
+													{index + 1}
+												</span>
+												<span className="font-medium">{formatSlotIso(slot)}</span>
+											</button>
+										)
+									})}
+								</div>
 							</div>
 						) : (
 							<div className="bg-muted/50 rounded-lg p-3 text-sm">

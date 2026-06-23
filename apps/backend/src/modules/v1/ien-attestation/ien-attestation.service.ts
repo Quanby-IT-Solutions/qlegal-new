@@ -556,6 +556,20 @@ export class IenAttestationService {
 	 * Resolve by ENP + file id (see `MeetingSignersService.loadQuicksignProjectForDocument`).
 	 */
 	private async loadProjectForAppointmentDocument(apt: AppointmentRow, documentFileId: string) {
+		if (apt.id) {
+			const [byAppointment] = await db
+				.select()
+				.from(quicksignProjects)
+				.where(
+					and(
+						eq(quicksignProjects.appointmentId, apt.id),
+						eq(quicksignProjects.documentFileObjectId, documentFileId)
+					)
+				)
+				.limit(1)
+			if (byAppointment) return byAppointment
+		}
+
 		const [project] = await db
 			.select()
 			.from(quicksignProjects)

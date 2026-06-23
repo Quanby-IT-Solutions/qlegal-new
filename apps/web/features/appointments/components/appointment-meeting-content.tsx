@@ -22,6 +22,13 @@ import {
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
@@ -55,6 +62,7 @@ import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/live
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { EnbSigningModal } from "./meeting/dialogs/enb-signing-modal"
+import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { NotarialAttestationDialog } from "./meeting/dialogs/notarial-attestation-dialog"
 import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
 import { SignConfirmDialog } from "./meeting/dialogs/sign-confirm-dialog"
@@ -119,6 +127,7 @@ export function AppointmentMeetingContent({
 	const startEnbSigning = useStartMeetingEnbSigningMutation(appointmentId)
 	const signEnbEntry = useSignMeetingEnbEntryMutation(appointmentId)
 	const [enbModalOpen, setEnbModalOpen] = React.useState(false)
+	const [enbHandoffOpen, setEnbHandoffOpen] = React.useState(false)
 	const [signingEnbRequestId, setSigningEnbRequestId] = React.useState<string | null>(null)
 	const [enpAttestationOpen, setEnpAttestationOpen] = React.useState(false)
 	const [enpAttestationAcknowledged, setEnpAttestationAcknowledged] = React.useState(false)
@@ -130,6 +139,10 @@ export function AppointmentMeetingContent({
 	const enbSigningComplete = enbSigningStatus === "completed"
 	const enbSigningBlocked = !enbSigningComplete
 	const myEnbPending = enbSigningData?.myPending ?? []
+	const principalEnbUrl = React.useMemo(() => {
+		if (typeof window === "undefined") return ""
+		return `${window.location.origin}/appointments/${appointmentId}/enb-sign`
+	}, [appointmentId])
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
 	const documentSigning = useDocumentSigning(appointmentId, isEnp)
 	const plotDialogOpen = Boolean(documentSigning.plotConfirmDocumentId)
@@ -381,7 +394,7 @@ export function AppointmentMeetingContent({
 			if (myEnbPending.length > 0) setEnbModalOpen(true)
 		} else {
 			toast.success(
-				"Notarization complete. Principals were emailed a direct link to sign the notarial book."
+				"Notarization started. Principals can scan the QR code or use the email link to sign the notarial book."
 			)
 		}
 	}
@@ -706,6 +719,16 @@ export function AppointmentMeetingContent({
 										: "Complete notarization"}
 							</Button>
 						) : null}
+						{isEnp && enbSigningStatus === "active" && !enbSigningComplete ? (
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() => setEnbHandoffOpen(true)}
+								title="Show QR code and signing link for in-person principals"
+							>
+								QR / signing link
+							</Button>
+						) : null}
 						{isEnp ? (
 							<Button
 								variant="destructive"
@@ -950,6 +973,18 @@ export function AppointmentMeetingContent({
 				description="Before completing notarization and opening ENB signing, read and confirm the legal statement below."
 				onConfirm={() => void onConfirmEnpAttestation()}
 			/>
+
+			<Dialog open={enbHandoffOpen} onOpenChange={setEnbHandoffOpen}>
+				<DialogContent className="max-w-sm">
+					<DialogHeader>
+						<DialogTitle>Principal notarial book signing</DialogTitle>
+						<DialogDescription>
+							Share this with principals who are in the room — no need to open email.
+						</DialogDescription>
+					</DialogHeader>
+					<EnbPrincipalHandoffPanel signUrl={principalEnbUrl} principalLabel="the principal" />
+				</DialogContent>
+			</Dialog>
 
 			<EnbSigningModal
 				open={enbModalOpen && myEnbPending.length > 0}
