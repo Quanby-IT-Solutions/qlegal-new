@@ -1082,21 +1082,21 @@ export class QuicksignService {
 
 		const signingComplete = allSigned || dcCompleted || row.status === "completed"
 
-		if (signingComplete) {
+		if (signingComplete && row.status !== "completed") {
 			const now = new Date()
-			if (row.status !== "completed") {
-				await db
-					.update(quicksignProjects)
-					.set({ status: "completed", completedAt: now, updatedAt: now })
-					.where(eq(quicksignProjects.id, row.id))
-			}
-			if (!row.notarizedPdfEmailedAt) {
-				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(row.id)
-			}
-			this.notarizedArchive.scheduleArchiveToS3(row.id)
+			await db
+				.update(quicksignProjects)
+				.set({ status: "completed", completedAt: now, updatedAt: now })
+				.where(eq(quicksignProjects.id, row.id))
 		}
 
 		if (!appointmentId) {
+			if (signingComplete) {
+				if (!row.notarizedPdfEmailedAt) {
+					this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(row.id)
+				}
+				this.notarizedArchive.scheduleArchiveToS3(row.id)
+			}
 			return {
 				signingComplete,
 				registrySynced: false,
@@ -1105,25 +1105,7 @@ export class QuicksignService {
 
 		let registrySynced = await this.hasRegistryActForAppointment(appointmentId, row.enpUserId)
 
-		let shouldSyncRegistry = (dcCompleted || allSigned) && !registrySynced
-		if (shouldSyncRegistry && appointmentId) {
-			const [apt] = await db
-				.select({
-					kind: appointments.kind,
-					sessionMode: appointments.sessionMode,
-					enbSigningStatus: appointments.enbSigningStatus,
-				})
-				.from(appointments)
-				.where(eq(appointments.id, appointmentId))
-				.limit(1)
-			const isIenLiveQuicksign =
-				apt?.kind === "quicksign" &&
-				apt?.sessionMode === "in_person" &&
-				effectiveSigningMode !== "pre_signed"
-			if (isIenLiveQuicksign && apt.enbSigningStatus === "not_started") {
-				shouldSyncRegistry = false
-			}
-		}
+		const shouldSyncRegistry = (dcCompleted || allSigned) && !registrySynced
 
 		if (shouldSyncRegistry) {
 			try {
@@ -1145,6 +1127,13 @@ export class QuicksignService {
 					`QuickSign registry populate for appointment ${appointmentId}: ${msg.slice(0, 280)}`
 				)
 			}
+		}
+
+		if (signingComplete) {
+			if (!row.notarizedPdfEmailedAt) {
+				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(row.id)
+			}
+			this.notarizedArchive.scheduleArchiveToS3(row.id)
 		}
 
 		return {
