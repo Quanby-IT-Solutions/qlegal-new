@@ -73,7 +73,7 @@ export function RegistryFiltersToolbar({
 			<div className="grid gap-3 lg:grid-cols-[minmax(12rem,1.4fr)_minmax(11rem,1fr)_minmax(9rem,0.8fr)_minmax(9rem,0.8fr)] lg:items-end">
 				<FilterField label="Search">
 					<Input
-						placeholder="Entry no., document, NRID…"
+						placeholder="Doc no., entry no., document, NRID…"
 						value={search}
 						onChange={e => onSearchChange(e.target.value)}
 						className="h-9"

@@ -1408,8 +1408,14 @@ export const documentReviewRequests = createTable(
 		/** When the ENP sent a per-document quote to the client (REN). */
 		quoteSentAt: t.timestamp("quote_sent_at"),
 		quoteNotes: t.text("quote_notes"),
-		/** Proposed meeting time bundled with the quote. */
+	/** Proposed meeting time bundled with the quote (legacy single slot; set when client accepts). */
 		quoteScheduledAt: t.timestamp("quote_scheduled_at"),
+		/** Up to five ISO timestamps the ENP offers; client picks one when accepting the quote. */
+		quoteProposedSlots: t
+			.jsonb("quote_proposed_slots")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<string[]>(),
 		quoteDurationMinutes: t.integer("quote_duration_minutes"),
 		/** When approved, the appointment row that was auto-created */
 		approvedAppointmentId: t

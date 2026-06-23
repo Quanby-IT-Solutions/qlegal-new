@@ -12,6 +12,7 @@ import {
 
 import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
 import {
+	isDoconchainProjectCompleted,
 	parseDoconchainProjectDetailsBody,
 	type DoconchainProjectDetailsSnapshot,
 } from "./doconchain-project-details.js"
@@ -131,6 +132,15 @@ const DC_NOTARIZED_FILE_TYPE_PRIORITY = ["Document Completed", "Document Certifi
 const DC_GENERAL_FILE_TYPE_PRIORITY = [
 	"Document Completed",
 	"Document Certification",
+	"Original With Signature And QR",
+	"Original",
+] as const
+
+/** Vault `GET /vault/items/{uuid}` when `status` is Completed — staging API2 often exposes sealed PDF as Original With Signature. */
+const DC_VAULT_COMPLETED_FILE_TYPE_PRIORITY = [
+	"Document Completed",
+	"Document Certification",
+	"Original With Signature",
 	"Original With Signature And QR",
 	"Original",
 ] as const
@@ -1153,6 +1163,14 @@ export class DoconchainAdapterService {
 			/* use raw */
 		}
 		const p = path.toLowerCase()
+		// Vault `GET /vault/items/{uuid}` completed rows expose sealed PDFs under these S3 key shapes.
+		if (
+			/originalwithsignature|withsignatureandqr|documentcompleted|document[.\-_]?completed|-protect\.pdf/.test(
+				p
+			)
+		) {
+			return false
+		}
 		if (!p.includes("file-reference-")) return false
 		// Staging S3 keys use `DocumentCompleted` / `-Protect.pdf` (no dot/hyphen between words).
 		if (
@@ -1199,6 +1217,19 @@ export class DoconchainAdapterService {
 			DC_NOTARIZED_FILE_TYPE_PRIORITY
 		)
 		if (fromFiles) return fromFiles
+
+		if (this.vaultItemStrictlyCompleted(record)) {
+			const fromCompletedVault = this.extractPdfUrlFromDcFilesByTypePriority(
+				record.files,
+				DC_VAULT_COMPLETED_FILE_TYPE_PRIORITY
+			)
+			if (fromCompletedVault) return fromCompletedVault
+			const topUrl = typeof record.url === "string" ? record.url.trim() : ""
+			if (topUrl.startsWith("http") && !this.isLikelyPreSealVaultPdfUrl(topUrl)) {
+				return topUrl
+			}
+		}
+
 		const topUrl = typeof record.url === "string" ? record.url.trim() : ""
 		if (topUrl.startsWith("http") && !this.isLikelyInterimSignedWithoutNotarialSeal(topUrl)) {
 			return topUrl
@@ -1265,21 +1296,16 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * `GET /api/v2/projects/{uuid}?user_type=ENTERPRISE_API` (and legacy `/projects/...`) — staging often omits `url` on vault detail
-	 * but still exposes the sealed file on the enterprise **project** resource.
+	 * `GET /my/projects/{uuid}` (enterprise API), `/api/v2/projects/{uuid}`, or legacy `/projects/...` —
+	 * staging often omits `url` on vault detail but still exposes the sealed file on the project resource.
 	 */
 	private async tryFetchSignedPdfUrlFromProjectGet(
 		token: string,
 		apiBaseUrl: string,
 		projectUuid: string
 	): Promise<string | undefined> {
-		const root = apiBaseUrl.trim().replace(/\/$/, "")
-		const apiPrefix = this.doconchainApiV2Prefix(apiBaseUrl)
-		const enc = encodeURIComponent(projectUuid.trim())
-		const qs = new URLSearchParams({ user_type: "ENTERPRISE_API" }).toString()
 		const vaultRoot = this.doconchainVaultListHostRoot(apiBaseUrl)
-		const urls = [`${apiPrefix}/projects/${enc}?${qs}`, `${root}/projects/${enc}?${qs}`]
-		for (const url of urls) {
+		for (const url of this.buildDoconchainProjectGetCandidateUrls(apiBaseUrl, projectUuid)) {
 			let res: Response
 			try {
 				res = await fetch(url, {
@@ -1301,35 +1327,34 @@ export class DoconchainAdapterService {
 			} catch {
 				continue
 			}
-			const data = (parsed as { data?: unknown }).data
-			const record =
-				data && typeof data === "object" && !Array.isArray(data)
-					? (data as Record<string, unknown>)
-					: typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-						? (parsed as Record<string, unknown>)
-						: null
-			if (record) {
-				const fromNotarizedTypes = this.extractNotarizedPdfUrlFromProjectRecord(record)
-				if (fromNotarizedTypes?.startsWith("http")) return fromNotarizedTypes
-				const fromGeneralTypes = this.extractPdfUrlFromDcFilesByTypePriority(
-					record.files,
-					DC_GENERAL_FILE_TYPE_PRIORITY
-				)
-				const fromRecord =
-					fromGeneralTypes ??
-					this.extractVaultDocumentUrlDeep(record, 10, vaultRoot) ??
-					this.extractVaultDocumentUrl(record)
-				const fromTree = this.extractVaultDocumentUrlDeep(parsed, 12, vaultRoot)
-				const picked = this.pickPreferredVaultPdfUrl([fromRecord, fromTree])
-				if (picked?.startsWith("http")) return picked
+			const record = this.extractProjectGetRecord(parsed)
+			if (!record) continue
+			const fromNotarizedTypes = this.extractNotarizedPdfUrlFromProjectRecord(record)
+			if (fromNotarizedTypes?.startsWith("http")) return fromNotarizedTypes
+			const typePriority = this.isDoconchainProjectRecordCompleted(record)
+				? DC_VAULT_COMPLETED_FILE_TYPE_PRIORITY
+				: DC_GENERAL_FILE_TYPE_PRIORITY
+			const fromGeneralTypes = this.extractPdfUrlFromDcFilesByTypePriority(record.files, typePriority)
+			const fromRecord =
+				fromGeneralTypes ??
+				this.extractVaultDocumentUrlDeep(record, 10, vaultRoot) ??
+				this.extractVaultDocumentUrl(record)
+			const fromTree = this.extractVaultDocumentUrlDeep(parsed, 12, vaultRoot)
+			const picked = this.pickPreferredVaultPdfUrl([fromRecord, fromTree])
+			if (picked?.startsWith("http")) return picked
+			if (this.isDoconchainProjectRecordCompleted(record)) {
+				const topUrl = typeof record.url === "string" ? record.url.trim() : ""
+				if (topUrl.startsWith("http") && !this.isLikelyPreSealVaultPdfUrl(topUrl)) {
+					return topUrl
+				}
 			}
 		}
 		return undefined
 	}
 
 	/**
-	 * `GET /api/v2/projects/{uuid}?user_type=ENTERPRISE_API` — project status, completion time, signers.
-	 * Used when populating the notarial registry on meeting end (no vault/download).
+	 * `GET /my/projects/{uuid}` (enterprise API), `/api/v2/projects/{uuid}`, or legacy `/projects/...` —
+	 * project status, completion time, signers. Used when populating the notarial registry on meeting end.
 	 */
 	async getProjectDetails(args: {
 		token: string
@@ -1344,13 +1369,7 @@ export class DoconchainAdapterService {
 		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
 		if (!baseUrl || !projectUuid || token.startsWith("mock_dc_token_")) return null
 
-		const root = baseUrl.replace(/\/$/, "")
-		const apiPrefix = this.doconchainApiV2Prefix(baseUrl)
-		const enc = encodeURIComponent(projectUuid)
-		const qs = new URLSearchParams({ user_type: "ENTERPRISE_API" }).toString()
-		const urls = [`${apiPrefix}/projects/${enc}?${qs}`, `${root}/projects/${enc}?${qs}`]
-
-		for (const url of urls) {
+		for (const url of this.buildDoconchainProjectGetCandidateUrls(baseUrl, projectUuid)) {
 			let res: Response
 			try {
 				res = await fetch(url, {
@@ -1369,18 +1388,13 @@ export class DoconchainAdapterService {
 		return null
 	}
 
-	/** Project GET: `Document Completed` / `Document Certification` only (not sign-only `file-reference-*-BXQ`). */
+	/** Project GET: `Document Completed` / vault-completed types — not sign-only `file-reference-*-BXQ`. */
 	async tryFetchSealedPdfUrlFromProjectGet(
 		token: string,
 		apiBaseUrl: string,
 		projectUuid: string
 	): Promise<string | undefined> {
-		const baseUrl = apiBaseUrl.trim().replace(/\/$/, "")
-		const apiPrefix = this.doconchainApiV2Prefix(apiBaseUrl)
-		const enc = encodeURIComponent(projectUuid.trim())
-		const qs = new URLSearchParams({ user_type: "ENTERPRISE_API" }).toString()
-		const urls = [`${apiPrefix}/projects/${enc}?${qs}`, `${baseUrl}/projects/${enc}?${qs}`]
-		for (const url of urls) {
+		for (const url of this.buildDoconchainProjectGetCandidateUrls(apiBaseUrl, projectUuid)) {
 			let res: Response
 			try {
 				res = await fetch(url, {
@@ -1396,17 +1410,21 @@ export class DoconchainAdapterService {
 			} catch {
 				continue
 			}
-			const data = (parsed as { data?: unknown }).data
-			const record =
-				data && typeof data === "object" && !Array.isArray(data)
-					? (data as Record<string, unknown>)
-					: typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-						? (parsed as Record<string, unknown>)
-						: null
+			const record = this.extractProjectGetRecord(parsed)
 			if (!record) continue
 			const hit = this.extractNotarizedPdfUrlFromProjectRecord(record)
-			// Typed `files[]` entries (`Document Completed`, etc.) are authoritative — do not re-filter by URL shape.
 			if (hit?.startsWith("http")) return hit
+			if (this.isDoconchainProjectRecordCompleted(record)) {
+				const fromCompleted = this.extractPdfUrlFromDcFilesByTypePriority(
+					record.files,
+					DC_VAULT_COMPLETED_FILE_TYPE_PRIORITY
+				)
+				if (fromCompleted?.startsWith("http")) return fromCompleted
+				const topUrl = typeof record.url === "string" ? record.url.trim() : ""
+				if (topUrl.startsWith("http") && !this.isLikelyPreSealVaultPdfUrl(topUrl)) {
+					return topUrl
+				}
+			}
 		}
 		return undefined
 	}
@@ -1426,6 +1444,44 @@ export class DoconchainAdapterService {
 		const u = apiUrl.trim().replace(/\/+$/, "")
 		if (/\/api\/v2$/i.test(u)) return u
 		return `${u}/api/v2`
+	}
+
+	/**
+	 * Enterprise “Get Specific Project” candidates — published as `GET /my/projects/{uuid}?user_type=ENTERPRISE_API`
+	 * on `stg-api2.doconchain.com`, with legacy `/api/v2/projects/...` fallbacks on older stacks.
+	 */
+	private buildDoconchainProjectGetCandidateUrls(apiBaseUrl: string, projectUuid: string): string[] {
+		const baseUrl = apiBaseUrl.trim().replace(/\/$/, "")
+		const apiPrefix = this.doconchainApiV2Prefix(apiBaseUrl)
+		const listHost = this.doconchainVaultListHostRoot(apiBaseUrl)
+		const enc = encodeURIComponent(projectUuid.trim())
+		const qs = new URLSearchParams({ user_type: "ENTERPRISE_API" }).toString()
+		return [
+			`${listHost}/my/projects/${enc}?${qs}`,
+			`${apiPrefix}/projects/${enc}?${qs}`,
+			`${baseUrl}/projects/${enc}?${qs}`,
+		]
+	}
+
+	private extractProjectGetRecord(parsed: unknown): Record<string, unknown> | null {
+		const data = (parsed as { data?: unknown }).data
+		if (data && typeof data === "object" && !Array.isArray(data)) {
+			return data as Record<string, unknown>
+		}
+		if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+			return parsed as Record<string, unknown>
+		}
+		return null
+	}
+
+	private isDoconchainProjectRecordCompleted(record: Record<string, unknown>): boolean {
+		const status = String(record.status ?? record.project_status ?? record.projectStatus ?? "")
+			.trim()
+			.toUpperCase()
+			.replace(/\s+/g, "_")
+		if (status === "COMPLETED" || status === "COMPLETE") return true
+		if (record.completed_at || record.completedAt) return true
+		return false
 	}
 
 	/**
@@ -1469,8 +1525,25 @@ export class DoconchainAdapterService {
 	}
 
 	/**
+	 * `GET /vault/items/{uuid}?user_type=ENTERPRISE_API` — true when DocOnChain reports the project as completed in vault.
+	 */
+	async hasCompletedVaultDetailForProject(token: string, projectUuid: string): Promise<boolean> {
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl || !projectUuid.trim() || token.startsWith("mock_dc_token_")) return false
+		try {
+			const res = await this.vaultDetailFetch(token, baseUrl, projectUuid.trim())
+			if (!res.ok) return false
+			const body = await res.text()
+			const data = this.parseVaultDetailData(body)
+			return Boolean(data && this.vaultItemStrictlyCompleted(data))
+		} catch {
+			return false
+		}
+	}
+
+	/**
 	 * Meeting poll: DocOnChain has published the sealed notarized PDF (not a sign-only interim copy).
-	 * True when project GET exposes `Document Completed` / `Document Certification`, or vault has a completed row.
+	 * True when project GET exposes sealed file types, or project/vault status is COMPLETED.
 	 */
 	async isSealedNotarizedPdfPublished(args: {
 		token: string
@@ -1486,6 +1559,11 @@ export class DoconchainAdapterService {
 			projectUuid
 		)
 		if (sealedFromProject?.startsWith("http")) return true
+
+		const details = await this.getProjectDetails(args)
+		if (details && isDoconchainProjectCompleted(details)) return true
+
+		if (await this.hasCompletedVaultDetailForProject(args.token, projectUuid)) return true
 
 		return this.hasCompletedVaultListRowForProject(args.token, projectUuid)
 	}
@@ -1981,11 +2059,11 @@ export class DoconchainAdapterService {
 			this.extractNotarizedPdfUrlFromVaultRecord(row) ??
 			this.extractVaultDocumentUrlDeep(row, 8, apiRoot) ??
 			this.extractVaultDocumentUrl(row)
-		if (
-			!url ||
-			this.isLikelyPreSealVaultPdfUrl(url) ||
-			this.isLikelyInterimSignedWithoutNotarialSeal(url)
-		) {
+		const vaultCompleted = this.vaultItemStrictlyCompleted(row)
+		const urlLooksInterim =
+			Boolean(url) &&
+			(this.isLikelyPreSealVaultPdfUrl(url!) || this.isLikelyInterimSignedWithoutNotarialSeal(url!))
+		if (!url || (urlLooksInterim && !vaultCompleted)) {
 			if (
 				url &&
 				(this.isLikelyPreSealVaultPdfUrl(url) || this.isLikelyInterimSignedWithoutNotarialSeal(url))

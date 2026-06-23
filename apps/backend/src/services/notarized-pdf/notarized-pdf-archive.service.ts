@@ -560,6 +560,7 @@ export class NotarizedPdfArchiveService {
 			bookNo: act.bookNo,
 			pageNo: act.pageNo,
 			executedAt: act.executedAt,
+			actNumber: act.actNumber,
 			entryNumber,
 		})
 	}

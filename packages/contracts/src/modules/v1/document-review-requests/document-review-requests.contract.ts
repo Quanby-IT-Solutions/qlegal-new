@@ -8,6 +8,7 @@ import {
 	ApproveDocumentReviewRequestSchema,
 	CreateDocumentReviewRequestSchema,
 	DeclineDocumentReviewQuoteSchema,
+	AcceptDocumentReviewQuoteSchema,
 	DocumentReviewRequestIdSchema,
 	DocumentReviewRequestSchema,
 	RejectDocumentReviewRequestSchema,
@@ -71,7 +72,7 @@ export const documentReviewRequestsContract = {
 			summary: "Client accepts the ENP quote (REN meeting or IEN QuickSign)",
 			tags: ["Document Review Requests"],
 		})
-		.input(DocumentReviewRequestIdSchema)
+		.input(AcceptDocumentReviewQuoteSchema)
 		.output(AcceptDocumentReviewQuoteResponseSchema),
 
 	declineQuote: oc

@@ -74,6 +74,7 @@ import {
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-adapter.service"
 import { defaultScAddress } from "@/services/sc-registry/supreme-court-client.js"
 import { db } from "@/common/database/database.client"
@@ -86,6 +87,7 @@ import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
 
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
+import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
 	"deed_of_sale",
@@ -311,8 +313,6 @@ function mergeDocumentCodeIntoDescription(
 }
 
 function entryNumberForRow(row: typeof registryActs.$inferSelect): string {
-	const stored = row.entryNumber?.trim()
-	if (stored) return stored
 	return formatEnbEntryNumber({
 		actNumber: row.actNumber,
 		pageNo: row.pageNo,
@@ -326,8 +326,6 @@ function entryNumberForActFields(row: {
 	pageNo: string | null
 	executedAt: Date
 }): string {
-	const stored = row.entryNumber?.trim()
-	if (stored) return stored
 	return formatEnbEntryNumber({
 		actNumber: row.actNumber,
 		pageNo: row.pageNo,
@@ -374,6 +372,7 @@ function rowToAct(
 		notarizationLocation: null,
 		principalEnbSignatures: [],
 		ienNotarialAttestations: [],
+		partyIdentityEvidence: [],
 		enbAccessRequests: [],
 		createdAt: row.createdAt,
 		updatedAt: row.updatedAt,
@@ -389,7 +388,8 @@ export class RegistryService {
 		private readonly dc: DoconchainAdapterService,
 		private readonly files: FilesService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
-		private readonly enbBackup: EnbBackupService
+		private readonly enbBackup: EnbBackupService,
+		private readonly hypervergeKycLogs: HypervergeKycLogsService
 	) {}
 
 	private scheduleEnbBackup(actId: string): void {
@@ -1120,7 +1120,11 @@ export class RegistryService {
 		const withSignatures = await this.attachPrincipalEnbSignatures(acts)
 		const withIenAttestations = await this.attachIenNotarialAttestations(withSignatures)
 		const withLocations = await this.attachNotarizationLocations(withIenAttestations)
-		return this.attachEnbAccessRequests(enpUserId, withLocations)
+		const withIdentityEvidence = await resolvePartyIdentityEvidenceForActs(
+			withLocations,
+			this.hypervergeKycLogs
+		)
+		return this.attachEnbAccessRequests(enpUserId, withIdentityEvidence)
 	}
 
 	private async attachEnbAccessRequests(
@@ -1166,8 +1170,15 @@ export class RegistryService {
 		const [withSignatures] = await this.attachPrincipalEnbSignatures([act])
 		const base = withSignatures ?? act
 		const [withIen] = await this.attachIenNotarialAttestations([base])
-		const [enriched] = await this.attachNotarizationLocations([withIen ?? base])
-		return enriched ?? withIen ?? base
+		const enrichedBase = withIen ?? base
+		const [withLocation] = await this.attachNotarizationLocations([enrichedBase])
+		const withLocationBase = withLocation ?? enrichedBase
+		const [withIdentity] = await resolvePartyIdentityEvidenceForActs(
+			[withLocationBase],
+			this.hypervergeKycLogs
+		)
+		const [withAccess] = await this.attachEnbAccessRequests(enpUserId, [withIdentity ?? withLocationBase])
+		return withAccess ?? withIdentity ?? withLocationBase
 	}
 
 	private async attachNotarizationLocations(acts: RegistryAct[]): Promise<RegistryAct[]> {

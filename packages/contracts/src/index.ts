@@ -201,6 +201,7 @@ export type {
 	NotarialAttestationSigningMode,
 } from "./modules/v1/ien-attestation/notarial-attestation-texts.js"
 export type {
+	AcceptDocumentReviewQuote,
 	AcceptDocumentReviewQuoteResponse,
 	AdvanceDocumentReviewQuicksignResponse,
 	ApproveDocumentReviewQuicksignBootstrap,

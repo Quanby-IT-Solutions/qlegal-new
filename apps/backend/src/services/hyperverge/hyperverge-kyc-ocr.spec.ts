@@ -1,6 +1,7 @@
 import {
 	extractExpiryDateFromLogs,
 	extractExpiryDateFromOcr,
+	extractIdTypeFromLogs,
 	findExpiryDateInNode,
 	normalizeExpiryToYmd,
 	pickOcrFieldsFromLogs,
@@ -60,6 +61,50 @@ describe("hyperverge-kyc-ocr", () => {
 				},
 			}
 			expect(extractExpiryDateFromLogs(logs)).toBe("2031-11-20")
+		})
+	})
+
+	describe("extractIdTypeFromLogs", () => {
+		it("reads document type from OCR fields", () => {
+			const logs = {
+				status: "success",
+				result: {
+					results: [
+						{
+							module: "id_validation",
+							fieldsExtracted: {
+								documentType: "passport",
+							},
+						},
+					],
+				},
+			}
+			expect(extractIdTypeFromLogs(logs)).toBe("passport")
+		})
+
+		it("infers ID type from specific module name when OCR has no type field", () => {
+			const logs = {
+				status: "success",
+				result: {
+					results: [{ module: "philippines_drivers_license", fieldsExtracted: { fullName: "DOE" } }],
+				},
+			}
+			expect(extractIdTypeFromLogs(logs)).toBe("philippines_drivers_license")
+		})
+
+		it("ignores generic HyperVerge validation module names", () => {
+			const logs = {
+				status: "success",
+				result: {
+					results: [
+						{
+							module: "ID Card Validation front",
+							fieldsExtracted: { fullName: "Christian Montesor" },
+						},
+					],
+				},
+			}
+			expect(extractIdTypeFromLogs(logs)).toBeNull()
 		})
 	})
 

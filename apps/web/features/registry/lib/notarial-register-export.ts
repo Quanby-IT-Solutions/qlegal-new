@@ -81,91 +81,38 @@ function formatWitnessNameAddress(witnesses: string[], fallbackAddress: string |
 }
 
 function formatCompetentEvidenceOfIdentity(act: RegistryAct): string {
+	const evidence = act.partyIdentityEvidence ?? []
+	if (evidence.length > 0) {
+		return evidence.map(row => `${row.name}: ${row.governmentIdType}`).join("; ")
+	}
+
 	const parts: string[] = []
 	for (const p of act.principals) {
-		const role = p.role.trim()
-		const evidence =
-			role && !/\bwitness\b/i.test(role) ? role : "Competent evidence of identity on file"
-		parts.push(`${p.name.trim()}: ${evidence}`)
+		parts.push(`${p.name.trim()}: —`)
 	}
 	for (const w of act.witnesses) {
 		const name = w.trim()
-		if (name) parts.push(`${name}: Competent evidence of identity on file`)
+		if (name) parts.push(`${name}: —`)
 	}
 	return parts.length > 0 ? parts.join("; ") : "—"
 }
 
 function resolveFeeColumn(act: RegistryAct): string {
-	const fee = act.fee > 0 ? `PHP ${act.fee.toLocaleString("en-PH")}` : "PHP 0"
-	if (act.completionStatus === "completed") {
-		return `${fee} — quoted at booking; payment collected before notarization was completed`
-	}
-	if (act.appointmentId) {
-		return `${fee} — fee quoted at booking (payment pending notarization completion)`
-	}
-	return fee
+	return act.fee > 0 ? `PHP ${act.fee.toLocaleString("en-PH")}` : "PHP 0"
 }
 
-/** Col. 8 — parties within the Philippines (or limited extraterritorial performance). */
-function resolveLocationStatement(act: RegistryAct, profile: UserProfile): string {
+/** Col. 8 — parties within the Philippines (Yes) or limited extraterritorial venue (No). */
+function resolvePartiesWithinPhilippines(act: RegistryAct): "Yes" | "No" {
 	const geolocation = act.notarizationLocation?.trim() || act.location?.trim()
-	if (
-		geolocation &&
-		geolocation !== "—" &&
-		!geolocation.startsWith("Book ") &&
-		!/embassy|consular|honorary consul/i.test(geolocation)
-	) {
-		return `The electronic notarial act was executed while all parties concerned were situated within the Philippines (${geolocation}).`
+	if (geolocation && /embassy|consular|honorary consul|extraterritorial/i.test(geolocation)) {
+		return "No"
 	}
-	if (geolocation && /embassy|consular|honorary consul/i.test(geolocation)) {
-		return `Limited extraterritorial performance: ${geolocation}`
-	}
-	const area = profile.commissionArea?.trim() || profile.regionProvinceCity?.trim()
-	if (area) {
-		return `The electronic notarial act was executed while all parties concerned were situated within the Philippines (${area}).`
-	}
-	return "The electronic notarial act was executed while all parties concerned were situated within the Philippines (geolocation verified at session lobby)."
+	return "Yes"
 }
 
-function resolveDocumentReferenceNo(act: RegistryAct): string {
-	if (act.nrid !== "—" && !act.nrid.startsWith("NRID-STUB-")) return act.nrid
-	if (act.nrn !== "—") return act.nrn
-	const code = act.documentCode?.trim()
-	if (code) return code
-	const project = act.projectUuid?.trim()
-	if (project) return project
-	return "—"
-}
-
-/** Col. 9 — IEN/REN mode and other circumstances the ENP deems significant. */
-function resolveModeAndCircumstances(act: RegistryAct): string {
-	const parts: string[] = [scNotarizationMode(act.sessionMode)]
-	const ref = resolveDocumentReferenceNo(act)
-	if (ref !== "—") parts.push(`Entry no. on instrument matches ENB: ${ref}`)
-	const enpAck = (act.ienNotarialAttestations ?? []).find(a => a.role === "enp")
-	if (enpAck) {
-		const when = enpAck.confirmedAt ? formatEnbSignatureWhen(enpAck.confirmedAt) : ""
-		parts.push(
-			`ENP attestation (${enpAck.signerName}${when ? `, ${when}` : ""}): ${enpAck.acknowledgmentText}`
-		)
-	}
-	if (act.appointmentPurpose?.trim()) {
-		parts.push(`Booking notes: ${act.appointmentPurpose.trim()}`)
-	}
-	if (act.documentUrl?.trim()) {
-		parts.push("Notarized electronic document and AVRs on file with the ENF")
-	}
-	if (act.scFailureReason?.trim()) {
-		parts.push(`Registry sync note: ${act.scFailureReason.trim()}`)
-	} else if (act.scSync === "pending" || act.scSync === "not_started") {
-		parts.push("Pending Supreme Court NENR sync")
-	}
-	if (act.actType === "protest") {
-		parts.push(
-			"Protest of draft/bill/note: full proceedings recorded in ENB protest proceedings (demand, presentation, notices)"
-		)
-	}
-	return parts.join("; ")
+/** Col. 9 — IEN or REN only. */
+function resolveNotarizationModeColumn(act: RegistryAct): string {
+	return scNotarizationMode(act.sessionMode)
 }
 
 /** Col. 10 — reasons and circumstances for not completing the electronic notarial act. */
@@ -253,8 +200,8 @@ function registerRowCells(act: RegistryAct, profile: UserProfile): string[] {
 		auto(formatWitnessNameAddress(act.witnesses, addressFallback)),
 		auto(formatCompetentEvidenceOfIdentity(act)),
 		auto(resolveFeeColumn(act)),
-		manual(resolveLocationStatement(act, profile)),
-		auto(resolveModeAndCircumstances(act)),
+		manual(resolvePartiesWithinPhilippines(act)),
+		auto(resolveNotarizationModeColumn(act)),
 		auto(resolveIncompleteColumn(act)),
 		auto(resolveInspectCopyColumn(act)),
 	]
@@ -511,7 +458,7 @@ export function buildNotarialRegisterHtml(
         <th>NAME AND ADDRESS OF EACH PRINCIPAL</th>
         <th>NAME AND ADDRESS OF EACH WITNESS (IF ANY)</th>
         <th>COMPETENT EVIDENCE OF IDENTITY (PRINCIPALS AND WITNESSES)</th>
-        <th>FEE CHARGED<br /><span style="font-weight:400;font-size:5pt;">Quoted at booking; payment collected before completion</span></th>
+        <th>FEE CHARGED</th>
         <th>STATEMENT: PARTIES WITHIN THE PHILIPPINES OR LIMITED EXTRATERRITORIAL VENUE</th>
         <th>MODE OF NOTARIZATION (IEN/REN) AND OTHER SIGNIFICANT CIRCUMSTANCES</th>
         <th>REASONS AND CIRCUMSTANCES FOR NOT COMPLETING THE ACT</th>

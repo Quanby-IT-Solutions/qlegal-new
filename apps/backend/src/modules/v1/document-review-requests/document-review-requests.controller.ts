@@ -114,7 +114,7 @@ export class DocumentReviewRequestsController {
 		return implement(v1.documentReviewRequest.acceptQuote).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session, req)
-			return this.service.acceptQuote(qlegal, input.id)
+			return this.service.acceptQuote(qlegal, input)
 		})
 	}
 

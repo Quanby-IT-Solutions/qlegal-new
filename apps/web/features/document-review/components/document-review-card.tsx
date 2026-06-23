@@ -434,15 +434,26 @@ export function DocumentReviewCard({
 						<p className="font-medium">
 							{isEnp ? "Awaiting client acceptance" : "Quote ready for your review"}
 						</p>
-						<p className="text-muted-foreground mt-0.5">
-							{r.sessionMode === "remote"
-								? r.quoteScheduledAt
-									? `Proposed meeting ${formatSlotIso(r.quoteScheduledAt)}`
-									: "Meeting time to be coordinated after acceptance"
-								: r.quoteScheduledAt
-									? `Proposed visit ${formatSlotIso(r.quoteScheduledAt)}`
+						{r.quoteProposedSlots.length > 0 ? (
+							<div className="text-muted-foreground mt-1 space-y-1 text-sm">
+								<p>
+									{r.sessionMode === "remote"
+										? "Proposed meeting times:"
+										: "Proposed visit times:"}
+								</p>
+								<ul className="list-inside list-disc">
+									{r.quoteProposedSlots.map(slot => (
+										<li key={slot}>{formatSlotIso(slot)}</li>
+									))}
+								</ul>
+							</div>
+						) : (
+							<p className="text-muted-foreground mt-0.5">
+								{r.sessionMode === "remote"
+									? "Meeting time to be coordinated after acceptance"
 									: "Visit time to be coordinated after acceptance"}
-						</p>
+							</p>
+						)}
 						{r.quoteNotes ? (
 							<p className="text-muted-foreground mt-1.5 whitespace-pre-wrap">{r.quoteNotes}</p>
 						) : null}
