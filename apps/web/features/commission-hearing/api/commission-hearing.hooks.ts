@@ -231,7 +231,11 @@ export function useCommissionHearingPaymentStatusQuery(hearingRoomId: string | n
 
 export function useCreateCommissionHearingPaymentMutation(hearingRoomId: string) {
 	const queryClient = useQueryClient()
-	return useMutation<CommissionHearingPaymentStatus, Error>({
+	return useMutation<
+		CommissionHearingPaymentStatus,
+		Error,
+		{ paymentOptionCode?: string } | undefined
+	>({
 		mutationFn: async () =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).commissionHearing.createPayment({

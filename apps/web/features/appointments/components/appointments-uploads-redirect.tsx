@@ -17,7 +17,7 @@ export function AppointmentsUploadsRedirect() {
 		if (searchParams.get("tab") !== "uploads") return
 		if (profileQ.isLoading) return
 
-		const isEnp = profile?.role === "enp" || profile?.role === "attorney_enp"
+		const isEnp = profile?.role === "enp"
 		const destination = isEnp ? "/appointments?tab=reviews" : "/find-notary"
 		router.replace(destination)
 	}, [profile?.role, profileQ.isLoading, router, searchParams])

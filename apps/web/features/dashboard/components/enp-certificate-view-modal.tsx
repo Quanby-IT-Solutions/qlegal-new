@@ -4,7 +4,8 @@ import * as React from "react"
 import { Download04FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import {
 	Dialog,
 	DialogContent,
@@ -94,11 +95,14 @@ export function EnpCertificateViewModal({
 						<div className="text-muted-foreground flex h-full min-h-[60vh] flex-col items-center justify-center gap-4 px-6 text-center text-sm">
 							<p>{error}</p>
 							{viewOnQlearnUrl ? (
-								<Button type="button" variant="outline" asChild>
-									<a href={viewOnQlearnUrl} target="_blank" rel="noopener noreferrer">
-										Open certificate on QLearn
-									</a>
-								</Button>
+								<a
+									href={viewOnQlearnUrl}
+									target="_blank"
+									rel="noopener noreferrer"
+									className={cn(buttonVariants({ variant: "outline" }))}
+								>
+									Open certificate on QLearn
+								</a>
 							) : null}
 						</div>
 					) : pdfUrl ? (

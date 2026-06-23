@@ -13,8 +13,8 @@ interface PaymentStatusLike {
 	paid?: boolean
 }
 
-interface TlpeCreatePaymentMutation {
-	mutateAsync: (input?: unknown) => Promise<unknown>
+export interface TlpeCreatePaymentMutation {
+	mutateAsync(input?: { paymentOptionCode?: string }): Promise<unknown>
 	isPending: boolean
 }
 
