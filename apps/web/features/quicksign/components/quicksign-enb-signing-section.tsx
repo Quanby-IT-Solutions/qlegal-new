@@ -26,6 +26,7 @@ import {
 } from "@/features/appointments/api/meeting.hooks"
 import { EnbSigningModal } from "@/features/appointments/components/meeting/dialogs/enb-signing-modal"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
+import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
 import { NotarialAttestationDialog } from "@/features/appointments/components/meeting/dialogs/notarial-attestation-dialog"
 
 import type { NotarizationType } from "../lib/fixtures"
@@ -90,10 +91,7 @@ export function QuicksignEnbSigningSection({
 		return text ?? "Please confirm the notarial certification before completing notarization."
 	}, [attestations?.signingMode, notarizationType])
 
-	const principalEnbUrl = React.useMemo(() => {
-		if (typeof window === "undefined") return ""
-		return `${window.location.origin}/appointments/${appointmentId}/enb-sign`
-	}, [appointmentId])
+	const principalEnbUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
 
 	React.useEffect(() => {
 		if (!documentSigningComplete) return undefined

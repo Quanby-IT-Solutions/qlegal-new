@@ -9,6 +9,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 
 import { MeetingPaymentQrCanvas } from "./meeting-payment-qr"
+import { isLocalhostEnbSignUrl } from "@/features/appointments/lib/enb-sign-page-url"
 
 interface EnbPrincipalHandoffPanelProps {
 	signUrl: string
@@ -37,6 +38,8 @@ export function EnbPrincipalHandoffPanel({
 
 	if (!signUrl) return null
 
+	const linkIsLocalhost = isLocalhostEnbSignUrl(signUrl)
+
 	return (
 		<div className="bg-muted/40 space-y-3 rounded-lg border p-3">
 			<div className="space-y-1">
@@ -46,6 +49,14 @@ export function EnbPrincipalHandoffPanel({
 					<strong className="text-foreground">Open signing page</strong> on their phone. We still
 					send the link by email as a backup.
 				</p>
+				{linkIsLocalhost ? (
+					<p className="text-amber-600 dark:text-amber-500 text-xs leading-relaxed">
+						This link uses localhost — it will not work on the principal&apos;s phone. Set{" "}
+						<code className="text-[11px]">NEXT_PUBLIC_APP_URL</code> in{" "}
+						<code className="text-[11px]">apps/web/.env</code> to a URL their device can reach
+						(same Wi‑Fi LAN or ngrok), then restart the web app.
+					</p>
+				) : null}
 			</div>
 
 			<MeetingPaymentQrCanvas

@@ -54,6 +54,7 @@ import {
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
+import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
 import { uploadMeetingRecordingFile } from "@/features/appointments/lib/upload-appointment-file"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { env } from "@/env"
@@ -145,10 +146,7 @@ export function AppointmentMeetingContent({
 	const enbSigningComplete = enbSigningStatus === "completed"
 	const enbSigningBlocked = !enbSigningComplete
 	const myEnbPending = enbSigningData?.myPending ?? []
-	const principalEnbUrl = React.useMemo(() => {
-		if (typeof window === "undefined") return ""
-		return `${window.location.origin}/appointments/${appointmentId}/enb-sign`
-	}, [appointmentId])
+	const principalEnbUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
 	const documentSigning = useDocumentSigning(appointmentId, isEnp)
 	const plotDialogOpen = Boolean(documentSigning.plotConfirmDocumentId)
