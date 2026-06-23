@@ -3,20 +3,19 @@
 import * as React from "react"
 import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-
 import { useQuery } from "@tanstack/react-query"
 
 import type { DocumentReviewRequest, QuicksignProject, SigningMode } from "@repo/contracts"
 
+import { orpc } from "@/services/orpc/client"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
 import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
-import { orpc } from "@/services/orpc/client"
+
+import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
 
 /** OpenAPI client typing is looser than the contract router. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
-
-import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
 
 interface ReviewQueueSignedDocumentsProps {
 	reviewRequestId: string
@@ -73,7 +72,7 @@ function ReviewQueueSignedDocumentRow({
 	const label = title.trim() || `Document ${index}`
 
 	return (
-		<div className="space-y-2 rounded-md border border-green-500/20 bg-background/60 p-3">
+		<div className="bg-background/60 space-y-2 rounded-md border border-green-500/20 p-3">
 			<p className="text-sm font-medium">
 				Document {index} of {total}: {label}
 			</p>
@@ -129,9 +128,7 @@ export function ReviewQueueSignedDocuments({ reviewRequestId }: ReviewQueueSigne
 			/>
 			<div className="min-w-0 flex-1 space-y-3">
 				<div className="space-y-1">
-					<p className="text-sm font-medium text-green-700 dark:text-green-400">
-						Signed documents
-					</p>
+					<p className="text-sm font-medium text-green-700 dark:text-green-400">Signed documents</p>
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						{total > 1
 							? `${total} documents from this review — view or download each notarized PDF below.`

@@ -92,7 +92,10 @@ export function BookingQuoteReviewDialog({
 	const feeRequired = quoteTotalPhp > 0
 	const paymentAppointment =
 		liveAppointment && appointment
-			? { ...liveAppointment, quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : liveAppointment.quoteTotalPhp }
+			? {
+					...liveAppointment,
+					quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : liveAppointment.quoteTotalPhp,
+				}
 			: appointment
 
 	React.useEffect(() => {
@@ -157,7 +160,9 @@ export function BookingQuoteReviewDialog({
 			<Dialog open={open} onOpenChange={onOpenChange}>
 				<DialogContent className="max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] overflow-x-hidden overflow-y-auto sm:max-w-2xl">
 					<DialogHeader>
-						<DialogTitle>{mode === "decline" ? "Decline quote" : "Review notary quote"}</DialogTitle>
+						<DialogTitle>
+							{mode === "decline" ? "Decline quote" : "Review notary quote"}
+						</DialogTitle>
 						<DialogDescription>
 							{mode === "decline"
 								? "Tell your notary why you are declining this quote."

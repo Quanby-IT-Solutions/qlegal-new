@@ -53,8 +53,7 @@ export function QuicksignNotarizedPdfActions({
 
 	const [opening, setOpening] = React.useState(false)
 
-	const preparingNotarized =
-		canAccessNotarized && !notarizedPdfReady && !isPreSigned
+	const preparingNotarized = canAccessNotarized && !notarizedPdfReady && !isPreSigned
 	const canOpenNotarized = canAccessNotarized && (notarizedPdfReady || isPreSigned)
 
 	async function handleViewNotarizedPdf() {

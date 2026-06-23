@@ -1,6 +1,6 @@
-import type { RegistryAct } from "@repo/contracts"
 import { and, desc, eq, inArray } from "drizzle-orm"
 
+import type { RegistryAct } from "@repo/contracts"
 import {
 	clientProfiles,
 	enpProfiles,
@@ -9,14 +9,14 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { db } from "@/common/database/database.client"
 import {
 	formatGovernmentIdTypeLabel,
 	readHypervergeTransactionDocumentType,
 } from "@/services/hyperverge/government-id-type-label"
-import { extractIdTypeFromLogs } from "@/services/hyperverge/hyperverge-kyc-ocr"
 import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import { extractIdTypeFromLogs } from "@/services/hyperverge/hyperverge-kyc-ocr"
 import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
+import { db } from "@/common/database/database.client"
 
 type KycTxnRow = {
 	id: string
@@ -29,7 +29,9 @@ async function resolveIdTypeFromTxn(
 	kycLogs: HypervergeKycLogsService,
 	txn: Pick<KycTxnRow, "hvTransactionId" | "rawResponseJson">
 ): Promise<string | null> {
-	const fromRaw = formatGovernmentIdTypeLabel(readHypervergeTransactionDocumentType(txn.rawResponseJson))
+	const fromRaw = formatGovernmentIdTypeLabel(
+		readHypervergeTransactionDocumentType(txn.rawResponseJson)
+	)
 	if (fromRaw) return fromRaw
 
 	try {
@@ -131,7 +133,9 @@ export async function resolvePartyIdentityEvidenceForActs(
 	kycLogs: HypervergeKycLogsService
 ): Promise<RegistryAct[]> {
 	const appointmentIds = [
-		...new Set(acts.map(act => act.appointmentId).filter((id): id is string => Boolean(id?.trim()))),
+		...new Set(
+			acts.map(act => act.appointmentId).filter((id): id is string => Boolean(id?.trim()))
+		),
 	]
 	if (!appointmentIds.length) {
 		return acts.map(act => ({ ...act, partyIdentityEvidence: [] }))

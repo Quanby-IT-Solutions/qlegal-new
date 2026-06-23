@@ -66,10 +66,7 @@ export class NotarizedPdfArchiveService {
 		void this.maybeScheduleArchive(projectId, opts)
 	}
 
-	private async maybeScheduleArchive(
-		projectId: string,
-		opts?: { force?: boolean }
-	): Promise<void> {
+	private async maybeScheduleArchive(projectId: string, opts?: { force?: boolean }): Promise<void> {
 		const [existing] = await db
 			.select({ notarizedFileObjectId: quicksignProjects.notarizedFileObjectId })
 			.from(quicksignProjects)
@@ -261,7 +258,9 @@ export class NotarizedPdfArchiveService {
 		return { ...row, signingMode: effectiveSigningMode }
 	}
 
-	private async readPreSignedOriginalPdfBytes(documentFileObjectId: string): Promise<Buffer | null> {
+	private async readPreSignedOriginalPdfBytes(
+		documentFileObjectId: string
+	): Promise<Buffer | null> {
 		const stored = await this.files.readStoredFileBuffer(documentFileObjectId)
 		return this.isValidPdfBuffer(stored) ? stored : null
 	}
@@ -343,7 +342,10 @@ export class NotarizedPdfArchiveService {
 			throw new HttpException(
 				{
 					message: "The pre-signed document file could not be loaded.",
-					error: { code: "NOT_FOUND", message: "The pre-signed document file could not be loaded." },
+					error: {
+						code: "NOT_FOUND",
+						message: "The pre-signed document file could not be loaded.",
+					},
 				},
 				404
 			)

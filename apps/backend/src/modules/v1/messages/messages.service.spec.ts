@@ -1,5 +1,5 @@
-import { db } from "@/common/database/database.client"
 import type { ContentFilterService } from "@/common/content-filter/content-filter.service"
+import { db } from "@/common/database/database.client"
 
 import { MessagesService } from "./messages.service"
 

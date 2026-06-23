@@ -116,7 +116,7 @@ export function QuoteTimeSlotsPicker({
 						key={index}
 						className="bg-muted/30 grid gap-3 rounded-lg border p-3 sm:grid-cols-[auto_1fr_1fr]"
 					>
-						<div className="text-muted-foreground flex size-8 items-center justify-center rounded-full border bg-background text-xs font-semibold">
+						<div className="text-muted-foreground bg-background flex size-8 items-center justify-center rounded-full border text-xs font-semibold">
 							{index + 1}
 						</div>
 						<div className="space-y-1.5">

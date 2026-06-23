@@ -25,18 +25,18 @@ import {
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildEnbSigningInviteEmail } from "@/services/email/enb-signing-invite-email"
+import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
 import { AppointmentsService } from "@/modules/v1/appointments/appointments.service"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
-import { RegistryService } from "@/modules/v1/registry/registry.service"
 import {
 	ensurePreSignedMeetingQuicksignRow,
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
-import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
+import { RegistryService } from "@/modules/v1/registry/registry.service"
 
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
 
@@ -125,9 +125,7 @@ export class MeetingEnbSigningService {
 				if (acts.length > 0) break
 			}
 
-			this.log.log(
-				`ENB signing: synced ${created} draft registry act(s) for appointment ${apt.id}`
-			)
+			this.log.log(`ENB signing: synced ${created} draft registry act(s) for appointment ${apt.id}`)
 
 			if (!acts.length) {
 				throw new ORPCError("BAD_REQUEST", {
@@ -569,11 +567,7 @@ export class MeetingEnbSigningService {
 
 		for (const doc of notarizable) {
 			if (await isPreSignedMeetingDocument(appointmentId, doc.fileObjectId)) {
-				await ensurePreSignedMeetingQuicksignRow(
-					enpUserId,
-					appointmentId,
-					doc.fileObjectId
-				)
+				await ensurePreSignedMeetingQuicksignRow(enpUserId, appointmentId, doc.fileObjectId)
 				continue
 			}
 

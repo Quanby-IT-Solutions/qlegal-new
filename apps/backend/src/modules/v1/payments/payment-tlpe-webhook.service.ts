@@ -8,7 +8,6 @@ import { tlpeAuthorizationHeader } from "@/services/tlpe/tlpe.client"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
-
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
 
 import { EventsService } from "../events/events.service"

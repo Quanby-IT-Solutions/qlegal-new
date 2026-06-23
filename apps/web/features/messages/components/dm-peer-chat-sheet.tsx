@@ -2,9 +2,9 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { useQueryClient } from "@tanstack/react-query"
 import { Sent02Icon, TickDouble01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useQueryClient } from "@tanstack/react-query"
 import { format, isSameDay } from "date-fns"
 
 import { Chat } from "@/core/components/chat"
@@ -426,7 +426,10 @@ export function DmPeerChatSheet({
 					</form>
 
 					<div className="text-muted-foreground shrink-0 border-t px-3 py-2 text-center text-[11px]">
-						<Link href="/messages" className="hover:text-foreground underline-offset-4 hover:underline">
+						<Link
+							href="/messages"
+							className="hover:text-foreground underline-offset-4 hover:underline"
+						>
 							Open in Messages
 						</Link>
 						<span aria-hidden> · </span>

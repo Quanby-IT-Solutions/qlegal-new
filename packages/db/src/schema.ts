@@ -776,9 +776,7 @@ export const appointments = createTable(
 		quoteSentAt: t.timestamp("quote_sent_at"),
 		quoteNotes: t.text("quote_notes"),
 		/** How the client committed to pay session fees when accepting the booking quote. */
-		bookingPaymentMethod: t
-			.text("booking_payment_method")
-			.$type<"cash" | "online" | null>(),
+		bookingPaymentMethod: t.text("booking_payment_method").$type<"cash" | "online" | null>(),
 		confirmedAt: t.timestamp("confirmed_at"),
 		canStart: t.boolean("can_start").notNull().default(false),
 		canRejoin: t.boolean("can_rejoin").notNull().default(false),
@@ -1363,9 +1361,7 @@ export const documentReviewRequests = createTable(
 			.text("client_user_id")
 			.notNull()
 			.references(() => users.id, { onDelete: "restrict" }),
-		enpUserId: t
-			.text("enp_user_id")
-			.references(() => users.id, { onDelete: "restrict" }),
+		enpUserId: t.text("enp_user_id").references(() => users.id, { onDelete: "restrict" }),
 		title: t.text("title").notNull(),
 		note: t.text("note"),
 		notarizationType: t
@@ -1382,23 +1378,13 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default("remote")
 			.$type<"remote" | "in_person" | "hybrid">(),
-		signingMode: t
-			.text("signing_mode")
-			.notNull()
-			.default("live")
-			.$type<"live" | "pre_signed">(),
+		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		status: t
 			.text("status")
 			.notNull()
 			.default("pending")
 			.$type<
-				| "open"
-				| "pending"
-				| "quote_sent"
-				| "approved"
-				| "rejected"
-				| "declined"
-				| "cancelled"
+				"open" | "pending" | "quote_sent" | "approved" | "rejected" | "declined" | "cancelled"
 			>(),
 		/** Optional ISO timestamps the client suggests; ENP is not forced to pick one */
 		proposedSlots: t
@@ -1412,7 +1398,7 @@ export const documentReviewRequests = createTable(
 		/** When the ENP sent a per-document quote to the client (REN). */
 		quoteSentAt: t.timestamp("quote_sent_at"),
 		quoteNotes: t.text("quote_notes"),
-	/** Proposed meeting time bundled with the quote (legacy single slot; set when client accepts). */
+		/** Proposed meeting time bundled with the quote (legacy single slot; set when client accepts). */
 		quoteScheduledAt: t.timestamp("quote_scheduled_at"),
 		/** Up to five ISO timestamps the ENP offers; client picks one when accepting the quote. */
 		quoteProposedSlots: t
@@ -1989,11 +1975,7 @@ export const messageFilterTerms = createTable(
 			.notNull()
 			.default("profanity")
 			.$type<"profanity" | "slur" | "competitor">(),
-		action: t
-			.text("action")
-			.notNull()
-			.default("mask")
-			.$type<"mask" | "block">(),
+		action: t.text("action").notNull().default("mask").$type<"mask" | "block">(),
 		isActive: t.boolean("is_active").notNull().default(true),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),

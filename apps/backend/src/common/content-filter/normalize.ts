@@ -12,7 +12,7 @@ const LEET_MAP: Record<string, string> = {
 	"5": "s",
 	"7": "t",
 	"@": "a",
-	$: "s",
+	"$": "s",
 }
 
 function isWordChar(value: string): boolean {
@@ -86,7 +86,13 @@ export function normalizeWithMap(input: string): { text: string; map: Normalized
 		map.push({ ...unit })
 	}
 
-	return { text: map.map(unit => unit.char).join("").trim(), map }
+	return {
+		text: map
+			.map(unit => unit.char)
+			.join("")
+			.trim(),
+		map,
+	}
 }
 
 export function normalize(input: string): string {

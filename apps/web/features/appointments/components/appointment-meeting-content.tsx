@@ -53,8 +53,8 @@ import {
 } from "@/features/appointments/api/meeting.hooks"
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
-import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
+import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { uploadMeetingRecordingFile } from "@/features/appointments/lib/upload-appointment-file"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { env } from "@/env"
@@ -63,10 +63,10 @@ import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/live
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { EnbSigningModal } from "./meeting/dialogs/enb-signing-modal"
-import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { NotarialAttestationDialog } from "./meeting/dialogs/notarial-attestation-dialog"
 import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
 import { SignConfirmDialog } from "./meeting/dialogs/sign-confirm-dialog"
+import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
 import { MeetingPaymentPanel } from "./meeting/meeting-payment-panel"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
@@ -122,9 +122,7 @@ export function AppointmentMeetingContent({
 	const paymentQ = useMeetingPaymentStatusQuery(appointmentId)
 	const paymentStatus = paymentQ.data as MeetingPaymentStatus | undefined
 	const sessionFeesSatisfied =
-		Boolean(apt?.bookingPaymentMethod) ||
-		Boolean(paymentStatus?.paid) ||
-		!paymentStatus?.required
+		Boolean(apt?.bookingPaymentMethod) || Boolean(paymentStatus?.paid) || !paymentStatus?.required
 	const paymentBlocked = Boolean(paymentStatus?.required && !sessionFeesSatisfied)
 	const showClientPaymentTab =
 		isClient && !apt?.bookingPaymentMethod && Boolean(paymentStatus?.required)

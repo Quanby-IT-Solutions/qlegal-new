@@ -25,9 +25,9 @@ import {
 	useStartMeetingEnbSigningMutation,
 } from "@/features/appointments/api/meeting.hooks"
 import { EnbSigningModal } from "@/features/appointments/components/meeting/dialogs/enb-signing-modal"
+import { NotarialAttestationDialog } from "@/features/appointments/components/meeting/dialogs/notarial-attestation-dialog"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
-import { NotarialAttestationDialog } from "@/features/appointments/components/meeting/dialogs/notarial-attestation-dialog"
 
 import type { NotarizationType } from "../lib/fixtures"
 

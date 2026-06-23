@@ -267,7 +267,9 @@ export function DocumentReviewQuoteDialog({
 			<Dialog open={open} onOpenChange={onOpenChange}>
 				<DialogContent className="max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] overflow-x-hidden overflow-y-auto sm:max-w-2xl">
 					<DialogHeader>
-						<DialogTitle>{mode === "decline" ? "Decline quote" : "Review notary quote"}</DialogTitle>
+						<DialogTitle>
+							{mode === "decline" ? "Decline quote" : "Review notary quote"}
+						</DialogTitle>
 						<DialogDescription>
 							{mode === "decline"
 								? "Tell your notary why you are declining this quote."
@@ -423,16 +425,12 @@ export function DocumentReviewQuoteDialog({
 										{ ...input, paymentMethod: "cash" },
 										{
 											onSuccess: () => {
-												toast.success(
-													"Quote accepted — pay your notary in person at the session"
-												)
+												toast.success("Quote accepted — pay your notary in person at the session")
 												onOpenChange(false)
 												onResponded?.()
 											},
 											onError: err => {
-												toast.error(
-													getOrpcMutationErrorMessage(err, "Could not accept quote")
-												)
+												toast.error(getOrpcMutationErrorMessage(err, "Could not accept quote"))
 											},
 										}
 									)

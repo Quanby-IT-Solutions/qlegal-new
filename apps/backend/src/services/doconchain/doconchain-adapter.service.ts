@@ -1334,7 +1334,10 @@ export class DoconchainAdapterService {
 			const typePriority = this.isDoconchainProjectRecordCompleted(record)
 				? DC_VAULT_COMPLETED_FILE_TYPE_PRIORITY
 				: DC_GENERAL_FILE_TYPE_PRIORITY
-			const fromGeneralTypes = this.extractPdfUrlFromDcFilesByTypePriority(record.files, typePriority)
+			const fromGeneralTypes = this.extractPdfUrlFromDcFilesByTypePriority(
+				record.files,
+				typePriority
+			)
 			const fromRecord =
 				fromGeneralTypes ??
 				this.extractVaultDocumentUrlDeep(record, 10, vaultRoot) ??
@@ -1450,7 +1453,10 @@ export class DoconchainAdapterService {
 	 * Enterprise “Get Specific Project” candidates — published as `GET /my/projects/{uuid}?user_type=ENTERPRISE_API`
 	 * on `stg-api2.doconchain.com`, with legacy `/api/v2/projects/...` fallbacks on older stacks.
 	 */
-	private buildDoconchainProjectGetCandidateUrls(apiBaseUrl: string, projectUuid: string): string[] {
+	private buildDoconchainProjectGetCandidateUrls(
+		apiBaseUrl: string,
+		projectUuid: string
+	): string[] {
 		const baseUrl = apiBaseUrl.trim().replace(/\/$/, "")
 		const apiPrefix = this.doconchainApiV2Prefix(apiBaseUrl)
 		const listHost = this.doconchainVaultListHostRoot(apiBaseUrl)

@@ -1,7 +1,21 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, ilike, inArray, isNotNull, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm"
+import {
+	and,
+	count,
+	desc,
+	eq,
+	ilike,
+	inArray,
+	isNotNull,
+	isNull,
+	lte,
+	ne,
+	notInArray,
+	or,
+	sql,
+} from "drizzle-orm"
 
 import type {
 	AcceptBookingQuote,
@@ -51,7 +65,10 @@ import {
 	isTlpeBrandUnavailableOnTestApi,
 	tlpeBrandUnavailableMessage,
 } from "@/services/tlpe/tlpe-brand-availability"
-import { tlpeBookingQuotePaymentCallbackUrl, tlpeMeetingPaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
+import {
+	tlpeBookingQuotePaymentCallbackUrl,
+	tlpeMeetingPaymentCallbackUrl,
+} from "@/services/tlpe/tlpe-callback-url"
 import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
 import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
 import { resolveTlpeCheckoutExternalId } from "@/services/tlpe/tlpe-sync-transaction-ids"
@@ -64,19 +81,19 @@ import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
+import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-requests/lib/finalize-document-review-quote-payment"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
+import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { RegistryService } from "../registry/registry.service"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { SessionsService } from "../sessions/sessions.service"
-import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
 } from "./lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
-import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-requests/lib/finalize-document-review-quote-payment"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
 import {
@@ -480,10 +497,7 @@ export class AppointmentsService {
 		)!
 	}
 
-	private appointmentsListWhere(
-		ctx: QlegalSessionContext,
-		input: ListAppointmentsInput
-	) {
+	private appointmentsListWhere(ctx: QlegalSessionContext, input: ListAppointmentsInput) {
 		const scopeWhere = this.appointmentsScopeWhere(ctx)
 		const visibilityWhere = and(
 			scopeWhere,
@@ -693,7 +707,11 @@ export class AppointmentsService {
 			const fileIds = [...new Set(links.map(l => l.fileObjectId))]
 			const qsByFile = new Map<
 				string,
-				{ id: string; doconchainProjectUuid: string | null; signingMode: "live" | "pre_signed" | null }
+				{
+					id: string
+					doconchainProjectUuid: string | null
+					signingMode: "live" | "pre_signed" | null
+				}
 			>()
 			if (fileIds.length > 0) {
 				const qsRows = await db
@@ -2245,12 +2263,15 @@ export class AppointmentsService {
 					this.events.emitToUser(enpId, "appointments:updated", payload)
 				}
 			})
-			await tryFinalizeDocumentReviewAfterQuotePayment(appointmentId, (clientId, enpId, payload) => {
-				this.events.emitToUser(clientId, "document-review:updated", payload)
-				if (enpId && enpId !== clientId) {
-					this.events.emitToUser(enpId, "document-review:updated", payload)
+			await tryFinalizeDocumentReviewAfterQuotePayment(
+				appointmentId,
+				(clientId, enpId, payload) => {
+					this.events.emitToUser(clientId, "document-review:updated", payload)
+					if (enpId && enpId !== clientId) {
+						this.events.emitToUser(enpId, "document-review:updated", payload)
+					}
 				}
-			})
+			)
 		}
 		return finalRow
 	}
@@ -2384,9 +2405,10 @@ export class AppointmentsService {
 			const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 			const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
 			const previewBrand = paymentOptionCode?.trim() || null
-			const intentBrand = (active ?? succeeded)
-				? this.meetingPaymentMetadata(active ?? succeeded!).paymentBrandLabel
-				: null
+			const intentBrand =
+				(active ?? succeeded)
+					? this.meetingPaymentMetadata(active ?? succeeded!).paymentBrandLabel
+					: null
 			const paymentBrandLabel = previewBrand ?? intentBrand
 			const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId, paymentBrandLabel)
 			if (succeeded) {
@@ -2551,9 +2573,10 @@ export class AppointmentsService {
 		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
 		const previewBrand = paymentOptionCode?.trim() || null
-		const intentBrand = (active ?? succeeded)
-			? this.meetingPaymentMetadata(active ?? succeeded!).paymentBrandLabel
-			: null
+		const intentBrand =
+			(active ?? succeeded)
+				? this.meetingPaymentMetadata(active ?? succeeded!).paymentBrandLabel
+				: null
 		const paymentBrandLabel = previewBrand ?? intentBrand
 		const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId, paymentBrandLabel)
 		if (succeeded) {

@@ -349,8 +349,7 @@ function DocumentInstrumentCard({
 	const signersStatusLoading = signersQ.isPending && signersResult === undefined
 	const serverProjectUuid = attachment.doconchainProjectUuid?.trim() ?? null
 	const hasDoconchainProject = Boolean(serverProjectUuid)
-	const hasSigningProject =
-		hasDoconchainProject || Boolean(attachment.quicksignProjectId?.trim())
+	const hasSigningProject = hasDoconchainProject || Boolean(attachment.quicksignProjectId?.trim())
 	const isPreSigned =
 		attachment.signingMode === "pre_signed" || signersResult?.signingMode === "pre_signed"
 	const plotCompletedAt = signersResult?.plotCompletedAt

@@ -1,3 +1,6 @@
+import { formatAltPayNetMdrHint, resolveAltPayNetMdr } from "./altpaynet-mdr"
+import { computeMeetingPaymentBreakdown } from "./meeting-payment-breakdown"
+
 jest.mock("@/config/env.config", () => ({
 	env: {
 		MEETING_QRPH_MDR_FLAT_PHP: 15,
@@ -6,9 +9,6 @@ jest.mock("@/config/env.config", () => ({
 		MEETING_VAT_BPS: 1200,
 	},
 }))
-
-import { formatAltPayNetMdrHint, resolveAltPayNetMdr } from "./altpaynet-mdr"
-import { computeMeetingPaymentBreakdown } from "./meeting-payment-breakdown"
 
 describe("resolveAltPayNetMdr", () => {
 	it("uses QR Ph flat fee by default", () => {

@@ -1,5 +1,8 @@
-import type { EnbAccessRequest, RegistryAct as RegistryActApi } from "@repo/contracts"
-import { parseDocumentNoFromActNumber } from "@repo/contracts"
+import {
+	parseDocumentNoFromActNumber,
+	type EnbAccessRequest,
+	type RegistryAct as RegistryActApi,
+} from "@repo/contracts"
 
 import { formatScEntryNo } from "./sc-entry-number"
 import { scNotarialActLabel } from "./sc-notarial-act-labels"
@@ -11,9 +14,7 @@ export function displayEntryNumber(
 }
 
 /** Year-to-date document count (all books), derived from `ACT-YYYY-NNN`. */
-export function displayDocNo(
-	act: Pick<RegistryAct, "registryNo">
-): string {
+export function displayDocNo(act: Pick<RegistryAct, "registryNo">): string {
 	return parseDocumentNoFromActNumber(act.registryNo)
 }
 

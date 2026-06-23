@@ -20,7 +20,6 @@ import {
 import { cn } from "@/core/lib/utils"
 
 import type { DocumentReviewRequest } from "../api/document-review.hooks"
-import type { DocumentReviewLayout } from "../lib/document-review-layout"
 import {
 	formatBytes,
 	formatSlotIso,
@@ -29,6 +28,7 @@ import {
 	reviewStatusLabel,
 	sessionModeLabel,
 } from "../lib/constants"
+import type { DocumentReviewLayout } from "../lib/document-review-layout"
 import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
 import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
 
@@ -231,19 +231,12 @@ export function DocumentReviewCard({
 		(!isEnp && (r.status === "pending" || r.status === "open" || r.status === "quote_sent")) ||
 		(isEnp && (r.status === "open" || r.status === "pending")) ||
 		Boolean(isEnp && isApprovedIenQuicksign) ||
-		Boolean(
-			r.status === "approved" && r.approvedPath === "meeting" && r.approvedAppointmentId
-		)
+		Boolean(r.status === "approved" && r.approvedPath === "meeting" && r.approvedAppointmentId)
 
 	const actionButtons = (
 		<>
 			{!isEnp && (r.status === "pending" || r.status === "open") && onCancel && (
-				<Button
-					size="sm"
-					variant="outline"
-					onClick={() => onCancel(r.id)}
-					disabled={cancelPending}
-				>
+				<Button size="sm" variant="outline" onClick={() => onCancel(r.id)} disabled={cancelPending}>
 					Cancel
 				</Button>
 			)}
@@ -253,12 +246,7 @@ export function DocumentReviewCard({
 				</Button>
 			)}
 			{!isEnp && r.status === "quote_sent" && onCancel && (
-				<Button
-					size="sm"
-					variant="outline"
-					onClick={() => onCancel(r.id)}
-					disabled={cancelPending}
-				>
+				<Button size="sm" variant="outline" onClick={() => onCancel(r.id)} disabled={cancelPending}>
 					Cancel
 				</Button>
 			)}
@@ -299,9 +287,7 @@ export function DocumentReviewCard({
 		r.status === "approved" && r.approvedPath === "quicksign" ? (
 			<ReviewCallout className="border-primary/20 bg-primary/5">
 				<p className="font-medium">
-					{isEnp
-						? "IEN quote accepted — QuickSign ready"
-						: "Approved for in-person notarization"}
+					{isEnp ? "IEN quote accepted — QuickSign ready" : "Approved for in-person notarization"}
 				</p>
 				<p className="text-muted-foreground mt-0.5">
 					{isEnp
@@ -327,7 +313,9 @@ export function DocumentReviewCard({
 							{reviewStatusLabel(r.status, r.approvedPath)}
 						</Badge>
 					</div>
-					<CardDescription className="line-clamp-2 text-xs leading-snug">{partyLine}</CardDescription>
+					<CardDescription className="line-clamp-2 text-xs leading-snug">
+						{partyLine}
+					</CardDescription>
 				</CardHeader>
 
 				<CardContent className="flex flex-1 flex-col gap-3">
@@ -418,9 +406,7 @@ export function DocumentReviewCard({
 
 				{r.status === "open" && (
 					<ReviewCallout className="border-border bg-muted/30">
-						<p className="font-medium">
-							{isEnp ? "New client upload" : "Waiting for a notary"}
-						</p>
+						<p className="font-medium">{isEnp ? "New client upload" : "Waiting for a notary"}</p>
 						<p className="text-muted-foreground mt-0.5">
 							{isEnp
 								? "Visible to all certified ENPs until someone claims it. Review the document(s), claim the upload, then contact the client in Messages."
@@ -437,9 +423,7 @@ export function DocumentReviewCard({
 						{r.quoteProposedSlots.length > 0 ? (
 							<div className="text-muted-foreground mt-1 space-y-1 text-sm">
 								<p>
-									{r.sessionMode === "remote"
-										? "Proposed meeting times:"
-										: "Proposed visit times:"}
+									{r.sessionMode === "remote" ? "Proposed meeting times:" : "Proposed visit times:"}
 								</p>
 								<ul className="list-inside list-disc">
 									{r.quoteProposedSlots.map(slot => (

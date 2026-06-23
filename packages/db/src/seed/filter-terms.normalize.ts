@@ -6,7 +6,7 @@ const LEET_MAP: Record<string, string> = {
 	"5": "s",
 	"7": "t",
 	"@": "a",
-	$: "s",
+	"$": "s",
 }
 
 function isWordChar(value: string): boolean {

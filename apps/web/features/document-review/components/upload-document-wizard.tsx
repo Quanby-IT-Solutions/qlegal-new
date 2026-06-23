@@ -29,7 +29,11 @@ import { NotaryPickerStep } from "./notary-picker-step"
 type StepKey = "notary" | "types" | "documents" | "details" | "review"
 
 const STEPS: { key: StepKey; label: string; description: string }[] = [
-	{ key: "notary", label: "Notary", description: "Choose a notary to review your upload (or pick any available ENP)" },
+	{
+		key: "notary",
+		label: "Notary",
+		description: "Choose a notary to review your upload (or pick any available ENP)",
+	},
 	{ key: "types", label: "Types", description: "Select the document type(s) for pricing" },
 	{ key: "documents", label: "Documents", description: "Upload the PDF(s) you need notarized" },
 	{ key: "details", label: "Details", description: "Document type, notes, and preferred times" },

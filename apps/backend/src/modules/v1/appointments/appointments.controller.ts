@@ -205,11 +205,7 @@ export class AppointmentsController {
 		return implement(v1.appointment.getMeetingPaymentStatus).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
-			return this.service.getMeetingPaymentStatus(
-				qlegal,
-				String(input.id),
-				input.paymentOptionCode
-			)
+			return this.service.getMeetingPaymentStatus(qlegal, String(input.id), input.paymentOptionCode)
 		})
 	}
 
@@ -308,13 +304,15 @@ export class AppointmentsController {
 
 	@Implement(v1.appointment.createBookingQuotePayment)
 	async createBookingQuotePayment(@Session() session: UserSession) {
-		return implement(v1.appointment.createBookingQuotePayment).handler(async ({ input, context }) => {
-			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
-			const paymentOptionCode =
-				typeof input.paymentOptionCode === "string" ? input.paymentOptionCode : undefined
-			return this.service.createBookingQuotePayment(qlegal, String(input.id), paymentOptionCode)
-		})
+		return implement(v1.appointment.createBookingQuotePayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				const paymentOptionCode =
+					typeof input.paymentOptionCode === "string" ? input.paymentOptionCode : undefined
+				return this.service.createBookingQuotePayment(qlegal, String(input.id), paymentOptionCode)
+			}
+		)
 	}
 
 	@Implement(v1.appointment.declineBookingQuote)

@@ -16,6 +16,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import { orpc } from "@/services/orpc/client"
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
@@ -30,7 +31,6 @@ import {
 	saveReviewQuicksignBootstrap,
 	signerFromReviewBootstrap,
 } from "@/features/document-review/lib/review-quicksign-bootstrap"
-import { orpc } from "@/services/orpc/client"
 
 import {
 	useCompleteQuicksignPlottingMutation,
@@ -237,7 +237,11 @@ export function QuickSignContent() {
 			}
 			return
 		}
-		if (state.step === "select_types" || state.step === "assign_signer" || state.step === "upload") {
+		if (
+			state.step === "select_types" ||
+			state.step === "assign_signer" ||
+			state.step === "upload"
+		) {
 			patch({ step: "plot_fields" })
 		}
 	}, [
@@ -774,8 +778,10 @@ export function QuickSignContent() {
 						reviewDocumentTitle={state.ienFromReview ? state.upload.fileName : undefined}
 						reviewSignerName={
 							state.ienFromReview
-								? [state.signer.firstName, state.signer.lastName].filter(Boolean).join(" ").trim() ||
-									state.signer.email
+								? [state.signer.firstName, state.signer.lastName]
+										.filter(Boolean)
+										.join(" ")
+										.trim() || state.signer.email
 								: undefined
 						}
 						reviewSignerEmail={state.ienFromReview ? state.signer.email : undefined}

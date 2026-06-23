@@ -136,7 +136,9 @@ export class ContentFilterAdminService {
 		if (input.language) filters.push(eq(messageFilterTerms.language, input.language))
 		if (input.search) {
 			const search = `%${input.search}%`
-			filters.push(or(ilike(messageFilterTerms.term, search), ilike(messageFilterTerms.normalized, search))!)
+			filters.push(
+				or(ilike(messageFilterTerms.term, search), ilike(messageFilterTerms.normalized, search))!
+			)
 		}
 		return filters.length > 0 ? and(...filters) : undefined
 	}

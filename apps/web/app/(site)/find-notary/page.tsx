@@ -1,5 +1,5 @@
-import type { Metadata } from "next"
 import { Suspense } from "react"
+import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
 import { UploadDocumentDialogTrigger } from "@/features/document-review/components/upload-document-dialog"

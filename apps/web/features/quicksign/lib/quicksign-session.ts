@@ -225,7 +225,11 @@ export function buildQuickSignStateFromProject(
 	const isPreSignedReview = ienFromReview && project.signingMode === "pre_signed"
 
 	let step = deriveWizardStepFromProject(project, persisted)
-	if (isPreSignedReview && project.doconchainProjectUuid?.trim() && project.signatories.length > 0) {
+	if (
+		isPreSignedReview &&
+		project.doconchainProjectUuid?.trim() &&
+		project.signatories.length > 0
+	) {
 		step = "create_meeting"
 	} else if (
 		ienFromReview &&

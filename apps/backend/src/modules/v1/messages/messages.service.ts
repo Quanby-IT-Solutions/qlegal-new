@@ -5,8 +5,8 @@ import { and, count, desc, eq, gt, ilike, inArray, isNull, lt, ne, or, sql } fro
 import { DM_MESSAGES_DEFAULT_PAGE_SIZE } from "@repo/contracts"
 import { clientProfiles, dmConversations, dmMessages, enpProfiles, users } from "@repo/db/schema"
 
-import { db } from "@/common/database/database.client"
 import { ContentFilterService } from "@/common/content-filter/content-filter.service"
+import { db } from "@/common/database/database.client"
 
 import { EventsService } from "../events/events.service"
 

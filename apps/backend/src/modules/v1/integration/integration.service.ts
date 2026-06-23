@@ -90,10 +90,7 @@ function isDirectCertificatePdfUrl(url: string | undefined): url is string {
 	return lower.includes(".pdf") || (lower.includes("s3.") && lower.includes("amazonaws.com"))
 }
 
-function directCertificatePdfUrls(cert: {
-	pdfUrl?: string
-	downloadUrl?: string
-}): string[] {
+function directCertificatePdfUrls(cert: { pdfUrl?: string; downloadUrl?: string }): string[] {
 	const seen = new Set<string>()
 	const urls: string[] = []
 	for (const candidate of [cert.pdfUrl, cert.downloadUrl]) {

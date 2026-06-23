@@ -7,8 +7,6 @@ import { toast } from "sonner"
 import type { SessionChatMessage } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import { scan } from "@/core/lib/content-filter/client-filter"
-import { useFilterTerms } from "@/core/hooks/use-filter-terms"
 import {
 	Card,
 	CardContent,
@@ -17,6 +15,8 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
+import { useFilterTerms } from "@/core/hooks/use-filter-terms"
+import { scan } from "@/core/lib/content-filter/client-filter"
 
 import { useSendSessionChatMutation } from "../../api/meeting.hooks"
 
@@ -132,7 +132,9 @@ export function SessionChatPanel({
 							This message can't be sent.
 						</p>
 					) : draftFilter.masked && draftFilter.maskedText !== draft ? (
-						<p className="text-muted-foreground text-xs">Some words will be hidden before sending.</p>
+						<p className="text-muted-foreground text-xs">
+							Some words will be hidden before sending.
+						</p>
 					) : null}
 				</form>
 			</CardContent>

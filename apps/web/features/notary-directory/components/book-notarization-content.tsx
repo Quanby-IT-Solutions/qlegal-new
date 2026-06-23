@@ -37,23 +37,23 @@ export function BookNotarizationContent() {
 		<div className="space-y-6">
 			<BookNotarizationBookingQuotes />
 			<Tabs
-			value={activeTab}
-			onValueChange={value => setActiveTab(value as BookNotarizationTab)}
-			className="w-full space-y-4"
-		>
-			<TabsList>
-				<TabsTrigger value="uploads">Uploads</TabsTrigger>
-				<TabsTrigger value="notaries">Notaries</TabsTrigger>
-			</TabsList>
+				value={activeTab}
+				onValueChange={value => setActiveTab(value as BookNotarizationTab)}
+				className="w-full space-y-4"
+			>
+				<TabsList>
+					<TabsTrigger value="uploads">Uploads</TabsTrigger>
+					<TabsTrigger value="notaries">Notaries</TabsTrigger>
+				</TabsList>
 
-			<TabsContent value="uploads" className="mt-0">
-				<DocumentReviewsContent />
-			</TabsContent>
+				<TabsContent value="uploads" className="mt-0">
+					<DocumentReviewsContent />
+				</TabsContent>
 
-			<TabsContent value="notaries" className="mt-0">
-				<NotaryDirectoryContent />
-			</TabsContent>
-		</Tabs>
+				<TabsContent value="notaries" className="mt-0">
+					<NotaryDirectoryContent />
+				</TabsContent>
+			</Tabs>
 		</div>
 	)
 }

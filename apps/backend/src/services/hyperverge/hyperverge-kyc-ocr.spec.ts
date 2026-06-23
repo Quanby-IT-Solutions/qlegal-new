@@ -86,7 +86,9 @@ describe("hyperverge-kyc-ocr", () => {
 			const logs = {
 				status: "success",
 				result: {
-					results: [{ module: "philippines_drivers_license", fieldsExtracted: { fullName: "DOE" } }],
+					results: [
+						{ module: "philippines_drivers_license", fieldsExtracted: { fullName: "DOE" } },
+					],
 				},
 			}
 			expect(extractIdTypeFromLogs(logs)).toBe("philippines_drivers_license")

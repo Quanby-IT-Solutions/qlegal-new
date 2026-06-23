@@ -4,8 +4,8 @@ import type {
 	QuicksignProject,
 } from "@repo/contracts"
 
-import { clearPersistedQuicksignSession } from "@/features/quicksign/lib/quicksign-session"
 import { orpcClient } from "@/services/orpc/client"
+import { clearPersistedQuicksignSession } from "@/features/quicksign/lib/quicksign-session"
 
 import {
 	saveReviewQuicksignBootstrap,
@@ -45,8 +45,7 @@ export function buildReviewQuicksignBootstrap(
 		clientEmail: signer.email,
 		clientFirstName: fromSignatory?.firstName ?? fromClient.firstName,
 		clientLastName: fromSignatory?.lastName ?? fromClient.lastName,
-		notarizationType:
-			activeFile?.notarizationType ?? request.notarizationType ?? "acknowledgment",
+		notarizationType: activeFile?.notarizationType ?? request.notarizationType ?? "acknowledgment",
 		signingMode: project.signingMode,
 	}
 
@@ -59,7 +58,9 @@ export async function prepareReviewQuicksignSession(
 ): Promise<ReviewQuicksignBootstrap> {
 	const projectId = request.activeQuicksignProjectId
 	if (!projectId) {
-		throw new Error("QuickSign is not ready for this review yet. Ask the client to accept the quote first.")
+		throw new Error(
+			"QuickSign is not ready for this review yet. Ask the client to accept the quote first."
+		)
 	}
 
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap

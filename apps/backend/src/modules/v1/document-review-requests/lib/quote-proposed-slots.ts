@@ -84,9 +84,7 @@ export function resolveQuoteAppointmentPlaceholderSlot(row: {
 }): Date {
 	const offered = normalizeQuoteProposedSlots(row.quoteProposedSlots)
 	if (offered.length > 0) {
-		const sorted = [...offered].sort(
-			(a, b) => new Date(a).getTime() - new Date(b).getTime()
-		)
+		const sorted = [...offered].sort((a, b) => new Date(a).getTime() - new Date(b).getTime())
 		return new Date(sorted[0]!)
 	}
 	return quoteSlotFallbackDate(row)

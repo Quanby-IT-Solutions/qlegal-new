@@ -32,8 +32,8 @@ import {
 	formatSessionGuestRoleLabel,
 } from "@/services/email/session-guest-invite-email"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
-import { db } from "@/common/database/database.client"
 import { ContentFilterService } from "@/common/content-filter/content-filter.service"
+import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
 

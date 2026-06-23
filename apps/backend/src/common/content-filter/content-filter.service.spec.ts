@@ -111,9 +111,7 @@ describe("ContentFilterService", () => {
 
 		await service.refresh()
 
-		expect(service.scan("newterm").blocked).toEqual([
-			{ term: "newterm", category: "competitor" },
-		])
+		expect(service.scan("newterm").blocked).toEqual([{ term: "newterm", category: "competitor" }])
 		expect(service.scan("tiwala").blocked).toEqual([])
 	})
 })

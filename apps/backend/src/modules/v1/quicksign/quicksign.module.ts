@@ -11,8 +11,8 @@ import { FilesModule } from "../files/files.module"
 import { IenAttestationModule } from "../ien-attestation/ien-attestation.module"
 import { RegistryModule } from "../registry/registry.module"
 import { SessionsModule } from "../sessions/sessions.module"
-import { QuicksignController } from "./quicksign.controller"
 import { QuicksignNotarizedController } from "./quicksign-notarized.controller"
+import { QuicksignController } from "./quicksign.controller"
 import { QuicksignService } from "./quicksign.service"
 
 @Module({

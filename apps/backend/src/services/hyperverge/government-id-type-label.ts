@@ -1,12 +1,17 @@
 import { findIdTypeInNode, isGenericHypervergeValidationModuleName } from "./hyperverge-kyc-ocr"
 
 /** Human-readable government ID label from HyperVerge KYC `documentType` metadata. */
-export function formatGovernmentIdTypeLabel(raw: string | null | undefined): string | null {	const trimmed = raw?.trim()
+export function formatGovernmentIdTypeLabel(raw: string | null | undefined): string | null {
+	const trimmed = raw?.trim()
 	if (!trimmed || isGenericHypervergeValidationModuleName(trimmed)) return null
 	const normalized = trimmed.toLowerCase()
 	if (normalized.includes("passport")) return "Passport"
 	if (normalized.includes("driver") || normalized.includes("licen")) return "Driver's License"
-	if (normalized.includes("national id") || normalized.includes("philid") || normalized.includes("philsys")) {
+	if (
+		normalized.includes("national id") ||
+		normalized.includes("philid") ||
+		normalized.includes("philsys")
+	) {
 		return "Philippine National ID"
 	}
 	if (normalized.includes("umid")) return "UMID"

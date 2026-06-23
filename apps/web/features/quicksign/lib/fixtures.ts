@@ -53,12 +53,15 @@ export const IEN_REVIEW_WIZARD_STEPS: { key: WizardStep; label: string; number: 
 ]
 
 /** IEN review with a pre-signed principal upload — skip plot + live DocOnChain signing. */
-export const IEN_REVIEW_PRE_SIGNED_WIZARD_STEPS: { key: WizardStep; label: string; number: number }[] =
-	[
-		{ key: "upload", label: "Document", number: 1 },
-		{ key: "assign_signer", label: "Add signer", number: 2 },
-		{ key: "create_meeting", label: "Finish document", number: 3 },
-	]
+export const IEN_REVIEW_PRE_SIGNED_WIZARD_STEPS: {
+	key: WizardStep
+	label: string
+	number: number
+}[] = [
+	{ key: "upload", label: "Document", number: 1 },
+	{ key: "assign_signer", label: "Add signer", number: 2 },
+	{ key: "create_meeting", label: "Finish document", number: 3 },
+]
 
 export function wizardStepsForFlow(ienFromReview: boolean, signingMode: SigningMode = "live") {
 	if (!ienFromReview) return WIZARD_STEPS

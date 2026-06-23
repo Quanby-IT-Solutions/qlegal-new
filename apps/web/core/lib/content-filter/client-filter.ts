@@ -77,7 +77,9 @@ function findMatches(
 	return start === -1 ? [] : [{ start, end: start + normalizedTerm.length }]
 }
 
-function mergeRanges(ranges: Array<{ start: number; end: number }>): Array<{ start: number; end: number }> {
+function mergeRanges(
+	ranges: Array<{ start: number; end: number }>
+): Array<{ start: number; end: number }> {
 	const sorted = [...ranges].sort((a, b) => a.start - b.start)
 	const merged: Array<{ start: number; end: number }> = []
 

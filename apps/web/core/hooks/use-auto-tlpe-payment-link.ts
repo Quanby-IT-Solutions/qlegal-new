@@ -57,8 +57,7 @@ export function useAutoTlpePaymentLink({
 	const paymentUrl = readPaymentUrl(paymentStatus)
 	const activeBrand = paymentStatus?.selectedPaymentBrand ?? null
 	const qrStale = paymentStatus?.qrStale ?? false
-	const linkReady =
-		Boolean(paymentUrl) && activeBrand === selectedBrandLabel && !qrStale
+	const linkReady = Boolean(paymentUrl) && activeBrand === selectedBrandLabel && !qrStale
 
 	const creatingForBrandRef = React.useRef<string | null>(null)
 	const failedBrandRef = React.useRef<string | null>(null)
@@ -113,10 +112,7 @@ export function useAutoTlpePaymentLink({
 		paymentUrl: linkReady ? paymentUrl : "",
 		linkReady,
 		preparing:
-			Boolean(selectedBrandLabel) &&
-			!linkReady &&
-			!checkoutError &&
-			createPayment.isPending,
+			Boolean(selectedBrandLabel) && !linkReady && !checkoutError && createPayment.isPending,
 		checkoutError,
 	}
 }

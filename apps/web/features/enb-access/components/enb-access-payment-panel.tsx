@@ -8,8 +8,11 @@ import type { CtcPaymentStatus, TlpePaymentBrand } from "@repo/contracts"
 import { buttonVariants } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
+import {
+	useAutoSinglePaymentLink,
+	useAutoTlpePaymentLink,
+} from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
-import { useAutoSinglePaymentLink, useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
@@ -211,11 +214,7 @@ export function EnbAccessPaymentPanel({
 								.replace(/[^a-z0-9]+/g, "-")}`
 							return (
 								<div key={brand.label} className="flex items-center gap-3">
-									<RadioGroupItem
-										value={brand.label}
-										id={domId}
-										disabled={preparing}
-									/>
+									<RadioGroupItem value={brand.label} id={domId} disabled={preparing} />
 									<Label
 										htmlFor={domId}
 										className="flex flex-1 cursor-pointer items-center gap-2 font-normal"

@@ -73,8 +73,8 @@ import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
-import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-adapter.service"
 import { defaultScAddress } from "@/services/sc-registry/supreme-court-client.js"
 import { db } from "@/common/database/database.client"
@@ -549,10 +549,7 @@ export class RegistryService {
 			return this.resolveExecutedAt(args.project, args.signers, args.meetingRows)
 		}
 
-		const base =
-			reviewCtx.reviewUpdatedAt ??
-			reviewCtx.reviewCreatedAt ??
-			args.meetingEndedAt
+		const base = reviewCtx.reviewUpdatedAt ?? reviewCtx.reviewCreatedAt ?? args.meetingEndedAt
 		return new Date(base.getTime() + reviewCtx.sortOrder * 60_000)
 	}
 
@@ -590,9 +587,7 @@ export class RegistryService {
 				const emailNorm = user?.email?.trim().toLowerCase()
 				if (!emailNorm) continue
 
-				const dcSigner = details.signers.find(
-					s => s.email.trim().toLowerCase() === emailNorm
-				)
+				const dcSigner = details.signers.find(s => s.email.trim().toLowerCase() === emailNorm)
 				if (!dcSigner?.signedAt || row.status === "signed") continue
 
 				await db
@@ -1179,7 +1174,9 @@ export class RegistryService {
 			[withLocationBase],
 			this.hypervergeKycLogs
 		)
-		const [withAccess] = await this.attachEnbAccessRequests(enpUserId, [withIdentity ?? withLocationBase])
+		const [withAccess] = await this.attachEnbAccessRequests(enpUserId, [
+			withIdentity ?? withLocationBase,
+		])
 		return withAccess ?? withIdentity ?? withLocationBase
 	}
 

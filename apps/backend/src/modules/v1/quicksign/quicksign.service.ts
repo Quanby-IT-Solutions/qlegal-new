@@ -35,8 +35,8 @@ import { DoconchainProjectProvisionService } from "@/services/doconchain/doconch
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
-import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-session-invite-email"
+import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
@@ -52,8 +52,11 @@ import { IenAttestationService } from "../ien-attestation/ien-attestation.servic
 import { RegistryService } from "../registry/registry.service"
 import { MeetingSignersService } from "../sessions/meeting-signers.service"
 import { SessionsService } from "../sessions/sessions.service"
-import { ensureReviewFileQuicksignLink, resolveEffectiveQuicksignSigningMode } from "./lib/ensure-review-quicksign-link"
 import { completePreSignedDocumentSigning } from "./lib/complete-pre-signed-document-signing"
+import {
+	ensureReviewFileQuicksignLink,
+	resolveEffectiveQuicksignSigningMode,
+} from "./lib/ensure-review-quicksign-link"
 
 function formatEnpName(row: {
 	prefix: string | null
@@ -498,7 +501,10 @@ export class QuicksignService {
 		}
 
 		const [existingQs] = await db
-			.select({ id: quicksignProjects.id, doconchainProjectUuid: quicksignProjects.doconchainProjectUuid })
+			.select({
+				id: quicksignProjects.id,
+				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+			})
 			.from(quicksignProjects)
 			.where(
 				and(
@@ -1019,8 +1025,7 @@ export class QuicksignService {
 						eq(meetingSignatureRequests.documentFileObjectId, row.documentFileObjectId)
 					)
 				)
-			const signingComplete =
-				refreshed.length > 0 && refreshed.every(r => r.status === "signed")
+			const signingComplete = refreshed.length > 0 && refreshed.every(r => r.status === "signed")
 			let registrySynced = false
 			if (signingComplete) {
 				registrySynced = await this.hasRegistryActForAppointment(appointmentId, row.enpUserId)
@@ -1441,7 +1446,8 @@ export class QuicksignService {
 		const principalSignerStatus = isPreSigned
 			? {
 					email: primarySigner.email,
-					name: `${primarySigner.firstName} ${primarySigner.lastName}`.trim() || primarySigner.email,
+					name:
+						`${primarySigner.firstName} ${primarySigner.lastName}`.trim() || primarySigner.email,
 					hasSigned: true,
 					signedAt: now.toISOString(),
 				}

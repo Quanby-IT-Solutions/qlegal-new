@@ -1,5 +1,5 @@
-import { db } from "@/common/database/database.client"
 import type { ContentFilterService } from "@/common/content-filter/content-filter.service"
+import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 
 import { SessionsService } from "./sessions.service"
@@ -104,8 +104,9 @@ describe("SessionsService content filtering", () => {
 			{} as never,
 			{} as never
 		)
-		;(service as unknown as { assertSessionChatAccess: jest.Mock }).assertSessionChatAccess =
-			jest.fn().mockResolvedValue(undefined)
+		;(service as unknown as { assertSessionChatAccess: jest.Mock }).assertSessionChatAccess = jest
+			.fn()
+			.mockResolvedValue(undefined)
 		;(service as unknown as { loadDisplayName: jest.Mock }).loadDisplayName = jest
 			.fn()
 			.mockResolvedValue("Sender")
@@ -145,9 +146,7 @@ describe("SessionsService content filtering", () => {
 
 		const result = await service.sendSessionChat(ctx, "room-1", "hello badword")
 
-		expect(insert.values).toHaveBeenCalledWith(
-			expect.objectContaining({ body: "hello *******" })
-		)
+		expect(insert.values).toHaveBeenCalledWith(expect.objectContaining({ body: "hello *******" }))
 		expect(result.body).toBe("hello *******")
 		expect(events.emitToSession).toHaveBeenCalledWith(
 			"room-1",

@@ -6,8 +6,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import type { UserProfile } from "@repo/contracts"
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
-import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
 
 import { AppointmentsContent } from "./appointments-content"
 

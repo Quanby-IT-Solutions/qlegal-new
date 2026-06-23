@@ -128,10 +128,7 @@ export async function ensureReviewFileQuicksignLink(projectId: string): Promise<
 		.orderBy(asc(documentReviewRequestFiles.sortOrder))
 
 	for (const file of unlinked) {
-		if (
-			project.documentFileObjectId &&
-			file.fileObjectId !== project.documentFileObjectId
-		) {
+		if (project.documentFileObjectId && file.fileObjectId !== project.documentFileObjectId) {
 			continue
 		}
 

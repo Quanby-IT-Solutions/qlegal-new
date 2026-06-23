@@ -37,20 +37,19 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { publicAppUrl } from "@/config/env.config"
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
-import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
-import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
-import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
 } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
+import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
+import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
+import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
-import { QuicksignService } from "../quicksign/quicksign.service"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
-
+import { QuicksignService } from "../quicksign/quicksign.service"
 import {
 	parseQuoteProposedSlotsForSend,
 	resolveAcceptedQuoteSlot,
@@ -134,10 +133,7 @@ export class DocumentReviewRequestsService {
 			? or(
 					eq(documentReviewRequests.clientUserId, ctx.userId),
 					eq(documentReviewRequests.enpUserId, ctx.userId),
-					and(
-						isNull(documentReviewRequests.enpUserId),
-						eq(documentReviewRequests.status, "open")
-					)
+					and(isNull(documentReviewRequests.enpUserId), eq(documentReviewRequests.status, "open"))
 				)
 			: or(
 					eq(documentReviewRequests.clientUserId, ctx.userId),
@@ -525,7 +521,9 @@ export class DocumentReviewRequestsService {
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.id, reviewId))
 			.limit(1)
-		const shaped = refreshed ? (await this.shapeMany([refreshed]))[0]! : (await this.shapeMany([row]))[0]!
+		const shaped = refreshed
+			? (await this.shapeMany([refreshed]))[0]!
+			: (await this.shapeMany([row]))[0]!
 		return { appointmentId, reviewRequest: shaped }
 	}
 
@@ -1369,10 +1367,9 @@ export class DocumentReviewRequestsService {
 				reviewSourceFileId: reviewFile.fileObjectId,
 				fileObjectId: apptDoc?.fileObjectId ?? reviewFile.fileObjectId,
 				displayName: apptDoc?.displayName ?? reviewFile.displayName,
-				notarizationType:
-					(reviewFile.notarizationType ??
-						apptDoc?.documentType ??
-						defaultNotarizationType) as ApproveDocumentReviewRequest["notarizationType"],
+				notarizationType: (reviewFile.notarizationType ??
+					apptDoc?.documentType ??
+					defaultNotarizationType) as ApproveDocumentReviewRequest["notarizationType"],
 			}
 		})
 
@@ -1654,10 +1651,7 @@ export class DocumentReviewRequestsService {
 				.from(appointments)
 				.where(eq(appointments.id, row.quoteAppointmentId))
 				.limit(1)
-			if (
-				existing &&
-				(existing.status === "quote_sent" || existing.status === "confirmed")
-			) {
+			if (existing && (existing.status === "quote_sent" || existing.status === "confirmed")) {
 				return existing.id
 			}
 		}

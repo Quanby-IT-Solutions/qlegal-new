@@ -19,13 +19,13 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
+import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import {
 	isDocumentInstrumentSelectionValid,
 	resolveDocumentInstrumentTitle,
 } from "@/features/legal-templates/lib/document-instrument-options"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
-import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
 import { REVIEW_SESSION_MODES, type WizardSessionMode } from "../lib/constants"
@@ -119,16 +119,13 @@ export function PrincipalUploadDocumentForm({
 			<CardContent>
 				<form onSubmit={handleSubmit} className="space-y-4">
 					<p className="text-muted-foreground text-sm leading-relaxed">
-						Upload your PDF and add a short description. Any available certified Electronic Notary can claim your upload and reach out to you in
-						Messages.
+						Upload your PDF and add a short description. Any available certified Electronic Notary
+						can claim your upload and reach out to you in Messages.
 					</p>
 
 					<div className="space-y-1.5">
 						<Label htmlFor="upload-session-mode">Notarization mode</Label>
-						<Select
-							value={sessionMode}
-							onValueChange={v => setSessionMode(v as WizardSessionMode)}
-						>
+						<Select value={sessionMode} onValueChange={v => setSessionMode(v as WizardSessionMode)}>
 							<SelectTrigger id="upload-session-mode" className="w-full">
 								<SelectValue />
 							</SelectTrigger>
@@ -170,9 +167,7 @@ export function PrincipalUploadDocumentForm({
 						<Checkbox
 							id="upload-pre-signed"
 							checked={signingMode === "pre_signed"}
-							onCheckedChange={checked =>
-								setSigningMode(checked === true ? "pre_signed" : "live")
-							}
+							onCheckedChange={checked => setSigningMode(checked === true ? "pre_signed" : "live")}
 						/>
 						<div className="space-y-1">
 							<Label htmlFor="upload-pre-signed" className="text-sm font-medium">

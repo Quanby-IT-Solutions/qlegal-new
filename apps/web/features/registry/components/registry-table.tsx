@@ -9,9 +9,9 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/core/c
 import { cn } from "@/core/lib/utils"
 
 import {
+	displayDocNo,
 	displayEntryNumber,
 	SC_SYNC_LABELS,
-	displayDocNo,
 	type RegistryAct,
 	type SCSyncStatus,
 } from "../lib/fixtures"

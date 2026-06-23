@@ -4,8 +4,8 @@ import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import { scan } from "@/core/lib/content-filter/client-filter"
 import { useFilterTerms } from "@/core/hooks/use-filter-terms"
+import { scan } from "@/core/lib/content-filter/client-filter"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc } from "@/services/orpc/client"
 import {

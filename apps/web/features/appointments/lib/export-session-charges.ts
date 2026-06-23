@@ -286,7 +286,9 @@ async function buildSessionChargesReceiptPdf(
 	const paymentOptionLabel = formatPaymentOptionLabel(input.paymentOption)
 	const headerBlock = 118
 	const metaBlock =
-		58 + (input.appointmentTitle?.trim() ? RECEIPT_LINE : 0) + (paymentOptionLabel ? RECEIPT_LINE : 0)
+		58 +
+		(input.appointmentTitle?.trim() ? RECEIPT_LINE : 0) +
+		(paymentOptionLabel ? RECEIPT_LINE : 0)
 	const tableHeader = 36
 	const itemsBlock = Math.max(lineCount, 1) * RECEIPT_LINE
 	const breakdownBlock = hasBreakdown ? 108 : 0

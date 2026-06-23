@@ -204,7 +204,9 @@ export function useCreateBookingQuotePaymentMutation(appointmentId: string) {
 			}) as Promise<CreateBookingQuotePaymentResult>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({
-				queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input: { id: appointmentId } }),
+				queryKey: api.appointment.getBookingQuotePaymentStatus.key({
+					input: { id: appointmentId },
+				}),
 			})
 		},
 	})

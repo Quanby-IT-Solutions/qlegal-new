@@ -23,6 +23,7 @@ import {
 } from "@/core/components/ui/collapsible"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
+import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
@@ -36,7 +37,6 @@ import {
 	useMeetingPaymentStatusQuery,
 	useSimulateMeetingPaymentMutation,
 } from "../../api/meeting.hooks"
-import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
 import {
 	isCardPaymentBrand,
@@ -345,9 +345,12 @@ export function MeetingPaymentPanel({
 		attachments,
 		status
 	)
-	const displayPaymentUrl = showTlpeBrands && !hitpaySandboxSimulateOnly ? paymentUrl : legacyPaymentUrl
+	const displayPaymentUrl =
+		showTlpeBrands && !hitpaySandboxSimulateOnly ? paymentUrl : legacyPaymentUrl
 	const showPaymentLink =
-		showTlpeBrands && !hitpaySandboxSimulateOnly ? linkReady && Boolean(paymentUrl) : Boolean(legacyPaymentUrl)
+		showTlpeBrands && !hitpaySandboxSimulateOnly
+			? linkReady && Boolean(paymentUrl)
+			: Boolean(legacyPaymentUrl)
 
 	return (
 		<Card className="border-primary/25 shadow-sm" id="meeting-payment-panel">

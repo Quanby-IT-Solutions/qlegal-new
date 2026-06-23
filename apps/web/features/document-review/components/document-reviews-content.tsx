@@ -9,7 +9,9 @@ import type { UserProfile } from "@repo/contracts"
 import { Badge } from "@/core/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { useBookingQuotePaymentReturnFromAltPayNet } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 
 import {
 	useCancelDocumentReviewRequestMutation,
@@ -17,7 +19,6 @@ import {
 	useDocumentReviewRequestsQuery,
 	type DocumentReviewRequest,
 } from "../api/document-review.hooks"
-import { useBookingQuotePaymentReturnFromAltPayNet } from "@/features/appointments/api/appointments.hooks"
 import {
 	matchesDocumentReviewDateFilter,
 	type DocumentReviewDateFilter,
@@ -27,8 +28,6 @@ import {
 	writeDocumentReviewLayout,
 	type DocumentReviewLayout,
 } from "../lib/document-review-layout"
-import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
-
 import { DocumentReviewCard } from "./document-review-card"
 import { DocumentReviewDateFilterBar } from "./document-review-date-filter"
 import { DocumentReviewLayoutToggle } from "./document-review-layout-toggle"

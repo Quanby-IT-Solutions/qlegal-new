@@ -1,10 +1,6 @@
 import { and, desc, eq } from "drizzle-orm"
 
-import {
-	appointmentDocuments,
-	documentReviewRequests,
-	quicksignProjects,
-} from "@repo/db/schema"
+import { appointmentDocuments, documentReviewRequests, quicksignProjects } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 

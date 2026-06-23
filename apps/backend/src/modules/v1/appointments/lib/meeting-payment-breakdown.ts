@@ -2,10 +2,7 @@ import type { MeetingFeeBreakdown } from "@repo/contracts"
 
 import { env } from "@/config/env.config"
 
-import {
-	computeAltPayNetProcessingFeePhp,
-	formatAltPayNetMdrHint,
-} from "./altpaynet-mdr"
+import { computeAltPayNetProcessingFeePhp, formatAltPayNetMdrHint } from "./altpaynet-mdr"
 
 function feeFromBps(amountPhp: number, bps: number): number {
 	if (amountPhp <= 0 || bps <= 0) return 0
@@ -25,10 +22,7 @@ export function computeMeetingPaymentBreakdown(
 	const notarial = Math.max(0, Math.floor(notarialFeePhp))
 	const convenienceFeePhp = feeFromBps(notarial, env.MEETING_CONVENIENCE_FEE_BPS)
 	const preProcessing = notarial + convenienceFeePhp
-	const processingFeePhp = computeAltPayNetProcessingFeePhp(
-		preProcessing,
-		input.paymentBrandLabel
-	)
+	const processingFeePhp = computeAltPayNetProcessingFeePhp(preProcessing, input.paymentBrandLabel)
 	const vatBase = preProcessing + processingFeePhp
 	const vatPhp = feeFromBps(vatBase, env.MEETING_VAT_BPS)
 	const totalPhp = vatBase + vatPhp

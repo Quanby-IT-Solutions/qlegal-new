@@ -277,8 +277,7 @@ export function extractIdTypeFromLogs(logs: HyperVergeLogsApiResponse): string |
 		for (const entry of result.results) {
 			if (!isRecord(entry)) continue
 			const fromModule =
-				extractIdTypeFromModuleName(entry.module) ??
-				extractIdTypeFromModuleName(entry.moduleId)
+				extractIdTypeFromModuleName(entry.module) ?? extractIdTypeFromModuleName(entry.moduleId)
 			if (fromModule) return fromModule
 		}
 	}

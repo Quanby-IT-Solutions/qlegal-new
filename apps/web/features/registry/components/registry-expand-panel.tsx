@@ -17,7 +17,12 @@ import {
 import { env } from "@/env"
 
 import { useRegistryRefreshNotarizedDocumentMutation } from "../api/registry.hooks"
-import { displayDocNo, displayEntryNumber, notarizedPdfDownloadFilename, type RegistryAct } from "../lib/fixtures"
+import {
+	displayDocNo,
+	displayEntryNumber,
+	notarizedPdfDownloadFilename,
+	type RegistryAct,
+} from "../lib/fixtures"
 import { scNotarialActLabel, scNotarizationMode } from "../lib/sc-notarial-act-labels"
 import { EnbSignaturePreview } from "./enb-signature-preview"
 import { ProtestProceedingsForm } from "./protest-proceedings-form"

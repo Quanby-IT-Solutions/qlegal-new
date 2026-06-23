@@ -392,7 +392,9 @@ function parseLmsCertificatePayload(
 		!/\.(png|jpe?g|gif|webp|svg)(\?|#|$)/i.test(downloadUrlRaw.trim().toLowerCase())
 			? downloadUrlRaw
 			: pdfUrl ||
-				(certificateNumber ? (buildDownloadUrl(certificateNumber, classCode) ?? undefined) : undefined)
+				(certificateNumber
+					? (buildDownloadUrl(certificateNumber, classCode) ?? undefined)
+					: undefined)
 
 	const verifyUrl =
 		(typeof merged.verifyUrl === "string" && merged.verifyUrl) ||

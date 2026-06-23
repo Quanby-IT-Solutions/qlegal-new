@@ -105,10 +105,7 @@ export function NotaryDirectoryContent() {
 							<Label className="text-xs" htmlFor="notary-province-filter">
 								Province / City
 							</Label>
-							<Select
-								value={province}
-								onValueChange={value => setProvince(value ?? ANY_PROVINCE)}
-							>
+							<Select value={province} onValueChange={value => setProvince(value ?? ANY_PROVINCE)}>
 								<SelectTrigger id="notary-province-filter" className="w-full">
 									<SelectValue />
 								</SelectTrigger>

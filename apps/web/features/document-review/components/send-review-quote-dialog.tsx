@@ -29,7 +29,6 @@ import {
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
 import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
-import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
 import {
 	buildDefaultWeekdayQuoteSlots,
 	emptyQuoteTimeSlots,
@@ -38,6 +37,7 @@ import {
 	validateQuoteSlotsForSubmit,
 	type QuoteTimeSlotDraft,
 } from "../lib/quote-time-slots"
+import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
 import { QuoteTimeSlotsPicker } from "./quote-time-slots-picker"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
@@ -235,19 +235,19 @@ export function SendReviewQuoteDialog({
 										>
 											<SelectTrigger id="rq-primary-act" className="w-full">
 												{primaryAct
-													? (NOTARIZATION_TYPE_OPTIONS.find(o => o.value === primaryAct)
-															?.label ?? primaryAct)
+													? (NOTARIZATION_TYPE_OPTIONS.find(o => o.value === primaryAct)?.label ??
+														primaryAct)
 													: "Use per-document acts"}
 											</SelectTrigger>
 											<SelectContent>
 												<SelectItem value="__unset__">Use per-document acts</SelectItem>
-												{NOTARIZATION_TYPE_OPTIONS.filter(o =>
-													actOptions.includes(o.value)
-												).map(t => (
-													<SelectItem key={t.value} value={t.value}>
-														{t.label}
-													</SelectItem>
-												))}
+												{NOTARIZATION_TYPE_OPTIONS.filter(o => actOptions.includes(o.value)).map(
+													t => (
+														<SelectItem key={t.value} value={t.value}>
+															{t.label}
+														</SelectItem>
+													)
+												)}
 											</SelectContent>
 										</Select>
 									</div>
@@ -275,7 +275,7 @@ export function SendReviewQuoteDialog({
 											>
 												<div className="flex items-start justify-between gap-3 border-b pb-3">
 													<div className="min-w-0 space-y-1">
-														<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+														<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 															Document {index + 1}
 														</p>
 														<p className="truncate text-sm font-medium" title={line.label}>
@@ -298,9 +298,7 @@ export function SendReviewQuoteDialog({
 															variant="outline"
 															size="sm"
 															disabled={fileBusy !== null}
-															onClick={() =>
-																void handleDownload(line.fileObjectId, line.label)
-															}
+															onClick={() => void handleDownload(line.fileObjectId, line.label)}
 														>
 															<HugeiconsIcon icon={Download04FreeIcons} className="size-3.5" />
 															<span className="ml-1.5">{isDownloadBusy ? "…" : "Save"}</span>
@@ -360,8 +358,8 @@ export function SendReviewQuoteDialog({
 																}}
 															>
 																<SelectTrigger className="w-full">
-																	{bookedTypes.find(t => t.id === line.enpDocumentTypeId)
-																		?.name ?? "Select type"}
+																	{bookedTypes.find(t => t.id === line.enpDocumentTypeId)?.name ??
+																		"Select type"}
 																</SelectTrigger>
 																<SelectContent>
 																	{bookedTypes.map(t => (

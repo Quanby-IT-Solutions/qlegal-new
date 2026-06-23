@@ -6,7 +6,10 @@ import { toast } from "sonner"
 import { Button } from "@/core/components/ui/button"
 import { Progress } from "@/core/components/ui/progress"
 import { cn } from "@/core/lib/utils"
-import { uploadDocumentReviewFile, uploadOpenDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
+import {
+	uploadDocumentReviewFile,
+	uploadOpenDocumentFile,
+} from "@/features/appointments/lib/upload-appointment-file"
 
 import { formatBytes, MAX_DOCUMENT_FILES } from "../lib/constants"
 
