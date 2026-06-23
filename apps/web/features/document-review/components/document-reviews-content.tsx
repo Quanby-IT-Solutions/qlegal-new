@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import type { Route } from "next"
-import { useRouter, useSearchParams } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -19,6 +17,7 @@ import {
 	useDocumentReviewRequestsQuery,
 	type DocumentReviewRequest,
 } from "../api/document-review.hooks"
+import { useBookingQuotePaymentReturnFromAltPayNet } from "@/features/appointments/api/appointments.hooks"
 import {
 	matchesDocumentReviewDateFilter,
 	type DocumentReviewDateFilter,
@@ -51,8 +50,6 @@ const TAB_ORDER: { key: StatusTab; label: string }[] = [
 ]
 
 export function DocumentReviewsContent() {
-	const router = useRouter()
-	const searchParams = useSearchParams()
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -89,24 +86,20 @@ export function DocumentReviewsContent() {
 		return requests.filter(r => matchesDocumentReviewDateFilter(r.createdAt, dateFilter))
 	}, [requests, isEnp, dateFilter])
 
-	React.useEffect(() => {
-		if (searchParams.get("payment") !== "return") return
-		const appointmentId = searchParams.get("appointmentId")?.trim()
-		if (!appointmentId) return
-		const match = requests.find(
-			r => r.quoteAppointmentId === appointmentId && r.status === "quote_sent"
-		)
-		if (match) {
+	useBookingQuotePaymentReturnFromAltPayNet(appointmentId => {
+		const match = requests.find(r => r.quoteAppointmentId === appointmentId)
+		if (!match) return
+		if (match.status === "approved") {
+			toast.success("Payment received — quote accepted")
+			setActiveTab("approved")
+			setReviewQuoteTarget(null)
+			setReviewQuoteOpenPayment(false)
+		} else if (match.status === "quote_sent") {
 			setReviewQuoteTarget(match)
 			setReviewQuoteOpenPayment(true)
 			setActiveTab("quote_sent")
 		}
-		const next = new URLSearchParams(searchParams.toString())
-		next.delete("payment")
-		next.delete("appointmentId")
-		const qs = next.toString()
-		router.replace((qs ? `/find-notary?${qs}` : "/find-notary") as Route, { scroll: false })
-	}, [requests, router, searchParams])
+	})
 
 	React.useEffect(() => {
 		const offOpen = subscribeQlegalEvent("document-review:open", () => {

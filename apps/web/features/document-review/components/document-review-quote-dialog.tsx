@@ -190,6 +190,16 @@ export function DocumentReviewQuoteDialog({
 
 	function handlePaymentConfirmed() {
 		if (!request) return
+		if (request.status === "approved") {
+			toast.success(
+				isRen
+					? "Quote accepted — your REN meeting is scheduled"
+					: "Quote accepted — visit your notary for in-person signing"
+			)
+			onOpenChange(false)
+			onResponded?.()
+			return
+		}
 		if (!validateSlotBeforeAccept()) return
 		const input = buildAcceptInput()
 		if (!input) return

@@ -1,3 +1,4 @@
+import * as React from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
@@ -15,6 +16,8 @@ import type {
 	SendBookingQuote,
 } from "@repo/contracts"
 
+import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
+import { unpaidTlpePaymentPollMs } from "@/core/lib/tlpe-payment-poll"
 import { orpc, orpcClient } from "@/services/orpc/client"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
@@ -145,13 +148,36 @@ export function useBookingQuotePaymentStatusQuery(
 		enabled: Boolean(appointmentId) && options?.enabled !== false,
 		staleTime: 0,
 		refetchOnWindowFocus: true,
-		refetchInterval: query => {
-			const data = query.state.data as BookingQuotePaymentStatus | undefined
-			if (!data?.required || data.paid) return false
-			const hasActiveCheckout = Boolean(data.checkoutUrl?.trim() || data.qrCode?.trim())
-			return hasActiveCheckout ? 1_500 : 2_000
-		},
+		refetchInterval: query =>
+			unpaidTlpePaymentPollMs(query.state.data as BookingQuotePaymentStatus | undefined),
 	})
+}
+
+/** After AltPayNet redirects back with ?payment=return&appointmentId=… */
+export function useBookingQuotePaymentReturnFromAltPayNet(
+	onSynced?: (appointmentId: string) => void,
+	returnPath = "/find-notary"
+) {
+	const queryClient = useQueryClient()
+	const onSyncedRef = React.useRef(onSynced)
+
+	React.useEffect(() => {
+		onSyncedRef.current = onSynced
+	}, [onSynced])
+
+	const refetch = React.useCallback(async () => {
+		const appointmentId = new URLSearchParams(window.location.search).get("appointmentId")?.trim()
+		if (!appointmentId) return
+		await queryClient.invalidateQueries({
+			queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input: { id: appointmentId } }),
+		})
+		await queryClient.invalidateQueries({
+			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+		})
+		onSyncedRef.current?.(appointmentId)
+	}, [queryClient])
+
+	useTlpePaymentReturnRefetch(refetch, returnPath)
 }
 
 export function useBookingQuotePaymentBrandsQuery(
