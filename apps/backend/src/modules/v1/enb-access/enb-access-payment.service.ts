@@ -54,9 +54,9 @@ export class EnbAccessPaymentService {
 		return row
 	}
 
-	private resolveEnbAccessFees() {
+	private resolveEnbAccessFees(paymentBrandLabel?: string | null) {
 		const baseFeePhp = Math.max(1, Math.floor(env.CTC_FEE_PHP))
-		const breakdown = computeMeetingPaymentBreakdown(baseFeePhp)
+		const breakdown = computeMeetingPaymentBreakdown(baseFeePhp, { paymentBrandLabel })
 		return { baseFeePhp, breakdown }
 	}
 
@@ -231,11 +231,13 @@ export class EnbAccessPaymentService {
 
 	private shapeStatus(
 		requestId: string,
-		intent: typeof paymentIntents.$inferSelect | null
+		intent: typeof paymentIntents.$inferSelect | null,
+		previewBrandLabel?: string | null
 	): CtcPaymentStatus {
-		const { breakdown } = this.resolveEnbAccessFees()
-		const paid = intent?.status === "succeeded"
 		const meta = intent ? this.paymentMetadata(intent) : null
+		const paymentBrandLabel = previewBrandLabel ?? meta?.paymentBrandLabel ?? null
+		const { breakdown } = this.resolveEnbAccessFees(paymentBrandLabel)
+		const paid = intent?.status === "succeeded"
 
 		return {
 			requestId,
@@ -308,6 +310,24 @@ export class EnbAccessPaymentService {
 			})
 		}
 
+		const explicitPreference = paymentOptionCode?.trim() || undefined
+		if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: tlpeBrandUnavailableMessage(explicitPreference),
+			})
+		}
+		const tlpeResolvedOption = explicitPreference
+			? await resolveTlpePaymentOption(explicitPreference)
+			: await resolveTlpePaymentOption()
+		if (explicitPreference && !tlpeResolvedOption) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Payment brand "${explicitPreference}" is not available from AltPayNet`,
+			})
+		}
+		const paymentBrandLabel = tlpeResolvedOption?.value ?? explicitPreference ?? null
+		const { breakdown } = this.resolveEnbAccessFees(paymentBrandLabel)
+		const total = breakdown.totalPhp
+
 		const now = new Date()
 		await db
 			.update(paymentIntents)
@@ -325,9 +345,6 @@ export class EnbAccessPaymentService {
 			.from(users)
 			.where(eq(users.id, request.requesterUserId!))
 			.limit(1)
-
-		const { breakdown } = this.resolveEnbAccessFees()
-		const total = breakdown.totalPhp
 
 		const [intent] = await db
 			.insert(paymentIntents)
@@ -355,22 +372,6 @@ export class EnbAccessPaymentService {
 			.where(eq(enbAccessRequests.id, requestId))
 
 		try {
-			const explicitPreference = paymentOptionCode?.trim()
-			const resolvedOption = explicitPreference
-				? await resolveTlpePaymentOption(explicitPreference)
-				: await resolveTlpePaymentOption()
-
-			if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: tlpeBrandUnavailableMessage(explicitPreference),
-				})
-			}
-			if (explicitPreference && !resolvedOption) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: `Payment brand \"${explicitPreference}\" is not available from AltPayNet`,
-				})
-			}
-
 			const tlpeResult = await this.tlpe.createEasyPaymentLink({
 				amountPhp: total,
 				transactionId: intent.id,
@@ -381,7 +382,7 @@ export class EnbAccessPaymentService {
 					name: requesterUser?.name,
 				},
 				convenienceFixedFeePhp: breakdown.processingFeePhp,
-				paymentOptionCode: resolvedOption?.value ?? explicitPreference,
+				paymentOptionCode: tlpeResolvedOption?.value ?? explicitPreference,
 			})
 
 			const tlpeExternalId = resolveTlpeCheckoutExternalId(tlpeResult.tlpeTransactionId, intent.id)
@@ -395,8 +396,8 @@ export class EnbAccessPaymentService {
 						feeBreakdown: breakdown,
 						checkoutUrl: tlpeResult.link,
 						merchantReferenceId: intent.id,
-						paymentOptionCode: resolvedOption?.code ?? null,
-						paymentBrandLabel: resolvedOption?.value ?? null,
+						paymentOptionCode: tlpeResolvedOption?.code ?? null,
+						paymentBrandLabel: tlpeResolvedOption?.value ?? null,
 					},
 					updatedAt: new Date(),
 				})

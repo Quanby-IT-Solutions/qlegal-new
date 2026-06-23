@@ -205,7 +205,11 @@ export class AppointmentsController {
 		return implement(v1.appointment.getMeetingPaymentStatus).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
-			return this.service.getMeetingPaymentStatus(qlegal, String(input.id))
+			return this.service.getMeetingPaymentStatus(
+				qlegal,
+				String(input.id),
+				input.paymentOptionCode
+			)
 		})
 	}
 
@@ -272,7 +276,44 @@ export class AppointmentsController {
 		return implement(v1.appointment.acceptBookingQuote).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
-			return this.service.acceptBookingQuote(qlegal, input.id)
+			return this.service.acceptBookingQuote(qlegal, input)
+		})
+	}
+
+	@Implement(v1.appointment.getBookingQuotePaymentStatus)
+	async getBookingQuotePaymentStatus(@Session() session: UserSession) {
+		return implement(v1.appointment.getBookingQuotePaymentStatus).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.getBookingQuotePaymentStatus(
+					qlegal,
+					String(input.id),
+					input.paymentOptionCode
+				)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.getBookingQuotePaymentBrands)
+	async getBookingQuotePaymentBrands(@Session() session: UserSession) {
+		return implement(v1.appointment.getBookingQuotePaymentBrands).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.listBookingQuotePaymentBrands(qlegal, String(input.id))
+			}
+		)
+	}
+
+	@Implement(v1.appointment.createBookingQuotePayment)
+	async createBookingQuotePayment(@Session() session: UserSession) {
+		return implement(v1.appointment.createBookingQuotePayment).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			const paymentOptionCode =
+				typeof input.paymentOptionCode === "string" ? input.paymentOptionCode : undefined
+			return this.service.createBookingQuotePayment(qlegal, String(input.id), paymentOptionCode)
 		})
 	}
 

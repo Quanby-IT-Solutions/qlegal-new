@@ -157,6 +157,7 @@ function MeetingDocumentsPosTotal({
 		appointmentTitle,
 		lineItems: lineItemsFromAttachments(items, meetingDocumentDisplayName),
 		breakdown: paymentStatus?.breakdown,
+		paymentOption: paymentStatus?.selectedPaymentBrand ?? null,
 	}
 
 	return (

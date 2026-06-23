@@ -775,6 +775,10 @@ export const appointments = createTable(
 		/** When the ENP sent a per-document booking quote to the client. */
 		quoteSentAt: t.timestamp("quote_sent_at"),
 		quoteNotes: t.text("quote_notes"),
+		/** How the client committed to pay session fees when accepting the booking quote. */
+		bookingPaymentMethod: t
+			.text("booking_payment_method")
+			.$type<"cash" | "online" | null>(),
 		confirmedAt: t.timestamp("confirmed_at"),
 		canStart: t.boolean("can_start").notNull().default(false),
 		canRejoin: t.boolean("can_rejoin").notNull().default(false),
@@ -1417,6 +1421,10 @@ export const documentReviewRequests = createTable(
 			.default(sql`'[]'::jsonb`)
 			.$type<string[]>(),
 		quoteDurationMinutes: t.integer("quote_duration_minutes"),
+		/** Staging appointment (`quote_sent`) for pre-meeting fee collection. */
+		quoteAppointmentId: t
+			.text("quote_appointment_id")
+			.references(() => appointments.id, { onDelete: "set null" }),
 		/** When approved, the appointment row that was auto-created */
 		approvedAppointmentId: t
 			.text("approved_appointment_id")

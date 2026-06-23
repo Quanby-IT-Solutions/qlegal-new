@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import { useRouter, useSearchParams } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -49,6 +51,8 @@ const TAB_ORDER: { key: StatusTab; label: string }[] = [
 ]
 
 export function DocumentReviewsContent() {
+	const router = useRouter()
+	const searchParams = useSearchParams()
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -65,6 +69,7 @@ export function DocumentReviewsContent() {
 	const [reviewQuoteTarget, setReviewQuoteTarget] = React.useState<DocumentReviewRequest | null>(
 		null
 	)
+	const [reviewQuoteOpenPayment, setReviewQuoteOpenPayment] = React.useState(false)
 	const [rejectTarget, setRejectTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [messageTarget, setMessageTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [dateFilter, setDateFilter] = React.useState<DocumentReviewDateFilter>("all")
@@ -83,6 +88,25 @@ export function DocumentReviewsContent() {
 		if (!isEnp || dateFilter === "all") return requests
 		return requests.filter(r => matchesDocumentReviewDateFilter(r.createdAt, dateFilter))
 	}, [requests, isEnp, dateFilter])
+
+	React.useEffect(() => {
+		if (searchParams.get("payment") !== "return") return
+		const appointmentId = searchParams.get("appointmentId")?.trim()
+		if (!appointmentId) return
+		const match = requests.find(
+			r => r.quoteAppointmentId === appointmentId && r.status === "quote_sent"
+		)
+		if (match) {
+			setReviewQuoteTarget(match)
+			setReviewQuoteOpenPayment(true)
+			setActiveTab("quote_sent")
+		}
+		const next = new URLSearchParams(searchParams.toString())
+		next.delete("payment")
+		next.delete("appointmentId")
+		const qs = next.toString()
+		router.replace((qs ? `/find-notary?${qs}` : "/find-notary") as Route, { scroll: false })
+	}, [requests, router, searchParams])
 
 	React.useEffect(() => {
 		const offOpen = subscribeQlegalEvent("document-review:open", () => {
@@ -223,7 +247,13 @@ export function DocumentReviewsContent() {
 			<DocumentReviewQuoteDialog
 				request={reviewQuoteTarget}
 				open={reviewQuoteTarget !== null}
-				onOpenChange={open => !open && setReviewQuoteTarget(null)}
+				openPaymentInitially={reviewQuoteOpenPayment}
+				onOpenChange={open => {
+					if (!open) {
+						setReviewQuoteTarget(null)
+						setReviewQuoteOpenPayment(false)
+					}
+				}}
 				onResponded={() => setActiveTab("approved")}
 			/>
 			<RejectReviewDialog

@@ -38,6 +38,8 @@ export const AppointmentSchema = z.object({
 	quoteNotes: z.string().nullable().optional(),
 	/** Sum of quoted document fees (PHP), when a quote was sent. */
 	quoteTotalPhp: z.number().int().nonnegative().nullable().optional(),
+	/** Set when the client accepts the booking quote (cash or online). */
+	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
 	documentsCount: z.number().int().nonnegative(),
 	canStart: z.boolean(),
 	canRejoin: z.boolean(),
@@ -78,6 +80,11 @@ export const CreateAppointmentSchema = z.object({
 
 export const AppointmentIdSchema = z.object({
 	id: z.coerce.string(),
+})
+
+export const GetMeetingPaymentStatusInputSchema = AppointmentIdSchema.extend({
+	/** TLPE brand label for MDR preview before checkout is created. */
+	paymentOptionCode: z.string().min(1).optional(),
 })
 
 export const ListAppointmentsInputSchema = PaginationInputSchema.extend({
@@ -206,6 +213,8 @@ export const MeetingFeeBreakdownSchema = z.object({
 	processingFeePhp: z.number().int().nonnegative(),
 	vatPhp: z.number().int().nonnegative(),
 	totalPhp: z.number().int().nonnegative(),
+	/** AltPayNet MDR label shown beside processing fee (e.g. "QR Ph · ₱15 flat"). */
+	processingFeeLabel: z.string().optional(),
 })
 
 export const MeetingPaymentStatusSchema = z.object({
@@ -290,6 +299,24 @@ export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),
 })
 
+export const BookingPaymentMethodEnum = z.enum(["cash", "online"])
+
+export const AcceptBookingQuoteSchema = AppointmentIdSchema.extend({
+	paymentMethod: BookingPaymentMethodEnum.optional(),
+})
+
+export const GetBookingQuotePaymentStatusInputSchema = AppointmentIdSchema.extend({
+	paymentOptionCode: z.string().min(1).optional(),
+})
+
+export const CreateBookingQuotePaymentInputSchema = AppointmentIdSchema.extend({
+	paymentOptionCode: z.string().min(1).optional(),
+})
+
+/** Same shape as meeting payment status — used while quote is open. */
+export const BookingQuotePaymentStatusSchema = MeetingPaymentStatusSchema
+export const CreateBookingQuotePaymentResultSchema = CreateMeetingPaymentResultSchema
+
 export const DirectorySearchSchema = z.object({
 	city: z.string().optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
@@ -340,6 +367,9 @@ export type CreateAppointment = z.infer<typeof CreateAppointmentSchema>
 export type BookingQuoteLineItem = z.infer<typeof BookingQuoteLineItemSchema>
 export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
 export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>
+export type AcceptBookingQuote = z.infer<typeof AcceptBookingQuoteSchema>
+export type BookingQuotePaymentStatus = z.infer<typeof BookingQuotePaymentStatusSchema>
+export type CreateBookingQuotePaymentResult = z.infer<typeof CreateBookingQuotePaymentResultSchema>
 export type ListAppointmentsInput = z.infer<typeof ListAppointmentsInputSchema>
 export type DirectorySearchInput = z.infer<typeof DirectorySearchSchema>
 export type NotaryDirectoryEntry = z.infer<typeof NotaryDirectoryEntrySchema>

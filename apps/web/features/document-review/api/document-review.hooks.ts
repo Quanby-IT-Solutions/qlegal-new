@@ -119,6 +119,19 @@ export function useAcceptDocumentReviewQuoteMutation() {
 	})
 }
 
+export function useEnsureDocumentReviewQuoteAppointmentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (reviewId: string) =>
+			(orpcClient as any).documentReviewRequest.ensureQuoteAppointment({
+				id: reviewId,
+			}) as Promise<{ appointmentId: string; reviewRequest: DocumentReviewRequest }>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
 export function useDeclineDocumentReviewQuoteMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({

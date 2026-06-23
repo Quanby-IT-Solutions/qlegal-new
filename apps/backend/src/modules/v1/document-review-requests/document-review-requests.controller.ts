@@ -118,6 +118,17 @@ export class DocumentReviewRequestsController {
 		})
 	}
 
+	@Implement(v1.documentReviewRequest.ensureQuoteAppointment)
+	async ensureQuoteAppointment(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.ensureQuoteAppointment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.ensureQuoteAppointment(qlegal, input.id)
+			}
+		)
+	}
+
 	@Implement(v1.documentReviewRequest.declineQuote)
 	async declineQuote(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.declineQuote).handler(async ({ input, context }) => {

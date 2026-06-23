@@ -23,7 +23,8 @@ TLPE_CALLBACK_URL=         # Optional redirect after hosted checkout
 TLPE_AUTHORIZATION, TLPE_SECRET, and TLPE_API_URL are required for meeting and CTC
 online payments. Checkout uses POST /checkout on TLPE_API_URL (no TLPE_PAYMENT_LINK_URL).
 
-Fee breakdown env vars still use MEETING_HITPAY_QRPH_FEE_* names (processing fee estimate).
+Fee breakdown env vars use AltPayNet Letter Proposal MDR estimates (see altpaynet-mdr.ts).
+Flat overrides: MEETING_QRPH_MDR_FLAT_PHP (default 15), MEETING_PESONET_MDR_FLAT_PHP (default 120).
 
 Flow
 ----

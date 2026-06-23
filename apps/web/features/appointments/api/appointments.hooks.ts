@@ -1,12 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AcceptBookingQuote,
 	Appointment,
 	AppointmentListResponse,
+	BookingQuotePaymentStatus,
 	CreateAppointment,
+	CreateBookingQuotePaymentResult,
 	DeclineBookingQuote,
 	DirectorySearchInput,
 	ListAppointmentsInput,
+	MeetingPaymentBrands,
 	NotaryDirectoryEntry,
 	SendBookingQuote,
 } from "@repo/contracts"
@@ -112,10 +116,70 @@ export function useSendBookingQuoteMutation() {
 export function useAcceptBookingQuoteMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (appointmentId: string) =>
-			(orpcClient as any).appointment.acceptBookingQuote({ id: appointmentId }),
+		mutationFn: async (input: AcceptBookingQuote) =>
+			(orpcClient as any).appointment.acceptBookingQuote(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useBookingQuotePaymentStatusQuery(
+	appointmentId: string | undefined,
+	options?: { enabled?: boolean; paymentOptionCode?: string }
+) {
+	const paymentOptionCode = options?.paymentOptionCode?.trim() || undefined
+	return useQuery({
+		...api.appointment.getBookingQuotePaymentStatus.queryOptions({
+			input: {
+				id: appointmentId ?? "__skip__",
+				...(paymentOptionCode ? { paymentOptionCode } : {}),
+			},
+		}),
+		queryKey: api.appointment.getBookingQuotePaymentStatus.key({
+			input: {
+				id: appointmentId ?? "__skip__",
+				...(paymentOptionCode ? { paymentOptionCode } : {}),
+			},
+		}),
+		enabled: Boolean(appointmentId) && options?.enabled !== false,
+		staleTime: 0,
+		refetchOnWindowFocus: true,
+		refetchInterval: query => {
+			const data = query.state.data as BookingQuotePaymentStatus | undefined
+			if (!data?.required || data.paid) return false
+			const hasActiveCheckout = Boolean(data.checkoutUrl?.trim() || data.qrCode?.trim())
+			return hasActiveCheckout ? 1_500 : 2_000
+		},
+	})
+}
+
+export function useBookingQuotePaymentBrandsQuery(
+	appointmentId: string | undefined,
+	options?: { enabled?: boolean }
+) {
+	return useQuery<MeetingPaymentBrands>({
+		...api.appointment.getBookingQuotePaymentBrands.queryOptions({
+			input: { id: appointmentId ?? "__skip__" },
+		}),
+		enabled: Boolean(appointmentId) && options?.enabled !== false,
+		staleTime: 60 * 1000,
+		retry: 1,
+	})
+}
+
+export function useCreateBookingQuotePaymentMutation(appointmentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input?: { paymentOptionCode?: string }) =>
+			(orpcClient as any).appointment.createBookingQuotePayment({
+				id: appointmentId,
+				...(input?.paymentOptionCode ? { paymentOptionCode: input.paymentOptionCode } : {}),
+			}) as Promise<CreateBookingQuotePaymentResult>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input: { id: appointmentId } }),
+			})
 		},
 	})
 }

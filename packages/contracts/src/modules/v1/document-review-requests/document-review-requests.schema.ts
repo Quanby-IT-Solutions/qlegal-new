@@ -68,6 +68,8 @@ export const DocumentReviewRequestSchema = z.object({
 	quoteScheduledAt: z.string().nullable(),
 	quoteDurationMinutes: z.number().int().positive().nullable(),
 	quoteTotalPhp: z.number().int().nonnegative().nullable(),
+	/** Staging appointment for Pay now / TLPE checkout while quote is open. */
+	quoteAppointmentId: z.string().nullable().optional(),
 	approvedAppointmentId: z.string().nullable(),
 	approvedPath: DocumentReviewApprovalPathEnum.nullable(),
 	activeQuicksignProjectId: z.string().nullable(),
@@ -148,10 +150,18 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
 	/** Must match one of `quoteProposedSlots` when the quote includes offered times. */
 	selectedSlot: z.string().optional(),
+	paymentMethod: z.enum(["cash", "online"]).optional(),
 })
 
 export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),
+})
+
+export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema
+
+export const EnsureDocumentReviewQuoteAppointmentResponseSchema = z.object({
+	appointmentId: z.string(),
+	reviewRequest: DocumentReviewRequestSchema,
 })
 
 export const ApproveDocumentReviewQuicksignBootstrapSchema = z.object({

@@ -2,15 +2,14 @@
 
 import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { toast } from "sonner"
 
 import type { CtcPaymentMethod, CtcPaymentStatus, TlpePaymentBrand } from "@repo/contracts"
 
-import { Button, buttonVariants } from "@/core/components/ui/button"
+import { buttonVariants } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { useAutoSinglePaymentLink, useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
@@ -27,7 +26,6 @@ import {
 	useCreateEnbAccessPaymentMutation,
 	useEnbAccessPaymentBrandsQuery,
 	useEnbAccessPaymentStatusQuery,
-	useSimulateEnbAccessPaymentMutation,
 } from "../api/enb-access.hooks"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -116,11 +114,9 @@ export function EnbAccessPaymentPanel({
 	const statusQ = useEnbAccessPaymentStatusQuery(requestId)
 	const brandsQ = useEnbAccessPaymentBrandsQuery(requestId)
 	const createPayment = useCreateEnbAccessPaymentMutation(requestId)
-	const simulatePayment = useSimulateEnbAccessPaymentMutation(requestId)
 
 	const status = statusQ.data as CtcPaymentStatus | undefined
 	const paid = status?.paid ?? false
-	const tlpeTestMode = status?.tlpeTestMode ?? false
 	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 
@@ -146,25 +142,21 @@ export function EnbAccessPaymentPanel({
 		onPaid?.()
 	}, [paid, onPaid, queryClient, requestId])
 
-	async function handleCreatePayment() {
-		try {
-			await createPayment.mutateAsync(
-				selectedBrandLabel ? { paymentOptionCode: selectedBrandLabel } : undefined
-			)
-			toast.success("AltPayNet payment link ready.")
-		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not start payment."))
-		}
-	}
-
-	async function handleSimulatePayment() {
-		try {
-			await simulatePayment.mutateAsync()
-			toast.success("Sandbox payment marked as paid.")
-		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not simulate payment."))
-		}
-	}
+	const hasBrands = brands.length > 0
+	const brandCheckout = useAutoTlpePaymentLink({
+		enabled: Boolean(requestId) && !paid && hasBrands,
+		selectedBrandLabel,
+		paymentStatus: status,
+		createPayment,
+	})
+	const fallbackCheckout = useAutoSinglePaymentLink({
+		enabled: Boolean(requestId) && !paid && !hasBrands && !brandsQ.isLoading,
+		paymentStatus: status,
+		createPayment,
+	})
+	const { paymentUrl, linkReady, preparing, checkoutError } = hasBrands
+		? brandCheckout
+		: fallbackCheckout
 
 	if (statusQ.isLoading) {
 		return <p className="text-muted-foreground text-xs">Loading payment…</p>
@@ -177,8 +169,6 @@ export function EnbAccessPaymentPanel({
 		)
 	}
 
-	const qrPayload = status?.qrCode?.trim() ?? ""
-	const checkoutUrl = status?.checkoutUrl?.trim() ?? ""
 	const activeBrandLabel = status?.selectedPaymentBrand ?? null
 	const displayBrandLabel = (activeBrandLabel ?? selectedBrandLabel) || null
 	const displayBrandImage = brands.find(b => b.label === displayBrandLabel)?.image
@@ -224,7 +214,7 @@ export function EnbAccessPaymentPanel({
 									<RadioGroupItem
 										value={brand.label}
 										id={domId}
-										disabled={createPayment.isPending}
+										disabled={preparing}
 									/>
 									<Label
 										htmlFor={domId}
@@ -243,41 +233,25 @@ export function EnbAccessPaymentPanel({
 				</div>
 			) : null}
 
-			<div className="flex flex-wrap gap-2">
-				<Button
-					type="button"
-					size="sm"
-					disabled={createPayment.isPending || (brands.length > 0 && !selectedBrandLabel)}
-					onClick={() => void handleCreatePayment()}
-				>
-					{createPayment.isPending
-						? "Preparing…"
-						: qrPayload || checkoutUrl
-							? "Update payment link"
-							: "Get payment link"}
-				</Button>
-				{tlpeTestMode ? (
-					<Button
-						type="button"
-						size="sm"
-						variant="outline"
-						disabled={simulatePayment.isPending}
-						onClick={() => void handleSimulatePayment()}
-					>
-						{simulatePayment.isPending ? "Marking paid…" : "Mark paid (sandbox test)"}
-					</Button>
-				) : null}
-			</div>
+			{preparing ? (
+				<p className="text-muted-foreground text-center text-xs">Preparing checkout…</p>
+			) : null}
 
-			{qrPayload || checkoutUrl ? (
+			{checkoutError ? (
+				<p className="text-destructive text-center text-xs" role="alert">
+					{checkoutError}
+				</p>
+			) : null}
+
+			{linkReady && paymentUrl ? (
 				<EnbAccessPaymentLinkDisplay
-					paymentUrl={qrPayload || checkoutUrl}
+					paymentUrl={paymentUrl}
 					brandLabel={displayBrandLabel}
 					brandImage={displayBrandImage}
 				/>
 			) : null}
 
-			{qrPayload || checkoutUrl ? (
+			{linkReady && paymentUrl ? (
 				<p className="text-muted-foreground text-center text-xs leading-relaxed">
 					Already paid? Return to this tab after checkout — payment status refreshes automatically
 					when AltPayNet confirms.
