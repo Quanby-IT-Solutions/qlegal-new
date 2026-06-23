@@ -53,6 +53,7 @@ import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-
 import {
 	parseQuoteProposedSlotsForSend,
 	resolveAcceptedQuoteSlot,
+	resolveQuoteAppointmentPlaceholderSlot,
 } from "./lib/quote-proposed-slots.js"
 
 type DocumentReviewRequestRow = typeof documentReviewRequests.$inferSelect
@@ -1556,7 +1557,7 @@ export class DocumentReviewRequestsService {
 			row.notarizationType ??
 			fileLinks.find(f => f.notarizationType)?.notarizationType ??
 			"acknowledgment"
-		const scheduledAt = resolveAcceptedQuoteSlot(row)
+		const scheduledAt = resolveQuoteAppointmentPlaceholderSlot(row)
 		const now = new Date()
 
 		const meetingFileLinks = await Promise.all(

@@ -55,6 +55,43 @@ function slotsMatch(a: Date, b: Date): boolean {
 	return Math.abs(a.getTime() - b.getTime()) < 60_000
 }
 
+function quoteSlotFallbackDate(row: {
+	quoteScheduledAt: Date | null
+	proposedSlots: unknown
+}): Date {
+	if (row.quoteScheduledAt) return row.quoteScheduledAt
+
+	const clientSlots = normalizeQuoteProposedSlots(row.proposedSlots)
+	for (const slot of clientSlots) {
+		const d = new Date(slot)
+		if (!Number.isNaN(d.getTime())) return d
+	}
+
+	const fallback = new Date()
+	fallback.setMinutes(0, 0, 0)
+	fallback.setHours(fallback.getHours() + 1)
+	return fallback
+}
+
+/**
+ * Placeholder `scheduled_at` for the quote-payment appointment before the client accepts.
+ * Uses the earliest ENP-offered slot when present — the client picks the final time on accept.
+ */
+export function resolveQuoteAppointmentPlaceholderSlot(row: {
+	quoteProposedSlots: unknown
+	quoteScheduledAt: Date | null
+	proposedSlots: unknown
+}): Date {
+	const offered = normalizeQuoteProposedSlots(row.quoteProposedSlots)
+	if (offered.length > 0) {
+		const sorted = [...offered].sort(
+			(a, b) => new Date(a).getTime() - new Date(b).getTime()
+		)
+		return new Date(sorted[0]!)
+	}
+	return quoteSlotFallbackDate(row)
+}
+
 export function resolveAcceptedQuoteSlot(
 	row: {
 		quoteProposedSlots: unknown
@@ -86,14 +123,5 @@ export function resolveAcceptedQuoteSlot(
 
 	if (row.quoteScheduledAt) return row.quoteScheduledAt
 
-	const clientSlots = normalizeQuoteProposedSlots(row.proposedSlots)
-	for (const slot of clientSlots) {
-		const d = new Date(slot)
-		if (!Number.isNaN(d.getTime())) return d
-	}
-
-	const fallback = new Date()
-	fallback.setMinutes(0, 0, 0)
-	fallback.setHours(fallback.getHours() + 1)
-	return fallback
+	return quoteSlotFallbackDate(row)
 }
