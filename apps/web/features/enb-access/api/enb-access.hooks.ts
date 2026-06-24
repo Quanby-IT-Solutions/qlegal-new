@@ -92,12 +92,15 @@ export function useSubmitVirtualEnbAccessMutation() {
 	})
 }
 
-export function useEnbAccessPaymentStatusQuery(requestId: string | undefined) {
+export function useEnbAccessPaymentStatusQuery(
+	requestId: string | undefined,
+	options?: { enabled?: boolean }
+) {
 	return useQuery({
 		...api.enbAccess.getPaymentStatus.queryOptions({
 			input: { requestId: requestId ?? "__skip__" },
 		}),
-		enabled: Boolean(requestId),
+		enabled: Boolean(requestId) && (options?.enabled ?? true),
 		staleTime: 0,
 		refetchOnWindowFocus: true,
 		refetchInterval: query =>
@@ -105,12 +108,15 @@ export function useEnbAccessPaymentStatusQuery(requestId: string | undefined) {
 	})
 }
 
-export function useEnbAccessPaymentBrandsQuery(requestId: string | undefined) {
+export function useEnbAccessPaymentBrandsQuery(
+	requestId: string | undefined,
+	options?: { enabled?: boolean }
+) {
 	return useQuery<MeetingPaymentBrands>({
 		...api.enbAccess.listPaymentBrands.queryOptions({
 			input: { requestId: requestId ?? "__skip__" },
 		}),
-		enabled: Boolean(requestId),
+		enabled: Boolean(requestId) && (options?.enabled ?? true),
 		staleTime: 60 * 1000,
 	})
 }

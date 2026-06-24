@@ -3,7 +3,7 @@
 import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 
-import type { CtcPaymentStatus, TlpePaymentBrand } from "@repo/contracts"
+import type { CtcPaymentStatus } from "@repo/contracts"
 
 import { buttonVariants } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
@@ -104,14 +104,16 @@ export function EnbAccessPaymentPanel({
 	requestId,
 	onPaid,
 	compact = false,
+	enabled = true,
 }: {
 	requestId: string
 	onPaid?: () => void
 	compact?: boolean
+	enabled?: boolean
 }) {
 	const queryClient = useQueryClient()
-	const statusQ = useEnbAccessPaymentStatusQuery(requestId)
-	const brandsQ = useEnbAccessPaymentBrandsQuery(requestId)
+	const statusQ = useEnbAccessPaymentStatusQuery(requestId, { enabled })
+	const brandsQ = useEnbAccessPaymentBrandsQuery(requestId, { enabled })
 	const createPayment = useCreateEnbAccessPaymentMutation(requestId)
 
 	const status = statusQ.data as CtcPaymentStatus | undefined
@@ -120,14 +122,21 @@ export function EnbAccessPaymentPanel({
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 
 	React.useEffect(() => {
+		if (!enabled) {
+			setSelectedBrandLabel("")
+			return
+		}
 		if (!brands.length) return
 		setSelectedBrandLabel(prev => {
 			if (prev && brands.some(b => b.label === prev)) return prev
 			return defaultPaymentBrandLabel(brands)
 		})
-	}, [brands])
+	}, [brands, enabled])
 
-	useRefetchOnPaymentReturn(() => void statusQ.refetch(), Boolean(requestId) && !paid)
+	useRefetchOnPaymentReturn(
+		() => void statusQ.refetch(),
+		Boolean(requestId) && enabled && !paid
+	)
 
 	React.useEffect(() => {
 		if (!paid) return
@@ -143,13 +152,13 @@ export function EnbAccessPaymentPanel({
 
 	const hasBrands = brands.length > 0
 	const brandCheckout = useAutoTlpePaymentLink({
-		enabled: Boolean(requestId) && !paid && hasBrands,
+		enabled: enabled && Boolean(requestId) && !paid && hasBrands,
 		selectedBrandLabel,
 		paymentStatus: status,
 		createPayment,
 	})
 	const fallbackCheckout = useAutoSinglePaymentLink({
-		enabled: Boolean(requestId) && !paid && !hasBrands && !brandsQ.isLoading,
+		enabled: enabled && Boolean(requestId) && !paid && !hasBrands && !brandsQ.isLoading,
 		paymentStatus: status,
 		createPayment,
 	})
@@ -182,10 +191,6 @@ export function EnbAccessPaymentPanel({
 
 	return (
 		<div className={cn("space-y-3", compact ? "text-xs" : "text-sm")}>
-			<p className="text-muted-foreground leading-relaxed">
-				Pay the ENB access request fee via AltPayNet before access can be granted.
-			</p>
-
 			{status?.breakdown ? (
 				<div className="space-y-2">
 					<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>

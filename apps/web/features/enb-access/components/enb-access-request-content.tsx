@@ -25,7 +25,7 @@ import {
 	useEnbAccessMyRequestsQuery,
 	useEnbAccessPaymentReturnFromAltPayNet,
 } from "../api/enb-access.hooks"
-import { EnbAccessPaymentPanel } from "./enb-access-payment-panel"
+import { EnbAccessPaymentDialog } from "./enb-access-payment-dialog"
 import { EnbAccessRequestDialog } from "./enb-access-request-dialog"
 import { EnbGrantedViewDialog } from "./enb-granted-view-dialog"
 
@@ -52,11 +52,6 @@ export function EnbAccessRequestContent() {
 
 	const pathname = usePathname()
 	const paymentCompleteToastedRef = React.useRef<string | null>(null)
-	const { returnRequestId } = useEnbAccessPaymentReturnFromAltPayNet(requestId => {
-		if (paymentCompleteToastedRef.current === requestId) return
-		paymentCompleteToastedRef.current = requestId
-		toast.success("Payment complete.")
-	})
 	const myRequestsQ = useEnbAccessMyRequestsQuery(!profileQ.isPending)
 
 	const refetchMyRequests = React.useCallback(() => {
@@ -70,13 +65,38 @@ export function EnbAccessRequestContent() {
 
 	const [viewRequest, setViewRequest] = React.useState<EnbAccessRequest | null>(null)
 	const [showRequestForm, setShowRequestForm] = React.useState(false)
+	const [payTarget, setPayTarget] = React.useState<EnbAccessRequest | null>(null)
+	const [paymentOpen, setPaymentOpen] = React.useState(false)
 
 	const myRequests = React.useMemo(
 		() => (Array.isArray(myRequestsQ.data) ? myRequestsQ.data : []),
 		[myRequestsQ.data]
 	)
 	const virtualRequests = myRequests.filter(r => !r.certifiedTrueCopy)
-	const [payTarget, setPayTarget] = React.useState<EnbAccessRequest | null>(null)
+
+	const { returnRequestId } = useEnbAccessPaymentReturnFromAltPayNet()
+
+	function openPaymentFor(row: EnbAccessRequest) {
+		setPayTarget(row)
+		setPaymentOpen(true)
+	}
+
+	React.useEffect(() => {
+		if (!returnRequestId) return
+		const match = virtualRequests.find(row => row.id === returnRequestId)
+		if (!match) return
+		if (match.ctcPaymentStatus === "succeeded") {
+			setPaymentOpen(false)
+			setPayTarget(null)
+			if (paymentCompleteToastedRef.current !== returnRequestId) {
+				paymentCompleteToastedRef.current = returnRequestId
+				toast.success("Payment complete.")
+			}
+			return
+		}
+		setPayTarget(match)
+		setPaymentOpen(true)
+	}, [returnRequestId, virtualRequests])
 
 	React.useEffect(() => {
 		if (!pathname.includes("/enb-access")) return
@@ -86,14 +106,15 @@ export function EnbAccessRequestContent() {
 	}, [pathname])
 
 	const handlePaymentComplete = React.useCallback(() => {
+		setPaymentOpen(false)
 		setPayTarget(null)
-		toast.success("Payment complete.")
 	}, [])
 
 	React.useEffect(() => {
 		if (!payTarget) return
 		const fresh = virtualRequests.find(row => row.id === payTarget.id)
 		if (fresh?.ctcPaymentStatus === "succeeded") {
+			setPaymentOpen(false)
 			setPayTarget(null)
 		}
 	}, [payTarget, virtualRequests])
@@ -179,8 +200,8 @@ export function EnbAccessRequestContent() {
 												) : returnRequestId === row.id ? (
 													<span className="text-muted-foreground">Confirming…</span>
 												) : (
-													<Button size="sm" variant="secondary" onClick={() => setPayTarget(row)}>
-														Pay
+													<Button size="sm" onClick={() => openPaymentFor(row)}>
+														Pay now
 													</Button>
 												)
 											) : (
@@ -232,19 +253,15 @@ export function EnbAccessRequestContent() {
 				Request inspect access
 			</Button>
 
-			{payTarget ? (
-				<Card>
-					<CardHeader>
-						<CardTitle className="text-base">Pay ENB access request</CardTitle>
-					</CardHeader>
-					<CardContent className="space-y-3">
-						<EnbAccessPaymentPanel requestId={payTarget.id} onPaid={handlePaymentComplete} />
-						<Button variant="outline" onClick={() => setPayTarget(null)}>
-							Close
-						</Button>
-					</CardContent>
-				</Card>
-			) : null}
+			<EnbAccessPaymentDialog
+				request={payTarget}
+				open={paymentOpen}
+				onOpenChange={open => {
+					setPaymentOpen(open)
+					if (!open) setPayTarget(null)
+				}}
+				onPaid={handlePaymentComplete}
+			/>
 		</div>
 	)
 }
