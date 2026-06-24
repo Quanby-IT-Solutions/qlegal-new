@@ -172,47 +172,23 @@ function ClientSidebarNav({ unreadMsgCount }: { unreadMsgCount: number }) {
 		if (isMobile) setOpenMobile(false)
 	}, [isMobile, setOpenMobile])
 
-	const primaryItems = clientNavItems.filter(item => !item.overflow)
-	const overflowItems = clientNavItems.filter(item => item.overflow)
-
 	return (
-		<>
-			<SidebarGroup className="py-1">
-				<ClientSectionLabel>Navigation</ClientSectionLabel>
-				<SidebarGroupContent>
-					<SidebarMenu>
-						{primaryItems.map(item => (
-							<ClientNavLink
-								key={item.href}
-								item={item}
-								isActive={isNavItemActive(pathname, item.href)}
-								unreadMsgCount={unreadMsgCount}
-								onNavigate={closeMobile}
-							/>
-						))}
-					</SidebarMenu>
-				</SidebarGroupContent>
-			</SidebarGroup>
-
-			{overflowItems.length > 0 ? (
-				<SidebarGroup className="py-1">
-					<ClientSectionLabel>More</ClientSectionLabel>
-					<SidebarGroupContent>
-						<SidebarMenu>
-							{overflowItems.map(item => (
-								<ClientNavLink
-									key={item.href}
-									item={item}
-									isActive={isNavItemActive(pathname, item.href)}
-									unreadMsgCount={unreadMsgCount}
-									onNavigate={closeMobile}
-								/>
-							))}
-						</SidebarMenu>
-					</SidebarGroupContent>
-				</SidebarGroup>
-			) : null}
-		</>
+		<SidebarGroup className="py-1">
+			<ClientSectionLabel>Navigation</ClientSectionLabel>
+			<SidebarGroupContent>
+				<SidebarMenu>
+					{clientNavItems.map(item => (
+						<ClientNavLink
+							key={item.href}
+							item={item}
+							isActive={isNavItemActive(pathname, item.href)}
+							unreadMsgCount={unreadMsgCount}
+							onNavigate={closeMobile}
+						/>
+					))}
+				</SidebarMenu>
+			</SidebarGroupContent>
+		</SidebarGroup>
 	)
 }
 

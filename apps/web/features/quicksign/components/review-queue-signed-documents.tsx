@@ -70,7 +70,6 @@ function ReviewQueueSignedDocumentRow({
 		? project?.signingComplete === true || allSignersSigned
 		: allSignersSigned || project?.signingComplete === true
 	const registrySynced = project?.registrySynced ?? false
-	const notarizedPdfReady = project?.notarizedPdfReady ?? false
 
 	if (!signingComplete || !project?.appointmentId || !project.documentFileId) {
 		return null
@@ -90,7 +89,6 @@ function ReviewQueueSignedDocumentRow({
 				documentTitle={label}
 				registrySynced={registrySynced}
 				canAccessNotarized={signingComplete}
-				notarizedPdfReady={notarizedPdfReady}
 				isPreSigned={isPreSigned}
 			/>
 		</div>

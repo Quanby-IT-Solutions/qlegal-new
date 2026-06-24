@@ -12,6 +12,7 @@ import { AppointmentsModule } from "../appointments/appointments.module"
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
 import { IenAttestationModule } from "../ien-attestation/ien-attestation.module"
+import { QuicksignModule } from "../quicksign/quicksign.module"
 import { RegistryModule } from "../registry/registry.module"
 import { LocationVerificationController } from "./location-verification.controller"
 import { LocationVerificationService } from "./location-verification.service"
@@ -33,6 +34,7 @@ import { SessionsService } from "./sessions.service"
 		NotarizedPdfDeliveryModule,
 		NotarizedPdfArchiveModule,
 		forwardRef(() => AppointmentsModule),
+		forwardRef(() => QuicksignModule),
 		RegistryModule,
 	],
 	controllers: [

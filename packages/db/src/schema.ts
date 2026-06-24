@@ -788,6 +788,8 @@ export const appointments = createTable(
 			.$type<"not_started" | "active" | "completed">(),
 		enbSigningStartedAt: t.timestamp("enb_signing_started_at"),
 		enbSigningCompletedAt: t.timestamp("enb_signing_completed_at"),
+		/** IEN ENB: witness signing-link emails sent after principal ENB entries are signed. */
+		enbWitnessInvitesSentAt: t.timestamp("enb_witness_invites_sent_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -915,6 +917,10 @@ export const quicksignProjects = createTable(
 			.text("notarized_file_object_id")
 			.references(() => fileObjects.id, { onDelete: "set null" }),
 		plotCompletedAt: t.timestamp("plot_completed_at"),
+		/** IEN live signing: witness turn emails sent after principal signs. */
+		witnessSigningInvitesSentAt: t.timestamp("witness_signing_invites_sent_at"),
+		/** IEN live signing: ENP turn email sent after principal and witnesses sign. */
+		enpSigningInviteSentAt: t.timestamp("enp_signing_invite_sent_at"),
 		appointmentId: t
 			.text("appointment_id")
 			.unique()
@@ -947,6 +953,11 @@ export const quicksignSigners = createTable(
 		firstName: t.text("first_name").notNull(),
 		lastName: t.text("last_name").notNull(),
 		email: t.text("email").notNull(),
+		role: t
+			.text("role")
+			.notNull()
+			.$type<"principal" | "witness" | "notary">()
+			.default("principal"),
 		sequenceOrder: t.integer("sequence_order").notNull().default(1),
 		signedAt: t.timestamp("signed_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),

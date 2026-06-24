@@ -78,9 +78,9 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const recordAttestation = useRecordAppointmentIenAttestationMutation()
 	const resolveSignUrl = useResolveIenSignUrlMutation()
 	const meetingSignersQ = useListMeetingDocumentSignersQuery(
-		role === "enp" ? appointmentId : undefined,
-		role === "enp" ? documentFileId : undefined,
-		{ pollWhileSigning: role === "enp" }
+		role === "principal" ? undefined : appointmentId,
+		role === "principal" ? undefined : documentFileId,
+		{ pollWhileSigning: role !== "principal" }
 	)
 
 	const [acknowledged, setAcknowledged] = React.useState(false)
@@ -96,8 +96,14 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		return principal?.status === "signed"
 	}, [meetingSignersQ.data])
 
+	const priorSignersCompleteForEnp = React.useMemo(() => {
+		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
+		if (!signers?.length) return false
+		return signers.filter(s => s.role !== "notary").every(s => s.status === "signed")
+	}, [meetingSignersQ.data])
+
 	// In-person QuickSign: each party verifies their own liveness + location when it is their
-	// turn to sign. Principal goes first; ENP verifies only after the principal has signed.
+	// turn to sign. Principal goes first; witnesses and ENP verify only after earlier signers finish.
 	const isInPersonQuickSign = apt?.sessionMode === "in_person" && apt?.kind === "quicksign"
 
 	const returnPath = React.useMemo(() => {
@@ -157,10 +163,17 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	}, [redirectToSign])
 
 	React.useEffect(() => {
-		if (!waitingForPrincipal || role !== "enp" || !principalHasSigned) return
-		setWaitingForPrincipal(false)
-		setPresenceGateRequired(true)
-	}, [waitingForPrincipal, role, principalHasSigned])
+		if (!waitingForPrincipal || role === "principal") return
+		if (role === "witness" && principalHasSigned) {
+			setWaitingForPrincipal(false)
+			setPresenceGateRequired(true)
+			return
+		}
+		if (role === "enp" && priorSignersCompleteForEnp) {
+			setWaitingForPrincipal(false)
+			setPresenceGateRequired(true)
+		}
+	}, [waitingForPrincipal, role, principalHasSigned, priorSignersCompleteForEnp])
 
 	React.useEffect(() => {
 		if (!userId || !documentFileId || !userAttested || attestationsQ.isPending) return
@@ -169,9 +182,14 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			void redirectToSign()
 			return
 		}
-		if (role === "enp") {
+		if (role === "witness" || role === "enp") {
 			if (meetingSignersQ.isLoading) return
-			if (!principalHasSigned) {
+			if (role === "witness" && !principalHasSigned) {
+				setWaitingForPrincipal(true)
+				setPresenceGateRequired(false)
+				return
+			}
+			if (role === "enp" && !priorSignersCompleteForEnp) {
 				setWaitingForPrincipal(true)
 				setPresenceGateRequired(false)
 				return
@@ -186,6 +204,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		isInPersonQuickSign,
 		meetingSignersQ.isLoading,
 		principalHasSigned,
+		priorSignersCompleteForEnp,
 		redirectToSign,
 		role,
 		userAttested,
@@ -207,14 +226,22 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			})
 			redirectAttemptedRef.current = false
 			if (isInPersonQuickSign) {
-				if (role === "enp") {
+				if (role === "witness" || role === "enp") {
 					const result = await meetingSignersQ.refetch()
-					const principal = (
-						result.data as ListMeetingDocumentSignersResult | undefined
-					)?.signers?.find(s => s.role === "principal")
-					if (principal?.status !== "signed") {
-						setWaitingForPrincipal(true)
-						return
+					const signers = (result.data as ListMeetingDocumentSignersResult | undefined)?.signers
+					if (role === "witness") {
+						const principal = signers?.find(s => s.role === "principal")
+						if (principal?.status !== "signed") {
+							setWaitingForPrincipal(true)
+							return
+						}
+					}
+					if (role === "enp") {
+						const pending = signers?.some(s => s.role !== "notary" && s.status !== "signed")
+						if (pending) {
+							setWaitingForPrincipal(true)
+							return
+						}
 					}
 				}
 				setPresenceGateRequired(true)
@@ -270,19 +297,23 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	}
 
 	if (waitingForPrincipal) {
+		const waitingTitle =
+			role === "enp" ? "Waiting for signers" : "Waiting for principal"
+		const waitingDescription =
+			role === "enp"
+				? "The principal and any witnesses must sign first. After they finish, you will verify your presence and complete your notary signature."
+				: "The principal must sign first. After they finish, you will verify your presence and complete your witness signature."
+
 		return (
 			<Card className="mx-auto max-w-lg">
 				<CardHeader>
-					<CardTitle className="text-base">Waiting for principal</CardTitle>
-					<CardDescription>
-						The principal must sign first. After they finish, you will verify your presence and
-						complete your notary signature.
-					</CardDescription>
+					<CardTitle className="text-base">{waitingTitle}</CardTitle>
+					<CardDescription>{waitingDescription}</CardDescription>
 				</CardHeader>
 				<CardContent>
 					<div className="text-muted-foreground flex items-center justify-center gap-2 py-4 text-sm">
 						<Spinner />
-						Waiting for principal to sign…
+						{role === "enp" ? "Waiting for earlier signers…" : "Waiting for principal to sign…"}
 					</div>
 				</CardContent>
 			</Card>

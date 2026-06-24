@@ -6,6 +6,7 @@ import Link from "next/link"
 import { toast } from "sonner"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
+import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 import {
 	downloadNotarizedPdfFromApiUrl,
@@ -23,8 +24,6 @@ interface QuicksignNotarizedPdfActionsProps {
 	registrySynced: boolean
 	/** When true, show View/Download for this document. */
 	canAccessNotarized: boolean
-	/** When false, show preparing state while DocOnChain publishes the sealed PDF. */
-	notarizedPdfReady?: boolean
 	/** Pre-signed uploads use the original PDF instead of a DocOnChain sealed copy. */
 	isPreSigned?: boolean
 }
@@ -36,7 +35,6 @@ export function QuicksignNotarizedPdfActions({
 	documentTitle,
 	registrySynced,
 	canAccessNotarized,
-	notarizedPdfReady = true,
 	isPreSigned = false,
 }: QuicksignNotarizedPdfActionsProps) {
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
@@ -52,9 +50,6 @@ export function QuicksignNotarizedPdfActions({
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
 
 	const [opening, setOpening] = React.useState(false)
-
-	const preparingNotarized = canAccessNotarized && !notarizedPdfReady && !isPreSigned
-	const canOpenNotarized = canAccessNotarized && (notarizedPdfReady || isPreSigned)
 
 	async function handleViewNotarizedPdf() {
 		setOpening(true)
@@ -85,13 +80,11 @@ export function QuicksignNotarizedPdfActions({
 					? isPreSigned
 						? "Finishing session setup…"
 						: "Syncing signature status…"
-					: preparingNotarized
-						? "Preparing sealed notarized PDF…"
-						: isPreSigned
-							? "Pre-signed document is ready — use View or Download."
-							: "Sealed notarized PDF is ready — use View or Download."}
+					: isPreSigned
+						? "Pre-signed document is ready — use View or Download."
+						: "Sealed notarized PDF is ready — use View or Download."}
 			</p>
-			{canOpenNotarized ? (
+			{canAccessNotarized ? (
 				<div className="flex flex-wrap gap-2">
 					<Button
 						type="button"
@@ -104,7 +97,14 @@ export function QuicksignNotarizedPdfActions({
 						disabled={opening}
 						onClick={() => void handleViewNotarizedPdf()}
 					>
-						{opening ? "Loading PDF…" : "View"}
+						{opening ? (
+							<>
+								<Spinner className="mr-1.5 size-3.5" />
+								Loading PDF…
+							</>
+						) : (
+							"View"
+						)}
 					</Button>
 					<Button
 						type="button"
@@ -114,7 +114,7 @@ export function QuicksignNotarizedPdfActions({
 						disabled={opening}
 						onClick={() => void handleDownloadNotarizedPdf()}
 					>
-						Download
+						{opening ? "Downloading…" : "Download"}
 					</Button>
 					{registrySynced ? (
 						<Link

@@ -355,9 +355,6 @@ function DocumentInstrumentCard({
 	const plotCompletedAt = signersResult?.plotCompletedAt
 	const isPlotted = documentSigning.isDocumentPlotted(attachment.fileObjectId, plotCompletedAt)
 	const signingComplete = signersResult?.completed ?? false
-	const notarizedPdfReady = signersResult?.notarizedPdfReady ?? false
-	const preparingNotarized =
-		signingComplete && !notarizedPdfReady && !signersStatusLoading && !isPreSigned
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -636,13 +633,7 @@ function DocumentInstrumentCard({
 									? "Complete session fee payment in the Payment tab to view or download notarized documents."
 									: "Notarized PDF is available after the client completes session fee payment."}
 							</p>
-						) : preparingNotarized ? (
-							<p className="text-muted-foreground text-xs leading-relaxed">
-								All signatures are in. Waiting for DocOnChain to finish notarization and publish the
-								sealed document — View and Download will appear here when ready (usually within a
-								minute).
-							</p>
-						) : notarizedPdfReady ? (
+						) : (
 							<>
 								<Button
 									type="button"
@@ -680,7 +671,7 @@ function DocumentInstrumentCard({
 									)}
 								</Button>
 							</>
-						) : null
+						)
 					) : (
 						<>
 							<a

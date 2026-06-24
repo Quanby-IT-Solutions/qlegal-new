@@ -81,6 +81,8 @@ export interface SignerPayload {
 	lastName: string
 }
 
+export type WitnessPayload = SignerPayload
+
 export interface PlotFieldsState {
 	plotterOpened: boolean
 	confirmed: boolean
@@ -121,6 +123,7 @@ export interface QuickSignState {
 	signingMode: SigningMode
 	sessionMode: QuickSignSessionMode
 	signer: SignerPayload
+	witnesses: WitnessPayload[]
 	signerAdded: boolean
 	documentTypeIds: string[]
 	plotFields: PlotFieldsState
@@ -164,6 +167,7 @@ export function createInitialQuickSignState(): QuickSignState {
 		signingMode: "live",
 		sessionMode: "in_person",
 		signer: { email: "", firstName: "", lastName: "" },
+		witnesses: [],
 		signerAdded: false,
 		documentTypeIds: [],
 		plotFields: { plotterOpened: false, confirmed: false, enpAlreadyPlotted: false },

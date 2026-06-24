@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common"
+import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray } from "drizzle-orm"
 import type { Response } from "express"
@@ -49,8 +49,14 @@ import {
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
+import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
+
+/** Breaks circular import with quicksign.service.ts at module load time. */
+const lazyQuicksignService = () =>
+	// eslint-disable-next-line @typescript-eslint/no-require-imports
+	require("../quicksign/quicksign.service").QuicksignService as typeof import("../quicksign/quicksign.service").QuicksignService
 
 @Injectable()
 export class MeetingSignersService {
@@ -63,7 +69,9 @@ export class MeetingSignersService {
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly files: FilesService,
 		private readonly ienAttestation: IenAttestationService,
-		private readonly registry: RegistryService
+		private readonly registry: RegistryService,
+		@Inject(forwardRef(lazyQuicksignService))
+		private readonly quicksign: QuicksignService
 	) {}
 
 	async listMeetingSignerParticipants(
@@ -326,6 +334,16 @@ export class MeetingSignersService {
 			const enp = await this.loadEnpRow(apt.enpUserId)
 			if (enp?.email) {
 				await this.syncMeetingSignaturesFromDoconchain(apt.id, documentId, projectUuid, enp.email)
+				if (qs?.id) {
+					try {
+						await this.quicksign.sendSequentialIenInvitesIfDue(qs.id)
+					} catch (e) {
+						const msg = e instanceof Error ? e.message : String(e)
+						this.log.warn(
+							`Sequential IEN signing invites after meeting signer sync: ${msg.slice(0, 200)}`
+						)
+					}
+				}
 			}
 		}
 
@@ -1023,6 +1041,16 @@ export class MeetingSignersService {
 			.update(meetingSignatureRequests)
 			.set({ status: "signed", signedAt: now, updatedAt: now })
 			.where(eq(meetingSignatureRequests.id, row.id))
+
+		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
+		if (qs?.id) {
+			try {
+				await this.quicksign.sendSequentialIenInvitesIfDue(qs.id)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(`Sequential IEN signing invites after mark signed: ${msg.slice(0, 200)}`)
+			}
+		}
 
 		return { ok: true }
 	}

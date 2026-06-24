@@ -7,6 +7,7 @@ import {
 	type PlotFieldsState,
 	type QuickSignState,
 	type SignerPayload,
+	type WitnessPayload,
 	type WizardStep,
 } from "./fixtures"
 import { formatQuicksignProjectLabel } from "./quicksign-error"
@@ -49,6 +50,7 @@ export type PersistedQuicksignSession = {
 	upload?: Omit<QuickSignState["upload"], "file">
 	plotFields?: PlotFieldsState
 	signer?: SignerPayload
+	witnesses?: WitnessPayload[]
 	documentTypeIds?: string[]
 	fixtureFailure?: FixtureFailure
 	meetingCreated?: boolean
@@ -114,6 +116,7 @@ export function savePersistedQuicksignSession(state: QuickSignState): void {
 		},
 		plotFields: state.plotFields,
 		signer: state.signer,
+		witnesses: state.witnesses,
 		documentTypeIds: state.documentTypeIds,
 		fixtureFailure: state.fixtureFailure,
 		meetingCreated: state.meetingCreated,
@@ -207,8 +210,14 @@ export function buildQuickSignStateFromProject(
 	fixtureFailure: FixtureFailure
 ): QuickSignState {
 	const initial = createInitialQuickSignState()
-	const firstSignatory = project.signatories[0]
-	const signerFromDb = firstSignatory ? signerPayloadFromSignatory(firstSignatory) : initial.signer
+	const principalSignatory =
+		project.signatories.find(s => s.role === "principal") ?? project.signatories[0]
+	const signerFromDb = principalSignatory
+		? signerPayloadFromSignatory(principalSignatory)
+		: initial.signer
+	const witnessesFromDb = project.signatories
+		.filter(s => s.role === "witness")
+		.map(signerPayloadFromSignatory)
 	const usePersistedSigner =
 		persisted?.projectId === project.id &&
 		persisted.signer &&
@@ -238,7 +247,7 @@ export function buildQuickSignStateFromProject(
 		!project.plotCompletedAt &&
 		step !== "create_meeting"
 	) {
-		step = "plot_fields"
+		step = maxWizardStep("assign_signer", step)
 	} else if (ienFromReview && project.plotCompletedAt) {
 		step = "create_meeting"
 	}
@@ -268,7 +277,9 @@ export function buildQuickSignStateFromProject(
 					: parseNotarizationType(project.description),
 		},
 		signer: usePersistedSigner ? { ...signerFromDb, ...persisted!.signer } : signerFromDb,
-		signerAdded: project.signatories.length > 0,
+		witnesses:
+			samePersisted && persisted?.witnesses?.length ? persisted.witnesses : witnessesFromDb,
+		signerAdded: Boolean(principalSignatory),
 		documentTypeIds:
 			samePersisted && persisted?.documentTypeIds?.length
 				? persisted.documentTypeIds
@@ -340,6 +351,11 @@ export function mergeQuickSignStateFromProject(
 		reviewQueue: prev.reviewQueue ?? next.reviewQueue,
 		ienFromReview: prev.ienFromReview || next.ienFromReview,
 		sessionMode: prev.sessionMode,
+		signer:
+			prev.signer.email.trim() || prev.signer.firstName.trim() || prev.signer.lastName.trim()
+				? prev.signer
+				: next.signer,
+		witnesses: prev.witnesses.length ? prev.witnesses : next.witnesses,
 		documentTypeIds: prev.documentTypeIds.length ? prev.documentTypeIds : next.documentTypeIds,
 		plotFields: {
 			plotterOpened: prev.plotFields.plotterOpened || next.plotFields.plotterOpened,

@@ -247,8 +247,12 @@ export class IenAttestationService {
 			}
 		}
 
+		if (role === "witness") {
+			await this.assertPrincipalSignedBeforeWitness(appointmentId, documentFileId)
+		}
+
 		if (role === "enp") {
-			await this.assertPrincipalSignedBeforeEnp(appointmentId, documentFileId)
+			await this.assertNonNotarySignersComplete(appointmentId, documentFileId)
 		}
 
 		// Re-checked server-side so the client cannot skip the UI gate by calling resolve directly.
@@ -308,6 +312,54 @@ export class IenAttestationService {
 		if (!row) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Acknowledge the IEN notarial certification before sending signing links",
+			})
+		}
+	}
+
+	private async assertPrincipalSignedBeforeWitness(
+		appointmentId: string,
+		documentFileId: string
+	): Promise<void> {
+		const [principal] = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerRole, "principal")
+				)
+			)
+			.limit(1)
+
+		if (!principal || principal.status !== "signed") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Wait for the principal to finish signing before opening your witness signing link",
+			})
+		}
+	}
+
+	private async assertNonNotarySignersComplete(
+		appointmentId: string,
+		documentFileId: string
+	): Promise<void> {
+		const rows = await db
+			.select({ status: meetingSignatureRequests.status, signerRole: meetingSignatureRequests.signerRole })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
+				)
+			)
+
+		const pending = rows.filter(
+			r => r.signerRole !== "notary" && r.status !== "signed"
+		)
+		if (pending.length) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Wait for the principal and all witnesses to finish signing before opening your notary signing link",
 			})
 		}
 	}
@@ -432,9 +484,9 @@ export class IenAttestationService {
 			.where(eq(users.id, project.enpUserId))
 			.limit(1)
 		const witnessEmails = signers
-			.slice(1)
+			.filter(s => s.role === "witness")
 			.map(s => s.email.trim().toLowerCase())
-			.filter(email => email && email !== enp?.email?.trim().toLowerCase())
+			.filter(email => Boolean(email))
 
 		const notarizationType = apt?.notarizationType ?? "acknowledgment"
 		if (witnessEmails.length && witnessAttestationApplies(notarizationType)) {

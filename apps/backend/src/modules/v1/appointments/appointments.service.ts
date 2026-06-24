@@ -98,7 +98,6 @@ import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
 import {
 	getMeetingPaymentProvider,
-	isMeetingPaymentDevSimulateAllowed,
 	isMeetingPaymentProviderConfigured,
 	meetingPaymentProviderLabel,
 	type MeetingPaymentProviderName,
@@ -2815,108 +2814,6 @@ export class AppointmentsService {
 			statusErrorMessage:
 				"Payment is only available for legacy appointments before or during the meeting",
 		})
-	}
-
-	/**
-	 * HitPay sandbox does not complete QRPH on hosted checkout ("Unknown error" on Pay).
-	 * Use this in local dev to unblock meeting end/leave gates after creating a payment intent.
-	 */
-	async simulateMeetingPayment(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string
-	): Promise<MeetingPaymentStatus> {
-		const provider = getMeetingPaymentProvider()
-		if (!isMeetingPaymentDevSimulateAllowed(provider)) {
-			throw new ORPCError("FORBIDDEN", {
-				message:
-					provider === "hitpay"
-						? "Meeting payment simulation is only available in development with HitPay sandbox"
-						: "Meeting payment simulation is only available in development with TLPE test API",
-			})
-		}
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		if (ctx.userId !== row.clientUserId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the client for this appointment can simulate session payment",
-			})
-		}
-		if (row.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Payment simulation is only available while the meeting is in session",
-			})
-		}
-
-		const { notarialFeePhp, breakdown } = await this.resolveMeetingPaymentFees(appointmentId)
-		if (notarialFeePhp <= 0) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "No session fees are set on uploaded documents",
-			})
-		}
-
-		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		if (succeeded) {
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded)
-		}
-
-		const now = new Date()
-		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
-		let finalIntent = active
-
-		if (active) {
-			const [updated] = await db
-				.update(paymentIntents)
-				.set({
-					status: "succeeded",
-					paidAt: now,
-					updatedAt: now,
-					metadata: {
-						...(typeof active.metadata === "object" && active.metadata
-							? (active.metadata as Record<string, unknown>)
-							: {}),
-						feeBreakdown: breakdown,
-						simulatedSandbox: true,
-					},
-				})
-				.where(eq(paymentIntents.id, active.id))
-				.returning()
-			finalIntent = updated ?? active
-		} else {
-			const [inserted] = await db
-				.insert(paymentIntents)
-				.values({
-					userId: row.clientUserId,
-					appointmentId,
-					amount: breakdown.totalPhp,
-					currency: "PHP",
-					status: "succeeded",
-					paidAt: now,
-					description: `Meeting session fees · ${row.title} (sandbox simulated)`,
-					purpose: "meeting_session",
-					provider,
-					metadata: { feeBreakdown: breakdown, simulatedSandbox: true },
-					createdAt: now,
-					updatedAt: now,
-				})
-				.returning()
-			finalIntent = inserted ?? null
-		}
-
-		if (!finalIntent) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", {
-				message: "Could not record simulated payment",
-			})
-		}
-
-		this.emitMeetingPaymentUpdated(appointmentId, row.clientUserId, row.enpUserId)
-		return this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalIntent)
 	}
 
 	async assertMeetingPaymentCompleteForEnd(appointmentId: string): Promise<void> {

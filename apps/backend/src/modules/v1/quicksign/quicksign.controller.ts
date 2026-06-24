@@ -102,6 +102,16 @@ export class QuicksignController {
 		})
 	}
 
+	@Implement(v1.quicksign.setWitnesses)
+	async setWitnesses(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.quicksign.setWitnesses).handler(async ({ input, context }) => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "QuickSign Project")
+			const qlegal = resolveQlegalAuth(context, session, req)
+			return this.service.setWitnesses(qlegal, input)
+		})
+	}
+
 	@Implement(v1.quicksign.getPlotLink)
 	async getPlotLink(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.quicksign.getPlotLink).handler(async ({ input, context }) => {

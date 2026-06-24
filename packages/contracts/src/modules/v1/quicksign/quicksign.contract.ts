@@ -14,6 +14,7 @@ import {
 	QuicksignIdSchema,
 	QuicksignPlotLinkResponseSchema,
 	QuicksignProjectSchema,
+	QuicksignSetWitnessesSchema,
 	SetQuicksignSigningModeSchema,
 } from "./quicksign.schema.js"
 
@@ -57,6 +58,17 @@ export const quicksignContract = {
 			tags: ["QuickSign"],
 		})
 		.input(QuicksignAddSignerSchema)
+		.output(QuicksignProjectSchema),
+
+	/** Replace witness signers before plotting (IEN acknowledgment, copy certification, etc.). */
+	setWitnesses: oc
+		.route({
+			method: "PUT",
+			path: "/quicksign/{id}/witnesses",
+			summary: "Set witness signers on a QuickSign project",
+			tags: ["QuickSign"],
+		})
+		.input(QuicksignSetWitnessesSchema)
 		.output(QuicksignProjectSchema),
 
 	/** Step 3a — short plotter link (do not follow redirects server-side). */

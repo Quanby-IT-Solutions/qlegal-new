@@ -9,6 +9,7 @@ import {
 	notarialAttestationTextFor,
 	requiresNotarialAttestation,
 	type ListIenAttestationsResponse,
+	type MeetingEnbSignatureRequest,
 	type MeetingEnbSigningStatus,
 } from "@repo/contracts"
 
@@ -20,6 +21,7 @@ import {
 	useRecordAppointmentIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
 import {
+	useMeetingEnbSignatureRequestsQuery,
 	useMeetingEnbSigningStatusQuery,
 	useSignMeetingEnbEntryMutation,
 	useStartMeetingEnbSigningMutation,
@@ -40,6 +42,46 @@ interface QuicksignEnbSigningSectionProps {
 	documentSigningComplete: boolean
 }
 
+interface EnbParticipantRow {
+	key: string
+	label: string
+	role: "principal" | "witness"
+	signed: boolean
+	canHandoff: boolean
+}
+
+function groupEnbParticipants(requests: MeetingEnbSignatureRequest[]): EnbParticipantRow[] {
+	const bySigner = new Map<string, MeetingEnbSignatureRequest[]>()
+	for (const row of requests) {
+		const list = bySigner.get(row.signerUserId) ?? []
+		list.push(row)
+		bySigner.set(row.signerUserId, list)
+	}
+
+	const principalComplete = requests
+		.filter(r => r.signerRole === "principal")
+		.every(r => r.status === "signed")
+
+	return [...bySigner.entries()].map(([userId, rows]) => {
+		const first = rows[0]!
+		const signed = rows.every(r => r.status === "signed")
+		const role = first.signerRole
+		const label =
+			first.signerName?.trim() ||
+			(role === "witness" ? "Witness" : "Principal")
+		const canHandoff =
+			!signed &&
+			(role === "principal" || (role === "witness" && principalComplete))
+		return {
+			key: userId,
+			label,
+			role,
+			signed,
+			canHandoff,
+		}
+	})
+}
+
 export function QuicksignEnbSigningSection({
 	appointmentId,
 	documentFileId,
@@ -57,6 +99,9 @@ export function QuicksignEnbSigningSection({
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
 		enabled: documentSigningComplete,
 	})
+	const enbRequestsQ = useMeetingEnbSignatureRequestsQuery(appointmentId, {
+		enabled: documentSigningComplete,
+	})
 	const startEnbSigning = useStartMeetingEnbSigningMutation(appointmentId)
 	const signEnbEntry = useSignMeetingEnbEntryMutation(appointmentId)
 	const recordEnpAttestation = useRecordAppointmentIenAttestationMutation()
@@ -65,11 +110,15 @@ export function QuicksignEnbSigningSection({
 	})
 
 	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
+	const enbRequests = (enbRequestsQ.data as MeetingEnbSignatureRequest[] | undefined) ?? []
 	const enbSigningStatus = enbSigningData?.status ?? "not_started"
 	const enbSigningComplete = enbSigningStatus === "completed"
 	const myEnbPending = enbSigningData?.myPending ?? []
 	const enbSignedCount = enbSigningData?.signedCount ?? 0
 	const enbTotalRequests = enbSigningData?.totalRequests ?? 0
+	const enbSignUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
+	const participants = React.useMemo(() => groupEnbParticipants(enbRequests), [enbRequests])
+	const hasWitnesses = participants.some(p => p.role === "witness")
 
 	const attestationRequired = requiresNotarialAttestation({
 		kind: "quicksign",
@@ -91,32 +140,40 @@ export function QuicksignEnbSigningSection({
 		return text ?? "Please confirm the notarial certification before completing notarization."
 	}, [attestations?.signingMode, notarizationType])
 
-	const principalEnbUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
-
 	React.useEffect(() => {
 		if (!documentSigningComplete) return undefined
 		const off = subscribeQlegalEvent("session:enb-signing", event => {
 			if (event.appointmentId !== appointmentId) return
 			void enbSigningQ.refetch()
+			void enbRequestsQ.refetch()
 			if (event.status === "active" && myEnbPending.length > 0) {
 				setEnbModalOpen(true)
 			}
 		})
 		return () => off()
-	}, [appointmentId, documentSigningComplete, enbSigningQ, myEnbPending.length])
+	}, [
+		appointmentId,
+		documentSigningComplete,
+		enbRequestsQ,
+		enbSigningQ,
+		myEnbPending.length,
+	])
 
 	if (!documentSigningComplete) return null
 
 	async function runStartEnbSigning() {
 		const wasAlreadyActive = enbSigningStatus === "active"
 		const result = await startEnbSigning.mutateAsync()
+		void enbRequestsQ.refetch()
 		if (result.status === "completed") {
 			toast.success("ENB signing complete.")
 		} else if (wasAlreadyActive) {
-			toast.info("Signing prompts emailed again to participants who have not signed yet.")
+			toast.info("Signing prompts emailed again to participants whose turn it is.")
 		} else {
 			toast.success(
-				`Notarization started. ${signerEmail || "The principal"} can scan the QR code below or use the email we sent.`
+				hasWitnesses
+					? `Notarization started. ${signerEmail || "The principal"} signs the notarial book first, then witnesses.`
+					: `Notarization started. ${signerEmail || "The principal"} can scan the QR code below or use the email we sent.`
 			)
 		}
 	}
@@ -172,6 +229,7 @@ export function QuicksignEnbSigningSection({
 				signatureAcknowledgment: acknowledgment,
 				signatureImageData,
 			})
+			void enbRequestsQ.refetch()
 			if (result.status.pendingCount === 0) {
 				setEnbModalOpen(false)
 				toast.success("All notarial book entries are signed.")
@@ -204,21 +262,20 @@ export function QuicksignEnbSigningSection({
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							{enbSigningComplete ? (
 								<>
-									The principal has signed the electronic notarial book entry. This act is recorded
-									in your registry.
+									All required notarial book signatures are recorded for this act.
 								</>
 							) : enbSigningStatus === "active" ? (
 								<>
-									Waiting for{" "}
-									<strong className="text-foreground">{signerEmail || "the principal"}</strong> to
-									sign the notarial book ({enbSignedCount}/{enbTotalRequests} signed). Use the QR
-									code below for in-person signing — email was also sent.
+									ENB signing is in progress ({enbSignedCount}/{enbTotalRequests} signed).
+									{hasWitnesses
+										? " The principal signs first, then each witness receives their ENB link."
+										: " The principal signs the electronic notarial book entry."}
 								</>
 							) : (
 								<>
 									After the document is fully signed, use{" "}
 									<strong className="text-foreground">Complete notarization</strong> to open ENB
-									signing for the principal.
+									signing for the principal{hasWitnesses ? " and witnesses" : ""}.
 								</>
 							)}
 						</p>
@@ -238,12 +295,34 @@ export function QuicksignEnbSigningSection({
 						</Button>
 					) : null}
 
-					{enbSigningStatus === "active" && !enbSigningComplete && principalEnbUrl ? (
-						<EnbPrincipalHandoffPanel
-							signUrl={principalEnbUrl}
-							principalLabel={signerEmail || "the principal"}
-						/>
-					) : null}
+					{enbSigningStatus === "active" && !enbSigningComplete
+						? participants.map(participant => (
+								<div
+									key={participant.key}
+									className="bg-muted/20 space-y-2 rounded-lg border p-3"
+								>
+									<p className="text-xs font-medium">
+										{participant.role === "witness" ? "Witness" : "Principal"}:{" "}
+										{participant.label}
+									</p>
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										{participant.signed ? (
+											<>Signed the notarial book.</>
+										) : participant.role === "witness" ? (
+											<>Waiting for the principal to sign the notarial book first.</>
+										) : (
+											<>Waiting to sign the notarial book.</>
+										)}
+									</p>
+									{participant.canHandoff && enbSignUrl ? (
+										<EnbPrincipalHandoffPanel
+											signUrl={enbSignUrl}
+											principalLabel={participant.label}
+										/>
+									) : null}
+								</div>
+							))
+						: null}
 				</div>
 			</div>
 

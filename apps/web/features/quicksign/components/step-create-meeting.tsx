@@ -41,6 +41,7 @@ import {
 	useRecordQuicksignIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
+import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
 
@@ -244,6 +245,7 @@ export function StepCreateMeeting({
 		const signatories = project?.signatories
 		if (!signatories?.length) return null
 		const primary =
+			signatories.find(s => s.role === "principal") ??
 			signatories.find(s => s.email.trim().toLowerCase() === signerEmail.trim().toLowerCase()) ??
 			signatories[0]
 		if (!primary) return null
@@ -268,6 +270,18 @@ export function StepCreateMeeting({
 	const principalHasSigned =
 		isPreSigned || principalSignerRow?.status === "signed" || (principalStatus?.hasSigned ?? false)
 	const principalLabel = principalStatus?.name || signerEmail || "Principal"
+	const witnessSignerRows = meetingSigners?.signers.filter(s => s.role === "witness") ?? []
+	const priorSignersCompleteForEnp =
+		witnessSignerRows.length === 0
+			? principalHasSigned
+			: (meetingSigners?.signers.filter(s => s.role !== "notary").every(s => s.status === "signed") ??
+				false)
+
+	function buildWitnessSignUrl(): string {
+		if (!appointmentId || !documentFileId || typeof window === "undefined") return ""
+		const params = new URLSearchParams({ documentFileId, role: "witness" })
+		return `${window.location.origin}/appointments/${appointmentId}/ien-sign?${params.toString()}`
+	}
 
 	function handleCopy(value: string, kind: "client" | "sign") {
 		navigator.clipboard.writeText(value).then(() => {
@@ -345,6 +359,67 @@ export function StepCreateMeeting({
 						</div>
 					) : null}
 
+					{isIenSession && witnessSignerRows.length > 0
+						? witnessSignerRows.map((witness, index) => {
+								const witnessSigned = witness.status === "signed"
+								return (
+									<div
+										key={witness.userId}
+										className="flex items-start gap-3 rounded-lg border p-3"
+										role="status"
+									>
+										<HugeiconsIcon
+											icon={witnessSigned ? CheckmarkCircle02Icon : Loading03Icon}
+											strokeWidth={2}
+											className={
+												witnessSigned
+													? "text-primary mt-0.5 size-5 shrink-0"
+													: "text-muted-foreground mt-0.5 size-5 shrink-0"
+											}
+											aria-hidden
+										/>
+										<div className="min-w-0 flex-1 space-y-3">
+											<div className="space-y-1">
+												<p className="text-sm font-medium">
+													Witness {witnessSignerRows.length > 1 ? index + 1 : ""} signing
+												</p>
+												<p className="text-muted-foreground text-xs leading-relaxed">
+													{witnessSigned ? (
+														<>
+															<strong className="text-foreground">
+																{witness.displayName}
+															</strong>{" "}
+															has signed.
+															{formatSignedAt(witness.signedAt)
+																? ` (${formatSignedAt(witness.signedAt)})`
+																: null}
+														</>
+													) : principalHasSigned ? (
+														<>
+															Have <strong className="text-foreground">{witness.displayName}</strong>{" "}
+															sign using the QR code or link below. A signing email was also sent to
+															them.
+														</>
+													) : (
+														<>
+															<strong className="text-foreground">{witness.displayName}</strong>{" "}
+															can sign after the principal finishes.
+														</>
+													)}
+												</p>
+											</div>
+											{principalHasSigned && !witnessSigned ? (
+												<EnbPrincipalHandoffPanel
+													signUrl={buildWitnessSignUrl()}
+													principalLabel={witness.displayName || "the witness"}
+												/>
+											) : null}
+										</div>
+									</div>
+								)
+							})
+						: null}
+
 					{reviewQueue && reviewQueue.totalDocuments > 1 ? (
 						<>
 							<ReviewQueueSignedDocuments reviewRequestId={reviewQueue.reviewRequestId} />
@@ -403,7 +478,6 @@ export function StepCreateMeeting({
 									documentTitle={documentTitle}
 									registrySynced={registrySynced}
 									canAccessNotarized={signingComplete}
-									notarizedPdfReady={project?.notarizedPdfReady ?? false}
 									isPreSigned={isPreSigned}
 								/>
 							</div>
@@ -451,15 +525,17 @@ export function StepCreateMeeting({
 						<Button
 							className="w-full"
 							variant="secondary"
-							disabled={enpHasSigned || !principalHasSigned}
+							disabled={enpHasSigned || !priorSignersCompleteForEnp}
 							title={
 								enpHasSigned
 									? "You have already signed as notary"
-									: principalHasSigned
+									: priorSignersCompleteForEnp
 										? ienFromReview
 											? "Verify your presence (liveness + location) next to the principal, then sign"
 											: "Open your notary signing session in DocOnChain"
-										: "Available after the principal finishes signing"
+										: witnessSignerRows.length > 0
+											? "Available after the principal and all witnesses finish signing"
+											: "Available after the principal finishes signing"
 							}
 							onClick={() => window.open(enpSignDocumentUrl, "_blank", "noopener,noreferrer")}
 						>
@@ -483,7 +559,11 @@ export function StepCreateMeeting({
 						</div>
 					) : null}
 
-					{isIenSession && signingComplete && appointmentId && documentFileId ? (
+					{isIenSession &&
+					signingComplete &&
+					appointmentId &&
+					documentFileId &&
+					(!reviewQueue?.hasMore || reviewQueue.totalDocuments <= 1) ? (
 						<QuicksignEnbSigningSection
 							appointmentId={appointmentId}
 							documentFileId={documentFileId}
@@ -492,6 +572,11 @@ export function StepCreateMeeting({
 							signerEmail={signerEmail}
 							documentSigningComplete={signingComplete}
 						/>
+					) : signingComplete && reviewQueue?.hasMore ? (
+						<p className="text-muted-foreground rounded-md border border-dashed p-3 text-xs leading-relaxed">
+							Continue to the next document in this review before completing notarization and
+							signing the notarial book (ENB).
+						</p>
 					) : null}
 
 					{signingComplete && reviewQueue?.hasMore && onContinueReviewQueue ? (
@@ -640,7 +725,9 @@ export function StepCreateMeeting({
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					{isPreSigned
 						? "No DocOnChain plotting or live document signing is required. After you create the session, sign the notarial book to finish this act."
-						: "The principal signs first, then you complete notary signing. The signer must already have a client account using the same email you added in the previous step. Leave date and time empty to start the session immediately."}
+						: ienFromReview
+							? "Signing links are sent in order: the principal first, then each witness, then you (ENP). The principal must already have a client account with the email from document review."
+							: "The principal signs first, then witnesses (if any), then you complete notary signing. Each party receives their signing link by email when it is their turn."}
 				</p>
 
 				{requiresEnpAttestation && !enpAlreadyAttested ? (

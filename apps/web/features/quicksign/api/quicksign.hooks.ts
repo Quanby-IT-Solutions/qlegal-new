@@ -144,6 +144,24 @@ export function useSetQuicksignSigningModeMutation(projectId: string | null) {
 	})
 }
 
+export function useSetQuicksignWitnessesMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string; witnesses: QuicksignAddSignerInput[] }) =>
+			(orpcClient as any).quicksign.setWitnesses({
+				id: input.id,
+				witnesses: input.witnesses.map(({ firstName, lastName, email }) => ({
+					firstName,
+					lastName,
+					email,
+				})),
+			}),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+		},
+	})
+}
+
 export function useFinalizeQuicksignMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({

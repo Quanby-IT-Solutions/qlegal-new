@@ -4,7 +4,6 @@ import * as React from "react"
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
-import { toast } from "sonner"
 
 import type { AppointmentAttachment, MeetingPaymentStatus, TlpePaymentBrand } from "@repo/contracts"
 
@@ -25,7 +24,6 @@ import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { buildSessionChargesExportInput } from "@/features/appointments/lib/export-session-charges"
@@ -35,7 +33,6 @@ import {
 	useCreateMeetingPaymentMutation,
 	useMeetingPaymentBrandsQuery,
 	useMeetingPaymentStatusQuery,
-	useSimulateMeetingPaymentMutation,
 } from "../../api/meeting.hooks"
 import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
 import {
@@ -252,7 +249,6 @@ export function MeetingPaymentPanel({
 	const queryClient = useQueryClient()
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
 	const createPayment = useCreateMeetingPaymentMutation(appointmentId)
-	const simulatePayment = useSimulateMeetingPaymentMutation(appointmentId)
 
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 	const statusQ = useMeetingPaymentStatusQuery(appointmentId, {
@@ -263,11 +259,6 @@ export function MeetingPaymentPanel({
 	const paid = status?.paid ?? !required
 	const totalFeePhp = status?.totalFeePhp ?? 0
 	const paymentProvider = status?.paymentProvider ?? "tlpe"
-	const sandboxTestMode = status?.sandboxTestMode ?? false
-	const tlpeTestMode = status?.tlpeTestMode ?? false
-	const devTestMode = sandboxTestMode || tlpeTestMode
-	const hitpaySandboxSimulateOnly = sandboxTestMode && paymentProvider === "hitpay"
-	const showSimulateButton = devTestMode && isClient
 	const qrStale = status?.qrStale ?? false
 	const showTlpeBrands = isClient && !paid && paymentProvider === "tlpe"
 
@@ -295,20 +286,11 @@ export function MeetingPaymentPanel({
 	}, [paid, required, queryClient, appointmentId])
 
 	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
-		enabled: isClient && required && !paid && showTlpeBrands && !hitpaySandboxSimulateOnly,
+		enabled: isClient && required && !paid && showTlpeBrands,
 		selectedBrandLabel,
 		paymentStatus: status,
 		createPayment,
 	})
-
-	async function handleSimulatePayment() {
-		try {
-			await simulatePayment.mutateAsync()
-			toast.success("Sandbox payment marked as paid. You can leave or end the session.")
-		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not simulate payment."))
-		}
-	}
 
 	if (statusQ.isLoading) {
 		return <p className="text-muted-foreground text-xs">Loading payment status…</p>
@@ -346,12 +328,8 @@ export function MeetingPaymentPanel({
 		attachments,
 		status
 	)
-	const displayPaymentUrl =
-		showTlpeBrands && !hitpaySandboxSimulateOnly ? paymentUrl : legacyPaymentUrl
-	const showPaymentLink =
-		showTlpeBrands && !hitpaySandboxSimulateOnly
-			? linkReady && Boolean(paymentUrl)
-			: Boolean(legacyPaymentUrl)
+	const displayPaymentUrl = showTlpeBrands ? paymentUrl : legacyPaymentUrl
+	const showPaymentLink = showTlpeBrands ? linkReady && Boolean(paymentUrl) : Boolean(legacyPaymentUrl)
 
 	return (
 		<Card className="border-primary/25 shadow-sm" id="meeting-payment-panel">
@@ -418,26 +396,11 @@ export function MeetingPaymentPanel({
 							) : null
 						) : null}
 
-						{isClient && showSimulateButton ? (
-							<div className="flex w-full justify-center">
-								<Button
-									type="button"
-									size="sm"
-									variant="outline"
-									className="w-full sm:w-auto"
-									disabled={simulatePayment.isPending}
-									onClick={() => void handleSimulatePayment()}
-								>
-									{simulatePayment.isPending ? "Marking paid…" : "Mark paid (sandbox test)"}
-								</Button>
-							</div>
-						) : null}
-
-						{isClient && preparing && showTlpeBrands && !hitpaySandboxSimulateOnly ? (
+						{isClient && preparing && showTlpeBrands ? (
 							<p className="text-muted-foreground text-center text-xs">Preparing checkout…</p>
 						) : null}
 
-						{isClient && checkoutError && showTlpeBrands && !hitpaySandboxSimulateOnly ? (
+						{isClient && checkoutError && showTlpeBrands ? (
 							<p className="text-destructive text-center text-xs" role="alert">
 								{checkoutError}
 							</p>

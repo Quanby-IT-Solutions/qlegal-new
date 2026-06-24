@@ -136,6 +136,46 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 		)
 	}
 
+	if (enbSigningStatus === "active") {
+		return (
+			<>
+				<Card className="mx-auto max-w-lg">
+					<CardHeader>
+						<CardTitle className="text-base">Sign notarial book</CardTitle>
+						<CardDescription>
+							{myEnbPending.length > 0
+								? "Rule §4 requires you to electronically sign the notarial book entry for this act."
+								: "The principal must sign the notarial book before witnesses are prompted. This page will update when it is your turn."}
+						</CardDescription>
+					</CardHeader>
+					<CardContent>
+						{myEnbPending.length > 0 ? (
+							<Button className="w-full" onClick={() => setEnbModalOpen(true)}>
+								Sign notarial book
+								{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
+							</Button>
+						) : (
+							<p className="text-muted-foreground text-sm">
+								Waiting for earlier signers to complete the notarial book…
+							</p>
+						)}
+					</CardContent>
+				</Card>
+
+				<EnbSigningModal
+					open={enbModalOpen && myEnbPending.length > 0}
+					onOpenChange={setEnbModalOpen}
+					pending={myEnbPending}
+					signingRequestId={signingEnbRequestId}
+					attestationRequired={attestationRequired}
+					notarizationType={apt?.notarizationType ?? "acknowledgment"}
+					sessionMode={apt?.sessionMode ?? "in_person"}
+					onSign={onSignEnbEntry}
+				/>
+			</>
+		)
+	}
+
 	if (enbSigningStatus === "completed") {
 		return (
 			<Card className="mx-auto max-w-lg">
@@ -149,40 +189,5 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 		)
 	}
 
-	return (
-		<>
-			<Card className="mx-auto max-w-lg">
-				<CardHeader>
-					<CardTitle className="text-base">Sign notarial book</CardTitle>
-					<CardDescription>
-						Rule §4 requires you to electronically sign the notarial book entry for this act before
-						the session is finalized.
-					</CardDescription>
-				</CardHeader>
-				<CardContent>
-					{myEnbPending.length > 0 ? (
-						<Button className="w-full" onClick={() => setEnbModalOpen(true)}>
-							Sign notarial book
-							{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
-						</Button>
-					) : (
-						<p className="text-muted-foreground text-sm">
-							Waiting for the notary to send your signing request…
-						</p>
-					)}
-				</CardContent>
-			</Card>
-
-			<EnbSigningModal
-				open={enbModalOpen && myEnbPending.length > 0}
-				onOpenChange={setEnbModalOpen}
-				pending={myEnbPending}
-				signingRequestId={signingEnbRequestId}
-				attestationRequired={attestationRequired}
-				notarizationType={apt?.notarizationType ?? "acknowledgment"}
-				sessionMode={apt?.sessionMode ?? "in_person"}
-				onSign={onSignEnbEntry}
-			/>
-		</>
-	)
+	return null
 }

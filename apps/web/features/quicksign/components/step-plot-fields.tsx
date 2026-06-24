@@ -5,6 +5,8 @@ import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Spinner } from "@/core/components/ui/spinner"
 
+import type { WitnessPayload } from "../lib/fixtures"
+
 interface StepPlotFieldsProps {
 	projectRef: string
 	plotterOpened: boolean
@@ -16,6 +18,9 @@ interface StepPlotFieldsProps {
 	reviewDocumentTitle?: string
 	reviewSignerName?: string
 	reviewSignerEmail?: string
+	witnesses?: WitnessPayload[]
+	witnessAttestationAllowed?: boolean
+	onManageSigners?: () => void
 }
 
 export function StepPlotFields({
@@ -29,6 +34,9 @@ export function StepPlotFields({
 	reviewDocumentTitle,
 	reviewSignerName,
 	reviewSignerEmail,
+	witnesses = [],
+	witnessAttestationAllowed = false,
+	onManageSigners,
 }: StepPlotFieldsProps) {
 	const plotBusy = isOpeningPlotter || isConfirmingPlot
 	const fromReview = Boolean(reviewDocumentTitle)
@@ -56,17 +64,44 @@ export function StepPlotFields({
 									<span className="text-muted-foreground"> ({reviewSignerEmail})</span>
 								) : null}
 							</p>
+							{witnesses.length > 0 ? (
+								<p>
+									<span className="text-muted-foreground">Witnesses: </span>
+									<span className="font-medium">
+										{witnesses
+											.map(w =>
+												[w.firstName, w.lastName].filter(Boolean).join(" ").trim() || w.email
+											)
+											.join(", ")}
+									</span>
+								</p>
+							) : null}
 						</div>
+					</div>
+				) : null}
+
+				{witnessAttestationAllowed && onManageSigners ? (
+					<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed p-3 text-sm">
+						<p className="text-muted-foreground">
+							{witnesses.length > 0
+								? `${witnesses.length} witness${witnesses.length > 1 ? "es" : ""} added.`
+								: "Need witnesses for this notarial act?"}
+						</p>
+						<Button type="button" variant="outline" size="sm" onClick={onManageSigners}>
+							{witnesses.length > 0 ? "Edit witnesses" : "Add witnesses"}
+						</Button>
 					</div>
 				) : null}
 
 				<p className="text-muted-foreground text-sm leading-relaxed">
 					{fromReview ? (
 						<>
-							The principal&apos;s document and signer were set during document review. For project{" "}
-							<span className="text-foreground font-medium">{projectRef}</span>, open the plotter
-							and place signature and date fields on the PDF. Close that window when you are done,
-							then confirm plotting is complete.
+							For project <span className="text-foreground font-medium">{projectRef}</span>, open
+							the plotter and place signature and date fields for the principal
+							{witnesses.length > 0
+								? ", each witness, and yourself (ENP)"
+								: " and yourself (ENP)"}
+							. Close that window when you are done, then confirm plotting is complete.
 						</>
 					) : (
 						<>
