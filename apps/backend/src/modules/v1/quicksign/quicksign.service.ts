@@ -842,6 +842,7 @@ export class QuicksignService {
 			const plotLink = await this.dc.getPlotLinkForBrowser({
 				token,
 				projectUuid,
+				enpEmail: enp.email.trim(),
 			})
 			return { plotLink, doconchainProjectUuid: projectUuid }
 		} catch (e) {

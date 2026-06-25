@@ -702,17 +702,38 @@ export class DoconchainAdapterService {
 	/**
 	 * Fresh plot URL for the browser: resolve DC short-link redirect once, keep auth query params,
 	 * add `api=true` for the field-placement UI. Do not strip `token` / `api_token` (breaks auto-login).
+	 * Falls back to an explicit enterprise plotter URL when redirect resolution does not yield one.
 	 */
-	async getPlotLinkForBrowser(args: { token: string; projectUuid: string }): Promise<string> {
-		let link = await this.getPlotLink(args)
+	async getPlotLinkForBrowser(args: {
+		token: string
+		projectUuid: string
+		enpEmail: string
+	}): Promise<string> {
+		const mintedLink = await this.getPlotLink(args)
+		let link = mintedLink
 		if (/doconchain\.com/i.test(link)) {
 			link = await this.resolvePlotLinkRedirectOnce(link)
 		}
-		return this.normalizePlotterUrl(link)
+		link = this.normalizePlotterUrl(link)
+		if (!this.isEnterprisePlotterUrl(link)) {
+			link = this.buildEnterprisePlotterUrl({
+				mintedLink,
+				projectUuid: args.projectUuid,
+				enpEmail: args.enpEmail,
+			})
+			this.log.debug(
+				`DC plot link rebuilt as enterprise plotter project=…${args.projectUuid.slice(-12)}`
+			)
+		}
+		return link
 	}
 
 	/** @deprecated Prefer {@link getPlotLinkForBrowser}. */
-	async getPlotLinkNormalized(args: { token: string; projectUuid: string }): Promise<string> {
+	async getPlotLinkNormalized(args: {
+		token: string
+		projectUuid: string
+		enpEmail: string
+	}): Promise<string> {
 		return this.getPlotLinkForBrowser(args)
 	}
 
@@ -750,6 +771,61 @@ export class DoconchainAdapterService {
 		} catch {
 			return link
 		}
+	}
+
+	/** White-label field plotter (Quanby Legal header) — not the generic DOC Sign draft editor. */
+	private isEnterprisePlotterUrl(link: string): boolean {
+		try {
+			const u = new URL(link.trim())
+			if (!u.hostname.toLowerCase().includes("doconchain.com")) return false
+			return (
+				u.searchParams.get("user_type") === "ENTERPRISE_API" &&
+				Boolean(u.searchParams.get("email")?.trim())
+			)
+		} catch {
+			return false
+		}
+	}
+
+	/**
+	 * Build the enterprise API plotter URL when DC short-link redirect resolution fails.
+	 * Matches the browser URL that shows org white-label + signature field placement UI.
+	 */
+	private buildEnterprisePlotterUrl(args: {
+		mintedLink: string
+		projectUuid: string
+		enpEmail: string
+	}): string {
+		const enpEmail = args.enpEmail.trim()
+		if (!enpEmail) {
+			throw new Error("ENP email is required to build the DocOnChain enterprise plotter URL")
+		}
+
+		let appOrigin = env.DOCONCHAIN_APP_URL?.trim().replace(/\/$/, "")
+		let slug = args.projectUuid.trim()
+
+		try {
+			const minted = new URL(args.mintedLink.trim())
+			if (!appOrigin && minted.hostname.toLowerCase().includes("doconchain.com")) {
+				appOrigin = minted.origin
+			}
+			const pathSlug = minted.pathname.replace(/^\/+/, "").split("/")[0]?.trim()
+			if (pathSlug) slug = pathSlug
+		} catch {
+			/* use defaults */
+		}
+
+		if (!appOrigin) {
+			appOrigin = "https://stg-app.doconchain.com"
+		}
+
+		const out = new URL(`${appOrigin}/${encodeURIComponent(slug)}`)
+		out.searchParams.set("page", "1")
+		out.searchParams.set("user_type", "ENTERPRISE_API")
+		out.searchParams.set("email", enpEmail)
+		out.searchParams.set("signer_role", "Signer")
+		out.searchParams.set("api", "true")
+		return out.toString()
 	}
 
 	private extractVaultDocumentUrl(item: Record<string, unknown>): string | undefined {
