@@ -4,6 +4,8 @@ import * as React from "react"
 import type { Route } from "next"
 import { CheckmarkCircle02Icon, Loading03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { AnimatePresence, motion } from "motion/react"
+import { toast } from "sonner"
 
 import {
 	notarialAttestationTextFor,
@@ -34,6 +36,7 @@ import {
 } from "@/core/components/ui/select"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Textarea } from "@/core/components/ui/textarea"
+import { cn } from "@/core/lib/utils"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import {
@@ -277,10 +280,34 @@ export function StepCreateMeeting({
 			: (meetingSigners?.signers.filter(s => s.role !== "notary").every(s => s.status === "signed") ??
 				false)
 
-	function buildWitnessSignUrl(): string {
+	const enpTurnReady =
+		isIenSession && !isPreSigned && !signingComplete && priorSignersCompleteForEnp && !enpHasSigned
+
+	const prevPrincipalSignedRef = React.useRef(principalHasSigned)
+	React.useEffect(() => {
+		if (principalHasSigned && !prevPrincipalSignedRef.current && !isPreSigned) {
+			toast.success(`${principalLabel} has signed — your notary signature is now available.`)
+		}
+		prevPrincipalSignedRef.current = principalHasSigned
+	}, [isPreSigned, principalHasSigned, principalLabel])
+
+	function buildIenSignUrl(role: "principal" | "witness" | "enp"): string {
 		if (!appointmentId || !documentFileId || typeof window === "undefined") return ""
-		const params = new URLSearchParams({ documentFileId, role: "witness" })
+		const params = new URLSearchParams({ documentFileId, role })
 		return `${window.location.origin}/appointments/${appointmentId}/ien-sign?${params.toString()}`
+	}
+
+	const effectivePrincipalSignUrl =
+		isIenSession && appointmentId && documentFileId
+			? buildIenSignUrl("principal")
+			: signDocumentUrl
+	const effectiveEnpSignUrl =
+		isIenSession && appointmentId && documentFileId
+			? buildIenSignUrl("enp")
+			: enpSignDocumentUrl
+
+	function buildWitnessSignUrl(): string {
+		return buildIenSignUrl("witness")
 	}
 
 	function handleCopy(value: string, kind: "client" | "sign") {
@@ -314,7 +341,10 @@ export function StepCreateMeeting({
 				<CardContent className="space-y-4">
 					{!isPreSigned ? (
 						<div
-							className="flex items-start gap-3 rounded-lg border p-3"
+							className={cn(
+								"flex items-start gap-3 rounded-lg border p-3 transition-colors duration-500",
+								principalHasSigned && "border-primary/40 bg-primary/5"
+							)}
 							role="status"
 							aria-live="polite"
 						>
@@ -521,37 +551,72 @@ export function StepCreateMeeting({
 						</div>
 					) : null}
 
-					{enpSignDocumentUrl && !signingComplete && !isPreSigned ? (
-						<Button
-							className="w-full"
-							variant="secondary"
-							disabled={enpHasSigned || !priorSignersCompleteForEnp}
-							title={
-								enpHasSigned
-									? "You have already signed as notary"
-									: priorSignersCompleteForEnp
-										? ienFromReview
-											? "Verify your presence (liveness + location) next to the principal, then sign"
-											: "Open your notary signing session in DocOnChain"
-										: witnessSignerRows.length > 0
-											? "Available after the principal and all witnesses finish signing"
-											: "Available after the principal finishes signing"
-							}
-							onClick={() => window.open(enpSignDocumentUrl, "_blank", "noopener,noreferrer")}
-						>
-							{ienFromReview ? "Verify presence & sign (ENP)" : "Sign document now (ENP)"}
-						</Button>
+					{effectiveEnpSignUrl && !signingComplete && !isPreSigned ? (
+						<AnimatePresence mode="wait">
+							<motion.div
+								key={enpTurnReady ? "enp-ready" : "enp-waiting"}
+								initial={{ opacity: 0, y: 8, scale: 0.98 }}
+								animate={{ opacity: 1, y: 0, scale: 1 }}
+								exit={{ opacity: 0, y: -4 }}
+								transition={{ duration: 0.35, ease: "easeOut" }}
+								className={cn(
+									"rounded-lg p-0.5",
+									enpTurnReady &&
+										"bg-linear-to-r from-primary/40 via-accent/30 to-primary/40 shadow-lg shadow-primary/20"
+								)}
+							>
+								<Button
+									className={cn(
+										"w-full transition-all duration-300",
+										enpTurnReady && "h-11 text-base font-semibold shadow-md"
+									)}
+									variant={enpTurnReady ? "default" : "secondary"}
+									disabled={enpHasSigned || !priorSignersCompleteForEnp}
+									title={
+										enpHasSigned
+											? "You have already signed as notary"
+											: priorSignersCompleteForEnp
+												? "Open your notary signing session in DocOnChain"
+												: witnessSignerRows.length > 0
+													? "Available after the principal and all witnesses finish signing"
+													: "Available after the principal finishes signing"
+									}
+									onClick={() =>
+										window.open(effectiveEnpSignUrl, "_blank", "noopener,noreferrer")
+									}
+								>
+									{enpTurnReady ? (
+										<span className="flex items-center justify-center gap-2">
+											<motion.span
+												className="bg-primary-foreground size-2 rounded-full"
+												animate={{ scale: [1, 1.35, 1], opacity: [1, 0.65, 1] }}
+												transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
+												aria-hidden
+											/>
+											Your turn — sign as notary (ENP)
+										</span>
+									) : ienFromReview || isIenSession ? (
+										"Sign as notary (ENP)"
+									) : (
+										"Sign document now (ENP)"
+									)}
+								</Button>
+							</motion.div>
+						</AnimatePresence>
 					) : null}
 
-					{signDocumentUrl && !signingComplete && !isPreSigned ? (
+					{effectivePrincipalSignUrl && !signingComplete && !isPreSigned ? (
 						<div className="space-y-1.5">
-							<Label className="text-xs">Principal signing link (for your records)</Label>
+							<Label className="text-xs">
+								Principal signing link
+								{isIenSession ? " (includes attestation + liveness + location)" : ""}
+							</Label>
 							<div className="flex gap-2">
-								<Input readOnly value={signDocumentUrl} className="text-xs" />
+								<Input readOnly value={effectivePrincipalSignUrl} className="text-xs" />
 								<Button
 									size="sm"
 									variant="outline"
-									onClick={() => handleCopy(signDocumentUrl, "sign")}
+									onClick={() => handleCopy(effectivePrincipalSignUrl, "sign")}
 								>
 									{copied === "sign" ? "Copied!" : "Copy"}
 								</Button>
@@ -563,7 +628,7 @@ export function StepCreateMeeting({
 					signingComplete &&
 					appointmentId &&
 					documentFileId &&
-					(!reviewQueue?.hasMore || reviewQueue.totalDocuments <= 1) ? (
+					(!reviewQueue || !reviewQueue.hasMore || reviewQueue.totalDocuments <= 1) ? (
 						<QuicksignEnbSigningSection
 							appointmentId={appointmentId}
 							documentFileId={documentFileId}

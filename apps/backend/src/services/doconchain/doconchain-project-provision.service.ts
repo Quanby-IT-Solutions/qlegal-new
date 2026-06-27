@@ -77,7 +77,12 @@ export class DoconchainProjectProvisionService {
 		documentName: string
 		/** Appointment `session_mode` — drives REN vs IEN on the notarial seal. */
 		sessionMode?: AppointmentSessionMode | null
-		logContext: "meeting.upload" | "quicksign.createProject" | "quicksign.retryDcProject"
+		logContext:
+			| "meeting.upload"
+			| "quicksign.createProject"
+			| "quicksign.retryDcProject"
+			| "quicksign.initiateSigningProject"
+			| "quicksign.recreateForPlot"
 		/** Meeting sessions: defer ENP as signer until explicit add-signers (correct DC order). */
 		creatorAsViewer?: boolean
 	}): Promise<string> {

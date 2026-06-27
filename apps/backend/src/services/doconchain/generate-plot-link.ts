@@ -30,6 +30,11 @@ export async function generateDoconchainPlotLink(
 					"DocOnChain opened the project creator as Viewer. Recreate the signing project."
 				)
 			}
+			if (signerRole === "signer") {
+				throw new Error(
+					"DocOnChain returned a signer link instead of the plot editor. Recreate the signing project."
+				)
+			}
 			if (linkEmail && linkEmail !== owner) {
 				throw new Error(
 					"DoconChain returned a signer link instead of the plot editor. Retry plot or recreate the signing project."

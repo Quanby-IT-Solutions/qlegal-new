@@ -803,23 +803,49 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("BAD_REQUEST", { message: "This review has no documents" })
 		}
 
-		await this.assertLatestQuicksignDocComplete(ctx, fileLinks)
+		await this.assertActiveQuicksignDocComplete(ctx, fileLinks, row.activeQuicksignProjectId)
 
-		const nextFile = fileLinks.find(f => !f.quicksignProjectId)
+		const orderedLinks = [...fileLinks].sort((a, b) => a.sortOrder - b.sortOrder)
+		const activeIndex = this.resolveActiveQuicksignFileIndex(
+			orderedLinks,
+			row.activeQuicksignProjectId
+		)
+		const nextLink = orderedLinks[activeIndex]
 		const notarizationType = row.notarizationType ?? ("acknowledgment" as const)
 
-		if (!nextFile) {
+		if (!nextLink) {
 			const shaped = (await this.shapeMany([row]))[0]!
 			return { reviewRequest: shaped, quicksign: null }
 		}
 
-		const completedCount = fileLinks.filter(f => f.quicksignProjectId).length
+		if (nextLink.quicksignProjectId) {
+			const bootstrap = await this.buildQuicksignBootstrapForExistingReviewFile(ctx, {
+				review: row,
+				fileLink: nextLink,
+				projectId: nextLink.quicksignProjectId,
+				notarizationType,
+				fileIndex: activeIndex + 1,
+				totalDocuments: orderedLinks.length,
+			})
+			const now = new Date()
+			const [updated] = await db
+				.update(documentReviewRequests)
+				.set({ activeQuicksignProjectId: nextLink.quicksignProjectId, updatedAt: now })
+				.where(eq(documentReviewRequests.id, row.id))
+				.returning()
+			return {
+				reviewRequest: (await this.shapeMany([updated!]))[0]!,
+				quicksign: bootstrap,
+			}
+		}
+
 		const bootstrap = await this.bootstrapQuicksignForReviewFile(ctx, {
 			review: row,
-			fileLink: nextFile,
+			fileLink: nextLink,
 			notarizationType,
-			currentIndex: completedCount + 1,
-			totalDocuments: fileLinks.length,
+			fileIndex: activeIndex + 1,
+			totalDocuments: orderedLinks.length,
+			setAsActive: true,
 		})
 
 		const [updated] = await db
@@ -831,6 +857,143 @@ export class DocumentReviewRequestsService {
 		return {
 			reviewRequest: (await this.shapeMany([updated!]))[0]!,
 			quicksign: bootstrap,
+		}
+	}
+
+	async prepareQuicksignSigning(
+		ctx: QlegalSessionContext | null,
+		reviewId: string,
+		input: { scope: "current" | "all"; projectId?: string }
+	): Promise<{
+		bootstrappedCount: number
+		initiatedCount: number
+		totalDocuments: number
+		allReady: boolean
+	}> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, reviewId))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${reviewId} not found` })
+		if (row.enpUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can prepare QuickSign signing projects",
+			})
+		}
+		if (row.status !== "approved" || row.approvedPath !== "quicksign") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This review request is not an active IEN QuickSign queue",
+			})
+		}
+
+		const notarizationType = row.notarizationType ?? ("acknowledgment" as const)
+		let bootstrappedCount = 0
+		let initiatedCount = 0
+
+		if (input.scope === "all") {
+			let fileLinks = await this.loadOrderedReviewFiles(row.id)
+			const totalDocuments = fileLinks.length
+			for (let i = 0; i < fileLinks.length; i++) {
+				const fileLink = fileLinks[i]!
+				if (fileLink.quicksignProjectId) continue
+				await this.bootstrapQuicksignForReviewFile(ctx, {
+					review: row,
+					fileLink,
+					notarizationType,
+					fileIndex: i + 1,
+					totalDocuments,
+					setAsActive: false,
+				})
+				bootstrappedCount += 1
+			}
+
+			fileLinks = await this.loadOrderedReviewFiles(row.id)
+			for (const fileLink of fileLinks) {
+				if (!fileLink.quicksignProjectId) continue
+				const initiated = await this.tryInitiateQuicksignProjectForPlotting(
+					ctx,
+					fileLink.quicksignProjectId
+				)
+				if (initiated) initiatedCount += 1
+			}
+
+			const allReady = await this.areAllReviewQuicksignProjectsReadyForPlotting(fileLinks)
+			return { bootstrappedCount, initiatedCount, totalDocuments, allReady }
+		}
+
+		const projectId = input.projectId?.trim()
+		if (!projectId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "projectId is required when scope is current",
+			})
+		}
+
+		const initiated = await this.tryInitiateQuicksignProjectForPlotting(ctx, projectId)
+		if (initiated) initiatedCount = 1
+		const fileLinks = await this.loadOrderedReviewFiles(row.id)
+		const allReady = await this.areAllReviewQuicksignProjectsReadyForPlotting(fileLinks)
+		return {
+			bootstrappedCount: 0,
+			initiatedCount,
+			totalDocuments: Math.max(1, fileLinks.length),
+			allReady,
+		}
+	}
+
+	private async areAllReviewQuicksignProjectsReadyForPlotting(
+		fileLinks: { quicksignProjectId: string | null }[]
+	): Promise<boolean> {
+		if (!fileLinks.length) return false
+		for (const fileLink of fileLinks) {
+			if (!fileLink.quicksignProjectId) return false
+			const [project] = await db
+				.select({
+					status: quicksignProjects.status,
+					plotCompletedAt: quicksignProjects.plotCompletedAt,
+					appointmentId: quicksignProjects.appointmentId,
+					doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				})
+				.from(quicksignProjects)
+				.where(eq(quicksignProjects.id, fileLink.quicksignProjectId))
+				.limit(1)
+			if (!project) return false
+			if (project.appointmentId || project.plotCompletedAt) continue
+			if (!project.doconchainProjectUuid?.trim()) return false
+			if (project.status !== "draft") return false
+		}
+		return true
+	}
+
+	private async tryInitiateQuicksignProjectForPlotting(
+		ctx: QlegalSessionContext,
+		projectId: string
+	): Promise<boolean> {
+		const [project] = await db
+			.select({
+				id: quicksignProjects.id,
+				status: quicksignProjects.status,
+				plotCompletedAt: quicksignProjects.plotCompletedAt,
+				appointmentId: quicksignProjects.appointmentId,
+			})
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, projectId))
+			.limit(1)
+		if (!project) return false
+		if (project.appointmentId || project.plotCompletedAt) return false
+		if (project.status !== "pending_signatures" && project.status !== "draft") return false
+
+		try {
+			await this.quicksign.initiateSigningProject(ctx, projectId)
+			return true
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			if (msg.includes("Plotting is already complete") || msg.includes("signing links are sent")) {
+				return false
+			}
+			throw e
 		}
 	}
 
@@ -1039,8 +1202,9 @@ export class DocumentReviewRequestsService {
 			review: row,
 			fileLink: firstFile,
 			notarizationType,
-			currentIndex: 1,
+			fileIndex: 1,
 			totalDocuments: fileLinks.length,
+			setAsActive: true,
 		})
 
 		const now = new Date()
@@ -1261,17 +1425,77 @@ export class DocumentReviewRequestsService {
 
 	private buildQuicksignQueueMeta(
 		reviewId: string,
-		fileLinks: { quicksignProjectId: string | null }[],
-		currentIndex: number
+		fileLinks: { quicksignProjectId: string | null; sortOrder?: number }[],
+		activeQuicksignProjectId: string | null | undefined
 	): DocumentReviewQuicksignQueue {
-		const totalDocuments = fileLinks.length
-		const completedCount = fileLinks.filter(f => f.quicksignProjectId).length
+		const ordered = [...fileLinks].sort(
+			(a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
+		)
+		const totalDocuments = ordered.length
+		const currentIndex = this.resolveActiveQuicksignFileIndex(ordered, activeQuicksignProjectId)
+		const completedCount = Math.max(0, currentIndex - 1)
 		return {
 			reviewRequestId: reviewId,
 			totalDocuments,
 			currentIndex,
 			completedCount,
 			hasMore: currentIndex < totalDocuments,
+		}
+	}
+
+	private resolveActiveQuicksignFileIndex(
+		orderedLinks: { quicksignProjectId: string | null }[],
+		activeQuicksignProjectId: string | null | undefined
+	): number {
+		if (activeQuicksignProjectId?.trim()) {
+			const idx = orderedLinks.findIndex(
+				link => link.quicksignProjectId === activeQuicksignProjectId
+			)
+			if (idx >= 0) return idx + 1
+		}
+		const firstWithoutProject = orderedLinks.findIndex(link => !link.quicksignProjectId)
+		if (firstWithoutProject >= 0) return firstWithoutProject + 1
+		return Math.max(1, orderedLinks.length)
+	}
+
+	private async buildQuicksignBootstrapForExistingReviewFile(
+		ctx: QlegalSessionContext,
+		args: {
+			review: typeof documentReviewRequests.$inferSelect
+			fileLink: {
+				fileObjectId: string
+				displayName: string | null
+				quicksignProjectId: string | null
+			}
+			projectId: string
+			notarizationType: ApproveDocumentReviewRequest["notarizationType"]
+			fileIndex: number
+			totalDocuments: number
+		}
+	): Promise<ApproveDocumentReviewQuicksignBootstrap> {
+		const project = await this.quicksign.getOne(ctx, args.projectId)
+		const clientSigner = await this.loadClientSignerInfo(args.review.clientUserId)
+		const documentTitle =
+			args.fileLink.displayName?.trim() ||
+			(args.totalDocuments > 1
+				? `${args.review.title} (${args.fileIndex}/${args.totalDocuments})`
+				: args.review.title)
+		const fileLinks = await this.loadOrderedReviewFiles(args.review.id)
+
+		return {
+			quicksignProjectId: args.projectId,
+			documentFileId: project.documentFileId,
+			documentTitle,
+			queue: this.buildQuicksignQueueMeta(
+				args.review.id,
+				fileLinks,
+				args.projectId
+			),
+			clientEmail: clientSigner.email,
+			clientFirstName: clientSigner.firstName,
+			clientLastName: clientSigner.lastName,
+			notarizationType: args.notarizationType,
+			signingMode: project.signingMode,
 		}
 	}
 
@@ -1392,15 +1616,16 @@ export class DocumentReviewRequestsService {
 				displayName: string | null
 			}
 			notarizationType: ApproveDocumentReviewRequest["notarizationType"]
-			currentIndex: number
+			fileIndex: number
 			totalDocuments: number
+			setAsActive?: boolean
 		}
 	): Promise<ApproveDocumentReviewQuicksignBootstrap> {
 		const subOrgId = await this.resolveEnpSubOrgId(ctx.userId)
 		const documentTitle =
 			args.fileLink.displayName?.trim() ||
 			(args.totalDocuments > 1
-				? `${args.review.title} (${args.currentIndex}/${args.totalDocuments})`
+				? `${args.review.title} (${args.fileIndex}/${args.totalDocuments})`
 				: args.review.title)
 
 		const { fileObjectId: qsFileId } = await this.files.copyReviewAttachmentToQsOriginal({
@@ -1411,16 +1636,20 @@ export class DocumentReviewRequestsService {
 		})
 		const clientSigner = await this.loadClientSignerInfo(args.review.clientUserId)
 
-		const project = await this.quicksign.create(ctx, {
-			title: documentTitle,
-			description: `QuickSign · ${args.notarizationType}`,
-			documentFileId: qsFileId,
-			signer: clientSigner,
-			signingMode: resolveQuicksignSigningModeFromReview(
-				args.review.signingMode,
-				args.notarizationType
-			),
-		})
+		const project = await this.quicksign.create(
+			ctx,
+			{
+				title: documentTitle,
+				description: `QuickSign · ${args.notarizationType}`,
+				documentFileId: qsFileId,
+				signer: clientSigner,
+				signingMode: resolveQuicksignSigningModeFromReview(
+					args.review.signingMode,
+					args.notarizationType
+				),
+			},
+			{ sessionMode: "in_person", deferDoconchainProject: true }
+		)
 
 		const now = new Date()
 		await db
@@ -1433,18 +1662,24 @@ export class DocumentReviewRequestsService {
 				)
 			)
 
-		await db
-			.update(documentReviewRequests)
-			.set({ activeQuicksignProjectId: project.id, updatedAt: now })
-			.where(eq(documentReviewRequests.id, args.review.id))
+		const setAsActive = args.setAsActive !== false
+		if (setAsActive) {
+			await db
+				.update(documentReviewRequests)
+				.set({ activeQuicksignProjectId: project.id, updatedAt: now })
+				.where(eq(documentReviewRequests.id, args.review.id))
+		}
 
 		const fileLinks = await this.loadOrderedReviewFiles(args.review.id)
+		const activeProjectId = setAsActive
+			? project.id
+			: args.review.activeQuicksignProjectId
 
 		return {
 			quicksignProjectId: project.id,
 			documentFileId: qsFileId,
 			documentTitle,
-			queue: this.buildQuicksignQueueMeta(args.review.id, fileLinks, args.currentIndex),
+			queue: this.buildQuicksignQueueMeta(args.review.id, fileLinks, activeProjectId),
 			clientEmail: clientSigner.email,
 			clientFirstName: clientSigner.firstName,
 			clientLastName: clientSigner.lastName,
@@ -1453,17 +1688,19 @@ export class DocumentReviewRequestsService {
 		}
 	}
 
-	private async assertLatestQuicksignDocComplete(
+	private async assertActiveQuicksignDocComplete(
 		ctx: QlegalSessionContext,
-		fileLinks: { quicksignProjectId: string | null }[]
+		fileLinks: { quicksignProjectId: string | null; sortOrder?: number }[],
+		activeQuicksignProjectId: string | null | undefined
 	): Promise<void> {
-		const withProject = fileLinks.filter((f): f is { quicksignProjectId: string } =>
-			Boolean(f.quicksignProjectId)
+		const ordered = [...fileLinks].sort(
+			(a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
 		)
-		if (!withProject.length) return
+		const activeIndex = this.resolveActiveQuicksignFileIndex(ordered, activeQuicksignProjectId)
+		const currentLink = ordered[activeIndex - 1]
+		if (!currentLink?.quicksignProjectId) return
 
-		const latestProjectId = withProject[withProject.length - 1]!.quicksignProjectId
-		const project = await this.quicksign.getOne(ctx, latestProjectId)
+		const project = await this.quicksign.getOne(ctx, currentLink.quicksignProjectId)
 		if (!project.signingComplete && project.status !== "completed") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Finish signing the current document before starting the next one",
@@ -1478,43 +1715,61 @@ export class DocumentReviewRequestsService {
 		if (row.approvedPath !== "quicksign" || row.status !== "approved") return null
 		if (!fileLinks.length) return null
 
-		const withProject = fileLinks.filter(f => f.quicksignProjectId)
-		const currentIndex = Math.max(1, withProject.length)
-		const pending = fileLinks.some(f => !f.quicksignProjectId)
-		const allHaveProjects = withProject.length === fileLinks.length
+		const activeProjectId = await this.reconcileActiveQuicksignProjectId(
+			row.id,
+			row.activeQuicksignProjectId,
+			fileLinks
+		)
+		return this.buildQuicksignQueueMeta(row.id, fileLinks, activeProjectId)
+	}
 
-		let activeIndex = currentIndex
-		if (allHaveProjects) {
-			const statuses = await db
-				.select({ id: quicksignProjects.id, status: quicksignProjects.status })
-				.from(quicksignProjects)
-				.where(
-					inArray(
-						quicksignProjects.id,
-						withProject.map(f => f.quicksignProjectId!)
-					)
-				)
-			const incomplete = statuses.find(s => s.status !== "completed")
-			if (incomplete) {
-				activeIndex = withProject.findIndex(f => f.quicksignProjectId === incomplete.id) + 1
-			} else if (!pending) {
-				return {
-					reviewRequestId: row.id,
-					totalDocuments: fileLinks.length,
-					currentIndex: fileLinks.length,
-					completedCount: fileLinks.length,
-					hasMore: false,
-				}
+	/** Pull the active document back when it was advanced ahead of signing progress. */
+	private async reconcileActiveQuicksignProjectId(
+		reviewId: string,
+		activeQuicksignProjectId: string | null | undefined,
+		fileLinks: { quicksignProjectId: string | null; sortOrder: number }[]
+	): Promise<string | null> {
+		const ordered = [...fileLinks].sort((a, b) => a.sortOrder - b.sortOrder)
+		const projectIds = ordered
+			.map(link => link.quicksignProjectId?.trim())
+			.filter((id): id is string => Boolean(id))
+		if (!projectIds.length) return activeQuicksignProjectId ?? null
+
+		const rows = await db
+			.select({ id: quicksignProjects.id, status: quicksignProjects.status })
+			.from(quicksignProjects)
+			.where(inArray(quicksignProjects.id, projectIds))
+
+		const statusById = new Map(rows.map(row => [row.id, row.status]))
+		let firstIncompleteProjectId: string | null = null
+		for (const link of ordered) {
+			const projectId = link.quicksignProjectId?.trim()
+			if (!projectId) break
+			if (statusById.get(projectId) !== "completed") {
+				firstIncompleteProjectId = projectId
+				break
 			}
 		}
 
-		return {
-			reviewRequestId: row.id,
-			totalDocuments: fileLinks.length,
-			currentIndex: activeIndex,
-			completedCount: withProject.length,
-			hasMore: pending || activeIndex < fileLinks.length,
+		if (!firstIncompleteProjectId) {
+			return activeQuicksignProjectId ?? projectIds[projectIds.length - 1] ?? null
 		}
+
+		const activeIndex = this.resolveActiveQuicksignFileIndex(ordered, activeQuicksignProjectId)
+		const expectedIndex = this.resolveActiveQuicksignFileIndex(
+			ordered,
+			firstIncompleteProjectId
+		)
+		if (activeIndex <= expectedIndex) {
+			return activeQuicksignProjectId ?? firstIncompleteProjectId
+		}
+
+		await db
+			.update(documentReviewRequests)
+			.set({ activeQuicksignProjectId: firstIncompleteProjectId, updatedAt: new Date() })
+			.where(eq(documentReviewRequests.id, reviewId))
+
+		return firstIncompleteProjectId
 	}
 
 	private async userIsCertifiedEnp(userId: string): Promise<boolean> {

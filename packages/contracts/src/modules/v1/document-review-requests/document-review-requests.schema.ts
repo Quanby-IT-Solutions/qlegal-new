@@ -193,6 +193,19 @@ export const AdvanceDocumentReviewQuicksignResponseSchema = z.object({
 	reviewRequest: DocumentReviewRequestSchema,
 })
 
+export const PrepareDocumentReviewQuicksignSigningSchema = z.object({
+	id: z.string(),
+	scope: z.enum(["current", "all"]),
+	projectId: z.string().optional(),
+})
+
+export const PrepareDocumentReviewQuicksignSigningResponseSchema = z.object({
+	bootstrappedCount: z.number().int().nonnegative(),
+	initiatedCount: z.number().int().nonnegative(),
+	totalDocuments: z.number().int().nonnegative(),
+	allReady: z.boolean(),
+})
+
 export type DocumentReviewRequest = z.infer<typeof DocumentReviewRequestSchema>
 export type DocumentReviewRequestFile = z.infer<typeof DocumentReviewRequestFileSchema>
 export type DocumentReviewQuicksignQueue = z.infer<typeof DocumentReviewQuicksignQueueSchema>
@@ -213,4 +226,10 @@ export type ApproveDocumentReviewQuicksignBootstrap = z.infer<
 >
 export type AdvanceDocumentReviewQuicksignResponse = z.infer<
 	typeof AdvanceDocumentReviewQuicksignResponseSchema
+>
+export type PrepareDocumentReviewQuicksignSigning = z.infer<
+	typeof PrepareDocumentReviewQuicksignSigningSchema
+>
+export type PrepareDocumentReviewQuicksignSigningResponse = z.infer<
+	typeof PrepareDocumentReviewQuicksignSigningResponseSchema
 >

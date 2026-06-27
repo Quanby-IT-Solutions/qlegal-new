@@ -31,6 +31,7 @@ import { useGeolocation } from "@/core/hooks/use-geolocation"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import {
+	useCompleteSessionLivenessMutation,
 	useSessionLivenessStatusQuery,
 	useStartHostedLivenessMutation,
 } from "@/features/appointments/api/session-liveness.hooks"
@@ -64,6 +65,36 @@ function counterpartLabel(role: IenAttestationRole): string {
 type CapturePhase = "idle" | "locating" | "capturing" | "done"
 
 const GEO_OPTIONS: PositionOptions = { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 }
+
+function livenessAutoStorageKey(appointmentId: string) {
+	return `qlegal-ien-liveness-auto:${appointmentId}`
+}
+
+function livenessTxnStorageKey(appointmentId: string) {
+	return `qlegal-ien-liveness-txn:${appointmentId}`
+}
+
+function readPendingLivenessTransaction(appointmentId: string): string | null {
+	if (typeof sessionStorage === "undefined") return null
+	return sessionStorage.getItem(livenessTxnStorageKey(appointmentId))?.trim() || null
+}
+
+function clearPendingLivenessSession(appointmentId: string) {
+	if (typeof sessionStorage === "undefined") return
+	sessionStorage.removeItem(livenessAutoStorageKey(appointmentId))
+	sessionStorage.removeItem(livenessTxnStorageKey(appointmentId))
+}
+
+function markPendingLivenessSession(appointmentId: string, transactionId: string) {
+	if (typeof sessionStorage === "undefined") return
+	sessionStorage.setItem(livenessAutoStorageKey(appointmentId), "1")
+	sessionStorage.setItem(livenessTxnStorageKey(appointmentId), transactionId)
+}
+
+function hasPendingLivenessAutoStart(appointmentId: string): boolean {
+	if (typeof sessionStorage === "undefined") return false
+	return sessionStorage.getItem(livenessAutoStorageKey(appointmentId)) === "1"
+}
 
 function PresenceStepIndicator({ steps }: { steps: PresenceStep[] }) {
 	return (
@@ -173,13 +204,63 @@ function StatusPanel({
 }
 
 export function IenPresenceGate({ appointmentId, role, onGateOpen }: IenPresenceGateProps) {
-	const livenessStatusQ = useSessionLivenessStatusQuery(appointmentId)
+	const [pendingTxnId, setPendingTxnId] = React.useState<string | null>(() =>
+		readPendingLivenessTransaction(appointmentId)
+	)
+	const awaitingLivenessCompletion =
+		Boolean(pendingTxnId) || hasPendingLivenessAutoStart(appointmentId)
+
+	const livenessStatusQ = useSessionLivenessStatusQuery(appointmentId, null, {
+		staleTime: 0,
+		refetchIntervalMs: awaitingLivenessCompletion ? 2_000 : false,
+	})
 	const startLiveness = useStartHostedLivenessMutation()
+	const completeLiveness = useCompleteSessionLivenessMutation()
 	const { verifyLocation } = useLocationVerification()
 	const capturePresence = useCapturePresenceMutation()
 
 	const livenessData = livenessStatusQ.data as { isVerified?: boolean } | undefined
 	const livenessVerified = livenessData?.isVerified === true
+
+	React.useEffect(() => {
+		if (typeof window === "undefined") return
+		const params = new URLSearchParams(window.location.search)
+		const txn =
+			params.get("transactionId")?.trim() || params.get("transaction_id")?.trim() || null
+		if (txn) {
+			markPendingLivenessSession(appointmentId, txn)
+			setPendingTxnId(txn)
+		}
+	}, [appointmentId])
+
+	React.useEffect(() => {
+		if (livenessVerified) {
+			clearPendingLivenessSession(appointmentId)
+			setPendingTxnId(null)
+		}
+	}, [appointmentId, livenessVerified])
+
+	const completePendingRef = React.useRef(false)
+	React.useEffect(() => {
+		if (livenessVerified || completePendingRef.current) return
+		const txn = readPendingLivenessTransaction(appointmentId)
+		if (!txn) return
+		setPendingTxnId(txn)
+		completePendingRef.current = true
+		void (async () => {
+			try {
+				const completeMutate = completeLiveness.mutateAsync as unknown as (vars: {
+					appointmentId: string
+					transactionId: string
+				}) => Promise<{ decision?: { isApproved?: boolean } }>
+				await completeMutate({ appointmentId, transactionId: txn })
+				await livenessStatusQ.refetch()
+			} catch {
+				// Callback may have already completed — keep polling status instead of restarting liveness.
+				completePendingRef.current = false
+			}
+		})()
+	}, [appointmentId, completeLiveness, livenessStatusQ, livenessVerified])
 
 	const [phase, setPhase] = React.useState<CapturePhase>("idle")
 	const [error, setError] = React.useState<string | null>(null)
@@ -220,6 +301,10 @@ export function IenPresenceGate({ appointmentId, role, onGateOpen }: IenPresence
 			}) => Promise<{ redirectUrl?: string | null }>
 			const result = await startMutate({ appointmentId, returnShell: "site", returnPath })
 			if (!result.redirectUrl) throw new Error("No redirect URL returned from HyperVerge")
+			if (result.transactionId) {
+				markPendingLivenessSession(appointmentId, result.transactionId)
+				setPendingTxnId(result.transactionId)
+			}
 			toast.success("Opening liveness check…")
 			globalThis.location.href = result.redirectUrl
 		} catch (e) {
@@ -281,15 +366,27 @@ export function IenPresenceGate({ appointmentId, role, onGateOpen }: IenPresence
 		[appointmentId, capturePresence, geo, presenceStatusQ, verifyLocation]
 	)
 
-	// Auto-run step 1: as soon as we know liveness is incomplete, open the liveness check
-	// (full-page redirect). Fires once; on failure the manual button below is the fallback.
-	const livenessAutoRef = React.useRef(false)
+	// Auto-run step 1: open liveness once per session. After HyperVerge redirects back, poll/complete
+	// the pending transaction instead of launching a new check (prevents liveness loops).
+	const livenessAutoRef = React.useRef(hasPendingLivenessAutoStart(appointmentId))
 	React.useEffect(() => {
 		if (livenessStatusQ.isLoading || livenessVerified) return
+		if (awaitingLivenessCompletion || completeLiveness.isPending) return
 		if (livenessAutoRef.current || startLiveness.isPending) return
 		livenessAutoRef.current = true
+		if (typeof sessionStorage !== "undefined") {
+			sessionStorage.setItem(livenessAutoStorageKey(appointmentId), "1")
+		}
 		void runHostedLiveness()
-	}, [livenessStatusQ.isLoading, livenessVerified, startLiveness.isPending, runHostedLiveness])
+	}, [
+		appointmentId,
+		awaitingLivenessCompletion,
+		completeLiveness.isPending,
+		livenessStatusQ.isLoading,
+		livenessVerified,
+		runHostedLiveness,
+		startLiveness.isPending,
+	])
 
 	// Auto-run step 2: once liveness is verified and we have not yet captured a fresh presence,
 	// grab the GPS fix automatically. Fires once; on error (e.g. denied permission) the manual
@@ -322,7 +419,11 @@ export function IenPresenceGate({ appointmentId, role, onGateOpen }: IenPresence
 	}, [phase, geo.position, geo.error, runCapture])
 
 	const cpLabel = counterpartLabel(role)
-	const livenessPending = startLiveness.isPending || (!livenessVerified && livenessAutoRef.current)
+	const livenessPending =
+		startLiveness.isPending ||
+		completeLiveness.isPending ||
+		awaitingLivenessCompletion ||
+		(!livenessVerified && (livenessAutoRef.current || hasPendingLivenessAutoStart(appointmentId)))
 
 	const livenessStepStatus: StepVisualStatus = livenessVerified
 		? "complete"
@@ -336,11 +437,15 @@ export function IenPresenceGate({ appointmentId, role, onGateOpen }: IenPresence
 		? "Checking…"
 		: livenessVerified
 			? "Verified"
-			: livenessPending
-				? "Opening check…"
-				: !livenessVerified && error
-					? "Action needed"
-					: "Required"
+			: completeLiveness.isPending
+				? "Confirming…"
+				: awaitingLivenessCompletion
+					? "Finishing check…"
+					: livenessPending
+						? "Opening check…"
+						: !livenessVerified && error
+							? "Action needed"
+							: "Required"
 
 	const presenceStepStatus: StepVisualStatus = selfCaptured
 		? "complete"
@@ -379,7 +484,12 @@ export function IenPresenceGate({ appointmentId, role, onGateOpen }: IenPresence
 		},
 	]
 
-	const showLivenessRetry = !livenessVerified && error && !startLiveness.isPending
+	const showLivenessRetry =
+		!livenessVerified &&
+		error &&
+		!startLiveness.isPending &&
+		!awaitingLivenessCompletion &&
+		!completeLiveness.isPending
 	const showRecapture =
 		livenessVerified &&
 		!selfCaptured &&

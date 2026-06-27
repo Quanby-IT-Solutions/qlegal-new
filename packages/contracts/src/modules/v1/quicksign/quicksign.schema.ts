@@ -137,6 +137,16 @@ export const QuicksignSignerStatusSchema = z.object({
 
 export const QuicksignPrincipalSignerStatusSchema = QuicksignSignerStatusSchema
 
+export const QuicksignPlotLinkResponseSchema = z.object({
+	plotLink: z.string().url(),
+	projectUuid: z.string(),
+})
+
+export const QuicksignPlotCompleteResponseSchema = z.object({
+	ok: z.literal(true),
+	plotCompletedAt: z.string(),
+})
+
 export const QuicksignFinalizeResponseSchema = z.object({
 	appointmentId: z.string(),
 	quicksignProjectId: z.string(),

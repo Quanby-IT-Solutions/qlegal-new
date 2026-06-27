@@ -1,6 +1,6 @@
-import { hitpayConfigured } from "@/services/hitpay/hitpay.client"
+import { hitpayConfigured, hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
 import type { HitpayService } from "@/services/hitpay/hitpay.service"
-import { tlpeConfigured } from "@/services/tlpe/tlpe.client"
+import { tlpeConfigured, tlpeDevTestSimulateEnabled } from "@/services/tlpe/tlpe.client"
 import type { TlpeService } from "@/services/tlpe/tlpe.service"
 import { env } from "@/config/env.config"
 
@@ -20,6 +20,13 @@ export function isMeetingPaymentProviderConfigured(
 
 export function meetingPaymentProviderLabel(provider: MeetingPaymentProviderName): string {
 	return provider === "hitpay" ? "HitPay" : "AltPayNet TLPE"
+}
+
+/** Local dev: skip real payment gateway and mark session fees as paid (for testing). */
+export function meetingPaymentDevSimulateEnabled(): boolean {
+	if (env.NODE_ENV !== "development") return false
+	if (env.MEETING_PAYMENT_DEV_SKIP === "true") return true
+	return hitpayDevSandboxTestEnabled() || tlpeDevTestSimulateEnabled()
 }
 
 export interface MeetingProviderServices {

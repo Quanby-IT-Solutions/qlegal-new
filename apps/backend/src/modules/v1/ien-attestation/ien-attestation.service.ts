@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common"
+import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq } from "drizzle-orm"
 
@@ -24,21 +24,29 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
-import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
+import { publicAppUrl } from "@/config/env.config"
 import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
+import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
 import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
 
 type AppointmentRow = typeof appointments.$inferSelect
+
+/** Breaks circular import with meeting-signers.service.ts at module load time. */
+const lazyMeetingSignersService = () =>
+	// eslint-disable-next-line @typescript-eslint/no-require-imports
+	require("../sessions/meeting-signers.service")
+		.MeetingSignersService as typeof import("../sessions/meeting-signers.service").MeetingSignersService
 
 @Injectable()
 export class IenAttestationService {
 	private readonly log = new Logger(IenAttestationService.name)
 
-	constructor(private readonly dc: DoconchainAdapterService) {}
+	constructor(
+		@Inject(forwardRef(lazyMeetingSignersService))
+		private readonly meetingSigners: MeetingSignersService
+	) {}
 
 	buildIenSignPageUrl(
 		appointmentId: string,
@@ -237,40 +245,60 @@ export class IenAttestationService {
 		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
 		await this.assertRoleAllowedForUser(ctx, apt, documentFileId, role)
 
-		const rows = await this.loadAttestationRows(project.id)
-		const hasAttestation = rows.some(r => r.role === role && r.userId === ctx.userId)
-		if (!hasAttestation) {
-			return {
-				signDocumentUrl: null,
-				attestationRequired: true,
-				attestationComplete: false,
+		if (role === "enp") {
+			await this.assertNonNotarySignersComplete(appointmentId, documentFileId)
+		} else {
+			const rows = await this.loadAttestationRows(project.id)
+			const hasAttestation = rows.some(r => r.role === role && r.userId === ctx.userId)
+			if (!hasAttestation) {
+				return {
+					signDocumentUrl: null,
+					attestationRequired: true,
+					attestationComplete: false,
+				}
+			}
+
+			if (role === "witness") {
+				await this.assertPrincipalSignedBeforeWitness(appointmentId, documentFileId)
+			}
+
+			// Re-checked server-side so the client cannot skip the UI gate by calling resolve directly.
+			const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
+			if (!gateOpen) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"Complete your in-person presence check (liveness + location) before opening the document to sign.",
+				})
 			}
 		}
 
-		if (role === "witness") {
-			await this.assertPrincipalSignedBeforeWitness(appointmentId, documentFileId)
+		const [user] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, ctx.userId))
+			.limit(1)
+		if (!user?.email?.trim()) {
+			throw new ORPCError("BAD_REQUEST", { message: "Signer email is required" })
 		}
 
-		if (role === "enp") {
-			await this.assertNonNotarySignersComplete(appointmentId, documentFileId)
-		}
-
-		// Re-checked server-side so the client cannot skip the UI gate by calling resolve directly.
-		const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
-		if (!gateOpen) {
+		try {
+			const result = await this.meetingSigners.initiateMeetingSigning(
+				ctx,
+				appointmentId,
+				documentFileId,
+				user.email.trim()
+			)
+			return {
+				signDocumentUrl: result.link,
+				attestationRequired: false,
+				attestationComplete: true,
+			}
+		} catch (e) {
+			if (e instanceof ORPCError) throw e
+			const msg = e instanceof Error ? e.message : String(e)
 			throw new ORPCError("BAD_REQUEST", {
-				message:
-					role === "enp"
-						? "Complete your in-person presence check (liveness + location) before opening the notary signing session."
-						: "Complete your in-person presence check (liveness + location) before opening the document to sign.",
+				message: `Could not open DocOnChain signing: ${msg.slice(0, 240)}`,
 			})
-		}
-
-		const signDocumentUrl = await this.resolveDoconchainSignUrl(project, apt, role, ctx.userId)
-		return {
-			signDocumentUrl,
-			attestationRequired: false,
-			attestationComplete: true,
 		}
 	}
 
@@ -688,51 +716,6 @@ export class IenAttestationService {
 			throw new ORPCError("FORBIDDEN", {
 				message: `You cannot record the ${role} attestation for this document`,
 			})
-		}
-	}
-
-	private async resolveDoconchainSignUrl(
-		project: typeof quicksignProjects.$inferSelect,
-		apt: AppointmentRow,
-		role: IenAttestationRole,
-		userId: string
-	): Promise<string> {
-		const projectUuid = project.doconchainProjectUuid?.trim()
-		if (!projectUuid) {
-			throw new ORPCError("BAD_REQUEST", { message: "DocOnChain project is not ready" })
-		}
-
-		const [user] = await db
-			.select({ email: users.email })
-			.from(users)
-			.where(eq(users.id, userId))
-			.limit(1)
-		if (!user?.email) {
-			throw new ORPCError("BAD_REQUEST", { message: "Signer email is required" })
-		}
-
-		const [enp] = await db
-			.select({ email: users.email })
-			.from(enpProfiles)
-			.innerJoin(users, eq(users.id, enpProfiles.userId))
-			.where(eq(enpProfiles.userId, apt.enpUserId))
-			.limit(1)
-		const enpEmail = enp?.email?.trim()
-		if (!enpEmail) {
-			throw new ORPCError("BAD_REQUEST", { message: "ENP email is required" })
-		}
-
-		try {
-			return await generateDoconchainSignLink(this.dc, {
-				projectUuid,
-				signerEmail: user.email.trim(),
-				projectOwnerEmail: enpEmail,
-			})
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`IEN sign link fallback: ${msg.slice(0, 120)}`)
-			const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
-			return `${app.replace(/\/$/, "")}/sign/${projectUuid}`
 		}
 	}
 }

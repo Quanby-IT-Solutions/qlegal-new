@@ -54,7 +54,7 @@ export function useQuicksignProjectQuery(
 				| undefined
 			if (data?.signingComplete && data.notarizedPdfReady) return false
 			if (data?.signingComplete && !data.notarizedPdfReady) return 5_000
-			return 4_000
+			return 2_000
 		},
 	})
 }
@@ -90,6 +90,19 @@ export function useRetryQuicksignDcProjectMutation() {
 		mutationFn: async (id: string) => (orpcClient as any).quicksign.retryDcProject({ id }),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+		},
+	})
+}
+
+export function useInitiateQuicksignSigningMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) => (orpcClient as any).quicksign.initiateSigningProject({ id }),
+		onSuccess: async (_data, id) => {
+			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			await queryClient.invalidateQueries({
+				queryKey: api.quicksign.get.key({ input: { id } }),
+			})
 		},
 	})
 }
