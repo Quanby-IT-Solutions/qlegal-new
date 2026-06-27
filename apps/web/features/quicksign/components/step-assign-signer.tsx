@@ -70,7 +70,7 @@ export function StepAssignSigner({
 									for <strong>{reviewDocumentTitle}</strong>
 								</>
 							) : null}
-							. Add any witnesses required for this notarial act before plotting signature fields.
+							. Add any witnesses required for this notarial act before completing signing.
 						</>
 					) : (
 						<>
@@ -139,8 +139,7 @@ export function StepAssignSigner({
 							<div>
 								<p className="text-sm font-medium">Witnesses</p>
 								<p className="text-muted-foreground text-xs">
-									Optional. Each witness needs a registered client account with this email. Plot
-									signature fields for each witness on the next step.
+									Optional. Each witness needs a registered client account with this email.
 								</p>
 							</div>
 							{witnesses.length < 2 ? (

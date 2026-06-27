@@ -34,11 +34,10 @@ export function PlotConfirmDialog({
 				<DialogHeader>
 					<DialogTitle className="text-sm">Confirm signature plotting</DialogTitle>
 					<DialogDescription className="text-xs leading-relaxed">
-						Did you finish plotting signatures for <strong>{label}</strong>?
+						Did you finish plotting signatures for <strong>{label}</strong> in DocOnChain?
 						<br />
 						<br />
-						Choose <strong>Yes</strong> only if signature and date fields were placed on the
-						document.
+						Choose <strong>Yes</strong> only if signature and date fields are placed for each signer.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter className="gap-2 sm:justify-end">
@@ -66,7 +65,7 @@ export function PlotConfirmDialog({
 									className="mr-1.5 size-4 animate-spin"
 									strokeWidth={2}
 								/>
-								Marking…
+								Saving…
 							</>
 						) : (
 							"Yes, I plotted"

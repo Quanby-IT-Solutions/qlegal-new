@@ -724,7 +724,7 @@ export function StepCreateMeeting({
 
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					{isPreSigned
-						? "No DocOnChain plotting or live document signing is required. After you create the session, sign the notarial book to finish this act."
+						? "No DocOnChain live document signing is required. After you create the session, sign the notarial book to finish this act."
 						: ienFromReview
 							? "Signing links are sent in order: the principal first, then each witness, then you (ENP). The principal must already have a client account with the email from document review."
 							: "The principal signs first, then witnesses (if any), then you complete notary signing. Each party receives their signing link by email when it is their turn."}

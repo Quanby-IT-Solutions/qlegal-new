@@ -616,9 +616,11 @@ export class DocumentReviewRequestsService {
 						}
 					)
 				} else if (apt.bookingPaymentMethod === "online" && !paid) {
-					throw new ORPCError("BAD_REQUEST", {
-						message: "Complete online payment before accepting this quote",
-					})
+					// Appointment may already be confirmed by TLPE webhook/sync while the succeeded
+					// payment_intents row is still catching up — do not block quote acceptance.
+					this.log.debug(
+						`acceptQuote review=${reviewId}: confirmed online quote appointment without succeeded intent row yet`
+					)
 				}
 			}
 

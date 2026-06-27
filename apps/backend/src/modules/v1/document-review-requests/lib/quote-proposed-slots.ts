@@ -100,7 +100,9 @@ export function resolveAcceptedQuoteSlot(
 ): Date {
 	const offered = normalizeQuoteProposedSlots(row.quoteProposedSlots)
 	if (offered.length > 0) {
-		const selectedRaw = selectedSlot?.trim()
+		const selectedRaw = (
+			selectedSlot?.trim() || (offered.length === 1 ? (offered[0] ?? "") : "")
+		).trim()
 		if (!selectedRaw) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Select one of the proposed notarization times before accepting",

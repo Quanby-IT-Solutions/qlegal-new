@@ -387,43 +387,9 @@ export function useListMeetingDocumentSignersQuery(
 				  }
 				| undefined
 			if (!data?.doconchainProjectUuid) return false
-			if (!data.plotCompletedAt) return 4_000
-			if (data.totalCount === 0) return 4_000
-			if (!data.completed) return 4_000
+			if (data.totalCount === 0) return 8_000
+			if (!data.completed) return 8_000
 			return false
-		},
-	})
-}
-
-export function useGenerateMeetingDocumentPlotLinkMutation(meetingId: string, documentId: string) {
-	return useMutation({
-		mutationFn: async () =>
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-			(orpcClient as any).session.generateMeetingDocumentPlotLink({
-				meetingId,
-				documentId,
-			}) as Promise<{ plotLink: string }>,
-	})
-}
-
-export function useMarkMeetingDocumentPlottedMutation(meetingId: string, documentId: string) {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: async () =>
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-			(orpcClient as any).session.markMeetingDocumentPlotted({
-				meetingId,
-				documentId,
-			}) as Promise<{ ok: boolean }>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({
-				queryKey: api.session.listMeetingDocumentSigners.key({
-					input: { meetingId, documentId },
-				}),
-			})
-			await queryClient.invalidateQueries({
-				queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
-			})
 		},
 	})
 }
