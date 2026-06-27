@@ -42,7 +42,7 @@ import { buildIenSigningTurnInviteEmail } from "@/services/email/ien-signing-tur
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
+import { env, publicAppUrl } from "@/config/env.config"
 
 import { AppointmentsService } from "../appointments/appointments.service"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
@@ -828,12 +828,6 @@ export class QuicksignService {
 				"notary"
 			)
 			signers = await this.loadSigners(id)
-		}
-
-		this.dc.clearTokenCacheForEmail(enp.email)
-		const orgFb = doconchainOrgEmailFallback()
-		if (orgFb) {
-			this.dc.clearTokenCacheForEmail(orgFb)
 		}
 
 		try {

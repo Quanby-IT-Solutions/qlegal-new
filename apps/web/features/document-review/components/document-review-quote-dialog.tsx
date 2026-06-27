@@ -29,6 +29,12 @@ import {
 } from "../api/document-review.hooks"
 import { formatSlotIso } from "../lib/constants"
 
+const QUOTE_SLOT_STORAGE_PREFIX = "qlegal:doc-review-quote-slot:"
+
+function quoteSlotStorageKey(reviewId: string) {
+	return `${QUOTE_SLOT_STORAGE_PREFIX}${reviewId}`
+}
+
 interface DocumentReviewQuoteDialogProps {
 	request: DocumentReviewRequest | null
 	open: boolean
@@ -93,10 +99,21 @@ export function DocumentReviewQuoteDialog({
 			setSelectedSlot("")
 			return
 		}
-		if (offeredSlots.length === 1) {
-			setSelectedSlot(offeredSlots[0] ?? "")
+		if (request?.id) {
+			const stored = sessionStorage.getItem(quoteSlotStorageKey(request.id))
+			if (stored) {
+				setSelectedSlot(stored)
+			}
 		}
-	}, [open, offeredSlots])
+		if (offeredSlots.length === 1) {
+			setSelectedSlot(prev => prev || offeredSlots[0] || "")
+		}
+	}, [open, offeredSlots, request?.id])
+
+	React.useEffect(() => {
+		if (!request?.id || !selectedSlot.trim()) return
+		sessionStorage.setItem(quoteSlotStorageKey(request.id), selectedSlot)
+	}, [request?.id, selectedSlot])
 
 	React.useEffect(() => {
 		if (!open || !openPaymentInitially || !request || !feeRequired) return
@@ -138,9 +155,12 @@ export function DocumentReviewQuoteDialog({
 
 	function buildAcceptInput() {
 		if (!request) return null
+		const slot =
+			selectedSlot.trim() ||
+			(offeredSlots.length === 1 ? (offeredSlots[0]?.trim() ?? "") : "")
 		return {
 			id: request.id,
-			...(selectedSlot ? { selectedSlot } : {}),
+			...(slot ? { selectedSlot: slot } : {}),
 		}
 	}
 
@@ -188,8 +208,10 @@ export function DocumentReviewQuoteDialog({
 		})
 	}
 
-	function handlePaymentConfirmed() {
-		if (!request) return
+	const acceptInFlightRef = React.useRef(false)
+
+	const handlePaymentConfirmed = React.useCallback(() => {
+		if (!request || acceptInFlightRef.current) return
 		if (request.status === "approved") {
 			toast.success(
 				isRen
@@ -204,30 +226,34 @@ export function DocumentReviewQuoteDialog({
 		const input = buildAcceptInput()
 		if (!input) return
 		const acceptPayload = { ...input, paymentMethod: "online" as const }
-		if (isRen) {
-			acceptQuote.mutate(acceptPayload, {
-				onSuccess: () => {
-					toast.success("Quote accepted — your REN meeting is scheduled")
-					onOpenChange(false)
-					onResponded?.()
-				},
-				onError: err => {
-					toast.error(getOrpcMutationErrorMessage(err, "Could not accept quote"))
-				},
-			})
-			return
-		}
+		acceptInFlightRef.current = true
 		acceptQuote.mutate(acceptPayload, {
 			onSuccess: () => {
-				toast.success("Quote accepted — visit your notary for in-person signing")
+				if (request.id) sessionStorage.removeItem(quoteSlotStorageKey(request.id))
+				toast.success(
+					isRen
+						? "Quote accepted — your REN meeting is scheduled"
+						: "Quote accepted — visit your notary for in-person signing"
+				)
 				onOpenChange(false)
 				onResponded?.()
 			},
 			onError: err => {
 				toast.error(getOrpcMutationErrorMessage(err, "Could not accept quote"))
 			},
+			onSettled: () => {
+				acceptInFlightRef.current = false
+			},
 		})
-	}
+	}, [
+		acceptQuote,
+		isRen,
+		onOpenChange,
+		onResponded,
+		request,
+		selectedSlot,
+		offeredSlots,
+	])
 
 	function handleDecline(e: React.FormEvent) {
 		e.preventDefault()

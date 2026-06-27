@@ -65,6 +65,7 @@ import {
 	notarizedPdfOpenErrorMessage,
 	openNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
+import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
 import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { env } from "@/env"
@@ -355,6 +356,7 @@ function DocumentInstrumentCard({
 	const plotCompletedAt = signersResult?.plotCompletedAt
 	const isPlotted = documentSigning.isDocumentPlotted(attachment.fileObjectId, plotCompletedAt)
 	const signingComplete = signersResult?.completed ?? false
+	const { viewPreparing } = useNotarizedViewReadyDelay(signingComplete && !isPreSigned)
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -366,6 +368,7 @@ function DocumentInstrumentCard({
 	const sizeText = formatBytes(attachment.sizeBytes)
 
 	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
+	const notarizedActionsBusy = notarizedPdfOpening || viewPreparing
 	const [feeDialogOpen, setFeeDialogOpen] = React.useState(false)
 	const [feeInput, setFeeInput] = React.useState("")
 	const [feeInputError, setFeeInputError] = React.useState<string | null>(null)
@@ -640,13 +643,18 @@ function DocumentInstrumentCard({
 									size="sm"
 									className="h-8 text-xs"
 									title="Sealed notarized PDF with electronic notarial certificate"
-									disabled={notarizedPdfOpening}
+									disabled={notarizedActionsBusy}
 									onClick={() => void handleViewNotarizedPdf()}
 								>
 									{notarizedPdfOpening ? (
 										<>
 											<Spinner className="mr-1.5 size-3.5" />
 											Opening…
+										</>
+									) : viewPreparing ? (
+										<>
+											<Spinner className="mr-1.5 size-3.5" />
+											Preparing seal…
 										</>
 									) : (
 										"View"
@@ -658,7 +666,7 @@ function DocumentInstrumentCard({
 									size="sm"
 									className="h-8 text-xs"
 									title="Download sealed notarized PDF with electronic notarial certificate"
-									disabled={notarizedPdfOpening}
+									disabled={notarizedActionsBusy}
 									onClick={() => void handleDownloadNotarizedPdf()}
 								>
 									{notarizedPdfOpening ? (
@@ -666,6 +674,8 @@ function DocumentInstrumentCard({
 											<Spinner className="mr-1.5 size-3.5" />
 											Downloading…
 										</>
+									) : viewPreparing ? (
+										"Preparing seal…"
 									) : (
 										"Download"
 									)}
