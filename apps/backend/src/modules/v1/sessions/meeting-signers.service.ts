@@ -4,12 +4,10 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm"
 import type { Response } from "express"
 
 import type {
-	DocoChainPlotLinkResult,
 	DocoChainSignLinkResult,
 	InitiateMeetingSigningResult,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
-	MarkMeetingDocumentPlottedResult,
 	MarkSignedForCurrentUserResult,
 	MeetingSignerParticipant,
 } from "@repo/contracts"
@@ -287,6 +285,17 @@ export class MeetingSignersService {
 		this.log.debug(
 			`setMeetingDocumentSigners appointment=${apt.id} document=${documentId} count=${signers.length}`
 		)
+
+		if (!isPreSigned) {
+			await db
+				.update(quicksignProjects)
+				.set({
+					plotCompletedAt: now,
+					status: "pending_signatures",
+					updatedAt: now,
+				})
+				.where(eq(quicksignProjects.id, quicksignProject.id))
+		}
 
 		if (isPreSigned) {
 			await completePreSignedDocumentSigning({
@@ -734,138 +743,12 @@ export class MeetingSignersService {
 		})
 	}
 
-	async generateMeetingDocumentPlotLink(
-		ctx: QlegalSessionContext | null,
-		meetingId: string,
-		documentId: string
-	): Promise<DocoChainPlotLinkResult> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
-		if (ctx.userId !== apt.enpUserId) {
-			throw new ORPCError("FORBIDDEN", { message: "Only the ENP may plot signature fields" })
-		}
-		await this.assertEnpCommissionActiveForNotarialActs(apt.enpUserId)
-		if (apt.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Plotting is only allowed during an active session",
-			})
-		}
-
-		await this.assertDocumentOnAppointment(apt.id, documentId)
-		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
-		await this.assertMeetingDocumentAllowsLiveSigning(qs)
-		if (!qs?.doconchainProjectUuid) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "DocOnChain project is required before plotting",
-			})
-		}
-
-		const assignments = await this.listMeetingDocumentSignerAssignments(ctx, meetingId, documentId)
-		if (!assignments.signers.length) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Assign signers before plotting signature fields",
-			})
-		}
-		if (qs.plotCompletedAt) {
-			throw new ORPCError("BAD_REQUEST", { message: "This document has already been plotted" })
-		}
-
-		const enp = await this.loadEnpRow(apt.enpUserId)
-		if (!enp?.email) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "ENP profile email is required for DocOnChain plotting",
-			})
-		}
-
-		try {
-			const signers = [...assignments.signers]
-				.sort((a, b) => a.signingOrder - b.signingOrder)
-				.map(s => ({ userId: s.userId, role: s.role }))
-			const userMeta = await this.loadSignerUserMeta(signers.map(s => s.userId))
-
-			const projectUuid = await this.ensureDoconchainProjectForSignerAssignment({
-				apt,
-				documentId,
-				qs,
-				subOrgIds: await this.resolveEnpSubOrgIds(apt.enpUserId),
-				enpUserId: apt.enpUserId,
-				signers,
-				userMeta,
-			})
-			await this.syncDoconchainProjectSigners({
-				enpUserId: apt.enpUserId,
-				projectUuid,
-				signers,
-				userMeta,
-			})
-
-			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-			const plotLink = await this.dc.getPlotLinkForBrowser({
-				token,
-				projectUuid,
-				enpEmail: enp.email.trim(),
-			})
-			return { plotLink }
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			throw new ORPCError("BAD_REQUEST", {
-				message: `Could not open DocOnChain plotter: ${msg.slice(0, 240)}`,
-			})
-		}
-	}
-
-	async markMeetingDocumentPlotted(
-		ctx: QlegalSessionContext | null,
-		meetingId: string,
-		documentId: string
-	): Promise<MarkMeetingDocumentPlottedResult> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
-		if (ctx.userId !== apt.enpUserId) {
-			throw new ORPCError("FORBIDDEN", { message: "Only the ENP may confirm plotting" })
-		}
-		await this.assertEnpCommissionActiveForNotarialActs(apt.enpUserId)
-		if (apt.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Plotting confirmation is only allowed during an active session",
-			})
-		}
-
-		await this.assertDocumentOnAppointment(apt.id, documentId)
-		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
-		await this.assertMeetingDocumentAllowsLiveSigning(qs)
-		if (!qs?.doconchainProjectUuid) {
-			throw new ORPCError("BAD_REQUEST", { message: "DocOnChain project is required" })
-		}
-
-		const assignments = await this.listMeetingDocumentSignerAssignments(ctx, meetingId, documentId)
-		if (!assignments.signers.length) {
-			throw new ORPCError("BAD_REQUEST", { message: "Assign signers before confirming plotting" })
-		}
-
-		const now = new Date()
-		await db
-			.update(quicksignProjects)
-			.set({
-				plotCompletedAt: now,
-				status: "pending_signatures",
-				updatedAt: now,
-			})
-			.where(eq(quicksignProjects.id, qs.id))
-
-		this.log.debug(`markMeetingDocumentPlotted appointment=${apt.id} document=${documentId}`)
-		return { ok: true }
-	}
-
 	async initiateMeetingSigning(
 		ctx: QlegalSessionContext | null,
 		meetingId: string,
 		documentId: string,
 		email: string,
-		projectUuidInput?: string,
-		isPlotting?: boolean
+		projectUuidInput?: string
 	): Promise<InitiateMeetingSigningResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -879,19 +762,9 @@ export class MeetingSignersService {
 
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
-		if (isPlotting !== true) {
-			await this.assertMeetingDocumentAllowsLiveSigning(qs)
-		}
+		await this.assertMeetingDocumentAllowsLiveSigning(qs)
 		const projectUuid = this.requireMeetingDoconchainProjectUuid(qs)
 		this.logClientProjectUuidMismatch(projectUuidInput, projectUuid)
-
-		if (isPlotting === true) {
-			if (ctx.userId !== apt.enpUserId) {
-				throw new ORPCError("FORBIDDEN", { message: "Only the ENP may plot signature fields" })
-			}
-			const plot = await this.generateMeetingDocumentPlotLink(ctx, meetingId, documentId)
-			return { projectUuid, link: plot.plotLink, kind: "plot" }
-		}
 
 		const signerEmail = email.trim()
 		const sessionEmail = (await this.loadEmails([ctx.userId])).get(ctx.userId)
@@ -910,7 +783,6 @@ export class MeetingSignersService {
 			documentId,
 			signerUserId: ctx.userId,
 			enpUserId: apt.enpUserId,
-			plotCompletedAt: qs?.plotCompletedAt,
 		})
 
 		const enp = await this.loadEnpRow(apt.enpUserId)
@@ -971,7 +843,6 @@ export class MeetingSignersService {
 			documentId,
 			signerUserId: ctx.userId,
 			enpUserId: apt.enpUserId,
-			plotCompletedAt: qs?.plotCompletedAt,
 		})
 
 		const enp = await this.loadEnpRow(apt.enpUserId)
@@ -1083,14 +954,7 @@ export class MeetingSignersService {
 		documentId: string
 		signerUserId: string
 		enpUserId: string
-		plotCompletedAt: Date | null | undefined
 	}): Promise<void> {
-		if (!args.plotCompletedAt && args.signerUserId !== args.enpUserId) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Wait for the ENP to plot signature fields before signing",
-			})
-		}
-
 		const rows = await db
 			.select({
 				signerUserId: meetingSignatureRequests.signerUserId,
@@ -1439,7 +1303,7 @@ export class MeetingSignersService {
 		}
 	}
 
-	/** Before first plot, mint a fresh DC project so signer order matches the ENP UI (creator is a signer, not viewer). */
+	/** Mint a fresh DC project when signers are assigned so signer order matches the ENP UI. */
 	private async ensureDoconchainProjectForSignerAssignment(args: {
 		apt: typeof appointments.$inferSelect
 		documentId: string

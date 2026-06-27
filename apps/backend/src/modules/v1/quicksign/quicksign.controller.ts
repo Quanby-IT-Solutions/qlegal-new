@@ -10,7 +10,6 @@ import { v1 } from "@/config/api-versions.config"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import {
 	applyCommonScenario,
-	applyQuicksignPlotScenario,
 	getMockScenario,
 } from "../mock-data/mock-scenario.util"
 import { QuicksignService } from "./quicksign.service"
@@ -109,27 +108,6 @@ export class QuicksignController {
 			applyCommonScenario(scenario, "QuickSign Project")
 			const qlegal = resolveQlegalAuth(context, session, req)
 			return this.service.setWitnesses(qlegal, input)
-		})
-	}
-
-	@Implement(v1.quicksign.getPlotLink)
-	async getPlotLink(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.quicksign.getPlotLink).handler(async ({ input, context }) => {
-			const scenario = getMockScenario(req)
-			applyCommonScenario(scenario, "QuickSign Project")
-			applyQuicksignPlotScenario(scenario)
-			const qlegal = resolveQlegalAuth(context, session, req)
-			return this.service.getPlotLink(qlegal, input.id)
-		})
-	}
-
-	@Implement(v1.quicksign.completePlotting)
-	async completePlotting(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.quicksign.completePlotting).handler(async ({ input, context }) => {
-			const scenario = getMockScenario(req)
-			applyCommonScenario(scenario, "QuickSign Project")
-			const qlegal = resolveQlegalAuth(context, session, req)
-			return this.service.completePlotting(qlegal, input.id)
 		})
 	}
 

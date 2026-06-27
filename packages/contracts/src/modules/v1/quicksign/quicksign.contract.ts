@@ -12,7 +12,6 @@ import {
 	QuicksignFinalizeResponseSchema,
 	QuicksignFinalizeSchema,
 	QuicksignIdSchema,
-	QuicksignPlotLinkResponseSchema,
 	QuicksignProjectSchema,
 	QuicksignSetWitnessesSchema,
 	SetQuicksignSigningModeSchema,
@@ -60,7 +59,7 @@ export const quicksignContract = {
 		.input(QuicksignAddSignerSchema)
 		.output(QuicksignProjectSchema),
 
-	/** Replace witness signers before plotting (IEN acknowledgment, copy certification, etc.). */
+	/** Replace witness signers (IEN acknowledgment, copy certification, etc.). */
 	setWitnesses: oc
 		.route({
 			method: "PUT",
@@ -69,28 +68,6 @@ export const quicksignContract = {
 			tags: ["QuickSign"],
 		})
 		.input(QuicksignSetWitnessesSchema)
-		.output(QuicksignProjectSchema),
-
-	/** Step 3a — short plotter link (do not follow redirects server-side). */
-	getPlotLink: oc
-		.route({
-			method: "POST",
-			path: "/quicksign/{id}/plot-link",
-			summary: "Get DOCONCHAIN plotter short link",
-			tags: ["QuickSign"],
-		})
-		.input(QuicksignIdSchema)
-		.output(QuicksignPlotLinkResponseSchema),
-
-	/** Step 3b — ENP confirms plotting finished (recovery when popup blocked). */
-	completePlotting: oc
-		.route({
-			method: "POST",
-			path: "/quicksign/{id}/plotting/complete",
-			summary: "Mark field plotting complete",
-			tags: ["QuickSign"],
-		})
-		.input(QuicksignIdSchema)
 		.output(QuicksignProjectSchema),
 
 	setSigningMode: oc

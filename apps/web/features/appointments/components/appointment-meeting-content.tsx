@@ -64,7 +64,6 @@ import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../l
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { EnbSigningModal } from "./meeting/dialogs/enb-signing-modal"
 import { NotarialAttestationDialog } from "./meeting/dialogs/notarial-attestation-dialog"
-import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
 import { SignConfirmDialog } from "./meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
@@ -146,8 +145,7 @@ export function AppointmentMeetingContent({
 	const myEnbPending = enbSigningData?.myPending ?? []
 	const principalEnbUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
-	const documentSigning = useDocumentSigning(appointmentId, isEnp)
-	const plotDialogOpen = Boolean(documentSigning.plotConfirmDocumentId)
+	const documentSigning = useDocumentSigning(appointmentId)
 	const signDialogOpen = Boolean(documentSigning.signConfirmDocumentId)
 
 	function handleDeleteRecording(fileObjectId: string) {
@@ -934,18 +932,6 @@ export function AppointmentMeetingContent({
 					</LiveKitRoom>
 				</div>
 			</div>
-
-			<PlotConfirmDialog
-				open={plotDialogOpen}
-				onOpenChange={open => {
-					if (!open && !documentSigning.isConfirmingPlot) {
-						documentSigning.setPlotConfirmDocumentId(null)
-					}
-				}}
-				documentName={documentSigning.plotConfirmDocumentName}
-				isConfirming={documentSigning.isConfirmingPlot}
-				onConfirm={() => void documentSigning.handleConfirmPlotDone()}
-			/>
 
 			<SignConfirmDialog
 				open={signDialogOpen}

@@ -233,34 +233,6 @@ export class SessionsController {
 		})
 	}
 
-	@Implement(v1.session.generateMeetingDocumentPlotLink)
-	async generateMeetingDocumentPlotLink(@Session() session: UserSession) {
-		return implement(v1.session.generateMeetingDocumentPlotLink).handler(
-			async ({ input, context }) => {
-				requireAuthSession(session)
-				const qlegal = resolveQlegalContext(context, session)
-				return this.meetingSigners.generateMeetingDocumentPlotLink(
-					qlegal,
-					input.meetingId,
-					input.documentId
-				)
-			}
-		)
-	}
-
-	@Implement(v1.session.markMeetingDocumentPlotted)
-	async markMeetingDocumentPlotted(@Session() session: UserSession) {
-		return implement(v1.session.markMeetingDocumentPlotted).handler(async ({ input, context }) => {
-			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
-			return this.meetingSigners.markMeetingDocumentPlotted(
-				qlegal,
-				input.meetingId,
-				input.documentId
-			)
-		})
-	}
-
 	@Implement(v1.session.initiateMeetingSigning)
 	async initiateMeetingSigning(@Session() session: UserSession) {
 		return implement(v1.session.initiateMeetingSigning).handler(async ({ input, context }) => {
@@ -271,8 +243,7 @@ export class SessionsController {
 				input.meetingId,
 				input.documentId,
 				input.email,
-				input.projectUuid,
-				input.isPlotting
+				input.projectUuid
 			)
 		})
 	}

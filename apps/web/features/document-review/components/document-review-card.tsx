@@ -291,7 +291,7 @@ export function DocumentReviewCard({
 				</p>
 				<p className="text-muted-foreground mt-0.5">
 					{isEnp
-						? "When the client is with you at the office, open QuickSign to plot fields and complete signing."
+						? "When the client is with you at the office, open QuickSign to complete signing."
 						: "Visit your notary at the agreed time. They will complete signing in QuickSign."}
 				</p>
 				{isEnp && r.quicksignQueue ? (

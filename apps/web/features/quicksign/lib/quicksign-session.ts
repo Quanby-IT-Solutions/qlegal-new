@@ -4,7 +4,6 @@ import {
 	createInitialQuickSignState,
 	type FixtureFailure,
 	type NotarizationType,
-	type PlotFieldsState,
 	type QuickSignState,
 	type SignerPayload,
 	type WitnessPayload,
@@ -14,20 +13,13 @@ import { formatQuicksignProjectLabel } from "./quicksign-error"
 
 const STORAGE_KEY = "qlegal-quicksign-wizard-session:v2"
 
-const WIZARD_STEP_VALUES: WizardStep[] = [
-	"assign_signer",
-	"select_types",
-	"upload",
-	"plot_fields",
-	"create_meeting",
-]
+const WIZARD_STEP_VALUES: WizardStep[] = ["assign_signer", "select_types", "upload", "create_meeting"]
 
 const STEP_RANK: Record<WizardStep, number> = {
 	assign_signer: 0,
 	select_types: 1,
 	upload: 2,
-	plot_fields: 3,
-	create_meeting: 4,
+	create_meeting: 3,
 }
 
 function maxWizardStep(a: WizardStep, b: WizardStep): WizardStep {
@@ -37,8 +29,7 @@ function maxWizardStep(a: WizardStep, b: WizardStep): WizardStep {
 function stepFromProject(project: QuicksignProject): WizardStep {
 	if (!project.doconchainProjectUuid?.trim()) return "upload"
 	if (project.signatories.length === 0) return "assign_signer"
-	if (project.signingMode === "pre_signed" || project.plotCompletedAt) return "create_meeting"
-	return "plot_fields"
+	return "create_meeting"
 }
 
 export type PersistedQuicksignSession = {
@@ -48,7 +39,6 @@ export type PersistedQuicksignSession = {
 	sessionMode?: QuickSignState["sessionMode"]
 	step?: WizardStep
 	upload?: Omit<QuickSignState["upload"], "file">
-	plotFields?: PlotFieldsState
 	signer?: SignerPayload
 	witnesses?: WitnessPayload[]
 	documentTypeIds?: string[]
@@ -114,7 +104,6 @@ export function savePersistedQuicksignSession(state: QuickSignState): void {
 			fileName: state.upload.fileName,
 			notarizationType: state.upload.notarizationType,
 		},
-		plotFields: state.plotFields,
 		signer: state.signer,
 		witnesses: state.witnesses,
 		documentTypeIds: state.documentTypeIds,
@@ -170,9 +159,6 @@ export function deriveWizardStepFromProject(
 
 	if (persisted.step) {
 		step = maxWizardStep(step, persisted.step)
-	}
-	if (persisted.plotFields?.confirmed && step === "plot_fields") {
-		step = "create_meeting"
 	}
 	return step
 }
@@ -243,13 +229,9 @@ export function buildQuickSignStateFromProject(
 	} else if (
 		ienFromReview &&
 		project.doconchainProjectUuid?.trim() &&
-		project.signatories.length > 0 &&
-		!project.plotCompletedAt &&
-		step !== "create_meeting"
+		project.signatories.length > 0
 	) {
 		step = maxWizardStep("assign_signer", step)
-	} else if (ienFromReview && project.plotCompletedAt) {
-		step = "create_meeting"
 	}
 
 	return {
@@ -284,22 +266,6 @@ export function buildQuickSignStateFromProject(
 			samePersisted && persisted?.documentTypeIds?.length
 				? persisted.documentTypeIds
 				: projectDocumentTypeIds,
-		plotFields:
-			samePersisted && persisted.plotFields
-				? {
-						plotterOpened: persisted.plotFields.plotterOpened ?? false,
-						confirmed:
-							persisted.plotFields.confirmed ??
-							Boolean(project.plotCompletedAt || isPreSignedReview),
-						enpAlreadyPlotted:
-							persisted.plotFields.enpAlreadyPlotted ??
-							Boolean(project.plotCompletedAt || isPreSignedReview),
-					}
-				: {
-						plotterOpened: false,
-						confirmed: Boolean(project.plotCompletedAt || isPreSignedReview),
-						enpAlreadyPlotted: Boolean(project.plotCompletedAt || isPreSignedReview),
-					},
 		meetingCreated,
 		meeting: samePersisted && persisted.meeting ? persisted.meeting : initial.meeting,
 		clientJoinLink: samePersisted ? (persisted.clientJoinLink ?? "") : "",
@@ -357,11 +323,6 @@ export function mergeQuickSignStateFromProject(
 				: next.signer,
 		witnesses: prev.witnesses.length ? prev.witnesses : next.witnesses,
 		documentTypeIds: prev.documentTypeIds.length ? prev.documentTypeIds : next.documentTypeIds,
-		plotFields: {
-			plotterOpened: prev.plotFields.plotterOpened || next.plotFields.plotterOpened,
-			confirmed: prev.plotFields.confirmed || next.plotFields.confirmed,
-			enpAlreadyPlotted: prev.plotFields.enpAlreadyPlotted || next.plotFields.enpAlreadyPlotted,
-		},
 	}
 }
 

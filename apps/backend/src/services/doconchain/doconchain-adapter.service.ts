@@ -787,61 +787,6 @@ export class DoconchainAdapterService {
 		return this.getSignLink(args)
 	}
 
-	/**
-	 * `POST /api/v2/projects/{uuid}/link?user_type=ENTERPRISE_API` — Generate Edit Draft Project Link.
-	 */
-	async getPlotLink(args: { token: string; projectUuid: string }): Promise<string> {
-		const baseUrl = env.DOCONCHAIN_API_URL
-		if (!baseUrl || args.token.startsWith("mock_dc_token_")) {
-			const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
-			return `${app.replace(/\/$/, "")}/plot-mock/${args.projectUuid}`
-		}
-
-		const projectUuid = encodeURIComponent(args.projectUuid.trim())
-		const res = await fetch(
-			`${baseUrl.replace(/\/$/, "")}/api/v2/projects/${projectUuid}/link?user_type=ENTERPRISE_API`,
-			{
-				method: "POST",
-				headers: { Authorization: `Bearer ${args.token}`, Accept: "application/json" },
-			}
-		)
-		const raw = await res.text()
-		let json: unknown
-		try {
-			json = JSON.parse(raw) as Record<string, unknown>
-		} catch {
-			throw new Error(`DC plot link non-JSON (${res.status}): ${raw.slice(0, 400)}`)
-		}
-		if (!res.ok) {
-			throw new Error(`DC plot link ${res.status}: ${raw.slice(0, 400)}`)
-		}
-		const parsed = this.extractDoconchainLinkPayload(json)
-		if (!parsed)
-			throw new Error(`DC plot link missing in response: ${JSON.stringify(json).slice(0, 300)}`)
-		return parsed
-	}
-
-	/**
-	 * Browser-ready plot URL: return the Generate Edit Draft Project Link response as-is
-	 * (no redirect resolution, query mutation, or manual URL rebuild).
-	 */
-	async getPlotLinkForBrowser(args: {
-		token: string
-		projectUuid: string
-		enpEmail: string
-	}): Promise<string> {
-		return this.getPlotLink(args)
-	}
-
-	/** @deprecated Prefer {@link getPlotLinkForBrowser}. */
-	async getPlotLinkNormalized(args: {
-		token: string
-		projectUuid: string
-		enpEmail: string
-	}): Promise<string> {
-		return this.getPlotLinkForBrowser(args)
-	}
-
 	private extractVaultDocumentUrl(item: Record<string, unknown>): string | undefined {
 		const keys = [
 			"sealed_pdf_url",

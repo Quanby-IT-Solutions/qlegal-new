@@ -353,8 +353,6 @@ function DocumentInstrumentCard({
 	const hasSigningProject = hasDoconchainProject || Boolean(attachment.quicksignProjectId?.trim())
 	const isPreSigned =
 		attachment.signingMode === "pre_signed" || signersResult?.signingMode === "pre_signed"
-	const plotCompletedAt = signersResult?.plotCompletedAt
-	const isPlotted = documentSigning.isDocumentPlotted(attachment.fileObjectId, plotCompletedAt)
 	const signingComplete = signersResult?.completed ?? false
 	const { viewPreparing } = useNotarizedViewReadyDelay(signingComplete && !isPreSigned)
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
@@ -573,8 +571,8 @@ function DocumentInstrumentCard({
 						<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
 							<p className="text-xs leading-relaxed">
 								{isPrincipalUpload
-									? "The principal added this document. Create the signing project to plot signatures and assign signers."
-									: "Create the signing project to plot signatures and assign signers."}
+									? "The principal added this document. Create the signing project and assign signers."
+									: "Create the signing project and assign signers."}
 							</p>
 							<Button
 								type="button"
@@ -795,17 +793,10 @@ function DocumentInstrumentCard({
 						currentUserId={currentUserId}
 						currentUserEmail={currentUserEmail}
 						signingComplete={signingComplete}
-						onPlotSignature={documentId => {
-							const email = currentUserEmail ?? ""
-							void documentSigning.handleSignClick(email, documentId, true)
-						}}
 						onSignClick={documentSigning.handleSignClick}
 						isLocallySigned={documentSigning.isLocallySigned}
-						isPlottingThisDocument={documentSigning.plottingDocumentId === attachment.fileObjectId}
 						isSigningThisDocument={documentSigning.signingDocumentId === attachment.fileObjectId}
 						isSigningPending={documentSigning.isSigningPending}
-						isPlottingAction={documentSigning.isPlottingAction}
-						isDocumentPlotted={isPlotted}
 						isInPersonQuickSign={isInPersonQuickSign}
 						isPreSigned={isPreSigned}
 					/>
@@ -1014,7 +1005,7 @@ export function SessionDocumentsPanel({
 					) : null}
 					<details className="bg-muted/40 rounded-md border px-3 py-2">
 						<summary className="cursor-pointer list-none text-xs font-medium">
-							Signing flow (4 steps)
+							Signing flow (3 steps)
 						</summary>
 						<ol className="mt-2 space-y-1.5 pl-4 text-xs leading-relaxed">
 							<li>
@@ -1024,10 +1015,6 @@ export function SessionDocumentsPanel({
 							<li>
 								<span className="font-medium">Add signers:</span> assign each signer to the document
 								and verify the participant identity/email before proceeding.
-							</li>
-							<li>
-								<span className="font-medium">Plot signatures:</span> place each signature/initial
-								field on the right page and map it to the correct signer.
 							</li>
 							<li>
 								<span className="font-medium">Sign and finalize:</span> complete signing in order,

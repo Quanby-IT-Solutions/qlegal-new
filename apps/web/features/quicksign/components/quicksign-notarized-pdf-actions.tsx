@@ -18,8 +18,9 @@ import { Spinner } from "@/core/components/ui/spinner"
 
 import { cn } from "@/core/lib/utils"
 
-import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
+import type { ListMeetingDocumentSignersResult } from "@repo/contracts"
 
+import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
 import {
 
 	downloadNotarizedPdfFromApiUrl,
@@ -114,7 +115,8 @@ export function QuicksignNotarizedPdfActions({
 
 		meetingSignersQ.isPending && meetingSignersQ.data === undefined
 
-	const allSignersSigned = meetingSignersQ.data?.completed === true
+	const signersResult = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
+	const allSignersSigned = signersResult?.completed === true
 
 
 

@@ -105,22 +105,6 @@ export function useAddQuicksignSignerMutation() {
 	})
 }
 
-export function useQuicksignPlotLinkMutation() {
-	return useMutation({
-		mutationFn: async (id: string) => (orpcClient as any).quicksign.getPlotLink({ id }),
-	})
-}
-
-export function useCompleteQuicksignPlottingMutation() {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: async (id: string) => (orpcClient as any).quicksign.completePlotting({ id }),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
-		},
-	})
-}
-
 export function useSetQuicksignSigningModeMutation(projectId: string | null) {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -147,7 +131,10 @@ export function useSetQuicksignSigningModeMutation(projectId: string | null) {
 export function useSetQuicksignWitnessesMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { id: string; witnesses: QuicksignAddSignerInput[] }) =>
+		mutationFn: async (input: {
+			id: string
+			witnesses: { firstName: string; lastName: string; email: string }[]
+		}) =>
 			(orpcClient as any).quicksign.setWitnesses({
 				id: input.id,
 				witnesses: input.witnesses.map(({ firstName, lastName, email }) => ({

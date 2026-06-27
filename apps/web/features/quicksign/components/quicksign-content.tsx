@@ -18,7 +18,6 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { orpc } from "@/services/orpc/client"
-import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	useAdvanceDocumentReviewQuicksignMutation,
@@ -34,7 +33,6 @@ import {
 } from "@/features/document-review/lib/review-quicksign-bootstrap"
 
 import {
-	useCompleteQuicksignPlottingMutation,
 	useCreateQuicksignProjectMutation,
 	useFinalizeQuicksignMutation,
 	useQuicksignProjectQuery,
@@ -43,7 +41,6 @@ import {
 	useSetQuicksignWitnessesMutation,
 	useSetQuicksignSigningModeMutation,
 } from "../api/quicksign.hooks"
-import { useQuicksignPlotting } from "../api/use-quicksign-plotting"
 import { buildScheduledAtIso } from "../lib/build-meeting-schedule"
 import {
 	createInitialQuickSignState,
@@ -68,7 +65,6 @@ import {
 import { uploadQuicksignOriginalFile } from "../lib/upload-quicksign-file"
 import { StepAssignSigner } from "./step-assign-signer"
 import { StepCreateMeeting } from "./step-create-meeting"
-import { StepPlotFields } from "./step-plot-fields"
 import { StepSelectTypes } from "./step-select-types"
 import { StepUpload } from "./step-upload"
 
@@ -89,42 +85,11 @@ export function QuickSignContent() {
 	})
 
 	const createProject = useCreateQuicksignProjectMutation()
-	const completePlotting = useCompleteQuicksignPlottingMutation()
 	const retryDc = useRetryQuicksignDcProjectMutation()
 	const finalizeMeeting = useFinalizeQuicksignMutation()
 	const setWitnesses = useSetQuicksignWitnessesMutation()
 	const setSigningMode = useSetQuicksignSigningModeMutation(state.projectId)
 	const advanceReviewQuicksign = useAdvanceDocumentReviewQuicksignMutation()
-
-	const plotting = useQuicksignPlotting({
-		projectId: state.projectId,
-		documentName:
-			state.upload.fileName.trim() || state.upload.file?.name.replace(/\.pdf$/i, "") || null,
-		onPlotterOpened: () => {
-			setState(prev => ({
-				...prev,
-				plotFields: {
-					...prev.plotFields,
-					plotterOpened: true,
-					confirmed: false,
-					enpAlreadyPlotted: false,
-				},
-				error: null,
-				errorCode: null,
-			}))
-		},
-		onPlottingComplete: () =>
-			patch({
-				step: "create_meeting",
-				error: null,
-				errorCode: null,
-				plotFields: {
-					plotterOpened: true,
-					confirmed: true,
-					enpAlreadyPlotted: true,
-				},
-			}),
-	})
 
 	React.useEffect(() => {
 		if (sessionReady || projectsQ.isPending) return
@@ -170,19 +135,20 @@ export function QuickSignContent() {
 				},
 				signer: signerFromReviewBootstrap(reviewBootstrap),
 				signerAdded: true,
-				plotFields: isPreSignedReview
-					? { plotterOpened: false, confirmed: true, enpAlreadyPlotted: true }
-					: { plotterOpened: false, confirmed: false, enpAlreadyPlotted: false },
 				reviewQueue: reviewBootstrap.queue,
 				ienFromReview: true,
 			}))
 		} else if (persisted) {
 			setState(prev => {
 				const initial = createInitialQuickSignState()
+				const step =
+					(persisted.step as string) === "plot_fields"
+						? ("create_meeting" as WizardStep)
+						: persisted.step
 				return {
 					...initial,
 					fixtureFailure: persisted.fixtureFailure ?? prev.fixtureFailure,
-					step: persisted.step ?? initial.step,
+					step: step ?? initial.step,
 					documentFileId: persisted.documentFileId ?? null,
 					signingMode: persisted.signingMode ?? initial.signingMode,
 					sessionMode: persisted.sessionMode ?? initial.sessionMode,
@@ -193,7 +159,6 @@ export function QuickSignContent() {
 						fileName: persisted.upload?.fileName ?? initial.upload.fileName,
 						notarizationType: persisted.upload?.notarizationType ?? initial.upload.notarizationType,
 					},
-					plotFields: persisted.plotFields ?? initial.plotFields,
 					meeting: persisted.meeting ?? initial.meeting,
 					reviewQueue: persisted.reviewQueue ?? null,
 					ienFromReview: persisted.ienFromReview ?? false,
@@ -227,25 +192,13 @@ export function QuickSignContent() {
 		if (!sessionReady || !state.ienFromReview) return
 		if (!state.projectId || !state.documentFileId || !state.signerAdded) return
 		if (state.signingMode === "pre_signed") {
-			if (
-				state.step === "select_types" ||
-				state.step === "assign_signer" ||
-				state.step === "upload" ||
-				state.step === "plot_fields"
-			) {
-				patch({
-					step: "create_meeting",
-					plotFields: {
-						plotterOpened: false,
-						confirmed: true,
-						enpAlreadyPlotted: true,
-					},
-				})
+			if (state.step === "select_types" || state.step === "assign_signer" || state.step === "upload") {
+				patch({ step: "create_meeting" })
 			}
 			return
 		}
 		if (state.step === "select_types" || state.step === "upload") {
-			patch({ step: "plot_fields" })
+			patch({ step: "create_meeting" })
 		}
 	}, [
 		sessionReady,
@@ -277,33 +230,6 @@ export function QuickSignContent() {
 		}
 	}, [state.signingMode, state.upload.notarizationType, state.projectId, setSigningMode])
 
-	const plotRepairAttemptedRef = React.useRef<string | null>(null)
-	React.useEffect(() => {
-		if (!sessionReady || !state.projectId) return
-		const atOrPastPlot =
-			state.step === "create_meeting" ||
-			state.plotFields.confirmed ||
-			state.plotFields.enpAlreadyPlotted
-		if (!atOrPastPlot) return
-
-		const project = activeProjectQ.data as QuicksignProject | undefined
-		if (project?.plotCompletedAt) return
-		if (plotRepairAttemptedRef.current === state.projectId) return
-		plotRepairAttemptedRef.current = state.projectId
-
-		void completePlotting.mutateAsync(state.projectId).catch(() => {
-			plotRepairAttemptedRef.current = null
-		})
-	}, [
-		sessionReady,
-		state.projectId,
-		state.step,
-		state.plotFields.confirmed,
-		state.plotFields.enpAlreadyPlotted,
-		activeProjectQ.data,
-		completePlotting,
-	])
-
 	function patch(updates: Partial<QuickSignState>) {
 		setState(prev => ({ ...prev, ...updates }))
 	}
@@ -330,6 +256,7 @@ export function QuickSignContent() {
 
 	function applyProjectSuccess(projectId: string) {
 		const projectRef = formatQuicksignProjectLabel(projectId)
+		const nextStep: WizardStep = state.ienFromReview ? "create_meeting" : "select_types"
 		patch({
 			isLoading: false,
 			error: null,
@@ -337,9 +264,9 @@ export function QuickSignContent() {
 			projectId,
 			projectRef,
 			signerAdded: true,
-			step: "plot_fields",
+			step: nextStep,
 		})
-		toast.success(`DocOnChain project ${projectRef} created. Continue to plot signature fields.`)
+		toast.success(`DocOnChain project ${projectRef} created. Continue to the next step.`)
 	}
 
 	async function handleUploadSubmit() {
@@ -541,16 +468,13 @@ export function QuickSignContent() {
 				},
 				signer: signerFromReviewBootstrap({ ...bootstrap, fromReview: true }),
 				signerAdded: true,
-				plotFields: isPreSignedReview
-					? { plotterOpened: false, confirmed: true, enpAlreadyPlotted: true }
-					: { plotterOpened: false, confirmed: false, enpAlreadyPlotted: false },
 				reviewQueue: bootstrap.queue,
 				ienFromReview: true,
 			})
 			toast.success(
 				isPreSignedReview
 					? `Document ${bootstrap.queue.currentIndex} of ${bootstrap.queue.totalDocuments} — create the session and sign the notarial book.`
-					: `Document ${bootstrap.queue.currentIndex} of ${bootstrap.queue.totalDocuments} — add witnesses if needed, then plot signature fields.`
+					: `Document ${bootstrap.queue.currentIndex} of ${bootstrap.queue.totalDocuments} — add witnesses if needed, then complete signing.`
 			)
 			void queryClient.invalidateQueries({ queryKey: api.session.key() })
 			void queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
@@ -616,9 +540,7 @@ export function QuickSignContent() {
 				? state.documentTypeIds.length > 0
 				: state.step === "upload"
 					? Boolean(state.projectId && state.documentFileId)
-					: state.step === "plot_fields"
-						? state.plotFields.confirmed || state.plotFields.enpAlreadyPlotted
-						: false
+					: false
 	const canCreateProjectFromUpload =
 		state.step === "upload" &&
 		!state.projectId &&
@@ -635,16 +557,15 @@ export function QuickSignContent() {
 	function goBack() {
 		if (state.ienFromReview) {
 			if (state.step === "create_meeting") {
-				patch({ step: state.signingMode === "pre_signed" ? "assign_signer" : "plot_fields" })
-			} else if (state.step === "plot_fields") {
 				patch({ step: "assign_signer" })
 			}
 			return
 		}
 		if (state.step === "select_types") patch({ step: "assign_signer" })
 		if (state.step === "upload") patch({ step: "select_types" })
-		if (state.step === "plot_fields") patch({ step: "upload" })
-		if (state.step === "create_meeting") patch({ step: "plot_fields" })
+		if (state.step === "create_meeting") {
+			patch({ step: state.projectId && state.documentFileId ? "upload" : "select_types" })
+		}
 	}
 
 	function assignSignerBlockedReason(): string {
@@ -670,12 +591,8 @@ export function QuickSignContent() {
 			const nextStep: WizardStep = state.ienFromReview
 				? state.signingMode === "pre_signed"
 					? "create_meeting"
-					: "plot_fields"
+					: "create_meeting"
 				: "select_types"
-			const hadPlotted =
-				state.plotFields.confirmed ||
-				state.plotFields.enpAlreadyPlotted ||
-				Boolean((activeProjectQ.data as QuicksignProject | undefined)?.plotCompletedAt)
 			if (state.projectId) {
 				patch({ isLoading: true, error: null, errorCode: null })
 				try {
@@ -688,21 +605,7 @@ export function QuickSignContent() {
 						isLoading: false,
 						error: null,
 						errorCode: null,
-						...(hadPlotted && nextStep === "plot_fields"
-							? {
-									plotFields: {
-										plotterOpened: false,
-										confirmed: false,
-										enpAlreadyPlotted: false,
-									},
-								}
-							: {}),
 					})
-					if (hadPlotted && nextStep === "plot_fields") {
-						toast.info(
-							"Witnesses saved. Re-open the plotter and place signature fields for each witness."
-						)
-					}
 				} catch (e) {
 					const { message, code } = getQuicksignErrorDetails(e, "Could not save witnesses.")
 					patch({ isLoading: false, error: message, errorCode: code })
@@ -714,15 +617,13 @@ export function QuickSignContent() {
 			return
 		}
 		if (state.step === "select_types") patch({ step: "upload", error: null, errorCode: null })
-		if (state.step === "upload") patch({ step: "plot_fields", error: null, errorCode: null })
-		if (state.step === "plot_fields")
-			patch({ step: "create_meeting", error: null, errorCode: null })
+		if (state.step === "upload") patch({ step: "create_meeting", error: null, errorCode: null })
 	}
 
 	function handleFooterPrimary() {
 		if (state.step === "upload") {
 			if (state.projectId && state.documentFileId) {
-				patch({ step: "plot_fields", error: null, errorCode: null })
+				patch({ step: "create_meeting", error: null, errorCode: null })
 				return
 			}
 			void handleUploadSubmit()
@@ -733,7 +634,6 @@ export function QuickSignContent() {
 
 	return (
 		<div className="space-y-4">
-			{/* Dev fixture controls — hidden in production builds if desired later */}
 			<Card className="border-dashed border-amber-500/40 bg-amber-50/30 dark:bg-amber-950/10">
 				<CardContent className="py-3">
 					<div className="flex flex-wrap items-end gap-4">
@@ -864,35 +764,6 @@ export function QuickSignContent() {
 					/>
 				)}
 
-				{sessionReady && state.step === "plot_fields" && (
-					<StepPlotFields
-						projectRef={state.projectRef ?? ""}
-						plotterOpened={plotting.plotterOpened || state.plotFields.plotterOpened}
-						isOpeningPlotter={plotting.isOpeningPlotter}
-						isConfirmingPlot={plotting.isConfirmingPlot}
-						error={state.error}
-						onOpenPlotter={() => void plotting.openPlotter()}
-						onManualConfirm={() => plotting.setPlotConfirmOpen(true)}
-						reviewDocumentTitle={state.ienFromReview ? state.upload.fileName : undefined}
-						reviewSignerName={
-							state.ienFromReview
-								? [state.signer.firstName, state.signer.lastName]
-										.filter(Boolean)
-										.join(" ")
-										.trim() || state.signer.email
-								: undefined
-						}
-						reviewSignerEmail={state.ienFromReview ? state.signer.email : undefined}
-						witnesses={normalizedWitnesses(state.witnesses)}
-						witnessAttestationAllowed={witnessAttestationApplies(state.upload.notarizationType)}
-						onManageSigners={
-							state.ienFromReview
-								? () => patch({ step: "assign_signer", error: null, errorCode: null })
-								: undefined
-						}
-					/>
-				)}
-
 				{sessionReady && state.step === "create_meeting" && (
 					<StepCreateMeeting
 						meeting={state.meeting}
@@ -915,7 +786,15 @@ export function QuickSignContent() {
 						onUpdate={m => patch({ meeting: { ...state.meeting, ...m } })}
 						onSubmit={() => void handleCreateMeeting()}
 						onStartAnother={handleStartAnother}
-						onBack={() => patch({ step: "plot_fields" as WizardStep })}
+						onBack={() =>
+							patch({
+								step: state.ienFromReview
+									? "assign_signer"
+									: state.projectId && state.documentFileId
+										? "upload"
+										: "select_types",
+							})
+						}
 						ienFromReview={state.ienFromReview}
 						reviewQueue={state.reviewQueue}
 						onContinueReviewQueue={() => void handleContinueReviewQueue()}
@@ -932,8 +811,7 @@ export function QuickSignContent() {
 					!state.meetingCreated &&
 					(state.step === "assign_signer" ||
 						state.step === "select_types" ||
-						state.step === "upload" ||
-						state.step === "plot_fields") && (
+						state.step === "upload") && (
 						<div className="flex w-full max-w-lg items-center justify-between gap-2">
 							<Button
 								type="button"
@@ -967,14 +845,6 @@ export function QuickSignContent() {
 						</div>
 					)}
 			</div>
-
-			<PlotConfirmDialog
-				open={plotting.plotConfirmOpen}
-				onOpenChange={plotting.setPlotConfirmOpen}
-				documentName={plotting.plotConfirmDocumentName ?? state.upload.fileName}
-				isConfirming={plotting.isConfirmingPlot}
-				onConfirm={() => void plotting.confirmPlotDone()}
-			/>
 		</div>
 	)
 }

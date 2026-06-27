@@ -885,7 +885,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 						<CardHeader>
 							<CardTitleWithIcon icon={SignatureFreeIcons}>QuickSign</CardTitleWithIcon>
 							<CardDescription className="text-muted-foreground pl-[42px] leading-relaxed">
-								Upload, plot, and send for signing in minutes — no live meeting required.
+								Upload and send for signing in minutes — no live meeting required.
 							</CardDescription>
 						</CardHeader>
 						<CardContent>

@@ -68,7 +68,6 @@ export type {
 	UpdateFilterTermInput,
 } from "./modules/v1/content-filter/content-filter.schema.js"
 export type {
-	DocoChainPlotLinkResult,
 	DocoChainSignLinkResult,
 	InitiateMeetingSigningResult,
 	InviteSessionGuestInput,
@@ -76,7 +75,6 @@ export type {
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
 	LobbyCheckResult,
-	MarkMeetingDocumentPlottedResult,
 	MarkSignedForCurrentUserResult,
 	MeetingEnbSignatureRequest,
 	MeetingEnbSigningStatus,
