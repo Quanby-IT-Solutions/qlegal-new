@@ -53,6 +53,7 @@ import {
 } from "@/features/appointments/api/meeting.hooks"
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
+import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { uploadMeetingRecordingFile } from "@/features/appointments/lib/upload-appointment-file"
@@ -64,6 +65,7 @@ import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../l
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { EnbSigningModal } from "./meeting/dialogs/enb-signing-modal"
 import { NotarialAttestationDialog } from "./meeting/dialogs/notarial-attestation-dialog"
+import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
 import { SignConfirmDialog } from "./meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
@@ -146,7 +148,9 @@ export function AppointmentMeetingContent({
 	const principalEnbUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
 	const documentSigning = useDocumentSigning(appointmentId)
+	const documentPlotting = useMeetingPlotting(appointmentId)
 	const signDialogOpen = Boolean(documentSigning.signConfirmDocumentId)
+	const plotDialogOpen = Boolean(documentPlotting.plotConfirmDocumentId)
 
 	function handleDeleteRecording(fileObjectId: string) {
 		void deleteRecording.mutateAsync({ fileObjectId }).then(
@@ -889,6 +893,7 @@ export function AppointmentMeetingContent({
 											isGuestParticipant={isGuestParticipant}
 											paymentStatus={paymentStatus}
 											documentSigning={documentSigning}
+											documentPlotting={documentPlotting}
 										/>
 									</TabsContent>
 									{showClientPaymentTab ? (
@@ -943,6 +948,18 @@ export function AppointmentMeetingContent({
 				documentName={documentSigning.signConfirmDocumentName}
 				isConfirming={documentSigning.isConfirmingSign}
 				onConfirm={() => void documentSigning.handleConfirmSignDone()}
+			/>
+
+			<PlotConfirmDialog
+				open={plotDialogOpen}
+				onOpenChange={open => {
+					if (!open && !documentPlotting.isConfirmingPlot) {
+						documentPlotting.setPlotConfirmDocumentId(null)
+					}
+				}}
+				documentName={documentPlotting.plotConfirmDocumentName}
+				isConfirming={documentPlotting.isConfirmingPlot}
+				onConfirm={() => void documentPlotting.handleConfirmPlotDone()}
 			/>
 
 			<NotarialAttestationDialog

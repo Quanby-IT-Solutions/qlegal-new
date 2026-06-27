@@ -787,6 +787,50 @@ export class DoconchainAdapterService {
 		return this.getSignLink(args)
 	}
 
+	/**
+	 * POST /api/v2/projects/:uuid/link?user_type=ENTERPRISE_API — edit draft / plot signature fields.
+	 * Uses the ENP (project owner) bearer token; returns a short-lived browser URL.
+	 */
+	async getEditDraftProjectLink(args: { token: string; projectUuid: string }): Promise<string> {
+		const baseUrl = env.DOCONCHAIN_API_URL
+		const projectUuid = args.projectUuid.trim()
+		if (!baseUrl || args.token.startsWith("mock_dc_token_")) {
+			const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
+			return `${app.replace(/\/$/, "")}/plot-mock/${projectUuid}`
+		}
+
+		const url = `${baseUrl.replace(/\/$/, "")}/api/v2/projects/${encodeURIComponent(projectUuid)}/link?user_type=ENTERPRISE_API`
+
+		const res = await fetch(url, {
+			method: "POST",
+			headers: {
+				"Authorization": `Bearer ${args.token}`,
+				"Accept": "application/json",
+				"Content-Type": "application/json",
+			},
+		})
+		const raw = await res.text()
+		let json: unknown
+		try {
+			json = JSON.parse(raw) as unknown
+		} catch {
+			throw new Error(`DC plot link non-JSON (${res.status}): ${raw.slice(0, 400)}`)
+		}
+		if (!res.ok) {
+			throw new Error(
+				`DC plot link ${res.status}: ${typeof json === "object" ? JSON.stringify(json).slice(0, 500) : raw.slice(0, 400)}`
+			)
+		}
+
+		const link = this.extractDoconchainLinkPayload(json)
+		if (!link) {
+			throw new Error(`DC plot link missing in response: ${JSON.stringify(json).slice(0, 600)}`)
+		}
+
+		this.logDcVerbose(`DC plot link minted project=${projectUuid.slice(0, 8)}…`)
+		return link
+	}
+
 	private extractVaultDocumentUrl(item: Record<string, unknown>): string | undefined {
 		const keys = [
 			"sealed_pdf_url",

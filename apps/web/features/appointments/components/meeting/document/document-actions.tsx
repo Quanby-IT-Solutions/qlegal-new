@@ -3,7 +3,7 @@
 import * as React from "react"
 import type { Route } from "next"
 import { useRouter } from "next/navigation"
-import { Edit02Icon, Loading03Icon, UserMultiple02Icon } from "@hugeicons/core-free-icons"
+import { Edit02Icon, Loading03Icon, MapsIcon, UserMultiple02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type {
@@ -50,6 +50,9 @@ export const DocumentActions = React.memo(function DocumentActions({
 	isLocallySigned,
 	isSigningThisDocument,
 	isSigningPending,
+	onPlotClick,
+	isPlottingThisDocument = false,
+	isPlottingPending = false,
 	isInPersonQuickSign = false,
 	isPreSigned = false,
 }: {
@@ -67,6 +70,9 @@ export const DocumentActions = React.memo(function DocumentActions({
 	isLocallySigned: (documentId: string) => boolean
 	isSigningThisDocument: boolean
 	isSigningPending: boolean
+	onPlotClick?: (documentId: string) => void
+	isPlottingThisDocument?: boolean
+	isPlottingPending?: boolean
 	/** In-person (IEN) QuickSign: route signing through the acknowledge-before-sign page. */
 	isInPersonQuickSign?: boolean
 	/** Pre-signed upload: confirm signers only; skip DocOnChain sign. */
@@ -101,6 +107,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		return rows.map(s => (s.userId === currentUserId ? { ...s, status: "signed" as const } : s))
 	}, [currentUserId, documentId, isLocallySigned, signersResult?.signers])
 	const allSignersDone = signingComplete || (signersResult?.completed ?? false)
+	const plotCompleted = Boolean(signersResult?.plotCompletedAt)
 
 	const currentUserIndex = React.useMemo(() => {
 		if (!currentUserId) return -1
@@ -138,8 +145,17 @@ export const DocumentActions = React.memo(function DocumentActions({
 		!isPreSigned &&
 		hasDoconchainProject &&
 		signerUserIds.length > 0 &&
+		plotCompleted &&
 		isUsersTurnToSign &&
 		!allSignersDone
+
+	const showPlotFields =
+		isEnp &&
+		hasDoconchainProject &&
+		signerUserIds.length > 0 &&
+		!plotCompleted &&
+		!allSignersDone &&
+		Boolean(onPlotClick)
 
 	const handleSignersChange = React.useCallback(
 		async (userIds: string[], roles: Record<string, SignerRole>) => {
@@ -171,9 +187,16 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const showAssignedList = signerUserIds.length > 0 && rosterSigners.length > 0
 
 	const signLoading = isSigningThisDocument
+	const plotLoading = isPlottingThisDocument
 
 	const statusMessage = React.useMemo(() => {
 		if (allSignersDone || signersStatusLoading) return null
+		if (isEnp && signerUserIds.length > 0 && !plotCompleted) {
+			return "Plot signature fields before signers can sign."
+		}
+		if (!isEnp && signerUserIds.length > 0 && !plotCompleted) {
+			return "Waiting for the ENP to plot signature fields."
+		}
 		if (userNotInSignerList && hasDoconchainProject && signerUserIds.length > 0) {
 			return "Add yourself as a signer to sign this document."
 		}
@@ -198,6 +221,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		internalPreviousSignersHaveSigned,
 		isEnp,
 		isUsersTurnToSign,
+		plotCompleted,
 		signerUserIds.length,
 		signersStatusLoading,
 		userNotInSignerList,
@@ -240,6 +264,28 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 			{statusMessage ? (
 				<p className={cn("text-xs leading-relaxed font-medium", statusTone)}>{statusMessage}</p>
+			) : null}
+
+			{showPlotFields ? (
+				<Button
+					type="button"
+					variant="default"
+					size="sm"
+					className="h-9 w-full text-xs"
+					disabled={plotLoading || isPlottingPending}
+					onClick={() => onPlotClick?.(documentId)}
+				>
+					{plotLoading ? (
+						<HugeiconsIcon
+							icon={Loading03Icon}
+							className={cn("mr-1.5 size-3.5 animate-spin")}
+							strokeWidth={2}
+						/>
+					) : (
+						<HugeiconsIcon icon={MapsIcon} className="mr-1.5 size-3.5" strokeWidth={2} />
+					)}
+					{plotLoading ? "Opening plotter…" : "Plot Signature Fields"}
+				</Button>
 			) : null}
 
 			{showSignDocument ? (

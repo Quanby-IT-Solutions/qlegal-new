@@ -8,7 +8,9 @@ import type {
 	InitiateMeetingSigningResult,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
+	MarkMeetingDocumentPlotCompleteResult,
 	MarkSignedForCurrentUserResult,
+	MeetingDocumentPlotLinkResult,
 	MeetingSignerParticipant,
 } from "@repo/contracts"
 import {
@@ -30,6 +32,7 @@ import {
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
+import { generateDoconchainPlotLink } from "@/services/doconchain/generate-plot-link"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
@@ -186,6 +189,7 @@ export class MeetingSignersService {
 			throw new ORPCError("BAD_REQUEST", { message: "QuickSign project is required" })
 		}
 		const quicksignProject = qs
+		const hadPlotted = Boolean(quicksignProject.plotCompletedAt)
 
 		const participants = await this.listMeetingSignerParticipants(ctx, meetingId)
 		const participantIds = new Set(participants.map(p => p.userId))
@@ -212,27 +216,10 @@ export class MeetingSignersService {
 		}
 
 		if (!isPreSigned) {
-			try {
-				const projectUuid = await this.ensureDoconchainProjectForSignerAssignment({
-					apt,
-					documentId,
-					qs: quicksignProject,
-					subOrgIds: await this.resolveEnpSubOrgIds(apt.enpUserId),
-					enpUserId: apt.enpUserId,
-					signers,
-					userMeta,
-				})
-				await this.syncDoconchainProjectSigners({
-					enpUserId: apt.enpUserId,
-					projectUuid,
-					signers,
-					userMeta,
-				})
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(`DocOnChain signer sync failed document=${documentId}: ${msg.slice(0, 280)}`)
+			const projectUuid = quicksignProject.doconchainProjectUuid?.trim()
+			if (!projectUuid) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: `Could not register signers in DocOnChain: ${msg.slice(0, 240)}`,
+					message: "Initiate the signing process for this document before assigning signers",
 				})
 			}
 		}
@@ -290,11 +277,26 @@ export class MeetingSignersService {
 			await db
 				.update(quicksignProjects)
 				.set({
-					plotCompletedAt: now,
-					status: "pending_signatures",
+					plotCompletedAt: null,
+					status: "draft",
 					updatedAt: now,
 				})
 				.where(eq(quicksignProjects.id, quicksignProject.id))
+
+			if (hadPlotted) {
+				try {
+					await this.recreateDraftDoconchainProjectForMeetingDocument({
+						apt,
+						documentId,
+						qsId: quicksignProject.id,
+					})
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					throw new ORPCError("BAD_REQUEST", {
+						message: `Could not reset DocOnChain project for re-plotting: ${msg.slice(0, 240)}`,
+					})
+				}
+			}
 		}
 
 		if (isPreSigned) {
@@ -763,6 +765,7 @@ export class MeetingSignersService {
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
 		await this.assertMeetingDocumentAllowsLiveSigning(qs)
+		this.assertMeetingDocumentPlotCompleted(qs)
 		const projectUuid = this.requireMeetingDoconchainProjectUuid(qs)
 		this.logClientProjectUuidMismatch(projectUuidInput, projectUuid)
 
@@ -825,6 +828,8 @@ export class MeetingSignersService {
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 
 		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
+		await this.assertMeetingDocumentAllowsLiveSigning(qs)
+		this.assertMeetingDocumentPlotCompleted(qs)
 		const projectUuid = this.requireMeetingDoconchainProjectUuid(qs)
 
 		const email = signerEmail.trim()
@@ -865,6 +870,168 @@ export class MeetingSignersService {
 				message: `Could not generate signing link: ${msg.slice(0, 240)}`,
 			})
 		}
+	}
+
+	async generateMeetingDocumentPlotLink(
+		ctx: QlegalSessionContext | null,
+		meetingId: string,
+		documentId: string
+	): Promise<MeetingDocumentPlotLinkResult> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
+		if (ctx.userId !== apt.enpUserId) {
+			throw new ORPCError("FORBIDDEN", { message: "Only the ENP may plot signature fields" })
+		}
+		await this.assertEnpCommissionActiveForNotarialActs(apt.enpUserId)
+		if (apt.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Plotting is only allowed during an active session",
+			})
+		}
+		await this.assertDocumentOnAppointment(apt.id, documentId)
+
+		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
+		await this.assertMeetingDocumentAllowsLiveSigning(qs)
+		const projectUuid = this.requireMeetingDoconchainProjectUuid(qs)
+
+		const assignments = await this.listMeetingDocumentSignerAssignments(ctx, meetingId, documentId)
+		if (assignments.signers.length === 0) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Add signers before plotting signature fields",
+			})
+		}
+
+		const enp = await this.loadEnpRow(apt.enpUserId)
+		if (!enp?.email) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "ENP profile email is required for DocOnChain plotting",
+			})
+		}
+
+		const signersForPlot = assignments.signers.map(s => ({
+			userId: s.userId,
+			role: s.role as MeetingSignerRole,
+		}))
+		const userMeta = await this.loadSignerUserMeta(signersForPlot.map(s => s.userId))
+
+		const ensurePlotSignersOnProject = async (uuid: string) => {
+			await this.syncDoconchainPlotSigners({
+				enpUserId: apt.enpUserId,
+				projectUuid: uuid,
+				signers: signersForPlot,
+				userMeta,
+			})
+		}
+
+		const mintPlotLink = async (uuid: string) =>
+			generateDoconchainPlotLink(this.dc, {
+				projectUuid: uuid,
+				projectOwnerEmail: enp.email,
+			})
+
+		try {
+			let activeUuid = projectUuid
+			await ensurePlotSignersOnProject(activeUuid)
+			let plotLink: string
+			try {
+				plotLink = await mintPlotLink(activeUuid)
+			} catch (firstErr) {
+				const firstMsg = firstErr instanceof Error ? firstErr.message : String(firstErr)
+				const looksLikeSignLink =
+					firstMsg.includes("signer link") ||
+					firstMsg.includes("signing session") ||
+					firstMsg.includes("Viewer")
+				if (!looksLikeSignLink || !qs?.id) throw firstErr
+
+				this.log.warn(
+					`Plot link looked like signing UI for document=${documentId}; recreating draft DC project`
+				)
+				activeUuid = await this.recreateDraftDoconchainProjectForMeetingDocument({
+					apt,
+					documentId,
+					qsId: qs.id,
+				})
+				await ensurePlotSignersOnProject(activeUuid)
+				plotLink = await mintPlotLink(activeUuid)
+			}
+
+			this.log.debug(
+				`generateMeetingDocumentPlotLink appointment=${apt.id} document=${documentId} project=…${activeUuid.slice(-12)}`
+			)
+			return { plotLink, projectUuid: activeUuid }
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Could not open DocOnChain plotter: ${msg.slice(0, 240)}`,
+			})
+		}
+	}
+
+	async markMeetingDocumentPlotComplete(
+		ctx: QlegalSessionContext | null,
+		meetingId: string,
+		documentId: string
+	): Promise<MarkMeetingDocumentPlotCompleteResult> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
+		if (ctx.userId !== apt.enpUserId) {
+			throw new ORPCError("FORBIDDEN", { message: "Only the ENP may confirm plotting" })
+		}
+		if (apt.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Plot confirmation is only allowed during an active session",
+			})
+		}
+		await this.assertDocumentOnAppointment(apt.id, documentId)
+
+		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
+		await this.assertMeetingDocumentAllowsLiveSigning(qs)
+		if (!qs?.id) {
+			throw new ORPCError("BAD_REQUEST", { message: "QuickSign project is required" })
+		}
+		this.requireMeetingDoconchainProjectUuid(qs)
+
+		const assignments = await this.listMeetingDocumentSignerAssignments(ctx, meetingId, documentId)
+		if (assignments.signers.length === 0) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Add signers before confirming plotting",
+			})
+		}
+
+		const signersForDc = assignments.signers.map(s => ({
+			userId: s.userId,
+			role: s.role as MeetingSignerRole,
+		}))
+		const userMeta = await this.loadSignerUserMeta(signersForDc.map(s => s.userId))
+		const projectUuid = this.requireMeetingDoconchainProjectUuid(qs)
+
+		try {
+			await this.syncDoconchainProjectSigners({
+				enpUserId: apt.enpUserId,
+				projectUuid,
+				signers: signersForDc,
+				userMeta,
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Could not register signers in DocOnChain: ${msg.slice(0, 240)}`,
+			})
+		}
+
+		const now = new Date()
+		await db
+			.update(quicksignProjects)
+			.set({
+				plotCompletedAt: now,
+				status: "pending_signatures",
+				updatedAt: now,
+			})
+			.where(eq(quicksignProjects.id, qs.id))
+
+		return { ok: true, plotCompletedAt: now.toISOString() }
 	}
 
 	async markSignedForCurrentUser(
@@ -1154,6 +1321,17 @@ export class MeetingSignersService {
 		}
 	}
 
+	private assertMeetingDocumentPlotCompleted(
+		qs: { plotCompletedAt: Date | null } | null | undefined
+	): void {
+		if (!qs?.plotCompletedAt) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Signature fields have not been plotted yet. Use Plot Signature Fields first before signing.",
+			})
+		}
+	}
+
 	/**
 	 * Prefer the QuickSign row linked to this appointment (IEN review queues create one
 	 * appointment per document). Fall back to ENP + file id for legacy meeting flows.
@@ -1255,11 +1433,28 @@ export class MeetingSignersService {
 	}
 
 	/**
-	 * Registers signers on the DocOnChain draft project (insertion order: non-notary parties
-	 * first, notary last). DocOnChain `sequence` is the signing *group* (1 = same group), not
-	 * turn order — use 1 for every signer so principals/witnesses are not pushed to "next group".
-	 * QLegal enforces signing order via `meeting_signature_requests.signing_order`.
-	 * ENP is already the project creator when `creatorAsViewer` is false; addSigner may 409 for ME.
+	 * Add principals/witnesses before plotting. ENP is already a Signer on the project when
+	 * `creatorAsViewer` is false at create time — do not call addSigner ME here (keeps Viewer off).
+	 */
+	private async syncDoconchainPlotSigners(args: {
+		enpUserId: string
+		projectUuid: string
+		signers: { userId: string; role: MeetingSignerRole }[]
+		userMeta: Map<string, { firstName: string; lastName: string; email: string }>
+	}) {
+		const guestSigners = args.signers.filter(s => s.userId !== args.enpUserId)
+		if (!guestSigners.length) {
+			throw new Error("At least one principal or witness is required before plotting")
+		}
+		await this.syncDoconchainProjectSigners({
+			...args,
+			signers: guestSigners,
+		})
+	}
+
+	/**
+	 * Registers signers on the DocOnChain project (non-notary parties first as GUEST, notary
+	 * last as ME when included). Idempotent — duplicate addSigner returns 409.
 	 */
 	private async syncDoconchainProjectSigners(args: {
 		enpUserId: string
@@ -1303,28 +1498,12 @@ export class MeetingSignersService {
 		}
 	}
 
-	/** Mint a fresh DC project when signers are assigned so signer order matches the ENP UI. */
-	private async ensureDoconchainProjectForSignerAssignment(args: {
+	/** Fresh draft project (no signers) for re-plot after signer changes post-plot. */
+	private async recreateDraftDoconchainProjectForMeetingDocument(args: {
 		apt: typeof appointments.$inferSelect
 		documentId: string
-		qs: {
-			id: string
-			doconchainProjectUuid: string | null
-			plotCompletedAt: Date | null
-		}
-		subOrgIds: string[]
-		enpUserId: string
-		signers: { userId: string; role: MeetingSignerRole }[]
-		userMeta: Map<string, { firstName: string; lastName: string; email: string }>
+		qsId: string
 	}): Promise<string> {
-		const existingUuid = args.qs.doconchainProjectUuid?.trim()
-		if (!existingUuid) {
-			throw new Error("DocOnChain project UUID is missing")
-		}
-		if (args.qs.plotCompletedAt) {
-			return existingUuid
-		}
-
 		const [docLink] = await db
 			.select({ displayName: appointmentDocuments.displayName })
 			.from(appointmentDocuments)
@@ -1337,9 +1516,10 @@ export class MeetingSignersService {
 			.limit(1)
 
 		const documentName = docLink?.displayName?.trim() || "document.pdf"
+		const subOrgIds = await this.resolveEnpSubOrgIds(args.apt.enpUserId)
 		const uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
 			enpUserId: args.apt.enpUserId,
-			subOrgIds: args.subOrgIds,
+			subOrgIds,
 			fileObjectId: args.documentId,
 			documentName,
 			sessionMode: args.apt.sessionMode,
@@ -1350,11 +1530,11 @@ export class MeetingSignersService {
 		const now = new Date()
 		await db
 			.update(quicksignProjects)
-			.set({ doconchainProjectUuid: uuid, plotCompletedAt: null, updatedAt: now })
-			.where(eq(quicksignProjects.id, args.qs.id))
+			.set({ doconchainProjectUuid: uuid, plotCompletedAt: null, status: "draft", updatedAt: now })
+			.where(eq(quicksignProjects.id, args.qsId))
 
 		this.log.debug(
-			`Recreated DC project for signer assignment appointment=${args.apt.id} document=${args.documentId} uuid=…${uuid.slice(-12)}`
+			`Recreated draft DC project for re-plot appointment=${args.apt.id} document=${args.documentId} uuid=…${uuid.slice(-12)}`
 		)
 		return uuid
 	}

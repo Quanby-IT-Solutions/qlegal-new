@@ -264,6 +264,36 @@ export class SessionsController {
 		)
 	}
 
+	@Implement(v1.session.generateMeetingDocumentPlotLink)
+	async generateMeetingDocumentPlotLink(@Session() session: UserSession) {
+		return implement(v1.session.generateMeetingDocumentPlotLink).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.meetingSigners.generateMeetingDocumentPlotLink(
+					qlegal,
+					input.meetingId,
+					input.documentId
+				)
+			}
+		)
+	}
+
+	@Implement(v1.session.markMeetingDocumentPlotComplete)
+	async markMeetingDocumentPlotComplete(@Session() session: UserSession) {
+		return implement(v1.session.markMeetingDocumentPlotComplete).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.meetingSigners.markMeetingDocumentPlotComplete(
+					qlegal,
+					input.meetingId,
+					input.documentId
+				)
+			}
+		)
+	}
+
 	@Implement(v1.session.markSignedForCurrentUser)
 	async markSignedForCurrentUser(@Session() session: UserSession) {
 		return implement(v1.session.markSignedForCurrentUser).handler(async ({ input, context }) => {

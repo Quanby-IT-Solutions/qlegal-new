@@ -271,6 +271,26 @@ export const DocoChainSignLinkResultSchema = z.object({
 	signLink: z.string().url(),
 })
 
+export const MeetingDocumentPlotLinkInputSchema = z.object({
+	meetingId: z.string().min(1),
+	documentId: z.string().min(1),
+})
+
+export const MeetingDocumentPlotLinkResultSchema = z.object({
+	plotLink: z.string().min(1),
+	projectUuid: z.string().min(1),
+})
+
+export const MarkMeetingDocumentPlotCompleteInputSchema = z.object({
+	meetingId: z.string().min(1),
+	documentId: z.string().min(1),
+})
+
+export const MarkMeetingDocumentPlotCompleteResultSchema = z.object({
+	ok: z.boolean(),
+	plotCompletedAt: z.string(),
+})
+
 export const MarkSignedForCurrentUserResultSchema = z.object({
 	ok: z.boolean(),
 })
@@ -352,7 +372,7 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	signedCount: z.number().int().nonnegative(),
 	totalCount: z.number().int().nonnegative(),
 	completed: z.boolean(),
-	/** ISO8601 when signers were assigned and document is ready for signing; null if not yet. */
+	/** ISO8601 when ENP confirmed signature field plotting in DocOnChain; null until then. */
 	plotCompletedAt: z.string().nullable(),
 	/** Authoritative DocOnChain create-project id — always read from server, never cached client UUID. */
 	doconchainProjectUuid: z.string().nullable(),
@@ -386,6 +406,10 @@ export type ListMeetingDocumentSignersResult = z.infer<
 	typeof ListMeetingDocumentSignersResultSchema
 >
 export type DocoChainSignLinkResult = z.infer<typeof DocoChainSignLinkResultSchema>
+export type MeetingDocumentPlotLinkResult = z.infer<typeof MeetingDocumentPlotLinkResultSchema>
+export type MarkMeetingDocumentPlotCompleteResult = z.infer<
+	typeof MarkMeetingDocumentPlotCompleteResultSchema
+>
 export type InitiateMeetingSigningResult = z.infer<typeof InitiateMeetingSigningResultSchema>
 export type MarkSignedForCurrentUserResult = z.infer<typeof MarkSignedForCurrentUserResultSchema>
 export type SessionGuestIntendedRole = z.infer<typeof SessionGuestIntendedRoleSchema>

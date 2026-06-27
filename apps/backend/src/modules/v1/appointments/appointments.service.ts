@@ -3297,6 +3297,7 @@ export class AppointmentsService {
 				fileObjectId,
 				documentName: args.documentName,
 				logContext: "meeting.upload",
+				creatorAsViewer: false,
 			})
 
 			const now = new Date()
@@ -3308,7 +3309,8 @@ export class AppointmentsService {
 						doconchainProjectUuid: uuid,
 						title: args.documentName,
 						description: qsDescription,
-						status: "pending_signatures",
+						status: "draft",
+						plotCompletedAt: null,
 						updatedAt: now,
 					})
 					.where(eq(quicksignProjects.id, existingQs.id))
@@ -3320,8 +3322,9 @@ export class AppointmentsService {
 				documentFileObjectId: fileObjectId,
 				title: args.documentName,
 				description: qsDescription,
-				status: "pending_signatures",
+				status: "draft",
 				doconchainProjectUuid: uuid,
+				plotCompletedAt: null,
 				appointmentId: null,
 				expiresAt: new Date(now.getTime() + 14 * 86400000),
 				createdAt: now,
