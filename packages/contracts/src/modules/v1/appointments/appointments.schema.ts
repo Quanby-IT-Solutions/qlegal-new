@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
+import { PaymentRefundRequestStatusEnum, PaymentSettlementFieldsSchema } from "../payments/payments.schema.js"
 import { AppointmentStatusEnum } from "../shared/enums.js"
 import { PaginatedResponseMeta, PaginationInputSchema, TimestampFields } from "../shared/schemas.js"
 
@@ -48,6 +49,8 @@ export const AppointmentSchema = z.object({
 	enbSigningStatus: z.enum(["not_started", "active", "completed"]).default("not_started"),
 	enbSigningStartedAt: z.string().nullable().optional(),
 	enbSigningCompletedAt: z.string().nullable().optional(),
+	/** Latest refund request for this appointment (client cancel + online payment). */
+	refundRequestStatus: PaymentRefundRequestStatusEnum.nullable().optional(),
 	...TimestampFields,
 })
 
@@ -242,6 +245,7 @@ export const MeetingPaymentStatusSchema = z.object({
 	tlpeTestMode: z.boolean().optional(),
 	/** TLPE brand label used for the active payment link, when known. */
 	selectedPaymentBrand: z.string().nullable().optional(),
+	...PaymentSettlementFieldsSchema.shape,
 })
 
 export const CreateMeetingPaymentResultSchema = MeetingPaymentStatusSchema.extend({

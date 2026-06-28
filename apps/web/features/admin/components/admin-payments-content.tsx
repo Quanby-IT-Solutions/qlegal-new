@@ -1,6 +1,9 @@
 "use client"
 
 import * as React from "react"
+import { toast } from "sonner"
+
+import type { PaymentIntent, PaymentRefundRequest } from "@repo/contracts"
 
 import {
 	AlertDialog,
@@ -16,6 +19,15 @@ import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import {
+	Dialog,
+	DialogContent,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
+import {
 	Table,
 	TableBody,
 	TableCell,
@@ -23,18 +35,54 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
-import { FIXTURE_PAYMENTS, getPaymentKpis, type PaymentRecord } from "@/features/admin/lib/fixtures"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import {
+	useAdminPaymentsQuery,
+	useAdminRefundRequestsQuery,
+	useApproveRefundRequestMutation,
+	useMarkPaymentPaidMutation,
+	useRefundPaymentMutation,
+	useRejectRefundRequestMutation,
+} from "@/features/admin/api/admin.hooks"
 
 const STATUS_BADGE: Record<string, "default" | "secondary" | "destructive"> = {
-	paid: "default",
+	succeeded: "default",
 	pending: "secondary",
+	processing: "secondary",
 	failed: "destructive",
 	refunded: "secondary",
+	cancelled: "secondary",
+}
+
+function formatDate(value: string | null | undefined): string {
+	if (!value) return "—"
+	return new Date(value).toLocaleDateString()
 }
 
 export function AdminPaymentsContent() {
-	const kpis = getPaymentKpis()
-	const [markPaidTarget, setMarkPaidTarget] = React.useState<PaymentRecord | null>(null)
+	const paymentsQ = useAdminPaymentsQuery()
+	const refundRequestsQ = useAdminRefundRequestsQuery("pending_approval")
+	const approveRefund = useApproveRefundRequestMutation()
+	const rejectRefund = useRejectRefundRequestMutation()
+	const refundPayment = useRefundPaymentMutation()
+	const markPaid = useMarkPaymentPaidMutation()
+
+	const payments = (paymentsQ.data ?? []) as PaymentIntent[]
+	const refundRequests = (refundRequestsQ.data ?? []) as PaymentRefundRequest[]
+
+	const [markPaidTarget, setMarkPaidTarget] = React.useState<PaymentIntent | null>(null)
+	const [refundTarget, setRefundTarget] = React.useState<PaymentIntent | null>(null)
+	const [refundReason, setRefundReason] = React.useState("")
+	const [rejectTarget, setRejectTarget] = React.useState<PaymentRefundRequest | null>(null)
+	const [rejectReason, setRejectReason] = React.useState("")
+
+	const totalRevenue = payments.reduce((sum, p) => sum + p.amount, 0)
+	const collected = payments
+		.filter(p => p.status === "succeeded" || p.status === "refunded")
+		.reduce((sum, p) => sum + p.amount, 0)
+	const pending = payments
+		.filter(p => p.status === "pending" || p.status === "processing")
+		.reduce((sum, p) => sum + p.amount, 0)
 
 	return (
 		<div className="space-y-6">
@@ -42,69 +90,187 @@ export function AdminPaymentsContent() {
 				<Card>
 					<CardContent className="pt-6">
 						<p className="text-muted-foreground text-xs font-medium uppercase">Total Revenue</p>
-						<p className="text-2xl font-bold">PHP {kpis.total.toLocaleString()}</p>
+						<p className="text-2xl font-bold">PHP {totalRevenue.toLocaleString()}</p>
 					</CardContent>
 				</Card>
 				<Card>
 					<CardContent className="pt-6">
 						<p className="text-muted-foreground text-xs font-medium uppercase">Collected</p>
-						<p className="text-2xl font-bold text-emerald-600">PHP {kpis.paid.toLocaleString()}</p>
+						<p className="text-2xl font-bold text-emerald-600">PHP {collected.toLocaleString()}</p>
 					</CardContent>
 				</Card>
 				<Card>
 					<CardContent className="pt-6">
 						<p className="text-muted-foreground text-xs font-medium uppercase">Pending</p>
-						<p className="text-2xl font-bold text-yellow-600">
-							PHP {kpis.pending.toLocaleString()}
-						</p>
+						<p className="text-2xl font-bold text-yellow-600">PHP {pending.toLocaleString()}</p>
 					</CardContent>
 				</Card>
 			</div>
 
 			<Card>
 				<CardHeader>
+					<CardTitle>Refund Requests</CardTitle>
+				</CardHeader>
+				<CardContent>
+					{refundRequestsQ.isLoading ? (
+						<p className="text-muted-foreground text-sm">Loading refund requests…</p>
+					) : refundRequests.length === 0 ? (
+						<p className="text-muted-foreground text-sm">No pending refund requests.</p>
+					) : (
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Reason</TableHead>
+									<TableHead>Amount</TableHead>
+									<TableHead>Provider</TableHead>
+									<TableHead>Requested</TableHead>
+									<TableHead className="text-right">Actions</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{refundRequests.map(request => (
+									<TableRow key={request.id}>
+										<TableCell className="max-w-xs text-sm">{request.reason}</TableCell>
+										<TableCell className="text-sm">
+											{request.paymentCurrency} {request.paymentAmount.toLocaleString()}
+										</TableCell>
+										<TableCell className="text-sm capitalize">{request.paymentProvider}</TableCell>
+										<TableCell className="text-muted-foreground text-sm">
+											{formatDate(request.createdAt)}
+										</TableCell>
+										<TableCell className="space-x-2 text-right">
+											<Button
+												size="sm"
+												disabled={approveRefund.isPending}
+												onClick={() =>
+													approveRefund.mutate(request.id, {
+														onSuccess: () => {
+															toast.success("Refund approved and sent to TLPE.")
+														},
+														onError: err => {
+															toast.error(
+																getOrpcMutationErrorMessage(
+																	err,
+																	"Could not approve refund request"
+																)
+															)
+														},
+													})
+												}
+											>
+												Approve
+											</Button>
+											<Button
+												size="sm"
+												variant="outline"
+												onClick={() => {
+													setRejectTarget(request)
+													setRejectReason("")
+												}}
+											>
+												Reject
+											</Button>
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					)}
+				</CardContent>
+			</Card>
+
+			<Card>
+				<CardHeader>
 					<CardTitle>Payment Records</CardTitle>
 				</CardHeader>
 				<CardContent>
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>User</TableHead>
-								<TableHead>Description</TableHead>
-								<TableHead>Amount</TableHead>
-								<TableHead>Status</TableHead>
-								<TableHead>Paid At</TableHead>
-								<TableHead className="text-right">Actions</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{FIXTURE_PAYMENTS.map(p => (
-								<TableRow key={p.id}>
-									<TableCell className="font-medium">{p.userName}</TableCell>
-									<TableCell className="text-muted-foreground text-sm">{p.description}</TableCell>
-									<TableCell className="text-sm">
-										{p.currency} {p.amount.toLocaleString()}
-									</TableCell>
-									<TableCell>
-										<div className="flex items-center gap-1">
-											<Badge variant={STATUS_BADGE[p.status]}>{p.status}</Badge>
-											{p.markedPaidByAdmin && (
-												<span className="text-muted-foreground text-[10px]">(admin)</span>
-											)}
-										</div>
-									</TableCell>
-									<TableCell className="text-muted-foreground text-sm">{p.paidAt ?? "—"}</TableCell>
-									<TableCell className="text-right">
-										{(p.status === "pending" || p.status === "failed") && (
-											<Button variant="outline" size="sm" onClick={() => setMarkPaidTarget(p)}>
-												Mark Paid
-											</Button>
-										)}
-									</TableCell>
+					{paymentsQ.isLoading ? (
+						<p className="text-muted-foreground text-sm">Loading payments…</p>
+					) : (
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>User</TableHead>
+									<TableHead>Description</TableHead>
+									<TableHead>Amount</TableHead>
+									<TableHead>Status</TableHead>
+									<TableHead>Settlement</TableHead>
+									<TableHead>Paid At</TableHead>
+									<TableHead className="text-right">Actions</TableHead>
 								</TableRow>
-							))}
-						</TableBody>
-					</Table>
+							</TableHeader>
+							<TableBody>
+								{payments.map(p => (
+									<TableRow key={p.id}>
+										<TableCell className="max-w-[120px] truncate font-medium text-sm">
+											{p.userId}
+										</TableCell>
+										<TableCell className="text-muted-foreground text-sm">{p.description}</TableCell>
+										<TableCell className="text-sm">
+											{p.currency} {p.amount.toLocaleString()}
+										</TableCell>
+										<TableCell>
+											<div className="flex flex-wrap items-center gap-1">
+												<Badge variant={STATUS_BADGE[p.status] ?? "secondary"}>{p.status}</Badge>
+												{p.paidViaAdminOverride && (
+													<span className="text-muted-foreground text-[10px]">(admin)</span>
+												)}
+												{p.openRefundRequestStatus === "pending_approval" && (
+													<Badge variant="secondary" className="text-[10px]">
+														refund pending
+													</Badge>
+												)}
+												{p.openRefundRequestStatus === "processing" && (
+													<Badge variant="secondary" className="text-[10px]">
+														refund processing
+													</Badge>
+												)}
+											</div>
+										</TableCell>
+										<TableCell>
+											{p.settlementStatus && p.settlementStatus !== "not_applicable" ? (
+												<Badge
+													variant={p.settlementStatus === "settled" ? "default" : "secondary"}
+													className="text-[10px] capitalize"
+												>
+													{p.settlementStatus}
+												</Badge>
+											) : (
+												<span className="text-muted-foreground text-sm">—</span>
+											)}
+										</TableCell>
+										<TableCell className="text-muted-foreground text-sm">
+											{formatDate(p.paidAt)}
+										</TableCell>
+										<TableCell className="text-right">
+											<div className="flex justify-end gap-2">
+												{(p.status === "pending" || p.status === "failed") && (
+													<Button variant="outline" size="sm" onClick={() => setMarkPaidTarget(p)}>
+														Mark Paid
+													</Button>
+												)}
+												{p.status === "succeeded" &&
+													p.provider === "tlpe" &&
+													!p.paidViaAdminOverride &&
+													!p.openRefundRequestStatus && (
+														<Button
+															variant="outline"
+															size="sm"
+															onClick={() => {
+																setRefundTarget(p)
+																setRefundReason("")
+															}}
+														>
+															Refund
+														</Button>
+													)}
+											</div>
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					)}
 				</CardContent>
 			</Card>
 
@@ -113,24 +279,105 @@ export function AdminPaymentsContent() {
 					<AlertDialogHeader>
 						<AlertDialogTitle>Confirm Admin Override</AlertDialogTitle>
 						<AlertDialogDescription>
-							You are about to manually mark the following payment as paid:
-							<br />
-							<br />
-							<strong>{markPaidTarget?.description}</strong> — {markPaidTarget?.currency}{" "}
-							{markPaidTarget?.amount.toLocaleString()} by {markPaidTarget?.userName}
-							<br />
-							<br />
-							This will override the payment gateway status. Are you sure?
+							Mark <strong>{markPaidTarget?.description}</strong> as paid?
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
 						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						<AlertDialogAction onClick={() => setMarkPaidTarget(null)}>
+						<AlertDialogAction
+							disabled={markPaid.isPending}
+							onClick={() => {
+								if (markPaidTarget) {
+									markPaid.mutate(markPaidTarget.id)
+									setMarkPaidTarget(null)
+								}
+							}}
+						>
 							Confirm Mark Paid
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
+
+			<Dialog open={!!refundTarget} onOpenChange={open => !open && setRefundTarget(null)}>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>Direct refund</DialogTitle>
+					</DialogHeader>
+					<div className="space-y-2">
+						<p className="text-muted-foreground text-sm">{refundTarget?.description}</p>
+						<Label htmlFor="refund-reason">Reason</Label>
+						<Input
+							id="refund-reason"
+							value={refundReason}
+							onChange={e => setRefundReason(e.target.value)}
+							placeholder="Reason for refund"
+						/>
+					</div>
+					<DialogFooter>
+						<Button variant="outline" onClick={() => setRefundTarget(null)}>
+							Cancel
+						</Button>
+						<Button
+							disabled={refundReason.trim().length < 3 || refundPayment.isPending}
+							onClick={() => {
+								if (!refundTarget) return
+								refundPayment.mutate(
+									{ paymentIntentId: refundTarget.id, reason: refundReason.trim() },
+									{ onSuccess: () => setRefundTarget(null) }
+								)
+							}}
+						>
+							Refund via TLPE
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog open={!!rejectTarget} onOpenChange={open => !open && setRejectTarget(null)}>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>Reject refund request</DialogTitle>
+					</DialogHeader>
+					<div className="space-y-2">
+						<Label htmlFor="reject-reason">Rejection reason</Label>
+						<Input
+							id="reject-reason"
+							value={rejectReason}
+							onChange={e => setRejectReason(e.target.value)}
+							placeholder="Why is this refund request rejected?"
+						/>
+					</div>
+					<DialogFooter>
+						<Button variant="outline" onClick={() => setRejectTarget(null)}>
+							Cancel
+						</Button>
+						<Button
+							variant="destructive"
+							disabled={rejectReason.trim().length < 3 || rejectRefund.isPending}
+							onClick={() => {
+								if (!rejectTarget) return
+								rejectRefund.mutate(
+									{ requestId: rejectTarget.id, reason: rejectReason.trim() },
+									{
+										onSuccess: () => {
+											toast.success("Refund request rejected.")
+											setRejectTarget(null)
+										},
+										onError: err => {
+											toast.error(
+												getOrpcMutationErrorMessage(err, "Could not reject refund request")
+											)
+										},
+									}
+								)
+							}}
+						>
+							Reject request
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 		</div>
 	)
 }

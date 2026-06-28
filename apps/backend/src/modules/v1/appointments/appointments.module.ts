@@ -8,6 +8,7 @@ import { EnpDocumentTypesModule } from "../enp-document-types/enp-document-types
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
 import { IenAttestationModule } from "../ien-attestation/ien-attestation.module"
+import { PaymentsModule } from "../payments/payments.module"
 import { RegistryModule } from "../registry/registry.module"
 import { SessionsModule } from "../sessions/sessions.module"
 import { AppointmentsCanStartCron } from "./appointments-can-start.cron"
@@ -23,6 +24,7 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 		FilesModule,
 		HitpayModule,
 		TlpeModule,
+		PaymentsModule,
 		RegistryModule,
 		forwardRef(() => SessionsModule),
 	],

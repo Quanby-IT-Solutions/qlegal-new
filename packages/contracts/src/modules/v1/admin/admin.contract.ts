@@ -1,7 +1,7 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
-import { PaymentIntentSchema } from "../payments/payments.schema.js"
+import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
 import {
 	AdminAuditEventSchema,
@@ -10,6 +10,10 @@ import {
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
 	AdminMarkPaymentPaidSchema,
+	AdminRefundPaymentSchema,
+	AdminRefundRequestIdSchema,
+	AdminRejectRefundRequestSchema,
+	AdminListRefundRequestsSchema,
 	AdminRegistryOversightEntrySchema,
 	AdminReviewIdentitySchema,
 	AdminScSyncStatusSchema,
@@ -176,6 +180,46 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.input(AdminMarkPaymentPaidSchema)
+		.output(PaymentIntentSchema),
+
+	listRefundRequests: oc
+		.route({
+			method: "GET",
+			path: "/admin/payments/refund-requests",
+			summary: "List payment refund requests awaiting admin approval",
+			tags: ["Admin"],
+		})
+		.input(AdminListRefundRequestsSchema)
+		.output(z.array(PaymentRefundRequestSchema)),
+
+	approveRefundRequest: oc
+		.route({
+			method: "POST",
+			path: "/admin/payments/refund-requests/approve",
+			summary: "Approve a pending refund request and execute TLPE reversal/refund",
+			tags: ["Admin"],
+		})
+		.input(AdminRefundRequestIdSchema)
+		.output(PaymentRefundRequestSchema),
+
+	rejectRefundRequest: oc
+		.route({
+			method: "POST",
+			path: "/admin/payments/refund-requests/reject",
+			summary: "Reject a pending refund request",
+			tags: ["Admin"],
+		})
+		.input(AdminRejectRefundRequestSchema)
+		.output(PaymentRefundRequestSchema),
+
+	refundPayment: oc
+		.route({
+			method: "POST",
+			path: "/admin/payments/refund",
+			summary: "Direct TLPE refund/reversal for a succeeded payment (admin, audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminRefundPaymentSchema)
 		.output(PaymentIntentSchema),
 
 	listSubOrgs: oc

@@ -164,6 +164,7 @@ export type {
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
 export type { AdminRegistryOversightEntry, AdminUser } from "./modules/v1/admin/admin.schema.js"
+export type { PaymentIntent, PaymentRefundRequest } from "./modules/v1/payments/payments.schema.js"
 export type {
 	AccessLogEntry,
 	AvRecording,

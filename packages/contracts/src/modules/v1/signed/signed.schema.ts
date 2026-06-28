@@ -4,6 +4,7 @@ import {
 	AppointmentNotarizationTypeEnum,
 	MeetingFeeBreakdownSchema,
 } from "../appointments/appointments.schema.js"
+import { PaymentSettlementFieldsSchema } from "../payments/payments.schema.js"
 import {
 	CtcComplianceFormSchema,
 	CtcPaymentMethodEnum,
@@ -76,6 +77,7 @@ export const CtcPaymentStatusSchema = z.object({
 	paymentProvider: z.literal("tlpe").optional(),
 	tlpeTestMode: z.boolean().optional(),
 	selectedPaymentBrand: z.string().nullable().optional(),
+	...PaymentSettlementFieldsSchema.shape,
 })
 
 export const CreateCtcPaymentResultSchema = CtcPaymentStatusSchema.extend({

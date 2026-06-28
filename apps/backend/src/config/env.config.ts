@@ -254,6 +254,11 @@ export const env = createEnv({
 			.max(30 * 24 * 60)
 			.default(24 * 60),
 
+		/** AltPayNet-style settlement window (calendar days) after online capture. */
+		PAYMENT_SETTLEMENT_DAYS: z.coerce.number().int().min(0).max(30).default(3),
+		/** When true, count only business days for settlement due date (off by default). */
+		PAYMENT_SETTLEMENT_USE_BUSINESS_DAYS: z.enum(["true", "false"]).default("false"),
+
 		/** When `true`, enables POST /cert-exam/dev-perfect for automated perfect exam submission (local/staging only). */
 		CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),
 

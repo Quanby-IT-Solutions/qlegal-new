@@ -103,6 +103,24 @@ export const AdminMarkPaymentPaidSchema = z.object({
 	paymentIntentId: z.string().min(1),
 })
 
+export const AdminRefundPaymentSchema = z.object({
+	paymentIntentId: z.string().min(1),
+	reason: z.string().min(3).max(500),
+})
+
+export const AdminRefundRequestIdSchema = z.object({
+	requestId: z.string().min(1),
+})
+
+export const AdminRejectRefundRequestSchema = z.object({
+	requestId: z.string().min(1),
+	reason: z.string().min(3).max(500),
+})
+
+export const AdminListRefundRequestsSchema = z.object({
+	status: z.enum(["pending_approval", "all"]).optional(),
+})
+
 export const AdminSubOrgCreateSchema = z.object({
 	ownerUserId: z.string().min(1),
 	name: z.string().min(1).max(255),

@@ -607,6 +607,15 @@ export const paymentIntents = createTable(
 		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
 		paidAt: t.timestamp("paid_at"),
 		paidViaAdminOverride: t.boolean("paid_via_admin_override").notNull().default(false),
+		settlementStatus: t
+			.text("settlement_status")
+			.notNull()
+			.default("not_applicable")
+			.$type<"pending" | "settled" | "not_applicable">(),
+		settlementDueAt: t.timestamp("settlement_due_at"),
+		settledAt: t.timestamp("settled_at"),
+		refundedAt: t.timestamp("refunded_at"),
+		refundReason: t.text("refund_reason"),
 		adminActorId: t.text("admin_actor_id").references(() => users.id, { onDelete: "set null" }),
 		consumedAt: t.timestamp("consumed_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
@@ -619,6 +628,92 @@ export const paymentIntents = createTable(
 		index("payment_intents_appointment_id_idx").on(t.appointmentId),
 		index("payment_intents_hearing_room_id_idx").on(t.hearingRoomId),
 		index("payment_intents_enb_access_request_id_idx").on(t.enbAccessRequestId),
+		index("payment_intents_settlement_due_idx").on(t.settlementStatus, t.settlementDueAt),
+	]
+)
+
+export const paymentRefundRequests = createTable(
+	"payment_refund_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		paymentIntentId: t
+			.text("payment_intent_id")
+			.notNull()
+			.references(() => paymentIntents.id, { onDelete: "cascade" }),
+		appointmentId: t
+			.text("appointment_id")
+			.references(() => appointments.id, { onDelete: "set null" }),
+		reason: t.text("reason").notNull(),
+		/** Appointment status before client cancellation; used to restore on refund rejection. */
+		appointmentStatusBeforeCancel: t
+			.text("appointment_status_before_cancel")
+			.$type<"pending" | "quote_sent" | "confirmed" | null>(),
+		requestedByUserId: t
+			.text("requested_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		status: t
+			.text("status")
+			.notNull()
+			.default("pending_approval")
+			.$type<
+				| "pending_approval"
+				| "approved"
+				| "rejected"
+				| "processing"
+				| "completed"
+				| "failed"
+			>(),
+		approvedByUserId: t.text("approved_by_user_id").references(() => users.id, { onDelete: "set null" }),
+		approvedAt: t.timestamp("approved_at"),
+		rejectedByUserId: t.text("rejected_by_user_id").references(() => users.id, { onDelete: "set null" }),
+		rejectedAt: t.timestamp("rejected_at"),
+		rejectionReason: t.text("rejection_reason"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("payment_refund_requests_intent_idx").on(t.paymentIntentId),
+		index("payment_refund_requests_status_idx").on(t.status),
+		index("payment_refund_requests_appointment_idx").on(t.appointmentId),
+	]
+)
+
+export const paymentRefundAttempts = createTable(
+	"payment_refund_attempts",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		paymentIntentId: t
+			.text("payment_intent_id")
+			.notNull()
+			.references(() => paymentIntents.id, { onDelete: "cascade" }),
+		refundRequestId: t
+			.text("refund_request_id")
+			.references(() => paymentRefundRequests.id, { onDelete: "set null" }),
+		kind: t.text("kind").notNull().$type<"reversal" | "refund">(),
+		amountPhp: t.integer("amount_php").notNull(),
+		reason: t.text("reason").notNull(),
+		tlpeTransactionId: t.text("tlpe_transaction_id").notNull(),
+		tlpeStatusCode: t.text("tlpe_status_code"),
+		tlpeStatusDescription: t.text("tlpe_status_description"),
+		status: t.text("status").notNull().$type<"succeeded" | "pending" | "failed">(),
+		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+		trigger: t
+			.text("trigger")
+			.notNull()
+			.$type<"admin_direct" | "admin_approved_request">(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("payment_refund_attempts_intent_idx").on(t.paymentIntentId),
+		index("payment_refund_attempts_status_idx").on(t.status),
+		index("payment_refund_attempts_request_idx").on(t.refundRequestId),
 	]
 )
 

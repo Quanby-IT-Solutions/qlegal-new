@@ -24,6 +24,10 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { env } from "@/config/env.config"
 import { computeMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { EventsService } from "@/modules/v1/events/events.service"
+import {
+	buildPaymentCaptureUpdate,
+	settlementFieldsForApi,
+} from "@/modules/v1/payments/lib/payment-settlement"
 
 @Injectable()
 export class CtcPaymentService {
@@ -83,6 +87,7 @@ export class CtcPaymentService {
 			paymentProvider: "tlpe",
 			tlpeTestMode: tlpeDevTestSimulateEnabled(),
 			selectedPaymentBrand: meta?.paymentBrandLabel ?? null,
+			...settlementFieldsForApi(intent),
 		}
 	}
 
@@ -164,12 +169,11 @@ export class CtcPaymentService {
 	): Promise<typeof paymentIntents.$inferSelect> {
 		if (intent.status === "succeeded") return intent
 		const now = new Date()
+		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
 		const [updated] = await db
 			.update(paymentIntents)
 			.set({
-				status: "succeeded",
-				paidAt: now,
-				updatedAt: now,
+				...capture,
 				...(externalId && (!intent.externalId || intent.externalId === intent.id)
 					? { externalId }
 					: {}),
@@ -423,13 +427,12 @@ export class CtcPaymentService {
 		const { breakdown } = this.resolveCtcFees()
 
 		let finalIntent = active
+		const capture = buildPaymentCaptureUpdate({ provider: "tlpe" })
 		if (active) {
 			const [updated] = await db
 				.update(paymentIntents)
 				.set({
-					status: "succeeded",
-					paidAt: now,
-					updatedAt: now,
+					...capture,
 					metadata: {
 						...(typeof active.metadata === "object" && active.metadata
 							? (active.metadata as Record<string, unknown>)
@@ -450,14 +453,12 @@ export class CtcPaymentService {
 					enbAccessRequestId: requestId,
 					amount: breakdown.totalPhp,
 					currency: "PHP",
-					status: "succeeded",
+					...capture,
 					description: `Certified true copy · ${request.requesterName}`,
 					purpose: "ctc_request",
 					provider: "tlpe",
-					paidAt: now,
 					metadata: { feeBreakdown: breakdown, simulatedSandbox: true },
 					createdAt: now,
-					updatedAt: now,
 				})
 				.returning()
 			finalIntent = intent ?? null

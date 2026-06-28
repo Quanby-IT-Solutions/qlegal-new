@@ -50,6 +50,7 @@ import {
 	fileObjects,
 	meetingSignatureRequests,
 	paymentIntents,
+	paymentRefundRequests,
 	quicksignProjects,
 	quicksignSigners,
 	registryActs,
@@ -85,6 +86,11 @@ import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-r
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
+import { PaymentRefundService } from "../payments/payment-refund.service"
+import {
+	buildPaymentCaptureUpdate,
+	settlementFieldsForApi,
+} from "../payments/lib/payment-settlement"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { RegistryService } from "../registry/registry.service"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
@@ -176,6 +182,7 @@ export class AppointmentsService {
 		private readonly doconchainProvision: DoconchainProjectProvisionService,
 		private readonly hitpay: HitpayService,
 		private readonly tlpe: TlpeService,
+		private readonly paymentRefunds: PaymentRefundService,
 		@Inject(forwardRef(() => getSessionsService()))
 		private readonly sessions: SessionsService
 	) {}
@@ -2202,6 +2209,7 @@ export class AppointmentsService {
 			sandboxTestMode: paymentProvider === "hitpay" ? hitpayDevSandboxTestEnabled() : undefined,
 			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
 			selectedPaymentBrand: meta.paymentBrandLabel,
+			...settlementFieldsForApi(intent),
 		}
 	}
 
@@ -2241,12 +2249,11 @@ export class AppointmentsService {
 		if (!appointmentId) return intent
 
 		const now = new Date()
+		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
 		const [updated] = await db
 			.update(paymentIntents)
 			.set({
-				status: "succeeded",
-				paidAt: now,
-				updatedAt: now,
+				...capture,
 				...(hitpayId && !intent.externalId ? { externalId: hitpayId } : {}),
 			})
 			.where(eq(paymentIntents.id, intent.id))
@@ -2731,6 +2738,9 @@ export class AppointmentsService {
 							feeBreakdown: breakdown,
 							checkoutUrl: tlpeResult.link,
 							merchantReferenceId: intent.id,
+							...(tlpeResult.tlpeTransactionId
+								? { tlpeTransactionId: tlpeResult.tlpeTransactionId }
+								: {}),
 							paymentOptionCode: tlpeResolvedOption?.code ?? null,
 							paymentBrandLabel: tlpeResolvedOption?.value ?? null,
 						},
@@ -2929,9 +2939,13 @@ export class AppointmentsService {
 					message: "Only the client can cancel their appointment",
 				})
 			}
-			if (row.status !== "pending" && row.status !== "quote_sent") {
+			if (
+				row.status !== "pending" &&
+				row.status !== "quote_sent" &&
+				row.status !== "confirmed"
+			) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "Only pending or quote-sent appointments can be cancelled",
+					message: "Only pending, quote-sent, or confirmed appointments can be cancelled",
 				})
 			}
 		} else if (status === "in_session") {
@@ -3056,6 +3070,28 @@ export class AppointmentsService {
 			.returning()
 
 		if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
+
+		if (status === "cancelled") {
+			const succeeded = await this.findSucceededMeetingPaymentIntent(id)
+			if (succeeded?.provider === "tlpe") {
+				try {
+					await this.paymentRefunds.createRefundRequestForCancelledAppointment({
+						appointmentId: id,
+						clientUserId: row.clientUserId,
+						paymentIntent: succeeded,
+						appointmentStatusBeforeCancel: row.status as
+							| "pending"
+							| "quote_sent"
+							| "confirmed",
+					})
+				} catch (error) {
+					this.log.warn(
+						`Failed to create refund request for cancelled appointment ${id}`,
+						error as Error
+					)
+				}
+			}
+		}
 
 		if (status === "in_session") {
 			await this.sessions.ensureRoomForAppointment(id)
@@ -3453,6 +3489,8 @@ export class AppointmentsService {
 			feeTotals.map(row => [row.appointmentId, Math.max(0, Math.floor(Number(row.total) || 0))])
 		)
 
+		const refundStatusMap = await this.loadLatestRefundRequestStatusByAppointmentId(ids)
+
 		const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
 		const now = new Date()
 
@@ -3495,10 +3533,38 @@ export class AppointmentsService {
 				enbSigningStatus: row.enbSigningStatus,
 				enbSigningStartedAt: row.enbSigningStartedAt?.toISOString() ?? null,
 				enbSigningCompletedAt: row.enbSigningCompletedAt?.toISOString() ?? null,
+				refundRequestStatus: refundStatusMap.get(row.id) ?? null,
 				createdAt: row.createdAt,
 				updatedAt: row.updatedAt,
 			}
 		})
+	}
+
+	private async loadLatestRefundRequestStatusByAppointmentId(
+		appointmentIds: string[]
+	): Promise<Map<string, (typeof paymentRefundRequests.$inferSelect)["status"]>> {
+		if (!appointmentIds.length) return new Map()
+
+		const rows = await db
+			.select({
+				appointmentId: paymentRefundRequests.appointmentId,
+				status: paymentRefundRequests.status,
+			})
+			.from(paymentRefundRequests)
+			.where(
+				and(
+					inArray(paymentRefundRequests.appointmentId, appointmentIds),
+					isNotNull(paymentRefundRequests.appointmentId)
+				)
+			)
+			.orderBy(desc(paymentRefundRequests.createdAt))
+
+		const map = new Map<string, (typeof paymentRefundRequests.$inferSelect)["status"]>()
+		for (const row of rows) {
+			if (!row.appointmentId || map.has(row.appointmentId)) continue
+			map.set(row.appointmentId, row.status)
+		}
+		return map
 	}
 
 	private async loadDisplayNames(userIds: string[]): Promise<Map<string, string>> {

@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query"
 
 import type { BookingQuotePaymentStatus } from "@repo/contracts"
 
+import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
@@ -125,9 +126,16 @@ export function BookingQuotePaymentPanel({
 
 	if (paid) {
 		return (
-			<p className="text-center text-sm font-medium text-emerald-600">
-				Payment complete{activeBrandLabel ? ` · ${activeBrandLabel}` : ""}
-			</p>
+			<div className="space-y-2">
+				<p className="text-center text-sm font-medium text-emerald-600">
+					Payment complete{activeBrandLabel ? ` · ${activeBrandLabel}` : ""}
+				</p>
+				<PaymentSettlementHint
+					settlementStatus={status?.settlementStatus}
+					settlementDueAt={status?.settlementDueAt}
+					settledAt={status?.settledAt}
+				/>
+			</div>
 		)
 	}
 

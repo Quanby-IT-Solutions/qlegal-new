@@ -7,6 +7,9 @@ import { EventsModule } from "../events/events.module"
 import { PaymentHitpayWebhookController } from "./payment-hitpay-webhook.controller"
 import { PaymentHitpayWebhookService } from "./payment-hitpay-webhook.service"
 import { PaymentIntentReaperCron } from "./payment-intent-reaper.cron"
+import { PaymentIntentSettlementCron } from "./payment-intent-settlement.cron"
+import { PaymentRefundService } from "./payment-refund.service"
+import { PaymentRefundSyncCron } from "./payment-refund-sync.cron"
 import { PaymentTlpeWebhookController } from "./payment-tlpe-webhook.controller"
 import { PaymentTlpeWebhookService } from "./payment-tlpe-webhook.service"
 import { PaymentWebhookController } from "./payment-webhook.controller"
@@ -24,11 +27,14 @@ import { PaymentsService } from "./payments.service"
 	],
 	providers: [
 		PaymentsService,
+		PaymentRefundService,
 		PaymentWebhookService,
 		PaymentHitpayWebhookService,
 		PaymentTlpeWebhookService,
 		PaymentIntentReaperCron,
+		PaymentIntentSettlementCron,
+		PaymentRefundSyncCron,
 	],
-	exports: [PaymentsService],
+	exports: [PaymentsService, PaymentRefundService],
 })
 export class PaymentsModule {}

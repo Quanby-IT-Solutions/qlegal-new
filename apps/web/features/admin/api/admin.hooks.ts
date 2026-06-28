@@ -248,3 +248,90 @@ export function useCompleteMaintenanceWindowMutation() {
 		},
 	})
 }
+
+export function useAdminPaymentsQuery() {
+	return useQuery({
+		...api.admin.listPayments.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useAdminRefundRequestsQuery(status: "pending_approval" | "all" = "pending_approval") {
+	return useQuery({
+		...api.admin.listRefundRequests.queryOptions({
+			input: { status },
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useApproveRefundRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (requestId: string) =>
+			(orpcClient as { admin: { approveRefundRequest: (input: { requestId: string }) => Promise<unknown> } })
+				.admin.approveRefundRequest({ requestId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listRefundRequests.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.listPayments.key() })
+		},
+	})
+}
+
+export function useRejectRefundRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { requestId: string; reason: string }) =>
+			(
+				orpcClient as {
+					admin: {
+						rejectRefundRequest: (input: {
+							requestId: string
+							reason: string
+						}) => Promise<unknown>
+					}
+				}
+			).admin.rejectRefundRequest(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listRefundRequests.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.listPayments.key() })
+		},
+	})
+}
+
+export function useRefundPaymentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { paymentIntentId: string; reason: string }) =>
+			(
+				orpcClient as {
+					admin: {
+						refundPayment: (input: {
+							paymentIntentId: string
+							reason: string
+						}) => Promise<unknown>
+					}
+				}
+			).admin.refundPayment(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listPayments.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.listRefundRequests.key() })
+		},
+	})
+}
+
+export function useMarkPaymentPaidMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (paymentIntentId: string) =>
+			(
+				orpcClient as {
+					admin: { markPaymentPaid: (input: { paymentIntentId: string }) => Promise<unknown> }
+				}
+			).admin.markPaymentPaid({ paymentIntentId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listPayments.key() })
+		},
+	})
+}
