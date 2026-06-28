@@ -310,6 +310,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			<IenPresenceGate
 				appointmentId={appointmentId}
 				role={role}
+				returnPath={returnPath}
 				onGateOpen={() => {
 					void handlePresenceGateOpen()
 				}}
