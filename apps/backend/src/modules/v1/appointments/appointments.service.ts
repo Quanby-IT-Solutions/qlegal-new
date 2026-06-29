@@ -10,6 +10,7 @@ import {
 	inArray,
 	isNotNull,
 	isNull,
+	like,
 	lte,
 	ne,
 	notInArray,
@@ -98,7 +99,6 @@ import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
 import {
 	getMeetingPaymentProvider,
-	isMeetingPaymentDevSimulateAllowed,
 	isMeetingPaymentProviderConfigured,
 	meetingPaymentProviderLabel,
 	type MeetingPaymentProviderName,
@@ -316,7 +316,7 @@ export class AppointmentsService {
 
 	/** Backfill IEN review QuickSign rows that finished ENB but stayed in_session, or lack registry acts. */
 	async repairCompletedIenQuicksignAppointmentsForEnp(enpUserId: string): Promise<void> {
-		const stuck = await db
+		const candidates = await db
 			.selectDistinct({ appointmentId: appointments.id })
 			.from(appointments)
 			.innerJoin(quicksignProjects, eq(quicksignProjects.appointmentId, appointments.id))
@@ -325,23 +325,61 @@ export class AppointmentsService {
 					eq(appointments.enpUserId, enpUserId),
 					eq(appointments.kind, "quicksign"),
 					eq(appointments.sessionMode, "in_person"),
-					eq(appointments.status, "in_session"),
-					eq(appointments.enbSigningStatus, "completed"),
-					eq(quicksignProjects.status, "completed")
+					inArray(appointments.status, ["in_session", "ended"])
 				)
 			)
 
-		for (const row of stuck) {
+		for (const row of candidates) {
 			try {
-				const [act] = await db
-					.select({ id: registryActs.id })
-					.from(registryActs)
-					.where(eq(registryActs.appointmentId, row.appointmentId))
+				const docs = await db
+					.select({ fileObjectId: appointmentDocuments.fileObjectId })
+					.from(appointmentDocuments)
+					.where(eq(appointmentDocuments.appointmentId, row.appointmentId))
+
+				const projects = await db
+					.select({ status: quicksignProjects.status })
+					.from(quicksignProjects)
+					.where(eq(quicksignProjects.appointmentId, row.appointmentId))
+
+				const allProjectsCompleted =
+					projects.length > 0 && projects.every(p => p.status === "completed")
+				const [apt] = await db
+					.select({ enbSigningStatus: appointments.enbSigningStatus, status: appointments.status })
+					.from(appointments)
+					.where(eq(appointments.id, row.appointmentId))
 					.limit(1)
-				if (!act) {
+
+				if (!apt) continue
+				const enbCompleted = apt.enbSigningStatus === "completed"
+				if (!allProjectsCompleted && !enbCompleted) continue
+
+				let missingActs = false
+				for (const doc of docs) {
+					if (!doc.fileObjectId) continue
+					const marker = `qlegal-file:${doc.fileObjectId}`
+					const [act] = await db
+						.select({ id: registryActs.id })
+						.from(registryActs)
+						.where(
+							and(
+								eq(registryActs.appointmentId, row.appointmentId),
+								like(registryActs.description, `%${marker}%`)
+							)
+						)
+						.limit(1)
+					if (!act) {
+						missingActs = true
+						break
+					}
+				}
+
+				if (missingActs) {
 					this.populateNotarialRegistryOnMeetingEnd(row.appointmentId, enpUserId, new Date())
 				}
-				await this.completeIenQuicksignAppointmentForNotarialBook(row.appointmentId, enpUserId)
+
+				if (enbCompleted && apt.status === "in_session") {
+					await this.completeIenQuicksignAppointmentForNotarialBook(row.appointmentId, enpUserId)
+				}
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.warn(
@@ -2817,108 +2855,6 @@ export class AppointmentsService {
 		})
 	}
 
-	/**
-	 * HitPay sandbox does not complete QRPH on hosted checkout ("Unknown error" on Pay).
-	 * Use this in local dev to unblock meeting end/leave gates after creating a payment intent.
-	 */
-	async simulateMeetingPayment(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string
-	): Promise<MeetingPaymentStatus> {
-		const provider = getMeetingPaymentProvider()
-		if (!isMeetingPaymentDevSimulateAllowed(provider)) {
-			throw new ORPCError("FORBIDDEN", {
-				message:
-					provider === "hitpay"
-						? "Meeting payment simulation is only available in development with HitPay sandbox"
-						: "Meeting payment simulation is only available in development with TLPE test API",
-			})
-		}
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		if (ctx.userId !== row.clientUserId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the client for this appointment can simulate session payment",
-			})
-		}
-		if (row.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Payment simulation is only available while the meeting is in session",
-			})
-		}
-
-		const { notarialFeePhp, breakdown } = await this.resolveMeetingPaymentFees(appointmentId)
-		if (notarialFeePhp <= 0) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "No session fees are set on uploaded documents",
-			})
-		}
-
-		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		if (succeeded) {
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded)
-		}
-
-		const now = new Date()
-		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
-		let finalIntent = active
-
-		if (active) {
-			const [updated] = await db
-				.update(paymentIntents)
-				.set({
-					status: "succeeded",
-					paidAt: now,
-					updatedAt: now,
-					metadata: {
-						...(typeof active.metadata === "object" && active.metadata
-							? (active.metadata as Record<string, unknown>)
-							: {}),
-						feeBreakdown: breakdown,
-						simulatedSandbox: true,
-					},
-				})
-				.where(eq(paymentIntents.id, active.id))
-				.returning()
-			finalIntent = updated ?? active
-		} else {
-			const [inserted] = await db
-				.insert(paymentIntents)
-				.values({
-					userId: row.clientUserId,
-					appointmentId,
-					amount: breakdown.totalPhp,
-					currency: "PHP",
-					status: "succeeded",
-					paidAt: now,
-					description: `Meeting session fees · ${row.title} (sandbox simulated)`,
-					purpose: "meeting_session",
-					provider,
-					metadata: { feeBreakdown: breakdown, simulatedSandbox: true },
-					createdAt: now,
-					updatedAt: now,
-				})
-				.returning()
-			finalIntent = inserted ?? null
-		}
-
-		if (!finalIntent) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", {
-				message: "Could not record simulated payment",
-			})
-		}
-
-		this.emitMeetingPaymentUpdated(appointmentId, row.clientUserId, row.enpUserId)
-		return this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalIntent)
-	}
-
 	async assertMeetingPaymentCompleteForEnd(appointmentId: string): Promise<void> {
 		const [row] = await db
 			.select({ bookingPaymentMethod: appointments.bookingPaymentMethod })
@@ -3400,6 +3336,7 @@ export class AppointmentsService {
 				fileObjectId,
 				documentName: args.documentName,
 				logContext: "meeting.upload",
+				creatorAsViewer: false,
 			})
 
 			const now = new Date()
@@ -3411,7 +3348,8 @@ export class AppointmentsService {
 						doconchainProjectUuid: uuid,
 						title: args.documentName,
 						description: qsDescription,
-						status: "pending_signatures",
+						status: "draft",
+						plotCompletedAt: null,
 						updatedAt: now,
 					})
 					.where(eq(quicksignProjects.id, existingQs.id))
@@ -3423,8 +3361,9 @@ export class AppointmentsService {
 				documentFileObjectId: fileObjectId,
 				title: args.documentName,
 				description: qsDescription,
-				status: "pending_signatures",
+				status: "draft",
 				doconchainProjectUuid: uuid,
+				plotCompletedAt: null,
 				appointmentId: null,
 				expiresAt: new Date(now.getTime() + 14 * 86400000),
 				createdAt: now,

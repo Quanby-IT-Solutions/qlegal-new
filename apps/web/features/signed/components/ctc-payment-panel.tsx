@@ -16,6 +16,7 @@ import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-r
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
+import { defaultPaymentBrandLabel } from "@/features/appointments/components/meeting/meeting-payment-panel"
 import {
 	isCardPaymentBrand,
 	isEmvQrPhPayload,
@@ -35,11 +36,6 @@ const api = orpc as any
 
 function formatFeePhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
-}
-
-function defaultPaymentBrandLabel(brands: TlpePaymentBrand[]): string {
-	const qrPh = brands.find(b => /qr\s*ph|qrph/i.test(b.label))
-	return qrPh?.label ?? brands[0]?.label ?? ""
 }
 
 function CtcPaymentLinkDisplay({

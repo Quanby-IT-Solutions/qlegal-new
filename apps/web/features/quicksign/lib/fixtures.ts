@@ -40,27 +40,24 @@ export const WIZARD_STEPS: { key: WizardStep; label: string; number: number }[] 
 	{ key: "assign_signer", label: "Assign Signer", number: 1 },
 	{ key: "select_types", label: "Select Types", number: 2 },
 	{ key: "upload", label: "Upload Document", number: 3 },
-	{ key: "plot_fields", label: "Plot Fields", number: 4 },
-	{ key: "create_meeting", label: "Create Meeting", number: 5 },
+	{ key: "create_meeting", label: "Create Meeting", number: 4 },
 ]
 
-/** IEN QuickSign from an approved document review — upload + signer are already done. */
+/** IEN QuickSign from an approved document review — principal is preset; witnesses are per document. */
 export const IEN_REVIEW_WIZARD_STEPS: { key: WizardStep; label: string; number: number }[] = [
-	{ key: "upload", label: "Document", number: 1 },
-	{ key: "assign_signer", label: "Add signer", number: 2 },
-	{ key: "plot_fields", label: "Plot signature", number: 3 },
-	{ key: "create_meeting", label: "Complete signing", number: 4 },
+	{ key: "assign_signer", label: "Add witnesses", number: 1 },
+	{ key: "plot_fields", label: "Plot signatures", number: 2 },
+	{ key: "create_meeting", label: "Send for signing", number: 3 },
 ]
 
-/** IEN review with a pre-signed principal upload — skip plot + live DocOnChain signing. */
+/** IEN review with a pre-signed principal upload — skip live DocOnChain plotting. */
 export const IEN_REVIEW_PRE_SIGNED_WIZARD_STEPS: {
 	key: WizardStep
 	label: string
 	number: number
 }[] = [
-	{ key: "upload", label: "Document", number: 1 },
-	{ key: "assign_signer", label: "Add signer", number: 2 },
-	{ key: "create_meeting", label: "Finish document", number: 3 },
+	{ key: "assign_signer", label: "Add witnesses", number: 1 },
+	{ key: "create_meeting", label: "Finish document", number: 2 },
 ]
 
 export function wizardStepsForFlow(ienFromReview: boolean, signingMode: SigningMode = "live") {
@@ -81,12 +78,7 @@ export interface SignerPayload {
 	lastName: string
 }
 
-export interface PlotFieldsState {
-	plotterOpened: boolean
-	confirmed: boolean
-	/** ENP placed signature/date fields before or outside the in-app plotter flow. */
-	enpAlreadyPlotted: boolean
-}
+export type WitnessPayload = SignerPayload
 
 export interface MeetingPayload {
 	date: string
@@ -94,18 +86,12 @@ export interface MeetingPayload {
 	notes: string
 }
 
-export type FixtureFailure =
-	| "none"
-	| "project_creation"
-	| "add_signer"
-	| "plotter_blocked"
-	| "project_expired"
+export type FixtureFailure = "none" | "project_creation" | "add_signer" | "project_expired"
 
 export const FIXTURE_FAILURE_OPTIONS: { value: FixtureFailure; label: string }[] = [
 	{ value: "none", label: "No failure" },
 	{ value: "project_creation", label: "Project creation fails" },
 	{ value: "add_signer", label: "Add signer fails" },
-	{ value: "plotter_blocked", label: "Plotter blocked" },
 	{ value: "project_expired", label: "Project expired" },
 ]
 
@@ -121,9 +107,9 @@ export interface QuickSignState {
 	signingMode: SigningMode
 	sessionMode: QuickSignSessionMode
 	signer: SignerPayload
+	witnesses: WitnessPayload[]
 	signerAdded: boolean
 	documentTypeIds: string[]
-	plotFields: PlotFieldsState
 	meetingCreated: boolean
 	meeting: MeetingPayload
 	clientJoinLink: string
@@ -164,9 +150,9 @@ export function createInitialQuickSignState(): QuickSignState {
 		signingMode: "live",
 		sessionMode: "in_person",
 		signer: { email: "", firstName: "", lastName: "" },
+		witnesses: [],
 		signerAdded: false,
 		documentTypeIds: [],
-		plotFields: { plotterOpened: false, confirmed: false, enpAlreadyPlotted: false },
 		meetingCreated: false,
 		meeting: { date: "", time: "", notes: "" },
 		clientJoinLink: "",

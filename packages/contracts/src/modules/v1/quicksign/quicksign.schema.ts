@@ -13,7 +13,6 @@ export const QuicksignErrorCodeSchema = z.enum([
 	"DC_PROJECT_CREATE_FAILED",
 	"DC_PROJECT_EXPIRED",
 	"DC_SIGNER_FAILED",
-	"DC_PLOT_LINK_FAILED",
 	"DC_POPUP_BLOCKED",
 	"INVALID_STATE",
 	"FILE_NOT_ACCESSIBLE",
@@ -21,6 +20,14 @@ export const QuicksignErrorCodeSchema = z.enum([
 ])
 
 export type QuicksignErrorCode = z.infer<typeof QuicksignErrorCodeSchema>
+
+export const QuicksignSignerRoleEnum = z.enum(["principal", "witness", "notary"])
+
+export const QuicksignSignerInputSchema = z.object({
+	firstName: z.string().min(1).max(120),
+	lastName: z.string().min(1).max(120),
+	email: z.string().email(),
+})
 
 export const QuicksignProjectSchema = z.object({
 	id: z.string(),
@@ -42,6 +49,7 @@ export const QuicksignProjectSchema = z.object({
 			id: z.string(),
 			name: z.string(),
 			email: z.string().email(),
+			role: QuicksignSignerRoleEnum,
 			signedAt: z.string().nullable(),
 			order: z.number().int(),
 		})
@@ -70,13 +78,9 @@ export const CreateQuicksignProjectSchema = z.object({
 	title: z.string().min(1).max(255),
 	description: z.string().optional(),
 	documentFileId: z.string().min(1),
-	signer: z
-		.object({
-			firstName: z.string().min(1).max(120),
-			lastName: z.string().min(1).max(120),
-			email: z.string().email(),
-		})
-		.optional(),
+	signer: QuicksignSignerInputSchema.optional(),
+	/** Optional witnesses (IEN acts that require witness attestation). Registered before signing. */
+	witnesses: z.array(QuicksignSignerInputSchema).max(2).optional(),
 	enpDocumentTypeIds: z.array(z.string().min(1)).min(1).max(10).optional(),
 	signingMode: SigningModeEnum.default("live").optional(),
 })
@@ -95,12 +99,13 @@ export const QuicksignAddSignerSchema = z.object({
 	firstName: z.string().min(1).max(120),
 	lastName: z.string().min(1).max(120),
 	email: z.string().email(),
+	role: QuicksignSignerRoleEnum.default("witness"),
 	order: z.number().int().min(1).optional(),
 })
 
-export const QuicksignPlotLinkResponseSchema = z.object({
-	plotLink: z.string().url(),
-	doconchainProjectUuid: z.string(),
+export const QuicksignSetWitnessesSchema = z.object({
+	id: z.coerce.string(),
+	witnesses: z.array(QuicksignSignerInputSchema).max(2),
 })
 
 export const QuicksignFinalizeSchema = z.object({
@@ -121,11 +126,25 @@ export const QuicksignFinalizeSchema = z.object({
 	notes: z.string().max(1000).optional(),
 })
 
-export const QuicksignPrincipalSignerStatusSchema = z.object({
+export const QuicksignSignerStatusSchema = z.object({
 	email: z.string().email(),
 	name: z.string(),
 	hasSigned: z.boolean(),
 	signedAt: z.string().nullable(),
+	/** Present for IEN in-person sessions after finalize. */
+	signDocumentUrl: z.string().url().optional(),
+})
+
+export const QuicksignPrincipalSignerStatusSchema = QuicksignSignerStatusSchema
+
+export const QuicksignPlotLinkResponseSchema = z.object({
+	plotLink: z.string().url(),
+	projectUuid: z.string(),
+})
+
+export const QuicksignPlotCompleteResponseSchema = z.object({
+	ok: z.literal(true),
+	plotCompletedAt: z.string(),
 })
 
 export const QuicksignFinalizeResponseSchema = z.object({
@@ -141,6 +160,7 @@ export const QuicksignFinalizeResponseSchema = z.object({
 	/** ENP/notary signing URL — must not be shared with the principal. */
 	enpSignDocumentUrl: z.string().url(),
 	principalSignerStatus: QuicksignPrincipalSignerStatusSchema,
+	witnessSignerStatuses: z.array(QuicksignSignerStatusSchema).default([]),
 	documentFileId: z.string(),
 	signingComplete: z.boolean(),
 	registrySynced: z.boolean(),

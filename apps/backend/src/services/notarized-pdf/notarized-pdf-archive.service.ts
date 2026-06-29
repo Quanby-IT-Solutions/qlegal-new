@@ -28,6 +28,7 @@ import {
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
 	pdfHasBlankNotarialTemplateLines,
 	pdfHasDoconchainNotarialSeal,
+	pdfHasNotarialBookFooterStamp,
 	pdfHasQlegalFooterWithoutDoconchainSeal,
 	pdfLooksLikeDoconchainCertificateOfCompletion,
 } from "@/utils/doconchain-sealed-pdf-heuristic"
@@ -68,14 +69,24 @@ export class NotarizedPdfArchiveService {
 
 	private async maybeScheduleArchive(projectId: string, opts?: { force?: boolean }): Promise<void> {
 		const [existing] = await db
-			.select({ notarizedFileObjectId: quicksignProjects.notarizedFileObjectId })
+			.select({
+				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+			})
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.id, projectId))
 			.limit(1)
 		if (existing?.notarizedFileObjectId) {
 			const stored = await this.files.readStoredFileBuffer(existing.notarizedFileObjectId)
-			if (this.isValidPdfBuffer(stored) && this.isSealedNotarizedPdfBytes(stored, true)) return
-			await this.clearInvalidStoredNotarizedPdf(projectId)
+			if (this.isValidPdfBuffer(stored) && this.isSealedNotarizedPdfBytes(stored, true)) {
+				const projectUuid = existing.doconchainProjectUuid?.trim()
+				const needsFooterRestamp =
+					projectUuid && (await this.storedPdfNeedsNotarialBookFooterRestamp(projectUuid, stored))
+				if (!needsFooterRestamp) return
+				await this.clearInvalidStoredNotarizedPdf(projectId)
+			} else {
+				await this.clearInvalidStoredNotarizedPdf(projectId)
+			}
 		}
 
 		if (!opts?.force) {
@@ -128,12 +139,19 @@ export class NotarizedPdfArchiveService {
 			.limit(1)
 
 		if (!row?.doconchainProjectUuid?.trim()) return null
+		const projectUuid = row.doconchainProjectUuid.trim()
 		if (row.notarizedFileObjectId) {
 			const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
 			if (this.isValidPdfBuffer(stored) && this.isSealedNotarizedPdfBytes(stored, true)) {
-				return row.notarizedFileObjectId
+				const incomingHasFooter = pdf?.length ? pdfHasNotarialBookFooterStamp(pdf) : false
+				const needsFooterRestamp =
+					incomingHasFooter ||
+					(await this.storedPdfNeedsNotarialBookFooterRestamp(projectUuid, stored))
+				if (!needsFooterRestamp) return row.notarizedFileObjectId
+				await this.clearInvalidStoredNotarizedPdf(projectId)
+			} else {
+				await this.clearInvalidStoredNotarizedPdf(projectId)
 			}
-			await this.clearInvalidStoredNotarizedPdf(projectId)
 		}
 
 		const [enp] = await db
@@ -167,7 +185,7 @@ export class NotarizedPdfArchiveService {
 			return null
 		}
 
-		bytes = await this.stampPdfForProject(bytes, row.doconchainProjectUuid.trim())
+		bytes = await this.stampPdfForProject(bytes, projectUuid)
 
 		const { fileObjectId } = await this.files.uploadNotarizedPdfBuffer({
 			subOrgId: enp.subOrgId,
@@ -522,6 +540,15 @@ export class NotarizedPdfArchiveService {
 		if (pdfHasDoconchainNotarialSeal(bytes)) return true
 		if (pdfHasBlankNotarialTemplateLines(bytes)) return false
 		return isAcceptableSealedNotarizedPdf(bytes, true)
+	}
+
+	/** Stored copy lacks our footer but ENB book/page is now available — re-archive and re-stamp. */
+	private async storedPdfNeedsNotarialBookFooterRestamp(
+		projectUuid: string,
+		stored: Buffer
+	): Promise<boolean> {
+		if (pdfHasNotarialBookFooterStamp(stored)) return false
+		return (await this.loadNotarialBookFooterForProject(projectUuid)) !== null
 	}
 
 	/** Stamp Doc./Page/Book/Series on a sealed PDF using the linked ENB registry row. */

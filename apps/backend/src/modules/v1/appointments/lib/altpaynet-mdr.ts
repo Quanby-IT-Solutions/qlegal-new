@@ -26,7 +26,7 @@ function isCardBrand(normalized: string): boolean {
 	)
 }
 
-/** Resolve MDR from TLPE brand label (GET /options `value`). Defaults to QR Ph flat fee. */
+/** Resolve MDR from TLPE brand label (GET /options `value`). Defaults to card MDR when unspecified. */
 export function resolveAltPayNetMdr(paymentBrandLabel?: string | null): AltPayNetMdr {
 	const normalized = normalizeBrandLabel(paymentBrandLabel)
 
@@ -75,16 +75,15 @@ export function resolveAltPayNetMdr(paymentBrandLabel?: string | null): AltPayNe
 		return { kind: "percent", bps: 300, label: "Card" }
 	}
 
-	return {
-		kind: "flat",
-		amountPhp: env.MEETING_QRPH_MDR_FLAT_PHP,
-		label: "QR Ph",
-	}
+	return { kind: "percent", bps: 300, label: "Card" }
 }
 
 export function formatAltPayNetMdrHint(paymentBrandLabel?: string | null): string {
 	const mdr = resolveAltPayNetMdr(paymentBrandLabel)
 	if (mdr.kind === "flat") {
+		if (mdr.label === "QR Ph") {
+			return `${mdr.label} · ₱${mdr.amountPhp}`
+		}
 		return `${mdr.label} · ₱${mdr.amountPhp} flat`
 	}
 	const percent = mdr.bps / 100

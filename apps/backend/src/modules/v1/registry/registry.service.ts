@@ -493,7 +493,9 @@ export class RegistryService {
 		if (!ctx || ctx.sortOrder <= 0) return false
 
 		const priorFiles = await db
-			.select({ fileObjectId: documentReviewRequestFiles.fileObjectId })
+			.select({
+				quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
+			})
 			.from(documentReviewRequestFiles)
 			.where(
 				and(
@@ -503,7 +505,25 @@ export class RegistryService {
 			)
 
 		for (const prior of priorFiles) {
-			const marker = `${MEETING_FILE_DEDUPE_PREFIX}${prior.fileObjectId}`
+			if (!prior.quicksignProjectId) {
+				this.log.debug(
+					`Registry populate deferred: review queue position ${ctx.sortOrder + 1} waiting for earlier document(s)`
+				)
+				return true
+			}
+			const [qs] = await db
+				.select({ documentFileObjectId: quicksignProjects.documentFileObjectId })
+				.from(quicksignProjects)
+				.where(eq(quicksignProjects.id, prior.quicksignProjectId))
+				.limit(1)
+			const qsFileId = qs?.documentFileObjectId?.trim()
+			if (!qsFileId) {
+				this.log.debug(
+					`Registry populate deferred: review queue position ${ctx.sortOrder + 1} waiting for earlier document(s)`
+				)
+				return true
+			}
+			const marker = `${MEETING_FILE_DEDUPE_PREFIX}${qsFileId}`
 			const [act] = await db
 				.select({ id: registryActs.id })
 				.from(registryActs)

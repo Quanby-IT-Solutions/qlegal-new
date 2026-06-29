@@ -12,8 +12,10 @@ import {
 	QuicksignFinalizeResponseSchema,
 	QuicksignFinalizeSchema,
 	QuicksignIdSchema,
+	QuicksignPlotCompleteResponseSchema,
 	QuicksignPlotLinkResponseSchema,
 	QuicksignProjectSchema,
+	QuicksignSetWitnessesSchema,
 	SetQuicksignSigningModeSchema,
 } from "./quicksign.schema.js"
 
@@ -59,26 +61,15 @@ export const quicksignContract = {
 		.input(QuicksignAddSignerSchema)
 		.output(QuicksignProjectSchema),
 
-	/** Step 3a — short plotter link (do not follow redirects server-side). */
-	getPlotLink: oc
+	/** Replace witness signers (IEN acknowledgment, copy certification, etc.). */
+	setWitnesses: oc
 		.route({
-			method: "POST",
-			path: "/quicksign/{id}/plot-link",
-			summary: "Get DOCONCHAIN plotter short link",
+			method: "PUT",
+			path: "/quicksign/{id}/witnesses",
+			summary: "Set witness signers on a QuickSign project",
 			tags: ["QuickSign"],
 		})
-		.input(QuicksignIdSchema)
-		.output(QuicksignPlotLinkResponseSchema),
-
-	/** Step 3b — ENP confirms plotting finished (recovery when popup blocked). */
-	completePlotting: oc
-		.route({
-			method: "POST",
-			path: "/quicksign/{id}/plotting/complete",
-			summary: "Mark field plotting complete",
-			tags: ["QuickSign"],
-		})
-		.input(QuicksignIdSchema)
+		.input(QuicksignSetWitnessesSchema)
 		.output(QuicksignProjectSchema),
 
 	setSigningMode: oc
@@ -121,6 +112,41 @@ export const quicksignContract = {
 		})
 		.input(ListQuicksignIenAttestationsSchema)
 		.output(ListIenAttestationsResponseSchema),
+
+	/**
+	 * IEN document-review QuickSign: recreate a fresh DocOnChain draft project and sync signers
+	 * before plotting (avoids opening the principal signing UI with the black sidebar).
+	 */
+	initiateSigningProject: oc
+		.route({
+			method: "POST",
+			path: "/quicksign/{id}/initiate-signing",
+			summary: "Initiate DocOnChain signing project for IEN QuickSign plotting",
+			tags: ["QuickSign"],
+		})
+		.input(QuicksignIdSchema)
+		.output(QuicksignProjectSchema),
+
+	/** Open DocOnChain field editor before finalize (IEN document-review QuickSign). */
+	generatePlotLink: oc
+		.route({
+			method: "POST",
+			path: "/quicksign/{id}/plot-link",
+			summary: "Generate DocOnChain plot link for a QuickSign project",
+			tags: ["QuickSign"],
+		})
+		.input(QuicksignIdSchema)
+		.output(QuicksignPlotLinkResponseSchema),
+
+	markPlotComplete: oc
+		.route({
+			method: "POST",
+			path: "/quicksign/{id}/plot-complete",
+			summary: "Confirm signature fields were plotted on a QuickSign project",
+			tags: ["QuickSign"],
+		})
+		.input(QuicksignIdSchema)
+		.output(QuicksignPlotCompleteResponseSchema),
 
 	/** Step 4 — book `kind=quicksign` appointment and link it to the project. */
 	finalize: oc

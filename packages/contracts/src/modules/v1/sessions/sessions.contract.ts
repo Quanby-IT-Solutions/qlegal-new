@@ -6,10 +6,8 @@ import { sessionPresenceContract } from "./session-presence.contract.js"
 import {
 	CompleteSessionLivenessInputSchema,
 	CompleteSessionLivenessResponseSchema,
-	DocoChainPlotLinkResultSchema,
 	DocoChainSignLinkResultSchema,
 	EnableGuestSignerOutputSchema,
-	GenerateDocoChainPlotLinkInputSchema,
 	GenerateDocoChainSignLinkInputSchema,
 	InitiateMeetingSigningInputSchema,
 	InitiateMeetingSigningResultSchema,
@@ -25,10 +23,12 @@ import {
 	ListMeetingSignerParticipantsInputSchema,
 	LobbyCheckInputSchema,
 	LobbyCheckResultSchema,
-	MarkMeetingDocumentPlottedInputSchema,
-	MarkMeetingDocumentPlottedResultSchema,
+	MarkMeetingDocumentPlotCompleteInputSchema,
+	MarkMeetingDocumentPlotCompleteResultSchema,
 	MarkSignedForCurrentUserInputSchema,
 	MarkSignedForCurrentUserResultSchema,
+	MeetingDocumentPlotLinkInputSchema,
+	MeetingDocumentPlotLinkResultSchema,
 	MeetingEnbSignatureRequestSchema,
 	MeetingEnbSigningStatusSchema,
 	MeetingIdSchema,
@@ -218,31 +218,11 @@ export const sessionsContract = {
 		.input(ListMeetingDocumentSignersInputSchema)
 		.output(ListMeetingDocumentSignersResultSchema),
 
-	generateMeetingDocumentPlotLink: oc
-		.route({
-			method: "POST",
-			path: "/sessions/meetings/{meetingId}/documents/{documentId}/plot-link",
-			summary: "DocOnChain edit/draft plot link for ENP (place signature fields)",
-			tags: ["Sessions"],
-		})
-		.input(GenerateDocoChainPlotLinkInputSchema)
-		.output(DocoChainPlotLinkResultSchema),
-
-	markMeetingDocumentPlotted: oc
-		.route({
-			method: "POST",
-			path: "/sessions/meetings/{meetingId}/documents/{documentId}/mark-plotted",
-			summary: "ENP confirms plotting finished for a meeting document",
-			tags: ["Sessions"],
-		})
-		.input(MarkMeetingDocumentPlottedInputSchema)
-		.output(MarkMeetingDocumentPlottedResultSchema),
-
 	initiateMeetingSigning: oc
 		.route({
 			method: "POST",
 			path: "/sessions/meetings/{meetingId}/documents/{documentId}/initiate-signing",
-			summary: "Open DocOnChain plot or per-signer signing link",
+			summary: "Open DocOnChain per-signer signing link",
 			tags: ["Sessions"],
 		})
 		.input(InitiateMeetingSigningInputSchema)
@@ -257,6 +237,26 @@ export const sessionsContract = {
 		})
 		.input(GenerateDocoChainSignLinkInputSchema)
 		.output(DocoChainSignLinkResultSchema),
+
+	generateMeetingDocumentPlotLink: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/plot-link",
+			summary: "ENP: DocOnChain edit-draft link to plot signature fields",
+			tags: ["Sessions"],
+		})
+		.input(MeetingDocumentPlotLinkInputSchema)
+		.output(MeetingDocumentPlotLinkResultSchema),
+
+	markMeetingDocumentPlotComplete: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/plot-complete",
+			summary: "ENP: confirm signature fields were plotted in DocOnChain",
+			tags: ["Sessions"],
+		})
+		.input(MarkMeetingDocumentPlotCompleteInputSchema)
+		.output(MarkMeetingDocumentPlotCompleteResultSchema),
 
 	markSignedForCurrentUser: oc
 		.route({

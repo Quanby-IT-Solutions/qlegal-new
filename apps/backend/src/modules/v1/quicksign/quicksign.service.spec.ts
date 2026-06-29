@@ -480,13 +480,8 @@ describe("QuicksignService", () => {
 					pricePhpSnapshot: 400,
 				}),
 			])
-			expect(dc.addSigner).toHaveBeenCalledWith(
-				expect.objectContaining({
-					projectUuid: "dc-1",
-					email: "client@example.com",
-					sequence: 1,
-				})
-			)
+			// Standalone QuickSign defers DocOnChain signer sync until plotting completes.
+			expect(dc.addSigner).not.toHaveBeenCalled()
 			expect(signerInsert.values).toHaveBeenCalledWith(
 				expect.objectContaining({
 					projectId: "qs-1",

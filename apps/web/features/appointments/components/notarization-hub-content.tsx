@@ -14,7 +14,7 @@ import { AppointmentsContent } from "./appointments-content"
 type EnpAppointmentsTab = "sessions" | "reviews"
 
 function enpTabFromParam(value: string | null): EnpAppointmentsTab {
-	return value === "reviews" || value === "uploads" ? "reviews" : "sessions"
+	return value === "sessions" ? "sessions" : "reviews"
 }
 
 export function NotarizationHubContent() {
@@ -29,10 +29,10 @@ export function NotarizationHubContent() {
 
 	function setActiveTab(tab: EnpAppointmentsTab) {
 		const params = new URLSearchParams(searchParams.toString())
-		if (tab === "sessions") {
+		if (tab === "reviews") {
 			params.delete("tab")
 		} else {
-			params.set("tab", "reviews")
+			params.set("tab", "sessions")
 		}
 		const qs = params.toString()
 		router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })

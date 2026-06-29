@@ -35,18 +35,27 @@ import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 
-type StatusTab = DocumentReviewRequest["status"] | "all"
+type StatusTab = DocumentReviewRequest["status"] | "all" | "for_approval"
 
-const TAB_ORDER: { key: StatusTab; label: string }[] = [
+const TAB_ORDER: { key: StatusTab; label: string; enpOnly?: boolean }[] = [
 	{ key: "all", label: "All" },
-	{ key: "open", label: "Available" },
-	{ key: "pending", label: "Pending" },
+	{ key: "for_approval", label: "For approval", enpOnly: true },
+	{ key: "open", label: "Available", enpOnly: true },
+	{ key: "pending", label: "Pending", enpOnly: true },
 	{ key: "quote_sent", label: "Quoted" },
-	{ key: "approved", label: "Accepted" },
+	{ key: "approved", label: "Approved" },
 	{ key: "rejected", label: "Rejected" },
 	{ key: "declined", label: "Declined" },
 	{ key: "cancelled", label: "Cancelled" },
 ]
+
+function matchesReviewStatusTab(request: DocumentReviewRequest, tab: StatusTab): boolean {
+	if (tab === "all") return true
+	if (tab === "for_approval") {
+		return request.status === "open" || request.status === "pending"
+	}
+	return request.status === tab
+}
 
 export function DocumentReviewsContent() {
 	const queryClient = useQueryClient()
@@ -120,6 +129,7 @@ export function DocumentReviewsContent() {
 	const counts = React.useMemo(() => {
 		const c: Record<StatusTab, number> = {
 			all: dateScopedRequests.length,
+			for_approval: 0,
 			open: 0,
 			pending: 0,
 			quote_sent: 0,
@@ -128,15 +138,17 @@ export function DocumentReviewsContent() {
 			declined: 0,
 			cancelled: 0,
 		}
-		for (const r of dateScopedRequests) c[r.status]++
+		for (const r of dateScopedRequests) {
+			if (r.status === "open" || r.status === "pending") c.for_approval++
+			c[r.status]++
+		}
 		return c
 	}, [dateScopedRequests])
 
+	const visibleTabs = React.useMemo(() => TAB_ORDER.filter(t => !t.enpOnly || isEnp), [isEnp])
+
 	const filtered = React.useMemo(
-		() =>
-			activeTab === "all"
-				? dateScopedRequests
-				: dateScopedRequests.filter(r => r.status === activeTab),
+		() => dateScopedRequests.filter(r => matchesReviewStatusTab(r, activeTab)),
 		[dateScopedRequests, activeTab]
 	)
 
@@ -172,7 +184,7 @@ export function DocumentReviewsContent() {
 
 				<div className="flex flex-wrap items-center justify-between gap-2">
 					<TabsList className="h-auto w-full flex-wrap justify-start gap-1 sm:w-auto">
-						{TAB_ORDER.map(t => (
+						{visibleTabs.map(t => (
 							<TabsTrigger key={t.key} value={t.key} className="shrink-0">
 								{t.label}
 								<Badge variant="secondary" className="ml-1.5 text-[10px]">

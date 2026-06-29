@@ -15,7 +15,6 @@ import {
 	Notification03FreeIcons,
 	Settings01FreeIcons,
 	Shield01FreeIcons,
-	SignatureFreeIcons,
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -104,7 +103,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/appointments": Calendar03FreeIcons,
 	"/recordings": CameraVideoFreeIcons,
 	"/registry": Shield01FreeIcons,
-	"/quicksign": SignatureFreeIcons,
+	"/enb-access": Shield01FreeIcons,
 	"/legal-templates": FileEditFreeIcons,
 	"/messages": Message01FreeIcons,
 }
@@ -176,47 +175,23 @@ function EnpSidebarNav({ unreadMsgCount }: { unreadMsgCount: number }) {
 		if (isMobile) setOpenMobile(false)
 	}, [isMobile, setOpenMobile])
 
-	const primaryItems = enpNavItems.filter(item => !item.overflow)
-	const overflowItems = enpNavItems.filter(item => item.overflow)
-
 	return (
-		<>
-			<SidebarGroup className="py-1">
-				<EnpSectionLabel>Navigation</EnpSectionLabel>
-				<SidebarGroupContent>
-					<SidebarMenu>
-						{primaryItems.map(item => (
-							<EnpNavLink
-								key={item.href}
-								item={item}
-								isActive={isNavItemActive(pathname, item.href)}
-								unreadMsgCount={unreadMsgCount}
-								onNavigate={closeMobile}
-							/>
-						))}
-					</SidebarMenu>
-				</SidebarGroupContent>
-			</SidebarGroup>
-
-			{overflowItems.length > 0 ? (
-				<SidebarGroup className="py-1">
-					<EnpSectionLabel>More</EnpSectionLabel>
-					<SidebarGroupContent>
-						<SidebarMenu>
-							{overflowItems.map(item => (
-								<EnpNavLink
-									key={item.href}
-									item={item}
-									isActive={isNavItemActive(pathname, item.href)}
-									unreadMsgCount={unreadMsgCount}
-									onNavigate={closeMobile}
-								/>
-							))}
-						</SidebarMenu>
-					</SidebarGroupContent>
-				</SidebarGroup>
-			) : null}
-		</>
+		<SidebarGroup className="py-1">
+			<EnpSectionLabel>Navigation</EnpSectionLabel>
+			<SidebarGroupContent>
+				<SidebarMenu>
+					{enpNavItems.map(item => (
+						<EnpNavLink
+							key={item.href}
+							item={item}
+							isActive={isNavItemActive(pathname, item.href)}
+							unreadMsgCount={unreadMsgCount}
+							onNavigate={closeMobile}
+						/>
+					))}
+				</SidebarMenu>
+			</SidebarGroupContent>
+		</SidebarGroup>
 	)
 }
 

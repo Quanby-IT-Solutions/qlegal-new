@@ -81,6 +81,12 @@ export function pdfHasQlegalFooterWithoutDoconchainSeal(pdf: Buffer): boolean {
 	)
 }
 
+/** True when Quanby Legal already embedded Doc./Page/Book/Series on this PDF. */
+export function pdfHasNotarialBookFooterStamp(pdf: Buffer): boolean {
+	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return false
+	return pdfBinarySample(pdf).includes(QLEGAL_NOTARIAL_BOOK_FOOTER_MARKER)
+}
+
 /** True when bytes are DocOnChain's Certificate of Completion (audit trail), not the notarized file. */
 export function pdfLooksLikeDoconchainCertificateOfCompletion(pdf: Buffer): boolean {
 	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return false

@@ -1,6 +1,10 @@
 import { Logger, VersioningType, type INestApplication } from "@nestjs/common"
 import { NestFactory } from "@nestjs/core"
 import { IoAdapter } from "@nestjs/platform-socket.io"
+import { execSync } from "node:child_process"
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
 import { AppModule } from "@/app.module"
 import { configureAppWithOptions, configureCors } from "@/config/app.config"
@@ -9,6 +13,10 @@ import { env } from "@/config/env.config"
 import { setupSwagger } from "@/config/swagger.config"
 
 const logger = new Logger("Bootstrap")
+
+/** Active app for same-process reloads and graceful shutdown (nest --watch). */
+let activeApp: INestApplication | undefined
+let shuttingDown = false
 
 function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
@@ -21,6 +29,169 @@ function isAddressInUseError(error: unknown): boolean {
 		"code" in error &&
 		(error as NodeJS.ErrnoException).code === "EADDRINUSE"
 	)
+}
+
+function devPortLockPath(port: number): string {
+	return join(tmpdir(), `qlegal-backend-${port}.pid`)
+}
+
+function isProcessAlive(pid: number): boolean {
+	try {
+		process.kill(pid, 0)
+		return true
+	} catch {
+		return false
+	}
+}
+
+function clearDevPortLock(port: number): void {
+	if (env.NODE_ENV !== "development") return
+	try {
+		const lockPath = devPortLockPath(port)
+		if (existsSync(lockPath) && readFileSync(lockPath, "utf8").trim() === String(process.pid)) {
+			unlinkSync(lockPath)
+		}
+	} catch {
+		// best-effort
+	}
+}
+
+function writeDevPortLock(port: number): void {
+	if (env.NODE_ENV !== "development") return
+	writeFileSync(devPortLockPath(port), String(process.pid), "utf8")
+}
+
+/**
+ * Fallback when no pid lock exists (e.g. server started before this fix). Dev only.
+ */
+async function killForeignListenersOnPort(port: number): Promise<void> {
+	if (env.NODE_ENV !== "development") return
+
+	const pids = new Set<number>()
+
+	if (process.platform === "win32") {
+		try {
+			const output = execSync(`netstat -ano -p tcp | findstr :${port}`, { encoding: "utf8" })
+			for (const line of output.split(/\r?\n/)) {
+				if (!line.includes("LISTENING")) continue
+				const pid = Number.parseInt(line.trim().split(/\s+/).at(-1) ?? "", 10)
+				if (Number.isFinite(pid) && pid > 0 && pid !== process.pid) pids.add(pid)
+			}
+		} catch {
+			// findstr exits 1 when no matches
+		}
+	} else {
+		try {
+			const output = execSync(`lsof -ti tcp:${port} -sTCP:LISTEN`, { encoding: "utf8" })
+			for (const line of output.split(/\r?\n/)) {
+				const pid = Number.parseInt(line.trim(), 10)
+				if (Number.isFinite(pid) && pid > 0 && pid !== process.pid) pids.add(pid)
+			}
+		} catch {
+			// no listeners
+		}
+	}
+
+	for (const pid of pids) {
+		logger.warn(`Stopping foreign listener pid ${pid} on port ${port}…`)
+		try {
+			process.kill(pid, "SIGTERM")
+		} catch {
+			// ignore
+		}
+		await sleep(250)
+		if (isProcessAlive(pid)) {
+			try {
+				if (process.platform === "win32") {
+					execSync(`taskkill /F /PID ${pid}`, { stdio: "ignore" })
+				} else {
+					process.kill(pid, "SIGKILL")
+				}
+			} catch {
+				// ignore
+			}
+			await sleep(250)
+		}
+	}
+}
+
+async function releaseStaleDevListenerFromLock(port: number): Promise<void> {
+	const lockPath = devPortLockPath(port)
+	if (!existsSync(lockPath)) return
+
+	const stalePid = Number.parseInt(readFileSync(lockPath, "utf8").trim(), 10)
+	if (!Number.isFinite(stalePid) || stalePid === process.pid || !isProcessAlive(stalePid)) {
+		try {
+			unlinkSync(lockPath)
+		} catch {
+			// ignore
+		}
+		return
+	}
+
+	logger.warn(`Stopping stale backend pid ${stalePid} on port ${port}…`)
+	try {
+		process.kill(stalePid, "SIGTERM")
+	} catch {
+		// process may have exited between checks
+	}
+
+	for (let i = 0; i < 10; i++) {
+		if (!isProcessAlive(stalePid)) break
+		await sleep(200)
+	}
+
+	if (isProcessAlive(stalePid)) {
+		try {
+			process.kill(stalePid, "SIGKILL")
+		} catch {
+			// ignore
+		}
+		await sleep(300)
+	}
+
+	try {
+		unlinkSync(lockPath)
+	} catch {
+		// ignore
+	}
+}
+
+/**
+ * nest --watch often starts the next process before the previous one has released the port.
+ * Kill stale listeners in development before binding.
+ */
+async function releaseStaleDevListener(port: number): Promise<void> {
+	if (env.NODE_ENV !== "development") return
+	await releaseStaleDevListenerFromLock(port)
+	await killForeignListenersOnPort(port)
+}
+
+async function closeActiveApp(): Promise<void> {
+	if (!activeApp) return
+	const app = activeApp
+	activeApp = undefined
+	try {
+		await app.close()
+	} catch (error) {
+		const msg = error instanceof Error ? error.message : String(error)
+		logger.warn(`Error while closing Nest application: ${msg}`)
+	}
+}
+
+function registerProcessShutdown(port: number): void {
+	const shutdown = async (signal: string) => {
+		if (shuttingDown) return
+		shuttingDown = true
+		logger.log(`${signal}: closing server…`)
+		clearDevPortLock(port)
+		await closeActiveApp()
+		process.exit(0)
+	}
+
+	process.once("SIGTERM", () => void shutdown("SIGTERM"))
+	process.once("SIGINT", () => void shutdown("SIGINT"))
+	process.once("exit", () => clearDevPortLock(port))
 }
 
 /**
@@ -63,9 +234,8 @@ async function createApplication(): Promise<INestApplication> {
 /**
  * Start the application listener
  */
-async function startApplication(app: INestApplication): Promise<void> {
-	const port = env.PORT
-	const maxAttempts = env.NODE_ENV === "development" ? 12 : 1
+async function startApplication(app: INestApplication, port: number): Promise<void> {
+	const maxAttempts = env.NODE_ENV === "development" ? 8 : 1
 
 	for (let attempt = 1; attempt <= maxAttempts; attempt++) {
 		try {
@@ -75,7 +245,10 @@ async function startApplication(app: INestApplication): Promise<void> {
 			return
 		} catch (error) {
 			if (!isAddressInUseError(error) || attempt >= maxAttempts) throw error
-			const delayMs = attempt * 500
+
+			await releaseStaleDevListener(port)
+
+			const delayMs = Math.min(250 * attempt, 1500)
 			logger.warn(
 				`Port ${port} busy (watch reload); retrying in ${delayMs}ms (${attempt}/${maxAttempts})…`
 			)
@@ -88,10 +261,20 @@ async function startApplication(app: INestApplication): Promise<void> {
  * Bootstrap the application
  */
 export async function bootstrap(): Promise<void> {
+	const port = env.PORT
+
 	try {
-		const app = await createApplication()
-		await startApplication(app)
+		await releaseStaleDevListener(port)
+		await closeActiveApp()
+
+		activeApp = await createApplication()
+		registerProcessShutdown(port)
+
+		await startApplication(activeApp, port)
+		writeDevPortLock(port)
 	} catch (error) {
+		clearDevPortLock(port)
+		await closeActiveApp()
 		logger.error("Failed to bootstrap application", error)
 		process.exit(1)
 	}

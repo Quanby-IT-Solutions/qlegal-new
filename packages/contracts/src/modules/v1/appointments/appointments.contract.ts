@@ -224,17 +224,6 @@ export const appointmentsContract = {
 		.input(CreateMeetingPaymentInputSchema)
 		.output(CreateMeetingPaymentResultSchema),
 
-	simulateMeetingPayment: oc
-		.route({
-			method: "POST",
-			path: "/appointments/{id}/meeting-payment/simulate",
-			summary:
-				"Development only: mark meeting session payment succeeded (HitPay sandbox QRPH cannot be completed on hosted checkout)",
-			tags: ["Appointments"],
-		})
-		.input(AppointmentIdSchema)
-		.output(MeetingPaymentStatusSchema),
-
 	create: oc
 		.route({
 			method: "POST",

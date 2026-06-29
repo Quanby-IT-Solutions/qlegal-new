@@ -11,8 +11,16 @@ jest.mock("@/config/env.config", () => ({
 }))
 
 describe("resolveAltPayNetMdr", () => {
-	it("uses QR Ph flat fee by default", () => {
+	it("uses card MDR by default", () => {
 		expect(resolveAltPayNetMdr(null)).toEqual({
+			kind: "percent",
+			bps: 300,
+			label: "Card",
+		})
+	})
+
+	it("uses QR Ph flat fee when brand is QR Ph", () => {
+		expect(resolveAltPayNetMdr("QR Ph")).toEqual({
 			kind: "flat",
 			amountPhp: 15,
 			label: "QR Ph",
@@ -45,12 +53,20 @@ describe("resolveAltPayNetMdr", () => {
 })
 
 describe("computeMeetingPaymentBreakdown", () => {
-	it("applies QR Ph flat processing fee on top of convenience and VAT", () => {
+	it("applies card processing fee on top of convenience and VAT by default", () => {
 		const breakdown = computeMeetingPaymentBreakdown(1_000)
 		expect(breakdown.notarialFeePhp).toBe(1_000)
 		expect(breakdown.convenienceFeePhp).toBe(50)
+		expect(breakdown.processingFeePhp).toBe(32)
+		expect(breakdown.processingFeeLabel).toBe("Card · 3%")
+		expect(breakdown.vatPhp).toBe(130)
+		expect(breakdown.totalPhp).toBe(1_212)
+	})
+
+	it("applies QR Ph flat processing fee when brand is QR Ph", () => {
+		const breakdown = computeMeetingPaymentBreakdown(1_000, { paymentBrandLabel: "QR Ph" })
 		expect(breakdown.processingFeePhp).toBe(15)
-		expect(breakdown.processingFeeLabel).toBe("QR Ph · ₱15 flat")
+		expect(breakdown.processingFeeLabel).toBe("QR Ph · ₱15")
 		expect(breakdown.vatPhp).toBe(128)
 		expect(breakdown.totalPhp).toBe(1_193)
 	})

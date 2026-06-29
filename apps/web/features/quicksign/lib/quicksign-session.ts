@@ -4,9 +4,9 @@ import {
 	createInitialQuickSignState,
 	type FixtureFailure,
 	type NotarizationType,
-	type PlotFieldsState,
 	type QuickSignState,
 	type SignerPayload,
+	type WitnessPayload,
 	type WizardStep,
 } from "./fixtures"
 import { formatQuicksignProjectLabel } from "./quicksign-error"
@@ -33,11 +33,17 @@ function maxWizardStep(a: WizardStep, b: WizardStep): WizardStep {
 	return STEP_RANK[a] >= STEP_RANK[b] ? a : b
 }
 
-function stepFromProject(project: QuicksignProject): WizardStep {
+function stepFromProject(project: QuicksignProject, ienFromReview: boolean): WizardStep {
+	if (project.appointmentId) return "create_meeting"
 	if (!project.doconchainProjectUuid?.trim()) return "upload"
 	if (project.signatories.length === 0) return "assign_signer"
-	if (project.signingMode === "pre_signed" || project.plotCompletedAt) return "create_meeting"
-	return "plot_fields"
+	if (ienFromReview && project.signingMode !== "pre_signed" && !project.plotCompletedAt) {
+		return "assign_signer"
+	}
+	if (ienFromReview && project.signingMode === "pre_signed" && !project.appointmentId) {
+		return "assign_signer"
+	}
+	return "create_meeting"
 }
 
 export type PersistedQuicksignSession = {
@@ -47,8 +53,8 @@ export type PersistedQuicksignSession = {
 	sessionMode?: QuickSignState["sessionMode"]
 	step?: WizardStep
 	upload?: Omit<QuickSignState["upload"], "file">
-	plotFields?: PlotFieldsState
 	signer?: SignerPayload
+	witnesses?: WitnessPayload[]
 	documentTypeIds?: string[]
 	fixtureFailure?: FixtureFailure
 	meetingCreated?: boolean
@@ -112,8 +118,8 @@ export function savePersistedQuicksignSession(state: QuickSignState): void {
 			fileName: state.upload.fileName,
 			notarizationType: state.upload.notarizationType,
 		},
-		plotFields: state.plotFields,
 		signer: state.signer,
+		witnesses: state.witnesses,
 		documentTypeIds: state.documentTypeIds,
 		fixtureFailure: state.fixtureFailure,
 		meetingCreated: state.meetingCreated,
@@ -162,14 +168,14 @@ export function deriveWizardStepFromProject(
 ): WizardStep {
 	if (project.appointmentId) return "create_meeting"
 
-	let step = stepFromProject(project)
+	const ienFromReview = Boolean(
+		persisted?.projectId === project.id && (persisted.ienFromReview || persisted.reviewQueue)
+	)
+	let step = stepFromProject(project, ienFromReview)
 	if (persisted?.projectId !== project.id) return step
 
 	if (persisted.step) {
 		step = maxWizardStep(step, persisted.step)
-	}
-	if (persisted.plotFields?.confirmed && step === "plot_fields") {
-		step = "create_meeting"
 	}
 	return step
 }
@@ -207,8 +213,14 @@ export function buildQuickSignStateFromProject(
 	fixtureFailure: FixtureFailure
 ): QuickSignState {
 	const initial = createInitialQuickSignState()
-	const firstSignatory = project.signatories[0]
-	const signerFromDb = firstSignatory ? signerPayloadFromSignatory(firstSignatory) : initial.signer
+	const principalSignatory =
+		project.signatories.find(s => s.role === "principal") ?? project.signatories[0]
+	const signerFromDb = principalSignatory
+		? signerPayloadFromSignatory(principalSignatory)
+		: initial.signer
+	const witnessesFromDb = project.signatories
+		.filter(s => s.role === "witness")
+		.map(signerPayloadFromSignatory)
 	const usePersistedSigner =
 		persisted?.projectId === project.id &&
 		persisted.signer &&
@@ -228,18 +240,9 @@ export function buildQuickSignStateFromProject(
 	if (
 		isPreSignedReview &&
 		project.doconchainProjectUuid?.trim() &&
-		project.signatories.length > 0
-	) {
-		step = "create_meeting"
-	} else if (
-		ienFromReview &&
-		project.doconchainProjectUuid?.trim() &&
 		project.signatories.length > 0 &&
-		!project.plotCompletedAt &&
-		step !== "create_meeting"
+		project.appointmentId
 	) {
-		step = "plot_fields"
-	} else if (ienFromReview && project.plotCompletedAt) {
 		step = "create_meeting"
 	}
 
@@ -268,27 +271,13 @@ export function buildQuickSignStateFromProject(
 					: parseNotarizationType(project.description),
 		},
 		signer: usePersistedSigner ? { ...signerFromDb, ...persisted!.signer } : signerFromDb,
-		signerAdded: project.signatories.length > 0,
+		witnesses:
+			samePersisted && persisted?.witnesses?.length ? persisted.witnesses : witnessesFromDb,
+		signerAdded: Boolean(principalSignatory),
 		documentTypeIds:
 			samePersisted && persisted?.documentTypeIds?.length
 				? persisted.documentTypeIds
 				: projectDocumentTypeIds,
-		plotFields:
-			samePersisted && persisted.plotFields
-				? {
-						plotterOpened: persisted.plotFields.plotterOpened ?? false,
-						confirmed:
-							persisted.plotFields.confirmed ??
-							Boolean(project.plotCompletedAt || isPreSignedReview),
-						enpAlreadyPlotted:
-							persisted.plotFields.enpAlreadyPlotted ??
-							Boolean(project.plotCompletedAt || isPreSignedReview),
-					}
-				: {
-						plotterOpened: false,
-						confirmed: Boolean(project.plotCompletedAt || isPreSignedReview),
-						enpAlreadyPlotted: Boolean(project.plotCompletedAt || isPreSignedReview),
-					},
 		meetingCreated,
 		meeting: samePersisted && persisted.meeting ? persisted.meeting : initial.meeting,
 		clientJoinLink: samePersisted ? (persisted.clientJoinLink ?? "") : "",
@@ -340,12 +329,17 @@ export function mergeQuickSignStateFromProject(
 		reviewQueue: prev.reviewQueue ?? next.reviewQueue,
 		ienFromReview: prev.ienFromReview || next.ienFromReview,
 		sessionMode: prev.sessionMode,
+		signer:
+			prev.signer.email.trim() || prev.signer.firstName.trim() || prev.signer.lastName.trim()
+				? prev.signer
+				: next.signer,
+		witnesses:
+			prev.projectId !== project.id
+				? next.witnesses
+				: prev.witnesses.length
+					? prev.witnesses
+					: next.witnesses,
 		documentTypeIds: prev.documentTypeIds.length ? prev.documentTypeIds : next.documentTypeIds,
-		plotFields: {
-			plotterOpened: prev.plotFields.plotterOpened || next.plotFields.plotterOpened,
-			confirmed: prev.plotFields.confirmed || next.plotFields.confirmed,
-			enpAlreadyPlotted: prev.plotFields.enpAlreadyPlotted || next.plotFields.enpAlreadyPlotted,
-		},
 	}
 }
 
