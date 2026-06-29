@@ -14,12 +14,15 @@ import { MeetingPaymentQrCanvas } from "./meeting-payment-qr"
 interface EnbPrincipalHandoffPanelProps {
 	signUrl: string
 	principalLabel?: string
+	/** Screen-reader label for the QR canvas. Defaults to notarial book copy. */
+	qrLabel?: string
 }
 
-/** In-person handoff: QR + open link so principals can sign ENB without opening email. */
+/** In-person handoff: QR + open link so signers can complete signing without opening email. */
 export function EnbPrincipalHandoffPanel({
 	signUrl,
 	principalLabel = "the principal",
+	qrLabel,
 }: EnbPrincipalHandoffPanelProps) {
 	const [copied, setCopied] = React.useState(false)
 
@@ -61,7 +64,7 @@ export function EnbPrincipalHandoffPanel({
 
 			<MeetingPaymentQrCanvas
 				payload={signUrl}
-				label={`QR code for ${principalLabel} to sign the notarial book`}
+				label={qrLabel ?? `QR code for ${principalLabel} to sign the notarial book`}
 			/>
 
 			<div className="flex flex-col gap-2 sm:flex-row">

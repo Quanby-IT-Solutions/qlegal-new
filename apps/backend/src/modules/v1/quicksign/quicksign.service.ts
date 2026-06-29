@@ -1992,6 +1992,14 @@ export class QuicksignService {
 			}
 		)
 
+		const { signDocumentUrl, clientSignDocumentUrl, enpSignDocumentUrl } =
+			this.buildLinkedProjectSignUrls({
+				appointmentId,
+				documentFileId: row.documentFileObjectId,
+				isPreSigned,
+				lobbyUrl: clientJoinUrl,
+			})
+
 		return {
 			appointmentId,
 			quicksignProjectId: row.id,
@@ -1999,13 +2007,47 @@ export class QuicksignService {
 			documentFileId: row.documentFileObjectId,
 			clientJoinUrl,
 			enpJoinUrl,
-			signDocumentUrl: "",
-			clientSignDocumentUrl: "",
-			enpSignDocumentUrl: "",
+			signDocumentUrl,
+			clientSignDocumentUrl,
+			enpSignDocumentUrl,
 			principalSignerStatus,
 			witnessSignerStatuses,
 			signingComplete: isPreSigned || progress.signingComplete,
 			registrySynced: progress.registrySynced,
+		}
+	}
+
+	private buildLinkedProjectSignUrls(args: {
+		appointmentId: string
+		documentFileId: string
+		isPreSigned: boolean
+		lobbyUrl: string
+	}): {
+		signDocumentUrl: string
+		clientSignDocumentUrl: string
+		enpSignDocumentUrl: string
+	} {
+		if (args.isPreSigned) {
+			return {
+				signDocumentUrl: args.lobbyUrl,
+				clientSignDocumentUrl: args.lobbyUrl,
+				enpSignDocumentUrl: args.lobbyUrl,
+			}
+		}
+		const clientSignDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
+			args.appointmentId,
+			args.documentFileId,
+			"principal"
+		)
+		const enpSignDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
+			args.appointmentId,
+			args.documentFileId,
+			"enp"
+		)
+		return {
+			signDocumentUrl: clientSignDocumentUrl,
+			clientSignDocumentUrl,
+			enpSignDocumentUrl,
 		}
 	}
 
@@ -2035,6 +2077,28 @@ export class QuicksignService {
 			throwQuicksign("INVALID_STATE", "Add at least one signer before finalizing")
 		}
 		if (row.appointmentId) {
+			if (input.sessionMode === "in_person") {
+				const sharedAppointmentId = await this.resolveReviewQueueSharedAppointmentId(row.id)
+				if (sharedAppointmentId && sharedAppointmentId === row.appointmentId) {
+					if (row.signingMode !== "pre_signed" && !row.plotCompletedAt) {
+						throwQuicksign(
+							"INVALID_STATE",
+							"Plot signature fields for each signer before sending signing links"
+						)
+					}
+					if (row.signingMode !== "pre_signed") {
+						await this.ienAttestation.assertEnpAttestationBeforeFinalize(row.id, ctx.userId)
+					}
+					return this.finalizeProjectOnSharedReviewQueueAppointment(
+						ctx,
+						row,
+						signers,
+						input,
+						sharedAppointmentId
+					)
+				}
+			}
+
 			const [linkedApt] = await db
 				.select({ clientUserId: appointments.clientUserId })
 				.from(appointments)
