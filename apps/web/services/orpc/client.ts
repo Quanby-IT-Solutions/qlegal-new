@@ -32,10 +32,10 @@ const globalThisRef = globalThis as typeof globalThis & {
 const link = createOrpcLink()
 
 /** In dev, always rebuild the client so new @repo/contracts routes are picked up after package rebuild. */
-const reuseOrpcClient = process.env.NODE_ENV === "production" && globalThisRef.$orpc
+const reuseOrpcClient = env.NODE_ENV === "production" && globalThisRef.$orpc
 const baseOrpc = reuseOrpcClient ? globalThisRef.$orpc! : createORPCClient(link)
 
-if (process.env.NODE_ENV === "production") {
+if (env.NODE_ENV === "production") {
 	globalThisRef.$orpc = baseOrpc
 }
 
