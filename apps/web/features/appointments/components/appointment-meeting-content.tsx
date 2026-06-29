@@ -190,17 +190,44 @@ export function AppointmentMeetingContent({
 		if (!payload?.sessionRoomId) return undefined
 		const off = subscribeQlegalEvent("session:enb-signing", event => {
 			if (event.appointmentId !== appointmentId) return
-			void enbSigningQ.refetch()
+			void enbSigningQ.refetch().then(result => {
+				const status = result.data as MeetingEnbSigningStatus | undefined
+				if (status?.myPending?.length && status.status === "active") {
+					setEnbModalOpen(true)
+				}
+			})
 			void aptQ.refetch()
-			if (event.status === "active") {
-				setEnbModalOpen(true)
-			}
 			if (event.status === "completed" && isEnp) {
 				toast.success("All principals signed the ENB. You may end the session.")
 			}
 		})
 		return () => off()
 	}, [appointmentId, aptQ, enbSigningQ, isEnp, payload?.sessionRoomId])
+
+	React.useEffect(() => {
+		if (!payload?.sessionRoomId) return undefined
+		const off = subscribeQlegalEvent("session:meeting-signing-updated", event => {
+			if (event.appointmentId !== appointmentId) return
+			void enbSigningQ.refetch()
+			void aptQ.refetch()
+			void attachmentsQ.refetch()
+			if (event.documentFileObjectId) {
+				void queryClient.invalidateQueries({
+					queryKey: api.session.listMeetingDocumentSigners.key({
+						input: { meetingId: appointmentId, documentId: event.documentFileObjectId },
+					}),
+				})
+				void queryClient.invalidateQueries({
+					queryKey: api.session.listMeetingDocumentSignerAssignments.key({
+						input: { meetingId: appointmentId, documentId: event.documentFileObjectId },
+					}),
+				})
+			} else {
+				void queryClient.invalidateQueries({ queryKey: api.session.key() })
+			}
+		})
+		return () => off()
+	}, [appointmentId, aptQ, attachmentsQ, enbSigningQ, payload?.sessionRoomId, queryClient])
 
 	const enbSignedCount = enbSigningData?.signedCount ?? 0
 	const enbTotalRequests = enbSigningData?.totalRequests ?? 0

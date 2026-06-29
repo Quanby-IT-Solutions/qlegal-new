@@ -27,23 +27,11 @@ import { SessionsService } from "./sessions.service"
 		EventsModule,
 		ContentFilterModule,
 		FilesModule,
-		forwardRef(
-			() =>
-				// eslint-disable-next-line @typescript-eslint/no-require-imports
-				require("../ien-attestation/ien-attestation.module").IenAttestationModule
-		),
+		forwardRef(() => require("../ien-attestation/ien-attestation.module").IenAttestationModule),
 		NotarizedPdfDeliveryModule,
 		NotarizedPdfArchiveModule,
-		forwardRef(
-			() =>
-				// eslint-disable-next-line @typescript-eslint/no-require-imports
-				require("../appointments/appointments.module").AppointmentsModule
-		),
-		forwardRef(
-			() =>
-				// eslint-disable-next-line @typescript-eslint/no-require-imports
-				require("../quicksign/quicksign.module").QuicksignModule
-		),
+		forwardRef(() => require("../appointments/appointments.module").AppointmentsModule),
+		forwardRef(() => require("../quicksign/quicksign.module").QuicksignModule),
 		RegistryModule,
 	],
 	controllers: [

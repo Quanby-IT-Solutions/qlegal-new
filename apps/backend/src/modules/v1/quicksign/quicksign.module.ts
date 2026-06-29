@@ -16,25 +16,13 @@ import { QuicksignService } from "./quicksign.service"
 	imports: [
 		FilesModule,
 		EnpDocumentTypesModule,
-		forwardRef(
-			() =>
-				// eslint-disable-next-line @typescript-eslint/no-require-imports
-				require("../ien-attestation/ien-attestation.module").IenAttestationModule
-		),
+		forwardRef(() => require("../ien-attestation/ien-attestation.module").IenAttestationModule),
 		EventsModule,
 		RegistryModule,
 		NotarizedPdfDeliveryModule,
 		NotarizedPdfArchiveModule,
-		forwardRef(
-			() =>
-				// eslint-disable-next-line @typescript-eslint/no-require-imports
-				require("../appointments/appointments.module").AppointmentsModule
-		),
-		forwardRef(
-			() =>
-				// eslint-disable-next-line @typescript-eslint/no-require-imports
-				require("../sessions/sessions.module").SessionsModule
-		),
+		forwardRef(() => require("../appointments/appointments.module").AppointmentsModule),
+		forwardRef(() => require("../sessions/sessions.module").SessionsModule),
 	],
 	controllers: [QuicksignController, QuicksignNotarizedController],
 	providers: [QuicksignService, emailAdapterProvider],

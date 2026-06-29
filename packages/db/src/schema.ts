@@ -443,6 +443,39 @@ export const auditEvents = createTable(
 )
 
 // ============================================================================
+// CONTRACT COPILOT RUNS
+// ============================================================================
+
+export const contractCopilotRuns = createTable(
+	"contract_copilot_runs",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		subOrgId: t.text("sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
+		action: t.text("action").notNull().$type<"chat" | "create" | "revise" | "suggest" | "review">(),
+		status: t.text("status").notNull().$type<"success" | "fallback" | "error">(),
+		failureReason: t.text("failure_reason"),
+		inputJson: t.jsonb("input_json").notNull(),
+		outputJson: t.jsonb("output_json"),
+		model: t.text("model"),
+		tokensUsed: t.integer("tokens_used"),
+		riskLevel: t.text("risk_level").$type<"high" | "medium" | "low">(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("contract_copilot_runs_user_id_idx").on(t.userId),
+		index("contract_copilot_runs_sub_org_id_idx").on(t.subOrgId),
+	]
+)
+
+// ============================================================================
 // COMPLIANCE AUDIT — tamper-evident data-sharing access trail (GF-16, GF-26)
 // Electronic Notarization Data Sharing Guidelines
 // ============================================================================
@@ -923,7 +956,6 @@ export const quicksignProjects = createTable(
 		enpSigningInviteSentAt: t.timestamp("enp_signing_invite_sent_at"),
 		appointmentId: t
 			.text("appointment_id")
-			.unique()
 			.references(() => appointments.id, { onDelete: "set null" }),
 		expiresAt: t.timestamp("expires_at"),
 		completedAt: t.timestamp("completed_at"),
@@ -936,6 +968,7 @@ export const quicksignProjects = createTable(
 		index("quicksign_projects_enp_user_id_idx").on(t.enpUserId),
 		index("quicksign_projects_doconchain_uuid_idx").on(t.doconchainProjectUuid),
 		index("quicksign_projects_notarized_file_object_id_idx").on(t.notarizedFileObjectId),
+		index("quicksign_projects_appointment_id_idx").on(t.appointmentId),
 	]
 )
 
@@ -2083,6 +2116,7 @@ export const relations = defineRelations(
 		clientProfiles,
 		enpProfiles,
 		auditEvents,
+		contractCopilotRuns,
 		complianceAccessLog,
 		complianceExports,
 		maintenanceWindows,
@@ -2164,6 +2198,7 @@ export const relations = defineRelations(
 				from: r.users.id,
 				to: r.enpCommissions.enpUserId,
 			}),
+			contractCopilotRuns: r.many.contractCopilotRuns(),
 			issuedEnpCommissions: r.many.enpCommissions({
 				from: r.users.id,
 				to: r.enpCommissions.issuedByUserId,
@@ -2204,6 +2239,7 @@ export const relations = defineRelations(
 				from: r.subOrgs.ownerId,
 				to: r.users.id,
 			}),
+			contractCopilotRuns: r.many.contractCopilotRuns(),
 		},
 		fileObjects: {
 			subOrg: r.one.subOrgs({
@@ -2272,6 +2308,16 @@ export const relations = defineRelations(
 			}),
 			subOrg: r.one.subOrgs({
 				from: r.auditEvents.subOrgId,
+				to: r.subOrgs.id,
+			}),
+		},
+		contractCopilotRuns: {
+			user: r.one.users({
+				from: r.contractCopilotRuns.userId,
+				to: r.users.id,
+			}),
+			subOrg: r.one.subOrgs({
+				from: r.contractCopilotRuns.subOrgId,
 				to: r.subOrgs.id,
 			}),
 		},
@@ -2361,7 +2407,7 @@ export const relations = defineRelations(
 				from: r.appointments.id,
 				to: r.sessionRooms.appointmentId,
 			}),
-			quicksignProject: r.one.quicksignProjects({
+			quicksignProjects: r.many.quicksignProjects({
 				from: r.appointments.id,
 				to: r.quicksignProjects.appointmentId,
 			}),
@@ -2668,6 +2714,7 @@ export const schema = Object.assign(
 		clientProfiles,
 		enpProfiles,
 		auditEvents,
+		contractCopilotRuns,
 		complianceAccessLog,
 		complianceExports,
 		maintenanceWindows,

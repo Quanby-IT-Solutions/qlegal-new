@@ -25,6 +25,7 @@ export const clientNavItems: NavItem[] = [
 	{ label: "Signed", href: "/signed" as Route },
 	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
 	{ label: "Messages", href: "/messages" as Route },
+	{ label: "Contract Copilot", href: "/contract-copilot" as Route },
 ]
 
 export const enpNavItems: NavItem[] = [
@@ -35,6 +36,7 @@ export const enpNavItems: NavItem[] = [
 	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
 	{ label: "Legal Templates", href: "/legal-templates" as Route },
 	{ label: "Messages", href: "/messages" as Route },
+	{ label: "Contract Copilot", href: "/contract-copilot" as Route },
 ]
 
 export const adminNavItems: NavItem[] = [

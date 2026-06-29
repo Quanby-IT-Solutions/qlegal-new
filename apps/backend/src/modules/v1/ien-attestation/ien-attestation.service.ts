@@ -35,7 +35,6 @@ type AppointmentRow = typeof appointments.$inferSelect
 
 /** Breaks circular import with meeting-signers.service.ts at module load time. */
 const lazyMeetingSignersService = () =>
-	// eslint-disable-next-line @typescript-eslint/no-require-imports
 	require("../sessions/meeting-signers.service")
 		.MeetingSignersService as typeof import("../sessions/meeting-signers.service").MeetingSignersService
 

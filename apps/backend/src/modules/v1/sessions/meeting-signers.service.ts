@@ -40,6 +40,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { assertMeetingNotarizedPdfViewAllowed } from "@/modules/v1/appointments/lib/meeting-payment-gates"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
+import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 import type { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { completePreSignedDocumentSigning } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
@@ -55,13 +56,11 @@ type MeetingSignerRole = "notary" | "principal" | "witness"
 
 /** Breaks circular import with quicksign.service.ts at module load time. */
 const lazyQuicksignService = () =>
-	// eslint-disable-next-line @typescript-eslint/no-require-imports
 	require("../quicksign/quicksign.service")
 		.QuicksignService as typeof import("../quicksign/quicksign.service").QuicksignService
 
 /** Breaks circular import with ien-attestation.service.ts at module load time. */
 const lazyIenAttestationService = () =>
-	// eslint-disable-next-line @typescript-eslint/no-require-imports
 	require("../ien-attestation/ien-attestation.service")
 		.IenAttestationService as typeof import("../ien-attestation/ien-attestation.service").IenAttestationService
 
@@ -75,6 +74,7 @@ export class MeetingSignersService {
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly files: FilesService,
+		private readonly events: EventsService,
 		@Inject(forwardRef(lazyIenAttestationService))
 		private readonly ienAttestation: IenAttestationService,
 		private readonly registry: RegistryService,
@@ -1124,7 +1124,52 @@ export class MeetingSignersService {
 			}
 		}
 
+		await this.emitMeetingSigningUpdated(apt.id, documentId)
+
 		return { ok: true }
+	}
+
+	private async emitMeetingSigningUpdated(appointmentId: string, documentFileObjectId?: string) {
+		const payload = {
+			appointmentId,
+			...(documentFileObjectId ? { documentFileObjectId } : {}),
+		}
+
+		const [apt] = await db
+			.select({ clientUserId: appointments.clientUserId, enpUserId: appointments.enpUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+
+		const meetingSigners = await db
+			.select({ signerUserId: meetingSignatureRequests.signerUserId })
+			.from(meetingSignatureRequests)
+			.where(eq(meetingSignatureRequests.appointmentId, appointmentId))
+
+		const notifyUserIds = new Set<string>()
+		if (apt?.clientUserId) notifyUserIds.add(apt.clientUserId)
+		if (apt?.enpUserId) notifyUserIds.add(apt.enpUserId)
+		for (const row of meetingSigners) notifyUserIds.add(row.signerUserId)
+
+		const [room] = await db
+			.select({ id: sessionRooms.id })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+			.limit(1)
+		if (room) {
+			const guests = await db
+				.select({ userId: sessionRoomGuests.userId })
+				.from(sessionRoomGuests)
+				.where(eq(sessionRoomGuests.sessionRoomId, room.id))
+			for (const guest of guests) notifyUserIds.add(guest.userId)
+		}
+
+		for (const userId of notifyUserIds) {
+			this.events.emitToUser(userId, "session:meeting-signing-updated", payload)
+		}
+		if (room) {
+			this.events.emitToSession(room.id, "session:meeting-signing-updated", payload)
+		}
 	}
 
 	private assertAuthenticated(

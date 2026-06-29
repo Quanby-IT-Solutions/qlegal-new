@@ -16,21 +16,13 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 @Module({
 	imports: [
 		EventsModule,
-		forwardRef(
-			() =>
-				// eslint-disable-next-line @typescript-eslint/no-require-imports
-				require("../ien-attestation/ien-attestation.module").IenAttestationModule
-		),
+		forwardRef(() => require("../ien-attestation/ien-attestation.module").IenAttestationModule),
 		EnpDocumentTypesModule,
 		FilesModule,
 		HitpayModule,
 		TlpeModule,
 		RegistryModule,
-		forwardRef(
-			() =>
-				// eslint-disable-next-line @typescript-eslint/no-require-imports
-				require("../sessions/sessions.module").SessionsModule
-		),
+		forwardRef(() => require("../sessions/sessions.module").SessionsModule),
 	],
 	controllers: [AppointmentsController, MeetingDocumentsController],
 	providers: [AppointmentsService, AppointmentsCanStartCron, emailAdapterProvider],
