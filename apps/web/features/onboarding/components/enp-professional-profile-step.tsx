@@ -19,11 +19,13 @@ import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-
 
 export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }) {
 	const update = useUpdateAuthProfileMutation()
+	const [namePrefix, setNamePrefix] = React.useState(profile.namePrefix ?? "")
 	const [phone, setPhone] = React.useState(profile.phone ?? "")
 	const [displayName, setDisplayName] = React.useState(profile.name ?? "")
 	const [localErr, setLocalErr] = React.useState<string | null>(null)
 
 	React.useEffect(() => {
+		setNamePrefix(profile.namePrefix ?? "")
 		setPhone(profile.phone ?? "")
 		setDisplayName(profile.name ?? "")
 	}, [profile])
@@ -43,6 +45,7 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 		void update
 			.mutateAsync({
 				name: displayName.trim(),
+				namePrefix: namePrefix.trim() || undefined,
 				phone: trimmedPhone,
 			})
 			.then(() => toast.success("Practice profile saved"))
@@ -54,11 +57,21 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 			<CardHeader className="space-y-1">
 				<CardTitle className="text-xl">Practice profile</CardTitle>
 				<CardDescription>
-					Add your full name and phone number before the certification course. Complete identity
-					verification anytime from Profile.
+					Add your name, optional prefix, and phone number before the certification course.
+					Complete identity verification anytime from Profile.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="grid gap-5">
+				<div className="space-y-2">
+					<Label htmlFor="name-prefix">Prefix (optional)</Label>
+					<Input
+						id="name-prefix"
+						placeholder="e.g. Atty., Atty. / ENP"
+						value={namePrefix}
+						onChange={e => setNamePrefix(e.target.value)}
+						autoComplete="honorific-prefix"
+					/>
+				</div>
 				<div className="space-y-2">
 					<Label htmlFor="full-name">Full name</Label>
 					<Input
