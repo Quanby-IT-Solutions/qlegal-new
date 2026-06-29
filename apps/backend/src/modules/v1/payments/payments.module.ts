@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common"
 
 import { HitpayModule } from "@/services/hitpay/hitpay.module"
 import { TlpeModule } from "@/services/tlpe/tlpe.module"
+import { VisaSrcModule } from "@/services/visa-src/visa-src.module"
 
 import { EventsModule } from "../events/events.module"
 import { PaymentHitpayWebhookController } from "./payment-hitpay-webhook.controller"
@@ -18,7 +19,7 @@ import { PaymentsController } from "./payments.controller"
 import { PaymentsService } from "./payments.service"
 
 @Module({
-	imports: [HitpayModule, TlpeModule, EventsModule],
+	imports: [HitpayModule, TlpeModule, VisaSrcModule, EventsModule],
 	controllers: [
 		PaymentsController,
 		PaymentWebhookController,

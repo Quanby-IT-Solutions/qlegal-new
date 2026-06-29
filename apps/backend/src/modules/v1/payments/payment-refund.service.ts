@@ -11,6 +11,8 @@ import { EventsService } from "@/modules/v1/events/events.service"
 import { resolveTlpeUndoTransactionId } from "@/services/tlpe/tlpe-sync-transaction-ids"
 import { isTlpeRefundOrReversalSucceeded } from "@/services/tlpe/tlpe-status"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
+import { VisaSrcService } from "@/services/visa-src/visa-src.service"
+import { visaSrcDevSimulateEnabled } from "@/services/visa-src/visa-src.client"
 import type { TlpeUndoPaymentResult } from "@/services/tlpe/tlpe-refund"
 
 import { preferredTlpeUndoAction } from "./lib/payment-settlement"
@@ -60,6 +62,7 @@ export class PaymentRefundService {
 
 	constructor(
 		private readonly tlpe: TlpeService,
+		private readonly visaSrc: VisaSrcService,
 		private readonly events: EventsService
 	) {}
 
@@ -89,10 +92,7 @@ export class PaymentRefundService {
 		}
 	}
 
-	private async resolveRefundableTlpeTransactionId(intent: PaymentRow): Promise<string> {
-		if (intent.provider !== "tlpe") {
-			throw new ORPCError("BAD_REQUEST", { message: "Only TLPE payments can be refunded" })
-		}
+	private async assertRefundablePayment(intent: PaymentRow): Promise<void> {
 		if (intent.status === "refunded") {
 			throw new ORPCError("BAD_REQUEST", { message: "Payment is already refunded" })
 		}
@@ -101,9 +101,16 @@ export class PaymentRefundService {
 		}
 		if (intent.paidViaAdminOverride) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Admin override payments cannot be refunded via TLPE",
+				message: "Admin override payments cannot be refunded via payment provider",
 			})
 		}
+	}
+
+	private async resolveRefundableTlpeTransactionId(intent: PaymentRow): Promise<string> {
+		if (intent.provider !== "tlpe") {
+			throw new ORPCError("BAD_REQUEST", { message: "Only TLPE payments can use TLPE refund APIs" })
+		}
+		await this.assertRefundablePayment(intent)
 
 		let transactionId = resolveTlpeUndoTransactionId({
 			externalId: intent.externalId,
@@ -139,6 +146,31 @@ export class PaymentRefundService {
 		return transactionId
 	}
 
+	private resolveVisaSrcAcquirerReference(intent: PaymentRow): string | null {
+		const meta =
+			intent.metadata && typeof intent.metadata === "object"
+				? (intent.metadata as Record<string, unknown>)
+				: {}
+		const fromMeta = meta.acquirerReference
+		if (typeof fromMeta === "string" && fromMeta.trim()) return fromMeta.trim()
+		if (intent.externalId?.trim()) return intent.externalId.trim()
+		return null
+	}
+
+	private async assertRefundableIntent(intent: PaymentRow): Promise<void> {
+		if (intent.provider === "tlpe") {
+			await this.resolveRefundableTlpeTransactionId(intent)
+			return
+		}
+		if (intent.provider === "visa_src") {
+			await this.assertRefundablePayment(intent)
+			return
+		}
+		throw new ORPCError("BAD_REQUEST", {
+			message: `Refunds are not supported for provider "${intent.provider}"`,
+		})
+	}
+
 	async listRefundRequests(filter?: {
 		status?: "pending_approval" | "all"
 	}): Promise<PaymentRefundRequestDto[]> {
@@ -162,7 +194,7 @@ export class PaymentRefundService {
 		appointmentStatusBeforeCancel: "pending" | "quote_sent" | "confirmed"
 	}): Promise<PaymentRefundRequestDto | null> {
 		try {
-			await this.resolveRefundableTlpeTransactionId(input.paymentIntent)
+			await this.assertRefundableIntent(input.paymentIntent)
 		} catch {
 			return null
 		}
@@ -364,6 +396,10 @@ export class PaymentRefundService {
 		trigger: "admin_direct" | "admin_approved_request"
 		refundRequestId?: string
 	}): Promise<{ intent: PaymentRow; attemptStatus: "succeeded" | "pending" | "failed" }> {
+		if (input.intent.provider === "visa_src") {
+			return this.executeVisaSrcRefund(input)
+		}
+
 		if (!this.tlpe.isConfigured()) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "TLPE is not configured" })
 		}
@@ -445,6 +481,92 @@ export class PaymentRefundService {
 		}
 
 		return { intent: input.intent, attemptStatus: "pending" }
+	}
+
+	private async executeVisaSrcRefund(input: {
+		intent: PaymentRow
+		reason: string
+		actorUserId: string
+		trigger: "admin_direct" | "admin_approved_request"
+		refundRequestId?: string
+	}): Promise<{ intent: PaymentRow; attemptStatus: "succeeded" | "pending" | "failed" }> {
+		await this.assertRefundablePayment(input.intent)
+		if (!this.visaSrc.isEnabled()) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Visa Click to Pay is not enabled",
+			})
+		}
+
+		const acquirerReference = this.resolveVisaSrcAcquirerReference(input.intent)
+		const refund = await this.visaSrc.refundPayment({
+			intentId: input.intent.id,
+			amountPhp: input.intent.amount,
+			acquirerReference,
+			reason: input.reason,
+		})
+
+		const now = new Date()
+		const attemptStatus: "succeeded" | "failed" = refund.succeeded ? "succeeded" : "failed"
+		await db.insert(paymentRefundAttempts).values({
+			paymentIntentId: input.intent.id,
+			refundRequestId: input.refundRequestId ?? null,
+			kind: "refund",
+			amountPhp: input.intent.amount,
+			reason: input.reason,
+			tlpeTransactionId: acquirerReference ?? input.intent.id,
+			tlpeStatusCode: attemptStatus === "succeeded" ? "OK" : "FAILED",
+			tlpeStatusDescription: refund.statusDescription,
+			status: attemptStatus,
+			actorUserId: input.actorUserId,
+			trigger: input.trigger,
+			createdAt: now,
+		})
+
+		if (!refund.succeeded) {
+			if (visaSrcDevSimulateEnabled()) {
+				this.log.warn(
+					`Visa SRC refund failed for intent ${input.intent.id}; completing local dev refund fallback`
+				)
+				const [updated] = await db
+					.update(paymentIntents)
+					.set({
+						status: "refunded",
+						refundedAt: now,
+						refundReason: input.reason,
+						settlementStatus: "not_applicable",
+						settlementDueAt: null,
+						updatedAt: now,
+					})
+					.where(eq(paymentIntents.id, input.intent.id))
+					.returning()
+				if (!updated) {
+					throw new ORPCError("INTERNAL_SERVER_ERROR", {
+						message: "Failed to update payment intent",
+					})
+				}
+				return { intent: updated, attemptStatus: "succeeded" }
+			}
+			throw new ORPCError("BAD_REQUEST", {
+				message: refund.statusDescription || "Visa Click to Pay refund failed",
+			})
+		}
+
+		const [updated] = await db
+			.update(paymentIntents)
+			.set({
+				status: "refunded",
+				refundedAt: now,
+				refundReason: input.reason,
+				settlementStatus: "not_applicable",
+				settlementDueAt: null,
+				updatedAt: now,
+			})
+			.where(eq(paymentIntents.id, input.intent.id))
+			.returning()
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to update payment intent" })
+		}
+		return { intent: updated, attemptStatus: "succeeded" }
 	}
 
 	async syncPendingRefundAttempts(): Promise<number> {

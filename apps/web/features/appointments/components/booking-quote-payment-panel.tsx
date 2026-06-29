@@ -22,6 +22,8 @@ import {
 	MeetingPaymentBrandPicker,
 	MeetingPaymentLinkDisplay,
 } from "@/features/appointments/components/meeting/meeting-payment-panel"
+import { VisaClickToPayCheckout } from "@/features/payments/components/visa-click-to-pay-checkout"
+import { isVisaClickToPayBrand } from "@/features/payments/lib/visa-click-to-pay-brand"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
@@ -103,7 +105,13 @@ export function BookingQuotePaymentPanel({
 		onPaid?.()
 	}, [appointmentId, onPaid, paid, queryClient])
 
-	const useLiveCheckout = enabled && !paid && brands.length > 0
+	const selectedBrand = React.useMemo(
+		() => brands.find(brand => brand.label === selectedBrandLabel) ?? null,
+		[brands, selectedBrandLabel]
+	)
+	const visaClickToPaySelected = selectedBrand ? isVisaClickToPayBrand(selectedBrand) : false
+
+	const useLiveCheckout = enabled && !paid && brands.length > 0 && !visaClickToPaySelected
 	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
 		enabled: useLiveCheckout,
 		selectedBrandLabel,
@@ -174,7 +182,15 @@ export function BookingQuotePaymentPanel({
 				</p>
 			) : null}
 
-			{linkReady && paymentUrl ? (
+			{visaClickToPaySelected ? (
+				<VisaClickToPayCheckout
+					appointmentId={appointmentId}
+					paymentStatus={status}
+					onPaid={onPaid}
+				/>
+			) : null}
+
+			{!visaClickToPaySelected && linkReady && paymentUrl ? (
 				<MeetingPaymentLinkDisplay
 					paymentUrl={paymentUrl}
 					brandLabel={activeBrandLabel ?? selectedBrandLabel}

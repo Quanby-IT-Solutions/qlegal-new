@@ -4,7 +4,7 @@ import { tlpeConfigured } from "@/services/tlpe/tlpe.client"
 import type { TlpeService } from "@/services/tlpe/tlpe.service"
 import { env } from "@/config/env.config"
 
-export type MeetingPaymentProviderName = "hitpay" | "tlpe"
+export type MeetingPaymentProviderName = "hitpay" | "tlpe" | "visa_src"
 
 export function getMeetingPaymentProvider(): MeetingPaymentProviderName {
 	const raw = env.MEETING_PAYMENT_PROVIDER?.trim().toLowerCase()
@@ -19,7 +19,9 @@ export function isMeetingPaymentProviderConfigured(
 }
 
 export function meetingPaymentProviderLabel(provider: MeetingPaymentProviderName): string {
-	return provider === "hitpay" ? "HitPay" : "AltPayNet TLPE"
+	if (provider === "hitpay") return "HitPay"
+	if (provider === "visa_src") return "Visa Click to Pay"
+	return "AltPayNet TLPE"
 }
 
 export interface MeetingProviderServices {

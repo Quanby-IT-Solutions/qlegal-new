@@ -16,6 +16,8 @@ import {
 	AppointmentListResponseSchema,
 	AppointmentSchema,
 	BookingQuotePaymentStatusSchema,
+	CompleteVisaSrcPaymentInputSchema,
+	CompleteVisaSrcPaymentResultSchema,
 	CreateAppointmentSchema,
 	CreateBookingQuotePaymentInputSchema,
 	CreateBookingQuotePaymentResultSchema,
@@ -40,6 +42,18 @@ import {
 	ResolvedBookingInviteSchema,
 	RotateBookingInviteResponseSchema,
 	SendBookingQuoteSchema,
+	VisaSrcCompleteValidationInputSchema,
+	VisaSrcCompleteValidationResultSchema,
+	VisaSrcIdentityLookupInputSchema,
+	VisaSrcIdentityLookupResultSchema,
+	VisaSrcInitiateValidationInputSchema,
+	VisaSrcInitiateValidationResultSchema,
+	VisaSrcCheckoutInputSchema,
+	VisaSrcCheckoutResultSchema,
+	VisaSrcEnrollCardInputSchema,
+	VisaSrcEnrollCardResultSchema,
+	VisaSrcPrepareProfileInputSchema,
+	VisaSrcPrepareProfileResultSchema,
 	UpdateAppointmentStatusSchema,
 	UpdateMeetingDocumentFeeInputSchema,
 } from "./appointments.schema.js"
@@ -293,6 +307,76 @@ export const appointmentsContract = {
 		})
 		.input(CreateBookingQuotePaymentInputSchema)
 		.output(CreateBookingQuotePaymentResultSchema),
+
+	visaSrcIdentityLookup: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment/visa-src/identity-lookup",
+			summary: "Visa Click to Pay identity lookup for booking quote checkout",
+			tags: ["Appointments"],
+		})
+		.input(VisaSrcIdentityLookupInputSchema)
+		.output(VisaSrcIdentityLookupResultSchema),
+
+	visaSrcInitiateValidation: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment/visa-src/validation/initiate",
+			summary: "Visa Click to Pay: send OTP for identity validation",
+			tags: ["Appointments"],
+		})
+		.input(VisaSrcInitiateValidationInputSchema)
+		.output(VisaSrcInitiateValidationResultSchema),
+
+	visaSrcCompleteValidation: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment/visa-src/validation/complete",
+			summary: "Visa Click to Pay: verify OTP and obtain idToken",
+			tags: ["Appointments"],
+		})
+		.input(VisaSrcCompleteValidationInputSchema)
+		.output(VisaSrcCompleteValidationResultSchema),
+
+	visaSrcPrepareProfile: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment/visa-src/prepare-profile",
+			summary: "Visa Click to Pay profile prepare for booking quote checkout",
+			tags: ["Appointments"],
+		})
+		.input(VisaSrcPrepareProfileInputSchema)
+		.output(VisaSrcPrepareProfileResultSchema),
+
+	visaSrcEnrollCard: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment/visa-src/enroll-card",
+			summary: "Visa Click to Pay: enroll a new card (POST /cards)",
+			tags: ["Appointments"],
+		})
+		.input(VisaSrcEnrollCardInputSchema)
+		.output(VisaSrcEnrollCardResultSchema),
+
+	visaSrcCheckout: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment/visa-src/checkout",
+			summary: "Visa Click to Pay: POST /transaction/credentials checkout",
+			tags: ["Appointments"],
+		})
+		.input(VisaSrcCheckoutInputSchema)
+		.output(VisaSrcCheckoutResultSchema),
+
+	completeVisaSrcPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment/visa-src/complete",
+			summary: "Complete Visa Click to Pay checkout after SDK authorization payload",
+			tags: ["Appointments"],
+		})
+		.input(CompleteVisaSrcPaymentInputSchema)
+		.output(CompleteVisaSrcPaymentResultSchema),
 
 	declineBookingQuote: oc
 		.route({

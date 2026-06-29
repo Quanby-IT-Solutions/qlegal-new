@@ -86,6 +86,23 @@ export const env = createEnv({
 		/** Certified true copy fee in PHP before convenience/VAT (online payments via AltPayNet). */
 		CTC_FEE_PHP: z.coerce.number().int().positive().default(150),
 
+		/** Visa Click to Pay (EMV SRC). Sandbox: https://sandbox.api.visa.com */
+		VISA_SRC_ENABLED: z.enum(["true", "false"]).default("false"),
+		VISA_SRC_API_KEY: z.string().optional(),
+		VISA_SRC_SHARED_SECRET: z.string().optional(),
+		VISA_SRC_BASE_URL: z.string().url().optional(),
+		VISA_SRC_CLIENT_ID: z.string().optional(),
+		VISA_SRC_DPA_ID: z.string().optional(),
+		VISA_SRC_ACQUIRER_MERCHANT_ID: z.string().optional(),
+		VISA_SRC_ACQUIRER_BIN: z.string().optional(),
+		/** Directory containing Visa VDC sandbox asset key .txt files (gitignored). */
+		VISA_SRC_SANDBOX_KEYS_DIR: z.string().optional(),
+		VISA_SRC_SANDBOX_PAN_ENCRYPTION_KEY_PATH: z.string().optional(),
+		VISA_SRC_SANDBOX_PAYLOAD_DECRYPTION_KEY_PATH: z.string().optional(),
+		VISA_SRC_SANDBOX_PAYLOAD_SIGNING_KEY_PATH: z.string().optional(),
+		/** When true in development, stub Visa SRC identity/checkout/acquirer without live credentials. */
+		VISA_SRC_DEV_SIMULATE_AUTH: z.enum(["true", "false"]).optional(),
+
 		/** AltPayNet TLPE (Easy Payment Link). Test: https://test-api.tlpe.io */
 		TLPE_AUTHORIZATION: z.string().optional(),
 		TLPE_SECRET: z.string().optional(),

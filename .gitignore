@@ -12,6 +12,7 @@ next-env.d.ts
 
 # nest.js
 apps/backend/src/metadata.ts
+apps/backend/visa-sandbox-assets/
 
 # nitro
 .nitro/

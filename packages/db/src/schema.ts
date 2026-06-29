@@ -593,7 +593,7 @@ export const paymentIntents = createTable(
 			.text("provider")
 			.notNull()
 			.default("stub")
-			.$type<"stub" | "paymongo" | "hitpay" | "tlpe">(),
+			.$type<"stub" | "paymongo" | "hitpay" | "tlpe" | "visa_src">(),
 		appointmentId: t
 			.text("appointment_id")
 			.references(() => appointments.id, { onDelete: "set null" }),
