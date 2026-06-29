@@ -17,6 +17,7 @@ import {
 	Settings01FreeIcons,
 	Shield01FreeIcons,
 	SignatureFreeIcons,
+	SparklesIcon,
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -103,6 +104,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/signed": SignatureFreeIcons,
 	"/enb-access": Shield01FreeIcons,
 	"/messages": Message01FreeIcons,
+	"/contract-copilot": SparklesIcon,
 }
 
 function ClientSectionLabel({ children }: { children: React.ReactNode }) {

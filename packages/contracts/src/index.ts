@@ -8,6 +8,46 @@ export * from "./contracts.js"
 
 // Re-export useful types from @orpc packages for convenience
 export type { ContractRouter } from "@orpc/contract"
+export {
+	CONTRACT_COPILOT_DISCLAIMER,
+	ContractCopilotAlternativeSchema,
+	ChatContractCopilotAttachmentSchema,
+	ContractCopilotDisclaimerResultSchema,
+	ContractCopilotFindingSchema,
+	ContractCopilotIntentSchema,
+	ContractCopilotRiskSchema,
+	ContractCopilotToneSchema,
+	ChatContractCopilotHistoryMessageSchema,
+	ChatContractCopilotInputSchema,
+	ChatContractCopilotResultSchema,
+	CreateContractCopilotInputSchema,
+	CreateContractCopilotResultSchema,
+	ReviewContractCopilotInputSchema,
+	ReviewContractCopilotResultSchema,
+	ReviseContractCopilotInputSchema,
+	ReviseContractCopilotResultSchema,
+	SuggestContractCopilotInputSchema,
+	SuggestContractCopilotResultSchema,
+} from "./modules/v1/contract-copilot/contract-copilot.schema.js"
+export type {
+	ContractCopilotAlternative,
+	ContractCopilotFinding,
+	ContractCopilotIntent,
+	ContractCopilotRisk,
+	ContractCopilotTone,
+	ChatContractCopilotAttachment,
+	ChatContractCopilotHistoryMessage,
+	ChatContractCopilotInput,
+	ChatContractCopilotResult,
+	CreateContractCopilotInput,
+	CreateContractCopilotResult,
+	ReviewContractCopilotInput,
+	ReviewContractCopilotResult,
+	ReviseContractCopilotInput,
+	ReviseContractCopilotResult,
+	SuggestContractCopilotInput,
+	SuggestContractCopilotResult,
+} from "./modules/v1/contract-copilot/contract-copilot.schema.js"
 export type {
 	LegalTemplateDraft,
 	TemplateId,

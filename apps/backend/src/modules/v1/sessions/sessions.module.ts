@@ -29,20 +29,15 @@ import { SessionsService } from "./sessions.service"
 		FilesModule,
 		forwardRef(
 			() =>
-				// eslint-disable-next-line @typescript-eslint/no-require-imports
 				require("../ien-attestation/ien-attestation.module").IenAttestationModule
 		),
 		NotarizedPdfDeliveryModule,
 		NotarizedPdfArchiveModule,
 		forwardRef(
-			() =>
-				// eslint-disable-next-line @typescript-eslint/no-require-imports
-				require("../appointments/appointments.module").AppointmentsModule
+			() => require("../appointments/appointments.module").AppointmentsModule
 		),
 		forwardRef(
-			() =>
-				// eslint-disable-next-line @typescript-eslint/no-require-imports
-				require("../quicksign/quicksign.module").QuicksignModule
+			() => require("../quicksign/quicksign.module").QuicksignModule
 		),
 		RegistryModule,
 	],

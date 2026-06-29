@@ -18,7 +18,6 @@ import { QuicksignService } from "./quicksign.service"
 		EnpDocumentTypesModule,
 		forwardRef(
 			() =>
-				// eslint-disable-next-line @typescript-eslint/no-require-imports
 				require("../ien-attestation/ien-attestation.module").IenAttestationModule
 		),
 		EventsModule,
@@ -26,14 +25,10 @@ import { QuicksignService } from "./quicksign.service"
 		NotarizedPdfDeliveryModule,
 		NotarizedPdfArchiveModule,
 		forwardRef(
-			() =>
-				// eslint-disable-next-line @typescript-eslint/no-require-imports
-				require("../appointments/appointments.module").AppointmentsModule
+			() => require("../appointments/appointments.module").AppointmentsModule
 		),
 		forwardRef(
-			() =>
-				// eslint-disable-next-line @typescript-eslint/no-require-imports
-				require("../sessions/sessions.module").SessionsModule
+			() => require("../sessions/sessions.module").SessionsModule
 		),
 	],
 	controllers: [QuicksignController, QuicksignNotarizedController],

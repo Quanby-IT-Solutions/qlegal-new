@@ -47,7 +47,11 @@ export function getBubbleBorderRadius(
 }
 
 function ChatList({ children, className }: { children: React.ReactNode; className?: string }) {
-	return <div className={cn("space-y-1 pb-3", className)}>{children}</div>
+	return (
+		<div className={cn("mx-auto flex w-full max-w-3xl flex-col gap-0 pb-4", className)}>
+			{children}
+		</div>
+	)
 }
 
 type ChatBubbleProps = {
@@ -72,7 +76,7 @@ function ChatBubble({
 	const inner = (
 		<div
 			className={cn(
-				"flex max-w-[70%] items-start gap-2",
+				"flex max-w-[85%] items-start gap-2 sm:max-w-[78%] lg:max-w-[70%]",
 				variant === "sent" && "flex-row-reverse",
 				onClick && "cursor-pointer"
 			)}
@@ -119,7 +123,7 @@ function ChatBubbleAvatar({ src, fallback, showAvatar = true, className }: ChatB
 		<Avatar className={cn("size-7 shrink-0", className)}>
 			<AvatarImage src={src} />
 			<AvatarFallback className="bg-primary text-primary-foreground text-[10px]">
-				{fallback}
+				{fallback ?? "?"}
 			</AvatarFallback>
 		</Avatar>
 	)
@@ -151,8 +155,10 @@ function ChatBubbleMessage({ children, typing = false, className }: ChatBubbleMe
 	return (
 		<div
 			className={cn(
-				"px-3 py-1.5 text-xs leading-relaxed",
-				variant === "sent" ? "bg-primary text-primary-foreground" : "bg-muted",
+				"px-3.5 py-2 text-sm leading-relaxed shadow-xs",
+				variant === "sent"
+					? "bg-primary text-primary-foreground"
+					: "bg-background text-foreground border",
 				borderRadius,
 				className
 			)}
@@ -190,8 +196,32 @@ type ChatTimeSeparatorProps = {
 
 function ChatTimeSeparator({ children, className }: ChatTimeSeparatorProps) {
 	return (
-		<div className={cn("flex items-center justify-center py-2", className)}>
-			<span className="text-muted-foreground text-[10px]">{children}</span>
+		<div className={cn("flex items-center justify-center py-3", className)}>
+			<span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[10px]">
+				{children}
+			</span>
+		</div>
+	)
+}
+
+type ChatEmptyStateProps = {
+	title: string
+	description?: string
+	children?: React.ReactNode
+	className?: string
+}
+
+function ChatEmptyState({ title, description, children, className }: ChatEmptyStateProps) {
+	return (
+		<div
+			className={cn(
+				"text-muted-foreground flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-sm",
+				className
+			)}
+		>
+			<p className="text-foreground text-sm font-medium">{title}</p>
+			{description ? <p className="max-w-sm text-xs">{description}</p> : null}
+			{children}
 		</div>
 	)
 }
@@ -202,5 +232,6 @@ export const Chat = {
 	BubbleAvatar: ChatBubbleAvatar,
 	BubbleMessage: ChatBubbleMessage,
 	BubbleTimestamp: ChatBubbleTimestamp,
+	EmptyState: ChatEmptyState,
 	TimeSeparator: ChatTimeSeparator,
 }

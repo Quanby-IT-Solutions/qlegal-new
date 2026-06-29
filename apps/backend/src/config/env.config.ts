@@ -217,6 +217,26 @@ export const env = createEnv({
 			.max(24 * 60 * 60_000)
 			.default(60 * 60_000),
 
+		/** AI Contract Copilot: direct server-side OpenAI access. Unset uses local fixtures. */
+		CONTRACT_COPILOT_OPENAI_API_KEY: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().optional()
+		),
+		CONTRACT_COPILOT_OPENAI_MODEL: z.string().min(1).default("gpt-4o-mini"),
+		CONTRACT_COPILOT_OPENAI_TIMEOUT_MS: z.coerce
+			.number()
+			.int()
+			.min(1_000)
+			.max(120_000)
+			.default(30_000),
+		CONTRACT_COPILOT_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
+		CONTRACT_COPILOT_RATE_LIMIT_WINDOW_MS: z.coerce
+			.number()
+			.int()
+			.min(60_000)
+			.max(24 * 60 * 60_000)
+			.default(60 * 60_000),
+
 		/** G1: POST /verify/document — max requests per client IP per minute. */
 		VERIFY_DOCUMENT_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).max(1000).default(20),
 

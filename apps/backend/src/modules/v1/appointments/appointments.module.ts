@@ -18,7 +18,6 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 		EventsModule,
 		forwardRef(
 			() =>
-				// eslint-disable-next-line @typescript-eslint/no-require-imports
 				require("../ien-attestation/ien-attestation.module").IenAttestationModule
 		),
 		EnpDocumentTypesModule,
@@ -27,9 +26,7 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 		TlpeModule,
 		RegistryModule,
 		forwardRef(
-			() =>
-				// eslint-disable-next-line @typescript-eslint/no-require-imports
-				require("../sessions/sessions.module").SessionsModule
+			() => require("../sessions/sessions.module").SessionsModule
 		),
 	],
 	controllers: [AppointmentsController, MeetingDocumentsController],

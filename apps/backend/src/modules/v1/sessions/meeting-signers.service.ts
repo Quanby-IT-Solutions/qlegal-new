@@ -55,13 +55,11 @@ type MeetingSignerRole = "notary" | "principal" | "witness"
 
 /** Breaks circular import with quicksign.service.ts at module load time. */
 const lazyQuicksignService = () =>
-	// eslint-disable-next-line @typescript-eslint/no-require-imports
 	require("../quicksign/quicksign.service")
 		.QuicksignService as typeof import("../quicksign/quicksign.service").QuicksignService
 
 /** Breaks circular import with ien-attestation.service.ts at module load time. */
 const lazyIenAttestationService = () =>
-	// eslint-disable-next-line @typescript-eslint/no-require-imports
 	require("../ien-attestation/ien-attestation.service")
 		.IenAttestationService as typeof import("../ien-attestation/ien-attestation.service").IenAttestationService
 
