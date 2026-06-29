@@ -57,8 +57,8 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 			<CardHeader className="space-y-1">
 				<CardTitle className="text-xl">Practice profile</CardTitle>
 				<CardDescription>
-					Add your name, optional prefix, and phone number before the certification course.
-					Complete identity verification anytime from Profile.
+					Add your name, optional prefix, and phone number before the certification course. Complete
+					identity verification anytime from Profile.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="grid gap-5">
