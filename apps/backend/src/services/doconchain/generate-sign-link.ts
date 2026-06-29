@@ -25,8 +25,12 @@ export async function generateDoconchainSignLink(
 	for (let i = 0; i < tokenCandidates.length; i++) {
 		const tokenEmail = tokenCandidates[i]!
 		try {
-			const token = await dc.getAccessToken(tokenEmail, { allowOrgFallback: false })
-			return dc.getSignLink({
+			dc.clearTokenCacheForEmail(tokenEmail)
+			const token = await dc.getAccessToken(tokenEmail, {
+				allowOrgFallback: true,
+				preferGenerated: true,
+			})
+			return await dc.getSignLink({
 				token,
 				projectUuid: args.projectUuid,
 				email: signerEmail,
@@ -36,17 +40,9 @@ export async function generateDoconchainSignLink(
 			const msg = e instanceof Error ? e.message : String(e)
 			const unauthorized = msg.includes("401") || msg.toLowerCase().includes("unauthorized")
 			if (unauthorized) {
-				try {
-					dc.clearTokenCacheForEmail(tokenEmail)
-					const token = await dc.getAccessToken(tokenEmail, { allowOrgFallback: false })
-					return dc.getSignLink({
-						token,
-						projectUuid: args.projectUuid,
-						email: signerEmail,
-					})
-				} catch (retryErr) {
-					lastError = retryErr
-				}
+				dc.clearTokenCacheForEmail(tokenEmail)
+				if (orgEmail) dc.clearTokenCacheForEmail(orgEmail)
+				continue
 			}
 			if (i >= tokenCandidates.length - 1) {
 				throw lastError instanceof Error ? lastError : new Error(String(lastError))

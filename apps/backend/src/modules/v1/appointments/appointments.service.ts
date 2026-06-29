@@ -10,6 +10,7 @@ import {
 	inArray,
 	isNotNull,
 	isNull,
+	like,
 	lte,
 	ne,
 	notInArray,
@@ -315,7 +316,7 @@ export class AppointmentsService {
 
 	/** Backfill IEN review QuickSign rows that finished ENB but stayed in_session, or lack registry acts. */
 	async repairCompletedIenQuicksignAppointmentsForEnp(enpUserId: string): Promise<void> {
-		const stuck = await db
+		const candidates = await db
 			.selectDistinct({ appointmentId: appointments.id })
 			.from(appointments)
 			.innerJoin(quicksignProjects, eq(quicksignProjects.appointmentId, appointments.id))
@@ -324,23 +325,64 @@ export class AppointmentsService {
 					eq(appointments.enpUserId, enpUserId),
 					eq(appointments.kind, "quicksign"),
 					eq(appointments.sessionMode, "in_person"),
-					eq(appointments.status, "in_session"),
-					eq(appointments.enbSigningStatus, "completed"),
-					eq(quicksignProjects.status, "completed")
+					inArray(appointments.status, ["in_session", "ended"])
 				)
 			)
 
-		for (const row of stuck) {
+		for (const row of candidates) {
 			try {
-				const [act] = await db
-					.select({ id: registryActs.id })
-					.from(registryActs)
-					.where(eq(registryActs.appointmentId, row.appointmentId))
+				const docs = await db
+					.select({ fileObjectId: appointmentDocuments.fileObjectId })
+					.from(appointmentDocuments)
+					.where(eq(appointmentDocuments.appointmentId, row.appointmentId))
+
+				const projects = await db
+					.select({ status: quicksignProjects.status })
+					.from(quicksignProjects)
+					.where(eq(quicksignProjects.appointmentId, row.appointmentId))
+
+				const allProjectsCompleted =
+					projects.length > 0 && projects.every(p => p.status === "completed")
+				const [apt] = await db
+					.select({ enbSigningStatus: appointments.enbSigningStatus, status: appointments.status })
+					.from(appointments)
+					.where(eq(appointments.id, row.appointmentId))
 					.limit(1)
-				if (!act) {
+
+				if (!apt) continue
+				const enbCompleted = apt.enbSigningStatus === "completed"
+				if (!allProjectsCompleted && !enbCompleted) continue
+
+				let missingActs = false
+				for (const doc of docs) {
+					if (!doc.fileObjectId) continue
+					const marker = `qlegal-file:${doc.fileObjectId}`
+					const [act] = await db
+						.select({ id: registryActs.id })
+						.from(registryActs)
+						.where(
+							and(
+								eq(registryActs.appointmentId, row.appointmentId),
+								like(registryActs.description, `%${marker}%`)
+							)
+						)
+						.limit(1)
+					if (!act) {
+						missingActs = true
+						break
+					}
+				}
+
+				if (missingActs) {
 					this.populateNotarialRegistryOnMeetingEnd(row.appointmentId, enpUserId, new Date())
 				}
-				await this.completeIenQuicksignAppointmentForNotarialBook(row.appointmentId, enpUserId)
+
+				if (enbCompleted && apt.status === "in_session") {
+					await this.completeIenQuicksignAppointmentForNotarialBook(
+						row.appointmentId,
+						enpUserId
+					)
+				}
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.warn(

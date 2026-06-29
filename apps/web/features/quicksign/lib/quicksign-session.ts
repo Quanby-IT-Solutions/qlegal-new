@@ -13,22 +13,37 @@ import { formatQuicksignProjectLabel } from "./quicksign-error"
 
 const STORAGE_KEY = "qlegal-quicksign-wizard-session:v2"
 
-const WIZARD_STEP_VALUES: WizardStep[] = ["assign_signer", "select_types", "upload", "create_meeting"]
+const WIZARD_STEP_VALUES: WizardStep[] = [
+	"assign_signer",
+	"select_types",
+	"upload",
+	"plot_fields",
+	"create_meeting",
+]
 
 const STEP_RANK: Record<WizardStep, number> = {
 	assign_signer: 0,
 	select_types: 1,
 	upload: 2,
-	create_meeting: 3,
+	plot_fields: 3,
+	create_meeting: 4,
 }
 
 function maxWizardStep(a: WizardStep, b: WizardStep): WizardStep {
 	return STEP_RANK[a] >= STEP_RANK[b] ? a : b
 }
 
-function stepFromProject(project: QuicksignProject): WizardStep {
+function stepFromProject(project: QuicksignProject, ienFromReview: boolean): WizardStep {
+	if (project.appointmentId) return "create_meeting"
 	if (!project.doconchainProjectUuid?.trim()) return "upload"
 	if (project.signatories.length === 0) return "assign_signer"
+	if (
+		ienFromReview &&
+		project.signingMode !== "pre_signed" &&
+		!project.plotCompletedAt
+	) {
+		return "plot_fields"
+	}
 	return "create_meeting"
 }
 
@@ -154,7 +169,10 @@ export function deriveWizardStepFromProject(
 ): WizardStep {
 	if (project.appointmentId) return "create_meeting"
 
-	let step = stepFromProject(project)
+	const ienFromReview = Boolean(
+		persisted?.projectId === project.id && (persisted.ienFromReview || persisted.reviewQueue)
+	)
+	let step = stepFromProject(project, ienFromReview)
 	if (persisted?.projectId !== project.id) return step
 
 	if (persisted.step) {
@@ -220,18 +238,8 @@ export function buildQuickSignStateFromProject(
 	const isPreSignedReview = ienFromReview && project.signingMode === "pre_signed"
 
 	let step = deriveWizardStepFromProject(project, persisted)
-	if (
-		isPreSignedReview &&
-		project.doconchainProjectUuid?.trim() &&
-		project.signatories.length > 0
-	) {
+	if (isPreSignedReview && project.doconchainProjectUuid?.trim() && project.signatories.length > 0) {
 		step = "create_meeting"
-	} else if (
-		ienFromReview &&
-		project.doconchainProjectUuid?.trim() &&
-		project.signatories.length > 0
-	) {
-		step = maxWizardStep("assign_signer", step)
 	}
 
 	return {

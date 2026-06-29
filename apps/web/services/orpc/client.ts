@@ -31,9 +31,13 @@ const globalThisRef = globalThis as typeof globalThis & {
 
 const link = createOrpcLink()
 
-const baseOrpc = globalThisRef.$orpc ?? createORPCClient(link)
+/** In dev, always rebuild the client so new @repo/contracts routes are picked up after package rebuild. */
+const reuseOrpcClient = process.env.NODE_ENV === "production" && globalThisRef.$orpc
+const baseOrpc = reuseOrpcClient ? globalThisRef.$orpc! : createORPCClient(link)
 
-globalThisRef.$orpc = baseOrpc
+if (process.env.NODE_ENV === "production") {
+	globalThisRef.$orpc = baseOrpc
+}
 
 /** Imperative client (e.g. outside React). Prefer `orpc` utils in components. */
 export const orpcClient = baseOrpc

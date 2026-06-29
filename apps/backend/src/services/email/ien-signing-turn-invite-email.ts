@@ -24,6 +24,8 @@ export function buildIenSigningTurnInviteEmail(args: {
 			? [
 					"You are the first signer for this in-person electronic notarization (IEN). After you finish, witnesses (if any) and then the notary will receive their signing links.",
 					"",
+					"Before signing, you will confirm the notarial statement, then complete liveness and location verification on the same device.",
+					"",
 				]
 			: args.role === "witness"
 				? [
@@ -38,7 +40,11 @@ export function buildIenSigningTurnInviteEmail(args: {
 					]
 
 	const signCta =
-		args.role === "enp" ? "Verify presence & sign as notary" : "Review and sign document"
+		args.role === "enp"
+			? "Verify presence & sign as notary"
+			: args.role === "principal"
+				? "Verify presence & sign document"
+				: "Review and sign document"
 
 	const text = [
 		`Hello ${args.recipientName},`,
@@ -60,7 +66,7 @@ export function buildIenSigningTurnInviteEmail(args: {
 	const turnNoticeHtml =
 		args.role === "principal"
 			? `<p style="margin:16px 0 0;padding:12px;background:rgba(124,58,237,0.12);border:1px solid rgba(124,58,237,0.35);border-radius:8px;color:#c4b5fd;font-size:13px;line-height:1.5;">
-            <strong style="color:#e9d5ff;">You sign first.</strong> Witnesses (if any) and the notary receive their links only after earlier signers finish.
+            <strong style="color:#e9d5ff;">You sign first.</strong> Witnesses (if any) and the notary receive their links only after earlier signers finish. You will confirm the notarial statement, then complete liveness and location verification before signing.
           </p>`
 			: args.role === "witness"
 				? `<p style="margin:16px 0 0;padding:12px;background:rgba(124,58,237,0.12);border:1px solid rgba(124,58,237,0.35);border-radius:8px;color:#c4b5fd;font-size:13px;line-height:1.5;">

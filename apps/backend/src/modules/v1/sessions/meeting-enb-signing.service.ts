@@ -429,20 +429,13 @@ export class MeetingEnbSigningService {
 		if (apt.kind !== "quicksign" || apt.sessionMode !== "in_person") return
 		if (apt.enbSigningStatus !== "completed") return
 		try {
-			const [existingAct] = await db
-				.select({ id: registryActs.id })
-				.from(registryActs)
-				.where(eq(registryActs.appointmentId, apt.id))
-				.limit(1)
-			if (!existingAct) {
-				await this.registry.syncActsFromEndedMeeting({
-					appointmentId: apt.id,
-					enpUserId: apt.enpUserId,
-					meetingEndedAt: new Date(),
-					allowDuringActiveSession: true,
-					allowWhenMeetingSignaturesComplete: true,
-				})
-			}
+			await this.registry.syncActsFromEndedMeeting({
+				appointmentId: apt.id,
+				enpUserId: apt.enpUserId,
+				meetingEndedAt: new Date(),
+				allowDuringActiveSession: true,
+				allowWhenMeetingSignaturesComplete: true,
+			})
 			await this.appointments.completeIenQuicksignAppointmentForNotarialBook(apt.id, apt.enpUserId)
 			const projects = await db
 				.select({ id: quicksignProjects.id })

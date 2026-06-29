@@ -384,13 +384,19 @@ export class DoconchainAdapterService {
 	 */
 	async getAccessToken(
 		enpEmail: string,
-		options?: { allowMock?: boolean; allowOrgFallback?: boolean }
+		options?: {
+			allowMock?: boolean
+			allowOrgFallback?: boolean
+			/** Mint a per-ENP JWT instead of returning `DOCONCHAIN_API_TOKEN` (required for sign-link generate on ENP-owned projects). */
+			preferGenerated?: boolean
+		}
 	): Promise<string> {
 		const allowMock = options?.allowMock ?? true
 		const allowOrgFallback = options?.allowOrgFallback ?? true
+		const preferGenerated = options?.preferGenerated ?? false
 		const staticToken = env.DOCONCHAIN_API_TOKEN
 		const forceGenerated = env.DOCONCHAIN_FORCE_GENERATED_TOKEN === "true"
-		if (staticToken && !forceGenerated) return staticToken
+		if (staticToken && !forceGenerated && !preferGenerated) return staticToken
 
 		const baseUrl = env.DOCONCHAIN_API_URL
 		const clientKey = env.DOCONCHAIN_CLIENT_KEY

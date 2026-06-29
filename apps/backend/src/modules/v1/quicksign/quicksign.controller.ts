@@ -156,6 +156,33 @@ export class QuicksignController {
 		})
 	}
 
+	@Implement(v1.quicksign.initiateSigningProject)
+	async initiateSigningProject(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.quicksign.initiateSigningProject).handler(async ({ input, context }) => {
+			applyCommonScenario(getMockScenario(req), "QuickSign Project")
+			const qlegal = resolveQlegalAuth(context, session, req)
+			return this.service.initiateSigningProject(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.quicksign.generatePlotLink)
+	async generatePlotLink(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.quicksign.generatePlotLink).handler(async ({ input, context }) => {
+			applyCommonScenario(getMockScenario(req), "QuickSign Project")
+			const qlegal = resolveQlegalAuth(context, session, req)
+			return this.service.generatePlotLink(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.quicksign.markPlotComplete)
+	async markPlotComplete(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.quicksign.markPlotComplete).handler(async ({ input, context }) => {
+			applyCommonScenario(getMockScenario(req), "QuickSign Project")
+			const qlegal = resolveQlegalAuth(context, session, req)
+			return this.service.markPlotComplete(qlegal, input.id)
+		})
+	}
+
 	@Implement(v1.quicksign.finalize)
 	async finalize(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.quicksign.finalize).handler(async ({ input, context }) => {
