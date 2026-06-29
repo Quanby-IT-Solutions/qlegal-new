@@ -330,6 +330,12 @@ export function StepCreateMeeting({
 								Project <strong>{projectRef}</strong> is ready. The principal&apos;s signature is
 								already on the document — complete notarial book signing below.
 							</>
+						) : isIenSession ? (
+							<>
+								Project <strong>{projectRef}</strong> is ready. An invite was sent to{" "}
+								<strong>{signerEmail || "the signer"}</strong> — they can also sign using the QR
+								code or link below.
+							</>
 						) : (
 							<>
 								Project <strong>{projectRef}</strong> is ready. An invite was sent to{" "}
@@ -363,27 +369,42 @@ export function StepCreateMeeting({
 									aria-hidden
 								/>
 							)}
-							<div className="min-w-0 space-y-1">
-								<p className="text-sm font-medium">Principal signing</p>
-								<p className="text-muted-foreground text-xs leading-relaxed">
-									{principalHasSigned ? (
-										<>
-											<strong className="text-foreground">{principalLabel}</strong> has signed.
-											{formatSignedAt(principalStatus?.signedAt ?? null)
-												? ` (${formatSignedAt(principalStatus?.signedAt ?? null)})`
-												: null}{" "}
-											You can open your notary signing link below.
-										</>
-									) : (
-										<>
-											Waiting for <strong className="text-foreground">{principalLabel}</strong> to
-											sign first. The invite email includes their signing link — your notary link
-											unlocks after they complete signing.
-										</>
-									)}
-								</p>
-								{projectQuery.isFetching ? (
-									<p className="text-muted-foreground text-[11px]">Checking status…</p>
+							<div className="min-w-0 flex-1 space-y-3">
+								<div className="space-y-1">
+									<p className="text-sm font-medium">Principal signing</p>
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										{principalHasSigned ? (
+											<>
+												<strong className="text-foreground">{principalLabel}</strong> has signed.
+												{formatSignedAt(principalStatus?.signedAt ?? null)
+													? ` (${formatSignedAt(principalStatus?.signedAt ?? null)})`
+													: null}{" "}
+												You can open your notary signing link below.
+											</>
+										) : isIenSession ? (
+											<>
+												Have <strong className="text-foreground">{principalLabel}</strong> sign
+												using the QR code or link below. A signing email was also sent to them —
+												your notary link unlocks after they finish.
+											</>
+										) : (
+											<>
+												Waiting for <strong className="text-foreground">{principalLabel}</strong>{" "}
+												to sign first. The invite email includes their signing link — your notary
+												link unlocks after they complete signing.
+											</>
+										)}
+									</p>
+									{projectQuery.isFetching ? (
+										<p className="text-muted-foreground text-[11px]">Checking status…</p>
+									) : null}
+								</div>
+								{!principalHasSigned && effectivePrincipalSignUrl && isIenSession ? (
+									<EnbPrincipalHandoffPanel
+										signUrl={effectivePrincipalSignUrl}
+										principalLabel={principalLabel}
+										qrLabel={`QR code for ${principalLabel} to sign the document`}
+									/>
 								) : null}
 							</div>
 						</div>
@@ -442,6 +463,7 @@ export function StepCreateMeeting({
 												<EnbPrincipalHandoffPanel
 													signUrl={buildWitnessSignUrl()}
 													principalLabel={witness.displayName || "the witness"}
+													qrLabel={`QR code for ${witness.displayName || "the witness"} to sign the document`}
 												/>
 											) : null}
 										</div>
@@ -605,12 +627,12 @@ export function StepCreateMeeting({
 						</AnimatePresence>
 					) : null}
 
-					{effectivePrincipalSignUrl && !signingComplete && !isPreSigned ? (
+					{effectivePrincipalSignUrl &&
+					!signingComplete &&
+					!isPreSigned &&
+					!isIenSession ? (
 						<div className="space-y-1.5">
-							<Label className="text-xs">
-								Principal signing link
-								{isIenSession ? " (includes attestation + liveness + location)" : ""}
-							</Label>
+							<Label className="text-xs">Principal signing link</Label>
 							<div className="flex gap-2">
 								<Input readOnly value={effectivePrincipalSignUrl} className="text-xs" />
 								<Button
