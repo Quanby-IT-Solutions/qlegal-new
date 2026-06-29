@@ -24,11 +24,27 @@ export class ContractCopilotController {
 		}
 	}
 
+	@AuditEvent({ eventType: "contract_copilot.chat", targetTable: "contract_copilot_runs" })
+	@Implement(v1.contractCopilot.chat)
+	async chat(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.contractCopilot.chat).handler(({ input }) =>
+			this.service.chat(this.context(req, session), input)
+		)
+	}
+
 	@AuditEvent({ eventType: "contract_copilot.create", targetTable: "contract_copilot_runs" })
 	@Implement(v1.contractCopilot.create)
 	async create(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.contractCopilot.create).handler(({ input }) =>
 			this.service.create(this.context(req, session), input)
+		)
+	}
+
+	@AuditEvent({ eventType: "contract_copilot.revise", targetTable: "contract_copilot_runs" })
+	@Implement(v1.contractCopilot.revise)
+	async revise(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.contractCopilot.revise).handler(({ input }) =>
+			this.service.revise(this.context(req, session), input)
 		)
 	}
 

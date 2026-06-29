@@ -23,13 +23,25 @@ export function ResultActions({
 	filename,
 	onEdit,
 	extra,
+	exportPdf,
 }: {
 	text: string
 	filename: string
 	onEdit?: () => void
 	extra?: React.ReactNode
+	exportPdf?: () => Promise<void>
 }) {
 	const [copying, setCopying] = useState(false)
+	const [exporting, setExporting] = useState(false)
+
+	async function handleExportPdf() {
+		setExporting(true)
+		try {
+			await exportPdf!()
+		} finally {
+			setExporting(false)
+		}
+	}
 
 	async function copyResult() {
 		setCopying(true)
@@ -48,6 +60,17 @@ export function ResultActions({
 			<Button type="button" size="sm" variant="outline" onClick={copyResult} disabled={copying}>
 				{copying ? "Copying..." : "Copy"}
 			</Button>
+			{exportPdf && (
+				<Button
+					type="button"
+					size="sm"
+					variant="outline"
+					onClick={handleExportPdf}
+					disabled={exporting}
+				>
+					{exporting ? "Exporting..." : "Export PDF"}
+				</Button>
+			)}
 			<Button
 				type="button"
 				size="sm"

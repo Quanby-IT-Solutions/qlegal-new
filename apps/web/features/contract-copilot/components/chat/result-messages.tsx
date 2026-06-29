@@ -11,7 +11,11 @@ import type {
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-import { ResultActions } from "@/features/contract-copilot/components/result-actions"
+
+export type SuggestApplyNotice = {
+	type: "success" | "error"
+	text: string
+}
 
 export function RiskBadge({ risk }: { risk: ContractCopilotRisk }) {
 	return (
@@ -61,24 +65,46 @@ export function CreateResultMessage({
 					</ul>
 				</div>
 			) : null}
-			<ResultActions
-				text={result.draft}
-				filename="contract-draft"
-				extra={
-					<Button type="button" size="sm" onClick={() => onReviewDraft(result.draft)}>
-						Review this draft
-					</Button>
-				}
-			/>
+			<Button type="button" size="sm" onClick={() => onReviewDraft(result.draft)}>
+				Review this draft
+			</Button>
 			<Disclaimer text={result.disclaimer} />
 		</div>
 	)
 }
 
-export function SuggestResultMessage({ result }: { result: SuggestContractCopilotResult }) {
+export function SuggestResultMessage({
+	result,
+	currentDraftText,
+	applyNotice,
+	applyingAlternativeText,
+	onApplyAlternative,
+}: {
+	result: SuggestContractCopilotResult
+	currentDraftText?: string | null
+	applyNotice?: SuggestApplyNotice
+	applyingAlternativeText?: string | null
+	onApplyAlternative?: (alternativeText: string) => void
+}) {
+	const showApply = Boolean(currentDraftText && onApplyAlternative)
+	const isApplying = Boolean(applyingAlternativeText)
+
 	return (
 		<div className="space-y-3">
 			<p className="font-medium">Three alternatives</p>
+			{applyNotice ? (
+				<p
+					className={cn(
+						"rounded-md border px-3 py-2 text-xs",
+						applyNotice.type === "success"
+							? "border-emerald-200 bg-emerald-50 text-emerald-700"
+							: "border-destructive/30 bg-destructive/10 text-destructive"
+					)}
+					role="status"
+				>
+					{applyNotice.text}
+				</p>
+			) : null}
 			{result.alternatives.map((alternative, index) => (
 				<div
 					key={`${index}-${alternative.text}`}
@@ -92,8 +118,19 @@ export function SuggestResultMessage({ result }: { result: SuggestContractCopilo
 						{alternative.recommended ? <Badge>Recommended</Badge> : null}
 					</div>
 					<p className="text-muted-foreground mb-2 text-xs">{alternative.explanation}</p>
-					<p className="mb-2 text-sm whitespace-pre-wrap">{alternative.text}</p>
-					<ResultActions text={alternative.text} filename={`clause-rewrite-${index + 1}`} />
+					<p className="text-sm whitespace-pre-wrap">{alternative.text}</p>
+					{showApply ? (
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							className="mt-2"
+							disabled={isApplying}
+							onClick={() => onApplyAlternative?.(alternative.text)}
+						>
+							{applyingAlternativeText === alternative.text ? "Applying..." : "Apply"}
+						</Button>
+					) : null}
 				</div>
 			))}
 			<Disclaimer text={result.disclaimer} />
@@ -136,19 +173,9 @@ export function ReviewResultMessage({
 							&quot;{finding.evidence}&quot;
 						</blockquote>
 						<p className="mb-2 text-sm whitespace-pre-wrap">{finding.suggestedRewrite}</p>
-						<ResultActions
-							text={finding.suggestedRewrite}
-							filename={`review-finding-${index + 1}`}
-							extra={
-								<Button
-									type="button"
-									size="sm"
-									onClick={() => onSuggestRewrite(finding.evidence)}
-								>
-									Suggest rewrite
-								</Button>
-							}
-						/>
+						<Button type="button" size="sm" onClick={() => onSuggestRewrite(finding.evidence)}>
+							Suggest rewrite
+						</Button>
 					</div>
 				))}
 			</div>

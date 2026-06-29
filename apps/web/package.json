@@ -10,7 +10,7 @@
 		"format": "prettier --check . --ignore-path ../../.gitignore",
 		"format:fix": "prettier --write . --ignore-path ../../.gitignore",
 		"lint": "eslint --flag unstable_native_nodejs_ts_config",
-		"predev": "pnpm sync:pdf-worker",
+		"predev": "pnpm sync:pdf-worker && node scripts/ensure-backend-dev.ts",
 		"prebuild": "pnpm sync:pdf-worker",
 		"start": "next start -p 3001",
 		"sync:pdf-worker": "node -e \"const fs=require('fs');const path=require('path');fs.copyFileSync(require.resolve('pdfjs-dist/build/pdf.worker.min.mjs'),path.join('public','pdf.worker.min.mjs'));console.log('Synced pdf.worker.min.mjs')\"",

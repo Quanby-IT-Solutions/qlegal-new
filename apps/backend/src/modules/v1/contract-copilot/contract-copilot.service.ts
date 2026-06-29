@@ -2,14 +2,20 @@ import { Injectable, Logger } from "@nestjs/common"
 import type { z } from "zod"
 
 import {
+	ChatContractCopilotResultSchema,
 	CONTRACT_COPILOT_DISCLAIMER,
 	CreateContractCopilotResultSchema,
 	ReviewContractCopilotResultSchema,
+	ReviseContractCopilotResultSchema,
 	SuggestContractCopilotResultSchema,
+	type ChatContractCopilotInput,
+	type ChatContractCopilotResult,
 	type CreateContractCopilotInput,
 	type CreateContractCopilotResult,
 	type ReviewContractCopilotInput,
 	type ReviewContractCopilotResult,
+	type ReviseContractCopilotInput,
+	type ReviseContractCopilotResult,
 	type SuggestContractCopilotInput,
 	type SuggestContractCopilotResult,
 } from "@repo/contracts"
@@ -17,24 +23,36 @@ import { contractCopilotRuns } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
+import { chatOutOfScopeResult, isContractCopilotChatInScope } from "./chat-domain-guardrails"
 import { ContractCopilotRateLimitService } from "./contract-copilot-rate-limit.service"
 import {
+	chatFallback,
+	chatFixture,
 	createContractFallback,
 	createContractFixture,
 	reviewContractFallback,
 	reviewContractFixture,
+	reviseContractFallback,
+	reviseContractFixture,
 	suggestRewritesFallback,
 	suggestRewritesFixture,
 } from "./contract-copilot.fixtures"
 import { ContractCopilotOpenAiClient } from "./openai.client"
-import { buildCreatePrompt, buildCreateStreamPrompt, buildReviewPrompt, buildSuggestPrompt } from "./prompts"
+import {
+	buildChatPrompt,
+	buildCreatePrompt,
+	buildCreateStreamPrompt,
+	buildReviewPrompt,
+	buildRevisePrompt,
+	buildSuggestPrompt,
+} from "./prompts"
 
 export type DraftStreamEvent =
 	| { type: "chunk"; content: string }
 	| { type: "meta"; clauses: string[]; missingInfo: string[]; disclaimer: string }
 	| { type: "error"; message: string }
 
-type ContractCopilotAction = "create" | "suggest" | "review"
+type ContractCopilotAction = "chat" | "create" | "revise" | "suggest" | "review"
 type RunStatus = "success" | "fallback"
 
 type RunContext = {
@@ -75,6 +93,35 @@ export class ContractCopilotService {
 		private readonly rateLimit: ContractCopilotRateLimitService
 	) {}
 
+	chat(context: RunContext, input: ChatContractCopilotInput): Promise<ChatContractCopilotResult> {
+		if (!isContractCopilotChatInScope(input)) {
+			this.rateLimit.check(context.userId)
+			const output = chatOutOfScopeResult()
+			this.persist({
+				action: "chat",
+				context,
+				input,
+				output,
+				status: "fallback",
+				failureReason: "out_of_scope",
+				model: null,
+				tokensUsed: null,
+			})
+			return Promise.resolve(output)
+		}
+
+		return this.run({
+			action: "chat",
+			context,
+			input,
+			schema: ChatContractCopilotResultSchema,
+			schemaName: "contract_copilot_chat",
+			prompt: buildChatPrompt(input),
+			fixture: chatFixture(input),
+			fallback: chatFallback,
+		})
+	}
+
 	create(
 		context: RunContext,
 		input: CreateContractCopilotInput
@@ -88,6 +135,22 @@ export class ContractCopilotService {
 			prompt: buildCreatePrompt(input),
 			fixture: createContractFixture(input),
 			fallback: createContractFallback,
+		})
+	}
+
+	revise(
+		context: RunContext,
+		input: ReviseContractCopilotInput
+	): Promise<ReviseContractCopilotResult> {
+		return this.run({
+			action: "revise",
+			context,
+			input,
+			schema: ReviseContractCopilotResultSchema,
+			schemaName: "contract_copilot_revise",
+			prompt: buildRevisePrompt(input),
+			fixture: reviseContractFixture(input),
+			fallback: reviseContractFallback(input),
 		})
 	}
 
@@ -320,14 +383,4 @@ function extractClauseHeadings(text: string): string[] {
 		}
 	}
 	return clauses.slice(0, 20)
-}
-
-function deriveMissingInfo(input: CreateContractCopilotInput): string[] {
-	const missing: string[] = []
-	if (!input.keyTerms.payment.trim()) missing.push("Payment amount not specified")
-	if (!input.keyTerms.term.trim()) missing.push("Contract duration not specified")
-	if (!input.keyTerms.terminationNotice.trim()) missing.push("Termination notice period not specified")
-	if (!input.keyTerms.liabilityCap.trim()) missing.push("Liability cap not specified")
-	if (input.partyNames.some(name => !name.trim())) missing.push("One or more party names missing")
-	return missing
 }

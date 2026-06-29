@@ -1,15 +1,29 @@
 import { oc } from "@orpc/contract"
 
 import {
+	ChatContractCopilotInputSchema,
+	ChatContractCopilotResultSchema,
 	CreateContractCopilotInputSchema,
 	CreateContractCopilotResultSchema,
 	ReviewContractCopilotInputSchema,
 	ReviewContractCopilotResultSchema,
+	ReviseContractCopilotInputSchema,
+	ReviseContractCopilotResultSchema,
 	SuggestContractCopilotInputSchema,
 	SuggestContractCopilotResultSchema,
 } from "./contract-copilot.schema.js"
 
 export const contractCopilotContract = {
+	chat: oc
+		.route({
+			method: "POST",
+			path: "/contract-copilot/chat",
+			summary: "Have a normal Contract Copilot conversation",
+			tags: ["Contract Copilot"],
+		})
+		.input(ChatContractCopilotInputSchema)
+		.output(ChatContractCopilotResultSchema),
+
 	create: oc
 		.route({
 			method: "POST",
@@ -19,6 +33,16 @@ export const contractCopilotContract = {
 		})
 		.input(CreateContractCopilotInputSchema)
 		.output(CreateContractCopilotResultSchema),
+
+	revise: oc
+		.route({
+			method: "POST",
+			path: "/contract-copilot/revise",
+			summary: "Revise an AI-assisted contract draft",
+			tags: ["Contract Copilot"],
+		})
+		.input(ReviseContractCopilotInputSchema)
+		.output(ReviseContractCopilotResultSchema),
 
 	suggest: oc
 		.route({

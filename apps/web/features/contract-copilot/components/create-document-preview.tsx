@@ -2,16 +2,21 @@
 
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-import { ResultActions } from "@/features/contract-copilot/components/result-actions"
-
 import type { DraftStreamState } from "@/features/contract-copilot/api/contract-copilot.hooks"
+import { ResultActions } from "@/features/contract-copilot/components/result-actions"
+import { exportContractCopilotDraft } from "@/features/contract-copilot/lib/pdf-export"
 
 interface CreateDocumentPreviewProps {
 	state: DraftStreamState
 	onReviewDraft?: (draft: string) => void
+	printAreaId?: string
 }
 
-export function CreateDocumentPreview({ state, onReviewDraft }: CreateDocumentPreviewProps) {
+export function CreateDocumentPreview({
+	state,
+	onReviewDraft,
+	printAreaId = "contract-copilot-print-area",
+}: CreateDocumentPreviewProps) {
 	if (state.status === "idle") {
 		return (
 			<div className="flex h-full items-center justify-center rounded-lg border border-dashed">
@@ -35,14 +40,27 @@ export function CreateDocumentPreview({ state, onReviewDraft }: CreateDocumentPr
 
 	return (
 		<div className="flex h-full flex-col gap-3">
-			<div className="flex-1 overflow-auto rounded-lg border bg-white shadow-sm dark:bg-zinc-50">
-				<div className="mx-auto max-w-2xl px-10 py-8">
-					<DocumentText text={draftText} isStreaming={state.status === "streaming"} />
+			<div className="flex-1 overflow-auto rounded-lg border bg-gray-100 p-6">
+				<div
+					style={{
+						transform: "scale(0.75)",
+						transformOrigin: "top left",
+						width: "612pt",
+						marginBottom: "-25%",
+					}}
+				>
+					<div
+						id={printAreaId}
+						className="min-h-[792pt] w-[612pt] bg-white px-[72pt] py-[72pt] font-serif text-[10pt] leading-relaxed text-black shadow-lg"
+						style={{ fontFamily: "Times New Roman, Times, serif" }}
+					>
+						<DocumentText text={draftText} isStreaming={state.status === "streaming"} />
+					</div>
 				</div>
 			</div>
 
 			{isDone && (
-				<div className="shrink-0 space-y-3 rounded-lg border bg-background p-4">
+				<div className="bg-background shrink-0 space-y-3 rounded-lg border p-4">
 					<p className="text-muted-foreground text-xs">{state.disclaimer}</p>
 
 					{state.clauses.length > 0 && (
@@ -74,6 +92,7 @@ export function CreateDocumentPreview({ state, onReviewDraft }: CreateDocumentPr
 					<ResultActions
 						text={draftText}
 						filename="contract-draft"
+						exportPdf={() => exportContractCopilotDraft(draftText, "contract-draft")}
 						extra={
 							onReviewDraft ? (
 								<Button
@@ -123,7 +142,7 @@ function DocumentText({ text, isStreaming }: { text: string; isStreaming: boolea
 					>
 						{line || " "}
 						{isStreaming && i === lines.length - 1 && (
-							<span className="animate-pulse ml-0.5">▌</span>
+							<span className="ml-0.5 animate-pulse">▌</span>
 						)}
 					</p>
 				)

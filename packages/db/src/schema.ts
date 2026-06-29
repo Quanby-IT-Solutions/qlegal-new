@@ -458,7 +458,7 @@ export const contractCopilotRuns = createTable(
 			.notNull()
 			.references(() => users.id, { onDelete: "restrict" }),
 		subOrgId: t.text("sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
-		action: t.text("action").notNull().$type<"create" | "suggest" | "review">(),
+		action: t.text("action").notNull().$type<"chat" | "create" | "revise" | "suggest" | "review">(),
 		status: t.text("status").notNull().$type<"success" | "fallback" | "error">(),
 		failureReason: t.text("failure_reason"),
 		inputJson: t.jsonb("input_json").notNull(),

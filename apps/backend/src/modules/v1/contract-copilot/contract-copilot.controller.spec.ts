@@ -5,18 +5,24 @@ import type { Request } from "express"
 import {
 	CONTRACT_COPILOT_DISCLAIMER,
 	CreateContractCopilotInputSchema,
+	type ChatContractCopilotInput,
+	type ChatContractCopilotResult,
 	type CreateContractCopilotInput,
 	type CreateContractCopilotResult,
 	type ReviewContractCopilotInput,
 	type ReviewContractCopilotResult,
+	type ReviseContractCopilotInput,
+	type ReviseContractCopilotResult,
 	type SuggestContractCopilotInput,
 	type SuggestContractCopilotResult,
 } from "@repo/contracts"
 
 import { ContractCopilotRateLimitService } from "./contract-copilot-rate-limit.service"
 import { ContractCopilotController } from "./contract-copilot.controller"
+import { chatFixture } from "./contract-copilot.fixtures"
 import { ContractCopilotService } from "./contract-copilot.service"
 import { ContractCopilotOpenAiClient } from "./openai.client"
+import { buildChatPrompt } from "./prompts"
 
 let handlerInput: unknown
 
@@ -53,7 +59,9 @@ jest.mock("@thallesp/nestjs-better-auth", () => ({
 jest.mock("@/config/api-versions.config", () => ({
 	v1: {
 		contractCopilot: {
+			chat: {},
 			create: {},
+			revise: {},
 			suggest: {},
 			review: {},
 		},
@@ -101,9 +109,20 @@ const createInput: CreateContractCopilotInput = {
 	tone: "balanced",
 }
 
+const chatInput: ChatContractCopilotInput = {
+	message: "Hello, what can you do?",
+}
+
 const suggestInput: SuggestContractCopilotInput = {
 	selectedClauseText: "Either party may terminate this agreement.",
 	intent: "mutual",
+}
+
+const reviseInput: ReviseContractCopilotInput = {
+	currentDraftText: "1. Term\nEither party may terminate this agreement.",
+	originalClauseText: "termination clause",
+	selectedAlternativeText:
+		"Either party may terminate this agreement with 30 days prior written notice.",
 }
 
 const reviewInput: ReviewContractCopilotInput = {
@@ -177,6 +196,195 @@ describe("ContractCopilotController", () => {
 				failureReason: "openai_not_configured",
 			})
 		)
+	})
+
+	it("returns a normal chat fixture without document output", async () => {
+		handlerInput = chatInput
+
+		const result = (await controller.chat(
+			requestWithoutOrg,
+			userSession
+		)) as unknown as ChatContractCopilotResult
+
+		expect(result).toMatchObject({
+			disclaimer: CONTRACT_COPILOT_DISCLAIMER,
+		})
+		expect(result.reply).toContain("draft")
+		expect(rateLimit.check).toHaveBeenCalledWith("user-1")
+		expect(values).toHaveBeenCalledWith(
+			expect.objectContaining({
+				userId: "user-1",
+				action: "chat",
+				status: "fallback",
+				failureReason: "openai_not_configured",
+			})
+		)
+	})
+
+	it("regenerates a draft fixture from a selected rewrite option", async () => {
+		handlerInput = reviseInput
+
+		const result = (await controller.revise(
+			requestWithoutOrg,
+			userSession
+		)) as unknown as ReviseContractCopilotResult
+
+		expect(result.disclaimer).toBe(CONTRACT_COPILOT_DISCLAIMER)
+		expect(result.draft).toContain(reviseInput.selectedAlternativeText)
+		expect(rateLimit.check).toHaveBeenCalledWith("user-1")
+		expect(values).toHaveBeenCalledWith(
+			expect.objectContaining({
+				userId: "user-1",
+				action: "revise",
+				status: "fallback",
+				failureReason: "openai_not_configured",
+			})
+		)
+	})
+
+	it("guides plain create intent to the explicit /create command", async () => {
+		const result = chatFixture({ message: "can you help me create a contract" })
+
+		expect(result.reply).toContain("/create")
+		expect(result.reply).toContain("contract details")
+	})
+
+	it("guides plain review and rewrite intent to explicit commands", async () => {
+		expect(chatFixture({ message: "can you review this contract for risk?" }).reply).toContain(
+			"/review"
+		)
+		expect(chatFixture({ message: "can you rewrite this clause?" }).reply).toContain("/suggest")
+	})
+
+	it("uses recent chat history for fragmented follow-up guidance", async () => {
+		const result = chatFixture({
+			message: "for loss id",
+			history: [
+				{ role: "user", content: "I need a full command for affidavit of loss" },
+				{
+					role: "assistant",
+					content: "To create an affidavit of loss, use /create followed by details.",
+				},
+			],
+		})
+
+		expect(result.reply).toContain("/create affidavit of loss")
+		expect(result.reply).toContain("lost ID")
+	})
+
+	it("includes current message and recent history in the chat prompt", () => {
+		const prompt = buildChatPrompt({
+			message: "for loss id",
+			history: [{ role: "user", content: "I need a full command for affidavit of loss" }],
+		})
+
+		expect(prompt.system).toContain("Use recentHistory")
+		expect(JSON.parse(prompt.user)).toMatchObject({
+			currentMessage: "for loss id",
+			recentHistory: [{ role: "user", content: "I need a full command for affidavit of loss" }],
+		})
+	})
+
+	it("includes attached files in the chat prompt", () => {
+		const prompt = buildChatPrompt({
+			message: "give me the specific content of this file",
+			attachments: [
+				{
+					fileName: "Pradas_Jin Anthony_CV.pdf",
+					text: "Jin Anthony Pradas\nProduct Owner Intern\nReact, TypeScript, AWS",
+				},
+			],
+		})
+
+		expect(prompt.system).toContain("Only answer questions related to legal documents")
+		expect(prompt.system).toContain("Do not summarize or analyze non-legal uploaded files")
+		expect(prompt.system).toContain("attachedFiles")
+		expect(prompt.system).toContain("do not claim that you cannot access")
+		expect(JSON.parse(prompt.user)).toMatchObject({
+			currentMessage: "give me the specific content of this file",
+			attachedFiles: [
+				{
+					fileName: "Pradas_Jin Anthony_CV.pdf",
+					text: "Jin Anthony Pradas\nProduct Owner Intern\nReact, TypeScript, AWS",
+				},
+			],
+		})
+	})
+
+	it("answers legal attached file content questions from the attachment fixture", () => {
+		const result = chatFixture({
+			message: "can you give me the specific content of this file",
+			attachments: [
+				{
+					fileName: "lease-agreement.pdf",
+					text: "LEASE AGREEMENT\nThe lessee shall pay monthly rent.\nGoverning law is the Philippines.",
+				},
+			],
+		})
+
+		expect(result.reply).toContain("lease-agreement.pdf")
+		expect(result.reply).toContain("LEASE AGREEMENT")
+		expect(result.reply).toContain("Governing law")
+		expect(result.reply).not.toContain("cannot access")
+	})
+
+	it("refuses generic non-legal attached file summaries", () => {
+		const result = chatFixture({
+			message: "summarize this CV for me",
+			attachments: [
+				{
+					fileName: "Pradas_Jin Anthony_CV.pdf",
+					text: "Jin Anthony Pradas\nProduct Owner Intern\nReact\nTypeScript",
+				},
+			],
+		})
+
+		expect(result.reply).toContain("I can only help with legal documents")
+		expect(result.reply).not.toContain("Jin Anthony Pradas")
+	})
+
+	it("answers legal-relevance questions about a CV from extracted text", () => {
+		const result = chatFixture({
+			message: "does this CV contain legal experience?",
+			attachments: [
+				{
+					fileName: "Pradas_Jin Anthony_CV.pdf",
+					text: "Jin Anthony Pradas\nProduct Owner Intern\nReact\nTypeScript",
+				},
+			],
+		})
+
+		expect(result.reply).toContain("Pradas_Jin Anthony_CV.pdf")
+		expect(result.reply).toContain("I do not see explicit legal")
+		expect(result.reply).not.toContain("I can only help")
+	})
+
+	it("short-circuits unrelated chat before calling OpenAI", async () => {
+		handlerInput = {
+			message: "write me a Python script",
+		}
+		openAi.isConfigured.mockReturnValue(true)
+
+		const result = (await controller.chat(
+			requestWithoutOrg,
+			userSession
+		)) as unknown as ChatContractCopilotResult
+
+		expect(result.reply).toContain("I can only help with legal documents")
+		expect(openAi.complete).not.toHaveBeenCalled()
+		expect(values).toHaveBeenCalledWith(
+			expect.objectContaining({
+				action: "chat",
+				status: "fallback",
+				failureReason: "out_of_scope",
+			})
+		)
+	})
+
+	it("does not treat generic help requests as in-scope", () => {
+		const result = chatFixture({ message: "help me write a Python script" })
+
+		expect(result.reply).toContain("I can only help with legal documents")
 	})
 
 	it("rejects an unauthenticated request", async () => {
