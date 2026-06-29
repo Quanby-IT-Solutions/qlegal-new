@@ -37,7 +37,8 @@ export function PlotConfirmDialog({
 						Did you finish plotting signatures for <strong>{label}</strong> in DocOnChain?
 						<br />
 						<br />
-						Choose <strong>Yes</strong> only if signature and date fields are placed for each signer.
+						Choose <strong>Yes</strong> only if signature and date fields are placed for each
+						signer.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter className="gap-2 sm:justify-end">

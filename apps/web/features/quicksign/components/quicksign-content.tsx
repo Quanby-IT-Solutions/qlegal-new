@@ -4,8 +4,7 @@ import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { QuicksignProject, UserProfile } from "@repo/contracts"
-import { witnessAttestationApplies } from "@repo/contracts"
+import { witnessAttestationApplies, type QuicksignProject, type UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -38,8 +37,8 @@ import {
 	useQuicksignProjectQuery,
 	useQuicksignProjectsQuery,
 	useRetryQuicksignDcProjectMutation,
-	useSetQuicksignWitnessesMutation,
 	useSetQuicksignSigningModeMutation,
+	useSetQuicksignWitnessesMutation,
 } from "../api/quicksign.hooks"
 import { buildScheduledAtIso } from "../lib/build-meeting-schedule"
 import {
@@ -65,6 +64,7 @@ import {
 import { uploadQuicksignOriginalFile } from "../lib/upload-quicksign-file"
 import { StepAssignSigner } from "./step-assign-signer"
 import { StepCreateMeeting } from "./step-create-meeting"
+import { StepPlotFields } from "./step-plot-fields"
 import { StepSelectTypes } from "./step-select-types"
 import { StepUpload } from "./step-upload"
 
@@ -122,7 +122,7 @@ export function QuickSignContent() {
 			setState(prev => ({
 				...createInitialQuickSignState(),
 				fixtureFailure: prev.fixtureFailure,
-				step: isPreSignedReview ? "create_meeting" : "assign_signer",
+				step: "assign_signer",
 				projectId: reviewBootstrap.quicksignProjectId,
 				projectRef: formatQuicksignProjectLabel(reviewBootstrap.quicksignProjectId),
 				documentFileId: reviewBootstrap.documentFileId,
@@ -142,8 +142,12 @@ export function QuickSignContent() {
 			setState(prev => {
 				const initial = createInitialQuickSignState()
 				const step =
-					(persisted.step as string) === "plot_fields"
-						? ("create_meeting" as WizardStep)
+					(persisted.step as string) === "plot_fields" ||
+					(persisted.step as string) === "assign_signer" ||
+					(persisted.step as string) === "upload"
+						? persisted.ienFromReview
+							? (persisted.step as WizardStep)
+							: (persisted.step as WizardStep)
 						: persisted.step
 				return {
 					...initial,
@@ -162,6 +166,7 @@ export function QuickSignContent() {
 					meeting: persisted.meeting ?? initial.meeting,
 					reviewQueue: persisted.reviewQueue ?? null,
 					ienFromReview: persisted.ienFromReview ?? false,
+					witnesses: persisted.witnesses ?? initial.witnesses,
 				}
 			})
 		}
@@ -174,33 +179,55 @@ export function QuickSignContent() {
 	}, [sessionReady, state])
 
 	React.useEffect(() => {
-		if (!sessionReady || !state.projectId || state.reviewQueue) return
+		if (!sessionReady || !state.projectId) return
 		const reviews = reviewListQ.data
 		if (!reviews?.length) return
 
 		const queue = findReviewQuicksignQueueForProject(reviews, state.projectId)
 		if (!queue) return
 
-		setState(prev => ({
-			...prev,
-			reviewQueue: queue,
-			ienFromReview: true,
-		}))
-	}, [sessionReady, state.projectId, state.reviewQueue, reviewListQ.data])
+		setState(prev => {
+			if (
+				prev.reviewQueue?.reviewRequestId === queue.reviewRequestId &&
+				prev.reviewQueue.currentIndex === queue.currentIndex &&
+				prev.reviewQueue.hasMore === queue.hasMore &&
+				prev.reviewQueue.completedCount === queue.completedCount
+			) {
+				return prev
+			}
+			return {
+				...prev,
+				reviewQueue: queue,
+				ienFromReview: true,
+			}
+		})
+	}, [sessionReady, state.projectId, reviewListQ.data])
 
 	React.useEffect(() => {
 		if (!sessionReady || !state.ienFromReview) return
 		if (!state.projectId || !state.documentFileId || !state.signerAdded) return
+		const project = activeProjectQ.data as QuicksignProject | undefined
 		if (state.signingMode === "pre_signed") {
-			if (state.step === "select_types" || state.step === "assign_signer" || state.step === "upload") {
+			if (project?.appointmentId && state.step === "assign_signer") {
 				patch({ step: "create_meeting" })
 			}
 			return
 		}
-		if (state.step === "select_types" || state.step === "upload") {
-			patch({ step: "create_meeting" })
+		if (project?.plotCompletedAt) {
+			if (
+				state.step === "plot_fields" ||
+				state.step === "assign_signer" ||
+				state.step === "upload"
+			) {
+				patch({ step: "create_meeting" })
+			}
+			return
+		}
+		if (state.step === "upload" || state.step === "select_types") {
+			patch({ step: "assign_signer" })
 		}
 	}, [
+		activeProjectQ.data,
 		sessionReady,
 		state.documentFileId,
 		state.ienFromReview,
@@ -248,15 +275,18 @@ export function QuickSignContent() {
 
 	function witnessesValid(witnesses: WitnessPayload[]) {
 		return witnesses.every(witness => {
-			const anyFilled =
-				witness.email.trim() || witness.firstName.trim() || witness.lastName.trim()
+			const anyFilled = witness.email.trim() || witness.firstName.trim() || witness.lastName.trim()
 			return !anyFilled || isWitnessComplete(witness)
 		})
 	}
 
 	function applyProjectSuccess(projectId: string) {
 		const projectRef = formatQuicksignProjectLabel(projectId)
-		const nextStep: WizardStep = state.ienFromReview ? "create_meeting" : "select_types"
+		const nextStep: WizardStep = state.ienFromReview
+			? state.signingMode === "pre_signed"
+				? "create_meeting"
+				: "plot_fields"
+			: "select_types"
 		patch({
 			isLoading: false,
 			error: null,
@@ -456,7 +486,7 @@ export function QuickSignContent() {
 			setState({
 				...createInitialQuickSignState(),
 				fixtureFailure: state.fixtureFailure,
-				step: isPreSignedReview ? "create_meeting" : "assign_signer",
+				step: "assign_signer",
 				projectId: bootstrap.quicksignProjectId,
 				projectRef: formatQuicksignProjectLabel(bootstrap.quicksignProjectId),
 				documentFileId: bootstrap.documentFileId,
@@ -467,14 +497,15 @@ export function QuickSignContent() {
 					notarizationType: bootstrap.notarizationType,
 				},
 				signer: signerFromReviewBootstrap({ ...bootstrap, fromReview: true }),
+				witnesses: [],
 				signerAdded: true,
 				reviewQueue: bootstrap.queue,
 				ienFromReview: true,
 			})
 			toast.success(
 				isPreSignedReview
-					? `Document ${bootstrap.queue.currentIndex} of ${bootstrap.queue.totalDocuments} — create the session and sign the notarial book.`
-					: `Document ${bootstrap.queue.currentIndex} of ${bootstrap.queue.totalDocuments} — add witnesses if needed, then complete signing.`
+					? `Document ${bootstrap.queue.currentIndex} of ${bootstrap.queue.totalDocuments} — add witnesses if required, then finish the notarial book.`
+					: `Document ${bootstrap.queue.currentIndex} of ${bootstrap.queue.totalDocuments} — add witnesses if required, then plot signatures.`
 			)
 			void queryClient.invalidateQueries({ queryKey: api.session.key() })
 			void queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
@@ -520,7 +551,7 @@ export function QuickSignContent() {
 
 	const hasQuicksignProgress =
 		state.projectId !== null ||
-		state.step !== "assign_signer" ||
+		(state.step !== "assign_signer" && state.step !== "plot_fields") ||
 		state.upload.file !== null ||
 		state.documentTypeIds.length > 0 ||
 		state.meetingCreated
@@ -557,6 +588,10 @@ export function QuickSignContent() {
 	function goBack() {
 		if (state.ienFromReview) {
 			if (state.step === "create_meeting") {
+				patch({
+					step: state.signingMode === "pre_signed" ? "assign_signer" : "plot_fields",
+				})
+			} else if (state.step === "plot_fields") {
 				patch({ step: "assign_signer" })
 			}
 			return
@@ -591,7 +626,7 @@ export function QuickSignContent() {
 			const nextStep: WizardStep = state.ienFromReview
 				? state.signingMode === "pre_signed"
 					? "create_meeting"
-					: "create_meeting"
+					: "plot_fields"
 				: "select_types"
 			if (state.projectId) {
 				patch({ isLoading: true, error: null, errorCode: null })
@@ -631,6 +666,9 @@ export function QuickSignContent() {
 		}
 		void goNext()
 	}
+
+	const plotCompletedAt =
+		(activeProjectQ.data as QuicksignProject | undefined)?.plotCompletedAt ?? null
 
 	return (
 		<div className="space-y-4">
@@ -727,6 +765,27 @@ export function QuickSignContent() {
 					</nav>
 				)}
 
+				{sessionReady && state.step === "plot_fields" && state.projectId && (
+					<StepPlotFields
+						projectId={state.projectId}
+						projectRef={state.projectRef ?? ""}
+						documentTitle={state.upload.fileName.trim()}
+						signerEmail={state.signer.email.trim()}
+						ienFromReview={state.ienFromReview}
+						reviewQueue={state.reviewQueue}
+						plotCompletedAt={plotCompletedAt}
+						isLoading={state.isLoading}
+						error={state.error}
+						onContinue={() => patch({ step: "create_meeting", error: null, errorCode: null })}
+						onBack={
+							state.ienFromReview
+								? () => patch({ step: "assign_signer", error: null, errorCode: null })
+								: undefined
+						}
+						onStartAnother={handleStartAnother}
+					/>
+				)}
+
 				{sessionReady && state.step === "assign_signer" && (
 					<StepAssignSigner
 						signer={state.signer}
@@ -734,6 +793,8 @@ export function QuickSignContent() {
 						notarizationType={state.upload.notarizationType}
 						principalLocked={state.ienFromReview}
 						reviewDocumentTitle={state.ienFromReview ? state.upload.fileName : undefined}
+						reviewDocumentIndex={state.reviewQueue?.currentIndex}
+						reviewDocumentTotal={state.reviewQueue?.totalDocuments}
 						error={state.error}
 						onSignerChange={signer => patch({ signer, error: null, errorCode: null })}
 						onWitnessesChange={witnesses => patch({ witnesses, error: null, errorCode: null })}
@@ -789,7 +850,9 @@ export function QuickSignContent() {
 						onBack={() =>
 							patch({
 								step: state.ienFromReview
-									? "assign_signer"
+									? state.signingMode === "pre_signed"
+										? "assign_signer"
+										: "plot_fields"
 									: state.projectId && state.documentFileId
 										? "upload"
 										: "select_types",
@@ -808,6 +871,29 @@ export function QuickSignContent() {
 				)}
 
 				{sessionReady &&
+					state.ienFromReview &&
+					!state.meetingCreated &&
+					state.step === "assign_signer" && (
+						<div className="flex w-full max-w-lg items-center justify-between gap-2">
+							<Button type="button" variant="outline" onClick={goBack} disabled={state.isLoading}>
+								Back
+							</Button>
+							<Button
+								type="button"
+								onClick={() => void goNext()}
+								disabled={!canGoNext || state.isLoading}
+							>
+								{state.isLoading
+									? "Saving…"
+									: state.signingMode === "pre_signed"
+										? "Continue"
+										: "Continue to plotting"}
+							</Button>
+						</div>
+					)}
+
+				{sessionReady &&
+					!state.ienFromReview &&
 					!state.meetingCreated &&
 					(state.step === "assign_signer" ||
 						state.step === "select_types" ||

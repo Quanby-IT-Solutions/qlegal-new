@@ -145,10 +145,7 @@ export function DocumentReviewsContent() {
 		return c
 	}, [dateScopedRequests])
 
-	const visibleTabs = React.useMemo(
-		() => TAB_ORDER.filter(t => !t.enpOnly || isEnp),
-		[isEnp]
-	)
+	const visibleTabs = React.useMemo(() => TAB_ORDER.filter(t => !t.enpOnly || isEnp), [isEnp])
 
 	const filtered = React.useMemo(
 		() => dateScopedRequests.filter(r => matchesReviewStatusTab(r, activeTab)),

@@ -339,6 +339,8 @@ export const env = createEnv({
 		LMS_INTEGRATION_ENROLLMENT_MODE: z.enum(["required", "skip"]).default("skip"),
 		LMS_INTEGRATION_DEMO_EMAIL: z.string().email().optional(),
 		LMS_INTEGRATION_DEMO_PASSWORD: z.string().optional(),
+		/** S3 prefix for QLearn-issued certs when certificates/query omits pdfUrl (default: qlearn-lms bucket). */
+		LMS_INTEGRATION_CERTIFICATE_S3_BASE_URL: z.string().url().optional(),
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",

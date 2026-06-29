@@ -7,9 +7,7 @@ import { TlpeModule } from "@/services/tlpe/tlpe.module"
 import { EnpDocumentTypesModule } from "../enp-document-types/enp-document-types.module"
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
-import { IenAttestationModule } from "../ien-attestation/ien-attestation.module"
 import { RegistryModule } from "../registry/registry.module"
-import { SessionsModule } from "../sessions/sessions.module"
 import { AppointmentsCanStartCron } from "./appointments-can-start.cron"
 import { AppointmentsController } from "./appointments.controller"
 import { AppointmentsService } from "./appointments.service"
@@ -18,13 +16,18 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 @Module({
 	imports: [
 		EventsModule,
-		IenAttestationModule,
+		forwardRef(
+			() =>
+				require("../ien-attestation/ien-attestation.module").IenAttestationModule
+		),
 		EnpDocumentTypesModule,
 		FilesModule,
 		HitpayModule,
 		TlpeModule,
 		RegistryModule,
-		forwardRef(() => SessionsModule),
+		forwardRef(
+			() => require("../sessions/sessions.module").SessionsModule
+		),
 	],
 	controllers: [AppointmentsController, MeetingDocumentsController],
 	providers: [AppointmentsService, AppointmentsCanStartCron, emailAdapterProvider],

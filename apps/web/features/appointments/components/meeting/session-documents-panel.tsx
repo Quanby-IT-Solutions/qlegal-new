@@ -65,8 +65,8 @@ import {
 	notarizedPdfOpenErrorMessage,
 	openNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
-import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
 import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
+import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { env } from "@/env"
 
@@ -1042,8 +1042,7 @@ export function SessionDocumentsPanel({
 		() => items.filter(attachmentNeedsSigningProjectInitiation),
 		[items]
 	)
-	const showInitiateAllButton =
-		isEnp && pendingInitiationDocs.length > 0 && items.length >= 2
+	const showInitiateAllButton = isEnp && pendingInitiationDocs.length > 0 && items.length >= 2
 	const pendingInitiationDialogDocs = React.useMemo(
 		() =>
 			pendingInitiationDocs.map((att, idx) => ({
@@ -1064,9 +1063,7 @@ export function SessionDocumentsPanel({
 			for (let i = 0; i < docs.length; i++) {
 				const { fileObjectId, feePhp } = docs[i]!
 				const att = items.find(a => a.fileObjectId === fileObjectId)
-				const name = att
-					? meetingDocumentDisplayName(att, items.indexOf(att))
-					: `Document ${i + 1}`
+				const name = att ? meetingDocumentDisplayName(att, items.indexOf(att)) : `Document ${i + 1}`
 				setInitiateAllProgress({ current: i + 1, total: docs.length, name })
 				await createProject.mutateAsync({ fileObjectId, feePhp })
 				succeeded++

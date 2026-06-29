@@ -73,6 +73,31 @@ export function useAdvanceDocumentReviewQuicksignMutation() {
 	})
 }
 
+export function usePrepareReviewQuicksignSigningMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			reviewRequestId: string
+			scope: "current" | "all"
+			projectId?: string
+		}) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.prepareQuicksignSigning({
+				id: input.reviewRequestId,
+				scope: input.scope,
+				projectId: input.projectId,
+			}) as Promise<{
+				bootstrappedCount: number
+				initiatedCount: number
+				totalDocuments: number
+				allReady: boolean
+			}>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
 export function useRejectDocumentReviewRequestMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({

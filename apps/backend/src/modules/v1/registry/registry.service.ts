@@ -528,7 +528,10 @@ export class RegistryService {
 				.select({ id: registryActs.id })
 				.from(registryActs)
 				.where(
-					and(eq(registryActs.enpUserId, args.enpUserId), like(registryActs.description, `%${marker}%`))
+					and(
+						eq(registryActs.enpUserId, args.enpUserId),
+						like(registryActs.description, `%${marker}%`)
+					)
 				)
 				.limit(1)
 			if (!act) {
@@ -1564,6 +1567,7 @@ export class RegistryService {
 
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
+			fetchFromDoconchain: opts?.download === true,
 		})
 	}
 

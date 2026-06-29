@@ -13,22 +13,36 @@ import { formatQuicksignProjectLabel } from "./quicksign-error"
 
 const STORAGE_KEY = "qlegal-quicksign-wizard-session:v2"
 
-const WIZARD_STEP_VALUES: WizardStep[] = ["assign_signer", "select_types", "upload", "create_meeting"]
+const WIZARD_STEP_VALUES: WizardStep[] = [
+	"assign_signer",
+	"select_types",
+	"upload",
+	"plot_fields",
+	"create_meeting",
+]
 
 const STEP_RANK: Record<WizardStep, number> = {
 	assign_signer: 0,
 	select_types: 1,
 	upload: 2,
-	create_meeting: 3,
+	plot_fields: 3,
+	create_meeting: 4,
 }
 
 function maxWizardStep(a: WizardStep, b: WizardStep): WizardStep {
 	return STEP_RANK[a] >= STEP_RANK[b] ? a : b
 }
 
-function stepFromProject(project: QuicksignProject): WizardStep {
+function stepFromProject(project: QuicksignProject, ienFromReview: boolean): WizardStep {
+	if (project.appointmentId) return "create_meeting"
 	if (!project.doconchainProjectUuid?.trim()) return "upload"
 	if (project.signatories.length === 0) return "assign_signer"
+	if (ienFromReview && project.signingMode !== "pre_signed" && !project.plotCompletedAt) {
+		return "assign_signer"
+	}
+	if (ienFromReview && project.signingMode === "pre_signed" && !project.appointmentId) {
+		return "assign_signer"
+	}
 	return "create_meeting"
 }
 
@@ -154,7 +168,10 @@ export function deriveWizardStepFromProject(
 ): WizardStep {
 	if (project.appointmentId) return "create_meeting"
 
-	let step = stepFromProject(project)
+	const ienFromReview = Boolean(
+		persisted?.projectId === project.id && (persisted.ienFromReview || persisted.reviewQueue)
+	)
+	let step = stepFromProject(project, ienFromReview)
 	if (persisted?.projectId !== project.id) return step
 
 	if (persisted.step) {
@@ -223,15 +240,10 @@ export function buildQuickSignStateFromProject(
 	if (
 		isPreSignedReview &&
 		project.doconchainProjectUuid?.trim() &&
-		project.signatories.length > 0
+		project.signatories.length > 0 &&
+		project.appointmentId
 	) {
 		step = "create_meeting"
-	} else if (
-		ienFromReview &&
-		project.doconchainProjectUuid?.trim() &&
-		project.signatories.length > 0
-	) {
-		step = maxWizardStep("assign_signer", step)
 	}
 
 	return {
@@ -321,7 +333,12 @@ export function mergeQuickSignStateFromProject(
 			prev.signer.email.trim() || prev.signer.firstName.trim() || prev.signer.lastName.trim()
 				? prev.signer
 				: next.signer,
-		witnesses: prev.witnesses.length ? prev.witnesses : next.witnesses,
+		witnesses:
+			prev.projectId !== project.id
+				? next.witnesses
+				: prev.witnesses.length
+					? prev.witnesses
+					: next.witnesses,
 		documentTypeIds: prev.documentTypeIds.length ? prev.documentTypeIds : next.documentTypeIds,
 	}
 }

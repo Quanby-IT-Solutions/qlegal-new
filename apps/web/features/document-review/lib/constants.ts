@@ -71,7 +71,8 @@ export type ReviewApprovedPath = "meeting" | "quicksign" | null
 
 export function reviewStatusLabel(
 	status: ReviewRequestStatus,
-	approvedPath?: ReviewApprovedPath
+	approvedPath?: ReviewApprovedPath,
+	notarizationComplete?: boolean
 ): string {
 	switch (status) {
 		case "open":
@@ -81,6 +82,7 @@ export function reviewStatusLabel(
 		case "quote_sent":
 			return "Quote sent"
 		case "approved":
+			if (notarizationComplete) return "Completed"
 			return approvedPath === "meeting" ? "Scheduled" : "Approved"
 		case "rejected":
 			return "Rejected"

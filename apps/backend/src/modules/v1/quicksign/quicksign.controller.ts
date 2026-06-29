@@ -8,10 +8,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { v1 } from "@/config/api-versions.config"
 
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
-import {
-	applyCommonScenario,
-	getMockScenario,
-} from "../mock-data/mock-scenario.util"
+import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
 import { QuicksignService } from "./quicksign.service"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {
@@ -153,6 +150,33 @@ export class QuicksignController {
 				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			await this.service.getOne(qlegal, input.id)
 			return this.ienAttestation.listForProject(input.id)
+		})
+	}
+
+	@Implement(v1.quicksign.initiateSigningProject)
+	async initiateSigningProject(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.quicksign.initiateSigningProject).handler(async ({ input, context }) => {
+			applyCommonScenario(getMockScenario(req), "QuickSign Project")
+			const qlegal = resolveQlegalAuth(context, session, req)
+			return this.service.initiateSigningProject(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.quicksign.generatePlotLink)
+	async generatePlotLink(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.quicksign.generatePlotLink).handler(async ({ input, context }) => {
+			applyCommonScenario(getMockScenario(req), "QuickSign Project")
+			const qlegal = resolveQlegalAuth(context, session, req)
+			return this.service.generatePlotLink(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.quicksign.markPlotComplete)
+	async markPlotComplete(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.quicksign.markPlotComplete).handler(async ({ input, context }) => {
+			applyCommonScenario(getMockScenario(req), "QuickSign Project")
+			const qlegal = resolveQlegalAuth(context, session, req)
+			return this.service.markPlotComplete(qlegal, input.id)
 		})
 	}
 

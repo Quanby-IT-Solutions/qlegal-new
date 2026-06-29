@@ -429,20 +429,13 @@ export class MeetingEnbSigningService {
 		if (apt.kind !== "quicksign" || apt.sessionMode !== "in_person") return
 		if (apt.enbSigningStatus !== "completed") return
 		try {
-			const [existingAct] = await db
-				.select({ id: registryActs.id })
-				.from(registryActs)
-				.where(eq(registryActs.appointmentId, apt.id))
-				.limit(1)
-			if (!existingAct) {
-				await this.registry.syncActsFromEndedMeeting({
-					appointmentId: apt.id,
-					enpUserId: apt.enpUserId,
-					meetingEndedAt: new Date(),
-					allowDuringActiveSession: true,
-					allowWhenMeetingSignaturesComplete: true,
-				})
-			}
+			await this.registry.syncActsFromEndedMeeting({
+				appointmentId: apt.id,
+				enpUserId: apt.enpUserId,
+				meetingEndedAt: new Date(),
+				allowDuringActiveSession: true,
+				allowWhenMeetingSignaturesComplete: true,
+			})
 			await this.appointments.completeIenQuicksignAppointmentForNotarialBook(apt.id, apt.enpUserId)
 			const projects = await db
 				.select({ id: quicksignProjects.id })
@@ -497,13 +490,8 @@ export class MeetingEnbSigningService {
 		const requests = workingApt.id === apt.id ? all : await this.loadAllRequests(workingApt.id)
 		const signedCount = requests.filter(r => r.status === "signed").length
 		const principalEnbComplete = this.principalEnbSigningCompleteFromRequests(requests)
-		let myPending = requests.filter(
-			r => r.signerUserId === currentUserId && r.status === "pending"
-		)
-		if (
-			myPending.some(r => r.signerRole === "witness") &&
-			!principalEnbComplete
-		) {
+		let myPending = requests.filter(r => r.signerUserId === currentUserId && r.status === "pending")
+		if (myPending.some(r => r.signerRole === "witness") && !principalEnbComplete) {
 			myPending = []
 		}
 		return {
@@ -728,9 +716,7 @@ export class MeetingEnbSigningService {
 		]
 	}
 
-	private principalEnbSigningCompleteFromRequests(
-		requests: MeetingEnbSignatureRequest[]
-	): boolean {
+	private principalEnbSigningCompleteFromRequests(requests: MeetingEnbSignatureRequest[]): boolean {
 		const principals = requests.filter(r => r.signerRole === "principal")
 		return principals.length > 0 && principals.every(r => r.status === "signed")
 	}
@@ -739,8 +725,7 @@ export class MeetingEnbSigningService {
 		const requests = await this.loadAllRequests(appointmentId)
 		if (!this.principalEnbSigningCompleteFromRequests(requests)) {
 			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Wait for the principal to sign the notarial book before signing as a witness",
+				message: "Wait for the principal to sign the notarial book before signing as a witness",
 			})
 		}
 	}

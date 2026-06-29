@@ -4,13 +4,10 @@ import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 import { NotarizedPdfDeliveryModule } from "@/services/email/notarized-pdf-delivery.module"
 import { NotarizedPdfArchiveModule } from "@/services/notarized-pdf/notarized-pdf-archive.module"
 
-import { AppointmentsModule } from "../appointments/appointments.module"
 import { EnpDocumentTypesModule } from "../enp-document-types/enp-document-types.module"
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
-import { IenAttestationModule } from "../ien-attestation/ien-attestation.module"
 import { RegistryModule } from "../registry/registry.module"
-import { SessionsModule } from "../sessions/sessions.module"
 import { QuicksignNotarizedController } from "./quicksign-notarized.controller"
 import { QuicksignController } from "./quicksign.controller"
 import { QuicksignService } from "./quicksign.service"
@@ -19,13 +16,20 @@ import { QuicksignService } from "./quicksign.service"
 	imports: [
 		FilesModule,
 		EnpDocumentTypesModule,
-		IenAttestationModule,
+		forwardRef(
+			() =>
+				require("../ien-attestation/ien-attestation.module").IenAttestationModule
+		),
 		EventsModule,
 		RegistryModule,
 		NotarizedPdfDeliveryModule,
 		NotarizedPdfArchiveModule,
-		forwardRef(() => AppointmentsModule),
-		forwardRef(() => SessionsModule),
+		forwardRef(
+			() => require("../appointments/appointments.module").AppointmentsModule
+		),
+		forwardRef(
+			() => require("../sessions/sessions.module").SessionsModule
+		),
 	],
 	controllers: [QuicksignController, QuicksignNotarizedController],
 	providers: [QuicksignService, emailAdapterProvider],

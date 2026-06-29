@@ -29,7 +29,12 @@ export const SESSION_MODE_OPTIONS: { value: QuickSignSessionMode; label: string 
 	{ value: "hybrid", label: "Hybrid" },
 ]
 
-export type WizardStep = "assign_signer" | "select_types" | "upload" | "create_meeting"
+export type WizardStep =
+	| "assign_signer"
+	| "select_types"
+	| "upload"
+	| "plot_fields"
+	| "create_meeting"
 
 export const WIZARD_STEPS: { key: WizardStep; label: string; number: number }[] = [
 	{ key: "assign_signer", label: "Assign Signer", number: 1 },
@@ -38,22 +43,21 @@ export const WIZARD_STEPS: { key: WizardStep; label: string; number: number }[] 
 	{ key: "create_meeting", label: "Create Meeting", number: 4 },
 ]
 
-/** IEN QuickSign from an approved document review — upload + signer are already done. */
+/** IEN QuickSign from an approved document review — principal is preset; witnesses are per document. */
 export const IEN_REVIEW_WIZARD_STEPS: { key: WizardStep; label: string; number: number }[] = [
-	{ key: "upload", label: "Document", number: 1 },
-	{ key: "assign_signer", label: "Add signer", number: 2 },
-	{ key: "create_meeting", label: "Complete signing", number: 3 },
+	{ key: "assign_signer", label: "Add witnesses", number: 1 },
+	{ key: "plot_fields", label: "Plot signatures", number: 2 },
+	{ key: "create_meeting", label: "Send for signing", number: 3 },
 ]
 
-/** IEN review with a pre-signed principal upload — skip live DocOnChain signing. */
+/** IEN review with a pre-signed principal upload — skip live DocOnChain plotting. */
 export const IEN_REVIEW_PRE_SIGNED_WIZARD_STEPS: {
 	key: WizardStep
 	label: string
 	number: number
 }[] = [
-	{ key: "upload", label: "Document", number: 1 },
-	{ key: "assign_signer", label: "Add signer", number: 2 },
-	{ key: "create_meeting", label: "Finish document", number: 3 },
+	{ key: "assign_signer", label: "Add witnesses", number: 1 },
+	{ key: "create_meeting", label: "Finish document", number: 2 },
 ]
 
 export function wizardStepsForFlow(ienFromReview: boolean, signingMode: SigningMode = "live") {

@@ -986,11 +986,7 @@ export const quicksignSigners = createTable(
 		firstName: t.text("first_name").notNull(),
 		lastName: t.text("last_name").notNull(),
 		email: t.text("email").notNull(),
-		role: t
-			.text("role")
-			.notNull()
-			.$type<"principal" | "witness" | "notary">()
-			.default("principal"),
+		role: t.text("role").notNull().$type<"principal" | "witness" | "notary">().default("principal"),
 		sequenceOrder: t.integer("sequence_order").notNull().default(1),
 		signedAt: t.timestamp("signed_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),

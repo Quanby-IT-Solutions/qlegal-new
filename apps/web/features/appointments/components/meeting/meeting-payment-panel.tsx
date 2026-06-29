@@ -329,7 +329,9 @@ export function MeetingPaymentPanel({
 		status
 	)
 	const displayPaymentUrl = showTlpeBrands ? paymentUrl : legacyPaymentUrl
-	const showPaymentLink = showTlpeBrands ? linkReady && Boolean(paymentUrl) : Boolean(legacyPaymentUrl)
+	const showPaymentLink = showTlpeBrands
+		? linkReady && Boolean(paymentUrl)
+		: Boolean(legacyPaymentUrl)
 
 	return (
 		<Card className="border-primary/25 shadow-sm" id="meeting-payment-panel">

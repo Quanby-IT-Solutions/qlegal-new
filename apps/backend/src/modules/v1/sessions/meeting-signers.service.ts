@@ -31,8 +31,8 @@ import {
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
-import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { generateDoconchainPlotLink } from "@/services/doconchain/generate-plot-link"
+import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
@@ -41,22 +41,27 @@ import { assertMeetingNotarizedPdfViewAllowed } from "@/modules/v1/appointments/
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { FilesService } from "@/modules/v1/files/files.service"
-import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
+import type { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { completePreSignedDocumentSigning } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
 import {
 	ensurePreSignedMeetingQuicksignRow,
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
-import { RegistryService } from "@/modules/v1/registry/registry.service"
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
+import { RegistryService } from "@/modules/v1/registry/registry.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
 
 /** Breaks circular import with quicksign.service.ts at module load time. */
 const lazyQuicksignService = () =>
-	// eslint-disable-next-line @typescript-eslint/no-require-imports
-	require("../quicksign/quicksign.service").QuicksignService as typeof import("../quicksign/quicksign.service").QuicksignService
+	require("../quicksign/quicksign.service")
+		.QuicksignService as typeof import("../quicksign/quicksign.service").QuicksignService
+
+/** Breaks circular import with ien-attestation.service.ts at module load time. */
+const lazyIenAttestationService = () =>
+	require("../ien-attestation/ien-attestation.service")
+		.IenAttestationService as typeof import("../ien-attestation/ien-attestation.service").IenAttestationService
 
 @Injectable()
 export class MeetingSignersService {
@@ -68,6 +73,7 @@ export class MeetingSignersService {
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly files: FilesService,
+		@Inject(forwardRef(lazyIenAttestationService))
 		private readonly ienAttestation: IenAttestationService,
 		private readonly registry: RegistryService,
 		@Inject(forwardRef(lazyQuicksignService))
@@ -156,7 +162,8 @@ export class MeetingSignersService {
 		ctx: QlegalSessionContext | null,
 		meetingId: string,
 		documentId: string,
-		signers: { userId: string; role: MeetingSignerRole }[]
+		signers: { userId: string; role: MeetingSignerRole }[],
+		options?: { preservePlottedProject?: boolean }
 	): Promise<ListMeetingDocumentSignerAssignmentsResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -273,7 +280,38 @@ export class MeetingSignersService {
 			`setMeetingDocumentSigners appointment=${apt.id} document=${documentId} count=${signers.length}`
 		)
 
-		if (!isPreSigned) {
+		if (!isPreSigned && hadPlotted && options?.preservePlottedProject) {
+			const projectUuid = quicksignProject.doconchainProjectUuid?.trim()
+			if (!projectUuid) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "DocOnChain project is required before sending signing links",
+				})
+			}
+			const signersForDc = signers.map(s => ({
+				userId: s.userId,
+				role: s.role as MeetingSignerRole,
+			}))
+			try {
+				await this.syncDoconchainProjectSigners({
+					enpUserId: apt.enpUserId,
+					projectUuid,
+					signers: signersForDc,
+					userMeta,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				throw new ORPCError("BAD_REQUEST", {
+					message: `Could not register signers in DocOnChain: ${msg.slice(0, 240)}`,
+				})
+			}
+			await db
+				.update(quicksignProjects)
+				.set({
+					status: "pending_signatures",
+					updatedAt: now,
+				})
+				.where(eq(quicksignProjects.id, quicksignProject.id))
+		} else if (!isPreSigned) {
 			await db
 				.update(quicksignProjects)
 				.set({

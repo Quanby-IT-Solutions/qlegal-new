@@ -16,6 +16,7 @@ import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-r
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
+import { defaultPaymentBrandLabel } from "@/features/appointments/components/meeting/meeting-payment-panel"
 import {
 	isCardPaymentBrand,
 	isEmvQrPhPayload,
@@ -24,7 +25,6 @@ import {
 	isQrPhPaymentBrand,
 	MeetingPaymentQrCanvas,
 } from "@/features/appointments/components/meeting/meeting-payment-qr"
-import { defaultPaymentBrandLabel } from "@/features/appointments/components/meeting/meeting-payment-panel"
 import {
 	useCreateCtcPaymentMutation,
 	useCtcPaymentBrandsQuery,

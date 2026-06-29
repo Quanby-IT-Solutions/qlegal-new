@@ -231,8 +231,7 @@ export class DoconchainAdapterService {
 		clientSecret: string,
 		email: string
 	): Promise<
-		| { ok: true; token: string }
-		| { ok: false; status: number; raw: string; json: unknown | null }
+		{ ok: true; token: string } | { ok: false; status: number; raw: string; json: unknown | null }
 	> {
 		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
 		const multipartBody = buildMultipartBody(boundary, {
@@ -261,7 +260,7 @@ export class DoconchainAdapterService {
 		if (!res.ok) {
 			res = await fetch(endpoint, {
 				method: "POST",
-				headers: { "Content-Type": "application/json", Accept: "application/json" },
+				headers: { "Content-Type": "application/json", "Accept": "application/json" },
 				body: JSON.stringify({
 					client_key: clientKey,
 					client_secret: clientSecret,
@@ -384,13 +383,19 @@ export class DoconchainAdapterService {
 	 */
 	async getAccessToken(
 		enpEmail: string,
-		options?: { allowMock?: boolean; allowOrgFallback?: boolean }
+		options?: {
+			allowMock?: boolean
+			allowOrgFallback?: boolean
+			/** Mint a per-ENP JWT instead of returning `DOCONCHAIN_API_TOKEN` (required for sign-link generate on ENP-owned projects). */
+			preferGenerated?: boolean
+		}
 	): Promise<string> {
 		const allowMock = options?.allowMock ?? true
 		const allowOrgFallback = options?.allowOrgFallback ?? true
+		const preferGenerated = options?.preferGenerated ?? false
 		const staticToken = env.DOCONCHAIN_API_TOKEN
 		const forceGenerated = env.DOCONCHAIN_FORCE_GENERATED_TOKEN === "true"
-		if (staticToken && !forceGenerated) return staticToken
+		if (staticToken && !forceGenerated && !preferGenerated) return staticToken
 
 		const baseUrl = env.DOCONCHAIN_API_URL
 		const clientKey = env.DOCONCHAIN_CLIENT_KEY
@@ -414,12 +419,7 @@ export class DoconchainAdapterService {
 		let lastTokenFailure: string | undefined
 
 		for (const email of tryEmails) {
-			const minted = await this.mintAndCacheTokenForEmail(
-				email,
-				baseUrl,
-				clientKey,
-				clientSecret
-			)
+			const minted = await this.mintAndCacheTokenForEmail(email, baseUrl, clientKey, clientSecret)
 			if ("token" in minted) {
 				return minted.token
 			}

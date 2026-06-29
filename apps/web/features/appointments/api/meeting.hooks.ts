@@ -387,8 +387,8 @@ export function useListMeetingDocumentSignersQuery(
 				  }
 				| undefined
 			if (!data?.doconchainProjectUuid) return false
-			if (data.totalCount === 0) return 8_000
-			if (!data.completed) return 8_000
+			if (data.totalCount === 0) return 3_000
+			if (!data.completed) return 2_000
 			return false
 		},
 	})

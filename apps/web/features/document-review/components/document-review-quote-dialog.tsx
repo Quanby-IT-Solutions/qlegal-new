@@ -153,24 +153,23 @@ export function DocumentReviewQuoteDialog({
 		}
 	}, [aptQ.data])
 
-	function buildAcceptInput() {
+	const buildAcceptInput = React.useCallback(() => {
 		if (!request) return null
 		const slot =
-			selectedSlot.trim() ||
-			(offeredSlots.length === 1 ? (offeredSlots[0]?.trim() ?? "") : "")
+			selectedSlot.trim() || (offeredSlots.length === 1 ? (offeredSlots[0]?.trim() ?? "") : "")
 		return {
 			id: request.id,
 			...(slot ? { selectedSlot: slot } : {}),
 		}
-	}
+	}, [request, selectedSlot, offeredSlots])
 
-	function validateSlotBeforeAccept(): boolean {
+	const validateSlotBeforeAccept = React.useCallback((): boolean => {
 		if (offeredSlots.length > 0 && !selectedSlot) {
 			toast.error("Choose one of the proposed times before accepting")
 			return false
 		}
 		return true
-	}
+	}, [offeredSlots, selectedSlot])
 
 	async function handlePayNow() {
 		if (!request) return
@@ -247,12 +246,12 @@ export function DocumentReviewQuoteDialog({
 		})
 	}, [
 		acceptQuote,
+		buildAcceptInput,
 		isRen,
 		onOpenChange,
 		onResponded,
 		request,
-		selectedSlot,
-		offeredSlots,
+		validateSlotBeforeAccept,
 	])
 
 	function handleDecline(e: React.FormEvent) {
