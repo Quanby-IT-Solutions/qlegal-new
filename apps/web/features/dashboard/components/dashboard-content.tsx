@@ -490,8 +490,8 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const syncFromQlearn = useSyncLmsCourseCompletionMutation()
 	const qlearnCert = issuedLmsCertificate(qlearnCertQ.data as LmsTrainingCertificate | undefined)
 	const hasQlearnCertificate = Boolean(qlearnCert)
-	const qlearnViewUrl = qlearnCert?.verifyUrl
-		? resolveQlearnStudentCertificateViewUrl(qlearnCert.verifyUrl)
+	const qlearnViewUrl = lmsEnabled
+		? resolveQlearnStudentCertificateViewUrl(qlearnCert?.verifyUrl)
 		: null
 
 	React.useEffect(() => {
@@ -712,6 +712,16 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 							Download Certificate
 						</Button>
 						{lmsEnabled ? (
+							<Link
+								href={resolveQlearnStudentCertificateViewUrl(qlearnCert?.verifyUrl)}
+								target="_blank"
+								rel="noopener noreferrer"
+								className={buttonVariants({ variant: "outline", size: "lg" })}
+							>
+								View on QLearn
+							</Link>
+						) : null}
+						{lmsEnabled ? (
 							<Button
 								type="button"
 								variant="outline"
@@ -722,16 +732,6 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 								<HugeiconsIcon icon={Refresh01FreeIcons} className="mr-2 size-4" strokeWidth={2} />
 								{syncFromQlearn.isPending ? "Refreshing…" : "Refresh"}
 							</Button>
-						) : null}
-						{qlearnViewUrl ? (
-							<Link
-								href={qlearnViewUrl}
-								target="_blank"
-								rel="noopener noreferrer"
-								className={buttonVariants({ variant: "outline", size: "lg" })}
-							>
-								View on QLearn
-							</Link>
 						) : null}
 						{qlearnCert?.publicVerifyUrl ? (
 							<Link
