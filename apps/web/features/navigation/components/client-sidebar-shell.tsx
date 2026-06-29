@@ -17,7 +17,6 @@ import {
 	Settings01FreeIcons,
 	Shield01FreeIcons,
 	SignatureFreeIcons,
-	Upload04Icon,
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -57,9 +56,9 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
+import { SiteSidebarHeaderNotices } from "@/features/navigation/components/site-sidebar-notices"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
 import { clientNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
-import { SiteSidebarHeaderNotices } from "@/features/navigation/components/site-sidebar-notices"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 interface ClientSidebarShellProps {
@@ -95,27 +94,12 @@ const clientNotifications: Notification[] = [
 	},
 ]
 
-const clientQuickActions = [
-	{
-		label: "Legal Templates",
-		href: "/legal-templates" as Route,
-		icon: Edit02Icon,
-	},
-	{
-		label: "Book Notarization",
-		href: "/find-notary" as Route,
-		icon: Calendar03FreeIcons,
-	},
-]
-
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
 	"/legal-templates": Edit02Icon,
 	"/find-notary": Search01Icon,
-	"/upload-document": Upload04Icon,
 	"/appointments": Calendar03FreeIcons,
 	"/recordings": CameraVideoFreeIcons,
-	"/document-reviews": Edit02Icon,
 	"/signed": SignatureFreeIcons,
 	"/enb-access": Shield01FreeIcons,
 	"/messages": Message01FreeIcons,
@@ -188,67 +172,23 @@ function ClientSidebarNav({ unreadMsgCount }: { unreadMsgCount: number }) {
 		if (isMobile) setOpenMobile(false)
 	}, [isMobile, setOpenMobile])
 
-	const primaryItems = clientNavItems.filter(item => !item.overflow)
-	const overflowItems = clientNavItems.filter(item => item.overflow)
-
 	return (
-		<>
-			<SidebarGroup className="py-1">
-				<ClientSectionLabel>Navigation</ClientSectionLabel>
-				<SidebarGroupContent>
-					<SidebarMenu>
-						{primaryItems.map(item => (
-							<ClientNavLink
-								key={item.href}
-								item={item}
-								isActive={isNavItemActive(pathname, item.href)}
-								unreadMsgCount={unreadMsgCount}
-								onNavigate={closeMobile}
-							/>
-						))}
-					</SidebarMenu>
-				</SidebarGroupContent>
-			</SidebarGroup>
-
-			{overflowItems.length > 0 ? (
-				<SidebarGroup className="py-1">
-					<ClientSectionLabel>More</ClientSectionLabel>
-					<SidebarGroupContent>
-						<SidebarMenu>
-							{overflowItems.map(item => (
-								<ClientNavLink
-									key={item.href}
-									item={item}
-									isActive={isNavItemActive(pathname, item.href)}
-									unreadMsgCount={unreadMsgCount}
-									onNavigate={closeMobile}
-								/>
-							))}
-						</SidebarMenu>
-					</SidebarGroupContent>
-				</SidebarGroup>
-			) : null}
-
-			<SidebarGroup className="py-1">
-				<ClientSectionLabel>Quick Actions</ClientSectionLabel>
-				<SidebarGroupContent>
-					<SidebarMenu>
-						{clientQuickActions.map(action => (
-							<SidebarMenuItem key={action.href + action.label}>
-								<SidebarMenuButton
-									tooltip={action.label}
-									render={<Link href={action.href} onClick={closeMobile} />}
-									className="text-muted-foreground hover:text-foreground h-8 text-xs"
-								>
-									<HugeiconsIcon icon={action.icon} className="size-4 shrink-0" strokeWidth={2} />
-									<span className="truncate">{action.label}</span>
-								</SidebarMenuButton>
-							</SidebarMenuItem>
-						))}
-					</SidebarMenu>
-				</SidebarGroupContent>
-			</SidebarGroup>
-		</>
+		<SidebarGroup className="py-1">
+			<ClientSectionLabel>Navigation</ClientSectionLabel>
+			<SidebarGroupContent>
+				<SidebarMenu>
+					{clientNavItems.map(item => (
+						<ClientNavLink
+							key={item.href}
+							item={item}
+							isActive={isNavItemActive(pathname, item.href)}
+							unreadMsgCount={unreadMsgCount}
+							onNavigate={closeMobile}
+						/>
+					))}
+				</SidebarMenu>
+			</SidebarGroupContent>
+		</SidebarGroup>
 	)
 }
 

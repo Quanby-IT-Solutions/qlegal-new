@@ -1,8 +1,8 @@
-import { hitpayConfigured, hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
-import type { HitpayService } from "@/services/hitpay/hitpay.service"
-import { tlpeConfigured, tlpeDevTestSimulateEnabled } from "@/services/tlpe/tlpe.client"
-import type { TlpeService } from "@/services/tlpe/tlpe.service"
 import { env } from "@/config/env.config"
+import { hitpayConfigured } from "@/services/hitpay/hitpay.client"
+import type { HitpayService } from "@/services/hitpay/hitpay.service"
+import { tlpeConfigured } from "@/services/tlpe/tlpe.client"
+import type { TlpeService } from "@/services/tlpe/tlpe.service"
 
 export type MeetingPaymentProviderName = "hitpay" | "tlpe"
 
@@ -16,12 +16,6 @@ export function isMeetingPaymentProviderConfigured(
 	provider: MeetingPaymentProviderName = getMeetingPaymentProvider()
 ): boolean {
 	return provider === "hitpay" ? hitpayConfigured() : tlpeConfigured()
-}
-
-export function isMeetingPaymentDevSimulateAllowed(
-	provider: MeetingPaymentProviderName = getMeetingPaymentProvider()
-): boolean {
-	return provider === "hitpay" ? hitpayDevSandboxTestEnabled() : tlpeDevTestSimulateEnabled()
 }
 
 export function meetingPaymentProviderLabel(provider: MeetingPaymentProviderName): string {

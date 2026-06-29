@@ -16,8 +16,42 @@ export function isLocallyGeneratedCertificateId(certificateId?: string | null): 
 
 /** True when the QLearn certificate proxy download should be offered. */
 export function isLmsCertificateDownloadAvailable(certificateId?: string | null): boolean {
-	if (env.NEXT_PUBLIC_ENABLE_LMS_INTEGRATION === "true") return true
 	return isQlearnCertificateId(certificateId)
+}
+
+function parseDownloadErrorMessage(json: unknown, fallback: string): string {
+	if (!json || typeof json !== "object") return fallback
+	const body = json as Record<string, unknown>
+	if (typeof body.message === "string" && body.message.trim()) return body.message.trim()
+	const nested = body.error
+	if (nested && typeof nested === "object") {
+		const message = (nested as Record<string, unknown>).message
+		if (typeof message === "string" && message.trim()) return message.trim()
+	}
+	return fallback
+}
+
+async function blobLooksLikePdf(blob: Blob): Promise<boolean> {
+	const bytes = new Uint8Array(await blob.slice(0, 1024).arrayBuffer())
+	let prefix = ""
+	for (let i = 0; i < bytes.length; i++) {
+		prefix += String.fromCharCode(bytes[i]!)
+	}
+	return prefix.includes("%PDF-")
+}
+
+/** QLearn per-cert detail URLs (`/student/certificates/crt_…`) 404 — use the list page. */
+export function resolveQlearnStudentCertificateViewUrl(url?: string | null): string {
+	const listUrl = "https://qlearn.quanbyit.com/student/certificates"
+	const raw = url?.trim()
+	if (!raw) return listUrl
+	try {
+		const parsed = new URL(raw)
+		if (/\/student\/certificates\/[^/?#]+/i.test(parsed.pathname)) return listUrl
+		return raw
+	} catch {
+		return listUrl
+	}
 }
 
 export function lmsCertificateDownloadHref(asAttachment = true): string {
@@ -26,14 +60,38 @@ export function lmsCertificateDownloadHref(asAttachment = true): string {
 	return asAttachment ? `${path}?download=1` : path
 }
 
-export async function fetchLmsCertificatePdf(): Promise<{ blob: Blob; filename: string }> {
-	const url = lmsCertificateDownloadHref(true)
-	const res = await fetch(url, { credentials: "include" })
+/** QLearn-hosted PDF (e.g. qlearn-lms.s3.amazonaws.com/certificates/QLRN-….pdf) — fetch without session proxy. */
+export function isDirectQlearnCertificatePdfUrl(url: string | null | undefined): boolean {
+	if (!url?.trim()) return false
+	try {
+		const parsed = new URL(url.trim())
+		if (!parsed.protocol.startsWith("http")) return false
+		if (parsed.pathname.toLowerCase().endsWith(".pdf")) return true
+		return (
+			parsed.hostname.includes("amazonaws.com") &&
+			parsed.hostname.includes("s3") &&
+			parsed.pathname.includes("/certificates/")
+		)
+	} catch {
+		return false
+	}
+}
+
+export async function fetchLmsCertificatePdf(
+	directPdfUrl?: string | null
+): Promise<{ blob: Blob; filename: string }> {
+	const useDirect = isDirectQlearnCertificatePdfUrl(directPdfUrl)
+	const url = useDirect ? directPdfUrl!.trim() : lmsCertificateDownloadHref(true)
+	const res = await fetch(url, { credentials: useDirect ? "omit" : "include" })
 	if (!res.ok) {
+		if (useDirect && (res.status === 403 || res.status === 404)) {
+			throw new Error(
+				"Certificate PDF is not on QLearn storage yet. QLearn must upload the PDF to S3 and return pdfUrl in certificates/query."
+			)
+		}
 		let message = `Download failed (${res.status})`
 		try {
-			const json = (await res.json()) as { message?: string }
-			if (json.message?.trim()) message = json.message.trim()
+			message = parseDownloadErrorMessage(await res.json(), message)
 		} catch {
 			const text = await res.text().catch(() => "")
 			if (text.trim()) message = text.trim().slice(0, 240)
@@ -46,16 +104,22 @@ export async function fetchLmsCertificatePdf(): Promise<{ blob: Blob; filename: 
 		throw new Error("Certificate file is empty or not ready yet.")
 	}
 
+	if (!(await blobLooksLikePdf(blob))) {
+		throw new Error(
+			"QLearn certificate PDF is not ready yet. Finish the Final Quiz on QLearn, wait a minute, then click Refresh."
+		)
+	}
+
 	const disposition = res.headers.get("content-disposition") ?? ""
 	const match = /filename="?([^";]+)"?/i.exec(disposition)
 	const filename = match?.[1] ?? "qlearn-certificate.pdf"
 	return { blob, filename }
 }
 
-/** Download QLearn certificate PDF via qLegal proxy (session cookie + integration API key). */
-export async function downloadLmsCertificate(): Promise<void> {
+/** Download QLearn certificate PDF (S3 direct when available, else qLegal proxy). */
+export async function downloadLmsCertificate(directPdfUrl?: string | null): Promise<void> {
 	try {
-		const { blob, filename } = await fetchLmsCertificatePdf()
+		const { blob, filename } = await fetchLmsCertificatePdf(directPdfUrl)
 		const blobUrl = URL.createObjectURL(blob)
 		const anchor = document.createElement("a")
 		anchor.href = blobUrl

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
@@ -23,7 +24,8 @@ import {
 } from "../lib/constants"
 
 export interface DetailsFormValue {
-	title: string
+	instrumentSelected: string
+	instrumentCustomTitle: string
 	note: string
 	notarizationType: WizardNotarizationType | ""
 	sessionMode: WizardSessionMode
@@ -57,16 +59,13 @@ export function DetailsStep({ value, onChange }: DetailsStepProps) {
 	return (
 		<div className="space-y-5">
 			<div className="grid gap-4 sm:grid-cols-2">
-				<div className="space-y-1.5">
-					<Label htmlFor="dr-title">Title</Label>
-					<Input
-						id="dr-title"
-						placeholder="e.g. Deed of Sale, Affidavit, SPA"
-						value={value.title}
-						onChange={e => patch({ title: e.target.value })}
-						autoComplete="off"
-					/>
-				</div>
+				<DocumentInstrumentSelect
+					id="dr-instrument"
+					selected={value.instrumentSelected}
+					customTitle={value.instrumentCustomTitle}
+					onSelectedChange={v => patch({ instrumentSelected: v })}
+					onCustomTitleChange={v => patch({ instrumentCustomTitle: v })}
+				/>
 				<div className="space-y-1.5">
 					<Label htmlFor="dr-mode">Preferred Session Mode</Label>
 					<Select

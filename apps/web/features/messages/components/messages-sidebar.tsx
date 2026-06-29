@@ -111,7 +111,7 @@ function ConversationRow({
 			onClick={onClick}
 			className={cn(
 				"flex w-full items-start gap-3 px-3 py-3 text-left transition-colors",
-				isActive ? "bg-accent" : "hover:bg-muted"
+				isActive ? "bg-accent text-accent-foreground" : "hover:bg-muted"
 			)}
 		>
 			<Avatar size="sm">
@@ -127,12 +127,22 @@ function ConversationRow({
 							</Badge>
 						) : null}
 					</div>
-					<span className="text-muted-foreground shrink-0 text-[10px]">
+					<span
+						className={cn(
+							"shrink-0 text-[10px]",
+							isActive ? "text-accent-foreground/70" : "text-muted-foreground"
+						)}
+					>
 						{formatThreadTime(conversation.lastMessageAt)}
 					</span>
 				</div>
 				<div className="flex items-center justify-between gap-2">
-					<p className="text-muted-foreground truncate text-xs">
+					<p
+						className={cn(
+							"truncate text-xs",
+							isActive ? "text-accent-foreground/80" : "text-muted-foreground"
+						)}
+					>
 						{conversation.lastMessagePreview ?? "No messages yet"}
 					</p>
 					{conversation.unreadCount > 0 && (

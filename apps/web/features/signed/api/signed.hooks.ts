@@ -1,7 +1,16 @@
+import * as React from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type { CtcPaymentStatus, MeetingPaymentBrands } from "@repo/contracts"
+import type {
+	CreateCtcPaymentResult,
+	CtcPaymentStatus,
+	MeetingPaymentBrands,
+	RequestCertifiedTrueCopy,
+	SignedDocument,
+} from "@repo/contracts"
 
+import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
+import { TLPE_UNPAID_LIST_POLL_MS, unpaidTlpePaymentPollMs } from "@/core/lib/tlpe-payment-poll"
 import { orpc, orpcClient } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -14,19 +23,46 @@ export function useSignedDocumentsQuery(enabled: boolean) {
 			refetchOnWindowFocus: true,
 		}),
 		enabled,
+		refetchInterval: query => {
+			const rows = query.state.data as SignedDocument[] | undefined
+			if (
+				!rows?.some(
+					row =>
+						row.ctcRequest?.requesterPaymentMethod === "online" &&
+						row.ctcRequest.outcome === "pending" &&
+						!row.ctcRequest.paymentPaid
+				)
+			) {
+				return false
+			}
+			return TLPE_UNPAID_LIST_POLL_MS
+		},
 	})
+}
+
+/** After AltPayNet redirects back to /signed?payment=return&requestId=… */
+export function useSignedCtcPaymentReturnFromAltPayNet(onSynced?: (requestId: string) => void) {
+	const queryClient = useQueryClient()
+	const onSyncedRef = React.useRef(onSynced)
+
+	React.useEffect(() => {
+		onSyncedRef.current = onSynced
+	}, [onSynced])
+
+	const refetchList = React.useCallback(async () => {
+		await queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() })
+		const requestId = new URLSearchParams(window.location.search).get("requestId")?.trim()
+		if (requestId) onSyncedRef.current?.(requestId)
+	}, [queryClient])
+
+	useTlpePaymentReturnRefetch(refetchList, "/signed")
 }
 
 export function useRequestCertifiedTrueCopyMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: (input: {
-			appointmentId: string
-			documentFileId: string
-			requesterAddress: string
-			lawfulPurpose: string
-			paymentMethod: "cash" | "online"
-		}) => (orpcClient as any).signed.requestCertifiedTrueCopy(input),
+		mutationFn: (input: RequestCertifiedTrueCopy) =>
+			(orpcClient as any).signed.requestCertifiedTrueCopy(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() })
 			await queryClient.invalidateQueries({ queryKey: api.registry.list.key() })
@@ -41,12 +77,10 @@ export function useCtcPaymentStatusQuery(requestId: string | undefined) {
 			input: { requestId: requestId ?? "__skip__" },
 		}),
 		enabled: Boolean(requestId),
-		staleTime: 5 * 1000,
-		refetchInterval: query => {
-			const data = query.state.data as CtcPaymentStatus | undefined
-			if (!data || data.paid) return false
-			return 5_000
-		},
+		staleTime: 0,
+		refetchOnWindowFocus: true,
+		refetchInterval: query =>
+			unpaidTlpePaymentPollMs(query.state.data as CtcPaymentStatus | undefined),
 	})
 }
 
@@ -62,7 +96,7 @@ export function useCtcPaymentBrandsQuery(requestId: string | undefined) {
 
 export function useCreateCtcPaymentMutation(requestId: string) {
 	const queryClient = useQueryClient()
-	return useMutation({
+	return useMutation<CreateCtcPaymentResult, Error, { paymentOptionCode?: string } | undefined>({
 		mutationFn: (input?: { paymentOptionCode?: string }) =>
 			(orpcClient as any).signed.createCtcPayment({
 				requestId,

@@ -4,13 +4,18 @@ import {
 	AppointmentNotarizationTypeEnum,
 	AppointmentSchema,
 	AppointmentSessionModeEnum,
+	BookingQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
+import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { TimestampFields } from "../shared/schemas.js"
 
 export const DocumentReviewRequestStatusEnum = z.enum([
+	"open",
 	"pending",
+	"quote_sent",
 	"approved",
 	"rejected",
+	"declined",
 	"cancelled",
 ])
 
@@ -24,6 +29,9 @@ export const DocumentReviewRequestFileSchema = z.object({
 	mimeType: z.string(),
 	sizeBytes: z.number().int().nonnegative(),
 	sortOrder: z.number().int().nonnegative(),
+	notarizationType: AppointmentNotarizationTypeEnum.nullable(),
+	feePhp: z.number().int().nonnegative().nullable(),
+	enpDocumentTypeId: z.string().nullable(),
 	quicksignProjectId: z.string().nullable(),
 	createdAt: z.string(),
 })
@@ -41,35 +49,59 @@ export const DocumentReviewRequestSchema = z.object({
 	id: z.string(),
 	clientId: z.string(),
 	clientName: z.string(),
-	enpId: z.string(),
-	enpName: z.string(),
+	enpId: z.string().nullable(),
+	enpName: z.string().nullable(),
 	title: z.string(),
 	note: z.string().nullable(),
 	notarizationType: AppointmentNotarizationTypeEnum.nullable(),
 	sessionMode: AppointmentSessionModeEnum,
+	signingMode: SigningModeEnum,
 	status: DocumentReviewRequestStatusEnum,
 	/** ISO timestamps the client suggested (may be empty) */
 	proposedSlots: z.array(z.string()),
 	rejectionReason: z.string().nullable(),
+	declineReason: z.string().nullable(),
+	quoteSentAt: z.string().nullable(),
+	quoteNotes: z.string().nullable(),
+	/** ISO timestamps the ENP offered with the quote (typically five). */
+	quoteProposedSlots: z.array(z.string()).default([]),
+	quoteScheduledAt: z.string().nullable(),
+	quoteDurationMinutes: z.number().int().positive().nullable(),
+	quoteTotalPhp: z.number().int().nonnegative().nullable(),
+	/** Staging appointment for Pay now / TLPE checkout while quote is open. */
+	quoteAppointmentId: z.string().nullable().optional(),
 	approvedAppointmentId: z.string().nullable(),
 	approvedPath: DocumentReviewApprovalPathEnum.nullable(),
 	activeQuicksignProjectId: z.string().nullable(),
 	quicksignQueue: DocumentReviewQuicksignQueueSchema.nullable(),
+	/** True when all documents in this request have finished notarization (QuickSign + ENB for IEN, or REN session ended). */
+	notarizationComplete: z.boolean().default(false),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
 	...TimestampFields,
 })
 
 export const CreateDocumentReviewRequestSchema = z.object({
-	enpId: z.string().min(1),
+	/** When omitted, the upload is posted to the open pool for any certified ENP to claim. */
+	enpId: z.string().min(1).optional(),
 	title: z.string().min(1).max(255),
 	note: z.string().max(2000).optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	sessionMode: AppointmentSessionModeEnum.default("remote"),
-	/** ENP-configured document type IDs selected by the client (1+ required). */
-	documentTypeIds: z.array(z.string().min(1)).min(1).max(10),
-	/** File IDs already uploaded as `appointment_attachment` in `qlegal-documents` */
-	fileObjectIds: z.array(z.string().min(1)).min(1).max(10),
+	/** IEN uploads: principal confirms signatures were affixed before the notary session. */
+	signingMode: SigningModeEnum.default("live").optional(),
+	/** Optional ENP catalog IDs pre-selected by the client (legacy). ENP sets services at quote time. */
+	documentTypeIds: z.array(z.string().min(1)).max(10).optional().default([]),
+	/** Files already uploaded as `appointment_attachment` in `qlegal-documents` */
+	documents: z
+		.array(
+			z.object({
+				fileObjectId: z.string().min(1),
+				displayName: z.string().min(1).max(255).optional(),
+			})
+		)
+		.min(1)
+		.max(10),
 	/** Optional ISO timestamps the client suggests (0–3 allowed) */
 	proposedSlots: z.array(z.string()).max(3).optional().default([]),
 })
@@ -108,6 +140,32 @@ export const RejectDocumentReviewRequestSchema = z.object({
 	rejectionReason: z.string().min(1).max(2000),
 })
 
+export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
+	/** Exactly five notarization time options for the client to choose from when accepting. */
+	quoteProposedSlots: z.array(z.string()).length(5),
+	durationMinutes: z.number().int().positive().optional(),
+	notarizationType: AppointmentNotarizationTypeEnum.optional(),
+	notes: z.string().max(2000).optional(),
+	lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(10),
+})
+
+export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
+	/** Must match one of `quoteProposedSlots` when the quote includes offered times. */
+	selectedSlot: z.string().optional(),
+	paymentMethod: z.enum(["cash", "online"]).optional(),
+})
+
+export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
+	declineReason: z.string().min(1).max(2000),
+})
+
+export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema
+
+export const EnsureDocumentReviewQuoteAppointmentResponseSchema = z.object({
+	appointmentId: z.string(),
+	reviewRequest: DocumentReviewRequestSchema,
+})
+
 export const ApproveDocumentReviewQuicksignBootstrapSchema = z.object({
 	quicksignProjectId: z.string(),
 	documentFileId: z.string(),
@@ -117,6 +175,13 @@ export const ApproveDocumentReviewQuicksignBootstrapSchema = z.object({
 	clientFirstName: z.string(),
 	clientLastName: z.string(),
 	notarizationType: AppointmentNotarizationTypeEnum,
+	signingMode: SigningModeEnum.optional(),
+})
+
+export const AcceptDocumentReviewQuoteResponseSchema = z.object({
+	reviewRequest: DocumentReviewRequestSchema,
+	appointment: AppointmentSchema.nullable(),
+	quicksign: ApproveDocumentReviewQuicksignBootstrapSchema.nullable().optional(),
 })
 
 export const ApproveDocumentReviewRequestResponseSchema = z.object({
@@ -130,12 +195,31 @@ export const AdvanceDocumentReviewQuicksignResponseSchema = z.object({
 	reviewRequest: DocumentReviewRequestSchema,
 })
 
+export const PrepareDocumentReviewQuicksignSigningSchema = z.object({
+	id: z.string(),
+	scope: z.enum(["current", "all"]),
+	projectId: z.string().optional(),
+})
+
+export const PrepareDocumentReviewQuicksignSigningResponseSchema = z.object({
+	bootstrappedCount: z.number().int().nonnegative(),
+	initiatedCount: z.number().int().nonnegative(),
+	totalDocuments: z.number().int().nonnegative(),
+	allReady: z.boolean(),
+})
+
 export type DocumentReviewRequest = z.infer<typeof DocumentReviewRequestSchema>
 export type DocumentReviewRequestFile = z.infer<typeof DocumentReviewRequestFileSchema>
 export type DocumentReviewQuicksignQueue = z.infer<typeof DocumentReviewQuicksignQueueSchema>
 export type CreateDocumentReviewRequest = z.infer<typeof CreateDocumentReviewRequestSchema>
 export type ApproveDocumentReviewRequest = z.infer<typeof ApproveDocumentReviewRequestSchema>
 export type RejectDocumentReviewRequest = z.infer<typeof RejectDocumentReviewRequestSchema>
+export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSchema>
+export type AcceptDocumentReviewQuote = z.infer<typeof AcceptDocumentReviewQuoteSchema>
+export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>
+export type AcceptDocumentReviewQuoteResponse = z.infer<
+	typeof AcceptDocumentReviewQuoteResponseSchema
+>
 export type ApproveDocumentReviewRequestResponse = z.infer<
 	typeof ApproveDocumentReviewRequestResponseSchema
 >
@@ -144,4 +228,10 @@ export type ApproveDocumentReviewQuicksignBootstrap = z.infer<
 >
 export type AdvanceDocumentReviewQuicksignResponse = z.infer<
 	typeof AdvanceDocumentReviewQuicksignResponseSchema
+>
+export type PrepareDocumentReviewQuicksignSigning = z.infer<
+	typeof PrepareDocumentReviewQuicksignSigningSchema
+>
+export type PrepareDocumentReviewQuicksignSigningResponse = z.infer<
+	typeof PrepareDocumentReviewQuicksignSigningResponseSchema
 >

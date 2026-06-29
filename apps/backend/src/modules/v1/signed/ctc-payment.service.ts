@@ -9,18 +9,21 @@ import type {
 } from "@repo/contracts"
 import { enbAccessRequests, paymentIntents, users } from "@repo/db/schema"
 
-import { env } from "@/config/env.config"
-import { db } from "@/common/database/database.client"
-import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { computeMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
-import { EventsService } from "@/modules/v1/events/events.service"
-import { tlpeConfigured, tlpeDevTestSimulateEnabled } from "@/services/tlpe/tlpe.client"
 import {
 	isTlpeBrandUnavailableOnTestApi,
 	tlpeBrandUnavailableMessage,
 } from "@/services/tlpe/tlpe-brand-availability"
+import { tlpeSignedCtcPaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
+import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
 import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
+import { resolveTlpeCheckoutExternalId } from "@/services/tlpe/tlpe-sync-transaction-ids"
+import { tlpeConfigured, tlpeDevTestSimulateEnabled } from "@/services/tlpe/tlpe.client"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
+import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { env } from "@/config/env.config"
+import { computeMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
+import { EventsService } from "@/modules/v1/events/events.service"
 
 @Injectable()
 export class CtcPaymentService {
@@ -31,9 +34,9 @@ export class CtcPaymentService {
 		private readonly events: EventsService
 	) {}
 
-	private resolveCtcFees() {
+	private resolveCtcFees(paymentBrandLabel?: string | null) {
 		const baseFeePhp = Math.max(1, Math.floor(env.CTC_FEE_PHP))
-		const breakdown = computeMeetingPaymentBreakdown(baseFeePhp)
+		const breakdown = computeMeetingPaymentBreakdown(baseFeePhp, { paymentBrandLabel })
 		return { baseFeePhp, breakdown }
 	}
 
@@ -60,11 +63,13 @@ export class CtcPaymentService {
 
 	private shapeStatus(
 		requestId: string,
-		intent: typeof paymentIntents.$inferSelect | null
+		intent: typeof paymentIntents.$inferSelect | null,
+		previewBrandLabel?: string | null
 	): CtcPaymentStatus {
-		const { breakdown } = this.resolveCtcFees()
-		const paid = intent?.status === "succeeded"
 		const meta = intent ? this.paymentMetadata(intent) : null
+		const paymentBrandLabel = previewBrandLabel ?? meta?.paymentBrandLabel ?? null
+		const { breakdown } = this.resolveCtcFees(paymentBrandLabel)
+		const paid = intent?.status === "succeeded"
 		return {
 			requestId,
 			required: true,
@@ -165,12 +170,18 @@ export class CtcPaymentService {
 				status: "succeeded",
 				paidAt: now,
 				updatedAt: now,
-				...(externalId && !intent.externalId ? { externalId } : {}),
+				...(externalId && (!intent.externalId || intent.externalId === intent.id)
+					? { externalId }
+					: {}),
 			})
 			.where(eq(paymentIntents.id, intent.id))
 			.returning()
 		const finalRow = updated ?? intent
 		if (finalRow.enbAccessRequestId) {
+			await db
+				.update(enbAccessRequests)
+				.set({ paymentIntentId: finalRow.id, updatedAt: now })
+				.where(eq(enbAccessRequests.id, finalRow.enbAccessRequestId))
 			this.emitPaymentUpdated(finalRow.enbAccessRequestId, clientUserId, enpUserId)
 		}
 		return finalRow
@@ -182,22 +193,44 @@ export class CtcPaymentService {
 		enpUserId: string
 	): Promise<typeof paymentIntents.$inferSelect | null> {
 		if (!this.tlpe.isConfigured()) return null
-		const candidates = [intent.externalId?.trim(), intent.id.trim()].filter((id): id is string =>
-			Boolean(id)
-		)
-		if (!candidates.length) return null
 
-		for (const transactionId of [...new Set(candidates)]) {
-			try {
-				const remote = await this.tlpe.syncPayment(transactionId)
-				if (!remote.paid) continue
-				return await this.markSucceeded(intent, clientUserId, enpUserId, remote.transactionId)
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(`TLPE CTC sync failed for intent ${intent.id} (${transactionId}): ${msg}`)
-			}
+		const remote = await trySyncPaymentIntentFromTlpe({
+			intentId: intent.id,
+			externalId: intent.externalId,
+			metadata: intent.metadata,
+			log: this.log,
+			logLabel: "TLPE CTC sync failed",
+		})
+		if (!remote) return null
+
+		return this.markSucceeded(intent, clientUserId, enpUserId, remote.transactionId)
+	}
+
+	async syncPendingOnlinePaymentsForClient(clientUserId: string): Promise<void> {
+		if (!this.tlpe.isConfigured()) return
+
+		const rows = await db
+			.select({
+				id: enbAccessRequests.id,
+				enpUserId: enbAccessRequests.enpUserId,
+			})
+			.from(enbAccessRequests)
+			.where(
+				and(
+					eq(enbAccessRequests.requesterUserId, clientUserId),
+					eq(enbAccessRequests.requesterPaymentMethod, "online"),
+					eq(enbAccessRequests.outcome, "pending"),
+					eq(enbAccessRequests.certifiedTrueCopy, true)
+				)
+			)
+
+		for (const row of rows) {
+			const succeeded = await this.findSucceededIntent(row.id)
+			if (succeeded) continue
+			const active = await this.findActiveIntent(row.id)
+			if (!active) continue
+			await this.trySyncFromTlpe(active, clientUserId, row.enpUserId)
 		}
-		return null
 	}
 
 	async getPaymentStatus(
@@ -260,7 +293,22 @@ export class CtcPaymentService {
 			})
 		}
 
-		const { breakdown } = this.resolveCtcFees()
+		const explicitPreference = paymentOptionCode?.trim() || undefined
+		if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: tlpeBrandUnavailableMessage(explicitPreference),
+			})
+		}
+		const tlpeResolvedOption = explicitPreference
+			? await resolveTlpePaymentOption(explicitPreference)
+			: await resolveTlpePaymentOption()
+		if (explicitPreference && !tlpeResolvedOption) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Payment brand "${explicitPreference}" is not available from AltPayNet`,
+			})
+		}
+		const paymentBrandLabel = tlpeResolvedOption?.value ?? explicitPreference ?? null
+		const { breakdown } = this.resolveCtcFees(paymentBrandLabel)
 		const now = new Date()
 
 		await db
@@ -307,50 +355,32 @@ export class CtcPaymentService {
 			.where(eq(enbAccessRequests.id, requestId))
 
 		try {
-			const explicitPreference = paymentOptionCode?.trim()
-			const resolvedOption = explicitPreference
-				? await resolveTlpePaymentOption(explicitPreference)
-				: await resolveTlpePaymentOption()
-
-			if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: tlpeBrandUnavailableMessage(explicitPreference),
-				})
-			}
-			if (explicitPreference && !resolvedOption) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: `Payment brand "${explicitPreference}" is not available from AltPayNet`,
-				})
-			}
-
 			const tlpeResult = await this.tlpe.createEasyPaymentLink({
 				amountPhp: breakdown.totalPhp,
 				transactionId: intent.id,
 				description: `Certified true copy · ${request.requesterName}`,
+				callbackUrl: tlpeSignedCtcPaymentCallbackUrl(requestId),
 				customer: {
 					email: clientUser?.email,
 					name: clientUser?.name,
 				},
 				convenienceFixedFeePhp: breakdown.processingFeePhp,
-				paymentOptionCode: resolvedOption?.value ?? explicitPreference,
+				paymentOptionCode: tlpeResolvedOption?.value ?? explicitPreference,
 			})
 
-			const tlpeExternalId =
-				"tlpeTransactionId" in tlpeResult && typeof tlpeResult.tlpeTransactionId === "string"
-					? tlpeResult.tlpeTransactionId
-					: tlpeResult.transactionId
+			const tlpeExternalId = resolveTlpeCheckoutExternalId(tlpeResult.tlpeTransactionId, intent.id)
 
 			const [updated] = await db
 				.update(paymentIntents)
 				.set({
-					externalId: tlpeExternalId,
+					...(tlpeExternalId ? { externalId: tlpeExternalId } : {}),
 					status: "processing",
 					metadata: {
 						feeBreakdown: breakdown,
 						checkoutUrl: tlpeResult.link,
 						merchantReferenceId: intent.id,
-						paymentOptionCode: resolvedOption?.code ?? null,
-						paymentBrandLabel: resolvedOption?.value ?? null,
+						paymentOptionCode: tlpeResolvedOption?.code ?? null,
+						paymentBrandLabel: tlpeResolvedOption?.value ?? null,
 					},
 					updatedAt: new Date(),
 				})
@@ -373,7 +403,10 @@ export class CtcPaymentService {
 		}
 	}
 
-	async simulatePayment(ctx: QlegalSessionContext | null, requestId: string): Promise<CtcPaymentStatus> {
+	async simulatePayment(
+		ctx: QlegalSessionContext | null,
+		requestId: string
+	): Promise<CtcPaymentStatus> {
 		if (!tlpeDevTestSimulateEnabled()) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "CTC payment simulation is only available in development with TLPE test API",
@@ -448,7 +481,8 @@ export class CtcPaymentService {
 		const succeeded = await this.findSucceededIntent(requestId)
 		if (!succeeded) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "The client must complete online payment before you can grant this certified true copy",
+				message:
+					"The client must complete online payment before you can grant this certified true copy",
 			})
 		}
 	}

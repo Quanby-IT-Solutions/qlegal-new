@@ -11,10 +11,27 @@ interface EditableCardProps {
 	children: (editing: boolean) => React.ReactNode
 	onSave?: () => void
 	className?: string
+	/** Controlled edit mode — use with `onEditingChange` from a parent CTA. */
+	editing?: boolean
+	onEditingChange?: (editing: boolean) => void
 }
 
-export function EditableCard({ title, children, onSave, className }: EditableCardProps) {
-	const [editing, setEditing] = React.useState(false)
+export function EditableCard({
+	title,
+	children,
+	onSave,
+	className,
+	editing: editingProp,
+	onEditingChange,
+}: EditableCardProps) {
+	const [internalEditing, setInternalEditing] = React.useState(false)
+	const isControlled = editingProp !== undefined
+	const editing = isControlled ? editingProp : internalEditing
+
+	function setEditing(next: boolean) {
+		if (isControlled) onEditingChange?.(next)
+		else setInternalEditing(next)
+	}
 
 	return (
 		<Card className={cn(className)}>

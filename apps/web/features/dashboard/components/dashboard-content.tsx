@@ -72,6 +72,7 @@ import {
 	isLmsCertificateDownloadAvailable,
 	isLocallyGeneratedCertificateId,
 	isQlearnCertificateId,
+	resolveQlearnStudentCertificateViewUrl,
 } from "@/features/integration/lib/lms-certificate-download"
 import {
 	invalidateAuthProfileQuery,
@@ -459,7 +460,8 @@ function ProfileHeaderCard({ profile }: { profile: UserProfile }) {
 function issuedLmsCertificate(
 	data: LmsTrainingCertificate | undefined
 ): Extract<LmsTrainingCertificate, { issued: true }> | null {
-	return data?.issued === true ? data : null
+	if (data?.issued !== true || !data.certificateNumber?.trim()) return null
+	return data
 }
 
 function EnpDashboard({ profile }: { profile: UserProfile }) {
@@ -488,6 +490,9 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const syncFromQlearn = useSyncLmsCourseCompletionMutation()
 	const qlearnCert = issuedLmsCertificate(qlearnCertQ.data as LmsTrainingCertificate | undefined)
 	const hasQlearnCertificate = Boolean(qlearnCert)
+	const qlearnViewUrl = qlearnCert?.verifyUrl
+		? resolveQlearnStudentCertificateViewUrl(qlearnCert.verifyUrl)
+		: null
 
 	React.useEffect(() => {
 		if (!lmsEnabled || !qlearnCert?.certificateNumber) return
@@ -526,12 +531,18 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 		(lmsEnabled && !hasQlearnCertificate && (qlearnCertQ.isLoading || qlearnCertQ.isFetching))
 
 	const onDownloadCertificate = () => {
+		if (!canViewCertificate) {
+			toast.message("Certificate not ready", {
+				description: "Finish the Final Quiz on QLearn, then click Refresh on this page.",
+			})
+			return
+		}
 		if (lmsEnabled || isQlearnCertificateId(certId) || isQlearnCertificateId(profileCertId)) {
-			void downloadLmsCertificate()
+			void downloadLmsCertificate(qlearnCert?.downloadUrl)
 			return
 		}
 		if (isLmsCertificateDownloadAvailable(profileCertId)) {
-			void downloadLmsCertificate()
+			void downloadLmsCertificate(qlearnCert?.downloadUrl)
 			return
 		}
 		toast.message("Certificate PDF", {
@@ -712,11 +723,33 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 								{syncFromQlearn.isPending ? "Refreshing…" : "Refresh"}
 							</Button>
 						) : null}
+						{qlearnViewUrl ? (
+							<Link
+								href={qlearnViewUrl}
+								target="_blank"
+								rel="noopener noreferrer"
+								className={buttonVariants({ variant: "outline", size: "lg" })}
+							>
+								View on QLearn
+							</Link>
+						) : null}
+						{qlearnCert?.publicVerifyUrl ? (
+							<Link
+								href={qlearnCert.publicVerifyUrl}
+								target="_blank"
+								rel="noopener noreferrer"
+								className={buttonVariants({ variant: "outline", size: "lg" })}
+							>
+								Verify certificate
+							</Link>
+						) : null}
 					</div>
 					<EnpCertificateViewModal
 						open={certificateModalOpen}
 						onOpenChange={setCertificateModalOpen}
 						certificateId={certId}
+						pdfDownloadUrl={qlearnCert?.downloadUrl}
+						viewOnQlearnUrl={qlearnViewUrl}
 					/>
 				</CardContent>
 			</Card>
@@ -867,7 +900,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 						<CardHeader>
 							<CardTitleWithIcon icon={SignatureFreeIcons}>QuickSign</CardTitleWithIcon>
 							<CardDescription className="text-muted-foreground pl-[42px] leading-relaxed">
-								Upload, plot, and send for signing in minutes — no live meeting required.
+								Upload and send for signing in minutes — no live meeting required.
 							</CardDescription>
 						</CardHeader>
 						<CardContent>

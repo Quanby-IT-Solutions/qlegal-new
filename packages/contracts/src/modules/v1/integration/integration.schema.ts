@@ -37,7 +37,10 @@ export const LmsTrainingCertificateSchema = z.discriminatedUnion("issued", [
 		certificateNumber: z.string(),
 		issuedAt: z.string(),
 		downloadUrl: z.string().url(),
+		/** Student portal — qLegal sanitizes broken `/crt_…` detail URLs to the list page. */
 		verifyUrl: z.string().url(),
+		/** Public QR/barcode verification from QLearn (`qrVerificationUrl` in certificates/query). */
+		publicVerifyUrl: z.string().url().optional(),
 	}),
 ])
 

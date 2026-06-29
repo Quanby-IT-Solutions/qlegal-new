@@ -1,6 +1,6 @@
 import { isTlpeBrandUnavailableOnTestApi } from "./tlpe-brand-availability"
 import { fetchTlpePaymentOptions, type TlpePaymentOption } from "./tlpe-options"
-import { tlpePaymentLinkConfigured } from "./tlpe.client"
+import { tlpeDevTestSimulateEnabled } from "./tlpe.client"
 
 /** TLPE integration path used for meeting session payments on this server. */
 export type TlpeIntegrationProcess = "checkout" | "direct_payment" | "easy_payment_link"
@@ -22,12 +22,7 @@ export interface TlpePaymentBrandWithProcess {
 }
 
 export function resolveTlpeIntegrationProcess(): TlpeIntegrationProcess {
-	if (!tlpePaymentLinkConfigured()) {
-		throw new Error(
-			"TLPE_PAYMENT_LINK_URL is not configured. AltPayNet Easy Payment Link is required."
-		)
-	}
-	return "easy_payment_link"
+	return "checkout"
 }
 
 function normalizeBrandLabel(value: string): string {
@@ -137,17 +132,41 @@ export function mapTlpeOptionToBrand(
 	return brand
 }
 
+/** Static brands for local dev when TLPE /options is unreachable (e.g. egress IP not whitelisted). */
+export function listDevTlpePaymentBrandsFallback(): {
+	integrationProcess: TlpeIntegrationProcess
+	brands: TlpePaymentBrandWithProcess[]
+} {
+	const integrationProcess = resolveTlpeIntegrationProcess()
+	const devOptions: TlpePaymentOption[] = [
+		{ code: "dev_card", value: "Card" },
+		{ code: "dev_gcash", value: "GCash" },
+		{ code: "dev_maya", value: "Maya" },
+	]
+	return {
+		integrationProcess,
+		brands: devOptions.map(option => mapTlpeOptionToBrand(option, integrationProcess)),
+	}
+}
+
 /** GET /options mapped to brands with per-integration process instructions. */
 export async function listTlpePaymentBrands(): Promise<{
 	integrationProcess: TlpeIntegrationProcess
 	brands: TlpePaymentBrandWithProcess[]
 }> {
 	const integrationProcess = resolveTlpeIntegrationProcess()
-	const options = await fetchTlpePaymentOptions()
-	return {
-		integrationProcess,
-		brands: options
-			.filter(option => !isTlpeBrandUnavailableOnTestApi(option.value))
-			.map(option => mapTlpeOptionToBrand(option, integrationProcess)),
+	try {
+		const options = await fetchTlpePaymentOptions()
+		return {
+			integrationProcess,
+			brands: options
+				.filter(option => !isTlpeBrandUnavailableOnTestApi(option.value))
+				.map(option => mapTlpeOptionToBrand(option, integrationProcess)),
+		}
+	} catch (e) {
+		if (tlpeDevTestSimulateEnabled()) {
+			return listDevTlpePaymentBrandsFallback()
+		}
+		throw e
 	}
 }

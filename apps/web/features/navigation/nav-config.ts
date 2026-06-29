@@ -14,37 +14,26 @@ export interface NavItem {
 
 export const clientNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
+	{ label: "Legal Templates", shortLabel: "Templates", href: "/legal-templates" as Route },
 	{
-		label: "Find a Notary",
-		shortLabel: "Find Notary",
+		label: "Book Notarization",
+		shortLabel: "Book",
 		href: "/find-notary" as Route,
 	},
-	{ label: "Upload Document", href: "/upload-document" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
-	{ label: "Recordings", href: "/recordings" as Route, overflow: true },
-	{
-		label: "Document Reviews",
-		shortLabel: "Reviews",
-		href: "/document-reviews" as Route,
-		overflow: true,
-	},
+	{ label: "Recordings", href: "/recordings" as Route },
 	{ label: "Signed", href: "/signed" as Route },
-	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route, overflow: true },
+	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 ]
 
 export const enpNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
-	{ label: "Recordings", href: "/recordings" as Route, overflow: true },
-	{
-		label: "Document Reviews",
-		shortLabel: "Reviews",
-		href: "/document-reviews" as Route,
-		overflow: true,
-	},
+	{ label: "Recordings", href: "/recordings" as Route },
 	{ label: "Notarial Book", shortLabel: "Notarial Book", href: "/registry" as Route },
-	{ label: "QuickSign", href: "/quicksign" as Route },
+	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
+	{ label: "Legal Templates", href: "/legal-templates" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 ]
 
@@ -56,15 +45,15 @@ export const adminNavItems: NavItem[] = [
 		href: "/admin/commission-applications" as Route,
 	},
 	{ label: "Users & Roles", shortLabel: "Users", href: "/admin/users" as Route },
+	{ label: "Message Filters", shortLabel: "Filters", href: "/admin/content-filter" as Route },
 	{
 		label: "Configuration",
 		shortLabel: "Config",
 		href: "/admin/settings" as Route,
-		overflow: true,
 	},
-	{ label: "Compliance", href: "/admin/sc-sync-monitor" as Route, overflow: true },
+	{ label: "Compliance", href: "/admin/sc-sync-monitor" as Route },
 	{ label: "Compliance Audit", shortLabel: "Audit", href: "/compliance" as Route },
-	{ label: "Reports", href: "/admin/payments" as Route, overflow: true },
+	{ label: "Reports", href: "/admin/payments" as Route },
 ]
 
 export const witnessNavItems: NavItem[] = [

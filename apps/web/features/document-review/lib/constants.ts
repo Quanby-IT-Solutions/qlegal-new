@@ -15,6 +15,22 @@ export const SESSION_MODE_OPTIONS = [
 export type WizardNotarizationType = (typeof NOTARIZATION_TYPE_OPTIONS)[number]["value"]
 export type WizardSessionMode = (typeof SESSION_MODE_OPTIONS)[number]["value"]
 
+/** Principal-facing REN / IEN choice for document review uploads. */
+export const REVIEW_SESSION_MODES = [
+	{
+		value: "remote" as const,
+		label: "Remote (REN)",
+		description:
+			"A notary validates your document, sends a quote, and schedules a video session. After you accept, you join the lobby for remote notarization (live signing or pre-signed confirmation).",
+	},
+	{
+		value: "in_person" as const,
+		label: "In-person (IEN)",
+		description:
+			"A notary validates your document and approves it for in-person electronic notarization. Signing continues in QuickSign at the notary's office.",
+	},
+] satisfies { value: WizardSessionMode; label: string; description: string }[]
+
 export const MAX_DOCUMENT_FILES = 10
 export const MAX_PROPOSED_SLOTS = 3
 
@@ -40,4 +56,52 @@ export function formatSlotIso(iso: string): string {
 		dateStyle: "medium",
 		timeStyle: "short",
 	})
+}
+
+export type ReviewRequestStatus =
+	| "open"
+	| "pending"
+	| "quote_sent"
+	| "approved"
+	| "rejected"
+	| "declined"
+	| "cancelled"
+
+export type ReviewApprovedPath = "meeting" | "quicksign" | null
+
+export function reviewStatusLabel(
+	status: ReviewRequestStatus,
+	approvedPath?: ReviewApprovedPath,
+	notarizationComplete?: boolean
+): string {
+	switch (status) {
+		case "open":
+			return "Awaiting notary"
+		case "pending":
+			return "Awaiting review"
+		case "quote_sent":
+			return "Quote sent"
+		case "approved":
+			if (notarizationComplete) return "Completed"
+			return approvedPath === "meeting" ? "Scheduled" : "Approved"
+		case "rejected":
+			return "Rejected"
+		case "declined":
+			return "Quote declined"
+		case "cancelled":
+			return "Cancelled"
+	}
+}
+
+export const REVIEW_STATUS_VARIANT: Record<
+	ReviewRequestStatus,
+	"default" | "secondary" | "outline" | "destructive"
+> = {
+	open: "secondary",
+	pending: "outline",
+	quote_sent: "secondary",
+	approved: "default",
+	rejected: "destructive",
+	declined: "destructive",
+	cancelled: "outline",
 }

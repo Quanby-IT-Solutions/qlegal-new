@@ -51,6 +51,15 @@ export class MessagesController {
 		})
 	}
 
+	@Implement(v1.message.getFilterTerms)
+	async getFilterTerms(@Session() session: UserSession) {
+		return implement(v1.message.getFilterTerms).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.getFilterTerms()
+		})
+	}
+
 	@Implement(v1.message.openConversation)
 	async openConversation(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.message.openConversation).handler(async ({ input }) => {

@@ -169,6 +169,7 @@ export function AuthSignInCard({
 
 					<div className="transition-transform hover:scale-[1.02] active:scale-[0.98]">
 						<Button
+							data-testid="continue-with-google"
 							className="font-montserrat relative flex h-10 w-full cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-lg border-0 text-sm font-semibold text-white shadow-md sm:h-11 lg:h-12"
 							style={{
 								background:

@@ -11,9 +11,9 @@ export function parseDocumentNoFromActNumber(actNumber: string): string {
 }
 
 export type NotarialBookFooterFields = {
-	/** Chronological document number in the monthly book (e.g. 106). */
+	/** Running document count for the calendar year (all books), not the monthly page. */
 	docNo: string
-	/** Page number in the notarial book (same as doc no for single-page entries). */
+	/** Page number in the current monthly book. */
 	pageNo: string
 	/** Monthly book number (1 = January … 12 = December). */
 	bookNo: string
@@ -26,6 +26,7 @@ export function resolveNotarialBookFooterFields(input: {
 	bookNo: string | null | undefined
 	pageNo: string | null | undefined
 	executedAt: Date | string
+	actNumber?: string | null
 	entryNumber?: string | null
 }): NotarialBookFooterFields | null {
 	const book = input.bookNo?.trim()
@@ -38,12 +39,16 @@ export function resolveNotarialBookFooterFields(input: {
 	const d = input.executedAt instanceof Date ? input.executedAt : new Date(input.executedAt)
 	if (Number.isNaN(d.getTime())) return null
 
-	let docNo = pageNo
-	const entry = input.entryNumber?.trim()
-	if (entry) {
-		const first = entry.split("-")[0]?.trim()
-		if (first) docNo = first
-	}
+	const docNo = input.actNumber?.trim()
+		? parseDocumentNoFromActNumber(input.actNumber)
+		: (() => {
+				const entry = input.entryNumber?.trim()
+				if (entry) {
+					const first = entry.split("-")[0]?.trim()
+					if (first) return first
+				}
+				return pageNo
+			})()
 
 	return {
 		docNo,
@@ -72,9 +77,6 @@ export function formatEnbEntryNumber(input: {
 		Number.isFinite(pageNum) && pageNum > 0
 			? String(pageNum).padStart(3, "0")
 			: (input.pageNo?.trim() || "001").replace(/\D/g, "").padStart(3, "0").slice(-3) || "001"
-	const docNo =
-		Number.isFinite(pageNum) && pageNum > 0
-			? String(pageNum)
-			: parseDocumentNoFromActNumber(trimmed)
+	const docNo = parseDocumentNoFromActNumber(trimmed)
 	return `${docNo}-${page}-${month}-${year}`
 }

@@ -55,9 +55,7 @@ function isMaintenanceBypass(pathname: string): boolean {
 	if (pathname.startsWith("/_next/")) return true
 	if (pathname === "/favicon.ico") return true
 	if (pathname.startsWith("/api/")) return true
-	return MAINTENANCE_BYPASS_PREFIXES.some(
-		p => pathname === p || pathname.startsWith(`${p}/`)
-	)
+	return MAINTENANCE_BYPASS_PREFIXES.some(p => pathname === p || pathname.startsWith(`${p}/`))
 }
 
 const MAINTENANCE_STATUS_TTL_MS = 15_000
@@ -106,7 +104,7 @@ export async function middleware(req: NextRequest) {
 
 	// Maintenance-mode gate (runs before MFA gating).
 	if (!isMaintenanceBypass(pathname)) {
-		const envOn = process.env.MAINTENANCE_MODE?.toLowerCase() === "true"
+		const envOn = env.MAINTENANCE_MODE?.toLowerCase() === "true"
 		if (envOn || (await isDbMaintenanceOn())) {
 			const next = req.nextUrl.clone()
 			next.pathname = "/maintenance"

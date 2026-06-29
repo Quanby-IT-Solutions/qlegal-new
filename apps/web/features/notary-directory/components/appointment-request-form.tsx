@@ -75,6 +75,7 @@ export function AppointmentRequestForm({
 	const [form, setForm] = React.useState<AppointmentRequest>(createEmptyRequest)
 	const [selectedTypeIds, setSelectedTypeIds] = React.useState<string[]>([])
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
+	const [docsUploading, setDocsUploading] = React.useState(false)
 	const createAppointment = useCreateAppointmentMutation()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -90,7 +91,7 @@ export function AppointmentRequestForm({
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!kycVerified || !isValid || createAppointment.isPending) return
+		if (!kycVerified || !isValid || createAppointment.isPending || docsUploading) return
 
 		const mode = form.mode as SessionMode
 		const title = form.title.trim()
@@ -228,6 +229,7 @@ export function AppointmentRequestForm({
 							notaryId={notary.id}
 							uploaded={uploadedDocs}
 							onChange={setUploadedDocs}
+							onUploadingChange={setDocsUploading}
 						/>
 					</div>
 
@@ -243,9 +245,13 @@ export function AppointmentRequestForm({
 						</Button>
 						<Button
 							type="submit"
-							disabled={!kycVerified || !isValid || createAppointment.isPending}
+							disabled={!kycVerified || !isValid || createAppointment.isPending || docsUploading}
 						>
-							{createAppointment.isPending ? "Submitting..." : "Submit Request"}
+							{createAppointment.isPending
+								? "Submitting..."
+								: docsUploading
+									? "Uploading..."
+									: "Submit Request"}
 						</Button>
 					</div>
 				</form>

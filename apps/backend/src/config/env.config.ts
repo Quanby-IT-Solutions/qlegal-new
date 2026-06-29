@@ -75,10 +75,10 @@ export const env = createEnv({
 		MEETING_CONVENIENCE_FEE_BPS: z.coerce.number().int().nonnegative().default(500),
 		/** VAT on notarial + convenience + processing (basis points; 1200 = 12%). */
 		MEETING_VAT_BPS: z.coerce.number().int().nonnegative().default(1200),
-		/** HitPay QRPH pass-through estimate (basis points; 100 = 1%). */
-		MEETING_HITPAY_QRPH_FEE_BPS: z.coerce.number().int().nonnegative().default(100),
-		/** Minimum HitPay QRPH fee in PHP when percent is lower. */
-		MEETING_HITPAY_QRPH_FEE_MIN_PHP: z.coerce.number().int().nonnegative().default(20),
+		/** AltPayNet QR Ph MDR flat pass-through (PHP per transaction; proposal: ₱15 @ T+3). */
+		MEETING_QRPH_MDR_FLAT_PHP: z.coerce.number().int().nonnegative().default(15),
+		/** AltPayNet PESONET MDR flat pass-through (PHP per transaction; proposal: ₱120 @ T+3). */
+		MEETING_PESONET_MDR_FLAT_PHP: z.coerce.number().int().nonnegative().default(120),
 
 		/** Meeting session payments: hitpay (sandbox dev) or tlpe (AltPayNet production). */
 		MEETING_PAYMENT_PROVIDER: z.enum(["hitpay", "tlpe"]).default("tlpe"),
@@ -280,6 +280,19 @@ export const env = createEnv({
 		SESSION_EMBASSY_RADIUS_KM: z.coerce.number().positive().default(1),
 		/** Max GPS accuracy (metres) accepted before the lobby returns `gps_accuracy_low`. */
 		SESSION_GPS_MAX_ACCURACY_M: z.coerce.number().positive().default(200),
+		/** Max distance (metres) between the two in-person QuickSign parties for the presence gate to open. */
+		SESSION_PROXIMITY_MAX_M: z.coerce.number().positive().default(100),
+		/**
+		 * Max age (minutes) of a presence GPS capture before it is treated as stale. Governs the
+		 * mutual co-presence window — both parties' captures must fall inside it. Generous enough to
+		 * cover each side doing a liveness redirect + GPS fix during the same in-person session.
+		 */
+		SESSION_PRESENCE_TTL_MIN: z.coerce.number().int().min(1).max(120).default(15),
+		/**
+		 * When `true` and NODE_ENV is `development`, skip the proximity check in the presence gate
+		 * (liveness + location still run). Only intended for local single-machine testing.
+		 */
+		SESSION_DEV_RELAX_PROXIMITY: z.enum(["true", "false"]).optional(),
 
 		/**
 		 * QLearn LMS ENP integration. QLegal calls QLearn's `/integration/*` APIs.
@@ -306,6 +319,8 @@ export const env = createEnv({
 		LMS_INTEGRATION_ENROLLMENT_MODE: z.enum(["required", "skip"]).default("skip"),
 		LMS_INTEGRATION_DEMO_EMAIL: z.string().email().optional(),
 		LMS_INTEGRATION_DEMO_PASSWORD: z.string().optional(),
+		/** S3 prefix for QLearn-issued certs when certificates/query omits pdfUrl (default: qlearn-lms bucket). */
+		LMS_INTEGRATION_CERTIFICATE_S3_BASE_URL: z.string().url().optional(),
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",
@@ -317,6 +332,23 @@ export function publicAppUrl(): string {
 	if (explicit) return explicit.replace(/\/$/, "")
 	const auth = process.env.BETTER_AUTH_URL?.trim()
 	if (auth) return auth.replace(/\/$/, "")
+	return "http://localhost:3001"
+}
+
+/**
+ * Browser return URL for AltPayNet after hosted checkout.
+ * In development, always use localhost unless PUBLIC_APP_URL is set — avoids stale ngrok tunnels.
+ */
+export function tlpePaymentReturnBaseUrl(): string {
+	const explicit = env.PUBLIC_APP_URL?.trim()
+	if (explicit) return explicit.replace(/\/$/, "")
+	if (env.NODE_ENV === "development") {
+		return "http://localhost:3001"
+	}
+	const auth = process.env.BETTER_AUTH_URL?.trim()
+	if (auth) return auth.replace(/\/$/, "")
+	const frontend = process.env.FRONTEND_URL?.trim()
+	if (frontend) return frontend.replace(/\/$/, "")
 	return "http://localhost:3001"
 }
 

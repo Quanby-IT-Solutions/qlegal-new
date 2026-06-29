@@ -24,6 +24,9 @@ export type {
 	MeetingRecording,
 	MeetingDocumentTypePreset,
 	CreateAppointment,
+	AcceptBookingQuote,
+	BookingQuotePaymentStatus,
+	CreateBookingQuotePaymentResult,
 	DeclineBookingQuote,
 	SendBookingQuote,
 	BookingQuoteLineItem,
@@ -48,6 +51,7 @@ export type {
 	GetMessagesInput,
 	Message,
 	MessageListResponse,
+	PublicMessageFilterTerm,
 	SearchDmPeersInput,
 	SendMessage,
 } from "./modules/v1/messages/messages.schema.js"
@@ -56,7 +60,14 @@ export {
 	DM_MESSAGES_DEFAULT_PAGE_SIZE,
 } from "./modules/v1/messages/messages.schema.js"
 export type {
-	DocoChainPlotLinkResult,
+	CreateFilterTermInput,
+	FilterTerm,
+	FilterTermListResult,
+	ListFilterTermsInput,
+	SetFilterTermActiveInput,
+	UpdateFilterTermInput,
+} from "./modules/v1/content-filter/content-filter.schema.js"
+export type {
 	DocoChainSignLinkResult,
 	InitiateMeetingSigningResult,
 	InviteSessionGuestInput,
@@ -64,8 +75,9 @@ export type {
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
 	LobbyCheckResult,
-	MarkMeetingDocumentPlottedResult,
+	MarkMeetingDocumentPlotCompleteResult,
 	MarkSignedForCurrentUserResult,
+	MeetingDocumentPlotLinkResult,
 	MeetingEnbSignatureRequest,
 	MeetingEnbSigningStatus,
 	MeetingEnbSigningWsEvent,
@@ -90,10 +102,19 @@ export type {
 	VerifyLocationResult,
 } from "./modules/v1/sessions/location-verification.schema.js"
 export type {
+	CapturePresenceInput,
+	PresenceBlockedReason,
+	PresenceCaptureResult,
+	PresenceStatusInput,
+	PresenceStatusResult,
+} from "./modules/v1/sessions/session-presence.schema.js"
+export type {
 	CreateQuicksignProject,
 	QuicksignErrorCode,
 	QuicksignProject,
+	SetQuicksignSigningMode,
 } from "./modules/v1/quicksign/quicksign.schema.js"
+export { SetQuicksignSigningModeSchema } from "./modules/v1/quicksign/quicksign.schema.js"
 export type {
 	CreateCtcPaymentResult,
 	CtcPaymentStatus,
@@ -122,13 +143,17 @@ export type {
 	EnbEntryLookupResult,
 	LookupEnbEntryForAccess,
 	SubmitVirtualEnbAccessRequest,
+	ViewGrantedEnbInput,
+	ViewGrantedEnbResult,
 } from "./modules/v1/registry/enb-compliance.schema.js"
+export type { GrantedEnbScopedEntry } from "./modules/v1/registry/enb-compliance.schema.js"
 export {
 	formatEnbEntryNumber,
 	parseDocumentNoFromActNumber,
 	resolveNotarialBookFooterFields,
 	type NotarialBookFooterFields,
 } from "./utils/enb-entry-number.js"
+export { formatEnbEntryRequested } from "./utils/enb-entry-requested.js"
 export type {
 	BootstrapRole,
 	DismissCommissionExpiryWarning,
@@ -168,7 +193,9 @@ export type {
 	IenAttestationRole,
 	ListIenAttestationsResponse,
 	ResolveIenSignUrlResponse,
+	SigningMode,
 } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
+export { SigningModeEnum } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
 export {
 	IEN_ATTESTATION_CHECKBOX_LABEL,
 	IEN_ATTESTATION_ROLE_LABELS,
@@ -186,16 +213,20 @@ export type {
 	NotarialAttestationSigningMode,
 } from "./modules/v1/ien-attestation/notarial-attestation-texts.js"
 export type {
+	AcceptDocumentReviewQuote,
+	AcceptDocumentReviewQuoteResponse,
 	AdvanceDocumentReviewQuicksignResponse,
 	ApproveDocumentReviewQuicksignBootstrap,
 	ApproveDocumentReviewRequest,
 	ApproveDocumentReviewRequestResponse,
 	CreateDocumentReviewRequest,
+	DeclineDocumentReviewQuote,
 	DocumentReviewApprovalPath,
 	DocumentReviewQuicksignQueue,
 	DocumentReviewRequest,
 	DocumentReviewRequestFile,
 	RejectDocumentReviewRequest,
+	SendDocumentReviewQuote,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export type {
 	DenyEnpCommissionApplication,

@@ -8,5 +8,11 @@ export default defineConfig(
 		ignores: [".next/**"],
 	},
 	appConfig,
-	restrictEnvAccess
+	restrictEnvAccess,
+	{
+		files: ["features/legal-templates/**/*.tsx"],
+		rules: {
+			"react/no-unescaped-entities": "off",
+		},
+	}
 )

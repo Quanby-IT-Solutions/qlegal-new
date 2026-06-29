@@ -1,15 +1,16 @@
 "use client"
 
 import * as React from "react"
+import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { EnbAccessRequest, RegistryAct as RegistryActApi, UserProfile } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
 	useEnbAccessRequestsQuery,
@@ -17,12 +18,7 @@ import {
 	useRegistryBulkScSyncMutation,
 	useSubmitMonthlyNotarialBookMutation,
 } from "../api/registry.hooks"
-import {
-	displayEntryNumber,
-	generateCsvContent,
-	type RegistryAct,
-	type RegistryActType,
-} from "../lib/fixtures"
+import { generateCsvContent, type RegistryAct, type RegistryActType } from "../lib/fixtures"
 import { mapApiRegistryActToRow } from "../lib/map-api-registry-act"
 import {
 	actMatchesSearch,
@@ -42,7 +38,6 @@ import {
 	openNotarialRegisterPrintWindow,
 } from "../lib/notarial-register-export"
 import { BulkSyncDialog } from "./bulk-sync-dialog"
-import { EnbAccessRequestsPanel } from "./enb-access-requests-panel"
 import { MonthlyBookNavigator } from "./monthly-book-navigator"
 import { RecordIncompleteActDialog } from "./record-incomplete-act-dialog"
 import { RegistryFiltersToolbar } from "./registry-filters-toolbar"
@@ -66,9 +61,9 @@ export function RegistryContent() {
 	const listQ = useRegistryActsQuery(Boolean(isEnp && !profileQ.isPending))
 	const enbRequestsQ = useEnbAccessRequestsQuery(Boolean(isEnp && !profileQ.isPending))
 	const queryClient = useQueryClient()
+	const router = useRouter()
 	const bulkMutation = useRegistryBulkScSyncMutation()
 	const submitMonthlyMutation = useSubmitMonthlyNotarialBookMutation()
-	const [decideRequestId, setDecideRequestId] = React.useState<string | null>(null)
 	const [submitMonthlyOpen, setSubmitMonthlyOpen] = React.useState(false)
 
 	const rawList = Array.isArray(listQ.data) ? (listQ.data as RegistryActApi[]) : []
@@ -114,11 +109,17 @@ export function RegistryContent() {
 
 	React.useEffect(() => {
 		if (!isEnp) return
-		return subscribeQlegalEvent("signed:ctc-payment-updated", () => {
+		const invalidate = () => {
 			void queryClient.invalidateQueries({
 				queryKey: registryApi.registry.listEnbAccessRequests.key(),
 			})
-		})
+		}
+		const offCtc = subscribeQlegalEvent("signed:ctc-payment-updated", invalidate)
+		const offEnb = subscribeQlegalEvent("enb-access:payment-updated", invalidate)
+		return () => {
+			offCtc()
+			offEnb()
+		}
 	}, [isEnp, queryClient])
 
 	React.useEffect(() => {
@@ -168,18 +169,11 @@ export function RegistryContent() {
 		r => r.certifiedTrueCopy && r.outcome === "pending"
 	).length
 
-	const reviewEnbRequest = React.useCallback((request: EnbAccessRequest) => {
-		setDecideRequestId(request.id)
-		document.getElementById("enb-access-requests")?.scrollIntoView({ behavior: "smooth" })
-	}, [])
-
-	const registryActOptions = React.useMemo(
-		() =>
-			acts.map(a => ({
-				id: a.id,
-				label: `${displayEntryNumber(a)} — ${a.documentTitle}`,
-			})),
-		[acts]
+	const reviewEnbRequest = React.useCallback(
+		(request: EnbAccessRequest) => {
+			router.push(`/enb-access?decide=${request.id}`)
+		},
+		[router]
 	)
 
 	const pendingIds = React.useMemo(
@@ -277,13 +271,7 @@ export function RegistryContent() {
 						<strong className="font-medium">{pendingCtcCount}</strong> principal certified true copy
 						request{pendingCtcCount === 1 ? "" : "s"} need your review.
 					</p>
-					<Button
-						size="sm"
-						variant="secondary"
-						onClick={() =>
-							document.getElementById("enb-access-requests")?.scrollIntoView({ behavior: "smooth" })
-						}
-					>
+					<Button size="sm" variant="secondary" onClick={() => router.push("/enb-access")}>
 						Review requests
 					</Button>
 				</div>
@@ -357,19 +345,6 @@ export function RegistryContent() {
 			) : null}
 
 			<RecordIncompleteActDialog open={incompleteOpen} onOpenChange={setIncompleteOpen} />
-
-			<div className="rounded-lg border p-4">
-				<EnbAccessRequestsPanel
-					registryActOptions={registryActOptions}
-					registryActs={acts}
-					requests={enbRequests}
-					isLoading={enbRequestsQ.isLoading}
-					isError={enbRequestsQ.isError}
-					onRetry={() => void enbRequestsQ.refetch()}
-					openDecideRequestId={decideRequestId}
-					onOpenDecideRequestIdChange={setDecideRequestId}
-				/>
-			</div>
 		</div>
 	)
 }

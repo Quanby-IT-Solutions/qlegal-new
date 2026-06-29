@@ -9,7 +9,7 @@ export interface TlpePaymentOption {
 	image?: string
 }
 
-const QRPH_HINTS = ["qr ph", "qrph", "instapay", "pesonet"]
+const DEFAULT_BRAND_HINTS = ["mastercard", "master card"]
 
 function normalizeOptionLabel(value: string): string {
 	return value.trim().toLowerCase()
@@ -52,11 +52,11 @@ export function pickTlpePaymentOption(
 			return brandMatchKey(o.value) === explicitKey
 		})
 		if (match) return match
-		// Do not fall back to QR Ph when the caller asked for a specific brand.
+		// Do not fall back when the caller asked for a specific brand.
 		return null
 	}
 
-	for (const hint of QRPH_HINTS) {
+	for (const hint of DEFAULT_BRAND_HINTS) {
 		const match = options.find(o => normalizeOptionLabel(o.value).includes(hint))
 		if (match) return match
 	}

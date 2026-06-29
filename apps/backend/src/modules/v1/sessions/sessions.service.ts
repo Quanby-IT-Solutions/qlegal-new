@@ -32,6 +32,7 @@ import {
 	formatSessionGuestRoleLabel,
 } from "@/services/email/session-guest-invite-email"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
+import { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
@@ -45,6 +46,8 @@ import { hasRecentAllowedLocationAudit } from "./location-verification.service"
 function sha256Hex(value: string): string {
 	return createHash("sha256").update(value, "utf8").digest("hex")
 }
+
+const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED" as never
 
 function mapSessionStatus(
 	row: typeof sessionRooms.$inferSelect,
@@ -62,6 +65,7 @@ export class SessionsService {
 	constructor(
 		private readonly livekit: LiveKitTokenService,
 		private readonly events: EventsService,
+		private readonly contentFilter: ContentFilterService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		@Inject(forwardRef(() => AppointmentsService))
 		private readonly appointments: AppointmentsService
@@ -369,13 +373,22 @@ export class SessionsService {
 
 		await this.assertSessionChatAccess(ctx, sessionRoomId)
 
+		const verdict = this.contentFilter.scan(body)
+		if (verdict.blocked.length > 0) {
+			throw new ORPCError(MESSAGE_BLOCKED_ERROR_CODE, {
+				message: "Your message contains terms that are not allowed.",
+				data: { blocked: verdict.blocked.map(item => item.term) },
+			})
+		}
+		const safeBody = verdict.maskedText
+
 		const now = new Date()
 		const [inserted] = await db
 			.insert(sessionMessages)
 			.values({
 				sessionRoomId,
 				senderUserId: ctx.userId,
-				body,
+				body: safeBody,
 				createdAt: now,
 			})
 			.returning()

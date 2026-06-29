@@ -1,5 +1,7 @@
 import { expect, request, test } from "@playwright/test"
 
+import { loginHeading } from "./auth-helpers"
+
 // All tests in this file run with stored auth session (chromium-authenticated project)
 
 test.describe("authenticated home page", () => {
@@ -19,7 +21,7 @@ test.describe("authenticated home page", () => {
 	test("login page is reachable when already authenticated", async ({ page }) => {
 		await page.goto("/login")
 		await expect(page).toHaveURL(/\/login/)
-		await expect(page.getByRole("heading", { name: /welcome back to qlegal/i })).toBeVisible()
+		await expect(loginHeading(page)).toBeVisible()
 	})
 
 	test("logout returns to logged-out state", async ({ page }) => {

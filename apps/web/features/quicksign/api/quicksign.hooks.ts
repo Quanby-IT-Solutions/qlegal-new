@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type { CreateQuicksignProject, EnpDocumentType } from "@repo/contracts"
+import type { CreateQuicksignProject, EnpDocumentType, SigningMode } from "@repo/contracts"
 
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 type QuicksignAddSignerInput = {
 	id: string
@@ -49,9 +49,12 @@ export function useQuicksignProjectQuery(
 		staleTime: 10 * 1000,
 		refetchInterval: query => {
 			if (!projectId) return false
-			const data = query.state.data as { signingComplete?: boolean } | undefined
-			if (data?.signingComplete) return false
-			return 15_000
+			const data = query.state.data as
+				| { signingComplete?: boolean; notarizedPdfReady?: boolean }
+				| undefined
+			if (data?.signingComplete && data.notarizedPdfReady) return false
+			if (data?.signingComplete && !data.notarizedPdfReady) return 5_000
+			return 2_000
 		},
 	})
 }
@@ -91,6 +94,19 @@ export function useRetryQuicksignDcProjectMutation() {
 	})
 }
 
+export function useInitiateQuicksignSigningMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) => (orpcClient as any).quicksign.initiateSigningProject({ id }),
+		onSuccess: async (_data, id) => {
+			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			await queryClient.invalidateQueries({
+				queryKey: api.quicksign.get.key({ input: { id } }),
+			})
+		},
+	})
+}
+
 export function useAddQuicksignSignerMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -102,16 +118,44 @@ export function useAddQuicksignSignerMutation() {
 	})
 }
 
-export function useQuicksignPlotLinkMutation() {
+export function useSetQuicksignSigningModeMutation(projectId: string | null) {
+	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (id: string) => (orpcClient as any).quicksign.getPlotLink({ id }),
+		mutationFn: async (signingMode: SigningMode) =>
+			(orpcClient as any).quicksign.setSigningMode({
+				id: projectId ?? "",
+				signingMode,
+			}),
+		onSuccess: async () => {
+			if (!projectId) return
+			await Promise.all([
+				queryClient.invalidateQueries({
+					queryKey: api.quicksign.get.key({ input: { id: projectId } }),
+				}),
+				queryClient.invalidateQueries({
+					queryKey: api.quicksign.listIenAttestations.key({ input: { id: projectId } }),
+				}),
+				queryClient.invalidateQueries({ queryKey: api.quicksign.key() }),
+			])
+		},
 	})
 }
 
-export function useCompleteQuicksignPlottingMutation() {
+export function useSetQuicksignWitnessesMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (id: string) => (orpcClient as any).quicksign.completePlotting({ id }),
+		mutationFn: async (input: {
+			id: string
+			witnesses: { firstName: string; lastName: string; email: string }[]
+		}) =>
+			(orpcClient as any).quicksign.setWitnesses({
+				id: input.id,
+				witnesses: input.witnesses.map(({ firstName, lastName, email }) => ({
+					firstName,
+					lastName,
+					email,
+				})),
+			}),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
 		},

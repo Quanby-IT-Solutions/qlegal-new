@@ -66,6 +66,7 @@ import {
 	openNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
+import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { env } from "@/env"
 
@@ -82,6 +83,7 @@ import {
 	useUpdateMeetingDocumentFeeMutation,
 } from "../../api/meeting.hooks"
 import type { useDocumentSigning } from "../../api/use-document-signing"
+import type { useMeetingPlotting } from "../../api/use-meeting-plotting"
 import {
 	isMeetingDocumentUploadLocked,
 	isMeetingNotarizedPdfLocked,
@@ -105,6 +107,125 @@ function mimeLabel(mime: string): string {
 	if (mime.includes("wordprocessingml")) return "DOCX"
 	if (mime.startsWith("image/")) return "Image"
 	return mime.split("/").pop()?.toUpperCase() ?? "File"
+}
+
+function parseFeePhpInput(raw: string): number | null {
+	const trimmed = raw.trim().replace(/,/g, "")
+	if (!trimmed) return null
+	const n = Number.parseFloat(trimmed)
+	if (!Number.isFinite(n) || n <= 0) return null
+	return Math.round(n)
+}
+
+function attachmentNeedsSigningProjectInitiation(att: AppointmentAttachment): boolean {
+	if (att.signingMode === "pre_signed") return false
+	const hasProject =
+		Boolean(att.doconchainProjectUuid?.trim()) || Boolean(att.quicksignProjectId?.trim())
+	return !hasProject
+}
+
+function resolveInitiationFeePhp(
+	att: AppointmentAttachment,
+	bookedTypes: AppointmentBookedDocumentType[]
+): number | null {
+	if (typeof att.feePhp === "number" && att.feePhp > 0) return att.feePhp
+	if (att.enpDocumentTypeId) {
+		const booked = bookedTypes.find(t => t.id === att.enpDocumentTypeId)
+		if (booked && booked.pricePhpSnapshot > 0) return booked.pricePhpSnapshot
+	}
+	return null
+}
+
+function InitiateAllSigningDialog({
+	open,
+	onOpenChange,
+	documents,
+	feeDrafts,
+	feeErrors,
+	onFeeChange,
+	isSubmitting,
+	progress,
+	onConfirm,
+}: {
+	open: boolean
+	onOpenChange: (open: boolean) => void
+	documents: { fileObjectId: string; displayName: string }[]
+	feeDrafts: Record<string, string>
+	feeErrors: Record<string, string | undefined>
+	onFeeChange: (fileObjectId: string, value: string) => void
+	isSubmitting: boolean
+	progress: { current: number; total: number; name: string } | null
+	onConfirm: () => void
+}) {
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent className="max-w-md">
+				<DialogHeader>
+					<DialogTitle>Initiate all signing projects</DialogTitle>
+					<DialogDescription>
+						Create signing projects for every document attached to this booking before plotting or
+						signing. Starting all projects first avoids DocOnChain display issues when multiple
+						documents are in the session.
+					</DialogDescription>
+				</DialogHeader>
+				{progress ? (
+					<div className="flex items-center gap-2 rounded-md border px-3 py-2.5 text-xs">
+						<Spinner className="size-4 shrink-0" />
+						<span>
+							Creating project {progress.current} of {progress.total}:{" "}
+							<strong className="font-medium">{progress.name}</strong>
+						</span>
+					</div>
+				) : (
+					<div className="max-h-[min(40vh,16rem)] space-y-3 overflow-y-auto pr-1">
+						{documents.map(doc => (
+							<div key={doc.fileObjectId} className="space-y-1.5">
+								<Label htmlFor={`initiate-all-fee-${doc.fileObjectId}`} className="text-xs">
+									{doc.displayName}
+								</Label>
+								<Input
+									id={`initiate-all-fee-${doc.fileObjectId}`}
+									type="number"
+									min={1}
+									step={1}
+									inputMode="numeric"
+									value={feeDrafts[doc.fileObjectId] ?? ""}
+									onChange={e => onFeeChange(doc.fileObjectId, e.target.value)}
+									placeholder="Fee (PHP)"
+									disabled={isSubmitting}
+								/>
+								{feeErrors[doc.fileObjectId] ? (
+									<p className="text-destructive text-xs" role="alert">
+										{feeErrors[doc.fileObjectId]}
+									</p>
+								) : null}
+							</div>
+						))}
+					</div>
+				)}
+				<DialogFooter className="gap-2 sm:gap-0">
+					<Button
+						type="button"
+						variant="outline"
+						onClick={() => onOpenChange(false)}
+						disabled={isSubmitting}
+					>
+						Cancel
+					</Button>
+					<Button type="button" disabled={isSubmitting} onClick={onConfirm}>
+						{isSubmitting ? (
+							<>
+								<Spinner className="size-4" />
+								Initiating…
+							</>
+						) : (
+							`Initiate ${documents.length} document${documents.length === 1 ? "" : "s"}`
+						)}
+					</Button>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
+	)
 }
 
 function formatFeePhp(amount: number): string {
@@ -157,6 +278,7 @@ function MeetingDocumentsPosTotal({
 		appointmentTitle,
 		lineItems: lineItemsFromAttachments(items, meetingDocumentDisplayName),
 		breakdown: paymentStatus?.breakdown,
+		paymentOption: paymentStatus?.selectedPaymentBrand ?? null,
 	}
 
 	return (
@@ -311,9 +433,11 @@ function DocumentInstrumentCard({
 	currentUserId,
 	currentUserEmail,
 	documentSigning,
+	documentPlotting,
 	createProject,
 	notarizedPdfLocked,
 	isClientViewer,
+	isInPersonQuickSign,
 }: {
 	attachment: AppointmentAttachment
 	index: number
@@ -326,10 +450,13 @@ function DocumentInstrumentCard({
 	currentUserId: string | undefined
 	currentUserEmail: string | undefined
 	documentSigning: ReturnType<typeof useDocumentSigning>
+	documentPlotting: ReturnType<typeof useMeetingPlotting>
 	createProject: ReturnType<typeof useCreateMeetingDocumentProjectMutation>
 	/** Clients/witnesses: hide notarized view/download until session payment succeeds. */
 	notarizedPdfLocked: boolean
 	isClientViewer: boolean
+	/** In-person (IEN) QuickSign: signing goes through the acknowledge-before-sign page. */
+	isInPersonQuickSign: boolean
 }) {
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, attachment.fileObjectId, {
 		pollWhileSigning: true,
@@ -343,12 +470,13 @@ function DocumentInstrumentCard({
 	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined
 	const assignments = assignmentsQ.data as ListMeetingDocumentSignerAssignmentsResult | undefined
 	const signersStatusLoading = signersQ.isPending && signersResult === undefined
-	const plotCompletedAt = signersResult?.plotCompletedAt
-	const isPlotted = documentSigning.isDocumentPlotted(attachment.fileObjectId, plotCompletedAt)
+	const serverProjectUuid = attachment.doconchainProjectUuid?.trim() ?? null
+	const hasDoconchainProject = Boolean(serverProjectUuid)
+	const hasSigningProject = hasDoconchainProject || Boolean(attachment.quicksignProjectId?.trim())
+	const isPreSigned =
+		attachment.signingMode === "pre_signed" || signersResult?.signingMode === "pre_signed"
 	const signingComplete = signersResult?.completed ?? false
-	const notarizedPdfReady = signersResult?.notarizedPdfReady ?? false
-	const notarizedStoredInDb = signersResult?.notarizedStoredInDb ?? false
-	const preparingNotarized = signingComplete && !notarizedPdfReady && !signersStatusLoading
+	const { viewPreparing } = useNotarizedViewReadyDelay(signingComplete && !isPreSigned)
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -360,6 +488,7 @@ function DocumentInstrumentCard({
 	const sizeText = formatBytes(attachment.sizeBytes)
 
 	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
+	const notarizedActionsBusy = notarizedPdfOpening || viewPreparing
 	const [feeDialogOpen, setFeeDialogOpen] = React.useState(false)
 	const [feeInput, setFeeInput] = React.useState("")
 	const [feeInputError, setFeeInputError] = React.useState<string | null>(null)
@@ -368,9 +497,6 @@ function DocumentInstrumentCard({
 	)
 	const [feeDraftError, setFeeDraftError] = React.useState<string | null>(null)
 	const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false)
-	const serverProjectUuid =
-		signersResult?.doconchainProjectUuid?.trim() ?? attachment.doconchainProjectUuid?.trim() ?? null
-	const hasDoconchainProject = Boolean(serverProjectUuid)
 	const isPrincipalUpload = attachment.uploadedByPrincipal === true
 	const isCreatingProjectThis =
 		createProject.isPending && createProject.variables?.fileObjectId === attachment.fileObjectId
@@ -562,13 +688,13 @@ function DocumentInstrumentCard({
 				) : showFeeReadOnly ? (
 					<p className="text-muted-foreground text-xs">Fee: ₱{savedFeePhp.toLocaleString()}</p>
 				) : null}
-				{!hasDoconchainProject ? (
+				{!hasSigningProject && !isPreSigned ? (
 					isEnp ? (
 						<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
 							<p className="text-xs leading-relaxed">
 								{isPrincipalUpload
-									? "The principal added this document. Create the signing project to plot signatures and assign signers."
-									: "Create the signing project to plot signatures and assign signers."}
+									? "The principal added this document. Create the signing project and assign signers."
+									: "Create the signing project and assign signers."}
 							</p>
 							<Button
 								type="button"
@@ -586,8 +712,42 @@ function DocumentInstrumentCard({
 						</p>
 					)
 				) : null}
+				{/*
+				) : isPreSigned && !hasSigningProject ? (
+					<p className="text-muted-foreground rounded-md border border-dashed p-3 text-xs leading-relaxed">
+						Pre-signed document — assign signers below to confirm this act. No DocOnChain plotting or
+						live signing is required.
+					</p>
+				) : null}
+				*/}
 				<div className="flex flex-wrap items-center gap-2">
-					{signersStatusLoading ? (
+					{isPreSigned ? (
+						<>
+							<a
+								href={originalHref}
+								target="_blank"
+								rel="noopener noreferrer"
+								title="Pre-signed document (requires sign-in)"
+								className={cn(
+									buttonVariants({ variant: "outline", size: "sm" }),
+									"inline-flex h-8 text-xs"
+								)}
+							>
+								View
+							</a>
+							<a
+								href={originalHref}
+								download={downloadName}
+								title="Pre-signed document (requires sign-in)"
+								className={cn(
+									buttonVariants({ variant: "outline", size: "sm" }),
+									"inline-flex h-8 text-xs"
+								)}
+							>
+								Download
+							</a>
+						</>
+					) : signersStatusLoading ? (
 						<p className="text-muted-foreground text-xs">Loading…</p>
 					) : signingComplete ? (
 						notarizedPdfLocked ? (
@@ -596,48 +756,14 @@ function DocumentInstrumentCard({
 									? "Complete session fee payment in the Payment tab to view or download notarized documents."
 									: "Notarized PDF is available after the client completes session fee payment."}
 							</p>
-						) : preparingNotarized ? (
-							<div className="flex flex-col gap-2">
-								<div className="flex flex-wrap items-center gap-2">
-									<Button
-										type="button"
-										size="sm"
-										className="h-8 text-xs"
-										disabled
-										title="Waiting for DocOnChain to publish the completed notarized document"
-									>
-										<Spinner className="mr-1.5 size-3.5" />
-										Preparing notarized…
-									</Button>
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										className="h-8 text-xs"
-										disabled
-										title="Waiting for DocOnChain to publish the completed notarized document"
-									>
-										<Spinner className="mr-1.5 size-3.5" />
-										Download
-									</Button>
-								</div>
-								<p className="text-muted-foreground text-xs leading-relaxed">
-									All signatures are in. Waiting for DocOnChain to finish notarization and publish
-									the sealed document — this usually takes a minute.
-								</p>
-							</div>
 						) : (
 							<>
 								<Button
 									type="button"
 									size="sm"
 									className="h-8 text-xs"
-									title={
-										notarizedStoredInDb
-											? "Sealed notarized PDF (stored copy)"
-											: "Sealed notarized PDF from DocOnChain"
-									}
-									disabled={!notarizedPdfReady || notarizedPdfOpening}
+									title="Sealed notarized PDF with electronic notarial certificate"
+									disabled={notarizedActionsBusy}
 									onClick={() => void handleViewNotarizedPdf()}
 								>
 									{notarizedPdfOpening ? (
@@ -645,8 +771,13 @@ function DocumentInstrumentCard({
 											<Spinner className="mr-1.5 size-3.5" />
 											Opening…
 										</>
+									) : viewPreparing ? (
+										<>
+											<Spinner className="mr-1.5 size-3.5" />
+											Preparing seal…
+										</>
 									) : (
-										"View notarized"
+										"View"
 									)}
 								</Button>
 								<Button
@@ -654,12 +785,8 @@ function DocumentInstrumentCard({
 									variant="outline"
 									size="sm"
 									className="h-8 text-xs"
-									title={
-										notarizedStoredInDb
-											? "Download sealed copy from storage"
-											: "Download sealed PDF from DocOnChain"
-									}
-									disabled={!notarizedPdfReady || notarizedPdfOpening}
+									title="Download sealed notarized PDF with electronic notarial certificate"
+									disabled={notarizedActionsBusy}
 									onClick={() => void handleDownloadNotarizedPdf()}
 								>
 									{notarizedPdfOpening ? (
@@ -667,6 +794,8 @@ function DocumentInstrumentCard({
 											<Spinner className="mr-1.5 size-3.5" />
 											Downloading…
 										</>
+									) : viewPreparing ? (
+										"Preparing seal…"
 									) : (
 										"Download"
 									)}
@@ -773,11 +902,12 @@ function DocumentInstrumentCard({
 					</DialogContent>
 				</Dialog>
 
-				{hasDoconchainProject ? (
+				{/* Pre-signed REN: DocOnChain signer workflow disabled — document View/Download only above. */}
+				{hasSigningProject && !isPreSigned ? (
 					<DocumentActions
 						meetingId={meetingId}
 						documentId={attachment.fileObjectId}
-						hasDoconchainProject={hasDoconchainProject}
+						hasDoconchainProject={hasSigningProject}
 						participants={participants}
 						participantsLoaded={participantsLoaded}
 						isEnp={isEnp}
@@ -785,17 +915,15 @@ function DocumentInstrumentCard({
 						currentUserId={currentUserId}
 						currentUserEmail={currentUserEmail}
 						signingComplete={signingComplete}
-						onPlotSignature={documentId => {
-							const email = currentUserEmail ?? ""
-							void documentSigning.handleSignClick(email, documentId, true)
-						}}
 						onSignClick={documentSigning.handleSignClick}
 						isLocallySigned={documentSigning.isLocallySigned}
-						isPlottingThisDocument={documentSigning.plottingDocumentId === attachment.fileObjectId}
 						isSigningThisDocument={documentSigning.signingDocumentId === attachment.fileObjectId}
 						isSigningPending={documentSigning.isSigningPending}
-						isPlottingAction={documentSigning.isPlottingAction}
-						isDocumentPlotted={isPlotted}
+						onPlotClick={documentPlotting.handlePlotClick}
+						isPlottingThisDocument={documentPlotting.plottingDocumentId === attachment.fileObjectId}
+						isPlottingPending={documentPlotting.isPlottingPending}
+						isInPersonQuickSign={isInPersonQuickSign}
+						isPreSigned={isPreSigned}
 					/>
 				) : null}
 			</CardContent>
@@ -839,6 +967,7 @@ export function SessionDocumentsPanel({
 	isGuestParticipant = false,
 	paymentStatus,
 	documentSigning,
+	documentPlotting,
 }: {
 	appointmentId: string
 	isEnp: boolean
@@ -846,14 +975,30 @@ export function SessionDocumentsPanel({
 	isGuestParticipant?: boolean
 	paymentStatus?: MeetingPaymentStatus
 	documentSigning: ReturnType<typeof useDocumentSigning>
+	documentPlotting: ReturnType<typeof useMeetingPlotting>
 }) {
 	const [uploadOpen, setUploadOpen] = React.useState(false)
 	const [uploadTarget, setUploadTarget] = React.useState<AppointmentBookedDocumentType | undefined>(
 		undefined
 	)
+	const [initiateAllOpen, setInitiateAllOpen] = React.useState(false)
+	const [initiateAllFees, setInitiateAllFees] = React.useState<Record<string, string>>({})
+	const [initiateAllFeeErrors, setInitiateAllFeeErrors] = React.useState<
+		Record<string, string | undefined>
+	>({})
+	const [isInitiatingAll, setIsInitiatingAll] = React.useState(false)
+	const [initiateAllProgress, setInitiateAllProgress] = React.useState<{
+		current: number
+		total: number
+		name: string
+	} | null>(null)
 	const aptQ = useAppointmentQuery(appointmentId)
 	const appointment = aptQ.data as Appointment | undefined
-	const q = useAppointmentAttachmentsQuery(appointmentId)
+	const isInPersonQuickSign =
+		appointment?.sessionMode === "in_person" && appointment?.kind === "quicksign"
+	const q = useAppointmentAttachmentsQuery(appointmentId, {
+		refetchIntervalMs: appointment?.status === "in_session" ? 5_000 : false,
+	})
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointmentId)
 	const linkDoc = useLinkMeetingDocumentMutation(appointmentId)
 	const principalUpload = usePrincipalMeetingDocumentUploadMutation(appointmentId)
@@ -887,11 +1032,104 @@ export function SessionDocumentsPanel({
 	)
 	const currentUserId = profile?.id
 	const currentUserEmail = profile?.email
-	const canUploadDocuments = isEnp || (isClient && !isGuestParticipant)
+	const canUploadDocuments = isEnp || (isClient && !isGuestParticipant && items.length === 0)
 	const participantsLoaded = participantsQ.isSuccess
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const uploadsLocked = isMeetingDocumentUploadLocked(paymentStatus)
 	const notarizedPdfLocked = isMeetingNotarizedPdfLocked(paymentStatus, isEnp)
+
+	const pendingInitiationDocs = React.useMemo(
+		() => items.filter(attachmentNeedsSigningProjectInitiation),
+		[items]
+	)
+	const showInitiateAllButton = isEnp && pendingInitiationDocs.length > 0 && items.length >= 2
+	const pendingInitiationDialogDocs = React.useMemo(
+		() =>
+			pendingInitiationDocs.map((att, idx) => ({
+				fileObjectId: att.fileObjectId,
+				displayName: meetingDocumentDisplayName(att, idx),
+			})),
+		[pendingInitiationDocs]
+	)
+
+	async function runInitiateAllSigning(
+		docs: { fileObjectId: string; feePhp: number }[]
+	): Promise<void> {
+		if (docs.length === 0) return
+
+		setIsInitiatingAll(true)
+		let succeeded = 0
+		try {
+			for (let i = 0; i < docs.length; i++) {
+				const { fileObjectId, feePhp } = docs[i]!
+				const att = items.find(a => a.fileObjectId === fileObjectId)
+				const name = att ? meetingDocumentDisplayName(att, items.indexOf(att)) : `Document ${i + 1}`
+				setInitiateAllProgress({ current: i + 1, total: docs.length, name })
+				await createProject.mutateAsync({ fileObjectId, feePhp })
+				succeeded++
+			}
+			toast.success(
+				`Signing projects created for ${succeeded} document${succeeded === 1 ? "" : "s"}. Add signers, then plot and sign.`
+			)
+			setInitiateAllOpen(false)
+		} catch (e) {
+			const base = getOrpcMutationErrorMessage(e, "Could not create signing projects.")
+			if (succeeded > 0) {
+				toast.error(`${succeeded} of ${docs.length} projects created. ${base}`)
+			} else {
+				toast.error(base)
+			}
+		} finally {
+			setIsInitiatingAll(false)
+			setInitiateAllProgress(null)
+		}
+	}
+
+	function openInitiateAllFlow() {
+		const fees: Record<string, string> = {}
+		for (const att of pendingInitiationDocs) {
+			const resolved = resolveInitiationFeePhp(att, bookedTypes)
+			fees[att.fileObjectId] = resolved !== null ? String(resolved) : ""
+		}
+		setInitiateAllFees(fees)
+		setInitiateAllFeeErrors({})
+
+		const allHaveFees = pendingInitiationDocs.every(
+			att => resolveInitiationFeePhp(att, bookedTypes) !== null
+		)
+		if (allHaveFees) {
+			void runInitiateAllSigning(
+				pendingInitiationDocs.map(att => ({
+					fileObjectId: att.fileObjectId,
+					feePhp: resolveInitiationFeePhp(att, bookedTypes)!,
+				}))
+			)
+			return
+		}
+
+		setInitiateAllOpen(true)
+	}
+
+	function confirmInitiateAllFromDialog() {
+		const errors: Record<string, string | undefined> = {}
+		const docs: { fileObjectId: string; feePhp: number }[] = []
+
+		for (const att of pendingInitiationDocs) {
+			const feePhp = parseFeePhpInput(initiateAllFees[att.fileObjectId] ?? "")
+			if (feePhp === null) {
+				errors[att.fileObjectId] = "Enter a fee greater than zero (PHP)."
+				continue
+			}
+			docs.push({ fileObjectId: att.fileObjectId, feePhp })
+		}
+
+		if (Object.keys(errors).length > 0) {
+			setInitiateAllFeeErrors(errors)
+			return
+		}
+
+		void runInitiateAllSigning(docs)
+	}
 
 	React.useEffect(() => {
 		if (uploadsLocked && uploadOpen) {
@@ -955,7 +1193,7 @@ export function SessionDocumentsPanel({
 	function renderInstrumentCards(sectionItems: AppointmentAttachment[], indexOffset = 0) {
 		return sectionItems.map((att, idx) => (
 			<DocumentInstrumentCard
-				key={att.id}
+				key={att.fileObjectId}
 				attachment={att}
 				index={indexOffset + idx}
 				apiBaseWithoutSlash={base}
@@ -967,9 +1205,11 @@ export function SessionDocumentsPanel({
 				currentUserId={currentUserId}
 				currentUserEmail={currentUserEmail}
 				documentSigning={documentSigning}
+				documentPlotting={documentPlotting}
 				createProject={createProject}
 				notarizedPdfLocked={notarizedPdfLocked}
 				isClientViewer={isClient}
+				isInPersonQuickSign={isInPersonQuickSign}
 			/>
 		))
 	}
@@ -981,12 +1221,16 @@ export function SessionDocumentsPanel({
 					<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
 					<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
 						{uploadsLocked
-							? "Session payment is complete. Document uploads are closed; you can continue signing and reviewing uploaded files."
+							? "Session payment is complete. You can continue signing and reviewing session documents."
 							: isEnp
-								? "Upload instruments for this live session. Everyone in the meeting can view them here."
+								? items.length > 0 || hasBookedSections
+									? "Documents attached when the booking was approved appear here. Create signing projects, assign signers, then plot and sign."
+									: "Upload instruments for this live session. Everyone in the meeting can view them here."
 								: isGuestParticipant
 									? "Documents for this session appear here. Sign when the notary assigns you as a witness."
-									: "Upload documents for this session. The ENP will create the signing project."}
+									: items.length > 0
+										? "Your reviewed document is attached. The ENP will create the signing project."
+										: "Upload documents for this session. The ENP will create the signing project."}
 					</p>
 					{uploadsLocked ? (
 						<p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-emerald-800 dark:text-emerald-200">
@@ -995,20 +1239,25 @@ export function SessionDocumentsPanel({
 					) : null}
 					<details className="bg-muted/40 rounded-md border px-3 py-2">
 						<summary className="cursor-pointer list-none text-xs font-medium">
-							Signing flow (4 steps)
+							Signing flow (3 steps)
 						</summary>
 						<ol className="mt-2 space-y-1.5 pl-4 text-xs leading-relaxed">
 							<li>
-								<span className="font-medium">Upload document:</span> add the PDF for each booked
-								document type section.
+								{items.length > 0 || hasBookedSections ? (
+									<>
+										<span className="font-medium">Initiate signing:</span> create the DocOnChain
+										project for each document (use Initiate All when there are multiple).
+									</>
+								) : (
+									<>
+										<span className="font-medium">Upload document:</span> add the PDF for each
+										booked document type section.
+									</>
+								)}
 							</li>
 							<li>
 								<span className="font-medium">Add signers:</span> assign each signer to the document
 								and verify the participant identity/email before proceeding.
-							</li>
-							<li>
-								<span className="font-medium">Plot signatures:</span> place each signature/initial
-								field on the right page and map it to the correct signer.
 							</li>
 							<li>
 								<span className="font-medium">Sign and finalize:</span> complete signing in order,
@@ -1016,6 +1265,30 @@ export function SessionDocumentsPanel({
 							</li>
 						</ol>
 					</details>
+					{showInitiateAllButton ? (
+						<div className="rounded-md border border-dashed px-3 py-2.5">
+							<p className="text-muted-foreground mb-2 text-xs leading-relaxed">
+								These documents were attached when the booking was approved. Create all signing
+								projects before plotting or signing to avoid DocOnChain display issues.
+							</p>
+							<Button
+								type="button"
+								size="sm"
+								className="w-full sm:w-auto"
+								disabled={isInitiatingAll || createProject.isPending}
+								onClick={() => openInitiateAllFlow()}
+							>
+								{isInitiatingAll ? (
+									<>
+										<Spinner className="size-4" />
+										Initiating…
+									</>
+								) : (
+									`Initiate All Signing (${pendingInitiationDocs.length})`
+								)}
+							</Button>
+						</div>
+					) : null}
 					{canUploadDocuments && !hasBookedSections && !uploadsLocked ? (
 						<Button
 							type="button"
@@ -1054,10 +1327,10 @@ export function SessionDocumentsPanel({
 					<Card className="shadow-sm">
 						<CardContent className="text-muted-foreground px-3 py-6 text-xs leading-relaxed">
 							{uploadsLocked
-								? "No documents uploaded yet. Uploads are closed after payment."
+								? "No documents in this session. Uploads are closed after payment."
 								: isGuestParticipant
-									? "No documents in this session yet. The notary will upload instruments for signing."
-									: "No documents uploaded yet. Use Upload document to add one."}
+									? "No documents in this session yet. The notary will add instruments for signing."
+									: "No documents yet. Use Upload document to add one."}
 						</CardContent>
 					</Card>
 				) : null}
@@ -1070,8 +1343,10 @@ export function SessionDocumentsPanel({
 										<div className="min-w-0">
 											<h4 className="text-sm font-semibold">{section.type.name}</h4>
 											<p className="text-muted-foreground text-xs">
-												Booked at ₱{section.type.pricePhpSnapshot.toLocaleString()} — upload the
-												PDF(s) for this type.
+												Booked at ₱{section.type.pricePhpSnapshot.toLocaleString()}
+												{section.items.length > 0
+													? " — attached from the approved booking."
+													: " — document from the approved booking will appear here."}
 											</p>
 										</div>
 										{canUploadDocuments && !uploadsLocked ? (
@@ -1092,7 +1367,7 @@ export function SessionDocumentsPanel({
 									</div>
 									{section.items.length === 0 ? (
 										<p className="text-muted-foreground border-border rounded-md border border-dashed px-3 py-4 text-xs">
-											No files uploaded for this type yet.
+											No document attached for this type yet.
 										</p>
 									) : (
 										<div className="flex flex-col gap-4">
@@ -1103,16 +1378,14 @@ export function SessionDocumentsPanel({
 							))
 						: renderInstrumentCards(items)}
 
-					{grouped.uncategorized.length > 0 ? (
+					{hasBookedSections && grouped.uncategorized.length > 0 ? (
 						<section className="space-y-3">
-							{hasBookedSections ? (
-								<div>
-									<h4 className="text-sm font-semibold">Other documents</h4>
-									<p className="text-muted-foreground text-xs">
-										Uploaded before document types were assigned to sections.
-									</p>
-								</div>
-							) : null}
+							<div>
+								<h4 className="text-sm font-semibold">Other documents</h4>
+								<p className="text-muted-foreground text-xs">
+									Uploaded before document types were assigned to sections.
+								</p>
+							</div>
 							<div className="flex flex-col gap-4">
 								{renderInstrumentCards(grouped.uncategorized)}
 							</div>
@@ -1150,6 +1423,23 @@ export function SessionDocumentsPanel({
 					onSubmit={handleUpload}
 				/>
 			) : null}
+
+			<InitiateAllSigningDialog
+				open={initiateAllOpen}
+				onOpenChange={open => {
+					if (!isInitiatingAll) setInitiateAllOpen(open)
+				}}
+				documents={pendingInitiationDialogDocs}
+				feeDrafts={initiateAllFees}
+				feeErrors={initiateAllFeeErrors}
+				onFeeChange={(fileObjectId, value) => {
+					setInitiateAllFees(prev => ({ ...prev, [fileObjectId]: value }))
+					setInitiateAllFeeErrors(prev => ({ ...prev, [fileObjectId]: undefined }))
+				}}
+				isSubmitting={isInitiatingAll}
+				progress={initiateAllProgress}
+				onConfirm={confirmInitiateAllFromDialog}
+			/>
 		</div>
 	)
 }

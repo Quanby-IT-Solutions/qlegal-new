@@ -193,7 +193,7 @@ function ConversationRow({
 			onClick={onClick}
 			className={cn(
 				"flex w-full items-start gap-3 px-3 py-3 text-left transition-colors",
-				isActive ? "bg-accent" : "hover:bg-muted"
+				isActive ? "bg-accent text-accent-foreground" : "hover:bg-muted"
 			)}
 		>
 			<Avatar size="sm">
@@ -202,12 +202,22 @@ function ConversationRow({
 			<div className="min-w-0 flex-1">
 				<div className="flex items-center justify-between">
 					<span className="truncate text-sm font-medium">{peer}</span>
-					<span className="text-muted-foreground ml-2 shrink-0 text-xs">
+					<span
+						className={cn(
+							"ml-2 shrink-0 text-xs",
+							isActive ? "text-accent-foreground/70" : "text-muted-foreground"
+						)}
+					>
 						{formatThreadTime(conversation.lastMessageAt)}
 					</span>
 				</div>
 				<div className="flex items-center justify-between">
-					<p className="text-muted-foreground truncate text-xs">
+					<p
+						className={cn(
+							"truncate text-xs",
+							isActive ? "text-accent-foreground/80" : "text-muted-foreground"
+						)}
+					>
 						{conversation.lastMessagePreview}
 					</p>
 					{conversation.unreadCount > 0 && (

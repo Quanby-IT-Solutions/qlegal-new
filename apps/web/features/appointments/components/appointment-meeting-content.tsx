@@ -22,6 +22,13 @@ import {
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
@@ -46,6 +53,8 @@ import {
 } from "@/features/appointments/api/meeting.hooks"
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
+import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
+import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { uploadMeetingRecordingFile } from "@/features/appointments/lib/upload-appointment-file"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
@@ -58,6 +67,7 @@ import { EnbSigningModal } from "./meeting/dialogs/enb-signing-modal"
 import { NotarialAttestationDialog } from "./meeting/dialogs/notarial-attestation-dialog"
 import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
 import { SignConfirmDialog } from "./meeting/dialogs/sign-confirm-dialog"
+import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
 import { MeetingPaymentPanel } from "./meeting/meeting-payment-panel"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
@@ -112,13 +122,18 @@ export function AppointmentMeetingContent({
 	const isClient = payload?.participantRole === "client"
 	const paymentQ = useMeetingPaymentStatusQuery(appointmentId)
 	const paymentStatus = paymentQ.data as MeetingPaymentStatus | undefined
-	const paymentBlocked = Boolean(paymentStatus?.required && !paymentStatus.paid)
+	const sessionFeesSatisfied =
+		Boolean(apt?.bookingPaymentMethod) || Boolean(paymentStatus?.paid) || !paymentStatus?.required
+	const paymentBlocked = Boolean(paymentStatus?.required && !sessionFeesSatisfied)
+	const showClientPaymentTab =
+		isClient && !apt?.bookingPaymentMethod && Boolean(paymentStatus?.required)
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
 		enabled: Boolean(payload?.sessionRoomId),
 	})
 	const startEnbSigning = useStartMeetingEnbSigningMutation(appointmentId)
 	const signEnbEntry = useSignMeetingEnbEntryMutation(appointmentId)
 	const [enbModalOpen, setEnbModalOpen] = React.useState(false)
+	const [enbHandoffOpen, setEnbHandoffOpen] = React.useState(false)
 	const [signingEnbRequestId, setSigningEnbRequestId] = React.useState<string | null>(null)
 	const [enpAttestationOpen, setEnpAttestationOpen] = React.useState(false)
 	const [enpAttestationAcknowledged, setEnpAttestationAcknowledged] = React.useState(false)
@@ -130,10 +145,12 @@ export function AppointmentMeetingContent({
 	const enbSigningComplete = enbSigningStatus === "completed"
 	const enbSigningBlocked = !enbSigningComplete
 	const myEnbPending = enbSigningData?.myPending ?? []
+	const principalEnbUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
-	const documentSigning = useDocumentSigning(appointmentId, isEnp)
-	const plotDialogOpen = Boolean(documentSigning.plotConfirmDocumentId)
+	const documentSigning = useDocumentSigning(appointmentId)
+	const documentPlotting = useMeetingPlotting(appointmentId)
 	const signDialogOpen = Boolean(documentSigning.signConfirmDocumentId)
+	const plotDialogOpen = Boolean(documentPlotting.plotConfirmDocumentId)
 
 	function handleDeleteRecording(fileObjectId: string) {
 		void deleteRecording.mutateAsync({ fileObjectId }).then(
@@ -377,10 +394,12 @@ export function AppointmentMeetingContent({
 		if (result.status === "completed") {
 			toast.success("ENB signing complete. You may end the session.")
 		} else if (wasAlreadyActive) {
-			toast.info("Signing prompts sent again to participants who have not signed yet.")
+			toast.info("Signing prompts emailed again to participants who have not signed yet.")
 			if (myEnbPending.length > 0) setEnbModalOpen(true)
 		} else {
-			toast.success("Notarization complete. Principals will be prompted to sign the notarial book.")
+			toast.success(
+				"Notarization started. Principals can scan the QR code or use the email link to sign the notarial book."
+			)
 		}
 	}
 
@@ -407,10 +426,10 @@ export function AppointmentMeetingContent({
 		if (!enpAttestationAcknowledged) return
 
 		const documentIds = ((attachmentsQ.data as AppointmentAttachment[] | undefined) ?? [])
-			.filter(a => a.quicksignProjectId)
+			.filter(a => Boolean(a.quicksignProjectId) || a.signingMode === "pre_signed")
 			.map(a => a.fileObjectId)
 		if (!documentIds.length) {
-			toast.error("No notarized documents found for this session.")
+			toast.error("No session documents found for notarial acknowledgment.")
 			return
 		}
 
@@ -704,6 +723,16 @@ export function AppointmentMeetingContent({
 										: "Complete notarization"}
 							</Button>
 						) : null}
+						{isEnp && enbSigningStatus === "active" && !enbSigningComplete ? (
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() => setEnbHandoffOpen(true)}
+								title="Show QR code and signing link for in-person principals"
+							>
+								QR / signing link
+							</Button>
+						) : null}
 						{isEnp ? (
 							<Button
 								variant="destructive"
@@ -810,11 +839,13 @@ export function AppointmentMeetingContent({
 													<span
 														className={cn(
 															"size-1.5 shrink-0 rounded-full",
-															paymentStatus.paid ? "bg-emerald-500" : "bg-amber-500"
+															sessionFeesSatisfied ? "bg-emerald-500" : "bg-amber-500"
 														)}
 														title={
-															paymentStatus.paid
-																? "Client payment received"
+															sessionFeesSatisfied
+																? apt?.bookingPaymentMethod === "cash"
+																	? "Client will pay cash in person"
+																	: "Client payment received"
 																: "Awaiting client payment"
 														}
 														aria-hidden
@@ -822,7 +853,7 @@ export function AppointmentMeetingContent({
 												) : null}
 											</span>
 										</TabsTrigger>
-										{isClient ? (
+										{showClientPaymentTab ? (
 											<TabsTrigger value="payment" className="text-xs">
 												Payment
 											</TabsTrigger>
@@ -862,9 +893,10 @@ export function AppointmentMeetingContent({
 											isGuestParticipant={isGuestParticipant}
 											paymentStatus={paymentStatus}
 											documentSigning={documentSigning}
+											documentPlotting={documentPlotting}
 										/>
 									</TabsContent>
-									{isClient ? (
+									{showClientPaymentTab ? (
 										<TabsContent
 											value="payment"
 											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
@@ -906,18 +938,6 @@ export function AppointmentMeetingContent({
 				</div>
 			</div>
 
-			<PlotConfirmDialog
-				open={plotDialogOpen}
-				onOpenChange={open => {
-					if (!open && !documentSigning.isConfirmingPlot) {
-						documentSigning.setPlotConfirmDocumentId(null)
-					}
-				}}
-				documentName={documentSigning.plotConfirmDocumentName}
-				isConfirming={documentSigning.isConfirmingPlot}
-				onConfirm={() => void documentSigning.handleConfirmPlotDone()}
-			/>
-
 			<SignConfirmDialog
 				open={signDialogOpen}
 				onOpenChange={open => {
@@ -928,6 +948,18 @@ export function AppointmentMeetingContent({
 				documentName={documentSigning.signConfirmDocumentName}
 				isConfirming={documentSigning.isConfirmingSign}
 				onConfirm={() => void documentSigning.handleConfirmSignDone()}
+			/>
+
+			<PlotConfirmDialog
+				open={plotDialogOpen}
+				onOpenChange={open => {
+					if (!open && !documentPlotting.isConfirmingPlot) {
+						documentPlotting.setPlotConfirmDocumentId(null)
+					}
+				}}
+				documentName={documentPlotting.plotConfirmDocumentName}
+				isConfirming={documentPlotting.isConfirmingPlot}
+				onConfirm={() => void documentPlotting.handleConfirmPlotDone()}
 			/>
 
 			<NotarialAttestationDialog
@@ -948,6 +980,18 @@ export function AppointmentMeetingContent({
 				description="Before completing notarization and opening ENB signing, read and confirm the legal statement below."
 				onConfirm={() => void onConfirmEnpAttestation()}
 			/>
+
+			<Dialog open={enbHandoffOpen} onOpenChange={setEnbHandoffOpen}>
+				<DialogContent className="max-w-sm">
+					<DialogHeader>
+						<DialogTitle>Principal notarial book signing</DialogTitle>
+						<DialogDescription>
+							Share this with principals who are in the room — no need to open email.
+						</DialogDescription>
+					</DialogHeader>
+					<EnbPrincipalHandoffPanel signUrl={principalEnbUrl} principalLabel="the principal" />
+				</DialogContent>
+			</Dialog>
 
 			<EnbSigningModal
 				open={enbModalOpen && myEnbPending.length > 0}

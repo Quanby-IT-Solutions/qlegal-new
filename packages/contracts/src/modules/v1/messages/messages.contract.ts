@@ -11,6 +11,7 @@ import {
 	MessageListResponseSchema,
 	MessageSchema,
 	OpenDmConversationSchema,
+	PublicMessageFilterTermSchema,
 	ResolveDmPeerByEmailSchema,
 	SearchDmPeersSchema,
 	SendMessageSchema,
@@ -46,6 +47,15 @@ export const messagesContract = {
 		})
 		.input(SendMessageSchema)
 		.output(MessageSchema),
+
+	getFilterTerms: oc
+		.route({
+			method: "GET",
+			path: "/messages/filter-terms",
+			summary: "List active message filter terms for client-side preview",
+			tags: ["Messages"],
+		})
+		.output(z.array(PublicMessageFilterTermSchema)),
 
 	openConversation: oc
 		.route({

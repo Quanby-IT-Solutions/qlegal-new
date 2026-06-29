@@ -4,7 +4,6 @@ import type { UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { cn } from "@/core/lib/utils"
 import {
 	Card,
 	CardContent,
@@ -12,6 +11,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { cn } from "@/core/lib/utils"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
 import { identityExpiryRenewalDescription } from "@/features/kyc/lib/identity-reverification-copy"
 
@@ -143,7 +143,9 @@ export function IdentityVerificationCard({
 				<div className="bg-muted/40 rounded-md border px-3 py-2.5">
 					<p className="text-muted-foreground text-xs font-medium">Captured from verified ID</p>
 					<div className="mt-1 flex flex-wrap items-center gap-2">
-						<p className="text-sm font-medium">{formatGovernmentIdExpiry(profile.governmentIdExpiry)}</p>
+						<p className="text-sm font-medium">
+							{formatGovernmentIdExpiry(profile.governmentIdExpiry)}
+						</p>
 						{govIdReminder ? (
 							<Badge variant={govIdReminder.variant} className="w-fit">
 								{govIdReminder.label}

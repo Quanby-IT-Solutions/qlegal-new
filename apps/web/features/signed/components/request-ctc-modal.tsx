@@ -4,7 +4,7 @@ import * as React from "react"
 import { Loading03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { CtcPaymentMethod, UserProfile } from "@repo/contracts"
+import type { CtcComplianceForm, UserProfile } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -15,19 +15,26 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
-import { Label } from "@/core/components/ui/label"
-import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
-import { Textarea } from "@/core/components/ui/textarea"
-
-const ACK_TEXT =
-	"I request a certified true copy of the notarized document described below and affirm that the information provided is true."
+import {
+	EnbSignaturePad,
+	type EnbSignaturePadHandle,
+} from "@/features/appointments/components/meeting/enb-signature-pad"
+import { EnbComplianceRequestFields } from "@/features/enb-access/components/enb-compliance-request-fields"
+import {
+	createCtcCompliancePrefill,
+	toEnbCompliancePayload,
+	validateEnbComplianceFormState,
+	type EnbComplianceFormState,
+} from "@/features/enb-access/lib/enb-compliance-form"
 
 export function RequestCtcModal({
 	open,
 	onOpenChange,
 	documentTitle,
+	documentType,
 	enpName,
 	entryHint,
+	requesterName,
 	defaultAddress,
 	kycVerified,
 	isSubmitting,
@@ -36,29 +43,43 @@ export function RequestCtcModal({
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	documentTitle: string
+	documentType?: string | null
 	enpName: string
 	entryHint?: string | null
+	requesterName: string
 	defaultAddress: string
 	kycVerified: boolean
 	isSubmitting: boolean
 	onSubmit: (input: {
 		requesterAddress: string
-		lawfulPurpose: string
-		paymentMethod: CtcPaymentMethod
+		enbCompliance: CtcComplianceForm
+		signatureImageData: string
 	}) => Promise<void>
 }) {
-	const [address, setAddress] = React.useState(defaultAddress)
-	const [purpose, setPurpose] = React.useState("")
-	const [paymentMethod, setPaymentMethod] = React.useState<CtcPaymentMethod>("cash")
+	const padRef = React.useRef<EnbSignaturePadHandle | null>(null)
+	const [compliance, setCompliance] = React.useState<EnbComplianceFormState>(() =>
+		createCtcCompliancePrefill({
+			requesterName,
+			documentTitle,
+			documentType,
+			entryHint,
+		})
+	)
 	const [formError, setFormError] = React.useState<string | null>(null)
 
 	React.useEffect(() => {
 		if (!open) return
-		setAddress(defaultAddress)
-		setPurpose("")
-		setPaymentMethod("cash")
+		setCompliance(
+			createCtcCompliancePrefill({
+				requesterName,
+				documentTitle,
+				documentType,
+				entryHint,
+			})
+		)
 		setFormError(null)
-	}, [open, defaultAddress, documentTitle])
+		padRef.current?.clear()
+	}, [open, documentTitle, documentType, entryHint, requesterName])
 
 	return (
 		<Dialog
@@ -66,24 +87,28 @@ export function RequestCtcModal({
 			disablePointerDismissal
 			onOpenChange={next => !isSubmitting && onOpenChange(next)}
 		>
-			<DialogContent className="max-w-lg gap-4" showCloseButton={!isSubmitting}>
+			<DialogContent
+				className="flex max-h-[92vh] max-w-[min(100vw-1.5rem,56rem)] flex-col gap-4 overflow-y-auto p-6 sm:max-w-[min(100vw-2rem,56rem)] sm:p-8"
+				showCloseButton={!isSubmitting}
+			>
 				<DialogHeader className="text-left">
-					<DialogTitle className="text-sm">Request certified true copy</DialogTitle>
-					<DialogDescription className="text-xs leading-relaxed">
-						Your request is sent to {enpName} for review. Verified identity on your profile is
-						required. Your notary will complete the ENB compliance form and sign before granting the
-						copy. If you choose online payment, you can pay from the Signed page after approval.
+					<DialogTitle className="text-base">Request certified true copy</DialogTitle>
+					<DialogDescription className="text-sm leading-relaxed">
+						Complete the ENB compliance form below and sign as the requesting party. Your request is
+						sent to {enpName} for review. Your notary signs to grant the copy — they do not re-enter
+						this form. If you choose online payment, you can pay from the Signed page after
+						approval.
 					</DialogDescription>
 				</DialogHeader>
 
 				{!kycVerified ? (
-					<p className="text-destructive text-xs" role="alert">
+					<p className="text-destructive text-sm" role="alert">
 						Complete identity verification on your Profile before submitting this request.
 					</p>
 				) : null}
 
-				<div className="space-y-4 text-xs">
-					<div className="bg-muted/50 rounded-md border px-3 py-2">
+				<div className="space-y-6">
+					<div className="bg-muted/50 rounded-md border px-3 py-2 text-sm">
 						<p>
 							<span className="text-muted-foreground">Document:</span>{" "}
 							<span className="font-medium">{documentTitle}</span>
@@ -96,63 +121,16 @@ export function RequestCtcModal({
 						) : null}
 					</div>
 
-					<div className="space-y-1.5">
-						<p className="text-muted-foreground">Acknowledgment</p>
-						<div className="bg-muted/40 rounded-md border px-3 py-2">
-							<p className="text-xs leading-relaxed">{ACK_TEXT}</p>
-						</div>
-					</div>
+					<EnbComplianceRequestFields
+						idPrefix="ctc"
+						values={compliance}
+						onChange={patch => setCompliance(prev => ({ ...prev, ...patch }))}
+						disabled={isSubmitting || !kycVerified}
+						entryPlaceholder={entryHint?.trim() || "e.g. Book 6 / Entry 103"}
+						lockEntryRequested={Boolean(entryHint?.trim())}
+					/>
 
-					<div className="grid gap-3 sm:grid-cols-2">
-						<div className="space-y-2">
-							<Label htmlFor="ctc-address">Your address</Label>
-							<Textarea
-								id="ctc-address"
-								value={address}
-								onChange={e => setAddress(e.target.value)}
-								rows={4}
-								disabled={isSubmitting}
-								className="min-h-24 resize-none"
-							/>
-						</div>
-
-						<div className="space-y-2">
-							<Label htmlFor="ctc-purpose">Lawful purpose</Label>
-							<Textarea
-								id="ctc-purpose"
-								value={purpose}
-								onChange={e => setPurpose(e.target.value)}
-								placeholder="e.g. Submission to BIR, bank loan application, court filing"
-								rows={4}
-								disabled={isSubmitting}
-								className="min-h-24 resize-none"
-							/>
-						</div>
-					</div>
-
-					<div className="space-y-2">
-						<p className="text-muted-foreground">Payment</p>
-						<RadioGroup
-							value={paymentMethod}
-							onValueChange={(value: unknown) =>
-								setPaymentMethod((String(value ?? "cash") as CtcPaymentMethod) || "cash")
-							}
-							className="flex flex-wrap gap-4"
-						>
-							<div className="flex items-center gap-2">
-								<RadioGroupItem value="cash" id="ctc-pay-cash" disabled={isSubmitting} />
-								<Label htmlFor="ctc-pay-cash" className="font-normal">
-									Cash (pay your notary directly)
-								</Label>
-							</div>
-							<div className="flex items-center gap-2">
-								<RadioGroupItem value="online" id="ctc-pay-online" disabled={isSubmitting} />
-								<Label htmlFor="ctc-pay-online" className="font-normal">
-									Online (AltPayNet)
-								</Label>
-							</div>
-						</RadioGroup>
-					</div>
+					<EnbSignaturePad ref={padRef} disabled={isSubmitting || !kycVerified} layoutKey={open} />
 				</div>
 
 				{formError ? (
@@ -165,8 +143,6 @@ export function RequestCtcModal({
 					<Button
 						type="button"
 						variant="outline"
-						size="sm"
-						className="text-xs"
 						disabled={isSubmitting}
 						onClick={() => onOpenChange(false)}
 					>
@@ -174,23 +150,30 @@ export function RequestCtcModal({
 					</Button>
 					<Button
 						type="button"
-						size="sm"
-						className="text-xs"
 						disabled={isSubmitting || !kycVerified}
 						onClick={async () => {
 							setFormError(null)
-							if (!address.trim()) {
-								setFormError("Please enter your address.")
+							const complianceError = validateEnbComplianceFormState(compliance)
+							if (complianceError) {
+								setFormError(complianceError)
 								return
 							}
-							if (!purpose.trim()) {
-								setFormError("Please state your lawful purpose for this request.")
+							const requesterAddress = defaultAddress.trim()
+							if (!requesterAddress) {
+								setFormError(
+									"Complete your address on your Profile before submitting this request."
+								)
+								return
+							}
+							const signatureImageData = padRef.current?.getSignatureDataUrl()
+							if (!signatureImageData) {
+								setFormError("Draw your e-signature in the pad above.")
 								return
 							}
 							await onSubmit({
-								requesterAddress: address.trim(),
-								lawfulPurpose: purpose.trim(),
-								paymentMethod,
+								requesterAddress,
+								enbCompliance: toEnbCompliancePayload(compliance),
+								signatureImageData,
 							})
 						}}
 					>
@@ -221,4 +204,8 @@ export function defaultRequesterAddress(profile: UserProfile | undefined): strin
 		profile.regionProvinceCity?.trim() ||
 		""
 	)
+}
+
+export function defaultRequesterName(profile: UserProfile | undefined): string {
+	return profile?.name?.trim() ?? ""
 }

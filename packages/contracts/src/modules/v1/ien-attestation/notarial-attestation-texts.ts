@@ -133,6 +133,12 @@ export function notarialAttestationTextFor(args: {
 	const act = resolveActType(args.notarizationType)
 
 	if (signingMode === "pre_signed") {
+		if (
+			args.notarizationType !== "acknowledgment" &&
+			args.notarizationType !== "oath_affirmation"
+		) {
+			return null
+		}
 		if (act === "acknowledgment") {
 			return ACKNOWLEDGMENT_PRE_SIGNED[channel][args.role] ?? null
 		}

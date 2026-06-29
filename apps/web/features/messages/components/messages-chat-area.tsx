@@ -77,6 +77,9 @@ export function MessagesChatArea() {
 		hasOlderMessages,
 		userId,
 		draft,
+		draftHasBlock,
+		draftMasked,
+		draftMaskedText,
 		setDraft,
 		sendMessage,
 		isSending,
@@ -247,29 +250,43 @@ export function MessagesChatArea() {
 
 			<Separator />
 			<form
-				className="flex items-center gap-2 p-2 md:p-3"
+				className="p-2 md:p-3"
 				onSubmit={event => {
 					event.preventDefault()
 					setTyping(false)
 					sendMessage()
 				}}
 			>
-				<Input
-					placeholder="Type a message…"
-					value={draft}
-					maxLength={DM_MESSAGE_MAX_LENGTH}
-					onChange={event => setDraft(event.target.value)}
-					className="flex-1"
-				/>
-				<Button
-					type="submit"
-					size="icon"
-					className="size-9 shrink-0"
-					disabled={!draft.trim() || isSending || draft.length > DM_MESSAGE_MAX_LENGTH}
-					aria-label="Send message"
-				>
-					<HugeiconsIcon icon={Sent02Icon} className="size-4" />
-				</Button>
+				<div className="flex items-center gap-2">
+					<Input
+						placeholder="Type a message…"
+						value={draft}
+						maxLength={DM_MESSAGE_MAX_LENGTH}
+						onChange={event => setDraft(event.target.value)}
+						className="flex-1"
+						aria-invalid={draftHasBlock}
+					/>
+					<Button
+						type="submit"
+						size="icon"
+						className="size-9 shrink-0"
+						disabled={
+							!draft.trim() || isSending || draftHasBlock || draft.length > DM_MESSAGE_MAX_LENGTH
+						}
+						aria-label="Send message"
+					>
+						<HugeiconsIcon icon={Sent02Icon} className="size-4" />
+					</Button>
+				</div>
+				{draftHasBlock ? (
+					<p className="text-destructive mt-1 text-xs" role="alert">
+						This message can&apos;t be sent.
+					</p>
+				) : draftMasked && draftMaskedText !== draft ? (
+					<p className="text-muted-foreground mt-1 text-xs">
+						Some words will be hidden before sending.
+					</p>
+				) : null}
 			</form>
 		</div>
 	)

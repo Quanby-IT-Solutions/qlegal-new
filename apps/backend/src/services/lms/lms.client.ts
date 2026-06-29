@@ -162,9 +162,32 @@ export interface LmsCertificateResult {
 	downloadUrl?: string
 	/** Direct PDF link from QLearn (often S3) when integration download route is unavailable. */
 	pdfUrl?: string
+	/** Public barcode / QR verification (qlearn-core API). */
 	verifyUrl?: string
+	/** QLearn student portal link (often `/student/certificates/crt_…` — may 404). */
+	studentViewUrl?: string
 	courseTitle?: string
 	studentName?: string
+}
+
+const QLEARN_STUDENT_CERTIFICATES_URL = "https://qlearn.quanbyit.com/student/certificates"
+
+/**
+ * QLearn certificates/query sometimes returns viewUrl like
+ * `/student/certificates/crt_…` which 404s — the list page is the working destination.
+ */
+export function resolveQlearnStudentCertificateViewUrl(url?: string | null): string {
+	const raw = url?.trim()
+	if (!raw) return QLEARN_STUDENT_CERTIFICATES_URL
+	try {
+		const parsed = new URL(raw)
+		if (/\/student\/certificates\/[^/?#]+/i.test(parsed.pathname)) {
+			return QLEARN_STUDENT_CERTIFICATES_URL
+		}
+		return raw
+	} catch {
+		return QLEARN_STUDENT_CERTIFICATES_URL
+	}
 }
 
 /** From draft §6 body — public certificate authenticity check (no user id required). */
@@ -372,22 +395,38 @@ function parseLmsCertificatePayload(
 		(typeof merged.issued_at === "string" && merged.issued_at) ||
 		undefined
 
-	const pdfUrl =
+	const pdfUrlRaw =
 		(typeof merged.pdfUrl === "string" && merged.pdfUrl) ||
 		(typeof merged.pdf_url === "string" && merged.pdf_url) ||
 		undefined
 
-	const downloadUrl =
+	const pdfUrl =
+		pdfUrlRaw && !/\.(png|jpe?g|gif|webp|svg)(\?|#|$)/i.test(pdfUrlRaw.trim().toLowerCase())
+			? pdfUrlRaw
+			: undefined
+
+	const downloadUrlRaw =
 		(typeof merged.downloadUrl === "string" && merged.downloadUrl) ||
 		(typeof merged.download_url === "string" && merged.download_url) ||
-		pdfUrl ||
-		(certificateNumber ? (buildDownloadUrl(certificateNumber, classCode) ?? undefined) : undefined)
+		undefined
+
+	const downloadUrl =
+		downloadUrlRaw &&
+		!/\.(png|jpe?g|gif|webp|svg)(\?|#|$)/i.test(downloadUrlRaw.trim().toLowerCase())
+			? downloadUrlRaw
+			: pdfUrl ||
+				(certificateNumber
+					? (buildDownloadUrl(certificateNumber, classCode) ?? undefined)
+					: undefined)
+
+	const studentViewUrl =
+		(typeof merged.viewUrl === "string" && merged.viewUrl) ||
+		(typeof merged.view_url === "string" && merged.view_url) ||
+		undefined
 
 	const verifyUrl =
 		(typeof merged.verifyUrl === "string" && merged.verifyUrl) ||
 		(typeof merged.verify_url === "string" && merged.verify_url) ||
-		(typeof merged.viewUrl === "string" && merged.viewUrl) ||
-		(typeof merged.view_url === "string" && merged.view_url) ||
 		(typeof merged.qrVerificationUrl === "string" && merged.qrVerificationUrl) ||
 		(typeof merged.qr_verification_url === "string" && merged.qr_verification_url) ||
 		undefined
@@ -407,11 +446,61 @@ function parseLmsCertificatePayload(
 		certificateNumber,
 		issuedAt,
 		downloadUrl,
-		pdfUrl: pdfUrl ?? downloadUrl,
+		pdfUrl,
 		verifyUrl,
+		studentViewUrl,
 		courseTitle,
 		studentName,
 	}
+}
+
+const DEFAULT_CERTIFICATE_S3_BASE = "https://qlearn-lms.s3.amazonaws.com/certificates"
+
+/** Hosted PDF from QLearn (S3 or .pdf URL) — excludes integration download routes and image previews. */
+export function isDirectLmsCertificatePdfUrl(url: string | undefined): url is string {
+	if (!url?.trim()) return false
+	const lower = url.trim().toLowerCase()
+	if (!lower.startsWith("http://") && !lower.startsWith("https://")) return false
+	if (/\.(png|jpe?g|gif|webp|svg)(\?|#|$)/i.test(lower)) return false
+	if (lower.includes("/integration/lms/training/certificate/download")) return false
+	if (/\/integration\/certificates\/[^/?#]+\/download/i.test(lower)) return false
+	return lower.includes(".pdf") || (lower.includes("s3.") && lower.includes("amazonaws.com"))
+}
+
+function certificateS3BaseUrl(): string {
+	return (
+		env.LMS_INTEGRATION_CERTIFICATE_S3_BASE_URL?.trim().replace(/\/+$/, "") ??
+		DEFAULT_CERTIFICATE_S3_BASE
+	)
+}
+
+export function inferLmsCertificateS3PdfUrl(certificateNumber: string): string | undefined {
+	const id = certificateNumber.trim()
+	if (!id.toUpperCase().startsWith("QLRN-")) return undefined
+	return `${certificateS3BaseUrl()}/${encodeURIComponent(id)}.pdf`
+}
+
+/** Prefer S3 / direct PDF URLs from QLearn; fall back to standard S3 key by certificate number. */
+export function resolveLmsCertificatePdfUrls(cert: LmsCertificateResult): string[] {
+	const seen = new Set<string>()
+	const urls: string[] = []
+	const push = (candidate: string | undefined) => {
+		if (!isDirectLmsCertificatePdfUrl(candidate)) return
+		const normalized = candidate.trim()
+		if (seen.has(normalized)) return
+		seen.add(normalized)
+		urls.push(normalized)
+	}
+	push(cert.pdfUrl)
+	push(cert.downloadUrl)
+	if (cert.certificateNumber) {
+		const inferred = inferLmsCertificateS3PdfUrl(cert.certificateNumber)
+		if (inferred && !seen.has(inferred)) {
+			seen.add(inferred)
+			urls.push(inferred)
+		}
+	}
+	return urls
 }
 
 /** True when QLearn progress/certificate APIs indicate the learner finished the course + Final Quiz. */
@@ -1064,8 +1153,14 @@ export class LmsClient implements OnModuleInit {
 			input.classCode,
 			(num, code) => this.buildCertificateDownloadUrl(num, code)
 		)
+		const pdfHint =
+			parsed.issued && resolveLmsCertificatePdfUrls(parsed).length > 0
+				? " s3Pdf=yes"
+				: parsed.issued
+					? " s3Pdf=no"
+					: ""
 		this.logger.debug(
-			`[lms] certificates/query ${input.id} class=${input.classCode} -> issued=${parsed.issued}${parsed.issued && parsed.certificateNumber ? ` number=${parsed.certificateNumber}` : ""}`
+			`[lms] certificates/query ${input.id} class=${input.classCode} -> issued=${parsed.issued}${parsed.issued && parsed.certificateNumber ? ` number=${parsed.certificateNumber}` : ""}${pdfHint}`
 		)
 		return parsed
 	}

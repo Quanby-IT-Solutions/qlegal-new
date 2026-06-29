@@ -2,18 +2,27 @@ import type { MeetingFeeBreakdown } from "@repo/contracts"
 
 import { env } from "@/config/env.config"
 
+import { computeAltPayNetProcessingFeePhp, formatAltPayNetMdrHint } from "./altpaynet-mdr"
+
 function feeFromBps(amountPhp: number, bps: number): number {
 	if (amountPhp <= 0 || bps <= 0) return 0
 	return Math.round((amountPhp * bps) / 10_000)
 }
 
-/** Notarial document fees → convenience, HitPay processing, VAT, and client total (PHP integers). */
-export function computeMeetingPaymentBreakdown(notarialFeePhp: number): MeetingFeeBreakdown {
+export interface MeetingPaymentBreakdownInput {
+	/** TLPE brand label from GET /options; drives AltPayNet MDR estimate. */
+	paymentBrandLabel?: string | null
+}
+
+/** Notarial document fees → convenience, AltPayNet MDR pass-through, VAT, and client total (PHP integers). */
+export function computeMeetingPaymentBreakdown(
+	notarialFeePhp: number,
+	input: MeetingPaymentBreakdownInput = {}
+): MeetingFeeBreakdown {
 	const notarial = Math.max(0, Math.floor(notarialFeePhp))
 	const convenienceFeePhp = feeFromBps(notarial, env.MEETING_CONVENIENCE_FEE_BPS)
 	const preProcessing = notarial + convenienceFeePhp
-	const processingPercent = feeFromBps(preProcessing, env.MEETING_HITPAY_QRPH_FEE_BPS)
-	const processingFeePhp = Math.max(processingPercent, env.MEETING_HITPAY_QRPH_FEE_MIN_PHP)
+	const processingFeePhp = computeAltPayNetProcessingFeePhp(preProcessing, input.paymentBrandLabel)
 	const vatBase = preProcessing + processingFeePhp
 	const vatPhp = feeFromBps(vatBase, env.MEETING_VAT_BPS)
 	const totalPhp = vatBase + vatPhp
@@ -24,5 +33,6 @@ export function computeMeetingPaymentBreakdown(notarialFeePhp: number): MeetingF
 		processingFeePhp,
 		vatPhp,
 		totalPhp,
+		processingFeeLabel: formatAltPayNetMdrHint(input.paymentBrandLabel),
 	}
 }

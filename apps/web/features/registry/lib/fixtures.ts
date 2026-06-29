@@ -1,4 +1,8 @@
-import type { EnbAccessRequest, RegistryAct as RegistryActApi } from "@repo/contracts"
+import {
+	parseDocumentNoFromActNumber,
+	type EnbAccessRequest,
+	type RegistryAct as RegistryActApi,
+} from "@repo/contracts"
 
 import { formatScEntryNo } from "./sc-entry-number"
 import { scNotarialActLabel } from "./sc-notarial-act-labels"
@@ -6,8 +10,12 @@ import { scNotarialActLabel } from "./sc-notarial-act-labels"
 export function displayEntryNumber(
 	act: Pick<RegistryAct, "entryNumber" | "registryNo" | "pageNo" | "executedAt" | "date">
 ): string {
-	if (act.entryNumber?.trim()) return act.entryNumber.trim()
 	return formatScEntryNo(act)
+}
+
+/** Year-to-date document count (all books), derived from `ACT-YYYY-NNN`. */
+export function displayDocNo(act: Pick<RegistryAct, "registryNo">): string {
+	return parseDocumentNoFromActNumber(act.registryNo)
 }
 
 export type RegistryActType = RegistryActApi["actType"]
@@ -83,6 +91,12 @@ export interface RegistryAct {
 		signerEmail: string
 		confirmedAt: string
 		acknowledgmentText: string
+	}[]
+	/** KYC government ID type per principal/witness. */
+	partyIdentityEvidence: {
+		name: string
+		role: "principal" | "witness"
+		governmentIdType: string
 	}[]
 	witnesses: string[]
 	location: string

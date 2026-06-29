@@ -4,9 +4,12 @@ import * as React from "react"
 import { toast } from "sonner"
 
 import { Button } from "@/core/components/ui/button"
-import { Card } from "@/core/components/ui/card"
 import { Progress } from "@/core/components/ui/progress"
-import { uploadDocumentReviewFile } from "@/features/appointments/lib/upload-appointment-file"
+import { cn } from "@/core/lib/utils"
+import {
+	uploadDocumentReviewFile,
+	uploadOpenDocumentFile,
+} from "@/features/appointments/lib/upload-appointment-file"
 
 import { formatBytes, MAX_DOCUMENT_FILES } from "../lib/constants"
 
@@ -18,22 +21,98 @@ export interface UploadedDocument {
 }
 
 interface DocumentsUploadStepProps {
-	notaryId: string | null
+	/** When omitted, files upload to the open principal pool (no notary picked yet). */
+	notaryId?: string | null
 	uploaded: UploadedDocument[]
-	onChange: (next: UploadedDocument[]) => void
+	onChange: (next: UploadedDocument[] | ((prev: UploadedDocument[]) => UploadedDocument[])) => void
+	onUploadingChange?: (uploading: boolean) => void
 }
 
-export function DocumentsUploadStep({ notaryId, uploaded, onChange }: DocumentsUploadStepProps) {
+function PdfFileIcon({ className }: { className?: string }) {
+	return (
+		<svg
+			xmlns="http://www.w3.org/2000/svg"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="1.75"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+			className={cn("size-5 shrink-0", className)}
+			aria-hidden
+		>
+			<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+			<polyline points="14 2 14 8 20 8" />
+			<path d="M9 13h6M9 17h4" />
+		</svg>
+	)
+}
+
+function attachedDocumentsGridClass(count: number): string {
+	if (count <= 1) return "grid-cols-1"
+	if (count === 2) return "grid-cols-1 sm:grid-cols-2"
+	return "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
+}
+
+function AttachedDocumentItem({
+	document,
+	onRemove,
+}: {
+	document: UploadedDocument
+	onRemove: () => void
+}) {
+	return (
+		<div className="bg-muted/30 flex items-center gap-3 rounded-lg border px-3 py-2.5">
+			<div className="bg-background text-destructive flex size-9 shrink-0 items-center justify-center rounded-md border shadow-sm">
+				<PdfFileIcon className="size-4" />
+			</div>
+			<div className="min-w-0 flex-1">
+				<p className="truncate text-sm leading-snug font-medium" title={document.displayName}>
+					{document.displayName}
+				</p>
+				<p className="text-muted-foreground text-xs">{formatBytes(document.sizeBytes)}</p>
+			</div>
+			<Button
+				type="button"
+				variant="ghost"
+				size="icon-sm"
+				className="text-muted-foreground hover:text-destructive shrink-0"
+				onClick={onRemove}
+				aria-label={`Remove ${document.displayName}`}
+			>
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					strokeWidth="2"
+					strokeLinecap="round"
+					className="size-4"
+					aria-hidden
+				>
+					<path d="M18 6 6 18M6 6l12 12" />
+				</svg>
+			</Button>
+		</div>
+	)
+}
+
+export function DocumentsUploadStep({
+	notaryId,
+	uploaded,
+	onChange,
+	onUploadingChange,
+}: DocumentsUploadStepProps) {
 	const inputRef = React.useRef<HTMLInputElement | null>(null)
 	const [busy, setBusy] = React.useState<{ name: string; progress: number } | null>(null)
 	const [isDraggingOver, setIsDraggingOver] = React.useState(false)
 
+	React.useEffect(() => {
+		onUploadingChange?.(busy !== null)
+	}, [busy, onUploadingChange])
+
 	async function handleFiles(fileList: FileList | null) {
 		if (!fileList || fileList.length === 0) return
-		if (!notaryId) {
-			toast.error("Pick a notary in the previous step before uploading documents.")
-			return
-		}
 		const remaining = MAX_DOCUMENT_FILES - uploaded.length
 		if (remaining <= 0) {
 			toast.error(`You can upload at most ${MAX_DOCUMENT_FILES} files per request.`)
@@ -48,7 +127,9 @@ export function DocumentsUploadStep({ notaryId, uploaded, onChange }: DocumentsU
 				const bump = setInterval(() => {
 					setBusy(prev => (prev ? { ...prev, progress: Math.min(prev.progress + 7, 85) } : null))
 				}, 200)
-				const { fileObjectId } = await uploadDocumentReviewFile({ file, notaryId })
+				const { fileObjectId } = notaryId
+					? await uploadDocumentReviewFile({ file, notaryId })
+					: await uploadOpenDocumentFile({ file })
 				clearInterval(bump)
 				setBusy({ name: file.name, progress: 100 })
 				const next: UploadedDocument = {
@@ -57,7 +138,7 @@ export function DocumentsUploadStep({ notaryId, uploaded, onChange }: DocumentsU
 					sizeBytes: file.size,
 					mimeType: file.type || "application/octet-stream",
 				}
-				onChange([...uploaded, next])
+				onChange(prev => [...prev, next])
 				toast.success(`Uploaded ${file.name}`)
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : "Upload failed"
@@ -74,8 +155,10 @@ export function DocumentsUploadStep({ notaryId, uploaded, onChange }: DocumentsU
 		onChange(uploaded.filter(f => f.fileObjectId !== fileObjectId))
 	}
 
+	const hasAttachments = uploaded.length > 0
+
 	return (
-		<div className="space-y-4">
+		<div className="space-y-3">
 			<div
 				onDragOver={e => {
 					e.preventDefault()
@@ -87,12 +170,14 @@ export function DocumentsUploadStep({ notaryId, uploaded, onChange }: DocumentsU
 					setIsDraggingOver(false)
 					await handleFiles(e.dataTransfer.files)
 				}}
-				className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-10 text-center transition-colors ${
-					isDraggingOver ? "border-primary bg-primary/5" : "border-border"
-				}`}
+				className={cn(
+					"flex flex-col items-center justify-center rounded-lg border-2 border-dashed text-center transition-colors",
+					hasAttachments ? "p-5" : "p-10",
+					isDraggingOver ? "border-primary bg-primary/5" : "border-border hover:bg-muted/20"
+				)}
 			>
 				<p className="text-muted-foreground mb-1 text-sm">
-					Drag and drop your document(s) here, or
+					{hasAttachments ? "Add more PDFs" : "Drag and drop your document(s) here, or"}
 				</p>
 				<Button
 					type="button"
@@ -104,7 +189,8 @@ export function DocumentsUploadStep({ notaryId, uploaded, onChange }: DocumentsU
 					Select files
 				</Button>
 				<p className="text-muted-foreground mt-2 text-xs">
-					PDF only, up to 20 MB each — max {MAX_DOCUMENT_FILES} files.
+					PDF only, up to 20 MB each — max {MAX_DOCUMENT_FILES} files
+					{hasAttachments ? ` (${uploaded.length}/${MAX_DOCUMENT_FILES} attached)` : ""}.
 				</p>
 				<input
 					ref={inputRef}
@@ -116,37 +202,38 @@ export function DocumentsUploadStep({ notaryId, uploaded, onChange }: DocumentsU
 				/>
 			</div>
 
-			{busy && (
-				<Card className="space-y-2 p-3">
-					<p className="truncate text-xs font-medium">{busy.name}</p>
+			{busy ? (
+				<div className="bg-muted/30 space-y-2 rounded-lg border px-3 py-2.5">
+					<div className="flex items-center gap-2">
+						<PdfFileIcon className="text-muted-foreground size-4" />
+						<p className="min-w-0 flex-1 truncate text-xs font-medium">{busy.name}</p>
+						<span className="text-muted-foreground text-xs">Uploading…</span>
+					</div>
 					<Progress value={busy.progress} />
-				</Card>
-			)}
-
-			{uploaded.length > 0 && (
-				<div className="space-y-2">
-					<p className="text-muted-foreground text-xs">Attached documents</p>
-					{uploaded.map(f => (
-						<Card
-							key={f.fileObjectId}
-							className="flex items-center justify-between gap-3 p-3 text-sm"
-						>
-							<div className="min-w-0 flex-1">
-								<p className="truncate font-medium">{f.displayName}</p>
-								<p className="text-muted-foreground text-xs">{formatBytes(f.sizeBytes)}</p>
-							</div>
-							<Button
-								type="button"
-								variant="ghost"
-								size="sm"
-								onClick={() => removeFile(f.fileObjectId)}
-							>
-								Remove
-							</Button>
-						</Card>
-					))}
 				</div>
-			)}
+			) : null}
+
+			{hasAttachments ? (
+				<div className="space-y-2">
+					<div className="flex items-center justify-between gap-2">
+						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							Attached documents
+						</p>
+						<span className="text-muted-foreground text-xs">
+							{uploaded.length} of {MAX_DOCUMENT_FILES}
+						</span>
+					</div>
+					<div className={cn("grid gap-2", attachedDocumentsGridClass(uploaded.length))}>
+						{uploaded.map(f => (
+							<AttachedDocumentItem
+								key={f.fileObjectId}
+								document={f}
+								onRemove={() => removeFile(f.fileObjectId)}
+							/>
+						))}
+					</div>
+				</div>
+			) : null}
 		</div>
 	)
 }

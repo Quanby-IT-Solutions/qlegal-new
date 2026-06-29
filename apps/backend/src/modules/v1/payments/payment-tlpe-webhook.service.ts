@@ -3,10 +3,12 @@ import { eq } from "drizzle-orm"
 
 import { appointments, enbAccessRequests, paymentIntents } from "@repo/db/schema"
 
-import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { validateTlpeNotifyAuthorization } from "@/services/tlpe/tlpe-notify"
 import { tlpeAuthorizationHeader } from "@/services/tlpe/tlpe.client"
+import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
+import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
+import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
 
 import { EventsService } from "../events/events.service"
 
@@ -74,19 +76,26 @@ export class PaymentTlpeWebhookService {
 		if (intent.status === "succeeded") return
 
 		const now = new Date()
+		const shouldStoreExternalId =
+			Boolean(transactionId) && (!intent.externalId || intent.externalId === intent.id)
 		await db
 			.update(paymentIntents)
 			.set({
 				status: "succeeded",
 				paidAt: now,
 				updatedAt: now,
-				...(transactionId && !intent.externalId ? { externalId: transactionId } : {}),
+				...(shouldStoreExternalId && transactionId ? { externalId: transactionId } : {}),
 			})
 			.where(eq(paymentIntents.id, intent.id))
 
-		if (intent.purpose === "ctc_request") {
+		if (intent.purpose === "ctc_request" || intent.purpose === "enb_access_request") {
 			const requestId = intent.enbAccessRequestId
 			if (!requestId) return
+
+			await db
+				.update(enbAccessRequests)
+				.set({ paymentIntentId: intent.id, updatedAt: now })
+				.where(eq(enbAccessRequests.id, requestId))
 
 			const [request] = await db
 				.select({
@@ -99,9 +108,13 @@ export class PaymentTlpeWebhookService {
 			if (!request?.requesterUserId) return
 
 			const payload = { requestId, status: "succeeded" as const }
-			this.events.emitToUser(request.requesterUserId, "signed:ctc-payment-updated", payload)
+			const eventType =
+				intent.purpose === "ctc_request"
+					? "signed:ctc-payment-updated"
+					: "enb-access:payment-updated"
+			this.events.emitToUser(request.requesterUserId, eventType, payload)
 			if (request.enpUserId !== request.requesterUserId) {
-				this.events.emitToUser(request.enpUserId, "signed:ctc-payment-updated", payload)
+				this.events.emitToUser(request.enpUserId, eventType, payload)
 			}
 			return
 		}
@@ -126,5 +139,20 @@ export class PaymentTlpeWebhookService {
 		if (apt.enpUserId !== apt.clientUserId) {
 			this.events.emitToUser(apt.enpUserId, "appointments:payment-updated", payloadEvent)
 		}
+
+		await tryConfirmAppointmentAfterOnlineBookingPayment(appointmentId, (clientId, enpId) => {
+			const confirmedPayload = { appointmentId, status: "confirmed" as const }
+			this.events.emitToUser(clientId, "appointments:updated", confirmedPayload)
+			if (enpId !== clientId) {
+				this.events.emitToUser(enpId, "appointments:updated", confirmedPayload)
+			}
+		})
+
+		await tryFinalizeDocumentReviewAfterQuotePayment(appointmentId, (clientId, enpId, payload) => {
+			this.events.emitToUser(clientId, "document-review:updated", payload)
+			if (enpId && enpId !== clientId) {
+				this.events.emitToUser(enpId, "document-review:updated", payload)
+			}
+		})
 	}
 }

@@ -5,43 +5,97 @@ import type { Route } from "next"
 import Link from "next/link"
 import { toast } from "sonner"
 
+import type { ListMeetingDocumentSignersResult } from "@repo/contracts"
+
 import { Button, buttonVariants } from "@/core/components/ui/button"
+import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
+import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
 	openNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
+import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
 import { env } from "@/env"
 
 interface QuicksignNotarizedPdfActionsProps {
+	/** Prefer project-scoped URL for IEN review queues (one appointment per document). */
+
+	quicksignProjectId?: string | null
+
 	appointmentId: string
+
 	documentFileId: string
+
 	documentTitle: string
+
 	registrySynced: boolean
-	/** When false, signatures are still syncing in our DB / DocOnChain. */
+
+	/** When true, show View/Download for this document. */
+
 	canAccessNotarized: boolean
+
+	/** Pre-signed uploads use the original PDF instead of a DocOnChain sealed copy. */
+
+	isPreSigned?: boolean
 }
 
 export function QuicksignNotarizedPdfActions({
+	quicksignProjectId,
+
 	appointmentId,
+
 	documentFileId,
+
 	documentTitle,
+
 	registrySynced,
+
 	canAccessNotarized,
+
+	isPreSigned = false,
 }: QuicksignNotarizedPdfActionsProps) {
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
-	const notarizedPdfBase = `${apiBase}/v1/sessions/meetings/${appointmentId}/documents/${documentFileId}/notarized-pdf`
+
+	const meetingNotarizedPdfBase = `${apiBase}/v1/sessions/meetings/${appointmentId}/documents/${documentFileId}/notarized-pdf`
+
+	const projectNotarizedPdfBase = quicksignProjectId
+		? `${apiBase}/v1/quicksign/${quicksignProjectId}/notarized-pdf`
+		: null
+
+	const notarizedPdfBase = projectNotarizedPdfBase ?? meetingNotarizedPdfBase
+
 	const notarizedViewHref = notarizedPdfBase
+
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
+
 	const docName = documentTitle.trim() || "document.pdf"
+
 	const downloadName = docName.toLowerCase().endsWith(".pdf") ? docName : `${docName}.pdf`
+
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
+
+	const meetingSignersQ = useListMeetingDocumentSignersQuery(appointmentId, documentFileId, {
+		pollWhileSigning: canAccessNotarized && !isPreSigned,
+	})
+
+	const signersStatusLoading = meetingSignersQ.isPending && meetingSignersQ.data === undefined
+
+	const signersResult = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
+	const allSignersSigned = signersResult?.completed === true
 
 	const [opening, setOpening] = React.useState(false)
 
+	const { viewPreparing } = useNotarizedViewReadyDelay(
+		canAccessNotarized && !isPreSigned && allSignersSigned
+	)
+
+	const notarizedActionsBusy = opening || viewPreparing || signersStatusLoading
+
 	async function handleViewNotarizedPdf() {
 		setOpening(true)
+
 		try {
 			await openNotarizedPdfFromApiUrl(notarizedViewHref)
 		} catch (e) {
@@ -53,6 +107,7 @@ export function QuicksignNotarizedPdfActions({
 
 	async function handleDownloadNotarizedPdf() {
 		setOpening(true)
+
 		try {
 			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName)
 		} catch (e) {
@@ -66,38 +121,65 @@ export function QuicksignNotarizedPdfActions({
 		<div className="space-y-2">
 			<p className="text-xs font-medium text-green-600 dark:text-green-500">
 				{!canAccessNotarized
-					? "Syncing signature status from DocOnChain…"
-					: "All signatures complete — use View or Download for the notarized PDF"}
+					? isPreSigned
+						? "Finishing session setup…"
+						: "Syncing signature status…"
+					: isPreSigned
+						? "Pre-signed document is ready — use View or Download."
+						: viewPreparing
+							? "Preparing notarial seal on the PDF…"
+							: "Sealed notarized PDF is ready — use View or Download."}
 			</p>
-			<div className="flex flex-wrap gap-2">
-				<Button
-					type="button"
-					size="sm"
-					title="Sealed notarized PDF from DocOnChain"
-					disabled={opening || !canAccessNotarized}
-					onClick={() => void handleViewNotarizedPdf()}
-				>
-					{opening ? "Loading PDF…" : "View"}
-				</Button>
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
-					title="Sealed notarized PDF from DocOnChain"
-					disabled={opening || !canAccessNotarized}
-					onClick={() => void handleDownloadNotarizedPdf()}
-				>
-					Download
-				</Button>
-				{registrySynced ? (
-					<Link
-						href={"/registry" as Route}
-						className={cn(buttonVariants({ variant: "outline", size: "sm" }), "inline-flex")}
+
+			{canAccessNotarized ? (
+				<div className="flex flex-wrap gap-2">
+					<Button
+						type="button"
+						size="sm"
+						title={
+							isPreSigned
+								? "Open the pre-signed document uploaded by the principal"
+								: "Sealed notarized PDF with electronic notarial certificate"
+						}
+						disabled={isPreSigned ? opening : notarizedActionsBusy}
+						onClick={() => void handleViewNotarizedPdf()}
 					>
-						Open registry
-					</Link>
-				) : null}
-			</div>
+						{opening ? (
+							<>
+								<Spinner className="mr-1.5 size-3.5" />
+								Loading PDF…
+							</>
+						) : viewPreparing ? (
+							<>
+								<Spinner className="mr-1.5 size-3.5" />
+								Preparing seal…
+							</>
+						) : (
+							"View"
+						)}
+					</Button>
+
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						title="Download sealed notarized PDF"
+						disabled={isPreSigned ? opening : notarizedActionsBusy}
+						onClick={() => void handleDownloadNotarizedPdf()}
+					>
+						{opening ? "Downloading…" : viewPreparing ? "Preparing seal…" : "Download"}
+					</Button>
+
+					{registrySynced ? (
+						<Link
+							href={"/registry" as Route}
+							className={cn(buttonVariants({ variant: "outline", size: "sm" }), "inline-flex")}
+						>
+							Open registry
+						</Link>
+					) : null}
+				</div>
+			) : null}
 		</div>
 	)
 }

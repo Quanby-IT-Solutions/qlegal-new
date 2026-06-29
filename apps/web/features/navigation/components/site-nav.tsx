@@ -307,13 +307,8 @@ interface QuickAction {
 }
 
 const mockQuickActions: Record<string, QuickAction[]> = {
-	client: [{ label: "Book Notarization", href: "/find-notary" }],
-	enp: [
-		{ label: "Review Document Requests", href: "/document-reviews" },
-		{ label: "Start QuickSign Session", href: "/quicksign" },
-		{ label: "Appointments", href: "/appointments" },
-		{ label: "Legal Templates", href: "/legal-templates" },
-	],
+	client: [],
+	enp: [],
 	admin: [
 		{ label: "Create System User", href: "/admin/users" },
 		{ label: "View System Health", href: "/admin" },
@@ -556,64 +551,65 @@ export function SiteNav({
 
 					{/* Right Section: Controls & Profile */}
 					<div className="flex shrink-0 items-center gap-2 self-center sm:gap-3">
-						{/* Actions Panel (Plus Button) */}
-						<div className="relative">
-							<motion.button
-								whileHover={{ scale: 1.05 }}
-								whileTap={{ scale: 0.95 }}
-								onClick={() => {
-									setActionsOpen(!actionsOpen)
-									setBellOpen(false)
-									setUserMenuOpen(false)
-								}}
-								className={cn(
-									"border-border text-muted-foreground hover:text-foreground flex size-9 items-center justify-center rounded-full border transition-all duration-200",
-									actionsOpen && "bg-muted text-foreground border-accent"
-								)}
-								aria-label="Quick Actions"
-							>
-								<PlusIcon
-									className={cn("transition-transform duration-200", actionsOpen && "rotate-45")}
-								/>
-							</motion.button>
-							<AnimatePresence>
-								{actionsOpen && (
-									<motion.div
-										initial={{ opacity: 0, y: 10, scale: 0.95 }}
-										animate={{ opacity: 1, y: 0, scale: 1 }}
-										exit={{ opacity: 0, y: 10, scale: 0.95 }}
-										transition={{ duration: 0.15 }}
-										className="border-border bg-card absolute right-0 mt-2 w-52 rounded-xl border p-2.5 shadow-xl shadow-purple-950/20"
-									>
-										<div className="text-muted-foreground px-2.5 pb-2 text-[10px] font-bold tracking-wider uppercase">
-											Quick Actions
-										</div>
-										<div className="space-y-1">
-											{activeQuickActions.map((action, i) =>
-												action.href ? (
-													<Link
-														key={i}
-														href={action.href as Route}
-														onClick={() => setActionsOpen(false)}
-														className="font-poppins text-foreground hover:bg-muted block w-full rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors"
-													>
-														{action.label}
-													</Link>
-												) : (
-													<button
-														key={i}
-														onClick={() => setActionsOpen(false)}
-														className="font-poppins text-foreground hover:bg-muted w-full rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors"
-													>
-														{action.label}
-													</button>
-												)
-											)}
-										</div>
-									</motion.div>
-								)}
-							</AnimatePresence>
-						</div>
+						{activeQuickActions.length > 0 ? (
+							<div className="relative">
+								<motion.button
+									whileHover={{ scale: 1.05 }}
+									whileTap={{ scale: 0.95 }}
+									onClick={() => {
+										setActionsOpen(!actionsOpen)
+										setBellOpen(false)
+										setUserMenuOpen(false)
+									}}
+									className={cn(
+										"border-border text-muted-foreground hover:text-foreground flex size-9 items-center justify-center rounded-full border transition-all duration-200",
+										actionsOpen && "bg-muted text-foreground border-accent"
+									)}
+									aria-label="Quick Actions"
+								>
+									<PlusIcon
+										className={cn("transition-transform duration-200", actionsOpen && "rotate-45")}
+									/>
+								</motion.button>
+								<AnimatePresence>
+									{actionsOpen && (
+										<motion.div
+											initial={{ opacity: 0, y: 10, scale: 0.95 }}
+											animate={{ opacity: 1, y: 0, scale: 1 }}
+											exit={{ opacity: 0, y: 10, scale: 0.95 }}
+											transition={{ duration: 0.15 }}
+											className="border-border bg-card absolute right-0 mt-2 w-52 rounded-xl border p-2.5 shadow-xl shadow-purple-950/20"
+										>
+											<div className="text-muted-foreground px-2.5 pb-2 text-[10px] font-bold tracking-wider uppercase">
+												Quick Actions
+											</div>
+											<div className="space-y-1">
+												{activeQuickActions.map((action, i) =>
+													action.href ? (
+														<Link
+															key={i}
+															href={action.href as Route}
+															onClick={() => setActionsOpen(false)}
+															className="font-poppins text-foreground hover:bg-muted block w-full rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors"
+														>
+															{action.label}
+														</Link>
+													) : (
+														<button
+															key={i}
+															onClick={() => setActionsOpen(false)}
+															className="font-poppins text-foreground hover:bg-muted w-full rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors"
+														>
+															{action.label}
+														</button>
+													)
+												)}
+											</div>
+										</motion.div>
+									)}
+								</AnimatePresence>
+							</div>
+						) : null}
 
 						{/* Notifications Bell */}
 						<div className="relative">

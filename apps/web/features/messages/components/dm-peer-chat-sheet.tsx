@@ -1,0 +1,492 @@
+"use client"
+
+import * as React from "react"
+import Link from "next/link"
+import { Sent02Icon, TickDouble01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { useQueryClient } from "@tanstack/react-query"
+import { format, isSameDay } from "date-fns"
+
+import { Chat } from "@/core/components/chat"
+import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
+import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
+import { Input } from "@/core/components/ui/input"
+import { Separator } from "@/core/components/ui/separator"
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+} from "@/core/components/ui/sheet"
+import { getInitials } from "@/core/lib/utils"
+import { authClient } from "@/services/better-auth/auth-client"
+import { orpc } from "@/services/orpc/client"
+import {
+	emitQlegalClientEvent,
+	ensureQlegalSocketConnected,
+	subscribeQlegalEvent,
+} from "@/services/ws/ws-client"
+import {
+	DM_MESSAGE_MAX_LENGTH,
+	flattenMessagePages,
+	useConversationMessagesQuery,
+	useConversationsQuery,
+	useDmPeerProfileQuery,
+	useMarkConversationReadMutation,
+	useOpenDmConversationMutation,
+	useSendMessageMutation,
+	type Conversation,
+	type DmPeerProfile,
+	type Message,
+} from "@/features/messages/api/messages.hooks"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
+
+function findConversationWithPeer(
+	conversations: Conversation[],
+	peerUserId: string
+): Conversation | undefined {
+	return conversations.find(c => c.participantIds.includes(peerUserId))
+}
+
+function formatAbsoluteTime(iso: string | Date | null): string {
+	if (!iso) return ""
+	try {
+		const date = typeof iso === "string" ? new Date(iso) : iso
+		return format(date, "PPp")
+	} catch {
+		return ""
+	}
+}
+
+function formatShortTime(iso: string | Date | null): string {
+	if (!iso) return ""
+	try {
+		const date = typeof iso === "string" ? new Date(iso) : iso
+		return format(date, "p")
+	} catch {
+		return ""
+	}
+}
+
+const GROUP_GAP_MS = 10 * 60 * 1000
+
+function formatGroupSeparator(previous: Message | undefined, current: Message): string {
+	try {
+		const date = new Date(current.createdAt)
+		if (!previous || !isSameDay(new Date(previous.createdAt), date)) {
+			return format(date, "EEE p")
+		}
+		return format(date, "p")
+	} catch {
+		return ""
+	}
+}
+
+function hasGroupBreak(previous: Message | undefined, current: Message): boolean {
+	if (!previous) return true
+	try {
+		const prev = new Date(previous.createdAt).getTime()
+		const curr = new Date(current.createdAt).getTime()
+		if (!isSameDay(new Date(prev), new Date(curr))) return true
+		return curr - prev > GROUP_GAP_MS
+	} catch {
+		return true
+	}
+}
+
+interface DmPeerChatSheetProps {
+	open: boolean
+	onOpenChange: (open: boolean) => void
+	peerUserId: string | null
+	peerName: string
+	contextLabel?: string | null
+}
+
+export function DmPeerChatSheet({
+	open,
+	onOpenChange,
+	peerUserId,
+	peerName,
+	contextLabel,
+}: DmPeerChatSheetProps) {
+	const queryClient = useQueryClient()
+	const { data: session } = authClient.useSession()
+	const userId = session?.user?.id ?? ""
+
+	const listQuery = useConversationsQuery()
+	const conversations = React.useMemo(
+		() => (listQuery.data as Conversation[] | undefined) ?? [],
+		[listQuery.data]
+	)
+
+	const [conversationId, setConversationId] = React.useState<string | null>(null)
+	const [draft, setDraft] = React.useState("")
+	const [opening, setOpening] = React.useState(false)
+	const [openError, setOpenError] = React.useState<string | null>(null)
+
+	const openConversation = useOpenDmConversationMutation()
+	const messagesQuery = useConversationMessagesQuery(conversationId)
+	const thread = React.useMemo(() => flattenMessagePages(messagesQuery.data), [messagesQuery.data])
+	const send = useSendMessageMutation()
+	const markRead = useMarkConversationReadMutation()
+	const markReadRef = React.useRef(markRead)
+	React.useEffect(() => {
+		markReadRef.current = markRead
+	}, [markRead])
+
+	const peerProfileQuery = useDmPeerProfileQuery(peerUserId)
+	const peerProfile = peerProfileQuery.data as DmPeerProfile | null | undefined
+	const displayName = peerProfile?.name ?? peerName
+	const peerImage = peerProfile?.image ?? null
+	const peerVerified = peerProfile?.isVerified ?? false
+
+	const scrollRef = React.useRef<HTMLDivElement>(null)
+	const pendingScrollRestoreRef = React.useRef<number | null>(null)
+	const typingTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+	const [isPeerTyping, setIsPeerTyping] = React.useState(false)
+
+	const initPeerRef = React.useRef<string | null>(null)
+
+	React.useEffect(() => {
+		if (!open || !peerUserId) {
+			initPeerRef.current = null
+			setConversationId(null)
+			setDraft("")
+			setOpenError(null)
+			setOpening(false)
+			return
+		}
+
+		const existing = findConversationWithPeer(conversations, peerUserId)
+		if (existing) {
+			setConversationId(existing.id)
+			setOpening(false)
+			setOpenError(null)
+			initPeerRef.current = peerUserId
+			return
+		}
+
+		if (initPeerRef.current === peerUserId) return
+
+		let cancelled = false
+		initPeerRef.current = peerUserId
+		setOpening(true)
+		setOpenError(null)
+
+		void openConversation
+			.mutateAsync(peerUserId)
+			.then(conversation => {
+				if (!cancelled) setConversationId(conversation.id)
+			})
+			.catch(() => {
+				if (!cancelled) {
+					setOpenError("Could not open conversation. Please try again.")
+					initPeerRef.current = null
+				}
+			})
+			.finally(() => {
+				if (!cancelled) setOpening(false)
+			})
+
+		return () => {
+			cancelled = true
+		}
+	}, [open, peerUserId, conversations, openConversation])
+
+	React.useEffect(() => {
+		if (!open) return
+
+		ensureQlegalSocketConnected()
+
+		const offMessage = subscribeQlegalEvent("dm:message", () => {
+			void queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
+			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
+		})
+		const offConversation = subscribeQlegalEvent("dm:conversation-updated", () => {
+			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
+		})
+		const offRead = subscribeQlegalEvent("dm:read", () => {
+			void queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
+			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
+		})
+		const offTyping = subscribeQlegalEvent("dm:typing", payload => {
+			if (!conversationId || payload.conversationId !== conversationId) return
+			if (payload.senderUserId === userId) return
+
+			setIsPeerTyping(payload.isTyping)
+			if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current)
+			if (payload.isTyping) {
+				typingTimeoutRef.current = setTimeout(() => setIsPeerTyping(false), 2500)
+			}
+		})
+
+		return () => {
+			offMessage()
+			offConversation()
+			offRead()
+			offTyping()
+			if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current)
+		}
+	}, [open, conversationId, userId, queryClient])
+
+	React.useEffect(() => {
+		if (!open || !conversationId || !userId) return
+
+		ensureQlegalSocketConnected()
+		emitQlegalClientEvent("join-dm", { conversationId })
+		markReadRef.current.mutate(conversationId)
+
+		return () => {
+			emitQlegalClientEvent("leave-dm", { conversationId })
+		}
+	}, [open, conversationId, userId])
+
+	React.useEffect(() => {
+		const container = scrollRef.current
+		if (!container) return
+
+		if (pendingScrollRestoreRef.current !== null) {
+			const delta = container.scrollHeight - pendingScrollRestoreRef.current
+			container.scrollTop = delta
+			pendingScrollRestoreRef.current = null
+			return
+		}
+
+		container.scrollTo({ top: container.scrollHeight, behavior: "smooth" })
+	}, [thread.length, isPeerTyping, messagesQuery.isFetchingNextPage])
+
+	React.useEffect(() => {
+		if (!open || !conversationId) return
+		if (!draft.trim()) {
+			emitQlegalClientEvent("dm:typing", { conversationId, isTyping: false })
+			return
+		}
+
+		emitQlegalClientEvent("dm:typing", { conversationId, isTyping: true })
+		const timeout = setTimeout(() => {
+			emitQlegalClientEvent("dm:typing", { conversationId, isTyping: false })
+		}, 1200)
+
+		return () => clearTimeout(timeout)
+	}, [draft, open, conversationId])
+
+	function handleLoadOlderMessages() {
+		const container = scrollRef.current
+		if (container) pendingScrollRestoreRef.current = container.scrollHeight
+		if (messagesQuery.hasNextPage && !messagesQuery.isFetchingNextPage) {
+			void messagesQuery.fetchNextPage()
+		}
+	}
+
+	function handleSend() {
+		const text = draft.trim()
+		if (!text || !conversationId || text.length > DM_MESSAGE_MAX_LENGTH) return
+
+		send.mutate(
+			{ conversationId, content: text, type: "text" },
+			{
+				onSettled: () => setDraft(""),
+			}
+		)
+	}
+
+	return (
+		<Sheet open={open} onOpenChange={onOpenChange}>
+			<SheetContent
+				side="right"
+				className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
+				showCloseButton
+			>
+				<SheetHeader className="shrink-0 border-b px-4 py-3 pr-12">
+					<div className="flex items-center gap-3">
+						<Avatar size="sm">
+							<AvatarImage src={peerImage ?? undefined} />
+							<AvatarFallback>{getInitials(displayName)}</AvatarFallback>
+						</Avatar>
+						<div className="min-w-0 flex-1 text-left">
+							<div className="flex items-center gap-1.5">
+								<SheetTitle className="truncate text-sm">{displayName}</SheetTitle>
+								{peerVerified ? (
+									<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+										Verified
+									</Badge>
+								) : null}
+							</div>
+							<SheetDescription className="truncate text-xs">
+								{contextLabel ? `Re: ${contextLabel}` : "Direct message"}
+							</SheetDescription>
+						</div>
+					</div>
+				</SheetHeader>
+
+				<div className="flex min-h-0 flex-1 flex-col">
+					<div className="flex-1 overflow-y-auto p-4" ref={scrollRef}>
+						{!userId ? (
+							<p className="text-muted-foreground text-sm">Sign in to send messages.</p>
+						) : opening ? (
+							<p className="text-muted-foreground text-xs">Opening conversation…</p>
+						) : openError ? (
+							<p className="text-destructive text-xs">{openError}</p>
+						) : messagesQuery.isLoading ? (
+							<p className="text-muted-foreground text-xs">Loading messages…</p>
+						) : (
+							<Chat.List className="space-y-0">
+								{messagesQuery.hasNextPage ? (
+									<div className="mb-3 flex justify-center">
+										<Button
+											type="button"
+											variant="ghost"
+											size="sm"
+											className="text-muted-foreground h-7 text-xs"
+											onClick={handleLoadOlderMessages}
+											disabled={messagesQuery.isFetchingNextPage}
+										>
+											{messagesQuery.isFetchingNextPage
+												? "Loading older messages…"
+												: "Load older messages"}
+										</Button>
+									</div>
+								) : null}
+								{thread.map((message, index) => {
+									const previous = thread[index - 1]
+									const next = thread[index + 1]
+									const gapBefore = hasGroupBreak(previous, message)
+									const gapAfter = !next || hasGroupBreak(message, next)
+									const isFirst = gapBefore || previous?.senderId !== message.senderId
+									const isLast = gapAfter || next?.senderId !== message.senderId
+
+									return (
+										<React.Fragment key={message.id}>
+											{gapBefore ? (
+												<Chat.TimeSeparator>
+													{formatGroupSeparator(previous, message)}
+												</Chat.TimeSeparator>
+											) : null}
+											<DmMessageBubble
+												message={message}
+												currentUserId={userId}
+												isFirst={isFirst}
+												isLast={isLast}
+												peerImage={peerImage}
+											/>
+										</React.Fragment>
+									)
+								})}
+								{isPeerTyping ? (
+									<Chat.Bubble variant="received" isFirst isLast>
+										<Chat.BubbleAvatar
+											src={peerImage ?? undefined}
+											fallback={getInitials(displayName)}
+											showAvatar
+										/>
+										<div>
+											<Chat.BubbleMessage typing />
+											<Chat.BubbleTimestamp>{displayName} is typing…</Chat.BubbleTimestamp>
+										</div>
+									</Chat.Bubble>
+								) : null}
+							</Chat.List>
+						)}
+					</div>
+
+					<Separator />
+					<form
+						className="flex shrink-0 items-center gap-2 p-3"
+						onSubmit={event => {
+							event.preventDefault()
+							handleSend()
+						}}
+					>
+						<Input
+							placeholder="Type a message…"
+							value={draft}
+							maxLength={DM_MESSAGE_MAX_LENGTH}
+							onChange={event => setDraft(event.target.value)}
+							className="flex-1"
+							disabled={!conversationId || opening || Boolean(openError)}
+						/>
+						<Button
+							type="submit"
+							size="icon"
+							className="size-9 shrink-0"
+							disabled={
+								!draft.trim() ||
+								!conversationId ||
+								send.isPending ||
+								draft.length > DM_MESSAGE_MAX_LENGTH
+							}
+							aria-label="Send message"
+						>
+							<HugeiconsIcon icon={Sent02Icon} className="size-4" />
+						</Button>
+					</form>
+
+					<div className="text-muted-foreground shrink-0 border-t px-3 py-2 text-center text-[11px]">
+						<Link
+							href="/messages"
+							className="hover:text-foreground underline-offset-4 hover:underline"
+						>
+							Open in Messages
+						</Link>
+						<span aria-hidden> · </span>
+						<span>Messages sync with your inbox</span>
+					</div>
+				</div>
+			</SheetContent>
+		</Sheet>
+	)
+}
+
+function DmMessageBubble({
+	message,
+	currentUserId,
+	isFirst,
+	isLast,
+	peerImage,
+}: {
+	message: Message
+	currentUserId: string
+	isFirst: boolean
+	isLast: boolean
+	peerImage: string | null
+}) {
+	const isMe = message.senderId === currentUserId
+	const variant = isMe ? "sent" : "received"
+	const avatarFallback = getInitials(message.senderName ?? "")
+
+	return (
+		<Chat.Bubble
+			variant={variant}
+			isFirst={isFirst}
+			isLast={isLast}
+			timestamp={formatAbsoluteTime(message.createdAt)}
+			className={isFirst ? "mt-2" : "mt-0.5"}
+		>
+			<Chat.BubbleAvatar
+				showAvatar={!isMe && isLast}
+				src={!isMe ? (peerImage ?? undefined) : undefined}
+				fallback={avatarFallback}
+			/>
+			<div className="space-y-0.5">
+				<Chat.BubbleMessage>
+					<p className="text-sm">{message.content}</p>
+				</Chat.BubbleMessage>
+				{isLast ? (
+					<Chat.BubbleTimestamp>
+						<span>{formatShortTime(message.createdAt)}</span>
+						{isMe ? (
+							<HugeiconsIcon
+								icon={TickDouble01Icon}
+								className={`ml-1 inline size-3 ${message.isRead ? "text-primary" : "text-muted-foreground"}`}
+							/>
+						) : null}
+					</Chat.BubbleTimestamp>
+				) : null}
+			</div>
+		</Chat.Bubble>
+	)
+}

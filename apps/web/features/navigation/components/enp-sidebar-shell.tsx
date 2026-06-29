@@ -7,7 +7,6 @@ import { usePathname } from "next/navigation"
 import {
 	Calendar03FreeIcons,
 	CameraVideoFreeIcons,
-	Edit02Icon,
 	FileEditFreeIcons,
 	HelpCircleFreeIcons,
 	Home01Icon,
@@ -16,7 +15,6 @@ import {
 	Notification03FreeIcons,
 	Settings01FreeIcons,
 	Shield01FreeIcons,
-	SignatureFreeIcons,
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -56,9 +54,9 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
+import { SiteSidebarHeaderNotices } from "@/features/navigation/components/site-sidebar-notices"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
 import { enpNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
-import { SiteSidebarHeaderNotices } from "@/features/navigation/components/site-sidebar-notices"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 interface EnpSidebarShellProps {
@@ -100,36 +98,13 @@ const enpNotifications: Notification[] = [
 	},
 ]
 
-const enpQuickActions = [
-	{
-		label: "Review Document Requests",
-		href: "/document-reviews" as Route,
-		icon: Edit02Icon,
-	},
-	{
-		label: "Start QuickSign Session",
-		href: "/quicksign" as Route,
-		icon: SignatureFreeIcons,
-	},
-	{
-		label: "Appointments",
-		href: "/appointments" as Route,
-		icon: Calendar03FreeIcons,
-	},
-	{
-		label: "Legal Templates",
-		href: "/legal-templates" as Route,
-		icon: FileEditFreeIcons,
-	},
-]
-
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
 	"/appointments": Calendar03FreeIcons,
 	"/recordings": CameraVideoFreeIcons,
-	"/document-reviews": Edit02Icon,
 	"/registry": Shield01FreeIcons,
-	"/quicksign": SignatureFreeIcons,
+	"/enb-access": Shield01FreeIcons,
+	"/legal-templates": FileEditFreeIcons,
 	"/messages": Message01FreeIcons,
 }
 
@@ -200,67 +175,23 @@ function EnpSidebarNav({ unreadMsgCount }: { unreadMsgCount: number }) {
 		if (isMobile) setOpenMobile(false)
 	}, [isMobile, setOpenMobile])
 
-	const primaryItems = enpNavItems.filter(item => !item.overflow)
-	const overflowItems = enpNavItems.filter(item => item.overflow)
-
 	return (
-		<>
-			<SidebarGroup className="py-1">
-				<EnpSectionLabel>Navigation</EnpSectionLabel>
-				<SidebarGroupContent>
-					<SidebarMenu>
-						{primaryItems.map(item => (
-							<EnpNavLink
-								key={item.href}
-								item={item}
-								isActive={isNavItemActive(pathname, item.href)}
-								unreadMsgCount={unreadMsgCount}
-								onNavigate={closeMobile}
-							/>
-						))}
-					</SidebarMenu>
-				</SidebarGroupContent>
-			</SidebarGroup>
-
-			{overflowItems.length > 0 ? (
-				<SidebarGroup className="py-1">
-					<EnpSectionLabel>More</EnpSectionLabel>
-					<SidebarGroupContent>
-						<SidebarMenu>
-							{overflowItems.map(item => (
-								<EnpNavLink
-									key={item.href}
-									item={item}
-									isActive={isNavItemActive(pathname, item.href)}
-									unreadMsgCount={unreadMsgCount}
-									onNavigate={closeMobile}
-								/>
-							))}
-						</SidebarMenu>
-					</SidebarGroupContent>
-				</SidebarGroup>
-			) : null}
-
-			<SidebarGroup className="py-1">
-				<EnpSectionLabel>Quick Actions</EnpSectionLabel>
-				<SidebarGroupContent>
-					<SidebarMenu>
-						{enpQuickActions.map(action => (
-							<SidebarMenuItem key={action.href}>
-								<SidebarMenuButton
-									tooltip={action.label}
-									render={<Link href={action.href} onClick={closeMobile} />}
-									className="text-muted-foreground hover:text-foreground h-8 text-xs"
-								>
-									<HugeiconsIcon icon={action.icon} className="size-4 shrink-0" strokeWidth={2} />
-									<span className="truncate">{action.label}</span>
-								</SidebarMenuButton>
-							</SidebarMenuItem>
-						))}
-					</SidebarMenu>
-				</SidebarGroupContent>
-			</SidebarGroup>
-		</>
+		<SidebarGroup className="py-1">
+			<EnpSectionLabel>Navigation</EnpSectionLabel>
+			<SidebarGroupContent>
+				<SidebarMenu>
+					{enpNavItems.map(item => (
+						<EnpNavLink
+							key={item.href}
+							item={item}
+							isActive={isNavItemActive(pathname, item.href)}
+							unreadMsgCount={unreadMsgCount}
+							onNavigate={closeMobile}
+						/>
+					))}
+				</SidebarMenu>
+			</SidebarGroupContent>
+		</SidebarGroup>
 	)
 }
 

@@ -22,10 +22,12 @@ import {
 	isLmsCertificateDownloadAvailable,
 } from "@/features/integration/lib/lms-certificate-download"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
+import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
 
 import { EditableCard } from "./editable-card"
 import { EnpDocumentTypesCard } from "./enp-document-types-card"
+import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
 import { IdentityVerificationCard } from "./identity-verification-card"
 import { NotarialFieldLabel } from "./notarial-field-label"
 
@@ -137,18 +139,29 @@ export function ProfilePageContent() {
 	const updateProfile = useUpdateAuthProfileMutation()
 	const profile = profileData as UserProfile | undefined
 	const [form, setForm] = React.useState<ProfileFormState>(emptyProfileForm)
+	const [notarialEditing, setNotarialEditing] = React.useState(false)
 
-	React.useEffect(() => {
-		const focus = searchParams.get("focus")
-		if (focus !== "kyc" && focus !== "notarial") return
-		const targetId = focus === "kyc" ? "profile-kyc-verification" : "profile-notarial-credentials"
+	const scrollToProfileSection = React.useCallback((targetId: string) => {
 		requestAnimationFrame(() => {
 			document.getElementById(targetId)?.scrollIntoView({
 				behavior: "smooth",
 				block: "start",
 			})
 		})
-	}, [searchParams])
+	}, [])
+
+	const openNotarialCredentials = React.useCallback(() => {
+		setNotarialEditing(true)
+		scrollToProfileSection("profile-notarial-credentials")
+	}, [scrollToProfileSection])
+
+	React.useEffect(() => {
+		const focus = searchParams.get("focus")
+		if (focus !== "kyc" && focus !== "notarial") return
+		const targetId = focus === "kyc" ? "profile-kyc-verification" : "profile-notarial-credentials"
+		if (focus === "notarial") setNotarialEditing(true)
+		scrollToProfileSection(targetId)
+	}, [searchParams, scrollToProfileSection])
 
 	function refetchProfile() {
 		void queryClient.invalidateQueries({ queryKey: api.authProfile.me.queryOptions().queryKey })
@@ -248,6 +261,9 @@ export function ProfilePageContent() {
 
 	return (
 		<div className={isEnp ? "flex flex-col gap-5" : "space-y-6"}>
+			{isEnp && !isNotarialCredentialsComplete(profile) ? (
+				<EnpProfileCompleteCta profile={profile} onStartEditing={openNotarialCredentials} />
+			) : null}
 			{isEnp ? (
 				<div className="grid gap-4 lg:grid-cols-12">
 					<div className="h-full lg:col-span-4 xl:col-span-3">{accountTypeCard}</div>
@@ -348,7 +364,12 @@ export function ProfilePageContent() {
 			{isEnp && (
 				<div id="profile-notarial-credentials" className="scroll-mt-24">
 					<TooltipProvider delay={200}>
-						<EditableCard title="Notarial Credentials" onSave={saveNotarial}>
+						<EditableCard
+							title="Notarial Credentials"
+							onSave={saveNotarial}
+							editing={notarialEditing}
+							onEditingChange={setNotarialEditing}
+						>
 							{editing =>
 								editing ? (
 									<div className="space-y-4">
@@ -561,12 +582,7 @@ export function ProfilePageContent() {
 			)}
 
 			{isEnp && (
-				<div
-					className={cn(
-						"grid gap-4",
-						isCertified ? "lg:grid-cols-3" : "grid-cols-1"
-					)}
-				>
+				<div className={cn("grid gap-4", isCertified ? "lg:grid-cols-3" : "grid-cols-1")}>
 					<div className={cn(isCertified && "lg:col-span-2")}>
 						<EnpDocumentTypesCard />
 					</div>

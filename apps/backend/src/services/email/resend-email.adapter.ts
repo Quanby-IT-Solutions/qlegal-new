@@ -58,9 +58,21 @@ export class ResendEmailAdapter implements EmailAdapter {
 		to: string,
 		payload: { subject: string; html: string; text: string }
 	) {
+		await this.deliverHtmlInvite(to, payload, "QuickSign invite")
+	}
+
+	async sendEnbSigningInvite(to: string, payload: { subject: string; html: string; text: string }) {
+		await this.deliverHtmlInvite(to, payload, "ENB signing invite")
+	}
+
+	private async deliverHtmlInvite(
+		to: string,
+		payload: { subject: string; html: string; text: string },
+		label: string
+	) {
 		const key = env.RESEND_API_KEY
 		if (!key) {
-			this.log.warn("RESEND_API_KEY missing; skipping QuickSign invite email")
+			this.log.warn(`RESEND_API_KEY missing; skipping ${label} email`)
 			return
 		}
 		const from = env.RESEND_FROM_EMAIL ?? "onboarding@resend.dev"
@@ -77,7 +89,7 @@ export class ResendEmailAdapter implements EmailAdapter {
 		})
 		if (!res.ok) {
 			const t = await res.text()
-			this.log.error(`Resend QuickSign invite error ${res.status}: ${t}`)
+			this.log.error(`Resend ${label} error ${res.status}: ${t}`)
 		}
 	}
 

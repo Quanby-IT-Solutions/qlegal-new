@@ -1,4 +1,10 @@
-import { Injectable, Logger } from "@nestjs/common"
+import {
+	BadGatewayException,
+	BadRequestException,
+	Injectable,
+	Logger,
+	NotFoundException,
+} from "@nestjs/common"
 import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { eq } from "drizzle-orm"
@@ -7,7 +13,13 @@ import type { Response } from "express"
 import { enpProfiles, users } from "@repo/db/schema"
 
 import { buildLmsUpsertInput } from "@/services/lms/build-lms-upsert-input"
-import { isLmsTrainingComplete, LmsClient } from "@/services/lms/lms.client"
+import {
+	isDirectLmsCertificatePdfUrl,
+	isLmsTrainingComplete,
+	LmsClient,
+	resolveLmsCertificatePdfUrls,
+	resolveQlearnStudentCertificateViewUrl,
+} from "@/services/lms/lms.client"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
@@ -54,6 +66,26 @@ function lmsQlegalReturnUri(): string {
 function qlegalLmsCertificateDownloadUrl(asAttachment = true): string {
 	const base = `${publicAppUrl()}/api/v1/integration/lms/training/certificate/download`
 	return asAttachment ? `${base}?download=1` : base
+}
+
+function assertPdfBuffer(buffer: Buffer): void {
+	const scanLimit = Math.min(buffer.length, 1024)
+	const prefix = buffer.subarray(0, scanLimit).toString("latin1")
+	if (!prefix.includes("%PDF-")) {
+		throw new BadGatewayException(
+			"QLearn did not return a valid certificate PDF yet. Try Refresh in a few minutes."
+		)
+	}
+}
+
+function formatLmsCertificateDownloadError(raw: string): string {
+	if (raw.includes("qlearn-cert.png") || (raw.includes("ENOENT") && raw.includes("certificate"))) {
+		return (
+			"QLearn could not generate the certificate PDF (QLearn server is missing its certificate template). " +
+			"View or download your certificate on QLearn at qlearn.quanbyit.com → Student → Certificates."
+		)
+	}
+	return raw.length > 320 ? `${raw.slice(0, 320)}…` : raw
 }
 
 @Injectable()
@@ -365,12 +397,23 @@ export class IntegrationService {
 		if (isLmsIntegrationConfigured()) {
 			await this.reconcileQlearnCertificateId(userId, cert.certificateNumber)
 		}
+		const s3Urls = resolveLmsCertificatePdfUrls(cert)
+		const directPdfUrl = s3Urls[0]
+		const fromQlearnApi =
+			isDirectLmsCertificatePdfUrl(cert.pdfUrl) || isDirectLmsCertificatePdfUrl(cert.downloadUrl)
+		if (!fromQlearnApi) {
+			this.log.warn(
+				`getCertificate user=${userId} cert=${cert.certificateNumber} — QLearn certificates/query ` +
+					`omitted S3 pdfUrl/downloadUrl${directPdfUrl ? `; trying inferred ${directPdfUrl}` : ""}`
+			)
+		}
 		return {
 			issued: true,
 			certificateNumber: cert.certificateNumber,
 			issuedAt: cert.issuedAt ?? new Date().toISOString(),
-			downloadUrl: qlegalLmsCertificateDownloadUrl(true),
-			verifyUrl: cert.verifyUrl ?? `https://qlearn.quanbyit.com/student/certificates`,
+			downloadUrl: directPdfUrl ?? qlegalLmsCertificateDownloadUrl(true),
+			verifyUrl: resolveQlearnStudentCertificateViewUrl(cert.studentViewUrl),
+			...(cert.verifyUrl?.trim() ? { publicVerifyUrl: cert.verifyUrl.trim() } : {}),
 		}
 	}
 
@@ -382,41 +425,53 @@ export class IntegrationService {
 	): Promise<void> {
 		const classCode = env.LMS_INTEGRATION_DEFAULT_CLASS_CODE?.trim()
 		if (!classCode) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "LMS integration class code is not configured.",
-			})
+			throw new BadRequestException("LMS integration class code is not configured.")
 		}
 
 		const cert = await this.lms.getCertificate({ id: userId, classCode })
 		if (!cert.issued || !cert.certificateNumber) {
-			throw new ORPCError("NOT_FOUND", {
-				message: "QLearn certificate is not issued yet.",
-			})
+			throw new NotFoundException("QLearn certificate is not issued yet.")
 		}
 
-		let file: { buffer: Buffer; contentType: string }
-		try {
-			file = await this.lms.downloadCertificateFile({
-				certificateNumber: cert.certificateNumber,
-				classCode,
-			})
-		} catch (err) {
-			const pdfUrl = cert.pdfUrl ?? cert.downloadUrl
-			if (pdfUrl?.startsWith("http")) {
-				this.log.warn(
-					`streamCertificateDownload integration download failed user=${userId}, falling back to pdfUrl`
+		let file: { buffer: Buffer; contentType: string } | undefined
+		const s3Urls = resolveLmsCertificatePdfUrls(cert)
+
+		for (const pdfUrl of s3Urls) {
+			try {
+				this.log.debug(
+					`streamCertificateDownload fetching direct pdfUrl user=${userId} cert=${cert.certificateNumber} url=${pdfUrl}`
 				)
 				file = await this.lms.downloadCertificateFromUrl(pdfUrl)
-			} else {
+				break
+			} catch (err) {
 				const msg = err instanceof Error ? err.message : String(err)
-				throw new ORPCError("BAD_GATEWAY", {
-					message: `Could not download QLearn certificate: ${msg}`,
-				})
+				this.log.warn(
+					`streamCertificateDownload direct pdfUrl failed user=${userId} cert=${cert.certificateNumber}: ${msg}`
+				)
 			}
 		}
 
+		if (!file) {
+			try {
+				file = await this.lms.downloadCertificateFile({
+					certificateNumber: cert.certificateNumber,
+					classCode,
+				})
+			} catch (err) {
+				const msg = err instanceof Error ? err.message : String(err)
+				this.log.warn(
+					`streamCertificateDownload integration download failed user=${userId} cert=${cert.certificateNumber}: ${msg}`
+				)
+				throw new BadGatewayException(
+					`Could not download QLearn certificate PDF. ${formatLmsCertificateDownloadError(msg)}`
+				)
+			}
+		}
+
+		assertPdfBuffer(file.buffer)
+
 		const filename = `qlearn-certificate-${cert.certificateNumber}.pdf`
-		res.setHeader("Content-Type", file.contentType)
+		res.setHeader("Content-Type", file.contentType || "application/pdf")
 		res.setHeader(
 			"Content-Disposition",
 			opts?.download ? `attachment; filename="${filename}"` : `inline; filename="${filename}"`
@@ -462,21 +517,41 @@ export class IntegrationService {
 	/** Used by onboarding: mark course + QLearn Final Quiz complete when progress reports passed/completed. */
 	async syncCourseCompletionFromLms(userId: string): Promise<{ completed: boolean }> {
 		const classCode = env.LMS_INTEGRATION_DEFAULT_CLASS_CODE?.trim()
-		const progress = await this.getProgress(userId)
+		const lmsConfigured = isLmsIntegrationConfigured() && Boolean(classCode)
 
+		let progressForCheck: Parameters<typeof isLmsTrainingComplete>[0]
 		let certificate: Awaited<ReturnType<LmsClient["getCertificate"]>> | null = null
-		if (classCode) {
+
+		if (lmsConfigured && classCode) {
+			// Always read live QLearn state — do not trust local courseCompletedAt/certificateStatus.
+			progressForCheck = await this.lms.getProgress({ id: userId, classCode })
 			try {
 				certificate = await this.lms.getCertificate({ id: userId, classCode })
 			} catch (err) {
 				const msg = err instanceof Error ? err.message : String(err)
 				this.log.warn(`syncCourseCompletion certificate lookup failed user=${userId}: ${msg}`)
 			}
+		} else {
+			const progress = await this.getProgress(userId)
+			progressForCheck = {
+				progressPercent: progress.progressPercent,
+				completion: progress.completion,
+				passed: progress.passed,
+				lastAccessedAt: progress.lastAccessedAt,
+			}
+			if (classCode) {
+				try {
+					certificate = await this.lms.getCertificate({ id: userId, classCode })
+				} catch (err) {
+					const msg = err instanceof Error ? err.message : String(err)
+					this.log.warn(`syncCourseCompletion certificate lookup failed user=${userId}: ${msg}`)
+				}
+			}
 		}
 
-		if (!isLmsTrainingComplete(progress, certificate)) {
+		if (!isLmsTrainingComplete(progressForCheck, certificate)) {
 			this.log.warn(
-				`syncCourseCompletion not ready user=${userId} progressPercent=${progress.progressPercent} completion=${progress.completion} passed=${progress.passed} certIssued=${certificate?.issued ?? false}`
+				`syncCourseCompletion not ready user=${userId} progressPercent=${progressForCheck.progressPercent} completion=${progressForCheck.completion} passed=${progressForCheck.passed} certIssued=${certificate?.issued ?? false}`
 			)
 			return { completed: false }
 		}
@@ -486,25 +561,35 @@ export class IntegrationService {
 			return { completed: false }
 		}
 
-		if (enp.courseCompletedAt && enp.certificateStatus !== "none") {
-			if (certificate?.issued && certificate.certificateNumber) {
-				await this.reconcileQlearnCertificateId(userId, certificate.certificateNumber)
-			}
-			return { completed: true }
+		const now = new Date()
+		const certNumber =
+			certificate?.issued && certificate.certificateNumber?.trim()
+				? certificate.certificateNumber.trim()
+				: null
+
+		if (!enp.courseCompletedAt) {
+			await db
+				.update(enpProfiles)
+				.set({ courseCompletedAt: now, updatedAt: now })
+				.where(eq(enpProfiles.userId, userId))
 		}
 
-		const now = new Date()
-		await db
-			.update(enpProfiles)
-			.set({
-				courseCompletedAt: enp.courseCompletedAt ?? now,
-				certificateStatus: "certified",
-				...(certificate?.issued && certificate.certificateNumber
-					? { certificateId: certificate.certificateNumber }
-					: {}),
-				updatedAt: now,
-			})
-			.where(eq(enpProfiles.userId, userId))
+		if (certNumber) {
+			await this.reconcileQlearnCertificateId(userId, certNumber)
+		} else if (!lmsConfigured) {
+			await db
+				.update(enpProfiles)
+				.set({
+					courseCompletedAt: enp.courseCompletedAt ?? now,
+					certificateStatus: "certified",
+					updatedAt: now,
+				})
+				.where(eq(enpProfiles.userId, userId))
+		} else {
+			this.log.warn(
+				`syncCourseCompletion course marked complete user=${userId} but QLearn certificate not issued yet`
+			)
+		}
 
 		return { completed: true }
 	}

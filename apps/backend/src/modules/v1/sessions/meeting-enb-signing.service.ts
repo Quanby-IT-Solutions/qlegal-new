@@ -1,9 +1,10 @@
-import { Injectable, Logger } from "@nestjs/common"
+import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray } from "drizzle-orm"
 
 import {
 	formatEnbEntryNumber,
+	requiresNotarialAttestation,
 	type MeetingEnbSignatureRequest,
 	type MeetingEnbSigningStatus,
 	type SignMeetingEnbEntryInput,
@@ -22,10 +23,19 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import { buildEnbSigningInviteEmail } from "@/services/email/enb-signing-invite-email"
+import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { publicAppUrl } from "@/config/env.config"
+import { AppointmentsService } from "@/modules/v1/appointments/appointments.service"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
+import {
+	ensurePreSignedMeetingQuicksignRow,
+	isPreSignedMeetingDocument,
+} from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
@@ -49,7 +59,11 @@ export class MeetingEnbSigningService {
 	constructor(
 		private readonly registry: RegistryService,
 		private readonly events: EventsService,
-		private readonly ienAttestation: IenAttestationService
+		private readonly ienAttestation: IenAttestationService,
+		private readonly notarizedArchive: NotarizedPdfArchiveService,
+		@Inject(forwardRef(() => AppointmentsService))
+		private readonly appointments: AppointmentsService,
+		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
 	) {}
 
 	async getStatus(
@@ -73,9 +87,11 @@ export class MeetingEnbSigningService {
 				message: "Only the assigned notary can start ENB signing",
 			})
 		}
-		if (apt.status !== "in_session") {
+		if (!this.enbOperationsAllowed(apt)) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "ENB signing can only start during an active session",
+				message: this.isIenQuicksignAppointment(apt)
+					? "ENB signing is not available for this notarization"
+					: "ENB signing can only start during an active session",
 			})
 		}
 		if (apt.enbSigningStatus === "completed") {
@@ -86,14 +102,51 @@ export class MeetingEnbSigningService {
 
 		const now = new Date()
 		if (apt.enbSigningStatus === "not_started") {
-			const { created } = await this.registry.syncActsFromEndedMeeting({
-				appointmentId: apt.id,
-				enpUserId: apt.enpUserId,
-				meetingEndedAt: now,
-				allowDuringActiveSession: true,
-			})
+			const retryDelaysMs = [0, 3_000, 8_000, 15_000]
+			let created = 0
+			let acts: { id: string }[] = []
+
+			for (const delayMs of retryDelaysMs) {
+				if (delayMs > 0) {
+					await new Promise(resolve => setTimeout(resolve, delayMs))
+				}
+				const result = await this.registry.syncActsFromEndedMeeting({
+					appointmentId: apt.id,
+					enpUserId: apt.enpUserId,
+					meetingEndedAt: now,
+					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: true,
+				})
+				created = result.created
+				acts = await db
+					.select({ id: registryActs.id })
+					.from(registryActs)
+					.where(eq(registryActs.appointmentId, apt.id))
+				if (acts.length > 0) break
+			}
+
 			this.log.log(`ENB signing: synced ${created} draft registry act(s) for appointment ${apt.id}`)
+
+			if (!acts.length) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"Could not prepare the notarial book entry yet. Wait a moment for DocOnChain to finalize the document, then try Complete notarization again.",
+				})
+			}
+
 			await this.createSignatureRequests(apt.id, apt.clientUserId)
+
+			const requests = await db
+				.select({ id: meetingEnbSignatureRequests.id })
+				.from(meetingEnbSignatureRequests)
+				.where(eq(meetingEnbSignatureRequests.appointmentId, apt.id))
+
+			if (!requests.length) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"Notarial book signing could not be started. Ensure the document is fully notarized and try again.",
+				})
+			}
 		}
 
 		const [updated] = await db
@@ -114,6 +167,16 @@ export class MeetingEnbSigningService {
 			ctx.userId
 		)
 		await this.emitSigningUpdate(apt.id, status)
+		if (status.status === "active" && status.pendingCount > 0) {
+			try {
+				await this.notifyEnbSignersForCurrentTurn(nextApt, {
+					forceResend: apt.enbSigningStatus === "active",
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(`ENB signing invite email failed appointment=${apt.id}: ${msg.slice(0, 200)}`)
+			}
+		}
 		return status
 	}
 
@@ -134,7 +197,7 @@ export class MeetingEnbSigningService {
 		const apt = await this.loadAppointmentForMeeting(ctx, input.meetingId)
 		this.assertAuthenticated(ctx)
 		await this.assertCanParticipateInMeeting(ctx, apt)
-		if (apt.status !== "in_session") {
+		if (!this.enbOperationsAllowed(apt)) {
 			throw new ORPCError("BAD_REQUEST", { message: "Session is no longer active" })
 		}
 		if (apt.enbSigningStatus !== "active") {
@@ -154,6 +217,9 @@ export class MeetingEnbSigningService {
 		if (!row) throw new ORPCError("NOT_FOUND", { message: "Signature request not found" })
 		if (row.signerUserId !== ctx!.userId) {
 			throw new ORPCError("FORBIDDEN", { message: "You may only sign your own ENB entry" })
+		}
+		if (row.signerRole === "witness") {
+			await this.assertPrincipalEnbSignedBeforeWitness(apt.id)
 		}
 		if (row.status === "signed") {
 			const status = await this.buildStatus(apt, ctx.userId)
@@ -194,6 +260,13 @@ export class MeetingEnbSigningService {
 			.where(eq(appointments.id, apt.id))
 			.limit(1)
 		if (freshApt) await this.maybeCompleteSigning(freshApt)
+
+		try {
+			await this.notifyEnbSignersForCurrentTurn(freshApt ?? apt)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`ENB witness invite after sign appointment=${apt.id}: ${msg.slice(0, 200)}`)
+		}
 
 		const [finalApt] = await db
 			.select()
@@ -277,7 +350,7 @@ export class MeetingEnbSigningService {
 					executedAt: act.executedAt,
 				})
 
-			for (const signer of signers) {
+			for (const signer of this.orderEnbSigners(signers)) {
 				const defaultName = signer.signerRole === "witness" ? "Witness" : "Principal"
 				const signerName = names.get(signer.signerUserId) ?? defaultName
 				await db
@@ -311,8 +384,14 @@ export class MeetingEnbSigningService {
 			.where(eq(meetingEnbSignatureRequests.appointmentId, apt.id))
 
 		if (!rows.length) {
+			if (apt.enbSigningStatus === "active") {
+				this.log.warn(
+					`ENB signing: appointment ${apt.id} is active but has no signature requests — not auto-completing`
+				)
+				return
+			}
 			const now = new Date()
-			await db
+			const [updated] = await db
 				.update(appointments)
 				.set({
 					enbSigningStatus: "completed",
@@ -320,6 +399,10 @@ export class MeetingEnbSigningService {
 					updatedAt: now,
 				})
 				.where(eq(appointments.id, apt.id))
+				.returning()
+			if (updated) {
+				await this.finalizeIenQuicksignIfReady(updated)
+			}
 			return
 		}
 
@@ -327,7 +410,7 @@ export class MeetingEnbSigningService {
 		if (!allSigned) return
 
 		const now = new Date()
-		await db
+		const [updated] = await db
 			.update(appointments)
 			.set({
 				enbSigningStatus: "completed",
@@ -335,23 +418,90 @@ export class MeetingEnbSigningService {
 				updatedAt: now,
 			})
 			.where(eq(appointments.id, apt.id))
+			.returning()
+
+		if (updated) {
+			await this.finalizeIenQuicksignIfReady(updated)
+		}
+	}
+
+	private async finalizeIenQuicksignIfReady(apt: typeof appointments.$inferSelect): Promise<void> {
+		if (apt.kind !== "quicksign" || apt.sessionMode !== "in_person") return
+		if (apt.enbSigningStatus !== "completed") return
+		try {
+			await this.registry.syncActsFromEndedMeeting({
+				appointmentId: apt.id,
+				enpUserId: apt.enpUserId,
+				meetingEndedAt: new Date(),
+				allowDuringActiveSession: true,
+				allowWhenMeetingSignaturesComplete: true,
+			})
+			await this.appointments.completeIenQuicksignAppointmentForNotarialBook(apt.id, apt.enpUserId)
+			const projects = await db
+				.select({ id: quicksignProjects.id })
+				.from(quicksignProjects)
+				.where(eq(quicksignProjects.appointmentId, apt.id))
+			for (const project of projects) {
+				this.notarizedArchive.scheduleArchiveToS3(project.id, { force: true })
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(
+				`IEN QuickSign finalize after ENB signing appointment=${apt.id}: ${msg.slice(0, 200)}`
+			)
+		}
 	}
 
 	private async buildStatus(
 		apt: typeof appointments.$inferSelect,
 		currentUserId: string
 	): Promise<MeetingEnbSigningStatus> {
-		const all = await this.loadAllRequests(apt.id)
-		const signedCount = all.filter(r => r.status === "signed").length
-		const myPending = all.filter(r => r.signerUserId === currentUserId && r.status === "pending")
+		let workingApt = apt
+		const all = await this.loadAllRequests(workingApt.id)
+
+		if (workingApt.enbSigningStatus === "completed" && all.length === 0) {
+			const [act] = await db
+				.select({ id: registryActs.id })
+				.from(registryActs)
+				.where(eq(registryActs.appointmentId, workingApt.id))
+				.limit(1)
+			if (!act) {
+				const now = new Date()
+				const [healed] = await db
+					.update(appointments)
+					.set({
+						enbSigningStatus: "not_started",
+						enbSigningStartedAt: null,
+						enbSigningCompletedAt: null,
+						enbWitnessInvitesSentAt: null,
+						updatedAt: now,
+					})
+					.where(eq(appointments.id, workingApt.id))
+					.returning()
+				if (healed) {
+					this.log.warn(
+						`ENB signing: reset false completion for appointment ${workingApt.id} (no registry act or ENB requests)`
+					)
+					workingApt = healed
+				}
+			}
+		}
+
+		const requests = workingApt.id === apt.id ? all : await this.loadAllRequests(workingApt.id)
+		const signedCount = requests.filter(r => r.status === "signed").length
+		const principalEnbComplete = this.principalEnbSigningCompleteFromRequests(requests)
+		let myPending = requests.filter(r => r.signerUserId === currentUserId && r.status === "pending")
+		if (myPending.some(r => r.signerRole === "witness") && !principalEnbComplete) {
+			myPending = []
+		}
 		return {
-			appointmentId: apt.id,
-			status: apt.enbSigningStatus,
-			startedAt: apt.enbSigningStartedAt?.toISOString() ?? null,
-			completedAt: apt.enbSigningCompletedAt?.toISOString() ?? null,
-			totalRequests: all.length,
+			appointmentId: workingApt.id,
+			status: workingApt.enbSigningStatus,
+			startedAt: workingApt.enbSigningStartedAt?.toISOString() ?? null,
+			completedAt: workingApt.enbSigningCompletedAt?.toISOString() ?? null,
+			totalRequests: requests.length,
 			signedCount,
-			pendingCount: all.length - signedCount,
+			pendingCount: requests.length - signedCount,
 			myPending,
 		}
 	}
@@ -380,18 +530,41 @@ export class MeetingEnbSigningService {
 	}
 
 	private async emitSigningUpdate(appointmentId: string, status: MeetingEnbSigningStatus) {
+		const payload = {
+			appointmentId,
+			status: status.status,
+			pendingCount: status.pendingCount,
+			signedCount: status.signedCount,
+		}
+
+		const [apt] = await db
+			.select({ clientUserId: appointments.clientUserId, enpUserId: appointments.enpUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+
+		const enbSigners = await db
+			.select({ signerUserId: meetingEnbSignatureRequests.signerUserId })
+			.from(meetingEnbSignatureRequests)
+			.where(eq(meetingEnbSignatureRequests.appointmentId, appointmentId))
+
+		const notifyUserIds = new Set<string>()
+		if (apt?.clientUserId) notifyUserIds.add(apt.clientUserId)
+		if (apt?.enpUserId) notifyUserIds.add(apt.enpUserId)
+		for (const row of enbSigners) notifyUserIds.add(row.signerUserId)
+
+		for (const userId of notifyUserIds) {
+			this.events.emitToUser(userId, "session:enb-signing", payload)
+		}
+
 		const [room] = await db
 			.select({ id: sessionRooms.id })
 			.from(sessionRooms)
 			.where(eq(sessionRooms.appointmentId, appointmentId))
 			.limit(1)
-		if (!room) return
-		this.events.emitToSession(room.id, "session:enb-signing", {
-			appointmentId,
-			status: status.status,
-			pendingCount: status.pendingCount,
-			signedCount: status.signedCount,
-		})
+		if (room) {
+			this.events.emitToSession(room.id, "session:enb-signing", payload)
+		}
 	}
 
 	private async assertAllDocumentsNotarized(appointmentId: string, enpUserId: string) {
@@ -408,17 +581,36 @@ export class MeetingEnbSigningService {
 		}
 
 		for (const doc of notarizable) {
-			const [qs] = await db
+			if (await isPreSignedMeetingDocument(appointmentId, doc.fileObjectId)) {
+				await ensurePreSignedMeetingQuicksignRow(enpUserId, appointmentId, doc.fileObjectId)
+				continue
+			}
+
+			let [qs] = await db
 				.select({ status: quicksignProjects.status })
 				.from(quicksignProjects)
 				.where(
 					and(
-						eq(quicksignProjects.enpUserId, enpUserId),
+						eq(quicksignProjects.appointmentId, appointmentId),
 						eq(quicksignProjects.documentFileObjectId, doc.fileObjectId)
 					)
 				)
-				.orderBy(desc(quicksignProjects.createdAt))
 				.limit(1)
+
+			if (!qs) {
+				;[qs] = await db
+					.select({ status: quicksignProjects.status })
+					.from(quicksignProjects)
+					.where(
+						and(
+							eq(quicksignProjects.enpUserId, enpUserId),
+							eq(quicksignProjects.documentFileObjectId, doc.fileObjectId)
+						)
+					)
+					.orderBy(desc(quicksignProjects.createdAt))
+					.limit(1)
+			}
+
 			if (!qs || qs.status !== "completed") {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "All documents must be fully notarized before ENB signing can begin",
@@ -467,6 +659,143 @@ export class MeetingEnbSigningService {
 			.limit(1)
 		if (!guest) {
 			throw new ORPCError("FORBIDDEN", { message: "You cannot access this meeting" })
+		}
+	}
+
+	private isIenQuicksignAppointment(apt: typeof appointments.$inferSelect): boolean {
+		return apt.kind === "quicksign" && apt.sessionMode === "in_person"
+	}
+
+	/** Hybrid meetings require in_session; IEN QuickSign also allows ended until ENB completes. */
+	private enbOperationsAllowed(apt: typeof appointments.$inferSelect): boolean {
+		if (apt.status === "in_session") return true
+		return (
+			this.isIenQuicksignAppointment(apt) &&
+			apt.status === "ended" &&
+			apt.enbSigningStatus !== "completed"
+		)
+	}
+
+	private buildEnbSignPageUrl(appointmentId: string): string {
+		const base = publicAppUrl().replace(/\/$/, "")
+		return `${base}/appointments/${encodeURIComponent(appointmentId)}/enb-sign`
+	}
+
+	private formatNotarizationLabel(
+		type:
+			| "acknowledgment"
+			| "jurat"
+			| "oath_affirmation"
+			| "copy_certification"
+			| "signature_witnessing"
+			| null
+			| undefined
+	): string {
+		if (!type) return "Notarization"
+		return type.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())
+	}
+
+	private async loadUserEmails(userIds: string[]): Promise<Map<string, string>> {
+		const map = new Map<string, string>()
+		if (!userIds.length) return map
+		const rows = await db
+			.select({ id: users.id, email: users.email })
+			.from(users)
+			.where(inArray(users.id, userIds))
+		for (const row of rows) {
+			const email = row.email?.trim()
+			if (email) map.set(row.id, email)
+		}
+		return map
+	}
+
+	private orderEnbSigners<T extends { signerRole: "principal" | "witness" }>(signers: T[]): T[] {
+		return [
+			...signers.filter(s => s.signerRole === "principal"),
+			...signers.filter(s => s.signerRole === "witness"),
+		]
+	}
+
+	private principalEnbSigningCompleteFromRequests(requests: MeetingEnbSignatureRequest[]): boolean {
+		const principals = requests.filter(r => r.signerRole === "principal")
+		return principals.length > 0 && principals.every(r => r.status === "signed")
+	}
+
+	private async assertPrincipalEnbSignedBeforeWitness(appointmentId: string): Promise<void> {
+		const requests = await this.loadAllRequests(appointmentId)
+		if (!this.principalEnbSigningCompleteFromRequests(requests)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Wait for the principal to sign the notarial book before signing as a witness",
+			})
+		}
+	}
+
+	private async notifyEnbSignersForCurrentTurn(
+		apt: typeof appointments.$inferSelect,
+		opts?: { forceResend?: boolean }
+	): Promise<void> {
+		const all = await this.loadAllRequests(apt.id)
+		const pending = all.filter(r => r.status === "pending")
+		if (!pending.length) return
+
+		const principalPending = pending.filter(r => r.signerRole === "principal")
+		let toNotify: MeetingEnbSignatureRequest[]
+		if (principalPending.length > 0) {
+			toNotify = principalPending
+		} else {
+			if (!this.principalEnbSigningCompleteFromRequests(all)) return
+			toNotify = pending.filter(r => r.signerRole === "witness")
+			if (!toNotify.length) return
+			if (apt.enbWitnessInvitesSentAt && !opts?.forceResend) return
+			const now = new Date()
+			await db
+				.update(appointments)
+				.set({ enbWitnessInvitesSentAt: now, updatedAt: now })
+				.where(eq(appointments.id, apt.id))
+		}
+
+		const bySigner = new Map<string, MeetingEnbSignatureRequest[]>()
+		for (const row of toNotify) {
+			const list = bySigner.get(row.signerUserId) ?? []
+			list.push(row)
+			bySigner.set(row.signerUserId, list)
+		}
+
+		const signerIds = [...bySigner.keys()]
+		const [names, emails] = await Promise.all([
+			this.loadDisplayNames([...signerIds, apt.enpUserId]),
+			this.loadUserEmails(signerIds),
+		])
+		const enpName = names.get(apt.enpUserId) ?? "Your notary"
+		const signEnbUrl = this.buildEnbSignPageUrl(apt.id)
+		const notarizationTypeLabel = this.formatNotarizationLabel(apt.notarizationType)
+		const requiresIenAcknowledgment = requiresNotarialAttestation({
+			kind: apt.kind,
+			sessionMode: apt.sessionMode,
+		})
+
+		for (const [signerUserId, rows] of bySigner) {
+			const email = emails.get(signerUserId)
+			if (!email) {
+				this.log.warn(`ENB invite skipped: no email for signer ${signerUserId}`)
+				continue
+			}
+			const first = rows[0]!
+			const recipientName = first.signerName?.trim() || names.get(signerUserId) || "Participant"
+			const documentTitle = first.documentTitle?.trim() || "Notarized document"
+			const invite = buildEnbSigningInviteEmail({
+				recipientName,
+				enpName,
+				documentTitle,
+				extraEntryCount: Math.max(0, rows.length - 1),
+				notarizationTypeLabel,
+				signEnbUrl,
+				requiresIenAcknowledgment,
+			})
+			await this.email.sendEnbSigningInvite(email, invite)
+			this.log.log(
+				`ENB signing invite sent to ${email} (${first.signerRole}) appointment=${apt.id}`
+			)
 		}
 	}
 

@@ -8,12 +8,21 @@
  */
 const MAX_SCAN_BYTES = 12 * 1024 * 1024
 
+/** Written to PDF Subject when we stamp Doc./Page/Book/Series (see stamp-enb-entry-on-notarized-pdf). */
+const QLEGAL_NOTARIAL_BOOK_FOOTER_MARKER = "qlegal-notarial-book-footer"
+
 /** DocOnChain renders these on the sealed notarial certification block. */
 const SEAL_POSITIVE_MARKERS = [
 	/ELECTRONIC\s+NOTARY\s+PUBLIC/i,
 	/ENP\s*Name\s*:/i,
 	/Commission\s+No\.\s*&\s*Validity/i,
 	/Mode\s+of\s+Electronic\s+Notarization/i,
+] as const
+
+/** DocOnChain audit-trail PDF — not the notarized instrument. */
+const CERTIFICATE_OF_COMPLETION_MARKERS = [
+	/CERTIFICATE\s+OF\s+COMPLETION/i,
+	/Recipient\s+Activity/i,
 ] as const
 
 export type NotarizedPdfSealHeuristicOptions = {
@@ -30,6 +39,12 @@ function pdfBinarySample(pdf: Buffer): string {
 
 function hasDoconchainNotarialSealBlock(sample: string): boolean {
 	return SEAL_POSITIVE_MARKERS.some(re => re.test(sample))
+}
+
+/** True when the PDF contains readable DocOnChain electronic notarial seal / certification text. */
+export function pdfHasDoconchainNotarialSeal(pdf: Buffer): boolean {
+	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return false
+	return hasDoconchainNotarialSealBlock(pdfBinarySample(pdf))
 }
 
 function hasBlankNotarialTemplateLines(sample: string): boolean {
@@ -49,6 +64,51 @@ function hasBlankNotarialTemplateLines(sample: string): boolean {
 	if (hasBlankDocBlock) return true
 
 	return false
+}
+
+/** True when the PDF still shows blank DocOnChain notarial template underscores. */
+export function pdfHasBlankNotarialTemplateLines(pdf: Buffer): boolean {
+	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return false
+	return hasBlankNotarialTemplateLines(pdfBinarySample(pdf))
+}
+
+/** Our ENB footer was stamped before DocOnChain published the sealed certification page. */
+export function pdfHasQlegalFooterWithoutDoconchainSeal(pdf: Buffer): boolean {
+	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return false
+	const sample = pdfBinarySample(pdf)
+	return (
+		sample.includes(QLEGAL_NOTARIAL_BOOK_FOOTER_MARKER) && !hasDoconchainNotarialSealBlock(sample)
+	)
+}
+
+/** True when Quanby Legal already embedded Doc./Page/Book/Series on this PDF. */
+export function pdfHasNotarialBookFooterStamp(pdf: Buffer): boolean {
+	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return false
+	return pdfBinarySample(pdf).includes(QLEGAL_NOTARIAL_BOOK_FOOTER_MARKER)
+}
+
+/** True when bytes are DocOnChain's Certificate of Completion (audit trail), not the notarized file. */
+export function pdfLooksLikeDoconchainCertificateOfCompletion(pdf: Buffer): boolean {
+	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return false
+	const sample = pdfBinarySample(pdf)
+	return CERTIFICATE_OF_COMPLETION_MARKERS.every(re => re.test(sample))
+}
+
+/**
+ * Whether bytes are safe to treat as the final notarized PDF.
+ * When DocOnChain reports Document Completed, trust that signal if the PDF is not
+ * clearly an interim template (seal text may live in compressed streams we cannot scan).
+ */
+export function isAcceptableSealedNotarizedPdf(
+	pdf: Buffer,
+	trustDoconchainPublished = false
+): boolean {
+	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return false
+	if (pdfLooksLikeDoconchainCertificateOfCompletion(pdf)) return false
+	if (pdfHasDoconchainNotarialSeal(pdf)) return true
+	if (pdfHasBlankNotarialTemplateLines(pdf)) return false
+	if (pdfHasQlegalFooterWithoutDoconchainSeal(pdf)) return trustDoconchainPublished
+	return trustDoconchainPublished
 }
 
 /**

@@ -79,6 +79,7 @@ export class SignedService {
 	async listDocuments(ctx: QlegalSessionContext | null): Promise<SignedDocument[]> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertClientAccess(ctx)
+		await this.ctcPayment.syncPendingOnlinePaymentsForClient(ctx.userId)
 
 		const sigAgg = db
 			.select({
@@ -208,6 +209,26 @@ export class SignedService {
 			if (!ctcByDocKey.has(key)) ctcByDocKey.set(key, row)
 		}
 
+		const unpaidOnlineCtcIds = [...ctcByDocKey.values()]
+			.filter(row => row.requesterPaymentMethod === "online" && row.paymentStatus !== "succeeded")
+			.map(row => row.id)
+		const succeededCtcRequestIds = new Set<string>()
+		if (unpaidOnlineCtcIds.length > 0) {
+			const succeededRows = await db
+				.select({ enbAccessRequestId: paymentIntents.enbAccessRequestId })
+				.from(paymentIntents)
+				.where(
+					and(
+						inArray(paymentIntents.enbAccessRequestId, unpaidOnlineCtcIds),
+						eq(paymentIntents.provider, "tlpe"),
+						eq(paymentIntents.status, "succeeded")
+					)
+				)
+			for (const row of succeededRows) {
+				if (row.enbAccessRequestId) succeededCtcRequestIds.add(row.enbAccessRequestId)
+			}
+		}
+
 		const enpIds = [...new Set(completedRows.map(r => r.enpUserId))]
 		const enpRows = await db
 			.select({
@@ -221,6 +242,13 @@ export class SignedService {
 			.where(inArray(enpProfiles.userId, enpIds))
 
 		const enpNames = new Map(enpRows.map(e => [e.userId, formatEnpName(e)]))
+
+		const entryHints = await this.registry.resolveEntryRequestedLabelsForAppointmentDocuments(
+			completedRows.map(r => ({
+				appointmentId: r.appointmentId,
+				documentFileId: r.fileObjectId,
+			}))
+		)
 
 		const seen = new Set<string>()
 		const out: SignedDocument[] = []
@@ -247,20 +275,25 @@ export class SignedService {
 				appointmentKind: r.kind === "quicksign" ? "quicksign" : "standard",
 				notarizationType: r.notarizationType,
 				completedAt: dateToIsoOrEpoch(completedAt),
+				registryEntryHint: entryHints.get(dedupeKey) ?? null,
 				ctcRequest: ctc
-					? {
-							id: ctc.id,
-							outcome: ctc.outcome,
-							refusalReason: ctc.refusalReason ?? null,
-							requestedAt: ctc.requestedAt.toISOString(),
-							decidedAt: ctc.decidedAt?.toISOString() ?? null,
-							requesterPaymentMethod: ctc.requesterPaymentMethod ?? null,
-							paymentRequired: ctc.requesterPaymentMethod === "online",
-							paymentPaid:
-								ctc.requesterPaymentMethod !== "online" ||
-								ctc.paymentStatus === "succeeded",
-							paymentStatus: ctc.paymentStatus ?? null,
-						}
+					? (() => {
+							const paymentStatus = succeededCtcRequestIds.has(ctc.id)
+								? "succeeded"
+								: (ctc.paymentStatus ?? null)
+							return {
+								id: ctc.id,
+								outcome: ctc.outcome,
+								refusalReason: ctc.refusalReason ?? null,
+								requestedAt: ctc.requestedAt.toISOString(),
+								decidedAt: ctc.decidedAt?.toISOString() ?? null,
+								requesterPaymentMethod: ctc.requesterPaymentMethod ?? null,
+								paymentRequired: ctc.requesterPaymentMethod === "online",
+								paymentPaid:
+									ctc.requesterPaymentMethod !== "online" || paymentStatus === "succeeded",
+								paymentStatus,
+							}
+						})()
 					: null,
 			})
 		}

@@ -8,6 +8,8 @@ import {
 	type NotarialBookFooterFields,
 } from "@repo/contracts"
 import {
+	documentReviewRequestFiles,
+	documentReviewRequests,
 	enpProfiles,
 	meetingSignatureRequests,
 	quicksignProjects,
@@ -19,13 +21,22 @@ import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapt
 import { db } from "@/common/database/database.client"
 import { doconchainOrgEmailFallback } from "@/config/env.config"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
+import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
 import {
-	looksLikePdfMissingDoconchainNotarialSeal,
+	isAcceptableSealedNotarizedPdf,
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
+	pdfHasBlankNotarialTemplateLines,
+	pdfHasDoconchainNotarialSeal,
+	pdfHasNotarialBookFooterStamp,
+	pdfHasQlegalFooterWithoutDoconchainSeal,
+	pdfLooksLikeDoconchainCertificateOfCompletion,
 } from "@/utils/doconchain-sealed-pdf-heuristic"
 import { stampNotarialBookFooterOnPdf } from "@/utils/stamp-enb-entry-on-notarized-pdf"
 
-const ARCHIVE_RETRY_DELAYS_MS = [0, 3_000, 8_000, 20_000, 45_000, 90_000]
+const ARCHIVE_RETRY_DELAYS_MS = [0, 3_000, 8_000, 20_000, 45_000, 90_000, 120_000, 180_000]
+/** View/Download — same wait/archive loop for every QuickSign document (doc 1, doc 2, …). */
+const VIEW_RESOLVE_RETRY_DELAYS_MS = ARCHIVE_RETRY_DELAYS_MS.slice(0, 6)
 
 function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
@@ -43,6 +54,8 @@ function safePdfName(title: string): string {
 export class NotarizedPdfArchiveService {
 	private readonly log = new Logger(NotarizedPdfArchiveService.name)
 	private readonly activeJobs = new Set<string>()
+	/** Avoid re-hitting DocOnChain on every meeting poll after a background archive pass finishes. */
+	private readonly archivePollCooldownUntil = new Map<string, number>()
 
 	constructor(
 		private readonly files: FilesService,
@@ -50,17 +63,37 @@ export class NotarizedPdfArchiveService {
 	) {}
 
 	/** Background job: fetch from DocOnChain vault and copy into our object storage (idempotent). */
-	scheduleArchiveToS3(projectId: string): void {
-		void this.maybeScheduleArchive(projectId)
+	scheduleArchiveToS3(projectId: string, opts?: { force?: boolean }): void {
+		void this.maybeScheduleArchive(projectId, opts)
 	}
 
-	private async maybeScheduleArchive(projectId: string): Promise<void> {
+	private async maybeScheduleArchive(projectId: string, opts?: { force?: boolean }): Promise<void> {
 		const [existing] = await db
-			.select({ notarizedFileObjectId: quicksignProjects.notarizedFileObjectId })
+			.select({
+				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+			})
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.id, projectId))
 			.limit(1)
-		if (existing?.notarizedFileObjectId) return
+		if (existing?.notarizedFileObjectId) {
+			const stored = await this.files.readStoredFileBuffer(existing.notarizedFileObjectId)
+			if (this.isValidPdfBuffer(stored) && this.isSealedNotarizedPdfBytes(stored, true)) {
+				const projectUuid = existing.doconchainProjectUuid?.trim()
+				const needsFooterRestamp =
+					projectUuid && (await this.storedPdfNeedsNotarialBookFooterRestamp(projectUuid, stored))
+				if (!needsFooterRestamp) return
+				await this.clearInvalidStoredNotarizedPdf(projectId)
+			} else {
+				await this.clearInvalidStoredNotarizedPdf(projectId)
+			}
+		}
+
+		if (!opts?.force) {
+			const cooldownUntil = this.archivePollCooldownUntil.get(projectId) ?? 0
+			if (Date.now() < cooldownUntil) return
+		}
+
 		if (this.activeJobs.has(projectId)) return
 		void this.runArchiveJob(projectId).catch(e => {
 			const msg = e instanceof Error ? e.message : String(e)
@@ -77,10 +110,12 @@ export class NotarizedPdfArchiveService {
 				const fileId = await this.archiveQuicksignProjectPdf(projectId)
 				if (fileId) {
 					this.log.log(`Notarized PDF archived to S3 project=${projectId} file=${fileId}`)
+					this.archivePollCooldownUntil.delete(projectId)
 					return
 				}
 			}
 			this.log.warn(`Notarized PDF S3 archive gave up after retries (project ${projectId})`)
+			this.archivePollCooldownUntil.set(projectId, Date.now() + 90_000)
 		} finally {
 			this.activeJobs.delete(projectId)
 		}
@@ -104,7 +139,20 @@ export class NotarizedPdfArchiveService {
 			.limit(1)
 
 		if (!row?.doconchainProjectUuid?.trim()) return null
-		if (row.notarizedFileObjectId) return row.notarizedFileObjectId
+		const projectUuid = row.doconchainProjectUuid.trim()
+		if (row.notarizedFileObjectId) {
+			const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
+			if (this.isValidPdfBuffer(stored) && this.isSealedNotarizedPdfBytes(stored, true)) {
+				const incomingHasFooter = pdf?.length ? pdfHasNotarialBookFooterStamp(pdf) : false
+				const needsFooterRestamp =
+					incomingHasFooter ||
+					(await this.storedPdfNeedsNotarialBookFooterRestamp(projectUuid, stored))
+				if (!needsFooterRestamp) return row.notarizedFileObjectId
+				await this.clearInvalidStoredNotarizedPdf(projectId)
+			} else {
+				await this.clearInvalidStoredNotarizedPdf(projectId)
+			}
+		}
 
 		const [enp] = await db
 			.select({
@@ -129,14 +177,15 @@ export class NotarizedPdfArchiveService {
 				})) ?? undefined
 		}
 		if (!bytes?.length) return null
-		if (looksLikePdfStrictlyMissingDoconchainNotarialSeal(bytes)) {
-			this.log.debug(
-				`Notarized PDF archive skipped — DocOnChain seal not ready project=${projectId}`
-			)
+		if (
+			pdfLooksLikeDoconchainCertificateOfCompletion(bytes) ||
+			looksLikePdfStrictlyMissingDoconchainNotarialSeal(bytes) ||
+			pdfHasQlegalFooterWithoutDoconchainSeal(bytes)
+		) {
 			return null
 		}
 
-		bytes = await this.stampPdfForProject(bytes, row.doconchainProjectUuid.trim())
+		bytes = await this.stampPdfForProject(bytes, projectUuid)
 
 		const { fileObjectId } = await this.files.uploadNotarizedPdfBuffer({
 			subOrgId: enp.subOrgId,
@@ -175,15 +224,19 @@ export class NotarizedPdfArchiveService {
 	/**
 	 * Shared View/Download path for meeting session and registry — same resolution order.
 	 */
-	async streamQuicksignNotarizedPdf(
-		quicksignProjectId: string,
-		res: Response,
-		opts?: { download?: boolean }
-	): Promise<void> {
+	private isPreSignedProject(row: { signingMode: string }): boolean {
+		return row.signingMode === "pre_signed"
+	}
+
+	private async loadQuicksignPdfContext(quicksignProjectId: string) {
+		await ensureReviewFileQuicksignLink(quicksignProjectId)
+
 		const [row] = await db
 			.select({
 				id: quicksignProjects.id,
 				enpUserId: quicksignProjects.enpUserId,
+				signingMode: quicksignProjects.signingMode,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 			})
@@ -191,8 +244,132 @@ export class NotarizedPdfArchiveService {
 			.where(eq(quicksignProjects.id, quicksignProjectId))
 			.limit(1)
 
-		const projectUuid = row?.doconchainProjectUuid?.trim()
-		if (!row || !projectUuid) {
+		if (!row) return null
+
+		const [reviewLink] = await db
+			.select({
+				reviewSigningMode: documentReviewRequests.signingMode,
+				notarizationType: documentReviewRequests.notarizationType,
+			})
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(eq(documentReviewRequestFiles.quicksignProjectId, quicksignProjectId))
+			.limit(1)
+
+		const effectiveSigningMode = reviewLink
+			? resolveQuicksignSigningModeFromReview(
+					reviewLink.reviewSigningMode,
+					reviewLink.notarizationType ?? "acknowledgment"
+				)
+			: row.signingMode
+
+		if (effectiveSigningMode !== row.signingMode) {
+			await db
+				.update(quicksignProjects)
+				.set({ signingMode: effectiveSigningMode, updatedAt: new Date() })
+				.where(eq(quicksignProjects.id, row.id))
+		}
+
+		return { ...row, signingMode: effectiveSigningMode }
+	}
+
+	private async readPreSignedOriginalPdfBytes(
+		documentFileObjectId: string
+	): Promise<Buffer | null> {
+		const stored = await this.files.readStoredFileBuffer(documentFileObjectId)
+		return this.isValidPdfBuffer(stored) ? stored : null
+	}
+
+	/**
+	 * Shared resolve path for every QuickSign project: stored copy → DocOnChain → archive to S3.
+	 * Doc 1 and doc 2+ use the same loop (doc 1 often hits stored copy on the first attempt).
+	 */
+	async awaitResolvedNotarizedPdfBytes(
+		quicksignProjectId: string,
+		opts?: { beforeAttempt?: () => Promise<void> }
+	): Promise<Buffer | null> {
+		for (const delay of VIEW_RESOLVE_RETRY_DELAYS_MS) {
+			if (delay > 0) await sleep(delay)
+			await opts?.beforeAttempt?.()
+
+			const row = await this.loadQuicksignPdfContext(quicksignProjectId)
+			if (!row) return null
+
+			if (this.isPreSignedProject(row)) {
+				const original = await this.readPreSignedOriginalPdfBytes(row.documentFileObjectId)
+				if (original?.length) return original
+				continue
+			}
+
+			const projectUuid = row.doconchainProjectUuid?.trim()
+			if (!projectUuid) continue
+
+			if (row.notarizedFileObjectId) {
+				const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
+				if (this.isCompletedNotarizedPdfBytes(stored)) return stored
+			}
+
+			const fromDc = await this.resolveNotarizedPdfBytes(row, projectUuid)
+			if (fromDc?.length) return fromDc
+
+			const archivedId = await this.archiveQuicksignProjectPdf(quicksignProjectId)
+			if (archivedId) {
+				const stored = await this.files.readStoredFileBuffer(archivedId)
+				if (this.isCompletedNotarizedPdfBytes(stored)) return stored
+			}
+		}
+
+		return null
+	}
+
+	async streamQuicksignNotarizedPdf(
+		quicksignProjectId: string,
+		res: Response,
+		opts?: { download?: boolean; beforeResolveAttempt?: () => Promise<void> }
+	): Promise<void> {
+		const row = await this.loadQuicksignPdfContext(quicksignProjectId)
+
+		if (!row) {
+			throw new HttpException(
+				{
+					message: "QuickSign project not found.",
+					error: { code: "NOT_FOUND", message: "QuickSign project not found." },
+				},
+				404
+			)
+		}
+
+		const projectUuid = row.doconchainProjectUuid?.trim()
+		const streamOpts = {
+			asAttachment: opts?.download === true,
+			filename: "notarized-document.pdf",
+		}
+
+		if (this.isPreSignedProject(row)) {
+			const original = await this.readPreSignedOriginalPdfBytes(row.documentFileObjectId)
+			if (original?.length) {
+				const stamped = projectUuid
+					? await this.stampPdfForProject(original, projectUuid)
+					: original
+				this.dc.streamPdfBufferToExpressResponse(res, stamped, streamOpts)
+				return
+			}
+			throw new HttpException(
+				{
+					message: "The pre-signed document file could not be loaded.",
+					error: {
+						code: "NOT_FOUND",
+						message: "The pre-signed document file could not be loaded.",
+					},
+				},
+				404
+			)
+		}
+
+		if (!projectUuid) {
 			throw new HttpException(
 				{
 					message: "DocOnChain project is required for this notarized document.",
@@ -202,12 +379,10 @@ export class NotarizedPdfArchiveService {
 			)
 		}
 
-		const streamOpts = {
-			asAttachment: opts?.download === true,
-			filename: "notarized-document.pdf",
-		}
+		const pdfBytes = await this.awaitResolvedNotarizedPdfBytes(quicksignProjectId, {
+			beforeAttempt: opts?.beforeResolveAttempt,
+		})
 
-		const pdfBytes = await this.resolveNotarizedPdfBytes(row, projectUuid)
 		if (pdfBytes?.length) {
 			const stamped = await this.stampPdfForProject(pdfBytes, projectUuid)
 			this.dc.streamPdfBufferToExpressResponse(res, stamped, streamOpts)
@@ -233,9 +408,67 @@ export class NotarizedPdfArchiveService {
 		return Boolean(bytes?.length && bytes.subarray(0, 4).toString("ascii") === "%PDF")
 	}
 
-	/** DocOnChain sign-only interim PDFs have blank SC template lines but no electronic notarial block. */
-	private isSealedNotarizedPdfBytes(bytes: Buffer): boolean {
-		return !looksLikePdfMissingDoconchainNotarialSeal(bytes)
+	/** DocOnChain sign-only interim PDFs lack the electronic notarial certification block. */
+	private isSealedNotarizedPdfBytes(bytes: Buffer, trustDoconchainPublished = false): boolean {
+		return isAcceptableSealedNotarizedPdf(bytes, trustDoconchainPublished)
+	}
+
+	private async clearInvalidStoredNotarizedPdf(projectId: string): Promise<void> {
+		const now = new Date()
+		await db
+			.update(quicksignProjects)
+			.set({ notarizedFileObjectId: null, updatedAt: now })
+			.where(eq(quicksignProjects.id, projectId))
+		this.log.debug(`Cleared interim notarized PDF reference project=${projectId}`)
+	}
+
+	/**
+	 * Poll-friendly readiness probe: true when a stored copy exists or DocOnChain reports
+	 * the sealed PDF is published. Does not download PDF bytes (avoids hammering DocOnChain).
+	 */
+	async probeQuicksignNotarizedPdfReady(projectId: string): Promise<boolean> {
+		const row = await this.loadQuicksignPdfContext(projectId)
+		if (!row) return false
+
+		if (this.isPreSignedProject(row)) {
+			const original = await this.readPreSignedOriginalPdfBytes(row.documentFileObjectId)
+			return Boolean(original?.length)
+		}
+
+		const projectUuid = row.doconchainProjectUuid?.trim()
+		if (!projectUuid) return false
+
+		if (row.notarizedFileObjectId) {
+			const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
+			if (this.isValidPdfBuffer(stored) && pdfHasDoconchainNotarialSeal(stored)) return true
+			if (this.isValidPdfBuffer(stored) && pdfHasBlankNotarialTemplateLines(stored)) {
+				await this.clearInvalidStoredNotarizedPdf(projectId)
+			} else if (this.isValidPdfBuffer(stored) && this.isSealedNotarizedPdfBytes(stored, true)) {
+				return true
+			}
+		}
+
+		const [enp] = await db
+			.select({ email: users.email })
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(eq(enpProfiles.userId, row.enpUserId))
+			.limit(1)
+		if (!enp?.email?.trim()) return false
+
+		const tokens = await this.listDoconchainTokenCandidates(enp.email)
+		for (const token of tokens) {
+			if (await this.dc.isSealedNotarizedPdfPublished({ token, projectUuid })) {
+				return true
+			}
+		}
+
+		return false
+	}
+
+	async isPreSignedQuicksignProject(quicksignProjectId: string): Promise<boolean> {
+		const row = await this.loadQuicksignPdfContext(quicksignProjectId)
+		return row ? this.isPreSignedProject(row) : false
 	}
 
 	private async listDoconchainTokenCandidates(enpEmail: string): Promise<string[]> {
@@ -265,15 +498,13 @@ export class NotarizedPdfArchiveService {
 	): Promise<Buffer | null> {
 		if (row.notarizedFileObjectId) {
 			const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
-			if (this.isValidPdfBuffer(stored) && this.isSealedNotarizedPdfBytes(stored)) return stored
-			if (this.isValidPdfBuffer(stored) && !this.isSealedNotarizedPdfBytes(stored)) {
-				this.log.debug(
-					`Stored notarized PDF is interim (no DocOnChain seal) — refetching project=${projectUuid.slice(0, 8)}…`
-				)
+			if (this.isCompletedNotarizedPdfBytes(stored)) return stored
+			if (this.isValidPdfBuffer(stored)) {
+				await this.clearInvalidStoredNotarizedPdf(row.id)
 			}
 		}
 
-		this.scheduleArchiveToS3(row.id)
+		this.scheduleArchiveToS3(row.id, { force: true })
 
 		const [enp] = await db
 			.select({ email: users.email })
@@ -296,10 +527,28 @@ export class NotarizedPdfArchiveService {
 				tryVault: true,
 				forceVaultScan: true,
 			})
-			if (this.isValidPdfBuffer(fromDc) && this.isSealedNotarizedPdfBytes(fromDc)) return fromDc
+			if (this.isCompletedNotarizedPdfBytes(fromDc)) return fromDc
 		}
 
 		return null
+	}
+
+	/** DocOnChain `Document Completed` — not audit certificate or sign-only interim copy. */
+	private isCompletedNotarizedPdfBytes(bytes: Buffer | null | undefined): bytes is Buffer {
+		if (!this.isValidPdfBuffer(bytes)) return false
+		if (pdfLooksLikeDoconchainCertificateOfCompletion(bytes)) return false
+		if (pdfHasDoconchainNotarialSeal(bytes)) return true
+		if (pdfHasBlankNotarialTemplateLines(bytes)) return false
+		return isAcceptableSealedNotarizedPdf(bytes, true)
+	}
+
+	/** Stored copy lacks our footer but ENB book/page is now available — re-archive and re-stamp. */
+	private async storedPdfNeedsNotarialBookFooterRestamp(
+		projectUuid: string,
+		stored: Buffer
+	): Promise<boolean> {
+		if (pdfHasNotarialBookFooterStamp(stored)) return false
+		return (await this.loadNotarialBookFooterForProject(projectUuid)) !== null
 	}
 
 	/** Stamp Doc./Page/Book/Series on a sealed PDF using the linked ENB registry row. */
@@ -340,6 +589,7 @@ export class NotarizedPdfArchiveService {
 			bookNo: act.bookNo,
 			pageNo: act.pageNo,
 			executedAt: act.executedAt,
+			actNumber: act.actNumber,
 			entryNumber,
 		})
 	}

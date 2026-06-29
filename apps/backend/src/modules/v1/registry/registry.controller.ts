@@ -11,6 +11,8 @@ import { v1 } from "@/config/api-versions.config"
 import { env } from "@/config/env.config"
 import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
 
+import { AppointmentsService } from "../appointments/appointments.service"
+import { EnbAccessPaymentService } from "../enb-access/enb-access-payment.service"
 import { applyCommonScenario, applyDelay, getMockScenario } from "../mock-data/mock-scenario.util"
 import { RegistryService } from "./registry.service"
 
@@ -54,7 +56,9 @@ async function resolveRegistryEnpUserId(
 export class RegistryController {
 	constructor(
 		private readonly service: RegistryService,
-		private readonly rateLimit: SlidingWindowRateLimitService
+		private readonly appointments: AppointmentsService,
+		private readonly rateLimit: SlidingWindowRateLimitService,
+		private readonly enbAccessPayments: EnbAccessPaymentService
 	) {}
 
 	@Implement(v1.registry.list)
@@ -69,6 +73,11 @@ export class RegistryController {
 			} catch {
 				/* best-effort: latest ended meeting may have been missed at end-session */
 			}
+			try {
+				await this.appointments.repairCompletedIenQuicksignAppointmentsForEnp(enpUserId)
+			} catch {
+				/* best-effort: IEN review QuickSign may have completed ENB without ending the appointment */
+			}
 			return this.service.findAllForEnp(enpUserId)
 		})
 	}
@@ -79,6 +88,7 @@ export class RegistryController {
 		return implement(v1.registry.listEnbAccessRequests).handler(async ({ context }) => {
 			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
 			applyCommonScenario(getMockScenario(req), "ENB Access Requests")
+			await this.enbAccessPayments.syncPendingOnlinePaymentsForEnp(enpUserId)
 			return this.service.listEnbAccessRequests(enpUserId)
 		})
 	}
