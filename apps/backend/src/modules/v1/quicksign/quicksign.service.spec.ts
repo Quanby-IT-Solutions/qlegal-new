@@ -288,6 +288,7 @@ function createService() {
 	}
 	const meetingSigners = {
 		setMeetingDocumentSigners: jest.fn().mockResolvedValue(undefined),
+		ensureMeetingSignatureRequestsForQuicksignDocument: jest.fn().mockResolvedValue(undefined),
 	}
 	const registry = {}
 	const notarizedPdfDelivery = {}
@@ -298,6 +299,10 @@ function createService() {
 	const ienAttestation = {
 		assertEnpAttestationBeforeFinalize: jest.fn().mockResolvedValue(undefined),
 		linkProjectAttestationsToAppointment: jest.fn().mockResolvedValue(undefined),
+		buildIenSignPageUrl: jest.fn(
+			(appointmentId: string, documentFileId: string, role: string) =>
+				`https://app.test/ien/${appointmentId}/${documentFileId}/${role}`
+		),
 	}
 	const enpDocumentTypes = {
 		resolveAndValidateSelection: jest.fn(),
@@ -410,6 +415,14 @@ function mockSelectRows(rows: unknown[]) {
 	const from = jest.fn().mockReturnValue({ where, innerJoin })
 	mockDb.select.mockReturnValueOnce({ from })
 	return { from, where, innerJoin, joinedWhere, orderBy }
+}
+
+function mockSelectLimitRows(rows: unknown[]) {
+	const limit = jest.fn().mockResolvedValue(rows)
+	const where = jest.fn().mockReturnValue({ limit })
+	const from = jest.fn().mockReturnValue({ where })
+	mockDb.select.mockReturnValueOnce({ from })
+	return { from, where, limit }
 }
 
 describe("QuicksignService", () => {
@@ -617,6 +630,34 @@ describe("QuicksignService", () => {
 
 			expect(mockDb.insert).toHaveBeenCalledTimes(2)
 			expect(mockDb.insert).not.toHaveBeenCalledWith(appointmentDocumentTypes)
+		})
+
+		it("returns valid sign URLs when the project is already linked to an appointment", async () => {
+			const { service, meetingSigners } = createService()
+			jest.spyOn(service as any, "loadProjectForEnp").mockResolvedValue({
+				...completedProject,
+				appointmentId: "apt-existing",
+				signingMode: "pre_signed",
+			})
+			mockSelectLimitRows([{ clientUserId: "client-1" }])
+
+			const result = await service.finalize(ctx, {
+				id: "qs-1",
+				scheduledAt: "2026-06-15T02:00:00.000Z",
+				durationMinutes: 60,
+				notarizationType: "acknowledgment",
+				sessionMode: "hybrid",
+			})
+
+			expect(meetingSigners.ensureMeetingSignatureRequestsForQuicksignDocument).toHaveBeenCalledWith(
+				"apt-existing",
+				"file-1",
+				"enp-1",
+				"client-1"
+			)
+			expect(result.signDocumentUrl).toBe("https://app.test/appointments/apt-existing/lobby")
+			expect(result.clientSignDocumentUrl).toBe(result.signDocumentUrl)
+			expect(result.enpSignDocumentUrl).toBe(result.signDocumentUrl)
 		})
 	})
 

@@ -1832,11 +1832,6 @@ export class QuicksignService {
 			})
 		}
 
-		await db
-			.update(quicksignProjects)
-			.set({ appointmentId: sharedAppointmentId, updatedAt: now })
-			.where(eq(quicksignProjects.id, row.id))
-
 		await ensureReviewFileQuicksignLink(row.id)
 		await this.ienAttestation.linkProjectAttestationsToAppointment(row.id, sharedAppointmentId)
 
@@ -1849,6 +1844,11 @@ export class QuicksignService {
 			Boolean(row.plotCompletedAt)
 		)
 
+		await db
+			.update(quicksignProjects)
+			.set({ appointmentId: sharedAppointmentId, updatedAt: now })
+			.where(eq(quicksignProjects.id, row.id))
+
 		const enpRow = await this.loadEnpRow(ctx.userId)
 		if (!enpRow?.email) {
 			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required" })
@@ -1858,37 +1858,19 @@ export class QuicksignService {
 		const linkedRow = { ...row, appointmentId: sharedAppointmentId }
 		const progress = await this.syncSigningProgressForProject(linkedRow, enpEmail)
 		const signersAfterSync = await this.loadSigners(row.id)
-		const projectUuid = row.doconchainProjectUuid?.trim()
 		const isPreSigned = row.signingMode === "pre_signed"
 
-		let clientSignDocumentUrl = ""
-		let enpSignDocumentUrl = ""
-		if (isPreSigned) {
-			clientSignDocumentUrl = ""
-			enpSignDocumentUrl = ""
-		} else if (projectUuid) {
-			clientSignDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
-				sharedAppointmentId,
-				row.documentFileObjectId,
-				"principal"
-			)
-			enpSignDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
-				sharedAppointmentId,
-				row.documentFileObjectId,
-				"enp"
-			)
-		} else {
-			clientSignDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
-				sharedAppointmentId,
-				row.documentFileObjectId,
-				"principal"
-			)
-			enpSignDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
-				sharedAppointmentId,
-				row.documentFileObjectId,
-				"enp"
-			)
-		}
+		const appBase = publicAppUrl()
+		const lobbyPath = `/appointments/${sharedAppointmentId}/lobby`
+		const clientJoinUrl = `${appBase}${lobbyPath}`
+
+		const { signDocumentUrl, clientSignDocumentUrl, enpSignDocumentUrl } =
+			this.buildLinkedProjectSignUrls({
+				appointmentId: sharedAppointmentId,
+				documentFileId: row.documentFileObjectId,
+				isPreSigned,
+				lobbyUrl: clientJoinUrl,
+			})
 
 		const principalSignerStatus = isPreSigned
 			? {
@@ -1910,10 +1892,6 @@ export class QuicksignService {
 				isPreSigned,
 			}
 		)
-
-		const appBase = publicAppUrl()
-		const lobbyPath = `/appointments/${sharedAppointmentId}/lobby`
-		const clientJoinUrl = `${appBase}${lobbyPath}`
 
 		if (!isPreSigned) {
 			const signerName =
@@ -1938,7 +1916,7 @@ export class QuicksignService {
 			documentFileId: row.documentFileObjectId,
 			clientJoinUrl,
 			enpJoinUrl: clientJoinUrl,
-			signDocumentUrl: clientSignDocumentUrl,
+			signDocumentUrl,
 			clientSignDocumentUrl,
 			enpSignDocumentUrl,
 			principalSignerStatus,
@@ -2255,29 +2233,24 @@ export class QuicksignService {
 		const signersAfterSync = await this.loadSigners(row.id)
 
 		const isIen = input.sessionMode === "in_person"
+		let signDocumentUrl = ""
 		let clientSignDocumentUrl = ""
 		let enpSignDocumentUrl = ""
-		if (isPreSigned) {
-			clientSignDocumentUrl = ""
-			enpSignDocumentUrl = ""
-		} else if (isIen) {
-			clientSignDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
-				apt.id,
-				row.documentFileObjectId,
-				"principal"
-			)
-			enpSignDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
-				apt.id,
-				row.documentFileObjectId,
-				"enp"
-			)
+		if (isPreSigned || isIen) {
+			;({ signDocumentUrl, clientSignDocumentUrl, enpSignDocumentUrl } =
+				this.buildLinkedProjectSignUrls({
+					appointmentId: apt.id,
+					documentFileId: row.documentFileObjectId,
+					isPreSigned,
+					lobbyUrl: clientJoinUrl,
+				}))
 		} else {
 			;[clientSignDocumentUrl, enpSignDocumentUrl] = await Promise.all([
 				this.resolveSignDocumentUrl(projectUuid, primarySigner.email, enpEmail),
 				this.resolveSignDocumentUrl(projectUuid, enpEmail, enpEmail),
 			])
+			signDocumentUrl = clientSignDocumentUrl
 		}
-		const signDocumentUrl = clientSignDocumentUrl
 		const principalSignerStatus = isPreSigned
 			? {
 					email: primarySigner.email,

@@ -2407,7 +2407,7 @@ export const relations = defineRelations(
 				from: r.appointments.id,
 				to: r.sessionRooms.appointmentId,
 			}),
-			quicksignProject: r.one.quicksignProjects({
+			quicksignProjects: r.many.quicksignProjects({
 				from: r.appointments.id,
 				to: r.quicksignProjects.appointmentId,
 			}),
