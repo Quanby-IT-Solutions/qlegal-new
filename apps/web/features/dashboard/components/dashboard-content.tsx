@@ -72,6 +72,7 @@ import {
 	isLmsCertificateDownloadAvailable,
 	isLocallyGeneratedCertificateId,
 	isQlearnCertificateId,
+	resolveQlearnStudentCertificateViewUrl,
 } from "@/features/integration/lib/lms-certificate-download"
 import {
 	invalidateAuthProfileQuery,
@@ -489,6 +490,9 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const syncFromQlearn = useSyncLmsCourseCompletionMutation()
 	const qlearnCert = issuedLmsCertificate(qlearnCertQ.data as LmsTrainingCertificate | undefined)
 	const hasQlearnCertificate = Boolean(qlearnCert)
+	const qlearnViewUrl = qlearnCert?.verifyUrl
+		? resolveQlearnStudentCertificateViewUrl(qlearnCert.verifyUrl)
+		: null
 
 	React.useEffect(() => {
 		if (!lmsEnabled || !qlearnCert?.certificateNumber) return
@@ -534,11 +538,11 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			return
 		}
 		if (lmsEnabled || isQlearnCertificateId(certId) || isQlearnCertificateId(profileCertId)) {
-			void downloadLmsCertificate()
+			void downloadLmsCertificate(qlearnCert?.downloadUrl)
 			return
 		}
 		if (isLmsCertificateDownloadAvailable(profileCertId)) {
-			void downloadLmsCertificate()
+			void downloadLmsCertificate(qlearnCert?.downloadUrl)
 			return
 		}
 		toast.message("Certificate PDF", {
@@ -719,9 +723,9 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 								{syncFromQlearn.isPending ? "Refreshing…" : "Refresh"}
 							</Button>
 						) : null}
-						{qlearnCert?.verifyUrl ? (
+						{qlearnViewUrl ? (
 							<Link
-								href={qlearnCert.verifyUrl}
+								href={qlearnViewUrl}
 								target="_blank"
 								rel="noopener noreferrer"
 								className={buttonVariants({ variant: "outline", size: "lg" })}
@@ -729,12 +733,23 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 								View on QLearn
 							</Link>
 						) : null}
+						{qlearnCert?.publicVerifyUrl ? (
+							<Link
+								href={qlearnCert.publicVerifyUrl}
+								target="_blank"
+								rel="noopener noreferrer"
+								className={buttonVariants({ variant: "outline", size: "lg" })}
+							>
+								Verify certificate
+							</Link>
+						) : null}
 					</div>
 					<EnpCertificateViewModal
 						open={certificateModalOpen}
 						onOpenChange={setCertificateModalOpen}
 						certificateId={certId}
-						viewOnQlearnUrl={qlearnCert?.verifyUrl}
+						pdfDownloadUrl={qlearnCert?.downloadUrl}
+						viewOnQlearnUrl={qlearnViewUrl}
 					/>
 				</CardContent>
 			</Card>
