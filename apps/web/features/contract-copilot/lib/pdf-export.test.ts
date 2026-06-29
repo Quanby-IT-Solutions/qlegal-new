@@ -55,7 +55,8 @@ describe("exportContractCopilotDraft", () => {
 	})
 
 	it("adds a new page when content exceeds the first page", async () => {
-		const paragraph = "This is a long paragraph that will be repeated many times to force pagination. "
+		const paragraph =
+			"This is a long paragraph that will be repeated many times to force pagination. "
 		const text = Array.from({ length: 80 }, () => paragraph).join("\n")
 
 		await exportContractCopilotDraft(text, "long-document")
