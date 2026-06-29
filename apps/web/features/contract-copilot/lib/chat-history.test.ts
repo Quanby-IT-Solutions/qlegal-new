@@ -35,6 +35,33 @@ describe("buildChatHistory", () => {
 		])
 	})
 
+	it("includes help and fallback assistant turns", () => {
+		const history = buildChatHistory(
+			[
+				{ role: "assistant", kind: "help" },
+				{ role: "assistant", kind: "fallback", text: "  I could not   understand that.  " },
+			],
+			"  Use /create to draft a document.  "
+		)
+
+		expect(history).toEqual([
+			{ role: "assistant", content: "Use /create to draft a document." },
+			{ role: "assistant", content: "I could not understand that." },
+		])
+	})
+
+	it("drops empty help and fallback content", () => {
+		expect(
+			buildChatHistory(
+				[
+					{ role: "assistant", kind: "help" },
+					{ role: "assistant", kind: "fallback", text: "   " },
+				],
+				"   "
+			)
+		).toEqual([])
+	})
+
 	it("keeps only the last eight relevant messages and caps content length", () => {
 		const messages: ChatHistorySourceMessage[] = Array.from({ length: 10 }, (_, index) => ({
 			role: "user",
