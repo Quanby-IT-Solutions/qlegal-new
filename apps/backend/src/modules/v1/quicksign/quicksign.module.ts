@@ -16,20 +16,13 @@ import { QuicksignService } from "./quicksign.service"
 	imports: [
 		FilesModule,
 		EnpDocumentTypesModule,
-		forwardRef(
-			() =>
-				require("../ien-attestation/ien-attestation.module").IenAttestationModule
-		),
+		forwardRef(() => require("../ien-attestation/ien-attestation.module").IenAttestationModule),
 		EventsModule,
 		RegistryModule,
 		NotarizedPdfDeliveryModule,
 		NotarizedPdfArchiveModule,
-		forwardRef(
-			() => require("../appointments/appointments.module").AppointmentsModule
-		),
-		forwardRef(
-			() => require("../sessions/sessions.module").SessionsModule
-		),
+		forwardRef(() => require("../appointments/appointments.module").AppointmentsModule),
+		forwardRef(() => require("../sessions/sessions.module").SessionsModule),
 	],
 	controllers: [QuicksignController, QuicksignNotarizedController],
 	providers: [QuicksignService, emailAdapterProvider],

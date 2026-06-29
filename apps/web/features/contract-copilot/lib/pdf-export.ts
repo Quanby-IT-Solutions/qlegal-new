@@ -104,7 +104,13 @@ export async function exportContractCopilotDraft(text: string, filename: string)
 			ensureSpace(SIZE_TITLE * 3)
 			y -= SIZE_TITLE * 0.5
 			const textW = bold.widthOfTextAtSize(trimmed, SIZE_TITLE)
-			page.drawText(trimmed, { x: (PAGE_W - textW) / 2, y, size: SIZE_TITLE, font: bold, color: INK })
+			page.drawText(trimmed, {
+				x: (PAGE_W - textW) / 2,
+				y,
+				size: SIZE_TITLE,
+				font: bold,
+				color: INK,
+			})
 			y -= SIZE_TITLE * 1.6
 		} else if (isSignature) {
 			ensureSpace(LH * 3)

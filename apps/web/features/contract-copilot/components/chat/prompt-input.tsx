@@ -107,13 +107,17 @@ export function CreateForm({
 			<Field label="Party A">
 				<Input
 					value={value.partyNames[0] ?? ""}
-					onChange={event => update({ partyNames: [event.target.value, value.partyNames[1] ?? ""] })}
+					onChange={event =>
+						update({ partyNames: [event.target.value, value.partyNames[1] ?? ""] })
+					}
 				/>
 			</Field>
 			<Field label="Party B">
 				<Input
 					value={value.partyNames[1] ?? ""}
-					onChange={event => update({ partyNames: [value.partyNames[0] ?? "", event.target.value] })}
+					onChange={event =>
+						update({ partyNames: [value.partyNames[0] ?? "", event.target.value] })
+					}
 				/>
 			</Field>
 			<Field label="Payment">
@@ -231,7 +235,7 @@ export function PromptShell({
 }) {
 	return (
 		<form
-			className="space-y-3 rounded-lg border bg-background p-4 shadow-sm"
+			className="bg-background space-y-3 rounded-lg border p-4 shadow-sm"
 			onSubmit={event => {
 				event.preventDefault()
 				onSubmit()

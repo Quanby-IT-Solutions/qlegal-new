@@ -1,7 +1,6 @@
 "use client"
 
 import { useCallback, useRef, useState } from "react"
-
 import { useMutation } from "@tanstack/react-query"
 
 import type {
@@ -17,8 +16,8 @@ import type {
 	SuggestContractCopilotResult,
 } from "@repo/contracts"
 
-import { env } from "@/env"
 import { orpc } from "@/services/orpc/client"
+import { env } from "@/env"
 
 export type DraftStreamState =
 	| { status: "idle" }
@@ -50,94 +49,102 @@ export function useCreateContractDraftStream() {
 		setState({ status: "idle" })
 	}, [])
 
-	const start = useCallback(async (message: string): Promise<DraftStreamDoneState | DraftStreamErrorState> => {
-		abortRef.current?.abort()
-		const controller = new AbortController()
-		abortRef.current = controller
+	const start = useCallback(
+		async (message: string): Promise<DraftStreamDoneState | DraftStreamErrorState> => {
+			abortRef.current?.abort()
+			const controller = new AbortController()
+			abortRef.current = controller
 
-		setState({ status: "streaming", draftText: "" })
+			setState({ status: "streaming", draftText: "" })
 
-		try {
-			const response = await fetch(contractCopilotStreamUrl(), {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				credentials: "include",
-				body: JSON.stringify({ message }),
-				signal: controller.signal,
-			})
+			try {
+				const response = await fetch(contractCopilotStreamUrl(), {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					credentials: "include",
+					body: JSON.stringify({ message }),
+					signal: controller.signal,
+				})
 
-			if (!response.ok || !response.body) {
+				if (!response.ok || !response.body) {
+					const errorState: DraftStreamErrorState = {
+						status: "error",
+						message: `Request failed (${response.status})`,
+					}
+					setState(errorState)
+					return errorState
+				}
+
+				const reader = response.body.getReader()
+				const decoder = new TextDecoder()
+				let buffer = ""
+				let draftText = ""
+
+				while (true) {
+					const { done, value } = await reader.read()
+					if (done) break
+
+					buffer += decoder.decode(value, { stream: true })
+					const lines = buffer.split("\n")
+					buffer = lines.pop() ?? ""
+
+					for (const line of lines) {
+						if (!line.startsWith("data: ")) continue
+						const rawData = line.slice(6).trim()
+						if (!rawData) continue
+
+						let data: Record<string, unknown>
+						try {
+							data = JSON.parse(rawData) as Record<string, unknown>
+						} catch {
+							continue
+						}
+
+						if (data.type === "chunk") {
+							draftText += String(data.content ?? "")
+							setState({ status: "streaming", draftText })
+						} else if (data.type === "meta") {
+							const doneState: DraftStreamDoneState = {
+								status: "done",
+								draftText,
+								clauses: Array.isArray(data.clauses) ? (data.clauses as string[]) : [],
+								missingInfo: Array.isArray(data.missingInfo) ? (data.missingInfo as string[]) : [],
+								disclaimer: String(data.disclaimer ?? ""),
+							}
+							setState(doneState)
+							return doneState
+						} else if (data.type === "error") {
+							const errorState: DraftStreamErrorState = {
+								status: "error",
+								message: String(data.message ?? "Stream failed"),
+							}
+							setState(errorState)
+							return errorState
+						}
+					}
+				}
 				const errorState: DraftStreamErrorState = {
 					status: "error",
-					message: `Request failed (${response.status})`,
+					message: "Draft stream ended before the document was finalized.",
+				}
+				setState(errorState)
+				return errorState
+			} catch (err) {
+				const errorState: DraftStreamErrorState = {
+					status: "error",
+					message:
+						(err as Error).name === "AbortError"
+							? "Draft request was cancelled."
+							: err instanceof Error
+								? err.message
+								: "Stream failed",
 				}
 				setState(errorState)
 				return errorState
 			}
-
-			const reader = response.body.getReader()
-			const decoder = new TextDecoder()
-			let buffer = ""
-			let draftText = ""
-
-			while (true) {
-				const { done, value } = await reader.read()
-				if (done) break
-
-				buffer += decoder.decode(value, { stream: true })
-				const lines = buffer.split("\n")
-				buffer = lines.pop() ?? ""
-
-				for (const line of lines) {
-					if (!line.startsWith("data: ")) continue
-					const rawData = line.slice(6).trim()
-					if (!rawData) continue
-
-					let data: Record<string, unknown>
-					try {
-						data = JSON.parse(rawData) as Record<string, unknown>
-					} catch {
-						continue
-					}
-
-					if (data.type === "chunk") {
-						draftText += String(data.content ?? "")
-						setState({ status: "streaming", draftText })
-					} else if (data.type === "meta") {
-						const doneState: DraftStreamDoneState = {
-							status: "done",
-							draftText,
-							clauses: Array.isArray(data.clauses) ? (data.clauses as string[]) : [],
-							missingInfo: Array.isArray(data.missingInfo) ? (data.missingInfo as string[]) : [],
-							disclaimer: String(data.disclaimer ?? ""),
-						}
-						setState(doneState)
-						return doneState
-					} else if (data.type === "error") {
-						const errorState: DraftStreamErrorState = {
-							status: "error",
-							message: String(data.message ?? "Stream failed"),
-						}
-						setState(errorState)
-						return errorState
-					}
-				}
-			}
-			const errorState: DraftStreamErrorState = {
-				status: "error",
-				message: "Draft stream ended before the document was finalized.",
-			}
-			setState(errorState)
-			return errorState
-		} catch (err) {
-			const errorState: DraftStreamErrorState = {
-				status: "error",
-				message: (err as Error).name === "AbortError" ? "Draft request was cancelled." : err instanceof Error ? err.message : "Stream failed",
-			}
-			setState(errorState)
-			return errorState
-		}
-	}, [])
+		},
+		[]
+	)
 
 	return { state, start, reset }
 }

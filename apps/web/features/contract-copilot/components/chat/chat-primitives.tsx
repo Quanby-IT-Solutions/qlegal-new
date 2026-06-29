@@ -4,7 +4,13 @@ import { useEffect, useRef } from "react"
 
 import { cn } from "@/core/lib/utils"
 
-export function Conversation({ children, className }: { children: React.ReactNode; className?: string }) {
+export function Conversation({
+	children,
+	className,
+}: {
+	children: React.ReactNode
+	className?: string
+}) {
 	const endRef = useRef<HTMLDivElement>(null)
 
 	useEffect(() => {
@@ -14,7 +20,7 @@ export function Conversation({ children, className }: { children: React.ReactNod
 	return (
 		<div
 			className={cn(
-				"flex-1 space-y-6 overflow-y-auto rounded-lg border bg-muted/20 p-4",
+				"bg-muted/20 flex-1 space-y-6 overflow-y-auto rounded-lg border p-4",
 				className
 			)}
 			role="log"

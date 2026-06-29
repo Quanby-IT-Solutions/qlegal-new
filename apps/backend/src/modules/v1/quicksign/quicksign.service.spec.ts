@@ -649,12 +649,9 @@ describe("QuicksignService", () => {
 				sessionMode: "hybrid",
 			})
 
-			expect(meetingSigners.ensureMeetingSignatureRequestsForQuicksignDocument).toHaveBeenCalledWith(
-				"apt-existing",
-				"file-1",
-				"enp-1",
-				"client-1"
-			)
+			expect(
+				meetingSigners.ensureMeetingSignatureRequestsForQuicksignDocument
+			).toHaveBeenCalledWith("apt-existing", "file-1", "enp-1", "client-1")
 			expect(result.signDocumentUrl).toBe("https://app.test/appointments/apt-existing/lobby")
 			expect(result.clientSignDocumentUrl).toBe(result.signDocumentUrl)
 			expect(result.enpSignDocumentUrl).toBe(result.signDocumentUrl)

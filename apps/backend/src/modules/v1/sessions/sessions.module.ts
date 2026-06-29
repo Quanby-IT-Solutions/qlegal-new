@@ -27,18 +27,11 @@ import { SessionsService } from "./sessions.service"
 		EventsModule,
 		ContentFilterModule,
 		FilesModule,
-		forwardRef(
-			() =>
-				require("../ien-attestation/ien-attestation.module").IenAttestationModule
-		),
+		forwardRef(() => require("../ien-attestation/ien-attestation.module").IenAttestationModule),
 		NotarizedPdfDeliveryModule,
 		NotarizedPdfArchiveModule,
-		forwardRef(
-			() => require("../appointments/appointments.module").AppointmentsModule
-		),
-		forwardRef(
-			() => require("../quicksign/quicksign.module").QuicksignModule
-		),
+		forwardRef(() => require("../appointments/appointments.module").AppointmentsModule),
+		forwardRef(() => require("../quicksign/quicksign.module").QuicksignModule),
 		RegistryModule,
 	],
 	controllers: [

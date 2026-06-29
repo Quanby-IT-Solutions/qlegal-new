@@ -33,9 +33,7 @@ async function extractPdf(file: File): Promise<string> {
 	for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
 		const page = await doc.getPage(pageNumber)
 		const content = await page.getTextContent()
-		const text = content.items
-			.map(item => ("str" in item ? item.str : ""))
-			.join(" ")
+		const text = content.items.map(item => ("str" in item ? item.str : "")).join(" ")
 		pages.push(text)
 	}
 	await loadingTask.destroy()
@@ -77,7 +75,10 @@ export async function extractDocumentText(file: File): Promise<string> {
 		throw new DocumentExtractionError("Could not read this file. It may be corrupted or scanned.")
 	}
 
-	const normalized = raw.replace(/\r\n/g, "\n").replace(/[ \t]+\n/g, "\n").trim()
+	const normalized = raw
+		.replace(/\r\n/g, "\n")
+		.replace(/[ \t]+\n/g, "\n")
+		.trim()
 	if (normalized.length === 0) {
 		throw new DocumentExtractionError(
 			"No selectable text found. Scanned image PDFs are not supported yet."
