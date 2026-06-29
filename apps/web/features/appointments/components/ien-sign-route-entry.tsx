@@ -97,11 +97,11 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		return principal?.status === "signed"
 	}, [meetingSignersQ.data])
 
-	// In-person QuickSign: principal and witnesses verify liveness + location when it is their turn.
+	// In-person QuickSign: all signers (principal, witness, ENP) verify liveness + location at signing time.
 	const isInPersonQuickSign = apt?.sessionMode === "in_person" && apt?.kind === "quicksign"
 
 	const presenceStatusQ = usePresenceStatusQuery(appointmentId, {
-		enabled: Boolean(userId && isInPersonQuickSign && role !== "enp"),
+		enabled: Boolean(userId && isInPersonQuickSign),
 	})
 	const presenceGateAlreadyOpen =
 		(presenceStatusQ.data as { gateOpen?: boolean } | undefined)?.gateOpen === true
@@ -126,6 +126,8 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		if (!userId) return false
 		return attestations.some(a => a.role === role && a.userId === userId)
 	}, [attestations, role, userId])
+
+	const attestationSatisfied = role === "enp" || userAttested
 
 	const redirectToSign = React.useCallback(async () => {
 		if (!documentFileId || redirectAttemptedRef.current) return
@@ -152,17 +154,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			setRedirecting(false)
 		} catch (e) {
 			setError(getOrpcMutationErrorMessage(e))
+			redirectAttemptedRef.current = false
 			setRedirecting(false)
 		}
 	}, [appointmentId, documentFileId, resolveSignUrl, role])
-
-	// ENP notary signing opens DocOnChain directly — no attestation or presence gate on this page.
-	React.useEffect(() => {
-		if (role !== "enp" || sessionPending || !session?.user?.id || !documentFileId) return
-		if (aptQ.isPending || !apt) return
-		if (redirectAttemptedRef.current) return
-		void redirectToSign()
-	}, [apt, aptQ.isPending, documentFileId, redirectToSign, role, session?.user?.id, sessionPending])
 
 	const handlePresenceGateOpen = React.useCallback(() => {
 		if (redirectAttemptedRef.current) return
@@ -182,9 +177,8 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	}, [waitingForPrincipal, role, principalHasSigned, presenceGateAlreadyOpen, redirectToSign])
 
 	React.useEffect(() => {
-		if (role === "enp") return
-		if (!userId || !documentFileId || !userAttested || attestationsQ.isPending) return
-		if (!apt) return
+		if (!userId || !documentFileId || !apt) return
+		if (!attestationSatisfied || (role !== "enp" && attestationsQ.isPending)) return
 		if (!isInPersonQuickSign) {
 			void redirectToSign()
 			return
@@ -205,6 +199,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		setPresenceGateRequired(true)
 	}, [
 		apt,
+		attestationSatisfied,
 		attestationsQ.isPending,
 		documentFileId,
 		isInPersonQuickSign,
@@ -213,7 +208,6 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		principalHasSigned,
 		redirectToSign,
 		role,
-		userAttested,
 		userId,
 	])
 
@@ -279,24 +273,41 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		)
 	}
 
-	if (role === "enp") {
+	if (role === "enp" && error) {
 		return (
-			<div className="mx-auto max-w-lg space-y-4">
-				{error ? (
+			<Card className="mx-auto max-w-lg">
+				<CardContent className="pt-6">
 					<p className="text-destructive text-sm" role="alert">
 						{error}
 					</p>
-				) : (
-					<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
-						<Spinner />
-						Opening notary signing…
-					</div>
-				)}
+				</CardContent>
+			</Card>
+		)
+	}
+
+	if (role === "enp" && isInPersonQuickSign && presenceGateRequired && !redirecting) {
+		return (
+			<IenPresenceGate
+				appointmentId={appointmentId}
+				role={role}
+				returnPath={returnPath}
+				onGateOpen={() => {
+					void handlePresenceGateOpen()
+				}}
+			/>
+		)
+	}
+
+	if (role === "enp") {
+		return (
+			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
+				<Spinner />
+				{redirecting ? "Opening notary signing…" : "Preparing notary signing…"}
 			</div>
 		)
 	}
 
-	if (attestationsQ.isPending || (userAttested && redirecting)) {
+	if (attestationsQ.isPending || (attestationSatisfied && redirecting)) {
 		return (
 			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
 				<Spinner />

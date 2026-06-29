@@ -44,6 +44,7 @@ interface StepPlotFieldsProps {
 	error: string | null
 	onContinue: () => void
 	onStartAnother: () => void
+	onBack?: () => void
 }
 
 function reviewInitiatedStorageKey(reviewRequestId: string) {
@@ -71,6 +72,7 @@ export function StepPlotFields({
 	error,
 	onContinue,
 	onStartAnother,
+	onBack,
 }: StepPlotFieldsProps) {
 	const queryClient = useQueryClient()
 	const [plottedConfirmed, setPlottedConfirmed] = React.useState(Boolean(plotCompletedAt))
@@ -245,6 +247,9 @@ export function StepPlotFields({
 					) : null}
 
 					<p className="text-muted-foreground text-xs leading-relaxed">
+						{ienFromReview
+							? "Witnesses for this document were saved on the previous step. "
+							: null}
 						The document and signers were set up when the client accepted the quote.
 						{needsInitiate
 							? multiDocReview
@@ -300,14 +305,25 @@ export function StepPlotFields({
 					) : null}
 
 					<div className="flex items-center justify-between gap-2">
-						<Button
-							type="button"
-							variant="outline"
-							onClick={onStartAnother}
-							disabled={isLoading || plotLoading || initiateLoading}
-						>
-							Exit
-						</Button>
+						{onBack ? (
+							<Button
+								type="button"
+								variant="outline"
+								onClick={onBack}
+								disabled={isLoading || plotLoading || initiateLoading}
+							>
+								Back
+							</Button>
+						) : (
+							<Button
+								type="button"
+								variant="outline"
+								onClick={onStartAnother}
+								disabled={isLoading || plotLoading || initiateLoading}
+							>
+								Exit
+							</Button>
+						)}
 						<Button
 							type="button"
 							disabled={
