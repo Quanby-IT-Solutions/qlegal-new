@@ -37,12 +37,11 @@ function stepFromProject(project: QuicksignProject, ienFromReview: boolean): Wiz
 	if (project.appointmentId) return "create_meeting"
 	if (!project.doconchainProjectUuid?.trim()) return "upload"
 	if (project.signatories.length === 0) return "assign_signer"
-	if (
-		ienFromReview &&
-		project.signingMode !== "pre_signed" &&
-		!project.plotCompletedAt
-	) {
-		return "plot_fields"
+	if (ienFromReview && project.signingMode !== "pre_signed" && !project.plotCompletedAt) {
+		return "assign_signer"
+	}
+	if (ienFromReview && project.signingMode === "pre_signed" && !project.appointmentId) {
+		return "assign_signer"
 	}
 	return "create_meeting"
 }
@@ -238,7 +237,12 @@ export function buildQuickSignStateFromProject(
 	const isPreSignedReview = ienFromReview && project.signingMode === "pre_signed"
 
 	let step = deriveWizardStepFromProject(project, persisted)
-	if (isPreSignedReview && project.doconchainProjectUuid?.trim() && project.signatories.length > 0) {
+	if (
+		isPreSignedReview &&
+		project.doconchainProjectUuid?.trim() &&
+		project.signatories.length > 0 &&
+		project.appointmentId
+	) {
 		step = "create_meeting"
 	}
 
@@ -329,7 +333,12 @@ export function mergeQuickSignStateFromProject(
 			prev.signer.email.trim() || prev.signer.firstName.trim() || prev.signer.lastName.trim()
 				? prev.signer
 				: next.signer,
-		witnesses: prev.witnesses.length ? prev.witnesses : next.witnesses,
+		witnesses:
+			prev.projectId !== project.id
+				? next.witnesses
+				: prev.witnesses.length
+					? prev.witnesses
+					: next.witnesses,
 		documentTypeIds: prev.documentTypeIds.length ? prev.documentTypeIds : next.documentTypeIds,
 	}
 }

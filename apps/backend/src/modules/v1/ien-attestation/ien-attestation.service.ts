@@ -247,6 +247,13 @@ export class IenAttestationService {
 
 		if (role === "enp") {
 			await this.assertNonNotarySignersComplete(appointmentId, documentFileId)
+			const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
+			if (!gateOpen) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"Complete your in-person presence check (liveness + location) before opening the document to sign.",
+				})
+			}
 		} else {
 			const rows = await this.loadAttestationRows(project.id)
 			const hasAttestation = rows.some(r => r.role === role && r.userId === ctx.userId)

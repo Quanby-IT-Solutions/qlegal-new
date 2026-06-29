@@ -576,7 +576,7 @@ export function StepCreateMeeting({
 										enpHasSigned
 											? "You have already signed as notary"
 											: priorSignersCompleteForEnp
-												? "Open your notary signing session in DocOnChain"
+												? "Verify liveness and location, then open your notary signing session in DocOnChain"
 												: witnessSignerRows.length > 0
 													? "Available after the principal and all witnesses finish signing"
 													: "Available after the principal finishes signing"

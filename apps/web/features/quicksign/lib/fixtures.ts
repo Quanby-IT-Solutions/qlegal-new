@@ -43,19 +43,21 @@ export const WIZARD_STEPS: { key: WizardStep; label: string; number: number }[] 
 	{ key: "create_meeting", label: "Create Meeting", number: 4 },
 ]
 
-/** IEN QuickSign from an approved document review — document + signers are already set up. */
+/** IEN QuickSign from an approved document review — principal is preset; witnesses are per document. */
 export const IEN_REVIEW_WIZARD_STEPS: { key: WizardStep; label: string; number: number }[] = [
-	{ key: "plot_fields", label: "Plot signatures", number: 1 },
-	{ key: "create_meeting", label: "Send for signing", number: 2 },
+	{ key: "assign_signer", label: "Add witnesses", number: 1 },
+	{ key: "plot_fields", label: "Plot signatures", number: 2 },
+	{ key: "create_meeting", label: "Send for signing", number: 3 },
 ]
 
-/** IEN review with a pre-signed principal upload — skip live DocOnChain signing. */
+/** IEN review with a pre-signed principal upload — skip live DocOnChain plotting. */
 export const IEN_REVIEW_PRE_SIGNED_WIZARD_STEPS: {
 	key: WizardStep
 	label: string
 	number: number
 }[] = [
-	{ key: "create_meeting", label: "Finish document", number: 1 },
+	{ key: "assign_signer", label: "Add witnesses", number: 1 },
+	{ key: "create_meeting", label: "Finish document", number: 2 },
 ]
 
 export function wizardStepsForFlow(ienFromReview: boolean, signingMode: SigningMode = "live") {

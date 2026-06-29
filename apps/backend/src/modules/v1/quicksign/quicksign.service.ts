@@ -1043,12 +1043,15 @@ export class QuicksignService {
 		}
 
 		const enpEmail = enp.email.trim().toLowerCase()
-		const guestSigners = signers.filter(s => s.email.trim().toLowerCase() !== enpEmail)
+		const guestSigners = this.sortSignersForDoconchain(signers, enpEmail).filter(
+			s => s.email.trim().toLowerCase() !== enpEmail
+		)
 		if (!guestSigners.length) {
 			throw new Error("At least one principal or witness is required before plotting")
 		}
 
 		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+		/** Same signing group for all parties; IEN invite order is enforced in-app (principal → witness → ENP). */
 		const signingGroup = 1
 
 		for (const signer of guestSigners) {

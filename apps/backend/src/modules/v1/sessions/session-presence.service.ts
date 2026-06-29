@@ -13,6 +13,7 @@ import {
 	appointments,
 	auditEvents,
 	livenessValidations,
+	meetingSignatureRequests,
 	sessionPresenceCaptures,
 } from "@repo/db/schema"
 
@@ -20,6 +21,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
 
+import { isSessionRoomGuestForAppointment } from "./lib/is-session-room-guest"
 import { calculateDistanceKm } from "./lib/location-verification"
 import { getRecentAllowedLocationAudit } from "./location-verification.service"
 
@@ -69,6 +71,36 @@ function resolveRole(userId: string, apt: AppointmentParties): PresenceRole {
 	return apt.enpUserId === userId ? "enp" : "client"
 }
 
+async function isIenQuicksignWitness(
+	appointmentId: string,
+	userId: string
+): Promise<boolean> {
+	const [row] = await db
+		.select({ id: meetingSignatureRequests.id })
+		.from(meetingSignatureRequests)
+		.where(
+			and(
+				eq(meetingSignatureRequests.appointmentId, appointmentId),
+				eq(meetingSignatureRequests.signerUserId, userId),
+				eq(meetingSignatureRequests.signerRole, "witness")
+			)
+		)
+		.limit(1)
+	return !!row
+}
+
+/** ENP, principal (client), or IEN QuickSign witness may use the presence gate. */
+async function assertPresenceAccess(userId: string, apt: AppointmentParties, appointmentId: string): Promise<void> {
+	if (userId === apt.enpUserId || userId === apt.clientUserId) return
+
+	if (isSequentialIenQuicksign(apt)) {
+		if (await isSessionRoomGuestForAppointment(appointmentId, userId)) return
+		if (await isIenQuicksignWitness(appointmentId, userId)) return
+	}
+
+	throw new ORPCError("FORBIDDEN", { message: "Not a party to this appointment" })
+}
+
 /**
  * Whether this user has a liveness pass for this appointment. Mirrors
  * `getSessionLivenessStatus` (status = pass, no recency window) so the gate's
@@ -110,10 +142,7 @@ export async function evaluatePresenceGate(
 	appointmentId: string
 ): Promise<PresenceStatusResult> {
 	const apt = await loadAppointmentParties(appointmentId)
-	const isParty = userId === apt.enpUserId || userId === apt.clientUserId
-	if (!isParty) {
-		throw new ORPCError("FORBIDDEN", { message: "Not a party to this appointment" })
-	}
+	await assertPresenceAccess(userId, apt, appointmentId)
 
 	const role = resolveRole(userId, apt)
 	const counterpartUserId = role === "enp" ? apt.clientUserId : apt.enpUserId
@@ -235,10 +264,7 @@ export class SessionPresenceService {
 		}
 
 		const apt = await loadAppointmentParties(input.appointmentId)
-		const isParty = ctx.userId === apt.enpUserId || ctx.userId === apt.clientUserId
-		if (!isParty) {
-			throw new ORPCError("FORBIDDEN", { message: "Not a party to this appointment" })
-		}
+		await assertPresenceAccess(ctx.userId, apt, input.appointmentId)
 		const role = resolveRole(ctx.userId, apt)
 		const maxAccuracy = env.SESSION_GPS_MAX_ACCURACY_M
 
@@ -303,6 +329,8 @@ export class SessionPresenceService {
 		if (!ctx?.userId) {
 			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		}
+		const apt = await loadAppointmentParties(appointmentId)
+		await assertPresenceAccess(ctx.userId, apt, appointmentId)
 		return evaluatePresenceGate(ctx.userId, appointmentId)
 	}
 

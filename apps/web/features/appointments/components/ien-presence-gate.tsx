@@ -28,7 +28,13 @@ interface IenPresenceGateProps {
 	onGateOpen: () => void
 }
 
-const GEO_OPTIONS: PositionOptions = { enableHighAccuracy: true, timeout: 30_000, maximumAge: 0 }
+
+/** Re-use a fix from the lobby location step when possible (avoid a second long GPS wait). */
+const PRESENCE_CAPTURE_GEO_OPTIONS: PositionOptions = {
+	enableHighAccuracy: false,
+	timeout: 12_000,
+	maximumAge: 120_000,
+}
 
 export function IenPresenceGate({
 	appointmentId,
@@ -56,6 +62,37 @@ export function IenPresenceGate({
 		setCaptureError(null)
 		setCapturingPresence(true)
 
+		const submitCapture = (latitude: number, longitude: number, accuracyMeters?: number) => {
+			void (async () => {
+				try {
+					const captureMutate = capturePresence.mutateAsync as unknown as (vars: {
+						appointmentId: string
+						latitude: number
+						longitude: number
+						accuracyMeters?: number
+					}) => Promise<PresenceStatusResult & { captured?: boolean }>
+					const result = await captureMutate({
+						appointmentId,
+						latitude,
+						longitude,
+						accuracyMeters,
+					})
+					await presenceStatusQ.refetch()
+					if (result.gateOpen && !gateFiredRef.current) {
+						gateFiredRef.current = true
+						onGateOpen()
+					}
+				} catch (e) {
+					setCaptureError(
+						getOrpcMutationErrorMessage(e, "Could not record your presence. Please retry.")
+					)
+					captureAttemptedRef.current = false
+				} finally {
+					setCapturingPresence(false)
+				}
+			})()
+		}
+
 		if (!navigator.geolocation) {
 			setCaptureError("Geolocation is not available in this browser.")
 			setCapturingPresence(false)
@@ -65,30 +102,11 @@ export function IenPresenceGate({
 
 		navigator.geolocation.getCurrentPosition(
 			position => {
-				void (async () => {
-					try {
-						const captureMutate = capturePresence.mutateAsync as unknown as (vars: {
-							appointmentId: string
-							latitude: number
-							longitude: number
-							accuracyMeters?: number
-						}) => Promise<PresenceStatusResult>
-						await captureMutate({
-							appointmentId,
-							latitude: position.coords.latitude,
-							longitude: position.coords.longitude,
-							accuracyMeters: position.coords.accuracy,
-						})
-						await presenceStatusQ.refetch()
-					} catch (e) {
-						setCaptureError(
-							getOrpcMutationErrorMessage(e, "Could not record your presence. Please retry.")
-						)
-						captureAttemptedRef.current = false
-					} finally {
-						setCapturingPresence(false)
-					}
-				})()
+				submitCapture(
+					position.coords.latitude,
+					position.coords.longitude,
+					position.coords.accuracy
+				)
 			},
 			geoErr => {
 				setCaptureError(
@@ -99,9 +117,9 @@ export function IenPresenceGate({
 				setCapturingPresence(false)
 				captureAttemptedRef.current = false
 			},
-			GEO_OPTIONS
+			PRESENCE_CAPTURE_GEO_OPTIONS
 		)
-	}, [appointmentId, capturePresence, presenceStatusQ])
+	}, [appointmentId, capturePresence, onGateOpen, presenceStatusQ])
 
 	React.useEffect(() => {
 		if (presence?.gateOpen && !gateFiredRef.current) {
@@ -124,7 +142,9 @@ export function IenPresenceGate({
 					<CardDescription>
 						{role === "principal"
 							? "Complete the same identity liveness and location checks used in the notary session lobby, then open the document to sign."
-							: "Complete identity liveness and location verification before signing as a witness."}
+							: role === "enp"
+								? "Complete identity liveness and location verification before signing as notary (ENP)."
+								: "Complete identity liveness and location verification before signing as a witness."}
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-4">
@@ -136,7 +156,7 @@ export function IenPresenceGate({
 
 					<LobbyLocationBlocker
 						appointmentId={appointmentId}
-						role="client"
+						role={role === "enp" ? "enp" : "client"}
 						livenessVerified={livenessVerified}
 						onVerifiedChange={setLobbyLocationVerified}
 					/>
