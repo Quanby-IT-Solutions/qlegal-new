@@ -1,8 +1,8 @@
-import { env } from "@/config/env.config"
 import { hitpayConfigured } from "@/services/hitpay/hitpay.client"
 import type { HitpayService } from "@/services/hitpay/hitpay.service"
 import { tlpeConfigured } from "@/services/tlpe/tlpe.client"
 import type { TlpeService } from "@/services/tlpe/tlpe.service"
+import { env } from "@/config/env.config"
 
 export type MeetingPaymentProviderName = "hitpay" | "tlpe"
 

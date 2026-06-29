@@ -386,9 +386,9 @@ export function StepCreateMeeting({
 											</>
 										) : (
 											<>
-												Waiting for <strong className="text-foreground">{principalLabel}</strong>{" "}
-												to sign first. The invite email includes their signing link — your notary
-												link unlocks after they complete signing.
+												Waiting for <strong className="text-foreground">{principalLabel}</strong> to
+												sign first. The invite email includes their signing link — your notary link
+												unlocks after they complete signing.
 											</>
 										)}
 									</p>
@@ -621,10 +621,7 @@ export function StepCreateMeeting({
 						</AnimatePresence>
 					) : null}
 
-					{effectivePrincipalSignUrl &&
-					!signingComplete &&
-					!isPreSigned &&
-					!isIenSession ? (
+					{effectivePrincipalSignUrl && !signingComplete && !isPreSigned && !isIenSession ? (
 						<div className="space-y-1.5">
 							<Label className="text-xs">Principal signing link</Label>
 							<div className="flex gap-2">
