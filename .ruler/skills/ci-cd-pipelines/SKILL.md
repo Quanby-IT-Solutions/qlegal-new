@@ -87,7 +87,7 @@ On EC2, the deploy script uses `sed` to replace `__DOMAIN__` and detects SSL cer
 
 ### Required Variables (Staging)
 
-**Variables:** `AWS_REGION`, `PROJECT_NAME`, `ECR_REPOSITORY_WEB`, `ECR_REPOSITORY_BACKEND`, `DOMAIN_WEB`, `DOMAIN_API`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_BASE_URL`
+**Variables:** `AWS_REGION`, `PROJECT_NAME`, `ECR_REPOSITORY_WEB`, `ECR_REPOSITORY_BACKEND`, `DOMAIN_WEB`, `DOMAIN_API`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_WS_ORIGIN`
 
 **Secrets:** `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`, `DATABASE_URL`, `CORS_ORIGINS`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_TRUSTED_ORIGINS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
 
@@ -149,6 +149,8 @@ Both workflows use the same build pattern:
     docker buildx build \
       --file apps/web/Dockerfile \
       --build-arg NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL \
+      --build-arg NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL \
+      --build-arg NEXT_PUBLIC_WS_ORIGIN=$NEXT_PUBLIC_WS_ORIGIN \
       --cache-from type=local,src=/tmp/.buildx-cache \
       --cache-to type=local,dest=/tmp/.buildx-cache-new,mode=max \
       --push \

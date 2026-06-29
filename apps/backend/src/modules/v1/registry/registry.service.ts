@@ -1567,6 +1567,7 @@ export class RegistryService {
 
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
+			fetchFromDoconchain: opts?.download === true,
 		})
 	}
 
