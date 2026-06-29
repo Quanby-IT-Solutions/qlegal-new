@@ -1,6 +1,4 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
-
-import type { AppointmentSessionMode } from "@/utils/build-doconchain-document-stamp"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, isNotNull, isNull, like, max, ne, sql } from "drizzle-orm"
 import type { Response } from "express"
@@ -39,13 +37,14 @@ import { DoconchainProjectProvisionService } from "@/services/doconchain/doconch
 import { generateDoconchainPlotLink } from "@/services/doconchain/generate-plot-link"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import { buildIenSigningTurnInviteEmail } from "@/services/email/ien-signing-turn-invite-email"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-session-invite-email"
-import { buildIenSigningTurnInviteEmail } from "@/services/email/ien-signing-turn-invite-email"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
+import type { AppointmentSessionMode } from "@/utils/build-doconchain-document-stamp"
 
 import { AppointmentsService } from "../appointments/appointments.service"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
@@ -719,9 +718,7 @@ export class QuicksignService {
 
 		await db
 			.delete(quicksignSigners)
-			.where(
-				and(eq(quicksignSigners.projectId, row.id), eq(quicksignSigners.role, "witness"))
-			)
+			.where(and(eq(quicksignSigners.projectId, row.id), eq(quicksignSigners.role, "witness")))
 
 		const remaining = await this.loadSigners(row.id)
 		let seq = remaining.reduce((max, s) => Math.max(max, s.sequenceOrder), 0)
@@ -881,7 +878,10 @@ export class QuicksignService {
 			throwQuicksign("INVALID_STATE", "Add signers before initiating the signing project")
 		}
 		if (!this.getPrincipalSigner(signers)) {
-			throwQuicksign("INVALID_STATE", "Add a principal signer before initiating the signing project")
+			throwQuicksign(
+				"INVALID_STATE",
+				"Add a principal signer before initiating the signing project"
+			)
 		}
 
 		await this.assertQsDocumentFile(row.documentFileObjectId, ctx.userId, subOrgIds)
@@ -922,10 +922,7 @@ export class QuicksignService {
 			throwQuicksign("INVALID_STATE", "Pre-signed documents do not require signature plotting")
 		}
 		if (row.appointmentId) {
-			throwQuicksign(
-				"INVALID_STATE",
-				"Plotting is only available before signing links are sent"
-			)
+			throwQuicksign("INVALID_STATE", "Plotting is only available before signing links are sent")
 		}
 		const projectUuid = row.doconchainProjectUuid?.trim()
 		if (!projectUuid) {
@@ -955,9 +952,7 @@ export class QuicksignService {
 			})
 
 		const looksLikeSignLink = (msg: string) =>
-			msg.includes("signer link") ||
-			msg.includes("signing session") ||
-			msg.includes("Viewer")
+			msg.includes("signer link") || msg.includes("signing session") || msg.includes("Viewer")
 
 		try {
 			let activeUuid = projectUuid
@@ -1022,9 +1017,7 @@ export class QuicksignService {
 			})
 			.where(eq(quicksignProjects.id, row.id))
 
-		this.log.debug(
-			`Recreated draft DC project for quicksign=${row.id} uuid=…${uuid.slice(-12)}`
-		)
+		this.log.debug(`Recreated draft DC project for quicksign=${row.id} uuid=…${uuid.slice(-12)}`)
 		return uuid
 	}
 
@@ -1248,9 +1241,7 @@ export class QuicksignService {
 					await this.sendSequentialIenInvitesIfDue(qs.id)
 				} catch (e) {
 					const msg = e instanceof Error ? e.message : String(e)
-					this.log.warn(
-						`Sequential IEN signing invites after DC sync: ${msg.slice(0, 200)}`
-					)
+					this.log.warn(`Sequential IEN signing invites after DC sync: ${msg.slice(0, 200)}`)
 				}
 			}
 		}
@@ -1334,8 +1325,7 @@ export class QuicksignService {
 		const localSigners = await this.loadSigners(row.id)
 		const principalSigner = this.getPrincipalSigner(localSigners)
 		const principalReq = reqRows.find(r => r.signerRole === "principal")
-		const principalSigned =
-			principalReq?.status === "signed" || Boolean(principalSigner?.signedAt)
+		const principalSigned = principalReq?.status === "signed" || Boolean(principalSigner?.signedAt)
 
 		if (!principalSigned) return
 
@@ -1359,8 +1349,7 @@ export class QuicksignService {
 				"witness"
 			)
 			for (const witness of witnessSigners) {
-				const recipientName =
-					`${witness.firstName} ${witness.lastName}`.trim() || witness.email
+				const recipientName = `${witness.firstName} ${witness.lastName}`.trim() || witness.email
 				const invite = buildIenSigningTurnInviteEmail({
 					recipientName,
 					enpName,
@@ -1389,11 +1378,7 @@ export class QuicksignService {
 			}
 		}
 
-		if (
-			nonNotaryComplete &&
-			notary?.status !== "signed" &&
-			!row.enpSigningInviteSentAt
-		) {
+		if (nonNotaryComplete && notary?.status !== "signed" && !row.enpSigningInviteSentAt) {
 			const signDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
 				appointmentId,
 				row.documentFileObjectId,
@@ -1713,14 +1698,8 @@ export class QuicksignService {
 		clientUserId: string,
 		preservePlottedProject: boolean
 	): Promise<void> {
-		const assignments = await this.buildMeetingSignerAssignments(
-			signers,
-			clientUserId,
-			ctx.userId
-		)
-		const witnessUserIds = assignments
-			.filter(a => a.role === "witness")
-			.map(a => a.userId)
+		const assignments = await this.buildMeetingSignerAssignments(signers, clientUserId, ctx.userId)
+		const witnessUserIds = assignments.filter(a => a.role === "witness").map(a => a.userId)
 		await this.ensureWitnessSessionParticipants(appointmentId, witnessUserIds)
 		await this.meetingSigners.setMeetingDocumentSigners(
 			ctx,

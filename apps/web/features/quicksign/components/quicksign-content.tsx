@@ -4,8 +4,7 @@ import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { QuicksignProject, UserProfile } from "@repo/contracts"
-import { witnessAttestationApplies } from "@repo/contracts"
+import { witnessAttestationApplies, type QuicksignProject, type UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -38,8 +37,8 @@ import {
 	useQuicksignProjectQuery,
 	useQuicksignProjectsQuery,
 	useRetryQuicksignDcProjectMutation,
-	useSetQuicksignWitnessesMutation,
 	useSetQuicksignSigningModeMutation,
+	useSetQuicksignWitnessesMutation,
 } from "../api/quicksign.hooks"
 import { buildScheduledAtIso } from "../lib/build-meeting-schedule"
 import {
@@ -215,7 +214,11 @@ export function QuickSignContent() {
 			return
 		}
 		if (project?.plotCompletedAt) {
-			if (state.step === "plot_fields" || state.step === "assign_signer" || state.step === "upload") {
+			if (
+				state.step === "plot_fields" ||
+				state.step === "assign_signer" ||
+				state.step === "upload"
+			) {
 				patch({ step: "create_meeting" })
 			}
 			return
@@ -272,8 +275,7 @@ export function QuickSignContent() {
 
 	function witnessesValid(witnesses: WitnessPayload[]) {
 		return witnesses.every(witness => {
-			const anyFilled =
-				witness.email.trim() || witness.firstName.trim() || witness.lastName.trim()
+			const anyFilled = witness.email.trim() || witness.firstName.trim() || witness.lastName.trim()
 			return !anyFilled || isWitnessComplete(witness)
 		})
 	}
@@ -873,12 +875,7 @@ export function QuickSignContent() {
 					!state.meetingCreated &&
 					state.step === "assign_signer" && (
 						<div className="flex w-full max-w-lg items-center justify-between gap-2">
-							<Button
-								type="button"
-								variant="outline"
-								onClick={goBack}
-								disabled={state.isLoading}
-							>
+							<Button type="button" variant="outline" onClick={goBack} disabled={state.isLoading}>
 								Back
 							</Button>
 							<Button

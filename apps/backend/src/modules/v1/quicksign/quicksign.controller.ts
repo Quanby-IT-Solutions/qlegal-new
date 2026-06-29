@@ -8,10 +8,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { v1 } from "@/config/api-versions.config"
 
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
-import {
-	applyCommonScenario,
-	getMockScenario,
-} from "../mock-data/mock-scenario.util"
+import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
 import { QuicksignService } from "./quicksign.service"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {

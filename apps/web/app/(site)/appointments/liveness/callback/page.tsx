@@ -19,9 +19,7 @@ export default function AppointmentLivenessCallbackPage() {
 	const searchParams = useSearchParams()
 	const router = useRouter()
 	const transactionId =
-		searchParams.get("transactionId")?.trim() ||
-		searchParams.get("transaction_id")?.trim() ||
-		null
+		searchParams.get("transactionId")?.trim() || searchParams.get("transaction_id")?.trim() || null
 	const redirectUrl = searchParams.get("redirect")
 	const appointmentId = searchParams.get("appointmentId")
 	const guestInviteToken =

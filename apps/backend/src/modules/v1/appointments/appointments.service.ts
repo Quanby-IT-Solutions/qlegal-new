@@ -378,10 +378,7 @@ export class AppointmentsService {
 				}
 
 				if (enbCompleted && apt.status === "in_session") {
-					await this.completeIenQuicksignAppointmentForNotarialBook(
-						row.appointmentId,
-						enpUserId
-					)
+					await this.completeIenQuicksignAppointmentForNotarialBook(row.appointmentId, enpUserId)
 				}
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)

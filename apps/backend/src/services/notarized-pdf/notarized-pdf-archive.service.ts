@@ -81,8 +81,7 @@ export class NotarizedPdfArchiveService {
 			if (this.isValidPdfBuffer(stored) && this.isSealedNotarizedPdfBytes(stored, true)) {
 				const projectUuid = existing.doconchainProjectUuid?.trim()
 				const needsFooterRestamp =
-					projectUuid &&
-					(await this.storedPdfNeedsNotarialBookFooterRestamp(projectUuid, stored))
+					projectUuid && (await this.storedPdfNeedsNotarialBookFooterRestamp(projectUuid, stored))
 				if (!needsFooterRestamp) return
 				await this.clearInvalidStoredNotarizedPdf(projectId)
 			} else {

@@ -1428,9 +1428,7 @@ export class DocumentReviewRequestsService {
 		fileLinks: { quicksignProjectId: string | null; sortOrder?: number }[],
 		activeQuicksignProjectId: string | null | undefined
 	): DocumentReviewQuicksignQueue {
-		const ordered = [...fileLinks].sort(
-			(a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
-		)
+		const ordered = [...fileLinks].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
 		const totalDocuments = ordered.length
 		const currentIndex = this.resolveActiveQuicksignFileIndex(ordered, activeQuicksignProjectId)
 		const completedCount = Math.max(0, currentIndex - 1)
@@ -1486,11 +1484,7 @@ export class DocumentReviewRequestsService {
 			quicksignProjectId: args.projectId,
 			documentFileId: project.documentFileId,
 			documentTitle,
-			queue: this.buildQuicksignQueueMeta(
-				args.review.id,
-				fileLinks,
-				args.projectId
-			),
+			queue: this.buildQuicksignQueueMeta(args.review.id, fileLinks, args.projectId),
 			clientEmail: clientSigner.email,
 			clientFirstName: clientSigner.firstName,
 			clientLastName: clientSigner.lastName,
@@ -1671,9 +1665,7 @@ export class DocumentReviewRequestsService {
 		}
 
 		const fileLinks = await this.loadOrderedReviewFiles(args.review.id)
-		const activeProjectId = setAsActive
-			? project.id
-			: args.review.activeQuicksignProjectId
+		const activeProjectId = setAsActive ? project.id : args.review.activeQuicksignProjectId
 
 		return {
 			quicksignProjectId: project.id,
@@ -1693,9 +1685,7 @@ export class DocumentReviewRequestsService {
 		fileLinks: { quicksignProjectId: string | null; sortOrder?: number }[],
 		activeQuicksignProjectId: string | null | undefined
 	): Promise<void> {
-		const ordered = [...fileLinks].sort(
-			(a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
-		)
+		const ordered = [...fileLinks].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
 		const activeIndex = this.resolveActiveQuicksignFileIndex(ordered, activeQuicksignProjectId)
 		const currentLink = ordered[activeIndex - 1]
 		if (!currentLink?.quicksignProjectId) return
@@ -1756,10 +1746,7 @@ export class DocumentReviewRequestsService {
 		}
 
 		const activeIndex = this.resolveActiveQuicksignFileIndex(ordered, activeQuicksignProjectId)
-		const expectedIndex = this.resolveActiveQuicksignFileIndex(
-			ordered,
-			firstIncompleteProjectId
-		)
+		const expectedIndex = this.resolveActiveQuicksignFileIndex(ordered, firstIncompleteProjectId)
 		if (activeIndex <= expectedIndex) {
 			return activeQuicksignProjectId ?? firstIncompleteProjectId
 		}

@@ -490,13 +490,8 @@ export class MeetingEnbSigningService {
 		const requests = workingApt.id === apt.id ? all : await this.loadAllRequests(workingApt.id)
 		const signedCount = requests.filter(r => r.status === "signed").length
 		const principalEnbComplete = this.principalEnbSigningCompleteFromRequests(requests)
-		let myPending = requests.filter(
-			r => r.signerUserId === currentUserId && r.status === "pending"
-		)
-		if (
-			myPending.some(r => r.signerRole === "witness") &&
-			!principalEnbComplete
-		) {
+		let myPending = requests.filter(r => r.signerUserId === currentUserId && r.status === "pending")
+		if (myPending.some(r => r.signerRole === "witness") && !principalEnbComplete) {
 			myPending = []
 		}
 		return {
@@ -721,9 +716,7 @@ export class MeetingEnbSigningService {
 		]
 	}
 
-	private principalEnbSigningCompleteFromRequests(
-		requests: MeetingEnbSignatureRequest[]
-	): boolean {
+	private principalEnbSigningCompleteFromRequests(requests: MeetingEnbSignatureRequest[]): boolean {
 		const principals = requests.filter(r => r.signerRole === "principal")
 		return principals.length > 0 && principals.every(r => r.status === "signed")
 	}
@@ -732,8 +725,7 @@ export class MeetingEnbSigningService {
 		const requests = await this.loadAllRequests(appointmentId)
 		if (!this.principalEnbSigningCompleteFromRequests(requests)) {
 			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Wait for the principal to sign the notarial book before signing as a witness",
+				message: "Wait for the principal to sign the notarial book before signing as a witness",
 			})
 		}
 	}

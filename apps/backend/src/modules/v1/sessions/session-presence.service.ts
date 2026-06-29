@@ -71,10 +71,7 @@ function resolveRole(userId: string, apt: AppointmentParties): PresenceRole {
 	return apt.enpUserId === userId ? "enp" : "client"
 }
 
-async function isIenQuicksignWitness(
-	appointmentId: string,
-	userId: string
-): Promise<boolean> {
+async function isIenQuicksignWitness(appointmentId: string, userId: string): Promise<boolean> {
 	const [row] = await db
 		.select({ id: meetingSignatureRequests.id })
 		.from(meetingSignatureRequests)
@@ -90,7 +87,11 @@ async function isIenQuicksignWitness(
 }
 
 /** ENP, principal (client), or IEN QuickSign witness may use the presence gate. */
-async function assertPresenceAccess(userId: string, apt: AppointmentParties, appointmentId: string): Promise<void> {
+async function assertPresenceAccess(
+	userId: string,
+	apt: AppointmentParties,
+	appointmentId: string
+): Promise<void> {
 	if (userId === apt.enpUserId || userId === apt.clientUserId) return
 
 	if (isSequentialIenQuicksign(apt)) {

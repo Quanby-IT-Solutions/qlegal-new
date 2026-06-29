@@ -5,8 +5,6 @@ import {
 	AcceptDocumentReviewQuoteResponseSchema,
 	AcceptDocumentReviewQuoteSchema,
 	AdvanceDocumentReviewQuicksignResponseSchema,
-	PrepareDocumentReviewQuicksignSigningResponseSchema,
-	PrepareDocumentReviewQuicksignSigningSchema,
 	ApproveDocumentReviewRequestResponseSchema,
 	ApproveDocumentReviewRequestSchema,
 	CreateDocumentReviewRequestSchema,
@@ -15,6 +13,8 @@ import {
 	DocumentReviewRequestSchema,
 	EnsureDocumentReviewQuoteAppointmentResponseSchema,
 	EnsureDocumentReviewQuoteAppointmentSchema,
+	PrepareDocumentReviewQuicksignSigningResponseSchema,
+	PrepareDocumentReviewQuicksignSigningSchema,
 	RejectDocumentReviewRequestSchema,
 	SendDocumentReviewQuoteSchema,
 } from "./document-review-requests.schema.js"

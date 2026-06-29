@@ -1,9 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { useQueryClient } from "@tanstack/react-query"
 import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { DocumentReviewQuicksignQueue, QuicksignProject } from "@repo/contracts"
@@ -19,9 +19,9 @@ import {
 } from "@/core/components/ui/card"
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { orpc } from "@/services/orpc/client"
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 import { usePrepareReviewQuicksignSigningMutation } from "@/features/document-review/api/document-review.hooks"
-import { orpc } from "@/services/orpc/client"
 
 import {
 	useInitiateQuicksignSigningMutation,
@@ -247,9 +247,7 @@ export function StepPlotFields({
 					) : null}
 
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						{ienFromReview
-							? "Witnesses for this document were saved on the previous step. "
-							: null}
+						{ienFromReview ? "Witnesses for this document were saved on the previous step. " : null}
 						The document and signers were set up when the client accepted the quote.
 						{needsInitiate
 							? multiDocReview
@@ -280,7 +278,9 @@ export function StepPlotFields({
 					>
 						<span
 							className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border ${
-								plotDone ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"
+								plotDone
+									? "border-primary bg-primary text-primary-foreground"
+									: "border-muted-foreground/40"
 							}`}
 							aria-hidden
 						>

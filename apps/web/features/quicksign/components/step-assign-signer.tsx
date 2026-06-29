@@ -1,6 +1,6 @@
 "use client"
 
-import { PlusSignIcon, Delete02Icon } from "@hugeicons/core-free-icons"
+import { Delete02Icon, PlusSignIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { witnessAttestationApplies } from "@repo/contracts"
@@ -74,9 +74,11 @@ export function StepAssignSigner({
 									for <strong>{reviewDocumentTitle}</strong>
 								</>
 							) : null}
-							. Add any witnesses required for this document before plotting. Witnesses apply
-							only to this file — other documents in the review are configured separately.
-							{typeof reviewDocumentIndex === "number" && typeof reviewDocumentTotal === "number" && reviewDocumentTotal > 1 ? (
+							. Add any witnesses required for this document before plotting. Witnesses apply only
+							to this file — other documents in the review are configured separately.
+							{typeof reviewDocumentIndex === "number" &&
+							typeof reviewDocumentTotal === "number" &&
+							reviewDocumentTotal > 1 ? (
 								<>
 									{" "}
 									(Document {reviewDocumentIndex} of {reviewDocumentTotal}.)
@@ -167,10 +169,7 @@ export function StepAssignSigner({
 						) : null}
 
 						{witnesses.map((witness, index) => (
-							<div
-								key={`witness-${index}`}
-								className="bg-muted/30 space-y-3 rounded-lg border p-3"
-							>
+							<div key={`witness-${index}`} className="bg-muted/30 space-y-3 rounded-lg border p-3">
 								<div className="flex items-center justify-between gap-2">
 									<p className="text-xs font-medium">Witness {index + 1}</p>
 									<Button

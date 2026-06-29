@@ -1,9 +1,6 @@
 "use client"
 
-import {
-	AlertCircleFreeIcons,
-	ArrowRight01FreeIcons,
-} from "@hugeicons/core-free-icons"
+import { AlertCircleFreeIcons, ArrowRight01FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { UserProfile } from "@repo/contracts"

@@ -66,12 +66,9 @@ function groupEnbParticipants(requests: MeetingEnbSignatureRequest[]): EnbPartic
 		const first = rows[0]!
 		const signed = rows.every(r => r.status === "signed")
 		const role = first.signerRole
-		const label =
-			first.signerName?.trim() ||
-			(role === "witness" ? "Witness" : "Principal")
+		const label = first.signerName?.trim() || (role === "witness" ? "Witness" : "Principal")
 		const canHandoff =
-			!signed &&
-			(role === "principal" || (role === "witness" && principalComplete))
+			!signed && (role === "principal" || (role === "witness" && principalComplete))
 		return {
 			key: userId,
 			label,
@@ -151,13 +148,7 @@ export function QuicksignEnbSigningSection({
 			}
 		})
 		return () => off()
-	}, [
-		appointmentId,
-		documentSigningComplete,
-		enbRequestsQ,
-		enbSigningQ,
-		myEnbPending.length,
-	])
+	}, [appointmentId, documentSigningComplete, enbRequestsQ, enbSigningQ, myEnbPending.length])
 
 	if (!documentSigningComplete) return null
 
@@ -261,9 +252,7 @@ export function QuicksignEnbSigningSection({
 						<p className="text-sm font-medium">Notarial book (ENB)</p>
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							{enbSigningComplete ? (
-								<>
-									All required notarial book signatures are recorded for this act.
-								</>
+								<>All required notarial book signatures are recorded for this act.</>
 							) : enbSigningStatus === "active" ? (
 								<>
 									ENB signing is in progress ({enbSignedCount}/{enbTotalRequests} signed).
@@ -297,13 +286,9 @@ export function QuicksignEnbSigningSection({
 
 					{enbSigningStatus === "active" && !enbSigningComplete
 						? participants.map(participant => (
-								<div
-									key={participant.key}
-									className="bg-muted/20 space-y-2 rounded-lg border p-3"
-								>
+								<div key={participant.key} className="bg-muted/20 space-y-2 rounded-lg border p-3">
 									<p className="text-xs font-medium">
-										{participant.role === "witness" ? "Witness" : "Principal"}:{" "}
-										{participant.label}
+										{participant.role === "witness" ? "Witness" : "Principal"}: {participant.label}
 									</p>
 									<p className="text-muted-foreground text-xs leading-relaxed">
 										{participant.signed ? (

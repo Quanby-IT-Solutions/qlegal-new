@@ -1,11 +1,10 @@
+import { Logger, VersioningType, type INestApplication } from "@nestjs/common"
+import { NestFactory } from "@nestjs/core"
+import { IoAdapter } from "@nestjs/platform-socket.io"
 import { execSync } from "node:child_process"
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-
-import { Logger, VersioningType, type INestApplication } from "@nestjs/common"
-import { NestFactory } from "@nestjs/core"
-import { IoAdapter } from "@nestjs/platform-socket.io"
 
 import { AppModule } from "@/app.module"
 import { configureAppWithOptions, configureCors } from "@/config/app.config"

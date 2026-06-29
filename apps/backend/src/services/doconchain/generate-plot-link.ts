@@ -41,9 +41,7 @@ export async function generateDoconchainPlotLink(
 				)
 			}
 			if (url.searchParams.get("api") === "true" && !url.searchParams.get("user_type")) {
-				throw new Error(
-					"DocOnChain returned a signing session link instead of the plot editor."
-				)
+				throw new Error("DocOnChain returned a signing session link instead of the plot editor.")
 			}
 		} catch (e) {
 			if (e instanceof Error && e.message.includes("DocOnChain")) throw e

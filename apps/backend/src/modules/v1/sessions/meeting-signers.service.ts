@@ -31,8 +31,8 @@ import {
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
-import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { generateDoconchainPlotLink } from "@/services/doconchain/generate-plot-link"
+import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
@@ -48,15 +48,16 @@ import {
 	ensurePreSignedMeetingQuicksignRow,
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
-import { RegistryService } from "@/modules/v1/registry/registry.service"
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
+import { RegistryService } from "@/modules/v1/registry/registry.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
 
 /** Breaks circular import with quicksign.service.ts at module load time. */
 const lazyQuicksignService = () =>
 	// eslint-disable-next-line @typescript-eslint/no-require-imports
-	require("../quicksign/quicksign.service").QuicksignService as typeof import("../quicksign/quicksign.service").QuicksignService
+	require("../quicksign/quicksign.service")
+		.QuicksignService as typeof import("../quicksign/quicksign.service").QuicksignService
 
 /** Breaks circular import with ien-attestation.service.ts at module load time. */
 const lazyIenAttestationService = () =>

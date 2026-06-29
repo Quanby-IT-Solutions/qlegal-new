@@ -28,7 +28,6 @@ interface IenPresenceGateProps {
 	onGateOpen: () => void
 }
 
-
 /** Re-use a fix from the lobby location step when possible (avoid a second long GPS wait). */
 const PRESENCE_CAPTURE_GEO_OPTIONS: PositionOptions = {
 	enableHighAccuracy: false,
@@ -56,70 +55,73 @@ export function IenPresenceGate({
 	})
 	const presence = presenceStatusQ.data as PresenceStatusResult | undefined
 
-	const recordPresenceCapture = React.useCallback((forceRetry = false) => {
-		if (captureAttemptedRef.current && !forceRetry) return
-		captureAttemptedRef.current = true
-		setCaptureError(null)
-		setCapturingPresence(true)
+	const recordPresenceCapture = React.useCallback(
+		(forceRetry = false) => {
+			if (captureAttemptedRef.current && !forceRetry) return
+			captureAttemptedRef.current = true
+			setCaptureError(null)
+			setCapturingPresence(true)
 
-		const submitCapture = (latitude: number, longitude: number, accuracyMeters?: number) => {
-			void (async () => {
-				try {
-					const captureMutate = capturePresence.mutateAsync as unknown as (vars: {
-						appointmentId: string
-						latitude: number
-						longitude: number
-						accuracyMeters?: number
-					}) => Promise<PresenceStatusResult & { captured?: boolean }>
-					const result = await captureMutate({
-						appointmentId,
-						latitude,
-						longitude,
-						accuracyMeters,
-					})
-					await presenceStatusQ.refetch()
-					if (result.gateOpen && !gateFiredRef.current) {
-						gateFiredRef.current = true
-						onGateOpen()
+			const submitCapture = (latitude: number, longitude: number, accuracyMeters?: number) => {
+				void (async () => {
+					try {
+						const captureMutate = capturePresence.mutateAsync as unknown as (vars: {
+							appointmentId: string
+							latitude: number
+							longitude: number
+							accuracyMeters?: number
+						}) => Promise<PresenceStatusResult & { captured?: boolean }>
+						const result = await captureMutate({
+							appointmentId,
+							latitude,
+							longitude,
+							accuracyMeters,
+						})
+						await presenceStatusQ.refetch()
+						if (result.gateOpen && !gateFiredRef.current) {
+							gateFiredRef.current = true
+							onGateOpen()
+						}
+					} catch (e) {
+						setCaptureError(
+							getOrpcMutationErrorMessage(e, "Could not record your presence. Please retry.")
+						)
+						captureAttemptedRef.current = false
+					} finally {
+						setCapturingPresence(false)
 					}
-				} catch (e) {
-					setCaptureError(
-						getOrpcMutationErrorMessage(e, "Could not record your presence. Please retry.")
-					)
-					captureAttemptedRef.current = false
-				} finally {
-					setCapturingPresence(false)
-				}
-			})()
-		}
+				})()
+			}
 
-		if (!navigator.geolocation) {
-			setCaptureError("Geolocation is not available in this browser.")
-			setCapturingPresence(false)
-			captureAttemptedRef.current = false
-			return
-		}
-
-		navigator.geolocation.getCurrentPosition(
-			position => {
-				submitCapture(
-					position.coords.latitude,
-					position.coords.longitude,
-					position.coords.accuracy
-				)
-			},
-			geoErr => {
-				setCaptureError(
-					geoErr.code === 1
-						? "Location permission was denied. Enable location access for this site and retry."
-						: "Could not read your GPS location. Move to an open area and retry."
-				)
+			if (!navigator.geolocation) {
+				setCaptureError("Geolocation is not available in this browser.")
 				setCapturingPresence(false)
 				captureAttemptedRef.current = false
-			},
-			PRESENCE_CAPTURE_GEO_OPTIONS
-		)
-	}, [appointmentId, capturePresence, onGateOpen, presenceStatusQ])
+				return
+			}
+
+			navigator.geolocation.getCurrentPosition(
+				position => {
+					submitCapture(
+						position.coords.latitude,
+						position.coords.longitude,
+						position.coords.accuracy
+					)
+				},
+				geoErr => {
+					setCaptureError(
+						geoErr.code === 1
+							? "Location permission was denied. Enable location access for this site and retry."
+							: "Could not read your GPS location. Move to an open area and retry."
+					)
+					setCapturingPresence(false)
+					captureAttemptedRef.current = false
+				},
+				PRESENCE_CAPTURE_GEO_OPTIONS
+			)
+		},
+		[appointmentId, capturePresence, onGateOpen, presenceStatusQ]
+	)
 
 	React.useEffect(() => {
 		if (presence?.gateOpen && !gateFiredRef.current) {

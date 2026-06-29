@@ -156,8 +156,7 @@ export function DocumentReviewQuoteDialog({
 	function buildAcceptInput() {
 		if (!request) return null
 		const slot =
-			selectedSlot.trim() ||
-			(offeredSlots.length === 1 ? (offeredSlots[0]?.trim() ?? "") : "")
+			selectedSlot.trim() || (offeredSlots.length === 1 ? (offeredSlots[0]?.trim() ?? "") : "")
 		return {
 			id: request.id,
 			...(slot ? { selectedSlot: slot } : {}),
@@ -245,15 +244,7 @@ export function DocumentReviewQuoteDialog({
 				acceptInFlightRef.current = false
 			},
 		})
-	}, [
-		acceptQuote,
-		isRen,
-		onOpenChange,
-		onResponded,
-		request,
-		selectedSlot,
-		offeredSlots,
-	])
+	}, [acceptQuote, isRen, onOpenChange, onResponded, request, selectedSlot, offeredSlots])
 
 	function handleDecline(e: React.FormEvent) {
 		e.preventDefault()

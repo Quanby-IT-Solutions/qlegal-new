@@ -369,7 +369,8 @@ export class IenAttestationService {
 
 		if (!principal || principal.status !== "signed") {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Wait for the principal to finish signing before opening your witness signing link",
+				message:
+					"Wait for the principal to finish signing before opening your witness signing link",
 			})
 		}
 	}
@@ -379,7 +380,10 @@ export class IenAttestationService {
 		documentFileId: string
 	): Promise<void> {
 		const rows = await db
-			.select({ status: meetingSignatureRequests.status, signerRole: meetingSignatureRequests.signerRole })
+			.select({
+				status: meetingSignatureRequests.status,
+				signerRole: meetingSignatureRequests.signerRole,
+			})
 			.from(meetingSignatureRequests)
 			.where(
 				and(
@@ -388,9 +392,7 @@ export class IenAttestationService {
 				)
 			)
 
-		const pending = rows.filter(
-			r => r.signerRole !== "notary" && r.status !== "signed"
-		)
+		const pending = rows.filter(r => r.signerRole !== "notary" && r.status !== "signed")
 		if (pending.length) {
 			throw new ORPCError("BAD_REQUEST", {
 				message:

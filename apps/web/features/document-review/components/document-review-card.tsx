@@ -237,9 +237,9 @@ export function DocumentReviewCard({
 		Boolean(isEnp && isApprovedIenQuicksign) ||
 		Boolean(
 			!isNotarizationComplete &&
-				r.status === "approved" &&
-				r.approvedPath === "meeting" &&
-				r.approvedAppointmentId
+			r.status === "approved" &&
+			r.approvedPath === "meeting" &&
+			r.approvedAppointmentId
 		)
 
 	const actionButtons = (
@@ -481,17 +481,17 @@ export function DocumentReviewCard({
 					!isNotarizationComplete &&
 					r.approvedPath === "meeting" &&
 					r.approvedAppointmentId && (
-					<ReviewCallout className="border-primary/20 bg-primary/5">
-						<p className="font-medium">
-							{isEnp ? "REN meeting scheduled" : "Your REN meeting is scheduled"}
-						</p>
-						<p className="text-muted-foreground mt-0.5">
-							{r.quoteScheduledAt
-								? formatSlotIso(r.quoteScheduledAt)
-								: "Check Appointments for the session time"}
-						</p>
-					</ReviewCallout>
-				)}
+						<ReviewCallout className="border-primary/20 bg-primary/5">
+							<p className="font-medium">
+								{isEnp ? "REN meeting scheduled" : "Your REN meeting is scheduled"}
+							</p>
+							<p className="text-muted-foreground mt-0.5">
+								{r.quoteScheduledAt
+									? formatSlotIso(r.quoteScheduledAt)
+									: "Check Appointments for the session time"}
+							</p>
+						</ReviewCallout>
+					)}
 
 				{notarizationCompleteCallout}
 

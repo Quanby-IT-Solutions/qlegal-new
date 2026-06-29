@@ -36,16 +36,16 @@ import {
 } from "@/core/components/ui/select"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Textarea } from "@/core/components/ui/textarea"
-import { cn } from "@/core/lib/utils"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import {
 	useListQuicksignIenAttestationsQuery,
 	useRecordQuicksignIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
-import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
+import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
 import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
 
 import {
@@ -277,8 +277,9 @@ export function StepCreateMeeting({
 	const priorSignersCompleteForEnp =
 		witnessSignerRows.length === 0
 			? principalHasSigned
-			: (meetingSigners?.signers.filter(s => s.role !== "notary").every(s => s.status === "signed") ??
-				false)
+			: (meetingSigners?.signers
+					.filter(s => s.role !== "notary")
+					.every(s => s.status === "signed") ?? false)
 
 	const enpTurnReady =
 		isIenSession && !isPreSigned && !signingComplete && priorSignersCompleteForEnp && !enpHasSigned
@@ -298,13 +299,9 @@ export function StepCreateMeeting({
 	}
 
 	const effectivePrincipalSignUrl =
-		isIenSession && appointmentId && documentFileId
-			? buildIenSignUrl("principal")
-			: signDocumentUrl
+		isIenSession && appointmentId && documentFileId ? buildIenSignUrl("principal") : signDocumentUrl
 	const effectiveEnpSignUrl =
-		isIenSession && appointmentId && documentFileId
-			? buildIenSignUrl("enp")
-			: enpSignDocumentUrl
+		isIenSession && appointmentId && documentFileId ? buildIenSignUrl("enp") : enpSignDocumentUrl
 
 	function buildWitnessSignUrl(): string {
 		return buildIenSignUrl("witness")
@@ -416,24 +413,23 @@ export function StepCreateMeeting({
 												<p className="text-muted-foreground text-xs leading-relaxed">
 													{witnessSigned ? (
 														<>
-															<strong className="text-foreground">
-																{witness.displayName}
-															</strong>{" "}
-															has signed.
+															<strong className="text-foreground">{witness.displayName}</strong> has
+															signed.
 															{formatSignedAt(witness.signedAt)
 																? ` (${formatSignedAt(witness.signedAt)})`
 																: null}
 														</>
 													) : principalHasSigned ? (
 														<>
-															Have <strong className="text-foreground">{witness.displayName}</strong>{" "}
+															Have{" "}
+															<strong className="text-foreground">{witness.displayName}</strong>{" "}
 															sign using the QR code or link below. A signing email was also sent to
 															them.
 														</>
 													) : (
 														<>
-															<strong className="text-foreground">{witness.displayName}</strong>{" "}
-															can sign after the principal finishes.
+															<strong className="text-foreground">{witness.displayName}</strong> can
+															sign after the principal finishes.
 														</>
 													)}
 												</p>
@@ -562,7 +558,7 @@ export function StepCreateMeeting({
 								className={cn(
 									"rounded-lg p-0.5",
 									enpTurnReady &&
-										"bg-linear-to-r from-primary/40 via-accent/30 to-primary/40 shadow-lg shadow-primary/20"
+										"from-primary/40 via-accent/30 to-primary/40 shadow-primary/20 bg-linear-to-r shadow-lg"
 								)}
 							>
 								<Button
@@ -581,9 +577,7 @@ export function StepCreateMeeting({
 													? "Available after the principal and all witnesses finish signing"
 													: "Available after the principal finishes signing"
 									}
-									onClick={() =>
-										window.open(effectiveEnpSignUrl, "_blank", "noopener,noreferrer")
-									}
+									onClick={() => window.open(effectiveEnpSignUrl, "_blank", "noopener,noreferrer")}
 								>
 									{enpTurnReady ? (
 										<span className="flex items-center justify-center gap-2">

@@ -231,8 +231,7 @@ export class DoconchainAdapterService {
 		clientSecret: string,
 		email: string
 	): Promise<
-		| { ok: true; token: string }
-		| { ok: false; status: number; raw: string; json: unknown | null }
+		{ ok: true; token: string } | { ok: false; status: number; raw: string; json: unknown | null }
 	> {
 		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
 		const multipartBody = buildMultipartBody(boundary, {
@@ -261,7 +260,7 @@ export class DoconchainAdapterService {
 		if (!res.ok) {
 			res = await fetch(endpoint, {
 				method: "POST",
-				headers: { "Content-Type": "application/json", Accept: "application/json" },
+				headers: { "Content-Type": "application/json", "Accept": "application/json" },
 				body: JSON.stringify({
 					client_key: clientKey,
 					client_secret: clientSecret,
@@ -420,12 +419,7 @@ export class DoconchainAdapterService {
 		let lastTokenFailure: string | undefined
 
 		for (const email of tryEmails) {
-			const minted = await this.mintAndCacheTokenForEmail(
-				email,
-				baseUrl,
-				clientKey,
-				clientSecret
-			)
+			const minted = await this.mintAndCacheTokenForEmail(email, baseUrl, clientKey, clientSecret)
 			if ("token" in minted) {
 				return minted.token
 			}
