@@ -121,6 +121,7 @@ export type {
 	MeetingEnbSignatureRequest,
 	MeetingEnbSigningStatus,
 	MeetingEnbSigningWsEvent,
+	MeetingSigningWsEvent,
 	MeetingSignerParticipant,
 	SignMeetingEnbEntryInput,
 	NotarialSession,

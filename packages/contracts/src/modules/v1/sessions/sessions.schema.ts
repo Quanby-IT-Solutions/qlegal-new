@@ -478,7 +478,14 @@ export const MeetingEnbSigningWsEventSchema = z.object({
 	signedCount: z.number().int().nonnegative(),
 })
 
+/** Live session: document signing order / ENB turn changed for meeting participants. */
+export const MeetingSigningWsEventSchema = z.object({
+	appointmentId: z.string(),
+	documentFileObjectId: z.string().optional(),
+})
+
 export type MeetingEnbSigningStatus = z.infer<typeof MeetingEnbSigningStatusSchema>
 export type MeetingEnbSignatureRequest = z.infer<typeof MeetingEnbSignatureRequestSchema>
 export type MeetingEnbSigningWsEvent = z.infer<typeof MeetingEnbSigningWsEventSchema>
+export type MeetingSigningWsEvent = z.infer<typeof MeetingSigningWsEventSchema>
 export type SignMeetingEnbEntryInput = z.infer<typeof SignMeetingEnbEntryInputSchema>

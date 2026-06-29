@@ -50,6 +50,7 @@ import {
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
+import { EventsService } from "@/modules/v1/events/events.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
 
@@ -73,6 +74,7 @@ export class MeetingSignersService {
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly files: FilesService,
+		private readonly events: EventsService,
 		@Inject(forwardRef(lazyIenAttestationService))
 		private readonly ienAttestation: IenAttestationService,
 		private readonly registry: RegistryService,
@@ -1122,7 +1124,52 @@ export class MeetingSignersService {
 			}
 		}
 
+		await this.emitMeetingSigningUpdated(apt.id, documentId)
+
 		return { ok: true }
+	}
+
+	private async emitMeetingSigningUpdated(appointmentId: string, documentFileObjectId?: string) {
+		const payload = {
+			appointmentId,
+			...(documentFileObjectId ? { documentFileObjectId } : {}),
+		}
+
+		const [apt] = await db
+			.select({ clientUserId: appointments.clientUserId, enpUserId: appointments.enpUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+
+		const meetingSigners = await db
+			.select({ signerUserId: meetingSignatureRequests.signerUserId })
+			.from(meetingSignatureRequests)
+			.where(eq(meetingSignatureRequests.appointmentId, appointmentId))
+
+		const notifyUserIds = new Set<string>()
+		if (apt?.clientUserId) notifyUserIds.add(apt.clientUserId)
+		if (apt?.enpUserId) notifyUserIds.add(apt.enpUserId)
+		for (const row of meetingSigners) notifyUserIds.add(row.signerUserId)
+
+		const [room] = await db
+			.select({ id: sessionRooms.id })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+			.limit(1)
+		if (room) {
+			const guests = await db
+				.select({ userId: sessionRoomGuests.userId })
+				.from(sessionRoomGuests)
+				.where(eq(sessionRoomGuests.sessionRoomId, room.id))
+			for (const guest of guests) notifyUserIds.add(guest.userId)
+		}
+
+		for (const userId of notifyUserIds) {
+			this.events.emitToUser(userId, "session:meeting-signing-updated", payload)
+		}
+		if (room) {
+			this.events.emitToSession(room.id, "session:meeting-signing-updated", payload)
+		}
 	}
 
 	private assertAuthenticated(

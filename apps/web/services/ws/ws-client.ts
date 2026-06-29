@@ -5,6 +5,7 @@ import { io, type Socket } from "socket.io-client"
 import type {
 	CommissionHearingChatMessage,
 	MeetingEnbSigningWsEvent,
+	MeetingSigningWsEvent,
 	SessionChatMessage,
 	SessionRecordingNotice,
 } from "@repo/contracts"
@@ -60,6 +61,8 @@ export type QlegalServerToClientEvents = {
 	"session:recording-notice": (payload: SessionRecordingNotice) => void
 	/** LiveKit session room: ENB principal e-sign phase updated */
 	"session:enb-signing": (payload: MeetingEnbSigningWsEvent) => void
+	/** Live session: document signing order or signer status changed */
+	"session:meeting-signing-updated": (payload: MeetingSigningWsEvent) => void
 	/** Commission hearing room: ENA opened the hearing */
 	"commission-hearing:opened": (payload: { hearingRoomId: string }) => void
 	/** Commission hearing room: ENA ended the hearing */
@@ -190,6 +193,8 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("document-review:updated")
 	forward("session:chat")
 	forward("session:recording-notice")
+	forward("session:enb-signing")
+	forward("session:meeting-signing-updated")
 	forward("commission-hearing:opened")
 	forward("commission-hearing:ended")
 	forward("commission-hearing:decided")
