@@ -74,6 +74,8 @@ export const DocumentReviewRequestSchema = z.object({
 	approvedPath: DocumentReviewApprovalPathEnum.nullable(),
 	activeQuicksignProjectId: z.string().nullable(),
 	quicksignQueue: DocumentReviewQuicksignQueueSchema.nullable(),
+	/** True when all documents in this request have finished notarization (QuickSign + ENB for IEN, or REN session ended). */
+	notarizationComplete: z.boolean().default(false),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
 	...TimestampFields,

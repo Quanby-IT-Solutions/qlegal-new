@@ -2049,6 +2049,123 @@ export class DocumentReviewRequestsService {
 		}
 	}
 
+	private async resolveNotarizationCompleteByReviewId(
+		rows: DocumentReviewRequestRow[],
+		rawFilesByRequest: Map<string, { quicksignProjectId: string | null; sortOrder: number }[]>
+	): Promise<Map<string, boolean>> {
+		const result = new Map<string, boolean>()
+		for (const row of rows) {
+			result.set(row.id, false)
+		}
+
+		const approvedRows = rows.filter(r => r.status === "approved")
+		if (!approvedRows.length) return result
+
+		const allProjectIds = new Set<string>()
+		const directAppointmentIds = new Set<string>()
+
+		for (const row of approvedRows) {
+			const approvedAppointmentId = row.approvedAppointmentId?.trim()
+			if (approvedAppointmentId) {
+				directAppointmentIds.add(approvedAppointmentId)
+			}
+			for (const file of rawFilesByRequest.get(row.id) ?? []) {
+				const projectId = file.quicksignProjectId?.trim()
+				if (projectId) allProjectIds.add(projectId)
+			}
+		}
+
+		const projectRows =
+			allProjectIds.size > 0
+				? await db
+						.select({
+							id: quicksignProjects.id,
+							status: quicksignProjects.status,
+							appointmentId: quicksignProjects.appointmentId,
+						})
+						.from(quicksignProjects)
+						.where(inArray(quicksignProjects.id, [...allProjectIds]))
+				: []
+
+		const projectById = new Map(projectRows.map(project => [project.id, project]))
+		const appointmentIds = new Set(directAppointmentIds)
+		for (const project of projectRows) {
+			const appointmentId = project.appointmentId?.trim()
+			if (appointmentId) appointmentIds.add(appointmentId)
+		}
+
+		const aptRows =
+			appointmentIds.size > 0
+				? await db
+						.select({
+							id: appointments.id,
+							status: appointments.status,
+							kind: appointments.kind,
+							sessionMode: appointments.sessionMode,
+							enbSigningStatus: appointments.enbSigningStatus,
+						})
+						.from(appointments)
+						.where(inArray(appointments.id, [...appointmentIds]))
+				: []
+
+		const aptById = new Map(aptRows.map(apt => [apt.id, apt]))
+
+		for (const row of approvedRows) {
+			const files = rawFilesByRequest.get(row.id) ?? []
+			if (!files.length) continue
+
+			const projectIds = files
+				.map(file => file.quicksignProjectId?.trim())
+				.filter((id): id is string => Boolean(id))
+
+			if (row.approvedPath === "quicksign") {
+				if (projectIds.length !== files.length) continue
+				if (!projectIds.every(id => projectById.get(id)?.status === "completed")) continue
+
+				const linkedAptIds = [
+					...new Set(
+						projectIds
+							.map(id => projectById.get(id)?.appointmentId?.trim())
+							.filter((id): id is string => Boolean(id))
+					),
+				]
+
+				if (linkedAptIds.length === 0) {
+					result.set(row.id, true)
+					continue
+				}
+
+				const allAppointmentsComplete = linkedAptIds.every(aptId => {
+					const apt = aptById.get(aptId)
+					if (!apt) return false
+					if (apt.kind === "quicksign" && apt.sessionMode === "in_person") {
+						return apt.enbSigningStatus === "completed" || apt.status === "ended"
+					}
+					return apt.status === "ended"
+				})
+				result.set(row.id, allAppointmentsComplete)
+				continue
+			}
+
+			if (row.approvedPath === "meeting") {
+				const aptId = row.approvedAppointmentId?.trim()
+				if (!aptId) continue
+				const apt = aptById.get(aptId)
+				if (!apt || apt.status !== "ended") continue
+
+				if (
+					projectIds.length > 0 &&
+					!projectIds.every(id => projectById.get(id)?.status === "completed")
+				) {
+					continue
+				}
+				result.set(row.id, true)
+			}
+		}
+
+		return result
+	}
+
 	private async shapeMany(
 		rows: (typeof documentReviewRequests.$inferSelect)[]
 	): Promise<DocumentReviewRequest[]> {
@@ -2119,6 +2236,11 @@ export class DocumentReviewRequestsService {
 			rawFilesByRequest.set(f.reviewRequestId, rawArr)
 		}
 
+		const notarizationCompleteById = await this.resolveNotarizationCompleteByReviewId(
+			rows,
+			rawFilesByRequest
+		)
+
 		const shaped: DocumentReviewRequest[] = []
 		for (const row of rows) {
 			const rawFiles = rawFilesByRequest.get(row.id) ?? []
@@ -2150,6 +2272,7 @@ export class DocumentReviewRequestsService {
 				approvedPath: row.approvedPath ?? null,
 				activeQuicksignProjectId: row.activeQuicksignProjectId ?? null,
 				quicksignQueue: await this.buildQuicksignQueueForReview(row, rawFiles),
+				notarizationComplete: notarizationCompleteById.get(row.id) ?? false,
 				respondedAt: dateToIsoOrNull(row.respondedAt),
 				files: filesByRequest.get(row.id) ?? [],
 				createdAt: row.createdAt,

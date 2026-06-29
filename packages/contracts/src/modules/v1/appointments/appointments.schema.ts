@@ -240,8 +240,6 @@ export const MeetingPaymentStatusSchema = z.object({
 	sandboxTestMode: z.boolean().optional(),
 	/** True in local dev when TLPE test API is configured. */
 	tlpeTestMode: z.boolean().optional(),
-	/** True when dev payment simulation (skip real charge) is available. */
-	devSimulateEnabled: z.boolean().optional(),
 	/** TLPE brand label used for the active payment link, when known. */
 	selectedPaymentBrand: z.string().nullable().optional(),
 })

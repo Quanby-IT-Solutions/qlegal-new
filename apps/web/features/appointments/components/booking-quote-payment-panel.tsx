@@ -10,12 +10,10 @@ import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
-import { Button } from "@/core/components/ui/button"
 import {
 	useBookingQuotePaymentBrandsQuery,
 	useBookingQuotePaymentStatusQuery,
 	useCreateBookingQuotePaymentMutation,
-	useSimulateBookingQuotePaymentMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 import {
@@ -41,7 +39,6 @@ export function BookingQuotePaymentPanel({
 	const queryClient = useQueryClient()
 	const brandsQ = useBookingQuotePaymentBrandsQuery(appointmentId, { enabled })
 	const createPayment = useCreateBookingQuotePaymentMutation(appointmentId)
-	const simulatePayment = useSimulateBookingQuotePaymentMutation(appointmentId)
 
 	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
@@ -67,7 +64,6 @@ export function BookingQuotePaymentPanel({
 
 	const status = statusQ.data as BookingQuotePaymentStatus | undefined
 	const paid = status?.paid ?? false
-	const devSimulateEnabled = status?.devSimulateEnabled ?? false
 	const brandsErrorMessage = brandsQ.isError
 		? getOrpcMutationErrorMessage(brandsQ.error, "Could not load payment methods.")
 		: null
@@ -175,32 +171,6 @@ export function BookingQuotePaymentPanel({
 					paymentUrl={paymentUrl}
 					brandLabel={activeBrandLabel ?? selectedBrandLabel}
 				/>
-			) : null}
-
-			{devSimulateEnabled ? (
-				<div className="space-y-2 rounded-lg border border-dashed border-amber-500/50 bg-amber-500/5 p-3">
-					<p className="text-muted-foreground text-xs">
-						Dev mode: skip the payment gateway and confirm this booking for local testing.
-					</p>
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						className="w-full"
-						disabled={simulatePayment.isPending}
-						onClick={() => simulatePayment.mutate()}
-					>
-						{simulatePayment.isPending ? "Confirming…" : "Skip payment (dev)"}
-					</Button>
-					{simulatePayment.isError ? (
-						<p className="text-destructive text-xs" role="alert">
-							{getOrpcMutationErrorMessage(
-								simulatePayment.error,
-								"Could not simulate payment."
-							)}
-						</p>
-					) : null}
-				</div>
 			) : null}
 		</div>
 	)
