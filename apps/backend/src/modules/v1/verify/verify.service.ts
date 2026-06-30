@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
-import { eq, sql } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import type { Response } from "express"
 
 import type { VerifyDocumentResult } from "@repo/contracts"
@@ -9,6 +9,12 @@ import { appointments, enpProfiles, quicksignProjects, registryActs, users } fro
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
 import { doconchainDevMockOnFailure, doconchainOrgEmailFallback } from "@/config/env.config"
+import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
+import {
+	formatDcCommissionValidUntil,
+	formatEnpSealName,
+	normalizeDoconchainCommissionLookupId,
+} from "@/utils/build-doconchain-document-stamp"
 
 const MEETING_DC_DEDUPE_PREFIX = "qlegal-dc:"
 const CERTIFICATE_ACCESS_TTL_MS = 15 * 60 * 1000
@@ -19,6 +25,18 @@ type CertificateAccessEntry = {
 	verificationUuid: string | null
 	certificateUrl: string | null
 	expiresAt: number
+}
+
+export type VerifyEnpCommissionStatusResult = {
+	found: boolean
+	enpName: string | null
+	commissionNo: string | null
+	rollNo: string | null
+	commissionValidUntil: string | null
+	scCommissionStatus: string | null
+	commissionRecordStatus: "active" | "expired" | "suspended" | null
+	headline: string | null
+	message: string | null
 }
 
 function formatEnpName(row: {
@@ -423,5 +441,112 @@ export class VerifyService {
 			.where(eq(users.id, userId))
 			.limit(1)
 		return user?.name?.trim() || null
+	}
+
+	async lookupEnpCommissionStatus(input: {
+		commissionNo: string
+		rollNo: string
+	}): Promise<VerifyEnpCommissionStatusResult> {
+		const commissionKey = normalizeDoconchainCommissionLookupId(input.commissionNo, "NPN")
+		const rollKey = normalizeDoconchainCommissionLookupId(input.rollNo, "RN")
+		if (!commissionKey || !rollKey) {
+			throw new BadRequestException("commission and roll are required.")
+		}
+
+		const [row] = await db
+			.select({
+				prefix: enpProfiles.prefix,
+				firstName: enpProfiles.firstName,
+				lastName: enpProfiles.lastName,
+				suffix: enpProfiles.suffix,
+				rollNo: enpProfiles.rollNo,
+				npnCommissionNo: enpProfiles.npnCommissionNo,
+				commissionValidUntil: enpProfiles.commissionValidUntil,
+				scCommissionStatus: enpProfiles.scCommissionStatus,
+				certificateStatus: enpProfiles.certificateStatus,
+			})
+			.from(enpProfiles)
+			.where(
+				and(
+					sql`regexp_replace(trim(lower(coalesce(${enpProfiles.npnCommissionNo}, ''))), '^npn-?', '') = ${commissionKey}`,
+					sql`regexp_replace(trim(lower(coalesce(${enpProfiles.rollNo}, ''))), '^rn-?', '') = ${rollKey}`
+				)
+			)
+			.limit(1)
+
+		if (!row) {
+			return {
+				found: false,
+				enpName: null,
+				commissionNo: null,
+				rollNo: null,
+				commissionValidUntil: null,
+				scCommissionStatus: null,
+				commissionRecordStatus: null,
+				headline: "Not found",
+				message: "No Electronic Notary Public matches that commission and roll number.",
+			}
+		}
+
+		const enpName = formatEnpSealName(row)
+		const commissionRecordStatus = deriveEnpCommissionRecordStatus(row)
+		const commissionValidUntil = formatDcCommissionValidUntil(row.commissionValidUntil) || null
+		const scStatus = row.scCommissionStatus?.trim() || null
+
+		const { headline, message } = describePublicEnpCommissionStatus({
+			commissionRecordStatus,
+			scCommissionStatus: scStatus,
+			commissionValidUntil,
+		})
+
+		return {
+			found: true,
+			enpName,
+			commissionNo: row.npnCommissionNo?.trim() || input.commissionNo.trim(),
+			rollNo: row.rollNo?.trim() || input.rollNo.trim(),
+			commissionValidUntil,
+			scCommissionStatus: scStatus,
+			commissionRecordStatus,
+			headline,
+			message,
+		}
+	}
+}
+
+function describePublicEnpCommissionStatus(input: {
+	commissionRecordStatus: "active" | "expired" | "suspended"
+	scCommissionStatus: string | null
+	commissionValidUntil: string | null
+}): { headline: string; message: string } {
+	if (input.commissionRecordStatus === "active") {
+		const sc = input.scCommissionStatus?.toLowerCase()
+		if (sc && sc !== "active") {
+			return {
+				headline: "Commission status needs review",
+				message: `Supreme Court registry reports: ${input.scCommissionStatus}. Confirm with the ENP before relying on this notarization.`,
+			}
+		}
+		return {
+			headline: "Commission active",
+			message: input.commissionValidUntil
+				? `This ENP's electronic notarial commission is active through ${input.commissionValidUntil}.`
+				: "This ENP's electronic notarial commission is active.",
+		}
+	}
+
+	if (input.commissionRecordStatus === "suspended") {
+		return {
+			headline: "Commission not active",
+			message: input.scCommissionStatus
+				? `Supreme Court registry reports: ${input.scCommissionStatus}. This ENP may not perform notarial acts.`
+				: "This ENP's commission is suspended or revoked and may not perform notarial acts.",
+		}
+	}
+
+	return {
+		headline: "Commission expired",
+		message: input.commissionValidUntil
+			? `This ENP's commission validity ended on ${input.commissionValidUntil}.`
+			: "This ENP's commission validity has expired.",
 	}
 }

@@ -196,6 +196,7 @@ docker-compose up -d    # Start web + backend locally
 ```bash
 ssh -i your-key.pem ubuntu@<EC2_HOST>
 cd /opt/staging && docker compose -f docker-compose.staging.yml ps
+docker compose -f docker-compose.staging.yml logs edge
 docker compose -f docker-compose.staging.yml logs web
 docker compose -f docker-compose.staging.yml logs backend
 sudo nginx -t && sudo systemctl status nginx

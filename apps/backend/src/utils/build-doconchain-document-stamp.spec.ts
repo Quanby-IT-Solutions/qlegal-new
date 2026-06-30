@@ -1,4 +1,5 @@
 import {
+	buildDoconchainCommissionStatusUrl,
 	buildDoconchainDocumentStampJson,
 	formatDcCommissionValidUntil,
 	formatDcMcleComplianceNote,
@@ -91,6 +92,7 @@ describe("DocOnChain seal date formatting", () => {
 			{
 				sessionMode: "in_person",
 				layout: "live",
+				publicAppUrl: "https://qlegal.example.com",
 				notarialBook: {
 					docNo: "56",
 					pageNo: "56",
@@ -124,7 +126,13 @@ describe("DocOnChain seal date formatting", () => {
 		expect(stamp.notary_info.page_no).toBe("56")
 		expect(stamp.notary_info.book_no).toBe("6")
 		expect(stamp.notary_info.series_of).toBe("2026")
-		expect(stamp.notary_info.quanby_url).toBe("https://quanbyit.com")
+		expect(stamp.notary_info.quanby_url).toBe(
+			buildDoconchainCommissionStatusUrl({
+				publicAppUrl: "https://qlegal.example.com",
+				commissionNo: "0771-25",
+				rollNo: "123456",
+			})
+		)
 		expect(stamp.notary_info.entry_number).toBeUndefined()
 	})
 

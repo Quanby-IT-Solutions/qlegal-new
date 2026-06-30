@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm"
 import { enpProfiles, fileObjects, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { doconchainDevMockOnFailure, env } from "@/config/env.config"
+import { doconchainDevMockOnFailure, env, publicAppUrl } from "@/config/env.config"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { FilesService } from "@/modules/v1/files/files.service"
@@ -130,6 +130,7 @@ export class DoconchainProjectProvisionService {
 			sessionMode: args.sessionMode,
 			layout: args.stampLayout ?? "presigned",
 			notarialBook: args.notarialBook,
+			publicAppUrl: publicAppUrl(),
 		})
 		const devMock = doconchainDevMockOnFailure()
 		const token = await this.dc.getAccessToken(enp.email, {

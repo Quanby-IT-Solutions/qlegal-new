@@ -18,7 +18,37 @@ export type DoconchainNotarialBookStampFields = {
 	quanbyUrl?: string | null
 }
 
-const DEFAULT_QUANBY_URL = "https://quanbyit.com"
+const DEFAULT_PUBLIC_APP_URL = "https://quanbyit.com"
+
+/** Normalize NPN / roll numbers for public commission-status lookup URLs. */
+export function normalizeDoconchainCommissionLookupId(
+	value: string,
+	prefix: "NPN" | "RN"
+): string {
+	return value
+		.trim()
+		.replace(new RegExp(`^${prefix}-?`, "i"), "")
+		.toLowerCase()
+}
+
+/**
+ * Public URL encoded in DocOnChain `quanby_url` — scanned QR opens ENP commission status.
+ */
+export function buildDoconchainCommissionStatusUrl(input: {
+	publicAppUrl?: string | null
+	commissionNo: string
+	rollNo: string
+}): string {
+	const commission = str(input.commissionNo)
+	const roll = str(input.rollNo)
+	const base = (str(input.publicAppUrl) || DEFAULT_PUBLIC_APP_URL).replace(/\/$/, "")
+	if (!commission || !roll) return base
+	const params = new URLSearchParams({
+		commission,
+		roll,
+	})
+	return `${base}/verify/enp-commission?${params.toString()}`
+}
 
 export type DoconchainEnpStampRow = {
 	prefix: string | null
@@ -273,6 +303,7 @@ function buildLiveNotaryInfo(
 		email: string
 		businessAddress: string
 		notarialBook?: DoconchainNotarialBookStampFields
+		publicAppUrl?: string | null
 	}
 ) {
 	return {
@@ -298,7 +329,13 @@ function buildLiveNotaryInfo(
 		page_no: str(args.notarialBook?.pageNo),
 		book_no: str(args.notarialBook?.bookNo),
 		series_of: str(args.notarialBook?.seriesOf),
-		quanby_url: str(args.notarialBook?.quanbyUrl) || DEFAULT_QUANBY_URL,
+		quanby_url:
+			str(args.notarialBook?.quanbyUrl) ||
+			buildDoconchainCommissionStatusUrl({
+				publicAppUrl: args.publicAppUrl,
+				commissionNo: args.commission,
+				rollNo: args.roll,
+			}),
 	}
 }
 
@@ -351,6 +388,8 @@ export function buildDoconchainDocumentStampJson(
 		entryNumber?: string | null
 		layout?: DoconchainStampLayout
 		notarialBook?: DoconchainNotarialBookStampFields
+		/** App origin for `quanby_url` commission-status QR (live layout). */
+		publicAppUrl?: string | null
 	}
 ): string {
 	const sealName = formatEnpSealName(enp)
@@ -384,7 +423,11 @@ export function buildDoconchainDocumentStampJson(
 		},
 		notary_info:
 			layout === "live"
-				? buildLiveNotaryInfo(enp, { ...shared, notarialBook: options?.notarialBook })
+				? buildLiveNotaryInfo(enp, {
+						...shared,
+						notarialBook: options?.notarialBook,
+						publicAppUrl: options?.publicAppUrl,
+					})
 				: buildPresignedNotaryInfo(enp, { ...shared, entryNumber }),
 	}
 
@@ -444,6 +487,7 @@ export function buildDoconchainStampJsonFromEnpRow(
 		entryNumber?: string | null
 		layout?: DoconchainStampLayout
 		notarialBook?: DoconchainNotarialBookStampFields
+		publicAppUrl?: string | null
 	}
 ): string {
 	return buildDoconchainDocumentStampJson(mapEnpRowToDoconchainStampRow(row), options)
