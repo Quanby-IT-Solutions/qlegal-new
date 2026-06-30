@@ -29,12 +29,12 @@ import {
 	expireEnpIdentityIfNeeded,
 	expireIdentityIfGovernmentIdExpired,
 } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
-import { reconcileStaleIdentityFailure } from "@/modules/v1/auth-profile/lib/reconcile-stale-identity-failure"
 import {
 	deriveGovernmentIdValidation,
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
+import { reconcileStaleIdentityFailure } from "@/modules/v1/auth-profile/lib/reconcile-stale-identity-failure"
 import { syncEnpScCommissionStatusIfStale } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
 import {
 	deriveOnboardingStep,

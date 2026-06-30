@@ -46,7 +46,10 @@ import {
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
-import { useApplyPresignedQuicksignSealMutation, useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
+import {
+	useApplyPresignedQuicksignSealMutation,
+	useQuicksignProjectQuery,
+} from "@/features/quicksign/api/quicksign.hooks"
 
 import {
 	NOTARIZATION_TYPE_OPTIONS,
@@ -219,7 +222,9 @@ export function StepCreateMeeting({
 		try {
 			const result = await applyPresignedSeal.mutateAsync(quicksignProjectId)
 			setPresignedViewerUrl(result.viewerUrl)
-			toast.success("DocOnChain project created. Open DocOnChain to finalize the seal and certificate.")
+			toast.success(
+				"DocOnChain project created. Open DocOnChain to finalize the seal and certificate."
+			)
 		} catch (e) {
 			setAttestError(getOrpcMutationErrorMessage(e))
 		}
@@ -855,17 +860,15 @@ export function StepCreateMeeting({
 						</p>
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							Open DocOnChain to finalize the electronic notarial seal and certificate of
-							completion. No plotting or live principal signing is required in QLegal — the
-							document was already signed during document review.
+							completion. No plotting or live principal signing is required in QLegal — the document
+							was already signed during document review.
 						</p>
 						{presignedViewerUrl ? (
 							<Button
 								type="button"
 								variant="outline"
 								className="w-full"
-								onClick={() =>
-									window.open(presignedViewerUrl, "_blank", "noopener,noreferrer")
-								}
+								onClick={() => window.open(presignedViewerUrl, "_blank", "noopener,noreferrer")}
 							>
 								Open DocOnChain
 							</Button>

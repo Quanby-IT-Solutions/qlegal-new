@@ -1,5 +1,5 @@
-import { deriveGovernmentIdValidation } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
 import { env } from "@/config/env.config"
+import { deriveGovernmentIdValidation } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
 
 import { mapHypervergeStatusToDbStatus } from "../hyperverge-status-mapping"
 
@@ -27,10 +27,7 @@ export function isHypervergeAttemptCancelledStatus(status: string): boolean {
 	return x === "user_cancelled" || x === "user_canceled" || x === "cancelled"
 }
 
-function isVerifiedIdentityStillEffective(
-	profile: IdentityProfileRow,
-	now = new Date()
-): boolean {
+function isVerifiedIdentityStillEffective(profile: IdentityProfileRow, now = new Date()): boolean {
 	if (profile.identityStatus !== "verified" || !profile.identityVerifiedAt) {
 		return false
 	}

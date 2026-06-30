@@ -1,8 +1,8 @@
+import { resolveHypervergeIdentityProfileUpdate } from "./resolve-hyperverge-identity-profile-update"
+
 jest.mock("@/config/env.config", () => ({
 	env: { KYC_VERIFICATION_VALIDITY_DAYS: 365 },
 }))
-
-import { resolveHypervergeIdentityProfileUpdate } from "./resolve-hyperverge-identity-profile-update"
 
 const verifiedProfile = {
 	identityStatus: "verified" as const,
@@ -35,15 +35,19 @@ describe("resolveHypervergeIdentityProfileUpdate", () => {
 	})
 
 	it("marks first-time verification failures as declined", () => {
-		const result = resolveHypervergeIdentityProfileUpdate("auto_declined", {
-			...verifiedProfile,
-			identityStatus: "unverified",
-			identityVerifiedAt: null,
-		}, {
-			workflowKind: "onboarding",
-			webhookReceivedAt: null,
-			sdkCallbackAt: null,
-		})
+		const result = resolveHypervergeIdentityProfileUpdate(
+			"auto_declined",
+			{
+				...verifiedProfile,
+				identityStatus: "unverified",
+				identityVerifiedAt: null,
+			},
+			{
+				workflowKind: "onboarding",
+				webhookReceivedAt: null,
+				sdkCallbackAt: null,
+			}
+		)
 		expect(result).toMatchObject({
 			apply: true,
 			identityStatus: "failed",

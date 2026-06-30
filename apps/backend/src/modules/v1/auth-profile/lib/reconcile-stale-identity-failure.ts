@@ -35,7 +35,10 @@ async function reconcileProfileRow(row: ProfileRow, table: "enp" | "client"): Pr
 		.select()
 		.from(hypervergeTransactions)
 		.where(
-			and(eq(hypervergeTransactions.userId, row.userId), eq(hypervergeTransactions.status, "success"))
+			and(
+				eq(hypervergeTransactions.userId, row.userId),
+				eq(hypervergeTransactions.status, "success")
+			)
 		)
 		.orderBy(desc(hypervergeTransactions.createdAt))
 		.limit(1)

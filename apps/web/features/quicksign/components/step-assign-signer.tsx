@@ -3,7 +3,7 @@
 import { Delete02Icon, PlusSignIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { witnessAttestationApplies } from "@repo/contracts"
+import { witnessAttestationApplies, type SigningMode } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -15,8 +15,6 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-
-import type { SigningMode } from "@repo/contracts"
 
 import type { NotarizationType, SignerPayload, WitnessPayload } from "../lib/fixtures"
 
@@ -81,8 +79,8 @@ export function StepAssignSigner({
 							) : (
 								"this document"
 							)}{" "}
-							before upload. Add any required witnesses, then apply the notarial seal — no plotting or
-							live DocOnChain signing is needed.
+							before upload. Add any required witnesses, then apply the notarial seal — no plotting
+							or live DocOnChain signing is needed.
 							{typeof reviewDocumentIndex === "number" &&
 							typeof reviewDocumentTotal === "number" &&
 							reviewDocumentTotal > 1 ? (

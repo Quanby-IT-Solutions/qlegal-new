@@ -688,7 +688,10 @@ export class QuicksignService {
 				})
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
-				throwQuicksign("DC_PROJECT_CREATE_FAILED", `Could not apply notarial seal: ${msg.slice(0, 280)}`)
+				throwQuicksign(
+					"DC_PROJECT_CREATE_FAILED",
+					`Could not apply notarial seal: ${msg.slice(0, 280)}`
+				)
 			}
 
 			const [updated] = await db
@@ -1755,8 +1758,7 @@ export class QuicksignService {
 		try {
 			return await this.dc.getEditDraftProjectLink({ token, projectUuid })
 		} catch (editLinkError) {
-			const editMsg =
-				editLinkError instanceof Error ? editLinkError.message : String(editLinkError)
+			const editMsg = editLinkError instanceof Error ? editLinkError.message : String(editLinkError)
 			this.log.warn(
 				`Pre-signed DC project /link failed for ${projectUuid.slice(0, 8)}…: ${editMsg.slice(0, 200)}`
 			)

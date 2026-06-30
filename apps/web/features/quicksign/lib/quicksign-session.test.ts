@@ -31,10 +31,7 @@ describe("resolveIenReviewWizardStep", () => {
 
 	it("routes pre-signed review with DC uuid to create_meeting", () => {
 		expect(
-			resolveIenReviewWizardStep(
-				stubProject({ doconchainProjectUuid: "dc-uuid" }),
-				"pre_signed"
-			)
+			resolveIenReviewWizardStep(stubProject({ doconchainProjectUuid: "dc-uuid" }), "pre_signed")
 		).toBe("create_meeting")
 	})
 })

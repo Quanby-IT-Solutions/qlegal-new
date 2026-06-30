@@ -87,9 +87,9 @@ export class DoconchainProjectProvisionService {
 			| "meeting.upload"
 			| "quicksign.createProject"
 			| "quicksign.retryDcProject"
-		| "quicksign.initiateSigningProject"
-		| "quicksign.recreateForPlot"
-		| "quicksign.applyPresignedSeal"
+			| "quicksign.initiateSigningProject"
+			| "quicksign.recreateForPlot"
+			| "quicksign.applyPresignedSeal"
 		/** Meeting sessions: defer ENP as signer until explicit add-signers (correct DC order). */
 		creatorAsViewer?: boolean
 	}): Promise<string> {

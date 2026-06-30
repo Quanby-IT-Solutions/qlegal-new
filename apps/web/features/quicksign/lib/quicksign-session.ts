@@ -1,8 +1,4 @@
-import type {
-	DocumentReviewQuicksignQueue,
-	QuicksignProject,
-	SigningMode,
-} from "@repo/contracts"
+import type { DocumentReviewQuicksignQueue, QuicksignProject, SigningMode } from "@repo/contracts"
 
 import {
 	createInitialQuickSignState,
