@@ -98,7 +98,7 @@ export class MeetingEnbSigningService {
 			return this.buildStatus(apt, ctx.userId)
 		}
 
-		await this.assertAllDocumentsNotarized(apt.id, apt.enpUserId)
+		await this.assertAllMeetingDocumentsSigned(apt.id, apt.enpUserId)
 
 		const now = new Date()
 		if (apt.enbSigningStatus === "not_started") {
@@ -567,7 +567,12 @@ export class MeetingEnbSigningService {
 		}
 	}
 
-	private async assertAllDocumentsNotarized(appointmentId: string, enpUserId: string) {
+	/**
+	 * REN meeting sessions track live signing in `meeting_signature_requests`.
+	 * `quicksign_projects` rows here are DocOnChain backing storage for the meeting — not the
+	 * standalone IEN QuickSign product queue.
+	 */
+	private async assertAllMeetingDocumentsSigned(appointmentId: string, enpUserId: string) {
 		const docs = await db
 			.select({ fileObjectId: appointmentDocuments.fileObjectId })
 			.from(appointmentDocuments)
@@ -581,42 +586,101 @@ export class MeetingEnbSigningService {
 		}
 
 		for (const doc of notarizable) {
-			if (await isPreSignedMeetingDocument(appointmentId, doc.fileObjectId)) {
-				await ensurePreSignedMeetingQuicksignRow(enpUserId, appointmentId, doc.fileObjectId)
+			const fileObjectId = doc.fileObjectId!
+			if (await isPreSignedMeetingDocument(appointmentId, fileObjectId)) {
+				await ensurePreSignedMeetingQuicksignRow(enpUserId, appointmentId, fileObjectId)
 				continue
 			}
 
-			let [qs] = await db
-				.select({ status: quicksignProjects.status })
-				.from(quicksignProjects)
-				.where(
-					and(
-						eq(quicksignProjects.appointmentId, appointmentId),
-						eq(quicksignProjects.documentFileObjectId, doc.fileObjectId)
-					)
-				)
-				.limit(1)
-
-			if (!qs) {
-				;[qs] = await db
-					.select({ status: quicksignProjects.status })
-					.from(quicksignProjects)
-					.where(
-						and(
-							eq(quicksignProjects.enpUserId, enpUserId),
-							eq(quicksignProjects.documentFileObjectId, doc.fileObjectId)
-						)
-					)
-					.orderBy(desc(quicksignProjects.createdAt))
-					.limit(1)
-			}
-
-			if (!qs || qs.status !== "completed") {
+			const signaturesComplete = await this.areMeetingSignaturesComplete(
+				appointmentId,
+				fileObjectId
+			)
+			if (!signaturesComplete) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "All documents must be fully notarized before ENB signing can begin",
 				})
 			}
+
+			await this.healMeetingDoconchainProjectCompleted(enpUserId, fileObjectId, appointmentId)
 		}
+	}
+
+	/** Keep DocOnChain project row in sync after REN meeting signing finishes (registry / PDF jobs). */
+	private async healMeetingDoconchainProjectCompleted(
+		enpUserId: string,
+		documentId: string,
+		appointmentId: string
+	) {
+		const qs = await this.loadMeetingDoconchainProject(enpUserId, documentId, appointmentId)
+		if (!qs?.id || qs.status === "completed") return
+
+		const now = new Date()
+		await db
+			.update(quicksignProjects)
+			.set({ status: "completed", completedAt: now, updatedAt: now })
+			.where(eq(quicksignProjects.id, qs.id))
+	}
+
+	private async loadMeetingDoconchainProject(
+		enpUserId: string,
+		documentId: string,
+		appointmentId: string
+	) {
+		const [byAppointmentDoc] = await db
+			.select({ id: quicksignProjects.id, status: quicksignProjects.status })
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.appointmentId, appointmentId),
+					eq(quicksignProjects.documentFileObjectId, documentId)
+				)
+			)
+			.limit(1)
+		if (byAppointmentDoc) return byAppointmentDoc
+
+		const [byAppointment] = await db
+			.select({
+				id: quicksignProjects.id,
+				status: quicksignProjects.status,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
+			})
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.appointmentId, appointmentId))
+			.orderBy(desc(quicksignProjects.createdAt))
+			.limit(1)
+		if (byAppointment?.documentFileObjectId === documentId) {
+			return { id: byAppointment.id, status: byAppointment.status }
+		}
+
+		const [row] = await db
+			.select({ id: quicksignProjects.id, status: quicksignProjects.status })
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.enpUserId, enpUserId),
+					eq(quicksignProjects.documentFileObjectId, documentId)
+				)
+			)
+			.orderBy(desc(quicksignProjects.createdAt))
+			.limit(1)
+		return row
+	}
+
+	private async areMeetingSignaturesComplete(
+		appointmentId: string,
+		documentFileObjectId: string
+	): Promise<boolean> {
+		const rows = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileObjectId)
+				)
+			)
+		return rows.length > 0 && rows.every(r => r.status === "signed")
 	}
 
 	private async loadAppointmentForMeeting(ctx: QlegalSessionContext | null, meetingId: string) {

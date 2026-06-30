@@ -29,6 +29,7 @@ import {
 	expireEnpIdentityIfNeeded,
 	expireIdentityIfGovernmentIdExpired,
 } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+import { reconcileStaleIdentityFailure } from "@/modules/v1/auth-profile/lib/reconcile-stale-identity-failure"
 import {
 	deriveGovernmentIdValidation,
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
@@ -423,6 +424,17 @@ export class AuthProfileService {
 		}
 		if (clientRow) {
 			await expireClientIdentityIfNeeded(userId)
+			;[clientRow] = await db
+				.select()
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, userId))
+				.limit(1)
+		}
+		await reconcileStaleIdentityFailure(userId)
+		if (enpRow) {
+			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		}
+		if (clientRow) {
 			;[clientRow] = await db
 				.select()
 				.from(clientProfiles)

@@ -441,6 +441,7 @@ export class QuicksignService {
 				fileObjectId: input.documentFileId,
 				documentName: input.title,
 				logContext: "quicksign.createProject",
+				stampLayout: (input.signingMode ?? "live") === "pre_signed" ? "presigned" : "live",
 			})
 			const signingMode = input.signingMode ?? "live"
 			const [updated] = await db
@@ -559,6 +560,7 @@ export class QuicksignService {
 				fileObjectId: input.meetingFileObjectId,
 				documentName: input.title,
 				logContext: "meeting.upload",
+				stampLayout: signingMode === "pre_signed" ? "presigned" : "live",
 			})
 
 			if (existingQs) {
@@ -625,6 +627,7 @@ export class QuicksignService {
 				fileObjectId: row.documentFileObjectId,
 				documentName: row.title,
 				logContext: "quicksign.retryDcProject",
+				stampLayout: row.signingMode === "pre_signed" ? "presigned" : "live",
 			})
 			const [updated] = await db
 				.update(quicksignProjects)
@@ -641,6 +644,107 @@ export class QuicksignService {
 			const msg = e instanceof Error ? e.message : String(e)
 			throwQuicksign("DC_PROJECT_CREATE_FAILED", `Retry failed: ${msg.slice(0, 280)}`)
 		}
+	}
+
+	/**
+	 * IEN pre-signed QuickSign: upload PDF to DocOnChain with notarial seal metadata.
+	 * Uses the standard create-project flow (ENP as owner). Principal is added as Viewer so DC
+	 * can complete seal/certificate without live plotting or principal signing.
+	 */
+	async applyPresignedDoconchainSeal(ctx: QlegalSessionContext | null, id: string) {
+		ctx = await this.assertEnp(ctx)
+		await this.assertCommissionForNotarialActs(ctx)
+		const subOrgIds = await this.resolveSubOrgIds(ctx)
+		const row = await this.loadProjectForEnp(id, ctx.userId)
+		if (row.signingMode !== "pre_signed") {
+			throwQuicksign(
+				"INVALID_STATE",
+				"Notarial seal application is only available for pre-signed documents"
+			)
+		}
+		await this.assertQsDocumentFile(row.documentFileObjectId, ctx.userId, subOrgIds)
+
+		const enpRow = await this.loadEnpRow(ctx.userId)
+		if (!enpRow?.email?.trim()) {
+			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required" })
+		}
+		const enpEmail = enpRow.email.trim()
+
+		const now = new Date()
+		let projectUuid = row.doconchainProjectUuid?.trim() ?? ""
+		const signers = await this.loadSigners(id)
+		const principal = this.getPrincipalSigner(signers)
+
+		if (!projectUuid) {
+			try {
+				projectUuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
+					enpUserId: ctx.userId,
+					subOrgIds,
+					sessionMode: "in_person",
+					fileObjectId: row.documentFileObjectId,
+					documentName: row.title,
+					logContext: "quicksign.applyPresignedSeal",
+					creatorAsViewer: false,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				throwQuicksign("DC_PROJECT_CREATE_FAILED", `Could not apply notarial seal: ${msg.slice(0, 280)}`)
+			}
+
+			const [updated] = await db
+				.update(quicksignProjects)
+				.set({
+					doconchainProjectUuid: projectUuid,
+					status: "pending_signatures",
+					plotCompletedAt: now,
+					updatedAt: now,
+				})
+				.where(eq(quicksignProjects.id, id))
+				.returning()
+			if (!updated) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "QuickSign update failed" })
+			}
+
+			if (principal) {
+				try {
+					const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: true })
+					await this.dc.addSigner({
+						token,
+						projectUuid,
+						email: principal.email,
+						firstName: principal.firstName,
+						lastName: principal.lastName,
+						sequence: 1,
+						signerType: "GUEST",
+						signerRole: "Viewer",
+					})
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.warn(
+						`Pre-signed seal: could not add principal as DocOnChain viewer on project ${id}: ${msg.slice(0, 220)}`
+					)
+				}
+			}
+		}
+
+		let viewerUrl: string
+		try {
+			viewerUrl = await this.mintPresignedDoconchainAccessLink(projectUuid, enpEmail)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			throwQuicksign(
+				"INVALID_STATE",
+				`DocOnChain project created but project link could not be opened: ${msg.slice(0, 240)}`
+			)
+		}
+
+		const [fresh] = await db
+			.select()
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, id))
+			.limit(1)
+		const shaped = await this.shapeProject(fresh ?? row, signers)
+		return { project: shaped, viewerUrl }
 	}
 
 	async addSigner(
@@ -1000,6 +1104,7 @@ export class QuicksignService {
 			fileObjectId: row.documentFileObjectId,
 			documentName: row.title,
 			logContext,
+			stampLayout: "live",
 			// Match REN meeting: ENP is a Signer on the project (not Viewer/creator-only).
 			creatorAsViewer: false,
 		})
@@ -1636,6 +1741,28 @@ export class QuicksignService {
 		const principal = signers.find(s => s.role === "principal")
 		if (principal) return principal
 		return signers.find(s => s.role !== "witness" && s.role !== "notary")
+	}
+
+	/**
+	 * Pre-signed IEN: open DocOnChain project workspace (not `/link/generate` signing URL).
+	 * Signing links require a Signer role; seal completion uses the project `/link` endpoint.
+	 */
+	private async mintPresignedDoconchainAccessLink(
+		projectUuid: string,
+		enpEmail: string
+	): Promise<string> {
+		const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: true })
+		try {
+			return await this.dc.getEditDraftProjectLink({ token, projectUuid })
+		} catch (editLinkError) {
+			const editMsg =
+				editLinkError instanceof Error ? editLinkError.message : String(editLinkError)
+			this.log.warn(
+				`Pre-signed DC project /link failed for ${projectUuid.slice(0, 8)}…: ${editMsg.slice(0, 200)}`
+			)
+		}
+
+		return await this.dc.getSignLink({ token, projectUuid, email: enpEmail })
 	}
 
 	private getWitnessSigners(signers: SignerRow[]): SignerRow[] {

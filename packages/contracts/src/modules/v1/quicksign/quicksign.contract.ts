@@ -9,6 +9,7 @@ import {
 import {
 	CreateQuicksignProjectSchema,
 	QuicksignAddSignerSchema,
+	QuicksignApplyPresignedSealResponseSchema,
 	QuicksignFinalizeResponseSchema,
 	QuicksignFinalizeSchema,
 	QuicksignIdSchema,
@@ -92,6 +93,17 @@ export const quicksignContract = {
 		})
 		.input(QuicksignIdSchema)
 		.output(QuicksignProjectSchema),
+
+	/** IEN pre-signed: create DocOnChain project with notarial seal (viewer flow, no live signing). */
+	applyPresignedSeal: oc
+		.route({
+			method: "POST",
+			path: "/quicksign/{id}/apply-presigned-seal",
+			summary: "Apply DocOnChain notarial seal and certificate for a pre-signed document",
+			tags: ["QuickSign"],
+		})
+		.input(QuicksignIdSchema)
+		.output(QuicksignApplyPresignedSealResponseSchema),
 
 	recordIenAttestation: oc
 		.route({

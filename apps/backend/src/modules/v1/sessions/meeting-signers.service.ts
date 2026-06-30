@@ -462,7 +462,9 @@ export class MeetingSignersService {
 
 		if (completed && qs?.id) {
 			const quicksignProjectId = qs.id
-			if (projectUuid && qs.status !== "completed") {
+			// REN meeting: all signers done in meeting_signature_requests — mark the linked
+			// DocOnChain project complete (not the standalone IEN QuickSign queue).
+			if (qs.status !== "completed") {
 				const now = new Date()
 				await db
 					.update(quicksignProjects)
@@ -1609,6 +1611,7 @@ export class MeetingSignersService {
 			documentName,
 			sessionMode: args.apt.sessionMode,
 			logContext: "meeting.upload",
+			stampLayout: "live",
 			creatorAsViewer: false,
 		})
 

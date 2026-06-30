@@ -94,6 +94,23 @@ export function useRetryQuicksignDcProjectMutation() {
 	})
 }
 
+export function useApplyPresignedQuicksignSealMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) =>
+			(orpcClient as any).quicksign.applyPresignedSeal({ id }) as Promise<{
+				project: unknown
+				viewerUrl: string
+			}>,
+		onSuccess: async (_data, id) => {
+			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			await queryClient.invalidateQueries({
+				queryKey: api.quicksign.get.key({ input: { id } }),
+			})
+		},
+	})
+}
+
 export function useInitiateQuicksignSigningMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({

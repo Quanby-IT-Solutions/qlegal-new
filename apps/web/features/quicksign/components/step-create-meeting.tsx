@@ -46,7 +46,7 @@ import {
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
-import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
+import { useApplyPresignedQuicksignSealMutation, useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
 
 import {
 	NOTARIZATION_TYPE_OPTIONS,
@@ -155,6 +155,8 @@ export function StepCreateMeeting({
 	const [copied, setCopied] = React.useState<"client" | "sign" | null>(null)
 	const [enpAcknowledged, setEnpAcknowledged] = React.useState(false)
 	const [attestError, setAttestError] = React.useState<string | null>(null)
+	const [presignedViewerUrl, setPresignedViewerUrl] = React.useState<string | null>(null)
+	const applyPresignedSeal = useApplyPresignedQuicksignSealMutation()
 
 	// In-person QuickSign is an IEN act: the ENP must record their notarial certification
 	// before signing links are sent. This applies to any in-person session, not only the
@@ -203,8 +205,25 @@ export function StepCreateMeeting({
 	}
 
 	const projectQuery = useQuicksignProjectQuery(quicksignProjectId, {
-		enabled: meetingCreated && Boolean(quicksignProjectId),
+		enabled:
+			Boolean(quicksignProjectId) &&
+			(meetingCreated || (signingMode === "pre_signed" && !meetingCreated)),
 	})
+	const project = projectQuery.data as QuicksignProject | undefined
+	const dcProjectReady = Boolean(project?.doconchainProjectUuid?.trim())
+	const presignedSealReady = dcProjectReady || Boolean(presignedViewerUrl)
+
+	async function handleApplyPresignedSeal() {
+		if (!quicksignProjectId) return
+		setAttestError(null)
+		try {
+			const result = await applyPresignedSeal.mutateAsync(quicksignProjectId)
+			setPresignedViewerUrl(result.viewerUrl)
+			toast.success("DocOnChain project created. Open DocOnChain to finalize the seal and certificate.")
+		} catch (e) {
+			setAttestError(getOrpcMutationErrorMessage(e))
+		}
+	}
 
 	const meetingSignersQ = useListMeetingDocumentSignersQuery(
 		meetingCreated ? (appointmentId ?? undefined) : undefined,
@@ -214,7 +233,6 @@ export function StepCreateMeeting({
 	const appointmentQ = useAppointmentQuery(
 		meetingCreated ? (appointmentId ?? undefined) : undefined
 	)
-	const project = projectQuery.data as QuicksignProject | undefined
 	const meetingSigners = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 
 	const allSignersSigned =
@@ -802,11 +820,58 @@ export function StepCreateMeeting({
 
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					{isPreSigned
-						? "No DocOnChain live document signing is required. After you create the session, sign the notarial book to finish this act."
+						? "Apply the notarial seal and certificate in DocOnChain, then create the in-person session for notarial book signing. No live plotting or document signing is required."
 						: ienFromReview
 							? "Signing links are sent in order: the principal first, then each witness, then you (ENP). The principal must already have a client account with the email from document review."
 							: "The principal signs first, then witnesses (if any), then you complete notary signing. Each party receives their signing link by email when it is their turn."}
 				</p>
+
+				{isPreSigned && ienFromReview ? (
+					<div className="bg-muted/40 space-y-1 rounded-lg border p-3 text-sm">
+						<p className="font-medium">{documentTitle || "Pre-signed document"}</p>
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							This file was uploaded during document review. It is already signed by the principal —
+							you do not need to upload it again.
+						</p>
+					</div>
+				) : null}
+
+				{isPreSigned && !presignedSealReady ? (
+					<Button
+						type="button"
+						className="w-full"
+						disabled={applyPresignedSeal.isPending || !quicksignProjectId}
+						onClick={() => void handleApplyPresignedSeal()}
+					>
+						{applyPresignedSeal.isPending && <Spinner className="mr-2" />}
+						Apply document seal and certificate
+					</Button>
+				) : null}
+
+				{isPreSigned && presignedSealReady ? (
+					<div className="space-y-2 rounded-lg border border-green-500/30 bg-green-500/5 p-3">
+						<p className="text-sm font-medium text-green-700 dark:text-green-400">
+							Notarial seal project ready
+						</p>
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							Open DocOnChain to finalize the electronic notarial seal and certificate of
+							completion. No plotting or live principal signing is required in QLegal — the
+							document was already signed during document review.
+						</p>
+						{presignedViewerUrl ? (
+							<Button
+								type="button"
+								variant="outline"
+								className="w-full"
+								onClick={() =>
+									window.open(presignedViewerUrl, "_blank", "noopener,noreferrer")
+								}
+							>
+								Open DocOnChain
+							</Button>
+						) : null}
+					</div>
+				) : null}
 
 				{requiresEnpAttestation && !enpAlreadyAttested ? (
 					<IenAttestationPrompt
@@ -838,7 +903,12 @@ export function StepCreateMeeting({
 					<Button
 						onClick={() => void handleSendForSigning()}
 						disabled={
-							isLoading || recordEnpAttestation.isPending || !signerEmail || !enpAttestationReady
+							isLoading ||
+							recordEnpAttestation.isPending ||
+							applyPresignedSeal.isPending ||
+							!signerEmail ||
+							!enpAttestationReady ||
+							(isPreSigned && !presignedSealReady)
 						}
 					>
 						{(isLoading || recordEnpAttestation.isPending) && <Spinner className="mr-2" />}
