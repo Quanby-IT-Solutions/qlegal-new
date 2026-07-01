@@ -162,6 +162,10 @@ jest.mock("@/services/doconchain/generate-sign-link", () => ({
 	generateDoconchainSignLink: jest.fn().mockResolvedValue("https://app.test/sign"),
 }))
 
+jest.mock("@/services/doconchain/generate-plot-link", () => ({
+	generateDoconchainPlotLink: jest.fn().mockResolvedValue("https://app.test/plot"),
+}))
+
 jest.mock("@/services/email/email-adapter", () => ({
 	EMAIL_ADAPTER: Symbol("EMAIL_ADAPTER"),
 }))
@@ -643,6 +647,12 @@ describe("QuicksignService", () => {
 				appointmentId: "apt-existing",
 				signingMode: "pre_signed",
 			})
+			jest.spyOn(service as any, "resolveReviewClientContextForProject").mockResolvedValue({
+				email: "client@example.com",
+				firstName: "Priya",
+				lastName: "Client",
+				clientUserId: "client-1",
+			})
 			mockSelectLimitRows([{ clientUserId: "client-1" }])
 
 			const result = await service.finalize(ctx, {
@@ -656,8 +666,10 @@ describe("QuicksignService", () => {
 			expect(
 				meetingSigners.ensureMeetingSignatureRequestsForQuicksignDocument
 			).toHaveBeenCalledWith("apt-existing", "file-1", "enp-1", "client-1")
-			expect(result.signDocumentUrl).toBe("https://app.test/appointments/apt-existing/lobby")
-			expect(result.clientSignDocumentUrl).toBe(result.signDocumentUrl)
+			expect(result.signDocumentUrl).toBe("https://app.test/ien/apt-existing/file-1/enp")
+			expect(result.clientSignDocumentUrl).toBe(
+				"https://app.test/appointments/apt-existing/lobby"
+			)
 			expect(result.enpSignDocumentUrl).toBe(result.signDocumentUrl)
 		})
 	})
