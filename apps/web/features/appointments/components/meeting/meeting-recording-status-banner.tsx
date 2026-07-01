@@ -16,17 +16,10 @@ function formatElapsed(totalSeconds: number) {
 }
 
 /** Live elapsed timer for participants while someone else is recording the session. */
-export function MeetingRecordingStatusBanner({
-	sessionRoomId,
-	selfUserId,
-}: {
-	sessionRoomId: string
-	selfUserId?: string | null
-}) {
+export function MeetingRecordingStatusBanner({ sessionRoomId }: { sessionRoomId: string }) {
 	const [active, setActive] = React.useState(false)
 	const [startedAtMs, setStartedAtMs] = React.useState<number | null>(null)
 	const [elapsed, setElapsed] = React.useState(0)
-	const [recorderUserId, setRecorderUserId] = React.useState<string | null>(null)
 
 	React.useEffect(() => {
 		const off = subscribeQlegalEvent("session:recording-notice", payload => {
@@ -36,19 +29,16 @@ export function MeetingRecordingStatusBanner({
 				setActive(true)
 				setStartedAtMs(null)
 				setElapsed(0)
-				setRecorderUserId(notice.senderUserId ?? null)
 			}
 			if (notice.status === "acknowledged") {
 				const parsed = notice.startedAt ? Date.parse(notice.startedAt) : Number.NaN
 				setStartedAtMs(Number.isFinite(parsed) ? parsed : Date.now())
 				setActive(true)
-				setRecorderUserId(notice.senderUserId ?? null)
 			}
 			if (notice.status === "stopped") {
 				setActive(false)
 				setStartedAtMs(null)
 				setElapsed(0)
-				setRecorderUserId(null)
 			}
 		})
 		return () => off()
@@ -63,7 +53,6 @@ export function MeetingRecordingStatusBanner({
 	}, [active, startedAtMs])
 
 	if (!active) return null
-	if (recorderUserId && selfUserId && recorderUserId === selfUserId) return null
 
 	return (
 		<span

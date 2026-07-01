@@ -57,9 +57,9 @@ type SessionParticipantInfo = {
 type SessionRecordingNoticePayload = {
 	sessionRoomId: string
 	status: "started" | "acknowledged" | "stopped"
-	senderUserId: string
-	senderRole: SessionParticipantInfo["role"]
-	senderDisplayName: string
+	senderUserId?: string
+	senderRole?: SessionParticipantInfo["role"]
+	senderDisplayName?: string
 	startedAt?: string
 }
 
@@ -167,6 +167,25 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		const activeRecording = this.activeRecordingNotices.get(parsed.data.roomId)
 		if (activeRecording) {
 			client.emit("session:recording-notice", activeRecording)
+		} else {
+			const [room] = await db
+				.select({
+					recordingEgressId: sessionRooms.recordingEgressId,
+					recordingStartedAt: sessionRooms.recordingStartedAt,
+					recordingStoppedAt: sessionRooms.recordingStoppedAt,
+				})
+				.from(sessionRooms)
+				.where(eq(sessionRooms.id, parsed.data.roomId))
+				.limit(1)
+			if (room?.recordingEgressId && !room.recordingStoppedAt) {
+				client.emit("session:recording-notice", {
+					sessionRoomId: parsed.data.roomId,
+					status: "acknowledged",
+					startedAt: room.recordingStartedAt?.toISOString(),
+					senderRole: "enp",
+					senderDisplayName: "Electronic Notary Public",
+				} satisfies SessionRecordingNoticePayload)
+			}
 		}
 	}
 
