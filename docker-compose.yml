@@ -24,8 +24,9 @@ services:
         - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
         - NEXT_PUBLIC_API_VERSION=${NEXT_PUBLIC_API_VERSION}
         - NEXT_PUBLIC_ENABLE_LMS_INTEGRATION=${NEXT_PUBLIC_ENABLE_LMS_INTEGRATION:-true}
+        - NEXT_PUBLIC_WS
     container_name: turbo-template-web
-    ports:
+    ports:_ORIGIN=${NEXT_PUBLIC_WS_ORIGIN:-}
       - "3001:3001"
     environment:
       # Server Configuration
