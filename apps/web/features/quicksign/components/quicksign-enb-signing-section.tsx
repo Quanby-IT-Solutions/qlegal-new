@@ -286,7 +286,10 @@ export function QuicksignEnbSigningSection({
 
 						{enbSigningStatus === "active" && !enbSigningComplete
 							? participants.map(participant => (
-									<div key={participant.key} className="bg-muted/20 space-y-2.5 rounded-lg border p-3">
+									<div
+										key={participant.key}
+										className="bg-muted/20 space-y-2.5 rounded-lg border p-3"
+									>
 										<div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
 											<p className="text-sm font-medium">
 												{participant.role === "witness" ? "Witness" : "Principal"}:{" "}

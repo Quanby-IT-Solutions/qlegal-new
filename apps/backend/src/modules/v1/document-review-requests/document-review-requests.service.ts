@@ -48,6 +48,7 @@ import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
+import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { QuicksignService } from "../quicksign/quicksign.service"
 import {
@@ -656,6 +657,7 @@ export class DocumentReviewRequestsService {
 					quoteAppointmentId,
 					primaryNotarizationType
 				)
+				await pruneOrphanAppointmentDocumentLinks(quoteAppointmentId)
 				const now = new Date()
 				await db
 					.update(documentReviewRequests)
@@ -706,6 +708,19 @@ export class DocumentReviewRequestsService {
 
 		const enpCtx = await this.buildEnpSessionContext(enpUserId)
 		const now = new Date()
+
+		let paidQuoteAppointmentId: string | null = null
+		if (feeTotal > 0) {
+			paidQuoteAppointmentId = await this.ensureQuoteAppointmentForRow(row)
+			await db
+				.update(appointments)
+				.set({
+					scheduledAt,
+					updatedAt: now,
+				})
+				.where(eq(appointments.id, paidQuoteAppointmentId))
+		}
+
 		await db
 			.update(documentReviewRequests)
 			.set({ quoteScheduledAt: scheduledAt, updatedAt: now })
@@ -717,11 +732,39 @@ export class DocumentReviewRequestsService {
 			notarizationType: primaryNotarizationType,
 		})
 
+		if (paidQuoteAppointmentId) {
+			await db
+				.update(documentReviewRequests)
+				.set({
+					approvedAppointmentId: paidQuoteAppointmentId,
+					updatedAt: now,
+				})
+				.where(eq(documentReviewRequests.id, row.id))
+
+			this.events.emitToUser(row.clientUserId, "appointments:updated", {
+				appointmentId: paidQuoteAppointmentId,
+				status: "confirmed",
+			})
+		}
+
 		this.events.emitToUser(enpUserId, "document-review:updated", {
 			reviewRequestId: row.id,
 			status: "approved",
 			quicksignProjectId: result.quicksign?.quicksignProjectId,
+			...(paidQuoteAppointmentId ? { appointmentId: paidQuoteAppointmentId } : {}),
 		})
+
+		if (paidQuoteAppointmentId) {
+			const [approvedRow] = await db
+				.select()
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.id, row.id))
+				.limit(1)
+			if (approvedRow) {
+				const response = await this.buildAcceptQuoteResponseForApproved(approvedRow)
+				return { ...response, quicksign: result.quicksign }
+			}
+		}
 
 		return {
 			reviewRequest: result.reviewRequest,
@@ -1096,8 +1139,10 @@ export class DocumentReviewRequestsService {
 			enpCtx,
 			row,
 			meetingFileLinks,
-			input.notarizationType
+			input.notarizationType,
+			createdAppt.id
 		)
+		await pruneOrphanAppointmentDocumentLinks(createdAppt.id)
 
 		const [updated] = await db
 			.update(documentReviewRequests)
@@ -1527,7 +1572,8 @@ export class DocumentReviewRequestsService {
 			displayName: string | null
 			notarizationType?: ApproveDocumentReviewRequest["notarizationType"] | null
 		}[],
-		defaultNotarizationType: ApproveDocumentReviewRequest["notarizationType"]
+		defaultNotarizationType: ApproveDocumentReviewRequest["notarizationType"],
+		appointmentId?: string | null
 	): Promise<string | null> {
 		if (row.signingMode !== "pre_signed") return null
 
@@ -1544,6 +1590,7 @@ export class DocumentReviewRequestsService {
 				notarizationType,
 				sessionMode: "remote",
 				signingMode,
+				appointmentId: appointmentId ?? undefined,
 			})
 
 			if (!firstProjectId) firstProjectId = projectId
@@ -1597,7 +1644,8 @@ export class DocumentReviewRequestsService {
 			ctx,
 			row,
 			meetingFileLinks,
-			defaultNotarizationType
+			defaultNotarizationType,
+			appointmentId
 		)
 	}
 
@@ -1914,6 +1962,9 @@ export class DocumentReviewRequestsService {
 				.where(eq(appointments.id, row.quoteAppointmentId))
 				.limit(1)
 			if (existing && (existing.status === "quote_sent" || existing.status === "confirmed")) {
+				if (row.sessionMode === "in_person") {
+					await pruneOrphanAppointmentDocumentLinks(existing.id)
+				}
 				return existing.id
 			}
 		}
@@ -1935,27 +1986,31 @@ export class DocumentReviewRequestsService {
 			"acknowledgment"
 		const scheduledAt = resolveQuoteAppointmentPlaceholderSlot(row)
 		const now = new Date()
+		const isInPersonQuote = row.sessionMode === "in_person"
 
-		const meetingFileLinks = await Promise.all(
-			fileLinks.map(async f => {
-				const s3Key = (
-					await db
-						.select({ s3Key: fileObjects.s3Key })
-						.from(fileObjects)
-						.where(eq(fileObjects.id, f.fileObjectId))
-						.limit(1)
-				)[0]?.s3Key
-				const displayName =
-					f.displayName?.trim() || (s3Key ? fileNameFromS3Key(s3Key) : "document.pdf")
-				const { fileObjectId } = await this.files.copyReviewAttachmentToMeetingDocument({
-					sourceFileId: f.fileObjectId,
-					enpUserId,
-					subOrgId,
-					displayName,
-				})
-				return { ...f, fileObjectId, displayName }
-			})
-		)
+		/** IEN quote appointments are payment shells; QuickSign attaches the signed PDF at session finalize. */
+		const meetingFileLinks = isInPersonQuote
+			? []
+			: await Promise.all(
+					fileLinks.map(async f => {
+						const s3Key = (
+							await db
+								.select({ s3Key: fileObjects.s3Key })
+								.from(fileObjects)
+								.where(eq(fileObjects.id, f.fileObjectId))
+								.limit(1)
+						)[0]?.s3Key
+						const displayName =
+							f.displayName?.trim() || (s3Key ? fileNameFromS3Key(s3Key) : "document.pdf")
+						const { fileObjectId } = await this.files.copyReviewAttachmentToMeetingDocument({
+							sourceFileId: f.fileObjectId,
+							enpUserId,
+							subOrgId,
+							displayName,
+						})
+						return { ...f, fileObjectId, displayName }
+					})
+				)
 
 		const [createdAppt] = await db
 			.insert(appointments)

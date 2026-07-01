@@ -49,9 +49,7 @@ import { useIenEnpSignCompletion } from "@/features/appointments/api/use-ien-enp
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
-import {
-	useQuicksignProjectQuery,
-} from "@/features/quicksign/api/quicksign.hooks"
+import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
 
 import {
 	NOTARIZATION_TYPE_OPTIONS,
@@ -309,10 +307,7 @@ export function StepCreateMeeting({
 					.every(s => s.status === "signed") ?? false)
 
 	const enpTurnReady =
-		isIenSession &&
-		!signingComplete &&
-		!enpHasSigned &&
-		(isPreSigned || priorSignersCompleteForEnp)
+		isIenSession && !signingComplete && !enpHasSigned && (isPreSigned || priorSignersCompleteForEnp)
 
 	const prevPrincipalSignedRef = React.useRef(principalHasSigned)
 	React.useEffect(() => {
@@ -388,8 +383,8 @@ export function StepCreateMeeting({
 					<CardDescription className="text-sm leading-snug">
 						{isPreSigned ? (
 							<>
-								Project <strong>{projectRef}</strong> — principal already signed. Sign as notary in
-								DocOnChain to apply the seal and certificate.
+								Project <strong>{projectRef}</strong> — principal already signed. Sign as notary to
+								apply the seal and certificate.
 							</>
 						) : isIenSession ? (
 							<>
@@ -450,18 +445,20 @@ export function StepCreateMeeting({
 													</>
 												) : isIenSession ? (
 													<>
-														Waiting for <strong className="text-foreground">{principalLabel}</strong>
-														. Notary link unlocks after they finish.
+														Waiting for{" "}
+														<strong className="text-foreground">{principalLabel}</strong>. Notary
+														link unlocks after they finish.
 													</>
 												) : (
 													<>
-														Waiting for <strong className="text-foreground">{principalLabel}</strong>{" "}
-														to sign via email invite.
+														Waiting for{" "}
+														<strong className="text-foreground">{principalLabel}</strong> to sign
+														via email invite.
 													</>
 												)}
 											</p>
 										) : null}
-										{projectQuery.isFetching ? (
+										{projectQuery.isLoading ? (
 											<p className="text-muted-foreground text-xs">Checking status…</p>
 										) : null}
 									</div>
@@ -481,7 +478,7 @@ export function StepCreateMeeting({
 					{isPreSigned && !canAccessNotarizedDocument ? (
 						<div className="space-y-3">
 							<div
-								className="flex items-start gap-2.5 rounded-lg border border-primary/30 bg-primary/5 p-3"
+								className="border-primary/30 bg-primary/5 flex items-start gap-2.5 rounded-lg border p-3"
 								role="status"
 							>
 								<HugeiconsIcon
@@ -513,8 +510,8 @@ export function StepCreateMeeting({
 									<p className="text-sm font-medium">Notary signing</p>
 									<p className="text-muted-foreground text-xs leading-relaxed">
 										{enpHasSigned
-											? "Notary signature recorded — waiting for DocOnChain to seal the document…"
-											: "Use the button below to sign as notary in DocOnChain and apply the seal and certificate."}
+											? "Notary signature recorded — waiting to seal the document…"
+											: "Use the button below to sign as notary and apply the seal and certificate."}
 									</p>
 								</div>
 							</div>
@@ -526,11 +523,7 @@ export function StepCreateMeeting({
 								const witnessSigned = witness.status === "signed"
 								const showWitnessHandoff = principalHasSigned && !witnessSigned
 								return (
-									<div
-										key={witness.userId}
-										className="rounded-lg border p-3"
-										role="status"
-									>
+									<div key={witness.userId} className="rounded-lg border p-3" role="status">
 										<div className="flex items-start gap-2.5">
 											<HugeiconsIcon
 												icon={witnessSigned ? CheckmarkCircle02Icon : Loading03Icon}
@@ -601,7 +594,7 @@ export function StepCreateMeeting({
 										<p className="text-xs font-medium">Notary signing</p>
 										<p className="text-muted-foreground text-[11px] leading-snug">
 											{enpHasSigned
-												? "Notary signature recorded — waiting for DocOnChain to seal…"
+												? "Notary signature recorded — waiting to seal…"
 												: "Complete your notary signature using the button below."}
 										</p>
 									</div>
@@ -630,7 +623,7 @@ export function StepCreateMeeting({
 											? " Complete notarization below for notarial book signing."
 											: registrySynced
 												? " Added to your notarial registry."
-												: " Registry entry pending DocOnChain finalization."}
+												: " Registry entry pending finalization."}
 									</p>
 								</div>
 								<QuicksignNotarizedPdfActions
@@ -660,7 +653,7 @@ export function StepCreateMeeting({
 								<p className="text-xs font-medium">Notary signing</p>
 								<p className="text-muted-foreground text-[11px] leading-snug">
 									{enpHasSigned
-										? "Notary signature recorded — waiting for DocOnChain to seal…"
+										? "Notary signature recorded — waiting to seal…"
 										: "Complete your notary signature using the button below."}
 								</p>
 							</div>
@@ -783,10 +776,8 @@ export function StepCreateMeeting({
 									title={
 										enpHasSigned
 											? "You have already signed as notary"
-											: isPreSigned
-												? "Verify liveness and location, then open your notary signing session in DocOnChain"
-												: priorSignersCompleteForEnp
-												? "Verify liveness and location, then open your notary signing session in DocOnChain"
+											: isPreSigned || priorSignersCompleteForEnp
+												? "Verify liveness and location, then open your notary signing session"
 												: witnessSignerRows.length > 0
 													? "Available after the principal and all witnesses finish signing"
 													: "Available after the principal finishes signing"
@@ -814,17 +805,6 @@ export function StepCreateMeeting({
 								</Button>
 							</motion.div>
 						</AnimatePresence>
-					) : null}
-
-					{isPreSigned && !enpHasSigned && meetingCreated ? (
-						<Button
-							type="button"
-							variant="link"
-							className="text-muted-foreground h-auto w-full py-0 text-xs"
-							onClick={() => enpSignCompletion.promptSignConfirm()}
-						>
-							I already signed in DocOnChain
-						</Button>
 					) : null}
 
 					<Button variant="ghost" className="w-full" onClick={onStartAnother}>
@@ -964,8 +944,8 @@ export function StepCreateMeeting({
 					</p>
 				) : (
 					<p className="text-muted-foreground text-[11px] leading-snug">
-						Principal signed during review. After you create the session, only you (ENP) sign in
-						DocOnChain to apply the notarial seal and certificate.
+						Principal signed during review. After you create the session, only you (ENP) sign to
+						apply the notarial seal and certificate.
 					</p>
 				)}
 

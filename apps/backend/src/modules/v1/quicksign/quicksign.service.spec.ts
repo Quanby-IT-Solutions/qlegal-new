@@ -667,9 +667,7 @@ describe("QuicksignService", () => {
 				meetingSigners.ensureMeetingSignatureRequestsForQuicksignDocument
 			).toHaveBeenCalledWith("apt-existing", "file-1", "enp-1", "client-1")
 			expect(result.signDocumentUrl).toBe("https://app.test/ien/apt-existing/file-1/enp")
-			expect(result.clientSignDocumentUrl).toBe(
-				"https://app.test/appointments/apt-existing/lobby"
-			)
+			expect(result.clientSignDocumentUrl).toBe("https://app.test/appointments/apt-existing/lobby")
 			expect(result.enpSignDocumentUrl).toBe(result.signDocumentUrl)
 		})
 	})

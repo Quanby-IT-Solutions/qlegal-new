@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -75,7 +73,6 @@ export function StepPlotFields({
 	onBack,
 }: StepPlotFieldsProps) {
 	const queryClient = useQueryClient()
-	const [plottedConfirmed, setPlottedConfirmed] = React.useState(Boolean(plotCompletedAt))
 	const [allReviewInitiated, setAllReviewInitiated] = React.useState(() => {
 		if (!reviewQueue?.reviewRequestId || typeof sessionStorage === "undefined") return false
 		return sessionStorage.getItem(reviewInitiatedStorageKey(reviewQueue.reviewRequestId)) === "1"
@@ -109,15 +106,7 @@ export function StepPlotFields({
 	const initiateLoading = initiateSigning.isPending || prepareSigning.isPending
 	const plotLoading = plotting.isPlottingPending
 
-	React.useEffect(() => {
-		if (plotCompletedAt) setPlottedConfirmed(true)
-	}, [plotCompletedAt])
-
-	React.useEffect(() => {
-		setPlottedConfirmed(Boolean(plotCompletedAt))
-	}, [projectId, plotCompletedAt])
-
-	const plotDone = plottedConfirmed || Boolean(plotCompletedAt)
+	const plotDone = Boolean(plotCompletedAt)
 
 	async function invalidateProject() {
 		await queryClient.invalidateQueries({
@@ -149,7 +138,7 @@ export function StepPlotFields({
 						)
 					}
 				} else if (result.initiatedCount > 0) {
-					toast.success("Signing project ready. You can now open the DocOnChain plotter.")
+					toast.success("Signing project ready. You can now open the signature plotter.")
 				} else {
 					toast.info("This document is already ready for plotting.")
 				}
@@ -164,11 +153,9 @@ export function StepPlotFields({
 		try {
 			await initiateSigning.mutateAsync(projectId)
 			await invalidateProject()
-			toast.success("Signing project ready. You can now open the DocOnChain plotter.")
+			toast.success("Signing project ready. You can now open the signature plotter.")
 		} catch (e) {
-			toast.error(
-				getOrpcMutationErrorMessage(e, "Could not initiate the DocOnChain signing project.")
-			)
+			toast.error(getOrpcMutationErrorMessage(e, "Could not initiate the signing project."))
 		}
 	}
 
@@ -188,8 +175,7 @@ export function StepPlotFields({
 					{reviewQueue ? <ReviewQueueBadge reviewQueue={reviewQueue} /> : null}
 					<CardDescription>
 						Place signature and date fields on <strong>{documentTitle || projectRef}</strong> for{" "}
-						<strong>{signerEmail || "each signer"}</strong> in DocOnChain, then continue to send
-						signing links.
+						<strong>{signerEmail || "each signer"}</strong>, then continue to send signing links.
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-4">
@@ -206,7 +192,7 @@ export function StepPlotFields({
 							<p className="text-xs leading-relaxed">
 								{multiDocReview
 									? "Creates and initiates every document in this review sequentially (document 1, then 2, and so on). You still plot and sign each document in order afterward."
-									: "Create the DocOnChain signing project for this document before plotting. This avoids opening the wrong signing screen (black sidebar)."}
+									: "Create the signing project for this document before plotting signature fields."}
 							</p>
 							<Button
 								type="button"
@@ -251,9 +237,9 @@ export function StepPlotFields({
 						The document and signers were set up when the client accepted the quote.
 						{needsInitiate
 							? multiDocReview
-								? " After initiating, open the DocOnChain field editor for this document and plot fields for every signer."
-								: " After initiating the signing project, open the DocOnChain field editor and plot fields for every signer."
-							: " Open the DocOnChain field editor, plot fields for the principal"}
+								? " After initiating, open the field editor for this document and plot fields for every signer."
+								: " After initiating the signing project, open the field editor and plot fields for every signer."
+							: " Open the field editor, plot fields for the principal"}
 						{!needsInitiate && signerEmail ? ` (${signerEmail})` : ""}
 						{!needsInitiate ? " and any witnesses, then confirm below." : ""}
 					</p>
@@ -265,38 +251,8 @@ export function StepPlotFields({
 						onClick={() => void plotting.handlePlotClick()}
 					>
 						{plotLoading && <Spinner className="mr-2" />}
-						{plotLoading ? "Opening plotter…" : "Open DocOnChain plotter"}
+						{plotLoading ? "Opening plotter…" : "Open signature plotter"}
 					</Button>
-
-					<button
-						type="button"
-						className={`flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors ${
-							plotDone ? "border-primary/40 bg-primary/5" : "hover:bg-muted/50"
-						}`}
-						disabled={plotterDisabled || plotLoading || isLoading || initiateLoading}
-						onClick={() => setPlottedConfirmed(prev => !prev)}
-					>
-						<span
-							className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border ${
-								plotDone
-									? "border-primary bg-primary text-primary-foreground"
-									: "border-muted-foreground/40"
-							}`}
-							aria-hidden
-						>
-							{plotDone ? (
-								<HugeiconsIcon icon={CheckmarkCircle02Icon} strokeWidth={2} className="size-4" />
-							) : null}
-						</span>
-						<span className="space-y-1">
-							<span className="block text-sm font-medium">
-								I finished plotting signature fields
-							</span>
-							<span className="text-muted-foreground block text-xs leading-relaxed">
-								Check this after placing fields for every signer in DocOnChain.
-							</span>
-						</span>
-					</button>
 
 					{error ? (
 						<p className="text-destructive text-sm" role="alert">
@@ -334,13 +290,7 @@ export function StepPlotFields({
 								initiateLoading ||
 								plotting.isConfirmingPlot
 							}
-							onClick={async () => {
-								if (!plotCompletedAt) {
-									const ok = await plotting.handleConfirmPlotDone()
-									if (!ok) return
-								}
-								onContinue()
-							}}
+							onClick={onContinue}
 						>
 							{(isLoading || plotting.isConfirmingPlot) && <Spinner className="mr-2" />}
 							Continue to send links

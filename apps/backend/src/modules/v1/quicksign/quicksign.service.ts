@@ -63,7 +63,11 @@ import {
 	ensureReviewFileQuicksignLink,
 	resolveEffectiveQuicksignSigningMode,
 } from "./lib/ensure-review-quicksign-link"
-import { presignedRequiresEnpDoconchainSigning } from "./lib/resolve-quicksign-signing-mode"
+import { pruneOrphanAppointmentDocumentLinks } from "./lib/prune-orphan-appointment-document-links"
+import {
+	presignedHasDoconchainProject,
+	presignedRequiresEnpDoconchainSigning,
+} from "./lib/resolve-quicksign-signing-mode"
 
 function formatEnpName(row: {
 	prefix: string | null
@@ -373,19 +377,19 @@ export class QuicksignService {
 		const projectUuid = row.doconchainProjectUuid?.trim()
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(projectId, res, {
 			download: opts?.download === true,
-			beforeResolveAttempt:
-				projectUuid
-					? async () => {
-							if (row.appointmentId && row.documentFileObjectId) {
-								await this.syncMeetingSignaturesFromDoconchain(
-									row.appointmentId,
-									row.documentFileObjectId,
-									projectUuid,
-									enpEmail
-								)
-							}
+			beforeResolveAttempt: projectUuid
+				? async () => {
+						if (row.appointmentId && row.documentFileObjectId) {
+							await this.syncMeetingSignaturesFromDoconchain(
+								row.appointmentId,
+								row.documentFileObjectId,
+								projectUuid,
+								enpEmail,
+								ctx.userId
+							)
 						}
-					: undefined,
+					}
+				: undefined,
 		})
 	}
 
@@ -510,6 +514,7 @@ export class QuicksignService {
 			notarizationType: string
 			sessionMode: "remote" | "in_person" | "hybrid"
 			signingMode: SigningMode
+			appointmentId?: string
 		}
 	): Promise<{ projectId: string }> {
 		ctx = await this.assertEnp(ctx)
@@ -558,26 +563,19 @@ export class QuicksignService {
 		const now = new Date()
 		const description = `Meeting · ${input.notarizationType}`
 
-		try {
-			const uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
-				enpUserId: ctx.userId,
-				subOrgIds,
-				sessionMode: input.sessionMode,
-				fileObjectId: input.meetingFileObjectId,
-				documentName: input.title,
-				logContext: "meeting.upload",
-				stampLayout: signingMode === "pre_signed" ? "presigned" : "live",
-			})
-
+		/** REN pre-signed: defer DocOnChain project to meeting “Initiate Signing Process” (IEN pattern). */
+		if (signingMode === "pre_signed") {
+			const linkedAppointmentId = input.appointmentId?.trim() || null
 			if (existingQs) {
 				const [updated] = await db
 					.update(quicksignProjects)
 					.set({
-						doconchainProjectUuid: uuid,
 						title: input.title,
 						description,
 						signingMode,
-						status: "pending_signatures",
+						status: "draft",
+						plotCompletedAt: null,
+						...(linkedAppointmentId ? { appointmentId: linkedAppointmentId } : {}),
 						updatedAt: now,
 					})
 					.where(eq(quicksignProjects.id, existingQs.id))
@@ -595,9 +593,71 @@ export class QuicksignService {
 					documentFileObjectId: input.meetingFileObjectId,
 					title: input.title,
 					description,
+					status: "draft",
+					signingMode,
+					plotCompletedAt: null,
+					appointmentId: linkedAppointmentId,
+					expiresAt: new Date(now.getTime() + 14 * 86400000),
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+			if (!inserted) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "QuickSign create failed" })
+			}
+			return { projectId: inserted.id }
+		}
+
+		try {
+			let uuid = existingQs?.doconchainProjectUuid?.trim()
+			if (!uuid) {
+				uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
+					enpUserId: ctx.userId,
+					subOrgIds,
+					sessionMode: input.sessionMode,
+					fileObjectId: input.meetingFileObjectId,
+					documentName: input.title,
+					logContext: "meeting.upload",
+					stampLayout: "live",
+				})
+			}
+
+			if (existingQs) {
+				const [updated] = await db
+					.update(quicksignProjects)
+					.set({
+						doconchainProjectUuid: uuid,
+						title: input.title,
+						description,
+						signingMode,
+						status: "pending_signatures",
+						plotCompletedAt: null,
+						updatedAt: now,
+					})
+					.where(
+						and(
+							eq(quicksignProjects.id, existingQs.id),
+							isNull(quicksignProjects.doconchainProjectUuid)
+						)
+					)
+					.returning()
+				if (updated) {
+					return { projectId: updated.id }
+				}
+				return { projectId: existingQs.id }
+			}
+
+			const [inserted] = await db
+				.insert(quicksignProjects)
+				.values({
+					enpUserId: ctx.userId,
+					documentFileObjectId: input.meetingFileObjectId,
+					title: input.title,
+					description,
 					status: "pending_signatures",
 					signingMode,
 					doconchainProjectUuid: uuid,
+					plotCompletedAt: null,
 					appointmentId: null,
 					expiresAt: new Date(now.getTime() + 14 * 86400000),
 					createdAt: now,
@@ -992,6 +1052,16 @@ export class QuicksignService {
 
 		await this.assertQsDocumentFile(row.documentFileObjectId, ctx.userId, subOrgIds)
 
+		const existingUuid = row.doconchainProjectUuid?.trim()
+		if (existingUuid) {
+			const [fresh] = await db
+				.select()
+				.from(quicksignProjects)
+				.where(eq(quicksignProjects.id, row.id))
+				.limit(1)
+			return this.shapeProject(fresh ?? row, signers)
+		}
+
 		try {
 			const projectUuid = await this.recreateDraftDoconchainProjectForQuicksign(
 				row,
@@ -1198,6 +1268,9 @@ export class QuicksignService {
 		if (!row.doconchainProjectUuid?.trim()) {
 			throwQuicksign("INVALID_STATE", "E-sign project is not ready yet")
 		}
+		if (row.plotCompletedAt) {
+			return { ok: true as const, plotCompletedAt: row.plotCompletedAt.toISOString() }
+		}
 		const signers = await this.loadSigners(row.id)
 		if (!signers.length && !isPreSigned) {
 			throwQuicksign("INVALID_STATE", "Add signers before confirming plotting")
@@ -1390,6 +1463,7 @@ export class QuicksignService {
 		documentFileId: string,
 		projectUuid: string,
 		enpEmail: string,
+		enpUserId: string,
 		opts?: { preSignedEnpOnly?: boolean }
 	): Promise<{ allSigned: boolean; dcCompleted: boolean; meetingSignersSigned: boolean }> {
 		const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
@@ -1401,23 +1475,12 @@ export class QuicksignService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		const [qsRow] = await db
-			.select({
-				id: quicksignProjects.id,
-				signingMode: quicksignProjects.signingMode,
-				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
-				plotCompletedAt: quicksignProjects.plotCompletedAt,
-				status: quicksignProjects.status,
-				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
-			})
-			.from(quicksignProjects)
-			.where(
-				and(
-					eq(quicksignProjects.appointmentId, appointmentId),
-					eq(quicksignProjects.documentFileObjectId, documentFileId)
-				)
-			)
-			.limit(1)
+		const qsRow = await this.loadQuicksignRowForMeetingSignatureSync(
+			enpUserId,
+			appointmentId,
+			documentFileId
+		)
+		const isPreSignedEnpDc = qsRow ? presignedHasDoconchainProject(qsRow) : false
 		const preSignedEnpLiveSign = qsRow ? presignedRequiresEnpDoconchainSigning(qsRow) : false
 		const sessionStartedAt = apt?.confirmedAt ?? apt?.createdAt ?? null
 
@@ -1450,9 +1513,15 @@ export class QuicksignService {
 			const dcSigner = details.signers.find(s => s.email.trim().toLowerCase() === emailNorm)
 			if (row.status === "signed") continue
 
-			if (preSignedEnpLiveSign && row.signerRole === "notary" && sessionStartedAt) {
+			if (isPreSignedEnpDc && row.signerRole === "principal") {
+				continue
+			}
+
+			if (isPreSignedEnpDc && row.signerRole === "notary") {
+				if (!qsRow?.plotCompletedAt || !sessionStartedAt) continue
 				const acceptedSignedAt = resolvePreSignedNotarySignedAt({
 					sessionStartedAt,
+					plotCompletedAt: qsRow.plotCompletedAt,
 					dcSigner,
 					details,
 				})
@@ -1476,16 +1545,13 @@ export class QuicksignService {
 		}
 
 		if (signaturesUpdated) {
-			const [qs] = await db
-				.select({ id: quicksignProjects.id })
-				.from(quicksignProjects)
-				.where(
-					and(
-						eq(quicksignProjects.appointmentId, appointmentId),
-						eq(quicksignProjects.documentFileObjectId, documentFileId)
-					)
-				)
-				.limit(1)
+			const qs =
+				qsRow ??
+				(await this.loadQuicksignRowForMeetingSignatureSync(
+					enpUserId,
+					appointmentId,
+					documentFileId
+				))
 			if (qs?.id) {
 				try {
 					await this.sendSequentialIenInvitesIfDue(qs.id)
@@ -1506,13 +1572,57 @@ export class QuicksignService {
 				)
 			)
 
-		const meetingSignersSigned =
-			refreshed.length > 0 && refreshed.every(r => r.status === "signed")
+		const meetingSignersSigned = refreshed.length > 0 && refreshed.every(r => r.status === "signed")
 		const dcCompleted = isDoconchainProjectCompleted(details)
 		const allSigned = opts?.preSignedEnpOnly
 			? meetingSignersSigned
 			: meetingSignersSigned || dcCompleted
 		return { allSigned, dcCompleted, meetingSignersSigned }
+	}
+
+	private async loadQuicksignRowForMeetingSignatureSync(
+		enpUserId: string,
+		appointmentId: string,
+		documentFileId: string
+	) {
+		const [byAppointmentDoc] = await db
+			.select({
+				id: quicksignProjects.id,
+				signingMode: quicksignProjects.signingMode,
+				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				plotCompletedAt: quicksignProjects.plotCompletedAt,
+				status: quicksignProjects.status,
+				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+			})
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.appointmentId, appointmentId),
+					eq(quicksignProjects.documentFileObjectId, documentFileId)
+				)
+			)
+			.limit(1)
+		if (byAppointmentDoc) return byAppointmentDoc
+
+		const [byEnpFile] = await db
+			.select({
+				id: quicksignProjects.id,
+				signingMode: quicksignProjects.signingMode,
+				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				plotCompletedAt: quicksignProjects.plotCompletedAt,
+				status: quicksignProjects.status,
+				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+			})
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.enpUserId, enpUserId),
+					eq(quicksignProjects.documentFileObjectId, documentFileId)
+				)
+			)
+			.orderBy(desc(quicksignProjects.createdAt))
+			.limit(1)
+		return byEnpFile
 	}
 
 	/**
@@ -1781,6 +1891,7 @@ export class QuicksignService {
 				row.documentFileObjectId,
 				projectUuid,
 				enpEmail,
+				row.enpUserId,
 				{ preSignedEnpOnly: isPreSigned || effectiveSigningMode === "pre_signed" }
 			)
 			allSigned = meeting.allSigned
@@ -2118,7 +2229,58 @@ export class QuicksignService {
 			.orderBy(asc(quicksignProjects.createdAt))
 			.limit(1)
 
-		return peer?.appointmentId ?? null
+		if (peer?.appointmentId) return peer.appointmentId
+
+		return this.resolveReviewBookingAppointmentId(projectId)
+	}
+
+	/** Paid document-review quote appointment the client booked (IEN path). */
+	private async resolveReviewBookingAppointmentId(projectId: string): Promise<string | null> {
+		await ensureReviewFileQuicksignLink(projectId)
+
+		const [review] = await db
+			.select({
+				approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
+				quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
+				enpUserId: documentReviewRequests.enpUserId,
+				clientUserId: documentReviewRequests.clientUserId,
+				sessionMode: documentReviewRequests.sessionMode,
+			})
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(eq(documentReviewRequestFiles.quicksignProjectId, projectId))
+			.limit(1)
+		if (!review || review.sessionMode !== "in_person") return null
+
+		const candidateId = review.approvedAppointmentId?.trim() ?? review.quoteAppointmentId?.trim()
+		if (!candidateId) return null
+
+		const [apt] = await db
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+				sessionMode: appointments.sessionMode,
+				kind: appointments.kind,
+				status: appointments.status,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, candidateId))
+			.limit(1)
+		if (!apt) return null
+		if (apt.enpUserId !== review.enpUserId || apt.clientUserId !== review.clientUserId) {
+			return null
+		}
+		if (apt.sessionMode !== "in_person") return null
+		if (apt.status === "ended" || apt.status === "declined" || apt.status === "cancelled") {
+			return null
+		}
+		if (apt.kind === "quicksign" && apt.status === "in_session") return apt.id
+		if (apt.kind === "standard" && apt.status === "confirmed") return apt.id
+		return null
 	}
 
 	/** IEN review queues: attach document 2+ to the same in-person appointment as document 1. */
@@ -2134,6 +2296,9 @@ export class QuicksignService {
 				| "copy_certification"
 				| "signature_witnessing"
 			title?: string
+			scheduledAt?: string
+			durationMinutes?: number
+			notes?: string
 		},
 		sharedAppointmentId: string
 	) {
@@ -2161,6 +2326,41 @@ export class QuicksignService {
 				message: "Could not attach this document to the shared IEN session",
 			})
 		}
+
+		if (apt.kind === "standard" && apt.status === "confirmed") {
+			const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : apt.scheduledAt
+			if (input.scheduledAt && Number.isNaN(scheduledAt.getTime())) {
+				throw new ORPCError("BAD_REQUEST", { message: "scheduledAt must be a valid ISO datetime" })
+			}
+			const description =
+				[apt.description, input.notes?.trim()].filter(Boolean).join("\n\n") || apt.description
+			await db
+				.update(appointments)
+				.set({
+					kind: "quicksign",
+					status: "in_session",
+					scheduledAt,
+					durationMinutes: input.durationMinutes ?? apt.durationMinutes,
+					notes: input.notes ?? apt.notes,
+					description,
+					canStart: true,
+					canRejoin: true,
+					confirmedAt: apt.confirmedAt ?? now,
+					updatedAt: now,
+				})
+				.where(eq(appointments.id, sharedAppointmentId))
+			await this.sessions.ensureRoomForAppointment(sharedAppointmentId)
+
+			const payload = { appointmentId: sharedAppointmentId, status: "in_session" as const }
+			this.events.emitToUser(clientUserId, "appointments:updated", payload)
+			if (ctx.userId !== clientUserId) {
+				this.events.emitToUser(ctx.userId, "appointments:updated", payload)
+			}
+		}
+
+		await pruneOrphanAppointmentDocumentLinks(sharedAppointmentId, {
+			keepFileObjectIds: row.documentFileObjectId ? [row.documentFileObjectId] : undefined,
+		})
 
 		const [existingDoc] = await db
 			.select({ fileObjectId: appointmentDocuments.fileObjectId })
@@ -2195,6 +2395,14 @@ export class QuicksignService {
 			Boolean(row.plotCompletedAt),
 			isPreSigned
 		)
+
+		if (isPreSigned && !presignedRequiresEnpDoconchainSigning(row)) {
+			await completePreSignedDocumentSigning({
+				projectId: row.id,
+				appointmentId: sharedAppointmentId,
+				documentFileId: row.documentFileObjectId,
+			})
+		}
 
 		await db
 			.update(quicksignProjects)

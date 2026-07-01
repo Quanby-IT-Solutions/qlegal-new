@@ -33,10 +33,8 @@ import {
 	useResolveIenSignUrlMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
-import {
-	ienEnpSignPendingStorageKey,
-} from "@/features/appointments/api/use-ien-enp-sign-completion"
 import { usePresenceStatusQuery } from "@/features/appointments/api/session-presence.hooks"
+import { ienEnpSignPendingStorageKey } from "@/features/appointments/api/use-ien-enp-sign-completion"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { IenPresenceGate } from "@/features/appointments/components/ien-presence-gate"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"

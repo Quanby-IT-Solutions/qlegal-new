@@ -246,11 +246,13 @@ function formatEnpPartyName(row: {
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
 const MEETING_DC_DEDUPE_PREFIX = "qlegal-dc:"
 const MEETING_DC_CODE_PREFIX = "qlegal-dc-code:"
+const MEETING_SIGNING_MODE_PREFIX = "qlegal-mode:"
 
 function registryActDescription(
 	doconchainProjectUuid: string,
 	fileObjectId: string,
-	doconchainDocumentCode?: string | null
+	doconchainDocumentCode?: string | null,
+	signingMode?: "live" | "pre_signed" | null
 ): string {
 	const parts = [
 		`${MEETING_DC_DEDUPE_PREFIX}${doconchainProjectUuid.trim()}`,
@@ -258,6 +260,9 @@ function registryActDescription(
 	]
 	const code = doconchainDocumentCode?.trim()
 	if (code) parts.push(`${MEETING_DC_CODE_PREFIX}${code}`)
+	if (signingMode === "pre_signed") {
+		parts.push(`${MEETING_SIGNING_MODE_PREFIX}pre_signed`)
+	}
 	return parts.join("|")
 }
 
@@ -265,13 +270,20 @@ function parseRegistryActDescription(description: string | null | undefined): {
 	documentFileObjectId: string | null
 	doconchainProjectUuid: string | null
 	doconchainDocumentCode: string | null
+	signingMode: "live" | "pre_signed" | null
 } {
 	if (!description?.trim()) {
-		return { documentFileObjectId: null, doconchainProjectUuid: null, doconchainDocumentCode: null }
+		return {
+			documentFileObjectId: null,
+			doconchainProjectUuid: null,
+			doconchainDocumentCode: null,
+			signingMode: null,
+		}
 	}
 	let documentFileObjectId: string | null = null
 	let doconchainProjectUuid: string | null = null
 	let doconchainDocumentCode: string | null = null
+	let signingMode: "live" | "pre_signed" | null = null
 
 	const segments = description.includes("|") ? description.split("|") : [description]
 	for (const part of segments) {
@@ -283,10 +295,13 @@ function parseRegistryActDescription(description: string | null | undefined): {
 			doconchainDocumentCode = segment.slice(MEETING_DC_CODE_PREFIX.length).trim() || null
 		} else if (segment.startsWith(MEETING_DC_DEDUPE_PREFIX)) {
 			doconchainProjectUuid = segment.slice(MEETING_DC_DEDUPE_PREFIX.length).trim() || null
+		} else if (segment.startsWith(MEETING_SIGNING_MODE_PREFIX)) {
+			const mode = segment.slice(MEETING_SIGNING_MODE_PREFIX.length).trim()
+			if (mode === "pre_signed" || mode === "live") signingMode = mode
 		}
 	}
 
-	return { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode }
+	return { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode, signingMode }
 }
 
 function mergeDocumentCodeIntoDescription(
@@ -341,7 +356,7 @@ function rowToAct(
 	appointmentPurpose: string | null = null
 ): RegistryAct {
 	const parties = row.parties as { name: string; role: string }[]
-	const { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode } =
+	const { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode, signingMode } =
 		parseRegistryActDescription(row.description)
 
 	return {
@@ -368,6 +383,7 @@ function rowToAct(
 		appointmentId: row.appointmentId ?? null,
 		appointmentPurpose: appointmentPurpose?.trim() || null,
 		sessionMode,
+		signingMode,
 		bookNo: row.bookNo ?? null,
 		pageNo: row.pageNo ?? null,
 		feePhp: row.feePhp ?? null,
@@ -1013,7 +1029,8 @@ export class RegistryService {
 					description: registryActDescription(
 						projectUuid,
 						link.fileObjectId,
-						doconchainDocumentCode
+						doconchainDocumentCode,
+						isPreSignedProject ? "pre_signed" : null
 					),
 				})
 			}
@@ -1164,7 +1181,8 @@ export class RegistryService {
 			withLocations,
 			this.hypervergeKycLogs
 		)
-		return this.attachEnbAccessRequests(enpUserId, withIdentityEvidence)
+		const withSigningModes = await this.attachSigningModes(withIdentityEvidence)
+		return this.attachEnbAccessRequests(enpUserId, withSigningModes)
 	}
 
 	async getStatsForEnp(enpUserId: string): Promise<EnpRegistryStats> {
@@ -1292,7 +1310,53 @@ export class RegistryService {
 		const [withAccess] = await this.attachEnbAccessRequests(enpUserId, [
 			withIdentity ?? withLocationBase,
 		])
-		return withAccess ?? withIdentity ?? withLocationBase
+		const enriched = withAccess ?? withIdentity ?? withLocationBase
+		const [withSigningMode] = await this.attachSigningModes([enriched])
+		return withSigningMode ?? enriched
+	}
+
+	private async attachSigningModes(acts: RegistryAct[]): Promise<RegistryAct[]> {
+		const fileIds = [
+			...new Set(
+				acts.map(a => a.documentFileObjectId?.trim()).filter((id): id is string => Boolean(id))
+			),
+		]
+		if (!fileIds.length) return acts
+
+		const enpIds = [...new Set(acts.map(a => a.enpId))]
+		const rows = await db
+			.select({
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
+				enpUserId: quicksignProjects.enpUserId,
+				signingMode: quicksignProjects.signingMode,
+			})
+			.from(quicksignProjects)
+			.where(
+				and(
+					inArray(quicksignProjects.documentFileObjectId, fileIds),
+					inArray(quicksignProjects.enpUserId, enpIds)
+				)
+			)
+			.orderBy(desc(quicksignProjects.createdAt))
+
+		const modeByKey = new Map<string, "live" | "pre_signed">()
+		for (const row of rows) {
+			const fileId = row.documentFileObjectId?.trim()
+			if (!fileId || !row.signingMode) continue
+			const key = `${row.enpUserId}:${fileId}`
+			if (!modeByKey.has(key)) {
+				modeByKey.set(key, row.signingMode as "live" | "pre_signed")
+			}
+		}
+
+		return acts.map(act => {
+			if (act.signingMode === "pre_signed") return act
+			const fileId = act.documentFileObjectId?.trim()
+			if (!fileId) return act
+			const mode = modeByKey.get(`${act.enpId}:${fileId}`)
+			if (mode !== "pre_signed") return act
+			return { ...act, signingMode: "pre_signed" }
+		})
 	}
 
 	private async attachNotarizationLocations(acts: RegistryAct[]): Promise<RegistryAct[]> {

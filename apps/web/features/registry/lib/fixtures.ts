@@ -73,6 +73,8 @@ export interface RegistryAct {
 	appointmentPurpose: string | null
 	/** From linked appointment when available (IEN vs REN). */
 	sessionMode: "remote" | "in_person" | "hybrid" | null
+	/** Pre-signed upload: principal signed on the file before the live session. */
+	signingMode: "live" | "pre_signed" | null
 	/** Geolocation or venue text captured at notarization (SC col. 8). */
 	notarizationLocation: string | null
 	principals: RegistryPrincipal[]

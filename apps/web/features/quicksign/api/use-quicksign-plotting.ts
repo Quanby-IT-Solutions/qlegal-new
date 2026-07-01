@@ -76,7 +76,7 @@ export function useQuicksignPlotting(projectId: string | null) {
 					: null)
 
 			if (!link) {
-				toast.error("Could not load the DocOnChain plotter link.")
+				toast.error("Could not load the signature plotter link.")
 				return
 			}
 
@@ -106,7 +106,7 @@ export function useQuicksignPlotting(projectId: string | null) {
 				document.removeEventListener("visibilitychange", onVisibility)
 			}
 		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not open DocOnChain plotting."))
+			toast.error(getOrpcMutationErrorMessage(e, "Could not open signature plotting."))
 		} finally {
 			setIsPlottingPending(false)
 		}

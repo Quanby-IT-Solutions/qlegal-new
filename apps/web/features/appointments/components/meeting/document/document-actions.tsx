@@ -55,6 +55,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	isPlottingPending = false,
 	isInPersonQuickSign = false,
 	isPreSigned = false,
+	presignedEnpDoconchain = false,
 }: {
 	meetingId: string
 	documentId: string
@@ -75,8 +76,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 	isPlottingPending?: boolean
 	/** In-person (IEN) QuickSign: route signing through the acknowledge-before-sign page. */
 	isInPersonQuickSign?: boolean
-	/** Pre-signed upload: confirm signers only; skip DocOnChain sign. */
+	/** Pre-signed upload without DocOnChain: confirm signers only; skip live plot/sign. */
 	isPreSigned?: boolean
+	/** Pre-signed with DocOnChain project: ENP plots and signs the notarial seal. */
+	presignedEnpDoconchain?: boolean
 }) {
 	const router = useRouter()
 	const [isSignerModalOpen, setIsSignerModalOpen] = React.useState(false)
@@ -106,7 +109,12 @@ export const DocumentActions = React.memo(function DocumentActions({
 		if (!isLocallySigned(documentId) || !currentUserId) return rows
 		return rows.map(s => (s.userId === currentUserId ? { ...s, status: "signed" as const } : s))
 	}, [currentUserId, documentId, isLocallySigned, signersResult?.signers])
-	const allSignersDone = signingComplete || (signersResult?.completed ?? false)
+	const allRosterSigned =
+		rosterSigners.length > 0 && rosterSigners.every(s => s.status === "signed")
+	const allSignersDone =
+		signingComplete ||
+		(signersResult?.completed ?? false) ||
+		(presignedEnpDoconchain && allRosterSigned)
 	const plotCompleted = Boolean(signersResult?.plotCompletedAt)
 
 	const currentUserIndex = React.useMemo(() => {
@@ -141,18 +149,19 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const userNotInSignerList = Boolean(currentUserId) && !isCurrentUserSigner
 	const hasNoSignersSelected = signerUserIds.length === 0
 
-	const showSignDocument =
-		!isPreSigned &&
-		hasDoconchainProject &&
-		signerUserIds.length > 0 &&
-		plotCompleted &&
-		isUsersTurnToSign &&
-		!allSignersDone
+	const showSignDocument = presignedEnpDoconchain
+		? isEnp && hasDoconchainProject && plotCompleted && isUsersTurnToSign && !allSignersDone
+		: !isPreSigned &&
+			hasDoconchainProject &&
+			signerUserIds.length > 0 &&
+			plotCompleted &&
+			isUsersTurnToSign &&
+			!allSignersDone
 
 	const showPlotFields =
 		isEnp &&
 		hasDoconchainProject &&
-		signerUserIds.length > 0 &&
+		(presignedEnpDoconchain || signerUserIds.length > 0) &&
 		!plotCompleted &&
 		!allSignersDone &&
 		Boolean(onPlotClick)
@@ -180,6 +189,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const showAddSigners =
 		isEnp &&
 		hasDoconchainProject &&
+		!presignedEnpDoconchain &&
 		participantsLoaded &&
 		signerUserIds.length === 0 &&
 		Boolean(enpUserId)
@@ -191,6 +201,18 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const statusMessage = React.useMemo(() => {
 		if (allSignersDone || signersStatusLoading) return null
+		if (presignedEnpDoconchain && !isEnp && !allSignersDone) {
+			if (!plotCompleted) {
+				return "Waiting for the ENP to plot notary signature fields."
+			}
+			return "Waiting for the ENP to sign the notarial seal in DocOnChain."
+		}
+		if (presignedEnpDoconchain && isEnp && !plotCompleted) {
+			return "Plot your notary signature fields on this pre-signed document."
+		}
+		if (presignedEnpDoconchain && isEnp && allRosterSigned && !signingComplete) {
+			return "All signatures recorded — preparing the notarized document."
+		}
 		if (isEnp && signerUserIds.length > 0 && !plotCompleted) {
 			return "Plot signature fields before signers can sign."
 		}
@@ -201,7 +223,9 @@ export const DocumentActions = React.memo(function DocumentActions({
 			return "Add yourself as a signer to sign this document."
 		}
 		if (isUsersTurnToSign) return "Your turn to sign."
-		if (currentUserSigned) return "You signed — waiting on others."
+		if (currentUserSigned && !(presignedEnpDoconchain && !isEnp)) {
+			return "You signed — waiting on others."
+		}
 		if (currentUserIndex > 0 && !internalPreviousSignersHaveSigned) {
 			return "Wait for earlier signers to finish."
 		}
@@ -214,6 +238,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		return null
 	}, [
 		allSignersDone,
+		allRosterSigned,
 		currentUserIndex,
 		currentUserSigned,
 		hasDoconchainProject,
@@ -222,6 +247,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 		isEnp,
 		isUsersTurnToSign,
 		plotCompleted,
+		presignedEnpDoconchain,
+		signingComplete,
 		signerUserIds.length,
 		signersStatusLoading,
 		userNotInSignerList,
@@ -233,7 +260,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		return "text-amber-600 dark:text-amber-500"
 	}, [currentUserSigned, isUsersTurnToSign])
 
-	if (isPreSigned) {
+	if (isPreSigned && !presignedEnpDoconchain) {
 		return null
 	}
 

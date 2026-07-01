@@ -38,10 +38,7 @@ export function IenAttestationPrompt({
 
 	return (
 		<div
-			className={cn(
-				"bg-muted/30 rounded-lg border",
-				compact ? "space-y-2 p-2.5" : "space-y-3 p-4"
-			)}
+			className={cn("bg-muted/30 rounded-lg border", compact ? "space-y-2 p-2.5" : "space-y-3 p-4")}
 		>
 			<div className={compact ? "space-y-0.5" : "space-y-1"}>
 				<p className={cn("font-medium", compact ? "text-xs" : "text-sm")}>

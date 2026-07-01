@@ -217,7 +217,11 @@ export function QuickSignContent() {
 				patch({ step: "create_meeting" })
 				return
 			}
-			if (state.step === "upload" || state.step === "select_types" || state.step === "assign_signer") {
+			if (
+				state.step === "upload" ||
+				state.step === "select_types" ||
+				state.step === "assign_signer"
+			) {
 				patch({ step: "plot_fields" })
 			}
 			return
@@ -301,7 +305,7 @@ export function QuickSignContent() {
 			signerAdded: true,
 			step: nextStep,
 		})
-		toast.success(`DocOnChain project ${projectRef} created. Continue to the next step.`)
+		toast.success(`Signing project ${projectRef} created. Continue to the next step.`)
 	}
 
 	async function handleUploadSubmit() {
@@ -345,7 +349,7 @@ export function QuickSignContent() {
 			})
 
 			if (!project.doconchainProjectUuid) {
-				throw new Error("DocOnChain project was not created. Try again.")
+				throw new Error("Signing project was not created. Try again.")
 			}
 
 			patch({
@@ -360,7 +364,7 @@ export function QuickSignContent() {
 		} catch (e) {
 			const { message, code, projectId } = getQuicksignErrorDetails(
 				e,
-				"Could not create the DocOnChain project."
+				"Could not create the signing project."
 			)
 			patch({
 				isLoading: false,
@@ -401,7 +405,7 @@ export function QuickSignContent() {
 					})
 				: await retryDc.mutateAsync(state.projectId!)
 			if (!project.doconchainProjectUuid) {
-				throw new Error("DocOnChain project was not created. Try again.")
+				throw new Error("Signing project was not created. Try again.")
 			}
 			applyProjectSuccess(project.id)
 		} catch (e) {
@@ -444,8 +448,7 @@ export function QuickSignContent() {
 				signDocumentUrl: result.signDocumentUrl,
 				enpSignDocumentUrl: result.enpSignDocumentUrl,
 				principalSignerStatus: result.principalSignerStatus,
-				signingComplete:
-					state.signingMode === "pre_signed" ? false : result.signingComplete,
+				signingComplete: state.signingMode === "pre_signed" ? false : result.signingComplete,
 				registrySynced: result.registrySynced,
 				error: null,
 				errorCode: null,
