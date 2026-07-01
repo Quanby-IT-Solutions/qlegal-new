@@ -3,6 +3,7 @@
 import * as React from "react"
 import type { Route } from "next"
 import { useRouter, useSearchParams } from "next/navigation"
+import { toast } from "sonner"
 
 import {
 	notarialAttestationTextFor,
@@ -24,6 +25,7 @@ import {
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { authClient } from "@/services/better-auth/auth-client"
+import { orpcClient } from "@/services/orpc/client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import {
 	useListAppointmentIenAttestationsQuery,
@@ -31,9 +33,13 @@ import {
 	useResolveIenSignUrlMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
+import {
+	ienEnpSignPendingStorageKey,
+} from "@/features/appointments/api/use-ien-enp-sign-completion"
 import { usePresenceStatusQuery } from "@/features/appointments/api/session-presence.hooks"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { IenPresenceGate } from "@/features/appointments/components/ien-presence-gate"
+import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
 import { IEN_ATTESTATION_ROLE_LABELS } from "@/features/appointments/lib/ien-attestation-texts"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
@@ -89,7 +95,31 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const [redirecting, setRedirecting] = React.useState(false)
 	const [presenceGateRequired, setPresenceGateRequired] = React.useState(false)
 	const [waitingForPrincipal, setWaitingForPrincipal] = React.useState(false)
+	const [showEnpSignConfirm, setShowEnpSignConfirm] = React.useState(false)
+	const [confirmingEnpSign, setConfirmingEnpSign] = React.useState(false)
 	const redirectAttemptedRef = React.useRef(false)
+	const presenceGateCompletedRef = React.useRef(false)
+
+	const notaryHasSigned = React.useMemo(() => {
+		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
+		const notary = signers?.find(s => s.role === "notary")
+		return notary?.status === "signed"
+	}, [meetingSignersQ.data])
+
+	React.useEffect(() => {
+		if (role !== "enp" || !documentFileId) return
+		const pendingKey = ienEnpSignPendingStorageKey(appointmentId, documentFileId)
+		const pending = sessionStorage.getItem(pendingKey)
+		if (!pending) return
+		if (notaryHasSigned) {
+			sessionStorage.removeItem(pendingKey)
+			return
+		}
+		redirectAttemptedRef.current = true
+		presenceGateCompletedRef.current = true
+		setRedirecting(false)
+		setShowEnpSignConfirm(true)
+	}, [appointmentId, documentFileId, notaryHasSigned, role])
 
 	const principalHasSigned = React.useMemo(() => {
 		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
@@ -141,6 +171,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				role,
 			})) as ResolveIenSignUrlResponse
 			if (result.signDocumentUrl) {
+				sessionStorage.setItem(
+					ienEnpSignPendingStorageKey(appointmentId, documentFileId),
+					String(Date.now())
+				)
 				window.location.assign(result.signDocumentUrl)
 				return
 			}
@@ -160,7 +194,9 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	}, [appointmentId, documentFileId, resolveSignUrl, role])
 
 	const handlePresenceGateOpen = React.useCallback(() => {
-		if (redirectAttemptedRef.current) return
+		if (redirectAttemptedRef.current || presenceGateCompletedRef.current) return
+		presenceGateCompletedRef.current = true
+		setPresenceGateRequired(false)
 		void redirectToSign()
 	}, [redirectToSign])
 
@@ -178,6 +214,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 
 	React.useEffect(() => {
 		if (!userId || !documentFileId || !apt) return
+		if (error) return
 		if (!attestationSatisfied || (role !== "enp" && attestationsQ.isPending)) return
 		if (!isInPersonQuickSign) {
 			void redirectToSign()
@@ -192,7 +229,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			}
 		}
 		setWaitingForPrincipal(false)
+		if (presenceGateCompletedRef.current || redirectAttemptedRef.current) return
 		if (presenceGateAlreadyOpen) {
+			presenceGateCompletedRef.current = true
+			setPresenceGateRequired(false)
 			void redirectToSign()
 			return
 		}
@@ -202,6 +242,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		attestationSatisfied,
 		attestationsQ.isPending,
 		documentFileId,
+		error,
 		isInPersonQuickSign,
 		meetingSignersQ.isLoading,
 		presenceGateAlreadyOpen,
@@ -273,13 +314,81 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		)
 	}
 
+	async function handleConfirmEnpSignDone() {
+		if (!documentFileId) return
+		setConfirmingEnpSign(true)
+		try {
+			await (orpcClient as any).session.markSignedForCurrentUser({
+				meetingId: appointmentId,
+				documentId: documentFileId,
+			})
+			sessionStorage.removeItem(ienEnpSignPendingStorageKey(appointmentId, documentFileId))
+			setShowEnpSignConfirm(false)
+			router.push(`/appointments/${appointmentId}/meeting` as Route)
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not update your signature status."))
+		} finally {
+			setConfirmingEnpSign(false)
+		}
+	}
+
+	if (role === "enp" && showEnpSignConfirm) {
+		return (
+			<>
+				<Card className="mx-auto max-w-lg">
+					<CardHeader>
+						<CardTitle className="text-base">Confirm notary signing</CardTitle>
+						<CardDescription>
+							If you finished signing in DocOnChain, confirm below to record your notary signature
+							and return to the session.
+						</CardDescription>
+					</CardHeader>
+					<CardContent>
+						<Button
+							variant="outline"
+							className="w-full"
+							onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+						>
+							Back to session
+						</Button>
+					</CardContent>
+				</Card>
+				<SignConfirmDialog
+					open={showEnpSignConfirm}
+					onOpenChange={setShowEnpSignConfirm}
+					documentName={null}
+					isConfirming={confirmingEnpSign}
+					onConfirm={() => void handleConfirmEnpSignDone()}
+				/>
+			</>
+		)
+	}
+
 	if (role === "enp" && error) {
 		return (
 			<Card className="mx-auto max-w-lg">
-				<CardContent className="pt-6">
-					<p className="text-destructive text-sm" role="alert">
-						{error}
-					</p>
+				<CardHeader>
+					<CardTitle className="text-base">Could not open notary signing</CardTitle>
+					<CardDescription>{error}</CardDescription>
+				</CardHeader>
+				<CardContent className="flex flex-col gap-2">
+					<Button
+						onClick={() => {
+							redirectAttemptedRef.current = false
+							presenceGateCompletedRef.current = false
+							setError(null)
+							setRedirecting(false)
+							void redirectToSign()
+						}}
+					>
+						Try again
+					</Button>
+					<Button
+						variant="outline"
+						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+					>
+						Back to session
+					</Button>
 				</CardContent>
 			</Card>
 		)

@@ -42,10 +42,8 @@ export function resolveIenReviewWizardStep(
 ): WizardStep {
 	if (project.appointmentId) return "create_meeting"
 	if (signingMode === "pre_signed") {
-		if (project.doconchainProjectUuid?.trim() && project.signatories.length > 0) {
-			return "create_meeting"
-		}
-		return "assign_signer"
+		if (!project.plotCompletedAt) return "plot_fields"
+		return "create_meeting"
 	}
 	if (!project.plotCompletedAt) return "assign_signer"
 	return "create_meeting"
@@ -74,16 +72,21 @@ function stepFromProject(project: QuicksignProject, ienFromReview: boolean): Wiz
 	if (project.appointmentId) return "create_meeting"
 	if (!project.doconchainProjectUuid?.trim()) {
 		if (ienFromReview && project.signingMode === "pre_signed") {
-			return "assign_signer"
+			return "plot_fields"
 		}
 		return "upload"
 	}
-	if (project.signatories.length === 0) return "assign_signer"
+	if (project.signatories.length === 0 && project.signingMode !== "pre_signed") {
+		return "assign_signer"
+	}
 	if (ienFromReview && project.signingMode !== "pre_signed" && !project.plotCompletedAt) {
 		return "assign_signer"
 	}
 	if (ienFromReview && project.signingMode === "pre_signed" && !project.appointmentId) {
-		return "assign_signer"
+		if (!project.plotCompletedAt) {
+			return project.doconchainProjectUuid?.trim() ? "plot_fields" : "assign_signer"
+		}
+		return "create_meeting"
 	}
 	return "create_meeting"
 }
@@ -312,7 +315,7 @@ export function buildQuickSignStateFromProject(
 		signer: usePersistedSigner ? { ...signerFromDb, ...persisted!.signer } : signerFromDb,
 		witnesses:
 			samePersisted && persisted?.witnesses?.length ? persisted.witnesses : witnessesFromDb,
-		signerAdded: Boolean(principalSignatory),
+		signerAdded: isPreSignedReview || Boolean(principalSignatory),
 		documentTypeIds:
 			samePersisted && persisted?.documentTypeIds?.length
 				? persisted.documentTypeIds
@@ -329,7 +332,6 @@ export function buildQuickSignStateFromProject(
 			project.appointmentId ?? (samePersisted ? (persisted.appointmentId ?? null) : null),
 		signingComplete:
 			project.signingComplete === true ||
-			(isPreSignedReview && Boolean(project.appointmentId)) ||
 			(samePersisted ? (persisted.signingComplete ?? false) : false),
 		registrySynced:
 			project.registrySynced === true ||

@@ -347,6 +347,8 @@ function buildPresignedNotaryInfo(
 		email: string
 		businessAddress: string
 		entryNumber: string
+		notarialBook?: DoconchainNotarialBookStampFields
+		publicAppUrl?: string | null
 	}
 ) {
 	return {
@@ -373,6 +375,13 @@ function buildPresignedNotaryInfo(
 		mode_of_notarization: args.mode,
 		entry_number: args.entryNumber,
 		notarial_entry_number: args.entryNumber,
+		quanby_url:
+			str(args.notarialBook?.quanbyUrl) ||
+			buildDoconchainCommissionStatusUrl({
+				publicAppUrl: args.publicAppUrl,
+				commissionNo: args.commission,
+				rollNo: args.roll,
+			}),
 	}
 }
 
@@ -385,7 +394,7 @@ export function buildDoconchainDocumentStampJson(
 		entryNumber?: string | null
 		layout?: DoconchainStampLayout
 		notarialBook?: DoconchainNotarialBookStampFields
-		/** App origin for `quanby_url` commission-status QR (live layout). */
+		/** App origin for `quanby_url` commission-status QR (live and presigned layouts). */
 		publicAppUrl?: string | null
 	}
 ): string {
@@ -425,7 +434,12 @@ export function buildDoconchainDocumentStampJson(
 						notarialBook: options?.notarialBook,
 						publicAppUrl: options?.publicAppUrl,
 					})
-				: buildPresignedNotaryInfo(enp, { ...shared, entryNumber }),
+				: buildPresignedNotaryInfo(enp, {
+						...shared,
+						entryNumber,
+						notarialBook: options?.notarialBook,
+						publicAppUrl: options?.publicAppUrl,
+					}),
 	}
 
 	return JSON.stringify(stamp)

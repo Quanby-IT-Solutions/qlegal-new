@@ -5,8 +5,6 @@ import type { Route } from "next"
 import Link from "next/link"
 import { toast } from "sonner"
 
-import type { ListMeetingDocumentSignersResult } from "@repo/contracts"
-
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
@@ -77,19 +75,16 @@ export function QuicksignNotarizedPdfActions({
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
 
 	const meetingSignersQ = useListMeetingDocumentSignersQuery(appointmentId, documentFileId, {
-		pollWhileSigning: canAccessNotarized && !isPreSigned,
+		pollWhileSigning: !isPreSigned,
 	})
 
 	const signersStatusLoading = meetingSignersQ.isPending && meetingSignersQ.data === undefined
 
-	const signersResult = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
-	const allSignersSigned = signersResult?.completed === true
-
 	const [opening, setOpening] = React.useState(false)
 
-	const { viewPreparing } = useNotarizedViewReadyDelay(
-		canAccessNotarized && !isPreSigned && allSignersSigned
-	)
+	// Pre-signed uploads that skip DocOnChain use the original PDF (`isPreSigned` prop).
+	// Pre-signed IEN with ENP plotting/signing still needs the seal delay after notary signs.
+	const { viewPreparing } = useNotarizedViewReadyDelay(canAccessNotarized && !isPreSigned)
 
 	const notarizedActionsBusy = opening || viewPreparing || signersStatusLoading
 

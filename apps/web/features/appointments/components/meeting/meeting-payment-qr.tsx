@@ -3,6 +3,8 @@
 import * as React from "react"
 import QRCode from "qrcode"
 
+import { cn } from "@/core/lib/utils"
+
 /** EMV QR Ph payloads start with 000201 (static) or similar — scannable by banking apps. */
 export function isEmvQrPhPayload(payload: string): boolean {
 	const trimmed = payload.trim()
@@ -17,9 +19,14 @@ export function isHttpPaymentLink(payload: string): boolean {
 export function MeetingPaymentQrCanvas({
 	payload,
 	label = "Payment QR code",
+	width = 280,
+	className,
 }: {
 	payload: string
 	label?: string
+	/** Canvas pixel width; use a smaller value for compact handoff layouts. */
+	width?: number
+	className?: string
 }) {
 	const canvasRef = React.useRef<HTMLCanvasElement>(null)
 	const [failed, setFailed] = React.useState(false)
@@ -32,13 +39,13 @@ export function MeetingPaymentQrCanvas({
 		setFailed(false)
 		setReady(false)
 		void QRCode.toCanvas(canvas, text, {
-			width: 280,
+			width,
 			margin: 2,
 			errorCorrectionLevel: "H",
 		})
 			.then(() => setReady(true))
 			.catch(() => setFailed(true))
-	}, [payload])
+	}, [payload, width])
 
 	if (failed) {
 		return (
@@ -51,8 +58,8 @@ export function MeetingPaymentQrCanvas({
 	return (
 		<canvas
 			ref={canvasRef}
-			className="mx-auto rounded-md border bg-white p-2"
-			style={{ opacity: ready ? 1 : 0.35 }}
+			className={cn("rounded-md border bg-white p-1.5", className)}
+			style={{ opacity: ready ? 1 : 0.35, width, height: width }}
 			aria-label={label}
 		/>
 	)

@@ -74,6 +74,7 @@ function ReviewRequestFilesList({
 	fileBusy,
 	onView,
 	onDownload,
+	signingMode,
 	className,
 	compact = false,
 }: {
@@ -82,6 +83,7 @@ function ReviewRequestFilesList({
 	fileBusy: { id: string; action: "view" | "download" } | null
 	onView: (fileObjectId: string) => void
 	onDownload: (fileObjectId: string, name: string | null) => void
+	signingMode?: DocumentReviewRequest["signingMode"]
 	className?: string
 	compact?: boolean
 }) {
@@ -100,6 +102,7 @@ function ReviewRequestFilesList({
 				const isDownloadBusy = fileBusy?.id === f.fileObjectId && fileBusy.action === "download"
 				const anyBusy = fileBusy !== null
 				const showQuote = isQuoted && typeof f.feePhp === "number" && f.feePhp > 0
+				const isPreSigned = signingMode === "pre_signed"
 				return (
 					<li
 						key={f.fileObjectId}
@@ -111,6 +114,14 @@ function ReviewRequestFilesList({
 							</p>
 							<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
 								<span>{formatBytes(f.sizeBytes)}</span>
+								{isPreSigned ? (
+									<>
+										<span aria-hidden>·</span>
+										<Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-normal">
+											Pre-signed
+										</Badge>
+									</>
+								) : null}
 								{showQuote && f.notarizationType ? (
 									<>
 										<span aria-hidden>·</span>
@@ -376,6 +387,7 @@ export function DocumentReviewCard({
 								files={r.files}
 								isQuoted={isQuoted}
 								fileBusy={fileBusy}
+								signingMode={r.signingMode}
 								onView={fileObjectId => void viewFile(fileObjectId)}
 								onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
 								compact={r.files.length > 3}
@@ -529,6 +541,7 @@ export function DocumentReviewCard({
 						files={r.files}
 						isQuoted={isQuoted}
 						fileBusy={fileBusy}
+						signingMode={r.signingMode}
 						onView={fileObjectId => void viewFile(fileObjectId)}
 						onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
 					/>

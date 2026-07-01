@@ -17,3 +17,19 @@ export function resolveQuicksignSigningModeFromReview(
 	}
 	return "live"
 }
+
+/**
+ * IEN pre-signed uploads: principal signed on the file; ENP still plots and signs in DocOnChain.
+ * Archive-only pre-signed (no DC project / no plot) skips that live signing path.
+ */
+export function presignedRequiresEnpDoconchainSigning(qs: {
+	signingMode?: string
+	doconchainProjectUuid?: string | null
+	plotCompletedAt?: Date | null
+}): boolean {
+	return (
+		qs.signingMode === "pre_signed" &&
+		Boolean(qs.doconchainProjectUuid?.trim()) &&
+		Boolean(qs.plotCompletedAt)
+	)
+}

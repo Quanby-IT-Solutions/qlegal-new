@@ -1629,6 +1629,10 @@ export class DocumentReviewRequestsService {
 			displayName: documentTitle,
 		})
 		const clientSigner = await this.loadClientSignerInfo(args.review.clientUserId)
+		const signingMode = resolveQuicksignSigningModeFromReview(
+			args.review.signingMode,
+			args.notarizationType
+		)
 
 		const project = await this.quicksign.create(
 			ctx,
@@ -1636,11 +1640,8 @@ export class DocumentReviewRequestsService {
 				title: documentTitle,
 				description: `QuickSign · ${args.notarizationType}`,
 				documentFileId: qsFileId,
-				signer: clientSigner,
-				signingMode: resolveQuicksignSigningModeFromReview(
-					args.review.signingMode,
-					args.notarizationType
-				),
+				...(signingMode === "pre_signed" ? {} : { signer: clientSigner }),
+				signingMode,
 			},
 			{ sessionMode: "in_person", deferDoconchainProject: true }
 		)
@@ -1869,6 +1870,23 @@ export class DocumentReviewRequestsService {
 		}
 		for (const id of userIds) {
 			if (!map.has(id)) map.set(id, "User")
+		}
+		return map
+	}
+
+	private async loadClientEmails(clientUserIds: string[]): Promise<Map<string, string>> {
+		const map = new Map<string, string>()
+		const unique = [...new Set(clientUserIds.filter(Boolean))]
+		if (!unique.length) return map
+
+		const rows = await db
+			.select({ id: users.id, email: users.email })
+			.from(users)
+			.where(inArray(users.id, unique))
+
+		for (const row of rows) {
+			const email = row.email?.trim()
+			if (email) map.set(row.id, email)
 		}
 		return map
 	}
@@ -2164,6 +2182,7 @@ export class DocumentReviewRequestsService {
 			),
 		]
 		const names = await this.loadDisplayNames(userIds)
+		const clientEmails = await this.loadClientEmails(rows.map(r => r.clientUserId))
 
 		const requestIds = rows.map(r => r.id)
 		const fileRows = requestIds.length
@@ -2237,6 +2256,7 @@ export class DocumentReviewRequestsService {
 				id: row.id,
 				clientId: row.clientUserId,
 				clientName: names.get(row.clientUserId) ?? "Client",
+				clientEmail: clientEmails.get(row.clientUserId),
 				enpId: row.enpUserId ?? null,
 				enpName: row.enpUserId ? (names.get(row.enpUserId) ?? "ENP") : null,
 				title: row.title,

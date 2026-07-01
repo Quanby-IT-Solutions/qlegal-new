@@ -236,78 +236,83 @@ export function QuicksignEnbSigningSection({
 
 	return (
 		<>
-			<div className="flex items-start gap-3 rounded-lg border p-3" role="status">
-				<HugeiconsIcon
-					icon={enbSigningComplete ? CheckmarkCircle02Icon : Loading03Icon}
-					strokeWidth={2}
-					className={
-						enbSigningComplete
-							? "text-primary mt-0.5 size-5 shrink-0"
-							: "text-muted-foreground mt-0.5 size-5 shrink-0"
-					}
-					aria-hidden
-				/>
-				<div className="min-w-0 flex-1 space-y-3">
-					<div className="space-y-1">
-						<p className="text-sm font-medium">Notarial book (ENB)</p>
-						<p className="text-muted-foreground text-xs leading-relaxed">
-							{enbSigningComplete ? (
-								<>All required notarial book signatures are recorded for this act.</>
-							) : enbSigningStatus === "active" ? (
-								<>
-									ENB signing is in progress ({enbSignedCount}/{enbTotalRequests} signed).
-									{hasWitnesses
-										? " The principal signs first, then each witness receives their ENB link."
-										: " The principal signs the electronic notarial book entry."}
-								</>
-							) : (
-								<>
-									After the document is fully signed, use{" "}
-									<strong className="text-foreground">Complete notarization</strong> to open ENB
-									signing for the principal{hasWitnesses ? " and witnesses" : ""}.
-								</>
-							)}
-						</p>
+			<div className="rounded-lg border p-3" role="status">
+				<div className="flex items-start gap-2.5">
+					<HugeiconsIcon
+						icon={enbSigningComplete ? CheckmarkCircle02Icon : Loading03Icon}
+						strokeWidth={2}
+						className={
+							enbSigningComplete
+								? "text-primary mt-0.5 size-5 shrink-0"
+								: "text-muted-foreground mt-0.5 size-5 shrink-0"
+						}
+						aria-hidden
+					/>
+					<div className="min-w-0 flex-1 space-y-3">
+						<div>
+							<p className="text-sm font-medium">Notarial book (ENB)</p>
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								{enbSigningComplete ? (
+									<>All required notarial book signatures are recorded for this act.</>
+								) : enbSigningStatus === "active" ? (
+									<>
+										ENB signing in progress ({enbSignedCount}/{enbTotalRequests} signed).
+										{hasWitnesses
+											? " Principal first, then witnesses."
+											: " Principal signs the electronic notarial book entry."}
+									</>
+								) : (
+									<>
+										Use <strong className="text-foreground">Complete notarization</strong> to open
+										ENB signing for the principal{hasWitnesses ? " and witnesses" : ""}.
+									</>
+								)}
+							</p>
+						</div>
+
+						{!enbSigningComplete ? (
+							<Button
+								className="h-10 w-full"
+								disabled={startEnbSigning.isPending}
+								onClick={() => void onCompleteNotarization()}
+							>
+								{startEnbSigning.isPending
+									? "Starting…"
+									: enbSigningStatus === "active"
+										? `ENB signing (${enbSignedCount}/${enbTotalRequests})`
+										: "Complete notarization"}
+							</Button>
+						) : null}
+
+						{enbSigningStatus === "active" && !enbSigningComplete
+							? participants.map(participant => (
+									<div key={participant.key} className="bg-muted/20 space-y-2.5 rounded-lg border p-3">
+										<div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+											<p className="text-sm font-medium">
+												{participant.role === "witness" ? "Witness" : "Principal"}:{" "}
+												{participant.label}
+											</p>
+											{participant.signed ? (
+												<span className="text-primary text-xs font-medium">Signed</span>
+											) : null}
+										</div>
+										{!participant.signed && !participant.canHandoff ? (
+											<p className="text-muted-foreground text-xs leading-relaxed">
+												Waiting for the principal to sign the notarial book first.
+											</p>
+										) : null}
+										{participant.canHandoff && enbSignUrl ? (
+											<EnbPrincipalHandoffPanel
+												signUrl={enbSignUrl}
+												principalLabel={participant.label}
+												qrLabel={`QR code for ${participant.label} to sign the notarial book`}
+												compact
+											/>
+										) : null}
+									</div>
+								))
+							: null}
 					</div>
-
-					{!enbSigningComplete ? (
-						<Button
-							className="w-full"
-							disabled={startEnbSigning.isPending}
-							onClick={() => void onCompleteNotarization()}
-						>
-							{startEnbSigning.isPending
-								? "Starting…"
-								: enbSigningStatus === "active"
-									? `ENB signing (${enbSignedCount}/${enbTotalRequests})`
-									: "Complete notarization"}
-						</Button>
-					) : null}
-
-					{enbSigningStatus === "active" && !enbSigningComplete
-						? participants.map(participant => (
-								<div key={participant.key} className="bg-muted/20 space-y-2 rounded-lg border p-3">
-									<p className="text-xs font-medium">
-										{participant.role === "witness" ? "Witness" : "Principal"}: {participant.label}
-									</p>
-									<p className="text-muted-foreground text-xs leading-relaxed">
-										{participant.signed ? (
-											<>Signed the notarial book.</>
-										) : participant.role === "witness" ? (
-											<>Waiting for the principal to sign the notarial book first.</>
-										) : (
-											<>Waiting to sign the notarial book.</>
-										)}
-									</p>
-									{participant.canHandoff && enbSignUrl ? (
-										<EnbPrincipalHandoffPanel
-											signUrl={enbSignUrl}
-											principalLabel={participant.label}
-										/>
-									) : null}
-								</div>
-							))
-						: null}
 				</div>
 			</div>
 

@@ -22,7 +22,10 @@ import { db } from "@/common/database/database.client"
 import { doconchainOrgEmailFallback } from "@/config/env.config"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
-import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
+import {
+	presignedRequiresEnpDoconchainSigning,
+	resolveQuicksignSigningModeFromReview,
+} from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
 import {
 	isAcceptableSealedNotarizedPdf,
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
@@ -224,6 +227,17 @@ export class NotarizedPdfArchiveService {
 	/**
 	 * Shared View/Download path for meeting session and registry — same resolution order.
 	 */
+	/**
+	 * Pre-signed uploads that skip ENP DocOnChain signing still serve the principal's original PDF.
+	 */
+	private servesPreSignedOriginalPdf(row: {
+		signingMode: string
+		doconchainProjectUuid?: string | null
+		plotCompletedAt?: Date | null
+	}): boolean {
+		return row.signingMode === "pre_signed" && !presignedRequiresEnpDoconchainSigning(row)
+	}
+
 	private isPreSignedProject(row: { signingMode: string }): boolean {
 		return row.signingMode === "pre_signed"
 	}
@@ -239,6 +253,7 @@ export class NotarizedPdfArchiveService {
 				documentFileObjectId: quicksignProjects.documentFileObjectId,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+				plotCompletedAt: quicksignProjects.plotCompletedAt,
 			})
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.id, quicksignProjectId))
@@ -298,7 +313,7 @@ export class NotarizedPdfArchiveService {
 			const row = await this.loadQuicksignPdfContext(quicksignProjectId)
 			if (!row) return null
 
-			if (this.isPreSignedProject(row)) {
+			if (this.servesPreSignedOriginalPdf(row)) {
 				const original = await this.readPreSignedOriginalPdfBytes(row.documentFileObjectId)
 				if (original?.length) return original
 				continue
@@ -340,7 +355,7 @@ export class NotarizedPdfArchiveService {
 			const row = await this.loadQuicksignPdfContext(quicksignProjectId)
 			if (!row) return null
 
-			if (this.isPreSignedProject(row)) {
+			if (this.servesPreSignedOriginalPdf(row)) {
 				const original = await this.readPreSignedOriginalPdfBytes(row.documentFileObjectId)
 				if (original?.length) return original
 				continue
@@ -386,7 +401,7 @@ export class NotarizedPdfArchiveService {
 			filename: "notarized-document.pdf",
 		}
 
-		if (this.isPreSignedProject(row)) {
+		if (this.servesPreSignedOriginalPdf(row)) {
 			const original = await this.readPreSignedOriginalPdfBytes(row.documentFileObjectId)
 			if (original?.length) {
 				const stamped = projectUuid
@@ -493,7 +508,7 @@ export class NotarizedPdfArchiveService {
 		const row = await this.loadQuicksignPdfContext(projectId)
 		if (!row) return false
 
-		if (this.isPreSignedProject(row)) {
+		if (this.servesPreSignedOriginalPdf(row)) {
 			const original = await this.readPreSignedOriginalPdfBytes(row.documentFileObjectId)
 			return Boolean(original?.length)
 		}

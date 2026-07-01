@@ -127,7 +127,7 @@ export function QuickSignContent() {
 			setState(prev => ({
 				...createInitialQuickSignState(),
 				fixtureFailure: prev.fixtureFailure,
-				step: "assign_signer",
+				step: isPreSignedReview ? "plot_fields" : "assign_signer",
 				projectId: reviewBootstrap.quicksignProjectId,
 				projectRef: formatQuicksignProjectLabel(reviewBootstrap.quicksignProjectId),
 				documentFileId: reviewBootstrap.documentFileId,
@@ -213,21 +213,12 @@ export function QuickSignContent() {
 		if (!state.projectId || !state.documentFileId || !state.signerAdded) return
 		const project = activeProjectQ.data as QuicksignProject | undefined
 		if (state.signingMode === "pre_signed") {
-			if (project?.appointmentId && state.step === "assign_signer") {
+			if (project?.appointmentId && state.step === "plot_fields") {
 				patch({ step: "create_meeting" })
 				return
 			}
-			if (
-				state.step === "upload" ||
-				state.step === "select_types" ||
-				state.step === "plot_fields"
-			) {
-				const step =
-					project?.doconchainProjectUuid?.trim() &&
-					(project.signatories.length > 0 || state.signerAdded)
-						? "create_meeting"
-						: "assign_signer"
-				patch({ step })
+			if (state.step === "upload" || state.step === "select_types" || state.step === "assign_signer") {
+				patch({ step: "plot_fields" })
 			}
 			return
 		}
@@ -300,11 +291,7 @@ export function QuickSignContent() {
 
 	function applyProjectSuccess(projectId: string) {
 		const projectRef = formatQuicksignProjectLabel(projectId)
-		const nextStep: WizardStep = state.ienFromReview
-			? state.signingMode === "pre_signed"
-				? "create_meeting"
-				: "plot_fields"
-			: "select_types"
+		const nextStep: WizardStep = state.ienFromReview ? "plot_fields" : "select_types"
 		patch({
 			isLoading: false,
 			error: null,
@@ -457,7 +444,8 @@ export function QuickSignContent() {
 				signDocumentUrl: result.signDocumentUrl,
 				enpSignDocumentUrl: result.enpSignDocumentUrl,
 				principalSignerStatus: result.principalSignerStatus,
-				signingComplete: result.signingComplete,
+				signingComplete:
+					state.signingMode === "pre_signed" ? false : result.signingComplete,
 				registrySynced: result.registrySynced,
 				error: null,
 				errorCode: null,
@@ -466,7 +454,7 @@ export function QuickSignContent() {
 			void queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
 			toast.success(
 				state.signingMode === "pre_signed"
-					? "Session created. Complete notarial book signing below."
+					? "Session created. Sign as notary to seal the document."
 					: state.ienFromReview
 						? "Signing links sent. Complete in-person signatures with the principal."
 						: "Session created. An invite was sent to the signer."
@@ -504,7 +492,7 @@ export function QuickSignContent() {
 			setState({
 				...createInitialQuickSignState(),
 				fixtureFailure: state.fixtureFailure,
-				step: "assign_signer",
+				step: isPreSignedReview ? "plot_fields" : "assign_signer",
 				projectId: bootstrap.quicksignProjectId,
 				projectRef: formatQuicksignProjectLabel(bootstrap.quicksignProjectId),
 				documentFileId: bootstrap.documentFileId,
@@ -522,7 +510,7 @@ export function QuickSignContent() {
 			})
 			toast.success(
 				isPreSignedReview
-					? `Document ${bootstrap.queue.currentIndex} of ${bootstrap.queue.totalDocuments} — add witnesses if required, then finish the notarial book.`
+					? `Document ${bootstrap.queue.currentIndex} of ${bootstrap.queue.totalDocuments} — plot notary fields, then sign and seal.`
 					: `Document ${bootstrap.queue.currentIndex} of ${bootstrap.queue.totalDocuments} — add witnesses if required, then plot signatures.`
 			)
 			void queryClient.invalidateQueries({ queryKey: api.session.key() })
@@ -607,7 +595,7 @@ export function QuickSignContent() {
 		if (state.ienFromReview) {
 			if (state.step === "create_meeting") {
 				patch({
-					step: state.signingMode === "pre_signed" ? "assign_signer" : "plot_fields",
+					step: "plot_fields",
 				})
 			} else if (state.step === "plot_fields") {
 				patch({ step: "assign_signer" })
@@ -641,11 +629,7 @@ export function QuickSignContent() {
 			return
 		}
 		if (state.step === "assign_signer") {
-			const nextStep: WizardStep = state.ienFromReview
-				? state.signingMode === "pre_signed"
-					? "create_meeting"
-					: "plot_fields"
-				: "select_types"
+			const nextStep: WizardStep = state.ienFromReview ? "plot_fields" : "select_types"
 			if (state.projectId) {
 				patch({ isLoading: true, error: null, errorCode: null })
 				try {

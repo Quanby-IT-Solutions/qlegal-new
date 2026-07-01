@@ -212,6 +212,26 @@ export function useCreateBookingQuotePaymentMutation(appointmentId: string) {
 	})
 }
 
+export function useSimulateBookingQuotePaymentMutation(appointmentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async () =>
+			(orpcClient as any).appointment.simulateBookingQuotePayment({
+				id: appointmentId,
+			}) as Promise<CreateBookingQuotePaymentResult>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.getBookingQuotePaymentStatus.key({
+					input: { id: appointmentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+			})
+		},
+	})
+}
+
 export function useDeclineBookingQuoteMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({

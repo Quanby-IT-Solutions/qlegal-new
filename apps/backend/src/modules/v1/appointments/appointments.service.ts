@@ -100,6 +100,7 @@ import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
 import {
 	getMeetingPaymentProvider,
 	isMeetingPaymentProviderConfigured,
+	meetingPaymentDevSimulateEnabled,
 	meetingPaymentProviderLabel,
 	type MeetingPaymentProviderName,
 } from "./lib/meeting-payment-provider"
@@ -2240,6 +2241,7 @@ export class AppointmentsService {
 			paymentProvider,
 			sandboxTestMode: paymentProvider === "hitpay" ? hitpayDevSandboxTestEnabled() : undefined,
 			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
+			devSimulateEnabled: meetingPaymentDevSimulateEnabled(),
 			selectedPaymentBrand: meta.paymentBrandLabel,
 		}
 	}
@@ -2601,6 +2603,86 @@ export class AppointmentsService {
 			callbackUrl: tlpeBookingQuotePaymentCallbackUrl(appointmentId),
 			statusErrorMessage: "Payment is only available while a quote is open",
 		})
+	}
+
+	async simulateBookingQuotePayment(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<CreateBookingQuotePaymentResult> {
+		if (!meetingPaymentDevSimulateEnabled()) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Booking quote payment simulation is only available in development",
+			})
+		}
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (ctx.userId !== row.clientUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client for this appointment can simulate quote payment",
+			})
+		}
+		if (row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Payment simulation is only available while a quote is open",
+			})
+		}
+
+		const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId)
+		if (breakdown.notarialFeePhp <= 0) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "No session fees are set on this quote",
+			})
+		}
+
+		const existingPaid = await this.findSucceededMeetingPaymentIntent(appointmentId)
+		if (existingPaid) {
+			const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, existingPaid)
+			return { ...shaped, paymentIntentId: existingPaid.id, status: existingPaid.status }
+		}
+
+		const provider = getMeetingPaymentProvider()
+		const now = new Date()
+		let intent = await this.findActiveMeetingPaymentIntent(appointmentId)
+		if (!intent) {
+			const [inserted] = await db
+				.insert(paymentIntents)
+				.values({
+					userId: row.clientUserId,
+					appointmentId,
+					amount: breakdown.totalPhp,
+					currency: "PHP",
+					status: "processing",
+					description: `Meeting session fees · ${row.title} (dev simulated)`,
+					purpose: "meeting_session",
+					provider,
+					metadata: { feeBreakdown: breakdown, simulatedDev: true },
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+			intent = inserted ?? null
+		}
+
+		if (!intent) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Could not simulate booking quote payment",
+			})
+		}
+
+		const finalRow = await this.markMeetingPaymentIntentSucceeded(
+			intent,
+			row.clientUserId,
+			row.enpUserId
+		)
+		const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalRow)
+		return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
 	}
 
 	private async getSessionFeePaymentStatusForRow(

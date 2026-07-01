@@ -306,6 +306,17 @@ export class AppointmentsController {
 		)
 	}
 
+	@Implement(v1.appointment.simulateBookingQuotePayment)
+	async simulateBookingQuotePayment(@Session() session: UserSession) {
+		return implement(v1.appointment.simulateBookingQuotePayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.simulateBookingQuotePayment(qlegal, String(input.id))
+			}
+		)
+	}
+
 	@Implement(v1.appointment.declineBookingQuote)
 	async declineBookingQuote(@Session() session: UserSession) {
 		return implement(v1.appointment.declineBookingQuote).handler(async ({ input, context }) => {

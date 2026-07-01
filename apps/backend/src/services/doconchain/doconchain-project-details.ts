@@ -131,3 +131,24 @@ export function isDoconchainProjectCompleted(details: DoconchainProjectDetailsSn
 	if (details.signers.length > 0 && details.signers.every(s => s.signedAt !== null)) return true
 	return false
 }
+
+/**
+ * Pre-signed IEN: the uploaded PDF may already show the ENP as signed on DocOnChain before the
+ * live session. Only treat the notary as signed when completion/signature timestamps are at or
+ * after the in-person session started.
+ */
+export function resolvePreSignedNotarySignedAt(args: {
+	sessionStartedAt: Date
+	dcSigner: { signedAt: Date | null } | undefined
+	details: DoconchainProjectDetailsSnapshot
+}): Date | null {
+	const { sessionStartedAt, dcSigner, details } = args
+	if (details.completedAt && details.completedAt >= sessionStartedAt) {
+		return details.completedAt
+	}
+	const dcSignedAt = dcSigner?.signedAt
+	if (dcSignedAt && dcSignedAt >= sessionStartedAt) {
+		return dcSignedAt
+	}
+	return null
+}

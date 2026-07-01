@@ -22,6 +22,7 @@ import {
 	Card,
 	CardContent,
 	CardDescription,
+	CardFooter,
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
@@ -44,10 +45,11 @@ import {
 	useRecordQuicksignIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
+import { useIenEnpSignCompletion } from "@/features/appointments/api/use-ien-enp-sign-completion"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
+import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
 import {
-	useApplyPresignedQuicksignSealMutation,
 	useQuicksignProjectQuery,
 } from "@/features/quicksign/api/quicksign.hooks"
 
@@ -158,8 +160,6 @@ export function StepCreateMeeting({
 	const [copied, setCopied] = React.useState<"client" | "sign" | null>(null)
 	const [enpAcknowledged, setEnpAcknowledged] = React.useState(false)
 	const [attestError, setAttestError] = React.useState<string | null>(null)
-	const [presignedViewerUrl, setPresignedViewerUrl] = React.useState<string | null>(null)
-	const applyPresignedSeal = useApplyPresignedQuicksignSealMutation()
 
 	// In-person QuickSign is an IEN act: the ENP must record their notarial certification
 	// before signing links are sent. This applies to any in-person session, not only the
@@ -213,28 +213,16 @@ export function StepCreateMeeting({
 			(meetingCreated || (signingMode === "pre_signed" && !meetingCreated)),
 	})
 	const project = projectQuery.data as QuicksignProject | undefined
-	const dcProjectReady = Boolean(project?.doconchainProjectUuid?.trim())
-	const presignedSealReady = dcProjectReady || Boolean(presignedViewerUrl)
-
-	async function handleApplyPresignedSeal() {
-		if (!quicksignProjectId) return
-		setAttestError(null)
-		try {
-			const result = await applyPresignedSeal.mutateAsync(quicksignProjectId)
-			setPresignedViewerUrl(result.viewerUrl)
-			toast.success(
-				"DocOnChain project created. Open DocOnChain to finalize the seal and certificate."
-			)
-		} catch (e) {
-			setAttestError(getOrpcMutationErrorMessage(e))
-		}
-	}
+	const isPreSigned = signingMode === "pre_signed"
+	const presignedPlotComplete = Boolean(project?.plotCompletedAt)
+	const presignedServesOriginalPdf = isPreSigned && !presignedPlotComplete
 
 	const meetingSignersQ = useListMeetingDocumentSignersQuery(
 		meetingCreated ? (appointmentId ?? undefined) : undefined,
 		meetingCreated ? (documentFileId ?? undefined) : undefined,
 		{ pollWhileSigning: true }
 	)
+	const enpSignCompletion = useIenEnpSignCompletion(appointmentId, documentFileId)
 	const appointmentQ = useAppointmentQuery(
 		meetingCreated ? (appointmentId ?? undefined) : undefined
 	)
@@ -245,28 +233,44 @@ export function StepCreateMeeting({
 		(meetingSigners !== undefined &&
 			meetingSigners.totalCount > 0 &&
 			meetingSigners.signedCount === meetingSigners.totalCount)
-	const isPreSigned = signingMode === "pre_signed"
-	const signingComplete = isPreSigned
-		? allSignersSigned || project?.signingComplete === true || signingCompleteInitial
-		: allSignersSigned || (project?.signingComplete ?? signingCompleteInitial)
 	const registrySynced = project?.registrySynced ?? registrySyncedInitial
 	const isIenSession =
 		ienFromReview || sessionMode === "in_person" || appointmentQ.data?.sessionMode === "in_person"
 
 	const enpSignerRow = meetingSigners?.signers.find(s => s.role === "notary")
 	const principalSignerRow = meetingSigners?.signers.find(s => s.role === "principal")
+	const sessionStartedAtMs = React.useMemo(() => {
+		const raw = appointmentQ.data?.confirmedAt ?? appointmentQ.data?.createdAt
+		if (!raw) return null
+		const ms = new Date(raw).getTime()
+		return Number.isNaN(ms) ? null : ms
+	}, [appointmentQ.data?.confirmedAt, appointmentQ.data?.createdAt])
+	const enpSignedAtMs = enpSignerRow?.signedAt ? new Date(enpSignerRow.signedAt).getTime() : null
+	const enpSignedDuringSession =
+		sessionStartedAtMs !== null &&
+		enpSignedAtMs !== null &&
+		!Number.isNaN(enpSignedAtMs) &&
+		enpSignedAtMs >= sessionStartedAtMs
 	const projectSignatories = project?.signatories
 	const enpFromProject = React.useMemo(() => {
 		const notaryEmail = enpSignerRow?.email?.trim().toLowerCase()
 		if (!notaryEmail || !projectSignatories?.length) return null
 		return (
 			projectSignatories.find(s => s.email.trim().toLowerCase() === notaryEmail) ??
-			projectSignatories[projectSignatories.length - 1]
+			projectSignatories.find(s => s.role === "notary") ??
+			null
 		)
 	}, [enpSignerRow?.email, projectSignatories])
-	const enpHasSigned =
-		enpSignerRow?.status === "signed" ||
-		(enpFromProject?.signedAt !== undefined && enpFromProject.signedAt !== null)
+	const enpHasSigned = enpSignCompletion.localEnpSigned
+		? true
+		: isPreSigned
+			? enpSignerRow?.status === "signed" && enpSignedDuringSession
+			: enpSignerRow?.status === "signed" ||
+				(enpFromProject?.signedAt !== undefined && enpFromProject.signedAt !== null)
+	const signingComplete = isPreSigned
+		? enpHasSigned
+		: allSignersSigned || (project?.signingComplete ?? signingCompleteInitial)
+	const canAccessNotarizedDocument = isPreSigned ? enpHasSigned : signingComplete
 	const principalFromPoll = React.useMemo(() => {
 		const signatories = project?.signatories
 		if (!signatories?.length) return null
@@ -305,9 +309,29 @@ export function StepCreateMeeting({
 					.every(s => s.status === "signed") ?? false)
 
 	const enpTurnReady =
-		isIenSession && !isPreSigned && !signingComplete && priorSignersCompleteForEnp && !enpHasSigned
+		isIenSession &&
+		!signingComplete &&
+		!enpHasSigned &&
+		(isPreSigned || priorSignersCompleteForEnp)
 
 	const prevPrincipalSignedRef = React.useRef(principalHasSigned)
+	React.useEffect(() => {
+		if (!meetingCreated || !isPreSigned || enpHasSigned) return
+
+		const refetchSigners = () => {
+			void meetingSignersQ.refetch()
+		}
+		const onVisibility = () => {
+			if (document.visibilityState === "visible") refetchSigners()
+		}
+		window.addEventListener("focus", refetchSigners)
+		document.addEventListener("visibilitychange", onVisibility)
+		return () => {
+			window.removeEventListener("focus", refetchSigners)
+			document.removeEventListener("visibilitychange", onVisibility)
+		}
+	}, [enpHasSigned, isPreSigned, meetingCreated, meetingSignersQ])
+
 	React.useEffect(() => {
 		if (principalHasSigned && !prevPrincipalSignedRef.current && !isPreSigned) {
 			toast.success(`${principalLabel} has signed — your notary signature is now available.`)
@@ -338,94 +362,161 @@ export function StepCreateMeeting({
 	}
 
 	if (meetingCreated) {
+		const showPrincipalHandoff =
+			!isPreSigned && !principalHasSigned && effectivePrincipalSignUrl && isIenSession
+
 		return (
-			<Card className="mx-auto max-w-lg">
-				<CardHeader className="text-center">
-					<div className="text-primary mx-auto mb-2 text-4xl">✓</div>
-					<CardTitle>{isPreSigned ? "Session ready" : "Meeting Created"}</CardTitle>
+			<Card className="mx-auto flex max-h-[min(90vh,780px)] max-w-xl flex-col">
+				<CardHeader className="shrink-0 border-b pb-4 text-center">
+					<div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5">
+						<HugeiconsIcon
+							icon={CheckmarkCircle02Icon}
+							strokeWidth={2}
+							className="text-primary size-7"
+							aria-hidden
+						/>
+						<CardTitle className="text-lg">
+							{isPreSigned ? "Session ready" : "Meeting Created"}
+						</CardTitle>
+						{isIenSession ? (
+							<Badge variant="secondary" className="text-xs font-normal">
+								In-person e-sign (IEN)
+							</Badge>
+						) : null}
+					</div>
 					{reviewQueue ? <ReviewQueueBadge reviewQueue={reviewQueue} /> : null}
-					<CardDescription>
+					<CardDescription className="text-sm leading-snug">
 						{isPreSigned ? (
 							<>
-								Project <strong>{projectRef}</strong> is ready. The principal&apos;s signature is
-								already on the document — complete notarial book signing below.
+								Project <strong>{projectRef}</strong> — principal already signed. Sign as notary in
+								DocOnChain to apply the seal and certificate.
 							</>
 						) : isIenSession ? (
 							<>
-								Project <strong>{projectRef}</strong> is ready. An invite was sent to{" "}
-								<strong>{signerEmail || "the signer"}</strong> — they can also sign using the QR
-								code or link below.
+								Invite sent to <strong>{signerEmail || "the signer"}</strong>
+								{showPrincipalHandoff ? " — use QR or link below." : "."}
 							</>
 						) : (
 							<>
-								Project <strong>{projectRef}</strong> is ready. An invite was sent to{" "}
+								Project <strong>{projectRef}</strong> ready. Invite sent to{" "}
 								<strong>{signerEmail || "the signer"}</strong>.
 							</>
 						)}
 					</CardDescription>
 				</CardHeader>
-				<CardContent className="space-y-4">
+				<CardContent
+					className={cn(
+						"min-h-0 space-y-3 overflow-y-auto pb-2",
+						isPreSigned && !canAccessNotarizedDocument ? "shrink-0" : "flex-1"
+					)}
+				>
 					{!isPreSigned ? (
 						<div
 							className={cn(
-								"flex items-start gap-3 rounded-lg border p-3 transition-colors duration-500",
+								"rounded-lg border p-3 transition-colors duration-500",
 								principalHasSigned && "border-primary/40 bg-primary/5"
 							)}
 							role="status"
 							aria-live="polite"
 						>
-							{principalHasSigned ? (
+							<div className="flex items-start gap-2.5">
+								{principalHasSigned ? (
+									<HugeiconsIcon
+										icon={CheckmarkCircle02Icon}
+										strokeWidth={2}
+										className="text-primary mt-0.5 size-5 shrink-0"
+										aria-hidden
+									/>
+								) : (
+									<HugeiconsIcon
+										icon={Loading03Icon}
+										strokeWidth={2}
+										className="text-muted-foreground mt-0.5 size-5 shrink-0"
+										aria-hidden
+									/>
+								)}
+								<div className="min-w-0 flex-1 space-y-2.5">
+									<div>
+										<p className="text-sm font-medium">Principal signing</p>
+										{!showPrincipalHandoff ? (
+											<p className="text-muted-foreground text-xs leading-relaxed">
+												{principalHasSigned ? (
+													<>
+														<strong className="text-foreground">{principalLabel}</strong> signed
+														{formatSignedAt(principalStatus?.signedAt ?? null)
+															? ` (${formatSignedAt(principalStatus?.signedAt ?? null)})`
+															: null}
+														. Your notary link is below.
+													</>
+												) : isIenSession ? (
+													<>
+														Waiting for <strong className="text-foreground">{principalLabel}</strong>
+														. Notary link unlocks after they finish.
+													</>
+												) : (
+													<>
+														Waiting for <strong className="text-foreground">{principalLabel}</strong>{" "}
+														to sign via email invite.
+													</>
+												)}
+											</p>
+										) : null}
+										{projectQuery.isFetching ? (
+											<p className="text-muted-foreground text-xs">Checking status…</p>
+										) : null}
+									</div>
+									{showPrincipalHandoff ? (
+										<EnbPrincipalHandoffPanel
+											signUrl={effectivePrincipalSignUrl}
+											principalLabel={principalLabel}
+											qrLabel={`QR code for ${principalLabel} to sign the document`}
+											compact
+										/>
+									) : null}
+								</div>
+							</div>
+						</div>
+					) : null}
+
+					{isPreSigned && !canAccessNotarizedDocument ? (
+						<div className="space-y-3">
+							<div
+								className="flex items-start gap-2.5 rounded-lg border border-primary/30 bg-primary/5 p-3"
+								role="status"
+							>
 								<HugeiconsIcon
 									icon={CheckmarkCircle02Icon}
 									strokeWidth={2}
 									className="text-primary mt-0.5 size-5 shrink-0"
 									aria-hidden
 								/>
-							) : (
+								<div className="min-w-0 space-y-0.5">
+									<p className="text-sm font-medium">Principal signed on upload</p>
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										<strong className="text-foreground">{principalLabel}</strong> already signed the
+										uploaded document before this session.
+									</p>
+								</div>
+							</div>
+							<div className="flex items-start gap-2.5 rounded-lg border p-3" role="status">
 								<HugeiconsIcon
-									icon={Loading03Icon}
+									icon={enpHasSigned ? CheckmarkCircle02Icon : Loading03Icon}
 									strokeWidth={2}
-									className="text-muted-foreground mt-0.5 size-5 shrink-0"
+									className={
+										enpHasSigned
+											? "text-primary mt-0.5 size-5 shrink-0"
+											: "text-muted-foreground mt-0.5 size-5 shrink-0"
+									}
 									aria-hidden
 								/>
-							)}
-							<div className="min-w-0 flex-1 space-y-3">
-								<div className="space-y-1">
-									<p className="text-sm font-medium">Principal signing</p>
+								<div className="min-w-0 space-y-0.5">
+									<p className="text-sm font-medium">Notary signing</p>
 									<p className="text-muted-foreground text-xs leading-relaxed">
-										{principalHasSigned ? (
-											<>
-												<strong className="text-foreground">{principalLabel}</strong> has signed.
-												{formatSignedAt(principalStatus?.signedAt ?? null)
-													? ` (${formatSignedAt(principalStatus?.signedAt ?? null)})`
-													: null}{" "}
-												You can open your notary signing link below.
-											</>
-										) : isIenSession ? (
-											<>
-												Have <strong className="text-foreground">{principalLabel}</strong> sign
-												using the QR code or link below. A signing email was also sent to them —
-												your notary link unlocks after they finish.
-											</>
-										) : (
-											<>
-												Waiting for <strong className="text-foreground">{principalLabel}</strong> to
-												sign first. The invite email includes their signing link — your notary link
-												unlocks after they complete signing.
-											</>
-										)}
+										{enpHasSigned
+											? "Notary signature recorded — waiting for DocOnChain to seal the document…"
+											: "Use the button below to sign as notary in DocOnChain and apply the seal and certificate."}
 									</p>
-									{projectQuery.isFetching ? (
-										<p className="text-muted-foreground text-[11px]">Checking status…</p>
-									) : null}
 								</div>
-								{!principalHasSigned && effectivePrincipalSignUrl && isIenSession ? (
-									<EnbPrincipalHandoffPanel
-										signUrl={effectivePrincipalSignUrl}
-										principalLabel={principalLabel}
-										qrLabel={`QR code for ${principalLabel} to sign the document`}
-									/>
-								) : null}
 							</div>
 						</div>
 					) : null}
@@ -433,58 +524,58 @@ export function StepCreateMeeting({
 					{isIenSession && witnessSignerRows.length > 0
 						? witnessSignerRows.map((witness, index) => {
 								const witnessSigned = witness.status === "signed"
+								const showWitnessHandoff = principalHasSigned && !witnessSigned
 								return (
 									<div
 										key={witness.userId}
-										className="flex items-start gap-3 rounded-lg border p-3"
+										className="rounded-lg border p-3"
 										role="status"
 									>
-										<HugeiconsIcon
-											icon={witnessSigned ? CheckmarkCircle02Icon : Loading03Icon}
-											strokeWidth={2}
-											className={
-												witnessSigned
-													? "text-primary mt-0.5 size-5 shrink-0"
-													: "text-muted-foreground mt-0.5 size-5 shrink-0"
-											}
-											aria-hidden
-										/>
-										<div className="min-w-0 flex-1 space-y-3">
-											<div className="space-y-1">
-												<p className="text-sm font-medium">
-													Witness {witnessSignerRows.length > 1 ? index + 1 : ""} signing
-												</p>
-												<p className="text-muted-foreground text-xs leading-relaxed">
-													{witnessSigned ? (
-														<>
-															<strong className="text-foreground">{witness.displayName}</strong> has
-															signed.
-															{formatSignedAt(witness.signedAt)
-																? ` (${formatSignedAt(witness.signedAt)})`
-																: null}
-														</>
-													) : principalHasSigned ? (
-														<>
-															Have{" "}
-															<strong className="text-foreground">{witness.displayName}</strong>{" "}
-															sign using the QR code or link below. A signing email was also sent to
-															them.
-														</>
-													) : (
-														<>
-															<strong className="text-foreground">{witness.displayName}</strong> can
-															sign after the principal finishes.
-														</>
-													)}
-												</p>
+										<div className="flex items-start gap-2.5">
+											<HugeiconsIcon
+												icon={witnessSigned ? CheckmarkCircle02Icon : Loading03Icon}
+												strokeWidth={2}
+												className={
+													witnessSigned
+														? "text-primary mt-0.5 size-5 shrink-0"
+														: "text-muted-foreground mt-0.5 size-5 shrink-0"
+												}
+												aria-hidden
+											/>
+											<div className="min-w-0 flex-1 space-y-2.5">
+												<div>
+													<p className="text-sm font-medium">
+														Witness {witnessSignerRows.length > 1 ? index + 1 : ""} signing
+													</p>
+													{!showWitnessHandoff ? (
+														<p className="text-muted-foreground text-xs leading-relaxed">
+															{witnessSigned ? (
+																<>
+																	<strong className="text-foreground">{witness.displayName}</strong>{" "}
+																	signed
+																	{formatSignedAt(witness.signedAt)
+																		? ` (${formatSignedAt(witness.signedAt)})`
+																		: null}
+																	.
+																</>
+															) : (
+																<>
+																	<strong className="text-foreground">{witness.displayName}</strong>{" "}
+																	can sign after the principal finishes.
+																</>
+															)}
+														</p>
+													) : null}
+												</div>
+												{showWitnessHandoff ? (
+													<EnbPrincipalHandoffPanel
+														signUrl={buildWitnessSignUrl()}
+														principalLabel={witness.displayName || "the witness"}
+														qrLabel={`QR code for ${witness.displayName || "the witness"} to sign the document`}
+														compact
+													/>
+												) : null}
 											</div>
-											{principalHasSigned && !witnessSigned ? (
-												<EnbPrincipalHandoffPanel
-													signUrl={buildWitnessSignUrl()}
-													principalLabel={witness.displayName || "the witness"}
-													qrLabel={`QR code for ${witness.displayName || "the witness"} to sign the document`}
-												/>
-											) : null}
 										</div>
 									</div>
 								)
@@ -494,52 +585,52 @@ export function StepCreateMeeting({
 					{reviewQueue && reviewQueue.totalDocuments > 1 ? (
 						<>
 							<ReviewQueueSignedDocuments reviewRequestId={reviewQueue.reviewRequestId} />
-							{!isPreSigned && !signingComplete && principalHasSigned ? (
-								<div className="flex items-start gap-3 rounded-lg border p-3" role="status">
+							{!signingComplete && (principalHasSigned || isPreSigned) ? (
+								<div className="flex items-start gap-2 rounded-lg border p-2.5" role="status">
 									<HugeiconsIcon
 										icon={enpHasSigned ? CheckmarkCircle02Icon : Loading03Icon}
 										strokeWidth={2}
 										className={
 											enpHasSigned
-												? "text-primary mt-0.5 size-5 shrink-0"
-												: "text-muted-foreground mt-0.5 size-5 shrink-0"
+												? "text-primary mt-0.5 size-4 shrink-0"
+												: "text-muted-foreground mt-0.5 size-4 shrink-0"
 										}
 										aria-hidden
 									/>
-									<div className="min-w-0 space-y-1">
-										<p className="text-sm font-medium">Notary signing</p>
-										<p className="text-muted-foreground text-xs leading-relaxed">
+									<div className="min-w-0 space-y-0.5">
+										<p className="text-xs font-medium">Notary signing</p>
+										<p className="text-muted-foreground text-[11px] leading-snug">
 											{enpHasSigned
-												? "Your notary signature is recorded. Waiting for DocOnChain to seal the document…"
+												? "Notary signature recorded — waiting for DocOnChain to seal…"
 												: "Complete your notary signature using the button below."}
 										</p>
 									</div>
 								</div>
 							) : null}
 						</>
-					) : signingComplete && appointmentId && documentFileId ? (
+					) : canAccessNotarizedDocument && appointmentId && documentFileId ? (
 						<div
-							className="flex items-start gap-3 rounded-lg border border-green-500/30 bg-green-500/5 p-3"
+							className="flex items-start gap-2 rounded-lg border border-green-500/30 bg-green-500/5 p-2.5"
 							role="status"
 						>
 							<HugeiconsIcon
 								icon={CheckmarkCircle02Icon}
 								strokeWidth={2}
-								className="mt-0.5 size-5 shrink-0 text-green-600 dark:text-green-500"
+								className="mt-0.5 size-4 shrink-0 text-green-600 dark:text-green-500"
 								aria-hidden
 							/>
-							<div className="min-w-0 flex-1 space-y-2">
-								<div className="space-y-1">
-									<p className="text-sm font-medium text-green-700 dark:text-green-400">
+							<div className="min-w-0 flex-1 space-y-1.5">
+								<div>
+									<p className="text-xs font-medium text-green-700 dark:text-green-400">
 										Document fully signed
 									</p>
-									<p className="text-muted-foreground text-xs leading-relaxed">
-										All required document signatures are complete.
+									<p className="text-muted-foreground text-[11px] leading-snug">
+										All signatures complete.
 										{isIenSession
-											? " Use Complete notarization below so the principal can sign the notarial book."
+											? " Complete notarization below for notarial book signing."
 											: registrySynced
-												? " This act has been added to your notarial registry."
-												: " Registry entry will appear once DocOnChain finalizes the project."}
+												? " Added to your notarial registry."
+												: " Registry entry pending DocOnChain finalization."}
 									</p>
 								</div>
 								<QuicksignNotarizedPdfActions
@@ -548,28 +639,28 @@ export function StepCreateMeeting({
 									documentFileId={documentFileId}
 									documentTitle={documentTitle}
 									registrySynced={registrySynced}
-									canAccessNotarized={signingComplete}
-									isPreSigned={isPreSigned}
+									canAccessNotarized={canAccessNotarizedDocument}
+									isPreSigned={presignedServesOriginalPdf}
 								/>
 							</div>
 						</div>
 					) : principalHasSigned && !isPreSigned ? (
-						<div className="flex items-start gap-3 rounded-lg border p-3" role="status">
+						<div className="flex items-start gap-2 rounded-lg border p-2.5" role="status">
 							<HugeiconsIcon
 								icon={enpHasSigned ? CheckmarkCircle02Icon : Loading03Icon}
 								strokeWidth={2}
 								className={
 									enpHasSigned
-										? "text-primary mt-0.5 size-5 shrink-0"
-										: "text-muted-foreground mt-0.5 size-5 shrink-0"
+										? "text-primary mt-0.5 size-4 shrink-0"
+										: "text-muted-foreground mt-0.5 size-4 shrink-0"
 								}
 								aria-hidden
 							/>
-							<div className="min-w-0 space-y-1">
-								<p className="text-sm font-medium">Notary signing</p>
-								<p className="text-muted-foreground text-xs leading-relaxed">
+							<div className="min-w-0 space-y-0.5">
+								<p className="text-xs font-medium">Notary signing</p>
+								<p className="text-muted-foreground text-[11px] leading-snug">
 									{enpHasSigned
-										? "Your notary signature is recorded. Waiting for DocOnChain to seal the document…"
+										? "Notary signature recorded — waiting for DocOnChain to seal…"
 										: "Complete your notary signature using the button below."}
 								</p>
 							</div>
@@ -590,58 +681,6 @@ export function StepCreateMeeting({
 								</Button>
 							</div>
 						</div>
-					) : null}
-
-					{effectiveEnpSignUrl && !signingComplete && !isPreSigned ? (
-						<AnimatePresence mode="wait">
-							<motion.div
-								key={enpTurnReady ? "enp-ready" : "enp-waiting"}
-								initial={{ opacity: 0, y: 8, scale: 0.98 }}
-								animate={{ opacity: 1, y: 0, scale: 1 }}
-								exit={{ opacity: 0, y: -4 }}
-								transition={{ duration: 0.35, ease: "easeOut" }}
-								className={cn(
-									"rounded-lg p-0.5",
-									enpTurnReady &&
-										"from-primary/40 via-accent/30 to-primary/40 shadow-primary/20 bg-linear-to-r shadow-lg"
-								)}
-							>
-								<Button
-									className={cn(
-										"w-full transition-all duration-300",
-										enpTurnReady && "h-11 text-base font-semibold shadow-md"
-									)}
-									variant={enpTurnReady ? "default" : "secondary"}
-									disabled={enpHasSigned || !priorSignersCompleteForEnp}
-									title={
-										enpHasSigned
-											? "You have already signed as notary"
-											: priorSignersCompleteForEnp
-												? "Verify liveness and location, then open your notary signing session in DocOnChain"
-												: witnessSignerRows.length > 0
-													? "Available after the principal and all witnesses finish signing"
-													: "Available after the principal finishes signing"
-									}
-									onClick={() => window.open(effectiveEnpSignUrl, "_blank", "noopener,noreferrer")}
-								>
-									{enpTurnReady ? (
-										<span className="flex items-center justify-center gap-2">
-											<motion.span
-												className="bg-primary-foreground size-2 rounded-full"
-												animate={{ scale: [1, 1.35, 1], opacity: [1, 0.65, 1] }}
-												transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
-												aria-hidden
-											/>
-											Your turn — sign as notary (ENP)
-										</span>
-									) : ienFromReview || isIenSession ? (
-										"Sign as notary (ENP)"
-									) : (
-										"Sign document now (ENP)"
-									)}
-								</Button>
-							</motion.div>
-						</AnimatePresence>
 					) : null}
 
 					{effectivePrincipalSignUrl && !signingComplete && !isPreSigned && !isIenSession ? (
@@ -673,15 +712,22 @@ export function StepCreateMeeting({
 							signerEmail={signerEmail}
 							documentSigningComplete={signingComplete}
 						/>
-					) : signingComplete && reviewQueue?.hasMore ? (
-						<p className="text-muted-foreground rounded-md border border-dashed p-3 text-xs leading-relaxed">
-							Continue to the next document in this review before completing notarization and
-							signing the notarial book (ENB).
+					) : null}
+
+					{signingComplete && reviewQueue?.hasMore ? (
+						<p className="text-muted-foreground rounded-md border border-dashed p-2 text-[11px] leading-snug">
+							Continue to the next document before completing notarization and notarial book (ENB)
+							signing.
 						</p>
 					) : null}
 
 					{signingComplete && reviewQueue?.hasMore && onContinueReviewQueue ? (
-						<Button className="w-full" onClick={onContinueReviewQueue} disabled={isAdvancingReview}>
+						<Button
+							className="w-full"
+							size="sm"
+							onClick={onContinueReviewQueue}
+							disabled={isAdvancingReview}
+						>
 							{isAdvancingReview
 								? "Loading next document…"
 								: `Continue to document ${reviewQueue.currentIndex + 1} of ${reviewQueue.totalDocuments}`}
@@ -692,6 +738,7 @@ export function StepCreateMeeting({
 						<div className="flex flex-col gap-2 sm:flex-row">
 							<Button
 								variant="outline"
+								size="sm"
 								className="flex-1"
 								onClick={() => {
 									window.location.href = enpJoinLink || ("/appointments" as Route)
@@ -700,6 +747,7 @@ export function StepCreateMeeting({
 								Join session (ENP)
 							</Button>
 							<Button
+								size="sm"
 								className="flex-1"
 								onClick={() => {
 									window.location.href = "/appointments" as Route
@@ -709,47 +757,127 @@ export function StepCreateMeeting({
 							</Button>
 						</div>
 					) : null}
+				</CardContent>
+				<CardFooter className="shrink-0 flex-col gap-2.5 border-t pt-4">
+					{effectiveEnpSignUrl && !canAccessNotarizedDocument ? (
+						<AnimatePresence mode="wait">
+							<motion.div
+								key={enpTurnReady ? "enp-ready" : "enp-waiting"}
+								initial={{ opacity: 0, y: 6 }}
+								animate={{ opacity: 1, y: 0 }}
+								exit={{ opacity: 0, y: -4 }}
+								transition={{ duration: 0.3, ease: "easeOut" }}
+								className={cn(
+									"w-full rounded-lg p-0.5",
+									enpTurnReady &&
+										"from-primary/40 via-accent/30 to-primary/40 shadow-primary/20 bg-linear-to-r shadow-lg"
+								)}
+							>
+								<Button
+									className={cn(
+										"h-10 w-full transition-all duration-300",
+										enpTurnReady && "text-base font-semibold"
+									)}
+									variant={enpTurnReady ? "default" : "secondary"}
+									disabled={enpHasSigned || (!isPreSigned && !priorSignersCompleteForEnp)}
+									title={
+										enpHasSigned
+											? "You have already signed as notary"
+											: isPreSigned
+												? "Verify liveness and location, then open your notary signing session in DocOnChain"
+												: priorSignersCompleteForEnp
+												? "Verify liveness and location, then open your notary signing session in DocOnChain"
+												: witnessSignerRows.length > 0
+													? "Available after the principal and all witnesses finish signing"
+													: "Available after the principal finishes signing"
+									}
+									onClick={() => {
+										if (!effectiveEnpSignUrl) return
+										enpSignCompletion.openEnpSigningTab(effectiveEnpSignUrl)
+									}}
+								>
+									{enpTurnReady ? (
+										<span className="flex items-center justify-center gap-2">
+											<motion.span
+												className="bg-primary-foreground size-2 rounded-full"
+												animate={{ scale: [1, 1.35, 1], opacity: [1, 0.65, 1] }}
+												transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
+												aria-hidden
+											/>
+											Your turn — sign as notary (ENP)
+										</span>
+									) : ienFromReview || isIenSession ? (
+										"Sign as notary (ENP)"
+									) : (
+										"Sign document now (ENP)"
+									)}
+								</Button>
+							</motion.div>
+						</AnimatePresence>
+					) : null}
+
+					{isPreSigned && !enpHasSigned && meetingCreated ? (
+						<Button
+							type="button"
+							variant="link"
+							className="text-muted-foreground h-auto w-full py-0 text-xs"
+							onClick={() => enpSignCompletion.promptSignConfirm()}
+						>
+							I already signed in DocOnChain
+						</Button>
+					) : null}
 
 					<Button variant="ghost" className="w-full" onClick={onStartAnother}>
 						{reviewQueue ? "Exit review queue" : "Start another QuickSign"}
 					</Button>
 
-					<Badge variant="secondary" className="w-fit text-xs">
-						{isIenSession
-							? "In-person e-sign (IEN)"
-							: meeting.date && meeting.time
-								? `Scheduled: ${meeting.date} at ${meeting.time}`
-								: "Available now — hybrid session"}
-					</Badge>
-				</CardContent>
+					{!isIenSession && meeting.date && meeting.time ? (
+						<Badge variant="secondary" className="w-fit self-center text-[10px] font-normal">
+							Scheduled: {meeting.date} at {meeting.time}
+						</Badge>
+					) : !isIenSession ? (
+						<Badge variant="secondary" className="w-fit self-center text-[10px] font-normal">
+							Available now — hybrid session
+						</Badge>
+					) : null}
+				</CardFooter>
+				<SignConfirmDialog
+					open={enpSignCompletion.signConfirmOpen}
+					onOpenChange={enpSignCompletion.setSignConfirmOpen}
+					documentName={documentTitle}
+					isConfirming={enpSignCompletion.isConfirmingSign}
+					onConfirm={() => void enpSignCompletion.handleConfirmSignDone()}
+				/>
 			</Card>
 		)
 	}
 
 	return (
-		<Card className="mx-auto max-w-lg">
-			<CardHeader>
+		<Card className="mx-auto flex max-h-[min(85vh,640px)] max-w-lg flex-col" size="sm">
+			<CardHeader className="shrink-0 border-b pb-3">
 				<CardTitle>
 					{isPreSigned ? "Create session" : ienFromReview ? "Send for signing" : "Create Meeting"}
 				</CardTitle>
 				{reviewQueue ? <ReviewQueueBadge reviewQueue={reviewQueue} /> : null}
-				<CardDescription>
+				<CardDescription className="text-xs leading-snug">
 					{isPreSigned ? (
 						<>
-							The principal already signed this document before upload. Create the in-person session
-							for project <strong>{projectRef}</strong>, then complete notarial book signing.
+							Principal already signed — create the in-person session for{" "}
+							<strong>{projectRef}</strong>, then complete notarial book signing.
 						</>
 					) : ienFromReview ? (
-						`Send signing links for project ${projectRef}. The principal (${signerEmail || "—"}) signs in person — no video meeting.`
+						`Send signing links for ${projectRef}. Principal (${signerEmail || "—"}) signs in person — no video meeting.`
 					) : (
-						`Schedule a hybrid session for project ${projectRef}. The signer (${signerEmail || "—"}) will receive an email with links to join and sign.`
+						`Schedule a hybrid session for ${projectRef}. Signer (${signerEmail || "—"}) receives email links to join and sign.`
 					)}
 				</CardDescription>
 			</CardHeader>
-			<CardContent className="space-y-4">
-				<div className="grid grid-cols-2 gap-3">
-					<div className="space-y-1.5">
-						<Label htmlFor="qs-meeting-date">Date (optional)</Label>
+			<CardContent className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-1">
+				<div className="grid grid-cols-2 gap-2">
+					<div className="space-y-1">
+						<Label htmlFor="qs-meeting-date" className="text-xs">
+							Date (optional)
+						</Label>
 						<Input
 							id="qs-meeting-date"
 							type="date"
@@ -757,8 +885,10 @@ export function StepCreateMeeting({
 							onChange={e => onUpdate({ date: e.target.value })}
 						/>
 					</div>
-					<div className="space-y-1.5">
-						<Label htmlFor="qs-meeting-time">Time (optional)</Label>
+					<div className="space-y-1">
+						<Label htmlFor="qs-meeting-time" className="text-xs">
+							Time (optional)
+						</Label>
 						<Input
 							id="qs-meeting-time"
 							type="time"
@@ -769,8 +899,10 @@ export function StepCreateMeeting({
 				</div>
 
 				{!ienFromReview ? (
-					<div className="space-y-1.5">
-						<Label htmlFor="qs-session-mode">Session Mode</Label>
+					<div className="space-y-1">
+						<Label htmlFor="qs-session-mode" className="text-xs">
+							Session Mode
+						</Label>
 						<Select
 							value={sessionMode}
 							onValueChange={value => onSessionModeChange?.(value as QuickSignSessionMode)}
@@ -787,14 +919,12 @@ export function StepCreateMeeting({
 							</SelectContent>
 						</Select>
 					</div>
-				) : (
-					<p className="text-muted-foreground text-xs leading-relaxed">
-						This review is in-person (IEN). Signing links are sent without a video meeting.
-					</p>
-				)}
+				) : null}
 
-				<div className="space-y-1.5">
-					<Label htmlFor="qs-notarization-type">Notarization Type</Label>
+				<div className="space-y-1">
+					<Label htmlFor="qs-notarization-type" className="text-xs">
+						Notarization Type
+					</Label>
 					<Select
 						value={notarizationType}
 						onValueChange={value => onNotarizationTypeChange?.(value as NotarizationType)}
@@ -812,69 +942,32 @@ export function StepCreateMeeting({
 					</Select>
 				</div>
 
-				<div className="space-y-1.5">
-					<Label htmlFor="qs-meeting-notes">Notes (optional)</Label>
+				<div className="space-y-1">
+					<Label htmlFor="qs-meeting-notes" className="text-xs">
+						Notes (optional)
+					</Label>
 					<Textarea
 						id="qs-meeting-notes"
 						placeholder="Any special instructions for the signer…"
 						value={meeting.notes}
 						onChange={e => onUpdate({ notes: e.target.value })}
-						rows={3}
+						rows={2}
+						className="min-h-0 resize-none"
 					/>
 				</div>
 
-				<p className="text-muted-foreground text-xs leading-relaxed">
-					{isPreSigned
-						? "Apply the notarial seal and certificate in DocOnChain, then create the in-person session for notarial book signing. No live plotting or document signing is required."
-						: ienFromReview
-							? "Signing links are sent in order: the principal first, then each witness, then you (ENP). The principal must already have a client account with the email from document review."
-							: "The principal signs first, then witnesses (if any), then you complete notary signing. Each party receives their signing link by email when it is their turn."}
-				</p>
-
-				{isPreSigned && ienFromReview ? (
-					<div className="bg-muted/40 space-y-1 rounded-lg border p-3 text-sm">
-						<p className="font-medium">{documentTitle || "Pre-signed document"}</p>
-						<p className="text-muted-foreground text-xs leading-relaxed">
-							This file was uploaded during document review. It is already signed by the principal —
-							you do not need to upload it again.
-						</p>
-					</div>
-				) : null}
-
-				{isPreSigned && !presignedSealReady ? (
-					<Button
-						type="button"
-						className="w-full"
-						disabled={applyPresignedSeal.isPending || !quicksignProjectId}
-						onClick={() => void handleApplyPresignedSeal()}
-					>
-						{applyPresignedSeal.isPending && <Spinner className="mr-2" />}
-						Apply document seal and certificate
-					</Button>
-				) : null}
-
-				{isPreSigned && presignedSealReady ? (
-					<div className="space-y-2 rounded-lg border border-green-500/30 bg-green-500/5 p-3">
-						<p className="text-sm font-medium text-green-700 dark:text-green-400">
-							Notarial seal project ready
-						</p>
-						<p className="text-muted-foreground text-xs leading-relaxed">
-							Open DocOnChain to finalize the electronic notarial seal and certificate of
-							completion. No plotting or live principal signing is required in QLegal — the document
-							was already signed during document review.
-						</p>
-						{presignedViewerUrl ? (
-							<Button
-								type="button"
-								variant="outline"
-								className="w-full"
-								onClick={() => window.open(presignedViewerUrl, "_blank", "noopener,noreferrer")}
-							>
-								Open DocOnChain
-							</Button>
-						) : null}
-					</div>
-				) : null}
+				{!isPreSigned ? (
+					<p className="text-muted-foreground text-[11px] leading-snug">
+						{ienFromReview
+							? "Signing order: principal → witnesses → ENP. Principal must have a client account with the review email."
+							: "Principal signs first, then witnesses (if any), then notary. Each party receives their link when it is their turn."}
+					</p>
+				) : (
+					<p className="text-muted-foreground text-[11px] leading-snug">
+						Principal signed during review. After you create the session, only you (ENP) sign in
+						DocOnChain to apply the notarial seal and certificate.
+					</p>
+				)}
 
 				{requiresEnpAttestation && !enpAlreadyAttested ? (
 					<IenAttestationPrompt
@@ -884,34 +977,39 @@ export function StepCreateMeeting({
 						acknowledged={enpAcknowledged}
 						onAcknowledgedChange={setEnpAcknowledged}
 						disabled={isLoading || recordEnpAttestation.isPending}
+						compact
+						hideDocumentTitle={isPreSigned && ienFromReview}
 					/>
 				) : null}
-
-				{attestError ? (
-					<p className="text-destructive text-sm" role="alert">
-						{attestError}
-					</p>
+			</CardContent>
+			<CardFooter className="shrink-0 flex-col gap-2 border-t pt-3">
+				{attestError || error ? (
+					<div className="w-full space-y-1">
+						{attestError ? (
+							<p className="text-destructive text-xs" role="alert">
+								{attestError}
+							</p>
+						) : null}
+						{error ? (
+							<p className="text-destructive text-xs" role="alert">
+								{error}
+							</p>
+						) : null}
+					</div>
 				) : null}
-
-				{error ? (
-					<p className="text-destructive text-sm" role="alert">
-						{error}
-					</p>
-				) : null}
-
-				<div className="flex items-center justify-between gap-2">
-					<Button variant="outline" onClick={onBack} disabled={isLoading}>
+				<div className="flex w-full items-center justify-between gap-2">
+					<Button variant="outline" size="sm" onClick={onBack} disabled={isLoading}>
 						Back
 					</Button>
 					<Button
+						size="sm"
 						onClick={() => void handleSendForSigning()}
 						disabled={
 							isLoading ||
 							recordEnpAttestation.isPending ||
-							applyPresignedSeal.isPending ||
 							!signerEmail ||
 							!enpAttestationReady ||
-							(isPreSigned && !presignedSealReady)
+							(isPreSigned && !presignedPlotComplete)
 						}
 					>
 						{(isLoading || recordEnpAttestation.isPending) && <Spinner className="mr-2" />}
@@ -922,7 +1020,7 @@ export function StepCreateMeeting({
 								: "Create Meeting"}
 					</Button>
 				</div>
-			</CardContent>
+			</CardFooter>
 		</Card>
 	)
 }

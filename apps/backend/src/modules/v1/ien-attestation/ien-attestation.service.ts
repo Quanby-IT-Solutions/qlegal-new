@@ -245,7 +245,9 @@ export class IenAttestationService {
 		await this.assertRoleAllowedForUser(ctx, apt, documentFileId, role)
 
 		if (role === "enp") {
-			await this.assertNonNotarySignersComplete(appointmentId, documentFileId)
+			if (project.signingMode !== "pre_signed") {
+				await this.assertNonNotarySignersComplete(appointmentId, documentFileId)
+			}
 			const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
 			if (!gateOpen) {
 				throw new ORPCError("BAD_REQUEST", {

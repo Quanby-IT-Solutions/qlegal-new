@@ -29,6 +29,7 @@ import {
 import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
+	resolvePreSignedNotarySignedAt,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
 import { generateDoconchainPlotLink } from "@/services/doconchain/generate-plot-link"
@@ -44,6 +45,7 @@ import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 import type { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { completePreSignedDocumentSigning } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
+import { presignedRequiresEnpDoconchainSigning } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
 import {
 	ensurePreSignedMeetingQuicksignRow,
@@ -209,7 +211,9 @@ export class MeetingSignersService {
 		}
 
 		const nonEnp = signers.filter(s => s.userId !== apt.enpUserId)
-		if (nonEnp.length === 0) {
+		const preSignedEnpOnly =
+			isPreSigned && presignedRequiresEnpDoconchainSigning(quicksignProject) && nonEnp.length === 0
+		if (nonEnp.length === 0 && !preSignedEnpOnly) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "At least one signer besides the ENP (notary) is required",
 			})
@@ -247,13 +251,16 @@ export class MeetingSignersService {
 		for (const s of signers) {
 			const role: MeetingSignerRole =
 				s.userId === apt.enpUserId ? "notary" : s.role === "witness" ? "witness" : "principal"
+			const preSignedPrincipalAlreadySigned =
+				isPreSigned && role === "principal" && s.userId !== apt.enpUserId
 			await db.insert(meetingSignatureRequests).values({
 				appointmentId: apt.id,
 				documentFileObjectId: documentId,
 				signerUserId: s.userId,
 				signerRole: role,
 				signingOrder: order,
-				status: "pending",
+				status: preSignedPrincipalAlreadySigned ? "signed" : "pending",
+				signedAt: preSignedPrincipalAlreadySigned ? now : null,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -339,7 +346,7 @@ export class MeetingSignersService {
 			}
 		}
 
-		if (isPreSigned) {
+		if (isPreSigned && !presignedRequiresEnpDoconchainSigning(quicksignProject)) {
 			await completePreSignedDocumentSigning({
 				projectId: quicksignProject.id,
 				appointmentId: apt.id,
@@ -380,11 +387,11 @@ export class MeetingSignersService {
 			: await isPreSignedMeetingDocument(apt.id, documentId)
 		const resolvedSigningMode = qs?.signingMode ?? (isPreSigned ? "pre_signed" : "live")
 		const projectUuid = qs?.doconchainProjectUuid?.trim()
-		if (projectUuid && !isPreSigned) {
+		if (projectUuid) {
 			const enp = await this.loadEnpRow(apt.enpUserId)
 			if (enp?.email) {
 				await this.syncMeetingSignaturesFromDoconchain(apt.id, documentId, projectUuid, enp.email)
-				if (qs?.id) {
+				if (qs?.id && !isPreSigned) {
 					try {
 						await this.quicksign.sendSequentialIenInvitesIfDue(qs.id)
 					} catch (e) {
@@ -578,10 +585,36 @@ export class MeetingSignersService {
 			const details = await this.dc.getProjectDetails({ token, projectUuid })
 			if (!details?.signers.length) return false
 
+			const [apt] = await db
+				.select({ confirmedAt: appointments.confirmedAt, createdAt: appointments.createdAt })
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			const [qsRow] = await db
+				.select({
+					id: quicksignProjects.id,
+					signingMode: quicksignProjects.signingMode,
+					doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+					plotCompletedAt: quicksignProjects.plotCompletedAt,
+					status: quicksignProjects.status,
+					notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+				})
+				.from(quicksignProjects)
+				.where(
+					and(
+						eq(quicksignProjects.appointmentId, appointmentId),
+						eq(quicksignProjects.documentFileObjectId, documentFileId)
+					)
+				)
+				.limit(1)
+			const preSignedEnpLiveSign = qsRow ? presignedRequiresEnpDoconchainSigning(qsRow) : false
+			const sessionStartedAt = apt?.confirmedAt ?? apt?.createdAt ?? null
+
 			const reqRows = await db
 				.select({
 					id: meetingSignatureRequests.id,
 					signerUserId: meetingSignatureRequests.signerUserId,
+					signerRole: meetingSignatureRequests.signerRole,
 					status: meetingSignatureRequests.status,
 				})
 				.from(meetingSignatureRequests)
@@ -603,12 +636,33 @@ export class MeetingSignersService {
 				if (!emailNorm) continue
 
 				const dcSigner = details.signers.find(s => s.email.trim().toLowerCase() === emailNorm)
-				if (!dcSigner?.signedAt || row.status === "signed") continue
+				if (row.status === "signed") continue
+
+				if (preSignedEnpLiveSign && row.signerRole === "notary" && sessionStartedAt) {
+					const acceptedSignedAt = resolvePreSignedNotarySignedAt({
+						sessionStartedAt,
+						dcSigner,
+						details,
+					})
+					if (!acceptedSignedAt) continue
+
+					await db
+						.update(meetingSignatureRequests)
+						.set({ status: "signed", signedAt: acceptedSignedAt, updatedAt: now })
+						.where(eq(meetingSignatureRequests.id, row.id))
+					continue
+				}
+
+				if (!dcSigner?.signedAt) continue
 
 				await db
 					.update(meetingSignatureRequests)
 					.set({ status: "signed", signedAt: dcSigner.signedAt, updatedAt: now })
 					.where(eq(meetingSignatureRequests.id, row.id))
+			}
+
+			if (qsRow && preSignedEnpLiveSign) {
+				await this.repairPrematurePreSignedEnpLocalCompletion(qsRow, appointmentId, documentFileId)
 			}
 
 			return isDoconchainProjectCompleted(details)
@@ -805,8 +859,13 @@ export class MeetingSignersService {
 		}
 
 		await this.assertDocumentOnAppointment(apt.id, documentId)
-		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
-		await this.assertMeetingDocumentAllowsLiveSigning(qs)
+		await this.backfillMeetingSignatureRequestsIfMissing(
+			apt.id,
+			documentId,
+			apt.enpUserId,
+			apt.clientUserId
+		)
+		const qs = await this.prepareMeetingDocumentForLiveSigning(apt.enpUserId, documentId, apt.id)
 		this.assertMeetingDocumentPlotCompleted(qs)
 		const projectUuid = this.requireMeetingDoconchainProjectUuid(qs)
 		this.logClientProjectUuidMismatch(projectUuidInput, projectUuid)
@@ -869,8 +928,7 @@ export class MeetingSignersService {
 		}
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 
-		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
-		await this.assertMeetingDocumentAllowsLiveSigning(qs)
+		const qs = await this.prepareMeetingDocumentForLiveSigning(apt.enpUserId, documentId, apt.id)
 		this.assertMeetingDocumentPlotCompleted(qs)
 		const projectUuid = this.requireMeetingDoconchainProjectUuid(qs)
 
@@ -933,8 +991,7 @@ export class MeetingSignersService {
 		}
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 
-		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
-		await this.assertMeetingDocumentAllowsLiveSigning(qs)
+		const qs = await this.prepareMeetingDocumentForLiveSigning(apt.enpUserId, documentId, apt.id)
 		const projectUuid = this.requireMeetingDoconchainProjectUuid(qs)
 
 		const assignments = await this.listMeetingDocumentSignerAssignments(ctx, meetingId, documentId)
@@ -983,7 +1040,9 @@ export class MeetingSignersService {
 				const looksLikeSignLink =
 					firstMsg.includes("signer link") ||
 					firstMsg.includes("signing session") ||
-					firstMsg.includes("Viewer")
+					firstMsg.includes("Viewer") ||
+					firstMsg.includes("enterprise project editor") ||
+					firstMsg.includes("session token")
 				if (!looksLikeSignLink || !qs?.id) throw firstErr
 
 				this.log.warn(
@@ -1028,8 +1087,7 @@ export class MeetingSignersService {
 		}
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 
-		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
-		await this.assertMeetingDocumentAllowsLiveSigning(qs)
+		const qs = await this.prepareMeetingDocumentForLiveSigning(apt.enpUserId, documentId, apt.id)
 		if (!qs?.id) {
 			throw new ORPCError("BAD_REQUEST", { message: "QuickSign project is required" })
 		}
@@ -1345,11 +1403,31 @@ export class MeetingSignersService {
 			.limit(1)
 		if (existing) return
 
-		if (!clientUserId) return
+		const qs = await this.loadQuicksignProjectForDocument(enpUserId, documentId, appointmentId)
+		const isPreSignedEnpDoconchain =
+			qs?.id !== undefined && qs?.id !== null && presignedRequiresEnpDoconchainSigning(qs)
 
 		const now = new Date()
-		await db.insert(meetingSignatureRequests).values([
-			{
+		const rows: (typeof meetingSignatureRequests.$inferInsert)[] = []
+
+		if (isPreSignedEnpDoconchain && clientUserId) {
+			rows.push({
+				appointmentId,
+				documentFileObjectId: documentId,
+				signerUserId: clientUserId,
+				signerRole: "principal",
+				signingOrder: 1,
+				status: "signed",
+				signedAt: now,
+				createdAt: now,
+				updatedAt: now,
+			})
+		} else if (isPreSignedEnpDoconchain) {
+			// ENP-only pre-signed row when principal has no platform account.
+		} else if (!clientUserId) {
+			return
+		} else {
+			rows.push({
 				appointmentId,
 				documentFileObjectId: documentId,
 				signerUserId: clientUserId,
@@ -1358,18 +1436,21 @@ export class MeetingSignersService {
 				status: "pending",
 				createdAt: now,
 				updatedAt: now,
-			},
-			{
-				appointmentId,
-				documentFileObjectId: documentId,
-				signerUserId: enpUserId,
-				signerRole: "notary",
-				signingOrder: 2,
-				status: "pending",
-				createdAt: now,
-				updatedAt: now,
-			},
-		])
+			})
+		}
+
+		rows.push({
+			appointmentId,
+			documentFileObjectId: documentId,
+			signerUserId: enpUserId,
+			signerRole: "notary",
+			signingOrder: rows.length + 1,
+			status: "pending",
+			createdAt: now,
+			updatedAt: now,
+		})
+
+		await db.insert(meetingSignatureRequests).values(rows)
 	}
 
 	private async assertDocumentOnAppointment(appointmentId: string, documentId: string) {
@@ -1397,15 +1478,106 @@ export class MeetingSignersService {
 		notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 	} as const
 
+	private async prepareMeetingDocumentForLiveSigning(
+		enpUserId: string,
+		documentId: string,
+		appointmentId: string
+	) {
+		const qs = await this.loadQuicksignProjectForDocument(enpUserId, documentId, appointmentId)
+		if (qs && presignedRequiresEnpDoconchainSigning(qs)) {
+			await this.repairPrematurePreSignedEnpLocalCompletion(qs, appointmentId, documentId)
+		}
+		await this.assertMeetingDocumentAllowsLiveSigning(qs)
+		return qs
+	}
+
+	/**
+	 * Older pre-signed IEN flows marked the notary signed locally before DocOnChain sealing.
+	 * Reset so the ENP can open a fresh signing link when no notarized copy exists yet.
+	 */
+	private async repairPrematurePreSignedEnpLocalCompletion(
+		qs: {
+			id: string
+			status: string
+			notarizedFileObjectId: string | null
+		},
+		appointmentId: string,
+		documentId: string
+	): Promise<void> {
+		if (qs.notarizedFileObjectId?.trim()) return
+
+		const [apt] = await db
+			.select({
+				confirmedAt: appointments.confirmedAt,
+				createdAt: appointments.createdAt,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		const sessionStartedAt = apt?.confirmedAt ?? apt?.createdAt ?? null
+
+		const [notaryRow] = await db
+			.select({
+				status: meetingSignatureRequests.status,
+				signedAt: meetingSignatureRequests.signedAt,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentId),
+					eq(meetingSignatureRequests.signerRole, "notary")
+				)
+			)
+			.limit(1)
+
+		if (notaryRow?.status !== "signed" && qs.status !== "completed") return
+
+		const notarySignedDuringSession =
+			notaryRow?.status === "signed" &&
+			sessionStartedAt !== null &&
+			notaryRow.signedAt !== null &&
+			notaryRow.signedAt >= sessionStartedAt
+
+		// ENP completed signing in this session — keep signed until notarized PDF is archived.
+		if (notarySignedDuringSession) return
+
+		const now = new Date()
+		if (notaryRow?.status === "signed") {
+			await db
+				.update(meetingSignatureRequests)
+				.set({ status: "pending", signedAt: null, updatedAt: now })
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, appointmentId),
+						eq(meetingSignatureRequests.documentFileObjectId, documentId),
+						eq(meetingSignatureRequests.signerRole, "notary")
+					)
+				)
+		}
+		if (qs.status === "completed") {
+			await db
+				.update(quicksignProjects)
+				.set({ status: "pending_signatures", completedAt: null, updatedAt: now })
+				.where(eq(quicksignProjects.id, qs.id))
+		}
+	}
+
 	private async assertMeetingDocumentAllowsLiveSigning(
-		qs: { id: string } | null | undefined
+		qs: {
+			id: string
+			signingMode?: string
+			doconchainProjectUuid?: string | null
+			plotCompletedAt?: Date | null
+		} | null
+		| undefined
 	): Promise<void> {
 		if (!qs?.id) return
-		if (await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Pre-signed documents skip live plotting and signing in DocOnChain",
-			})
-		}
+		if (!(await this.notarizedArchive.isPreSignedQuicksignProject(qs.id))) return
+		if (presignedRequiresEnpDoconchainSigning(qs)) return
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Pre-signed documents skip live plotting and signing in DocOnChain",
+		})
 	}
 
 	private assertMeetingDocumentPlotCompleted(

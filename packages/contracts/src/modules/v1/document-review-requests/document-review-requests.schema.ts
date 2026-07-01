@@ -49,6 +49,8 @@ export const DocumentReviewRequestSchema = z.object({
 	id: z.string(),
 	clientId: z.string(),
 	clientName: z.string(),
+	/** Registered client email — used when QuickSign has no principal signatory (pre-signed IEN). */
+	clientEmail: z.string().email().optional(),
 	enpId: z.string().nullable(),
 	enpName: z.string().nullable(),
 	title: z.string(),

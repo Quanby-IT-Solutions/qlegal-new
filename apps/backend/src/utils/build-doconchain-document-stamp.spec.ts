@@ -158,7 +158,7 @@ describe("DocOnChain seal date formatting", () => {
 				mcleDate: new Date("2025-09-30T12:00:00.000Z"),
 				notaryAddress: "Uranus St Dreamland, Mandaluyong City",
 			},
-			{ sessionMode: "in_person", layout: "presigned" }
+			{ sessionMode: "in_person", layout: "presigned", publicAppUrl: "https://qlegal.example.com" }
 		)
 		const stamp = JSON.parse(json) as {
 			seal: { enp_name: string; enp_role_number: string }
@@ -189,6 +189,13 @@ describe("DocOnChain seal date formatting", () => {
 		expect(stamp.notary_info.MCLE_no_date_until).toBe("12/30/2026")
 		expect(stamp.notary_info.MCLE_no_period).toBe("Valid until 12/30/2026")
 		expect(stamp.notary_info.mode_of_notarization).toBe("IEN")
+		expect(stamp.notary_info.quanby_url).toBe(
+			buildDoconchainCommissionStatusUrl({
+				publicAppUrl: "https://qlegal.example.com",
+				commissionNo: "0771-25",
+				rollNo: "94942",
+			})
+		)
 	})
 
 	it("omits roll/IBP dates and uses compact MCLE for exempt ENP (presigned)", () => {

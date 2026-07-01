@@ -42,14 +42,23 @@ function stubProject(overrides: Partial<QuicksignProject> = {}): QuicksignProjec
 }
 
 describe("resolveIenReviewWizardStep", () => {
-	it("routes pre-signed review without DC uuid to assign_signer", () => {
+	it("routes pre-signed review without plot to plot_fields", () => {
 		expect(
 			resolveIenReviewWizardStep(stubProject({ doconchainProjectUuid: null }), "pre_signed")
-		).toBe("assign_signer")
+		).toBe("plot_fields")
 	})
 
-	it("routes pre-signed review with DC uuid to create_meeting", () => {
-		expect(resolveIenReviewWizardStep(stubProject(), "pre_signed")).toBe("create_meeting")
+	it("routes pre-signed review with DC uuid but no plot to plot_fields", () => {
+		expect(resolveIenReviewWizardStep(stubProject(), "pre_signed")).toBe("plot_fields")
+	})
+
+	it("routes pre-signed review with plot complete to create_meeting", () => {
+		expect(
+			resolveIenReviewWizardStep(
+				stubProject({ plotCompletedAt: "2026-01-01T00:00:00.000Z" }),
+				"pre_signed"
+			)
+		).toBe("create_meeting")
 	})
 
 	it("routes live review without plot to assign_signer", () => {
@@ -155,7 +164,7 @@ describe("deriveWizardStepFromProject", () => {
 		).toBe("plot_fields")
 	})
 
-	it("uses IEN pre-signed assign_signer when continuing review without uuid", () => {
+	it("uses IEN pre-signed plot_fields when continuing review without uuid", () => {
 		const persisted: PersistedQuicksignSession = {
 			projectId: stubProject().id,
 			ienFromReview: true,
@@ -165,7 +174,7 @@ describe("deriveWizardStepFromProject", () => {
 				stubProject({ doconchainProjectUuid: null, signingMode: "pre_signed" }),
 				persisted
 			)
-		).toBe("assign_signer")
+		).toBe("plot_fields")
 	})
 })
 

@@ -50,14 +50,14 @@ export const IEN_REVIEW_WIZARD_STEPS: { key: WizardStep; label: string; number: 
 	{ key: "create_meeting", label: "Send for signing", number: 3 },
 ]
 
-/** IEN review with a pre-signed principal upload — skip live DocOnChain plotting. */
+/** IEN pre-signed: principal signed on upload; ENP plots and signs in DocOnChain. */
 export const IEN_REVIEW_PRE_SIGNED_WIZARD_STEPS: {
 	key: WizardStep
 	label: string
 	number: number
 }[] = [
-	{ key: "assign_signer", label: "Add witnesses", number: 1 },
-	{ key: "create_meeting", label: "Finish document", number: 2 },
+	{ key: "plot_fields", label: "Plot notary signature", number: 1 },
+	{ key: "create_meeting", label: "Sign & seal", number: 2 },
 ]
 
 export function wizardStepsForFlow(ienFromReview: boolean, signingMode: SigningMode = "live") {
