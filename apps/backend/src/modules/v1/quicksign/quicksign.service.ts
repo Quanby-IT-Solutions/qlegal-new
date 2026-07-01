@@ -1764,7 +1764,7 @@ export class QuicksignService {
 			)
 		}
 
-		return await this.dc.getSignLink({ token, projectUuid, email: enpEmail })
+		return this.dc.getSignLink({ token, projectUuid, email: enpEmail })
 	}
 
 	private getWitnessSigners(signers: SignerRow[]): SignerRow[] {

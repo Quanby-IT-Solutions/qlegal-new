@@ -281,7 +281,7 @@ export function buildQuickSignStateFromProject(
 	const signingMode = project.signingMode
 	const isPreSignedReview = ienFromReview && signingMode === "pre_signed"
 
-	let step = ienFromReview
+	const step = ienFromReview
 		? resolveIenReviewWizardStep(project, signingMode)
 		: deriveWizardStepFromProject(project, persisted)
 
