@@ -47,10 +47,7 @@ function PortraitAvatar() {
 			<path d="M42 68 L48 68 L50 98 L40 98 Z" fill="#2563eb" />
 			<rect x="40" y="58" width="10" height="12" rx="2" fill="#d4a574" />
 			<ellipse cx="45" cy="48" rx="16" ry="18" fill="#d4a574" />
-			<path
-				d="M29 46 Q30 28 45 26 Q60 28 61 46 Q58 38 45 36 Q32 38 29 46 Z"
-				fill="#6b4423"
-			/>
+			<path d="M29 46 Q30 28 45 26 Q60 28 61 46 Q58 38 45 36 Q32 38 29 46 Z" fill="#6b4423" />
 		</g>
 	)
 }
@@ -59,7 +56,17 @@ function FieldLabel({ x, y, w }: { x: number; y: number; w: number }) {
 	return <rect x={x} y={y} width={w} height={L.labelH} rx="2" fill="#b0b8c4" />
 }
 
-function FieldValue({ x, y, w, highlight }: { x: number; y: number; w: number; highlight?: boolean }) {
+function FieldValue({
+	x,
+	y,
+	w,
+	highlight,
+}: {
+	x: number
+	y: number
+	w: number
+	highlight?: boolean
+}) {
 	return (
 		<rect
 			x={x}

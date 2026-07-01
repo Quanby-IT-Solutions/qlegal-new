@@ -76,9 +76,9 @@ export function IdentityVerificationSection({ profile }: { profile: UserProfile 
 			<BentoSectionTitle icon={Shield01FreeIcons}>Identity verification</BentoSectionTitle>
 			<Link
 				href={kycHref}
-				className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+				className="focus-visible:ring-primary focus-visible:ring-offset-background block rounded-xl focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
 			>
-				<div className="border-border hover:border-primary/30 flex flex-col gap-6 rounded-xl border bg-card p-5 shadow-sm transition-colors sm:p-6 lg:flex-row lg:items-center lg:gap-10">
+				<div className="border-border hover:border-primary/30 bg-card flex flex-col gap-6 rounded-xl border p-5 shadow-sm transition-colors sm:p-6 lg:flex-row lg:items-center lg:gap-10">
 					<div className="flex shrink-0 justify-center lg:justify-start">
 						<GovernmentIdCardIllustration name={profile.name} status={profile.identityStatus} />
 					</div>

@@ -108,18 +108,8 @@ export function BecomeEnpCard({ profile }: { profile: UserProfile }) {
 			</CardHeader>
 			<CardContent className="space-y-3">
 				<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-					<Button
-						type="button"
-						size="lg"
-						className="min-h-11"
-						disabled={isPending}
-						onClick={start}
-					>
-						{isPending
-							? "Starting…"
-							: inProgress
-								? "Continue setup"
-								: "Get started as ENP"}
+					<Button type="button" size="lg" className="min-h-11" disabled={isPending} onClick={start}>
+						{isPending ? "Starting…" : inProgress ? "Continue setup" : "Get started as ENP"}
 					</Button>
 					{inProgress ? (
 						<CancelEnpOnboardingButton variant="outline" size="lg" className="min-h-11" />

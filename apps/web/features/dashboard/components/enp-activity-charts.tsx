@@ -14,7 +14,11 @@ import {
 	YAxis,
 } from "recharts"
 
-import type { AppointmentStatusCounts, EnpMonthlyActCount, EnpScSyncBreakdown } from "@repo/contracts"
+import type {
+	AppointmentStatusCounts,
+	EnpMonthlyActCount,
+	EnpScSyncBreakdown,
+} from "@repo/contracts"
 
 import {
 	ChartContainer,
@@ -59,7 +63,7 @@ function formatCount(n: number) {
 function ChartEmptyState({ message }: { message: string }) {
 	return (
 		<div
-			className="text-muted-foreground flex h-full min-h-[120px] items-center justify-center rounded-xl border border-dashed border-border/60 bg-muted/20 px-4 text-center text-xs leading-relaxed"
+			className="text-muted-foreground border-border/60 bg-muted/20 flex h-full min-h-[120px] items-center justify-center rounded-xl border border-dashed px-4 text-center text-xs leading-relaxed"
 			role="img"
 			aria-label={message}
 		>
@@ -86,7 +90,7 @@ function CenterMetric({
 		>
 			<span className="text-foreground text-2xl font-bold tabular-nums">{value}</span>
 			{caption ? (
-				<span className="text-muted-foreground mt-0.5 text-[10px] font-medium uppercase tracking-wide">
+				<span className="text-muted-foreground mt-0.5 text-[10px] font-medium tracking-wide uppercase">
 					{caption}
 				</span>
 			) : null}
@@ -94,11 +98,7 @@ function CenterMetric({
 	)
 }
 
-function LegendRow({
-	items,
-}: {
-	items: { label: string; value: number; color: string }[]
-}) {
+function LegendRow({ items }: { items: { label: string; value: number; color: string }[] }) {
 	return (
 		<ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5">
 			{items.map(item => (
@@ -146,10 +146,7 @@ export function NotarialActsTrendChart({
 					className="aspect-auto min-h-[160px] w-full flex-1 overflow-visible"
 					initialDimension={{ width: 360, height: 180 }}
 				>
-					<AreaChart
-						data={data}
-						margin={{ top: 8, right: 12, left: 4, bottom: 4 }}
-					>
+					<AreaChart data={data} margin={{ top: 8, right: 12, left: 4, bottom: 4 }}>
 						<defs>
 							<linearGradient id="actsFill" x1="0" y1="0" x2="0" y2="1">
 								<stop offset="0%" stopColor={C.violetGlow} stopOpacity={0.45} />
@@ -157,13 +154,7 @@ export function NotarialActsTrendChart({
 							</linearGradient>
 						</defs>
 						<CartesianGrid vertical={false} strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
-						<XAxis
-							dataKey="label"
-							tickLine={false}
-							axisLine={false}
-							tickMargin={8}
-							fontSize={11}
-						/>
+						<XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} fontSize={11} />
 						<YAxis
 							allowDecimals={false}
 							tickLine={false}
@@ -316,8 +307,7 @@ export function AppointmentPipelineChart({
 	}
 
 	const pipeline = buildAppointmentPipeline(statusCounts)
-	const total =
-		pipeline.awaiting + pipeline.active + pipeline.completed + pipeline.closed
+	const total = pipeline.awaiting + pipeline.active + pipeline.completed + pipeline.closed
 
 	if (total === 0) {
 		return <ChartEmptyState message="No appointment data" />
@@ -444,13 +434,7 @@ export function AppointmentStatusBarChart({
 			>
 				<BarChart data={data} margin={{ top: 8, right: 12, left: 4, bottom: 4 }}>
 					<CartesianGrid vertical={false} strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
-					<XAxis
-						dataKey="status"
-						tickLine={false}
-						axisLine={false}
-						tickMargin={8}
-						fontSize={11}
-					/>
+					<XAxis dataKey="status" tickLine={false} axisLine={false} tickMargin={8} fontSize={11} />
 					<YAxis
 						allowDecimals={false}
 						tickLine={false}

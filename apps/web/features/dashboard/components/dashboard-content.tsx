@@ -63,13 +63,13 @@ import {
 import { BecomeEnpPromo } from "@/features/dashboard/components/become-enp-card"
 import { ClientActivityBento } from "@/features/dashboard/components/client-dashboard-bento"
 import { DocumentVerifierCard } from "@/features/dashboard/components/document-verifier-card"
+import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-certificate-view-modal"
 import {
 	EnpAccountStatusBento,
 	EnpActivityBento,
 } from "@/features/dashboard/components/enp-dashboard-bento"
-import { IdentityVerificationSection } from "@/features/dashboard/components/identity-verification-section"
-import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-certificate-view-modal"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
+import { IdentityVerificationSection } from "@/features/dashboard/components/identity-verification-section"
 import { useMyEnpCommissionApplicationsQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
 import { CommissionSummaryHearingNotice } from "@/features/enp-commission-application/components/commission-summary-hearing-notice"
 import {
@@ -412,7 +412,9 @@ function ProfileHeaderCard({
 			<CardContent
 				className={cn(
 					"flex flex-col gap-6 p-6",
-					enpPromo ? "lg:flex-row lg:items-stretch lg:gap-8" : "sm:flex-row sm:items-center sm:gap-8"
+					enpPromo
+						? "lg:flex-row lg:items-stretch lg:gap-8"
+						: "sm:flex-row sm:items-center sm:gap-8"
 				)}
 			>
 				<div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-center sm:gap-8">
@@ -432,11 +434,7 @@ function ProfileHeaderCard({
 								</span>
 								{profile.phone ? (
 									<span className="inline-flex items-center gap-1.5">
-										<HugeiconsIcon
-											icon={SmartPhoneFreeIcons}
-											className="size-4"
-											strokeWidth={2}
-										/>
+										<HugeiconsIcon icon={SmartPhoneFreeIcons} className="size-4" strokeWidth={2} />
 										{profile.phone}
 									</span>
 								) : null}
@@ -463,7 +461,10 @@ function ProfileHeaderCard({
 					</div>
 				</div>
 				{enpPromo ? (
-					<BecomeEnpPromo profile={profile} className="w-full shrink-0 lg:max-w-xs lg:self-center" />
+					<BecomeEnpPromo
+						profile={profile}
+						className="w-full shrink-0 lg:max-w-xs lg:self-center"
+					/>
 				) : null}
 			</CardContent>
 		</Card>
@@ -494,8 +495,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const quoteSentCount = statusCounts?.quote_sent ?? 0
 	const pendingRequests = pendingCount + quoteSentCount
 	const completedSessions = statusCounts?.ended ?? 0
-	const activeAppointments =
-		(statusCounts?.confirmed ?? 0) + (statusCounts?.in_session ?? 0)
+	const activeAppointments = (statusCounts?.confirmed ?? 0) + (statusCounts?.in_session ?? 0)
 	const registryStats = registryStatsQ.data as EnpRegistryStats | undefined
 	const pendingLabel =
 		pendingCount === 0

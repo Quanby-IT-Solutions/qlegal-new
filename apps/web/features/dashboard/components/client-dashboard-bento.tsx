@@ -50,7 +50,7 @@ export function ClientActivityBento({
 			<section className="space-y-3">
 				<BentoSectionTitle icon={Calendar03FreeIcons}>Your activity</BentoSectionTitle>
 				<div className={activityBentoGridClass}>
-					<BentoCell className="sm:col-span-2 lg:col-span-5 lg:row-span-2 lg:row-start-1 lg:col-start-1">
+					<BentoCell className="sm:col-span-2 lg:col-span-5 lg:col-start-1 lg:row-span-2 lg:row-start-1">
 						<VizBentoTile
 							fillHeight
 							label="Appointments"
@@ -66,9 +66,17 @@ export function ClientActivityBento({
 					</BentoCell>
 
 					<BentoCell className="lg:col-span-3 lg:col-start-6 lg:row-start-1">
-						<VizBentoTile fillHeight label="Upcoming" icon={Calendar03FreeIcons} href="/appointments">
+						<VizBentoTile
+							fillHeight
+							label="Upcoming"
+							icon={Calendar03FreeIcons}
+							href="/appointments"
+						>
 							{appointmentsLoading ? (
-								<div className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full" aria-hidden />
+								<div
+									className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full"
+									aria-hidden
+								/>
 							) : (
 								<MetricDonutChart
 									value={upcoming}
@@ -88,7 +96,10 @@ export function ClientActivityBento({
 							href="/appointments"
 						>
 							{appointmentsLoading ? (
-								<div className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full" aria-hidden />
+								<div
+									className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full"
+									aria-hidden
+								/>
 							) : (
 								<MetricDonutChart
 									value={awaiting}
@@ -108,7 +119,10 @@ export function ClientActivityBento({
 							href="/appointments"
 						>
 							{appointmentsLoading ? (
-								<div className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full" aria-hidden />
+								<div
+									className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full"
+									aria-hidden
+								/>
 							) : (
 								<MetricDonutChart
 									value={completed}
@@ -121,9 +135,17 @@ export function ClientActivityBento({
 					</BentoCell>
 
 					<BentoCell className="lg:col-span-4 lg:col-start-9 lg:row-start-2">
-						<VizBentoTile fillHeight label="Active now" icon={CalendarUserFreeIcons} href="/appointments">
+						<VizBentoTile
+							fillHeight
+							label="Active now"
+							icon={CalendarUserFreeIcons}
+							href="/appointments"
+						>
 							{appointmentsLoading ? (
-								<div className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full" aria-hidden />
+								<div
+									className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full"
+									aria-hidden
+								/>
 							) : (
 								<MetricDonutChart
 									value={active}

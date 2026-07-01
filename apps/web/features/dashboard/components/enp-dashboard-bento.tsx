@@ -100,12 +100,7 @@ function BentoTile({
 			>
 				<p>{subtitle}</p>
 				{children ? (
-					<div
-						className={cn(
-							"mt-3 w-full min-w-0",
-							fillHeight && "min-h-[100px] flex-1"
-						)}
-					>
+					<div className={cn("mt-3 w-full min-w-0", fillHeight && "min-h-[100px] flex-1")}>
 						{children}
 					</div>
 				) : null}
@@ -118,7 +113,7 @@ function BentoTile({
 			<Link
 				href={href}
 				className={cn(
-					"block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+					"focus-visible:ring-primary focus-visible:ring-offset-background block rounded-xl focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
 					fillHeight && "h-full"
 				)}
 				aria-label={`${label}: ${value}. ${subtitle}`}
@@ -177,7 +172,7 @@ export function VizBentoTile({
 			<Link
 				href={href}
 				className={cn(
-					"block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+					"focus-visible:ring-primary focus-visible:ring-offset-background block rounded-xl focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
 					fillHeight && "h-full"
 				)}
 				aria-label={label}
@@ -191,11 +186,23 @@ export function VizBentoTile({
 }
 
 /** Grid cell wrapper — keeps bento tiles aligned within explicit row/column tracks. */
-export function BentoCell({ className, children }: { className?: string; children: React.ReactNode }) {
+export function BentoCell({
+	className,
+	children,
+}: {
+	className?: string
+	children: React.ReactNode
+}) {
 	return <div className={cn("min-h-0", className)}>{children}</div>
 }
 
-export function BentoSectionTitle({ icon, children }: { icon: HugeIcon; children: React.ReactNode }) {
+export function BentoSectionTitle({
+	icon,
+	children,
+}: {
+	icon: HugeIcon
+	children: React.ReactNode
+}) {
 	return (
 		<div className="text-muted-foreground flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
 			<HugeiconsIcon icon={icon} className="size-4" strokeWidth={2} />
@@ -204,8 +211,7 @@ export function BentoSectionTitle({ icon, children }: { icon: HugeIcon; children
 	)
 }
 
-const accountStatusGridClass =
-	"grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
+const accountStatusGridClass = "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
 
 /**
  * Bento activity grid (lg+):
@@ -336,20 +342,12 @@ export function EnpActivityBento({
 		<section className="space-y-3">
 			<BentoSectionTitle icon={icons.notarialActs}>Activity statistics</BentoSectionTitle>
 			<div className={activityBentoGridClass}>
-				<BentoCell className="sm:col-span-2 lg:col-span-5 lg:row-span-2 lg:row-start-1 lg:col-start-1">
-					<VizBentoTile
-						fillHeight
-						label="Notarial acts"
-						icon={icons.notarialActs}
-						href="/registry"
-					>
+				<BentoCell className="sm:col-span-2 lg:col-span-5 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+					<VizBentoTile fillHeight label="Notarial acts" icon={icons.notarialActs} href="/registry">
 						{registryLoading ? (
 							<div className="bg-muted/40 min-h-[200px] animate-pulse rounded-xl" aria-hidden />
 						) : (
-							<NotarialActsTrendChart
-								data={registryStats?.actsByMonth ?? []}
-								total={totalActs}
-							/>
+							<NotarialActsTrendChart data={registryStats?.actsByMonth ?? []} total={totalActs} />
 						)}
 					</VizBentoTile>
 				</BentoCell>
@@ -357,7 +355,10 @@ export function EnpActivityBento({
 				<BentoCell className="lg:col-span-3 lg:col-start-6 lg:row-start-1">
 					<VizBentoTile fillHeight label="This month" icon={icons.thisMonth}>
 						{registryLoading ? (
-							<div className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full" aria-hidden />
+							<div
+								className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full"
+								aria-hidden
+							/>
 						) : (
 							<MetricDonutChart
 								value={actsThisMonth}
@@ -381,12 +382,13 @@ export function EnpActivityBento({
 						href="/registry"
 					>
 						{registryLoading ? (
-							<div className="bg-muted/40 mx-auto size-[140px] animate-pulse rounded-full" aria-hidden />
+							<div
+								className="bg-muted/40 mx-auto size-[140px] animate-pulse rounded-full"
+								aria-hidden
+							/>
 						) : (
 							<ScSyncDonutChart
-								breakdown={
-									registryStats?.scSyncBreakdown ?? { synced: 0, pending: 0 }
-								}
+								breakdown={registryStats?.scSyncBreakdown ?? { synced: 0, pending: 0 }}
 							/>
 						)}
 					</VizBentoTile>
@@ -400,7 +402,10 @@ export function EnpActivityBento({
 						href="/appointments"
 					>
 						{appointmentsLoading ? (
-							<div className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full" aria-hidden />
+							<div
+								className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full"
+								aria-hidden
+							/>
 						) : (
 							<MetricDonutChart
 								value={completedSessions}
@@ -420,7 +425,10 @@ export function EnpActivityBento({
 						href="/appointments"
 					>
 						{appointmentsLoading ? (
-							<div className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full" aria-hidden />
+							<div
+								className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full"
+								aria-hidden
+							/>
 						) : (
 							<MetricDonutChart
 								value={pendingRequests}

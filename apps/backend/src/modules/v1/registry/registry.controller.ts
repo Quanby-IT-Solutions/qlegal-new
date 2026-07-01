@@ -14,7 +14,7 @@ import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
 import { AppointmentsService } from "../appointments/appointments.service"
 import { EnbAccessPaymentService } from "../enb-access/enb-access-payment.service"
 import { applyCommonScenario, applyDelay, getMockScenario } from "../mock-data/mock-scenario.util"
-import { RegistryService, buildLastSixMonthsActCounts } from "./registry.service"
+import { buildLastSixMonthsActCounts, RegistryService } from "./registry.service"
 
 /**
  * Registry is ENP-only data. Prefer session role, but fall back to `enp_profiles` when `qlegal`
