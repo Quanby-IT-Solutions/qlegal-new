@@ -110,40 +110,6 @@ function logWsLifecycle(message: string, detail: unknown): void {
 	}
 }
 
-function originFromUrl(value: string | undefined): string | undefined {
-	if (!value) return undefined
-	try {
-		return new URL(value).origin
-	} catch {
-		return undefined
-	}
-}
-
-function isLocalhost(hostname: string): boolean {
-	return (
-		hostname === "localhost" ||
-		hostname === "127.0.0.1" ||
-		hostname === "::1" ||
-		hostname.endsWith(".localhost")
-	)
-}
-
-function siblingBackendOrigin(appOrigin: string | undefined): string | undefined {
-	if (!appOrigin || env.NODE_ENV !== "production") return undefined
-	try {
-		const url = new URL(appOrigin)
-		if (isLocalhost(url.hostname)) return undefined
-		const labels = url.hostname.split(".")
-		const firstLabel = labels[0]
-		if (!firstLabel || firstLabel.endsWith("-be")) return undefined
-		labels[0] = `${firstLabel}-be`
-		url.hostname = labels.join(".")
-		return url.origin
-	} catch {
-		return undefined
-	}
-}
-
 function backendOrigin(): string {
 	if (env.NEXT_PUBLIC_WS_ORIGIN) {
 		return env.NEXT_PUBLIC_WS_ORIGIN.replace(/\/$/, "")
@@ -152,14 +118,7 @@ function backendOrigin(): string {
 		typeof window !== "undefined"
 			? window.location.origin.replace(/\/$/, "")
 			: env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "")
-	const apiOrigin = originFromUrl(env.NEXT_PUBLIC_API_BASE_URL)
-	if (apiOrigin && appOrigin && apiOrigin !== appOrigin) {
-		return apiOrigin
-	}
-	const inferredBackendOrigin = siblingBackendOrigin(appOrigin)
-	if (inferredBackendOrigin) {
-		return inferredBackendOrigin
-	}
+
 	// Default: same-origin. Next.js rewrites proxy `/socket.io/*` to the Nest backend.
 	// This avoids hardcoding ports (your backend might run on :3080, not :3000).
 	if (appOrigin) {
