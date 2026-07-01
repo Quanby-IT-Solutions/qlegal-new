@@ -128,7 +128,7 @@ export function PrincipalUploadDocumentForm({
 					<div className="space-y-1.5">
 						<Label htmlFor="upload-session-mode">Notarization mode</Label>
 						<Select
-							value={sessionMode ?? undefined}
+							value={sessionMode}
 							onValueChange={v => setSessionMode(v as WizardSessionMode)}
 						>
 							<SelectTrigger id="upload-session-mode" className="w-full">

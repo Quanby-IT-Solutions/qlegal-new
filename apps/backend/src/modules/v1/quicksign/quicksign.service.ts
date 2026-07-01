@@ -63,6 +63,7 @@ import {
 	ensureReviewFileQuicksignLink,
 	resolveEffectiveQuicksignSigningMode,
 } from "./lib/ensure-review-quicksign-link"
+import { pruneOrphanAppointmentDocumentLinks } from "./lib/prune-orphan-appointment-document-links"
 import {
 	presignedHasDoconchainProject,
 	presignedRequiresEnpDoconchainSigning,
@@ -2357,6 +2358,10 @@ export class QuicksignService {
 				this.events.emitToUser(ctx.userId, "appointments:updated", payload)
 			}
 		}
+
+		await pruneOrphanAppointmentDocumentLinks(sharedAppointmentId, {
+			keepFileObjectIds: row.documentFileObjectId ? [row.documentFileObjectId] : undefined,
+		})
 
 		const [existingDoc] = await db
 			.select({ fileObjectId: appointmentDocuments.fileObjectId })

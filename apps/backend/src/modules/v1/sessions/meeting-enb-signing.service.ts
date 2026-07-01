@@ -36,6 +36,7 @@ import {
 	ensurePreSignedMeetingQuicksignRow,
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
+import { pruneOrphanAppointmentDocumentLinks } from "@/modules/v1/quicksign/lib/prune-orphan-appointment-document-links"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
@@ -573,20 +574,25 @@ export class MeetingEnbSigningService {
 	 * standalone IEN QuickSign product queue.
 	 */
 	private async assertAllMeetingDocumentsSigned(appointmentId: string, enpUserId: string) {
-		const docs = await db
-			.select({ fileObjectId: appointmentDocuments.fileObjectId })
-			.from(appointmentDocuments)
-			.where(eq(appointmentDocuments.appointmentId, appointmentId))
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt) {
+			throw new ORPCError("NOT_FOUND", { message: "Meeting not found" })
+		}
 
-		const notarizable = docs.filter(d => d.fileObjectId)
-		if (!notarizable.length) {
+		await pruneOrphanAppointmentDocumentLinks(appointmentId)
+
+		const fileObjectIds = await this.resolveNotarizableMeetingDocumentIds(apt, enpUserId)
+		if (!fileObjectIds.length) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Add and notarize at least one document before completing notarization",
 			})
 		}
 
-		for (const doc of notarizable) {
-			const fileObjectId = doc.fileObjectId!
+		for (const fileObjectId of fileObjectIds) {
 			if (await isPreSignedMeetingDocument(appointmentId, fileObjectId)) {
 				await ensurePreSignedMeetingQuicksignRow(enpUserId, appointmentId, fileObjectId)
 				continue
@@ -594,7 +600,8 @@ export class MeetingEnbSigningService {
 
 			const signaturesComplete = await this.areMeetingSignaturesComplete(
 				appointmentId,
-				fileObjectId
+				fileObjectId,
+				enpUserId
 			)
 			if (!signaturesComplete) {
 				throw new ORPCError("BAD_REQUEST", {
@@ -604,6 +611,56 @@ export class MeetingEnbSigningService {
 
 			await this.healMeetingDoconchainProjectCompleted(enpUserId, fileObjectId, appointmentId)
 		}
+	}
+
+	/**
+	 * IEN QuickSign appointments may retain quote-payment staging PDFs alongside the QuickSign
+	 * file that was actually signed. Only enforce completion on documents that participated in signing.
+	 */
+	private async resolveNotarizableMeetingDocumentIds(
+		apt: typeof appointments.$inferSelect,
+		enpUserId: string
+	): Promise<string[]> {
+		const docs = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.appointmentId, apt.id))
+
+		const fileObjectIds = docs
+			.map(d => d.fileObjectId?.trim())
+			.filter((id): id is string => Boolean(id))
+
+		if (!this.isIenQuicksignAppointment(apt)) {
+			return fileObjectIds
+		}
+
+		const relevant = new Set<string>()
+		for (const fileObjectId of fileObjectIds) {
+			if (await isPreSignedMeetingDocument(apt.id, fileObjectId)) {
+				relevant.add(fileObjectId)
+				continue
+			}
+
+			const sigRows = await db
+				.select({ id: meetingSignatureRequests.id })
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, apt.id),
+						eq(meetingSignatureRequests.documentFileObjectId, fileObjectId)
+					)
+				)
+				.limit(1)
+			if (sigRows.length > 0) {
+				relevant.add(fileObjectId)
+				continue
+			}
+
+			const qs = await this.loadMeetingDoconchainProject(enpUserId, fileObjectId, apt.id)
+			if (qs) relevant.add(fileObjectId)
+		}
+
+		return [...relevant]
 	}
 
 	/** Keep DocOnChain project row in sync after REN meeting signing finishes (registry / PDF jobs). */
@@ -669,7 +726,8 @@ export class MeetingEnbSigningService {
 
 	private async areMeetingSignaturesComplete(
 		appointmentId: string,
-		documentFileObjectId: string
+		documentFileObjectId: string,
+		enpUserId?: string
 	): Promise<boolean> {
 		const rows = await db
 			.select({ status: meetingSignatureRequests.status })
@@ -680,7 +738,16 @@ export class MeetingEnbSigningService {
 					eq(meetingSignatureRequests.documentFileObjectId, documentFileObjectId)
 				)
 			)
-		return rows.length > 0 && rows.every(r => r.status === "signed")
+		if (rows.length > 0) {
+			return rows.every(r => r.status === "signed")
+		}
+		if (!enpUserId) return false
+		const qs = await this.loadMeetingDoconchainProject(
+			enpUserId,
+			documentFileObjectId,
+			appointmentId
+		)
+		return qs?.status === "completed"
 	}
 
 	private async loadAppointmentForMeeting(ctx: QlegalSessionContext | null, meetingId: string) {

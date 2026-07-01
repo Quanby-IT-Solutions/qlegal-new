@@ -461,7 +461,7 @@ export function StepCreateMeeting({
 												)}
 											</p>
 										) : null}
-										{projectQuery.isFetching ? (
+										{projectQuery.isLoading ? (
 											<p className="text-muted-foreground text-xs">Checking status…</p>
 										) : null}
 									</div>

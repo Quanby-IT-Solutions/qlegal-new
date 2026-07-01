@@ -49,6 +49,7 @@ import { EnpDocumentTypesService } from "../enp-document-types/enp-document-type
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
+import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
 import { QuicksignService } from "../quicksign/quicksign.service"
 import {
 	parseQuoteProposedSlotsForSend,
@@ -656,6 +657,7 @@ export class DocumentReviewRequestsService {
 					quoteAppointmentId,
 					primaryNotarizationType
 				)
+				await pruneOrphanAppointmentDocumentLinks(quoteAppointmentId)
 				const now = new Date()
 				await db
 					.update(documentReviewRequests)
@@ -1140,6 +1142,7 @@ export class DocumentReviewRequestsService {
 			input.notarizationType,
 			createdAppt.id
 		)
+		await pruneOrphanAppointmentDocumentLinks(createdAppt.id)
 
 		const [updated] = await db
 			.update(documentReviewRequests)
@@ -1959,6 +1962,9 @@ export class DocumentReviewRequestsService {
 				.where(eq(appointments.id, row.quoteAppointmentId))
 				.limit(1)
 			if (existing && (existing.status === "quote_sent" || existing.status === "confirmed")) {
+				if (row.sessionMode === "in_person") {
+					await pruneOrphanAppointmentDocumentLinks(existing.id)
+				}
 				return existing.id
 			}
 		}
@@ -1980,27 +1986,31 @@ export class DocumentReviewRequestsService {
 			"acknowledgment"
 		const scheduledAt = resolveQuoteAppointmentPlaceholderSlot(row)
 		const now = new Date()
+		const isInPersonQuote = row.sessionMode === "in_person"
 
-		const meetingFileLinks = await Promise.all(
-			fileLinks.map(async f => {
-				const s3Key = (
-					await db
-						.select({ s3Key: fileObjects.s3Key })
-						.from(fileObjects)
-						.where(eq(fileObjects.id, f.fileObjectId))
-						.limit(1)
-				)[0]?.s3Key
-				const displayName =
-					f.displayName?.trim() || (s3Key ? fileNameFromS3Key(s3Key) : "document.pdf")
-				const { fileObjectId } = await this.files.copyReviewAttachmentToMeetingDocument({
-					sourceFileId: f.fileObjectId,
-					enpUserId,
-					subOrgId,
-					displayName,
-				})
-				return { ...f, fileObjectId, displayName }
-			})
-		)
+		/** IEN quote appointments are payment shells; QuickSign attaches the signed PDF at session finalize. */
+		const meetingFileLinks = isInPersonQuote
+			? []
+			: await Promise.all(
+					fileLinks.map(async f => {
+						const s3Key = (
+							await db
+								.select({ s3Key: fileObjects.s3Key })
+								.from(fileObjects)
+								.where(eq(fileObjects.id, f.fileObjectId))
+								.limit(1)
+						)[0]?.s3Key
+						const displayName =
+							f.displayName?.trim() || (s3Key ? fileNameFromS3Key(s3Key) : "document.pdf")
+						const { fileObjectId } = await this.files.copyReviewAttachmentToMeetingDocument({
+							sourceFileId: f.fileObjectId,
+							enpUserId,
+							subOrgId,
+							displayName,
+						})
+						return { ...f, fileObjectId, displayName }
+					})
+				)
 
 		const [createdAppt] = await db
 			.insert(appointments)
