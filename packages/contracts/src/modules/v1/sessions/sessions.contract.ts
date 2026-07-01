@@ -44,6 +44,7 @@ import {
 	SignMeetingEnbEntryResultSchema,
 	StartHostedLivenessResponseSchema,
 	StartMeetingEnbSigningResultSchema,
+	StartSessionRecordingResultSchema,
 	UpdateSessionStatusSchema,
 } from "./sessions.schema.js"
 
@@ -177,6 +178,16 @@ export const sessionsContract = {
 		})
 		.input(SendSessionChatInputSchema)
 		.output(SessionChatMessageSchema),
+
+	startRecording: oc
+		.route({
+			method: "POST",
+			path: "/sessions/{id}/recording/start",
+			summary: "Start server-side LiveKit recording for an active session room",
+			tags: ["Sessions"],
+		})
+		.input(SessionIdSchema)
+		.output(StartSessionRecordingResultSchema),
 
 	listMeetingSignerParticipants: oc
 		.route({
