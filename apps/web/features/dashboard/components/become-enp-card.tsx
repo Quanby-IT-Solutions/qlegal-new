@@ -55,9 +55,9 @@ export function BecomeEnpPromo({
 	profile: UserProfile
 	className?: string
 }) {
-	if (profile.role !== "client") return null
-
 	const { inProgress, start, err, isPending } = useBecomeEnpAction(profile)
+
+	if (profile.role !== "client") return null
 
 	return (
 		<div
@@ -90,9 +90,9 @@ export function BecomeEnpPromo({
 }
 
 export function BecomeEnpCard({ profile }: { profile: UserProfile }) {
-	if (profile.role !== "client") return null
-
 	const { inProgress, start, err, isPending } = useBecomeEnpAction(profile)
+
+	if (profile.role !== "client") return null
 
 	return (
 		<Card className="border-primary/25 bg-primary/5 border shadow-sm">
