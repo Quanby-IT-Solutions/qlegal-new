@@ -12,7 +12,8 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { joinSessionRoom, subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { env } from "@/env"
 
 function resolveRoleLabel(role?: string | null): string {
 	if (role === "enp") return "The notary"
@@ -21,22 +22,8 @@ function resolveRoleLabel(role?: string | null): string {
 	return "A participant"
 }
 
-function resolveDescription(role?: string | null): string {
-	if (role === "enp") {
-		return "The notary has started recording this session. You may stay or leave — your choice will not affect the notarial record."
-	}
-	if (role === "client") {
-		return "The principal has started recording this session. You may stay or leave the meeting."
-	}
-	if (role === "guest_signer") {
-		return "A session guest has started recording. You may stay or leave the meeting."
-	}
-	return "A participant has started recording this session. You may stay or leave the meeting."
-}
-
 export function MeetingRecordingNoticeOverlay({
 	sessionRoomId,
-	isEnp,
 	selfUserId,
 	onLeave,
 }: {
@@ -54,15 +41,13 @@ export function MeetingRecordingNoticeOverlay({
 		const off = subscribeQlegalEvent("session:recording-notice", payload => {
 			const notice = payload as typeof payload & { senderUserId?: string }
 			if (notice.sessionRoomId !== sessionRoomId) return
+			if (notice.senderUserId && notice.senderUserId === selfUserId) return
 
 			if (notice.status === "stopped") {
 				setOpen(false)
 				toastShownRef.current = false
 				return
 			}
-
-			if (notice.senderUserId && notice.senderUserId === selfUserId) return
-			if (isEnp && (!notice.senderRole || notice.senderRole === "enp")) return
 
 			if (notice.status === "started" || notice.status === "acknowledged") {
 				setSenderRole(notice.senderRole ?? null)
@@ -75,8 +60,17 @@ export function MeetingRecordingNoticeOverlay({
 				}
 			}
 		})
+		void joinSessionRoom(sessionRoomId).catch(error => {
+			if (env.NODE_ENV === "development") {
+				// eslint-disable-next-line no-console
+				console.error("[qlegal-ws] Failed to join recording notice room", {
+					roomId: sessionRoomId,
+					error,
+				})
+			}
+		})
 		return () => off()
-	}, [isEnp, selfUserId, sessionRoomId])
+	}, [selfUserId, sessionRoomId])
 
 	if (!open) return null
 

@@ -85,7 +85,7 @@ export async function uploadMeetingRecordingFile(args: {
 	file: File
 	appointmentId: string
 	fileName: string
-}): Promise<unknown> {
+}): Promise<{ fileObjectId: string }> {
 	const mimeType = normalizeRecordingFileType(args.file, args.fileName)
 	if (!mimeType.startsWith("video/") && !mimeType.startsWith("audio/")) {
 		throw new Error("Only video recording files are allowed.")
@@ -124,7 +124,11 @@ export async function uploadMeetingRecordingFile(args: {
 		throw new Error(await readUploadErrorMessage(res))
 	}
 
-	return (await res.json()) as unknown
+	const data = (await res.json()) as { fileObjectId?: string }
+	if (!data.fileObjectId) {
+		throw new Error("Upload succeeded but no file id was returned")
+	}
+	return { fileObjectId: data.fileObjectId }
 }
 
 /**

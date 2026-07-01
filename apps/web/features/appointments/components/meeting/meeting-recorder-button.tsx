@@ -15,6 +15,7 @@ interface MeetingRecorderButtonProps {
 	sessionRoomId: string
 	/** Optional extra slug appended to the downloaded filename. */
 	filenameSuffix?: string
+	autoStart?: boolean
 	onRecordingSaved?: (recording: { filename: string; blob: Blob; durationSeconds: number }) => void
 }
 
@@ -57,11 +58,13 @@ export function MeetingRecorderButton({
 	appointmentId,
 	sessionRoomId,
 	filenameSuffix,
+	autoStart = false,
 	onRecordingSaved,
 }: MeetingRecorderButtonProps) {
 	const [isRecording, setIsRecording] = React.useState(false)
 	const [isStarting, setIsStarting] = React.useState(false)
 	const [consentOpen, setConsentOpen] = React.useState(false)
+	const [autoConsent, setAutoConsent] = React.useState(false)
 	const [elapsed, setElapsed] = React.useState(0)
 
 	const recorderRef = React.useRef<MediaRecorder | null>(null)
@@ -72,6 +75,7 @@ export function MeetingRecorderButton({
 	const tickerRef = React.useRef<number | null>(null)
 	const mountedRef = React.useRef(true)
 	const continuingConsentRef = React.useRef(false)
+	const autoStartPromptedRef = React.useRef(false)
 
 	const cleanupStreams = React.useCallback(() => {
 		displayStreamRef.current?.getTracks().forEach(t => {
@@ -128,6 +132,18 @@ export function MeetingRecorderButton({
 		},
 		[broadcastRecordingStatus]
 	)
+
+	const openRecordingPrompt = React.useCallback(() => {
+		setAutoConsent(false)
+		setConsentOpen(true)
+		broadcastRecordingStatusSafely("started")
+	}, [broadcastRecordingStatusSafely])
+
+	const openAutoRecordingPrompt = React.useCallback(() => {
+		setAutoConsent(true)
+		setConsentOpen(true)
+		broadcastRecordingStatusSafely("started")
+	}, [broadcastRecordingStatusSafely])
 
 	const stop = React.useCallback(() => {
 		const rec = recorderRef.current
@@ -318,6 +334,16 @@ export function MeetingRecorderButton({
 		}
 	}, [broadcastRecordingStatusSafely, cleanupStreams])
 
+	React.useEffect(() => {
+		autoStartPromptedRef.current = false
+	}, [sessionRoomId])
+
+	React.useEffect(() => {
+		if (!autoStart || autoStartPromptedRef.current || isRecording || isStarting) return
+		autoStartPromptedRef.current = true
+		openAutoRecordingPrompt()
+	}, [autoStart, isRecording, isStarting, openAutoRecordingPrompt])
+
 	if (isRecording) {
 		return (
 			<Button
@@ -343,10 +369,7 @@ export function MeetingRecorderButton({
 				type="button"
 				variant="secondary"
 				size="sm"
-				onClick={() => {
-					setConsentOpen(true)
-					broadcastRecordingStatusSafely("started")
-				}}
+				onClick={openRecordingPrompt}
 				disabled={isStarting}
 				title="Record this session to a video file saved on your device (required for notarial record)"
 			>
@@ -359,16 +382,20 @@ export function MeetingRecorderButton({
 					setConsentOpen(open)
 					if (!open && !continuingConsentRef.current && !isRecording) {
 						broadcastRecordingStatusSafely("stopped")
+						setAutoConsent(false)
 					}
 				}}
 				isStarting={isStarting}
+				required={autoConsent}
 				onCancel={() => {
 					setConsentOpen(false)
+					setAutoConsent(false)
 					broadcastRecordingStatusSafely("stopped")
 				}}
 				onContinue={() => {
 					continuingConsentRef.current = true
 					setConsentOpen(false)
+					setAutoConsent(false)
 					void start().finally(() => {
 						continuingConsentRef.current = false
 					})
