@@ -21,10 +21,7 @@ export type DoconchainNotarialBookStampFields = {
 const DEFAULT_PUBLIC_APP_URL = "https://quanbyit.com"
 
 /** Normalize NPN / roll numbers for public commission-status lookup URLs. */
-export function normalizeDoconchainCommissionLookupId(
-	value: string,
-	prefix: "NPN" | "RN"
-): string {
+export function normalizeDoconchainCommissionLookupId(value: string, prefix: "NPN" | "RN"): string {
 	return value
 		.trim()
 		.replace(new RegExp(`^${prefix}-?`, "i"), "")

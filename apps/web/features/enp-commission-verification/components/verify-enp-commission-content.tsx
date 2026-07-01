@@ -73,8 +73,8 @@ export function VerifyEnpCommissionContent() {
 				<Alert>
 					<AlertTitle>Missing details</AlertTitle>
 					<AlertDescription>
-						Scan the QR code on the notarial seal, or open a link that includes commission and
-						roll number parameters.
+						Scan the QR code on the notarial seal, or open a link that includes commission and roll
+						number parameters.
 					</AlertDescription>
 				</Alert>
 			) : null}
