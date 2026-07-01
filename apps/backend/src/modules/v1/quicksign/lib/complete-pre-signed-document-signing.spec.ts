@@ -3,7 +3,10 @@ import { db } from "@/common/database/database.client"
 import { completePreSignedDocumentSigning } from "./complete-pre-signed-document-signing"
 
 const meetingSignatureRequests = { status: "meetingSignatureRequests.status" }
-const quicksignSigners = { signedAt: "quicksignSigners.signedAt", projectId: "quicksignSigners.projectId" }
+const quicksignSigners = {
+	signedAt: "quicksignSigners.signedAt",
+	projectId: "quicksignSigners.projectId",
+}
 const quicksignProjects = { status: "quicksignProjects.status", id: "quicksignProjects.id" }
 
 jest.mock("@repo/db/schema", () => ({

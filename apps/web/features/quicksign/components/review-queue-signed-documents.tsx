@@ -85,8 +85,7 @@ function ReviewQueueSignedDocumentRow({
 		!Number.isNaN(enpSignedAtMs) &&
 		enpSignedAtMs >= sessionStartedAtMs
 	const enpHasSigned =
-		enpSigner?.status === "signed" &&
-		(!presignedUsesDoconchainSeal || enpSignedDuringSession)
+		enpSigner?.status === "signed" && (!presignedUsesDoconchainSeal || enpSignedDuringSession)
 	const signingComplete = isPreSigned
 		? enpHasSigned
 		: allSignersSigned || project?.signingComplete === true

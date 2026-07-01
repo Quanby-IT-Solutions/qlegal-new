@@ -1,8 +1,8 @@
 import { z } from "zod"
 
 import { AppointmentSessionModeEnum } from "../appointments/appointments.schema.js"
-import { ActTypeEnum, ScStatusEnum } from "../shared/enums.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
+import { ActTypeEnum, ScStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
 import { EnbAccessRequestSchema } from "./enb-compliance.schema.js"
 

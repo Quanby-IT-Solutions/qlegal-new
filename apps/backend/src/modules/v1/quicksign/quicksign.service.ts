@@ -377,20 +377,19 @@ export class QuicksignService {
 		const projectUuid = row.doconchainProjectUuid?.trim()
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(projectId, res, {
 			download: opts?.download === true,
-			beforeResolveAttempt:
-				projectUuid
-					? async () => {
-							if (row.appointmentId && row.documentFileObjectId) {
-								await this.syncMeetingSignaturesFromDoconchain(
-									row.appointmentId,
-									row.documentFileObjectId,
-									projectUuid,
-									enpEmail,
-									ctx.userId
-								)
-							}
+			beforeResolveAttempt: projectUuid
+				? async () => {
+						if (row.appointmentId && row.documentFileObjectId) {
+							await this.syncMeetingSignaturesFromDoconchain(
+								row.appointmentId,
+								row.documentFileObjectId,
+								projectUuid,
+								enpEmail,
+								ctx.userId
+							)
 						}
-					: undefined,
+					}
+				: undefined,
 		})
 	}
 
@@ -1546,11 +1545,13 @@ export class QuicksignService {
 		}
 
 		if (signaturesUpdated) {
-			const qs = qsRow ?? (await this.loadQuicksignRowForMeetingSignatureSync(
-				enpUserId,
-				appointmentId,
-				documentFileId
-			))
+			const qs =
+				qsRow ??
+				(await this.loadQuicksignRowForMeetingSignatureSync(
+					enpUserId,
+					appointmentId,
+					documentFileId
+				))
 			if (qs?.id) {
 				try {
 					await this.sendSequentialIenInvitesIfDue(qs.id)
@@ -1571,8 +1572,7 @@ export class QuicksignService {
 				)
 			)
 
-		const meetingSignersSigned =
-			refreshed.length > 0 && refreshed.every(r => r.status === "signed")
+		const meetingSignersSigned = refreshed.length > 0 && refreshed.every(r => r.status === "signed")
 		const dcCompleted = isDoconchainProjectCompleted(details)
 		const allSigned = opts?.preSignedEnpOnly
 			? meetingSignersSigned
@@ -2255,8 +2255,7 @@ export class QuicksignService {
 			.limit(1)
 		if (!review || review.sessionMode !== "in_person") return null
 
-		const candidateId =
-			review.approvedAppointmentId?.trim() ?? review.quoteAppointmentId?.trim()
+		const candidateId = review.approvedAppointmentId?.trim() ?? review.quoteAppointmentId?.trim()
 		if (!candidateId) return null
 
 		const [apt] = await db

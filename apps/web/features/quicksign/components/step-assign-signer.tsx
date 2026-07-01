@@ -67,7 +67,13 @@ export function StepAssignSigner({
 	return (
 		<Card className="mx-auto max-w-lg">
 			<CardHeader>
-				<CardTitle>{isPreSignedReview ? "Review document" : principalLocked ? "Add witnesses" : "Assign signers"}</CardTitle>
+				<CardTitle>
+					{isPreSignedReview
+						? "Review document"
+						: principalLocked
+							? "Add witnesses"
+							: "Assign signers"}
+				</CardTitle>
 				<CardDescription>
 					{isPreSignedReview ? (
 						<>

@@ -149,19 +149,14 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const userNotInSignerList = Boolean(currentUserId) && !isCurrentUserSigner
 	const hasNoSignersSelected = signerUserIds.length === 0
 
-	const showSignDocument =
-		(presignedEnpDoconchain
-			? isEnp &&
-				hasDoconchainProject &&
-				plotCompleted &&
-				isUsersTurnToSign &&
-				!allSignersDone
-			: !isPreSigned &&
-				hasDoconchainProject &&
-				signerUserIds.length > 0 &&
-				plotCompleted &&
-				isUsersTurnToSign &&
-				!allSignersDone)
+	const showSignDocument = presignedEnpDoconchain
+		? isEnp && hasDoconchainProject && plotCompleted && isUsersTurnToSign && !allSignersDone
+		: !isPreSigned &&
+			hasDoconchainProject &&
+			signerUserIds.length > 0 &&
+			plotCompleted &&
+			isUsersTurnToSign &&
+			!allSignersDone
 
 	const showPlotFields =
 		isEnp &&

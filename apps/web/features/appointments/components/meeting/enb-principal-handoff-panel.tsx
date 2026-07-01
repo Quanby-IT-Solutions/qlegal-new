@@ -62,10 +62,21 @@ export function EnbPrincipalHandoffPanel({
 						</p>
 						<div className="flex gap-2">
 							<Button type="button" size="sm" className="flex-1" onClick={handleOpen}>
-								<HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} className="size-4" aria-hidden />
+								<HugeiconsIcon
+									icon={LinkSquare02Icon}
+									strokeWidth={2}
+									className="size-4"
+									aria-hidden
+								/>
 								Open
 							</Button>
-							<Button type="button" size="sm" variant="outline" className="flex-1" onClick={handleCopy}>
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								className="flex-1"
+								onClick={handleCopy}
+							>
 								{copied ? "Copied!" : "Copy"}
 							</Button>
 						</div>
@@ -97,7 +108,12 @@ export function EnbPrincipalHandoffPanel({
 				<div className="min-w-0 flex-1 space-y-2">
 					<div className="flex flex-col gap-2 sm:flex-row">
 						<Button type="button" className="flex-1" onClick={handleOpen}>
-							<HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} className="size-4" aria-hidden />
+							<HugeiconsIcon
+								icon={LinkSquare02Icon}
+								strokeWidth={2}
+								className="size-4"
+								aria-hidden
+							/>
 							Open signing page
 						</Button>
 						<Button type="button" variant="outline" className="flex-1" onClick={handleCopy}>

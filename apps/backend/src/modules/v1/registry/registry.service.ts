@@ -1318,9 +1318,7 @@ export class RegistryService {
 	private async attachSigningModes(acts: RegistryAct[]): Promise<RegistryAct[]> {
 		const fileIds = [
 			...new Set(
-				acts
-					.map(a => a.documentFileObjectId?.trim())
-					.filter((id): id is string => Boolean(id))
+				acts.map(a => a.documentFileObjectId?.trim()).filter((id): id is string => Boolean(id))
 			),
 		]
 		if (!fileIds.length) return acts

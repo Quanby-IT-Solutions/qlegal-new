@@ -217,7 +217,11 @@ export function QuickSignContent() {
 				patch({ step: "create_meeting" })
 				return
 			}
-			if (state.step === "upload" || state.step === "select_types" || state.step === "assign_signer") {
+			if (
+				state.step === "upload" ||
+				state.step === "select_types" ||
+				state.step === "assign_signer"
+			) {
 				patch({ step: "plot_fields" })
 			}
 			return
@@ -444,8 +448,7 @@ export function QuickSignContent() {
 				signDocumentUrl: result.signDocumentUrl,
 				enpSignDocumentUrl: result.enpSignDocumentUrl,
 				principalSignerStatus: result.principalSignerStatus,
-				signingComplete:
-					state.signingMode === "pre_signed" ? false : result.signingComplete,
+				signingComplete: state.signingMode === "pre_signed" ? false : result.signingComplete,
 				registrySynced: result.registrySynced,
 				error: null,
 				errorCode: null,

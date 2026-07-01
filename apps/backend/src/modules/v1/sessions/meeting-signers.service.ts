@@ -45,15 +45,15 @@ import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 import type { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { completePreSignedDocumentSigning } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
-import {
-	presignedHasDoconchainProject,
-	presignedRequiresEnpDoconchainSigning,
-} from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
 import {
 	ensurePreSignedMeetingQuicksignRow,
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
+import {
+	presignedHasDoconchainProject,
+	presignedRequiresEnpDoconchainSigning,
+} from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 
@@ -1254,8 +1254,7 @@ export class MeetingSignersService {
 					eq(meetingSignatureRequests.documentFileObjectId, documentId)
 				)
 			)
-		const allSigned =
-			signerRows.length > 0 && signerRows.every(r => r.status === "signed")
+		const allSigned = signerRows.length > 0 && signerRows.every(r => r.status === "signed")
 		if (allSigned && qs?.id) {
 			if (qs.status !== "completed") {
 				await db
@@ -1575,7 +1574,12 @@ export class MeetingSignersService {
 	) {
 		const qs = await this.loadQuicksignProjectForDocument(enpUserId, documentId, appointmentId)
 		if (qs && presignedRequiresEnpDoconchainSigning(qs)) {
-			await this.repairPrematurePreSignedEnpLocalCompletion(qs, appointmentId, documentId, enpUserId)
+			await this.repairPrematurePreSignedEnpLocalCompletion(
+				qs,
+				appointmentId,
+				documentId,
+				enpUserId
+			)
 		}
 		await this.assertMeetingDocumentAllowsLiveSigning(qs)
 		return qs
@@ -1657,9 +1661,7 @@ export class MeetingSignersService {
 					}
 				} catch (e) {
 					const msg = e instanceof Error ? e.message : String(e)
-					this.log.debug(
-						`Pre-signed ENP repair DC check skipped: ${msg.slice(0, 120)}`
-					)
+					this.log.debug(`Pre-signed ENP repair DC check skipped: ${msg.slice(0, 120)}`)
 				}
 			}
 		} else {
@@ -1693,13 +1695,15 @@ export class MeetingSignersService {
 	}
 
 	private async assertMeetingDocumentAllowsLiveSigning(
-		qs: {
-			id: string
-			signingMode?: string
-			doconchainProjectUuid?: string | null
-			plotCompletedAt?: Date | null
-		} | null
-		| undefined
+		qs:
+			| {
+					id: string
+					signingMode?: string
+					doconchainProjectUuid?: string | null
+					plotCompletedAt?: Date | null
+			  }
+			| null
+			| undefined
 	): Promise<void> {
 		if (!qs?.id) return
 		if (!(await this.notarizedArchive.isPreSignedQuicksignProject(qs.id))) return

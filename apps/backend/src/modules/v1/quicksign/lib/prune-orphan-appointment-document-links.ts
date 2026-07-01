@@ -18,9 +18,7 @@ export async function pruneOrphanAppointmentDocumentLinks(
 	appointmentId: string,
 	options?: { keepFileObjectIds?: string[] }
 ): Promise<number> {
-	const keep = new Set(
-		(options?.keepFileObjectIds ?? []).map(id => id.trim()).filter(Boolean)
-	)
+	const keep = new Set((options?.keepFileObjectIds ?? []).map(id => id.trim()).filter(Boolean))
 
 	const docs = await db
 		.select({ fileObjectId: appointmentDocuments.fileObjectId })

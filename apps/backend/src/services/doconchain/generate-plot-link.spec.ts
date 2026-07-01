@@ -1,6 +1,4 @@
-import {
-	assertDoconchainEditDraftPlotLink,
-} from "./generate-plot-link"
+import { assertDoconchainEditDraftPlotLink } from "./generate-plot-link"
 
 describe("assertDoconchainEditDraftPlotLink", () => {
 	const owner = "mavis@example.com"

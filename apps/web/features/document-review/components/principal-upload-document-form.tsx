@@ -77,7 +77,8 @@ export function PrincipalUploadDocumentForm({
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!kycVerified || !isValid || !sessionMode || createMutation.isPending || docsUploading) return
+		if (!kycVerified || !isValid || !sessionMode || createMutation.isPending || docsUploading)
+			return
 
 		try {
 			await createMutation.mutateAsync({
@@ -127,14 +128,9 @@ export function PrincipalUploadDocumentForm({
 
 					<div className="space-y-1.5">
 						<Label htmlFor="upload-session-mode">Notarization mode</Label>
-						<Select
-							value={sessionMode}
-							onValueChange={v => setSessionMode(v as WizardSessionMode)}
-						>
+						<Select value={sessionMode} onValueChange={v => setSessionMode(v as WizardSessionMode)}>
 							<SelectTrigger id="upload-session-mode" className="w-full">
-								<SelectValue>
-									{selectedMode?.label ?? "Choose notarization mode"}
-								</SelectValue>
+								<SelectValue>{selectedMode?.label ?? "Choose notarization mode"}</SelectValue>
 							</SelectTrigger>
 							<SelectContent>
 								{REVIEW_SESSION_MODES.map(option => (

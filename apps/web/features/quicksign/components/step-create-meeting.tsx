@@ -49,9 +49,7 @@ import { useIenEnpSignCompletion } from "@/features/appointments/api/use-ien-enp
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
-import {
-	useQuicksignProjectQuery,
-} from "@/features/quicksign/api/quicksign.hooks"
+import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
 
 import {
 	NOTARIZATION_TYPE_OPTIONS,
@@ -309,10 +307,7 @@ export function StepCreateMeeting({
 					.every(s => s.status === "signed") ?? false)
 
 	const enpTurnReady =
-		isIenSession &&
-		!signingComplete &&
-		!enpHasSigned &&
-		(isPreSigned || priorSignersCompleteForEnp)
+		isIenSession && !signingComplete && !enpHasSigned && (isPreSigned || priorSignersCompleteForEnp)
 
 	const prevPrincipalSignedRef = React.useRef(principalHasSigned)
 	React.useEffect(() => {
@@ -450,13 +445,15 @@ export function StepCreateMeeting({
 													</>
 												) : isIenSession ? (
 													<>
-														Waiting for <strong className="text-foreground">{principalLabel}</strong>
-														. Notary link unlocks after they finish.
+														Waiting for{" "}
+														<strong className="text-foreground">{principalLabel}</strong>. Notary
+														link unlocks after they finish.
 													</>
 												) : (
 													<>
-														Waiting for <strong className="text-foreground">{principalLabel}</strong>{" "}
-														to sign via email invite.
+														Waiting for{" "}
+														<strong className="text-foreground">{principalLabel}</strong> to sign
+														via email invite.
 													</>
 												)}
 											</p>
@@ -481,7 +478,7 @@ export function StepCreateMeeting({
 					{isPreSigned && !canAccessNotarizedDocument ? (
 						<div className="space-y-3">
 							<div
-								className="flex items-start gap-2.5 rounded-lg border border-primary/30 bg-primary/5 p-3"
+								className="border-primary/30 bg-primary/5 flex items-start gap-2.5 rounded-lg border p-3"
 								role="status"
 							>
 								<HugeiconsIcon
@@ -526,11 +523,7 @@ export function StepCreateMeeting({
 								const witnessSigned = witness.status === "signed"
 								const showWitnessHandoff = principalHasSigned && !witnessSigned
 								return (
-									<div
-										key={witness.userId}
-										className="rounded-lg border p-3"
-										role="status"
-									>
+									<div key={witness.userId} className="rounded-lg border p-3" role="status">
 										<div className="flex items-start gap-2.5">
 											<HugeiconsIcon
 												icon={witnessSigned ? CheckmarkCircle02Icon : Loading03Icon}
