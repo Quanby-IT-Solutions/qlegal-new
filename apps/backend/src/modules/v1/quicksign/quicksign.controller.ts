@@ -128,6 +128,16 @@ export class QuicksignController {
 		})
 	}
 
+	@Implement(v1.quicksign.applyPresignedSeal)
+	async applyPresignedSeal(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.quicksign.applyPresignedSeal).handler(async ({ input, context }) => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "QuickSign Project")
+			const qlegal = resolveQlegalAuth(context, session, req)
+			return this.service.applyPresignedDoconchainSeal(qlegal, input.id)
+		})
+	}
+
 	@Implement(v1.quicksign.recordIenAttestation)
 	async recordIenAttestation(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.quicksign.recordIenAttestation).handler(async ({ input, context }) => {

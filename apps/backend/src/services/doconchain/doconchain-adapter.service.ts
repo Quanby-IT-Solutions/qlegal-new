@@ -538,6 +538,8 @@ export class DoconchainAdapterService {
 		sequence: number
 		/** ME = project owner/notary; GUEST = external signer (DocOnChain enum). */
 		signerType?: "ME" | "GUEST"
+		/** DocOnChain participant role on the project. */
+		signerRole?: "Signer" | "Viewer"
 		allowMock?: boolean
 	}): Promise<void> {
 		const allowMock = args.allowMock ?? true
@@ -550,12 +552,13 @@ export class DoconchainAdapterService {
 		}
 
 		const signerType = args.signerType ?? "GUEST"
+		const signerRole = args.signerRole ?? "Signer"
 		const payload = JSON.stringify({
 			email: args.email.trim(),
 			first_name: args.firstName.trim(),
 			last_name: args.lastName.trim(),
 			type: signerType,
-			signer_role: "Signer",
+			signer_role: signerRole,
 			sequence: args.sequence,
 			receives_email_notifs: 1,
 		})

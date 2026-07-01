@@ -5,13 +5,15 @@ import { eq } from "drizzle-orm"
 import { enpProfiles, fileObjects, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { doconchainDevMockOnFailure, env } from "@/config/env.config"
+import { doconchainDevMockOnFailure, env, publicAppUrl } from "@/config/env.config"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { FilesService } from "@/modules/v1/files/files.service"
 import {
 	buildDoconchainStampJsonFromEnpRow,
 	type AppointmentSessionMode,
+	type DoconchainNotarialBookStampFields,
+	type DoconchainStampLayout,
 } from "@/utils/build-doconchain-document-stamp"
 
 import { DoconchainAdapterService } from "./doconchain-adapter.service"
@@ -77,12 +79,17 @@ export class DoconchainProjectProvisionService {
 		documentName: string
 		/** Appointment `session_mode` — drives REN vs IEN on the notarial seal. */
 		sessionMode?: AppointmentSessionMode | null
+		/** `live` for REN/IEN plotting/signing; `presigned` for pre-signed seal (default). */
+		stampLayout?: DoconchainStampLayout
+		/** Optional ENB doc/page/book/series when known at project creation. */
+		notarialBook?: DoconchainNotarialBookStampFields
 		logContext:
 			| "meeting.upload"
 			| "quicksign.createProject"
 			| "quicksign.retryDcProject"
 			| "quicksign.initiateSigningProject"
 			| "quicksign.recreateForPlot"
+			| "quicksign.applyPresignedSeal"
 		/** Meeting sessions: defer ENP as signer until explicit add-signers (correct DC order). */
 		creatorAsViewer?: boolean
 	}): Promise<string> {
@@ -121,6 +128,9 @@ export class DoconchainProjectProvisionService {
 		const pdf = await readableToBuffer(stream)
 		const docStamp = buildDoconchainStampJsonFromEnpRow(enp, {
 			sessionMode: args.sessionMode,
+			layout: args.stampLayout ?? "presigned",
+			notarialBook: args.notarialBook,
+			publicAppUrl: publicAppUrl(),
 		})
 		const devMock = doconchainDevMockOnFailure()
 		const token = await this.dc.getAccessToken(enp.email, {

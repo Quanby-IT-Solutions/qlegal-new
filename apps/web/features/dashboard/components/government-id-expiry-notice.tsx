@@ -129,6 +129,8 @@ export function GovernmentIdExpiryNotice({
 	if (!profile || (profile.role !== "enp" && profile.role !== "client")) return null
 	if (!validation?.governmentIdExpiry) return null
 
+	const identityVerified = profile.identityStatus === "verified"
+
 	const warningTier = validation.warningTier
 	const urgency = warningTier !== null ? warningUrgency(warningTier) : "moderate"
 	const styles = urgencyStyles(urgency)
@@ -154,7 +156,7 @@ export function GovernmentIdExpiryNotice({
 					/>
 					<span>{blockedBody}</span>
 				</div>
-			) : suppressedBanner ? (
+			) : identityVerified && suppressedBanner ? (
 				<div role="alert" className={expiryBannerClassName(variant)}>
 					<HugeiconsIcon
 						icon={Alert02FreeIcons}
@@ -168,7 +170,10 @@ export function GovernmentIdExpiryNotice({
 				</div>
 			) : null}
 
-			<AlertDialog open={warningOpen && warningTier !== null} onOpenChange={setWarningOpen}>
+			<AlertDialog
+				open={warningOpen && warningTier !== null && identityVerified}
+				onOpenChange={setWarningOpen}
+			>
 				<AlertDialogContent
 					aria-labelledby="government-id-warning-title"
 					aria-describedby="government-id-warning-desc"

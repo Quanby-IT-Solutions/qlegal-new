@@ -147,6 +147,12 @@ export const QuicksignPlotCompleteResponseSchema = z.object({
 	plotCompletedAt: z.string(),
 })
 
+export const QuicksignApplyPresignedSealResponseSchema = z.object({
+	project: QuicksignProjectSchema,
+	/** DocOnChain viewer session for the ENP to apply notarial seal and certificate. */
+	viewerUrl: z.string().url(),
+})
+
 export const QuicksignFinalizeResponseSchema = z.object({
 	appointmentId: z.string(),
 	quicksignProjectId: z.string(),

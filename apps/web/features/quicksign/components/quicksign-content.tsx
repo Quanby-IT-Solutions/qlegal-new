@@ -59,6 +59,7 @@ import {
 	loadPersistedQuicksignSession,
 	mergeQuickSignStateFromProject,
 	pickResumableProject,
+	resolveIenReviewWizardStep,
 	savePersistedQuicksignSession,
 } from "../lib/quicksign-session"
 import { uploadQuicksignOriginalFile } from "../lib/upload-quicksign-file"
@@ -104,13 +105,17 @@ export function QuickSignContent() {
 				const fromProject = buildQuickSignStateFromProject(
 					resumable,
 					persisted,
-					persisted?.fixtureFailure ?? prev.fixtureFailure
+					persisted?.fixtureFailure ?? prev.fixtureFailure,
+					reviewBootstrap ? { ienFromReview: true } : undefined
 				)
 				if (!reviewBootstrap) return fromProject
+				const bootstrapSigningMode = reviewBootstrap.signingMode ?? fromProject.signingMode
 				return {
 					...fromProject,
+					step: resolveIenReviewWizardStep(resumable, bootstrapSigningMode),
 					reviewQueue: persisted?.reviewQueue ?? reviewBootstrap.queue,
-					ienFromReview: persisted?.ienFromReview ?? true,
+					ienFromReview: true,
+					signingMode: bootstrapSigningMode,
 					signer: persisted?.signer?.email
 						? fromProject.signer
 						: signerFromReviewBootstrap(reviewBootstrap),
@@ -210,6 +215,19 @@ export function QuickSignContent() {
 		if (state.signingMode === "pre_signed") {
 			if (project?.appointmentId && state.step === "assign_signer") {
 				patch({ step: "create_meeting" })
+				return
+			}
+			if (
+				state.step === "upload" ||
+				state.step === "select_types" ||
+				state.step === "plot_fields"
+			) {
+				const step =
+					project?.doconchainProjectUuid?.trim() &&
+					(project.signatories.length > 0 || state.signerAdded)
+						? "create_meeting"
+						: "assign_signer"
+				patch({ step })
 			}
 			return
 		}
@@ -795,6 +813,7 @@ export function QuickSignContent() {
 						reviewDocumentTitle={state.ienFromReview ? state.upload.fileName : undefined}
 						reviewDocumentIndex={state.reviewQueue?.currentIndex}
 						reviewDocumentTotal={state.reviewQueue?.totalDocuments}
+						signingMode={state.signingMode}
 						error={state.error}
 						onSignerChange={signer => patch({ signer, error: null, errorCode: null })}
 						onWitnessesChange={witnesses => patch({ witnesses, error: null, errorCode: null })}
