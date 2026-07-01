@@ -1,6 +1,8 @@
 import { createEnv } from "@t3-oss/env-nextjs"
 import { z } from "zod/v4"
 
+const optionalUrl = z.preprocess(value => (value === "" ? undefined : value), z.url().optional())
+
 /**
  * Type-safe environment variable validation for Web App
  *
@@ -21,9 +23,9 @@ export const env = createEnv({
 	 * These are only available on the server and will NOT be exposed to the client
 	 */
 	server: {
-		INTERNAL_API_BASE_URL: z.url().optional(),
+		INTERNAL_API_BASE_URL: optionalUrl,
 		/** Nest origin for Next dev rewrites + RSC server-to-server fetches (must match apps/backend PORT). */
-		BACKEND_PROXY_ORIGIN: z.url().optional(),
+		BACKEND_PROXY_ORIGIN: optionalUrl,
 		/** Staff password for onboarding manual-completion unlock (server-only). */
 		ONBOARDING_MANUAL_UNLOCK_PASSWORD: z.string().min(1).optional(),
 		/** Emergency maintenance-mode kill switch. Case-insensitive `"true"` locks non-admins to `/maintenance` regardless of the DB flag. */
@@ -39,12 +41,12 @@ export const env = createEnv({
 		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: z.string().min(1).optional(),
 		// Public URLs
 		NEXT_PUBLIC_APP_URL: z.url().default("http://localhost:3001"),
-		NEXT_PUBLIC_TERMS_URL: z.url().optional(),
-		NEXT_PUBLIC_PRIVACY_URL: z.url().optional(),
+		NEXT_PUBLIC_TERMS_URL: optionalUrl,
+		NEXT_PUBLIC_PRIVACY_URL: optionalUrl,
 		/** Browser hits this origin + `/api` (Next dev proxies to Nest — see `next.config.ts` rewrites). */
 		NEXT_PUBLIC_API_BASE_URL: z.url().default("http://localhost:3001/api"),
 		/** Override Socket.IO base URL (no path). Dev default: same tab origin so `/socket.io` can proxy through Next. */
-		NEXT_PUBLIC_WS_ORIGIN: z.url().optional(),
+		NEXT_PUBLIC_WS_ORIGIN: optionalUrl,
 		NEXT_PUBLIC_API_VERSION: z.string().default("v1"),
 		/** Shows “Dev: auto-pass exam” when backend `CERT_EXAM_DEV_ASSIST=true`. */
 		NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),
