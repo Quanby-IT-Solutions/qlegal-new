@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import type { QuicksignProject } from "@repo/contracts"
 
-import { createInitialQuickSignState } from "./fixtures"
+import { createInitialQuickSignState, type QuickSignState } from "./fixtures"
 import {
 	buildQuickSignStateFromProject,
 	clearPersistedQuicksignSession,
@@ -214,11 +214,11 @@ describe("buildQuickSignStateFromProject", () => {
 
 describe("mergeQuickSignStateFromProject", () => {
 	it("preserves in-flight UI fields for the same project", () => {
-		const prev = {
+		const prev: QuickSignState = {
 			...buildQuickSignStateFromProject(stubProject(), null, "none"),
 			isLoading: true,
 			error: "retry later",
-			errorCode: "project_expired",
+			errorCode: "DC_PROJECT_EXPIRED",
 			clientJoinLink: "https://keep-me",
 			meeting: { date: "2026-07-01", time: "09:00", notes: "notes" },
 		}

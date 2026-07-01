@@ -8,7 +8,7 @@ describe("getQuicksignErrorDetails", () => {
 			message: "Project expired",
 			data: {
 				quicksign: {
-					code: "project_expired",
+					code: "DC_PROJECT_EXPIRED",
 					projectId: "  abc-123-def  ",
 				},
 			},
@@ -16,7 +16,7 @@ describe("getQuicksignErrorDetails", () => {
 
 		expect(getQuicksignErrorDetails(error)).toEqual({
 			message: "Project expired",
-			code: "project_expired",
+			code: "DC_PROJECT_EXPIRED",
 			projectId: "abc-123-def",
 		})
 	})
