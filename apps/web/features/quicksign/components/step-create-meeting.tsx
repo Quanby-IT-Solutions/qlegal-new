@@ -388,8 +388,8 @@ export function StepCreateMeeting({
 					<CardDescription className="text-sm leading-snug">
 						{isPreSigned ? (
 							<>
-								Project <strong>{projectRef}</strong> — principal already signed. Sign as notary in
-								DocOnChain to apply the seal and certificate.
+								Project <strong>{projectRef}</strong> — principal already signed. Sign as notary to
+								apply the seal and certificate.
 							</>
 						) : isIenSession ? (
 							<>
@@ -513,8 +513,8 @@ export function StepCreateMeeting({
 									<p className="text-sm font-medium">Notary signing</p>
 									<p className="text-muted-foreground text-xs leading-relaxed">
 										{enpHasSigned
-											? "Notary signature recorded — waiting for DocOnChain to seal the document…"
-											: "Use the button below to sign as notary in DocOnChain and apply the seal and certificate."}
+											? "Notary signature recorded — waiting to seal the document…"
+											: "Use the button below to sign as notary and apply the seal and certificate."}
 									</p>
 								</div>
 							</div>
@@ -601,7 +601,7 @@ export function StepCreateMeeting({
 										<p className="text-xs font-medium">Notary signing</p>
 										<p className="text-muted-foreground text-[11px] leading-snug">
 											{enpHasSigned
-												? "Notary signature recorded — waiting for DocOnChain to seal…"
+												? "Notary signature recorded — waiting to seal…"
 												: "Complete your notary signature using the button below."}
 										</p>
 									</div>
@@ -630,7 +630,7 @@ export function StepCreateMeeting({
 											? " Complete notarization below for notarial book signing."
 											: registrySynced
 												? " Added to your notarial registry."
-												: " Registry entry pending DocOnChain finalization."}
+												: " Registry entry pending finalization."}
 									</p>
 								</div>
 								<QuicksignNotarizedPdfActions
@@ -660,7 +660,7 @@ export function StepCreateMeeting({
 								<p className="text-xs font-medium">Notary signing</p>
 								<p className="text-muted-foreground text-[11px] leading-snug">
 									{enpHasSigned
-										? "Notary signature recorded — waiting for DocOnChain to seal…"
+										? "Notary signature recorded — waiting to seal…"
 										: "Complete your notary signature using the button below."}
 								</p>
 							</div>
@@ -783,10 +783,8 @@ export function StepCreateMeeting({
 									title={
 										enpHasSigned
 											? "You have already signed as notary"
-											: isPreSigned
-												? "Verify liveness and location, then open your notary signing session in DocOnChain"
-												: priorSignersCompleteForEnp
-												? "Verify liveness and location, then open your notary signing session in DocOnChain"
+											: isPreSigned || priorSignersCompleteForEnp
+												? "Verify liveness and location, then open your notary signing session"
 												: witnessSignerRows.length > 0
 													? "Available after the principal and all witnesses finish signing"
 													: "Available after the principal finishes signing"
@@ -814,17 +812,6 @@ export function StepCreateMeeting({
 								</Button>
 							</motion.div>
 						</AnimatePresence>
-					) : null}
-
-					{isPreSigned && !enpHasSigned && meetingCreated ? (
-						<Button
-							type="button"
-							variant="link"
-							className="text-muted-foreground h-auto w-full py-0 text-xs"
-							onClick={() => enpSignCompletion.promptSignConfirm()}
-						>
-							I already signed in DocOnChain
-						</Button>
 					) : null}
 
 					<Button variant="ghost" className="w-full" onClick={onStartAnother}>
@@ -964,8 +951,8 @@ export function StepCreateMeeting({
 					</p>
 				) : (
 					<p className="text-muted-foreground text-[11px] leading-snug">
-						Principal signed during review. After you create the session, only you (ENP) sign in
-						DocOnChain to apply the notarial seal and certificate.
+						Principal signed during review. After you create the session, only you (ENP) sign to
+						apply the notarial seal and certificate.
 					</p>
 				)}
 

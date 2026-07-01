@@ -7,7 +7,6 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { cn } from "@/core/lib/utils"
-import { isLocalhostEnbSignUrl } from "@/features/appointments/lib/enb-sign-page-url"
 
 import { MeetingPaymentQrCanvas } from "./meeting-payment-qr"
 
@@ -44,7 +43,6 @@ export function EnbPrincipalHandoffPanel({
 
 	if (!signUrl) return null
 
-	const linkIsLocalhost = isLocalhostEnbSignUrl(signUrl)
 	const qrWidth = compact ? 152 : 200
 
 	if (compact) {
@@ -62,15 +60,6 @@ export function EnbPrincipalHandoffPanel({
 							Have {principalLabel} scan the QR or open the link on their phone. Email sent as
 							backup.
 						</p>
-						{linkIsLocalhost ? (
-							<p
-								className="text-[11px] leading-snug text-amber-600 dark:text-amber-500"
-								title="Set NEXT_PUBLIC_APP_URL in apps/web/.env to a LAN or ngrok URL, then restart."
-							>
-								Localhost link — won&apos;t work on their phone. Set{" "}
-								<code className="text-[11px]">NEXT_PUBLIC_APP_URL</code>.
-							</p>
-						) : null}
 						<div className="flex gap-2">
 							<Button type="button" size="sm" className="flex-1" onClick={handleOpen}>
 								<HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} className="size-4" aria-hidden />
@@ -96,14 +85,6 @@ export function EnbPrincipalHandoffPanel({
 					<strong className="text-foreground">Open signing page</strong> on their phone. We still
 					send the link by email as a backup.
 				</p>
-				{linkIsLocalhost ? (
-					<p className="text-xs leading-relaxed text-amber-600 dark:text-amber-500">
-						This link uses localhost — it will not work on the principal&apos;s phone. Set{" "}
-						<code className="text-[11px]">NEXT_PUBLIC_APP_URL</code> in{" "}
-						<code className="text-[11px]">apps/web/.env</code> to a URL their device can reach (same
-						Wi‑Fi LAN or ngrok), then restart the web app.
-					</p>
-				) : null}
 			</div>
 
 			<div className={cn("flex gap-4", "flex-col sm:flex-row sm:items-start")}>

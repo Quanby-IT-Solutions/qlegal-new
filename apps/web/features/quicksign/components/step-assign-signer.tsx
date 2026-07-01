@@ -79,8 +79,8 @@ export function StepAssignSigner({
 							) : (
 								"this document"
 							)}{" "}
-							during review. Next you will plot notary fields, then sign as ENP in DocOnChain to
-							apply the seal and certificate.
+							during review. Next you will plot notary fields, then sign as ENP to apply the seal
+							and certificate.
 							{typeof reviewDocumentIndex === "number" &&
 							typeof reviewDocumentTotal === "number" &&
 							reviewDocumentTotal > 1 ? (

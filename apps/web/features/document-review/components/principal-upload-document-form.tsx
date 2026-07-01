@@ -57,7 +57,7 @@ export function PrincipalUploadDocumentForm({
 
 	const [instrumentSelected, setInstrumentSelected] = React.useState("")
 	const [instrumentCustomTitle, setInstrumentCustomTitle] = React.useState("")
-	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode>("remote")
+	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(null)
 	const [signingMode, setSigningMode] = React.useState<SigningMode>("live")
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
@@ -66,16 +66,18 @@ export function PrincipalUploadDocumentForm({
 	const createMutation = useCreateDocumentReviewRequestMutation()
 
 	const title = resolveDocumentInstrumentTitle(instrumentSelected, instrumentCustomTitle)
-	const selectedMode =
-		REVIEW_SESSION_MODES.find(option => option.value === sessionMode) ?? REVIEW_SESSION_MODES[0]
+	const selectedMode = sessionMode
+		? (REVIEW_SESSION_MODES.find(option => option.value === sessionMode) ?? null)
+		: null
 	const isInPersonUpload = sessionMode === "in_person"
 	const isValid =
+		sessionMode !== null &&
 		isDocumentInstrumentSelectionValid(instrumentSelected, instrumentCustomTitle) &&
 		uploadedDocs.length > 0
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!kycVerified || !isValid || createMutation.isPending || docsUploading) return
+		if (!kycVerified || !isValid || !sessionMode || createMutation.isPending || docsUploading) return
 
 		try {
 			await createMutation.mutateAsync({
@@ -125,9 +127,14 @@ export function PrincipalUploadDocumentForm({
 
 					<div className="space-y-1.5">
 						<Label htmlFor="upload-session-mode">Notarization mode</Label>
-						<Select value={sessionMode} onValueChange={v => setSessionMode(v as WizardSessionMode)}>
+						<Select
+							value={sessionMode ?? undefined}
+							onValueChange={v => setSessionMode(v as WizardSessionMode)}
+						>
 							<SelectTrigger id="upload-session-mode" className="w-full">
-								<SelectValue />
+								<SelectValue>
+									{selectedMode?.label ?? "Choose notarization mode"}
+								</SelectValue>
 							</SelectTrigger>
 							<SelectContent>
 								{REVIEW_SESSION_MODES.map(option => (

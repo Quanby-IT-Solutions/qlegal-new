@@ -94,6 +94,7 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		appointmentId: api.appointmentId ?? null,
 		appointmentPurpose: api.appointmentPurpose ?? null,
 		sessionMode: api.sessionMode ?? null,
+		signingMode: api.signingMode ?? null,
 		notarizationLocation: api.notarizationLocation ?? null,
 		principals,
 		principalEnbSignatures: api.principalEnbSignatures ?? [],

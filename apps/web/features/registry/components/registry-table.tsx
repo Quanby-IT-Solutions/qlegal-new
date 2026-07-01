@@ -148,6 +148,11 @@ export function RegistryTable({
 													Incomplete
 												</Badge>
 											) : null}
+											{act.signingMode === "pre_signed" ? (
+												<Badge variant="secondary" className="mt-1 text-[9px]">
+													Pre-signed
+												</Badge>
+											) : null}
 											{pendingCtc ? (
 												<Badge variant="secondary" className="mt-1 text-[9px]">
 													CTC pending

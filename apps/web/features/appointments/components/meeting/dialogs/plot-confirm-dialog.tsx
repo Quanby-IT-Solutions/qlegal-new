@@ -34,7 +34,7 @@ export function PlotConfirmDialog({
 				<DialogHeader>
 					<DialogTitle className="text-sm">Confirm signature plotting</DialogTitle>
 					<DialogDescription className="text-xs leading-relaxed">
-						Did you finish plotting signatures for <strong>{label}</strong> in DocOnChain?
+						Did you finish plotting signatures for <strong>{label}</strong>?
 						<br />
 						<br />
 						Choose <strong>Yes</strong> only if signature and date fields are placed for each

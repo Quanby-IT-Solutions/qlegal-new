@@ -301,7 +301,7 @@ export function QuickSignContent() {
 			signerAdded: true,
 			step: nextStep,
 		})
-		toast.success(`DocOnChain project ${projectRef} created. Continue to the next step.`)
+		toast.success(`Signing project ${projectRef} created. Continue to the next step.`)
 	}
 
 	async function handleUploadSubmit() {
@@ -345,7 +345,7 @@ export function QuickSignContent() {
 			})
 
 			if (!project.doconchainProjectUuid) {
-				throw new Error("DocOnChain project was not created. Try again.")
+				throw new Error("Signing project was not created. Try again.")
 			}
 
 			patch({
@@ -360,7 +360,7 @@ export function QuickSignContent() {
 		} catch (e) {
 			const { message, code, projectId } = getQuicksignErrorDetails(
 				e,
-				"Could not create the DocOnChain project."
+				"Could not create the signing project."
 			)
 			patch({
 				isLoading: false,
@@ -401,7 +401,7 @@ export function QuickSignContent() {
 					})
 				: await retryDc.mutateAsync(state.projectId!)
 			if (!project.doconchainProjectUuid) {
-				throw new Error("DocOnChain project was not created. Try again.")
+				throw new Error("Signing project was not created. Try again.")
 			}
 			applyProjectSuccess(project.id)
 		} catch (e) {

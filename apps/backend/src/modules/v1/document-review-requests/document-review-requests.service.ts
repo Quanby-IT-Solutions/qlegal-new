@@ -706,6 +706,19 @@ export class DocumentReviewRequestsService {
 
 		const enpCtx = await this.buildEnpSessionContext(enpUserId)
 		const now = new Date()
+
+		let paidQuoteAppointmentId: string | null = null
+		if (feeTotal > 0) {
+			paidQuoteAppointmentId = await this.ensureQuoteAppointmentForRow(row)
+			await db
+				.update(appointments)
+				.set({
+					scheduledAt,
+					updatedAt: now,
+				})
+				.where(eq(appointments.id, paidQuoteAppointmentId))
+		}
+
 		await db
 			.update(documentReviewRequests)
 			.set({ quoteScheduledAt: scheduledAt, updatedAt: now })
@@ -717,11 +730,39 @@ export class DocumentReviewRequestsService {
 			notarizationType: primaryNotarizationType,
 		})
 
+		if (paidQuoteAppointmentId) {
+			await db
+				.update(documentReviewRequests)
+				.set({
+					approvedAppointmentId: paidQuoteAppointmentId,
+					updatedAt: now,
+				})
+				.where(eq(documentReviewRequests.id, row.id))
+
+			this.events.emitToUser(row.clientUserId, "appointments:updated", {
+				appointmentId: paidQuoteAppointmentId,
+				status: "confirmed",
+			})
+		}
+
 		this.events.emitToUser(enpUserId, "document-review:updated", {
 			reviewRequestId: row.id,
 			status: "approved",
 			quicksignProjectId: result.quicksign?.quicksignProjectId,
+			...(paidQuoteAppointmentId ? { appointmentId: paidQuoteAppointmentId } : {}),
 		})
+
+		if (paidQuoteAppointmentId) {
+			const [approvedRow] = await db
+				.select()
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.id, row.id))
+				.limit(1)
+			if (approvedRow) {
+				const response = await this.buildAcceptQuoteResponseForApproved(approvedRow)
+				return { ...response, quicksign: result.quicksign }
+			}
+		}
 
 		return {
 			reviewRequest: result.reviewRequest,
@@ -1096,7 +1137,8 @@ export class DocumentReviewRequestsService {
 			enpCtx,
 			row,
 			meetingFileLinks,
-			input.notarizationType
+			input.notarizationType,
+			createdAppt.id
 		)
 
 		const [updated] = await db
@@ -1527,7 +1569,8 @@ export class DocumentReviewRequestsService {
 			displayName: string | null
 			notarizationType?: ApproveDocumentReviewRequest["notarizationType"] | null
 		}[],
-		defaultNotarizationType: ApproveDocumentReviewRequest["notarizationType"]
+		defaultNotarizationType: ApproveDocumentReviewRequest["notarizationType"],
+		appointmentId?: string | null
 	): Promise<string | null> {
 		if (row.signingMode !== "pre_signed") return null
 
@@ -1544,6 +1587,7 @@ export class DocumentReviewRequestsService {
 				notarizationType,
 				sessionMode: "remote",
 				signingMode,
+				appointmentId: appointmentId ?? undefined,
 			})
 
 			if (!firstProjectId) firstProjectId = projectId
@@ -1597,7 +1641,8 @@ export class DocumentReviewRequestsService {
 			ctx,
 			row,
 			meetingFileLinks,
-			defaultNotarizationType
+			defaultNotarizationType,
+			appointmentId
 		)
 	}
 

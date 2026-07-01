@@ -1126,6 +1126,9 @@ export class MeetingSignersService {
 		if (!qs?.id) {
 			throw new ORPCError("BAD_REQUEST", { message: "QuickSign project is required" })
 		}
+		if (qs.plotCompletedAt) {
+			return { ok: true, plotCompletedAt: qs.plotCompletedAt.toISOString() }
+		}
 		this.requireMeetingDoconchainProjectUuid(qs)
 		const isPreSignedEnpDoconchain = Boolean(qs && presignedHasDoconchainProject(qs))
 

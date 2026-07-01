@@ -3425,21 +3425,24 @@ export class AppointmentsService {
 		const subOrgIds = await this.resolveSubOrgIdsForEnp(args.ctx, args.enpUserId)
 
 		try {
-			const uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
-				enpUserId: args.enpUserId,
-				subOrgIds,
-				sessionMode: args.sessionMode,
-				fileObjectId,
-				documentName: args.documentName,
-				logContext: "meeting.upload",
-				stampLayout: isPreSigned ? "presigned" : "live",
-				creatorAsViewer: false,
-			})
+			let uuid = existingQs?.doconchainProjectUuid?.trim()
+			if (!uuid) {
+				uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
+					enpUserId: args.enpUserId,
+					subOrgIds,
+					sessionMode: args.sessionMode,
+					fileObjectId,
+					documentName: args.documentName,
+					logContext: "meeting.upload",
+					stampLayout: isPreSigned ? "presigned" : "live",
+					creatorAsViewer: false,
+				})
+			}
 
 			const now = new Date()
 			const qsDescription = meetingQuickSignDescription(args.documentType, args.feePhp)
 			if (existingQs) {
-				await db
+				const [updated] = await db
 					.update(quicksignProjects)
 					.set({
 						doconchainProjectUuid: uuid,
@@ -3450,7 +3453,16 @@ export class AppointmentsService {
 						plotCompletedAt: null,
 						updatedAt: now,
 					})
-					.where(eq(quicksignProjects.id, existingQs.id))
+					.where(
+						and(
+							eq(quicksignProjects.id, existingQs.id),
+							isNull(quicksignProjects.doconchainProjectUuid)
+						)
+					)
+					.returning()
+				if (!updated) {
+					return fileObjectId
+				}
 				return fileObjectId
 			}
 

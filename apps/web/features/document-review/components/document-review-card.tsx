@@ -294,7 +294,7 @@ export function DocumentReviewCard({
 				r.status === "approved" &&
 				r.approvedPath === "meeting" &&
 				r.approvedAppointmentId && (
-					<Link href="/appointments" className={buttonVariants({ size: "sm" })}>
+					<Link href="/appointments?tab=sessions" className={buttonVariants({ size: "sm" })}>
 						Go to Appointments
 					</Link>
 				)}
