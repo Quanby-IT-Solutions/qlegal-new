@@ -56,6 +56,23 @@ jest.mock("@thallesp/nestjs-better-auth", () => ({
 	Session: () => () => undefined,
 }))
 
+jest.mock(
+	"openai",
+	() => ({
+		__esModule: true,
+		default: jest.fn(),
+	}),
+	{ virtual: true }
+)
+
+jest.mock(
+	"openai/helpers/zod",
+	() => ({
+		zodResponseFormat: jest.fn(),
+	}),
+	{ virtual: true }
+)
+
 jest.mock("@/config/api-versions.config", () => ({
 	v1: {
 		contractCopilot: {

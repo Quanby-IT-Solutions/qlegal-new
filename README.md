@@ -54,18 +54,19 @@ pnpm dev
 
 ## Environment Variables
 
-| Variable                      | Required | App         | Description                           |
-| ----------------------------- | -------- | ----------- | ------------------------------------- |
-| `DATABASE_URL`                | ✅       | Backend, DB | PostgreSQL connection string          |
-| `BETTER_AUTH_SECRET`          | ✅       | Backend     | Auth secret (openssl rand -base64 32) |
-| `BETTER_AUTH_TRUSTED_ORIGINS` | ✅       | Backend     | Comma-separated trusted origins       |
-| `CORS_ORIGINS`                | ✅       | Backend     | Comma-separated CORS origins          |
-| `PORT`                        | ❌       | Backend     | Server port (default: 3000)           |
-| `GOOGLE_CLIENT_ID`            | ❌       | Backend     | Google OAuth client ID                |
-| `GOOGLE_CLIENT_SECRET`        | ❌       | Backend     | Google OAuth client secret            |
-| `NEXT_PUBLIC_APP_URL`         | ✅       | Web         | Web app URL                           |
-| `NEXT_PUBLIC_API_BASE_URL`    | ✅       | Web         | Backend API base URL                  |
-| `NEXT_PUBLIC_API_VERSION`     | ✅       | Web         | API version (default: 1)              |
+| Variable                      | Required | App         | Description                            |
+| ----------------------------- | -------- | ----------- | -------------------------------------- |
+| `DATABASE_URL`                | ✅       | Backend, DB | PostgreSQL connection string           |
+| `BETTER_AUTH_SECRET`          | ✅       | Backend     | Auth secret (openssl rand -base64 32)  |
+| `BETTER_AUTH_TRUSTED_ORIGINS` | ✅       | Backend     | Comma-separated trusted origins        |
+| `CORS_ORIGINS`                | ✅       | Backend     | Comma-separated CORS origins           |
+| `PORT`                        | ❌       | Backend     | Server port (default: 3000)            |
+| `GOOGLE_CLIENT_ID`            | ❌       | Backend     | Google OAuth client ID                 |
+| `GOOGLE_CLIENT_SECRET`        | ❌       | Backend     | Google OAuth client secret             |
+| `NEXT_PUBLIC_APP_URL`         | ✅       | Web         | Web app URL                            |
+| `NEXT_PUBLIC_API_BASE_URL`    | ✅       | Web         | Backend API base URL                   |
+| `NEXT_PUBLIC_API_VERSION`     | ✅       | Web         | API version (default: 1)               |
+| `NEXT_PUBLIC_WS_ORIGIN`       | ❌       | Web         | Socket.IO origin, baked into web build |
 
 Copy from `.env.example` in each app: `apps/backend/.env`, `apps/web/.env`, `packages/db/.env`.
 
@@ -150,6 +151,7 @@ Before your first deploy, go to **Settings → Environments** and create `stagin
 | `ECS_TASK_ROLE_ARN`         | ECS task role ARN         |                                     | `arn:aws:iam::123...:role/...`      |
 | `NEXT_PUBLIC_APP_URL`       | Public web URL            | `https://stg-turbo.quanbyit.com`    | `https://turbo.quanbyit.com`        |
 | `NEXT_PUBLIC_API_BASE_URL`  | Public API URL            | `https://stg-turbo-be.quanbyit.com` | `https://turbo-be.quanbyit.com`     |
+| `NEXT_PUBLIC_WS_ORIGIN`     | Socket.IO origin          | `https://stg-turbo-be.quanbyit.com` | `https://turbo-be.quanbyit.com`     |
 | `BETTER_AUTH_COOKIE_DOMAIN` | Cookie domain for auth    |                                     | `.quanbyit.com`                     |
 
 #### Secrets

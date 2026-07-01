@@ -35,6 +35,8 @@ import {
 	type DecideEnbAccessRequest,
 	type EnbAccessRequest,
 	type EnbEntryLookupResult,
+	type EnpMonthlyActCount,
+	type EnpRegistryStats,
 	type FinalizeSessionDraftInput,
 	type GrantedEnbScopedEntry,
 	type LookupEnbEntryForAccess,
@@ -377,6 +379,27 @@ function rowToAct(
 		createdAt: row.createdAt,
 		updatedAt: row.updatedAt,
 	}
+}
+
+export function buildLastSixMonthsActCounts(
+	now: Date,
+	rows: { monthStart: Date; count: number }[]
+): EnpMonthlyActCount[] {
+	const byKey = new Map<string, number>()
+	for (const row of rows) {
+		const d = new Date(row.monthStart)
+		const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+		byKey.set(key, Number(row.count))
+	}
+
+	const result: EnpMonthlyActCount[] = []
+	for (let i = 5; i >= 0; i--) {
+		const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+		const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+		const label = new Intl.DateTimeFormat("en-US", { month: "short" }).format(d)
+		result.push({ monthKey, label, count: byKey.get(monthKey) ?? 0 })
+	}
+	return result
 }
 
 @Injectable()
@@ -1142,6 +1165,78 @@ export class RegistryService {
 			this.hypervergeKycLogs
 		)
 		return this.attachEnbAccessRequests(enpUserId, withIdentityEvidence)
+	}
+
+	async getStatsForEnp(enpUserId: string): Promise<EnpRegistryStats> {
+		const now = new Date()
+		const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+		const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1)
+		const visibilityWhere = and(
+			eq(registryActs.enpUserId, enpUserId),
+			eq(registryActs.completionStatus, "completed"),
+			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended"))
+		)
+		const pendingScWhere = and(
+			eq(registryActs.enpUserId, enpUserId),
+			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended")),
+			inArray(registryActs.scStatus, [
+				"draft",
+				"pending_upload",
+				"uploaded",
+				"pending_review",
+				"sync_failed",
+				"rejected",
+			])
+		)
+		const syncedWhere = and(
+			eq(registryActs.enpUserId, enpUserId),
+			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended")),
+			inArray(registryActs.scStatus, ["synced", "approved"])
+		)
+
+		const countActs = (where: ReturnType<typeof and>) =>
+			db
+				.select({ n: count() })
+				.from(registryActs)
+				.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
+				.where(where)
+
+		const monthlyRows = await db
+			.select({
+				monthStart: sql<Date>`date_trunc('month', ${registryActs.executedAt})`,
+				count: count(),
+			})
+			.from(registryActs)
+			.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
+			.where(and(visibilityWhere, gte(registryActs.executedAt, sixMonthsAgo)))
+			.groupBy(sql`date_trunc('month', ${registryActs.executedAt})`)
+			.orderBy(sql`date_trunc('month', ${registryActs.executedAt})`)
+
+		const [totalRow, monthRow, pendingRow, syncedRow] = await Promise.all([
+			countActs(visibilityWhere),
+			countActs(and(visibilityWhere, gte(registryActs.executedAt, monthStart))),
+			countActs(pendingScWhere),
+			countActs(syncedWhere),
+		])
+
+		const currentBookLabel = new Intl.DateTimeFormat("en-US", {
+			month: "long",
+			year: "numeric",
+		}).format(now)
+
+		const actsByMonth = buildLastSixMonthsActCounts(now, monthlyRows)
+
+		return {
+			totalActs: Number(totalRow[0]?.n ?? 0),
+			actsThisMonth: Number(monthRow[0]?.n ?? 0),
+			pendingScSync: Number(pendingRow[0]?.n ?? 0),
+			currentBookLabel,
+			actsByMonth,
+			scSyncBreakdown: {
+				synced: Number(syncedRow[0]?.n ?? 0),
+				pending: Number(pendingRow[0]?.n ?? 0),
+			},
+		}
 	}
 
 	private async attachEnbAccessRequests(

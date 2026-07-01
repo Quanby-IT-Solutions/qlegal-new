@@ -14,7 +14,7 @@ import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
 import { AppointmentsService } from "../appointments/appointments.service"
 import { EnbAccessPaymentService } from "../enb-access/enb-access-payment.service"
 import { applyCommonScenario, applyDelay, getMockScenario } from "../mock-data/mock-scenario.util"
-import { RegistryService } from "./registry.service"
+import { buildLastSixMonthsActCounts, RegistryService } from "./registry.service"
 
 /**
  * Registry is ENP-only data. Prefer session role, but fall back to `enp_profiles` when `qlegal`
@@ -83,6 +83,30 @@ export class RegistryController {
 	}
 
 	/** Register before `get` (`/registry/:id`) so `enb-access-requests` is not treated as an act id. */
+	@Implement(v1.registry.stats)
+	async stats(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.stats).handler(async ({ context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") {
+				const now = new Date()
+				return {
+					totalActs: 0,
+					actsThisMonth: 0,
+					pendingScSync: 0,
+					currentBookLabel: new Intl.DateTimeFormat("en-US", {
+						month: "long",
+						year: "numeric",
+					}).format(now),
+					actsByMonth: buildLastSixMonthsActCounts(now, []),
+					scSyncBreakdown: { synced: 0, pending: 0 },
+				}
+			}
+			applyCommonScenario(scenario, "Registry Stats")
+			return this.service.getStatsForEnp(enpUserId)
+		})
+	}
+
 	@Implement(v1.registry.listEnbAccessRequests)
 	async listEnbAccessRequests(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.listEnbAccessRequests).handler(async ({ context }) => {

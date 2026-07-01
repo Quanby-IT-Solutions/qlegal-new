@@ -8,6 +8,7 @@ import {
 	CreateRegistryActSchema,
 	DecideEnbAccessRequestSchema,
 	EnbAccessRequestSchema,
+	EnpRegistryStatsSchema,
 	FinalizeSessionDraftInputSchema,
 	ProtestProceedingsSchema,
 	RecordIncompleteActSchema,
@@ -30,6 +31,15 @@ export const registryContract = {
 		.output(z.array(RegistryActSchema)),
 
 	// Static GET paths must be registered before `/registry/{id}` so they are not captured as an act id.
+	stats: oc
+		.route({
+			method: "GET",
+			path: "/registry/stats",
+			summary: "ENP notarial book statistics for dashboard",
+			tags: ["Registry"],
+		})
+		.output(EnpRegistryStatsSchema),
+
 	listEnbAccessRequests: oc
 		.route({
 			method: "GET",

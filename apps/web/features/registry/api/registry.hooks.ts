@@ -12,6 +12,15 @@ import { orpc, orpcClient } from "@/services/orpc/client"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
 
+export function useRegistryStatsQuery(enabled: boolean) {
+	return useQuery({
+		...api.registry.stats.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+		enabled,
+	})
+}
+
 export function useRegistryActsQuery(enabled: boolean) {
 	return useQuery({
 		...api.registry.list.queryOptions({
