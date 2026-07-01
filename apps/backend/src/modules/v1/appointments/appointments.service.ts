@@ -45,6 +45,7 @@ import {
 	appointmentDocumentTypes,
 	appointments,
 	clientProfiles,
+	documentReviewRequestFiles,
 	documentReviewRequests,
 	enpDocumentTypes,
 	enpProfiles,
@@ -3394,6 +3395,7 @@ export class AppointmentsService {
 			.select({
 				id: quicksignProjects.id,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				signingMode: quicksignProjects.signingMode,
 			})
 			.from(quicksignProjects)
 			.where(
@@ -3408,6 +3410,18 @@ export class AppointmentsService {
 			return fileObjectId
 		}
 
+		const [linkedReview] = await db
+			.select({ signingMode: documentReviewRequests.signingMode })
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.approvedAppointmentId, args.appointmentId))
+			.limit(1)
+
+		const signingMode = resolveQuicksignSigningModeFromReview(
+			existingQs?.signingMode ?? linkedReview?.signingMode ?? null,
+			args.documentType as Parameters<typeof resolveQuicksignSigningModeFromReview>[1]
+		)
+		const isPreSigned = signingMode === "pre_signed"
+
 		const subOrgIds = await this.resolveSubOrgIdsForEnp(args.ctx, args.enpUserId)
 
 		try {
@@ -3418,7 +3432,7 @@ export class AppointmentsService {
 				fileObjectId,
 				documentName: args.documentName,
 				logContext: "meeting.upload",
-				stampLayout: "live",
+				stampLayout: isPreSigned ? "presigned" : "live",
 				creatorAsViewer: false,
 			})
 
@@ -3431,6 +3445,7 @@ export class AppointmentsService {
 						doconchainProjectUuid: uuid,
 						title: args.documentName,
 						description: qsDescription,
+						signingMode,
 						status: "draft",
 						plotCompletedAt: null,
 						updatedAt: now,
@@ -3445,6 +3460,7 @@ export class AppointmentsService {
 				title: args.documentName,
 				description: qsDescription,
 				status: "draft",
+				signingMode,
 				doconchainProjectUuid: uuid,
 				plotCompletedAt: null,
 				appointmentId: null,

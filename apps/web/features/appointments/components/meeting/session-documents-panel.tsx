@@ -118,9 +118,11 @@ function parseFeePhpInput(raw: string): number | null {
 }
 
 function attachmentNeedsSigningProjectInitiation(att: AppointmentAttachment): boolean {
-	if (att.signingMode === "pre_signed") return false
-	const hasProject =
-		Boolean(att.doconchainProjectUuid?.trim()) || Boolean(att.quicksignProjectId?.trim())
+	const hasDcProject = Boolean(att.doconchainProjectUuid?.trim())
+	if (att.signingMode === "pre_signed") {
+		return !hasDcProject
+	}
+	const hasProject = hasDcProject || Boolean(att.quicksignProjectId?.trim())
 	return !hasProject
 }
 
@@ -471,12 +473,24 @@ function DocumentInstrumentCard({
 	const assignments = assignmentsQ.data as ListMeetingDocumentSignerAssignmentsResult | undefined
 	const signersStatusLoading = signersQ.isPending && signersResult === undefined
 	const serverProjectUuid = attachment.doconchainProjectUuid?.trim() ?? null
-	const hasDoconchainProject = Boolean(serverProjectUuid)
+	const signerProjectUuid = signersResult?.doconchainProjectUuid?.trim() ?? null
+	const hasDoconchainProject = Boolean(serverProjectUuid || signerProjectUuid)
 	const hasSigningProject = hasDoconchainProject || Boolean(attachment.quicksignProjectId?.trim())
 	const isPreSigned =
 		attachment.signingMode === "pre_signed" || signersResult?.signingMode === "pre_signed"
-	const signingComplete = signersResult?.completed ?? false
-	const { viewPreparing } = useNotarizedViewReadyDelay(signingComplete && !isPreSigned)
+	/** Pre-signed acknowledgment/oath: ENP plots and signs the notarial seal in DocOnChain. */
+	const presignedEnpDoconchain = isPreSigned
+	const needsDcProjectInitiation =
+		attachmentNeedsSigningProjectInitiation(attachment) && !hasDoconchainProject
+	const showDocumentActions = isPreSigned ? hasDoconchainProject : hasSigningProject
+	const signingComplete =
+		signersResult?.completed === true ||
+		(signersResult?.totalCount !== undefined &&
+			signersResult.totalCount > 0 &&
+			signersResult.signedCount === signersResult.totalCount)
+	const { viewPreparing } = useNotarizedViewReadyDelay(
+		signingComplete && (!isPreSigned || hasDoconchainProject)
+	)
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -688,13 +702,15 @@ function DocumentInstrumentCard({
 				) : showFeeReadOnly ? (
 					<p className="text-muted-foreground text-xs">Fee: ₱{savedFeePhp.toLocaleString()}</p>
 				) : null}
-				{!hasSigningProject && !isPreSigned ? (
+				{needsDcProjectInitiation ? (
 					isEnp ? (
 						<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
 							<p className="text-xs leading-relaxed">
-								{isPrincipalUpload
-									? "The principal added this document. Create the signing project and assign signers."
-									: "Create the signing project and assign signers."}
+								{isPreSigned
+									? "Pre-signed document — create the DocOnChain project, then plot your notary signature fields and sign. Only the ENP signs in DocOnChain."
+									: isPrincipalUpload
+										? "The principal added this document. Create the signing project and assign signers."
+										: "Create the signing project and assign signers."}
 							</p>
 							<Button
 								type="button"
@@ -708,7 +724,9 @@ function DocumentInstrumentCard({
 						</div>
 					) : (
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Waiting for the ENP to create the signing project for this document.
+							{isPreSigned
+								? "Waiting for the ENP to initiate the signing project for this pre-signed document."
+								: "Waiting for the ENP to create the signing project for this document."}
 						</p>
 					)
 				) : null}
@@ -721,7 +739,60 @@ function DocumentInstrumentCard({
 				) : null}
 				*/}
 				<div className="flex flex-wrap items-center gap-2">
-					{isPreSigned ? (
+					{presignedEnpDoconchain && hasDoconchainProject && signingComplete ? (
+						notarizedPdfLocked ? (
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								{isClientViewer
+									? "Complete session fee payment in the Payment tab to view or download notarized documents."
+									: "Notarized PDF is available after the client completes session fee payment."}
+							</p>
+						) : (
+							<>
+								<Button
+									type="button"
+									size="sm"
+									className="h-8 text-xs"
+									title="Sealed notarized PDF with electronic notarial certificate"
+									disabled={notarizedActionsBusy}
+									onClick={() => void handleViewNotarizedPdf()}
+								>
+									{notarizedPdfOpening ? (
+										<>
+											<Spinner className="mr-1.5 size-3.5" />
+											Opening…
+										</>
+									) : viewPreparing ? (
+										<>
+											<Spinner className="mr-1.5 size-3.5" />
+											Preparing seal…
+										</>
+									) : (
+										"View"
+									)}
+								</Button>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									className="h-8 text-xs"
+									title="Download sealed notarized PDF with electronic notarial certificate"
+									disabled={notarizedActionsBusy}
+									onClick={() => void handleDownloadNotarizedPdf()}
+								>
+									{notarizedPdfOpening ? (
+										<>
+											<Spinner className="mr-1.5 size-3.5" />
+											Downloading…
+										</>
+									) : viewPreparing ? (
+										"Preparing seal…"
+									) : (
+										"Download"
+									)}
+								</Button>
+							</>
+						)
+					) : isPreSigned ? (
 						<>
 							<a
 								href={originalHref}
@@ -902,8 +973,14 @@ function DocumentInstrumentCard({
 					</DialogContent>
 				</Dialog>
 
-				{/* Pre-signed REN: DocOnChain signer workflow disabled — document View/Download only above. */}
-				{hasSigningProject && !isPreSigned ? (
+				{presignedEnpDoconchain && hasDoconchainProject && !signingComplete && isEnp ? (
+					<p className="text-muted-foreground rounded-md border border-dashed p-3 text-xs leading-relaxed">
+						Plot your notary signature fields on this pre-signed document, then sign in DocOnChain.
+						The principal&apos;s signature is already on the uploaded PDF.
+					</p>
+				) : null}
+
+				{showDocumentActions ? (
 					<DocumentActions
 						meetingId={meetingId}
 						documentId={attachment.fileObjectId}
@@ -924,6 +1001,7 @@ function DocumentInstrumentCard({
 						isPlottingPending={documentPlotting.isPlottingPending}
 						isInPersonQuickSign={isInPersonQuickSign}
 						isPreSigned={isPreSigned}
+						presignedEnpDoconchain={presignedEnpDoconchain && hasDoconchainProject}
 					/>
 				) : null}
 			</CardContent>
@@ -1246,7 +1324,8 @@ export function SessionDocumentsPanel({
 								{items.length > 0 || hasBookedSections ? (
 									<>
 										<span className="font-medium">Initiate signing:</span> create the DocOnChain
-										project for each document (use Initiate All when there are multiple).
+										project for each document (use Initiate All when there are multiple). Pre-signed
+										uploads still need this step before plotting.
 									</>
 								) : (
 									<>
@@ -1256,8 +1335,8 @@ export function SessionDocumentsPanel({
 								)}
 							</li>
 							<li>
-								<span className="font-medium">Add signers:</span> assign each signer to the document
-								and verify the participant identity/email before proceeding.
+								<span className="font-medium">Plot fields:</span> for pre-signed documents, only the
+								ENP plots notary signature fields; for live documents, add signers first, then plot.
 							</li>
 							<li>
 								<span className="font-medium">Sign and finalize:</span> complete signing in order,

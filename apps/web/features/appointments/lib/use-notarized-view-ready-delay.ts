@@ -3,7 +3,7 @@
 import * as React from "react"
 
 /** DocOnChain may need a few seconds after signing before the sealed PDF shows the notarial seal. */
-export const NOTARIZED_VIEW_READY_DELAY_MS = 8_000
+export const NOTARIZED_VIEW_READY_DELAY_MS = 10_000
 
 /**
  * Pure UI delay before enabling notarized PDF View/Download after signing completes.

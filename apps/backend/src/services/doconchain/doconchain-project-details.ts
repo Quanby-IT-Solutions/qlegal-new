@@ -139,10 +139,22 @@ export function isDoconchainProjectCompleted(details: DoconchainProjectDetailsSn
  */
 export function resolvePreSignedNotarySignedAt(args: {
 	sessionStartedAt: Date
-	dcSigner: { signedAt: Date | null } | undefined
+	/** When set (REN presigned plot flow), only accept ENP signature strictly after plot confirm. */
+	plotCompletedAt?: Date | null
+	dcSigner: { signedAt: Date | null; status?: string } | undefined
 	details: DoconchainProjectDetailsSnapshot
 }): Date | null {
-	const { sessionStartedAt, dcSigner, details } = args
+	const { sessionStartedAt, plotCompletedAt, dcSigner, details } = args
+
+	if (plotCompletedAt) {
+		const dcSignedAt = dcSigner?.signedAt
+		if (!dcSignedAt || dcSignedAt < plotCompletedAt) return null
+		const status = (dcSigner?.status ?? "").trim().toUpperCase()
+		if (status === "PENDING" || status === "AWAITING" || status === "WAITING") return null
+		if (dcSignedAt >= sessionStartedAt) return dcSignedAt
+		return null
+	}
+
 	if (details.completedAt && details.completedAt >= sessionStartedAt) {
 		return details.completedAt
 	}
