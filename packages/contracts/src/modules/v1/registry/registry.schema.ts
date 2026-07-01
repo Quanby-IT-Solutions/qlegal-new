@@ -156,6 +156,32 @@ export type RefreshRegistryNotarizedDocumentResult = z.infer<
 	typeof RefreshRegistryNotarizedDocumentResultSchema
 >
 
+/** Aggregated notarial book metrics for the ENP dashboard (no full act list). */
+export const EnpMonthlyActCountSchema = z.object({
+	monthKey: z.string(),
+	label: z.string(),
+	count: z.number().int().nonnegative(),
+})
+
+export const EnpScSyncBreakdownSchema = z.object({
+	synced: z.number().int().nonnegative(),
+	pending: z.number().int().nonnegative(),
+})
+
+export const EnpRegistryStatsSchema = z.object({
+	totalActs: z.number().int().nonnegative(),
+	actsThisMonth: z.number().int().nonnegative(),
+	pendingScSync: z.number().int().nonnegative(),
+	currentBookLabel: z.string(),
+	/** Completed acts per calendar month (last 6 months, oldest first). */
+	actsByMonth: z.array(EnpMonthlyActCountSchema),
+	scSyncBreakdown: EnpScSyncBreakdownSchema,
+})
+
+export type EnpMonthlyActCount = z.infer<typeof EnpMonthlyActCountSchema>
+export type EnpScSyncBreakdown = z.infer<typeof EnpScSyncBreakdownSchema>
+export type EnpRegistryStats = z.infer<typeof EnpRegistryStatsSchema>
+
 export {
 	CreateEnbAccessRequestSchema,
 	DecideEnbAccessRequestSchema,

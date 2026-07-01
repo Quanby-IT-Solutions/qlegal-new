@@ -10,7 +10,6 @@ import {
 	CheckmarkCircleFreeIcons,
 	CourtHouseFreeIcons,
 	Download04FreeIcons,
-	IdentificationFreeIcons,
 	IdentityCardFreeIcons,
 	JusticeScaleFreeIcons,
 	LicenseFreeIcons,
@@ -19,7 +18,6 @@ import {
 	Message01FreeIcons,
 	Refresh01FreeIcons,
 	SecurityCheckFreeIcons,
-	Shield01FreeIcons,
 	SignatureFreeIcons,
 	SmartPhoneFreeIcons,
 	StampFreeIcons,
@@ -35,6 +33,7 @@ import { toast } from "sonner"
 
 import type {
 	EnpCommissionApplication,
+	EnpRegistryStats,
 	LmsTrainingCertificate,
 	MaintenanceWindow,
 	UserProfile,
@@ -61,8 +60,14 @@ import {
 	useAuthProfileMeQuery,
 	useMaintenanceNoticesQuery,
 } from "@/features/dashboard/api/dashboard.hooks"
-import { BecomeEnpCard } from "@/features/dashboard/components/become-enp-card"
+import { BecomeEnpPromo } from "@/features/dashboard/components/become-enp-card"
+import { ClientActivityBento } from "@/features/dashboard/components/client-dashboard-bento"
 import { DocumentVerifierCard } from "@/features/dashboard/components/document-verifier-card"
+import {
+	EnpAccountStatusBento,
+	EnpActivityBento,
+} from "@/features/dashboard/components/enp-dashboard-bento"
+import { IdentityVerificationSection } from "@/features/dashboard/components/identity-verification-section"
 import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-certificate-view-modal"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
 import { useMyEnpCommissionApplicationsQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
@@ -80,6 +85,7 @@ import {
 	useSyncLmsCourseCompletionMutation,
 } from "@/features/onboarding/api/lms-training.hooks"
 import { profilePath } from "@/features/profile/lib/profile-routes"
+import { useRegistryStatsQuery } from "@/features/registry/api/registry.hooks"
 import { env } from "@/env"
 
 const SC_EFILING_URL = "https://efiling.sc.judiciary.gov.ph"
@@ -200,21 +206,6 @@ function displayCertificateId(profile: UserProfile): string {
 	} catch {
 		return `QL-ENP-${profile.id.replace(/-/g, "").slice(0, 20).toUpperCase()}`
 	}
-}
-
-function identityKycRows(profile: UserProfile): {
-	liveness: string
-	idUpload: string
-	expiry: string
-} {
-	if (profile.identityStatus === "verified") {
-		return {
-			liveness: "Complete",
-			idUpload: "Complete",
-			expiry: `${profile.identityVerificationValidityDays}-day reverification window`,
-		}
-	}
-	return { liveness: "Pending", idUpload: "Pending", expiry: "—" }
 }
 
 function scCommissionBadge(profile: UserProfile): { label: string; hint: string } {
@@ -400,9 +391,17 @@ function commissionApplicationAction(application: EnpCommissionApplication | nul
 	return { href: fallbackHref, label: "View submitted requirements", variant: "outline" }
 }
 
-function ProfileHeaderCard({ profile }: { profile: UserProfile }) {
+function ProfileHeaderCard({
+	profile,
+	showEnpPromo = false,
+}: {
+	profile: UserProfile
+	/** Embed “Get started as ENP” in the profile card (client dashboard). */
+	showEnpPromo?: boolean
+}) {
 	const certified = profile.certificateStatus === "active"
 	const kycVerified = profile.identityStatus === "verified"
+	const enpPromo = showEnpPromo && profile.role === "client"
 
 	return (
 		<Card className="border-border relative overflow-hidden shadow-sm">
@@ -410,48 +409,62 @@ function ProfileHeaderCard({ profile }: { profile: UserProfile }) {
 				className="from-primary/10 pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br via-transparent to-transparent"
 				aria-hidden
 			/>
-			<CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:gap-8">
-				<Avatar className="border-border size-20 border sm:size-24">
-					{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
-					<AvatarFallback className="text-lg font-medium">
-						{getInitials(profile.name)}
-					</AvatarFallback>
-				</Avatar>
-				<div className="min-w-0 flex-1 space-y-3">
-					<div>
-						<h1 className="text-2xl font-semibold tracking-tight">{profile.name}</h1>
-						<div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-							<span className="inline-flex items-center gap-1.5">
-								<HugeiconsIcon icon={Mail02FreeIcons} className="size-4" strokeWidth={2} />
-								{profile.email}
-							</span>
-							{profile.phone ? (
+			<CardContent
+				className={cn(
+					"flex flex-col gap-6 p-6",
+					enpPromo ? "lg:flex-row lg:items-stretch lg:gap-8" : "sm:flex-row sm:items-center sm:gap-8"
+				)}
+			>
+				<div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-center sm:gap-8">
+					<Avatar className="border-border size-20 shrink-0 border sm:size-24">
+						{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
+						<AvatarFallback className="text-lg font-medium">
+							{getInitials(profile.name)}
+						</AvatarFallback>
+					</Avatar>
+					<div className="min-w-0 flex-1 space-y-3">
+						<div>
+							<h1 className="text-2xl font-semibold tracking-tight">{profile.name}</h1>
+							<div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
 								<span className="inline-flex items-center gap-1.5">
-									<HugeiconsIcon icon={SmartPhoneFreeIcons} className="size-4" strokeWidth={2} />
-									{profile.phone}
+									<HugeiconsIcon icon={Mail02FreeIcons} className="size-4" strokeWidth={2} />
+									{profile.email}
 								</span>
+								{profile.phone ? (
+									<span className="inline-flex items-center gap-1.5">
+										<HugeiconsIcon
+											icon={SmartPhoneFreeIcons}
+											className="size-4"
+											strokeWidth={2}
+										/>
+										{profile.phone}
+									</span>
+								) : null}
+							</div>
+						</div>
+						<div className="flex flex-wrap gap-2">
+							<Badge variant="secondary" className="font-normal">
+								<HugeiconsIcon icon={roleIcon(profile.role)} strokeWidth={2} />
+								{roleDisplayLabel(profile.role)}
+							</Badge>
+							{certified ? (
+								<Badge variant="default" className="font-normal">
+									<HugeiconsIcon icon={MedalFreeIcons} strokeWidth={2} />
+									ENP Certified
+								</Badge>
+							) : null}
+							{kycVerified ? (
+								<Badge variant="outline" className="font-normal">
+									<HugeiconsIcon icon={SecurityCheckFreeIcons} strokeWidth={2} />
+									KYC Verified
+								</Badge>
 							) : null}
 						</div>
 					</div>
-					<div className="flex flex-wrap gap-2">
-						<Badge variant="secondary" className="font-normal">
-							<HugeiconsIcon icon={roleIcon(profile.role)} strokeWidth={2} />
-							{roleDisplayLabel(profile.role)}
-						</Badge>
-						{certified ? (
-							<Badge variant="default" className="font-normal">
-								<HugeiconsIcon icon={MedalFreeIcons} strokeWidth={2} />
-								ENP Certified
-							</Badge>
-						) : null}
-						{kycVerified ? (
-							<Badge variant="outline" className="font-normal">
-								<HugeiconsIcon icon={SecurityCheckFreeIcons} strokeWidth={2} />
-								KYC Verified
-							</Badge>
-						) : null}
-					</div>
 				</div>
+				{enpPromo ? (
+					<BecomeEnpPromo profile={profile} className="w-full shrink-0 lg:max-w-xs lg:self-center" />
+				) : null}
 			</CardContent>
 		</Card>
 	)
@@ -475,7 +488,15 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const [certificateModalOpen, setCertificateModalOpen] = React.useState(false)
 	const apptQ = useAppointmentsQuery({ page: 1, limit: 1 })
 	const maintenanceQ = useMaintenanceNoticesQuery()
-	const pendingCount = selectAppointmentList(apptQ.data)?.statusCounts.pending ?? 0
+	const registryStatsQ = useRegistryStatsQuery(profile.role === "enp")
+	const statusCounts = selectAppointmentList(apptQ.data)?.statusCounts
+	const pendingCount = statusCounts?.pending ?? 0
+	const quoteSentCount = statusCounts?.quote_sent ?? 0
+	const pendingRequests = pendingCount + quoteSentCount
+	const completedSessions = statusCounts?.ended ?? 0
+	const activeAppointments =
+		(statusCounts?.confirmed ?? 0) + (statusCounts?.in_session ?? 0)
+	const registryStats = registryStatsQ.data as EnpRegistryStats | undefined
 	const pendingLabel =
 		pendingCount === 0
 			? "No pending requests"
@@ -520,7 +541,6 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const certRef = certRefForTile(profile)
 	const scTop = scCommissionBadge(profile)
 	const scDetail = scCommissionDetail(profile)
-	const idRows = identityKycRows(profile)
 
 	const canViewCertificate = lmsEnabled
 		? hasQlearnCertificate || isQlearnCertificateId(profileCertId)
@@ -596,43 +616,46 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 				<CommissionSummaryHearingNotice hearing={latestCommissionHearing} />
 			) : null}
 
-			{/* Status tiles — onboarding through SC commission */}
-			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-				<StatCard
-					label="Onboarding"
-					title={ob.title}
-					subtitle={ob.subtitle}
-					icon={TaskDoneFreeIcons}
-					tone={onboardingTone}
-				/>
-				<StatCard
-					label="Account Role"
-					title={roleDisplayLabel(profile.role)}
-					subtitle="Platform access level"
-					icon={roleIcon(profile.role)}
-				/>
-				<StatCard
-					label="Certification"
-					title={cert.title}
-					subtitle={cert.subtitle}
-					icon={MedalFreeIcons}
-					tone={certTone}
-				>
-					{certSubtitle}
-				</StatCard>
-				<StatCard
-					label="KYC Status"
-					title={kyc.title}
-					subtitle={kyc.subtitle}
-					icon={IdentityCardFreeIcons}
-					tone={kycTone}
-				/>
-				<StatCard
-					label="SC Commission"
-					title={scTop.label}
-					subtitle={scTop.hint}
-					icon={JusticeScaleFreeIcons}
-					tone={scTone}
+			{/* Activity statistics + account status */}
+			<div className="space-y-8">
+				{profile.role === "enp" ? (
+					<EnpActivityBento
+						registryStats={registryStats}
+						registryLoading={registryStatsQ.isPending}
+						appointmentsLoading={apptQ.isPending}
+						appointmentStatusCounts={statusCounts}
+						completedSessions={completedSessions}
+						pendingRequests={pendingRequests}
+						activeAppointments={activeAppointments}
+						icons={{
+							notarialActs: StampFreeIcons,
+							thisMonth: Calendar03FreeIcons,
+							pendingScSync: Refresh01FreeIcons,
+							completedSessions: CheckmarkCircleFreeIcons,
+							pendingRequests: CalendarUserFreeIcons,
+							activeAppointments: Message01FreeIcons,
+						}}
+					/>
+				) : null}
+
+				<EnpAccountStatusBento
+					onboarding={ob}
+					certification={cert}
+					kyc={kyc}
+					scCommission={scTop}
+					certSubtitle={certSubtitle}
+					onboardingTone={onboardingTone}
+					certTone={certTone}
+					kycTone={kycTone}
+					scTone={scTone}
+					roleLabel={roleDisplayLabel(profile.role)}
+					icons={{
+						onboarding: TaskDoneFreeIcons,
+						role: roleIcon(profile.role),
+						certification: MedalFreeIcons,
+						kyc: IdentityCardFreeIcons,
+						scCommission: JusticeScaleFreeIcons,
+					}}
 				/>
 			</div>
 
@@ -754,49 +777,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 				</CardContent>
 			</Card>
 
-			{/* Identity Verification */}
-			<Card className="border-border shadow-sm">
-				<CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-					<CardTitleWithIcon icon={Shield01FreeIcons}>Identity Verification</CardTitleWithIcon>
-					<Link
-						href={profilePath(profile.role, { focus: "kyc" })}
-						className={buttonVariants({ variant: "outline", size: "sm" })}
-					>
-						Redo KYC Verification
-					</Link>
-				</CardHeader>
-				<CardContent>
-					<dl className="divide-border divide-y">
-						<div className="flex items-center justify-between gap-4 py-3 first:pt-0">
-							<dt className="text-muted-foreground flex items-center gap-2 text-sm">
-								<HugeiconsIcon icon={UserCircleFreeIcons} className="size-4" strokeWidth={2} />
-								Liveness Check
-							</dt>
-							<dd className="flex items-center gap-2 text-sm font-medium">
-								{statusDot(idRows.liveness === "Complete" ? "success" : "warning")}
-								{idRows.liveness}
-							</dd>
-						</div>
-						<div className="flex items-center justify-between gap-4 py-3">
-							<dt className="text-muted-foreground flex items-center gap-2 text-sm">
-								<HugeiconsIcon icon={IdentificationFreeIcons} className="size-4" strokeWidth={2} />
-								ID Upload
-							</dt>
-							<dd className="flex items-center gap-2 text-sm font-medium">
-								{statusDot(idRows.idUpload === "Complete" ? "success" : "warning")}
-								{idRows.idUpload}
-							</dd>
-						</div>
-						<div className="flex items-center justify-between gap-4 py-3 last:pb-0">
-							<dt className="text-muted-foreground flex items-center gap-2 text-sm">
-								<HugeiconsIcon icon={Calendar03FreeIcons} className="size-4" strokeWidth={2} />
-								KYC Expiry
-							</dt>
-							<dd className="text-sm font-medium">{idRows.expiry}</dd>
-						</div>
-					</dl>
-				</CardContent>
-			</Card>
+			<IdentityVerificationSection profile={profile} />
 
 			{/* SC Commission Status (detail) — certified ENPs only */}
 			{scDetail ? (
@@ -920,99 +901,19 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 	const apptQ = useAppointmentsQuery({ page: 1, limit: 1 })
 	const maintenanceQ = useMaintenanceNoticesQuery()
 	const statusCounts = selectAppointmentList(apptQ.data)?.statusCounts
-	const upcomingCount = statusCounts
-		? statusCounts.pending + statusCounts.confirmed + statusCounts.in_session
-		: 0
-
-	const kyc = kycCopy(profile.identityStatus)
-	const idRows = identityKycRows(profile)
-	const kycTone: StatTone =
-		profile.identityStatus === "verified"
-			? "success"
-			: profile.identityStatus === "pending"
-				? "warning"
-				: "neutral"
 
 	return (
 		<div className="space-y-8">
 			<MaintenanceNoticesBanner
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
-			<ProfileHeaderCard profile={profile} />
+			<ProfileHeaderCard profile={profile} showEnpPromo />
 
-			<BecomeEnpCard profile={profile} />
-
-			{/* Status tiles */}
-			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-				<StatCard
-					label="KYC Status"
-					title={kyc.title}
-					subtitle={kyc.subtitle}
-					icon={IdentityCardFreeIcons}
-					tone={kycTone}
-				/>
-				<StatCard
-					label="Account"
-					title="Principal"
-					subtitle="Book notaries and manage appointments"
-					icon={UserCircleFreeIcons}
-				/>
-				<StatCard
-					label="Upcoming"
-					title={`${upcomingCount} appointment${upcomingCount === 1 ? "" : "s"}`}
-					subtitle="Active and pending requests"
-					icon={Calendar03FreeIcons}
-				/>
-			</div>
-
-			{/* Identity Verification */}
-			<Card className="border-border shadow-sm">
-				<CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-					<div className="space-y-1">
-						<CardTitleWithIcon icon={Shield01FreeIcons}>Identity verification</CardTitleWithIcon>
-						<CardDescription className="text-muted-foreground pl-[42px] text-sm leading-relaxed">
-							Required for secure bookings and messaging. Manage verification from your profile.
-						</CardDescription>
-					</div>
-					<Link
-						href={profilePath(profile.role, { focus: "kyc" })}
-						className={buttonVariants({ variant: "outline", size: "sm" })}
-					>
-						Open KYC in profile
-					</Link>
-				</CardHeader>
-				<CardContent>
-					<dl className="divide-border divide-y">
-						<div className="flex items-center justify-between gap-4 py-3 first:pt-0">
-							<dt className="text-muted-foreground flex items-center gap-2 text-sm">
-								<HugeiconsIcon icon={UserCircleFreeIcons} className="size-4" strokeWidth={2} />
-								Liveness check
-							</dt>
-							<dd className="flex items-center gap-2 text-sm font-medium">
-								{statusDot(idRows.liveness === "Complete" ? "success" : "warning")}
-								{idRows.liveness}
-							</dd>
-						</div>
-						<div className="flex items-center justify-between gap-4 py-3">
-							<dt className="text-muted-foreground flex items-center gap-2 text-sm">
-								<HugeiconsIcon icon={IdentificationFreeIcons} className="size-4" strokeWidth={2} />
-								ID upload
-							</dt>
-							<dd className="flex items-center gap-2 text-sm font-medium">
-								{statusDot(idRows.idUpload === "Complete" ? "success" : "warning")}
-								{idRows.idUpload}
-							</dd>
-						</div>
-						<div className="flex items-center justify-between gap-4 py-3 last:pb-0">
-							<dt className="text-muted-foreground flex items-center gap-2 text-sm">
-								<HugeiconsIcon icon={Calendar03FreeIcons} className="size-4" strokeWidth={2} />
-								KYC expiry
-							</dt>
-							<dd className="text-sm font-medium">{idRows.expiry}</dd>
-						</div>
-					</dl>
-				</CardContent>
-			</Card>
+			<ClientActivityBento
+				profile={profile}
+				appointmentStatusCounts={statusCounts}
+				appointmentsLoading={apptQ.isPending}
+			/>
 
 			{/* Quick actions */}
 			<section className="space-y-3">
