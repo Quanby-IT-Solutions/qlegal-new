@@ -476,7 +476,11 @@ describe("QuicksignService", () => {
 				documentTypeIds: ["dt-1", "dt-2"],
 			})
 			expect(doconchainProvision.createProjectUuidFromPdfFile).toHaveBeenCalledWith(
-				expect.objectContaining({ fileObjectId: "file-1", documentName: "Document" })
+				expect.objectContaining({
+					fileObjectId: "file-1",
+					documentName: "Document",
+					stampLayout: "live",
+				})
 			)
 			expect(projectInsert.values).toHaveBeenCalledWith(
 				expect.objectContaining({ signingMode: "live" })

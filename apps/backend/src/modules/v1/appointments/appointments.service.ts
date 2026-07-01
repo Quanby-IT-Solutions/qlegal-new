@@ -3336,6 +3336,7 @@ export class AppointmentsService {
 				fileObjectId,
 				documentName: args.documentName,
 				logContext: "meeting.upload",
+				stampLayout: "live",
 				creatorAsViewer: false,
 			})
 

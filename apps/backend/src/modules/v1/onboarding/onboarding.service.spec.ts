@@ -1,5 +1,9 @@
 import { OnboardingService } from "./onboarding.service"
 
+jest.mock("@/config/env.config", () => ({
+	env: { KYC_VERIFICATION_VALIDITY_DAYS: 365 },
+}))
+
 jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => ({
 	__esModule: true,
 	HypervergeKycLogsService: class HypervergeKycLogsService {},

@@ -1,4 +1,4 @@
-import type { DocumentReviewQuicksignQueue, QuicksignProject } from "@repo/contracts"
+import type { DocumentReviewQuicksignQueue, QuicksignProject, SigningMode } from "@repo/contracts"
 
 import {
 	createInitialQuickSignState,
@@ -33,9 +33,51 @@ function maxWizardStep(a: WizardStep, b: WizardStep): WizardStep {
 	return STEP_RANK[a] >= STEP_RANK[b] ? a : b
 }
 
+const IEN_NON_WIZARD_STEPS: WizardStep[] = ["upload", "select_types"]
+
+/** Authoritative step for IEN document-review flows — never upload/select_types. */
+export function resolveIenReviewWizardStep(
+	project: QuicksignProject,
+	signingMode: SigningMode
+): WizardStep {
+	if (project.appointmentId) return "create_meeting"
+	if (signingMode === "pre_signed") {
+		if (project.doconchainProjectUuid?.trim() && project.signatories.length > 0) {
+			return "create_meeting"
+		}
+		return "assign_signer"
+	}
+	if (!project.plotCompletedAt) return "assign_signer"
+	return "create_meeting"
+}
+
+function coalesceIenReviewWizardStep(
+	prevStep: WizardStep,
+	nextStep: WizardStep,
+	project: QuicksignProject,
+	signingMode: SigningMode,
+	ienFromReview: boolean
+): WizardStep {
+	if (!ienFromReview) return maxWizardStep(nextStep, prevStep)
+
+	const canonical = resolveIenReviewWizardStep(project, signingMode)
+	if (IEN_NON_WIZARD_STEPS.includes(prevStep) || IEN_NON_WIZARD_STEPS.includes(nextStep)) {
+		return canonical
+	}
+	if (signingMode === "pre_signed" && prevStep === "plot_fields") {
+		return canonical
+	}
+	return maxWizardStep(nextStep, prevStep)
+}
+
 function stepFromProject(project: QuicksignProject, ienFromReview: boolean): WizardStep {
 	if (project.appointmentId) return "create_meeting"
-	if (!project.doconchainProjectUuid?.trim()) return "upload"
+	if (!project.doconchainProjectUuid?.trim()) {
+		if (ienFromReview && project.signingMode === "pre_signed") {
+			return "assign_signer"
+		}
+		return "upload"
+	}
 	if (project.signatories.length === 0) return "assign_signer"
 	if (ienFromReview && project.signingMode !== "pre_signed" && !project.plotCompletedAt) {
 		return "assign_signer"
@@ -210,7 +252,8 @@ function signerPayloadFromSignatory(
 export function buildQuickSignStateFromProject(
 	project: QuicksignProject,
 	persisted: PersistedQuicksignSession | null,
-	fixtureFailure: FixtureFailure
+	fixtureFailure: FixtureFailure,
+	options?: { ienFromReview?: boolean }
 ): QuickSignState {
 	const initial = createInitialQuickSignState()
 	const principalSignatory =
@@ -232,19 +275,15 @@ export function buildQuickSignStateFromProject(
 		Boolean(project.appointmentId) || (samePersisted && Boolean(persisted?.meetingCreated))
 
 	const ienFromReview =
-		samePersisted && (persisted.ienFromReview || persisted.reviewQueue) ? true : false
+		options?.ienFromReview === true ||
+		(samePersisted && (persisted.ienFromReview || persisted.reviewQueue) ? true : false)
 
-	const isPreSignedReview = ienFromReview && project.signingMode === "pre_signed"
+	const signingMode = project.signingMode
+	const isPreSignedReview = ienFromReview && signingMode === "pre_signed"
 
-	let step = deriveWizardStepFromProject(project, persisted)
-	if (
-		isPreSignedReview &&
-		project.doconchainProjectUuid?.trim() &&
-		project.signatories.length > 0 &&
-		project.appointmentId
-	) {
-		step = "create_meeting"
-	}
+	const step = ienFromReview
+		? resolveIenReviewWizardStep(project, signingMode)
+		: deriveWizardStepFromProject(project, persisted)
 
 	return {
 		...initial,
@@ -311,7 +350,13 @@ export function mergeQuickSignStateFromProject(
 
 	return {
 		...next,
-		step: maxWizardStep(next.step, prev.step),
+		step: coalesceIenReviewWizardStep(
+			prev.step,
+			next.step,
+			project,
+			prev.signingMode || next.signingMode,
+			prev.ienFromReview || next.ienFromReview
+		),
 		isLoading: prev.isLoading,
 		error: prev.error,
 		errorCode: prev.errorCode,

@@ -34,6 +34,7 @@ import {
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
+import { reconcileStaleIdentityFailure } from "@/modules/v1/auth-profile/lib/reconcile-stale-identity-failure"
 import { syncEnpScCommissionStatusIfStale } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
 import {
 	deriveOnboardingStep,
@@ -423,6 +424,17 @@ export class AuthProfileService {
 		}
 		if (clientRow) {
 			await expireClientIdentityIfNeeded(userId)
+			;[clientRow] = await db
+				.select()
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, userId))
+				.limit(1)
+		}
+		await reconcileStaleIdentityFailure(userId)
+		if (enpRow) {
+			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		}
+		if (clientRow) {
 			;[clientRow] = await db
 				.select()
 				.from(clientProfiles)

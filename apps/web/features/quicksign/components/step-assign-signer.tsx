@@ -3,7 +3,7 @@
 import { Delete02Icon, PlusSignIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { witnessAttestationApplies } from "@repo/contracts"
+import { witnessAttestationApplies, type SigningMode } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -26,6 +26,7 @@ interface StepAssignSignerProps {
 	reviewDocumentTitle?: string
 	reviewDocumentIndex?: number
 	reviewDocumentTotal?: number
+	signingMode?: SigningMode
 	error?: string | null
 	onSignerChange: (next: SignerPayload) => void
 	onWitnessesChange: (next: WitnessPayload[]) => void
@@ -41,6 +42,7 @@ export function StepAssignSigner({
 	reviewDocumentTitle,
 	reviewDocumentIndex,
 	reviewDocumentTotal,
+	signingMode = "live",
 	error = null,
 	onSignerChange,
 	onWitnessesChange,
@@ -60,12 +62,35 @@ export function StepAssignSigner({
 		onWitnessesChange(witnesses.filter((_, i) => i !== index))
 	}
 
+	const isPreSignedReview = principalLocked && signingMode === "pre_signed"
+
 	return (
 		<Card className="mx-auto max-w-lg">
 			<CardHeader>
 				<CardTitle>{principalLocked ? "Add witnesses" : "Assign signers"}</CardTitle>
 				<CardDescription>
-					{principalLocked ? (
+					{isPreSignedReview ? (
+						<>
+							The principal already signed{" "}
+							{reviewDocumentTitle ? (
+								<>
+									<strong>{reviewDocumentTitle}</strong>
+								</>
+							) : (
+								"this document"
+							)}{" "}
+							before upload. Add any required witnesses, then apply the notarial seal — no plotting
+							or live DocOnChain signing is needed.
+							{typeof reviewDocumentIndex === "number" &&
+							typeof reviewDocumentTotal === "number" &&
+							reviewDocumentTotal > 1 ? (
+								<>
+									{" "}
+									(Document {reviewDocumentIndex} of {reviewDocumentTotal}.)
+								</>
+							) : null}
+						</>
+					) : principalLocked ? (
 						<>
 							The principal was set during document review
 							{reviewDocumentTitle ? (

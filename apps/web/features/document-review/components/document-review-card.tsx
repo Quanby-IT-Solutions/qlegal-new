@@ -289,7 +289,7 @@ export function DocumentReviewCard({
 				)}
 			{isEnp && isApprovedIenQuicksign && (
 				<Button size="sm" onClick={() => void handleOpenQuicksign()} disabled={quicksignLaunchBusy}>
-					{quicksignLaunchBusy ? "Opening…" : "Open QuickSign"}
+					{quicksignLaunchBusy ? "Opening…" : "Open IEN session"}
 				</Button>
 			)}
 		</>
@@ -319,12 +319,14 @@ export function DocumentReviewCard({
 		!isNotarizationComplete && r.status === "approved" && r.approvedPath === "quicksign" ? (
 			<ReviewCallout className="border-primary/20 bg-primary/5">
 				<p className="font-medium">
-					{isEnp ? "IEN quote accepted — QuickSign ready" : "Approved for in-person notarization"}
+					{isEnp ? "IEN quote accepted — session ready" : "Approved for in-person notarization"}
 				</p>
 				<p className="text-muted-foreground mt-0.5">
 					{isEnp
-						? "When the client is with you at the office, open QuickSign to complete signing."
-						: "Visit your notary at the agreed time. They will complete signing in QuickSign."}
+						? r.signingMode === "pre_signed"
+							? "When the client is with you, open the IEN session to apply the notarial seal and finish notarization."
+							: "When the client is with you, open the IEN session to add witnesses and complete signing."
+						: "Visit your notary at the agreed time. They will complete notarization in the IEN session."}
 				</p>
 				{isEnp && r.quicksignQueue ? (
 					<p className="text-muted-foreground mt-1.5 text-xs">
