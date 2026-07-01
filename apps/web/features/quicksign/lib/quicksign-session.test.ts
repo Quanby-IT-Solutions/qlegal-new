@@ -43,9 +43,9 @@ function stubProject(overrides: Partial<QuicksignProject> = {}): QuicksignProjec
 
 describe("resolveIenReviewWizardStep", () => {
 	it("routes pre-signed review without DC uuid to assign_signer", () => {
-		expect(resolveIenReviewWizardStep(stubProject({ doconchainProjectUuid: null }), "pre_signed")).toBe(
-			"assign_signer"
-		)
+		expect(
+			resolveIenReviewWizardStep(stubProject({ doconchainProjectUuid: null }), "pre_signed")
+		).toBe("assign_signer")
 	})
 
 	it("routes pre-signed review with DC uuid to create_meeting", () => {
@@ -239,16 +239,11 @@ describe("mergeQuickSignStateFromProject", () => {
 
 describe("pickResumableProject", () => {
 	it("returns null when no resumable projects exist", () => {
-		expect(
-			pickResumableProject([stubProject({ status: "completed" })], null)
-		).toBeNull()
+		expect(pickResumableProject([stubProject({ status: "completed" })], null)).toBeNull()
 	})
 
 	it("prefers the persisted project when still resumable", () => {
-		const projects = [
-			stubProject({ id: "first" }),
-			stubProject({ id: "second", title: "Second" }),
-		]
+		const projects = [stubProject({ id: "first" }), stubProject({ id: "second", title: "Second" })]
 		const persisted: PersistedQuicksignSession = { projectId: "second" }
 		expect(pickResumableProject(projects, persisted)?.id).toBe("second")
 	})
