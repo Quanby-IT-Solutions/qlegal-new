@@ -65,7 +65,6 @@ import { env } from "@/env"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
-import { MeetingCameraRequiredDialog } from "./meeting-camera-gate"
 import { EnbSigningModal } from "./meeting/dialogs/enb-signing-modal"
 import { NotarialAttestationDialog } from "./meeting/dialogs/notarial-attestation-dialog"
 import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
@@ -454,11 +453,6 @@ export function AppointmentMeetingContent({
 	function onDisconnected() {
 		if (sessionEndedRef.current) return
 		onLeave()
-	}
-
-	function leaveBecauseCameraRequired() {
-		clearJoinPayload(appointmentId)
-		router.push((isGuestParticipant ? "/dashboard" : "/appointments") as Route)
 	}
 
 	function startRecordingAfterConnect() {
@@ -867,7 +861,6 @@ export function AppointmentMeetingContent({
 					>
 						<ConnectionStateToast />
 						<RoomAudioRenderer />
-						<MeetingCameraRequiredDialog onLeave={leaveBecauseCameraRequired} />
 						<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-x-hidden lg:flex-row">
 							<div
 								data-lk-theme="default"
