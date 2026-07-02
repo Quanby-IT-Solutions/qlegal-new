@@ -3,18 +3,35 @@
 import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
-import type { UserProfile } from "@repo/contracts"
+import type {
+	ListPendingPrincipalIenQuicksignResponse,
+	QuicksignProject,
+	UserProfile,
+} from "@repo/contracts"
 
+import { Badge } from "@/core/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
+import { useQuicksignProjectsQuery } from "@/features/quicksign/api/quicksign.hooks"
+import { isResumableQuicksignProject } from "@/features/quicksign/lib/quicksign-session"
 
 import { AppointmentsContent } from "./appointments-content"
+import { EnpQuicksignSessionsContent } from "./enp-quicksign-sessions-content"
+import { PrincipalIenSigningContent } from "./principal-ien-signing-content"
 
-type EnpAppointmentsTab = "sessions" | "reviews"
+type EnpAppointmentsTab = "sessions" | "reviews" | "quicksign"
+type ClientAppointmentsTab = "appointments" | "ien-signing"
 
 function enpTabFromParam(value: string | null): EnpAppointmentsTab {
-	return value === "sessions" ? "sessions" : "reviews"
+	if (value === "sessions") return "sessions"
+	if (value === "quicksign") return "quicksign"
+	return "reviews"
+}
+
+function clientTabFromParam(value: string | null): ClientAppointmentsTab {
+	return value === "ien-signing" ? "ien-signing" : "appointments"
 }
 
 export function NotarizationHubContent() {
@@ -25,14 +42,40 @@ export function NotarizationHubContent() {
 	const profile = profileQ.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp"
 
-	const activeTab = enpTabFromParam(searchParams.get("tab"))
+	const pendingPrincipalQ = usePendingPrincipalIenQuicksignQuery({
+		enabled: !profileQ.isLoading && profile?.role === "client",
+	})
+	const quicksignProjectsQ = useQuicksignProjectsQuery({
+		enabled: !profileQ.isLoading && isEnp,
+	})
 
-	function setActiveTab(tab: EnpAppointmentsTab) {
+	const enpActiveTab = enpTabFromParam(searchParams.get("tab"))
+	const clientActiveTab = clientTabFromParam(searchParams.get("tab"))
+
+	const pendingPrincipalCount =
+		(pendingPrincipalQ.data as ListPendingPrincipalIenQuicksignResponse | undefined)?.items
+			.length ?? 0
+	const resumableQuicksignCount = (
+		(quicksignProjectsQ.data as QuicksignProject[] | undefined) ?? []
+	).filter(isResumableQuicksignProject).length
+
+	function setEnpActiveTab(tab: EnpAppointmentsTab) {
 		const params = new URLSearchParams(searchParams.toString())
 		if (tab === "reviews") {
 			params.delete("tab")
 		} else {
-			params.set("tab", "sessions")
+			params.set("tab", tab)
+		}
+		const qs = params.toString()
+		router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+	}
+
+	function setClientActiveTab(tab: ClientAppointmentsTab) {
+		const params = new URLSearchParams(searchParams.toString())
+		if (tab === "appointments") {
+			params.delete("tab")
+		} else {
+			params.set("tab", "ien-signing")
 		}
 		const qs = params.toString()
 		router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
@@ -43,18 +86,52 @@ export function NotarizationHubContent() {
 	}
 
 	if (!isEnp) {
-		return <AppointmentsContent />
+		return (
+			<Tabs
+				value={clientActiveTab}
+				onValueChange={value => setClientActiveTab(value as ClientAppointmentsTab)}
+				className="w-full space-y-4"
+			>
+				<TabsList>
+					<TabsTrigger value="appointments">Appointments</TabsTrigger>
+					<TabsTrigger value="ien-signing" className="gap-1.5">
+						Principal signing
+						{pendingPrincipalCount > 0 ? (
+							<Badge variant="secondary" className="px-1.5 text-[10px]">
+								{pendingPrincipalCount}
+							</Badge>
+						) : null}
+					</TabsTrigger>
+				</TabsList>
+
+				<TabsContent value="appointments" className="mt-0">
+					<AppointmentsContent />
+				</TabsContent>
+
+				<TabsContent value="ien-signing" className="mt-0">
+					<PrincipalIenSigningContent />
+				</TabsContent>
+			</Tabs>
+		)
 	}
 
 	return (
 		<Tabs
-			value={activeTab}
-			onValueChange={value => setActiveTab(value as EnpAppointmentsTab)}
+			value={enpActiveTab}
+			onValueChange={value => setEnpActiveTab(value as EnpAppointmentsTab)}
 			className="w-full space-y-4"
 		>
 			<TabsList>
 				<TabsTrigger value="sessions">Sessions</TabsTrigger>
 				<TabsTrigger value="reviews">Document reviews</TabsTrigger>
+				<TabsTrigger value="quicksign" className="gap-1.5">
+					QuickSign
+					{resumableQuicksignCount > 0 ? (
+						<Badge variant="secondary" className="px-1.5 text-[10px]">
+							{resumableQuicksignCount}
+						</Badge>
+					) : null}
+				</TabsTrigger>
 			</TabsList>
 
 			<TabsContent value="sessions" className="mt-0">
@@ -63,6 +140,10 @@ export function NotarizationHubContent() {
 
 			<TabsContent value="reviews" className="mt-0">
 				<DocumentReviewsContent />
+			</TabsContent>
+
+			<TabsContent value="quicksign" className="mt-0">
+				<EnpQuicksignSessionsContent />
 			</TabsContent>
 		</Tabs>
 	)

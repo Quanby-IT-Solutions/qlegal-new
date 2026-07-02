@@ -20,7 +20,7 @@ export interface SessionChargesExportInput {
 	paymentOption?: string | null
 }
 
-/** Receipt downloads are allowed only after a successful session payment. */
+/** Receipt downloads are allowed after successful online payment or cash settlement on ended sessions. */
 export function canDownloadSessionChargesReceipt(
 	paymentStatus?: MeetingPaymentStatus | null
 ): boolean {
@@ -28,6 +28,15 @@ export function canDownloadSessionChargesReceipt(
 	if ((paymentStatus.totalFeePhp ?? 0) <= 0) return false
 	if (paymentStatus.required && paymentStatus.status !== "succeeded") return false
 	return true
+}
+
+function breakdownExportRows(breakdown: MeetingFeeBreakdown): [string, number][] {
+	return [
+		["Notarial fee", breakdown.notarialFeePhp],
+		["Platform fee (5%)", breakdown.convenienceFeePhp],
+		["Processing fee", breakdown.processingFeePhp],
+		["VAT (12%)", breakdown.vatPhp],
+	].filter(([, amount]) => amount > 0) as [string, number][]
 }
 
 export function buildSessionChargesExportInput(
@@ -398,12 +407,7 @@ async function buildSessionChargesReceiptPdf(
 		y -= RECEIPT_LINE + 4
 
 		const b = input.breakdown
-		const summaryRows: [string, number][] = [
-			["Notarial fee", b.notarialFeePhp],
-			["Platform fee (5%)", b.convenienceFeePhp],
-			["Processing fee", b.processingFeePhp],
-			["VAT (12%)", b.vatPhp],
-		]
+		const summaryRows = breakdownExportRows(b)
 		for (const [label, amount] of summaryRows) {
 			drawReceiptAmountRow(page, regular, bold, label, amount, y, layout, {
 				mutedLabel: true,
@@ -496,16 +500,14 @@ export function buildSessionChargesCsv(input: SessionChargesExportInput): string
 
 	if (input.breakdown) {
 		const b = input.breakdown
+		const summaryRows = breakdownExportRows(b)
 		rows.push(
 			"",
 			"Fee breakdown",
 			"Line,Amount (PHP)",
-			`Notarial fee,${formatPhpPlain(b.notarialFeePhp)}`,
-			`Platform fee (5%),${formatPhpPlain(b.convenienceFeePhp)}`,
-			`Processing fee,${formatPhpPlain(b.processingFeePhp)}`,
-			`VAT (12%),${formatPhpPlain(b.vatPhp)}`,
-			`Total,${formatPhpPlain(b.totalPhp)}`
+			...summaryRows.map(([label, amount]) => `${label},${formatPhpPlain(amount)}`)
 		)
+		rows.push(`Total,${formatPhpPlain(b.totalPhp)}`)
 	}
 
 	return rows.join("\n")

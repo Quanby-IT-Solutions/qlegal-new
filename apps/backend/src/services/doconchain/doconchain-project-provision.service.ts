@@ -134,7 +134,8 @@ export class DoconchainProjectProvisionService {
 		})
 		const devMock = doconchainDevMockOnFailure()
 		const token = await this.dc.getAccessToken(enp.email, {
-			allowOrgFallback: true,
+			allowOrgFallback: false,
+			preferGenerated: true,
 			allowMock: devMock || !this.dc.isConfigured(),
 		})
 		if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {

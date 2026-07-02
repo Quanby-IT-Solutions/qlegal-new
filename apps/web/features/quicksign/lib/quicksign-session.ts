@@ -43,6 +43,7 @@ export function resolveIenReviewWizardStep(
 	if (project.appointmentId) return "create_meeting"
 	if (signingMode === "pre_signed") {
 		if (!project.plotCompletedAt) return "plot_fields"
+		if (!project.appointmentId) return "plot_fields"
 		return "create_meeting"
 	}
 	if (!project.plotCompletedAt) return "assign_signer"
@@ -86,7 +87,7 @@ function stepFromProject(project: QuicksignProject, ienFromReview: boolean): Wiz
 		if (!project.plotCompletedAt) {
 			return project.doconchainProjectUuid?.trim() ? "plot_fields" : "assign_signer"
 		}
-		return "create_meeting"
+		return "plot_fields"
 	}
 	return "create_meeting"
 }
@@ -193,6 +194,40 @@ export function clearPersistedQuicksignSession(): void {
 		sessionStorage.removeItem(STORAGE_KEY)
 	} catch {
 		/* ignore */
+	}
+}
+
+/** Pin a QuickSign project before navigating to `/quicksign` so resume picks the right session. */
+export function primeQuicksignProjectResume(projectId: string): void {
+	if (typeof window === "undefined" || !projectId.trim()) return
+	const existing = loadPersistedQuicksignSession()
+	try {
+		sessionStorage.setItem(
+			STORAGE_KEY,
+			JSON.stringify({
+				...existing,
+				projectId,
+			} satisfies PersistedQuicksignSession)
+		)
+	} catch {
+		/* quota / private mode */
+	}
+}
+
+export function quicksignWizardStepLabel(step: WizardStep): string {
+	switch (step) {
+		case "assign_signer":
+			return "Add witnesses"
+		case "select_types":
+			return "Select document types"
+		case "upload":
+			return "Upload document"
+		case "plot_fields":
+			return "Plot signatures"
+		case "create_meeting":
+			return "Signing in progress"
+		default:
+			return "In progress"
 	}
 }
 
@@ -350,15 +385,33 @@ export function mergeQuickSignStateFromProject(
 	const next = buildQuickSignStateFromProject(project, persisted, prev.fixtureFailure)
 	if (prev.projectId !== project.id) return next
 
+	const multiDocReview = Boolean(prev.reviewQueue && prev.reviewQueue.totalDocuments > 1)
+	// For IEN document-review flows on the plot panel (multi-doc or pre-signed), everything
+	// happens here (plot, create signing link, ENP sign, ENB, notarized PDF). Never redirect
+	// to the legacy "Create session" step even after an appointment exists.
+	const stayOnPlotPanel =
+		prev.ienFromReview &&
+		Boolean(prev.reviewQueue) &&
+		(multiDocReview || prev.signingMode === "pre_signed")
+
+	if (prev.projectId !== project.id) {
+		if (stayOnPlotPanel) {
+			return { ...next, step: "plot_fields" as const }
+		}
+		return next
+	}
+
 	return {
 		...next,
-		step: coalesceIenReviewWizardStep(
-			prev.step,
-			next.step,
-			project,
-			prev.signingMode || next.signingMode,
-			prev.ienFromReview || next.ienFromReview
-		),
+		step: stayOnPlotPanel
+			? "plot_fields"
+			: coalesceIenReviewWizardStep(
+					prev.step,
+					next.step,
+					project,
+					prev.signingMode || next.signingMode,
+					prev.ienFromReview || next.ienFromReview
+				),
 		isLoading: prev.isLoading,
 		error: prev.error,
 		errorCode: prev.errorCode,

@@ -33,7 +33,10 @@ import {
 	resolvePreSignedNotarySignedAt,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
-import { generateDoconchainPlotLink } from "@/services/doconchain/generate-plot-link"
+import {
+	generateDoconchainPlotLink,
+	mintPresignedDoconchainAccessLink,
+} from "@/services/doconchain/generate-plot-link"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
@@ -946,6 +949,22 @@ export class MeetingSignersService {
 		}
 
 		try {
+			if (qs && presignedRequiresEnpDoconchainSigning(qs) && ctx.userId === apt.enpUserId) {
+				const link = await mintPresignedDoconchainAccessLink(this.dc, {
+					projectUuid,
+					enpEmail: enp.email,
+				})
+				return { projectUuid, link, kind: "sign" }
+			}
+
+			await this.ensureMeetingDoconchainSignersBeforeSignLink({
+				enpUserId: apt.enpUserId,
+				projectUuid,
+				signers: assignments.signers,
+				qsId: qs?.id,
+				signerEmail,
+				signerUserId: ctx.userId,
+			})
 			const link = await this.mintFreshMeetingSignLink({
 				projectUuid,
 				signerEmail,
@@ -1007,6 +1026,22 @@ export class MeetingSignersService {
 		}
 
 		try {
+			if (qs && presignedRequiresEnpDoconchainSigning(qs) && ctx.userId === apt.enpUserId) {
+				const signLink = await mintPresignedDoconchainAccessLink(this.dc, {
+					projectUuid,
+					enpEmail: enp.email,
+				})
+				return { signLink }
+			}
+
+			await this.ensureMeetingDoconchainSignersBeforeSignLink({
+				enpUserId: apt.enpUserId,
+				projectUuid,
+				signers: assignments.signers,
+				qsId: qs?.id,
+				signerEmail: email,
+				signerUserId: ctx.userId,
+			})
 			const signLink = await this.mintFreshMeetingSignLink({
 				projectUuid,
 				signerEmail: email,
@@ -1118,6 +1153,29 @@ export class MeetingSignersService {
 				await ensurePlotSignersOnProject(activeUuid)
 				plotLink = await mintPlotLink(activeUuid)
 			}
+
+			const sanitizedForLog = (() => {
+				try {
+					const u = new URL(plotLink)
+					const hasApiTrue = u.searchParams.get("api") === "true"
+					const hasToken =
+						u.searchParams.has("token") ||
+						u.searchParams.has("api_token") ||
+						u.searchParams.has("apiToken")
+
+					// Never log token values.
+					u.searchParams.delete("token")
+					u.searchParams.delete("api_token")
+					u.searchParams.delete("apiToken")
+
+					return { url: u.toString(), hasApiTrue, hasToken }
+				} catch {
+					return { url: "(invalid url)", hasApiTrue: false, hasToken: false }
+				}
+			})()
+			this.log.log(
+				`DC plot link (meeting) project=${activeUuid} hasApiTrue=${sanitizedForLog.hasApiTrue} hasToken=${sanitizedForLog.hasToken} url=${sanitizedForLog.url}`
+			)
 
 			this.log.debug(
 				`generateMeetingDocumentPlotLink appointment=${apt.id} document=${documentId} project=…${activeUuid.slice(-12)}`
@@ -1427,6 +1485,71 @@ export class MeetingSignersService {
 			signerEmail: args.signerEmail,
 			projectOwnerEmail: args.enpEmail,
 		})
+	}
+
+	/**
+	 * Plot-time sync only registers guests; finalize can be skipped on later documents in a shared
+	 * IEN appointment. Re-sync all parties (including the ENP as ME) and ensure the recipient exists
+	 * on the project before `/link/generate` — otherwise DocOnChain returns 401 for the notary.
+	 */
+	private async ensureMeetingDoconchainSignersBeforeSignLink(args: {
+		enpUserId: string
+		projectUuid: string
+		signers: { userId: string; role: MeetingSignerRole }[]
+		qsId?: string
+		signerEmail: string
+		signerUserId: string
+	}): Promise<void> {
+		const isPreSignedEnpDoconchain = args.qsId
+			? await this.notarizedArchive.isPreSignedQuicksignProject(args.qsId)
+			: false
+		if (isPreSignedEnpDoconchain) return
+
+		const userMeta = await this.loadSignerUserMeta(args.signers.map(s => s.userId))
+		await this.syncDoconchainProjectSigners({
+			enpUserId: args.enpUserId,
+			projectUuid: args.projectUuid,
+			signers: args.signers,
+			userMeta,
+		})
+
+		const signerEmailNorm = args.signerEmail.trim().toLowerCase()
+		const signerMeta =
+			userMeta.get(args.signerUserId) ??
+			[...userMeta.values()].find(m => m.email.trim().toLowerCase() === signerEmailNorm)
+		if (!signerMeta) {
+			throw new Error(`Missing signer metadata for ${args.signerEmail}`)
+		}
+
+		const enp = await this.loadEnpRow(args.enpUserId)
+		if (!enp?.email) {
+			throw new Error("ENP profile email is required for DocOnChain signer registration")
+		}
+
+		const token = await this.dc.getAccessToken(enp.email, {
+			allowOrgFallback: true,
+			preferGenerated: true,
+		})
+		const details = await this.dc.getProjectDetails({
+			token,
+			projectUuid: args.projectUuid,
+		})
+		const onProject = details?.signers.some(s => s.email.trim().toLowerCase() === signerEmailNorm)
+		if (onProject) return
+
+		const isEnpSigner = args.signerUserId === args.enpUserId
+		await this.dc.addSigner({
+			token,
+			projectUuid: args.projectUuid,
+			email: signerMeta.email,
+			firstName: signerMeta.firstName,
+			lastName: signerMeta.lastName,
+			sequence: 1,
+			signerType: isEnpSigner ? "ME" : "GUEST",
+		})
+		this.log.debug(
+			`DC addSigner before sign link project=${args.projectUuid.slice(0, 8)}… email=${signerMeta.email} type=${isEnpSigner ? "ME" : "GUEST"}`
+		)
 	}
 
 	private async assertEnpCommissionActiveForNotarialActs(enpUserId: string): Promise<void> {
@@ -1792,7 +1915,7 @@ export class MeetingSignersService {
 					eq(quicksignProjects.documentFileObjectId, documentId)
 				)
 			)
-			.orderBy(desc(quicksignProjects.createdAt))
+			.orderBy(desc(quicksignProjects.updatedAt))
 			.limit(1)
 		return row
 	}
