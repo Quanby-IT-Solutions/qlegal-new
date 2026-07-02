@@ -402,11 +402,11 @@ export function mergeQuickSignStateFromProject(
 		step: stayOnPlotPanel
 			? "plot_fields"
 			: coalesceIenReviewWizardStep(
-			prev.step,
-			next.step,
-			project,
-			prev.signingMode || next.signingMode,
-			prev.ienFromReview || next.ienFromReview
+					prev.step,
+					next.step,
+					project,
+					prev.signingMode || next.signingMode,
+					prev.ienFromReview || next.ienFromReview
 				),
 		isLoading: prev.isLoading,
 		error: prev.error,

@@ -355,7 +355,8 @@ export function QuicksignEnbSigningSection({
 									))}
 								{participants.some(p => p.canHandoff) ? null : (
 									<p className="text-muted-foreground text-xs leading-relaxed">
-										Waiting for the next signer to finish the document before ENB signing can continue.
+										Waiting for the next signer to finish the document before ENB signing can
+										continue.
 									</p>
 								)}
 							</div>

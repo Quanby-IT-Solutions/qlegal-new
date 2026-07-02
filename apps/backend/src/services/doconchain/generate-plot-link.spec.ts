@@ -1,3 +1,9 @@
+import {
+	assertDoconchainEditDraftPlotLink,
+	mintPresignedDoconchainAccessLink,
+	normalizeDoconchainPlotLink,
+} from "./generate-plot-link"
+
 jest.mock("@/config/env.config", () => ({
 	env: {
 		DOCONCHAIN_API_TOKEN: undefined,
@@ -5,12 +11,6 @@ jest.mock("@/config/env.config", () => ({
 	},
 	doconchainOrgEmailFallback: () => undefined,
 }))
-
-import {
-	assertDoconchainEditDraftPlotLink,
-	mintPresignedDoconchainAccessLink,
-	normalizeDoconchainPlotLink,
-} from "./generate-plot-link"
 
 describe("assertDoconchainEditDraftPlotLink", () => {
 	const owner = "mavis@example.com"

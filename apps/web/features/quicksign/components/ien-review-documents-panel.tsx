@@ -28,7 +28,11 @@ interface IenReviewDocumentsPanelProps {
 	onAllLinksSentChange?: (allSent: boolean) => void
 }
 
-function resolveDocumentTitle(file: DocumentReviewRequestFile, index: number, total: number): string {
+function resolveDocumentTitle(
+	file: DocumentReviewRequestFile,
+	index: number,
+	total: number
+): string {
 	const name = file.displayName?.trim()
 	if (name) return name
 	return total > 1 ? `Document ${index}` : "Document"
@@ -60,7 +64,9 @@ export function IenReviewDocumentsPanel({
 					projectId,
 					documentIndex: index + 1,
 					documentTitle: resolveDocumentTitle(file, index + 1, total),
-					notarizationType: (file.notarizationType ?? review.notarizationType ?? defaultNotarizationType) as NotarizationType,
+					notarizationType: (file.notarizationType ??
+						review.notarizationType ??
+						defaultNotarizationType) as NotarizationType,
 				}
 			})
 			.filter((row): row is ReviewDocumentRow => row !== null)
@@ -127,7 +133,7 @@ export function IenReviewDocumentsPanel({
 			.map(r => projectById.get(r.projectId)?.appointmentId?.trim())
 			.filter((id): id is string => Boolean(id))
 		const unique = [...new Set(aptIds)]
-		return unique.length === 1 ? unique[0] : unique[0] ?? null
+		return unique.length === 1 ? unique[0] : (unique[0] ?? null)
 	}, [projectById, rows])
 
 	const sharedDocumentFileId = React.useMemo(() => {

@@ -17,13 +17,13 @@ import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
-import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
-import { useIenEnpSignCompletion } from "@/features/appointments/api/use-ien-enp-sign-completion"
 import {
 	useListQuicksignIenAttestationsQuery,
 	useRecordQuicksignIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
+import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
+import { useIenEnpSignCompletion } from "@/features/appointments/api/use-ien-enp-sign-completion"
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
@@ -35,13 +35,18 @@ import {
 } from "../api/quicksign.hooks"
 import { useQuicksignPlotting } from "../api/use-quicksign-plotting"
 import { buildScheduledAtIso } from "../lib/build-meeting-schedule"
-import type { MeetingPayload, NotarizationType, SignerPayload, WitnessPayload } from "../lib/fixtures"
+import type {
+	MeetingPayload,
+	NotarizationType,
+	SignerPayload,
+	WitnessPayload,
+} from "../lib/fixtures"
+import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
 import {
 	normalizedWitnessPayloads,
 	QuicksignWitnessEditor,
 	witnessesFormValid,
 } from "./quicksign-witness-editor"
-import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
 
 function buildIenRoleSignUrl(
 	appointmentId: string,
@@ -151,8 +156,7 @@ export function IenReviewDocumentCard({
 	const presignedUsesDoconchainSeal =
 		isPreSigned && Boolean(project?.plotCompletedAt && project?.doconchainProjectUuid?.trim())
 	const plotReady =
-		Boolean(project?.doconchainProjectUuid?.trim()) &&
-		(project?.status === "draft" || plotDone)
+		Boolean(project?.doconchainProjectUuid?.trim()) && (project?.status === "draft" || plotDone)
 	const signersLocked = linksSent
 	const savedWitnessCount = witnessesFromProject(project).length
 
@@ -174,9 +178,13 @@ export function IenReviewDocumentCard({
 	const enpSignCompletion = useIenEnpSignCompletion(appointmentId, documentFileId)
 	const appointmentQ = useAppointmentQuery(appointmentId ?? undefined)
 
-	const meetingSignersQ = useListMeetingDocumentSignersQuery(appointmentId ?? undefined, documentFileId ?? undefined, {
-		pollWhileSigning: linksSent && !project?.signingComplete,
-	})
+	const meetingSignersQ = useListMeetingDocumentSignersQuery(
+		appointmentId ?? undefined,
+		documentFileId ?? undefined,
+		{
+			pollWhileSigning: linksSent && !project?.signingComplete,
+		}
+	)
 	const meetingSigners = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 
 	const meetingPrincipal = meetingSigners?.signers.find(s => s.role === "principal")
@@ -201,9 +209,7 @@ export function IenReviewDocumentCard({
 		meetingPrincipal?.status === "signed"
 	const witnessSignatories = project?.signatories?.filter(s => s.role === "witness") ?? []
 	const witnessesSigned =
-		witnessSignatories.length === 0
-			? true
-			: witnessSignatories.every(s => Boolean(s.signedAt))
+		witnessSignatories.length === 0 ? true : witnessSignatories.every(s => Boolean(s.signedAt))
 	const enpSigned = isPreSigned
 		? enpSignCompletion.localEnpSigned ||
 			project?.signingComplete === true ||
@@ -289,7 +295,8 @@ export function IenReviewDocumentCard({
 	const enpSignUrl = React.useMemo(() => {
 		if (appointmentId && documentFileId) {
 			return (
-				finalizeResult?.enpSignDocumentUrl ?? buildIenRoleSignUrl(appointmentId, documentFileId, "enp")
+				finalizeResult?.enpSignDocumentUrl ??
+				buildIenRoleSignUrl(appointmentId, documentFileId, "enp")
 			)
 		}
 		return finalizeResult?.enpSignDocumentUrl ?? ""
@@ -379,7 +386,11 @@ export function IenReviewDocumentCard({
 
 	async function handleSendSignLink() {
 		if (!plotDone) {
-			toast.error(isPreSigned ? "Plot notary fields before creating the session." : "Plot signature fields before sending signing links.")
+			toast.error(
+				isPreSigned
+					? "Plot notary fields before creating the session."
+					: "Plot signature fields before sending signing links."
+			)
 			return
 		}
 		if (witnessesDirty) {
@@ -418,7 +429,9 @@ export function IenReviewDocumentCard({
 			void projectQ.refetch()
 			onStatusChange?.()
 			if (isPreSigned) {
-				toast.success(`Session created for document ${documentIndex}. You can now sign & seal as ENP.`)
+				toast.success(
+					`Session created for document ${documentIndex}. You can now sign & seal as ENP.`
+				)
 			} else {
 				const witnessCount = result.witnessSignerStatuses?.length ?? 0
 				toast.success(
@@ -513,7 +526,7 @@ export function IenReviewDocumentCard({
 			>
 				<div className="flex flex-wrap items-start justify-between gap-2">
 					<div className="min-w-0 space-y-1">
-						<p className="text-sm font-medium leading-snug">
+						<p className="text-sm leading-snug font-medium">
 							Document {documentIndex}
 							<span className="text-muted-foreground font-normal"> · </span>
 							{documentTitle}
@@ -623,7 +636,11 @@ export function IenReviewDocumentCard({
 					{isPreSigned ? (
 						enpSigned ? (
 							<Button type="button" size="sm" variant="outline" className="sm:flex-1" disabled>
-								<HugeiconsIcon icon={CheckmarkCircle02Icon} className="mr-1.5 size-3.5" strokeWidth={2} />
+								<HugeiconsIcon
+									icon={CheckmarkCircle02Icon}
+									className="mr-1.5 size-3.5"
+									strokeWidth={2}
+								/>
 								ENP signed
 							</Button>
 						) : linksSent && enpSignUrl && enpReadyToSign ? (
@@ -668,15 +685,17 @@ export function IenReviewDocumentCard({
 
 				{!isPreSigned && linksSent && signerLinks.length > 0 ? (
 					<div className="space-y-2.5 border-t pt-3">
-						<p className="text-muted-foreground text-[10px] font-medium uppercase tracking-wide">
+						<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
 							Signing links for this document
 						</p>
 						{signerLinks.map(link => (
 							<div key={link.key} className="space-y-1.5">
 								{(() => {
-									const signedAt = signerSignedAtByEmail.get(link.key === "principal"
-										? (principal.email || "").toLowerCase()
-										: link.key.replace(/^witness-/, "").toLowerCase())
+									const signedAt = signerSignedAtByEmail.get(
+										link.key === "principal"
+											? (principal.email || "").toLowerCase()
+											: link.key.replace(/^witness-/, "").toLowerCase()
+									)
 									const signed = Boolean(signedAt)
 
 									if (signed) {
@@ -751,13 +770,14 @@ export function IenReviewDocumentCard({
 									</Button>
 								</div>
 								<p className="text-muted-foreground text-[11px] leading-snug">
-									Principal and witnesses have finished. You can now sign as ENP to apply the seal and
-									certificate.
+									Principal and witnesses have finished. You can now sign as ENP to apply the seal
+									and certificate.
 								</p>
 							</div>
 						) : linksSent ? (
 							<p className="text-muted-foreground text-[11px] leading-snug">
-								ENP signing unlocks after the principal {savedWitnessCount > 0 ? "and all witnesses " : ""}
+								ENP signing unlocks after the principal{" "}
+								{savedWitnessCount > 0 ? "and all witnesses " : ""}
 								finish signing.
 							</p>
 						) : null}
@@ -781,7 +801,7 @@ export function IenReviewDocumentCard({
 				) : null}
 
 				{isPreSigned && enpSigned && !notarizedPdfReady ? (
-					<div className="flex items-center gap-2 border-t pt-3 text-xs text-muted-foreground">
+					<div className="text-muted-foreground flex items-center gap-2 border-t pt-3 text-xs">
 						<Spinner className="size-3.5" />
 						Preparing sealed notarized PDF…
 					</div>

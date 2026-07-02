@@ -55,9 +55,7 @@ export const IEN_REVIEW_PRE_SIGNED_WIZARD_STEPS: {
 	key: WizardStep
 	label: string
 	number: number
-}[] = [
-	{ key: "plot_fields", label: "Notarize (pre-signed)", number: 1 },
-]
+}[] = [{ key: "plot_fields", label: "Notarize (pre-signed)", number: 1 }]
 
 export function wizardStepsForFlow(ienFromReview: boolean, signingMode: SigningMode = "live") {
 	if (!ienFromReview) return WIZARD_STEPS

@@ -1,3 +1,5 @@
+import { generateDoconchainSignLink } from "./generate-sign-link"
+
 jest.mock("@/config/env.config", () => ({
 	env: {
 		DOCONCHAIN_API_TOKEN: undefined,
@@ -5,8 +7,6 @@ jest.mock("@/config/env.config", () => ({
 	},
 	doconchainOrgEmailFallback: () => "org@example.com",
 }))
-
-import { generateDoconchainSignLink } from "./generate-sign-link"
 
 describe("generateDoconchainSignLink", () => {
 	const projectUuid = "test-project-uuid"
@@ -47,7 +47,9 @@ describe("generateDoconchainSignLink", () => {
 			.mockResolvedValueOnce("org-token")
 		const getSignLink = jest
 			.fn()
-			.mockRejectedValueOnce(new Error('DC sign link 401: {"errors":[{"message":"E_UNAUTHORIZED_ACCESS"}]}'))
+			.mockRejectedValueOnce(
+				new Error('DC sign link 401: {"errors":[{"message":"E_UNAUTHORIZED_ACCESS"}]}')
+			)
 			.mockResolvedValueOnce("https://app.test/sign/org")
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),

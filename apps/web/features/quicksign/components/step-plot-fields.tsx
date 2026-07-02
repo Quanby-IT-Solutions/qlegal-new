@@ -18,8 +18,8 @@ import {
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc } from "@/services/orpc/client"
-import { usePrepareReviewQuicksignSigningMutation } from "@/features/document-review/api/document-review.hooks"
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
+import { usePrepareReviewQuicksignSigningMutation } from "@/features/document-review/api/document-review.hooks"
 
 import {
 	useInitiateQuicksignSigningMutation,
@@ -219,15 +219,17 @@ export function StepPlotFields({
 							<>
 								{isPreSignedReview ? (
 									<>
-										Pre-signed review: the principal already signed <strong>{documentTitle || projectRef}</strong>.
+										Pre-signed review: the principal already signed{" "}
+										<strong>{documentTitle || projectRef}</strong>.
 										{multiDocReview
 											? " Initiate all documents, then plot notary fields and sign as ENP for each document."
 											: " Plot notary fields and sign as ENP to apply the seal and certificate."}
 									</>
 								) : (
 									<>
-										Place signature and date fields on <strong>{documentTitle || projectRef}</strong>{" "}
-										for <strong>{signerEmail || "each signer"}</strong>
+										Place signature and date fields on{" "}
+										<strong>{documentTitle || projectRef}</strong> for{" "}
+										<strong>{signerEmail || "each signer"}</strong>
 										{multiDocReview
 											? ", then initiate every document."
 											: ", then continue to send signing links."}
@@ -301,7 +303,9 @@ export function StepPlotFields({
 					) : (
 						<>
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								{ienFromReview ? "Witnesses for this document were saved on the previous step. " : null}
+								{ienFromReview
+									? "Witnesses for this document were saved on the previous step. "
+									: null}
 								The document and signers were set up when the client accepted the quote.
 								{needsInitiate
 									? multiDocReview

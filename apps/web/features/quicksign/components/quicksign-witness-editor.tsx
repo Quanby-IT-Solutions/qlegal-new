@@ -86,10 +86,7 @@ export function QuicksignWitnessEditor({
 			) : null}
 
 			{witnesses.map((witness, index) => (
-				<div
-					key={`witness-${index}`}
-					className="bg-muted/30 space-y-2 rounded-md border p-2.5"
-				>
+				<div key={`witness-${index}`} className="bg-muted/30 space-y-2 rounded-md border p-2.5">
 					<div className="flex items-center justify-between gap-2">
 						<p className="text-[11px] font-medium">Witness {index + 1}</p>
 						<Button

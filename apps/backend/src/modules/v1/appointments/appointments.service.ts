@@ -685,10 +685,9 @@ export class AppointmentsService {
 				.where(
 					and(
 						inArray(meetingSignatureRequests.appointmentId, appointmentIds),
-						inArray(
-							meetingSignatureRequests.documentFileObjectId,
-							[...new Set(pendingRows.map(r => r.documentFileId))]
-						)
+						inArray(meetingSignatureRequests.documentFileObjectId, [
+							...new Set(pendingRows.map(r => r.documentFileId)),
+						])
 					)
 				),
 			this.loadDisplayNames(enpIds),

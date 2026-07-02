@@ -58,9 +58,7 @@ export function assertDoconchainEditDraftPlotLink(link: string, projectOwnerEmai
 	}
 
 	if (hasSessionToken && !hasApiMode) {
-		throw new Error(
-			"DocOnChain plot link is missing api=true. Recreate the signing project."
-		)
+		throw new Error("DocOnChain plot link is missing api=true. Recreate the signing project.")
 	}
 
 	if (url.searchParams.get("user_type") === "ENTERPRISE_API" && !hasApiMode) {

@@ -1534,9 +1534,7 @@ export class MeetingSignersService {
 			token,
 			projectUuid: args.projectUuid,
 		})
-		const onProject = details?.signers.some(
-			s => s.email.trim().toLowerCase() === signerEmailNorm
-		)
+		const onProject = details?.signers.some(s => s.email.trim().toLowerCase() === signerEmailNorm)
 		if (onProject) return
 
 		const isEnpSigner = args.signerUserId === args.enpUserId
