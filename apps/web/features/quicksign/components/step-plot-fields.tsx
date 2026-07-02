@@ -45,6 +45,7 @@ interface StepPlotFieldsProps {
 	notarizationType?: NotarizationType
 	meeting?: MeetingPayload
 	principal?: SignerPayload
+	signingMode?: QuicksignProject["signingMode"]
 	onContinue: () => void
 	onStartAnother: () => void
 	onBack?: () => void
@@ -84,6 +85,7 @@ export function StepPlotFields({
 	notarizationType = "acknowledgment",
 	meeting = { date: "", time: "", notes: "" },
 	principal = { email: "", firstName: "", lastName: "" },
+	signingMode = "live",
 	onContinue,
 	onStartAnother,
 	onBack,
@@ -102,6 +104,7 @@ export function StepPlotFields({
 
 	const isReviewQueueFlow = ienFromReview || Boolean(reviewQueue)
 	const multiDocReview = Boolean(reviewQueue && reviewQueue.totalDocuments > 1)
+	const isPreSignedReview = signingMode === "pre_signed"
 	const projectStatus = (projectQ.data as QuicksignProject | undefined)?.status
 	const projectUuid = (projectQ.data as QuicksignProject | undefined)?.doconchainProjectUuid
 	const projectLoaded = projectQ.isSuccess
@@ -191,6 +194,8 @@ export function StepPlotFields({
 					{reviewQueue ? (
 						showMultiDocPanel ? (
 							<MultiDocBadge totalDocuments={reviewQueue.totalDocuments} />
+						) : isPreSignedReview ? (
+							<MultiDocBadge totalDocuments={reviewQueue.totalDocuments} />
 						) : (
 							<ReviewQueueBadge reviewQueue={reviewQueue} />
 						)
@@ -198,14 +203,36 @@ export function StepPlotFields({
 					<CardDescription>
 						{showMultiDocPanel ? (
 							<>
-								Add witnesses per document if required, then plot fields and send signing links.
-								Principal: <strong>{signerEmail || "—"}</strong>.
+								{isPreSignedReview ? (
+									<>
+										Pre-signed review: plot notary fields, sign as ENP, download the sealed PDF,
+										then complete ENB attestation.
+									</>
+								) : (
+									<>
+										Add witnesses per document if required, then plot fields and send signing links.
+										Principal: <strong>{signerEmail || "—"}</strong>.
+									</>
+								)}
 							</>
 						) : (
 							<>
-								Place signature and date fields on <strong>{documentTitle || projectRef}</strong>{" "}
-								for <strong>{signerEmail || "each signer"}</strong>
-								{multiDocReview ? ", then initiate every document." : ", then continue to send signing links."}
+								{isPreSignedReview ? (
+									<>
+										Pre-signed review: the principal already signed <strong>{documentTitle || projectRef}</strong>.
+										{multiDocReview
+											? " Initiate all documents, then plot notary fields and sign as ENP for each document."
+											: " Plot notary fields and sign as ENP to apply the seal and certificate."}
+									</>
+								) : (
+									<>
+										Place signature and date fields on <strong>{documentTitle || projectRef}</strong>{" "}
+										for <strong>{signerEmail || "each signer"}</strong>
+										{multiDocReview
+											? ", then initiate every document."
+											: ", then continue to send signing links."}
+									</>
+								)}
 							</>
 						)}
 					</CardDescription>
@@ -268,6 +295,7 @@ export function StepPlotFields({
 							principal={principal.email.trim() ? principal : { ...principal, email: signerEmail }}
 							defaultNotarizationType={notarizationType}
 							meeting={meeting}
+							isPreSignedReview={isPreSignedReview}
 							onAllLinksSentChange={setAllLinksSent}
 						/>
 					) : (

@@ -35,7 +35,10 @@ import {
 	resolvePreSignedNotarySignedAt,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
-import { generateDoconchainPlotLink } from "@/services/doconchain/generate-plot-link"
+import {
+	generateDoconchainPlotLink,
+	mintPresignedDoconchainAccessLink,
+} from "@/services/doconchain/generate-plot-link"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildIenSigningTurnInviteEmail } from "@/services/email/ien-signing-turn-invite-email"
@@ -796,7 +799,10 @@ export class QuicksignService {
 
 		let viewerUrl: string
 		try {
-			viewerUrl = await this.mintPresignedDoconchainAccessLink(projectUuid, enpEmail)
+			viewerUrl = await mintPresignedDoconchainAccessLink(this.dc, {
+				projectUuid,
+				enpEmail,
+			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			throwQuicksign(
@@ -1161,6 +1167,29 @@ export class QuicksignService {
 				await ensurePlotSignersOnProject(activeUuid)
 				plotLink = await mintPlotLink(activeUuid)
 			}
+
+			const sanitizedForLog = (() => {
+				try {
+					const u = new URL(plotLink)
+					const hasApiTrue = u.searchParams.get("api") === "true"
+					const hasToken =
+						u.searchParams.has("token") ||
+						u.searchParams.has("api_token") ||
+						u.searchParams.has("apiToken")
+
+					// Never log token values.
+					u.searchParams.delete("token")
+					u.searchParams.delete("api_token")
+					u.searchParams.delete("apiToken")
+
+					return { url: u.toString(), hasApiTrue, hasToken }
+				} catch {
+					return { url: "(invalid url)", hasApiTrue: false, hasToken: false }
+				}
+			})()
+			this.log.log(
+				`DC plot link (quicksign) project=${activeUuid} hasApiTrue=${sanitizedForLog.hasApiTrue} hasToken=${sanitizedForLog.hasToken} url=${sanitizedForLog.url}`
+			)
 
 			return { plotLink, projectUuid: activeUuid }
 		} catch (e) {
@@ -2071,27 +2100,6 @@ export class QuicksignService {
 		const principal = signers.find(s => s.role === "principal")
 		if (principal) return principal
 		return signers.find(s => s.role !== "witness" && s.role !== "notary")
-	}
-
-	/**
-	 * Pre-signed IEN: open DocOnChain project workspace (not `/link/generate` signing URL).
-	 * Signing links require a Signer role; seal completion uses the project `/link` endpoint.
-	 */
-	private async mintPresignedDoconchainAccessLink(
-		projectUuid: string,
-		enpEmail: string
-	): Promise<string> {
-		const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: true })
-		try {
-			return await this.dc.getEditDraftProjectLink({ token, projectUuid })
-		} catch (editLinkError) {
-			const editMsg = editLinkError instanceof Error ? editLinkError.message : String(editLinkError)
-			this.log.warn(
-				`Pre-signed DC project /link failed for ${projectUuid.slice(0, 8)}…: ${editMsg.slice(0, 200)}`
-			)
-		}
-
-		return this.dc.getSignLink({ token, projectUuid, email: enpEmail })
 	}
 
 	private getWitnessSigners(signers: SignerRow[]): SignerRow[] {

@@ -40,6 +40,8 @@ interface QuicksignEnbSigningSectionProps {
 	notarizationType: NotarizationType
 	signerEmail: string
 	documentSigningComplete: boolean
+	/** When true, hide per-signer QR panels and show only the single action button + status. */
+	singleButton?: boolean
 }
 
 interface EnbParticipantRow {
@@ -86,6 +88,7 @@ export function QuicksignEnbSigningSection({
 	notarizationType,
 	signerEmail,
 	documentSigningComplete,
+	singleButton = false,
 }: QuicksignEnbSigningSectionProps) {
 	const [enbModalOpen, setEnbModalOpen] = React.useState(false)
 	const [signingEnbRequestId, setSigningEnbRequestId] = React.useState<string | null>(null)
@@ -294,7 +297,7 @@ export function QuicksignEnbSigningSection({
 							</Button>
 						) : null}
 
-						{enbSigningStatus === "active" && !enbSigningComplete
+						{enbSigningStatus === "active" && !enbSigningComplete && !singleButton
 							? participants.map(participant => (
 									<div
 										key={participant.key}
@@ -327,6 +330,36 @@ export function QuicksignEnbSigningSection({
 									</div>
 								))
 							: null}
+
+						{enbSigningStatus === "active" && !enbSigningComplete && singleButton ? (
+							<div className="space-y-2">
+								{participants
+									.filter(p => p.canHandoff)
+									.map(p => (
+										<div key={p.key} className="bg-muted/20 space-y-2.5 rounded-lg border p-3">
+											<p className="text-sm font-medium">
+												{p.role === "witness" ? "Witness" : "Principal"}: {p.label}
+											</p>
+											<EnbPrincipalHandoffPanel
+												signUrl={enbSignUrl}
+												principalLabel={p.label}
+												qrLabel={`QR code for ${p.label} to sign the notarial book`}
+												compact
+											/>
+											<p className="text-muted-foreground text-xs leading-relaxed">
+												{p.role === "witness"
+													? "Witness can sign the notarial book after the principal."
+													: "Principal signs the notarial book first."}
+											</p>
+										</div>
+									))}
+								{participants.some(p => p.canHandoff) ? null : (
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										Waiting for the next signer to finish the document before ENB signing can continue.
+									</p>
+								)}
+							</div>
+						) : null}
 					</div>
 				</div>
 			</div>

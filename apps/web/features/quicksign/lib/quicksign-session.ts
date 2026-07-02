@@ -385,16 +385,23 @@ export function mergeQuickSignStateFromProject(
 	if (prev.projectId !== project.id) return next
 
 	const multiDocReview = Boolean(prev.reviewQueue && prev.reviewQueue.totalDocuments > 1)
+	// For multi-document document-review flows, everything happens on the plot panel
+	// (plot, create session, ENP sign, ENB, notarized PDF). Never redirect to the legacy
+	// "Session ready" step even after an appointment exists.
+	const stayOnPlotPanel = prev.ienFromReview && multiDocReview
+
+	if (prev.projectId !== project.id) {
+		if (stayOnPlotPanel) {
+			return { ...next, step: "plot_fields" as const }
+		}
+		return next
+	}
 
 	return {
 		...next,
-		step:
-			prev.ienFromReview &&
-			multiDocReview &&
-			!project.appointmentId &&
-			project.signingMode !== "pre_signed"
-				? "plot_fields"
-				: coalesceIenReviewWizardStep(
+		step: stayOnPlotPanel
+			? "plot_fields"
+			: coalesceIenReviewWizardStep(
 			prev.step,
 			next.step,
 			project,
