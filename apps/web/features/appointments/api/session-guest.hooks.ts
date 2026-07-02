@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type { InviteSessionGuestInput, LobbyCheckResult } from "@repo/contracts"
 
@@ -26,6 +26,8 @@ export function useLobbyCheckQuery(input: {
 }
 
 export function useInviteSessionGuestMutation() {
+	const queryClient = useQueryClient()
+
 	return useMutation({
 		mutationFn: async (payload: InviteSessionGuestInput) =>
 			(
@@ -33,6 +35,13 @@ export function useInviteSessionGuestMutation() {
 					session: { inviteSessionGuest: (p: InviteSessionGuestInput) => Promise<unknown> }
 				}
 			).session.inviteSessionGuest(payload),
+		onSuccess: (_data, variables) => {
+			void queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingSignerParticipants.key({
+					input: { meetingId: variables.appointmentId },
+				}),
+			})
+		},
 	})
 }
 

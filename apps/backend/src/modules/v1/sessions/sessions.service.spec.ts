@@ -31,6 +31,7 @@ jest.mock("@repo/db/schema", () => {
 		appointments: table,
 		clientProfiles: table,
 		enpProfiles: table,
+		fileObjects: table,
 		hypervergeTransactions: table,
 		livenessValidations: table,
 		sessionMessages: table,
@@ -98,6 +99,7 @@ describe("SessionsService content filtering", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 		service = new SessionsService(
+			{} as never,
 			{} as never,
 			events as never,
 			contentFilter,

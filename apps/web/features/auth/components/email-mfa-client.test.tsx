@@ -124,6 +124,18 @@ vi.mock("@/features/auth/components/auth-step-heading", async () => {
 	}
 })
 
+vi.mock("@/core/components/ui/input-otp", async () => {
+	const React = await import("react")
+	return {
+		InputOTP: ({ children }: { children: React.ReactNode }) =>
+			React.createElement("div", { "data-testid": "otp-input" }, children),
+		InputOTPGroup: ({ children, className }: { children: React.ReactNode; className?: string }) =>
+			React.createElement("div", { className }, children),
+		InputOTPSlot: ({ className, index }: { className?: string; index: number }) =>
+			React.createElement("div", { "aria-label": `OTP digit ${index + 1}`, className }),
+	}
+})
+
 function renderMfaClient() {
 	const queryClient = new QueryClient({
 		defaultOptions: {

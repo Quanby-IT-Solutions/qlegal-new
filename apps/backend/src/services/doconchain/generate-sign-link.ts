@@ -14,16 +14,6 @@ export async function generateDoconchainSignLink(
 	const signerEmail = args.signerEmail.trim()
 	const orgEmail = doconchainOrgEmailFallback()?.trim()
 
-	async function mintWithToken(tokenEmail: string): Promise<string> {
-		dc.clearTokenCacheForEmail(tokenEmail)
-		const token = await dc.getAccessToken(tokenEmail, { allowOrgFallback: false })
-		return dc.getSignLink({
-			token,
-			projectUuid: args.projectUuid,
-			email: signerEmail,
-		})
-	}
-
 	const tokenCandidates = [ownerEmail, orgEmail].filter(
 		(email, index, all): email is string => Boolean(email) && all.indexOf(email) === index
 	)
@@ -33,14 +23,29 @@ export async function generateDoconchainSignLink(
 
 	let lastError: unknown
 	for (let i = 0; i < tokenCandidates.length; i++) {
+		const tokenEmail = tokenCandidates[i]!
 		try {
-			return await mintWithToken(tokenCandidates[i]!)
+			dc.clearTokenCacheForEmail(tokenEmail)
+			const token = await dc.getAccessToken(tokenEmail, {
+				allowOrgFallback: true,
+				preferGenerated: true,
+			})
+			return await dc.getSignLink({
+				token,
+				projectUuid: args.projectUuid,
+				email: signerEmail,
+			})
 		} catch (e) {
 			lastError = e
 			const msg = e instanceof Error ? e.message : String(e)
 			const unauthorized = msg.includes("401") || msg.toLowerCase().includes("unauthorized")
-			if (!unauthorized || i >= tokenCandidates.length - 1) {
-				throw e
+			if (unauthorized) {
+				dc.clearTokenCacheForEmail(tokenEmail)
+				if (orgEmail) dc.clearTokenCacheForEmail(orgEmail)
+				continue
+			}
+			if (i >= tokenCandidates.length - 1) {
+				throw lastError instanceof Error ? lastError : new Error(String(lastError))
 			}
 		}
 	}

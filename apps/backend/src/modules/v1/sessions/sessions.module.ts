@@ -4,15 +4,13 @@ import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 import { NotarizedPdfDeliveryModule } from "@/services/email/notarized-pdf-delivery.module"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { HypervergeLivenessService } from "@/services/hyperverge/hyperverge-liveness.service"
+import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { NotarizedPdfArchiveModule } from "@/services/notarized-pdf/notarized-pdf-archive.module"
 import { ContentFilterModule } from "@/common/content-filter/content-filter.module"
 
-import { AppointmentsModule } from "../appointments/appointments.module"
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
-import { IenAttestationModule } from "../ien-attestation/ien-attestation.module"
-import { QuicksignModule } from "../quicksign/quicksign.module"
 import { RegistryModule } from "../registry/registry.module"
 import { LocationVerificationController } from "./location-verification.controller"
 import { LocationVerificationService } from "./location-verification.service"
@@ -30,11 +28,11 @@ import { SessionsService } from "./sessions.service"
 		EventsModule,
 		ContentFilterModule,
 		FilesModule,
-		IenAttestationModule,
+		forwardRef(() => require("../ien-attestation/ien-attestation.module").IenAttestationModule),
 		NotarizedPdfDeliveryModule,
 		NotarizedPdfArchiveModule,
-		forwardRef(() => AppointmentsModule),
-		forwardRef(() => QuicksignModule),
+		forwardRef(() => require("../appointments/appointments.module").AppointmentsModule),
+		forwardRef(() => require("../quicksign/quicksign.module").QuicksignModule),
 		RegistryModule,
 	],
 	controllers: [
@@ -52,9 +50,10 @@ import { SessionsService } from "./sessions.service"
 		MeetingSignersService,
 		MeetingEnbSigningService,
 		LiveKitTokenService,
+		LiveKitEgressService,
 		LocationVerificationService,
 		emailAdapterProvider,
 	],
-	exports: [SessionsService, MeetingSignersService],
+	exports: [SessionsService, MeetingSignersService, MeetingEnbSigningService],
 })
 export class SessionsModule {}

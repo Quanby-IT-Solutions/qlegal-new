@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient, type Query } from "@tanstack/react-query"
 
 import type {
 	AppointmentAttachment,
@@ -65,6 +65,16 @@ export function useSendSessionChatMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()
 		},
+	})
+}
+
+export function useStartSessionRecordingMutation() {
+	return useMutation({
+		mutationFn: async (sessionRoomId: string) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.startRecording({ id: sessionRoomId }) as Promise<{
+				recordingActive: boolean
+			}>,
 	})
 }
 
@@ -387,43 +397,9 @@ export function useListMeetingDocumentSignersQuery(
 				  }
 				| undefined
 			if (!data?.doconchainProjectUuid) return false
-			if (!data.plotCompletedAt) return 4_000
-			if (data.totalCount === 0) return 4_000
-			if (!data.completed) return 4_000
+			if (data.totalCount === 0) return 3_000
+			if (!data.completed) return 2_000
 			return false
-		},
-	})
-}
-
-export function useGenerateMeetingDocumentPlotLinkMutation(meetingId: string, documentId: string) {
-	return useMutation({
-		mutationFn: async () =>
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-			(orpcClient as any).session.generateMeetingDocumentPlotLink({
-				meetingId,
-				documentId,
-			}) as Promise<{ plotLink: string }>,
-	})
-}
-
-export function useMarkMeetingDocumentPlottedMutation(meetingId: string, documentId: string) {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: async () =>
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-			(orpcClient as any).session.markMeetingDocumentPlotted({
-				meetingId,
-				documentId,
-			}) as Promise<{ ok: boolean }>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({
-				queryKey: api.session.listMeetingDocumentSigners.key({
-					input: { meetingId, documentId },
-				}),
-			})
-			await queryClient.invalidateQueries({
-				queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
-			})
 		},
 	})
 }
@@ -460,7 +436,10 @@ export function useSetMeetingDocumentSignersMutation(meetingId: string, document
 
 export function useMeetingEnbSigningStatusQuery(
 	meetingId: string | undefined,
-	options?: { enabled?: boolean }
+	options?: {
+		enabled?: boolean
+		refetchInterval?: number | false | ((query: Query) => number | false | undefined)
+	}
 ) {
 	return useQuery({
 		...api.session.getMeetingEnbSigningStatus.queryOptions({
@@ -468,11 +447,14 @@ export function useMeetingEnbSigningStatusQuery(
 		}),
 		enabled: Boolean(meetingId) && options?.enabled !== false,
 		staleTime: 5 * 1000,
-		refetchInterval: query => {
-			const data = query.state.data as MeetingEnbSigningStatus | undefined
-			if (data?.status === "active" && data.pendingCount > 0) return 5_000
-			return false
-		},
+		refetchInterval:
+			options?.refetchInterval !== undefined
+				? options.refetchInterval
+				: query => {
+						const data = query.state.data as MeetingEnbSigningStatus | undefined
+						if (data?.status === "active" && data.pendingCount > 0) return 5_000
+						return false
+					},
 	})
 }
 

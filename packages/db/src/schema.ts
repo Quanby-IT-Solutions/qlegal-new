@@ -443,6 +443,39 @@ export const auditEvents = createTable(
 )
 
 // ============================================================================
+// CONTRACT COPILOT RUNS
+// ============================================================================
+
+export const contractCopilotRuns = createTable(
+	"contract_copilot_runs",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		subOrgId: t.text("sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
+		action: t.text("action").notNull().$type<"chat" | "create" | "revise" | "suggest" | "review">(),
+		status: t.text("status").notNull().$type<"success" | "fallback" | "error">(),
+		failureReason: t.text("failure_reason"),
+		inputJson: t.jsonb("input_json").notNull(),
+		outputJson: t.jsonb("output_json"),
+		model: t.text("model"),
+		tokensUsed: t.integer("tokens_used"),
+		riskLevel: t.text("risk_level").$type<"high" | "medium" | "low">(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("contract_copilot_runs_user_id_idx").on(t.userId),
+		index("contract_copilot_runs_sub_org_id_idx").on(t.subOrgId),
+	]
+)
+
+// ============================================================================
 // COMPLIANCE AUDIT — tamper-evident data-sharing access trail (GF-16, GF-26)
 // Electronic Notarization Data Sharing Guidelines
 // ============================================================================
@@ -1018,7 +1051,6 @@ export const quicksignProjects = createTable(
 		enpSigningInviteSentAt: t.timestamp("enp_signing_invite_sent_at"),
 		appointmentId: t
 			.text("appointment_id")
-			.unique()
 			.references(() => appointments.id, { onDelete: "set null" }),
 		expiresAt: t.timestamp("expires_at"),
 		completedAt: t.timestamp("completed_at"),
@@ -1031,6 +1063,7 @@ export const quicksignProjects = createTable(
 		index("quicksign_projects_enp_user_id_idx").on(t.enpUserId),
 		index("quicksign_projects_doconchain_uuid_idx").on(t.doconchainProjectUuid),
 		index("quicksign_projects_notarized_file_object_id_idx").on(t.notarizedFileObjectId),
+		index("quicksign_projects_appointment_id_idx").on(t.appointmentId),
 	]
 )
 
@@ -1048,11 +1081,7 @@ export const quicksignSigners = createTable(
 		firstName: t.text("first_name").notNull(),
 		lastName: t.text("last_name").notNull(),
 		email: t.text("email").notNull(),
-		role: t
-			.text("role")
-			.notNull()
-			.$type<"principal" | "witness" | "notary">()
-			.default("principal"),
+		role: t.text("role").notNull().$type<"principal" | "witness" | "notary">().default("principal"),
 		sequenceOrder: t.integer("sequence_order").notNull().default(1),
 		signedAt: t.timestamp("signed_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
@@ -1967,6 +1996,12 @@ export const sessionRooms = createTable(
 		guestInviteIntendedRole: t.text("guest_invite_intended_role").$type<"principal" | "witness">(),
 		startedAt: t.timestamp("started_at").notNull().defaultNow(),
 		endedAt: t.timestamp("ended_at"),
+		recordingEgressId: t.text("recording_egress_id"),
+		recordingStartedAt: t.timestamp("recording_started_at"),
+		recordingFileObjectId: t.text("recording_file_object_id").references(() => fileObjects.id, {
+			onDelete: "set null",
+		}),
+		recordingStoppedAt: t.timestamp("recording_stopped_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -2111,6 +2146,33 @@ export const sessionRoomGuests = createTable(
 	]
 )
 
+/** ENP-invited session guests (by email). Lets signer assignment list them before they join LiveKit. */
+export const sessionRoomGuestInvites = createTable(
+	"session_room_guest_invites",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		sessionRoomId: t
+			.text("session_room_id")
+			.notNull()
+			.references(() => sessionRooms.id, { onDelete: "cascade" }),
+		inviteeEmail: t.text("invitee_email").notNull(),
+		inviteeUserId: t.text("invitee_user_id").references(() => users.id, { onDelete: "set null" }),
+		invitedByUserId: t
+			.text("invited_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("session_room_guest_invites_room_email_uidx").on(t.sessionRoomId, t.inviteeEmail),
+		index("session_room_guest_invites_user_id_idx").on(t.inviteeUserId),
+	]
+)
+
 export const examAttemptAnswers = createTable(
 	"exam_attempt_answers",
 	t => ({
@@ -2182,6 +2244,7 @@ export const relations = defineRelations(
 		clientProfiles,
 		enpProfiles,
 		auditEvents,
+		contractCopilotRuns,
 		complianceAccessLog,
 		complianceExports,
 		maintenanceWindows,
@@ -2217,6 +2280,7 @@ export const relations = defineRelations(
 		sessionRooms,
 		sessionMessages,
 		sessionRoomGuests,
+		sessionRoomGuestInvites,
 		registryActs,
 		dmConversations,
 		dmMessages,
@@ -2263,6 +2327,7 @@ export const relations = defineRelations(
 				from: r.users.id,
 				to: r.enpCommissions.enpUserId,
 			}),
+			contractCopilotRuns: r.many.contractCopilotRuns(),
 			issuedEnpCommissions: r.many.enpCommissions({
 				from: r.users.id,
 				to: r.enpCommissions.issuedByUserId,
@@ -2303,6 +2368,7 @@ export const relations = defineRelations(
 				from: r.subOrgs.ownerId,
 				to: r.users.id,
 			}),
+			contractCopilotRuns: r.many.contractCopilotRuns(),
 		},
 		fileObjects: {
 			subOrg: r.one.subOrgs({
@@ -2371,6 +2437,16 @@ export const relations = defineRelations(
 			}),
 			subOrg: r.one.subOrgs({
 				from: r.auditEvents.subOrgId,
+				to: r.subOrgs.id,
+			}),
+		},
+		contractCopilotRuns: {
+			user: r.one.users({
+				from: r.contractCopilotRuns.userId,
+				to: r.users.id,
+			}),
+			subOrg: r.one.subOrgs({
+				from: r.contractCopilotRuns.subOrgId,
 				to: r.subOrgs.id,
 			}),
 		},
@@ -2460,7 +2536,7 @@ export const relations = defineRelations(
 				from: r.appointments.id,
 				to: r.sessionRooms.appointmentId,
 			}),
-			quicksignProject: r.one.quicksignProjects({
+			quicksignProjects: r.many.quicksignProjects({
 				from: r.appointments.id,
 				to: r.quicksignProjects.appointmentId,
 			}),
@@ -2694,6 +2770,7 @@ export const relations = defineRelations(
 			}),
 			chatMessages: r.many.sessionMessages(),
 			guests: r.many.sessionRoomGuests(),
+			guestInvites: r.many.sessionRoomGuestInvites(),
 		},
 		sessionMessages: {
 			sessionRoom: r.one.sessionRooms({
@@ -2712,6 +2789,20 @@ export const relations = defineRelations(
 			}),
 			user: r.one.users({
 				from: r.sessionRoomGuests.userId,
+				to: r.users.id,
+			}),
+		},
+		sessionRoomGuestInvites: {
+			sessionRoom: r.one.sessionRooms({
+				from: r.sessionRoomGuestInvites.sessionRoomId,
+				to: r.sessionRooms.id,
+			}),
+			inviteeUser: r.one.users({
+				from: r.sessionRoomGuestInvites.inviteeUserId,
+				to: r.users.id,
+			}),
+			invitedBy: r.one.users({
+				from: r.sessionRoomGuestInvites.invitedByUserId,
 				to: r.users.id,
 			}),
 		},
@@ -2767,6 +2858,7 @@ export const schema = Object.assign(
 		clientProfiles,
 		enpProfiles,
 		auditEvents,
+		contractCopilotRuns,
 		complianceAccessLog,
 		complianceExports,
 		maintenanceWindows,
@@ -2802,6 +2894,7 @@ export const schema = Object.assign(
 		sessionRooms,
 		sessionMessages,
 		sessionRoomGuests,
+		sessionRoomGuestInvites,
 		registryActs,
 		dmConversations,
 		dmMessages,

@@ -1,16 +1,51 @@
 /**
  * DocOnChain `document_stamp` payload for SC electronic notarial seal.
  *
- * DocOnChain renders each `notary_info` field on fixed footer lines. Fields that are
- * not shown on the accepted seal layout must be sent as empty strings — otherwise
- * roll date, IBP date, etc. print on top of the combined lines and overlap.
- *
- * Accepted footer lines only:
- * ENP name · Roll no. · Commission no. & validity · PTR · IBP no. · Email · Address · MCLE · Mode
- *
- * DocOnChain `notary_info` keys: `email_address`, `business_address`, `MCLE_no`, `MCLE_no_date_valid`,
- * `MCLE_no_date_until`, `MCLE_no_period` (plus legacy `email` / `address` / `MCLE_no_date`).
+ * Two layouts:
+ * - `live` — REN/IEN live QuickSign and meeting sessions (latest DocOnChain seal + certificate).
+ * - `presigned` — pre-signed IEN flow (legacy compact footer; roll/IBP dates omitted).
  */
+
+/** `live` = REN/IEN plotting/signing; `presigned` = pre-signed seal application. */
+export type DoconchainStampLayout = "live" | "presigned"
+
+/** Doc./Page/Book/Series block on the live notarial seal when ENB data is known. */
+export type DoconchainNotarialBookStampFields = {
+	docNo?: string | null
+	pageNo?: string | null
+	bookNo?: string | null
+	seriesOf?: string | null
+	quanbyUrl?: string | null
+}
+
+const DEFAULT_PUBLIC_APP_URL = "https://quanbyit.com"
+
+/** Normalize NPN / roll numbers for public commission-status lookup URLs. */
+export function normalizeDoconchainCommissionLookupId(value: string, prefix: "NPN" | "RN"): string {
+	return value
+		.trim()
+		.replace(new RegExp(`^${prefix}-?`, "i"), "")
+		.toLowerCase()
+}
+
+/**
+ * Public URL encoded in DocOnChain `quanby_url` — scanned QR opens ENP commission status.
+ */
+export function buildDoconchainCommissionStatusUrl(input: {
+	publicAppUrl?: string | null
+	commissionNo: string
+	rollNo: string
+}): string {
+	const commission = str(input.commissionNo)
+	const roll = str(input.rollNo)
+	const base = (str(input.publicAppUrl) || DEFAULT_PUBLIC_APP_URL).replace(/\/$/, "")
+	if (!commission || !roll) return base
+	const params = new URLSearchParams({
+		commission,
+		roll,
+	})
+	return `${base}/verify/enp-commission?${params.toString()}`
+}
 
 export type DoconchainEnpStampRow = {
 	prefix: string | null
@@ -123,9 +158,7 @@ export function parseValidUntilFromMcleNote(value: string | null | undefined): s
 	const iso = raw.match(/valid until\s+(\d{4}-\d{2}-\d{2})/i)
 	if (iso?.[1]) return formatDcPtrOrMcleDate(new Date(`${iso[1]}T12:00:00.000Z`))
 
-	return formatDcMcleComplianceNote(raw)
-		.replace(/^valid until\s+/i, "")
-		.trim()
+	return ""
 }
 
 const MONTH_NAME_TO_INDEX: Record<string, number> = {
@@ -256,13 +289,113 @@ export function resolveDoconchainModeOfNotarization(
 	return "REN"
 }
 
+function buildLiveNotaryInfo(
+	enp: DoconchainEnpStampRow,
+	args: {
+		sealName: string
+		roll: string
+		commission: string
+		mode: string
+		mcle: DoconchainMcleStampFields
+		email: string
+		businessAddress: string
+		notarialBook?: DoconchainNotarialBookStampFields
+		publicAppUrl?: string | null
+	}
+) {
+	return {
+		type: "notary",
+		atty_name: args.sealName,
+		roll_no: args.roll,
+		roll_no_date: formatDcRollDate(enp.rollDate),
+		commission_no: args.commission,
+		commission_no_valid_until: formatDcCommissionValidUntil(enp.commissionValidUntil),
+		PTR_no: str(enp.ptrNo),
+		PTR_no_location: truncateSealField(str(enp.ptrLocation), 24),
+		PTR_no_date: formatDcPtrOrMcleDate(enp.ptrDate),
+		IBP_no: str(enp.ibpNo),
+		IBP_no_date: truncateSealField(str(enp.ibpDate), 32),
+		email_address: args.email,
+		business_address: args.businessAddress,
+		MCLE_no_period: truncateSealField(str(enp.mclePeriod), 16),
+		MCLE_no: args.mcle.MCLE_no,
+		MCLE_no_date_valid: args.mcle.MCLE_no_date_valid,
+		MCLE_no_date_until: args.mcle.MCLE_no_date_until,
+		mode_of_notarization: args.mode,
+		doc_no: str(args.notarialBook?.docNo),
+		page_no: str(args.notarialBook?.pageNo),
+		book_no: str(args.notarialBook?.bookNo),
+		series_of: str(args.notarialBook?.seriesOf),
+		quanby_url:
+			str(args.notarialBook?.quanbyUrl) ||
+			buildDoconchainCommissionStatusUrl({
+				publicAppUrl: args.publicAppUrl,
+				commissionNo: args.commission,
+				rollNo: args.roll,
+			}),
+	}
+}
+
+function buildPresignedNotaryInfo(
+	enp: DoconchainEnpStampRow,
+	args: {
+		sealName: string
+		roll: string
+		commission: string
+		mode: string
+		mcle: DoconchainMcleStampFields
+		email: string
+		businessAddress: string
+		entryNumber: string
+		notarialBook?: DoconchainNotarialBookStampFields
+		publicAppUrl?: string | null
+	}
+) {
+	return {
+		type: "notary",
+		atty_name: args.sealName,
+		roll_no: args.roll,
+		roll_no_date: "",
+		commission_no: args.commission,
+		commission_no_valid_until: formatDcCommissionValidUntil(enp.commissionValidUntil),
+		PTR_no: str(enp.ptrNo),
+		PTR_no_location: truncateSealField(str(enp.ptrLocation), 24),
+		PTR_no_date: formatDcPtrOrMcleDate(enp.ptrDate),
+		IBP_no: str(enp.ibpNo),
+		IBP_no_date: "",
+		email_address: args.email,
+		business_address: args.businessAddress,
+		email: args.email,
+		address: args.businessAddress,
+		MCLE_no_period: args.mcle.MCLE_no_period,
+		MCLE_no: args.mcle.MCLE_no,
+		MCLE_no_date: args.mcle.MCLE_no_date,
+		MCLE_no_date_valid: args.mcle.MCLE_no_date_valid,
+		MCLE_no_date_until: args.mcle.MCLE_no_date_until,
+		mode_of_notarization: args.mode,
+		entry_number: args.entryNumber,
+		notarial_entry_number: args.entryNumber,
+		quanby_url:
+			str(args.notarialBook?.quanbyUrl) ||
+			buildDoconchainCommissionStatusUrl({
+				publicAppUrl: args.publicAppUrl,
+				commissionNo: args.commission,
+				rollNo: args.roll,
+			}),
+	}
+}
+
 export function buildDoconchainDocumentStampJson(
 	enp: DoconchainEnpStampRow,
 	options?: {
 		modeOfNotarization?: string
 		sessionMode?: AppointmentSessionMode | null
-		/** ENB entry number (SC format) — embedded on the notarial seal metadata when known. */
+		/** ENB entry number (SC format) — presigned layout only. */
 		entryNumber?: string | null
+		layout?: DoconchainStampLayout
+		notarialBook?: DoconchainNotarialBookStampFields
+		/** App origin for `quanby_url` commission-status QR (live and presigned layouts). */
+		publicAppUrl?: string | null
 	}
 ): string {
 	const sealName = formatEnpSealName(enp)
@@ -276,6 +409,17 @@ export function buildDoconchainDocumentStampJson(
 	const explicit = str(options?.modeOfNotarization)
 	const mode = explicit || resolveDoconchainModeOfNotarization(options?.sessionMode)
 	const entryNumber = truncateSealField(str(options?.entryNumber), 32)
+	const layout = options?.layout ?? "presigned"
+
+	const shared = {
+		sealName,
+		roll,
+		commission,
+		mode,
+		mcle,
+		email,
+		businessAddress,
+	}
 
 	const stamp = {
 		seal: {
@@ -283,35 +427,19 @@ export function buildDoconchainDocumentStampJson(
 			enp_name: sealName,
 			enp_role_number: enpRoleNumber,
 		},
-		notary_info: {
-			type: "notary",
-			atty_name: sealName,
-			roll_no: roll,
-			/** Not on accepted seal footer — must stay empty to avoid overlapping roll line. */
-			roll_no_date: "",
-			commission_no: commission,
-			commission_no_valid_until: formatDcCommissionValidUntil(enp.commissionValidUntil),
-			PTR_no: str(enp.ptrNo),
-			PTR_no_location: truncateSealField(str(enp.ptrLocation), 24),
-			PTR_no_date: formatDcPtrOrMcleDate(enp.ptrDate),
-			IBP_no: str(enp.ibpNo),
-			/** Not on accepted seal footer — must stay empty to avoid overlapping IBP line. */
-			IBP_no_date: "",
-			/** DocOnChain ENTERPRISE_API canonical keys (footer: ENP email / business address). */
-			email_address: email,
-			business_address: businessAddress,
-			/** Legacy aliases retained for older DC portal builds. */
-			email,
-			address: businessAddress,
-			MCLE_no_period: mcle.MCLE_no_period,
-			MCLE_no: mcle.MCLE_no,
-			MCLE_no_date: mcle.MCLE_no_date,
-			MCLE_no_date_valid: mcle.MCLE_no_date_valid,
-			MCLE_no_date_until: mcle.MCLE_no_date_until,
-			mode_of_notarization: mode,
-			entry_number: entryNumber,
-			notarial_entry_number: entryNumber,
-		},
+		notary_info:
+			layout === "live"
+				? buildLiveNotaryInfo(enp, {
+						...shared,
+						notarialBook: options?.notarialBook,
+						publicAppUrl: options?.publicAppUrl,
+					})
+				: buildPresignedNotaryInfo(enp, {
+						...shared,
+						entryNumber,
+						notarialBook: options?.notarialBook,
+						publicAppUrl: options?.publicAppUrl,
+					}),
 	}
 
 	return JSON.stringify(stamp)
@@ -368,6 +496,9 @@ export function buildDoconchainStampJsonFromEnpRow(
 		modeOfNotarization?: string
 		sessionMode?: AppointmentSessionMode | null
 		entryNumber?: string | null
+		layout?: DoconchainStampLayout
+		notarialBook?: DoconchainNotarialBookStampFields
+		publicAppUrl?: string | null
 	}
 ): string {
 	return buildDoconchainDocumentStampJson(mapEnpRowToDoconchainStampRow(row), options)

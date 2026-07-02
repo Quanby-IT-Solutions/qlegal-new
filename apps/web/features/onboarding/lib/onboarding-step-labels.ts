@@ -47,7 +47,7 @@ export function onboardingCurrentSupportingCopy(
 	options?: { lmsIntegration?: boolean }
 ): string {
 	if (step === "professional_profile") {
-		return "Add your roll number, commission expiry, jurisdiction, and office address as used for Philippine ENP records."
+		return "Add your full name and phone number so we can reach you during ENP setup."
 	}
 	if (step === "certification_course") {
 		if (options?.lmsIntegration) {

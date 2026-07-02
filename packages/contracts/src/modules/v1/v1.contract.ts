@@ -8,6 +8,7 @@ import { commissionHearingsContract } from "./commission-hearings/commission-hea
 import { complianceAuditContract } from "./compliance-audit/compliance-audit.contract.js"
 import { contentFilterContract } from "./content-filter/content-filter.contract.js"
 import { contractAiContract } from "./contract-ai/contract-ai.contract.js"
+import { contractCopilotContract } from "./contract-copilot/contract-copilot.contract.js"
 import { documentReviewRequestsContract } from "./document-review-requests/document-review-requests.contract.js"
 import { emailMfaContract } from "./email-mfa/email-mfa.contract.js"
 import { emailVerificationContract } from "./email-verification/email-verification.contract.js"
@@ -55,6 +56,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		signed: signedContract,
 		message: messagesContract,
 		contractAi: contractAiContract,
+		contractCopilot: contractCopilotContract,
 		admin: adminContract,
 		contentFilter: contentFilterContract,
 		complianceAudit: complianceAuditContract,

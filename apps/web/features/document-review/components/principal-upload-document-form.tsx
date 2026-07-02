@@ -57,7 +57,7 @@ export function PrincipalUploadDocumentForm({
 
 	const [instrumentSelected, setInstrumentSelected] = React.useState("")
 	const [instrumentCustomTitle, setInstrumentCustomTitle] = React.useState("")
-	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode>("remote")
+	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(null)
 	const [signingMode, setSigningMode] = React.useState<SigningMode>("live")
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
@@ -66,16 +66,19 @@ export function PrincipalUploadDocumentForm({
 	const createMutation = useCreateDocumentReviewRequestMutation()
 
 	const title = resolveDocumentInstrumentTitle(instrumentSelected, instrumentCustomTitle)
-	const selectedMode =
-		REVIEW_SESSION_MODES.find(option => option.value === sessionMode) ?? REVIEW_SESSION_MODES[0]
+	const selectedMode = sessionMode
+		? (REVIEW_SESSION_MODES.find(option => option.value === sessionMode) ?? null)
+		: null
 	const isInPersonUpload = sessionMode === "in_person"
 	const isValid =
+		sessionMode !== null &&
 		isDocumentInstrumentSelectionValid(instrumentSelected, instrumentCustomTitle) &&
 		uploadedDocs.length > 0
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!kycVerified || !isValid || createMutation.isPending || docsUploading) return
+		if (!kycVerified || !isValid || !sessionMode || createMutation.isPending || docsUploading)
+			return
 
 		try {
 			await createMutation.mutateAsync({
@@ -127,7 +130,7 @@ export function PrincipalUploadDocumentForm({
 						<Label htmlFor="upload-session-mode">Notarization mode</Label>
 						<Select value={sessionMode} onValueChange={v => setSessionMode(v as WizardSessionMode)}>
 							<SelectTrigger id="upload-session-mode" className="w-full">
-								<SelectValue />
+								<SelectValue>{selectedMode?.label ?? "Choose notarization mode"}</SelectValue>
 							</SelectTrigger>
 							<SelectContent>
 								{REVIEW_SESSION_MODES.map(option => (
@@ -171,12 +174,14 @@ export function PrincipalUploadDocumentForm({
 						/>
 						<div className="space-y-1">
 							<Label htmlFor="upload-pre-signed" className="text-sm font-medium">
-								This document was signed before this session (pre-signed).
+								I am uploading a scanned copy of a document I already signed (pre-signed).
 							</Label>
 							<p className="text-muted-foreground text-xs leading-relaxed">
 								{isInPersonUpload
-									? "You and the notary will confirm signatures already affixed on the document, instead of signing live during QuickSign."
-									: "You and the notary will confirm signatures already affixed on the document during the remote video session, instead of live DocOnChain signing."}
+									? "I signed this document before upload and am submitting a scanned copy through Upload Document in Book Notarization. During the in-person session, my notary and I will confirm the signature already affixed on the document instead of signing live on screen."
+									: "I signed this document before upload and am submitting a scanned copy through Upload Document in Book Notarization. During the remote video session, my notary and I will confirm the signature already affixed on the document instead of signing live on screen."}{" "}
+								By checking this box, I confirm that I signed voluntarily and was not coerced,
+								threatened, or unduly influenced to sign.
 							</p>
 						</div>
 					</div>

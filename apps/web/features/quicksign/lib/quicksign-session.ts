@@ -1,10 +1,9 @@
-import type { DocumentReviewQuicksignQueue, QuicksignProject } from "@repo/contracts"
+import type { DocumentReviewQuicksignQueue, QuicksignProject, SigningMode } from "@repo/contracts"
 
 import {
 	createInitialQuickSignState,
 	type FixtureFailure,
 	type NotarizationType,
-	type PlotFieldsState,
 	type QuickSignState,
 	type SignerPayload,
 	type WitnessPayload,
@@ -34,11 +33,62 @@ function maxWizardStep(a: WizardStep, b: WizardStep): WizardStep {
 	return STEP_RANK[a] >= STEP_RANK[b] ? a : b
 }
 
-function stepFromProject(project: QuicksignProject): WizardStep {
-	if (!project.doconchainProjectUuid?.trim()) return "upload"
-	if (project.signatories.length === 0) return "assign_signer"
-	if (project.signingMode === "pre_signed" || project.plotCompletedAt) return "create_meeting"
-	return "plot_fields"
+const IEN_NON_WIZARD_STEPS: WizardStep[] = ["upload", "select_types"]
+
+/** Authoritative step for IEN document-review flows — never upload/select_types. */
+export function resolveIenReviewWizardStep(
+	project: QuicksignProject,
+	signingMode: SigningMode
+): WizardStep {
+	if (project.appointmentId) return "create_meeting"
+	if (signingMode === "pre_signed") {
+		if (!project.plotCompletedAt) return "plot_fields"
+		return "create_meeting"
+	}
+	if (!project.plotCompletedAt) return "assign_signer"
+	return "create_meeting"
+}
+
+function coalesceIenReviewWizardStep(
+	prevStep: WizardStep,
+	nextStep: WizardStep,
+	project: QuicksignProject,
+	signingMode: SigningMode,
+	ienFromReview: boolean
+): WizardStep {
+	if (!ienFromReview) return maxWizardStep(nextStep, prevStep)
+
+	const canonical = resolveIenReviewWizardStep(project, signingMode)
+	if (IEN_NON_WIZARD_STEPS.includes(prevStep) || IEN_NON_WIZARD_STEPS.includes(nextStep)) {
+		return canonical
+	}
+	if (signingMode === "pre_signed" && prevStep === "plot_fields") {
+		return canonical
+	}
+	return maxWizardStep(nextStep, prevStep)
+}
+
+function stepFromProject(project: QuicksignProject, ienFromReview: boolean): WizardStep {
+	if (project.appointmentId) return "create_meeting"
+	if (!project.doconchainProjectUuid?.trim()) {
+		if (ienFromReview && project.signingMode === "pre_signed") {
+			return "plot_fields"
+		}
+		return "upload"
+	}
+	if (project.signatories.length === 0 && project.signingMode !== "pre_signed") {
+		return "assign_signer"
+	}
+	if (ienFromReview && project.signingMode !== "pre_signed" && !project.plotCompletedAt) {
+		return "assign_signer"
+	}
+	if (ienFromReview && project.signingMode === "pre_signed" && !project.appointmentId) {
+		if (!project.plotCompletedAt) {
+			return project.doconchainProjectUuid?.trim() ? "plot_fields" : "assign_signer"
+		}
+		return "create_meeting"
+	}
+	return "create_meeting"
 }
 
 export type PersistedQuicksignSession = {
@@ -48,7 +98,6 @@ export type PersistedQuicksignSession = {
 	sessionMode?: QuickSignState["sessionMode"]
 	step?: WizardStep
 	upload?: Omit<QuickSignState["upload"], "file">
-	plotFields?: PlotFieldsState
 	signer?: SignerPayload
 	witnesses?: WitnessPayload[]
 	documentTypeIds?: string[]
@@ -114,7 +163,6 @@ export function savePersistedQuicksignSession(state: QuickSignState): void {
 			fileName: state.upload.fileName,
 			notarizationType: state.upload.notarizationType,
 		},
-		plotFields: state.plotFields,
 		signer: state.signer,
 		witnesses: state.witnesses,
 		documentTypeIds: state.documentTypeIds,
@@ -165,14 +213,14 @@ export function deriveWizardStepFromProject(
 ): WizardStep {
 	if (project.appointmentId) return "create_meeting"
 
-	let step = stepFromProject(project)
+	const ienFromReview = Boolean(
+		persisted?.projectId === project.id && (persisted.ienFromReview || persisted.reviewQueue)
+	)
+	let step = stepFromProject(project, ienFromReview)
 	if (persisted?.projectId !== project.id) return step
 
 	if (persisted.step) {
 		step = maxWizardStep(step, persisted.step)
-	}
-	if (persisted.plotFields?.confirmed && step === "plot_fields") {
-		step = "create_meeting"
 	}
 	return step
 }
@@ -207,7 +255,8 @@ function signerPayloadFromSignatory(
 export function buildQuickSignStateFromProject(
 	project: QuicksignProject,
 	persisted: PersistedQuicksignSession | null,
-	fixtureFailure: FixtureFailure
+	fixtureFailure: FixtureFailure,
+	options?: { ienFromReview?: boolean }
 ): QuickSignState {
 	const initial = createInitialQuickSignState()
 	const principalSignatory =
@@ -229,28 +278,15 @@ export function buildQuickSignStateFromProject(
 		Boolean(project.appointmentId) || (samePersisted && Boolean(persisted?.meetingCreated))
 
 	const ienFromReview =
-		samePersisted && (persisted.ienFromReview || persisted.reviewQueue) ? true : false
+		options?.ienFromReview === true ||
+		(samePersisted && (persisted.ienFromReview || persisted.reviewQueue) ? true : false)
 
-	const isPreSignedReview = ienFromReview && project.signingMode === "pre_signed"
+	const signingMode = project.signingMode
+	const isPreSignedReview = ienFromReview && signingMode === "pre_signed"
 
-	let step = deriveWizardStepFromProject(project, persisted)
-	if (
-		isPreSignedReview &&
-		project.doconchainProjectUuid?.trim() &&
-		project.signatories.length > 0
-	) {
-		step = "create_meeting"
-	} else if (
-		ienFromReview &&
-		project.doconchainProjectUuid?.trim() &&
-		project.signatories.length > 0 &&
-		!project.plotCompletedAt &&
-		step !== "create_meeting"
-	) {
-		step = maxWizardStep("assign_signer", step)
-	} else if (ienFromReview && project.plotCompletedAt) {
-		step = "create_meeting"
-	}
+	const step = ienFromReview
+		? resolveIenReviewWizardStep(project, signingMode)
+		: deriveWizardStepFromProject(project, persisted)
 
 	return {
 		...initial,
@@ -279,27 +315,11 @@ export function buildQuickSignStateFromProject(
 		signer: usePersistedSigner ? { ...signerFromDb, ...persisted!.signer } : signerFromDb,
 		witnesses:
 			samePersisted && persisted?.witnesses?.length ? persisted.witnesses : witnessesFromDb,
-		signerAdded: Boolean(principalSignatory),
+		signerAdded: isPreSignedReview || Boolean(principalSignatory),
 		documentTypeIds:
 			samePersisted && persisted?.documentTypeIds?.length
 				? persisted.documentTypeIds
 				: projectDocumentTypeIds,
-		plotFields:
-			samePersisted && persisted.plotFields
-				? {
-						plotterOpened: persisted.plotFields.plotterOpened ?? false,
-						confirmed:
-							persisted.plotFields.confirmed ??
-							Boolean(project.plotCompletedAt || isPreSignedReview),
-						enpAlreadyPlotted:
-							persisted.plotFields.enpAlreadyPlotted ??
-							Boolean(project.plotCompletedAt || isPreSignedReview),
-					}
-				: {
-						plotterOpened: false,
-						confirmed: Boolean(project.plotCompletedAt || isPreSignedReview),
-						enpAlreadyPlotted: Boolean(project.plotCompletedAt || isPreSignedReview),
-					},
 		meetingCreated,
 		meeting: samePersisted && persisted.meeting ? persisted.meeting : initial.meeting,
 		clientJoinLink: samePersisted ? (persisted.clientJoinLink ?? "") : "",
@@ -312,7 +332,6 @@ export function buildQuickSignStateFromProject(
 			project.appointmentId ?? (samePersisted ? (persisted.appointmentId ?? null) : null),
 		signingComplete:
 			project.signingComplete === true ||
-			(isPreSignedReview && Boolean(project.appointmentId)) ||
 			(samePersisted ? (persisted.signingComplete ?? false) : false),
 		registrySynced:
 			project.registrySynced === true ||
@@ -333,7 +352,13 @@ export function mergeQuickSignStateFromProject(
 
 	return {
 		...next,
-		step: maxWizardStep(next.step, prev.step),
+		step: coalesceIenReviewWizardStep(
+			prev.step,
+			next.step,
+			project,
+			prev.signingMode || next.signingMode,
+			prev.ienFromReview || next.ienFromReview
+		),
 		isLoading: prev.isLoading,
 		error: prev.error,
 		errorCode: prev.errorCode,
@@ -355,13 +380,13 @@ export function mergeQuickSignStateFromProject(
 			prev.signer.email.trim() || prev.signer.firstName.trim() || prev.signer.lastName.trim()
 				? prev.signer
 				: next.signer,
-		witnesses: prev.witnesses.length ? prev.witnesses : next.witnesses,
+		witnesses:
+			prev.projectId !== project.id
+				? next.witnesses
+				: prev.witnesses.length
+					? prev.witnesses
+					: next.witnesses,
 		documentTypeIds: prev.documentTypeIds.length ? prev.documentTypeIds : next.documentTypeIds,
-		plotFields: {
-			plotterOpened: prev.plotFields.plotterOpened || next.plotFields.plotterOpened,
-			confirmed: prev.plotFields.confirmed || next.plotFields.confirmed,
-			enpAlreadyPlotted: prev.plotFields.enpAlreadyPlotted || next.plotFields.enpAlreadyPlotted,
-		},
 	}
 }
 

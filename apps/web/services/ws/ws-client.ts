@@ -5,6 +5,7 @@ import { io, type Socket } from "socket.io-client"
 import type {
 	CommissionHearingChatMessage,
 	MeetingEnbSigningWsEvent,
+	MeetingSigningWsEvent,
 	SessionChatMessage,
 	SessionRecordingNotice,
 } from "@repo/contracts"
@@ -60,6 +61,8 @@ export type QlegalServerToClientEvents = {
 	"session:recording-notice": (payload: SessionRecordingNotice) => void
 	/** LiveKit session room: ENB principal e-sign phase updated */
 	"session:enb-signing": (payload: MeetingEnbSigningWsEvent) => void
+	/** Live session: document signing order or signer status changed */
+	"session:meeting-signing-updated": (payload: MeetingSigningWsEvent) => void
 	/** Commission hearing room: ENA opened the hearing */
 	"commission-hearing:opened": (payload: { hearingRoomId: string }) => void
 	/** Commission hearing room: ENA ended the hearing */
@@ -96,6 +99,8 @@ const qlegalEventHandlers = new Map<
 	Set<(payload: unknown) => void>
 >()
 let bufferedRecordingNotice: SessionRecordingNotice | null = null
+let activeRealtimeLeases = 0
+let destroyTimer: number | null = null
 
 function logWsLifecycle(message: string, detail: unknown): void {
 	if (env.NODE_ENV !== "development") {
@@ -111,10 +116,15 @@ function backendOrigin(): string {
 	if (env.NEXT_PUBLIC_WS_ORIGIN) {
 		return env.NEXT_PUBLIC_WS_ORIGIN.replace(/\/$/, "")
 	}
+	const appOrigin =
+		typeof window !== "undefined"
+			? window.location.origin.replace(/\/$/, "")
+			: env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "")
+
 	// Default: same-origin. Next.js rewrites proxy `/socket.io/*` to the Nest backend.
 	// This avoids hardcoding ports (your backend might run on :3080, not :3000).
-	if (typeof window !== "undefined") {
-		return window.location.origin.replace(/\/$/, "")
+	if (appOrigin) {
+		return appOrigin
 	}
 
 	// Fallback for non-browser contexts (should not happen because this module is `"use client"`).
@@ -190,6 +200,8 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("document-review:updated")
 	forward("session:chat")
 	forward("session:recording-notice")
+	forward("session:enb-signing")
+	forward("session:meeting-signing-updated")
 	forward("commission-hearing:opened")
 	forward("commission-hearing:ended")
 	forward("commission-hearing:decided")
@@ -207,6 +219,33 @@ export function ensureQlegalSocketConnected(): void {
 	const client = getQlegalSocket()
 	if (!client.connected) {
 		client.connect()
+	}
+}
+
+export function acquireQlegalSocketConnection(): () => void {
+	activeRealtimeLeases += 1
+	if (destroyTimer) {
+		window.clearTimeout(destroyTimer)
+		destroyTimer = null
+	}
+	ensureQlegalSocketConnected()
+
+	let released = false
+	return () => {
+		if (released) {
+			return
+		}
+		released = true
+		activeRealtimeLeases = Math.max(0, activeRealtimeLeases - 1)
+		if (activeRealtimeLeases > 0 || destroyTimer) {
+			return
+		}
+		destroyTimer = window.setTimeout(() => {
+			destroyTimer = null
+			if (activeRealtimeLeases === 0) {
+				destroyQlegalSocket()
+			}
+		}, 500)
 	}
 }
 
@@ -274,6 +313,11 @@ export function leaveSessionRoom(roomId: string): void {
 }
 
 export function destroyQlegalSocket(): void {
+	activeRealtimeLeases = 0
+	if (destroyTimer) {
+		window.clearTimeout(destroyTimer)
+		destroyTimer = null
+	}
 	if (!socket) {
 		return
 	}
@@ -282,6 +326,7 @@ export function destroyQlegalSocket(): void {
 	socket = null
 	qlegalEventHandlers.clear()
 	bufferedRecordingNotice = null
+	joinedSessionRooms.clear()
 }
 
 export function subscribeQlegalEvent<K extends keyof QlegalServerToClientEvents>(

@@ -22,14 +22,12 @@ import {
 	isLmsCertificateDownloadAvailable,
 } from "@/features/integration/lib/lms-certificate-download"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
-import {
-	isNotarialCredentialsComplete,
-} from "@/features/profile/lib/notarial-credentials-complete"
+import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
 
 import { EditableCard } from "./editable-card"
-import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
 import { EnpDocumentTypesCard } from "./enp-document-types-card"
+import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
 import { IdentityVerificationCard } from "./identity-verification-card"
 import { NotarialFieldLabel } from "./notarial-field-label"
 

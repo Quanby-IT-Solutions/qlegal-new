@@ -13,6 +13,8 @@ import {
 	DocumentReviewRequestSchema,
 	EnsureDocumentReviewQuoteAppointmentResponseSchema,
 	EnsureDocumentReviewQuoteAppointmentSchema,
+	PrepareDocumentReviewQuicksignSigningResponseSchema,
+	PrepareDocumentReviewQuicksignSigningSchema,
 	RejectDocumentReviewRequestSchema,
 	SendDocumentReviewQuoteSchema,
 } from "./document-review-requests.schema.js"
@@ -107,6 +109,17 @@ export const documentReviewRequestsContract = {
 		})
 		.input(DocumentReviewRequestIdSchema)
 		.output(AdvanceDocumentReviewQuicksignResponseSchema),
+
+	prepareQuicksignSigning: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/prepare-quicksign-signing",
+			summary:
+				"IEN QuickSign: bootstrap and/or initiate DocOnChain signing projects before plotting (one document or entire review queue)",
+			tags: ["Document Review Requests"],
+		})
+		.input(PrepareDocumentReviewQuicksignSigningSchema)
+		.output(PrepareDocumentReviewQuicksignSigningResponseSchema),
 
 	reject: oc
 		.route({

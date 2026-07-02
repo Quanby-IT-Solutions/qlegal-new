@@ -1,0 +1,263 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+
+import type { QuicksignProject } from "@repo/contracts"
+
+import { createInitialQuickSignState, type QuickSignState } from "./fixtures"
+import {
+	buildQuickSignStateFromProject,
+	clearPersistedQuicksignSession,
+	deriveWizardStepFromProject,
+	isResumableQuicksignProject,
+	loadPersistedQuicksignSession,
+	mergeQuickSignStateFromProject,
+	pickResumableProject,
+	resolveIenReviewWizardStep,
+	savePersistedQuicksignSession,
+	type PersistedQuicksignSession,
+} from "./quicksign-session"
+
+const STORAGE_KEY = "qlegal-quicksign-wizard-session:v2"
+
+function stubProject(overrides: Partial<QuicksignProject> = {}): QuicksignProject {
+	return {
+		id: "246b67bc-67cc-41cb-825c-49f457e26e16",
+		title: "Affidavit of Loss",
+		description: "QuickSign · jurat",
+		status: "draft",
+		signingMode: "live",
+		sessionMode: "in_person",
+		documentFileId: "file-1",
+		doconchainProjectUuid: "dc-uuid",
+		appointmentId: null,
+		plotCompletedAt: null,
+		signatories: [
+			{ email: "principal@example.com", name: "Jane Doe", role: "principal", signedAt: null },
+			{ email: "witness@example.com", name: "John Smith", role: "witness", signedAt: null },
+		],
+		documentTypes: [{ id: "type-1", name: "Affidavit" }],
+		signingComplete: false,
+		registrySynced: false,
+		...overrides,
+	} as QuicksignProject
+}
+
+describe("resolveIenReviewWizardStep", () => {
+	it("routes pre-signed review without plot to plot_fields", () => {
+		expect(
+			resolveIenReviewWizardStep(stubProject({ doconchainProjectUuid: null }), "pre_signed")
+		).toBe("plot_fields")
+	})
+
+	it("routes pre-signed review with DC uuid but no plot to plot_fields", () => {
+		expect(resolveIenReviewWizardStep(stubProject(), "pre_signed")).toBe("plot_fields")
+	})
+
+	it("routes pre-signed review with plot complete to create_meeting", () => {
+		expect(
+			resolveIenReviewWizardStep(
+				stubProject({ plotCompletedAt: "2026-01-01T00:00:00.000Z" }),
+				"pre_signed"
+			)
+		).toBe("create_meeting")
+	})
+
+	it("routes live review without plot to assign_signer", () => {
+		expect(resolveIenReviewWizardStep(stubProject({ plotCompletedAt: null }), "live")).toBe(
+			"assign_signer"
+		)
+	})
+
+	it("routes live review with plot to create_meeting", () => {
+		expect(
+			resolveIenReviewWizardStep(
+				stubProject({ plotCompletedAt: "2026-01-01T00:00:00.000Z" }),
+				"live"
+			)
+		).toBe("create_meeting")
+	})
+
+	it("routes any flow with appointment to create_meeting", () => {
+		expect(resolveIenReviewWizardStep(stubProject({ appointmentId: "apt-1" }), "live")).toBe(
+			"create_meeting"
+		)
+	})
+})
+
+describe("session persistence", () => {
+	beforeEach(() => {
+		sessionStorage.clear()
+	})
+
+	afterEach(() => {
+		sessionStorage.clear()
+	})
+
+	it("returns null when nothing is stored", () => {
+		expect(loadPersistedQuicksignSession()).toBeNull()
+	})
+
+	it("round-trips wizard state through sessionStorage", () => {
+		const state = {
+			...createInitialQuickSignState(),
+			projectId: stubProject().id,
+			step: "plot_fields" as const,
+			documentTypeIds: ["type-1", ""],
+		}
+		savePersistedQuicksignSession(state)
+
+		const raw = sessionStorage.getItem(STORAGE_KEY)
+		expect(raw).toBeTruthy()
+
+		const loaded = loadPersistedQuicksignSession()
+		expect(loaded?.projectId).toBe(stubProject().id)
+		expect(loaded?.step).toBe("plot_fields")
+		expect(loaded?.documentTypeIds).toEqual(["type-1"])
+	})
+
+	it("defaults invalid persisted step to assign_signer", () => {
+		sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ step: "not-a-step", projectId: "x" }))
+		expect(loadPersistedQuicksignSession()?.step).toBe("assign_signer")
+	})
+
+	it("returns null for invalid JSON", () => {
+		sessionStorage.setItem(STORAGE_KEY, "{bad json")
+		expect(loadPersistedQuicksignSession()).toBeNull()
+	})
+
+	it("clears persisted session", () => {
+		savePersistedQuicksignSession(createInitialQuickSignState())
+		clearPersistedQuicksignSession()
+		expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull()
+	})
+})
+
+describe("isResumableQuicksignProject", () => {
+	it("rejects terminal statuses", () => {
+		expect(isResumableQuicksignProject(stubProject({ status: "completed" }))).toBe(false)
+		expect(isResumableQuicksignProject(stubProject({ status: "expired" }))).toBe(false)
+		expect(isResumableQuicksignProject(stubProject({ status: "cancelled" }))).toBe(false)
+	})
+
+	it("accepts in-progress statuses", () => {
+		expect(isResumableQuicksignProject(stubProject({ status: "draft" }))).toBe(true)
+	})
+})
+
+describe("deriveWizardStepFromProject", () => {
+	it("jumps to create_meeting when appointment exists", () => {
+		expect(deriveWizardStepFromProject(stubProject({ appointmentId: "apt-1" }))).toBe(
+			"create_meeting"
+		)
+	})
+
+	it("uses upload when doconchain uuid is missing", () => {
+		expect(deriveWizardStepFromProject(stubProject({ doconchainProjectUuid: null }))).toBe("upload")
+	})
+
+	it("respects persisted step for the same project", () => {
+		const persisted: PersistedQuicksignSession = {
+			projectId: stubProject().id,
+			step: "plot_fields",
+		}
+		expect(
+			deriveWizardStepFromProject(stubProject({ doconchainProjectUuid: null }), persisted)
+		).toBe("plot_fields")
+	})
+
+	it("uses IEN pre-signed plot_fields when continuing review without uuid", () => {
+		const persisted: PersistedQuicksignSession = {
+			projectId: stubProject().id,
+			ienFromReview: true,
+		}
+		expect(
+			deriveWizardStepFromProject(
+				stubProject({ doconchainProjectUuid: null, signingMode: "pre_signed" }),
+				persisted
+			)
+		).toBe("plot_fields")
+	})
+})
+
+describe("buildQuickSignStateFromProject", () => {
+	it("hydrates signer, witnesses, and document types from the project row", () => {
+		const state = buildQuickSignStateFromProject(stubProject(), null, "none")
+		expect(state.projectRef).toBe("QS-57E26E16")
+		expect(state.signer).toEqual({
+			email: "principal@example.com",
+			firstName: "Jane",
+			lastName: "Doe",
+		})
+		expect(state.witnesses).toEqual([
+			{ email: "witness@example.com", firstName: "John", lastName: "Smith" },
+		])
+		expect(state.documentTypeIds).toEqual(["type-1"])
+		expect(state.upload.notarizationType).toBe("jurat")
+	})
+
+	it("merges persisted signer and meeting fields for the same project", () => {
+		const persisted: PersistedQuicksignSession = {
+			projectId: stubProject().id,
+			signer: { email: "override@example.com", firstName: "Override", lastName: "Name" },
+			meetingCreated: true,
+			clientJoinLink: "https://join/client",
+			signingComplete: true,
+		}
+		const state = buildQuickSignStateFromProject(stubProject(), persisted, "none")
+		expect(state.signer.email).toBe("override@example.com")
+		expect(state.meetingCreated).toBe(true)
+		expect(state.clientJoinLink).toBe("https://join/client")
+		expect(state.signingComplete).toBe(true)
+	})
+
+	it("uses IEN review wizard step when flagged", () => {
+		const state = buildQuickSignStateFromProject(
+			stubProject({ plotCompletedAt: null, signingMode: "live" }),
+			null,
+			"none",
+			{ ienFromReview: true }
+		)
+		expect(state.step).toBe("assign_signer")
+		expect(state.ienFromReview).toBe(true)
+	})
+})
+
+describe("mergeQuickSignStateFromProject", () => {
+	it("preserves in-flight UI fields for the same project", () => {
+		const prev: QuickSignState = {
+			...buildQuickSignStateFromProject(stubProject(), null, "none"),
+			isLoading: true,
+			error: "retry later",
+			errorCode: "DC_PROJECT_EXPIRED",
+			clientJoinLink: "https://keep-me",
+			meeting: { date: "2026-07-01", time: "09:00", notes: "notes" },
+		}
+		const merged = mergeQuickSignStateFromProject(prev, stubProject(), null)
+		expect(merged.isLoading).toBe(true)
+		expect(merged.error).toBe("retry later")
+		expect(merged.clientJoinLink).toBe("https://keep-me")
+		expect(merged.meeting.date).toBe("2026-07-01")
+	})
+
+	it("replaces state when project id changes", () => {
+		const prev = buildQuickSignStateFromProject(stubProject(), null, "none")
+		const nextProject = stubProject({ id: "other-project-id" })
+		const merged = mergeQuickSignStateFromProject(prev, nextProject, null)
+		expect(merged.projectId).toBe("other-project-id")
+	})
+})
+
+describe("pickResumableProject", () => {
+	it("returns null when no resumable projects exist", () => {
+		expect(pickResumableProject([stubProject({ status: "completed" })], null)).toBeNull()
+	})
+
+	it("prefers the persisted project when still resumable", () => {
+		const projects = [stubProject({ id: "first" }), stubProject({ id: "second", title: "Second" })]
+		const persisted: PersistedQuicksignSession = { projectId: "second" }
+		expect(pickResumableProject(projects, persisted)?.id).toBe("second")
+	})
+
+	it("falls back to the first resumable project", () => {
+		expect(pickResumableProject([stubProject()], null)?.id).toBe(stubProject().id)
+	})
+})

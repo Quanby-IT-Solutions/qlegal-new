@@ -1,9 +1,9 @@
 "use client"
 
-import { PlusSignIcon, Delete02Icon } from "@hugeicons/core-free-icons"
+import { Delete02Icon, PlusSignIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { witnessAttestationApplies } from "@repo/contracts"
+import { witnessAttestationApplies, type SigningMode } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -24,6 +24,9 @@ interface StepAssignSignerProps {
 	notarizationType: NotarizationType
 	principalLocked?: boolean
 	reviewDocumentTitle?: string
+	reviewDocumentIndex?: number
+	reviewDocumentTotal?: number
+	signingMode?: SigningMode
 	error?: string | null
 	onSignerChange: (next: SignerPayload) => void
 	onWitnessesChange: (next: WitnessPayload[]) => void
@@ -37,6 +40,9 @@ export function StepAssignSigner({
 	notarizationType,
 	principalLocked = false,
 	reviewDocumentTitle,
+	reviewDocumentIndex,
+	reviewDocumentTotal,
+	signingMode = "live",
 	error = null,
 	onSignerChange,
 	onWitnessesChange,
@@ -56,12 +62,41 @@ export function StepAssignSigner({
 		onWitnessesChange(witnesses.filter((_, i) => i !== index))
 	}
 
+	const isPreSignedReview = principalLocked && signingMode === "pre_signed"
+
 	return (
 		<Card className="mx-auto max-w-lg">
 			<CardHeader>
-				<CardTitle>{principalLocked ? "Add witnesses" : "Assign signers"}</CardTitle>
+				<CardTitle>
+					{isPreSignedReview
+						? "Review document"
+						: principalLocked
+							? "Add witnesses"
+							: "Assign signers"}
+				</CardTitle>
 				<CardDescription>
-					{principalLocked ? (
+					{isPreSignedReview ? (
+						<>
+							The principal already signed{" "}
+							{reviewDocumentTitle ? (
+								<>
+									<strong>{reviewDocumentTitle}</strong>
+								</>
+							) : (
+								"this document"
+							)}{" "}
+							during review. Next you will plot notary fields, then sign as ENP to apply the seal
+							and certificate.
+							{typeof reviewDocumentIndex === "number" &&
+							typeof reviewDocumentTotal === "number" &&
+							reviewDocumentTotal > 1 ? (
+								<>
+									{" "}
+									(Document {reviewDocumentIndex} of {reviewDocumentTotal}.)
+								</>
+							) : null}
+						</>
+					) : principalLocked ? (
 						<>
 							The principal was set during document review
 							{reviewDocumentTitle ? (
@@ -70,7 +105,17 @@ export function StepAssignSigner({
 									for <strong>{reviewDocumentTitle}</strong>
 								</>
 							) : null}
-							. Add any witnesses required for this notarial act before plotting signature fields.
+							. Add any witnesses required for this document before plotting. Witnesses apply only
+							to this file — other documents in the review are configured separately.
+							{typeof reviewDocumentIndex === "number" &&
+							typeof reviewDocumentTotal === "number" &&
+							reviewDocumentTotal > 1 ? (
+								<>
+									{" "}
+									(Document {reviewDocumentIndex} of {reviewDocumentTotal}.)
+								</>
+							) : null}{" "}
+							Signing order: principal, then witness(es), then you (ENP).
 						</>
 					) : (
 						<>
@@ -139,8 +184,7 @@ export function StepAssignSigner({
 							<div>
 								<p className="text-sm font-medium">Witnesses</p>
 								<p className="text-muted-foreground text-xs">
-									Optional. Each witness needs a registered client account with this email. Plot
-									signature fields for each witness on the next step.
+									Optional. Each witness needs a registered client account with this email.
 								</p>
 							</div>
 							{witnesses.length < 2 ? (
@@ -156,10 +200,7 @@ export function StepAssignSigner({
 						) : null}
 
 						{witnesses.map((witness, index) => (
-							<div
-								key={`witness-${index}`}
-								className="bg-muted/30 space-y-3 rounded-lg border p-3"
-							>
+							<div key={`witness-${index}`} className="bg-muted/30 space-y-3 rounded-lg border p-3">
 								<div className="flex items-center justify-between gap-2">
 									<p className="text-xs font-medium">Witness {index + 1}</p>
 									<Button

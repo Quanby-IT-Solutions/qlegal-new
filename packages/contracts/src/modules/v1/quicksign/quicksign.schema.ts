@@ -13,7 +13,6 @@ export const QuicksignErrorCodeSchema = z.enum([
 	"DC_PROJECT_CREATE_FAILED",
 	"DC_PROJECT_EXPIRED",
 	"DC_SIGNER_FAILED",
-	"DC_PLOT_LINK_FAILED",
 	"DC_POPUP_BLOCKED",
 	"INVALID_STATE",
 	"FILE_NOT_ACCESSIBLE",
@@ -80,7 +79,7 @@ export const CreateQuicksignProjectSchema = z.object({
 	description: z.string().optional(),
 	documentFileId: z.string().min(1),
 	signer: QuicksignSignerInputSchema.optional(),
-	/** Optional witnesses (IEN acts that require witness attestation). Registered before plot. */
+	/** Optional witnesses (IEN acts that require witness attestation). Registered before signing. */
 	witnesses: z.array(QuicksignSignerInputSchema).max(2).optional(),
 	enpDocumentTypeIds: z.array(z.string().min(1)).min(1).max(10).optional(),
 	signingMode: SigningModeEnum.default("live").optional(),
@@ -107,11 +106,6 @@ export const QuicksignAddSignerSchema = z.object({
 export const QuicksignSetWitnessesSchema = z.object({
 	id: z.coerce.string(),
 	witnesses: z.array(QuicksignSignerInputSchema).max(2),
-})
-
-export const QuicksignPlotLinkResponseSchema = z.object({
-	plotLink: z.string().url(),
-	doconchainProjectUuid: z.string(),
 })
 
 export const QuicksignFinalizeSchema = z.object({
@@ -142,6 +136,22 @@ export const QuicksignSignerStatusSchema = z.object({
 })
 
 export const QuicksignPrincipalSignerStatusSchema = QuicksignSignerStatusSchema
+
+export const QuicksignPlotLinkResponseSchema = z.object({
+	plotLink: z.string().url(),
+	projectUuid: z.string(),
+})
+
+export const QuicksignPlotCompleteResponseSchema = z.object({
+	ok: z.literal(true),
+	plotCompletedAt: z.string(),
+})
+
+export const QuicksignApplyPresignedSealResponseSchema = z.object({
+	project: QuicksignProjectSchema,
+	/** DocOnChain viewer session for the ENP to apply notarial seal and certificate. */
+	viewerUrl: z.string().url(),
+})
 
 export const QuicksignFinalizeResponseSchema = z.object({
 	appointmentId: z.string(),

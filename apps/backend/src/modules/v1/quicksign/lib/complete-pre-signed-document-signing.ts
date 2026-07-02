@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm"
+import { and, eq, isNull, ne } from "drizzle-orm"
 
 import { meetingSignatureRequests, quicksignProjects, quicksignSigners } from "@repo/db/schema"
 
@@ -17,17 +17,18 @@ export async function completePreSignedDocumentSigning(args: {
 		.where(
 			and(
 				eq(meetingSignatureRequests.appointmentId, args.appointmentId),
-				eq(meetingSignatureRequests.documentFileObjectId, args.documentFileId)
+				eq(meetingSignatureRequests.documentFileObjectId, args.documentFileId),
+				ne(meetingSignatureRequests.status, "signed")
 			)
 		)
 
 	await db
 		.update(quicksignSigners)
 		.set({ signedAt: now, updatedAt: now })
-		.where(eq(quicksignSigners.projectId, args.projectId))
+		.where(and(eq(quicksignSigners.projectId, args.projectId), isNull(quicksignSigners.signedAt)))
 
 	await db
 		.update(quicksignProjects)
 		.set({ status: "completed", completedAt: now, updatedAt: now })
-		.where(eq(quicksignProjects.id, args.projectId))
+		.where(and(eq(quicksignProjects.id, args.projectId), ne(quicksignProjects.status, "completed")))
 }

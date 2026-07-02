@@ -14,12 +14,14 @@ export function RecordingConsentDialog({
 	open,
 	onOpenChange,
 	isStarting,
+	required = false,
 	onContinue,
 	onCancel,
 }: {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	isStarting: boolean
+	required?: boolean
 	onContinue: () => void
 	onCancel: () => void
 }) {
@@ -27,10 +29,13 @@ export function RecordingConsentDialog({
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="z-[250] max-w-md">
 				<DialogHeader>
-					<DialogTitle className="text-sm">Record this meeting?</DialogTitle>
+					<DialogTitle className="text-sm">
+						{required ? "Recording is required for this meeting" : "Record this meeting?"}
+					</DialogTitle>
 					<DialogDescription className="text-xs leading-relaxed">
-						All participants will be notified that this session is being recorded. The video file
-						will be saved to your device for your notarial record when you stop recording.
+						{required
+							? "This notarial session must be recorded. Start recording now so the session has a video record; participants will be notified and the video file will be saved to your device when you stop recording."
+							: "All participants will be notified that this session is being recorded. The video file will be saved to your device for your notarial record when you stop recording."}
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter className="gap-2 sm:justify-end">

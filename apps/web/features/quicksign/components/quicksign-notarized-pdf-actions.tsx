@@ -8,51 +8,89 @@ import { toast } from "sonner"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
+import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
 	openNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
+import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
 import { env } from "@/env"
 
 interface QuicksignNotarizedPdfActionsProps {
 	/** Prefer project-scoped URL for IEN review queues (one appointment per document). */
+
 	quicksignProjectId?: string | null
+
 	appointmentId: string
+
 	documentFileId: string
+
 	documentTitle: string
+
 	registrySynced: boolean
+
 	/** When true, show View/Download for this document. */
+
 	canAccessNotarized: boolean
+
 	/** Pre-signed uploads use the original PDF instead of a DocOnChain sealed copy. */
+
 	isPreSigned?: boolean
 }
 
 export function QuicksignNotarizedPdfActions({
 	quicksignProjectId,
+
 	appointmentId,
+
 	documentFileId,
+
 	documentTitle,
+
 	registrySynced,
+
 	canAccessNotarized,
+
 	isPreSigned = false,
 }: QuicksignNotarizedPdfActionsProps) {
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+
 	const meetingNotarizedPdfBase = `${apiBase}/v1/sessions/meetings/${appointmentId}/documents/${documentFileId}/notarized-pdf`
+
 	const projectNotarizedPdfBase = quicksignProjectId
 		? `${apiBase}/v1/quicksign/${quicksignProjectId}/notarized-pdf`
 		: null
+
 	const notarizedPdfBase = projectNotarizedPdfBase ?? meetingNotarizedPdfBase
+
 	const notarizedViewHref = notarizedPdfBase
+
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
+
 	const docName = documentTitle.trim() || "document.pdf"
+
 	const downloadName = docName.toLowerCase().endsWith(".pdf") ? docName : `${docName}.pdf`
+
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
+
+	const meetingSignersQ = useListMeetingDocumentSignersQuery(appointmentId, documentFileId, {
+		pollWhileSigning: !isPreSigned,
+	})
+
+	const signersStatusLoading = meetingSignersQ.isPending && meetingSignersQ.data === undefined
 
 	const [opening, setOpening] = React.useState(false)
 
+	// Pre-signed uploads that skip DocOnChain use the original PDF (`isPreSigned` prop).
+	// Pre-signed IEN with ENP plotting/signing still needs the seal delay after notary signs.
+	const { viewPreparing } = useNotarizedViewReadyDelay(canAccessNotarized && !isPreSigned)
+
+	const notarizedActionsBusy = opening || viewPreparing || signersStatusLoading
+
 	async function handleViewNotarizedPdf() {
 		setOpening(true)
+
 		try {
 			await openNotarizedPdfFromApiUrl(notarizedViewHref)
 		} catch (e) {
@@ -64,6 +102,7 @@ export function QuicksignNotarizedPdfActions({
 
 	async function handleDownloadNotarizedPdf() {
 		setOpening(true)
+
 		try {
 			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName)
 		} catch (e) {
@@ -82,8 +121,11 @@ export function QuicksignNotarizedPdfActions({
 						: "Syncing signature status…"
 					: isPreSigned
 						? "Pre-signed document is ready — use View or Download."
-						: "Sealed notarized PDF is ready — use View or Download."}
+						: viewPreparing
+							? "Preparing notarial seal on the PDF…"
+							: "Sealed notarized PDF is ready — use View or Download."}
 			</p>
+
 			{canAccessNotarized ? (
 				<div className="flex flex-wrap gap-2">
 					<Button
@@ -94,7 +136,7 @@ export function QuicksignNotarizedPdfActions({
 								? "Open the pre-signed document uploaded by the principal"
 								: "Sealed notarized PDF with electronic notarial certificate"
 						}
-						disabled={opening}
+						disabled={isPreSigned ? opening : notarizedActionsBusy}
 						onClick={() => void handleViewNotarizedPdf()}
 					>
 						{opening ? (
@@ -102,20 +144,27 @@ export function QuicksignNotarizedPdfActions({
 								<Spinner className="mr-1.5 size-3.5" />
 								Loading PDF…
 							</>
+						) : viewPreparing ? (
+							<>
+								<Spinner className="mr-1.5 size-3.5" />
+								Preparing seal…
+							</>
 						) : (
 							"View"
 						)}
 					</Button>
+
 					<Button
 						type="button"
 						variant="outline"
 						size="sm"
 						title="Download sealed notarized PDF"
-						disabled={opening}
+						disabled={isPreSigned ? opening : notarizedActionsBusy}
 						onClick={() => void handleDownloadNotarizedPdf()}
 					>
-						{opening ? "Downloading…" : "Download"}
+						{opening ? "Downloading…" : viewPreparing ? "Preparing seal…" : "Download"}
 					</Button>
+
 					{registrySynced ? (
 						<Link
 							href={"/registry" as Route}

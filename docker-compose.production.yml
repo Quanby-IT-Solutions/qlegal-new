@@ -1,13 +1,13 @@
 # ==========================================================
 # PRODUCTION DEPLOYMENT - EC2 behind ALB (ASG)
 # ==========================================================
-# Runs web (port 3001) and backend (port 3000) containers.
+# Runs web (port 3001) and backend (port 3100) containers.
 # ALB handles subdomain routing + SSL termination.
 # Containers bind to 0.0.0.0 so ALB health checks can reach them.
 #
-# Each app gets its own subdomain via ALB host-header rules:
-#   - turbo.quanbyit.com      → web:3001
-#   - turbo-be.quanbyit.com   → backend:3000
+# Each app gets its own subdomain via host nginx / ALB:
+#   - turbo.quanbyit.com      → edge:3001 (nginx routes / → web, /socket.io → backend)
+#   - turbo-be.quanbyit.com   → backend:3100
 #
 # This file is stored in SSM Parameter Store (base64) and
 # pulled by EC2 instances on boot via the deploy script.
@@ -15,20 +15,45 @@
 
 services:
   # ----------------------------------------------------------
+  # Edge reverse proxy (Socket.IO → Nest, everything else → Next)
+  # ----------------------------------------------------------
+  edge:
+    image: nginx:1.27-alpine
+    container_name: production-edge
+    ports:
+      - "0.0.0.0:3001:80"
+    volumes:
+      - ./docker/nginx/staging-edge.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      web:
+        condition: service_started
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  # ----------------------------------------------------------
   # Web Application (Next.js)
   # ----------------------------------------------------------
   web:
     image: ${ECR_REGISTRY}/${ECR_REPOSITORY_WEB}:${IMAGE_TAG:-latest}
     container_name: production-web
-    ports:
-      - "0.0.0.0:3001:3001"
+    expose:
+      - "3001"
     environment:
       - NODE_ENV=production
       - PORT=3001
-      - INTERNAL_API_BASE_URL=http://backend:3000/api
+      - INTERNAL_API_BASE_URL=http://backend:${BACKEND_PORT:-3100}/api
+      - BACKEND_PROXY_ORIGIN=http://backend:${BACKEND_PORT:-3100}
       - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
       - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
       - NEXT_PUBLIC_API_VERSION=${NEXT_PUBLIC_API_VERSION}
+      - NEXT_PUBLIC_WS_ORIGIN=${NEXT_PUBLIC_WS_ORIGIN:-}
     depends_on:
       backend:
         condition: service_healthy
@@ -41,10 +66,12 @@ services:
     image: ${ECR_REGISTRY}/${ECR_REPOSITORY_BACKEND}:${IMAGE_TAG:-latest}
     container_name: production-backend
     ports:
-      - "0.0.0.0:3000:3000"
+      - "0.0.0.0:${BACKEND_HOST_PORT:-3000}:${BACKEND_PORT:-3100}"
+    expose:
+      - "${BACKEND_PORT:-3100}"
     environment:
       - NODE_ENV=production
-      - PORT=3000
+      - PORT=${BACKEND_PORT:-3100}
       - DATABASE_URL=${DATABASE_URL}
       - CORS_ORIGINS=${CORS_ORIGINS}
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}
@@ -82,7 +109,7 @@ services:
           "--no-verbose",
           "--tries=1",
           "--spider",
-          "http://localhost:3000/api/v1/health",
+          "http://localhost:${BACKEND_PORT:-3100}/api/v1/health",
         ]
       interval: 30s
       timeout: 10s

@@ -74,6 +74,7 @@ function ReviewRequestFilesList({
 	fileBusy,
 	onView,
 	onDownload,
+	signingMode,
 	className,
 	compact = false,
 }: {
@@ -82,6 +83,7 @@ function ReviewRequestFilesList({
 	fileBusy: { id: string; action: "view" | "download" } | null
 	onView: (fileObjectId: string) => void
 	onDownload: (fileObjectId: string, name: string | null) => void
+	signingMode?: DocumentReviewRequest["signingMode"]
 	className?: string
 	compact?: boolean
 }) {
@@ -100,6 +102,7 @@ function ReviewRequestFilesList({
 				const isDownloadBusy = fileBusy?.id === f.fileObjectId && fileBusy.action === "download"
 				const anyBusy = fileBusy !== null
 				const showQuote = isQuoted && typeof f.feePhp === "number" && f.feePhp > 0
+				const isPreSigned = signingMode === "pre_signed"
 				return (
 					<li
 						key={f.fileObjectId}
@@ -111,6 +114,14 @@ function ReviewRequestFilesList({
 							</p>
 							<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
 								<span>{formatBytes(f.sizeBytes)}</span>
+								{isPreSigned ? (
+									<>
+										<span aria-hidden>·</span>
+										<Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-normal">
+											Pre-signed
+										</Badge>
+									</>
+								) : null}
 								{showQuote && f.notarizationType ? (
 									<>
 										<span aria-hidden>·</span>
@@ -178,8 +189,12 @@ export function DocumentReviewCard({
 		action: "view" | "download"
 	} | null>(null)
 	const [quicksignLaunchBusy, setQuicksignLaunchBusy] = React.useState(false)
+	const isNotarizationComplete = r.notarizationComplete === true
 	const isApprovedIenQuicksign =
-		r.status === "approved" && r.approvedPath === "quicksign" && Boolean(r.activeQuicksignProjectId)
+		!isNotarizationComplete &&
+		r.status === "approved" &&
+		r.approvedPath === "quicksign" &&
+		Boolean(r.activeQuicksignProjectId)
 
 	const isQuoted = r.status === "quote_sent" || (r.status === "approved" && hasQuotedFees(r))
 	const quotedTotal =
@@ -231,7 +246,12 @@ export function DocumentReviewCard({
 		(!isEnp && (r.status === "pending" || r.status === "open" || r.status === "quote_sent")) ||
 		(isEnp && (r.status === "open" || r.status === "pending")) ||
 		Boolean(isEnp && isApprovedIenQuicksign) ||
-		Boolean(r.status === "approved" && r.approvedPath === "meeting" && r.approvedAppointmentId)
+		Boolean(
+			!isNotarizationComplete &&
+			r.status === "approved" &&
+			r.approvedPath === "meeting" &&
+			r.approvedAppointmentId
+		)
 
 	const actionButtons = (
 		<>
@@ -270,29 +290,54 @@ export function DocumentReviewCard({
 					</Button>
 				</>
 			)}
-			{r.status === "approved" && r.approvedPath === "meeting" && r.approvedAppointmentId && (
-				<Link href="/appointments" className={buttonVariants({ size: "sm" })}>
-					Go to Appointments
-				</Link>
-			)}
+			{!isNotarizationComplete &&
+				r.status === "approved" &&
+				r.approvedPath === "meeting" &&
+				r.approvedAppointmentId && (
+					<Link href="/appointments?tab=sessions" className={buttonVariants({ size: "sm" })}>
+						Go to Appointments
+					</Link>
+				)}
 			{isEnp && isApprovedIenQuicksign && (
 				<Button size="sm" onClick={() => void handleOpenQuicksign()} disabled={quicksignLaunchBusy}>
-					{quicksignLaunchBusy ? "Opening…" : "Open QuickSign"}
+					{quicksignLaunchBusy ? "Opening…" : "Open IEN session"}
 				</Button>
 			)}
 		</>
 	)
 
+	const notarizationCompleteCallout = isNotarizationComplete ? (
+		<ReviewCallout className="border-green-500/30 bg-green-500/5">
+			<p className="font-medium text-green-700 dark:text-green-400">Notarization complete</p>
+			<p className="text-muted-foreground mt-0.5">
+				{r.approvedPath === "meeting"
+					? isEnp
+						? "This remote notarization session is finished. Notarized documents are available in Signed."
+						: "Your remote notarization is finished. Download your notarized documents below or from Signed."
+					: isEnp
+						? "All documents in this request have been notarized and recorded."
+						: "Your in-person notarization is finished. Download your notarized documents below or from Signed."}
+			</p>
+			{r.quicksignQueue && r.quicksignQueue.totalDocuments > 1 ? (
+				<p className="text-muted-foreground mt-1.5 text-xs">
+					{r.quicksignQueue.totalDocuments} documents notarized.
+				</p>
+			) : null}
+		</ReviewCallout>
+	) : null
+
 	const approvedQuicksignCallout =
-		r.status === "approved" && r.approvedPath === "quicksign" ? (
+		!isNotarizationComplete && r.status === "approved" && r.approvedPath === "quicksign" ? (
 			<ReviewCallout className="border-primary/20 bg-primary/5">
 				<p className="font-medium">
-					{isEnp ? "IEN quote accepted — QuickSign ready" : "Approved for in-person notarization"}
+					{isEnp ? "IEN quote accepted — session ready" : "Approved for in-person notarization"}
 				</p>
 				<p className="text-muted-foreground mt-0.5">
 					{isEnp
-						? "When the client is with you at the office, open QuickSign to plot fields and complete signing."
-						: "Visit your notary at the agreed time. They will complete signing in QuickSign."}
+						? r.signingMode === "pre_signed"
+							? "When the client is with you, open the IEN session to apply the notarial seal and finish notarization."
+							: "When the client is with you, open the IEN session to add witnesses and complete signing."
+						: "Visit your notary at the agreed time. They will complete notarization in the IEN session."}
 				</p>
 				{isEnp && r.quicksignQueue ? (
 					<p className="text-muted-foreground mt-1.5 text-xs">
@@ -310,7 +355,7 @@ export function DocumentReviewCard({
 					<div className="flex items-start justify-between gap-2">
 						<CardTitle className="line-clamp-2 text-sm leading-snug">{r.title}</CardTitle>
 						<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="shrink-0 text-[10px]">
-							{reviewStatusLabel(r.status, r.approvedPath)}
+							{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
 						</Badge>
 					</div>
 					<CardDescription className="line-clamp-2 text-xs leading-snug">
@@ -342,6 +387,7 @@ export function DocumentReviewCard({
 								files={r.files}
 								isQuoted={isQuoted}
 								fileBusy={fileBusy}
+								signingMode={r.signingMode}
 								onView={fileObjectId => void viewFile(fileObjectId)}
 								onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
 								compact={r.files.length > 3}
@@ -367,6 +413,7 @@ export function DocumentReviewCard({
 					) : null}
 
 					{approvedQuicksignCallout}
+					{notarizationCompleteCallout}
 				</CardContent>
 
 				{hasCardActions ? (
@@ -384,7 +431,7 @@ export function DocumentReviewCard({
 						<div className="flex flex-wrap items-center gap-2">
 							<h3 className="text-sm font-semibold wrap-break-word">{r.title}</h3>
 							<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="text-[10px]">
-								{reviewStatusLabel(r.status, r.approvedPath)}
+								{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
 							</Badge>
 						</div>
 						<p className="text-muted-foreground text-xs leading-snug">
@@ -444,18 +491,23 @@ export function DocumentReviewCard({
 					</ReviewCallout>
 				)}
 
-				{r.status === "approved" && r.approvedPath === "meeting" && r.approvedAppointmentId && (
-					<ReviewCallout className="border-primary/20 bg-primary/5">
-						<p className="font-medium">
-							{isEnp ? "REN meeting scheduled" : "Your REN meeting is scheduled"}
-						</p>
-						<p className="text-muted-foreground mt-0.5">
-							{r.quoteScheduledAt
-								? formatSlotIso(r.quoteScheduledAt)
-								: "Check Appointments for the session time"}
-						</p>
-					</ReviewCallout>
-				)}
+				{r.status === "approved" &&
+					!isNotarizationComplete &&
+					r.approvedPath === "meeting" &&
+					r.approvedAppointmentId && (
+						<ReviewCallout className="border-primary/20 bg-primary/5">
+							<p className="font-medium">
+								{isEnp ? "REN meeting scheduled" : "Your REN meeting is scheduled"}
+							</p>
+							<p className="text-muted-foreground mt-0.5">
+								{r.quoteScheduledAt
+									? formatSlotIso(r.quoteScheduledAt)
+									: "Check Appointments for the session time"}
+							</p>
+						</ReviewCallout>
+					)}
+
+				{notarizationCompleteCallout}
 
 				{r.status === "rejected" && r.rejectionReason && (
 					<ReviewCallout className="border-destructive/30 bg-destructive/5 text-destructive">
@@ -489,6 +541,7 @@ export function DocumentReviewCard({
 						files={r.files}
 						isQuoted={isQuoted}
 						fileBusy={fileBusy}
+						signingMode={r.signingMode}
 						onView={fileObjectId => void viewFile(fileObjectId)}
 						onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
 					/>

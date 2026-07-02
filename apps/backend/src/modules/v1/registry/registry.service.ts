@@ -35,6 +35,8 @@ import {
 	type DecideEnbAccessRequest,
 	type EnbAccessRequest,
 	type EnbEntryLookupResult,
+	type EnpMonthlyActCount,
+	type EnpRegistryStats,
 	type FinalizeSessionDraftInput,
 	type GrantedEnbScopedEntry,
 	type LookupEnbEntryForAccess,
@@ -244,11 +246,13 @@ function formatEnpPartyName(row: {
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
 const MEETING_DC_DEDUPE_PREFIX = "qlegal-dc:"
 const MEETING_DC_CODE_PREFIX = "qlegal-dc-code:"
+const MEETING_SIGNING_MODE_PREFIX = "qlegal-mode:"
 
 function registryActDescription(
 	doconchainProjectUuid: string,
 	fileObjectId: string,
-	doconchainDocumentCode?: string | null
+	doconchainDocumentCode?: string | null,
+	signingMode?: "live" | "pre_signed" | null
 ): string {
 	const parts = [
 		`${MEETING_DC_DEDUPE_PREFIX}${doconchainProjectUuid.trim()}`,
@@ -256,6 +260,9 @@ function registryActDescription(
 	]
 	const code = doconchainDocumentCode?.trim()
 	if (code) parts.push(`${MEETING_DC_CODE_PREFIX}${code}`)
+	if (signingMode === "pre_signed") {
+		parts.push(`${MEETING_SIGNING_MODE_PREFIX}pre_signed`)
+	}
 	return parts.join("|")
 }
 
@@ -263,13 +270,20 @@ function parseRegistryActDescription(description: string | null | undefined): {
 	documentFileObjectId: string | null
 	doconchainProjectUuid: string | null
 	doconchainDocumentCode: string | null
+	signingMode: "live" | "pre_signed" | null
 } {
 	if (!description?.trim()) {
-		return { documentFileObjectId: null, doconchainProjectUuid: null, doconchainDocumentCode: null }
+		return {
+			documentFileObjectId: null,
+			doconchainProjectUuid: null,
+			doconchainDocumentCode: null,
+			signingMode: null,
+		}
 	}
 	let documentFileObjectId: string | null = null
 	let doconchainProjectUuid: string | null = null
 	let doconchainDocumentCode: string | null = null
+	let signingMode: "live" | "pre_signed" | null = null
 
 	const segments = description.includes("|") ? description.split("|") : [description]
 	for (const part of segments) {
@@ -281,10 +295,13 @@ function parseRegistryActDescription(description: string | null | undefined): {
 			doconchainDocumentCode = segment.slice(MEETING_DC_CODE_PREFIX.length).trim() || null
 		} else if (segment.startsWith(MEETING_DC_DEDUPE_PREFIX)) {
 			doconchainProjectUuid = segment.slice(MEETING_DC_DEDUPE_PREFIX.length).trim() || null
+		} else if (segment.startsWith(MEETING_SIGNING_MODE_PREFIX)) {
+			const mode = segment.slice(MEETING_SIGNING_MODE_PREFIX.length).trim()
+			if (mode === "pre_signed" || mode === "live") signingMode = mode
 		}
 	}
 
-	return { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode }
+	return { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode, signingMode }
 }
 
 function mergeDocumentCodeIntoDescription(
@@ -339,7 +356,7 @@ function rowToAct(
 	appointmentPurpose: string | null = null
 ): RegistryAct {
 	const parties = row.parties as { name: string; role: string }[]
-	const { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode } =
+	const { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode, signingMode } =
 		parseRegistryActDescription(row.description)
 
 	return {
@@ -366,6 +383,7 @@ function rowToAct(
 		appointmentId: row.appointmentId ?? null,
 		appointmentPurpose: appointmentPurpose?.trim() || null,
 		sessionMode,
+		signingMode,
 		bookNo: row.bookNo ?? null,
 		pageNo: row.pageNo ?? null,
 		feePhp: row.feePhp ?? null,
@@ -377,6 +395,27 @@ function rowToAct(
 		createdAt: row.createdAt,
 		updatedAt: row.updatedAt,
 	}
+}
+
+export function buildLastSixMonthsActCounts(
+	now: Date,
+	rows: { monthStart: Date; count: number }[]
+): EnpMonthlyActCount[] {
+	const byKey = new Map<string, number>()
+	for (const row of rows) {
+		const d = new Date(row.monthStart)
+		const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+		byKey.set(key, Number(row.count))
+	}
+
+	const result: EnpMonthlyActCount[] = []
+	for (let i = 5; i >= 0; i--) {
+		const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+		const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+		const label = new Intl.DateTimeFormat("en-US", { month: "short" }).format(d)
+		result.push({ monthKey, label, count: byKey.get(monthKey) ?? 0 })
+	}
+	return result
 }
 
 @Injectable()
@@ -427,18 +466,23 @@ export class RegistryService {
 	private resolveExecutedAt(
 		project: typeof quicksignProjects.$inferSelect,
 		signers: (typeof quicksignSigners.$inferSelect)[],
-		meetingRows: { signedAt: Date | null }[]
+		meetingRows: { signedAt: Date | null; status: string }[],
+		meetingEndedAt?: Date
 	): Date {
-		let best = project.completedAt ?? null
+		let best: Date | null = project.completedAt ?? null
 		for (const r of meetingRows) {
-			if (!r.signedAt) continue
+			if (r.status !== "signed" || !r.signedAt) continue
 			if (!best || r.signedAt > best) best = r.signedAt
 		}
 		for (const s of signers) {
 			if (!s.signedAt) continue
 			if (!best || s.signedAt > best) best = s.signedAt
 		}
-		return best ?? new Date()
+		const allMeetingSigned = meetingRows.length > 0 && meetingRows.every(r => r.status === "signed")
+		if (allMeetingSigned && meetingEndedAt) {
+			if (!best || meetingEndedAt > best) best = meetingEndedAt
+		}
+		return best ?? meetingEndedAt ?? new Date()
 	}
 
 	private async resolveProjectSigningModeForRegistry(
@@ -528,7 +572,10 @@ export class RegistryService {
 				.select({ id: registryActs.id })
 				.from(registryActs)
 				.where(
-					and(eq(registryActs.enpUserId, args.enpUserId), like(registryActs.description, `%${marker}%`))
+					and(
+						eq(registryActs.enpUserId, args.enpUserId),
+						like(registryActs.description, `%${marker}%`)
+					)
 				)
 				.limit(1)
 			if (!act) {
@@ -545,7 +592,7 @@ export class RegistryService {
 		projectId: string
 		project: typeof quicksignProjects.$inferSelect
 		signers: (typeof quicksignSigners.$inferSelect)[]
-		meetingRows: { signedAt: Date | null }[]
+		meetingRows: { signedAt: Date | null; status: string }[]
 		meetingEndedAt: Date
 	}): Promise<Date> {
 		const [reviewCtx] = await db
@@ -563,7 +610,12 @@ export class RegistryService {
 			.limit(1)
 
 		if (!reviewCtx) {
-			return this.resolveExecutedAt(args.project, args.signers, args.meetingRows)
+			return this.resolveExecutedAt(
+				args.project,
+				args.signers,
+				args.meetingRows,
+				args.meetingEndedAt
+			)
 		}
 
 		const base = reviewCtx.reviewUpdatedAt ?? reviewCtx.reviewCreatedAt ?? args.meetingEndedAt
@@ -709,6 +761,8 @@ export class RegistryService {
 		allowDuringActiveSession?: boolean
 		/** When true, treat all meeting signers as signed even if DocOnChain status still lags. */
 		allowWhenMeetingSignaturesComplete?: boolean
+		/** When true, create registry acts once at least one principal has signed (staggered REN/IEN sessions). */
+		allowPartialMeetingSignatures?: boolean
 	}): Promise<{ created: number; skipped: number }> {
 		const meetingEndedAt = args.meetingEndedAt ?? new Date()
 		let created = 0
@@ -862,20 +916,6 @@ export class RegistryService {
 				}
 
 				const fileDedupeMarker = `${MEETING_FILE_DEDUPE_PREFIX}${link.fileObjectId}`
-				const [existingForMeeting] = await db
-					.select({ id: registryActs.id })
-					.from(registryActs)
-					.where(
-						and(
-							eq(registryActs.appointmentId, args.appointmentId),
-							like(registryActs.description, `%${fileDedupeMarker}%`)
-						)
-					)
-					.limit(1)
-				if (existingForMeeting) {
-					skipped++
-					continue
-				}
 
 				const isPreSignedProject = project.signingMode === "pre_signed"
 				if (!isPreSignedProject && projectUuid) {
@@ -903,12 +943,16 @@ export class RegistryService {
 				)
 				const meetingSignaturesComplete =
 					meetingRows.length > 0 && meetingRows.every(r => r.status === "signed")
+				const meetingHasSignedPrincipal = meetingRows.some(
+					r => r.signerRole === "principal" && r.status === "signed"
+				)
 				const isPreSigned = project.signingMode === "pre_signed"
 				const dcCompleted = dcDetails ? isDoconchainProjectCompleted(dcDetails) : false
 				if (
 					!isPreSigned &&
 					!dcCompleted &&
-					!(args.allowWhenMeetingSignaturesComplete && meetingSignaturesComplete)
+					!(args.allowWhenMeetingSignaturesComplete && meetingSignaturesComplete) &&
+					!(args.allowPartialMeetingSignatures && meetingHasSignedPrincipal)
 				) {
 					skipped++
 					this.log.debug(
@@ -961,6 +1005,32 @@ export class RegistryService {
 					meetingEndedAt,
 				})
 
+				const [existingForMeeting] = await db
+					.select({ id: registryActs.id })
+					.from(registryActs)
+					.where(
+						and(
+							eq(registryActs.appointmentId, args.appointmentId),
+							like(registryActs.description, `%${fileDedupeMarker}%`)
+						)
+					)
+					.limit(1)
+				if (existingForMeeting) {
+					const refreshNow = new Date()
+					await db
+						.update(registryActs)
+						.set({
+							executedAt,
+							parties,
+							title: titleBase,
+							feePhp,
+							updatedAt: refreshNow,
+						})
+						.where(eq(registryActs.id, existingForMeeting.id))
+					skipped++
+					continue
+				}
+
 				let doconchainDocumentCode: string | null = null
 				try {
 					doconchainDocumentCode = await this.dc.fetchVaultDocumentCode({
@@ -987,7 +1057,8 @@ export class RegistryService {
 					description: registryActDescription(
 						projectUuid,
 						link.fileObjectId,
-						doconchainDocumentCode
+						doconchainDocumentCode,
+						isPreSignedProject ? "pre_signed" : null
 					),
 				})
 			}
@@ -1109,7 +1180,55 @@ export class RegistryService {
 		})
 	}
 
+	/** Re-sync recent meeting registry rows so executedAt reflects the latest signature, not the first partial sign. */
+	private async refreshRecentRegistryExecutedDates(enpUserId: string): Promise<void> {
+		const cutoff = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000)
+		const recentAppointments = await db
+			.selectDistinct({ appointmentId: registryActs.appointmentId })
+			.from(registryActs)
+			.where(
+				and(
+					eq(registryActs.enpUserId, enpUserId),
+					isNotNull(registryActs.appointmentId),
+					gte(registryActs.createdAt, cutoff)
+				)
+			)
+			.limit(8)
+
+		for (const { appointmentId } of recentAppointments) {
+			if (!appointmentId) continue
+			const [apt] = await db
+				.select({
+					id: appointments.id,
+					enpUserId: appointments.enpUserId,
+					status: appointments.status,
+					updatedAt: appointments.updatedAt,
+				})
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			if (!apt || apt.enpUserId !== enpUserId) continue
+			try {
+				await this.syncActsFromEndedMeeting({
+					appointmentId: apt.id,
+					enpUserId,
+					meetingEndedAt: apt.status === "ended" ? apt.updatedAt : new Date(),
+					allowDuringActiveSession: apt.status !== "ended",
+					allowWhenMeetingSignaturesComplete: true,
+					allowPartialMeetingSignatures: true,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.debug(
+					`Registry executedAt refresh skipped for appointment ${appointmentId}: ${msg.slice(0, 160)}`
+				)
+			}
+		}
+	}
+
 	async findAllForEnp(enpUserId: string): Promise<RegistryAct[]> {
+		await this.refreshRecentRegistryExecutedDates(enpUserId)
+
 		const rows = await db
 			.select({
 				row: registryActs,
@@ -1138,7 +1257,80 @@ export class RegistryService {
 			withLocations,
 			this.hypervergeKycLogs
 		)
-		return this.attachEnbAccessRequests(enpUserId, withIdentityEvidence)
+		const withSigningModes = await this.attachSigningModes(withIdentityEvidence)
+		return this.attachEnbAccessRequests(enpUserId, withSigningModes)
+	}
+
+	async getStatsForEnp(enpUserId: string): Promise<EnpRegistryStats> {
+		const now = new Date()
+		const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+		const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1)
+		const visibilityWhere = and(
+			eq(registryActs.enpUserId, enpUserId),
+			eq(registryActs.completionStatus, "completed"),
+			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended"))
+		)
+		const pendingScWhere = and(
+			eq(registryActs.enpUserId, enpUserId),
+			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended")),
+			inArray(registryActs.scStatus, [
+				"draft",
+				"pending_upload",
+				"uploaded",
+				"pending_review",
+				"sync_failed",
+				"rejected",
+			])
+		)
+		const syncedWhere = and(
+			eq(registryActs.enpUserId, enpUserId),
+			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended")),
+			inArray(registryActs.scStatus, ["synced", "approved"])
+		)
+
+		const countActs = (where: ReturnType<typeof and>) =>
+			db
+				.select({ n: count() })
+				.from(registryActs)
+				.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
+				.where(where)
+
+		const monthlyRows = await db
+			.select({
+				monthStart: sql<Date>`date_trunc('month', ${registryActs.executedAt})`,
+				count: count(),
+			})
+			.from(registryActs)
+			.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
+			.where(and(visibilityWhere, gte(registryActs.executedAt, sixMonthsAgo)))
+			.groupBy(sql`date_trunc('month', ${registryActs.executedAt})`)
+			.orderBy(sql`date_trunc('month', ${registryActs.executedAt})`)
+
+		const [totalRow, monthRow, pendingRow, syncedRow] = await Promise.all([
+			countActs(visibilityWhere),
+			countActs(and(visibilityWhere, gte(registryActs.executedAt, monthStart))),
+			countActs(pendingScWhere),
+			countActs(syncedWhere),
+		])
+
+		const currentBookLabel = new Intl.DateTimeFormat("en-US", {
+			month: "long",
+			year: "numeric",
+		}).format(now)
+
+		const actsByMonth = buildLastSixMonthsActCounts(now, monthlyRows)
+
+		return {
+			totalActs: Number(totalRow[0]?.n ?? 0),
+			actsThisMonth: Number(monthRow[0]?.n ?? 0),
+			pendingScSync: Number(pendingRow[0]?.n ?? 0),
+			currentBookLabel,
+			actsByMonth,
+			scSyncBreakdown: {
+				synced: Number(syncedRow[0]?.n ?? 0),
+				pending: Number(pendingRow[0]?.n ?? 0),
+			},
+		}
 	}
 
 	private async attachEnbAccessRequests(
@@ -1194,7 +1386,53 @@ export class RegistryService {
 		const [withAccess] = await this.attachEnbAccessRequests(enpUserId, [
 			withIdentity ?? withLocationBase,
 		])
-		return withAccess ?? withIdentity ?? withLocationBase
+		const enriched = withAccess ?? withIdentity ?? withLocationBase
+		const [withSigningMode] = await this.attachSigningModes([enriched])
+		return withSigningMode ?? enriched
+	}
+
+	private async attachSigningModes(acts: RegistryAct[]): Promise<RegistryAct[]> {
+		const fileIds = [
+			...new Set(
+				acts.map(a => a.documentFileObjectId?.trim()).filter((id): id is string => Boolean(id))
+			),
+		]
+		if (!fileIds.length) return acts
+
+		const enpIds = [...new Set(acts.map(a => a.enpId))]
+		const rows = await db
+			.select({
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
+				enpUserId: quicksignProjects.enpUserId,
+				signingMode: quicksignProjects.signingMode,
+			})
+			.from(quicksignProjects)
+			.where(
+				and(
+					inArray(quicksignProjects.documentFileObjectId, fileIds),
+					inArray(quicksignProjects.enpUserId, enpIds)
+				)
+			)
+			.orderBy(desc(quicksignProjects.createdAt))
+
+		const modeByKey = new Map<string, "live" | "pre_signed">()
+		for (const row of rows) {
+			const fileId = row.documentFileObjectId?.trim()
+			if (!fileId || !row.signingMode) continue
+			const key = `${row.enpUserId}:${fileId}`
+			if (!modeByKey.has(key)) {
+				modeByKey.set(key, row.signingMode as "live" | "pre_signed")
+			}
+		}
+
+		return acts.map(act => {
+			if (act.signingMode === "pre_signed") return act
+			const fileId = act.documentFileObjectId?.trim()
+			if (!fileId) return act
+			const mode = modeByKey.get(`${act.enpId}:${fileId}`)
+			if (mode !== "pre_signed") return act
+			return { ...act, signingMode: "pre_signed" }
+		})
 	}
 
 	private async attachNotarizationLocations(acts: RegistryAct[]): Promise<RegistryAct[]> {
@@ -1564,6 +1802,7 @@ export class RegistryService {
 
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
+			fetchFromDoconchain: opts?.download === true,
 		})
 	}
 

@@ -162,6 +162,10 @@ jest.mock("@/services/doconchain/generate-sign-link", () => ({
 	generateDoconchainSignLink: jest.fn().mockResolvedValue("https://app.test/sign"),
 }))
 
+jest.mock("@/services/doconchain/generate-plot-link", () => ({
+	generateDoconchainPlotLink: jest.fn().mockResolvedValue("https://app.test/plot"),
+}))
+
 jest.mock("@/services/email/email-adapter", () => ({
 	EMAIL_ADAPTER: Symbol("EMAIL_ADAPTER"),
 }))
@@ -288,6 +292,7 @@ function createService() {
 	}
 	const meetingSigners = {
 		setMeetingDocumentSigners: jest.fn().mockResolvedValue(undefined),
+		ensureMeetingSignatureRequestsForQuicksignDocument: jest.fn().mockResolvedValue(undefined),
 	}
 	const registry = {}
 	const notarizedPdfDelivery = {}
@@ -298,6 +303,10 @@ function createService() {
 	const ienAttestation = {
 		assertEnpAttestationBeforeFinalize: jest.fn().mockResolvedValue(undefined),
 		linkProjectAttestationsToAppointment: jest.fn().mockResolvedValue(undefined),
+		buildIenSignPageUrl: jest.fn(
+			(appointmentId: string, documentFileId: string, role: string) =>
+				`https://app.test/ien/${appointmentId}/${documentFileId}/${role}`
+		),
 	}
 	const enpDocumentTypes = {
 		resolveAndValidateSelection: jest.fn(),
@@ -412,6 +421,14 @@ function mockSelectRows(rows: unknown[]) {
 	return { from, where, innerJoin, joinedWhere, orderBy }
 }
 
+function mockSelectLimitRows(rows: unknown[]) {
+	const limit = jest.fn().mockResolvedValue(rows)
+	const where = jest.fn().mockReturnValue({ limit })
+	const from = jest.fn().mockReturnValue({ where })
+	mockDb.select.mockReturnValueOnce({ from })
+	return { from, where, limit }
+}
+
 describe("QuicksignService", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
@@ -463,7 +480,11 @@ describe("QuicksignService", () => {
 				documentTypeIds: ["dt-1", "dt-2"],
 			})
 			expect(doconchainProvision.createProjectUuidFromPdfFile).toHaveBeenCalledWith(
-				expect.objectContaining({ fileObjectId: "file-1", documentName: "Document" })
+				expect.objectContaining({
+					fileObjectId: "file-1",
+					documentName: "Document",
+					stampLayout: "live",
+				})
 			)
 			expect(projectInsert.values).toHaveBeenCalledWith(
 				expect.objectContaining({ signingMode: "live" })
@@ -480,13 +501,8 @@ describe("QuicksignService", () => {
 					pricePhpSnapshot: 400,
 				}),
 			])
-			expect(dc.addSigner).toHaveBeenCalledWith(
-				expect.objectContaining({
-					projectUuid: "dc-1",
-					email: "client@example.com",
-					sequence: 1,
-				})
-			)
+			// Standalone QuickSign defers DocOnChain signer sync until plotting completes.
+			expect(dc.addSigner).not.toHaveBeenCalled()
 			expect(signerInsert.values).toHaveBeenCalledWith(
 				expect.objectContaining({
 					projectId: "qs-1",
@@ -622,6 +638,37 @@ describe("QuicksignService", () => {
 
 			expect(mockDb.insert).toHaveBeenCalledTimes(2)
 			expect(mockDb.insert).not.toHaveBeenCalledWith(appointmentDocumentTypes)
+		})
+
+		it("returns valid sign URLs when the project is already linked to an appointment", async () => {
+			const { service, meetingSigners } = createService()
+			jest.spyOn(service as any, "loadProjectForEnp").mockResolvedValue({
+				...completedProject,
+				appointmentId: "apt-existing",
+				signingMode: "pre_signed",
+			})
+			jest.spyOn(service as any, "resolveReviewClientContextForProject").mockResolvedValue({
+				email: "client@example.com",
+				firstName: "Priya",
+				lastName: "Client",
+				clientUserId: "client-1",
+			})
+			mockSelectLimitRows([{ clientUserId: "client-1" }])
+
+			const result = await service.finalize(ctx, {
+				id: "qs-1",
+				scheduledAt: "2026-06-15T02:00:00.000Z",
+				durationMinutes: 60,
+				notarizationType: "acknowledgment",
+				sessionMode: "hybrid",
+			})
+
+			expect(
+				meetingSigners.ensureMeetingSignatureRequestsForQuicksignDocument
+			).toHaveBeenCalledWith("apt-existing", "file-1", "enp-1", "client-1")
+			expect(result.signDocumentUrl).toBe("https://app.test/ien/apt-existing/file-1/enp")
+			expect(result.clientSignDocumentUrl).toBe("https://app.test/appointments/apt-existing/lobby")
+			expect(result.enpSignDocumentUrl).toBe(result.signDocumentUrl)
 		})
 	})
 

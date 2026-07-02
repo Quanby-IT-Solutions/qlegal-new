@@ -9,9 +9,10 @@ import { Chat } from "@/core/components/chat"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Input } from "@/core/components/ui/input"
 import { Separator } from "@/core/components/ui/separator"
-import { getInitials } from "@/core/lib/utils"
+import { Spinner } from "@/core/components/ui/spinner"
+import { Textarea } from "@/core/components/ui/textarea"
+import { cn, getInitials } from "@/core/lib/utils"
 import {
 	DM_MESSAGE_MAX_LENGTH,
 	getPeerName,
@@ -114,14 +115,6 @@ export function MessagesChatArea() {
 		container.scrollTo({ top: container.scrollHeight, behavior: "smooth" })
 	}, [thread.length, isPeerTyping, loadingOlderMessages])
 
-	function handleLoadOlderMessages() {
-		const container = scrollRef.current
-		if (container) {
-			pendingScrollRestoreRef.current = container.scrollHeight
-		}
-		loadOlderMessages()
-	}
-
 	React.useEffect(() => {
 		if (!selectedConversation) return
 
@@ -140,15 +133,33 @@ export function MessagesChatArea() {
 		}
 	}, [draft, selectedConversation, setTyping])
 
+	function handleLoadOlderMessages() {
+		const container = scrollRef.current
+		if (container) {
+			pendingScrollRestoreRef.current = container.scrollHeight
+		}
+		loadOlderMessages()
+	}
+
+	function handleSubmit() {
+		setTyping(false)
+		sendMessage()
+	}
+
 	if (!selectedConversation || !userId) {
 		return (
-			<div className="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-sm">
-				{!userId ? (
-					<p>Sign in to view your direct messages.</p>
-				) : (
-					<p>Select a conversation to start messaging.</p>
-				)}
-			</div>
+			<Chat.EmptyState
+				title={!userId ? "Sign in to view messages" : "Select a conversation"}
+				description={
+					!userId
+						? "Your direct messages are available after signing in."
+						: "Choose a conversation from the sidebar to open the chat thread."
+				}
+			>
+				{userId ? (
+					<p className="text-muted-foreground text-xs">Messages will appear here in real time.</p>
+				) : null}
+			</Chat.EmptyState>
 		)
 	}
 
@@ -157,8 +168,8 @@ export function MessagesChatArea() {
 	const peerImage = peerProfile?.image ?? null
 
 	return (
-		<div className="flex h-full flex-1 flex-col">
-			<div className="flex items-center gap-3 border-b px-4 py-3">
+		<div className="bg-background flex h-full flex-1 flex-col">
+			<div className="bg-background/95 supports-[backdrop-filter]:bg-background/80 flex items-center gap-3 border-b px-4 py-3 backdrop-blur">
 				<Button
 					type="button"
 					variant="ghost"
@@ -182,27 +193,40 @@ export function MessagesChatArea() {
 							</Badge>
 						) : null}
 					</div>
+					<p className="text-muted-foreground truncate text-xs">
+						{isPeerTyping ? `${typingParticipantName ?? peerName} is typing…` : "Direct message"}
+					</p>
 				</div>
 			</div>
 
-			<div className="flex-1 overflow-y-auto p-4" ref={scrollRef}>
+			<div className="bg-muted/20 flex-1 overflow-y-auto px-3 py-4 sm:px-4" ref={scrollRef}>
 				{loadingMessages ? (
-					<p className="text-muted-foreground text-xs">Loading messages…</p>
+					<div className="text-muted-foreground flex h-full items-center justify-center gap-2 text-sm">
+						<Spinner className="size-4" />
+						<span>Loading messages…</span>
+					</div>
 				) : (
-					<Chat.List className="space-y-0">
+					<Chat.List>
 						{hasOlderMessages ? (
-							<div className="mb-3 flex justify-center">
+							<div className="mb-2 flex justify-center">
 								<Button
 									type="button"
 									variant="ghost"
 									size="sm"
-									className="text-muted-foreground h-7 text-xs"
+									className="text-muted-foreground bg-background/80 h-7 rounded-full border px-3 text-xs shadow-xs"
 									onClick={handleLoadOlderMessages}
 									disabled={loadingOlderMessages}
 								>
 									{loadingOlderMessages ? "Loading older messages…" : "Load older messages"}
 								</Button>
 							</div>
+						) : null}
+						{thread.length === 0 ? (
+							<Chat.EmptyState
+								title="No messages yet"
+								description={`Send a message to start your conversation with ${peerName}.`}
+								className="min-h-64"
+							/>
 						) : null}
 						{thread.map((message, index) => {
 							const previous = thread[index - 1]
@@ -230,7 +254,7 @@ export function MessagesChatArea() {
 							)
 						})}
 						{isPeerTyping ? (
-							<Chat.Bubble variant="received" isFirst isLast>
+							<Chat.Bubble variant="received" isFirst isLast className="mt-2">
 								<Chat.BubbleAvatar
 									src={peerImage ?? undefined}
 									fallback={getInitials(peerName)}
@@ -239,7 +263,7 @@ export function MessagesChatArea() {
 								<div>
 									<Chat.BubbleMessage typing />
 									<Chat.BubbleTimestamp>
-										{typingParticipantName ?? peerName} is typing...
+										{typingParticipantName ?? peerName} is typing…
 									</Chat.BubbleTimestamp>
 								</div>
 							</Chat.Bubble>
@@ -250,43 +274,68 @@ export function MessagesChatArea() {
 
 			<Separator />
 			<form
-				className="p-2 md:p-3"
+				className="bg-background p-3"
 				onSubmit={event => {
 					event.preventDefault()
-					setTyping(false)
-					sendMessage()
+					handleSubmit()
 				}}
 			>
-				<div className="flex items-center gap-2">
-					<Input
+				<div
+					className={cn(
+						"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 flex items-end gap-2 rounded-2xl border p-2 transition-colors focus-within:ring-3",
+						draftHasBlock && "border-destructive ring-destructive/20 ring-3"
+					)}
+				>
+					<Textarea
 						placeholder="Type a message…"
 						value={draft}
 						maxLength={DM_MESSAGE_MAX_LENGTH}
 						onChange={event => setDraft(event.target.value)}
-						className="flex-1"
+						onKeyDown={event => {
+							if (event.key === "Enter" && !event.shiftKey) {
+								event.preventDefault()
+								handleSubmit()
+							}
+						}}
+						className="max-h-32 min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-sm shadow-none focus-visible:ring-0"
 						aria-invalid={draftHasBlock}
 					/>
 					<Button
 						type="submit"
 						size="icon"
-						className="size-9 shrink-0"
+						className="size-9 shrink-0 rounded-full"
 						disabled={
 							!draft.trim() || isSending || draftHasBlock || draft.length > DM_MESSAGE_MAX_LENGTH
 						}
 						aria-label="Send message"
 					>
-						<HugeiconsIcon icon={Sent02Icon} className="size-4" />
+						{isSending ? (
+							<Spinner className="size-4" />
+						) : (
+							<HugeiconsIcon icon={Sent02Icon} className="size-4" />
+						)}
 					</Button>
 				</div>
-				{draftHasBlock ? (
-					<p className="text-destructive mt-1 text-xs" role="alert">
-						This message can&apos;t be sent.
+				<div className="mt-1 flex items-center justify-between gap-3 px-2">
+					<div>
+						{draftHasBlock ? (
+							<p className="text-destructive text-xs" role="alert">
+								This message can&apos;t be sent.
+							</p>
+						) : draftMasked && draftMaskedText !== draft ? (
+							<p className="text-muted-foreground text-xs">
+								Some words will be hidden before sending.
+							</p>
+						) : (
+							<p className="text-muted-foreground text-xs">
+								Press Enter to send, Shift + Enter for a new line.
+							</p>
+						)}
+					</div>
+					<p className="text-muted-foreground shrink-0 text-xs">
+						{draft.length}/{DM_MESSAGE_MAX_LENGTH}
 					</p>
-				) : draftMasked && draftMaskedText !== draft ? (
-					<p className="text-muted-foreground mt-1 text-xs">
-						Some words will be hidden before sending.
-					</p>
-				) : null}
+				</div>
 			</form>
 		</div>
 	)
@@ -324,7 +373,7 @@ function MessageBubble({
 			/>
 			<div className="space-y-0.5">
 				<Chat.BubbleMessage>
-					<p className="text-sm">{message.content}</p>
+					<p className="wrap-break-word whitespace-pre-wrap">{message.content}</p>
 				</Chat.BubbleMessage>
 				{isLast ? (
 					<Chat.BubbleTimestamp>
@@ -332,7 +381,10 @@ function MessageBubble({
 						{isMe ? (
 							<HugeiconsIcon
 								icon={TickDouble01Icon}
-								className={`ml-1 inline size-3 ${message.isRead ? "text-primary" : "text-muted-foreground"}`}
+								className={cn(
+									"ml-1 inline size-3",
+									message.isRead ? "text-primary" : "text-muted-foreground"
+								)}
 							/>
 						) : null}
 					</Chat.BubbleTimestamp>

@@ -54,7 +54,7 @@ export function useQuicksignProjectQuery(
 				| undefined
 			if (data?.signingComplete && data.notarizedPdfReady) return false
 			if (data?.signingComplete && !data.notarizedPdfReady) return 5_000
-			return 4_000
+			return 2_000
 		},
 	})
 }
@@ -94,27 +94,41 @@ export function useRetryQuicksignDcProjectMutation() {
 	})
 }
 
+export function useApplyPresignedQuicksignSealMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) =>
+			(orpcClient as any).quicksign.applyPresignedSeal({ id }) as Promise<{
+				project: unknown
+				viewerUrl: string
+			}>,
+		onSuccess: async (_data, id) => {
+			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			await queryClient.invalidateQueries({
+				queryKey: api.quicksign.get.key({ input: { id } }),
+			})
+		},
+	})
+}
+
+export function useInitiateQuicksignSigningMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) => (orpcClient as any).quicksign.initiateSigningProject({ id }),
+		onSuccess: async (_data, id) => {
+			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			await queryClient.invalidateQueries({
+				queryKey: api.quicksign.get.key({ input: { id } }),
+			})
+		},
+	})
+}
+
 export function useAddQuicksignSignerMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: QuicksignAddSignerInput) =>
 			(orpcClient as any).quicksign.addSigner(input),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
-		},
-	})
-}
-
-export function useQuicksignPlotLinkMutation() {
-	return useMutation({
-		mutationFn: async (id: string) => (orpcClient as any).quicksign.getPlotLink({ id }),
-	})
-}
-
-export function useCompleteQuicksignPlottingMutation() {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: async (id: string) => (orpcClient as any).quicksign.completePlotting({ id }),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
 		},
@@ -147,7 +161,10 @@ export function useSetQuicksignSigningModeMutation(projectId: string | null) {
 export function useSetQuicksignWitnessesMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { id: string; witnesses: QuicksignAddSignerInput[] }) =>
+		mutationFn: async (input: {
+			id: string
+			witnesses: { firstName: string; lastName: string; email: string }[]
+		}) =>
 			(orpcClient as any).quicksign.setWitnesses({
 				id: input.id,
 				witnesses: input.witnesses.map(({ firstName, lastName, email }) => ({

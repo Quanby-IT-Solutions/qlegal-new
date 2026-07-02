@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { AppointmentSessionModeEnum } from "../appointments/appointments.schema.js"
+import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { ActTypeEnum, ScStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
 import { EnbAccessRequestSchema } from "./enb-compliance.schema.js"
@@ -61,6 +62,8 @@ export const RegistryActSchema = z.object({
 	appointmentPurpose: z.string().nullable(),
 	/** Linked appointment session mode (IEN vs REN on export). */
 	sessionMode: AppointmentSessionModeEnum.nullable(),
+	/** Pre-signed upload: principal signed on the file before the live session. */
+	signingMode: SigningModeEnum.nullable(),
 	bookNo: z.string().nullable(),
 	pageNo: z.string().nullable(),
 	feePhp: z.number().int().nullable(),
@@ -155,6 +158,32 @@ export const RefreshRegistryNotarizedDocumentResultSchema = z.object({
 export type RefreshRegistryNotarizedDocumentResult = z.infer<
 	typeof RefreshRegistryNotarizedDocumentResultSchema
 >
+
+/** Aggregated notarial book metrics for the ENP dashboard (no full act list). */
+export const EnpMonthlyActCountSchema = z.object({
+	monthKey: z.string(),
+	label: z.string(),
+	count: z.number().int().nonnegative(),
+})
+
+export const EnpScSyncBreakdownSchema = z.object({
+	synced: z.number().int().nonnegative(),
+	pending: z.number().int().nonnegative(),
+})
+
+export const EnpRegistryStatsSchema = z.object({
+	totalActs: z.number().int().nonnegative(),
+	actsThisMonth: z.number().int().nonnegative(),
+	pendingScSync: z.number().int().nonnegative(),
+	currentBookLabel: z.string(),
+	/** Completed acts per calendar month (last 6 months, oldest first). */
+	actsByMonth: z.array(EnpMonthlyActCountSchema),
+	scSyncBreakdown: EnpScSyncBreakdownSchema,
+})
+
+export type EnpMonthlyActCount = z.infer<typeof EnpMonthlyActCountSchema>
+export type EnpScSyncBreakdown = z.infer<typeof EnpScSyncBreakdownSchema>
+export type EnpRegistryStats = z.infer<typeof EnpRegistryStatsSchema>
 
 export {
 	CreateEnbAccessRequestSchema,

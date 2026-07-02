@@ -32,9 +32,10 @@ export function buildReviewQuicksignBootstrap(
 		request.files[queue.currentIndex - 1]
 
 	const signer = project.signatories[0]
-	if (!signer?.email) return null
+	const clientEmail = signer?.email?.trim() || request.clientEmail?.trim()
+	if (!clientEmail) return null
 
-	const fromSignatory = signer.name.trim() ? splitDisplayName(signer.name) : null
+	const fromSignatory = signer?.name?.trim() ? splitDisplayName(signer.name) : null
 	const fromClient = splitDisplayName(request.clientName)
 
 	const bootstrap: ApproveDocumentReviewQuicksignBootstrap = {
@@ -42,7 +43,7 @@ export function buildReviewQuicksignBootstrap(
 		documentFileId: project.documentFileId,
 		documentTitle: activeFile?.displayName?.trim() || project.title,
 		queue,
-		clientEmail: signer.email,
+		clientEmail,
 		clientFirstName: fromSignatory?.firstName ?? fromClient.firstName,
 		clientLastName: fromSignatory?.lastName ?? fromClient.lastName,
 		notarizationType: activeFile?.notarizationType ?? request.notarizationType ?? "acknowledgment",
@@ -63,9 +64,17 @@ export async function prepareReviewQuicksignSession(
 		)
 	}
 
+	let review = request
+	if (!review.clientEmail?.trim()) {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+		review = (await (orpcClient as any).documentReviewRequest.get({
+			id: request.id,
+		})) as DocumentReviewRequest
+	}
+
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 	const project = (await (orpcClient as any).quicksign.get({ id: projectId })) as QuicksignProject
-	const bootstrap = buildReviewQuicksignBootstrap(request, project)
+	const bootstrap = buildReviewQuicksignBootstrap(review, project)
 	if (!bootstrap) {
 		throw new Error("Could not load QuickSign for this review.")
 	}

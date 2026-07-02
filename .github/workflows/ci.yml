@@ -3,23 +3,6 @@ name: CI
 on:
   workflow_dispatch:
   workflow_call:
-  push:
-    branches:
-      - staging
-      - production
-    paths-ignore:
-      - "**.md"
-      - ".vscode/**"
-      - "docs/**"
-  pull_request:
-    branches:
-      - staging
-      - production
-    types: [ opened, synchronize, reopened ]
-    paths-ignore:
-      - "**.md"
-      - ".vscode/**"
-      - "docs/**"
 
 # Cancel in-progress runs when a new commit is pushed
 concurrency:

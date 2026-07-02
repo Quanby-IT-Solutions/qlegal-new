@@ -1,38 +1,31 @@
 "use client"
 
 import * as React from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { orpc, orpcClient } from "@/services/orpc/client"
+import { extractDoconchainLink } from "@/features/appointments/lib/extract-doconchain-link"
 import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-plot-window"
 
-import {
-	useCompleteQuicksignPlottingMutation,
-	useQuicksignPlotLinkMutation,
-} from "./quicksign.hooks"
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
 
 const POLL_MS = 800
 const POPUP_MIN_OPEN_MS = 1500
 
-export function useQuicksignPlotting(args: {
-	projectId: string | null
-	documentName: string | null
-	onPlotterOpened?: () => void
-	onPlottingComplete: () => void
-}) {
-	const plotLinkMutation = useQuicksignPlotLinkMutation()
-	const completePlotting = useCompleteQuicksignPlottingMutation()
-
+export function useQuicksignPlotting(projectId: string | null) {
+	const queryClient = useQueryClient()
 	const [plotConfirmOpen, setPlotConfirmOpen] = React.useState(false)
-	const [isOpeningPlotter, setIsOpeningPlotter] = React.useState(false)
 	const [isConfirmingPlot, setIsConfirmingPlot] = React.useState(false)
-	const [plotterOpened, setPlotterOpened] = React.useState(false)
+	const [isPlottingPending, setIsPlottingPending] = React.useState(false)
 
-	const plotPopupWindowRef = React.useRef<Window | null>(null)
-	const plotOpenedAtRef = React.useRef(0)
-	const plotConfirmTriggeredRef = React.useRef(false)
-	const plotPollIntervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null)
+	const plotMarkTriggeredRef = React.useRef(false)
 	const plotListenersCleanupRef = React.useRef<(() => void) | null>(null)
+	const plotPollIntervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null)
+	const plotPopupWindowRef = React.useRef<Window | null>(null)
+	const plotPopupOpenedAtRef = React.useRef(0)
 
 	const clearPlotWatchers = React.useCallback(() => {
 		if (plotPollIntervalRef.current) {
@@ -48,51 +41,55 @@ export function useQuicksignPlotting(args: {
 		return () => clearPlotWatchers()
 	}, [clearPlotWatchers])
 
-	React.useEffect(() => {
-		setPlotterOpened(false)
-		setPlotConfirmOpen(false)
-		plotConfirmTriggeredRef.current = false
-		clearPlotWatchers()
-	}, [args.projectId, clearPlotWatchers])
-
 	const tryOpenPlotConfirmDialog = React.useCallback(() => {
-		if (plotConfirmTriggeredRef.current) return
-		if (Date.now() - plotOpenedAtRef.current < POPUP_MIN_OPEN_MS) return
+		if (plotMarkTriggeredRef.current) return
+
+		const elapsed = Date.now() - plotPopupOpenedAtRef.current
+		if (elapsed < POPUP_MIN_OPEN_MS) return
 
 		const win = plotPopupWindowRef.current
 		if (win && !win.closed) return
 
-		plotConfirmTriggeredRef.current = true
+		plotMarkTriggeredRef.current = true
 		clearPlotWatchers()
 		setPlotConfirmOpen(true)
 	}, [clearPlotWatchers])
 
-	const openPlotter = React.useCallback(async () => {
-		const projectId = args.projectId
+	const openDoconchainPlotting = React.useCallback(async () => {
 		if (!projectId) return
 
 		clearPlotWatchers()
-		plotConfirmTriggeredRef.current = false
-		setIsOpeningPlotter(true)
+		plotMarkTriggeredRef.current = false
+		setIsPlottingPending(true)
 
 		try {
-			const result = await plotLinkMutation.mutateAsync(projectId)
-			const link = result.plotLink?.trim()
+			const data = (await (orpcClient as any).quicksign.generatePlotLink({
+				id: projectId,
+			})) as unknown
+
+			const link =
+				extractDoconchainLink(data) ??
+				(typeof data === "object" &&
+				data &&
+				typeof (data as { plotLink?: string }).plotLink === "string"
+					? (data as { plotLink: string }).plotLink
+					: null)
+
 			if (!link) {
-				toast.error("Could not load the DocOnChain plotter link.")
+				toast.error("Could not load the signature plotter link.")
 				return
 			}
 
 			const plotTab = openDoconchainTab(link)
 			if (!plotTab) {
-				toast.error("Could not open the plotter. Allow pop-ups for this site, then try again.")
+				toast.error(
+					"Could not open plotting. Allow pop-ups for this site, then try Plot Signature Fields again."
+				)
 				return
 			}
 
 			plotPopupWindowRef.current = plotTab
-			plotOpenedAtRef.current = Date.now()
-			setPlotterOpened(true)
-			args.onPlotterOpened?.()
+			plotPopupOpenedAtRef.current = Date.now()
 
 			const onPlotTabMaybeClosed = () => tryOpenPlotConfirmDialog()
 
@@ -109,40 +106,44 @@ export function useQuicksignPlotting(args: {
 				document.removeEventListener("visibilitychange", onVisibility)
 			}
 		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not open the plotter."))
+			toast.error(getOrpcMutationErrorMessage(e, "Could not open signature plotting."))
 		} finally {
-			setIsOpeningPlotter(false)
+			setIsPlottingPending(false)
 		}
-	}, [args, clearPlotWatchers, plotLinkMutation, tryOpenPlotConfirmDialog])
+	}, [clearPlotWatchers, projectId, tryOpenPlotConfirmDialog])
 
-	const confirmPlotDone = React.useCallback(async () => {
-		const projectId = args.projectId
-		if (!projectId) {
-			setPlotConfirmOpen(false)
-			return
-		}
+	const handlePlotClick = React.useCallback(async () => {
+		await openDoconchainPlotting()
+	}, [openDoconchainPlotting])
+
+	const handleConfirmPlotDone = React.useCallback(async (): Promise<boolean> => {
+		if (!projectId) return false
 
 		setIsConfirmingPlot(true)
 		try {
-			await completePlotting.mutateAsync(projectId)
+			await (orpcClient as any).quicksign.markPlotComplete({ id: projectId })
+			await queryClient.invalidateQueries({
+				queryKey: api.quicksign.get.key({ input: { id: projectId } }),
+			})
+			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
 			setPlotConfirmOpen(false)
-			toast.success("Document marked as plotted. Continue to schedule your QuickSign session.")
-			args.onPlottingComplete()
+			toast.success("Signature fields saved. You can now send signing links.")
+			return true
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not confirm plotting."))
+			plotMarkTriggeredRef.current = false
+			return false
 		} finally {
 			setIsConfirmingPlot(false)
 		}
-	}, [args, completePlotting])
+	}, [projectId, queryClient])
 
 	return {
-		openPlotter,
-		isOpeningPlotter,
-		plotterOpened,
 		plotConfirmOpen,
 		setPlotConfirmOpen,
 		isConfirmingPlot,
-		confirmPlotDone,
-		plotConfirmDocumentName: args.documentName,
+		isPlottingPending,
+		handlePlotClick,
+		handleConfirmPlotDone,
 	}
 }

@@ -13,7 +13,13 @@ import type { Response } from "express"
 import { enpProfiles, users } from "@repo/db/schema"
 
 import { buildLmsUpsertInput } from "@/services/lms/build-lms-upsert-input"
-import { isLmsTrainingComplete, LmsClient } from "@/services/lms/lms.client"
+import {
+	isDirectLmsCertificatePdfUrl,
+	isLmsTrainingComplete,
+	LmsClient,
+	resolveLmsCertificatePdfUrls,
+	resolveQlearnStudentCertificateViewUrl,
+} from "@/services/lms/lms.client"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
@@ -70,37 +76,6 @@ function assertPdfBuffer(buffer: Buffer): void {
 			"QLearn did not return a valid certificate PDF yet. Try Refresh in a few minutes."
 		)
 	}
-}
-
-/** QLearn sometimes returns a thumbnail/preview URL — not a downloadable PDF. */
-function isExternalCertificatePdfUrl(url: string | undefined): url is string {
-	if (!url?.trim()) return false
-	const lower = url.trim().toLowerCase()
-	if (!lower.startsWith("http://") && !lower.startsWith("https://")) return false
-	if (/\.(png|jpe?g|gif|webp|svg)(\?|#|$)/i.test(lower)) return false
-	if (lower.includes("/integration/lms/training/certificate/download")) return false
-	if (/\/integration\/certificates\/[^/?#]+\/download/i.test(lower)) return false
-	return true
-}
-
-/** Direct PDF hosting (e.g. S3) from certificates/query — preferred over integration download API. */
-function isDirectCertificatePdfUrl(url: string | undefined): url is string {
-	if (!isExternalCertificatePdfUrl(url)) return false
-	const lower = url!.trim().toLowerCase()
-	return lower.includes(".pdf") || (lower.includes("s3.") && lower.includes("amazonaws.com"))
-}
-
-function directCertificatePdfUrls(cert: { pdfUrl?: string; downloadUrl?: string }): string[] {
-	const seen = new Set<string>()
-	const urls: string[] = []
-	for (const candidate of [cert.pdfUrl, cert.downloadUrl]) {
-		if (!isDirectCertificatePdfUrl(candidate)) continue
-		const normalized = candidate.trim()
-		if (seen.has(normalized)) continue
-		seen.add(normalized)
-		urls.push(normalized)
-	}
-	return urls
 }
 
 function formatLmsCertificateDownloadError(raw: string): string {
@@ -422,12 +397,23 @@ export class IntegrationService {
 		if (isLmsIntegrationConfigured()) {
 			await this.reconcileQlearnCertificateId(userId, cert.certificateNumber)
 		}
+		const s3Urls = resolveLmsCertificatePdfUrls(cert)
+		const directPdfUrl = s3Urls[0]
+		const fromQlearnApi =
+			isDirectLmsCertificatePdfUrl(cert.pdfUrl) || isDirectLmsCertificatePdfUrl(cert.downloadUrl)
+		if (!fromQlearnApi) {
+			this.log.warn(
+				`getCertificate user=${userId} cert=${cert.certificateNumber} — QLearn certificates/query ` +
+					`omitted S3 pdfUrl/downloadUrl${directPdfUrl ? `; trying inferred ${directPdfUrl}` : ""}`
+			)
+		}
 		return {
 			issued: true,
 			certificateNumber: cert.certificateNumber,
 			issuedAt: cert.issuedAt ?? new Date().toISOString(),
-			downloadUrl: qlegalLmsCertificateDownloadUrl(true),
-			verifyUrl: cert.verifyUrl ?? `https://qlearn.quanbyit.com/student/certificates`,
+			downloadUrl: directPdfUrl ?? qlegalLmsCertificateDownloadUrl(true),
+			verifyUrl: resolveQlearnStudentCertificateViewUrl(cert.studentViewUrl),
+			...(cert.verifyUrl?.trim() ? { publicVerifyUrl: cert.verifyUrl.trim() } : {}),
 		}
 	}
 
@@ -448,7 +434,7 @@ export class IntegrationService {
 		}
 
 		let file: { buffer: Buffer; contentType: string } | undefined
-		const s3Urls = directCertificatePdfUrls(cert)
+		const s3Urls = resolveLmsCertificatePdfUrls(cert)
 
 		for (const pdfUrl of s3Urls) {
 			try {

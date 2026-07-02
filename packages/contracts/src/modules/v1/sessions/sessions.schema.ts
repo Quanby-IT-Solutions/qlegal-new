@@ -69,7 +69,8 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 export const InviteSessionGuestInputSchema = z.object({
 	appointmentId: z.string().uuid(),
 	recipientEmail: z.string().email(),
-	intendedRole: SessionGuestIntendedRoleSchema,
+	/** Deprecated: role is assigned per document in Select Signers. */
+	intendedRole: SessionGuestIntendedRoleSchema.optional().default("principal"),
 	sendEmail: z.boolean().default(true),
 })
 
@@ -168,6 +169,10 @@ export const SendSessionChatInputSchema = z.object({
 	body: z.string().min(1).max(4000),
 })
 
+export const StartSessionRecordingResultSchema = z.object({
+	recordingActive: z.boolean(),
+})
+
 export const MeetingNotarizationTypeSchema = z.enum([
 	"ACKNOWLEDGMENT",
 	"AFFIRMATION",
@@ -261,16 +266,6 @@ export const GenerateDocoChainSignLinkInputSchema = z.object({
 	signerEmail: z.string().email(),
 })
 
-export const GenerateDocoChainPlotLinkInputSchema = z.object({
-	documentId: z.string().min(1),
-	meetingId: z.string().min(1),
-})
-
-export const MarkMeetingDocumentPlottedInputSchema = z.object({
-	documentId: z.string().min(1),
-	meetingId: z.string().min(1),
-})
-
 /** After DocOnChain signing window closes — marks meeting_signature_requests row SIGNED for the current user. */
 export const MarkSignedForCurrentUserInputSchema = z.object({
 	documentId: z.string().min(1),
@@ -281,13 +276,24 @@ export const DocoChainSignLinkResultSchema = z.object({
 	signLink: z.string().url(),
 })
 
-export const DocoChainPlotLinkResultSchema = z.object({
-	// Relaxed from `.url()`: DC may return short redirect hosts before normalization.
-	plotLink: z.string().min(1),
+export const MeetingDocumentPlotLinkInputSchema = z.object({
+	meetingId: z.string().min(1),
+	documentId: z.string().min(1),
 })
 
-export const MarkMeetingDocumentPlottedResultSchema = z.object({
+export const MeetingDocumentPlotLinkResultSchema = z.object({
+	plotLink: z.string().min(1),
+	projectUuid: z.string().min(1),
+})
+
+export const MarkMeetingDocumentPlotCompleteInputSchema = z.object({
+	meetingId: z.string().min(1),
+	documentId: z.string().min(1),
+})
+
+export const MarkMeetingDocumentPlotCompleteResultSchema = z.object({
 	ok: z.boolean(),
+	plotCompletedAt: z.string(),
 })
 
 export const MarkSignedForCurrentUserResultSchema = z.object({
@@ -327,14 +333,13 @@ export const InitiateMeetingSigningInputSchema = z
 		documentId: z.string().min(1),
 		email: z.string().email(),
 		projectUuid: z.string().min(1).optional(),
-		isPlotting: z.boolean().optional(),
 	})
 	.strict()
 
 export const InitiateMeetingSigningResultSchema = z.object({
 	projectUuid: z.string().min(1),
 	link: z.string().min(1),
-	kind: z.enum(["sign", "plot"]),
+	kind: z.literal("sign"),
 })
 
 export const MeetingSignerAssignmentSchema = z.object({
@@ -372,7 +377,7 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	signedCount: z.number().int().nonnegative(),
 	totalCount: z.number().int().nonnegative(),
 	completed: z.boolean(),
-	/** ISO8601 when ENP confirmed plotting finished in-meeting; null if not yet. */
+	/** ISO8601 when ENP confirmed signature field plotting in DocOnChain; null until then. */
 	plotCompletedAt: z.string().nullable(),
 	/** Authoritative DocOnChain create-project id — always read from server, never cached client UUID. */
 	doconchainProjectUuid: z.string().nullable(),
@@ -384,7 +389,7 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	notarizedDocumentUrl: z.string().nullable(),
 	/** QuickSign project status for this meeting document (`quicksign_projects.status`). */
 	notarizationStatus: QuicksignStatusEnum.nullable(),
-	/** `live` uses DocOnChain plot/sign; `pre_signed` confirms signatures already on the upload. */
+	/** `live` uses DocOnChain signing; `pre_signed` confirms signatures already on the upload. */
 	signingMode: SigningModeEnum.default("live"),
 	/** Sealed PDF copied from DocOnChain into our object storage (`notarized_file_object_id`). */
 	notarizedStoredInDb: z.boolean(),
@@ -398,6 +403,7 @@ export type LobbyCheckResult = z.infer<typeof LobbyCheckResultSchema>
 export type JoinTokenPayload = z.infer<typeof JoinTokenPayloadSchema>
 export type SessionChatMessage = z.infer<typeof SessionChatMessageSchema>
 export type SessionRecordingNotice = z.infer<typeof SessionRecordingNoticeSchema>
+export type StartSessionRecordingResult = z.infer<typeof StartSessionRecordingResultSchema>
 export type MeetingSignerParticipant = z.infer<typeof MeetingSignerParticipantSchema>
 export type ListMeetingDocumentSignerAssignmentsResult = z.infer<
 	typeof ListMeetingDocumentSignerAssignmentsResultSchema
@@ -405,10 +411,10 @@ export type ListMeetingDocumentSignerAssignmentsResult = z.infer<
 export type ListMeetingDocumentSignersResult = z.infer<
 	typeof ListMeetingDocumentSignersResultSchema
 >
-export type DocoChainPlotLinkResult = z.infer<typeof DocoChainPlotLinkResultSchema>
 export type DocoChainSignLinkResult = z.infer<typeof DocoChainSignLinkResultSchema>
-export type MarkMeetingDocumentPlottedResult = z.infer<
-	typeof MarkMeetingDocumentPlottedResultSchema
+export type MeetingDocumentPlotLinkResult = z.infer<typeof MeetingDocumentPlotLinkResultSchema>
+export type MarkMeetingDocumentPlotCompleteResult = z.infer<
+	typeof MarkMeetingDocumentPlotCompleteResultSchema
 >
 export type InitiateMeetingSigningResult = z.infer<typeof InitiateMeetingSigningResultSchema>
 export type MarkSignedForCurrentUserResult = z.infer<typeof MarkSignedForCurrentUserResultSchema>
@@ -447,6 +453,16 @@ export const MeetingEnbSigningStatusSchema = z.object({
 	totalRequests: z.number().int().nonnegative(),
 	signedCount: z.number().int().nonnegative(),
 	pendingCount: z.number().int().nonnegative(),
+	/** Principals and witnesses assigned on meeting documents (excluding notary). */
+	assignedPrincipalCount: z.number().int().nonnegative(),
+	/** Assigned principals who finished document signing. */
+	documentSignedPrincipalCount: z.number().int().nonnegative(),
+	/** Assigned principals who finished notarial book signing. */
+	enbSignedPrincipalCount: z.number().int().nonnegative(),
+	/** True when at least one assigned principal has signed the document (ENP may open ENB). */
+	canStartEnbSigning: z.boolean(),
+	/** True when every assigned signer finished document + ENB signing (ENP may end session). */
+	canEndSession: z.boolean(),
 	/** Pending requests for the current user (empty for ENP unless they are also a signer). */
 	myPending: z.array(MeetingEnbSignatureRequestSchema),
 })
@@ -478,7 +494,14 @@ export const MeetingEnbSigningWsEventSchema = z.object({
 	signedCount: z.number().int().nonnegative(),
 })
 
+/** Live session: document signing order / ENB turn changed for meeting participants. */
+export const MeetingSigningWsEventSchema = z.object({
+	appointmentId: z.string(),
+	documentFileObjectId: z.string().optional(),
+})
+
 export type MeetingEnbSigningStatus = z.infer<typeof MeetingEnbSigningStatusSchema>
 export type MeetingEnbSignatureRequest = z.infer<typeof MeetingEnbSignatureRequestSchema>
 export type MeetingEnbSigningWsEvent = z.infer<typeof MeetingEnbSigningWsEventSchema>
+export type MeetingSigningWsEvent = z.infer<typeof MeetingSigningWsEventSchema>
 export type SignMeetingEnbEntryInput = z.infer<typeof SignMeetingEnbEntryInputSchema>

@@ -35,7 +35,10 @@ import {
 } from "./notarized-pdf-bytes-cache.js"
 
 export type { DoconchainProjectDetailsSnapshot } from "./doconchain-project-details.js"
-export { isDoconchainProjectCompleted } from "./doconchain-project-details.js"
+export {
+	isDoconchainProjectCompleted,
+	resolvePreSignedNotarySignedAt,
+} from "./doconchain-project-details.js"
 
 interface TokenCacheEntry {
 	token: string
@@ -149,6 +152,8 @@ const DC_VAULT_COMPLETED_FILE_TYPE_PRIORITY = [
 export class DoconchainAdapterService {
 	private readonly log = new Logger(DoconchainAdapterService.name)
 	private readonly tokenCache = new Map<string, TokenCacheEntry>()
+	/** Do not call /generate/token for this email until this timestamp (DocOnChain 429 cooldown). */
+	private readonly tokenRateLimitUntil = new Map<string, number>()
 	private readonly meetingNotarizedPdfCache = new Map<string, MeetingNotarizedPdfCacheEntry>()
 	/** Throttle repeated vault diagnostic lines (same key, 60s). */
 	private readonly vaultDiagLogAt = new Map<string, number>()
@@ -189,7 +194,180 @@ export class DoconchainAdapterService {
 	}
 
 	clearTokenCacheForEmail(email: string): void {
-		this.tokenCache.delete(email.toLowerCase().trim())
+		const key = email.toLowerCase().trim()
+		this.tokenCache.delete(key)
+		this.tokenRateLimitUntil.delete(key)
+	}
+
+	private sleepMs(ms: number): Promise<void> {
+		return new Promise(resolve => setTimeout(resolve, ms))
+	}
+
+	private parseDoconchainRetryAfterMs(status: number, json: unknown): number {
+		if (status !== 429) return 10_000
+		if (json && typeof json === "object") {
+			const root = json as { errors?: { retryAfter?: number }[]; retryAfter?: number }
+			const fromError = root.errors?.[0]?.retryAfter
+			if (typeof fromError === "number" && fromError > 0) {
+				return Math.min(Math.ceil(fromError * 1000), 60_000)
+			}
+			if (typeof root.retryAfter === "number" && root.retryAfter > 0) {
+				return Math.min(Math.ceil(root.retryAfter * 1000), 60_000)
+			}
+		}
+		return 10_000
+	}
+
+	private cachedTokenStillValid(
+		cached: TokenCacheEntry | undefined,
+		now: number,
+		opts: { rateLimited: boolean }
+	): cached is TokenCacheEntry {
+		if (!cached || now >= cached.expiresAtMs) return false
+		if (opts.rateLimited) return true
+		return now < cached.expiresAtMs - 30_000
+	}
+
+	private async requestGenerateToken(
+		endpoint: string,
+		clientKey: string,
+		clientSecret: string,
+		email: string
+	): Promise<
+		{ ok: true; token: string } | { ok: false; status: number; raw: string; json: unknown | null }
+	> {
+		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
+		const multipartBody = buildMultipartBody(boundary, {
+			client_key: clientKey,
+			client_secret: clientSecret,
+			email,
+		})
+
+		let res = await fetch(endpoint, {
+			method: "POST",
+			headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
+			body: multipartBody,
+		})
+		let raw = await res.text()
+		let json: unknown | null = null
+		try {
+			json = JSON.parse(raw) as Record<string, unknown>
+		} catch {
+			json = null
+		}
+
+		if (res.status === 429) {
+			return { ok: false, status: 429, raw, json }
+		}
+
+		if (!res.ok) {
+			res = await fetch(endpoint, {
+				method: "POST",
+				headers: { "Content-Type": "application/json", "Accept": "application/json" },
+				body: JSON.stringify({
+					client_key: clientKey,
+					client_secret: clientSecret,
+					email,
+				}),
+			})
+			raw = await res.text()
+			try {
+				json = JSON.parse(raw) as Record<string, unknown>
+			} catch {
+				json = null
+			}
+			if (res.status === 429) {
+				return { ok: false, status: 429, raw, json }
+			}
+			if (!res.ok) {
+				return { ok: false, status: res.status, raw, json }
+			}
+		}
+
+		if (!json || typeof json !== "object") {
+			return { ok: false, status: res.status, raw, json }
+		}
+
+		const data = json as { data?: { token?: string }; token?: string }
+		const tokenStr = data.data?.token ?? data.token
+		if (!tokenStr) {
+			return { ok: false, status: res.status, raw, json }
+		}
+		return { ok: true, token: tokenStr }
+	}
+
+	private async mintAndCacheTokenForEmail(
+		email: string,
+		baseUrl: string,
+		clientKey: string,
+		clientSecret: string
+	): Promise<{ token: string } | { failure: string }> {
+		const cacheKey = email.toLowerCase()
+		const endpoint = `${baseUrl.replace(/\/$/, "")}/api/v2/generate/token`
+		const now = Date.now()
+		const rateLimitUntil = this.tokenRateLimitUntil.get(cacheKey) ?? 0
+		const rateLimited = now < rateLimitUntil
+		const cached = this.tokenCache.get(cacheKey)
+
+		if (this.cachedTokenStillValid(cached, now, { rateLimited })) {
+			return { token: cached.token }
+		}
+
+		if (rateLimited && !cached) {
+			const waitMs = Math.min(rateLimitUntil - now, 60_000)
+			if (waitMs > 0) {
+				this.logDcVerbose(`DC token waiting ${waitMs}ms for rate-limit cooldown (${email})`)
+				await this.sleepMs(waitMs)
+			}
+		}
+
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const result = await this.requestGenerateToken(endpoint, clientKey, clientSecret, email)
+			if (result.ok) {
+				const expMs = parseJwtExpMs(result.token) ?? Date.now() + 300_000
+				this.tokenCache.set(cacheKey, { token: result.token, expiresAtMs: expMs })
+				this.tokenRateLimitUntil.delete(cacheKey)
+
+				if (this.logSensitiveEnabled()) {
+					this.log.warn(
+						`DC TOKEN (sensitive) minted email=${email} token=${this.formatBearerForLogs(result.token)}`
+					)
+				} else {
+					this.logDcVerbose(
+						`DC token minted email=${email} token=${this.formatBearerForLogs(result.token)}`
+					)
+				}
+				return { token: result.token }
+			}
+
+			if (result.status === 429) {
+				const retryMs = this.parseDoconchainRetryAfterMs(429, result.json)
+				this.tokenRateLimitUntil.set(cacheKey, Date.now() + retryMs)
+				const cachedAfter429 = this.tokenCache.get(cacheKey)
+				if (cachedAfter429 && Date.now() < cachedAfter429.expiresAtMs) {
+					this.log.warn(
+						`DC token rate limited for ${email}; reusing cached token (${Math.ceil(retryMs / 1000)}s cooldown)`
+					)
+					return { token: cachedAfter429.token }
+				}
+				if (attempt === 0) {
+					this.log.warn(
+						`DC token rate limited for ${email}; waiting ${Math.ceil(retryMs / 1000)}s before retry`
+					)
+					await this.sleepMs(retryMs)
+					continue
+				}
+				return {
+					failure: `${email}: 429 ${result.raw.slice(0, 200)}`,
+				}
+			}
+
+			return {
+				failure: `${email}: ${result.status} ${result.raw.slice(0, 200)}`,
+			}
+		}
+
+		return { failure: `${email}: token mint failed after rate-limit retry` }
 	}
 
 	/**
@@ -208,13 +386,19 @@ export class DoconchainAdapterService {
 	 */
 	async getAccessToken(
 		enpEmail: string,
-		options?: { allowMock?: boolean; allowOrgFallback?: boolean }
+		options?: {
+			allowMock?: boolean
+			allowOrgFallback?: boolean
+			/** Mint a per-ENP JWT instead of returning `DOCONCHAIN_API_TOKEN` (required for sign-link generate on ENP-owned projects). */
+			preferGenerated?: boolean
+		}
 	): Promise<string> {
 		const allowMock = options?.allowMock ?? true
 		const allowOrgFallback = options?.allowOrgFallback ?? true
+		const preferGenerated = options?.preferGenerated ?? false
 		const staticToken = env.DOCONCHAIN_API_TOKEN
 		const forceGenerated = env.DOCONCHAIN_FORCE_GENERATED_TOKEN === "true"
-		if (staticToken && !forceGenerated) return staticToken
+		if (staticToken && !forceGenerated && !preferGenerated) return staticToken
 
 		const baseUrl = env.DOCONCHAIN_API_URL
 		const clientKey = env.DOCONCHAIN_CLIENT_KEY
@@ -238,72 +422,12 @@ export class DoconchainAdapterService {
 		let lastTokenFailure: string | undefined
 
 		for (const email of tryEmails) {
-			const cacheKey = email.toLowerCase()
-			const cached = this.tokenCache.get(cacheKey)
-			const now = Date.now()
-			if (cached && now < cached.expiresAtMs - 30_000) {
-				return cached.token
+			const minted = await this.mintAndCacheTokenForEmail(email, baseUrl, clientKey, clientSecret)
+			if ("token" in minted) {
+				return minted.token
 			}
-
-			const endpoint = `${baseUrl.replace(/\/$/, "")}/api/v2/generate/token`
-			const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
-			const multipartBody = buildMultipartBody(boundary, {
-				client_key: clientKey,
-				client_secret: clientSecret,
-				email,
-			})
-
-			let res = await fetch(endpoint, {
-				method: "POST",
-				headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
-				body: multipartBody,
-			})
-			// Some DC environments enforce JSON payloads for token generation.
-			if (!res.ok) {
-				res = await fetch(endpoint, {
-					method: "POST",
-					headers: { "Content-Type": "application/json", "Accept": "application/json" },
-					body: JSON.stringify({
-						client_key: clientKey,
-						client_secret: clientSecret,
-						email,
-					}),
-				})
-			}
-			const raw = await res.text()
-			let json: unknown
-			try {
-				json = JSON.parse(raw) as Record<string, unknown>
-			} catch {
-				throw new Error(`DC token non-JSON (${res.status}): ${raw.slice(0, 240)}`)
-			}
-			if (!res.ok) {
-				const detail = `${res.status} ${raw.slice(0, 200)}`
-				lastTokenFailure = `${email}: ${detail}`
-				this.log.warn(`DC token failed for ${email}: ${detail}`)
-				continue
-			}
-			const data = json as { data?: { token?: string }; token?: string }
-			const tokenStr = data.data?.token ?? data.token
-			if (!tokenStr) {
-				lastTokenFailure = `${email}: token missing in DC response`
-				this.log.warn(`DC token missing in response for ${email}`)
-				continue
-			}
-
-			if (this.logSensitiveEnabled()) {
-				this.log.warn(
-					`DC TOKEN (sensitive) minted email=${email} token=${this.formatBearerForLogs(tokenStr)}`
-				)
-			} else {
-				this.logDcVerbose(
-					`DC token minted email=${email} token=${this.formatBearerForLogs(tokenStr)}`
-				)
-			}
-
-			const expMs = parseJwtExpMs(tokenStr) ?? now + 300_000
-			this.tokenCache.set(cacheKey, { token: tokenStr, expiresAtMs: expMs })
-			return tokenStr
+			lastTokenFailure = minted.failure
+			this.log.warn(`DC token failed for ${email}: ${minted.failure.replace(/^[^:]+:\s*/, "")}`)
 		}
 
 		// DocOnChain staging can temporarily fail token minting (e.g. Redis MISCONF). If a static token is configured,
@@ -417,6 +541,8 @@ export class DoconchainAdapterService {
 		sequence: number
 		/** ME = project owner/notary; GUEST = external signer (DocOnChain enum). */
 		signerType?: "ME" | "GUEST"
+		/** DocOnChain participant role on the project. */
+		signerRole?: "Signer" | "Viewer"
 		allowMock?: boolean
 	}): Promise<void> {
 		const allowMock = args.allowMock ?? true
@@ -429,12 +555,13 @@ export class DoconchainAdapterService {
 		}
 
 		const signerType = args.signerType ?? "GUEST"
+		const signerRole = args.signerRole ?? "Signer"
 		const payload = JSON.stringify({
 			email: args.email.trim(),
 			first_name: args.firstName.trim(),
 			last_name: args.lastName.trim(),
 			type: signerType,
-			signer_role: "Signer",
+			signer_role: signerRole,
 			sequence: args.sequence,
 			receives_email_notifs: 1,
 		})
@@ -667,165 +794,93 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * Returns the short plotter link only — never follows redirects (legacy DC TTL sensitivity).
+	 * Capture DocOnChain short-link 302 `Location` so the browser opens `token` + `api=true` workspace.
+	 * Do not follow through to the app (consumes one-time token). Plot links only — not signing links.
 	 */
-	async getPlotLink(args: { token: string; projectUuid: string }): Promise<string> {
-		const baseUrl = env.DOCONCHAIN_API_URL
-		if (!baseUrl || args.token.startsWith("mock_dc_token_")) {
-			const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
-			return `${app.replace(/\/$/, "")}/plot-mock/${args.projectUuid}`
-		}
+	private async resolveDoconchainShortLinkForPlot(link: string): Promise<string> {
+		const trimmed = link.trim()
+		if (!/^https?:\/\//i.test(trimmed)) return trimmed
 
-		const res = await fetch(
-			`${baseUrl.replace(/\/$/, "")}/api/v2/projects/${args.projectUuid}/link?user_type=ENTERPRISE_API`,
-			{
-				method: "POST",
-				headers: { Authorization: `Bearer ${args.token}`, Accept: "application/json" },
+		try {
+			const parsed = new URL(trimmed)
+			if (
+				parsed.searchParams.has("token") ||
+				parsed.searchParams.has("api_token") ||
+				parsed.searchParams.has("apiToken")
+			) {
+				return trimmed
 			}
-		)
-		const raw = await res.text()
-		let json: unknown
-		try {
-			json = JSON.parse(raw) as Record<string, unknown>
 		} catch {
-			throw new Error(`DC plot link non-JSON (${res.status}): ${raw.slice(0, 400)}`)
+			return trimmed
 		}
-		if (!res.ok) {
-			throw new Error(`DC plot link ${res.status}: ${raw.slice(0, 400)}`)
-		}
-		const parsed = this.extractDoconchainLinkPayload(json)
-		if (!parsed)
-			throw new Error(`DC plot link missing in response: ${JSON.stringify(json).slice(0, 300)}`)
-		return parsed
-	}
 
-	/**
-	 * Fresh plot URL for the browser: resolve DC short-link redirect once, keep auth query params,
-	 * add `api=true` for the field-placement UI. Do not strip `token` / `api_token` (breaks auto-login).
-	 * Falls back to an explicit enterprise plotter URL when redirect resolution does not yield one.
-	 */
-	async getPlotLinkForBrowser(args: {
-		token: string
-		projectUuid: string
-		enpEmail: string
-	}): Promise<string> {
-		const mintedLink = await this.getPlotLink(args)
-		let link = mintedLink
-		if (/doconchain\.com/i.test(link)) {
-			link = await this.resolvePlotLinkRedirectOnce(link)
-		}
-		link = this.normalizePlotterUrl(link)
-		if (!this.isEnterprisePlotterUrl(link)) {
-			link = this.buildEnterprisePlotterUrl({
-				mintedLink,
-				projectUuid: args.projectUuid,
-				enpEmail: args.enpEmail,
-			})
-			this.log.debug(
-				`DC plot link rebuilt as enterprise plotter project=…${args.projectUuid.slice(-12)}`
-			)
-		}
-		return link
-	}
+		if (!/doconchain\.com/i.test(trimmed)) return trimmed
 
-	/** @deprecated Prefer {@link getPlotLinkForBrowser}. */
-	async getPlotLinkNormalized(args: {
-		token: string
-		projectUuid: string
-		enpEmail: string
-	}): Promise<string> {
-		return this.getPlotLinkForBrowser(args)
-	}
-
-	/** Capture one 302/303 Location from DC short links without following the full chain (TTL-sensitive). */
-	private async resolvePlotLinkRedirectOnce(link: string): Promise<string> {
 		try {
-			const res = await fetch(link.trim(), {
+			const res = await fetch(trimmed, {
 				method: "GET",
 				redirect: "manual",
 				headers: {
 					"User-Agent":
-						"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+						"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 					"Accept": "text/html,application/xhtml+xml",
 				},
 			})
-			if (res.status >= 300 && res.status < 400) {
-				const loc = res.headers.get("location") ?? res.headers.get("Location")
-				if (loc?.trim()) return new URL(loc.trim(), link).toString()
+			const location = res.headers.get("location") ?? res.headers.get("Location")
+			if (location && /^https?:\/\//i.test(location.trim())) {
+				return location.trim()
 			}
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.debug(`DC plot redirect resolve skipped: ${msg.slice(0, 120)}`)
+			this.log.debug(`DC plot short-link resolve skipped: ${msg.slice(0, 120)}`)
 		}
-		return link
-	}
 
-	private normalizePlotterUrl(link: string): string {
-		try {
-			const u = new URL(link.trim())
-			const host = u.hostname.toLowerCase()
-			if (host.includes("doconchain.com") && !u.searchParams.has("api")) {
-				u.searchParams.set("api", "true")
-			}
-			return u.toString()
-		} catch {
-			return link
-		}
-	}
-
-	/** White-label field plotter (Quanby Legal header) — not the generic DOC Sign draft editor. */
-	private isEnterprisePlotterUrl(link: string): boolean {
-		try {
-			const u = new URL(link.trim())
-			if (!u.hostname.toLowerCase().includes("doconchain.com")) return false
-			return (
-				u.searchParams.get("user_type") === "ENTERPRISE_API" &&
-				Boolean(u.searchParams.get("email")?.trim())
-			)
-		} catch {
-			return false
-		}
+		return trimmed
 	}
 
 	/**
-	 * Build the enterprise API plotter URL when DC short-link redirect resolution fails.
-	 * Matches the browser URL that shows org white-label + signature field placement UI.
+	 * POST /api/v2/projects/:uuid/link?user_type=ENTERPRISE_API — edit draft / plot signature fields.
+	 * Uses the ENP (project owner) bearer token; resolves short links to the API plot workspace URL.
 	 */
-	private buildEnterprisePlotterUrl(args: {
-		mintedLink: string
-		projectUuid: string
-		enpEmail: string
-	}): string {
-		const enpEmail = args.enpEmail.trim()
-		if (!enpEmail) {
-			throw new Error("ENP email is required to build the DocOnChain enterprise plotter URL")
+	async getEditDraftProjectLink(args: { token: string; projectUuid: string }): Promise<string> {
+		const baseUrl = env.DOCONCHAIN_API_URL
+		const projectUuid = args.projectUuid.trim()
+		if (!baseUrl || args.token.startsWith("mock_dc_token_")) {
+			const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
+			return `${app.replace(/\/$/, "")}/plot-mock/${projectUuid}`
 		}
 
-		let appOrigin = env.DOCONCHAIN_APP_URL?.trim().replace(/\/$/, "")
-		let slug = args.projectUuid.trim()
+		const url = `${baseUrl.replace(/\/$/, "")}/api/v2/projects/${encodeURIComponent(projectUuid)}/link?user_type=ENTERPRISE_API`
 
+		const res = await fetch(url, {
+			method: "POST",
+			headers: {
+				"Authorization": `Bearer ${args.token}`,
+				"Accept": "application/json",
+				"Content-Type": "application/json",
+			},
+		})
+		const raw = await res.text()
+		let json: unknown
 		try {
-			const minted = new URL(args.mintedLink.trim())
-			if (!appOrigin && minted.hostname.toLowerCase().includes("doconchain.com")) {
-				appOrigin = minted.origin
-			}
-			const pathSlug = minted.pathname.replace(/^\/+/, "").split("/")[0]?.trim()
-			if (pathSlug) slug = pathSlug
+			json = JSON.parse(raw) as unknown
 		} catch {
-			/* use defaults */
+			throw new Error(`DC plot link non-JSON (${res.status}): ${raw.slice(0, 400)}`)
+		}
+		if (!res.ok) {
+			throw new Error(
+				`DC plot link ${res.status}: ${typeof json === "object" ? JSON.stringify(json).slice(0, 500) : raw.slice(0, 400)}`
+			)
 		}
 
-		if (!appOrigin) {
-			appOrigin = "https://stg-app.doconchain.com"
+		const link = this.extractDoconchainLinkPayload(json)
+		if (!link) {
+			throw new Error(`DC plot link missing in response: ${JSON.stringify(json).slice(0, 600)}`)
 		}
 
-		const out = new URL(`${appOrigin}/${encodeURIComponent(slug)}`)
-		out.searchParams.set("page", "1")
-		out.searchParams.set("user_type", "ENTERPRISE_API")
-		out.searchParams.set("email", enpEmail)
-		out.searchParams.set("signer_role", "Signer")
-		out.searchParams.set("api", "true")
-		return out.toString()
+		const resolved = await this.resolveDoconchainShortLinkForPlot(link)
+		this.logDcVerbose(`DC plot link minted project=${projectUuid.slice(0, 8)}…`)
+		return resolved
 	}
 
 	private extractVaultDocumentUrl(item: Record<string, unknown>): string | undefined {

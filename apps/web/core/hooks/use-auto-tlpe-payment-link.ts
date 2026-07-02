@@ -28,9 +28,7 @@ interface UseAutoTlpePaymentLinkOptions {
 	createPayment: TlpeCreatePaymentMutation
 }
 
-interface UseAutoSinglePaymentLinkOptions<
-	TVariables extends void | TlpePaymentVariables = void,
-> {
+interface UseAutoSinglePaymentLinkOptions<TVariables extends void | TlpePaymentVariables = void> {
 	enabled: boolean
 	paymentStatus: PaymentStatusLike | undefined
 	createPayment: Pick<UseMutationResult<unknown, Error, TVariables>, "mutateAsync" | "isPending">
@@ -123,9 +121,7 @@ export function useAutoTlpePaymentLink({
 }
 
 /** Auto-create checkout when there is no TLPE brand picker (e.g. HitPay QRPH hearing fee). */
-export function useAutoSinglePaymentLink<
-	TVariables extends void | TlpePaymentVariables = void,
->({
+export function useAutoSinglePaymentLink<TVariables extends void | TlpePaymentVariables = void>({
 	enabled,
 	paymentStatus,
 	createPayment,

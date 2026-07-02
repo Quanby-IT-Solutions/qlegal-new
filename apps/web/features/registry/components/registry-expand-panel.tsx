@@ -217,6 +217,11 @@ export function RegistryExpandPanel({
 					<Badge variant="outline" className="text-xs">
 						{scMode}
 					</Badge>
+					{act.signingMode === "pre_signed" ? (
+						<Badge variant="secondary" className="text-xs">
+							Pre-signed
+						</Badge>
+					) : null}
 					{act.completionStatus === "incomplete" ? (
 						<Badge variant="outline" className="text-xs">
 							Incomplete
@@ -256,6 +261,12 @@ export function RegistryExpandPanel({
 					<DetailRow label="Purpose of request" value={act.appointmentPurpose.trim()} />
 				) : null}
 				<DetailRow label="Fee" value={`₱${act.fee.toLocaleString()}`} />
+				{act.signingMode === "pre_signed" ? (
+					<DetailRow
+						label="Signing mode"
+						value="Pre-signed — principal signed on the uploaded PDF; ENP applied the notarial seal in session."
+					/>
+				) : null}
 			</div>
 
 			{hasIenAttestations ? (

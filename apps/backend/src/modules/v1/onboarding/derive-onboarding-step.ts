@@ -9,13 +9,8 @@ export function isLmsCertificationPath(): boolean {
 	return Boolean(process.env.LMS_INTEGRATION_BASE_URL?.trim())
 }
 function isEnpPracticeProfileComplete(enp: EnpRow): boolean {
-	return (
-		Boolean(enp.phoneE164?.trim()) &&
-		Boolean(enp.rollNo?.trim()) &&
-		enp.commissionValidUntil !== null &&
-		Boolean(enp.cityProvince?.trim()) &&
-		Boolean(enp.notaryAddress?.trim())
-	)
+	const displayName = `${enp.firstName ?? ""} ${enp.lastName ?? ""}`.trim()
+	return Boolean(displayName) && Boolean(enp.phoneE164?.trim())
 }
 
 /** ENP certification path finished — user may use ENP dashboard and API role. KYC is optional via Profile. */

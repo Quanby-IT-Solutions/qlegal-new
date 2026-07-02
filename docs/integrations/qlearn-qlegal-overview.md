@@ -14,7 +14,7 @@ QLegal connects **ENP onboarding** to **QLearn** so learners can open the certif
 | 2 | SSO login + open course | `POST /api/v1/integration/sso/create-code` → browser opens `redirectUrl` on **qlearn.quanbyit.com** | `startTraining` |
 | 3 | Learner takes course | (QLearn UI) | — |
 | 4 | Progress | `POST /api/v1/integration/progress/query` `{ id, classCode }` | `getProgress`, `syncCourseCompletion` |
-| 5 | Certificate | `POST /api/v1/integration/certificates/query` `{ id, classCode }` | `getCertificate` |
+| 5 | Certificate | `POST /api/v1/integration/certificates/query` `{ id, classCode }` | `getCertificate` — **must** include `pdfUrl` / `downloadUrl` pointing at S3 (e.g. `https://qlearn-lms.s3.amazonaws.com/certificates/QLRN-….pdf`) when issued |
 | 5b | Download cert | `GET /api/v1/integration/certificates/:certificateNumber/download?classCode=…` | qLegal proxy: `GET /api/v1/integration/lms/training/certificate/download?download=1` (session auth → integration API key) |
 | 6 | Reflect in QLegal | — | `syncCourseCompletion` → `courseCompletedAt` + certified (QLearn Final Quiz replaces the legacy in-app 50-question exam) |
 
@@ -63,7 +63,49 @@ QLegal connects **ENP onboarding** to **QLearn** so learners can open the certif
 | `/integration/sso/create-code` | POST | `{ id, email, redirectUri, classCode }` |
 | `/integration/progress/query` | POST | `{ id, classCode }` |
 | `/integration/certificates/query` | POST | `{ id, classCode }` |
-| `/integration/certificates/:certificateNumber/download` | GET | `?classCode=qlegal-12345` |
+| `/integration/certificates/:certificateNumber/download` | GET | `?classCode=qlegal-12345` (path param = `certificateNumber`, e.g. `QLRN-2026-DA6F5265`) |
+
+### Step 5 — certificates/query request / response
+
+**Request** (`POST https://qlearn-core.quanbyit.com/api/v1/integration/certificates/query`):
+
+```json
+{
+  "id": "<qlegal-user-id>",
+  "classCode": "qlegal-12345"
+}
+```
+
+**Response** (when issued — example from QLearn contract):
+
+```json
+{
+  "issued": true,
+  "certificateNumber": "QLRN-2026-DA6F5265",
+  "issuedAt": "2026-05-18T00:00:00.000Z",
+  "downloadUrl": "https://qlearn-lms.s3.amazonaws.com/certificates/QLRN-2026-DA6F5265.pdf",
+  "pdfUrl": "https://qlearn-lms.s3.amazonaws.com/certificates/QLRN-2026-DA6F5265.pdf",
+  "viewUrl": "https://qlearn.quanbyit.com/student/certificates/<certificateId>",
+  "qrVerificationUrl": "https://qlearn-core.quanbyit.com/api/v1/scorm/certificates/verify?barcode=<barcode>",
+  "courseTitle": "Mastering Quanby Legal",
+  "studentName": "Quanby Student"
+}
+```
+
+**QLegal certificate PDF priority** (server-side `streamCertificateDownload` + dashboard View/Download):
+
+1. `pdfUrl` / `downloadUrl` from `certificates/query` when they point at a hosted PDF (S3 `qlearn-lms.s3.amazonaws.com/.../*.pdf`) — **preferred**
+2. Inferred S3 URL `https://qlearn-lms.s3.amazonaws.com/certificates/{certificateNumber}.pdf` when query omits URLs but cert number is `QLRN-…`
+3. `GET /integration/certificates/:certificateNumber/download?classCode=…` — integration API (requires QLearn server template; currently broken if `qlearn-cert.png` missing)
+4. qLegal browser proxy `GET /api/v1/integration/lms/training/certificate/download` — session auth → steps 1–3 on backend
+
+**Known QLearn gaps** (report to QLearn when debugging):
+
+| Field / behaviour | Expected (contract) | Observed for some users |
+|-------------------|---------------------|-------------------------|
+| `pdfUrl` / `downloadUrl` | S3 URL, publicly readable | Omitted → qLegal infers S3; file may still 403 if not uploaded |
+| `viewUrl` | Student portal link | `/student/certificates/crt_…` often **404** — qLegal falls back to `/student/certificates` list |
+| Integration download | PDF bytes | **500** if template `qlearn-cert.png` missing on QLearn server |
 
 ---
 

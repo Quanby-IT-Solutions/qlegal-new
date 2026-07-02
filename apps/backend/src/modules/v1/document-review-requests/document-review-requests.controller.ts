@@ -100,6 +100,20 @@ export class DocumentReviewRequestsController {
 		)
 	}
 
+	@Implement(v1.documentReviewRequest.prepareQuicksignSigning)
+	async prepareQuicksignSigning(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.prepareQuicksignSigning).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.prepareQuicksignSigning(qlegal, input.id, {
+					scope: input.scope,
+					projectId: input.projectId,
+				})
+			}
+		)
+	}
+
 	@Implement(v1.documentReviewRequest.sendQuote)
 	async sendQuote(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.sendQuote).handler(async ({ input, context }) => {
