@@ -57,6 +57,7 @@ import {
 } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
+
 import { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
@@ -124,13 +125,9 @@ export class MeetingSignersService {
 				).map(g => g.userId)
 			: []
 
-		const invitedGuestIds = room?.id
-			? await this.resolveInvitedGuestUserIds(room.id)
-			: []
+		const invitedGuestIds = room?.id ? await this.resolveInvitedGuestUserIds(room.id) : []
 
-		const userIds = [
-			...new Set([apt.enpUserId, apt.clientUserId, ...guestIds, ...invitedGuestIds]),
-		]
+		const userIds = [...new Set([apt.enpUserId, apt.clientUserId, ...guestIds, ...invitedGuestIds])]
 		const emails = await this.loadEmails(userIds)
 		const names = await this.loadDisplayNames(userIds)
 

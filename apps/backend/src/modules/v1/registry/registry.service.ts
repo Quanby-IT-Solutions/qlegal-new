@@ -478,8 +478,7 @@ export class RegistryService {
 			if (!s.signedAt) continue
 			if (!best || s.signedAt > best) best = s.signedAt
 		}
-		const allMeetingSigned =
-			meetingRows.length > 0 && meetingRows.every(r => r.status === "signed")
+		const allMeetingSigned = meetingRows.length > 0 && meetingRows.every(r => r.status === "signed")
 		if (allMeetingSigned && meetingEndedAt) {
 			if (!best || meetingEndedAt > best) best = meetingEndedAt
 		}

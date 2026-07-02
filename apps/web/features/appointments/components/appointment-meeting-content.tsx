@@ -44,12 +44,12 @@ import { useRecordAppointmentIenAttestationMutation } from "@/features/appointme
 import {
 	useAppointmentAttachmentsQuery,
 	useDeleteMeetingRecordingMutation,
+	useLinkMeetingRecordingMutation,
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
 	useSessionChatQuery,
 	useSignMeetingEnbEntryMutation,
-	useLinkMeetingRecordingMutation,
 	useStartMeetingEnbSigningMutation,
 	useStartSessionRecordingMutation,
 } from "@/features/appointments/api/meeting.hooks"
@@ -74,9 +74,9 @@ import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
 import { MeetingPaymentPanel } from "./meeting/meeting-payment-panel"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
+import { MeetingRecorderButton } from "./meeting/meeting-recorder-button"
 import { MeetingRecordingNoticeOverlay } from "./meeting/meeting-recording-notice-overlay"
 import { MeetingRecordingStatusBanner } from "./meeting/meeting-recording-status-banner"
-import { MeetingRecorderButton } from "./meeting/meeting-recorder-button"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionDocumentsPanel } from "./meeting/session-documents-panel"
@@ -191,7 +191,10 @@ export function AppointmentMeetingContent({
 			)
 			.then(
 				() => toast.success("Recording added to this meeting."),
-				e => toast.error(getOrpcMutationErrorMessage(e, "Recording saved locally but was not uploaded."))
+				e =>
+					toast.error(
+						getOrpcMutationErrorMessage(e, "Recording saved locally but was not uploaded.")
+					)
 			)
 	}
 
@@ -266,8 +269,7 @@ export function AppointmentMeetingContent({
 	const canStartEnbSigning = enbSigningData?.canStartEnbSigning ?? false
 	const showCompleteNotarization = isEnp && !enbSigningComplete
 	const completeNotarizationDisabled =
-		startEnbSigning.isPending ||
-		(enbSigningStatus === "not_started" && !canStartEnbSigning)
+		startEnbSigning.isPending || (enbSigningStatus === "not_started" && !canStartEnbSigning)
 	const enbProgressTotal = Math.max(assignedPrincipalCount, 1)
 	const attestationRequired = apt
 		? requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })

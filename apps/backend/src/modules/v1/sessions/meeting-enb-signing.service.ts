@@ -138,8 +138,7 @@ export class MeetingEnbSigningService {
 		const principalProgress = await this.countPrincipalProgress(apt.id, apt.enpUserId)
 		if (principalProgress.assignedPrincipalCount === 0) {
 			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Assign principals as signers on the document before completing notarization",
+				message: "Assign principals as signers on the document before completing notarization",
 			})
 		}
 
@@ -509,9 +508,7 @@ export class MeetingEnbSigningService {
 		const userIds = new Set<string>()
 		for (const act of acts) {
 			const fileId = parseFileObjectIdFromDescription(act.description)
-			const allSigners = fileId
-				? (signersByFile.get(fileId) ?? [])
-				: []
+			const allSigners = fileId ? (signersByFile.get(fileId) ?? []) : []
 			for (const s of allSigners.filter(s => s.status === "signed")) {
 				userIds.add(s.signerUserId)
 			}
@@ -536,9 +533,9 @@ export class MeetingEnbSigningService {
 							status: "pending",
 						},
 					]
-		const signers = allSigners.filter(
-			s => s.status === "signed" && eligibleSignerIds.has(s.signerUserId)
-		)
+			const signers = allSigners.filter(
+				s => s.status === "signed" && eligibleSignerIds.has(s.signerUserId)
+			)
 			if (!signers.length) continue
 			const entryNumber =
 				act.entryNumber?.trim() ||

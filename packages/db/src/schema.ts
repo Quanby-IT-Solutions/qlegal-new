@@ -2064,9 +2064,7 @@ export const sessionRoomGuestInvites = createTable(
 			.notNull()
 			.references(() => sessionRooms.id, { onDelete: "cascade" }),
 		inviteeEmail: t.text("invitee_email").notNull(),
-		inviteeUserId: t
-			.text("invitee_user_id")
-			.references(() => users.id, { onDelete: "set null" }),
+		inviteeUserId: t.text("invitee_user_id").references(() => users.id, { onDelete: "set null" }),
 		invitedByUserId: t
 			.text("invited_by_user_id")
 			.notNull()
