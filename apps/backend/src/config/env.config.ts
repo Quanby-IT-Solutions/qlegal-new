@@ -113,6 +113,8 @@ export const env = createEnv({
 		TLPE_PAYMENT_OPTION_CODE: z.string().optional(),
 		/** Optional redirect after payment on hosted link */
 		TLPE_CALLBACK_URL: z.string().url().optional(),
+		/** When true, mark payments refunded locally if TLPE reversal/refund APIs fail (dev only). */
+		TLPE_REFUND_DEV_FALLBACK: z.enum(["true", "false"]).default("false"),
 		/** Optional Resend transactional email */
 		RESEND_API_KEY: z.string().optional(),
 		RESEND_FROM_EMAIL: z.string().min(3).optional(),

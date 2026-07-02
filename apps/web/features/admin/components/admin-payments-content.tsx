@@ -44,6 +44,7 @@ import {
 	useRefundPaymentMutation,
 	useRejectRefundRequestMutation,
 } from "@/features/admin/api/admin.hooks"
+import { showRefundOutcomeToast } from "@/features/admin/lib/refund-outcome-toast"
 
 const STATUS_BADGE: Record<string, "default" | "secondary" | "destructive"> = {
 	succeeded: "default",
@@ -144,8 +145,8 @@ export function AdminPaymentsContent() {
 												disabled={approveRefund.isPending}
 												onClick={() =>
 													approveRefund.mutate(request.id, {
-														onSuccess: () => {
-															toast.success("Refund approved and sent to TLPE.")
+														onSuccess: result => {
+															showRefundOutcomeToast(result)
 														},
 														onError: err => {
 															toast.error(
@@ -324,7 +325,17 @@ export function AdminPaymentsContent() {
 								if (!refundTarget) return
 								refundPayment.mutate(
 									{ paymentIntentId: refundTarget.id, reason: refundReason.trim() },
-									{ onSuccess: () => setRefundTarget(null) }
+									{
+										onSuccess: result => {
+											showRefundOutcomeToast(result)
+											setRefundTarget(null)
+										},
+										onError: err => {
+											toast.error(
+												getOrpcMutationErrorMessage(err, "Could not process refund")
+											)
+										},
+									}
 								)
 							}}
 						>

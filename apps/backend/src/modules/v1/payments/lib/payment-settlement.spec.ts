@@ -36,6 +36,26 @@ describe("payment-settlement", () => {
 		expect(preferredTlpeUndoAction({ settlementStatus: "not_applicable" })).toBe("refund")
 	})
 
+	it("prefers reversal for recent TLPE payments missing settlement tracking", () => {
+		const paidAt = new Date()
+		expect(
+			preferredTlpeUndoAction({
+				settlementStatus: "not_applicable",
+				paidAt,
+			})
+		).toBe("reversal")
+	})
+
+	it("prefers refund after the settlement window elapses", () => {
+		const paidAt = new Date("2020-01-01T12:00:00.000Z")
+		expect(
+			preferredTlpeUndoAction({
+				settlementStatus: "not_applicable",
+				paidAt,
+			})
+		).toBe("refund")
+	})
+
 	it("builds pending capture fields for online providers", () => {
 		const capture = buildPaymentCaptureUpdate({ provider: "tlpe", now: paidAt })
 		expect(capture).toMatchObject({

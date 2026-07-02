@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq } from "drizzle-orm"
+import { and, desc, eq, inArray } from "drizzle-orm"
 
 import { paymentIntents, paymentRefundAttempts, paymentRefundRequests } from "@repo/db/schema"
 
@@ -9,13 +9,20 @@ import { env } from "@/config/env.config"
 import { restoreAppointmentAfterRefundRejection } from "@/modules/v1/appointments/lib/restore-appointment-after-refund-rejection"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { resolveTlpeUndoTransactionId } from "@/services/tlpe/tlpe-sync-transaction-ids"
-import { isTlpeRefundOrReversalSucceeded } from "@/services/tlpe/tlpe-status"
+import {
+	isTlpePaymentSucceeded,
+	isTlpeRefundOrReversalSucceeded,
+} from "@/services/tlpe/tlpe-status"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { VisaSrcService } from "@/services/visa-src/visa-src.service"
 import { visaSrcDevSimulateEnabled } from "@/services/visa-src/visa-src.client"
 import type { TlpeUndoPaymentResult } from "@/services/tlpe/tlpe-refund"
 
-import { preferredTlpeUndoAction } from "./lib/payment-settlement"
+import {
+	buildPaymentCaptureUpdate,
+	preferredTlpeUndoAction,
+	requiresSettlementTracking,
+} from "./lib/payment-settlement"
 
 function formatTlpeUndoFailureMessage(
 	preferred: "reversal" | "refund",
@@ -29,7 +36,45 @@ function formatTlpeUndoFailureMessage(
 }
 
 function allowLocalDevRefundFallback(tlpe: TlpeService): boolean {
-	return env.NODE_ENV === "development" || tlpe.isDevSimulateEnabled()
+	return (
+		env.TLPE_REFUND_DEV_FALLBACK === "true" &&
+		(env.NODE_ENV === "development" || tlpe.isDevSimulateEnabled())
+	)
+}
+
+function buildRefundExecutionMessage(input: {
+	attemptStatus: "succeeded" | "pending" | "failed"
+	devFallback: boolean
+	provider: string
+	providerStatusDescription: string | null
+}): string {
+	const provider = input.provider === "visa_src" ? "Visa Click to Pay" : input.provider.toUpperCase()
+
+	if (input.devFallback) {
+		const detail = input.providerStatusDescription?.trim()
+		return detail
+			? `Development fallback: marked refunded locally because ${provider} failed (${detail}).`
+			: `Development fallback: marked refunded locally because ${provider} refund failed.`
+	}
+
+	if (input.attemptStatus === "succeeded") {
+		return `Refund completed successfully via ${provider}.`
+	}
+
+	if (input.attemptStatus === "pending") {
+		return `Refund submitted to ${provider}. Waiting for provider confirmation.`
+	}
+
+	return input.providerStatusDescription?.trim() || `Refund failed at ${provider}.`
+}
+
+export type RefundExecutionResult = {
+	intent: PaymentRow
+	attemptStatus: "succeeded" | "pending" | "failed"
+	devFallback: boolean
+	providerStatusCode: string | null
+	providerStatusDescription: string | null
+	message: string
 }
 
 type PaymentRow = typeof paymentIntents.$inferSelect
@@ -290,10 +335,96 @@ export class PaymentRefundService {
 		return this.shapeRefundRequest(updated, row.intent)
 	}
 
+	private async ensureTlpeSettlementFields(intent: PaymentRow): Promise<PaymentRow> {
+		if (intent.status !== "succeeded" || !requiresSettlementTracking(intent.provider)) {
+			return intent
+		}
+		if (intent.settlementStatus === "pending" || intent.settlementStatus === "settled") {
+			return intent
+		}
+		if (!intent.paidAt) return intent
+
+		const capture = buildPaymentCaptureUpdate({ provider: intent.provider, now: intent.paidAt })
+		const now = new Date()
+		const [updated] = await db
+			.update(paymentIntents)
+			.set({
+				settlementStatus: capture.settlementStatus,
+				settlementDueAt: capture.settlementDueAt,
+				settledAt: capture.settledAt,
+				updatedAt: now,
+			})
+			.where(eq(paymentIntents.id, intent.id))
+			.returning()
+		return updated ?? intent
+	}
+
+	private async resolveTlpeUndoPlan(
+		intent: PaymentRow,
+		transactionId: string
+	): Promise<{
+		intent: PaymentRow
+		preferred: "reversal" | "refund"
+		alternate: "reversal" | "refund"
+		syncStatusCode: string | null
+		syncStatusMessage: string | null
+	}> {
+		const withSettlement = await this.ensureTlpeSettlementFields(intent)
+		let syncStatusCode: string | null = null
+		let syncStatusMessage: string | null = null
+
+		try {
+			const sync = await this.tlpe.syncPayment(transactionId)
+			syncStatusCode = sync.statusCode || null
+			syncStatusMessage = sync.statusMessage || null
+			if (isTlpeRefundOrReversalSucceeded(sync.statusCode)) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: `TLPE reports this payment is already refunded or reversed (${sync.statusCode}: ${sync.statusMessage || "no description"}).`,
+				})
+			}
+		} catch (error) {
+			if (error instanceof ORPCError) throw error
+			const msg = error instanceof Error ? error.message : String(error)
+			this.log.warn(`TLPE sync before refund failed for intent ${intent.id}: ${msg}`)
+		}
+
+		let preferred = preferredTlpeUndoAction(withSettlement)
+		if (syncStatusCode && isTlpePaymentSucceeded(syncStatusCode)) {
+			preferred = "reversal"
+		}
+
+		const alternate: "reversal" | "refund" = preferred === "reversal" ? "refund" : "reversal"
+		return { intent: withSettlement, preferred, alternate, syncStatusCode, syncStatusMessage }
+	}
+
+	private finalizeRefundExecution(
+		input: {
+			intent: PaymentRow
+			attemptStatus: "succeeded" | "pending" | "failed"
+			devFallback: boolean
+			providerStatusCode: string | null
+			providerStatusDescription: string | null
+		}
+	): RefundExecutionResult {
+		return {
+			intent: input.intent,
+			attemptStatus: input.attemptStatus,
+			devFallback: input.devFallback,
+			providerStatusCode: input.providerStatusCode,
+			providerStatusDescription: input.providerStatusDescription,
+			message: buildRefundExecutionMessage({
+				attemptStatus: input.attemptStatus,
+				devFallback: input.devFallback,
+				provider: input.intent.provider,
+				providerStatusDescription: input.providerStatusDescription,
+			}),
+		}
+	}
+
 	async approveRefundRequest(input: {
 		requestId: string
 		actorUserId: string
-	}): Promise<PaymentRefundRequestDto> {
+	}): Promise<{ refundRequest: PaymentRefundRequestDto; execution: RefundExecutionResult }> {
 		const [row] = await db
 			.select({ request: paymentRefundRequests, intent: paymentIntents })
 			.from(paymentRefundRequests)
@@ -338,7 +469,10 @@ export class PaymentRefundService {
 			if (!updated) {
 				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to finalize refund request" })
 			}
-			return this.shapeRefundRequest(updated, outcome.intent)
+			return {
+				refundRequest: this.shapeRefundRequest(updated, outcome.intent),
+				execution: outcome,
+			}
 		} catch (error) {
 			await db
 				.update(paymentRefundRequests)
@@ -357,7 +491,7 @@ export class PaymentRefundService {
 		paymentIntentId: string
 		reason: string
 		actorUserId: string
-	}): Promise<PaymentRow> {
+	}): Promise<RefundExecutionResult> {
 		const [intent] = await db
 			.select()
 			.from(paymentIntents)
@@ -386,7 +520,7 @@ export class PaymentRefundService {
 			reason: input.reason,
 			actorUserId: input.actorUserId,
 			trigger: "admin_direct",
-		}).then(outcome => outcome.intent)
+		})
 	}
 
 	async executeRefund(input: {
@@ -395,7 +529,7 @@ export class PaymentRefundService {
 		actorUserId: string
 		trigger: "admin_direct" | "admin_approved_request"
 		refundRequestId?: string
-	}): Promise<{ intent: PaymentRow; attemptStatus: "succeeded" | "pending" | "failed" }> {
+	}): Promise<RefundExecutionResult> {
 		if (input.intent.provider === "visa_src") {
 			return this.executeVisaSrcRefund(input)
 		}
@@ -405,8 +539,9 @@ export class PaymentRefundService {
 		}
 
 		const transactionId = await this.resolveRefundableTlpeTransactionId(input.intent)
-		const preferred = preferredTlpeUndoAction(input.intent)
-		const alternate: "reversal" | "refund" = preferred === "reversal" ? "refund" : "reversal"
+		const plan = await this.resolveTlpeUndoPlan(input.intent, transactionId)
+		const preferred = plan.preferred
+		const alternate = plan.alternate
 
 		const first = await this.callTlpeUndo(preferred, transactionId, input.reason)
 		let result = first
@@ -457,7 +592,11 @@ export class PaymentRefundService {
 				return this.completeLocalDevRefund(input, transactionId, first, second)
 			}
 			throw new ORPCError("BAD_REQUEST", {
-				message: formatTlpeUndoFailureMessage(preferred, first, second),
+				message: `${formatTlpeUndoFailureMessage(preferred, first, second)}${
+					plan.syncStatusCode
+						? ` TLPE sync before refund: ${plan.syncStatusCode}${plan.syncStatusMessage ? ` (${plan.syncStatusMessage})` : ""}.`
+						: ""
+				} Confirm reversal/refund is enabled for your TLPE test account and payment brand (e.g. MasterCard).`,
 			})
 		}
 
@@ -477,10 +616,22 @@ export class PaymentRefundService {
 			if (!updated) {
 				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to update payment intent" })
 			}
-			return { intent: updated, attemptStatus: "succeeded" }
+			return this.finalizeRefundExecution({
+				intent: updated,
+				attemptStatus: "succeeded",
+				devFallback: false,
+				providerStatusCode: result.statusCode || null,
+				providerStatusDescription: result.statusDescription || null,
+			})
 		}
 
-		return { intent: input.intent, attemptStatus: "pending" }
+		return this.finalizeRefundExecution({
+			intent: input.intent,
+			attemptStatus: "pending",
+			devFallback: false,
+			providerStatusCode: result.statusCode || null,
+			providerStatusDescription: result.statusDescription || null,
+		})
 	}
 
 	private async executeVisaSrcRefund(input: {
@@ -489,7 +640,7 @@ export class PaymentRefundService {
 		actorUserId: string
 		trigger: "admin_direct" | "admin_approved_request"
 		refundRequestId?: string
-	}): Promise<{ intent: PaymentRow; attemptStatus: "succeeded" | "pending" | "failed" }> {
+	}): Promise<RefundExecutionResult> {
 		await this.assertRefundablePayment(input.intent)
 		if (!this.visaSrc.isEnabled()) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", {
@@ -544,7 +695,13 @@ export class PaymentRefundService {
 						message: "Failed to update payment intent",
 					})
 				}
-				return { intent: updated, attemptStatus: "succeeded" }
+				return this.finalizeRefundExecution({
+					intent: updated,
+					attemptStatus: "succeeded",
+					devFallback: true,
+					providerStatusCode: "FAILED",
+					providerStatusDescription: refund.statusDescription || null,
+				})
 			}
 			throw new ORPCError("BAD_REQUEST", {
 				message: refund.statusDescription || "Visa Click to Pay refund failed",
@@ -566,7 +723,13 @@ export class PaymentRefundService {
 		if (!updated) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to update payment intent" })
 		}
-		return { intent: updated, attemptStatus: "succeeded" }
+		return this.finalizeRefundExecution({
+			intent: updated,
+			attemptStatus: "succeeded",
+			devFallback: false,
+			providerStatusCode: "OK",
+			providerStatusDescription: refund.statusDescription || null,
+		})
 	}
 
 	async syncPendingRefundAttempts(): Promise<number> {
@@ -620,6 +783,55 @@ export class PaymentRefundService {
 		return settled
 	}
 
+	/** Align local refund state when TLPE was already refunded/reversed outside QLegal (e.g. Postman). */
+	async reconcileExternalTlpeRefunds(): Promise<number> {
+		if (!this.tlpe.isConfigured()) return 0
+
+		const rows = await db
+			.select({ request: paymentRefundRequests, intent: paymentIntents })
+			.from(paymentRefundRequests)
+			.innerJoin(paymentIntents, eq(paymentRefundRequests.paymentIntentId, paymentIntents.id))
+			.where(
+				and(
+					eq(paymentIntents.provider, "tlpe"),
+					eq(paymentIntents.status, "succeeded"),
+					inArray(paymentRefundRequests.status, ["pending_approval", "processing", "failed"])
+				)
+			)
+
+		let reconciled = 0
+		for (const { request, intent } of rows) {
+			try {
+				const outcome = await this.executeRefund({
+					intent,
+					reason: request.reason,
+					actorUserId: request.approvedByUserId ?? request.requestedByUserId,
+					trigger: "admin_approved_request",
+					refundRequestId: request.id,
+				})
+				const finalStatus =
+					outcome.attemptStatus === "succeeded"
+						? "completed"
+						: outcome.attemptStatus === "pending"
+							? "processing"
+							: "failed"
+				await db
+					.update(paymentRefundRequests)
+					.set({ status: finalStatus, updatedAt: new Date() })
+					.where(eq(paymentRefundRequests.id, request.id))
+				if (outcome.attemptStatus === "succeeded" || outcome.attemptStatus === "pending") {
+					reconciled += 1
+				}
+			} catch (error) {
+				this.log.warn(
+					`external TLPE refund reconcile skipped for request ${request.id}`,
+					error as Error
+				)
+			}
+		}
+		return reconciled
+	}
+
 	private async callTlpeUndo(
 		kind: "reversal" | "refund",
 		transactionId: string,
@@ -642,7 +854,7 @@ export class PaymentRefundService {
 		transactionId: string,
 		first: TlpeUndoPaymentResult,
 		second: TlpeUndoPaymentResult | null
-	): Promise<{ intent: PaymentRow; attemptStatus: "succeeded" | "pending" | "failed" }> {
+	): Promise<RefundExecutionResult> {
 		const now = new Date()
 		const note = formatTlpeUndoFailureMessage(
 			first.kind,
@@ -680,6 +892,12 @@ export class PaymentRefundService {
 		if (!updated) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to update payment intent" })
 		}
-		return { intent: updated, attemptStatus: "succeeded" }
+		return this.finalizeRefundExecution({
+			intent: updated,
+			attemptStatus: "succeeded",
+			devFallback: true,
+			providerStatusCode: first.statusCode || second?.statusCode || null,
+			providerStatusDescription: note,
+		})
 	}
 }

@@ -102,9 +102,15 @@ export function preferredTlpeUndoAction(intent: {
 	settlementStatus?: PaymentSettlementStatus | null
 	settlementDueAt?: Date | null
 	settledAt?: Date | null
+	paidAt?: Date | null
 }): "reversal" | "refund" {
 	if (intent.settlementStatus === "settled" || intent.settledAt) return "refund"
 	if (intent.settlementStatus === "pending") return "reversal"
 	if (intent.settlementDueAt && intent.settlementDueAt.getTime() > Date.now()) return "reversal"
+	// Payments captured before settlement tracking was persisted still sit in T+3 — reverse, don't refund.
+	if (intent.paidAt) {
+		const due = computeSettlementDueAt(intent.paidAt)
+		if (due.getTime() > Date.now()) return "reversal"
+	}
 	return "refund"
 }

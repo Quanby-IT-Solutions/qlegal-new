@@ -1,8 +1,10 @@
 const syncPendingRefundAttempts = jest.fn()
+const reconcileExternalTlpeRefunds = jest.fn()
 
 jest.mock("./payment-refund.service", () => ({
 	PaymentRefundService: jest.fn().mockImplementation(() => ({
 		syncPendingRefundAttempts,
+		reconcileExternalTlpeRefunds,
 	})),
 }))
 
@@ -15,8 +17,13 @@ describe("PaymentRefundSyncCron", () => {
 
 	it("runs pending refund sync on schedule", async () => {
 		syncPendingRefundAttempts.mockResolvedValue(2)
-		const cron = new PaymentRefundSyncCron({ syncPendingRefundAttempts } as never)
+		reconcileExternalTlpeRefunds.mockResolvedValue(1)
+		const cron = new PaymentRefundSyncCron({
+			syncPendingRefundAttempts,
+			reconcileExternalTlpeRefunds,
+		} as never)
 		await cron.syncPendingRefunds()
 		expect(syncPendingRefundAttempts).toHaveBeenCalledTimes(1)
+		expect(reconcileExternalTlpeRefunds).toHaveBeenCalledTimes(1)
 	})
 })

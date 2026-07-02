@@ -3,6 +3,7 @@ import {
 	isTlpeRefundPending,
 	isTlpeRefundSucceeded,
 	isTlpeReversalNotReversible,
+	isTlpeUndoIdempotentlyComplete,
 	parseTlpeRefundStatusCode,
 } from "./tlpe-status"
 
@@ -62,7 +63,8 @@ async function postTlpeUndo(
 		transactionId,
 		statusCode,
 		statusDescription,
-		succeeded: isTlpeRefundSucceeded(statusCode, kind),
+		succeeded:
+			isTlpeRefundSucceeded(statusCode, kind) || isTlpeUndoIdempotentlyComplete(statusCode),
 		pending: isTlpeRefundPending(statusCode),
 		notReversible: kind === "reversal" && isTlpeReversalNotReversible(statusCode),
 		kind,

@@ -61,4 +61,13 @@ describe("payment refund routing helper", () => {
 			})
 		).toBe("reversal")
 	})
+
+	it("routes recent paidAt without settlement tracking to reversal", () => {
+		expect(
+			preferredTlpeUndoAction({
+				settlementStatus: "not_applicable",
+				paidAt: new Date(),
+			})
+		).toBe("reversal")
+	})
 })

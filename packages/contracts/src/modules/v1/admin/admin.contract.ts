@@ -10,6 +10,7 @@ import {
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
 	AdminMarkPaymentPaidSchema,
+	AdminRefundExecutionResultSchema,
 	AdminRefundPaymentSchema,
 	AdminRefundRequestIdSchema,
 	AdminRejectRefundRequestSchema,
@@ -200,7 +201,7 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.input(AdminRefundRequestIdSchema)
-		.output(PaymentRefundRequestSchema),
+		.output(AdminRefundExecutionResultSchema),
 
 	rejectRefundRequest: oc
 		.route({
@@ -220,7 +221,7 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.input(AdminRefundPaymentSchema)
-		.output(PaymentIntentSchema),
+		.output(AdminRefundExecutionResultSchema),
 
 	listSubOrgs: oc
 		.route({

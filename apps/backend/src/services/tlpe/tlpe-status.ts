@@ -7,6 +7,7 @@ export const TLPE_STATUS_REVERSAL_SUCCEEDED = "OK.06.00"
 
 export const TLPE_STATUS_REVERSAL_NOT_REVERSABLE = "ER.30.10"
 export const TLPE_STATUS_REVERSAL_ALREADY_REVERSED = "ER.30.20"
+export const TLPE_STATUS_REFUND_ALREADY_REFUNDED = "ER.20.20"
 
 const TLPE_REFUND_SUCCEEDED = new Set([
 	TLPE_STATUS_FULL_REFUND_SUCCEEDED,
@@ -67,5 +68,15 @@ export function isTlpeRefundOrReversalSucceeded(statusCode: string | undefined |
 		TLPE_REFUND_SUCCEEDED.has(code) ||
 		TLPE_REVERSAL_SUCCEEDED.has(code) ||
 		code === TLPE_STATUS_REVERSAL_SUCCEEDED
+	)
+}
+
+/** TLPE reports undo already completed (e.g. refund done in Postman or provider portal). */
+export function isTlpeUndoIdempotentlyComplete(statusCode: string | undefined | null): boolean {
+	if (!statusCode) return false
+	const code = statusCode.trim()
+	return (
+		code === TLPE_STATUS_REVERSAL_ALREADY_REVERSED ||
+		code === TLPE_STATUS_REFUND_ALREADY_REFUNDED
 	)
 }

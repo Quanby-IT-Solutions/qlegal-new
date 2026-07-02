@@ -60,4 +60,39 @@ describe("tlpe-refund", () => {
 		expect(result.succeeded).toBe(false)
 		expect(result.kind).toBe("refund")
 	})
+
+	it("treats already-refunded TLPE response as succeeded", async () => {
+		mockTlpeRequest.mockResolvedValue({
+			data: {
+				transaction_id: "tlpe-456",
+				status_code: "ER.20.20",
+				status_description: "Transaction is already refunded",
+			},
+		})
+
+		const result = await refundTlpePayment({
+			transactionId: "tlpe-456",
+			reason: "Reconcile external refund",
+		})
+
+		expect(result.succeeded).toBe(true)
+		expect(result.kind).toBe("refund")
+	})
+
+	it("treats already-reversed TLPE response as succeeded", async () => {
+		mockTlpeRequest.mockResolvedValue({
+			data: {
+				status_code: "ER.30.20",
+				status_description: "Transaction is already reversed",
+			},
+		})
+
+		const result = await reverseTlpePayment({
+			transactionId: "tlpe-789",
+			reason: "Reconcile external reversal",
+		})
+
+		expect(result.succeeded).toBe(true)
+		expect(result.kind).toBe("reversal")
+	})
 })

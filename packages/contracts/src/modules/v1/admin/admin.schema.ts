@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import {
 	CertificateStatusEnum,
 	HypervergeStatusEnum,
@@ -120,6 +121,22 @@ export const AdminRejectRefundRequestSchema = z.object({
 export const AdminListRefundRequestsSchema = z.object({
 	status: z.enum(["pending_approval", "all"]).optional(),
 })
+
+export const PaymentRefundOutcomeEnum = z.enum(["succeeded", "pending", "failed"])
+
+/** Result of executing a refund at the payment provider (admin approve or direct refund). */
+export const AdminRefundExecutionResultSchema = z.object({
+	outcome: PaymentRefundOutcomeEnum,
+	message: z.string(),
+	/** True when local dev marked the payment refunded after the provider call failed. */
+	devFallback: z.boolean().optional(),
+	providerStatusCode: z.string().nullable().optional(),
+	providerStatusDescription: z.string().nullable().optional(),
+	paymentIntent: PaymentIntentSchema,
+	refundRequest: PaymentRefundRequestSchema.optional(),
+})
+
+export type AdminRefundExecutionResult = z.infer<typeof AdminRefundExecutionResultSchema>
 
 export const AdminSubOrgCreateSchema = z.object({
 	ownerUserId: z.string().min(1),

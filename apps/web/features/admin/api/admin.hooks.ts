@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminUser,
 	CreateMaintenanceWindowInput,
@@ -270,8 +271,13 @@ export function useApproveRefundRequestMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (requestId: string) =>
-			(orpcClient as { admin: { approveRefundRequest: (input: { requestId: string }) => Promise<unknown> } })
-				.admin.approveRefundRequest({ requestId }),
+			(
+				orpcClient as {
+					admin: {
+						approveRefundRequest: (input: { requestId: string }) => Promise<AdminRefundExecutionResult>
+					}
+				}
+			).admin.approveRefundRequest({ requestId }),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listRefundRequests.key() })
 			await queryClient.invalidateQueries({ queryKey: api.admin.listPayments.key() })
@@ -310,7 +316,7 @@ export function useRefundPaymentMutation() {
 						refundPayment: (input: {
 							paymentIntentId: string
 							reason: string
-						}) => Promise<unknown>
+						}) => Promise<AdminRefundExecutionResult>
 					}
 				}
 			).admin.refundPayment(input),
