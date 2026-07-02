@@ -258,7 +258,8 @@ export function QuicksignEnbSigningSection({
 									<>All required notarial book signatures are recorded for this act.</>
 								) : enbSigningStatus === "active" ? (
 									<>
-										ENB signing in progress ({enbSignedPrincipalCount}/{enbProgressTotal} principals signed).
+										ENB signing in progress ({enbSignedPrincipalCount}/{enbProgressTotal} principals
+										signed).
 										{hasWitnesses
 											? " Each principal signs when ready; witnesses sign after principals."
 											: " Principals can sign the electronic notarial book as they finish the document."}
