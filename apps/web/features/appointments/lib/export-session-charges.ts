@@ -501,9 +501,12 @@ export function buildSessionChargesCsv(input: SessionChargesExportInput): string
 	if (input.breakdown) {
 		const b = input.breakdown
 		const summaryRows = breakdownExportRows(b)
-		rows.push("", "Fee breakdown", "Line,Amount (PHP)", ...summaryRows.map(
-			([label, amount]) => `${label},${formatPhpPlain(amount)}`
-		))
+		rows.push(
+			"",
+			"Fee breakdown",
+			"Line,Amount (PHP)",
+			...summaryRows.map(([label, amount]) => `${label},${formatPhpPlain(amount)}`)
+		)
 		rows.push(`Total,${formatPhpPlain(b.totalPhp)}`)
 	}
 

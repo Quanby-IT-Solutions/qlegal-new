@@ -58,12 +58,7 @@ export function MeetingFeeBreakdownView({
 			{feeRows
 				.filter(row => row.amount > 0)
 				.map(row => (
-					<BreakdownRow
-						key={row.label}
-						label={row.label}
-						amount={row.amount}
-						hint={row.hint}
-					/>
+					<BreakdownRow key={row.label} label={row.label} amount={row.amount} hint={row.hint} />
 				))}
 			<div
 				className={cn(

@@ -96,8 +96,8 @@ import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
 } from "./lib/booking-quote-payment"
-import { resolveDocumentReviewQuoteNotarialFeePhp } from "./lib/document-review-quote-session-fees"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
+import { resolveDocumentReviewQuoteNotarialFeePhp } from "./lib/document-review-quote-session-fees"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import {
 	computeCashMeetingPaymentBreakdown,
@@ -2349,8 +2349,7 @@ export class AppointmentsService {
 		const isCashSettlement = opts?.bookingPaymentMethod === "cash"
 		const totalFeePhp = breakdown.totalPhp
 		const required = breakdown.notarialFeePhp > 0
-		const cashReceiptReady =
-			isCashSettlement && opts?.appointmentStatus === "ended" && required
+		const cashReceiptReady = isCashSettlement && opts?.appointmentStatus === "ended" && required
 		const paid = cashReceiptReady || !required || intent?.status === "succeeded"
 		const meta = intent
 			? this.meetingPaymentMetadata(intent)

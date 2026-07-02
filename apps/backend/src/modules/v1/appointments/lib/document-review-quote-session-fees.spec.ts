@@ -1,3 +1,10 @@
+import { db } from "@/common/database/database.client"
+
+import {
+	resolveDocumentReviewQuoteNotarialFeePhp,
+	sumReviewFileNotarialFees,
+} from "./document-review-quote-session-fees"
+
 jest.mock("@repo/db/schema", () => ({
 	documentReviewRequestFiles: { reviewRequestId: "reviewRequestId" },
 	documentReviewRequests: { quoteAppointmentId: "quoteAppointmentId" },
@@ -8,13 +15,6 @@ jest.mock("@/common/database/database.client", () => ({
 		select: jest.fn(),
 	},
 }))
-
-import { db } from "@/common/database/database.client"
-
-import {
-	resolveDocumentReviewQuoteNotarialFeePhp,
-	sumReviewFileNotarialFees,
-} from "./document-review-quote-session-fees"
 
 function mockDbChain(rows: unknown[], options?: { limit?: boolean }) {
 	if (options?.limit) {

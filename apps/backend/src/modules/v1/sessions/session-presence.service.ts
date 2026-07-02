@@ -207,9 +207,7 @@ export async function evaluatePresenceGate(
 	}
 
 	const selfReady =
-		self.locationVerified &&
-		self.livenessPassed &&
-		(self.fresh || sequentialIenQuicksign)
+		self.locationVerified && self.livenessPassed && (self.fresh || sequentialIenQuicksign)
 
 	let gateOpen: boolean
 	let blockedReason: PresenceBlockedReason | null = null
