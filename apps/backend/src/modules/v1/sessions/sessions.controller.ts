@@ -180,6 +180,15 @@ export class SessionsController {
 		})
 	}
 
+	@Implement(v1.session.startRecording)
+	async startRecording(@Session() session: UserSession) {
+		return implement(v1.session.startRecording).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.startServerRecording(qlegal, input.id)
+		})
+	}
+
 	@Implement(v1.session.listMeetingSignerParticipants)
 	async listMeetingSignerParticipants(@Session() session: UserSession) {
 		return implement(v1.session.listMeetingSignerParticipants).handler(

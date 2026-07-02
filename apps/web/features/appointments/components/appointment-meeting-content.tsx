@@ -49,7 +49,9 @@ import {
 	useMeetingRecordingsQuery,
 	useSessionChatQuery,
 	useSignMeetingEnbEntryMutation,
+	useLinkMeetingRecordingMutation,
 	useStartMeetingEnbSigningMutation,
+	useStartSessionRecordingMutation,
 } from "@/features/appointments/api/meeting.hooks"
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
@@ -63,6 +65,7 @@ import { env } from "@/env"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
+import { MeetingCameraRequiredDialog } from "./meeting-camera-gate"
 import { EnbSigningModal } from "./meeting/dialogs/enb-signing-modal"
 import { NotarialAttestationDialog } from "./meeting/dialogs/notarial-attestation-dialog"
 import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
@@ -71,9 +74,9 @@ import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
 import { MeetingPaymentPanel } from "./meeting/meeting-payment-panel"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
-import { MeetingRecorderButton } from "./meeting/meeting-recorder-button"
 import { MeetingRecordingNoticeOverlay } from "./meeting/meeting-recording-notice-overlay"
 import { MeetingRecordingStatusBanner } from "./meeting/meeting-recording-status-banner"
+import { MeetingRecorderButton } from "./meeting/meeting-recorder-button"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionDocumentsPanel } from "./meeting/session-documents-panel"
@@ -106,6 +109,8 @@ export function AppointmentMeetingContent({
 		payload?.participantRole === "enp" ? appointmentId : undefined
 	)
 	const deleteRecording = useDeleteMeetingRecordingMutation(appointmentId)
+	const linkRecording = useLinkMeetingRecordingMutation(appointmentId)
+	const startSessionRecording = useStartSessionRecordingMutation()
 	const [error, setError] = React.useState<string | null>(null)
 	const [guestGeoOk, setGuestGeoOk] = React.useState(false)
 	const [guestPrejoinReady, setGuestPrejoinReady] = React.useState(false)
@@ -116,6 +121,7 @@ export function AppointmentMeetingContent({
 	const [inviteOpen, setInviteOpen] = React.useState(false)
 	const [meetingSidebarTab, setMeetingSidebarTab] = React.useState("participants")
 	const autoPaymentTabAppliedRef = React.useRef(false)
+	const recordingStartRequestedRef = React.useRef(false)
 
 	const apt = aptQ.data as Appointment | undefined
 	const isEnp = payload?.participantRole === "enp"
@@ -160,6 +166,33 @@ export function AppointmentMeetingContent({
 			() => toast.success("Recording deleted."),
 			e => toast.error(getOrpcMutationErrorMessage(e, "Could not delete recording."))
 		)
+	}
+
+	function handleRecordingSaved(recording: {
+		filename: string
+		blob: Blob
+		durationSeconds: number
+	}) {
+		if (!isEnp) return
+		const file = new File([recording.blob], recording.filename, {
+			type: recording.blob.type || "video/webm",
+			lastModified: Date.now(),
+		})
+		void uploadMeetingRecordingFile({
+			file,
+			appointmentId,
+			fileName: recording.filename,
+		})
+			.then(uploaded =>
+				linkRecording.mutateAsync({
+					fileObjectId: uploaded.fileObjectId,
+					fileName: recording.filename,
+				})
+			)
+			.then(
+				() => toast.success("Recording added to this meeting."),
+				e => toast.error(getOrpcMutationErrorMessage(e, "Recording saved locally but was not uploaded."))
+			)
 	}
 
 	React.useEffect(() => {
@@ -297,6 +330,7 @@ export function AppointmentMeetingContent({
 		preparedRef.current = false
 		guestPreparedRef.current = false
 		autoPaymentTabAppliedRef.current = false
+		recordingStartRequestedRef.current = false
 		setMeetingSidebarTab("participants")
 	}, [appointmentId])
 
@@ -418,6 +452,23 @@ export function AppointmentMeetingContent({
 	function onDisconnected() {
 		if (sessionEndedRef.current) return
 		onLeave()
+	}
+
+	function leaveBecauseCameraRequired() {
+		clearJoinPayload(appointmentId)
+		router.push((isGuestParticipant ? "/dashboard" : "/appointments") as Route)
+	}
+
+	function startRecordingAfterConnect() {
+		if (!payload?.sessionRoomId || recordingStartRequestedRef.current) return
+		recordingStartRequestedRef.current = true
+		void joinSessionRoom(payload.sessionRoomId)
+			.catch(() => undefined)
+			.then(() => startSessionRecording.mutateAsync(payload.sessionRoomId))
+			.catch(e => {
+				recordingStartRequestedRef.current = false
+				toast.error(getOrpcMutationErrorMessage(e, "Could not start session recording."))
+			})
 	}
 
 	async function runStartEnbSigning() {
@@ -672,10 +723,7 @@ export function AppointmentMeetingContent({
 						</div>
 						<Badge variant="secondary">{roleLabel}</Badge>
 						{payload.sessionRoomId ? (
-							<MeetingRecordingStatusBanner
-								sessionRoomId={payload.sessionRoomId}
-								selfUserId={session?.user?.id ?? null}
-							/>
+							<MeetingRecordingStatusBanner sessionRoomId={payload.sessionRoomId} />
 						) : null}
 						<span className="text-muted-foreground truncate text-xs" title={payload.displayName}>
 							{payload.displayName}
@@ -691,40 +739,6 @@ export function AppointmentMeetingContent({
 							>
 								Invite guest
 							</Button>
-						) : null}
-						{isEnp || isClient || isGuestParticipant ? (
-							<MeetingRecorderButton
-								appointmentId={appointmentId}
-								sessionRoomId={payload.sessionRoomId}
-								filenameSuffix={apt?.title ? apt.title.slice(0, 32) : undefined}
-								onRecordingSaved={({ filename, blob }) => {
-									void (async () => {
-										try {
-											const file = new File([blob], filename, {
-												type: blob.type || "video/webm",
-											})
-											await uploadMeetingRecordingFile({
-												file,
-												appointmentId,
-												fileName: filename,
-											})
-											await queryClient.invalidateQueries({
-												queryKey: api.appointment.listMeetingRecordings.key({
-													input: { id: appointmentId },
-												}),
-											})
-											toast.success("Recording uploaded to storage.")
-										} catch (e) {
-											toast.error(
-												getOrpcMutationErrorMessage(
-													e,
-													"Recording saved locally, but upload to storage failed."
-												)
-											)
-										}
-									})()
-								}}
-							/>
 						) : null}
 						{myEnbPending.length > 0 && enbSigningStatus === "active" ? (
 							<Button
@@ -799,6 +813,15 @@ export function AppointmentMeetingContent({
 						>
 							Leave meeting
 						</Button>
+						{isEnp ? (
+							<MeetingRecorderButton
+								appointmentId={appointmentId}
+								sessionRoomId={payload.sessionRoomId}
+								filenameSuffix={payload.displayName}
+								autoStart
+								onRecordingSaved={handleRecordingSaved}
+							/>
+						) : null}
 					</div>
 				</div>
 
@@ -835,12 +858,14 @@ export function AppointmentMeetingContent({
 						connect
 						audio
 						video
+						onConnected={startRecordingAfterConnect}
 						onDisconnected={onDisconnected}
 						onError={e => setError(getOrpcMutationErrorMessage(e, "Meeting connection error."))}
 						className="flex h-full min-h-0 min-w-0 flex-col [&_.lk-connection-state]:z-50"
 					>
 						<ConnectionStateToast />
 						<RoomAudioRenderer />
+						<MeetingCameraRequiredDialog onLeave={leaveBecauseCameraRequired} />
 						<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-x-hidden lg:flex-row">
 							<div
 								data-lk-theme="default"

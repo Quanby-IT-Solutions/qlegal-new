@@ -1901,6 +1901,12 @@ export const sessionRooms = createTable(
 		guestInviteIntendedRole: t.text("guest_invite_intended_role").$type<"principal" | "witness">(),
 		startedAt: t.timestamp("started_at").notNull().defaultNow(),
 		endedAt: t.timestamp("ended_at"),
+		recordingEgressId: t.text("recording_egress_id"),
+		recordingStartedAt: t.timestamp("recording_started_at"),
+		recordingFileObjectId: t.text("recording_file_object_id").references(() => fileObjects.id, {
+			onDelete: "set null",
+		}),
+		recordingStoppedAt: t.timestamp("recording_stopped_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),

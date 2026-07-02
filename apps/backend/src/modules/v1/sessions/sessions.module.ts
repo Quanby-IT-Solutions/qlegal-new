@@ -4,6 +4,7 @@ import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 import { NotarizedPdfDeliveryModule } from "@/services/email/notarized-pdf-delivery.module"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { HypervergeLivenessService } from "@/services/hyperverge/hyperverge-liveness.service"
+import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { NotarizedPdfArchiveModule } from "@/services/notarized-pdf/notarized-pdf-archive.module"
 import { ContentFilterModule } from "@/common/content-filter/content-filter.module"
@@ -49,6 +50,7 @@ import { SessionsService } from "./sessions.service"
 		MeetingSignersService,
 		MeetingEnbSigningService,
 		LiveKitTokenService,
+		LiveKitEgressService,
 		LocationVerificationService,
 		emailAdapterProvider,
 	],

@@ -169,6 +169,10 @@ export const SendSessionChatInputSchema = z.object({
 	body: z.string().min(1).max(4000),
 })
 
+export const StartSessionRecordingResultSchema = z.object({
+	recordingActive: z.boolean(),
+})
+
 export const MeetingNotarizationTypeSchema = z.enum([
 	"ACKNOWLEDGMENT",
 	"AFFIRMATION",
@@ -399,6 +403,7 @@ export type LobbyCheckResult = z.infer<typeof LobbyCheckResultSchema>
 export type JoinTokenPayload = z.infer<typeof JoinTokenPayloadSchema>
 export type SessionChatMessage = z.infer<typeof SessionChatMessageSchema>
 export type SessionRecordingNotice = z.infer<typeof SessionRecordingNoticeSchema>
+export type StartSessionRecordingResult = z.infer<typeof StartSessionRecordingResultSchema>
 export type MeetingSignerParticipant = z.infer<typeof MeetingSignerParticipantSchema>
 export type ListMeetingDocumentSignerAssignmentsResult = z.infer<
 	typeof ListMeetingDocumentSignerAssignmentsResultSchema

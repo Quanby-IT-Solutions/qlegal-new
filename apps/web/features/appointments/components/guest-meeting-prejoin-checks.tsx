@@ -12,6 +12,7 @@ import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-locat
 
 import { LobbyGuestKycCheck } from "./lobby-guest-kyc-check"
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
+import { MeetingCameraGate } from "./meeting-camera-gate"
 
 interface GuestMeetingPrejoinChecksProps {
 	appointmentId: string
@@ -43,6 +44,7 @@ export function GuestMeetingPrejoinChecks({
 	const ok = lobbyOk(lobbyQ.data)
 	const [localLivenessOk, setLocalLivenessOk] = React.useState(false)
 	const [localKycOk, setLocalKycOk] = React.useState(false)
+	const [cameraOk, setCameraOk] = React.useState(false)
 
 	const intendedRole = ok?.guestIntendedRole
 	const witnessInvite = intendedRole === "witness" || intendedRole === undefined
@@ -59,8 +61,8 @@ export function GuestMeetingPrejoinChecks({
 	}, [ok?.guestKycComplete, ok?.guestLivenessComplete])
 
 	React.useEffect(() => {
-		onAllStepsReady(kycComplete && livenessComplete && geoOk)
-	}, [kycComplete, geoOk, livenessComplete, onAllStepsReady])
+		onAllStepsReady(kycComplete && livenessComplete && geoOk && cameraOk)
+	}, [cameraOk, kycComplete, geoOk, livenessComplete, onAllStepsReady])
 
 	if (lobbyQ.isLoading || profileQ.isLoading) {
 		return <p className="text-muted-foreground text-sm">Loading session checks…</p>
@@ -116,6 +118,12 @@ export function GuestMeetingPrejoinChecks({
 				role="guest_signer"
 				livenessVerified={kycComplete && livenessComplete}
 				onVerifiedChange={onGeoVerifiedChange}
+			/>
+
+			<MeetingCameraGate
+				enabled={kycComplete && livenessComplete && geoOk}
+				verified={cameraOk}
+				onVerifiedChange={setCameraOk}
 			/>
 
 			{errorMessage ? <p className="text-destructive text-sm">{errorMessage}</p> : null}

@@ -68,6 +68,16 @@ export function useSendSessionChatMutation() {
 	})
 }
 
+export function useStartSessionRecordingMutation() {
+	return useMutation({
+		mutationFn: async (sessionRoomId: string) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.startRecording({ id: sessionRoomId }) as Promise<{
+				recordingActive: boolean
+			}>,
+	})
+}
+
 export function useMeetingPaymentStatusQuery(
 	appointmentId: string | undefined,
 	options?: { enabled?: boolean; paymentOptionCode?: string }

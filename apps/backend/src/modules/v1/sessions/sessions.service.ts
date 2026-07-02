@@ -18,6 +18,7 @@ import {
 	appointments,
 	clientProfiles,
 	enpProfiles,
+	fileObjects,
 	hypervergeTransactions,
 	livenessValidations,
 	sessionMessages,
@@ -31,6 +32,7 @@ import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter
 import {
 	buildSessionGuestInviteEmail,
 } from "@/services/email/session-guest-invite-email"
+import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
@@ -64,6 +66,7 @@ export class SessionsService {
 
 	constructor(
 		private readonly livekit: LiveKitTokenService,
+		private readonly egress: LiveKitEgressService,
 		private readonly events: EventsService,
 		private readonly contentFilter: ContentFilterService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
@@ -99,10 +102,87 @@ export class SessionsService {
 
 	async endRoomForAppointment(appointmentId: string): Promise<void> {
 		const now = new Date()
+		const [room] = await db
+			.select()
+			.from(sessionRooms)
+			.where(and(eq(sessionRooms.appointmentId, appointmentId), isNull(sessionRooms.endedAt)))
+			.limit(1)
+		if (!room) return
+
+		let recordingFileObjectId = room.recordingFileObjectId
+		let recordingStoppedAt = room.recordingStoppedAt
+
+		if (room.recordingEgressId && !recordingFileObjectId) {
+			try {
+				const stopped = await this.egress.stopRoomRecording(room.recordingEgressId)
+				const fileInfo = stopped.info.fileResults[0]
+				const s3Key = stopped.s3Key ?? fileInfo?.filename ?? ""
+				if (s3Key) {
+					const [apt] = await db
+						.select({ enpUserId: appointments.enpUserId })
+						.from(appointments)
+						.where(eq(appointments.id, appointmentId))
+						.limit(1)
+					const [enp] = apt
+						? await db
+								.select({ subOrgId: enpProfiles.subOrgId })
+								.from(enpProfiles)
+								.where(eq(enpProfiles.userId, apt.enpUserId))
+								.limit(1)
+						: []
+					if (apt?.enpUserId && enp?.subOrgId) {
+						const [file] = await db
+							.insert(fileObjects)
+							.values({
+								subOrgId: enp.subOrgId,
+								ownerUserId: apt.enpUserId,
+								bucket: "qlegal-sessions",
+								s3Key,
+								mime: "video/mp4",
+								sizeBytes: Number(fileInfo?.size ?? 0n),
+								sha256: createHash("sha256")
+									.update(`${room.recordingEgressId}:${s3Key}`)
+									.digest("hex"),
+								purpose: "session_recording",
+								virusScanStatus: "skipped",
+							})
+							.returning({ id: fileObjects.id })
+						recordingFileObjectId = file?.id ?? null
+						if (recordingFileObjectId) {
+							await db
+								.insert(appointmentDocuments)
+								.values({
+									appointmentId,
+									fileObjectId: recordingFileObjectId,
+									displayName: `Session recording ${now.toISOString()}`,
+									documentType: "SESSION_RECORDING",
+									createdAt: now,
+								})
+								.onConflictDoNothing()
+						}
+					}
+				}
+				recordingStoppedAt = now
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(`Could not stop LiveKit egress for appointment ${appointmentId}: ${msg}`)
+			}
+		}
+
 		await db
 			.update(sessionRooms)
-			.set({ endedAt: now, updatedAt: now })
-			.where(and(eq(sessionRooms.appointmentId, appointmentId), isNull(sessionRooms.endedAt)))
+			.set({ endedAt: now, recordingFileObjectId, recordingStoppedAt, updatedAt: now })
+			.where(eq(sessionRooms.id, room.id))
+
+		if (room.recordingEgressId) {
+			this.events.emitToSession(room.id, "session:recording-notice", {
+				sessionRoomId: room.id,
+				status: "stopped",
+				startedAt: room.recordingStartedAt?.toISOString(),
+				senderRole: "enp",
+				senderDisplayName: "Electronic Notary Public",
+			})
+		}
 	}
 
 	async lobbyCheck(
@@ -262,6 +342,51 @@ export class SessionsService {
 			.onConflictDoNothing()
 
 		return this.mintJoinPayload(ctx!.userId, lobby)
+	}
+
+	async startServerRecording(
+		ctx: QlegalSessionContext | null,
+		sessionRoomId: string
+	): Promise<{ recordingActive: boolean }> {
+		await this.assertSessionChatAccess(ctx, sessionRoomId)
+		return { recordingActive: await this.ensureServerRecording(sessionRoomId) }
+	}
+
+	private async ensureServerRecording(sessionRoomId: string): Promise<boolean> {
+		if (!this.egress.isConfigured()) return false
+
+		const [room] = await db
+			.select()
+			.from(sessionRooms)
+			.where(eq(sessionRooms.id, sessionRoomId))
+			.limit(1)
+		if (!room || room.endedAt) return false
+		if (room.recordingEgressId && !room.recordingStoppedAt) return true
+
+		try {
+			const now = new Date()
+			const started = await this.egress.startRoomRecording(room.livekitRoomName)
+			await db
+				.update(sessionRooms)
+				.set({
+					recordingEgressId: started.egressId,
+					recordingStartedAt: now,
+					updatedAt: now,
+				})
+				.where(and(eq(sessionRooms.id, sessionRoomId), isNull(sessionRooms.recordingEgressId)))
+			this.events.emitToSession(sessionRoomId, "session:recording-notice", {
+				sessionRoomId,
+				status: "acknowledged",
+				startedAt: now.toISOString(),
+				senderRole: "enp",
+				senderDisplayName: "Electronic Notary Public",
+			})
+			return true
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`Could not start LiveKit egress for session ${sessionRoomId}: ${msg}`)
+			return false
+		}
 	}
 
 	/**
