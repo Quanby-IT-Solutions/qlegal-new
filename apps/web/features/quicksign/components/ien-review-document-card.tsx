@@ -621,17 +621,19 @@ export function IenReviewDocumentCard({
 				) : null}
 
 				<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-					<Button
-						type="button"
-						size="sm"
-						variant={plotDone ? "outline" : "default"}
-						className="sm:flex-1"
-						disabled={!plotReady || plotting.isPlottingPending || sendLoading || witnessesDirty}
-						onClick={() => void handlePlotClick()}
-					>
-						{plotting.isPlottingPending && <Spinner className="mr-2" />}
-						{plotDone ? "Re-open plotter" : "Plot signature"}
-					</Button>
+					{!(isPreSigned && enpSigned) ? (
+						<Button
+							type="button"
+							size="sm"
+							variant={plotDone ? "outline" : "default"}
+							className="sm:flex-1"
+							disabled={!plotReady || plotting.isPlottingPending || sendLoading || witnessesDirty}
+							onClick={() => void handlePlotClick()}
+						>
+							{plotting.isPlottingPending && <Spinner className="mr-2" />}
+							{plotDone ? "Re-open plotter" : "Plot signature"}
+						</Button>
+					) : null}
 
 					{isPreSigned ? (
 						enpSigned ? (
@@ -665,7 +667,7 @@ export function IenReviewDocumentCard({
 								onClick={() => void handleSendSignLink()}
 							>
 								{sendLoading && <Spinner className="mr-2" />}
-								{sendLoading ? "Creating session…" : "Create session"}
+								{sendLoading ? "Creating signing link…" : "Create signing link"}
 							</Button>
 						)
 					) : (
@@ -725,7 +727,6 @@ export function IenReviewDocumentCard({
 												signUrl={link.signUrl}
 												principalLabel={link.name}
 												qrLabel={`QR code for ${link.name} to sign the document`}
-												compact
 											/>
 										</>
 									)

@@ -96,9 +96,13 @@ import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
 } from "./lib/booking-quote-payment"
+import { resolveDocumentReviewQuoteNotarialFeePhp } from "./lib/document-review-quote-session-fees"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
-import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
+import {
+	computeCashMeetingPaymentBreakdown,
+	computeMeetingPaymentBreakdown,
+} from "./lib/meeting-payment-breakdown"
 import {
 	getMeetingPaymentProvider,
 	isMeetingPaymentProviderConfigured,
@@ -2225,17 +2229,26 @@ export class AppointmentsService {
 		for (const r of rows) {
 			if (typeof r.feePhp === "number" && r.feePhp > 0) total += Math.floor(r.feePhp)
 		}
-		return total
+		if (total > 0) return total
+
+		return resolveDocumentReviewQuoteNotarialFeePhp(appointmentId)
 	}
 
 	private async resolveMeetingPaymentFees(
 		appointmentId: string,
-		paymentBrandLabel?: string | null
+		paymentBrandLabel?: string | null,
+		bookingPaymentMethod?: "cash" | "online" | null
 	): Promise<{
 		notarialFeePhp: number
 		breakdown: MeetingFeeBreakdown
 	}> {
 		const notarialFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
+		if (bookingPaymentMethod === "cash") {
+			return {
+				notarialFeePhp,
+				breakdown: computeCashMeetingPaymentBreakdown(notarialFeePhp),
+			}
+		}
 		const breakdown = computeMeetingPaymentBreakdown(notarialFeePhp, { paymentBrandLabel })
 		return { notarialFeePhp, breakdown }
 	}
@@ -2315,14 +2328,30 @@ export class AppointmentsService {
 		return null
 	}
 
+	private meetingPaymentShapeContext(
+		row: Pick<typeof appointments.$inferSelect, "bookingPaymentMethod" | "status">
+	) {
+		return {
+			bookingPaymentMethod: row.bookingPaymentMethod ?? null,
+			appointmentStatus: row.status,
+		}
+	}
+
 	private shapeMeetingPaymentStatus(
 		appointmentId: string,
 		breakdown: MeetingFeeBreakdown,
-		intent: typeof paymentIntents.$inferSelect | null
+		intent: typeof paymentIntents.$inferSelect | null,
+		opts?: {
+			bookingPaymentMethod?: "cash" | "online" | null
+			appointmentStatus?: (typeof appointments.$inferSelect)["status"]
+		}
 	): MeetingPaymentStatus {
+		const isCashSettlement = opts?.bookingPaymentMethod === "cash"
 		const totalFeePhp = breakdown.totalPhp
 		const required = breakdown.notarialFeePhp > 0
-		const paid = !required || intent?.status === "succeeded"
+		const cashReceiptReady =
+			isCashSettlement && opts?.appointmentStatus === "ended" && required
+		const paid = cashReceiptReady || !required || intent?.status === "succeeded"
 		const meta = intent
 			? this.meetingPaymentMetadata(intent)
 			: { qrCode: null, checkoutUrl: null, paymentBrandLabel: null }
@@ -2335,6 +2364,9 @@ export class AppointmentsService {
 			intentAmountPhp !== totalFeePhp &&
 			(intent.status === "pending" || intent.status === "processing")
 		const paymentProvider = this.intentPaymentProvider(intent)
+		const status = cashReceiptReady
+			? "succeeded"
+			: this.normalizeMeetingPaymentIntentStatus(intent?.status)
 
 		return {
 			appointmentId,
@@ -2343,14 +2375,15 @@ export class AppointmentsService {
 			breakdown,
 			paid,
 			paymentIntentId: intent?.id ?? null,
-			status: this.normalizeMeetingPaymentIntentStatus(intent?.status),
+			status,
 			qrCode: paid || qrStaleFinal ? null : meta.qrCode,
 			checkoutUrl: paid || qrStaleFinal ? null : meta.checkoutUrl,
 			qrStale: qrStaleFinal,
 			paymentProvider,
 			sandboxTestMode: paymentProvider === "hitpay" ? hitpayDevSandboxTestEnabled() : undefined,
 			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
-			selectedPaymentBrand: meta.paymentBrandLabel,
+			selectedPaymentBrand: isCashSettlement ? "Cash" : meta.paymentBrandLabel,
+			bookingPaymentMethod: opts?.bookingPaymentMethod ?? null,
 		}
 	}
 
@@ -2558,9 +2591,14 @@ export class AppointmentsService {
 					? this.meetingPaymentMetadata(active ?? succeeded!).paymentBrandLabel
 					: null
 			const paymentBrandLabel = previewBrand ?? intentBrand
-			const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId, paymentBrandLabel)
+			const paymentCtx = this.meetingPaymentShapeContext(row)
+			const { breakdown } = await this.resolveMeetingPaymentFees(
+				appointmentId,
+				paymentBrandLabel,
+				row.bookingPaymentMethod
+			)
 			if (succeeded) {
-				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded)
+				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, paymentCtx)
 			}
 			if (active) {
 				const synced = await this.trySyncMeetingPaymentFromRemote(active, {
@@ -2568,9 +2606,9 @@ export class AppointmentsService {
 					enpUserId: row.enpUserId,
 				})
 				const intent = synced ?? active
-				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent)
+				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
 			}
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null)
+			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx)
 		} catch (e) {
 			if (e instanceof ORPCError) throw e
 			const message = e instanceof Error ? e.message : String(e)
@@ -2726,9 +2764,14 @@ export class AppointmentsService {
 				? this.meetingPaymentMetadata(active ?? succeeded!).paymentBrandLabel
 				: null
 		const paymentBrandLabel = previewBrand ?? intentBrand
-		const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId, paymentBrandLabel)
+		const paymentCtx = this.meetingPaymentShapeContext(row)
+		const { breakdown } = await this.resolveMeetingPaymentFees(
+			appointmentId,
+			paymentBrandLabel,
+			row.bookingPaymentMethod
+		)
 		if (succeeded) {
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded)
+			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, paymentCtx)
 		}
 		if (active) {
 			const synced = await this.trySyncMeetingPaymentFromRemote(active, {
@@ -2736,9 +2779,9 @@ export class AppointmentsService {
 				enpUserId: row.enpUserId,
 			})
 			const intent = synced ?? active
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent)
+			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
 		}
-		return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null)
+		return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx)
 	}
 
 	private async createSessionFeePayment(

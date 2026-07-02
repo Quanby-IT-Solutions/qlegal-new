@@ -242,6 +242,8 @@ export const MeetingPaymentStatusSchema = z.object({
 	tlpeTestMode: z.boolean().optional(),
 	/** TLPE brand label used for the active payment link, when known. */
 	selectedPaymentBrand: z.string().nullable().optional(),
+	/** Set when fees were committed as cash at quote acceptance. */
+	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
 })
 
 export const CreateMeetingPaymentResultSchema = MeetingPaymentStatusSchema.extend({

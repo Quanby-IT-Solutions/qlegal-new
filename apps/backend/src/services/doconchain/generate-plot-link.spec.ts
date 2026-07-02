@@ -68,6 +68,36 @@ describe("assertDoconchainEditDraftPlotLink", () => {
 	})
 })
 
+describe("generateDoconchainPlotLink", () => {
+	it("reuses cached ENP token on first attempt and only clears cache after 401", async () => {
+		const { generateDoconchainPlotLink } = await import("./generate-plot-link")
+		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
+		const getEditDraftProjectLink = jest
+			.fn()
+			.mockRejectedValueOnce(
+				new Error('DC plot link 401: {"errors":[{"message":"E_UNAUTHORIZED_ACCESS"}]}')
+			)
+			.mockResolvedValueOnce(
+				"https://stg-app.doconchain.com/abc?token=abc&page=1&email=enp%40example.com&signer_role=Signer&api=true"
+			)
+		const dc = {
+			clearTokenCacheForEmail: jest.fn(),
+			getAccessToken,
+			getEditDraftProjectLink,
+		}
+
+		const link = await generateDoconchainPlotLink(dc as never, {
+			projectUuid: "project-uuid",
+			projectOwnerEmail: "enp@example.com",
+		})
+
+		expect(new URL(link).searchParams.get("api")).toBe("true")
+		expect(getAccessToken).toHaveBeenCalledTimes(2)
+		expect(dc.clearTokenCacheForEmail).toHaveBeenCalledTimes(1)
+		expect(dc.clearTokenCacheForEmail).toHaveBeenCalledWith("enp@example.com")
+	})
+})
+
 describe("mintPresignedDoconchainAccessLink", () => {
 	it("returns the normalized project workspace link for pre-signed ENP sealing", async () => {
 		const getAccessToken = jest.fn().mockResolvedValue("enp-token")

@@ -100,8 +100,10 @@ export async function generateDoconchainPlotLink(
 		throw new Error("ENP email is required to mint DocOnChain plot links")
 	}
 
-	const mintPlotLink = async (): Promise<string> => {
-		dc.clearTokenCacheForEmail(ownerEmail)
+	const mintPlotLink = async (refreshToken = false): Promise<string> => {
+		if (refreshToken) {
+			dc.clearTokenCacheForEmail(ownerEmail)
+		}
 		const token = await dc.getAccessToken(ownerEmail, {
 			allowOrgFallback: false,
 			preferGenerated: true,
@@ -121,8 +123,7 @@ export async function generateDoconchainPlotLink(
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e)
 		if (!isDoconchainUnauthorizedError(msg)) throw e
-		dc.clearTokenCacheForEmail(ownerEmail)
-		return mintPlotLink()
+		return mintPlotLink(true)
 	}
 }
 

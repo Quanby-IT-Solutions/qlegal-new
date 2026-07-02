@@ -122,7 +122,11 @@ export function StepPlotFields({
 		allReviewInitiated ||
 		(projectLoaded && projectStatus === "draft" && Boolean(projectUuid?.trim()))
 
-	const showMultiDocPanel = multiDocReview && signingProjectReady && !needsInitiate
+	const showReviewDocumentsPanel =
+		Boolean(reviewQueue) &&
+		signingProjectReady &&
+		!needsInitiate &&
+		(multiDocReview || isPreSignedReview)
 
 	const initiateLoading = initiateSigning.isPending || prepareSigning.isPending
 	const plotLoading = plotting.isPlottingPending
@@ -156,6 +160,8 @@ export function StepPlotFields({
 							`All ${result.totalDocuments} documents are ready. Add witnesses per document, then plot and send links below.`
 						)
 					}
+				} else if (isPreSignedReview && (result.initiatedCount > 0 || result.allReady)) {
+					toast.success("Document is ready. Plot notary fields and sign as ENP below.")
 				} else if (result.initiatedCount > 0) {
 					toast.success("Signing project ready. You can now open the signature plotter.")
 				} else {
@@ -188,20 +194,18 @@ export function StepPlotFields({
 
 	return (
 		<>
-			<Card className={showMultiDocPanel ? "mx-auto max-w-2xl" : "mx-auto max-w-lg"}>
+			<Card className={showReviewDocumentsPanel ? "mx-auto max-w-2xl" : "mx-auto max-w-lg"}>
 				<CardHeader>
 					<CardTitle>Plot signatures</CardTitle>
 					{reviewQueue ? (
-						showMultiDocPanel ? (
-							<MultiDocBadge totalDocuments={reviewQueue.totalDocuments} />
-						) : isPreSignedReview ? (
+						showReviewDocumentsPanel || isPreSignedReview ? (
 							<MultiDocBadge totalDocuments={reviewQueue.totalDocuments} />
 						) : (
 							<ReviewQueueBadge reviewQueue={reviewQueue} />
 						)
 					) : null}
 					<CardDescription>
-						{showMultiDocPanel ? (
+						{showReviewDocumentsPanel ? (
 							<>
 								{isPreSignedReview ? (
 									<>
@@ -240,7 +244,7 @@ export function StepPlotFields({
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-4">
-					{multiDocReview && !showMultiDocPanel ? (
+					{multiDocReview && !showReviewDocumentsPanel ? (
 						<p className="text-muted-foreground rounded-md border border-dashed px-3 py-2 text-xs leading-relaxed">
 							{`This review has ${reviewQueue!.totalDocuments} documents. Use Initiate Signing Process once to prepare every document, then plot and send links for each file.`}
 						</p>
@@ -264,7 +268,7 @@ export function StepPlotFields({
 								{initiateButtonLabel}
 							</Button>
 						</div>
-					) : signingProjectReady && isReviewQueueFlow && !showMultiDocPanel ? (
+					) : signingProjectReady && isReviewQueueFlow && !showReviewDocumentsPanel ? (
 						<div className="space-y-2">
 							<p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-emerald-800 dark:text-emerald-200">
 								Signing projects are ready. Open the plotter below to place signature fields, or
@@ -291,7 +295,7 @@ export function StepPlotFields({
 						</div>
 					) : null}
 
-					{showMultiDocPanel && reviewQueue ? (
+					{showReviewDocumentsPanel && reviewQueue ? (
 						<IenReviewDocumentsPanel
 							reviewRequestId={reviewQueue.reviewRequestId}
 							principal={principal.email.trim() ? principal : { ...principal, email: signerEmail }}
@@ -359,7 +363,7 @@ export function StepPlotFields({
 								Exit
 							</Button>
 						)}
-						{showMultiDocPanel ? (
+						{showReviewDocumentsPanel ? (
 							<Button
 								type="button"
 								disabled={!allLinksSent || isLoading || initiateLoading}
@@ -390,7 +394,7 @@ export function StepPlotFields({
 				</CardContent>
 			</Card>
 
-			{!showMultiDocPanel ? (
+			{!showReviewDocumentsPanel ? (
 				<PlotConfirmDialog
 					open={Boolean(plotting.plotConfirmOpen)}
 					onOpenChange={open => {

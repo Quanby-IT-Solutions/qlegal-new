@@ -185,7 +185,13 @@ export function IenReviewDocumentsPanel({
 			</p>
 
 			<div className="max-h-[70vh] overflow-auto pr-1">
-				<div className="grid gap-3 lg:grid-cols-2">
+				<div
+					className={
+						isPreSignedReview
+							? "grid gap-3 lg:grid-cols-2"
+							: "mx-auto grid max-w-4xl grid-cols-1 gap-4"
+					}
+				>
 					{rows.map(row => (
 						<IenReviewDocumentCard
 							key={row.projectId}

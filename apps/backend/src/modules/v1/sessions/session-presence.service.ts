@@ -206,7 +206,10 @@ export async function evaluatePresenceGate(
 		withinRadius = devRelaxProximity ? true : distanceMeters <= radiusMeters
 	}
 
-	const selfReady = self.fresh && self.locationVerified && self.livenessPassed
+	const selfReady =
+		self.locationVerified &&
+		self.livenessPassed &&
+		(self.fresh || sequentialIenQuicksign)
 
 	let gateOpen: boolean
 	let blockedReason: PresenceBlockedReason | null = null

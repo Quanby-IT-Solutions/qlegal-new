@@ -733,7 +733,7 @@ export function QuickSignContent() {
 				</Card>
 			) : null}
 
-			<div className="flex w-full flex-col items-stretch justify-start gap-6">
+			<div className="flex w-full flex-col items-center justify-start gap-6">
 				{sessionReady && state.reviewQueue && state.reviewQueue.totalDocuments > 1 && (
 					<p className="text-muted-foreground mx-auto max-w-2xl text-center text-sm">
 						{state.ienFromReview ? "From document review — " : ""}
@@ -742,7 +742,10 @@ export function QuickSignContent() {
 				)}
 
 				{sessionReady && !state.meetingCreated && (
-					<nav aria-label="Wizard progress" className="flex w-full max-w-3xl items-center gap-2">
+					<nav
+						aria-label="Wizard progress"
+						className="mx-auto flex w-full max-w-3xl items-center justify-center gap-2"
+					>
 						{wizardSteps.map((ws, i) => {
 							const isCurrent = ws.key === state.step
 							const isCompleted = i < stepIndex
