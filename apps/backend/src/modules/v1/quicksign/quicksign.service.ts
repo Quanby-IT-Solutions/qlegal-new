@@ -2614,15 +2614,16 @@ export class QuicksignService {
 			notes?: string
 		}
 	) {
-		ctx = await this.assertEnp(ctx)
-		await this.assertCommissionForNotarialActs(ctx)
-		const row = await this.loadProjectForEnp(input.id, ctx.userId)
-		const signers = await this.loadSigners(row.id)
-		const isPreSigned = row.signingMode === "pre_signed"
-		if (!signers.length && !isPreSigned) {
-			throwQuicksign("INVALID_STATE", "Add at least one signer before finalizing")
-		}
-		if (row.appointmentId) {
+		try {
+			ctx = await this.assertEnp(ctx)
+			await this.assertCommissionForNotarialActs(ctx)
+			const row = await this.loadProjectForEnp(input.id, ctx.userId)
+			const signers = await this.loadSigners(row.id)
+			const isPreSigned = row.signingMode === "pre_signed"
+			if (!signers.length && !isPreSigned) {
+				throwQuicksign("INVALID_STATE", "Add at least one signer before finalizing")
+			}
+			if (row.appointmentId) {
 			if (input.sessionMode === "in_person") {
 				const sharedAppointmentId = await this.resolveReviewQueueSharedAppointmentId(row.id)
 				if (sharedAppointmentId && sharedAppointmentId === row.appointmentId) {
@@ -2657,25 +2658,25 @@ export class QuicksignService {
 				linkedApt?.clientUserId ?? null
 			)
 			return this.buildFinalizeResponseForLinkedProject(ctx, row, signers)
-		}
-		if (!row.doconchainProjectUuid?.trim()) {
-			throwQuicksign("INVALID_STATE", "E-sign project is not ready yet")
-		}
-		if (row.signingMode !== "pre_signed" && !row.plotCompletedAt) {
-			throwQuicksign(
-				"INVALID_STATE",
-				"Plot signature fields for each signer before sending signing links"
-			)
-		}
-		if (isPreSigned && !row.plotCompletedAt) {
-			throwQuicksign(
-				"INVALID_STATE",
-				"Plot your notary signature fields before creating the session"
-			)
-		}
-		if (input.sessionMode === "in_person" && !isPreSigned) {
-			await this.ienAttestation.assertEnpAttestationBeforeFinalize(row.id, ctx.userId)
-		}
+			}
+			if (!row.doconchainProjectUuid?.trim()) {
+				throwQuicksign("INVALID_STATE", "E-sign project is not ready yet")
+			}
+			if (row.signingMode !== "pre_signed" && !row.plotCompletedAt) {
+				throwQuicksign(
+					"INVALID_STATE",
+					"Plot signature fields for each signer before sending signing links"
+				)
+			}
+			if (isPreSigned && !row.plotCompletedAt) {
+				throwQuicksign(
+					"INVALID_STATE",
+					"Plot your notary signature fields before creating the session"
+				)
+			}
+			if (input.sessionMode === "in_person" && !isPreSigned) {
+				await this.ienAttestation.assertEnpAttestationBeforeFinalize(row.id, ctx.userId)
+			}
 
 		const sharedAppointmentId =
 			input.sessionMode === "in_person" && !row.appointmentId
@@ -2885,7 +2886,7 @@ export class QuicksignService {
 			this.events.emitToUser(ctx.userId, "appointments:updated", payload)
 		}
 
-		return {
+			return {
 			appointmentId: apt.id,
 			quicksignProjectId: row.id,
 			doconchainProjectUuid: row.doconchainProjectUuid,
@@ -2899,6 +2900,14 @@ export class QuicksignService {
 			witnessSignerStatuses,
 			signingComplete: progress.signingComplete,
 			registrySynced: progress.registrySynced,
+			}
+		} catch (e) {
+			if (e instanceof ORPCError) throw e
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.error(`QuickSign finalize failed: ${msg.slice(0, 400)}`)
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: `Finalize failed: ${msg.slice(0, 240)}`,
+			})
 		}
 	}
 }

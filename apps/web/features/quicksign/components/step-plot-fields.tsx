@@ -18,14 +18,16 @@ import {
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc } from "@/services/orpc/client"
-import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 import { usePrepareReviewQuicksignSigningMutation } from "@/features/document-review/api/document-review.hooks"
+import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 
 import {
 	useInitiateQuicksignSigningMutation,
 	useQuicksignProjectQuery,
 } from "../api/quicksign.hooks"
 import { useQuicksignPlotting } from "../api/use-quicksign-plotting"
+import type { MeetingPayload, NotarizationType, SignerPayload } from "../lib/fixtures"
+import { IenReviewDocumentsPanel } from "./ien-review-documents-panel"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
@@ -40,6 +42,9 @@ interface StepPlotFieldsProps {
 	plotCompletedAt: string | null
 	isLoading: boolean
 	error: string | null
+	notarizationType?: NotarizationType
+	meeting?: MeetingPayload
+	principal?: SignerPayload
 	onContinue: () => void
 	onStartAnother: () => void
 	onBack?: () => void
@@ -47,6 +52,14 @@ interface StepPlotFieldsProps {
 
 function reviewInitiatedStorageKey(reviewRequestId: string) {
 	return `qs-review-all-initiated:${reviewRequestId}`
+}
+
+function MultiDocBadge({ totalDocuments }: { totalDocuments: number }) {
+	return (
+		<Badge variant="outline" className="mt-2 text-xs font-normal">
+			{totalDocuments} documents
+		</Badge>
+	)
 }
 
 function ReviewQueueBadge({ reviewQueue }: { reviewQueue: DocumentReviewQuicksignQueue }) {
@@ -68,6 +81,9 @@ export function StepPlotFields({
 	plotCompletedAt,
 	isLoading,
 	error,
+	notarizationType = "acknowledgment",
+	meeting = { date: "", time: "", notes: "" },
+	principal = { email: "", firstName: "", lastName: "" },
 	onContinue,
 	onStartAnother,
 	onBack,
@@ -77,6 +93,7 @@ export function StepPlotFields({
 		if (!reviewQueue?.reviewRequestId || typeof sessionStorage === "undefined") return false
 		return sessionStorage.getItem(reviewInitiatedStorageKey(reviewQueue.reviewRequestId)) === "1"
 	})
+	const [allLinksSent, setAllLinksSent] = React.useState(false)
 
 	const plotting = useQuicksignPlotting(projectId)
 	const initiateSigning = useInitiateQuicksignSigningMutation()
@@ -92,16 +109,17 @@ export function StepPlotFields({
 	const needsInitiate =
 		isReviewQueueFlow &&
 		!plotCompletedAt &&
+		!allReviewInitiated &&
 		projectLoaded &&
 		(!projectUuid?.trim() || projectStatus === "pending_signatures")
 
 	const signingProjectReady =
 		!isReviewQueueFlow ||
 		Boolean(plotCompletedAt) ||
+		allReviewInitiated ||
 		(projectLoaded && projectStatus === "draft" && Boolean(projectUuid?.trim()))
 
-	const plotterDisabled =
-		isReviewQueueFlow && !plotCompletedAt && (!projectLoaded || !signingProjectReady)
+	const showMultiDocPanel = multiDocReview && signingProjectReady && !needsInitiate
 
 	const initiateLoading = initiateSigning.isPending || prepareSigning.isPending
 	const plotLoading = plotting.isPlottingPending
@@ -113,6 +131,7 @@ export function StepPlotFields({
 			queryKey: api.quicksign.get.key({ input: { id: projectId } }),
 		})
 		await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+		await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 	}
 
 	async function handleInitiateSigning() {
@@ -123,18 +142,15 @@ export function StepPlotFields({
 					scope: "all",
 				})
 				await invalidateProject()
+
 				if (result.allReady) {
 					sessionStorage.setItem(reviewInitiatedStorageKey(reviewQueue.reviewRequestId), "1")
 					setAllReviewInitiated(true)
 				}
 				if (multiDocReview) {
-					if (result.initiatedCount > 0 || result.bootstrappedCount > 0) {
+					if (result.initiatedCount > 0 || result.bootstrappedCount > 0 || result.allReady) {
 						toast.success(
-							`Prepared ${result.totalDocuments} document${result.totalDocuments === 1 ? "" : "s"} for plotting. Complete document 1 first, then continue the queue in order.`
-						)
-					} else if (result.allReady) {
-						toast.info(
-							`All ${result.totalDocuments} documents are ready. Plot and sign document ${reviewQueue.currentIndex} before moving to the next.`
+							`All ${result.totalDocuments} documents are ready. Add witnesses per document, then plot and send links below.`
 						)
 					}
 				} else if (result.initiatedCount > 0) {
@@ -169,21 +185,35 @@ export function StepPlotFields({
 
 	return (
 		<>
-			<Card className="mx-auto max-w-lg">
+			<Card className={showMultiDocPanel ? "mx-auto max-w-2xl" : "mx-auto max-w-lg"}>
 				<CardHeader>
 					<CardTitle>Plot signatures</CardTitle>
-					{reviewQueue ? <ReviewQueueBadge reviewQueue={reviewQueue} /> : null}
+					{reviewQueue ? (
+						showMultiDocPanel ? (
+							<MultiDocBadge totalDocuments={reviewQueue.totalDocuments} />
+						) : (
+							<ReviewQueueBadge reviewQueue={reviewQueue} />
+						)
+					) : null}
 					<CardDescription>
-						Place signature and date fields on <strong>{documentTitle || projectRef}</strong> for{" "}
-						<strong>{signerEmail || "each signer"}</strong>, then continue to send signing links.
+						{showMultiDocPanel ? (
+							<>
+								Add witnesses per document if required, then plot fields and send signing links.
+								Principal: <strong>{signerEmail || "—"}</strong>.
+							</>
+						) : (
+							<>
+								Place signature and date fields on <strong>{documentTitle || projectRef}</strong>{" "}
+								for <strong>{signerEmail || "each signer"}</strong>
+								{multiDocReview ? ", then initiate every document." : ", then continue to send signing links."}
+							</>
+						)}
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-4">
-					{multiDocReview ? (
+					{multiDocReview && !showMultiDocPanel ? (
 						<p className="text-muted-foreground rounded-md border border-dashed px-3 py-2 text-xs leading-relaxed">
-							{allReviewInitiated || signingProjectReady
-								? `Document ${reviewQueue!.currentIndex} of ${reviewQueue!.totalDocuments} — plot, send links, and finish signing before continuing to the next document.`
-								: `This review has ${reviewQueue!.totalDocuments} documents. Use Initiate Signing Process once to prepare every document (one by one), then work through them in order starting with document 1.`}
+							{`This review has ${reviewQueue!.totalDocuments} documents. Use Initiate Signing Process once to prepare every document, then plot and send links for each file.`}
 						</p>
 					) : null}
 
@@ -191,7 +221,7 @@ export function StepPlotFields({
 						<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
 							<p className="text-xs leading-relaxed">
 								{multiDocReview
-									? "Creates and initiates every document in this review sequentially (document 1, then 2, and so on). You still plot and sign each document in order afterward."
+									? "Creates and initiates every document in this review at once. After that, you can plot and send links for each document in any order."
 									: "Create the signing project for this document before plotting signature fields."}
 							</p>
 							<Button
@@ -205,11 +235,11 @@ export function StepPlotFields({
 								{initiateButtonLabel}
 							</Button>
 						</div>
-					) : signingProjectReady && isReviewQueueFlow ? (
+					) : signingProjectReady && isReviewQueueFlow && !showMultiDocPanel ? (
 						<div className="space-y-2">
 							<p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-emerald-800 dark:text-emerald-200">
-								Signing project is ready for document {reviewQueue?.currentIndex ?? 1}. Open the
-								plotter below to place signature fields.
+								Signing projects are ready. Open the plotter below to place signature fields, or
+								re-initiate if something failed.
 							</p>
 							{!plotCompletedAt ? (
 								<Button
@@ -225,34 +255,51 @@ export function StepPlotFields({
 								</Button>
 							) : null}
 						</div>
-					) : isReviewQueueFlow && !projectLoaded && !plotCompletedAt ? (
+					) : isReviewQueueFlow && !projectLoaded && !plotCompletedAt && !allReviewInitiated ? (
 						<div className="text-muted-foreground flex items-center gap-2 text-xs">
 							<Spinner className="size-4" />
 							Checking signing project status…
 						</div>
 					) : null}
 
-					<p className="text-muted-foreground text-xs leading-relaxed">
-						{ienFromReview ? "Witnesses for this document were saved on the previous step. " : null}
-						The document and signers were set up when the client accepted the quote.
-						{needsInitiate
-							? multiDocReview
-								? " After initiating, open the field editor for this document and plot fields for every signer."
-								: " After initiating the signing project, open the field editor and plot fields for every signer."
-							: " Open the field editor, plot fields for the principal"}
-						{!needsInitiate && signerEmail ? ` (${signerEmail})` : ""}
-						{!needsInitiate ? " and any witnesses, then confirm below." : ""}
-					</p>
+					{showMultiDocPanel && reviewQueue ? (
+						<IenReviewDocumentsPanel
+							reviewRequestId={reviewQueue.reviewRequestId}
+							principal={principal.email.trim() ? principal : { ...principal, email: signerEmail }}
+							defaultNotarizationType={notarizationType}
+							meeting={meeting}
+							onAllLinksSentChange={setAllLinksSent}
+						/>
+					) : (
+						<>
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								{ienFromReview ? "Witnesses for this document were saved on the previous step. " : null}
+								The document and signers were set up when the client accepted the quote.
+								{needsInitiate
+									? multiDocReview
+										? " After initiating, plot and send links for each document below."
+										: " After initiating the signing project, open the field editor and plot fields for every signer."
+									: " Open the field editor, plot fields for the principal"}
+								{!needsInitiate && signerEmail ? ` (${signerEmail})` : ""}
+								{!needsInitiate ? " and any witnesses, then confirm below." : ""}
+							</p>
 
-					<Button
-						type="button"
-						className="w-full"
-						disabled={plotterDisabled || plotLoading || isLoading || initiateLoading}
-						onClick={() => void plotting.handlePlotClick()}
-					>
-						{plotLoading && <Spinner className="mr-2" />}
-						{plotLoading ? "Opening plotter…" : "Open signature plotter"}
-					</Button>
+							<Button
+								type="button"
+								className="w-full"
+								disabled={
+									(!signingProjectReady && isReviewQueueFlow) ||
+									plotLoading ||
+									isLoading ||
+									initiateLoading
+								}
+								onClick={() => void plotting.handlePlotClick()}
+							>
+								{plotLoading && <Spinner className="mr-2" />}
+								{plotLoading ? "Opening plotter…" : "Open signature plotter"}
+							</Button>
+						</>
+					)}
 
 					{error ? (
 						<p className="text-destructive text-sm" role="alert">
@@ -280,34 +327,48 @@ export function StepPlotFields({
 								Exit
 							</Button>
 						)}
-						<Button
-							type="button"
-							disabled={
-								plotterDisabled ||
-								!plotDone ||
-								isLoading ||
-								plotLoading ||
-								initiateLoading ||
-								plotting.isConfirmingPlot
-							}
-							onClick={onContinue}
-						>
-							{(isLoading || plotting.isConfirmingPlot) && <Spinner className="mr-2" />}
-							Continue to send links
-						</Button>
+						{showMultiDocPanel ? (
+							<Button
+								type="button"
+								disabled={!allLinksSent || isLoading || initiateLoading}
+								onClick={() => {
+									toast.success("All signing links are ready.")
+								}}
+							>
+								Done
+							</Button>
+						) : (
+							<Button
+								type="button"
+								disabled={
+									(!signingProjectReady && isReviewQueueFlow) ||
+									!plotDone ||
+									isLoading ||
+									plotLoading ||
+									initiateLoading ||
+									plotting.isConfirmingPlot
+								}
+								onClick={onContinue}
+							>
+								{(isLoading || plotting.isConfirmingPlot) && <Spinner className="mr-2" />}
+								Continue to send links
+							</Button>
+						)}
 					</div>
 				</CardContent>
 			</Card>
 
-			<PlotConfirmDialog
-				open={Boolean(plotting.plotConfirmOpen)}
-				onOpenChange={open => {
-					if (!open) plotting.setPlotConfirmOpen(false)
-				}}
-				documentName={documentTitle || projectRef}
-				isConfirming={plotting.isConfirmingPlot}
-				onConfirm={() => void plotting.handleConfirmPlotDone()}
-			/>
+			{!showMultiDocPanel ? (
+				<PlotConfirmDialog
+					open={Boolean(plotting.plotConfirmOpen)}
+					onOpenChange={open => {
+						if (!open) plotting.setPlotConfirmOpen(false)
+					}}
+					documentName={documentTitle || projectRef}
+					isConfirming={plotting.isConfirmingPlot}
+					onConfirm={() => void plotting.handleConfirmPlotDone()}
+				/>
+			) : null}
 		</>
 	)
 }

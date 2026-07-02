@@ -196,6 +196,40 @@ export function clearPersistedQuicksignSession(): void {
 	}
 }
 
+/** Pin a QuickSign project before navigating to `/quicksign` so resume picks the right session. */
+export function primeQuicksignProjectResume(projectId: string): void {
+	if (typeof window === "undefined" || !projectId.trim()) return
+	const existing = loadPersistedQuicksignSession()
+	try {
+		sessionStorage.setItem(
+			STORAGE_KEY,
+			JSON.stringify({
+				...existing,
+				projectId,
+			} satisfies PersistedQuicksignSession)
+		)
+	} catch {
+		/* quota / private mode */
+	}
+}
+
+export function quicksignWizardStepLabel(step: WizardStep): string {
+	switch (step) {
+		case "assign_signer":
+			return "Add witnesses"
+		case "select_types":
+			return "Select document types"
+		case "upload":
+			return "Upload document"
+		case "plot_fields":
+			return "Plot signatures"
+		case "create_meeting":
+			return "Signing in progress"
+		default:
+			return "In progress"
+	}
+}
+
 export function isResumableQuicksignProject(project: QuicksignProject): boolean {
 	if (
 		project.status === "completed" ||
@@ -350,15 +384,23 @@ export function mergeQuickSignStateFromProject(
 	const next = buildQuickSignStateFromProject(project, persisted, prev.fixtureFailure)
 	if (prev.projectId !== project.id) return next
 
+	const multiDocReview = Boolean(prev.reviewQueue && prev.reviewQueue.totalDocuments > 1)
+
 	return {
 		...next,
-		step: coalesceIenReviewWizardStep(
+		step:
+			prev.ienFromReview &&
+			multiDocReview &&
+			!project.appointmentId &&
+			project.signingMode !== "pre_signed"
+				? "plot_fields"
+				: coalesceIenReviewWizardStep(
 			prev.step,
 			next.step,
 			project,
 			prev.signingMode || next.signingMode,
 			prev.ienFromReview || next.ienFromReview
-		),
+				),
 		isLoading: prev.isLoading,
 		error: prev.error,
 		errorCode: prev.errorCode,

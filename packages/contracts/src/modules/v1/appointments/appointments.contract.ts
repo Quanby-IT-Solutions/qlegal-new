@@ -31,6 +31,7 @@ import {
 	LinkMeetingDocumentInputSchema,
 	LinkMeetingRecordingInputSchema,
 	ListAppointmentsInputSchema,
+	ListPendingPrincipalIenQuicksignResponseSchema,
 	MeetingDocumentFileInputSchema,
 	MeetingPaymentBrandsSchema,
 	MeetingPaymentStatusSchema,
@@ -83,6 +84,15 @@ export const appointmentsContract = {
 		})
 		.input(ListAppointmentsInputSchema.optional())
 		.output(AppointmentListResponseSchema),
+
+	listPendingPrincipalIenQuicksign: oc
+		.route({
+			method: "GET",
+			path: "/appointments/pending-ien-quicksign",
+			summary: "List in-progress IEN QuickSign sessions where the current user must sign",
+			tags: ["Appointments"],
+		})
+		.output(ListPendingPrincipalIenQuicksignResponseSchema),
 
 	listAllMeetingRecordings: oc
 		.route({

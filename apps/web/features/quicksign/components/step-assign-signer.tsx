@@ -26,6 +26,7 @@ interface StepAssignSignerProps {
 	reviewDocumentTitle?: string
 	reviewDocumentIndex?: number
 	reviewDocumentTotal?: number
+	witnessesOnPlotStep?: boolean
 	signingMode?: SigningMode
 	error?: string | null
 	onSignerChange: (next: SignerPayload) => void
@@ -42,6 +43,7 @@ export function StepAssignSigner({
 	reviewDocumentTitle,
 	reviewDocumentIndex,
 	reviewDocumentTotal,
+	witnessesOnPlotStep = false,
 	signingMode = "live",
 	error = null,
 	onSignerChange,
@@ -71,7 +73,9 @@ export function StepAssignSigner({
 					{isPreSignedReview
 						? "Review document"
 						: principalLocked
-							? "Add witnesses"
+							? witnessesOnPlotStep
+								? "Confirm principal"
+								: "Add witnesses"
 							: "Assign signers"}
 				</CardTitle>
 				<CardDescription>
@@ -97,6 +101,13 @@ export function StepAssignSigner({
 							) : null}
 						</>
 					) : principalLocked ? (
+						witnessesOnPlotStep ? (
+							<>
+								The principal was set during document review. On the next step you will add
+								witnesses per document (if required), plot signature fields, and send signing links
+								for all {reviewDocumentTotal ?? ""} documents.
+							</>
+						) : (
 						<>
 							The principal was set during document review
 							{reviewDocumentTitle ? (
@@ -117,6 +128,7 @@ export function StepAssignSigner({
 							) : null}{" "}
 							Signing order: principal, then witness(es), then you (ENP).
 						</>
+						)
 					) : (
 						<>
 							Enter the principal signer for this document
@@ -178,7 +190,7 @@ export function StepAssignSigner({
 					)}
 				</div>
 
-				{witnessesAllowed ? (
+				{witnessesAllowed && !witnessesOnPlotStep ? (
 					<div className="space-y-3 border-t pt-4">
 						<div className="flex items-center justify-between gap-2">
 							<div>

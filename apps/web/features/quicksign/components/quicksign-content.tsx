@@ -227,12 +227,15 @@ export function QuickSignContent() {
 			return
 		}
 		if (project?.plotCompletedAt) {
-			if (
-				state.step === "plot_fields" ||
-				state.step === "assign_signer" ||
-				state.step === "upload"
-			) {
-				patch({ step: "create_meeting" })
+			const multiDocReview = Boolean(state.reviewQueue && state.reviewQueue.totalDocuments > 1)
+			if (!multiDocReview) {
+				if (
+					state.step === "plot_fields" ||
+					state.step === "assign_signer" ||
+					state.step === "upload"
+				) {
+					patch({ step: "create_meeting" })
+				}
 			}
 			return
 		}
@@ -572,7 +575,11 @@ export function QuickSignContent() {
 		: state.signer.firstName.trim().length > 0 &&
 			state.signer.lastName.trim().length > 0 &&
 			/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.signer.email.trim())
-	const signerComplete = principalReady && witnessesValid(state.witnesses)
+	const multiDocIenReview = Boolean(
+		state.ienFromReview && state.reviewQueue && state.reviewQueue.totalDocuments > 1
+	)
+	const signerComplete =
+		principalReady && (multiDocIenReview ? true : witnessesValid(state.witnesses))
 	const canGoNext =
 		state.step === "assign_signer"
 			? signerComplete
@@ -618,7 +625,7 @@ export function QuickSignContent() {
 				? "Principal email from document review is missing. Reload the page or return to document review."
 				: "Enter the principal signer's full name and email."
 		}
-		if (!witnessesValid(state.witnesses)) {
+		if (!multiDocIenReview && !witnessesValid(state.witnesses)) {
 			return "Complete every witness field (name and email) or remove the witness row."
 		}
 		return "Complete the required fields before continuing."
@@ -633,7 +640,7 @@ export function QuickSignContent() {
 		}
 		if (state.step === "assign_signer") {
 			const nextStep: WizardStep = state.ienFromReview ? "plot_fields" : "select_types"
-			if (state.projectId) {
+			if (state.projectId && !multiDocIenReview) {
 				patch({ isLoading: true, error: null, errorCode: null })
 				try {
 					await setWitnesses.mutateAsync({
@@ -779,6 +786,9 @@ export function QuickSignContent() {
 						ienFromReview={state.ienFromReview}
 						reviewQueue={state.reviewQueue}
 						plotCompletedAt={plotCompletedAt}
+						notarizationType={state.upload.notarizationType}
+						meeting={state.meeting}
+						principal={state.signer}
 						isLoading={state.isLoading}
 						error={state.error}
 						onContinue={() => patch({ step: "create_meeting", error: null, errorCode: null })}
@@ -800,6 +810,7 @@ export function QuickSignContent() {
 						reviewDocumentTitle={state.ienFromReview ? state.upload.fileName : undefined}
 						reviewDocumentIndex={state.reviewQueue?.currentIndex}
 						reviewDocumentTotal={state.reviewQueue?.totalDocuments}
+						witnessesOnPlotStep={multiDocIenReview}
 						signingMode={state.signingMode}
 						error={state.error}
 						onSignerChange={signer => patch({ signer, error: null, errorCode: null })}
