@@ -2045,6 +2045,35 @@ export const sessionRoomGuests = createTable(
 	]
 )
 
+/** ENP-invited session guests (by email). Lets signer assignment list them before they join LiveKit. */
+export const sessionRoomGuestInvites = createTable(
+	"session_room_guest_invites",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		sessionRoomId: t
+			.text("session_room_id")
+			.notNull()
+			.references(() => sessionRooms.id, { onDelete: "cascade" }),
+		inviteeEmail: t.text("invitee_email").notNull(),
+		inviteeUserId: t
+			.text("invitee_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		invitedByUserId: t
+			.text("invited_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("session_room_guest_invites_room_email_uidx").on(t.sessionRoomId, t.inviteeEmail),
+		index("session_room_guest_invites_user_id_idx").on(t.inviteeUserId),
+	]
+)
+
 export const examAttemptAnswers = createTable(
 	"exam_attempt_answers",
 	t => ({
@@ -2152,6 +2181,7 @@ export const relations = defineRelations(
 		sessionRooms,
 		sessionMessages,
 		sessionRoomGuests,
+		sessionRoomGuestInvites,
 		registryActs,
 		dmConversations,
 		dmMessages,
@@ -2641,6 +2671,7 @@ export const relations = defineRelations(
 			}),
 			chatMessages: r.many.sessionMessages(),
 			guests: r.many.sessionRoomGuests(),
+			guestInvites: r.many.sessionRoomGuestInvites(),
 		},
 		sessionMessages: {
 			sessionRoom: r.one.sessionRooms({
@@ -2659,6 +2690,20 @@ export const relations = defineRelations(
 			}),
 			user: r.one.users({
 				from: r.sessionRoomGuests.userId,
+				to: r.users.id,
+			}),
+		},
+		sessionRoomGuestInvites: {
+			sessionRoom: r.one.sessionRooms({
+				from: r.sessionRoomGuestInvites.sessionRoomId,
+				to: r.sessionRooms.id,
+			}),
+			inviteeUser: r.one.users({
+				from: r.sessionRoomGuestInvites.inviteeUserId,
+				to: r.users.id,
+			}),
+			invitedBy: r.one.users({
+				from: r.sessionRoomGuestInvites.invitedByUserId,
 				to: r.users.id,
 			}),
 		},
@@ -2750,6 +2795,7 @@ export const schema = Object.assign(
 		sessionRooms,
 		sessionMessages,
 		sessionRoomGuests,
+		sessionRoomGuestInvites,
 		registryActs,
 		dmConversations,
 		dmMessages,

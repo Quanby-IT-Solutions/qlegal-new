@@ -1,6 +1,6 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import type { Response } from "express"
 
 import type {
@@ -21,6 +21,7 @@ import {
 	meetingSignatureRequests,
 	quicksignProjects,
 	quicksignSigners,
+	sessionRoomGuestInvites,
 	sessionRoomGuests,
 	sessionRooms,
 	users,
@@ -56,6 +57,7 @@ import {
 } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
+import { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
 
@@ -84,8 +86,20 @@ export class MeetingSignersService {
 		private readonly ienAttestation: IenAttestationService,
 		private readonly registry: RegistryService,
 		@Inject(forwardRef(lazyQuicksignService))
-		private readonly quicksign: QuicksignService
+		private readonly quicksign: QuicksignService,
+		private readonly meetingEnbSigning: MeetingEnbSigningService
 	) {}
+
+	private scheduleProgressiveEnbSync(appointmentId: string, documentFileObjectId: string) {
+		void this.meetingEnbSigning
+			.syncProgressiveEnbAfterDocumentSigning(appointmentId, documentFileObjectId)
+			.catch(e => {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`Progressive ENB sync appointment=${appointmentId} doc=${documentFileObjectId}: ${msg.slice(0, 200)}`
+				)
+			})
+	}
 
 	async listMeetingSignerParticipants(
 		ctx: QlegalSessionContext | null,
@@ -110,7 +124,13 @@ export class MeetingSignersService {
 				).map(g => g.userId)
 			: []
 
-		const userIds = [...new Set([apt.enpUserId, apt.clientUserId, ...guestIds])]
+		const invitedGuestIds = room?.id
+			? await this.resolveInvitedGuestUserIds(room.id)
+			: []
+
+		const userIds = [
+			...new Set([apt.enpUserId, apt.clientUserId, ...guestIds, ...invitedGuestIds]),
+		]
 		const emails = await this.loadEmails(userIds)
 		const names = await this.loadDisplayNames(userIds)
 
@@ -369,6 +389,9 @@ export class MeetingSignersService {
 				this.log.warn(`Registry act sync after pre-signed assign skipped: ${msg.slice(0, 200)}`)
 			}
 		}
+
+		await this.emitMeetingSigningUpdated(apt.id, documentId)
+		this.scheduleProgressiveEnbSync(apt.id, documentId)
 
 		return this.listMeetingDocumentSignerAssignments(ctx, meetingId, documentId)
 	}
@@ -634,6 +657,7 @@ export class MeetingSignersService {
 				)
 
 			const now = new Date()
+			let anyNewlySigned = false
 			for (const row of reqRows) {
 				const [user] = await db
 					.select({ email: users.email })
@@ -664,6 +688,7 @@ export class MeetingSignersService {
 						.update(meetingSignatureRequests)
 						.set({ status: "signed", signedAt: acceptedSignedAt, updatedAt: now })
 						.where(eq(meetingSignatureRequests.id, row.id))
+					anyNewlySigned = true
 					continue
 				}
 
@@ -673,6 +698,7 @@ export class MeetingSignersService {
 					.update(meetingSignatureRequests)
 					.set({ status: "signed", signedAt: dcSigner.signedAt, updatedAt: now })
 					.where(eq(meetingSignatureRequests.id, row.id))
+				anyNewlySigned = true
 			}
 
 			if (qsRow && (preSignedEnpLiveSign || isPreSignedEnpDc)) {
@@ -682,6 +708,10 @@ export class MeetingSignersService {
 					documentFileId,
 					enpUserId
 				)
+			}
+
+			if (anyNewlySigned) {
+				this.scheduleProgressiveEnbSync(appointmentId, documentFileId)
 			}
 
 			return isDoconchainProjectCompleted(details)
@@ -1274,6 +1304,7 @@ export class MeetingSignersService {
 		}
 
 		await this.emitMeetingSigningUpdated(apt.id, documentId)
+		this.scheduleProgressiveEnbSync(apt.id, documentId)
 
 		return { ok: true }
 	}
@@ -1767,6 +1798,31 @@ export class MeetingSignersService {
 			.orderBy(desc(quicksignProjects.createdAt))
 			.limit(1)
 		return row
+	}
+
+	private async resolveInvitedGuestUserIds(sessionRoomId: string): Promise<string[]> {
+		const inviteRows = await db
+			.select({
+				inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
+				inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
+			})
+			.from(sessionRoomGuestInvites)
+			.where(eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId))
+
+		const resolved: string[] = []
+		for (const row of inviteRows) {
+			if (row.inviteeUserId) {
+				resolved.push(row.inviteeUserId)
+				continue
+			}
+			const [user] = await db
+				.select({ id: users.id })
+				.from(users)
+				.where(sql`lower(${users.email}) = ${row.inviteeEmail}`)
+				.limit(1)
+			if (user) resolved.push(user.id)
+		}
+		return resolved
 	}
 
 	private async loadEmails(userIds: string[]): Promise<Map<string, string>> {

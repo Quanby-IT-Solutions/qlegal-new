@@ -66,18 +66,9 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 		const off = subscribeQlegalEvent("session:enb-signing", event => {
 			if (event.appointmentId !== appointmentId) return
 			void enbSigningQ.refetch()
-			if (event.status === "active") {
-				setEnbModalOpen(true)
-			}
 		})
 		return () => off()
 	}, [appointmentId, enbSigningQ, userId])
-
-	React.useEffect(() => {
-		if (enbSigningStatus === "active" && myEnbPending.length > 0) {
-			setEnbModalOpen(true)
-		}
-	}, [enbSigningStatus, myEnbPending.length])
 
 	async function onSignEnbEntry(
 		requestId: string,

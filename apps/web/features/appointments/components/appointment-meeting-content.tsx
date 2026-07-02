@@ -129,6 +129,8 @@ export function AppointmentMeetingContent({
 		isClient && !apt?.bookingPaymentMethod && Boolean(paymentStatus?.required)
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
 		enabled: Boolean(payload?.sessionRoomId),
+		refetchInterval:
+			isEnp && (apt?.enbSigningStatus ?? "not_started") !== "completed" ? 15_000 : false,
 	})
 	const startEnbSigning = useStartMeetingEnbSigningMutation(appointmentId)
 	const signEnbEntry = useSignMeetingEnbEntryMutation(appointmentId)
@@ -143,7 +145,8 @@ export function AppointmentMeetingContent({
 	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
 	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
 	const enbSigningComplete = enbSigningStatus === "completed"
-	const enbSigningBlocked = !enbSigningComplete
+	const canEndSession = enbSigningData?.canEndSession ?? false
+	const enbSigningBlocked = isEnp ? !canEndSession : !enbSigningComplete
 	const myEnbPending = enbSigningData?.myPending ?? []
 	const principalEnbUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
@@ -190,15 +193,10 @@ export function AppointmentMeetingContent({
 		if (!payload?.sessionRoomId) return undefined
 		const off = subscribeQlegalEvent("session:enb-signing", event => {
 			if (event.appointmentId !== appointmentId) return
-			void enbSigningQ.refetch().then(result => {
-				const status = result.data as MeetingEnbSigningStatus | undefined
-				if (status?.myPending?.length && status.status === "active") {
-					setEnbModalOpen(true)
-				}
-			})
+			void enbSigningQ.refetch()
 			void aptQ.refetch()
 			if (event.status === "completed" && isEnp) {
-				toast.success("All principals signed the ENB. You may end the session.")
+				toast.success("All signers finished notarial book signing. You may end the session.")
 			}
 		})
 		return () => off()
@@ -229,8 +227,15 @@ export function AppointmentMeetingContent({
 		return () => off()
 	}, [appointmentId, aptQ, attachmentsQ, enbSigningQ, payload?.sessionRoomId, queryClient])
 
-	const enbSignedCount = enbSigningData?.signedCount ?? 0
-	const enbTotalRequests = enbSigningData?.totalRequests ?? 0
+	const assignedPrincipalCount = enbSigningData?.assignedPrincipalCount ?? 0
+	const enbSignedPrincipalCount = enbSigningData?.enbSignedPrincipalCount ?? 0
+	const documentSignedPrincipalCount = enbSigningData?.documentSignedPrincipalCount ?? 0
+	const canStartEnbSigning = enbSigningData?.canStartEnbSigning ?? false
+	const showCompleteNotarization = isEnp && !enbSigningComplete
+	const completeNotarizationDisabled =
+		startEnbSigning.isPending ||
+		(enbSigningStatus === "not_started" && !canStartEnbSigning)
+	const enbProgressTotal = Math.max(assignedPrincipalCount, 1)
 	const attestationRequired = apt
 		? requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })
 		: false
@@ -422,7 +427,6 @@ export function AppointmentMeetingContent({
 			toast.success("ENB signing complete. You may end the session.")
 		} else if (wasAlreadyActive) {
 			toast.info("Signing prompts emailed again to participants who have not signed yet.")
-			if (myEnbPending.length > 0) setEnbModalOpen(true)
 		} else {
 			toast.success(
 				"Notarization started. Principals can scan the QR code or use the email link to sign the notarial book."
@@ -443,7 +447,7 @@ export function AppointmentMeetingContent({
 			toast.error(
 				getOrpcMutationErrorMessage(
 					e,
-					"Could not start ENB signing. Ensure every document is fully notarized."
+					"Could not start ENB signing. At least one principal must finish signing the document first."
 				)
 			)
 		}
@@ -512,9 +516,11 @@ export function AppointmentMeetingContent({
 		}
 		if (enbSigningBlocked) {
 			toast.error(
-				enbSigningStatus === "active"
-					? "All principals must sign the ENB before you can end the session."
-					: "Use Complete notarization to open ENB signing before ending the session."
+				canEndSession
+					? "Complete notarization before ending the session."
+					: enbSigningStatus === "active"
+						? "All signers must finish document and notarial book signing before you can end the session."
+						: "Use Complete notarization to open notarial book signing before ending the session."
 			)
 			return
 		}
@@ -731,23 +737,27 @@ export function AppointmentMeetingContent({
 								{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
 							</Button>
 						) : null}
-						{isEnp && !enbSigningComplete ? (
+						{showCompleteNotarization ? (
 							<Button
 								variant="default"
 								size="sm"
-								disabled={startEnbSigning.isPending}
+								disabled={completeNotarizationDisabled}
 								onClick={() => void onCompleteNotarization()}
 								title={
 									enbSigningStatus === "active"
-										? "Re-send signing prompts to participants who have not signed"
-										: "Create registry entries and prompt principals to sign the notarial book"
+										? "Open notarial book signing for principals who finished the document, or re-send prompts"
+										: canStartEnbSigning
+											? "Open notarial book signing for principals who have finished the document"
+											: "Waiting for at least one principal to finish signing the document"
 								}
 							>
 								{startEnbSigning.isPending
 									? "Starting…"
 									: enbSigningStatus === "active"
-										? `ENB signing (${enbSignedCount}/${enbTotalRequests})`
-										: "Complete notarization"}
+										? `ENB signing (${enbSignedPrincipalCount}/${enbProgressTotal})`
+										: documentSignedPrincipalCount > 0
+											? `Complete notarization (${documentSignedPrincipalCount}/${enbProgressTotal} doc signed)`
+											: "Complete notarization"}
 							</Button>
 						) : null}
 						{isEnp && enbSigningStatus === "active" && !enbSigningComplete ? (
@@ -770,7 +780,7 @@ export function AppointmentMeetingContent({
 									paymentBlocked
 										? "Client must complete QRPH payment before ending the session"
 										: enbSigningBlocked
-											? "Complete ENB principal signing before ending the session"
+											? "All signers — including you — must finish document and notarial book signing"
 											: "End the meeting for everyone and register completed acts"
 								}
 							>
@@ -1004,7 +1014,7 @@ export function AppointmentMeetingContent({
 				onAcknowledgedChange={setEnpAttestationAcknowledged}
 				isSubmitting={isSubmittingEnpAttestation}
 				confirmLabel="Complete notarization"
-				description="Before completing notarization and opening ENB signing, read and confirm the legal statement below."
+				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Principals can sign the book as they finish the document without waiting for everyone else."
 				onConfirm={() => void onConfirmEnpAttestation()}
 			/>
 

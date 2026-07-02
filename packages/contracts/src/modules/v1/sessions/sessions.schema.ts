@@ -69,7 +69,8 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 export const InviteSessionGuestInputSchema = z.object({
 	appointmentId: z.string().uuid(),
 	recipientEmail: z.string().email(),
-	intendedRole: SessionGuestIntendedRoleSchema,
+	/** Deprecated: role is assigned per document in Select Signers. */
+	intendedRole: SessionGuestIntendedRoleSchema.optional().default("principal"),
 	sendEmail: z.boolean().default(true),
 })
 
@@ -447,6 +448,16 @@ export const MeetingEnbSigningStatusSchema = z.object({
 	totalRequests: z.number().int().nonnegative(),
 	signedCount: z.number().int().nonnegative(),
 	pendingCount: z.number().int().nonnegative(),
+	/** Principals and witnesses assigned on meeting documents (excluding notary). */
+	assignedPrincipalCount: z.number().int().nonnegative(),
+	/** Assigned principals who finished document signing. */
+	documentSignedPrincipalCount: z.number().int().nonnegative(),
+	/** Assigned principals who finished notarial book signing. */
+	enbSignedPrincipalCount: z.number().int().nonnegative(),
+	/** True when at least one assigned principal has signed the document (ENP may open ENB). */
+	canStartEnbSigning: z.boolean(),
+	/** True when every assigned signer finished document + ENB signing (ENP may end session). */
+	canEndSession: z.boolean(),
 	/** Pending requests for the current user (empty for ENP unless they are also a signer). */
 	myPending: z.array(MeetingEnbSignatureRequestSchema),
 })

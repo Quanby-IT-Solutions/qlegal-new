@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient, type Query } from "@tanstack/react-query"
 
 import type {
 	AppointmentAttachment,
@@ -426,7 +426,10 @@ export function useSetMeetingDocumentSignersMutation(meetingId: string, document
 
 export function useMeetingEnbSigningStatusQuery(
 	meetingId: string | undefined,
-	options?: { enabled?: boolean }
+	options?: {
+		enabled?: boolean
+		refetchInterval?: number | false | ((query: Query) => number | false | undefined)
+	}
 ) {
 	return useQuery({
 		...api.session.getMeetingEnbSigningStatus.queryOptions({
@@ -434,11 +437,14 @@ export function useMeetingEnbSigningStatusQuery(
 		}),
 		enabled: Boolean(meetingId) && options?.enabled !== false,
 		staleTime: 5 * 1000,
-		refetchInterval: query => {
-			const data = query.state.data as MeetingEnbSigningStatus | undefined
-			if (data?.status === "active" && data.pendingCount > 0) return 5_000
-			return false
-		},
+		refetchInterval:
+			options?.refetchInterval !== undefined
+				? options.refetchInterval
+				: query => {
+						const data = query.state.data as MeetingEnbSigningStatus | undefined
+						if (data?.status === "active" && data.pendingCount > 0) return 5_000
+						return false
+					},
 	})
 }
 

@@ -1,7 +1,7 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, inArray, isNull, or } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm"
 
 import type {
 	InviteSessionGuestInput,
@@ -21,6 +21,7 @@ import {
 	hypervergeTransactions,
 	livenessValidations,
 	sessionMessages,
+	sessionRoomGuestInvites,
 	sessionRoomGuests,
 	sessionRooms,
 	users,
@@ -29,7 +30,6 @@ import {
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import {
 	buildSessionGuestInviteEmail,
-	formatSessionGuestRoleLabel,
 } from "@/services/email/session-guest-invite-email"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { ContentFilterService } from "@/common/content-filter/content-filter.service"
@@ -303,15 +303,17 @@ export class SessionsService {
 			throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		}
 
-		const { token, expiresAt } = await this.mintGuestInviteToken(room.id, input.intendedRole)
+		const { token, expiresAt } = await this.mintGuestInviteToken(room.id)
 		const joinMeetingUrl = this.buildGuestMeetingUrl(input.appointmentId, token)
+
+		await this.registerInvitedGuestForSignerList(room.id, ctx!.userId, input.recipientEmail)
 
 		if (input.sendEmail) {
 			const enpName = (await this.loadDisplayNames([apt.enpUserId])).get(apt.enpUserId) ?? "ENP"
 			const invite = buildSessionGuestInviteEmail({
 				enpName,
 				appointmentTitle: apt.title,
-				intendedRoleLabel: formatSessionGuestRoleLabel(input.intendedRole),
+				intendedRoleLabel: "a participant",
 				joinMeetingUrl,
 			})
 			await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), invite)
@@ -508,6 +510,47 @@ export class SessionsService {
 		const base = publicAppUrl().replace(/\/$/, "")
 		const q = new URLSearchParams({ guest: guestInviteToken })
 		return `${base}/appointments/${appointmentId}/meeting?${q.toString()}`
+	}
+
+	private async registerInvitedGuestForSignerList(
+		sessionRoomId: string,
+		invitedByUserId: string,
+		recipientEmail: string
+	): Promise<void> {
+		const emailNorm = recipientEmail.trim().toLowerCase()
+		const [inviteeUser] = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(sql`lower(${users.email}) = ${emailNorm}`)
+			.limit(1)
+
+		const inviteeUserId = inviteeUser?.id ?? null
+		const now = new Date()
+
+		await db
+			.insert(sessionRoomGuestInvites)
+			.values({
+				sessionRoomId,
+				inviteeEmail: emailNorm,
+				inviteeUserId,
+				invitedByUserId,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: [sessionRoomGuestInvites.sessionRoomId, sessionRoomGuestInvites.inviteeEmail],
+				set: {
+					...(inviteeUserId ? { inviteeUserId } : {}),
+					invitedByUserId,
+					updatedAt: now,
+				},
+			})
+
+		if (inviteeUserId) {
+			await db
+				.insert(sessionRoomGuests)
+				.values({ sessionRoomId, userId: inviteeUserId, createdAt: now })
+				.onConflictDoNothing()
+		}
 	}
 
 	private async mintGuestInviteToken(

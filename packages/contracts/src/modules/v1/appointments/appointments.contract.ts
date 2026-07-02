@@ -294,16 +294,6 @@ export const appointmentsContract = {
 		.input(CreateBookingQuotePaymentInputSchema)
 		.output(CreateBookingQuotePaymentResultSchema),
 
-	simulateBookingQuotePayment: oc
-		.route({
-			method: "POST",
-			path: "/appointments/{id}/booking-quote/payment/simulate",
-			summary: "Dev only: mark booking quote payment as succeeded without a real charge",
-			tags: ["Appointments"],
-		})
-		.input(AppointmentIdSchema)
-		.output(CreateBookingQuotePaymentResultSchema),
-
 	declineBookingQuote: oc
 		.route({
 			method: "POST",

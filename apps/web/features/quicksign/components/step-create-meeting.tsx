@@ -296,7 +296,11 @@ export function StepCreateMeeting({
 			: (principalFromPoll ?? principalSignerStatus)
 
 	const principalHasSigned =
-		isPreSigned || principalSignerRow?.status === "signed" || (principalStatus?.hasSigned ?? false)
+		isPreSigned ||
+		principalSignerRow?.status === "signed" ||
+		(principalStatus?.hasSigned ?? false) ||
+		(meetingSigners?.signers.some(s => s.role === "principal" && s.status === "signed") ?? false)
+	const enbSectionVisible = principalHasSigned || signingComplete
 	const principalLabel = principalStatus?.name || signerEmail || "Principal"
 	const witnessSignerRows = meetingSigners?.signers.filter(s => s.role === "witness") ?? []
 	const priorSignersCompleteForEnp =
@@ -693,7 +697,7 @@ export function StepCreateMeeting({
 					) : null}
 
 					{isIenSession &&
-					signingComplete &&
+					enbSectionVisible &&
 					appointmentId &&
 					documentFileId &&
 					(!reviewQueue || !reviewQueue.hasMore || reviewQueue.totalDocuments <= 1) ? (
@@ -703,7 +707,7 @@ export function StepCreateMeeting({
 							documentTitle={documentTitle}
 							notarizationType={notarizationType}
 							signerEmail={signerEmail}
-							documentSigningComplete={signingComplete}
+							documentSigningComplete={enbSectionVisible}
 						/>
 					) : null}
 

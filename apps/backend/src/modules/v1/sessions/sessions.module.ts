@@ -52,6 +52,6 @@ import { SessionsService } from "./sessions.service"
 		LocationVerificationService,
 		emailAdapterProvider,
 	],
-	exports: [SessionsService, MeetingSignersService],
+	exports: [SessionsService, MeetingSignersService, MeetingEnbSigningService],
 })
 export class SessionsModule {}

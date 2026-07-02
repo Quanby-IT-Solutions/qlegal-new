@@ -77,11 +77,45 @@ export class MeetingEnbSigningService {
 		return this.buildStatus(apt, ctx!.userId)
 	}
 
+	async assertReadyToEndSession(appointmentId: string): Promise<void> {
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+
+		if (!(await this.isAllDocumentSigningComplete(appointmentId, apt.enpUserId))) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"All assigned signers — including the notary — must finish signing the document before ending the session",
+			})
+		}
+
+		if (!(await this.isEnbSigningFullyComplete(appointmentId, apt.enpUserId))) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					apt.enbSigningStatus === "active"
+						? "All signers must sign the notarial book before you can end the session"
+						: "Complete notarization and collect notarial book signatures before ending the session",
+			})
+		}
+
+		if (apt.enbSigningStatus !== "completed") {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					apt.enbSigningStatus === "active"
+						? "All signers must sign the notarial book before you can end the session"
+						: "Complete notarization and collect ENB signatures before ending the session",
+			})
+		}
+	}
+
 	async startEnbSigning(
 		ctx: QlegalSessionContext | null,
 		meetingId: string
 	): Promise<MeetingEnbSigningStatus> {
-		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
+		let apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		this.assertAuthenticated(ctx)
 		if (ctx!.userId !== apt.enpUserId) {
 			throw new ORPCError("FORBIDDEN", {
@@ -95,14 +129,33 @@ export class MeetingEnbSigningService {
 					: "ENB signing can only start during an active session",
 			})
 		}
+
+		apt = await this.ensureEnbSigningStillOpen(apt)
 		if (apt.enbSigningStatus === "completed") {
 			return this.buildStatus(apt, ctx.userId)
 		}
 
-		await this.assertAllMeetingDocumentsSigned(apt.id, apt.enpUserId)
+		const principalProgress = await this.countPrincipalProgress(apt.id, apt.enpUserId)
+		if (principalProgress.assignedPrincipalCount === 0) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Assign principals as signers on the document before completing notarization",
+			})
+		}
+
+		await pruneOrphanAppointmentDocumentLinks(apt.id)
 
 		const now = new Date()
-		if (apt.enbSigningStatus === "not_started") {
+		const openingEnb = apt.enbSigningStatus === "not_started"
+
+		if (openingEnb) {
+			if (principalProgress.documentSignedPrincipalCount === 0) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"At least one principal must finish signing the document before notarial book signing can begin",
+				})
+			}
+
 			const retryDelaysMs = [0, 3_000, 8_000, 15_000]
 			let created = 0
 			let acts: { id: string }[] = []
@@ -117,6 +170,7 @@ export class MeetingEnbSigningService {
 					meetingEndedAt: now,
 					allowDuringActiveSession: true,
 					allowWhenMeetingSignaturesComplete: true,
+					allowPartialMeetingSignatures: true,
 				})
 				created = result.created
 				acts = await db
@@ -134,9 +188,25 @@ export class MeetingEnbSigningService {
 						"Could not prepare the notarial book entry yet. Wait a moment for DocOnChain to finalize the document, then try Complete notarization again.",
 				})
 			}
+		} else {
+			try {
+				await this.registry.syncActsFromEndedMeeting({
+					appointmentId: apt.id,
+					enpUserId: apt.enpUserId,
+					meetingEndedAt: now,
+					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: true,
+					allowPartialMeetingSignatures: true,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(`ENB registry refresh appointment=${apt.id}: ${msg.slice(0, 200)}`)
+			}
+		}
 
-			await this.createSignatureRequests(apt.id, apt.clientUserId)
+		await this.createSignatureRequests(apt.id, apt.clientUserId)
 
+		if (openingEnb) {
 			const requests = await db
 				.select({ id: meetingEnbSignatureRequests.id })
 				.from(meetingEnbSignatureRequests)
@@ -145,7 +215,7 @@ export class MeetingEnbSigningService {
 			if (!requests.length) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
-						"Notarial book signing could not be started. Ensure the document is fully notarized and try again.",
+						"Notarial book signing could not be started. At least one principal must finish signing the document first.",
 				})
 			}
 		}
@@ -279,7 +349,119 @@ export class MeetingEnbSigningService {
 		return { ok: true, status }
 	}
 
+	/**
+	 * When a principal finishes document signing, open or extend ENB signing for that principal
+	 * without requiring them to return for a second session.
+	 */
+	async syncProgressiveEnbAfterDocumentSigning(
+		appointmentId: string,
+		documentFileObjectId: string
+	): Promise<void> {
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row || !this.enbOperationsAllowed(row)) return
+
+		let apt = await this.ensureEnbSigningStillOpen(row)
+		if (apt.enbSigningStatus === "completed") return
+
+		const progress = await this.countPrincipalProgress(apt.id, apt.enpUserId)
+		if (progress.documentSignedPrincipalCount === 0) return
+
+		const now = new Date()
+		const openingEnb = apt.enbSigningStatus === "not_started"
+
+		if (openingEnb) {
+			await pruneOrphanAppointmentDocumentLinks(apt.id)
+			try {
+				await this.registry.syncActsFromEndedMeeting({
+					appointmentId: apt.id,
+					enpUserId: apt.enpUserId,
+					meetingEndedAt: now,
+					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: true,
+					allowPartialMeetingSignatures: true,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`Progressive ENB registry bootstrap appointment=${appointmentId}: ${msg.slice(0, 200)}`
+				)
+				return
+			}
+
+			const acts = await db
+				.select({ id: registryActs.id })
+				.from(registryActs)
+				.where(eq(registryActs.appointmentId, apt.id))
+			if (!acts.length) {
+				this.log.warn(
+					`Progressive ENB bootstrap appointment=${appointmentId}: no registry acts yet — ENP may retry Complete notarization`
+				)
+				return
+			}
+
+			await db
+				.update(appointments)
+				.set({
+					enbSigningStatus: "active",
+					enbSigningStartedAt: now,
+					updatedAt: now,
+				})
+				.where(eq(appointments.id, apt.id))
+		} else {
+			try {
+				await this.registry.syncActsFromEndedMeeting({
+					appointmentId: apt.id,
+					enpUserId: apt.enpUserId,
+					meetingEndedAt: now,
+					onlyFileObjectId: documentFileObjectId,
+					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: true,
+					allowPartialMeetingSignatures: true,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`Progressive ENB registry sync appointment=${appointmentId} doc=${documentFileObjectId}: ${msg.slice(0, 200)}`
+				)
+			}
+		}
+
+		await this.createSignatureRequests(apt.id, apt.clientUserId)
+
+		try {
+			await this.notifyEnbSignersForCurrentTurn(apt)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`Progressive ENB invite appointment=${appointmentId}: ${msg.slice(0, 200)}`)
+		}
+
+		const [freshApt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!freshApt) return
+
+		await this.maybeCompleteSigning(freshApt)
+		const status = await this.buildStatus(freshApt, apt.enpUserId)
+		await this.emitSigningUpdate(appointmentId, status)
+	}
+
 	private async createSignatureRequests(appointmentId: string, fallbackClientUserId: string) {
+		const [aptRow] = await db
+			.select({ enpUserId: appointments.enpUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!aptRow) return
+
+		const progress = await this.countPrincipalProgress(appointmentId, aptRow.enpUserId)
+		const eligibleSignerIds = new Set(progress.fullyDocumentSignedUserIds)
+
 		const acts = await db
 			.select()
 			.from(registryActs)
@@ -299,6 +481,7 @@ export class MeetingEnbSigningService {
 							documentFileObjectId: meetingSignatureRequests.documentFileObjectId,
 							signerUserId: meetingSignatureRequests.signerUserId,
 							signerRole: meetingSignatureRequests.signerRole,
+							status: meetingSignatureRequests.status,
 						})
 						.from(meetingSignatureRequests)
 						.where(
@@ -312,13 +495,13 @@ export class MeetingEnbSigningService {
 
 		const signersByFile = new Map<
 			string,
-			{ signerUserId: string; signerRole: "principal" | "witness" }[]
+			{ signerUserId: string; signerRole: "principal" | "witness"; status: string }[]
 		>()
 		for (const r of signerRows) {
 			const role = r.signerRole === "witness" ? "witness" : "principal"
 			const list = signersByFile.get(r.documentFileObjectId) ?? []
 			if (!list.some(p => p.signerUserId === r.signerUserId)) {
-				list.push({ signerUserId: r.signerUserId, signerRole: role })
+				list.push({ signerUserId: r.signerUserId, signerRole: role, status: r.status })
 			}
 			signersByFile.set(r.documentFileObjectId, list)
 		}
@@ -326,23 +509,37 @@ export class MeetingEnbSigningService {
 		const userIds = new Set<string>()
 		for (const act of acts) {
 			const fileId = parseFileObjectIdFromDescription(act.description)
-			const signers = fileId
-				? (signersByFile.get(fileId) ?? [
-						{ signerUserId: fallbackClientUserId, signerRole: "principal" as const },
-					])
-				: [{ signerUserId: fallbackClientUserId, signerRole: "principal" as const }]
-			for (const s of signers) userIds.add(s.signerUserId)
+			const allSigners = fileId
+				? (signersByFile.get(fileId) ?? [])
+				: []
+			for (const s of allSigners.filter(s => s.status === "signed")) {
+				userIds.add(s.signerUserId)
+			}
 		}
 		const names = await this.loadDisplayNames([...userIds])
 		const now = new Date()
 
 		for (const act of acts) {
 			const fileId = parseFileObjectIdFromDescription(act.description)
-			const signers = fileId
+			const allSigners = fileId
 				? (signersByFile.get(fileId) ?? [
-						{ signerUserId: fallbackClientUserId, signerRole: "principal" as const },
+						{
+							signerUserId: fallbackClientUserId,
+							signerRole: "principal" as const,
+							status: "pending",
+						},
 					])
-				: [{ signerUserId: fallbackClientUserId, signerRole: "principal" as const }]
+				: [
+						{
+							signerUserId: fallbackClientUserId,
+							signerRole: "principal" as const,
+							status: "pending",
+						},
+					]
+		const signers = allSigners.filter(
+			s => s.status === "signed" && eligibleSignerIds.has(s.signerUserId)
+		)
+			if (!signers.length) continue
 			const entryNumber =
 				act.entryNumber?.trim() ||
 				formatEnbEntryNumber({
@@ -379,6 +576,9 @@ export class MeetingEnbSigningService {
 	}
 
 	private async maybeCompleteSigning(apt: typeof appointments.$inferSelect) {
+		apt = await this.ensureEnbSigningStillOpen(apt)
+		if (apt.enbSigningStatus === "completed") return
+
 		const rows = await db
 			.select({ status: meetingEnbSignatureRequests.status })
 			.from(meetingEnbSignatureRequests)
@@ -391,6 +591,10 @@ export class MeetingEnbSigningService {
 				)
 				return
 			}
+			const progress = await this.countPrincipalProgress(apt.id, apt.enpUserId)
+			if (progress.assignedPrincipalCount > 0) return
+			if (progress.documentSignedPrincipalCount > 0) return
+
 			const now = new Date()
 			const [updated] = await db
 				.update(appointments)
@@ -409,6 +613,9 @@ export class MeetingEnbSigningService {
 
 		const allSigned = rows.every(r => r.status === "signed")
 		if (!allSigned) return
+
+		const fullyComplete = await this.isEnbSigningFullyComplete(apt.id, apt.enpUserId)
+		if (!fullyComplete) return
 
 		const now = new Date()
 		const [updated] = await db
@@ -457,7 +664,7 @@ export class MeetingEnbSigningService {
 		apt: typeof appointments.$inferSelect,
 		currentUserId: string
 	): Promise<MeetingEnbSigningStatus> {
-		let workingApt = apt
+		let workingApt = await this.ensureEnbSigningStillOpen(apt)
 		const all = await this.loadAllRequests(workingApt.id)
 
 		if (workingApt.enbSigningStatus === "completed" && all.length === 0) {
@@ -495,6 +702,23 @@ export class MeetingEnbSigningService {
 		if (myPending.some(r => r.signerRole === "witness") && !principalEnbComplete) {
 			myPending = []
 		}
+		const userDocComplete = await this.hasUserCompletedAllDocumentSignatures(
+			workingApt.id,
+			currentUserId,
+			workingApt.enpUserId
+		)
+		if (!userDocComplete) {
+			myPending = []
+		}
+
+		const principalProgress = await this.countPrincipalProgress(workingApt.id, workingApt.enpUserId)
+		const enbSignedPrincipalCount = await this.countEnbSignedPrincipalCount(
+			workingApt.id,
+			workingApt.enpUserId,
+			principalProgress
+		)
+		const canEndSession = await this.isEnbSigningFullyComplete(workingApt.id, workingApt.enpUserId)
+
 		return {
 			appointmentId: workingApt.id,
 			status: workingApt.enbSigningStatus,
@@ -503,8 +727,171 @@ export class MeetingEnbSigningService {
 			totalRequests: requests.length,
 			signedCount,
 			pendingCount: requests.length - signedCount,
+			assignedPrincipalCount: principalProgress.assignedPrincipalCount,
+			documentSignedPrincipalCount: principalProgress.documentSignedPrincipalCount,
+			enbSignedPrincipalCount,
+			canStartEnbSigning: principalProgress.documentSignedPrincipalCount > 0,
+			canEndSession,
 			myPending,
 		}
+	}
+
+	private async hasUserCompletedAllDocumentSignatures(
+		appointmentId: string,
+		userId: string,
+		enpUserId: string
+	): Promise<boolean> {
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt) return false
+
+		const fileObjectIds = await this.resolveNotarizableMeetingDocumentIds(apt, enpUserId)
+		if (!fileObjectIds.length) return false
+
+		const rows = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.signerUserId, userId),
+					inArray(meetingSignatureRequests.documentFileObjectId, fileObjectIds)
+				)
+			)
+
+		if (!rows.length) return false
+		return rows.every(r => r.status === "signed")
+	}
+
+	private async isAllDocumentSigningComplete(
+		appointmentId: string,
+		enpUserId: string
+	): Promise<boolean> {
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt) return false
+
+		const fileObjectIds = await this.resolveNotarizableMeetingDocumentIds(apt, enpUserId)
+		if (!fileObjectIds.length) return false
+
+		const rows = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					inArray(meetingSignatureRequests.documentFileObjectId, fileObjectIds)
+				)
+			)
+
+		if (!rows.length) return false
+		return rows.every(r => r.status === "signed")
+	}
+
+	private async countPrincipalProgress(
+		appointmentId: string,
+		enpUserId: string
+	): Promise<{
+		assignedPrincipalCount: number
+		documentSignedPrincipalCount: number
+		fullyDocumentSignedUserIds: string[]
+	}> {
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt) {
+			return {
+				assignedPrincipalCount: 0,
+				documentSignedPrincipalCount: 0,
+				fullyDocumentSignedUserIds: [],
+			}
+		}
+
+		const fileObjectIds = await this.resolveNotarizableMeetingDocumentIds(apt, enpUserId)
+		if (!fileObjectIds.length) {
+			return {
+				assignedPrincipalCount: 0,
+				documentSignedPrincipalCount: 0,
+				fullyDocumentSignedUserIds: [],
+			}
+		}
+
+		const rows = await db
+			.select({
+				signerUserId: meetingSignatureRequests.signerUserId,
+				status: meetingSignatureRequests.status,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					inArray(meetingSignatureRequests.documentFileObjectId, fileObjectIds),
+					inArray(meetingSignatureRequests.signerRole, ["principal", "witness"])
+				)
+			)
+
+		const byUser = new Map<string, { assigned: number; signed: number }>()
+		for (const row of rows) {
+			const userId = row.signerUserId?.trim()
+			if (!userId) continue
+			const entry = byUser.get(userId) ?? { assigned: 0, signed: 0 }
+			entry.assigned += 1
+			if (row.status === "signed") entry.signed += 1
+			byUser.set(userId, entry)
+		}
+
+		const fullyDocumentSignedUserIds: string[] = []
+		for (const [userId, counts] of byUser) {
+			if (counts.assigned > 0 && counts.signed === counts.assigned) {
+				fullyDocumentSignedUserIds.push(userId)
+			}
+		}
+
+		return {
+			assignedPrincipalCount: byUser.size,
+			documentSignedPrincipalCount: fullyDocumentSignedUserIds.length,
+			fullyDocumentSignedUserIds,
+		}
+	}
+
+	private async countEnbSignedPrincipalCount(
+		appointmentId: string,
+		enpUserId: string,
+		principalProgress?: {
+			assignedPrincipalCount: number
+			documentSignedPrincipalCount: number
+			fullyDocumentSignedUserIds: string[]
+		}
+	): Promise<number> {
+		const progress =
+			principalProgress ?? (await this.countPrincipalProgress(appointmentId, enpUserId))
+		if (!progress.fullyDocumentSignedUserIds.length) return 0
+
+		const enbRows = await db
+			.select({
+				signerUserId: meetingEnbSignatureRequests.signerUserId,
+				signerRole: meetingEnbSignatureRequests.signerRole,
+				status: meetingEnbSignatureRequests.status,
+			})
+			.from(meetingEnbSignatureRequests)
+			.where(eq(meetingEnbSignatureRequests.appointmentId, appointmentId))
+
+		let count = 0
+		for (const userId of progress.fullyDocumentSignedUserIds) {
+			const enbForUser = enbRows.filter(r => r.signerUserId === userId)
+			if (enbForUser.length > 0 && enbForUser.every(r => r.status === "signed")) {
+				count += 1
+			}
+		}
+		return count
 	}
 
 	private async loadAllRequests(appointmentId: string): Promise<MeetingEnbSignatureRequest[]> {
@@ -568,49 +955,68 @@ export class MeetingEnbSigningService {
 		}
 	}
 
-	/**
-	 * REN meeting sessions track live signing in `meeting_signature_requests`.
-	 * `quicksign_projects` rows here are DocOnChain backing storage for the meeting — not the
-	 * standalone IEN QuickSign product queue.
-	 */
-	private async assertAllMeetingDocumentsSigned(appointmentId: string, enpUserId: string) {
-		const [apt] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!apt) {
-			throw new ORPCError("NOT_FOUND", { message: "Meeting not found" })
-		}
+	/** ENB completes only when every assigned principal finished document + notarial book signing. */
+	private async isEnbSigningFullyComplete(
+		appointmentId: string,
+		enpUserId: string
+	): Promise<boolean> {
+		const progress = await this.countPrincipalProgress(appointmentId, enpUserId)
+		if (progress.assignedPrincipalCount === 0) return false
+		if (progress.documentSignedPrincipalCount < progress.assignedPrincipalCount) return false
 
-		await pruneOrphanAppointmentDocumentLinks(appointmentId)
+		if (!(await this.isAllDocumentSigningComplete(appointmentId, enpUserId))) return false
 
-		const fileObjectIds = await this.resolveNotarizableMeetingDocumentIds(apt, enpUserId)
-		if (!fileObjectIds.length) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Add and notarize at least one document before completing notarization",
+		const enbRows = await db
+			.select({
+				signerUserId: meetingEnbSignatureRequests.signerUserId,
+				signerRole: meetingEnbSignatureRequests.signerRole,
+				status: meetingEnbSignatureRequests.status,
 			})
+			.from(meetingEnbSignatureRequests)
+			.where(eq(meetingEnbSignatureRequests.appointmentId, appointmentId))
+
+		if (!enbRows.length || !enbRows.every(r => r.status === "signed")) return false
+
+		for (const userId of progress.fullyDocumentSignedUserIds) {
+			const enbForUser = enbRows.filter(r => r.signerUserId === userId)
+			if (!enbForUser.length || !enbForUser.every(r => r.status === "signed")) return false
 		}
 
-		for (const fileObjectId of fileObjectIds) {
-			if (await isPreSignedMeetingDocument(appointmentId, fileObjectId)) {
-				await ensurePreSignedMeetingQuicksignRow(enpUserId, appointmentId, fileObjectId)
-				continue
-			}
+		return true
+	}
 
-			const signaturesComplete = await this.areMeetingSignaturesComplete(
-				appointmentId,
-				fileObjectId,
-				enpUserId
+	/**
+	 * Re-open ENB when the session was marked complete but more signers were added or still
+	 * need document / notarial book signatures (staggered principal joining).
+	 */
+	private async ensureEnbSigningStillOpen(
+		apt: typeof appointments.$inferSelect
+	): Promise<typeof appointments.$inferSelect> {
+		if (apt.enbSigningStatus !== "completed") return apt
+
+		const fullyComplete = await this.isEnbSigningFullyComplete(apt.id, apt.enpUserId)
+		if (fullyComplete) return apt
+
+		const now = new Date()
+		const [reopened] = await db
+			.update(appointments)
+			.set({
+				enbSigningStatus: "active",
+				enbSigningCompletedAt: null,
+				enbWitnessInvitesSentAt: null,
+				updatedAt: now,
+			})
+			.where(eq(appointments.id, apt.id))
+			.returning()
+
+		if (reopened) {
+			this.log.warn(
+				`ENB signing: reopened appointment ${apt.id} — additional signers still need notarial book signatures`
 			)
-			if (!signaturesComplete) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "All documents must be fully notarized before ENB signing can begin",
-				})
-			}
-
-			await this.healMeetingDoconchainProjectCompleted(enpUserId, fileObjectId, appointmentId)
+			return reopened
 		}
+
+		return apt
 	}
 
 	/**
@@ -874,7 +1280,9 @@ export class MeetingEnbSigningService {
 		if (principalPending.length > 0) {
 			toNotify = principalPending
 		} else {
-			if (!this.principalEnbSigningCompleteFromRequests(all)) return
+			const progress = await this.countPrincipalProgress(apt.id, apt.enpUserId)
+			const enbSigned = await this.countEnbSignedPrincipalCount(apt.id, apt.enpUserId, progress)
+			if (enbSigned < progress.documentSignedPrincipalCount) return
 			toNotify = pending.filter(r => r.signerRole === "witness")
 			if (!toNotify.length) return
 			if (apt.enbWitnessInvitesSentAt && !opts?.forceResend) return
