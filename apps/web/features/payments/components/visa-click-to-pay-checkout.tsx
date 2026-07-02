@@ -34,11 +34,12 @@ type SavedStep = "email" | "otp" | "cards"
 
 function waitForVisaStepUpAssurance(uri: string): Promise<Record<string, unknown>> {
 	return new Promise((resolve, reject) => {
-		const authWindow = window.open(uri, "visa-src-step-up", "width=480,height=720")
-		if (!authWindow) {
+		const opened = window.open(uri, "visa-src-step-up", "width=480,height=720")
+		if (!opened) {
 			reject(new Error("Popup blocked. Allow popups to complete Visa authentication."))
 			return
 		}
+		const authWindow = opened
 
 		const timeout = window.setTimeout(() => {
 			cleanup()

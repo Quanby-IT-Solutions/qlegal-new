@@ -238,11 +238,17 @@ export function StepCreateMeeting({
 	const enpSignerRow = meetingSigners?.signers.find(s => s.role === "notary")
 	const principalSignerRow = meetingSigners?.signers.find(s => s.role === "principal")
 	const sessionStartedAtMs = React.useMemo(() => {
-		const raw = appointmentQ.data?.confirmedAt ?? appointmentQ.data?.createdAt
+		const apt = (appointmentQ.data ?? {}) as Record<string, unknown>
+		const raw =
+			typeof apt.confirmedAt === "string"
+				? apt.confirmedAt
+				: typeof apt.createdAt === "string"
+					? apt.createdAt
+					: null
 		if (!raw) return null
 		const ms = new Date(raw).getTime()
 		return Number.isNaN(ms) ? null : ms
-	}, [appointmentQ.data?.confirmedAt, appointmentQ.data?.createdAt])
+	}, [appointmentQ.data])
 	const enpSignedAtMs = enpSignerRow?.signedAt ? new Date(enpSignerRow.signedAt).getTime() : null
 	const enpSignedDuringSession =
 		sessionStartedAtMs !== null &&
