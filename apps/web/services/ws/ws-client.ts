@@ -99,6 +99,8 @@ const qlegalEventHandlers = new Map<
 	Set<(payload: unknown) => void>
 >()
 let bufferedRecordingNotice: SessionRecordingNotice | null = null
+let activeRealtimeLeases = 0
+let destroyTimer: number | null = null
 
 function logWsLifecycle(message: string, detail: unknown): void {
 	if (env.NODE_ENV !== "development") {
@@ -220,6 +222,33 @@ export function ensureQlegalSocketConnected(): void {
 	}
 }
 
+export function acquireQlegalSocketConnection(): () => void {
+	activeRealtimeLeases += 1
+	if (destroyTimer) {
+		window.clearTimeout(destroyTimer)
+		destroyTimer = null
+	}
+	ensureQlegalSocketConnected()
+
+	let released = false
+	return () => {
+		if (released) {
+			return
+		}
+		released = true
+		activeRealtimeLeases = Math.max(0, activeRealtimeLeases - 1)
+		if (activeRealtimeLeases > 0 || destroyTimer) {
+			return
+		}
+		destroyTimer = window.setTimeout(() => {
+			destroyTimer = null
+			if (activeRealtimeLeases === 0) {
+				destroyQlegalSocket()
+			}
+		}, 500)
+	}
+}
+
 function whenSocketConnected(): Promise<void> {
 	const client = getQlegalSocket()
 	if (client.connected) {
@@ -284,6 +313,11 @@ export function leaveSessionRoom(roomId: string): void {
 }
 
 export function destroyQlegalSocket(): void {
+	activeRealtimeLeases = 0
+	if (destroyTimer) {
+		window.clearTimeout(destroyTimer)
+		destroyTimer = null
+	}
 	if (!socket) {
 		return
 	}
@@ -292,6 +326,7 @@ export function destroyQlegalSocket(): void {
 	socket = null
 	qlegalEventHandlers.clear()
 	bufferedRecordingNotice = null
+	joinedSessionRooms.clear()
 }
 
 export function subscribeQlegalEvent<K extends keyof QlegalServerToClientEvents>(

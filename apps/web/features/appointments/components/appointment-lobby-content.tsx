@@ -50,7 +50,6 @@ import { storeJoinPayload } from "../lib/livekit-join-storage"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
-import { MeetingCameraGate } from "./meeting-camera-gate"
 
 function useIsClient() {
 	return React.useSyncExternalStore(
@@ -105,7 +104,6 @@ export function AppointmentLobbyContent({
 	const issueGuestJoin = useIssueGuestJoinTokenMutation()
 	const [geoOk, setGeoOk] = React.useState(false)
 	const [identityOk, setIdentityOk] = React.useState(false)
-	const [cameraOk, setCameraOk] = React.useState(false)
 	const [guestPrejoinReady, setGuestPrejoinReady] = React.useState(false)
 	const [meetErr, setMeetErr] = React.useState<string | null>(null)
 	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
@@ -365,21 +363,19 @@ export function AppointmentLobbyContent({
 		? "Complete the liveness check before entering this session."
 		: !geoOk
 			? "Complete the location verification before entering this session."
-			: !cameraOk
-				? "Open your camera before entering this session."
-				: hearingOutsideStartWindow
-					? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
-					: isGuestInvite && !guestPrejoinReady
-						? "Complete the guest pre-join checks before entering this session."
-						: isEnpForAppointment && commissionBlocked && !isCommissionHearing
-							? "Your notarial commission must be active to start this session."
-							: !canEnterMeeting && meetingNotStartedYet
-								? isCommissionHearing
-									? "The ENA has not started this hearing yet."
-									: "The notary has not started this meeting yet."
-								: !canEnterMeeting
-									? "You cannot enter this session from the lobby yet."
-									: null
+			: hearingOutsideStartWindow
+				? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
+				: isGuestInvite && !guestPrejoinReady
+					? "Complete the guest pre-join checks before entering this session."
+					: isEnpForAppointment && commissionBlocked && !isCommissionHearing
+						? "Your notarial commission must be active to start this session."
+						: !canEnterMeeting && meetingNotStartedYet
+							? isCommissionHearing
+								? "The ENA has not started this hearing yet."
+								: "The notary has not started this meeting yet."
+							: !canEnterMeeting
+								? "You cannot enter this session from the lobby yet."
+								: null
 	const enterButtonBlocked = Boolean(enterBlockedReason)
 
 	async function enterMeeting() {
@@ -502,15 +498,6 @@ export function AppointmentLobbyContent({
 					/>
 				) : null}
 
-				{!isGuestInvite ? (
-					<MeetingCameraGate
-						className="lg:col-span-12"
-						enabled={identityOk && geoOk}
-						verified={cameraOk}
-						onVerifiedChange={setCameraOk}
-					/>
-				) : null}
-
 				<Card className="bg-muted/20 lg:col-span-12">
 					<CardHeader className="border-b">
 						<CardTitle className="text-base">Ready to join</CardTitle>
@@ -521,10 +508,9 @@ export function AppointmentLobbyContent({
 					</CardHeader>
 					<CardContent className="space-y-4 pt-4">
 						{!isGuestInvite ? (
-							<div className="grid gap-2 sm:grid-cols-4">
+							<div className="grid gap-2 sm:grid-cols-3">
 								<LobbyReadinessStep label="Identity liveness" done={identityOk} />
 								<LobbyReadinessStep label="Location verified" done={geoOk} />
-								<LobbyReadinessStep label="Camera on" done={cameraOk} />
 								<LobbyReadinessStep
 									label={isCommissionHearing ? "Hearing open" : "Session open"}
 									done={sessionOpen}

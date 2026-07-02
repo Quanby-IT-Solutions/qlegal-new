@@ -3,7 +3,7 @@
 import { useEffect } from "react"
 
 import { authClient } from "@/services/better-auth/auth-client"
-import { destroyQlegalSocket, ensureQlegalSocketConnected } from "@/services/ws/ws-client"
+import { acquireQlegalSocketConnection, destroyQlegalSocket } from "@/services/ws/ws-client"
 
 /**
  * Keeps a single authenticated WebSocket per browser tab for `/events`.
@@ -20,10 +20,7 @@ export function SiteRealtimeClient() {
 			destroyQlegalSocket()
 			return
 		}
-		ensureQlegalSocketConnected()
-		return () => {
-			destroyQlegalSocket()
-		}
+		return acquireQlegalSocketConnection()
 	}, [isPending, session?.user?.id])
 
 	return null

@@ -9,6 +9,8 @@ import {
 } from "@livekit/components-react"
 import { RoomEvent, Track } from "livekit-client"
 
+import { MeetingCameraOffWarningGuard } from "@/features/appointments/components/meeting-camera-gate"
+
 export function MeetingVideoStage() {
 	const tracks = useTracks(
 		[
@@ -35,17 +37,19 @@ export function MeetingVideoStage() {
 							</GridLayout>
 						</div>
 					</div>
-					<ControlBar
-						variation="minimal"
-						controls={{
-							microphone: true,
-							camera: true,
-							screenShare: true,
-							chat: false,
-							settings: false,
-							leave: false,
-						}}
-					/>
+					<MeetingCameraOffWarningGuard>
+						<ControlBar
+							variation="minimal"
+							controls={{
+								microphone: true,
+								camera: true,
+								screenShare: true,
+								chat: false,
+								settings: false,
+								leave: false,
+							}}
+						/>
+					</MeetingCameraOffWarningGuard>
 				</div>
 			</div>
 		</LayoutContextProvider>
