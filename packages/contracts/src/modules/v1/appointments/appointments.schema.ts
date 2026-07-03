@@ -1,6 +1,10 @@
 import { z } from "zod"
 
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
+import {
+	PaymentRefundRequestStatusEnum,
+	PaymentSettlementFieldsSchema,
+} from "../payments/payments.schema.js"
 import { AppointmentStatusEnum } from "../shared/enums.js"
 import { PaginatedResponseMeta, PaginationInputSchema, TimestampFields } from "../shared/schemas.js"
 
@@ -41,6 +45,8 @@ export const AppointmentSchema = z.object({
 	quoteTotalPhp: z.number().int().nonnegative().nullable().optional(),
 	/** Set when the client accepts the booking quote (cash or online). */
 	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
+	/** Set when the appointment is confirmed (quote accepted or ENP approval). */
+	confirmedAt: z.string().nullable().optional(),
 	documentsCount: z.number().int().nonnegative(),
 	canStart: z.boolean(),
 	canRejoin: z.boolean(),
@@ -48,6 +54,8 @@ export const AppointmentSchema = z.object({
 	enbSigningStatus: z.enum(["not_started", "active", "completed"]).default("not_started"),
 	enbSigningStartedAt: z.string().nullable().optional(),
 	enbSigningCompletedAt: z.string().nullable().optional(),
+	/** Latest refund request for this appointment (client cancel + online payment). */
+	refundRequestStatus: PaymentRefundRequestStatusEnum.nullable().optional(),
 	...TimestampFields,
 })
 
@@ -235,13 +243,30 @@ export const MeetingPaymentStatusSchema = z.object({
 	/** True when document fees changed after the QR was generated; client must refresh payment. */
 	qrStale: z.boolean().optional(),
 	/** Active or intent payment provider for meeting session fees. */
-	paymentProvider: z.enum(["hitpay", "tlpe"]).optional(),
+	paymentProvider: z.enum(["hitpay", "tlpe", "visa_src"]).optional(),
 	/** True in local dev when HitPay sandbox is configured (QRPH checkout may not complete). */
 	sandboxTestMode: z.boolean().optional(),
 	/** True in local dev when TLPE test API is configured. */
 	tlpeTestMode: z.boolean().optional(),
 	/** TLPE brand label used for the active payment link, when known. */
 	selectedPaymentBrand: z.string().nullable().optional(),
+	/** Visa Click to Pay bootstrap when checkoutProcess is visa_click_to_pay. */
+	visaSrcCheckout: z
+		.object({
+			intentId: z.string(),
+			amountPhp: z.number().int().positive(),
+			currency: z.string(),
+			srcClientId: z.string(),
+			srcDpaId: z.string(),
+			srcCorrelationId: z.string(),
+			consumerEmail: z.string().nullable(),
+			consumerName: z.string().nullable(),
+			devSimulate: z.boolean(),
+			liveApi: z.boolean().optional(),
+		})
+		.nullable()
+		.optional(),
+	...PaymentSettlementFieldsSchema.shape,
 	/** Set when fees were committed as cash at quote acceptance. */
 	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
 })
@@ -256,6 +281,7 @@ export const TlpeBrandCheckoutProcessEnum = z.enum([
 	"ewallet_redirect",
 	"card_checkout",
 	"easy_payment_link_selector",
+	"visa_click_to_pay",
 ])
 
 export const TlpeIntegrationProcessEnum = z.enum([
@@ -316,6 +342,107 @@ export const GetBookingQuotePaymentStatusInputSchema = AppointmentIdSchema.exten
 
 export const CreateBookingQuotePaymentInputSchema = AppointmentIdSchema.extend({
 	paymentOptionCode: z.string().min(1).optional(),
+})
+
+export const VisaSrcIdentityLookupInputSchema = AppointmentIdSchema.extend({
+	email: z.string().email(),
+})
+
+export const VisaSrcIdentityLookupResultSchema = z.object({
+	consumerPresent: z.boolean(),
+	idLookupSessionId: z.string().nullable().optional(),
+})
+
+export const VisaSrcInitiateValidationInputSchema = AppointmentIdSchema.extend({
+	email: z.string().email(),
+	idLookupSessionId: z.string().min(1).optional(),
+})
+
+export const VisaSrcInitiateValidationResultSchema = z.object({
+	idValidationSessionId: z.string().nullable(),
+	maskedValidationChannel: z.string().nullable().optional(),
+})
+
+export const VisaSrcCompleteValidationInputSchema = AppointmentIdSchema.extend({
+	idValidationSessionId: z.string().min(1),
+	otp: z.string().min(4).max(12),
+})
+
+export const VisaSrcCompleteValidationResultSchema = z.object({
+	idToken: z.string().nullable(),
+})
+
+export const VisaSrcPrepareProfileInputSchema = AppointmentIdSchema.extend({
+	srcCorrelationId: z.string().min(1),
+	idToken: z.string().min(1),
+})
+
+export const VisaSrcMaskedCardSchema = z.object({
+	srcDigitalCardId: z.string(),
+	panLastFour: z.string().optional(),
+	presentationName: z.string().optional(),
+})
+
+export const VisaSrcPrepareProfileResultSchema = z.object({
+	srcCorrelationId: z.string(),
+	maskedCards: z.array(VisaSrcMaskedCardSchema),
+})
+
+export const VisaSrcCardDetailsInputSchema = z.object({
+	primaryAccountNumber: z.string().min(12).max(19),
+	panExpirationMonth: z.string().min(1).max(2),
+	panExpirationYear: z.string().min(2).max(4),
+	cardSecurityCode: z.string().min(3).max(4),
+	cardholderFullName: z.string().min(2).max(120),
+})
+
+export const VisaSrcEnrollCardInputSchema = AppointmentIdSchema.extend({
+	intentId: z.string().min(1),
+	srcCorrelationId: z.string().min(1),
+	email: z.string().email(),
+	card: VisaSrcCardDetailsInputSchema,
+	acceptedTerms: z.literal(true),
+})
+
+export const VisaSrcEnrollCardResultSchema = z.object({
+	srcDigitalCardId: z.string(),
+	panLastFour: z.string().optional(),
+	presentationName: z.string().optional(),
+	pendingEvents: z.array(z.string()).optional(),
+})
+
+export const VisaSrcCheckoutInputSchema = AppointmentIdSchema.extend({
+	intentId: z.string().min(1),
+	srcCorrelationId: z.string().min(1),
+	srcDigitalCardId: z.string().min(1).optional(),
+	assuranceData: z.record(z.string(), z.unknown()).optional(),
+})
+
+export const VisaSrcCheckoutResultSchema = z.object({
+	status: z.enum(["ready", "step_up_required"]),
+	stepUpAuth: z
+		.object({
+			uri: z.string().url(),
+			uriType: z.string().optional(),
+		})
+		.nullable()
+		.optional(),
+	checkoutPayload: z.record(z.string(), z.unknown()).optional(),
+})
+
+export const CompleteVisaSrcPaymentInputSchema = AppointmentIdSchema.extend({
+	intentId: z.string().min(1),
+	srcCorrelationId: z.string().min(1),
+	checkoutPayload: z.record(z.string(), z.unknown()).optional(),
+	srcDigitalCardId: z.string().min(1).optional(),
+	maskedPanLastFour: z.string().min(4).max(4).optional(),
+	assuranceData: z.record(z.string(), z.unknown()).optional(),
+})
+
+export const CompleteVisaSrcPaymentResultSchema = z.object({
+	approved: z.boolean(),
+	paymentIntentId: z.string(),
+	status: z.enum(["pending", "processing", "succeeded", "failed", "refunded", "cancelled"]),
 })
 
 /** Same shape as meeting payment status — used while quote is open. */

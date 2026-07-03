@@ -11,8 +11,11 @@ import { db } from "@/common/database/database.client"
 
 /**
  * Remove quote-payment staging PDFs that were never used for signing.
- * IEN QuickSign finalization attaches the `qs_original` file; REN meetings should
- * only keep `appointment_attachment` rows that have signing activity or a linked project.
+ * IEN QuickSign finalization attaches the `qs_original` file; quote/review flows
+ * call this after QuickSign bootstrap so unused staging copies are dropped.
+ *
+ * Do not call during an active REN meeting session — ENP may upload multiple
+ * documents and initiate signing on them one at a time; unsigned uploads are not orphans.
  */
 export async function pruneOrphanAppointmentDocumentLinks(
 	appointmentId: string,

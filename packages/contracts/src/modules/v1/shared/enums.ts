@@ -37,6 +37,8 @@ export const PaymentIntentStatusEnum = z.enum([
 	"cancelled",
 ])
 
+export const PaymentSettlementStatusEnum = z.enum(["pending", "settled", "not_applicable"])
+
 export const ActTypeEnum = z.enum([
 	"deed_of_sale",
 	"affidavit",

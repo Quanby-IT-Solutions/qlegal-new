@@ -67,6 +67,18 @@ Tests:
   tlpe-jwt.spec.ts           — HS256/RS256 signing
   tlpe-notify.spec.ts        — webhook JWT parsing
 
+Refund / reversal
+-----------------
+Docs:
+  https://developers.tlpe.io/post-reversal-payment/
+  https://developers.tlpe.io/post-refund-payment/
+
+- Within T+3 settlement window (`settlementStatus=pending`): prefer POST /reversal
+- After settlement: POST /refund
+- Client appointment cancel creates `payment_refund_requests` (admin approval required)
+- Admin approve or direct refund calls `PaymentRefundService.executeRefund()`
+- Pending TLPE responses polled hourly via POST /sync (`payment-refund-sync.cron.ts`)
+
 Rollback to HitPay
 ------------------
 Set MEETING_PAYMENT_PROVIDER=hitpay and configure HITPAY_* (see HITPAY_IMPLEMENTATION.txt).

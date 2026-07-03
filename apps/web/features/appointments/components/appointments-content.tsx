@@ -41,10 +41,14 @@ import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { env } from "@/env"
 
+import { appointmentCancelledToastMessage } from "../lib/appointment-refund-status"
+import { canClientCancelAppointment } from "../lib/can-client-cancel-appointment"
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
+import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"
 import { AppointmentRow } from "./appointment-row"
+import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 import { DeclineDialog } from "./decline-dialog"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
 
@@ -115,6 +119,7 @@ export function AppointmentsContent() {
 	const [activeTab, setActiveTab] = React.useState<TabKey>("all")
 	const [page, setPage] = React.useState(1)
 	const [declineTarget, setDeclineTarget] = React.useState<string | null>(null)
+	const [cancelTarget, setCancelTarget] = React.useState<Appointment | null>(null)
 	const [quoteTarget, setQuoteTarget] = React.useState<Appointment | null>(null)
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
 	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
@@ -239,6 +244,22 @@ export function AppointmentsContent() {
 		setDeclineTarget(null)
 	}
 
+	function handleCancelConfirm() {
+		if (!cancelTarget) return
+		updateStatus.mutate(
+			{ id: cancelTarget.id, status: "cancelled" },
+			{
+				onSuccess: appointment => {
+					toast.success(appointmentCancelledToastMessage(appointment.refundRequestStatus))
+					setCancelTarget(null)
+				},
+				onError: () => {
+					toast.error("Could not cancel appointment. Please try again.")
+				},
+			}
+		)
+	}
+
 	if (isClientView) {
 		return (
 			<div className="mx-auto w-full max-w-3xl space-y-3">
@@ -273,7 +294,18 @@ export function AppointmentsContent() {
 														: SESSION_MODE_LABELS[a.sessionMode]}
 												</p>
 											</div>
-											<div className="flex shrink-0 items-center gap-2">
+											<div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+												{canClientCancelAppointment(a.status) && (
+													<Button
+														type="button"
+														size="sm"
+														variant="outline"
+														className="text-destructive hover:text-destructive"
+														onClick={() => setCancelTarget(a)}
+													>
+														Cancel
+													</Button>
+												)}
 												<Badge variant={STATUS_VARIANT[a.status]} className={STATUS_BADGE_UI}>
 													{STATUS_LABELS[a.status]}
 												</Badge>
@@ -325,6 +357,9 @@ export function AppointmentsContent() {
 												Join will be enabled once the notary starts this meeting.
 											</p>
 										) : null}
+										{a.status === "cancelled" && a.refundRequestStatus ? (
+											<AppointmentRefundStatusNotice status={a.refundRequestStatus} />
+										) : null}
 										<AppointmentPaymentReceiptDisclosure
 											appointmentId={a.id}
 											appointmentTitle={a.title}
@@ -344,6 +379,15 @@ export function AppointmentsContent() {
 						/>
 					</>
 				)}
+				<CancelAppointmentDialog
+					open={cancelTarget !== null}
+					onOpenChange={open => {
+						if (!open) setCancelTarget(null)
+					}}
+					appointmentTitle={cancelTarget?.title}
+					onConfirm={handleCancelConfirm}
+					isPending={updateStatus.isPending}
+				/>
 			</div>
 		)
 	}

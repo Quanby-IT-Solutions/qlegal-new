@@ -10,6 +10,7 @@ import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
 import { EventsService } from "../events/events.service"
+import { buildPaymentCaptureUpdate } from "../payments/lib/payment-settlement"
 
 const SIG_HEADER = "x-qlegal-payment-signature"
 
@@ -59,14 +60,22 @@ export class PaymentWebhookService {
 		if (!row) throw new BadRequestException("Unknown payment intent")
 
 		const now = new Date()
-		await db
-			.update(paymentIntents)
-			.set({
-				status,
-				paidAt: status === "succeeded" ? now : null,
-				updatedAt: now,
-			})
-			.where(eq(paymentIntents.id, intentId))
+		if (status === "succeeded") {
+			const capture = buildPaymentCaptureUpdate({ provider: row.provider, now })
+			await db.update(paymentIntents).set(capture).where(eq(paymentIntents.id, intentId))
+		} else {
+			await db
+				.update(paymentIntents)
+				.set({
+					status,
+					paidAt: null,
+					settlementStatus: "not_applicable",
+					settlementDueAt: null,
+					settledAt: null,
+					updatedAt: now,
+				})
+				.where(eq(paymentIntents.id, intentId))
+		}
 
 		if (status === "succeeded" && row.purpose === "exam_retake") {
 			const [u] = await db

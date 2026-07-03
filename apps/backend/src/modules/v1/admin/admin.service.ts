@@ -22,6 +22,10 @@ import {
 } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
 import { softDeleteUserById } from "@/utils/user-soft-delete"
 
+import {
+	PaymentRefundService,
+	type RefundExecutionResult,
+} from "../payments/payment-refund.service"
 import { PaymentsService } from "../payments/payments.service"
 
 function readTxnMeta(raw: unknown): { documentType?: string; reason?: string | null } {
@@ -89,7 +93,10 @@ function mapAdminScCommissionStatus(
 
 @Injectable()
 export class AdminService {
-	constructor(private readonly payments: PaymentsService) {}
+	constructor(
+		private readonly payments: PaymentsService,
+		private readonly paymentRefunds: PaymentRefundService
+	) {}
 
 	private async insertAudit(
 		actorUserId: string,
@@ -702,6 +709,75 @@ export class AdminService {
 			{}
 		)
 		return dto
+	}
+
+	async listRefundRequests(status?: "pending_approval" | "all") {
+		return this.paymentRefunds.listRefundRequests({ status })
+	}
+
+	async approveRefundRequest(requestId: string, actorUserId: string) {
+		const { refundRequest, execution } = await this.paymentRefunds.approveRefundRequest({
+			requestId,
+			actorUserId,
+		})
+		await this.insertAudit(
+			actorUserId,
+			"admin_refund_request_approved",
+			"payment_refund_requests",
+			requestId,
+			{ paymentIntentId: refundRequest.paymentIntentId, outcome: execution.attemptStatus }
+		)
+		const paymentDto = await this.payments.getPaymentDtoById(refundRequest.paymentIntentId)
+		return this.shapeRefundExecutionResult(execution, paymentDto, refundRequest)
+	}
+
+	async rejectRefundRequest(requestId: string, reason: string, actorUserId: string) {
+		const dto = await this.paymentRefunds.rejectRefundRequest({ requestId, actorUserId, reason })
+		await this.insertAudit(
+			actorUserId,
+			"admin_refund_request_rejected",
+			"payment_refund_requests",
+			requestId,
+			{ paymentIntentId: dto.paymentIntentId, reason }
+		)
+		return dto
+	}
+
+	async refundPayment(paymentIntentId: string, reason: string, actorUserId: string) {
+		const execution = await this.paymentRefunds.refundPaymentDirect({
+			paymentIntentId,
+			reason,
+			actorUserId,
+		})
+		const paymentDto = await this.payments.getPaymentDtoById(paymentIntentId)
+		await this.insertAudit(
+			actorUserId,
+			"admin_payment_refunded",
+			"payment_intents",
+			paymentIntentId,
+			{
+				reason,
+				outcome: execution.attemptStatus,
+				devFallback: execution.devFallback,
+			}
+		)
+		return this.shapeRefundExecutionResult(execution, paymentDto)
+	}
+
+	private shapeRefundExecutionResult(
+		execution: RefundExecutionResult,
+		paymentIntent: Awaited<ReturnType<PaymentsService["getPaymentDtoById"]>>,
+		refundRequest?: Awaited<ReturnType<PaymentRefundService["listRefundRequests"]>>[number]
+	) {
+		return {
+			outcome: execution.attemptStatus,
+			message: execution.message,
+			devFallback: execution.devFallback || undefined,
+			providerStatusCode: execution.providerStatusCode,
+			providerStatusDescription: execution.providerStatusDescription,
+			paymentIntent,
+			refundRequest,
+		}
 	}
 
 	async listSubOrgs() {
