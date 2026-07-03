@@ -47,7 +47,7 @@ function sha256Hex(value: string): string {
 	return createHash("sha256").update(value, "utf8").digest("hex")
 }
 
-const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED" as never
+const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
 
 function mapSessionStatus(
 	row: typeof sessionRooms.$inferSelect,
@@ -500,9 +500,12 @@ export class SessionsService {
 
 		const verdict = this.contentFilter.scan(body)
 		if (verdict.blocked.length > 0) {
-			throw new ORPCError(MESSAGE_BLOCKED_ERROR_CODE, {
+			throw new ORPCError("FORBIDDEN", {
 				message: "Your message contains terms that are not allowed.",
-				data: { blocked: verdict.blocked.map(item => item.term) },
+				data: {
+					code: MESSAGE_BLOCKED_ERROR_CODE,
+					blocked: verdict.blocked.map(item => item.term),
+				},
 			})
 		}
 		const safeBody = verdict.maskedText

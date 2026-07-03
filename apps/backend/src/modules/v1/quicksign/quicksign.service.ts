@@ -37,6 +37,7 @@ import {
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
 import {
 	DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR,
+	finalizeDoconchainPlotLinkForClient,
 	generateDoconchainPlotLink,
 	isDoconchainPlotLinkRecreateWorthyError,
 	isDoconchainPlotWorkspaceUrlReady,
@@ -1140,8 +1141,26 @@ export class QuicksignService {
 
 		try {
 			let activeUuid = projectUuid
+			const maxPlotAttempts = 3
+
+			if (!row.plotCompletedAt) {
+				this.log.warn(
+					`Recreating draft DC project before first plot quicksign=${id} uuid=…${activeUuid.slice(-12)}`
+				)
+				activeUuid = await this.recreateDraftDoconchainProjectForQuicksign(
+					row,
+					ctx.userId,
+					subOrgIds,
+					"quicksign.recreateForPlot",
+					{
+						sessionMode: row.appointmentId ? undefined : "in_person",
+						preSignedEnpOnly: isPreSigned,
+					}
+				)
+			}
+
 			let plotLink: string | undefined
-			for (let recreateAttempt = 0; recreateAttempt < 2; recreateAttempt++) {
+			for (let attempt = 0; attempt < maxPlotAttempts; attempt++) {
 				await ensurePlotSignersOnProject(activeUuid)
 				try {
 					plotLink = await mintPlotLink(activeUuid)
@@ -1149,9 +1168,10 @@ export class QuicksignService {
 				} catch (firstErr) {
 					const firstMsg = firstErr instanceof Error ? firstErr.message : String(firstErr)
 					if (!looksLikeSignLink(firstMsg)) throw firstErr
+					if (attempt >= maxPlotAttempts - 1) throw firstErr
 
 					this.log.warn(
-						`Plot link unusable for quicksign=${id} (attempt ${recreateAttempt + 1}); recreating draft DC project`
+						`Plot link unusable for quicksign=${id} (attempt ${attempt + 1}/${maxPlotAttempts}); recreating draft DC project`
 					)
 					activeUuid = await this.recreateDraftDoconchainProjectForQuicksign(
 						row,
@@ -1168,6 +1188,8 @@ export class QuicksignService {
 			if (!plotLink) {
 				throw new Error("Could not mint DocOnChain plot link after recreating the signing project")
 			}
+
+			plotLink = finalizeDoconchainPlotLinkForClient(plotLink, enp.email)
 
 			if (!isDoconchainPlotWorkspaceUrlReady(plotLink, enp.email)) {
 				throw new ORPCError("BAD_REQUEST", {
@@ -1502,7 +1524,10 @@ export class QuicksignService {
 		enpUserId: string,
 		opts?: { preSignedEnpOnly?: boolean }
 	): Promise<{ allSigned: boolean; dcCompleted: boolean; meetingSignersSigned: boolean }> {
-		const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+		const token = await this.dc.getAccessToken(enpEmail, {
+			allowOrgFallback: false,
+			preferGenerated: true,
+		})
 		const details = await this.dc.getProjectDetails({ token, projectUuid })
 		if (!details) return { allSigned: false, dcCompleted: false, meetingSignersSigned: false }
 
