@@ -28,7 +28,10 @@ export function isDoconchainShortPlotLink(link: string): boolean {
 }
 
 /** True when the URL has every query param the API plot workspace needs before opening a tab. */
-export function isDoconchainPlotWorkspaceUrlReady(link: string, projectOwnerEmail: string): boolean {
+export function isDoconchainPlotWorkspaceUrlReady(
+	link: string,
+	projectOwnerEmail: string
+): boolean {
 	if (isDoconchainShortPlotLink(link)) return true
 
 	try {
@@ -77,7 +80,10 @@ export function rawDoconchainPlotLinkIndicatesNonApiProject(rawLink: string): bo
 	try {
 		const url = new URL(rawLink.trim())
 		if (!plotLinkHasSessionToken(url)) return false
-		if (url.searchParams.get("user_type") === "ENTERPRISE_API" && url.searchParams.get("rm") === "true") {
+		if (
+			url.searchParams.get("user_type") === "ENTERPRISE_API" &&
+			url.searchParams.get("rm") === "true"
+		) {
 			return false
 		}
 		const signerRole = url.searchParams.get("signer_role")?.trim().toLowerCase()
