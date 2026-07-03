@@ -525,10 +525,7 @@ export function QuickSignContent() {
 			setState({
 				...createInitialQuickSignState(),
 				fixtureFailure: state.fixtureFailure,
-				step:
-					isPreSignedReview || multiDocReview
-						? "plot_fields"
-						: "assign_signer",
+				step: isPreSignedReview || multiDocReview ? "plot_fields" : "assign_signer",
 				projectId: bootstrap.quicksignProjectId,
 				projectRef: formatQuicksignProjectLabel(bootstrap.quicksignProjectId),
 				documentFileId: bootstrap.documentFileId,
@@ -601,11 +598,7 @@ export function QuickSignContent() {
 	const multiDocIenReview = Boolean(
 		state.ienFromReview && state.reviewQueue && state.reviewQueue.totalDocuments > 1
 	)
-	const wizardSteps = wizardStepsForFlow(
-		state.ienFromReview,
-		state.signingMode,
-		multiDocIenReview
-	)
+	const wizardSteps = wizardStepsForFlow(state.ienFromReview, state.signingMode, multiDocIenReview)
 	const stepIndex = wizardSteps.findIndex(s => s.key === state.step)
 	const principalReady = state.ienFromReview
 		? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.signer.email.trim())
