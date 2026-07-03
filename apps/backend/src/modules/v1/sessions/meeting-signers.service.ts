@@ -34,7 +34,10 @@ import {
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
 import {
+	DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR,
 	generateDoconchainPlotLink,
+	isDoconchainPlotLinkRecreateWorthyError,
+	isDoconchainPlotWorkspaceUrlReady,
 	mintPresignedDoconchainAccessLink,
 } from "@/services/doconchain/generate-plot-link"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
@@ -1128,30 +1131,32 @@ export class MeetingSignersService {
 
 		try {
 			let activeUuid = projectUuid
-			await ensurePlotSignersOnProject(activeUuid)
-			let plotLink: string
-			try {
-				plotLink = await mintPlotLink(activeUuid)
-			} catch (firstErr) {
-				const firstMsg = firstErr instanceof Error ? firstErr.message : String(firstErr)
-				const looksLikeSignLink =
-					firstMsg.includes("signer link") ||
-					firstMsg.includes("signing session") ||
-					firstMsg.includes("Viewer") ||
-					firstMsg.includes("enterprise project editor") ||
-					firstMsg.includes("session token")
-				if (!looksLikeSignLink || !qs?.id) throw firstErr
-
-				this.log.warn(
-					`Plot link looked like signing UI for document=${documentId}; recreating draft DC project`
-				)
-				activeUuid = await this.recreateDraftDoconchainProjectForMeetingDocument({
-					apt,
-					documentId,
-					qsId: qs.id,
-				})
+			let plotLink: string | undefined
+			for (let recreateAttempt = 0; recreateAttempt < 2; recreateAttempt++) {
 				await ensurePlotSignersOnProject(activeUuid)
-				plotLink = await mintPlotLink(activeUuid)
+				try {
+					plotLink = await mintPlotLink(activeUuid)
+					break
+				} catch (firstErr) {
+					const firstMsg = firstErr instanceof Error ? firstErr.message : String(firstErr)
+					if (!isDoconchainPlotLinkRecreateWorthyError(firstMsg) || !qs?.id) throw firstErr
+
+					this.log.warn(
+						`Plot link unusable for document=${documentId} (attempt ${recreateAttempt + 1}); recreating draft DC project`
+					)
+					activeUuid = await this.recreateDraftDoconchainProjectForMeetingDocument({
+						apt,
+						documentId,
+						qsId: qs.id,
+					})
+				}
+			}
+			if (!plotLink) {
+				throw new Error("Could not mint DocOnChain plot link after recreating the signing project")
+			}
+
+			if (!isDoconchainPlotWorkspaceUrlReady(plotLink, enp.email)) {
+				throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
 			}
 
 			const sanitizedForLog = (() => {

@@ -6,7 +6,8 @@ import { toast } from "sonner"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
-import { extractDoconchainLink } from "@/features/appointments/lib/extract-doconchain-link"
+import { ensureDoconchainPlotLinkForOpen } from "@/features/appointments/lib/ensure-doconchain-plot-link"
+import { extractDoconchainLink, extractPlotLink } from "@/features/appointments/lib/extract-doconchain-link"
 import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-plot-window"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -68,19 +69,19 @@ export function useQuicksignPlotting(projectId: string | null) {
 			})) as unknown
 
 			const link =
-				extractDoconchainLink(data) ??
+				extractPlotLink(data) ??
 				(typeof data === "object" &&
 				data &&
 				typeof (data as { plotLink?: string }).plotLink === "string"
 					? (data as { plotLink: string }).plotLink
-					: null)
+					: extractDoconchainLink(data))
 
 			if (!link) {
 				toast.error("Could not load the signature plotter link.")
 				return
 			}
 
-			const plotTab = openDoconchainTab(link)
+			const plotTab = openDoconchainTab(ensureDoconchainPlotLinkForOpen(link))
 			if (!plotTab) {
 				toast.error(
 					"Could not open plotting. Allow pop-ups for this site, then try Plot Signature Fields again."

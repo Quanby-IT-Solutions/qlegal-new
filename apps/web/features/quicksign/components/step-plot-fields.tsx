@@ -332,7 +332,7 @@ export function StepPlotFields({
 								onClick={() => void plotting.handlePlotClick()}
 							>
 								{plotLoading && <Spinner className="mr-2" />}
-								{plotLoading ? "Opening plotter…" : "Open signature plotter"}
+								{plotLoading ? "Preparing plotter…" : "Open signature plotter"}
 							</Button>
 						</>
 					)}

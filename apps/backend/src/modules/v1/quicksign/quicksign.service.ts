@@ -36,7 +36,10 @@ import {
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
 import {
+	DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR,
 	generateDoconchainPlotLink,
+	isDoconchainPlotLinkRecreateWorthyError,
+	isDoconchainPlotWorkspaceUrlReady,
 	mintPresignedDoconchainAccessLink,
 } from "@/services/doconchain/generate-plot-link"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
@@ -1133,39 +1136,43 @@ export class QuicksignService {
 				projectOwnerEmail: enp.email,
 			})
 
-		const looksLikeSignLink = (msg: string) =>
-			msg.includes("signer link") ||
-			msg.includes("signing session") ||
-			msg.includes("Viewer") ||
-			msg.includes("enterprise project editor") ||
-			msg.includes("session token")
+		const looksLikeSignLink = isDoconchainPlotLinkRecreateWorthyError
 
 		try {
 			let activeUuid = projectUuid
-			// REN: sync principals/witnesses (and ENP as notary when IEN) on DC before minting plot link.
-			await ensurePlotSignersOnProject(activeUuid)
-			let plotLink: string
-			try {
-				plotLink = await mintPlotLink(activeUuid)
-			} catch (firstErr) {
-				const firstMsg = firstErr instanceof Error ? firstErr.message : String(firstErr)
-				if (!looksLikeSignLink(firstMsg)) throw firstErr
-
-				this.log.warn(
-					`Plot link looked like signing UI for quicksign=${id}; recreating draft DC project`
-				)
-				activeUuid = await this.recreateDraftDoconchainProjectForQuicksign(
-					row,
-					ctx.userId,
-					subOrgIds,
-					"quicksign.recreateForPlot",
-					{
-						sessionMode: row.appointmentId ? undefined : "in_person",
-						preSignedEnpOnly: isPreSigned,
-					}
-				)
+			let plotLink: string | undefined
+			for (let recreateAttempt = 0; recreateAttempt < 2; recreateAttempt++) {
 				await ensurePlotSignersOnProject(activeUuid)
-				plotLink = await mintPlotLink(activeUuid)
+				try {
+					plotLink = await mintPlotLink(activeUuid)
+					break
+				} catch (firstErr) {
+					const firstMsg = firstErr instanceof Error ? firstErr.message : String(firstErr)
+					if (!looksLikeSignLink(firstMsg)) throw firstErr
+
+					this.log.warn(
+						`Plot link unusable for quicksign=${id} (attempt ${recreateAttempt + 1}); recreating draft DC project`
+					)
+					activeUuid = await this.recreateDraftDoconchainProjectForQuicksign(
+						row,
+						ctx.userId,
+						subOrgIds,
+						"quicksign.recreateForPlot",
+						{
+							sessionMode: row.appointmentId ? undefined : "in_person",
+							preSignedEnpOnly: isPreSigned,
+						}
+					)
+				}
+			}
+			if (!plotLink) {
+				throw new Error("Could not mint DocOnChain plot link after recreating the signing project")
+			}
+
+			if (!isDoconchainPlotWorkspaceUrlReady(plotLink, enp.email)) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR,
+				})
 			}
 
 			const sanitizedForLog = (() => {

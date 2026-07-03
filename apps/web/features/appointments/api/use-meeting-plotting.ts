@@ -6,7 +6,8 @@ import { toast } from "sonner"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
-import { extractDoconchainLink } from "@/features/appointments/lib/extract-doconchain-link"
+import { ensureDoconchainPlotLinkForOpen } from "@/features/appointments/lib/ensure-doconchain-plot-link"
+import { extractDoconchainLink, extractPlotLink } from "@/features/appointments/lib/extract-doconchain-link"
 import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-plot-window"
 
 import { useAppointmentAttachmentsQuery } from "./meeting.hooks"
@@ -104,19 +105,19 @@ export function useMeetingPlotting(meetingId: string) {
 				})) as unknown
 
 				const link =
-					extractDoconchainLink(data) ??
+					extractPlotLink(data) ??
 					(typeof data === "object" &&
 					data &&
 					typeof (data as { plotLink?: string }).plotLink === "string"
 						? (data as { plotLink: string }).plotLink
-						: null)
+						: extractDoconchainLink(data))
 
 				if (!link) {
 					toast.error("Could not load the DocOnChain plotter link.")
 					return
 				}
 
-				const plotTab = openDoconchainTab(link)
+				const plotTab = openDoconchainTab(ensureDoconchainPlotLinkForOpen(link))
 				if (!plotTab) {
 					toast.error(
 						"Could not open plotting. Allow pop-ups for this site, then try Plot Signature Fields again."
@@ -147,7 +148,8 @@ export function useMeetingPlotting(meetingId: string) {
 					document.removeEventListener("visibilitychange", onVisibility)
 				}
 			} catch (e) {
-				toast.error(getOrpcMutationErrorMessage(e, "Could not open DocOnChain plotting."))
+				const message = getOrpcMutationErrorMessage(e, "Could not open DocOnChain plotting.")
+				toast.error(message)
 			} finally {
 				setPlottingDocumentId(null)
 			}

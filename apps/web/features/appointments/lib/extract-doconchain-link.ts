@@ -1,3 +1,16 @@
+/** Extract plot URL from generatePlotLink / generateMeetingDocumentPlotLink payloads. */
+export function extractPlotLink(data: unknown): string | null {
+	if (!data || typeof data !== "object") return null
+	const root = data as Record<string, unknown>
+	if (typeof root.plotLink === "string" && root.plotLink.startsWith("http")) return root.plotLink
+	const nested = root.data
+	if (nested && typeof nested === "object") {
+		const d = nested as Record<string, unknown>
+		if (typeof d.plotLink === "string" && d.plotLink.startsWith("http")) return d.plotLink
+	}
+	return null
+}
+
 /** Extract signing URL from initiateSigning API payloads. */
 export function extractDoconchainLink(data: unknown): string | null {
 	if (!data || typeof data !== "object") return null
