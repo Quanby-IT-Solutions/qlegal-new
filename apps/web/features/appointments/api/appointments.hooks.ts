@@ -11,6 +11,7 @@ import type {
 	DeclineBookingQuote,
 	DirectorySearchInput,
 	ListAppointmentsInput,
+	ListPendingPrincipalIenQuicksignResponse,
 	MeetingPaymentBrands,
 	NotaryDirectoryEntry,
 	SendBookingQuote,
@@ -341,6 +342,17 @@ export function useCompleteVisaSrcPaymentMutation(appointmentId: string) {
 				queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 			})
 		},
+	})
+}
+
+export function usePendingPrincipalIenQuicksignQuery(options?: { enabled?: boolean }) {
+	return useQuery<ListPendingPrincipalIenQuicksignResponse>({
+		...api.appointment.listPendingPrincipalIenQuicksign.queryOptions({}),
+		staleTime: 10 * 1000,
+		refetchInterval: 15 * 1000,
+		refetchIntervalInBackground: false,
+		refetchOnWindowFocus: true,
+		enabled: options?.enabled ?? true,
 	})
 }
 

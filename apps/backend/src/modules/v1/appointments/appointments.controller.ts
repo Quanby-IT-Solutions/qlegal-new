@@ -80,6 +80,17 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.listPendingPrincipalIenQuicksign)
+	async listPendingPrincipalIenQuicksign(@Session() session: UserSession) {
+		return implement(v1.appointment.listPendingPrincipalIenQuicksign).handler(
+			async ({ context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.listPendingPrincipalIenQuicksign(qlegal)
+			}
+		)
+	}
+
 	@Implement(v1.appointment.listAllMeetingRecordings)
 	async listAllMeetingRecordings(@Session() session: UserSession) {
 		return implement(v1.appointment.listAllMeetingRecordings).handler(async ({ context }) => {

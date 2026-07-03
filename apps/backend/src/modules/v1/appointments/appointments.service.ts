@@ -32,6 +32,7 @@ import type {
 	DeclineBookingQuote,
 	DirectorySearchInput,
 	ListAppointmentsInput,
+	ListPendingPrincipalIenQuicksignResponse,
 	MeetingFeeBreakdown,
 	MeetingPaymentBrands,
 	MeetingPaymentStatus,
@@ -108,8 +109,12 @@ import {
 	bookingQuoteRequiresOnlinePayment,
 } from "./lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
+import { resolveDocumentReviewQuoteNotarialFeePhp } from "./lib/document-review-quote-session-fees"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
-import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
+import {
+	computeCashMeetingPaymentBreakdown,
+	computeMeetingPaymentBreakdown,
+} from "./lib/meeting-payment-breakdown"
 import {
 	getMeetingPaymentProvider,
 	isMeetingPaymentProviderConfigured,
@@ -640,6 +645,108 @@ export class AppointmentsService {
 			},
 			statusCounts,
 		}
+	}
+
+	async listPendingPrincipalIenQuicksign(
+		ctx: QlegalSessionContext | null
+	): Promise<ListPendingPrincipalIenQuicksignResponse> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const pendingRows = await db
+			.select({
+				appointmentId: meetingSignatureRequests.appointmentId,
+				documentFileId: meetingSignatureRequests.documentFileObjectId,
+				signerRole: meetingSignatureRequests.signerRole,
+				signingOrder: meetingSignatureRequests.signingOrder,
+				aptTitle: appointments.title,
+				aptStatus: appointments.status,
+				scheduledAt: appointments.scheduledAt,
+				enpUserId: appointments.enpUserId,
+				projectTitle: quicksignProjects.title,
+			})
+			.from(meetingSignatureRequests)
+			.innerJoin(appointments, eq(meetingSignatureRequests.appointmentId, appointments.id))
+			.leftJoin(
+				quicksignProjects,
+				and(
+					eq(quicksignProjects.appointmentId, appointments.id),
+					eq(quicksignProjects.documentFileObjectId, meetingSignatureRequests.documentFileObjectId)
+				)
+			)
+			.where(
+				and(
+					eq(meetingSignatureRequests.signerUserId, ctx.userId),
+					eq(meetingSignatureRequests.status, "pending"),
+					inArray(meetingSignatureRequests.signerRole, ["principal", "witness"]),
+					eq(appointments.kind, "quicksign"),
+					eq(appointments.sessionMode, "in_person"),
+					inArray(appointments.status, ["in_session", "confirmed"])
+				)
+			)
+			.orderBy(desc(appointments.scheduledAt))
+
+		if (!pendingRows.length) return { items: [] }
+
+		const appointmentIds = [...new Set(pendingRows.map(r => r.appointmentId))]
+		const enpIds = [...new Set(pendingRows.map(r => r.enpUserId))]
+
+		const [allSigRows, enpNames] = await Promise.all([
+			db
+				.select({
+					appointmentId: meetingSignatureRequests.appointmentId,
+					documentFileId: meetingSignatureRequests.documentFileObjectId,
+					signerUserId: meetingSignatureRequests.signerUserId,
+					signingOrder: meetingSignatureRequests.signingOrder,
+					status: meetingSignatureRequests.status,
+				})
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						inArray(meetingSignatureRequests.appointmentId, appointmentIds),
+						inArray(meetingSignatureRequests.documentFileObjectId, [
+							...new Set(pendingRows.map(r => r.documentFileId)),
+						])
+					)
+				),
+			this.loadDisplayNames(enpIds),
+		])
+
+		const sigByDoc = new Map<string, typeof allSigRows>()
+		for (const row of allSigRows) {
+			const key = `${row.appointmentId}:${row.documentFileId}`
+			const bucket = sigByDoc.get(key) ?? []
+			bucket.push(row)
+			sigByDoc.set(key, bucket)
+		}
+
+		function canSignNow(appointmentId: string, documentFileId: string, userId: string): boolean {
+			const rows = sigByDoc.get(`${appointmentId}:${documentFileId}`) ?? []
+			const mine = rows.find(r => r.signerUserId === userId && r.status === "pending")
+			if (!mine) return false
+			return !rows.some(r => r.signingOrder < mine.signingOrder && r.status !== "signed")
+		}
+
+		const seen = new Set<string>()
+		const items: ListPendingPrincipalIenQuicksignResponse["items"] = []
+
+		for (const row of pendingRows) {
+			const key = `${row.appointmentId}:${row.documentFileId}:${row.signerRole}`
+			if (seen.has(key)) continue
+			seen.add(key)
+
+			items.push({
+				appointmentId: row.appointmentId,
+				documentFileId: row.documentFileId,
+				documentTitle: row.projectTitle?.trim() || row.aptTitle,
+				enpName: enpNames.get(row.enpUserId) ?? "Notary",
+				scheduledAt: dateToIsoOrEpoch(row.scheduledAt),
+				signerRole: row.signerRole as "principal" | "witness",
+				canSignNow: canSignNow(row.appointmentId, row.documentFileId, ctx.userId),
+				appointmentStatus: row.aptStatus,
+			})
+		}
+
+		return { items }
 	}
 
 	async getOne(ctx: QlegalSessionContext | null, id: string): Promise<Appointment> {
@@ -2136,17 +2243,26 @@ export class AppointmentsService {
 		for (const r of rows) {
 			if (typeof r.feePhp === "number" && r.feePhp > 0) total += Math.floor(r.feePhp)
 		}
-		return total
+		if (total > 0) return total
+
+		return resolveDocumentReviewQuoteNotarialFeePhp(appointmentId)
 	}
 
 	private async resolveMeetingPaymentFees(
 		appointmentId: string,
-		paymentBrandLabel?: string | null
+		paymentBrandLabel?: string | null,
+		bookingPaymentMethod?: "cash" | "online" | null
 	): Promise<{
 		notarialFeePhp: number
 		breakdown: MeetingFeeBreakdown
 	}> {
 		const notarialFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
+		if (bookingPaymentMethod === "cash") {
+			return {
+				notarialFeePhp,
+				breakdown: computeCashMeetingPaymentBreakdown(notarialFeePhp),
+			}
+		}
 		const breakdown = computeMeetingPaymentBreakdown(notarialFeePhp, { paymentBrandLabel })
 		return { notarialFeePhp, breakdown }
 	}
@@ -2236,14 +2352,29 @@ export class AppointmentsService {
 		return null
 	}
 
+	private meetingPaymentShapeContext(
+		row: Pick<typeof appointments.$inferSelect, "bookingPaymentMethod" | "status">
+	) {
+		return {
+			bookingPaymentMethod: row.bookingPaymentMethod ?? null,
+			appointmentStatus: row.status,
+		}
+	}
+
 	private shapeMeetingPaymentStatus(
 		appointmentId: string,
 		breakdown: MeetingFeeBreakdown,
-		intent: typeof paymentIntents.$inferSelect | null
+		intent: typeof paymentIntents.$inferSelect | null,
+		opts?: {
+			bookingPaymentMethod?: "cash" | "online" | null
+			appointmentStatus?: (typeof appointments.$inferSelect)["status"]
+		}
 	): MeetingPaymentStatus {
+		const isCashSettlement = opts?.bookingPaymentMethod === "cash"
 		const totalFeePhp = breakdown.totalPhp
 		const required = breakdown.notarialFeePhp > 0
-		const paid = !required || intent?.status === "succeeded"
+		const cashReceiptReady = isCashSettlement && opts?.appointmentStatus === "ended" && required
+		const paid = cashReceiptReady || !required || intent?.status === "succeeded"
 		const meta = intent
 			? this.meetingPaymentMetadata(intent)
 			: { qrCode: null, checkoutUrl: null, paymentBrandLabel: null, visaSrcCheckout: null }
@@ -2256,6 +2387,9 @@ export class AppointmentsService {
 			intentAmountPhp !== totalFeePhp &&
 			(intent.status === "pending" || intent.status === "processing")
 		const paymentProvider = this.intentPaymentProvider(intent)
+		const status = cashReceiptReady
+			? "succeeded"
+			: this.normalizeMeetingPaymentIntentStatus(intent?.status)
 
 		return {
 			appointmentId,
@@ -2264,17 +2398,18 @@ export class AppointmentsService {
 			breakdown,
 			paid,
 			paymentIntentId: intent?.id ?? null,
-			status: this.normalizeMeetingPaymentIntentStatus(intent?.status),
+			status,
 			qrCode: paid || qrStaleFinal ? null : meta.qrCode,
 			checkoutUrl: paid || qrStaleFinal ? null : meta.checkoutUrl,
 			qrStale: qrStaleFinal,
 			paymentProvider,
 			sandboxTestMode: paymentProvider === "hitpay" ? hitpayDevSandboxTestEnabled() : undefined,
 			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
-			selectedPaymentBrand: meta.paymentBrandLabel,
+			selectedPaymentBrand: isCashSettlement ? "Cash" : meta.paymentBrandLabel,
 			visaSrcCheckout:
 				paymentProvider === "visa_src" && !paid ? meta.visaSrcCheckout : null,
 			...settlementFieldsForApi(intent),
+			bookingPaymentMethod: opts?.bookingPaymentMethod ?? null,
 		}
 	}
 
@@ -2481,9 +2616,14 @@ export class AppointmentsService {
 					? this.meetingPaymentMetadata(active ?? succeeded!).paymentBrandLabel
 					: null
 			const paymentBrandLabel = previewBrand ?? intentBrand
-			const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId, paymentBrandLabel)
+			const paymentCtx = this.meetingPaymentShapeContext(row)
+			const { breakdown } = await this.resolveMeetingPaymentFees(
+				appointmentId,
+				paymentBrandLabel,
+				row.bookingPaymentMethod
+			)
 			if (succeeded) {
-				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded)
+				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, paymentCtx)
 			}
 			if (active) {
 				const synced = await this.trySyncMeetingPaymentFromRemote(active, {
@@ -2491,9 +2631,9 @@ export class AppointmentsService {
 					enpUserId: row.enpUserId,
 				})
 				const intent = synced ?? active
-				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent)
+				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
 			}
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null)
+			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx)
 		} catch (e) {
 			if (e instanceof ORPCError) throw e
 			const message = e instanceof Error ? e.message : String(e)
@@ -3021,9 +3161,14 @@ export class AppointmentsService {
 				? this.meetingPaymentMetadata(active ?? succeeded!).paymentBrandLabel
 				: null
 		const paymentBrandLabel = previewBrand ?? intentBrand
-		const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId, paymentBrandLabel)
+		const paymentCtx = this.meetingPaymentShapeContext(row)
+		const { breakdown } = await this.resolveMeetingPaymentFees(
+			appointmentId,
+			paymentBrandLabel,
+			row.bookingPaymentMethod
+		)
 		if (succeeded) {
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded)
+			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, paymentCtx)
 		}
 		if (active) {
 			const synced = await this.trySyncMeetingPaymentFromRemote(active, {
@@ -3031,9 +3176,9 @@ export class AppointmentsService {
 				enpUserId: row.enpUserId,
 			})
 			const intent = synced ?? active
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent)
+			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
 		}
-		return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null)
+		return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx)
 	}
 
 	private async createSessionFeePayment(
@@ -4033,6 +4178,7 @@ export class AppointmentsService {
 				quoteNotes: row.quoteNotes,
 				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,
 				bookingPaymentMethod: row.bookingPaymentMethod ?? null,
+				confirmedAt: row.confirmedAt?.toISOString() ?? null,
 				documentsCount: countMap.get(row.id) ?? 0,
 				canStart,
 				canRejoin: computeCanRejoin(row.status),

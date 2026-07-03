@@ -1,5 +1,8 @@
 import { formatAltPayNetMdrHint, resolveAltPayNetMdr } from "./altpaynet-mdr"
-import { computeMeetingPaymentBreakdown } from "./meeting-payment-breakdown"
+import {
+	computeCashMeetingPaymentBreakdown,
+	computeMeetingPaymentBreakdown,
+} from "./meeting-payment-breakdown"
 
 jest.mock("@/config/env.config", () => ({
 	env: {
@@ -81,5 +84,19 @@ describe("computeMeetingPaymentBreakdown", () => {
 		const breakdown = computeMeetingPaymentBreakdown(1_000, { paymentBrandLabel: "GCash" })
 		expect(breakdown.processingFeePhp).toBe(24)
 		expect(formatAltPayNetMdrHint("GCash")).toBe("GCash · 2.25%")
+	})
+})
+
+describe("computeCashMeetingPaymentBreakdown", () => {
+	it("totals notarial fees only", () => {
+		const breakdown = computeCashMeetingPaymentBreakdown(100)
+		expect(breakdown).toEqual({
+			notarialFeePhp: 100,
+			convenienceFeePhp: 0,
+			processingFeePhp: 0,
+			vatPhp: 0,
+			totalPhp: 100,
+			processingFeeLabel: "Cash",
+		})
 	})
 })

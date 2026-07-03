@@ -164,8 +164,16 @@ export function StepCreateMeeting({
 	// ones bootstrapped from a document-review approval.
 	const requiresEnpAttestation = sessionMode === "in_person"
 
+	const projectQuery = useQuicksignProjectQuery(quicksignProjectId, {
+		enabled: Boolean(quicksignProjectId),
+	})
+	const project = projectQuery.data as QuicksignProject | undefined
+	const effectiveMeetingCreated = meetingCreated || Boolean(project?.appointmentId)
+	const effectiveAppointmentId = appointmentId ?? project?.appointmentId ?? null
+	const effectiveDocumentFileId = documentFileId ?? project?.documentFileId ?? null
+
 	const ienAttestationsQ = useListQuicksignIenAttestationsQuery(quicksignProjectId, {
-		enabled: requiresEnpAttestation && Boolean(quicksignProjectId) && !meetingCreated,
+		enabled: requiresEnpAttestation && Boolean(quicksignProjectId) && !effectiveMeetingCreated,
 	})
 	const recordEnpAttestation = useRecordQuicksignIenAttestationMutation()
 	const enpAlreadyAttested = React.useMemo(() => {
@@ -205,24 +213,18 @@ export function StepCreateMeeting({
 		onSubmit()
 	}
 
-	const projectQuery = useQuicksignProjectQuery(quicksignProjectId, {
-		enabled:
-			Boolean(quicksignProjectId) &&
-			(meetingCreated || (signingMode === "pre_signed" && !meetingCreated)),
-	})
-	const project = projectQuery.data as QuicksignProject | undefined
 	const isPreSigned = signingMode === "pre_signed"
 	const presignedPlotComplete = Boolean(project?.plotCompletedAt)
 	const presignedServesOriginalPdf = isPreSigned && !presignedPlotComplete
 
 	const meetingSignersQ = useListMeetingDocumentSignersQuery(
-		meetingCreated ? (appointmentId ?? undefined) : undefined,
-		meetingCreated ? (documentFileId ?? undefined) : undefined,
+		effectiveMeetingCreated ? (effectiveAppointmentId ?? undefined) : undefined,
+		effectiveMeetingCreated ? (effectiveDocumentFileId ?? undefined) : undefined,
 		{ pollWhileSigning: true }
 	)
-	const enpSignCompletion = useIenEnpSignCompletion(appointmentId, documentFileId)
+	const enpSignCompletion = useIenEnpSignCompletion(effectiveAppointmentId, effectiveDocumentFileId)
 	const appointmentQ = useAppointmentQuery(
-		meetingCreated ? (appointmentId ?? undefined) : undefined
+		effectiveMeetingCreated ? (effectiveAppointmentId ?? undefined) : undefined
 	)
 	const meetingSigners = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 
@@ -321,7 +323,7 @@ export function StepCreateMeeting({
 
 	const prevPrincipalSignedRef = React.useRef(principalHasSigned)
 	React.useEffect(() => {
-		if (!meetingCreated || !isPreSigned || enpHasSigned) return
+		if (!effectiveMeetingCreated || !isPreSigned || enpHasSigned) return
 
 		const refetchSigners = () => {
 			void meetingSignersQ.refetch()
@@ -335,7 +337,7 @@ export function StepCreateMeeting({
 			window.removeEventListener("focus", refetchSigners)
 			document.removeEventListener("visibilitychange", onVisibility)
 		}
-	}, [enpHasSigned, isPreSigned, meetingCreated, meetingSignersQ])
+	}, [effectiveMeetingCreated, enpHasSigned, isPreSigned, meetingSignersQ])
 
 	React.useEffect(() => {
 		if (principalHasSigned && !prevPrincipalSignedRef.current && !isPreSigned) {
@@ -345,15 +347,20 @@ export function StepCreateMeeting({
 	}, [isPreSigned, principalHasSigned, principalLabel])
 
 	function buildIenSignUrl(role: "principal" | "witness" | "enp"): string {
-		if (!appointmentId || !documentFileId || typeof window === "undefined") return ""
-		const params = new URLSearchParams({ documentFileId, role })
-		return `${window.location.origin}/appointments/${appointmentId}/ien-sign?${params.toString()}`
+		if (!effectiveAppointmentId || !effectiveDocumentFileId || typeof window === "undefined")
+			return ""
+		const params = new URLSearchParams({ documentFileId: effectiveDocumentFileId, role })
+		return `${window.location.origin}/appointments/${effectiveAppointmentId}/ien-sign?${params.toString()}`
 	}
 
 	const effectivePrincipalSignUrl =
-		isIenSession && appointmentId && documentFileId ? buildIenSignUrl("principal") : signDocumentUrl
+		isIenSession && effectiveAppointmentId && effectiveDocumentFileId
+			? buildIenSignUrl("principal")
+			: signDocumentUrl
 	const effectiveEnpSignUrl =
-		isIenSession && appointmentId && documentFileId ? buildIenSignUrl("enp") : enpSignDocumentUrl
+		isIenSession && effectiveAppointmentId && effectiveDocumentFileId
+			? buildIenSignUrl("enp")
+			: enpSignDocumentUrl
 
 	function buildWitnessSignUrl(): string {
 		return buildIenSignUrl("witness")
@@ -366,7 +373,7 @@ export function StepCreateMeeting({
 		})
 	}
 
-	if (meetingCreated) {
+	if (effectiveMeetingCreated) {
 		const showPrincipalHandoff =
 			!isPreSigned && !principalHasSigned && effectivePrincipalSignUrl && isIenSession
 
@@ -611,7 +618,7 @@ export function StepCreateMeeting({
 								</div>
 							) : null}
 						</>
-					) : canAccessNotarizedDocument && appointmentId && documentFileId ? (
+					) : canAccessNotarizedDocument && effectiveAppointmentId && effectiveDocumentFileId ? (
 						<div
 							className="flex items-start gap-2 rounded-lg border border-green-500/30 bg-green-500/5 p-2.5"
 							role="status"
@@ -638,8 +645,8 @@ export function StepCreateMeeting({
 								</div>
 								<QuicksignNotarizedPdfActions
 									quicksignProjectId={quicksignProjectId}
-									appointmentId={appointmentId}
-									documentFileId={documentFileId}
+									appointmentId={effectiveAppointmentId}
+									documentFileId={effectiveDocumentFileId}
 									documentTitle={documentTitle}
 									registrySynced={registrySynced}
 									canAccessNotarized={canAccessNotarizedDocument}
@@ -704,12 +711,12 @@ export function StepCreateMeeting({
 
 					{isIenSession &&
 					enbSectionVisible &&
-					appointmentId &&
-					documentFileId &&
+					effectiveAppointmentId &&
+					effectiveDocumentFileId &&
 					(!reviewQueue || !reviewQueue.hasMore || reviewQueue.totalDocuments <= 1) ? (
 						<QuicksignEnbSigningSection
-							appointmentId={appointmentId}
-							documentFileId={documentFileId}
+							appointmentId={effectiveAppointmentId}
+							documentFileId={effectiveDocumentFileId}
 							documentTitle={documentTitle}
 							notarizationType={notarizationType}
 							signerEmail={signerEmail}
@@ -717,14 +724,22 @@ export function StepCreateMeeting({
 						/>
 					) : null}
 
-					{signingComplete && reviewQueue?.hasMore ? (
+					{signingComplete && reviewQueue?.hasMore && reviewQueue.totalDocuments <= 1 ? (
 						<p className="text-muted-foreground rounded-md border border-dashed p-2 text-[11px] leading-snug">
 							Continue to the next document before completing notarization and notarial book (ENB)
 							signing.
 						</p>
+					) : signingComplete && reviewQueue && reviewQueue.totalDocuments > 1 ? (
+						<p className="text-muted-foreground rounded-md border border-dashed p-2 text-[11px] leading-snug">
+							Other documents from this review may still need signatures. Use Appointments →
+							QuickSign to resume any in-progress document.
+						</p>
 					) : null}
 
-					{signingComplete && reviewQueue?.hasMore && onContinueReviewQueue ? (
+					{signingComplete &&
+					reviewQueue?.hasMore &&
+					reviewQueue.totalDocuments <= 1 &&
+					onContinueReviewQueue ? (
 						<Button
 							className="w-full"
 							size="sm"

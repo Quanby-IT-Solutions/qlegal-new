@@ -39,19 +39,27 @@ export function MeetingFeeBreakdownView({
 	compact?: boolean
 	className?: string
 }) {
+	const feeRows: { label: string; amount: number; hint?: string }[] = [
+		{ label: "Notarial fee", amount: breakdown.notarialFeePhp },
+		{ label: "Platform fee (5%)", amount: breakdown.convenienceFeePhp },
+		{
+			label: "Processing fee",
+			amount: breakdown.processingFeePhp,
+			hint: breakdown.processingFeeLabel ?? "AltPayNet MDR",
+		},
+		{ label: "VAT (12%)", amount: breakdown.vatPhp },
+	]
+
 	return (
 		<div
 			className={cn("space-y-2 font-mono text-xs", compact ? "text-[11px]" : "text-xs", className)}
 			aria-label="Session fee breakdown"
 		>
-			<BreakdownRow label="Notarial fee" amount={breakdown.notarialFeePhp} />
-			<BreakdownRow label="Platform fee (5%)" amount={breakdown.convenienceFeePhp} />
-			<BreakdownRow
-				label="Processing fee"
-				amount={breakdown.processingFeePhp}
-				hint={breakdown.processingFeeLabel ?? "AltPayNet MDR"}
-			/>
-			<BreakdownRow label="VAT (12%)" amount={breakdown.vatPhp} />
+			{feeRows
+				.filter(row => row.amount > 0)
+				.map(row => (
+					<BreakdownRow key={row.label} label={row.label} amount={row.amount} hint={row.hint} />
+				))}
 			<div
 				className={cn(
 					"border-foreground/15 flex items-baseline justify-between gap-3 border-t pt-2",

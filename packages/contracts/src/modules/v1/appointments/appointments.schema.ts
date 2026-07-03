@@ -42,6 +42,8 @@ export const AppointmentSchema = z.object({
 	quoteTotalPhp: z.number().int().nonnegative().nullable().optional(),
 	/** Set when the client accepts the booking quote (cash or online). */
 	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
+	/** Set when the appointment is confirmed (quote accepted or ENP approval). */
+	confirmedAt: z.string().nullable().optional(),
 	documentsCount: z.number().int().nonnegative(),
 	canStart: z.boolean(),
 	canRejoin: z.boolean(),
@@ -262,6 +264,8 @@ export const MeetingPaymentStatusSchema = z.object({
 		.nullable()
 		.optional(),
 	...PaymentSettlementFieldsSchema.shape,
+	/** Set when fees were committed as cash at quote acceptance. */
+	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
 })
 
 export const CreateMeetingPaymentResultSchema = MeetingPaymentStatusSchema.extend({
@@ -481,6 +485,23 @@ export const RotateBookingInviteResponseSchema = z.object({
 	expiresAt: z.string(),
 })
 
+/** Pending IEN QuickSign document signature for the current user (principal or witness). */
+export const PendingPrincipalIenQuicksignSchema = z.object({
+	appointmentId: z.string(),
+	documentFileId: z.string(),
+	documentTitle: z.string(),
+	enpName: z.string(),
+	scheduledAt: z.string(),
+	signerRole: z.enum(["principal", "witness"]),
+	/** True when prior signers in the turn order have finished. */
+	canSignNow: z.boolean(),
+	appointmentStatus: AppointmentStatusEnum,
+})
+
+export const ListPendingPrincipalIenQuicksignResponseSchema = z.object({
+	items: z.array(PendingPrincipalIenQuicksignSchema),
+})
+
 export type AppointmentBookedDocumentType = z.infer<typeof AppointmentBookedDocumentTypeSchema>
 export type AppointmentAttachment = z.infer<typeof AppointmentAttachmentSchema>
 export type MeetingRecording = z.infer<typeof MeetingRecordingSchema>
@@ -504,3 +525,7 @@ export type MeetingPaymentStatus = z.infer<typeof MeetingPaymentStatusSchema>
 export type CreateMeetingPaymentResult = z.infer<typeof CreateMeetingPaymentResultSchema>
 export type TlpePaymentBrand = z.infer<typeof TlpePaymentBrandSchema>
 export type MeetingPaymentBrands = z.infer<typeof MeetingPaymentBrandsSchema>
+export type PendingPrincipalIenQuicksign = z.infer<typeof PendingPrincipalIenQuicksignSchema>
+export type ListPendingPrincipalIenQuicksignResponse = z.infer<
+	typeof ListPendingPrincipalIenQuicksignResponseSchema
+>

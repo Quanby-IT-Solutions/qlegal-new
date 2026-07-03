@@ -212,11 +212,8 @@ export function QuickSignContent() {
 		if (!sessionReady || !state.ienFromReview) return
 		if (!state.projectId || !state.documentFileId || !state.signerAdded) return
 		const project = activeProjectQ.data as QuicksignProject | undefined
+		const multiDocReview = Boolean(state.reviewQueue && state.reviewQueue.totalDocuments > 1)
 		if (state.signingMode === "pre_signed") {
-			if (project?.appointmentId && state.step === "plot_fields") {
-				patch({ step: "create_meeting" })
-				return
-			}
 			if (
 				state.step === "upload" ||
 				state.step === "select_types" ||
@@ -227,12 +224,15 @@ export function QuickSignContent() {
 			return
 		}
 		if (project?.plotCompletedAt) {
-			if (
-				state.step === "plot_fields" ||
-				state.step === "assign_signer" ||
-				state.step === "upload"
-			) {
-				patch({ step: "create_meeting" })
+			const multiDocReview = Boolean(state.reviewQueue && state.reviewQueue.totalDocuments > 1)
+			if (!multiDocReview) {
+				if (
+					state.step === "plot_fields" ||
+					state.step === "assign_signer" ||
+					state.step === "upload"
+				) {
+					patch({ step: "create_meeting" })
+				}
 			}
 			return
 		}
@@ -248,6 +248,7 @@ export function QuickSignContent() {
 		state.signerAdded,
 		state.signingMode,
 		state.step,
+		state.reviewQueue,
 	])
 
 	React.useEffect(() => {
@@ -572,7 +573,11 @@ export function QuickSignContent() {
 		: state.signer.firstName.trim().length > 0 &&
 			state.signer.lastName.trim().length > 0 &&
 			/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.signer.email.trim())
-	const signerComplete = principalReady && witnessesValid(state.witnesses)
+	const multiDocIenReview = Boolean(
+		state.ienFromReview && state.reviewQueue && state.reviewQueue.totalDocuments > 1
+	)
+	const signerComplete =
+		principalReady && (multiDocIenReview ? true : witnessesValid(state.witnesses))
 	const canGoNext =
 		state.step === "assign_signer"
 			? signerComplete
@@ -618,7 +623,7 @@ export function QuickSignContent() {
 				? "Principal email from document review is missing. Reload the page or return to document review."
 				: "Enter the principal signer's full name and email."
 		}
-		if (!witnessesValid(state.witnesses)) {
+		if (!multiDocIenReview && !witnessesValid(state.witnesses)) {
 			return "Complete every witness field (name and email) or remove the witness row."
 		}
 		return "Complete the required fields before continuing."
@@ -633,7 +638,7 @@ export function QuickSignContent() {
 		}
 		if (state.step === "assign_signer") {
 			const nextStep: WizardStep = state.ienFromReview ? "plot_fields" : "select_types"
-			if (state.projectId) {
+			if (state.projectId && !multiDocIenReview) {
 				patch({ isLoading: true, error: null, errorCode: null })
 				try {
 					await setWitnesses.mutateAsync({
@@ -728,16 +733,19 @@ export function QuickSignContent() {
 				</Card>
 			) : null}
 
-			<div className="flex min-h-[60vh] w-full flex-col items-center justify-center gap-6">
+			<div className="flex w-full flex-col items-center justify-start gap-6">
 				{sessionReady && state.reviewQueue && state.reviewQueue.totalDocuments > 1 && (
-					<p className="text-muted-foreground max-w-lg text-center text-sm">
+					<p className="text-muted-foreground mx-auto max-w-2xl text-center text-sm">
 						{state.ienFromReview ? "From document review — " : ""}
-						Document {state.reviewQueue.currentIndex} of {state.reviewQueue.totalDocuments}
+						{state.reviewQueue.totalDocuments} documents
 					</p>
 				)}
 
 				{sessionReady && !state.meetingCreated && (
-					<nav aria-label="Wizard progress" className="flex w-full max-w-3xl items-center gap-2">
+					<nav
+						aria-label="Wizard progress"
+						className="mx-auto flex w-full max-w-3xl items-center justify-center gap-2"
+					>
 						{wizardSteps.map((ws, i) => {
 							const isCurrent = ws.key === state.step
 							const isCompleted = i < stepIndex
@@ -779,6 +787,10 @@ export function QuickSignContent() {
 						ienFromReview={state.ienFromReview}
 						reviewQueue={state.reviewQueue}
 						plotCompletedAt={plotCompletedAt}
+						notarizationType={state.upload.notarizationType}
+						meeting={state.meeting}
+						principal={state.signer}
+						signingMode={state.signingMode}
 						isLoading={state.isLoading}
 						error={state.error}
 						onContinue={() => patch({ step: "create_meeting", error: null, errorCode: null })}
@@ -800,6 +812,7 @@ export function QuickSignContent() {
 						reviewDocumentTitle={state.ienFromReview ? state.upload.fileName : undefined}
 						reviewDocumentIndex={state.reviewQueue?.currentIndex}
 						reviewDocumentTotal={state.reviewQueue?.totalDocuments}
+						witnessesOnPlotStep={multiDocIenReview}
 						signingMode={state.signingMode}
 						error={state.error}
 						onSignerChange={signer => patch({ signer, error: null, errorCode: null })}

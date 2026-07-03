@@ -36,3 +36,16 @@ export function computeMeetingPaymentBreakdown(
 		processingFeeLabel: formatAltPayNetMdrHint(input.paymentBrandLabel),
 	}
 }
+
+/** In-person cash: notarial fees only (no platform, MDR, or VAT pass-through). */
+export function computeCashMeetingPaymentBreakdown(notarialFeePhp: number): MeetingFeeBreakdown {
+	const notarial = Math.max(0, Math.floor(notarialFeePhp))
+	return {
+		notarialFeePhp: notarial,
+		convenienceFeePhp: 0,
+		processingFeePhp: 0,
+		vatPhp: 0,
+		totalPhp: notarial,
+		processingFeeLabel: "Cash",
+	}
+}

@@ -66,6 +66,7 @@ export function AppointmentPaymentReceiptDisclosure({
 					<p className="text-xs font-medium">Payment receipt</p>
 					<p className="text-muted-foreground mt-0.5 text-[11px]">
 						Download PDF or CSV for this completed session
+						{paymentStatus.bookingPaymentMethod === "cash" ? " (cash)" : ""}
 					</p>
 				</div>
 				<span className="shrink-0 text-xs font-semibold tabular-nums">

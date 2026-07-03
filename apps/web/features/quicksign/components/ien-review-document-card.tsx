@@ -1,0 +1,845 @@
+"use client"
+
+import * as React from "react"
+import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
+
+import {
+	witnessAttestationApplies,
+	type ListIenAttestationsResponse,
+	type ListMeetingDocumentSignersResult,
+	type QuicksignProject,
+} from "@repo/contracts"
+
+import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
+import { Spinner } from "@/core/components/ui/spinner"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import {
+	useListQuicksignIenAttestationsQuery,
+	useRecordQuicksignIenAttestationMutation,
+} from "@/features/appointments/api/ien-attestation.hooks"
+import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
+import { useIenEnpSignCompletion } from "@/features/appointments/api/use-ien-enp-sign-completion"
+import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
+import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
+import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
+
+import {
+	useFinalizeQuicksignMutation,
+	useQuicksignProjectQuery,
+	useSetQuicksignWitnessesMutation,
+} from "../api/quicksign.hooks"
+import { useQuicksignPlotting } from "../api/use-quicksign-plotting"
+import { buildScheduledAtIso } from "../lib/build-meeting-schedule"
+import type {
+	MeetingPayload,
+	NotarizationType,
+	SignerPayload,
+	WitnessPayload,
+} from "../lib/fixtures"
+import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
+import {
+	normalizedWitnessPayloads,
+	QuicksignWitnessEditor,
+	witnessesFormValid,
+} from "./quicksign-witness-editor"
+
+function buildIenRoleSignUrl(
+	appointmentId: string,
+	documentFileId: string,
+	role: "principal" | "witness" | "enp"
+): string {
+	if (typeof window === "undefined") return ""
+	const params = new URLSearchParams({ documentFileId, role })
+	return `${window.location.origin}/appointments/${appointmentId}/ien-sign?${params.toString()}`
+}
+
+function buildIenPrincipalSignUrl(appointmentId: string, documentFileId: string): string {
+	return buildIenRoleSignUrl(appointmentId, documentFileId, "principal")
+}
+
+function witnessesFromProject(project: QuicksignProject | undefined): WitnessPayload[] {
+	if (!project?.signatories?.length) return []
+	return project.signatories
+		.filter(s => s.role === "witness")
+		.sort((a, b) => a.order - b.order)
+		.map(s => {
+			const parts = s.name.trim().split(/\s+/)
+			const firstName = parts[0] ?? ""
+			const lastName = parts.slice(1).join(" ")
+			return { email: s.email, firstName, lastName }
+		})
+}
+
+interface DocumentSignerLink {
+	key: string
+	role: "principal" | "witness"
+	name: string
+	signUrl: string
+}
+
+type FinalizeResult = Pick<
+	{
+		appointmentId: string
+		documentFileId: string
+		signDocumentUrl: string
+		clientSignDocumentUrl: string
+		enpSignDocumentUrl: string
+		witnessSignerStatuses?: Array<{
+			email: string
+			name: string
+			hasSigned: boolean
+			signedAt: string | null
+			signDocumentUrl?: string
+		}>
+	},
+	| "appointmentId"
+	| "documentFileId"
+	| "clientSignDocumentUrl"
+	| "enpSignDocumentUrl"
+	| "witnessSignerStatuses"
+> & {
+	signDocumentUrl: string
+}
+
+interface IenReviewDocumentCardProps {
+	projectId: string
+	documentIndex: number
+	documentTitle: string
+	principal: SignerPayload
+	notarizationType: NotarizationType
+	meeting: MeetingPayload
+	onStatusChange?: () => void
+	onDocumentCompleteChange?: (projectId: string, complete: boolean) => void
+}
+
+export function IenReviewDocumentCard({
+	projectId,
+	documentIndex,
+	documentTitle,
+	principal,
+	notarizationType,
+	meeting,
+	onStatusChange,
+	onDocumentCompleteChange,
+}: IenReviewDocumentCardProps) {
+	const [finalizeResult, setFinalizeResult] = React.useState<FinalizeResult | null>(null)
+	const [witnesses, setWitnesses] = React.useState<WitnessPayload[]>([])
+	const [witnessesDirty, setWitnessesDirty] = React.useState(false)
+	const [witnessesExpanded, setWitnessesExpanded] = React.useState(false)
+	const presignedAutoSessionRef = React.useRef(false)
+
+	const projectQ = useQuicksignProjectQuery(projectId)
+	const project = projectQ.data as QuicksignProject | undefined
+	const plotting = useQuicksignPlotting(projectId)
+	const finalizeMeeting = useFinalizeQuicksignMutation()
+	const setWitnessesMutation = useSetQuicksignWitnessesMutation()
+	const recordEnpAttestation = useRecordQuicksignIenAttestationMutation()
+
+	const ienAttestationsQ = useListQuicksignIenAttestationsQuery(projectId, {
+		enabled: Boolean(projectId) && !project?.appointmentId,
+	})
+	const enpAlreadyAttested = React.useMemo(() => {
+		const rows =
+			(ienAttestationsQ.data as ListIenAttestationsResponse | undefined)?.attestations ?? []
+		return rows.some(a => a.role === "enp")
+	}, [ienAttestationsQ.data])
+
+	const witnessesAllowed = witnessAttestationApplies(notarizationType)
+	const plotDone = Boolean(project?.plotCompletedAt)
+	const linksSent = Boolean(project?.appointmentId || finalizeResult?.appointmentId)
+	const isPreSigned = project?.signingMode === "pre_signed"
+	const presignedUsesDoconchainSeal =
+		isPreSigned && Boolean(project?.plotCompletedAt && project?.doconchainProjectUuid?.trim())
+	const plotReady =
+		Boolean(project?.doconchainProjectUuid?.trim()) && (project?.status === "draft" || plotDone)
+	const signersLocked = linksSent
+	const savedWitnessCount = witnessesFromProject(project).length
+
+	React.useEffect(() => {
+		if (isPreSigned) return
+		if (!project || witnessesDirty) return
+		setWitnesses(witnessesFromProject(project))
+		if (witnessesFromProject(project).length > 0) {
+			setWitnessesExpanded(true)
+		}
+	}, [isPreSigned, project, witnessesDirty])
+
+	const principalLabel =
+		[principal.firstName, principal.lastName].filter(Boolean).join(" ").trim() || principal.email
+
+	const appointmentId = finalizeResult?.appointmentId ?? project?.appointmentId ?? null
+	const documentFileId = finalizeResult?.documentFileId ?? project?.documentFileId ?? null
+
+	const enpSignCompletion = useIenEnpSignCompletion(appointmentId, documentFileId)
+	const appointmentQ = useAppointmentQuery(appointmentId ?? undefined)
+
+	const meetingSignersQ = useListMeetingDocumentSignersQuery(
+		appointmentId ?? undefined,
+		documentFileId ?? undefined,
+		{
+			pollWhileSigning: linksSent && !project?.signingComplete,
+		}
+	)
+	const meetingSigners = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
+
+	const meetingPrincipal = meetingSigners?.signers.find(s => s.role === "principal")
+	const meetingNotary = meetingSigners?.signers.find(s => s.role === "notary")
+
+	const sessionStartedAtMs = React.useMemo(() => {
+		const raw = appointmentQ.data?.confirmedAt ?? appointmentQ.data?.createdAt
+		if (!raw) return null
+		const ms = new Date(raw).getTime()
+		return Number.isNaN(ms) ? null : ms
+	}, [appointmentQ.data?.confirmedAt, appointmentQ.data?.createdAt])
+	const enpSignedAtMs = meetingNotary?.signedAt ? new Date(meetingNotary.signedAt).getTime() : null
+	const enpSignedDuringSession =
+		sessionStartedAtMs !== null &&
+		enpSignedAtMs !== null &&
+		!Number.isNaN(enpSignedAtMs) &&
+		enpSignedAtMs >= sessionStartedAtMs
+
+	const principalSigned =
+		Boolean(project?.signatories?.find(s => s.role === "principal")?.signedAt) ||
+		Boolean(meetingPrincipal?.signedAt) ||
+		meetingPrincipal?.status === "signed"
+	const witnessSignatories = project?.signatories?.filter(s => s.role === "witness") ?? []
+	const witnessesSigned =
+		witnessSignatories.length === 0 ? true : witnessSignatories.every(s => Boolean(s.signedAt))
+	const enpSigned = isPreSigned
+		? enpSignCompletion.localEnpSigned ||
+			project?.signingComplete === true ||
+			(presignedUsesDoconchainSeal
+				? meetingNotary?.status === "signed" && enpSignedDuringSession
+				: meetingNotary?.status === "signed" ||
+					Boolean(project?.signatories?.find(s => s.role === "notary")?.signedAt))
+		: Boolean(project?.signatories?.find(s => s.role === "notary")?.signedAt) ||
+			Boolean(meetingNotary?.signedAt) ||
+			meetingNotary?.status === "signed"
+	const enpReadyToSign = isPreSigned
+		? linksSent && !enpSigned
+		: linksSent && principalSigned && witnessesSigned && !enpSigned
+	const signingComplete = isPreSigned
+		? enpSigned
+		: project?.status === "completed" ||
+			project?.signingComplete === true ||
+			meetingSigners?.completed === true
+	const notarizedPdfReady = Boolean(project?.notarizedPdfReady)
+	const canAccessNotarized = isPreSigned ? notarizedPdfReady : signingComplete
+	const documentSigningComplete = isPreSigned ? notarizedPdfReady : signingComplete
+
+	const onDocumentCompleteChangeRef = React.useRef(onDocumentCompleteChange)
+	onDocumentCompleteChangeRef.current = onDocumentCompleteChange
+	const lastReportedCompleteRef = React.useRef<boolean | null>(null)
+
+	React.useEffect(() => {
+		if (lastReportedCompleteRef.current === documentSigningComplete) return
+		lastReportedCompleteRef.current = documentSigningComplete
+		onDocumentCompleteChangeRef.current?.(projectId, documentSigningComplete)
+	}, [documentSigningComplete, projectId])
+
+	React.useEffect(() => {
+		if (!enpSignCompletion.localEnpSigned) return
+		void projectQ.refetch()
+		onStatusChange?.()
+	}, [enpSignCompletion.localEnpSigned, onStatusChange, projectQ])
+
+	React.useEffect(() => {
+		if (!linksSent) return
+		const needsPoll = isPreSigned ? !notarizedPdfReady : !signingComplete
+		if (!needsPoll) return
+
+		const refetch = () => {
+			void projectQ.refetch()
+			if (appointmentId && documentFileId) {
+				void meetingSignersQ.refetch()
+			}
+		}
+
+		const interval = setInterval(refetch, 3000)
+
+		const onFocus = () => {
+			refetch()
+		}
+		window.addEventListener("focus", onFocus)
+
+		return () => {
+			clearInterval(interval)
+			window.removeEventListener("focus", onFocus)
+		}
+	}, [
+		appointmentId,
+		documentFileId,
+		isPreSigned,
+		linksSent,
+		meetingSignersQ,
+		notarizedPdfReady,
+		projectQ,
+		signingComplete,
+	])
+
+	const principalSignUrl = React.useMemo(() => {
+		if (appointmentId && documentFileId) {
+			return (
+				finalizeResult?.clientSignDocumentUrl ??
+				buildIenPrincipalSignUrl(appointmentId, documentFileId)
+			)
+		}
+		return finalizeResult?.signDocumentUrl ?? finalizeResult?.clientSignDocumentUrl ?? ""
+	}, [appointmentId, documentFileId, finalizeResult])
+
+	const enpSignUrl = React.useMemo(() => {
+		if (appointmentId && documentFileId) {
+			return (
+				finalizeResult?.enpSignDocumentUrl ??
+				buildIenRoleSignUrl(appointmentId, documentFileId, "enp")
+			)
+		}
+		return finalizeResult?.enpSignDocumentUrl ?? ""
+	}, [appointmentId, documentFileId, finalizeResult])
+
+	const signerLinks = React.useMemo((): DocumentSignerLink[] => {
+		if (isPreSigned) return []
+		if (!linksSent || !principalSignUrl) return []
+
+		if (!appointmentId || !documentFileId) return []
+
+		const links: DocumentSignerLink[] = [
+			{
+				key: "principal",
+				role: "principal",
+				name: principalLabel || principal.email || "Principal",
+				signUrl: principalSignUrl,
+			},
+		]
+
+		const witnessStatuses = finalizeResult?.witnessSignerStatuses
+		if (witnessStatuses?.length) {
+			for (const witness of witnessStatuses) {
+				links.push({
+					key: `witness-${witness.email}`,
+					role: "witness",
+					name: witness.name || witness.email,
+					signUrl:
+						witness.signDocumentUrl ??
+						buildIenRoleSignUrl(appointmentId, documentFileId, "witness"),
+				})
+			}
+			return links
+		}
+
+		for (const witness of witnessesFromProject(project)) {
+			const name = [witness.firstName, witness.lastName].filter(Boolean).join(" ").trim()
+			links.push({
+				key: `witness-${witness.email}`,
+				role: "witness",
+				name: name || witness.email,
+				signUrl: buildIenRoleSignUrl(appointmentId, documentFileId, "witness"),
+			})
+		}
+
+		return links
+	}, [
+		appointmentId,
+		documentFileId,
+		finalizeResult,
+		isPreSigned,
+		linksSent,
+		principal.email,
+		principalLabel,
+		principalSignUrl,
+		project,
+	])
+
+	const signerSignedAtByEmail = React.useMemo(() => {
+		const rows = project?.signatories ?? []
+		return new Map(rows.map(s => [s.email.toLowerCase(), s.signedAt] as const))
+	}, [project?.signatories])
+
+	async function handleSaveWitnesses() {
+		if (!witnessesFormValid(witnesses)) {
+			toast.error("Complete every witness field (name and email) or remove the witness row.")
+			return
+		}
+
+		try {
+			await setWitnessesMutation.mutateAsync({
+				id: projectId,
+				witnesses: normalizedWitnessPayloads(witnesses),
+			})
+			setWitnessesDirty(false)
+			void projectQ.refetch()
+			onStatusChange?.()
+			if (plotDone) {
+				toast.success("Witnesses saved. Re-open the plotter to place witness signature fields.")
+			} else {
+				toast.success("Witnesses saved for this document.")
+			}
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not save witnesses for this document."))
+		}
+	}
+
+	async function handleSendSignLink() {
+		if (!plotDone) {
+			toast.error(
+				isPreSigned
+					? "Plot notary fields before creating the session."
+					: "Plot signature fields before sending signing links."
+			)
+			return
+		}
+		if (witnessesDirty) {
+			toast.error("Save witnesses for this document before sending signing links.")
+			return
+		}
+		if (linksSent) return
+
+		try {
+			if (!enpAlreadyAttested) {
+				await recordEnpAttestation.mutateAsync({
+					id: projectId,
+					role: "enp",
+					acknowledged: true,
+					notarizationType,
+				})
+			}
+
+			const result = (await finalizeMeeting.mutateAsync({
+				id: projectId,
+				scheduledAt: buildScheduledAtIso(meeting.date, meeting.time),
+				title: documentTitle.trim() || undefined,
+				notarizationType,
+				sessionMode: "in_person",
+				notes: meeting.notes.trim() || undefined,
+			})) as unknown as FinalizeResult
+
+			setFinalizeResult({
+				appointmentId: result.appointmentId,
+				documentFileId: result.documentFileId,
+				signDocumentUrl: result.signDocumentUrl,
+				clientSignDocumentUrl: result.clientSignDocumentUrl,
+				enpSignDocumentUrl: result.enpSignDocumentUrl,
+				witnessSignerStatuses: result.witnessSignerStatuses ?? [],
+			})
+			void projectQ.refetch()
+			onStatusChange?.()
+			if (isPreSigned) {
+				toast.success(
+					`Session created for document ${documentIndex}. You can now sign & seal as ENP.`
+				)
+			} else {
+				const witnessCount = result.witnessSignerStatuses?.length ?? 0
+				toast.success(
+					witnessCount > 0
+						? `Signing links sent to principal and ${witnessCount} witness${witnessCount === 1 ? "" : "es"} for document ${documentIndex}.`
+						: `Signing link sent for document ${documentIndex}.`
+				)
+			}
+		} catch (e) {
+			// This endpoint can partially succeed (e.g. appointment created + links ready) but still throw.
+			// If we detect that links are actually ready after a refetch, treat it as success to avoid
+			// forcing a second click.
+			try {
+				const refreshed = await projectQ.refetch()
+				const refreshedProject = refreshed.data as QuicksignProject | undefined
+				const appointmentId = refreshedProject?.appointmentId?.trim()
+				const documentFileId = refreshedProject?.documentFileId?.trim()
+				if (appointmentId && documentFileId) {
+					setFinalizeResult({
+						appointmentId,
+						documentFileId,
+						signDocumentUrl: buildIenPrincipalSignUrl(appointmentId, documentFileId),
+						clientSignDocumentUrl: buildIenPrincipalSignUrl(appointmentId, documentFileId),
+						enpSignDocumentUrl: buildIenRoleSignUrl(appointmentId, documentFileId, "enp"),
+						witnessSignerStatuses: [],
+					})
+					onStatusChange?.()
+					toast.success(
+						isPreSigned
+							? `Session is ready for document ${documentIndex}.`
+							: `Signing links are ready for document ${documentIndex}.`
+					)
+					return
+				}
+			} catch {
+				// ignore refetch errors; fall through to toast
+			}
+
+			const message = getOrpcMutationErrorMessage(e, "Could not send signing links.")
+			const displayMessage =
+				(e as { data?: { quicksign?: { code?: string } } })?.data?.quicksign?.code ===
+				"SIGNER_NOT_REGISTERED"
+					? "The principal email must match a registered client account."
+					: message
+			toast.error(displayMessage)
+		}
+	}
+
+	async function handleConfirmPlotDone() {
+		if (witnessesDirty) {
+			toast.error("Save witnesses before confirming plotting.")
+			return false
+		}
+		const ok = await plotting.handleConfirmPlotDone()
+		if (ok) onStatusChange?.()
+		return ok
+	}
+
+	async function handlePlotClick() {
+		if (witnessesDirty) {
+			toast.error("Save witnesses for this document before plotting.")
+			return
+		}
+		await plotting.handlePlotClick()
+	}
+
+	const sendLoading =
+		finalizeMeeting.isPending || recordEnpAttestation.isPending || setWitnessesMutation.isPending
+
+	React.useEffect(() => {
+		// Pre-signed: after plotting completes, immediately create the session so the ENP can sign & seal.
+		// This avoids an extra click ("Create session") and matches the intended presigned flow.
+		if (!isPreSigned) {
+			presignedAutoSessionRef.current = false
+			return
+		}
+		if (!plotDone || linksSent || sendLoading) return
+		if (presignedAutoSessionRef.current) return
+
+		presignedAutoSessionRef.current = true
+		void handleSendSignLink()
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: we only auto-trigger on state edge
+	}, [isPreSigned, plotDone, linksSent, sendLoading])
+
+	return (
+		<>
+			<div
+				className={cn(
+					"space-y-3 rounded-lg border p-3",
+					linksSent && "border-emerald-500/30 bg-emerald-500/5"
+				)}
+			>
+				<div className="flex flex-wrap items-start justify-between gap-2">
+					<div className="min-w-0 space-y-1">
+						<p className="text-sm leading-snug font-medium">
+							Document {documentIndex}
+							<span className="text-muted-foreground font-normal"> · </span>
+							{documentTitle}
+						</p>
+						<p className="text-muted-foreground text-[11px] leading-snug">
+							Principal: {principalLabel || "—"}
+							{principal.email ? ` (${principal.email})` : null}
+						</p>
+					</div>
+					<div className="flex flex-wrap gap-1.5">
+						{savedWitnessCount > 0 ? (
+							<Badge variant="outline" className="text-[10px] font-normal">
+								{savedWitnessCount} witness{savedWitnessCount === 1 ? "" : "es"}
+							</Badge>
+						) : null}
+						{plotDone ? (
+							<Badge variant="secondary" className="text-[10px] font-normal">
+								Plotted
+							</Badge>
+						) : null}
+						{linksSent && !enpSigned ? (
+							<Badge className="gap-1 text-[10px] font-normal">
+								<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
+								{isPreSigned ? "Session ready" : "Links sent"}
+							</Badge>
+						) : null}
+						{enpSigned ? (
+							<Badge className="gap-1 text-[10px] font-normal">
+								<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
+								ENP signed
+							</Badge>
+						) : null}
+					</div>
+				</div>
+
+				{witnessesAllowed && !isPreSigned ? (
+					<div className="space-y-2 rounded-md border border-dashed p-2.5">
+						<div className="flex items-center justify-between gap-2">
+							<p className="text-xs font-medium">Signers for this document</p>
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								className="h-7 text-[11px]"
+								disabled={signersLocked}
+								onClick={() => setWitnessesExpanded(open => !open)}
+							>
+								{witnessesExpanded ? "Hide" : "Add witnesses"}
+							</Button>
+						</div>
+
+						{witnessesExpanded ? (
+							<>
+								<QuicksignWitnessEditor
+									witnesses={witnesses}
+									disabled={signersLocked || setWitnessesMutation.isPending}
+									compact
+									onChange={next => {
+										setWitnesses(next)
+										setWitnessesDirty(true)
+									}}
+								/>
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									className="w-full sm:w-auto"
+									disabled={
+										signersLocked ||
+										setWitnessesMutation.isPending ||
+										!witnessesFormValid(witnesses)
+									}
+									onClick={() => void handleSaveWitnesses()}
+								>
+									{setWitnessesMutation.isPending && <Spinner className="mr-2" />}
+									Save witnesses
+								</Button>
+								{witnessesDirty ? (
+									<p className="text-muted-foreground text-[11px] leading-snug">
+										Save witnesses before plotting so their fields appear in the signature plotter.
+									</p>
+								) : null}
+							</>
+						) : (
+							<p className="text-muted-foreground text-[11px] leading-snug">
+								{savedWitnessCount > 0
+									? `${savedWitnessCount} witness${savedWitnessCount === 1 ? "" : "es"} saved for this document.`
+									: "No witnesses yet. Add them here if this document requires witness attestation."}
+							</p>
+						)}
+					</div>
+				) : null}
+
+				<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+					{!(isPreSigned && enpSigned) ? (
+						<Button
+							type="button"
+							size="sm"
+							variant={plotDone ? "outline" : "default"}
+							className="sm:flex-1"
+							disabled={!plotReady || plotting.isPlottingPending || sendLoading || witnessesDirty}
+							onClick={() => void handlePlotClick()}
+						>
+							{plotting.isPlottingPending && <Spinner className="mr-2" />}
+							{plotDone ? "Re-open plotter" : "Plot signature"}
+						</Button>
+					) : null}
+
+					{isPreSigned ? (
+						enpSigned ? (
+							<Button type="button" size="sm" variant="outline" className="sm:flex-1" disabled>
+								<HugeiconsIcon
+									icon={CheckmarkCircle02Icon}
+									className="mr-1.5 size-3.5"
+									strokeWidth={2}
+								/>
+								ENP signed
+							</Button>
+						) : linksSent && enpSignUrl && enpReadyToSign ? (
+							<Button
+								type="button"
+								size="sm"
+								variant="secondary"
+								className="sm:flex-1"
+								onClick={() => {
+									enpSignCompletion.openEnpSigningTab(enpSignUrl)
+								}}
+							>
+								Sign &amp; seal (ENP)
+							</Button>
+						) : (
+							<Button
+								type="button"
+								size="sm"
+								variant="secondary"
+								className="sm:flex-1"
+								disabled={!plotDone || sendLoading || witnessesDirty}
+								onClick={() => void handleSendSignLink()}
+							>
+								{sendLoading && <Spinner className="mr-2" />}
+								{sendLoading ? "Creating signing link…" : "Create signing link"}
+							</Button>
+						)
+					) : (
+						<Button
+							type="button"
+							size="sm"
+							variant="secondary"
+							className="sm:flex-1"
+							disabled={!plotDone || linksSent || sendLoading || witnessesDirty}
+							onClick={() => void handleSendSignLink()}
+						>
+							{sendLoading && <Spinner className="mr-2" />}
+							{linksSent ? "Links sent" : "Send sign links"}
+						</Button>
+					)}
+				</div>
+
+				{!isPreSigned && linksSent && signerLinks.length > 0 ? (
+					<div className="space-y-2.5 border-t pt-3">
+						<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+							Signing links for this document
+						</p>
+						{signerLinks.map(link => (
+							<div key={link.key} className="space-y-1.5">
+								{(() => {
+									const signedAt = signerSignedAtByEmail.get(
+										link.key === "principal"
+											? (principal.email || "").toLowerCase()
+											: link.key.replace(/^witness-/, "").toLowerCase()
+									)
+									const signed = Boolean(signedAt)
+
+									if (signed) {
+										return (
+											<div className="flex items-center justify-between gap-2 rounded-md border p-2.5">
+												<p className="text-xs font-medium">
+													{link.role === "principal" ? "Principal" : "Witness"}: {link.name}
+												</p>
+												<Badge className="gap-1 text-[10px] font-normal">
+													<HugeiconsIcon
+														icon={CheckmarkCircle02Icon}
+														className="size-3"
+														strokeWidth={2}
+													/>
+													Signed
+												</Badge>
+											</div>
+										)
+									}
+
+									return (
+										<>
+											<p className="text-xs font-medium">
+												{link.role === "principal" ? "Principal" : "Witness"}: {link.name}
+											</p>
+											<EnbPrincipalHandoffPanel
+												signUrl={link.signUrl}
+												principalLabel={link.name}
+												qrLabel={`QR code for ${link.name} to sign the document`}
+											/>
+										</>
+									)
+								})()}
+							</div>
+						))}
+						{enpSigned ? (
+							<div className="flex items-center justify-between gap-2 rounded-md border p-2.5">
+								<p className="text-xs font-medium">ENP (notary): You</p>
+								<Badge className="gap-1 text-[10px] font-normal">
+									<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
+									Signed
+								</Badge>
+							</div>
+						) : enpReadyToSign && enpSignUrl ? (
+							<div className="space-y-1.5">
+								<p className="text-xs font-medium">ENP (notary)</p>
+								<div className="flex flex-col gap-2 sm:flex-row">
+									<Button
+										type="button"
+										size="sm"
+										className="sm:flex-1"
+										onClick={() => {
+											window.open(enpSignUrl, "_blank", "noopener,noreferrer")
+										}}
+									>
+										Sign as notary (ENP)
+									</Button>
+									<Button
+										type="button"
+										size="sm"
+										variant="outline"
+										className="sm:w-auto"
+										onClick={() => {
+											navigator.clipboard
+												.writeText(enpSignUrl)
+												.then(() => toast.success("ENP signing link copied."))
+												.catch(() => toast.error("Could not copy the ENP signing link."))
+										}}
+									>
+										Copy link
+									</Button>
+								</div>
+								<p className="text-muted-foreground text-[11px] leading-snug">
+									Principal and witnesses have finished. You can now sign as ENP to apply the seal
+									and certificate.
+								</p>
+							</div>
+						) : linksSent ? (
+							<p className="text-muted-foreground text-[11px] leading-snug">
+								ENP signing unlocks after the principal{" "}
+								{savedWitnessCount > 0 ? "and all witnesses " : ""}
+								finish signing.
+							</p>
+						) : null}
+						{!signingComplete ? (
+							<p className="text-muted-foreground text-[11px] leading-snug">
+								Principal signs first, then witnesses (if any), then you as ENP. Each signer also
+								receives their link by email.
+							</p>
+						) : null}
+					</div>
+				) : null}
+
+				{isPreSigned && linksSent && enpSigned ? (
+					<div className="flex items-center justify-between gap-2 border-t pt-3">
+						<p className="text-xs font-medium">ENP (notary): You</p>
+						<Badge className="gap-1 text-[10px] font-normal">
+							<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
+							Signed
+						</Badge>
+					</div>
+				) : null}
+
+				{isPreSigned && enpSigned && !notarizedPdfReady ? (
+					<div className="text-muted-foreground flex items-center gap-2 border-t pt-3 text-xs">
+						<Spinner className="size-3.5" />
+						Preparing sealed notarized PDF…
+					</div>
+				) : null}
+
+				{canAccessNotarized && appointmentId && documentFileId ? (
+					<div className="space-y-2 border-t border-green-500/20 pt-3">
+						<QuicksignNotarizedPdfActions
+							quicksignProjectId={projectId}
+							appointmentId={appointmentId}
+							documentFileId={documentFileId}
+							documentTitle={documentTitle}
+							registrySynced={project?.registrySynced ?? false}
+							canAccessNotarized
+							isPreSigned={isPreSigned && !presignedUsesDoconchainSeal}
+						/>
+					</div>
+				) : null}
+			</div>
+
+			<SignConfirmDialog
+				open={enpSignCompletion.signConfirmOpen}
+				onOpenChange={enpSignCompletion.setSignConfirmOpen}
+				documentName={documentTitle}
+				isConfirming={enpSignCompletion.isConfirmingSign}
+				onConfirm={() => void enpSignCompletion.handleConfirmSignDone()}
+			/>
+
+			<PlotConfirmDialog
+				open={Boolean(plotting.plotConfirmOpen)}
+				onOpenChange={open => {
+					if (!open) plotting.setPlotConfirmOpen(false)
+				}}
+				documentName={documentTitle}
+				isConfirming={plotting.isConfirmingPlot}
+				onConfirm={() => void handleConfirmPlotDone()}
+			/>
+		</>
+	)
+}
