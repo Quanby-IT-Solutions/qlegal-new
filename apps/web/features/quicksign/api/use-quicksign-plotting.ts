@@ -7,7 +7,10 @@ import { toast } from "sonner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { ensureDoconchainPlotLinkForOpen } from "@/features/appointments/lib/ensure-doconchain-plot-link"
-import { extractDoconchainLink, extractPlotLink } from "@/features/appointments/lib/extract-doconchain-link"
+import {
+	extractDoconchainLink,
+	extractPlotLink,
+} from "@/features/appointments/lib/extract-doconchain-link"
 import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-plot-window"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap

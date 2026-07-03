@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { destroyQlegalSocket, getQlegalSocket } from "./ws-client"
+
 const { ioMock } = vi.hoisted(() => ({
 	ioMock: vi.fn(),
 }))
@@ -7,8 +9,6 @@ const { ioMock } = vi.hoisted(() => ({
 vi.mock("socket.io-client", () => ({
 	io: ioMock,
 }))
-
-import { destroyQlegalSocket, getQlegalSocket } from "./ws-client"
 
 describe("getQlegalSocket", () => {
 	afterEach(() => {

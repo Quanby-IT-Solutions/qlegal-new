@@ -101,9 +101,11 @@ describe("generateDoconchainPlotLink", () => {
 		const { generateDoconchainPlotLink, DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR } =
 			await import("./generate-plot-link")
 		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
-		const getEditDraftProjectLink = jest.fn().mockResolvedValue(
-			"https://stg-app.doconchain.com/UsUsEKnj8EzCVAF?token=abc&api_token=xyz&page=1&email=enp%40example.com&signer_role=Signer&api=true"
-		)
+		const getEditDraftProjectLink = jest
+			.fn()
+			.mockResolvedValue(
+				"https://stg-app.doconchain.com/UsUsEKnj8EzCVAF?token=abc&api_token=xyz&page=1&email=enp%40example.com&signer_role=Signer&api=true"
+			)
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),
 			getAccessToken,

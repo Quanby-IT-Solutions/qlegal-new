@@ -48,7 +48,11 @@ function parseRole(value: string | null): IenAttestationRole {
 
 const IEN_SIGN_REDIRECT_LOCK_MS = 60_000
 
-function ienSignRedirectLockKey(appointmentId: string, documentFileId: string, role: IenAttestationRole) {
+function ienSignRedirectLockKey(
+	appointmentId: string,
+	documentFileId: string,
+	role: IenAttestationRole
+) {
 	return `qlegal:ien-sign-redirect:${appointmentId}:${documentFileId}:${role}`
 }
 
