@@ -2503,7 +2503,9 @@ export class QuicksignService {
 		if (!row.plotCompletedAt) {
 			throwQuicksign(
 				"INVALID_STATE",
-				"Plot your notary signature fields before creating the session"
+				isPreSigned
+					? "Plot your notary signature fields before creating the session"
+					: "Plot signature fields for each signer before sending signing links"
 			)
 		}
 		const clientUserId = await this.resolveFinalizeClientUserId(row, signers)

@@ -40,19 +40,6 @@ export type ResolveIenReviewWizardStepOptions = {
 	persisted?: PersistedQuicksignSession | null
 }
 
-function multiDocReviewHasProgress(
-	project: QuicksignProject,
-	persisted?: PersistedQuicksignSession | null
-): boolean {
-	return (
-		Boolean(project.appointmentId) ||
-		Boolean(project.plotCompletedAt) ||
-		Boolean(project.doconchainProjectUuid?.trim()) ||
-		(persisted?.projectId === project.id &&
-			(persisted.step === "plot_fields" || persisted.step === "create_meeting"))
-	)
-}
-
 /** Authoritative step for IEN document-review flows — never upload/select_types. */
 export function resolveIenReviewWizardStep(
 	project: QuicksignProject,
@@ -64,7 +51,8 @@ export function resolveIenReviewWizardStep(
 	}
 
 	if (options?.multiDocReview === true) {
-		return multiDocReviewHasProgress(project, options.persisted) ? "plot_fields" : "assign_signer"
+		// Principal is preset from document review; witnesses are per document on the plot panel.
+		return "plot_fields"
 	}
 
 	if (project.appointmentId) return "create_meeting"
@@ -89,7 +77,34 @@ function coalesceIenReviewWizardStep(
 	if (signingMode === "pre_signed" && prevStep === "plot_fields") {
 		return canonical
 	}
-	return maxWizardStep(nextStep, prevStep)
+	if (
+		options?.multiDocReview === true &&
+		signingMode !== "pre_signed" &&
+		prevStep === "assign_signer"
+	) {
+		return "plot_fields"
+	}
+	const coalesced = maxWizardStep(nextStep, prevStep)
+
+	// Multi-doc live IEN: plot/send/sign per document on the plot panel — never create_meeting.
+	if (
+		options?.multiDocReview === true &&
+		signingMode !== "pre_signed" &&
+		coalesced === "create_meeting"
+	) {
+		return "plot_fields"
+	}
+
+	// Stale persisted create_meeting must not override the plot panel for multi-doc or pre-signed review.
+	if (
+		(options?.multiDocReview === true || signingMode === "pre_signed") &&
+		prevStep === "create_meeting" &&
+		canonical === "plot_fields"
+	) {
+		return "plot_fields"
+	}
+
+	return coalesced
 }
 
 function stepFromProject(project: QuicksignProject, ienFromReview: boolean): WizardStep {
