@@ -21,9 +21,13 @@ import { useAppointmentQuery } from "@/features/appointments/api/appointments.ho
 import {
 	useListQuicksignIenAttestationsQuery,
 	useRecordQuicksignIenAttestationMutation,
+	useResolveIenSignUrlMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
-import { useIenEnpSignCompletion } from "@/features/appointments/api/use-ien-enp-sign-completion"
+import {
+	clearEnpSignPending,
+	useIenEnpSignCompletion,
+} from "@/features/appointments/api/use-ien-enp-sign-completion"
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
@@ -132,6 +136,7 @@ export function IenReviewDocumentCard({
 	const [witnessesDirty, setWitnessesDirty] = React.useState(false)
 	const [witnessesExpanded, setWitnessesExpanded] = React.useState(false)
 	const presignedAutoSessionRef = React.useRef(false)
+	const presignedAutoSignRef = React.useRef(false)
 
 	const projectQ = useQuicksignProjectQuery(projectId)
 	const project = projectQ.data as QuicksignProject | undefined
@@ -139,6 +144,7 @@ export function IenReviewDocumentCard({
 	const finalizeMeeting = useFinalizeQuicksignMutation()
 	const setWitnessesMutation = useSetQuicksignWitnessesMutation()
 	const recordEnpAttestation = useRecordQuicksignIenAttestationMutation()
+	const resolveIenSignUrl = useResolveIenSignUrlMutation()
 
 	const ienAttestationsQ = useListQuicksignIenAttestationsQuery(projectId, {
 		enabled: Boolean(projectId) && !project?.appointmentId,
@@ -197,11 +203,25 @@ export function IenReviewDocumentCard({
 		return Number.isNaN(ms) ? null : ms
 	}, [appointmentQ.data?.confirmedAt, appointmentQ.data?.createdAt])
 	const enpSignedAtMs = meetingNotary?.signedAt ? new Date(meetingNotary.signedAt).getTime() : null
+	const plotCompletedAtMs = React.useMemo(() => {
+		const raw = meetingSigners?.plotCompletedAt ?? project?.plotCompletedAt
+		if (!raw) return null
+		const ms = new Date(raw).getTime()
+		return Number.isNaN(ms) ? null : ms
+	}, [meetingSigners?.plotCompletedAt, project?.plotCompletedAt])
 	const enpSignedDuringSession =
 		sessionStartedAtMs !== null &&
 		enpSignedAtMs !== null &&
 		!Number.isNaN(enpSignedAtMs) &&
 		enpSignedAtMs >= sessionStartedAtMs
+	const enpSignedAfterPlot =
+		plotCompletedAtMs !== null &&
+		enpSignedAtMs !== null &&
+		!Number.isNaN(enpSignedAtMs) &&
+		enpSignedAtMs >= plotCompletedAtMs
+	const enpSignedValidForPresignedSeal =
+		meetingNotary?.status === "signed" &&
+		(plotCompletedAtMs !== null ? enpSignedAfterPlot : enpSignedDuringSession)
 
 	const principalSigned =
 		Boolean(project?.signatories?.find(s => s.role === "principal")?.signedAt) ||
@@ -213,8 +233,9 @@ export function IenReviewDocumentCard({
 	const enpSigned = isPreSigned
 		? enpSignCompletion.localEnpSigned ||
 			project?.signingComplete === true ||
+			meetingSigners?.completed === true ||
 			(presignedUsesDoconchainSeal
-				? meetingNotary?.status === "signed" && enpSignedDuringSession
+				? enpSignedValidForPresignedSeal
 				: meetingNotary?.status === "signed" ||
 					Boolean(project?.signatories?.find(s => s.role === "notary")?.signedAt))
 		: Boolean(project?.signatories?.find(s => s.role === "notary")?.signedAt) ||
@@ -495,7 +516,30 @@ export function IenReviewDocumentCard({
 			toast.error("Save witnesses for this document before plotting.")
 			return
 		}
+		if (appointmentId && documentFileId) {
+			clearEnpSignPending(appointmentId, documentFileId)
+			enpSignCompletion.setSignConfirmOpen(false)
+		}
 		await plotting.handlePlotClick()
+	}
+
+	async function openPresignedEnpSignDirect() {
+		if (!appointmentId || !documentFileId || enpSigned) return
+		try {
+			const result = await resolveIenSignUrl.mutateAsync({
+				id: appointmentId,
+				documentFileId,
+				role: "enp",
+			})
+			const signUrl = result.signDocumentUrl?.trim()
+			if (!signUrl) {
+				toast.error("Notary signing link is not ready yet. Try again in a moment.")
+				return
+			}
+			enpSignCompletion.openEnpSigningTab(signUrl)
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not open notary signing."))
+		}
 	}
 
 	const sendLoading =
@@ -515,6 +559,17 @@ export function IenReviewDocumentCard({
 		void handleSendSignLink()
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: we only auto-trigger on state edge
 	}, [isPreSigned, plotDone, linksSent, sendLoading])
+
+	React.useEffect(() => {
+		// Pre-signed doc 2+: after plotting and session attach, open DocOnChain signing directly.
+		// Doc 1 still requires liveness + geolocation on the ien-sign page first.
+		if (!isPreSigned || documentIndex <= 1) return
+		if (!linksSent || !appointmentId || !documentFileId) return
+		if (enpSigned || presignedAutoSignRef.current) return
+		presignedAutoSignRef.current = true
+		void openPresignedEnpSignDirect()
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: auto-sign once per mount edge
+	}, [appointmentId, documentFileId, documentIndex, enpSigned, isPreSigned, linksSent])
 
 	return (
 		<>

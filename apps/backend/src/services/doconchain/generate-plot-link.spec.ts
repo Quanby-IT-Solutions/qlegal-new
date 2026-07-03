@@ -179,4 +179,36 @@ describe("mintPresignedDoconchainAccessLink", () => {
 		})
 		expect(dc.getSignLink).not.toHaveBeenCalled()
 	})
+
+	it("falls back to sign link when edit-draft returns 401 after plotting", async () => {
+		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
+		const getEditDraftProjectLink = jest
+			.fn()
+			.mockRejectedValue(
+				new Error('DC plot link 401: {"errors":[{"message":"E_UNAUTHORIZED_ACCESS"}]}')
+			)
+		const getSignLink = jest
+			.fn()
+			.mockResolvedValue(
+				"https://stg-app.doconchain.com/abc?token=abc&email=enp%40example.com&signer_role=Signer"
+			)
+		const dc = {
+			clearTokenCacheForEmail: jest.fn(),
+			getAccessToken,
+			getEditDraftProjectLink,
+			getSignLink,
+		}
+
+		const link = await mintPresignedDoconchainAccessLink(dc as never, {
+			projectUuid: "project-uuid",
+			enpEmail: "enp@example.com",
+		})
+
+		expect(getSignLink).toHaveBeenCalledWith({
+			token: "enp-token",
+			projectUuid: "project-uuid",
+			email: "enp@example.com",
+		})
+		expect(link).toContain("stg-app.doconchain.com")
+	})
 })

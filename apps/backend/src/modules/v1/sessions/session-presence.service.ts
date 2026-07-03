@@ -253,6 +253,27 @@ export async function isPresenceGateOpenForUser(
 	return state.gateOpen
 }
 
+/** True when this user has completed liveness + location at least once for the appointment. */
+export async function hasCapturedInPersonPresence(
+	userId: string,
+	appointmentId: string
+): Promise<boolean> {
+	const [row] = await db
+		.select({
+			livenessPassed: sessionPresenceCaptures.livenessPassed,
+			locationVerified: sessionPresenceCaptures.locationVerified,
+		})
+		.from(sessionPresenceCaptures)
+		.where(
+			and(
+				eq(sessionPresenceCaptures.appointmentId, appointmentId),
+				eq(sessionPresenceCaptures.userId, userId)
+			)
+		)
+		.limit(1)
+	return Boolean(row?.livenessPassed && row?.locationVerified)
+}
+
 @Injectable()
 export class SessionPresenceService {
 	private readonly log = new Logger(SessionPresenceService.name)
