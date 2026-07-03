@@ -40,6 +40,7 @@ describe("normalize", () => {
 		["t.i.w.a.l.a", "tiwala"],
 		["tíwala", "tiwala"],
 		["tiiiwala", "tiwala"],
+		["twala", "twala"],
 	])("normalizes %s to %s", (input, expected) => {
 		expect(normalize(input)).toBe(expected)
 	})
