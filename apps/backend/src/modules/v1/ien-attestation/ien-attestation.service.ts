@@ -29,7 +29,10 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { publicAppUrl } from "@/config/env.config"
 import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
-import { isPresenceGateOpenForUser, hasCapturedInPersonPresence } from "@/modules/v1/sessions/session-presence.service"
+import {
+	hasCapturedInPersonPresence,
+	isPresenceGateOpenForUser,
+} from "@/modules/v1/sessions/session-presence.service"
 
 type AppointmentRow = typeof appointments.$inferSelect
 

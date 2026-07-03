@@ -163,7 +163,10 @@ export class DoconchainProjectProvisionService {
 				return uuid
 			}
 
-			const apiIntegrated = await this.dc.readProjectApiIntegrationFlag({ token, projectUuid: uuid })
+			const apiIntegrated = await this.dc.readProjectApiIntegrationFlag({
+				token,
+				projectUuid: uuid,
+			})
 			if (apiIntegrated !== false) {
 				if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
 					this.log.warn(`DC PROJECT (sensitive) ${args.logContext} uuid=${uuid} email=${enp.email}`)

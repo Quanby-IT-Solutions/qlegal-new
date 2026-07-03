@@ -113,9 +113,7 @@ export function useIenEnpSignCompletion(
 				  }
 				| undefined
 
-			const notarySigned = result?.signers?.some(
-				s => s.role === "notary" && s.status === "signed"
-			)
+			const notarySigned = result?.signers?.some(s => s.role === "notary" && s.status === "signed")
 
 			if (result?.completed || notarySigned) {
 				clearEnpSignPending(meetingId, documentId)
@@ -129,7 +127,14 @@ export function useIenEnpSignCompletion(
 		}
 
 		setSignConfirmOpen(true)
-	}, [clearSignWatchers, documentId, meetingId, queryClient, refetchDocumentSigners, setSignConfirmOpen])
+	}, [
+		clearSignWatchers,
+		documentId,
+		meetingId,
+		queryClient,
+		refetchDocumentSigners,
+		setSignConfirmOpen,
+	])
 
 	const openEnpSigningTab = React.useCallback(
 		(signUrl: string) => {
@@ -156,7 +161,7 @@ export function useIenEnpSignCompletion(
 			signPopupWindowRef.current = tab
 			signPopupOpenedAtRef.current = Date.now()
 
-			const onSignTabMaybeClosed = () => tryOpenSignConfirmDialog()
+			const onSignTabMaybeClosed = () => void tryOpenSignConfirmDialog()
 			signPollIntervalRef.current = setInterval(onSignTabMaybeClosed, POLL_MS)
 
 			const onFocus = () => onSignTabMaybeClosed()
