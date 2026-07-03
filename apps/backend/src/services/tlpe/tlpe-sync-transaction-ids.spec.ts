@@ -1,6 +1,7 @@
 import {
 	resolveTlpeCheckoutExternalId,
 	resolveTlpeSyncTransactionIds,
+	resolveTlpeUndoTransactionId,
 } from "./tlpe-sync-transaction-ids"
 
 describe("resolveTlpeCheckoutExternalId", () => {
@@ -44,5 +45,15 @@ describe("resolveTlpeSyncTransactionIds", () => {
 				metadata: { merchantReferenceId: "intent-1" },
 			})
 		).toEqual([])
+	})
+
+	it("uses tlpeTransactionId from metadata for undo when external id is missing", () => {
+		expect(
+			resolveTlpeUndoTransactionId({
+				externalId: null,
+				intentId: "intent-1",
+				metadata: { tlpeTransactionId: "260618025336MPV1496" },
+			})
+		).toBe("260618025336MPV1496")
 	})
 })

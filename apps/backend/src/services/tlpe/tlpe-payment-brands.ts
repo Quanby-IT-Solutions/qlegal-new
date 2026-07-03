@@ -11,6 +11,7 @@ export type TlpeBrandCheckoutProcess =
 	| "ewallet_redirect"
 	| "card_checkout"
 	| "easy_payment_link_selector"
+	| "visa_click_to_pay"
 
 export interface TlpePaymentBrandWithProcess {
 	code: string
