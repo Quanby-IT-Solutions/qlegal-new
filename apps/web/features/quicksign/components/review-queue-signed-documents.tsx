@@ -72,8 +72,13 @@ function ReviewQueueSignedDocumentRow({
 	const enpSigner = signersResult?.signers.find(s => s.role === "notary")
 	const appointmentQ = useAppointmentQuery(project?.appointmentId ?? undefined)
 	const sessionStartedAtMs = React.useMemo(() => {
-		const apt = appointmentQ.data
-		const raw = apt?.confirmedAt ?? apt?.createdAt
+		const apt = (appointmentQ.data ?? {}) as Record<string, unknown>
+		const raw =
+			typeof apt.confirmedAt === "string"
+				? apt.confirmedAt
+				: typeof apt.createdAt === "string"
+					? apt.createdAt
+					: null
 		if (!raw) return null
 		const ms = new Date(raw).getTime()
 		return Number.isNaN(ms) ? null : ms

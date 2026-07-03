@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import type { CtcPaymentStatus, MeetingPaymentBrands, TlpePaymentBrand } from "@repo/contracts"
 
 import { buttonVariants } from "@/core/components/ui/button"
+import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import {
@@ -181,9 +182,16 @@ export function CtcPaymentPanel({
 
 	if (paid) {
 		return (
-			<p className="text-xs font-medium text-emerald-600">
-				Payment complete{activeBrandLabel ? ` · ${activeBrandLabel}` : ""}
-			</p>
+			<div className="space-y-2">
+				<p className="text-xs font-medium text-emerald-600">
+					Payment complete{activeBrandLabel ? ` · ${activeBrandLabel}` : ""}
+				</p>
+				<PaymentSettlementHint
+					settlementStatus={status?.settlementStatus}
+					settlementDueAt={status?.settlementDueAt}
+					settledAt={status?.settledAt}
+				/>
+			</div>
 		)
 	}
 

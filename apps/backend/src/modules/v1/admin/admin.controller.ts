@@ -170,6 +170,40 @@ export class AdminController {
 		})
 	}
 
+	@Implement(v1.admin.listRefundRequests)
+	async listRefundRequests() {
+		return implement(v1.admin.listRefundRequests).handler(async ({ input }) => {
+			return this.service.listRefundRequests(input.status)
+		})
+	}
+
+	@Implement(v1.admin.approveRefundRequest)
+	async approveRefundRequest(@Session() session: UserSession) {
+		return implement(v1.admin.approveRefundRequest).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.approveRefundRequest(input.requestId, actorId)
+		})
+	}
+
+	@Implement(v1.admin.rejectRefundRequest)
+	async rejectRefundRequest(@Session() session: UserSession) {
+		return implement(v1.admin.rejectRefundRequest).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.rejectRefundRequest(input.requestId, input.reason, actorId)
+		})
+	}
+
+	@Implement(v1.admin.refundPayment)
+	async refundPayment(@Session() session: UserSession) {
+		return implement(v1.admin.refundPayment).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.refundPayment(input.paymentIntentId, input.reason, actorId)
+		})
+	}
+
 	@Implement(v1.admin.listSubOrgs)
 	async listSubOrgs(@Req() req: Request) {
 		return implement(v1.admin.listSubOrgs).handler(async () => {

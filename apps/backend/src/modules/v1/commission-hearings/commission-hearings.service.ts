@@ -25,6 +25,10 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Outputs } from "@/config/contract-types"
 import { EventsService } from "@/modules/v1/events/events.service"
+import {
+	buildPaymentCaptureUpdate,
+	settlementFieldsForApi,
+} from "@/modules/v1/payments/lib/payment-settlement"
 import { hasRecentAllowedLocationAudit } from "@/modules/v1/sessions/location-verification.service"
 
 import { assertCommissionHearingAdminRole } from "./lib/assert-commission-hearing-admin"
@@ -560,15 +564,14 @@ export class CommissionHearingsService {
 		if (succeeded) return this.shapeHearingPaymentStatus(row.id, true, succeeded)
 
 		const now = new Date()
+		const capture = buildPaymentCaptureUpdate({ provider: "hitpay" })
 		const active = await this.findActiveHearingPaymentIntent(row.id)
 		let finalIntent = active
 		if (active) {
 			const [updated] = await db
 				.update(paymentIntents)
 				.set({
-					status: "succeeded",
-					paidAt: now,
-					updatedAt: now,
+					...capture,
 					metadata: {
 						...(typeof active.metadata === "object" && active.metadata
 							? (active.metadata as Record<string, unknown>)
@@ -587,14 +590,12 @@ export class CommissionHearingsService {
 					hearingRoomId: row.id,
 					amount: HEARING_FEE_PHP,
 					currency: "PHP",
-					status: "succeeded",
-					paidAt: now,
+					...capture,
 					description: "Commission hearing fee (sandbox simulated)",
 					purpose: "commission_hearing",
 					provider: "hitpay",
 					metadata: { simulatedSandbox: true },
 					createdAt: now,
-					updatedAt: now,
 				})
 				.returning()
 			finalIntent = inserted ?? null
@@ -994,6 +995,7 @@ export class CommissionHearingsService {
 			checkoutUrl: paid ? null : meta.checkoutUrl,
 			sandboxTestMode: hitpayDevSandboxTestEnabled(),
 			paidAt: intent?.paidAt?.toISOString() ?? null,
+			...settlementFieldsForApi(intent),
 		}
 	}
 
@@ -1041,12 +1043,11 @@ export class CommissionHearingsService {
 			}
 
 			const now = new Date()
+			const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
 			const [updated] = await db
 				.update(paymentIntents)
 				.set({
-					status: "succeeded",
-					paidAt: now,
-					updatedAt: now,
+					...capture,
 					...(remote.id && !intent.externalId ? { externalId: remote.id } : {}),
 				})
 				.where(eq(paymentIntents.id, intent.id))

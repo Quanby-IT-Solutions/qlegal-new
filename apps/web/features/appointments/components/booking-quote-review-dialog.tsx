@@ -21,12 +21,15 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	useAcceptBookingQuoteMutation,
 	useAppointmentQuery,
+	useAppointmentStatusMutation,
 	useDeclineBookingQuoteMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
+import { appointmentCancelledToastMessage } from "@/features/appointments/lib/appointment-refund-status"
 
 import { BookingQuotePaymentDialog } from "./booking-quote-payment-dialog"
+import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 
 interface BookingQuoteReviewDialogProps {
 	appointment: Appointment | null
@@ -75,12 +78,14 @@ export function BookingQuoteReviewDialog({
 }: BookingQuoteReviewDialogProps) {
 	const acceptQuote = useAcceptBookingQuoteMutation()
 	const declineQuote = useDeclineBookingQuoteMutation()
+	const cancelAppointment = useAppointmentStatusMutation()
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const aptQ = useAppointmentQuery(open ? appointment?.id : undefined)
 	const liveAppointment = (aptQ.data as Appointment | undefined) ?? appointment
 	const [declineReason, setDeclineReason] = React.useState("")
 	const [mode, setMode] = React.useState<"review" | "decline">("review")
 	const [paymentOpen, setPaymentOpen] = React.useState(false)
+	const [cancelOpen, setCancelOpen] = React.useState(false)
 
 	const attachments = attachmentsQ.data as AppointmentAttachment[] | undefined
 	const quotedLines =
@@ -103,6 +108,7 @@ export function BookingQuoteReviewDialog({
 			setDeclineReason("")
 			setMode("review")
 			setPaymentOpen(false)
+			setCancelOpen(false)
 			return
 		}
 		if (openPaymentInitially && feeRequired) {
@@ -153,6 +159,24 @@ export function BookingQuoteReviewDialog({
 	function handlePaymentConfirmed() {
 		onOpenChange(false)
 		onResponded?.()
+	}
+
+	function handleCancelConfirm() {
+		if (!appointment || cancelAppointment.isPending) return
+		cancelAppointment.mutate(
+			{ id: appointment.id, status: "cancelled" },
+			{
+				onSuccess: appointment => {
+					toast.success(appointmentCancelledToastMessage(appointment.refundRequestStatus))
+					setCancelOpen(false)
+					onOpenChange(false)
+					onResponded?.()
+				},
+				onError: err => {
+					toast.error(getOrpcMutationErrorMessage(err, "Could not cancel appointment"))
+				},
+			}
+		)
 	}
 
 	return (
@@ -219,10 +243,20 @@ export function BookingQuoteReviewDialog({
 								<p className="text-sm font-semibold">Total: {formatFeePhp(quoteTotalPhp)}</p>
 							) : null}
 
-							<DialogFooter className="gap-2 sm:justify-between">
-								<Button type="button" variant="outline" onClick={() => setMode("decline")}>
-									Decline
-								</Button>
+							<DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
+								<div className="flex flex-wrap gap-2">
+									<Button type="button" variant="outline" onClick={() => setMode("decline")}>
+										Decline
+									</Button>
+									<Button
+										type="button"
+										variant="ghost"
+										className="text-destructive hover:text-destructive"
+										onClick={() => setCancelOpen(true)}
+									>
+										Cancel appointment
+									</Button>
+								</div>
 								{feeRequired ? (
 									<Button type="button" onClick={() => setPaymentOpen(true)}>
 										Pay now
@@ -271,6 +305,14 @@ export function BookingQuoteReviewDialog({
 					onConfirmed={handlePaymentConfirmed}
 				/>
 			) : null}
+
+			<CancelAppointmentDialog
+				open={cancelOpen}
+				onOpenChange={setCancelOpen}
+				appointmentTitle={appointment?.title}
+				onConfirm={handleCancelConfirm}
+				isPending={cancelAppointment.isPending}
+			/>
 		</>
 	)
 }

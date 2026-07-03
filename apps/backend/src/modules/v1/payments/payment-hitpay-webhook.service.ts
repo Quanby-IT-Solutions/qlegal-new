@@ -6,6 +6,7 @@ import { appointments, commissionHearingRooms, paymentIntents } from "@repo/db/s
 import { HitpayService } from "@/services/hitpay/hitpay.service"
 import { db } from "@/common/database/database.client"
 
+import { buildPaymentCaptureUpdate } from "./lib/payment-settlement"
 import { EventsService } from "../events/events.service"
 
 interface HitpayWebhookPayload {
@@ -82,12 +83,11 @@ export class PaymentHitpayWebhookService {
 		if (intent.status === "succeeded") return
 
 		const now = new Date()
+		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
 		await db
 			.update(paymentIntents)
 			.set({
-				status: "succeeded",
-				paidAt: now,
-				updatedAt: now,
+				...capture,
 				...(hitpayId && !intent.externalId ? { externalId: hitpayId } : {}),
 			})
 			.where(eq(paymentIntents.id, intent.id))
