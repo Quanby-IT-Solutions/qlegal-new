@@ -104,7 +104,10 @@ describe("MessagesService content filtering", () => {
 				content: "try tiwala",
 				type: "text",
 			})
-		).rejects.toMatchObject({ code: "MESSAGE_BLOCKED" })
+		).rejects.toMatchObject({
+			code: "FORBIDDEN",
+			data: { code: "MESSAGE_BLOCKED", blocked: ["tiwala"] },
+		})
 
 		expect(mockDb.insert).not.toHaveBeenCalled()
 	})
