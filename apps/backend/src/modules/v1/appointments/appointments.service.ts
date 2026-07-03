@@ -53,6 +53,7 @@ import {
 	fileObjects,
 	meetingSignatureRequests,
 	paymentIntents,
+	paymentRefundRequests,
 	quicksignProjects,
 	quicksignSigners,
 	registryActs,
@@ -76,6 +77,12 @@ import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
 import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
 import { resolveTlpeCheckoutExternalId } from "@/services/tlpe/tlpe-sync-transaction-ids"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
+import {
+	isVisaClickToPaySelection,
+	VISA_CLICK_TO_PAY_CODE,
+	VISA_CLICK_TO_PAY_LABEL,
+} from "@/services/visa-src/visa-click-to-pay-brand"
+import { VisaSrcService } from "@/services/visa-src/visa-src.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
@@ -88,6 +95,11 @@ import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-r
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
+import {
+	buildPaymentCaptureUpdate,
+	settlementFieldsForApi,
+} from "../payments/lib/payment-settlement"
+import { PaymentRefundService } from "../payments/payment-refund.service"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { RegistryService } from "../registry/registry.service"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
@@ -97,8 +109,12 @@ import {
 	bookingQuoteRequiresOnlinePayment,
 } from "./lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
+import { resolveDocumentReviewQuoteNotarialFeePhp } from "./lib/document-review-quote-session-fees"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
-import { computeMeetingPaymentBreakdown } from "./lib/meeting-payment-breakdown"
+import {
+	computeCashMeetingPaymentBreakdown,
+	computeMeetingPaymentBreakdown,
+} from "./lib/meeting-payment-breakdown"
 import {
 	getMeetingPaymentProvider,
 	isMeetingPaymentProviderConfigured,
@@ -183,6 +199,8 @@ export class AppointmentsService {
 		private readonly doconchainProvision: DoconchainProjectProvisionService,
 		private readonly hitpay: HitpayService,
 		private readonly tlpe: TlpeService,
+		private readonly visaSrc: VisaSrcService,
+		private readonly paymentRefunds: PaymentRefundService,
 		@Inject(forwardRef(() => getSessionsService()))
 		private readonly sessions: SessionsService,
 		@Inject(forwardRef(() => getMeetingEnbSigningService()))
@@ -685,10 +703,9 @@ export class AppointmentsService {
 				.where(
 					and(
 						inArray(meetingSignatureRequests.appointmentId, appointmentIds),
-						inArray(
-							meetingSignatureRequests.documentFileObjectId,
-							[...new Set(pendingRows.map(r => r.documentFileId))]
-						)
+						inArray(meetingSignatureRequests.documentFileObjectId, [
+							...new Set(pendingRows.map(r => r.documentFileId)),
+						])
 					)
 				),
 			this.loadDisplayNames(enpIds),
@@ -2226,17 +2243,26 @@ export class AppointmentsService {
 		for (const r of rows) {
 			if (typeof r.feePhp === "number" && r.feePhp > 0) total += Math.floor(r.feePhp)
 		}
-		return total
+		if (total > 0) return total
+
+		return resolveDocumentReviewQuoteNotarialFeePhp(appointmentId)
 	}
 
 	private async resolveMeetingPaymentFees(
 		appointmentId: string,
-		paymentBrandLabel?: string | null
+		paymentBrandLabel?: string | null,
+		bookingPaymentMethod?: "cash" | "online" | null
 	): Promise<{
 		notarialFeePhp: number
 		breakdown: MeetingFeeBreakdown
 	}> {
 		const notarialFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
+		if (bookingPaymentMethod === "cash") {
+			return {
+				notarialFeePhp,
+				breakdown: computeCashMeetingPaymentBreakdown(notarialFeePhp),
+			}
+		}
 		const breakdown = computeMeetingPaymentBreakdown(notarialFeePhp, { paymentBrandLabel })
 		return { notarialFeePhp, breakdown }
 	}
@@ -2277,21 +2303,31 @@ export class AppointmentsService {
 		qrCode: string | null
 		checkoutUrl: string | null
 		paymentBrandLabel: string | null
+		visaSrcCheckout: ReturnType<VisaSrcService["createCheckoutBootstrap"]> | null
 	} {
 		const meta = row.metadata
 		if (!meta || typeof meta !== "object")
-			return { qrCode: null, checkoutUrl: null, paymentBrandLabel: null }
+			return { qrCode: null, checkoutUrl: null, paymentBrandLabel: null, visaSrcCheckout: null }
 		const m = meta as Record<string, unknown>
 		const qrCode = typeof m.qrCode === "string" ? m.qrCode : null
 		const checkoutUrl = typeof m.checkoutUrl === "string" ? m.checkoutUrl : null
 		const paymentBrandLabel = typeof m.paymentBrandLabel === "string" ? m.paymentBrandLabel : null
-		return { qrCode, checkoutUrl, paymentBrandLabel }
+		const bootstrap = m.visaSrcBootstrap
+		const visaSrcCheckout =
+			bootstrap && typeof bootstrap === "object"
+				? (bootstrap as ReturnType<VisaSrcService["createCheckoutBootstrap"]>)
+				: null
+		return { qrCode, checkoutUrl, paymentBrandLabel, visaSrcCheckout }
 	}
 
 	private intentPaymentProvider(
 		intent: typeof paymentIntents.$inferSelect | null
 	): MeetingPaymentProviderName {
-		if (intent?.provider === "hitpay" || intent?.provider === "tlpe") {
+		if (
+			intent?.provider === "hitpay" ||
+			intent?.provider === "tlpe" ||
+			intent?.provider === "visa_src"
+		) {
 			return intent.provider
 		}
 		return getMeetingPaymentProvider()
@@ -2316,17 +2352,32 @@ export class AppointmentsService {
 		return null
 	}
 
+	private meetingPaymentShapeContext(
+		row: Pick<typeof appointments.$inferSelect, "bookingPaymentMethod" | "status">
+	) {
+		return {
+			bookingPaymentMethod: row.bookingPaymentMethod ?? null,
+			appointmentStatus: row.status,
+		}
+	}
+
 	private shapeMeetingPaymentStatus(
 		appointmentId: string,
 		breakdown: MeetingFeeBreakdown,
-		intent: typeof paymentIntents.$inferSelect | null
+		intent: typeof paymentIntents.$inferSelect | null,
+		opts?: {
+			bookingPaymentMethod?: "cash" | "online" | null
+			appointmentStatus?: (typeof appointments.$inferSelect)["status"]
+		}
 	): MeetingPaymentStatus {
+		const isCashSettlement = opts?.bookingPaymentMethod === "cash"
 		const totalFeePhp = breakdown.totalPhp
 		const required = breakdown.notarialFeePhp > 0
-		const paid = !required || intent?.status === "succeeded"
+		const cashReceiptReady = isCashSettlement && opts?.appointmentStatus === "ended" && required
+		const paid = cashReceiptReady || !required || intent?.status === "succeeded"
 		const meta = intent
 			? this.meetingPaymentMetadata(intent)
-			: { qrCode: null, checkoutUrl: null, paymentBrandLabel: null }
+			: { qrCode: null, checkoutUrl: null, paymentBrandLabel: null, visaSrcCheckout: null }
 		const intentAmountPhp =
 			intent && typeof intent.amount === "number" ? Math.floor(intent.amount) : null
 		const qrStaleFinal =
@@ -2336,6 +2387,9 @@ export class AppointmentsService {
 			intentAmountPhp !== totalFeePhp &&
 			(intent.status === "pending" || intent.status === "processing")
 		const paymentProvider = this.intentPaymentProvider(intent)
+		const status = cashReceiptReady
+			? "succeeded"
+			: this.normalizeMeetingPaymentIntentStatus(intent?.status)
 
 		return {
 			appointmentId,
@@ -2344,14 +2398,17 @@ export class AppointmentsService {
 			breakdown,
 			paid,
 			paymentIntentId: intent?.id ?? null,
-			status: this.normalizeMeetingPaymentIntentStatus(intent?.status),
+			status,
 			qrCode: paid || qrStaleFinal ? null : meta.qrCode,
 			checkoutUrl: paid || qrStaleFinal ? null : meta.checkoutUrl,
 			qrStale: qrStaleFinal,
 			paymentProvider,
 			sandboxTestMode: paymentProvider === "hitpay" ? hitpayDevSandboxTestEnabled() : undefined,
 			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
-			selectedPaymentBrand: meta.paymentBrandLabel,
+			selectedPaymentBrand: isCashSettlement ? "Cash" : meta.paymentBrandLabel,
+			visaSrcCheckout: paymentProvider === "visa_src" && !paid ? meta.visaSrcCheckout : null,
+			...settlementFieldsForApi(intent),
+			bookingPaymentMethod: opts?.bookingPaymentMethod ?? null,
 		}
 	}
 
@@ -2391,12 +2448,11 @@ export class AppointmentsService {
 		if (!appointmentId) return intent
 
 		const now = new Date()
+		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
 		const [updated] = await db
 			.update(paymentIntents)
 			.set({
-				status: "succeeded",
-				paidAt: now,
-				updatedAt: now,
+				...capture,
 				...(hitpayId && !intent.externalId ? { externalId: hitpayId } : {}),
 			})
 			.where(eq(paymentIntents.id, intent.id))
@@ -2559,9 +2615,14 @@ export class AppointmentsService {
 					? this.meetingPaymentMetadata(active ?? succeeded!).paymentBrandLabel
 					: null
 			const paymentBrandLabel = previewBrand ?? intentBrand
-			const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId, paymentBrandLabel)
+			const paymentCtx = this.meetingPaymentShapeContext(row)
+			const { breakdown } = await this.resolveMeetingPaymentFees(
+				appointmentId,
+				paymentBrandLabel,
+				row.bookingPaymentMethod
+			)
 			if (succeeded) {
-				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded)
+				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, paymentCtx)
 			}
 			if (active) {
 				const synced = await this.trySyncMeetingPaymentFromRemote(active, {
@@ -2569,9 +2630,9 @@ export class AppointmentsService {
 					enpUserId: row.enpUserId,
 				})
 				const intent = synced ?? active
-				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent)
+				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
 			}
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null)
+			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx)
 		} catch (e) {
 			if (e instanceof ORPCError) throw e
 			const message = e instanceof Error ? e.message : String(e)
@@ -2627,7 +2688,11 @@ export class AppointmentsService {
 		}
 
 		try {
-			return await this.tlpe.listPaymentBrands()
+			const tlpeBrands = await this.tlpe.listPaymentBrands()
+			return {
+				...tlpeBrands,
+				brands: this.visaSrc.appendClickToPayBrand(tlpeBrands.brands),
+			}
 		} catch (e) {
 			const message = e instanceof Error ? e.message : "Could not load TLPE payment brands"
 			throw new ORPCError("BAD_GATEWAY", { message })
@@ -2659,7 +2724,8 @@ export class AppointmentsService {
 			})
 		}
 
-		return this.getSessionFeePaymentStatusForRow(row, paymentOptionCode)
+		const status = await this.getSessionFeePaymentStatusForRow(row, paymentOptionCode)
+		return status
 	}
 
 	async listBookingQuotePaymentBrands(
@@ -2695,7 +2761,11 @@ export class AppointmentsService {
 		}
 
 		try {
-			return await this.tlpe.listPaymentBrands()
+			const tlpeBrands = await this.tlpe.listPaymentBrands()
+			return {
+				...tlpeBrands,
+				brands: this.visaSrc.appendClickToPayBrand(tlpeBrands.brands),
+			}
 		} catch (e) {
 			const message = e instanceof Error ? e.message : "Could not load TLPE payment brands"
 			throw new ORPCError("BAD_GATEWAY", { message })
@@ -2714,6 +2784,377 @@ export class AppointmentsService {
 		})
 	}
 
+	private async assertBookingQuotePaymentClient(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<typeof appointments.$inferSelect> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (ctx.userId !== row.clientUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client for this appointment can pay session fees",
+			})
+		}
+		if (row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Payment is only available while a quote is open",
+			})
+		}
+		return row
+	}
+
+	async visaSrcIdentityLookup(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		email: string
+	): Promise<{ consumerPresent: boolean; idLookupSessionId?: string | null }> {
+		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
+		if (!this.visaSrc.isEnabled()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "Visa Click to Pay is not enabled on this server",
+			})
+		}
+
+		const result = await this.visaSrc.identityLookup({
+			identityType: "EMAIL_ADDRESS",
+			identityValue: email.trim(),
+		})
+		return {
+			consumerPresent: Boolean(result.consumerPresent ?? result.consumerPresent1),
+			idLookupSessionId: result.idLookupSessionId ?? null,
+		}
+	}
+
+	async visaSrcInitiateValidation(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		input: { email: string; idLookupSessionId?: string }
+	): Promise<{ idValidationSessionId: string | null; maskedValidationChannel?: string | null }> {
+		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
+		if (!this.visaSrc.isEnabled()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "Visa Click to Pay is not enabled on this server",
+			})
+		}
+
+		const result = await this.visaSrc.initiateIdentityValidation({
+			consumerIdentity: {
+				identityType: "EMAIL_ADDRESS",
+				identityValue: input.email.trim(),
+			},
+			idLookupSessionId: input.idLookupSessionId,
+		})
+		return {
+			idValidationSessionId: result.idValidationSessionId ?? null,
+			maskedValidationChannel: result.maskedValidationChannel?.maskedValidationChannel ?? null,
+		}
+	}
+
+	async visaSrcCompleteValidation(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		input: { idValidationSessionId: string; otp: string }
+	): Promise<{ idToken: string | null }> {
+		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
+		if (!this.visaSrc.isEnabled()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "Visa Click to Pay is not enabled on this server",
+			})
+		}
+
+		const result = await this.visaSrc.completeIdentityValidation({
+			idValidationSessionId: input.idValidationSessionId,
+			validationData: input.otp.trim(),
+		})
+		return { idToken: result.idToken ?? null }
+	}
+
+	async visaSrcPrepareProfile(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		input: { srcCorrelationId: string; idToken: string }
+	): Promise<{
+		srcCorrelationId: string
+		maskedCards: Array<{
+			srcDigitalCardId: string
+			panLastFour?: string
+			presentationName?: string
+		}>
+	}> {
+		const row = await this.assertBookingQuotePaymentClient(ctx, appointmentId)
+		if (!this.visaSrc.isEnabled()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "Visa Click to Pay is not enabled on this server",
+			})
+		}
+
+		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
+		if (!active || active.provider !== "visa_src") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Start Visa Click to Pay checkout before preparing a profile",
+			})
+		}
+
+		const [clientUser] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, row.clientUserId))
+			.limit(1)
+
+		const result = await this.visaSrc.prepareProfile({
+			srcCorrelationId: input.srcCorrelationId,
+			transactionAmountPhp: Math.floor(active.amount),
+			consumerEmail: clientUser?.email ?? undefined,
+			idToken: input.idToken,
+		})
+
+		const profile = result.profiles?.[0]
+		const maskedCards = (profile?.maskedCards ?? [])
+			.map(card => ({
+				srcDigitalCardId: card.srcDigitalCardId ?? "",
+				panLastFour: card.panLastFour,
+				presentationName:
+					card.digitalCardData?.presentationName ?? card.presentationName ?? undefined,
+			}))
+			.filter(card => card.srcDigitalCardId)
+
+		return {
+			srcCorrelationId: result.srcCorrelationId ?? input.srcCorrelationId,
+			maskedCards,
+		}
+	}
+
+	async visaSrcEnrollCard(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		input: {
+			intentId: string
+			srcCorrelationId: string
+			email: string
+			card: {
+				primaryAccountNumber: string
+				panExpirationMonth: string
+				panExpirationYear: string
+				cardSecurityCode: string
+				cardholderFullName: string
+			}
+			acceptedTerms: boolean
+		}
+	) {
+		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
+		if (!this.visaSrc.isEnabled()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "Visa Click to Pay is not enabled on this server",
+			})
+		}
+
+		const [intent] = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.id, input.intentId),
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.provider, "visa_src")
+				)
+			)
+			.limit(1)
+		if (!intent) {
+			throw new ORPCError("NOT_FOUND", { message: "Visa Click to Pay intent not found" })
+		}
+
+		const enrolled = await this.visaSrc.enrollCard({
+			srcCorrelationId: input.srcCorrelationId,
+			card: input.card,
+			consumer: { email: input.email.trim() },
+			acceptedTerms: input.acceptedTerms,
+		})
+
+		if (!enrolled.srcDigitalCardId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Visa did not return a digital card id after enrollment",
+			})
+		}
+
+		return {
+			srcDigitalCardId: enrolled.srcDigitalCardId,
+			panLastFour: enrolled.panLastFour,
+			presentationName: enrolled.presentationName,
+			pendingEvents: enrolled.pendingEvents,
+		}
+	}
+
+	async visaSrcCheckout(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		input: {
+			intentId: string
+			srcCorrelationId: string
+			srcDigitalCardId?: string
+			assuranceData?: Record<string, unknown>
+		}
+	) {
+		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
+		if (!this.visaSrc.isEnabled()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "Visa Click to Pay is not enabled on this server",
+			})
+		}
+
+		const [intent] = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.id, input.intentId),
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.provider, "visa_src")
+				)
+			)
+			.limit(1)
+		if (!intent) {
+			throw new ORPCError("NOT_FOUND", { message: "Visa Click to Pay intent not found" })
+		}
+
+		if (!input.srcDigitalCardId?.trim()) {
+			throw new ORPCError("BAD_REQUEST", { message: "srcDigitalCardId is required for checkout" })
+		}
+
+		const result = await this.visaSrc.executeCheckout({
+			srcCorrelationId: input.srcCorrelationId,
+			srcDigitalCardId: input.srcDigitalCardId,
+			amountPhp: Math.floor(intent.amount),
+			currency: intent.currency,
+			assuranceData: input.assuranceData,
+		})
+
+		return {
+			status: result.status,
+			stepUpAuth: result.stepUpAuth ?? null,
+			checkoutPayload: result.checkoutPayload,
+		}
+	}
+
+	async completeVisaSrcPayment(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		input: {
+			intentId: string
+			srcCorrelationId: string
+			checkoutPayload?: Record<string, unknown>
+			srcDigitalCardId?: string
+			maskedPanLastFour?: string
+			assuranceData?: Record<string, unknown>
+		}
+	): Promise<{
+		approved: boolean
+		paymentIntentId: string
+		status: CreateMeetingPaymentResult["status"]
+	}> {
+		const row = await this.assertBookingQuotePaymentClient(ctx, appointmentId)
+		if (!this.visaSrc.isEnabled()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "Visa Click to Pay is not enabled on this server",
+			})
+		}
+
+		const [intent] = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.id, input.intentId),
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session")
+				)
+			)
+			.limit(1)
+		if (!intent) {
+			throw new ORPCError("NOT_FOUND", { message: "Payment intent not found" })
+		}
+		if (intent.provider !== "visa_src") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Payment intent is not a Visa Click to Pay checkout",
+			})
+		}
+		if (intent.status === "succeeded") {
+			return { approved: true, paymentIntentId: intent.id, status: intent.status }
+		}
+		if (intent.status !== "pending" && intent.status !== "processing") {
+			throw new ORPCError("BAD_REQUEST", { message: "Payment intent is not open for completion" })
+		}
+
+		const outcome = await this.visaSrc.completePayment({
+			intentId: intent.id,
+			srcCorrelationId: input.srcCorrelationId,
+			checkoutPayload: input.checkoutPayload ?? {},
+			amountPhp: Math.floor(intent.amount),
+			currency: intent.currency,
+			srcDigitalCardId: input.srcDigitalCardId,
+			maskedPanLastFour: input.maskedPanLastFour,
+			assuranceData: input.assuranceData,
+		})
+
+		if (!outcome.approved) {
+			await db
+				.update(paymentIntents)
+				.set({ status: "failed", updatedAt: new Date() })
+				.where(eq(paymentIntents.id, intent.id))
+			throw new ORPCError("BAD_REQUEST", {
+				message: outcome.declineReason ?? "Visa Click to Pay authorization was declined",
+			})
+		}
+
+		const existingMeta =
+			intent.metadata && typeof intent.metadata === "object"
+				? (intent.metadata as Record<string, unknown>)
+				: {}
+		const now = new Date()
+		await db
+			.update(paymentIntents)
+			.set({
+				externalId: outcome.confirmationId ?? intent.externalId,
+				metadata: {
+					...existingMeta,
+					srcCorrelationId: input.srcCorrelationId,
+					...(input.srcDigitalCardId ? { srcDigitalCardId: input.srcDigitalCardId } : {}),
+					...(input.maskedPanLastFour ? { maskedPanLastFour: input.maskedPanLastFour } : {}),
+					...(outcome.authorizationCode ? { authorizationCode: outcome.authorizationCode } : {}),
+					...(outcome.confirmationId ? { confirmationId: outcome.confirmationId } : {}),
+					...(outcome.acquirerReference ? { acquirerReference: outcome.acquirerReference } : {}),
+				},
+				updatedAt: now,
+			})
+			.where(eq(paymentIntents.id, intent.id))
+
+		const capture = buildPaymentCaptureUpdate({ provider: "visa_src", now })
+		const [updated] = await db
+			.update(paymentIntents)
+			.set(capture)
+			.where(eq(paymentIntents.id, intent.id))
+			.returning()
+
+		const finalRow = await this.markMeetingPaymentIntentSucceeded(
+			updated ?? intent,
+			row.clientUserId,
+			row.enpUserId,
+			outcome.confirmationId ?? undefined
+		)
+
+		return {
+			approved: true,
+			paymentIntentId: finalRow.id,
+			status: finalRow.status as CreateMeetingPaymentResult["status"],
+		}
+	}
+
 	private async getSessionFeePaymentStatusForRow(
 		row: typeof appointments.$inferSelect,
 		paymentOptionCode?: string
@@ -2727,9 +3168,14 @@ export class AppointmentsService {
 				? this.meetingPaymentMetadata(active ?? succeeded!).paymentBrandLabel
 				: null
 		const paymentBrandLabel = previewBrand ?? intentBrand
-		const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId, paymentBrandLabel)
+		const paymentCtx = this.meetingPaymentShapeContext(row)
+		const { breakdown } = await this.resolveMeetingPaymentFees(
+			appointmentId,
+			paymentBrandLabel,
+			row.bookingPaymentMethod
+		)
 		if (succeeded) {
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded)
+			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, paymentCtx)
 		}
 		if (active) {
 			const synced = await this.trySyncMeetingPaymentFromRemote(active, {
@@ -2737,9 +3183,9 @@ export class AppointmentsService {
 				enpUserId: row.enpUserId,
 			})
 			const intent = synced ?? active
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent)
+			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
 		}
-		return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null)
+		return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx)
 	}
 
 	private async createSessionFeePayment(
@@ -2771,11 +3217,14 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", { message: opts.statusErrorMessage })
 		}
 
-		const provider = getMeetingPaymentProvider()
 		const explicitPreference = paymentOptionCode?.trim() || undefined
+		const visaClickToPay = isVisaClickToPaySelection(explicitPreference)
+		const provider = visaClickToPay ? ("visa_src" as const) : getMeetingPaymentProvider()
 		let paymentBrandLabel: string | null = null
 		let tlpeResolvedOption: Awaited<ReturnType<typeof resolveTlpePaymentOption>> = null
-		if (provider === "tlpe") {
+		if (visaClickToPay) {
+			paymentBrandLabel = VISA_CLICK_TO_PAY_LABEL
+		} else if (provider === "tlpe") {
 			if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: tlpeBrandUnavailableMessage(explicitPreference),
@@ -2808,7 +3257,18 @@ export class AppointmentsService {
 			return { ...shaped, paymentIntentId: existingPaid.id, status: existingPaid.status }
 		}
 
-		if (!isMeetingPaymentProviderConfigured(provider)) {
+		if (visaClickToPay) {
+			if (!this.visaSrc.isEnabled()) {
+				throw new ORPCError("SERVICE_UNAVAILABLE", {
+					message: "Visa Click to Pay is not enabled on this server",
+				})
+			}
+			if (!this.visaSrc.isConfigured() && !this.visaSrc.isDevSimulateEnabled()) {
+				throw new ORPCError("SERVICE_UNAVAILABLE", {
+					message: "Visa Click to Pay credentials are not configured on this server",
+				})
+			}
+		} else if (!isMeetingPaymentProviderConfigured(provider)) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
 				message: `${meetingPaymentProviderLabel(provider)} is not configured on this server`,
 			})
@@ -2853,6 +3313,41 @@ export class AppointmentsService {
 		}
 
 		try {
+			if (visaClickToPay) {
+				const bootstrap = this.visaSrc.createCheckoutBootstrap({
+					intentId: intent.id,
+					amountPhp: breakdown.totalPhp,
+					consumerEmail: clientUser?.email ?? null,
+					consumerName: clientUser?.name ?? null,
+				})
+
+				const [updated] = await db
+					.update(paymentIntents)
+					.set({
+						provider: "visa_src",
+						status: "processing",
+						metadata: {
+							feeBreakdown: breakdown,
+							merchantReferenceId: intent.id,
+							paymentOptionCode: VISA_CLICK_TO_PAY_CODE,
+							paymentBrandLabel: VISA_CLICK_TO_PAY_LABEL,
+							srcCorrelationId: bootstrap.srcCorrelationId,
+							visaSrcBootstrap: bootstrap,
+						},
+						updatedAt: new Date(),
+					})
+					.where(eq(paymentIntents.id, intent.id))
+					.returning()
+
+				const finalRow = updated ?? {
+					...intent,
+					provider: "visa_src" as const,
+					status: "processing" as const,
+				}
+				const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalRow)
+				return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
+			}
+
 			if (provider === "tlpe") {
 				const tlpeResult = await this.tlpe.createEasyPaymentLink({
 					amountPhp: breakdown.totalPhp,
@@ -2881,6 +3376,9 @@ export class AppointmentsService {
 							feeBreakdown: breakdown,
 							checkoutUrl: tlpeResult.link,
 							merchantReferenceId: intent.id,
+							...(tlpeResult.tlpeTransactionId
+								? { tlpeTransactionId: tlpeResult.tlpeTransactionId }
+								: {}),
 							paymentOptionCode: tlpeResolvedOption?.code ?? null,
 							paymentBrandLabel: tlpeResolvedOption?.value ?? null,
 						},
@@ -3079,9 +3577,9 @@ export class AppointmentsService {
 					message: "Only the client can cancel their appointment",
 				})
 			}
-			if (row.status !== "pending" && row.status !== "quote_sent") {
+			if (row.status !== "pending" && row.status !== "quote_sent" && row.status !== "confirmed") {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "Only pending or quote-sent appointments can be cancelled",
+					message: "Only pending, quote-sent, or confirmed appointments can be cancelled",
 				})
 			}
 		} else if (status === "in_session") {
@@ -3199,6 +3697,25 @@ export class AppointmentsService {
 			.returning()
 
 		if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
+
+		if (status === "cancelled") {
+			const succeeded = await this.findSucceededMeetingPaymentIntent(id)
+			if (succeeded?.provider === "tlpe") {
+				try {
+					await this.paymentRefunds.createRefundRequestForCancelledAppointment({
+						appointmentId: id,
+						clientUserId: row.clientUserId,
+						paymentIntent: succeeded,
+						appointmentStatusBeforeCancel: row.status as "pending" | "quote_sent" | "confirmed",
+					})
+				} catch (error) {
+					this.log.warn(
+						`Failed to create refund request for cancelled appointment ${id}`,
+						error as Error
+					)
+				}
+			}
+		}
 
 		if (status === "in_session") {
 			await this.sessions.ensureRoomForAppointment(id)
@@ -3627,6 +4144,8 @@ export class AppointmentsService {
 			feeTotals.map(row => [row.appointmentId, Math.max(0, Math.floor(Number(row.total) || 0))])
 		)
 
+		const refundStatusMap = await this.loadLatestRefundRequestStatusByAppointmentId(ids)
+
 		const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
 		const now = new Date()
 
@@ -3663,16 +4182,45 @@ export class AppointmentsService {
 				quoteNotes: row.quoteNotes,
 				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,
 				bookingPaymentMethod: row.bookingPaymentMethod ?? null,
+				confirmedAt: row.confirmedAt?.toISOString() ?? null,
 				documentsCount: countMap.get(row.id) ?? 0,
 				canStart,
 				canRejoin: computeCanRejoin(row.status),
 				enbSigningStatus: row.enbSigningStatus,
 				enbSigningStartedAt: row.enbSigningStartedAt?.toISOString() ?? null,
 				enbSigningCompletedAt: row.enbSigningCompletedAt?.toISOString() ?? null,
+				refundRequestStatus: refundStatusMap.get(row.id) ?? null,
 				createdAt: row.createdAt,
 				updatedAt: row.updatedAt,
 			}
 		})
+	}
+
+	private async loadLatestRefundRequestStatusByAppointmentId(
+		appointmentIds: string[]
+	): Promise<Map<string, (typeof paymentRefundRequests.$inferSelect)["status"]>> {
+		if (!appointmentIds.length) return new Map()
+
+		const rows = await db
+			.select({
+				appointmentId: paymentRefundRequests.appointmentId,
+				status: paymentRefundRequests.status,
+			})
+			.from(paymentRefundRequests)
+			.where(
+				and(
+					inArray(paymentRefundRequests.appointmentId, appointmentIds),
+					isNotNull(paymentRefundRequests.appointmentId)
+				)
+			)
+			.orderBy(desc(paymentRefundRequests.createdAt))
+
+		const map = new Map<string, (typeof paymentRefundRequests.$inferSelect)["status"]>()
+		for (const row of rows) {
+			if (!row.appointmentId || map.has(row.appointmentId)) continue
+			map.set(row.appointmentId, row.status)
+		}
+		return map
 	}
 
 	private async loadDisplayNames(userIds: string[]): Promise<Map<string, string>> {

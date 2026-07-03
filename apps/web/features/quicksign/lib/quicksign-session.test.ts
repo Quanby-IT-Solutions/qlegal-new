@@ -52,10 +52,22 @@ describe("resolveIenReviewWizardStep", () => {
 		expect(resolveIenReviewWizardStep(stubProject(), "pre_signed")).toBe("plot_fields")
 	})
 
-	it("routes pre-signed review with plot complete to create_meeting", () => {
+	it("routes pre-signed review with plot complete to plot_fields until appointment", () => {
 		expect(
 			resolveIenReviewWizardStep(
 				stubProject({ plotCompletedAt: "2026-01-01T00:00:00.000Z" }),
+				"pre_signed"
+			)
+		).toBe("plot_fields")
+	})
+
+	it("routes pre-signed review with plot and appointment to create_meeting", () => {
+		expect(
+			resolveIenReviewWizardStep(
+				stubProject({
+					plotCompletedAt: "2026-01-01T00:00:00.000Z",
+					appointmentId: "apt-1",
+				}),
 				"pre_signed"
 			)
 		).toBe("create_meeting")

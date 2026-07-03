@@ -35,7 +35,10 @@ import {
 	resolvePreSignedNotarySignedAt,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
-import { generateDoconchainPlotLink } from "@/services/doconchain/generate-plot-link"
+import {
+	generateDoconchainPlotLink,
+	mintPresignedDoconchainAccessLink,
+} from "@/services/doconchain/generate-plot-link"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildIenSigningTurnInviteEmail } from "@/services/email/ien-signing-turn-invite-email"
@@ -796,7 +799,10 @@ export class QuicksignService {
 
 		let viewerUrl: string
 		try {
-			viewerUrl = await this.mintPresignedDoconchainAccessLink(projectUuid, enpEmail)
+			viewerUrl = await mintPresignedDoconchainAccessLink(this.dc, {
+				projectUuid,
+				enpEmail,
+			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			throwQuicksign(
@@ -1161,6 +1167,29 @@ export class QuicksignService {
 				await ensurePlotSignersOnProject(activeUuid)
 				plotLink = await mintPlotLink(activeUuid)
 			}
+
+			const sanitizedForLog = (() => {
+				try {
+					const u = new URL(plotLink)
+					const hasApiTrue = u.searchParams.get("api") === "true"
+					const hasToken =
+						u.searchParams.has("token") ||
+						u.searchParams.has("api_token") ||
+						u.searchParams.has("apiToken")
+
+					// Never log token values.
+					u.searchParams.delete("token")
+					u.searchParams.delete("api_token")
+					u.searchParams.delete("apiToken")
+
+					return { url: u.toString(), hasApiTrue, hasToken }
+				} catch {
+					return { url: "(invalid url)", hasApiTrue: false, hasToken: false }
+				}
+			})()
+			this.log.log(
+				`DC plot link (quicksign) project=${activeUuid} hasApiTrue=${sanitizedForLog.hasApiTrue} hasToken=${sanitizedForLog.hasToken} url=${sanitizedForLog.url}`
+			)
 
 			return { plotLink, projectUuid: activeUuid }
 		} catch (e) {
@@ -2073,27 +2102,6 @@ export class QuicksignService {
 		return signers.find(s => s.role !== "witness" && s.role !== "notary")
 	}
 
-	/**
-	 * Pre-signed IEN: open DocOnChain project workspace (not `/link/generate` signing URL).
-	 * Signing links require a Signer role; seal completion uses the project `/link` endpoint.
-	 */
-	private async mintPresignedDoconchainAccessLink(
-		projectUuid: string,
-		enpEmail: string
-	): Promise<string> {
-		const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: true })
-		try {
-			return await this.dc.getEditDraftProjectLink({ token, projectUuid })
-		} catch (editLinkError) {
-			const editMsg = editLinkError instanceof Error ? editLinkError.message : String(editLinkError)
-			this.log.warn(
-				`Pre-signed DC project /link failed for ${projectUuid.slice(0, 8)}…: ${editMsg.slice(0, 200)}`
-			)
-		}
-
-		return this.dc.getSignLink({ token, projectUuid, email: enpEmail })
-	}
-
 	private getWitnessSigners(signers: SignerRow[]): SignerRow[] {
 		return signers.filter(s => s.role === "witness")
 	}
@@ -2624,40 +2632,40 @@ export class QuicksignService {
 				throwQuicksign("INVALID_STATE", "Add at least one signer before finalizing")
 			}
 			if (row.appointmentId) {
-			if (input.sessionMode === "in_person") {
-				const sharedAppointmentId = await this.resolveReviewQueueSharedAppointmentId(row.id)
-				if (sharedAppointmentId && sharedAppointmentId === row.appointmentId) {
-					if (row.signingMode !== "pre_signed" && !row.plotCompletedAt) {
-						throwQuicksign(
-							"INVALID_STATE",
-							"Plot signature fields for each signer before sending signing links"
+				if (input.sessionMode === "in_person") {
+					const sharedAppointmentId = await this.resolveReviewQueueSharedAppointmentId(row.id)
+					if (sharedAppointmentId && sharedAppointmentId === row.appointmentId) {
+						if (row.signingMode !== "pre_signed" && !row.plotCompletedAt) {
+							throwQuicksign(
+								"INVALID_STATE",
+								"Plot signature fields for each signer before sending signing links"
+							)
+						}
+						if (row.signingMode !== "pre_signed") {
+							await this.ienAttestation.assertEnpAttestationBeforeFinalize(row.id, ctx.userId)
+						}
+						return this.finalizeProjectOnSharedReviewQueueAppointment(
+							ctx,
+							row,
+							signers,
+							input,
+							sharedAppointmentId
 						)
 					}
-					if (row.signingMode !== "pre_signed") {
-						await this.ienAttestation.assertEnpAttestationBeforeFinalize(row.id, ctx.userId)
-					}
-					return this.finalizeProjectOnSharedReviewQueueAppointment(
-						ctx,
-						row,
-						signers,
-						input,
-						sharedAppointmentId
-					)
 				}
-			}
 
-			const [linkedApt] = await db
-				.select({ clientUserId: appointments.clientUserId })
-				.from(appointments)
-				.where(eq(appointments.id, row.appointmentId))
-				.limit(1)
-			await this.meetingSigners.ensureMeetingSignatureRequestsForQuicksignDocument(
-				row.appointmentId,
-				row.documentFileObjectId,
-				ctx.userId,
-				linkedApt?.clientUserId ?? null
-			)
-			return this.buildFinalizeResponseForLinkedProject(ctx, row, signers)
+				const [linkedApt] = await db
+					.select({ clientUserId: appointments.clientUserId })
+					.from(appointments)
+					.where(eq(appointments.id, row.appointmentId))
+					.limit(1)
+				await this.meetingSigners.ensureMeetingSignatureRequestsForQuicksignDocument(
+					row.appointmentId,
+					row.documentFileObjectId,
+					ctx.userId,
+					linkedApt?.clientUserId ?? null
+				)
+				return this.buildFinalizeResponseForLinkedProject(ctx, row, signers)
 			}
 			if (!row.doconchainProjectUuid?.trim()) {
 				throwQuicksign("INVALID_STATE", "E-sign project is not ready yet")
@@ -2678,228 +2686,230 @@ export class QuicksignService {
 				await this.ienAttestation.assertEnpAttestationBeforeFinalize(row.id, ctx.userId)
 			}
 
-		const sharedAppointmentId =
-			input.sessionMode === "in_person" && !row.appointmentId
-				? await this.resolveReviewQueueSharedAppointmentId(row.id)
+			const sharedAppointmentId =
+				input.sessionMode === "in_person" && !row.appointmentId
+					? await this.resolveReviewQueueSharedAppointmentId(row.id)
+					: null
+			if (sharedAppointmentId) {
+				return this.finalizeProjectOnSharedReviewQueueAppointment(
+					ctx,
+					row,
+					signers,
+					input,
+					sharedAppointmentId
+				)
+			}
+
+			const clientUserId = await this.resolveFinalizeClientUserId(row, signers, input.clientUserId)
+			const reviewClient = isPreSigned
+				? await this.resolveReviewClientContextForProject(row.id)
 				: null
-		if (sharedAppointmentId) {
-			return this.finalizeProjectOnSharedReviewQueueAppointment(
-				ctx,
-				row,
-				signers,
-				input,
-				sharedAppointmentId
-			)
-		}
 
-		const clientUserId = await this.resolveFinalizeClientUserId(row, signers, input.clientUserId)
-		const reviewClient = isPreSigned
-			? await this.resolveReviewClientContextForProject(row.id)
-			: null
+			const now = new Date()
+			const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : now
+			if (Number.isNaN(scheduledAt.getTime())) {
+				throw new ORPCError("BAD_REQUEST", { message: "scheduledAt must be a valid ISO datetime" })
+			}
+			const durationMinutes = input.durationMinutes ?? 60
+			const title = input.title?.trim() || row.title
+			const description =
+				[row.description, input.notes?.trim()].filter(Boolean).join("\n\n") || null
+			const projectUuid = row.doconchainProjectUuid.trim()
 
-		const now = new Date()
-		const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : now
-		if (Number.isNaN(scheduledAt.getTime())) {
-			throw new ORPCError("BAD_REQUEST", { message: "scheduledAt must be a valid ISO datetime" })
-		}
-		const durationMinutes = input.durationMinutes ?? 60
-		const title = input.title?.trim() || row.title
-		const description = [row.description, input.notes?.trim()].filter(Boolean).join("\n\n") || null
-		const projectUuid = row.doconchainProjectUuid.trim()
-
-		const [apt] = await db
-			.insert(appointments)
-			.values({
-				clientUserId,
-				enpUserId: ctx.userId,
-				title,
-				description,
-				status: "in_session",
-				scheduledAt,
-				durationMinutes,
-				kind: "quicksign",
-				notarizationType: input.notarizationType,
-				sessionMode: input.sessionMode,
-				confirmedAt: now,
-				canStart: true,
-				canRejoin: true,
-				createdAt: now,
-				updatedAt: now,
-			})
-			.returning()
-
-		if (!apt) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Appointment create failed" })
-
-		await db.insert(appointmentDocuments).values({
-			appointmentId: apt.id,
-			fileObjectId: row.documentFileObjectId,
-			displayName: title,
-			documentType: input.notarizationType,
-			createdAt: now,
-		})
-
-		const projectDocumentTypes = await db
-			.select({
-				enpDocumentTypeId: quicksignProjectDocumentTypes.enpDocumentTypeId,
-				pricePhpSnapshot: quicksignProjectDocumentTypes.pricePhpSnapshot,
-			})
-			.from(quicksignProjectDocumentTypes)
-			.where(eq(quicksignProjectDocumentTypes.projectId, row.id))
-
-		if (projectDocumentTypes.length) {
-			await db.insert(appointmentDocumentTypes).values(
-				projectDocumentTypes.map(t => ({
-					appointmentId: apt.id,
-					enpDocumentTypeId: t.enpDocumentTypeId,
-					pricePhpSnapshot: t.pricePhpSnapshot,
+			const [apt] = await db
+				.insert(appointments)
+				.values({
+					clientUserId,
+					enpUserId: ctx.userId,
+					title,
+					description,
+					status: "in_session",
+					scheduledAt,
+					durationMinutes,
+					kind: "quicksign",
+					notarizationType: input.notarizationType,
+					sessionMode: input.sessionMode,
+					confirmedAt: now,
+					canStart: true,
+					canRejoin: true,
 					createdAt: now,
-				}))
-			)
-		}
+					updatedAt: now,
+				})
+				.returning()
 
-		await db
-			.update(quicksignProjects)
-			.set({ appointmentId: apt.id, updatedAt: now })
-			.where(eq(quicksignProjects.id, row.id))
+			if (!apt)
+				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Appointment create failed" })
 
-		await ensureReviewFileQuicksignLink(row.id)
-
-		await this.ienAttestation.linkProjectAttestationsToAppointment(row.id, apt.id)
-
-		await this.sessions.ensureRoomForAppointment(apt.id)
-
-		await this.applyMeetingSignersForFinalize(
-			ctx,
-			apt.id,
-			row.documentFileObjectId,
-			signers,
-			clientUserId,
-			Boolean(row.plotCompletedAt),
-			isPreSigned
-		)
-
-		if (isPreSigned && !presignedRequiresEnpDoconchainSigning(row)) {
-			await completePreSignedDocumentSigning({
-				projectId: row.id,
+			await db.insert(appointmentDocuments).values({
 				appointmentId: apt.id,
-				documentFileId: row.documentFileObjectId,
+				fileObjectId: row.documentFileObjectId,
+				displayName: title,
+				documentType: input.notarizationType,
+				createdAt: now,
 			})
-		}
 
-		const appBase = publicAppUrl()
-		const lobbyPath = `/appointments/${apt.id}/lobby`
-		const clientJoinUrl = `${appBase}${lobbyPath}`
-		const enpJoinUrl = `${appBase}${lobbyPath}`
+			const projectDocumentTypes = await db
+				.select({
+					enpDocumentTypeId: quicksignProjectDocumentTypes.enpDocumentTypeId,
+					pricePhpSnapshot: quicksignProjectDocumentTypes.pricePhpSnapshot,
+				})
+				.from(quicksignProjectDocumentTypes)
+				.where(eq(quicksignProjectDocumentTypes.projectId, row.id))
 
-		const enpRow = await this.loadEnpRow(ctx.userId)
-		if (!enpRow?.email) {
-			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required" })
-		}
-		const enpEmail = enpRow.email.trim()
+			if (projectDocumentTypes.length) {
+				await db.insert(appointmentDocumentTypes).values(
+					projectDocumentTypes.map(t => ({
+						appointmentId: apt.id,
+						enpDocumentTypeId: t.enpDocumentTypeId,
+						pricePhpSnapshot: t.pricePhpSnapshot,
+						createdAt: now,
+					}))
+				)
+			}
 
-		const progress = await this.syncSigningProgressForProject(
-			{ ...row, appointmentId: apt.id },
-			enpEmail
-		)
-		const signersAfterSync = await this.loadSigners(row.id)
+			await db
+				.update(quicksignProjects)
+				.set({ appointmentId: apt.id, updatedAt: now })
+				.where(eq(quicksignProjects.id, row.id))
 
-		const isIen = input.sessionMode === "in_person"
-		let signDocumentUrl = ""
-		let clientSignDocumentUrl = ""
-		let enpSignDocumentUrl = ""
-		if (isPreSigned || isIen) {
-			;({ signDocumentUrl, clientSignDocumentUrl, enpSignDocumentUrl } =
-				this.buildLinkedProjectSignUrls({
+			await ensureReviewFileQuicksignLink(row.id)
+
+			await this.ienAttestation.linkProjectAttestationsToAppointment(row.id, apt.id)
+
+			await this.sessions.ensureRoomForAppointment(apt.id)
+
+			await this.applyMeetingSignersForFinalize(
+				ctx,
+				apt.id,
+				row.documentFileObjectId,
+				signers,
+				clientUserId,
+				Boolean(row.plotCompletedAt),
+				isPreSigned
+			)
+
+			if (isPreSigned && !presignedRequiresEnpDoconchainSigning(row)) {
+				await completePreSignedDocumentSigning({
+					projectId: row.id,
+					appointmentId: apt.id,
+					documentFileId: row.documentFileObjectId,
+				})
+			}
+
+			const appBase = publicAppUrl()
+			const lobbyPath = `/appointments/${apt.id}/lobby`
+			const clientJoinUrl = `${appBase}${lobbyPath}`
+			const enpJoinUrl = `${appBase}${lobbyPath}`
+
+			const enpRow = await this.loadEnpRow(ctx.userId)
+			if (!enpRow?.email) {
+				throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required" })
+			}
+			const enpEmail = enpRow.email.trim()
+
+			const progress = await this.syncSigningProgressForProject(
+				{ ...row, appointmentId: apt.id },
+				enpEmail
+			)
+			const signersAfterSync = await this.loadSigners(row.id)
+
+			const isIen = input.sessionMode === "in_person"
+			let signDocumentUrl = ""
+			let clientSignDocumentUrl = ""
+			let enpSignDocumentUrl = ""
+			if (isPreSigned || isIen) {
+				;({ signDocumentUrl, clientSignDocumentUrl, enpSignDocumentUrl } =
+					this.buildLinkedProjectSignUrls({
+						appointmentId: apt.id,
+						documentFileId: row.documentFileObjectId,
+						isPreSigned,
+						lobbyUrl: clientJoinUrl,
+					}))
+			} else {
+				const primarySigner = this.getPrincipalSigner(signers)
+				if (!primarySigner) {
+					throwQuicksign("INVALID_STATE", "Add a principal signer before finalizing")
+				}
+				;[clientSignDocumentUrl, enpSignDocumentUrl] = await Promise.all([
+					this.resolveSignDocumentUrl(projectUuid, primarySigner.email, enpEmail),
+					this.resolveSignDocumentUrl(projectUuid, enpEmail, enpEmail),
+				])
+				signDocumentUrl = clientSignDocumentUrl
+			}
+			const principalSignerStatus =
+				isPreSigned && reviewClient
+					? this.buildPreSignedPrincipalSignerStatus(reviewClient)
+					: (() => {
+							const primarySigner = this.getPrincipalSigner(signers)
+							if (!primarySigner) {
+								throwQuicksign("INVALID_STATE", "Add a principal signer before finalizing")
+							}
+							return this.principalSignerStatusFromSigners(primarySigner, signersAfterSync)
+						})()
+
+			const witnessSignerStatuses = this.buildWitnessSignerStatuses(
+				this.getWitnessSigners(signers),
+				signersAfterSync,
+				{
+					isIen,
 					appointmentId: apt.id,
 					documentFileId: row.documentFileObjectId,
 					isPreSigned,
-					lobbyUrl: clientJoinUrl,
-				}))
-		} else {
-			const primarySigner = this.getPrincipalSigner(signers)
-			if (!primarySigner) {
-				throwQuicksign("INVALID_STATE", "Add a principal signer before finalizing")
+				}
+			)
+
+			const enpName = formatEnpName(enpRow)
+
+			if (!isPreSigned) {
+				const primarySigner = this.getPrincipalSigner(signers)
+				if (!primarySigner) {
+					throwQuicksign("INVALID_STATE", "Add a principal signer before finalizing")
+				}
+				const signerName =
+					`${primarySigner.firstName} ${primarySigner.lastName}`.trim() || primarySigner.email
+				const lobbyUrl = clientJoinUrl
+				const invite = isIen
+					? buildIenSigningTurnInviteEmail({
+							recipientName: signerName,
+							enpName,
+							documentTitle: title,
+							notarizationTypeLabel: this.formatNotarizationLabel(input.notarizationType),
+							role: "principal",
+							joinSessionUrl: lobbyUrl,
+							signDocumentUrl: clientSignDocumentUrl,
+						})
+					: buildQuicksignSessionInviteEmail({
+							recipientName: signerName,
+							enpName,
+							documentTitle: title,
+							notarizationTypeLabel: this.formatNotarizationLabel(input.notarizationType),
+							joinSessionUrl: lobbyUrl,
+							signDocumentUrl,
+							requiresIenAcknowledgment: false,
+						})
+				await this.email.sendQuicksignSessionInvite(primarySigner.email, invite)
 			}
-			;[clientSignDocumentUrl, enpSignDocumentUrl] = await Promise.all([
-				this.resolveSignDocumentUrl(projectUuid, primarySigner.email, enpEmail),
-				this.resolveSignDocumentUrl(projectUuid, enpEmail, enpEmail),
-			])
-			signDocumentUrl = clientSignDocumentUrl
-		}
-		const principalSignerStatus =
-			isPreSigned && reviewClient
-				? this.buildPreSignedPrincipalSignerStatus(reviewClient)
-				: (() => {
-						const primarySigner = this.getPrincipalSigner(signers)
-						if (!primarySigner) {
-							throwQuicksign("INVALID_STATE", "Add a principal signer before finalizing")
-						}
-						return this.principalSignerStatusFromSigners(primarySigner, signersAfterSync)
-					})()
 
-		const witnessSignerStatuses = this.buildWitnessSignerStatuses(
-			this.getWitnessSigners(signers),
-			signersAfterSync,
-			{
-				isIen,
-				appointmentId: apt.id,
-				documentFileId: row.documentFileObjectId,
-				isPreSigned,
+			const payload = { appointmentId: apt.id, status: "in_session" as const }
+			this.events.emitToUser(clientUserId, "appointments:updated", payload)
+			if (ctx.userId !== clientUserId) {
+				this.events.emitToUser(ctx.userId, "appointments:updated", payload)
 			}
-		)
-
-		const enpName = formatEnpName(enpRow)
-
-		if (!isPreSigned) {
-			const primarySigner = this.getPrincipalSigner(signers)
-			if (!primarySigner) {
-				throwQuicksign("INVALID_STATE", "Add a principal signer before finalizing")
-			}
-			const signerName =
-				`${primarySigner.firstName} ${primarySigner.lastName}`.trim() || primarySigner.email
-			const lobbyUrl = clientJoinUrl
-			const invite = isIen
-				? buildIenSigningTurnInviteEmail({
-						recipientName: signerName,
-						enpName,
-						documentTitle: title,
-						notarizationTypeLabel: this.formatNotarizationLabel(input.notarizationType),
-						role: "principal",
-						joinSessionUrl: lobbyUrl,
-						signDocumentUrl: clientSignDocumentUrl,
-					})
-				: buildQuicksignSessionInviteEmail({
-						recipientName: signerName,
-						enpName,
-						documentTitle: title,
-						notarizationTypeLabel: this.formatNotarizationLabel(input.notarizationType),
-						joinSessionUrl: lobbyUrl,
-						signDocumentUrl,
-						requiresIenAcknowledgment: false,
-					})
-			await this.email.sendQuicksignSessionInvite(primarySigner.email, invite)
-		}
-
-		const payload = { appointmentId: apt.id, status: "in_session" as const }
-		this.events.emitToUser(clientUserId, "appointments:updated", payload)
-		if (ctx.userId !== clientUserId) {
-			this.events.emitToUser(ctx.userId, "appointments:updated", payload)
-		}
 
 			return {
-			appointmentId: apt.id,
-			quicksignProjectId: row.id,
-			doconchainProjectUuid: row.doconchainProjectUuid,
-			documentFileId: row.documentFileObjectId,
-			clientJoinUrl,
-			enpJoinUrl,
-			signDocumentUrl,
-			clientSignDocumentUrl,
-			enpSignDocumentUrl,
-			principalSignerStatus,
-			witnessSignerStatuses,
-			signingComplete: progress.signingComplete,
-			registrySynced: progress.registrySynced,
+				appointmentId: apt.id,
+				quicksignProjectId: row.id,
+				doconchainProjectUuid: row.doconchainProjectUuid,
+				documentFileId: row.documentFileObjectId,
+				clientJoinUrl,
+				enpJoinUrl,
+				signDocumentUrl,
+				clientSignDocumentUrl,
+				enpSignDocumentUrl,
+				principalSignerStatus,
+				witnessSignerStatuses,
+				signingComplete: progress.signingComplete,
+				registrySynced: progress.registrySynced,
 			}
 		} catch (e) {
 			if (e instanceof ORPCError) throw e

@@ -31,14 +31,12 @@ function projectStatusLabel(project: QuicksignProject): string {
 }
 
 function sortResumableProjects(projects: QuicksignProject[]): QuicksignProject[] {
-	return projects
-		.filter(isResumableQuicksignProject)
-		.toSorted((a, b) => {
-			const aActive = a.appointmentId ? 1 : 0
-			const bActive = b.appointmentId ? 1 : 0
-			if (aActive !== bActive) return bActive - aActive
-			return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-		})
+	return projects.filter(isResumableQuicksignProject).toSorted((a, b) => {
+		const aActive = a.appointmentId ? 1 : 0
+		const bActive = b.appointmentId ? 1 : 0
+		if (aActive !== bActive) return bActive - aActive
+		return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+	})
 }
 
 export function EnpQuicksignSessionsContent() {
@@ -70,7 +68,10 @@ export function EnpQuicksignSessionsContent() {
 			) : projects.length === 0 ? (
 				<div className="text-muted-foreground space-y-3 rounded-lg border border-dashed p-8 text-center text-sm">
 					<p>No in-progress QuickSign sessions.</p>
-					<Link href={"/quicksign" as Route} className={cn(buttonVariants({ size: "sm" }), "inline-flex")}>
+					<Link
+						href={"/quicksign" as Route}
+						className={cn(buttonVariants({ size: "sm" }), "inline-flex")}
+					>
 						Start QuickSign
 					</Link>
 				</div>
@@ -86,8 +87,7 @@ export function EnpQuicksignSessionsContent() {
 									<div className="min-w-0">
 										<p className="text-sm font-semibold">{project.title}</p>
 										<p className="text-muted-foreground text-xs">
-											{formatQuicksignProjectLabel(project.id)} ·{" "}
-											{quicksignWizardStepLabel(step)}
+											{formatQuicksignProjectLabel(project.id)} · {quicksignWizardStepLabel(step)}
 										</p>
 									</div>
 									<Badge variant="secondary" className="shrink-0">

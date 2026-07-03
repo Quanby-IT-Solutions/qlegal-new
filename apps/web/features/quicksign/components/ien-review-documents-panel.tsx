@@ -10,6 +10,7 @@ import { useQuicksignProjectsQuery } from "@/features/quicksign/api/quicksign.ho
 
 import type { MeetingPayload, NotarizationType, SignerPayload } from "../lib/fixtures"
 import { IenReviewDocumentCard } from "./ien-review-document-card"
+import { QuicksignEnbSigningSection } from "./quicksign-enb-signing-section"
 
 interface ReviewDocumentRow {
 	projectId: string
@@ -23,10 +24,15 @@ interface IenReviewDocumentsPanelProps {
 	principal: SignerPayload
 	defaultNotarizationType: NotarizationType
 	meeting: MeetingPayload
+	isPreSignedReview?: boolean
 	onAllLinksSentChange?: (allSent: boolean) => void
 }
 
-function resolveDocumentTitle(file: DocumentReviewRequestFile, index: number, total: number): string {
+function resolveDocumentTitle(
+	file: DocumentReviewRequestFile,
+	index: number,
+	total: number
+): string {
 	const name = file.displayName?.trim()
 	if (name) return name
 	return total > 1 ? `Document ${index}` : "Document"
@@ -37,9 +43,10 @@ export function IenReviewDocumentsPanel({
 	principal,
 	defaultNotarizationType,
 	meeting,
+	isPreSignedReview = false,
 	onAllLinksSentChange,
 }: IenReviewDocumentsPanelProps) {
-	const [refreshKey, setRefreshKey] = React.useState(0)
+	const [completedProjectIds, setCompletedProjectIds] = React.useState<Set<string>>(() => new Set())
 	const reviewQ = useDocumentReviewRequestQuery(reviewRequestId)
 
 	const rows = React.useMemo((): ReviewDocumentRow[] => {
@@ -57,7 +64,9 @@ export function IenReviewDocumentsPanel({
 					projectId,
 					documentIndex: index + 1,
 					documentTitle: resolveDocumentTitle(file, index + 1, total),
-					notarizationType: (file.notarizationType ?? review.notarizationType ?? defaultNotarizationType) as NotarizationType,
+					notarizationType: (file.notarizationType ??
+						review.notarizationType ??
+						defaultNotarizationType) as NotarizationType,
 				}
 			})
 			.filter((row): row is ReviewDocumentRow => row !== null)
@@ -65,8 +74,24 @@ export function IenReviewDocumentsPanel({
 
 	const projectsQ = useQuicksignProjectsQuery({ enabled: rows.length > 0 })
 	const projectById = React.useMemo(() => {
-		const map = new Map<string, { appointmentId: string | null }>()
-		const projects = (projectsQ.data ?? []) as { id: string; appointmentId: string | null }[]
+		const map = new Map<
+			string,
+			{
+				appointmentId: string | null
+				documentFileId: string | null
+				signingMode?: "live" | "pre_signed"
+				signingComplete?: boolean
+				signatories?: Array<{ role: "principal" | "witness" | "notary"; signedAt: string | null }>
+			}
+		>()
+		const projects = (projectsQ.data ?? []) as Array<{
+			id: string
+			appointmentId: string | null
+			documentFileId: string | null
+			signingMode?: "live" | "pre_signed"
+			signingComplete?: boolean
+			signatories?: Array<{ role: "principal" | "witness" | "notary"; signedAt: string | null }>
+		}>
 		for (const project of projects) {
 			map.set(project.id, project)
 		}
@@ -78,15 +103,45 @@ export function IenReviewDocumentsPanel({
 		return rows.every(row => Boolean(projectById.get(row.projectId)?.appointmentId))
 	}, [projectById, rows])
 
+	const allDocumentsSigned = React.useMemo(() => {
+		if (!rows.length) return false
+		return rows.every(row => completedProjectIds.has(row.projectId))
+	}, [completedProjectIds, rows])
+
 	React.useEffect(() => {
 		onAllLinksSentChange?.(allLinksSent)
 	}, [allLinksSent, onAllLinksSentChange])
 
+	const handleDocumentCompleteChange = React.useCallback((projectId: string, complete: boolean) => {
+		setCompletedProjectIds(prev => {
+			const has = prev.has(projectId)
+			if (complete === has) return prev
+			const next = new Set(prev)
+			if (complete) next.add(projectId)
+			else next.delete(projectId)
+			return next
+		})
+	}, [])
+
 	function handleStatusChange() {
-		setRefreshKey(key => key + 1)
 		void reviewQ.refetch()
 		void projectsQ.refetch()
 	}
+
+	const sharedAppointment = React.useMemo(() => {
+		const aptIds = rows
+			.map(r => projectById.get(r.projectId)?.appointmentId?.trim())
+			.filter((id): id is string => Boolean(id))
+		const unique = [...new Set(aptIds)]
+		return unique.length === 1 ? unique[0] : (unique[0] ?? null)
+	}, [projectById, rows])
+
+	const sharedDocumentFileId = React.useMemo(() => {
+		const fileIds = rows
+			.map(r => projectById.get(r.projectId)?.documentFileId?.trim())
+			.filter((id): id is string => Boolean(id))
+		return fileIds[0] ?? null
+	}, [projectById, rows])
 
 	if (reviewQ.isLoading) {
 		return (
@@ -114,23 +169,56 @@ export function IenReviewDocumentsPanel({
 	}
 
 	return (
-		<div className="space-y-3" key={refreshKey}>
+		<div className="space-y-3">
 			<p className="text-muted-foreground text-xs leading-relaxed">
-				All {rows.length} documents are ready. Add witnesses per document if needed, then plot
-				fields, send links, and copy the principal link — work on them in any order.
+				{isPreSignedReview ? (
+					<>
+						Plot notary fields and sign as ENP for each document. After the sealed PDF is ready,
+						principal and witnesses complete ENB attestation.
+					</>
+				) : (
+					<>
+						All {rows.length} documents are ready. Add witnesses per document if needed, then plot
+						fields, send links, and copy the principal link — work on them in any order.
+					</>
+				)}
 			</p>
-			{rows.map(row => (
-				<IenReviewDocumentCard
-					key={row.projectId}
-					projectId={row.projectId}
-					documentIndex={row.documentIndex}
-					documentTitle={row.documentTitle}
-					principal={principal}
-					notarizationType={row.notarizationType}
-					meeting={meeting}
-					onStatusChange={handleStatusChange}
+
+			<div className="max-h-[70vh] overflow-auto pr-1">
+				<div
+					className={
+						isPreSignedReview
+							? "grid gap-3 lg:grid-cols-2"
+							: "mx-auto grid max-w-4xl grid-cols-1 gap-4"
+					}
+				>
+					{rows.map(row => (
+						<IenReviewDocumentCard
+							key={row.projectId}
+							projectId={row.projectId}
+							documentIndex={row.documentIndex}
+							documentTitle={row.documentTitle}
+							principal={principal}
+							notarizationType={row.notarizationType}
+							meeting={meeting}
+							onStatusChange={handleStatusChange}
+							onDocumentCompleteChange={handleDocumentCompleteChange}
+						/>
+					))}
+				</div>
+			</div>
+
+			{sharedAppointment && sharedDocumentFileId && allDocumentsSigned ? (
+				<QuicksignEnbSigningSection
+					appointmentId={sharedAppointment}
+					documentFileId={sharedDocumentFileId}
+					documentTitle={`Document review (${rows.length} documents)`}
+					notarizationType={defaultNotarizationType}
+					signerEmail={principal.email}
+					documentSigningComplete={allDocumentsSigned}
+					singleButton
 				/>
-			))}
+			) : null}
 		</div>
 	)
 }

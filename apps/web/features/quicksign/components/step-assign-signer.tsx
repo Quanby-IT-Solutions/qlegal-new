@@ -108,26 +108,26 @@ export function StepAssignSigner({
 								for all {reviewDocumentTotal ?? ""} documents.
 							</>
 						) : (
-						<>
-							The principal was set during document review
-							{reviewDocumentTitle ? (
-								<>
-									{" "}
-									for <strong>{reviewDocumentTitle}</strong>
-								</>
-							) : null}
-							. Add any witnesses required for this document before plotting. Witnesses apply only
-							to this file — other documents in the review are configured separately.
-							{typeof reviewDocumentIndex === "number" &&
-							typeof reviewDocumentTotal === "number" &&
-							reviewDocumentTotal > 1 ? (
-								<>
-									{" "}
-									(Document {reviewDocumentIndex} of {reviewDocumentTotal}.)
-								</>
-							) : null}{" "}
-							Signing order: principal, then witness(es), then you (ENP).
-						</>
+							<>
+								The principal was set during document review
+								{reviewDocumentTitle ? (
+									<>
+										{" "}
+										for <strong>{reviewDocumentTitle}</strong>
+									</>
+								) : null}
+								. Add any witnesses required for this document before plotting. Witnesses apply only
+								to this file — other documents in the review are configured separately.
+								{typeof reviewDocumentIndex === "number" &&
+								typeof reviewDocumentTotal === "number" &&
+								reviewDocumentTotal > 1 ? (
+									<>
+										{" "}
+										(Document {reviewDocumentIndex} of {reviewDocumentTotal}.)
+									</>
+								) : null}{" "}
+								Signing order: principal, then witness(es), then you (ENP).
+							</>
 						)
 					) : (
 						<>

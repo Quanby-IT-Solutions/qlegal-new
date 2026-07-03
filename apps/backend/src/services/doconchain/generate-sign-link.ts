@@ -1,6 +1,10 @@
-import { doconchainOrgEmailFallback } from "@/config/env.config"
+import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 
 import { type DoconchainAdapterService } from "./doconchain-adapter.service"
+
+function isDoconchainUnauthorizedError(message: string): boolean {
+	return message.includes("401") || message.toLowerCase().includes("unauthorized")
+}
 
 export async function generateDoconchainSignLink(
 	dc: DoconchainAdapterService,
@@ -22,12 +26,11 @@ export async function generateDoconchainSignLink(
 	}
 
 	let lastError: unknown
-	for (let i = 0; i < tokenCandidates.length; i++) {
-		const tokenEmail = tokenCandidates[i]!
+	for (const tokenEmail of tokenCandidates) {
 		try {
 			dc.clearTokenCacheForEmail(tokenEmail)
 			const token = await dc.getAccessToken(tokenEmail, {
-				allowOrgFallback: true,
+				allowOrgFallback: false,
 				preferGenerated: true,
 			})
 			return await dc.getSignLink({
@@ -38,15 +41,25 @@ export async function generateDoconchainSignLink(
 		} catch (e) {
 			lastError = e
 			const msg = e instanceof Error ? e.message : String(e)
-			const unauthorized = msg.includes("401") || msg.toLowerCase().includes("unauthorized")
-			if (unauthorized) {
+			if (isDoconchainUnauthorizedError(msg)) {
 				dc.clearTokenCacheForEmail(tokenEmail)
-				if (orgEmail) dc.clearTokenCacheForEmail(orgEmail)
 				continue
 			}
-			if (i >= tokenCandidates.length - 1) {
-				throw lastError instanceof Error ? lastError : new Error(String(lastError))
-			}
+			throw e instanceof Error ? e : new Error(String(e))
+		}
+	}
+
+	const staticToken = env.DOCONCHAIN_API_TOKEN?.trim()
+	const forceGenerated = env.DOCONCHAIN_FORCE_GENERATED_TOKEN === "true"
+	if (staticToken && !forceGenerated) {
+		try {
+			return await dc.getSignLink({
+				token: staticToken,
+				projectUuid: args.projectUuid,
+				email: signerEmail,
+			})
+		} catch (e) {
+			lastError = e
 		}
 	}
 

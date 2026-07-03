@@ -36,7 +36,6 @@ import {
 	ensurePreSignedMeetingQuicksignRow,
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
-import { pruneOrphanAppointmentDocumentLinks } from "@/modules/v1/quicksign/lib/prune-orphan-appointment-document-links"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
@@ -141,8 +140,6 @@ export class MeetingEnbSigningService {
 				message: "Assign principals as signers on the document before completing notarization",
 			})
 		}
-
-		await pruneOrphanAppointmentDocumentLinks(apt.id)
 
 		const now = new Date()
 		const openingEnb = apt.enbSigningStatus === "not_started"
@@ -373,7 +370,6 @@ export class MeetingEnbSigningService {
 		const openingEnb = apt.enbSigningStatus === "not_started"
 
 		if (openingEnb) {
-			await pruneOrphanAppointmentDocumentLinks(apt.id)
 			try {
 				await this.registry.syncActsFromEndedMeeting({
 					appointmentId: apt.id,

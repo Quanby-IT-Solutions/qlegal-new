@@ -31,6 +31,7 @@ export function InviteGuestDialog({
 	const inviteMut = useInviteSessionGuestMutation()
 	const [recipientEmail, setRecipientEmail] = React.useState("")
 	const [lastJoinUrl, setLastJoinUrl] = React.useState<string | null>(null)
+	const [intendedRole, setIntendedRole] = React.useState<"principal" | "witness">("witness")
 
 	React.useEffect(() => {
 		if (!open) return
@@ -47,6 +48,7 @@ export function InviteGuestDialog({
 			const result = (await inviteMut.mutateAsync({
 				appointmentId,
 				recipientEmail: email,
+				intendedRole,
 				sendEmail,
 			})) as { joinMeetingUrl: string }
 			setLastJoinUrl(result.joinMeetingUrl)
@@ -100,6 +102,22 @@ export function InviteGuestDialog({
 							placeholder="guest@example.com"
 							autoComplete="email"
 						/>
+					</div>
+
+					<div className="space-y-2">
+						<Label htmlFor="invite-guest-role">Role</Label>
+						<select
+							id="invite-guest-role"
+							className="border-input bg-background ring-offset-background h-10 w-full rounded-md border px-3 py-2 text-sm"
+							value={intendedRole}
+							onChange={e =>
+								setIntendedRole(e.target.value === "principal" ? "principal" : "witness")
+							}
+							disabled={busy}
+						>
+							<option value="witness">Witness / Guest</option>
+							<option value="principal">Principal</option>
+						</select>
 					</div>
 
 					{lastJoinUrl ? (

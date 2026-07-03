@@ -5,7 +5,10 @@ import type { Route } from "next"
 import Link from "next/link"
 import { format, parseISO } from "date-fns"
 
-import type { ListPendingPrincipalIenQuicksignResponse, PendingPrincipalIenQuicksign } from "@repo/contracts"
+import type {
+	ListPendingPrincipalIenQuicksignResponse,
+	PendingPrincipalIenQuicksign,
+} from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -28,8 +31,7 @@ function roleLabel(role: PendingPrincipalIenQuicksign["signerRole"]): string {
 
 export function PrincipalIenSigningContent() {
 	const listQ = usePendingPrincipalIenQuicksignQuery()
-	const items =
-		(listQ.data as ListPendingPrincipalIenQuicksignResponse | undefined)?.items ?? []
+	const items = (listQ.data as ListPendingPrincipalIenQuicksignResponse | undefined)?.items ?? []
 
 	return (
 		<div className="mx-auto w-full max-w-3xl space-y-3">

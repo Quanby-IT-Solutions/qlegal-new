@@ -18,9 +18,12 @@ export interface SessionChargesExportInput {
 	breakdown?: MeetingFeeBreakdown
 	/** TLPE brand label used for payment (e.g. Visa, GCash, QR Ph). */
 	paymentOption?: string | null
+	settlementStatus?: "pending" | "settled" | "not_applicable" | null
+	settlementDueAt?: string | null
+	settledAt?: string | null
 }
 
-/** Receipt downloads are allowed only after a successful session payment. */
+/** Receipt downloads are allowed after successful online payment or cash settlement on ended sessions. */
 export function canDownloadSessionChargesReceipt(
 	paymentStatus?: MeetingPaymentStatus | null
 ): boolean {
@@ -28,6 +31,16 @@ export function canDownloadSessionChargesReceipt(
 	if ((paymentStatus.totalFeePhp ?? 0) <= 0) return false
 	if (paymentStatus.required && paymentStatus.status !== "succeeded") return false
 	return true
+}
+
+function breakdownExportRows(breakdown: MeetingFeeBreakdown): [string, number][] {
+	const rows: [string, number][] = [
+		["Notarial fee", breakdown.notarialFeePhp],
+		["Platform fee (5%)", breakdown.convenienceFeePhp],
+		["Processing fee", breakdown.processingFeePhp],
+		["VAT (12%)", breakdown.vatPhp],
+	]
+	return rows.filter(([, amount]) => amount > 0)
 }
 
 export function buildSessionChargesExportInput(
@@ -43,6 +56,9 @@ export function buildSessionChargesExportInput(
 		lineItems: lineItemsFromAttachments(attachments),
 		breakdown: paymentStatus?.breakdown,
 		paymentOption: paymentStatus?.selectedPaymentBrand ?? null,
+		settlementStatus: paymentStatus?.settlementStatus ?? null,
+		settlementDueAt: paymentStatus?.settlementDueAt ?? null,
+		settledAt: paymentStatus?.settledAt ?? null,
 	}
 }
 
@@ -51,6 +67,28 @@ function escapeCsvField(value: string): string {
 		return `"${value.replace(/"/g, '""')}"`
 	}
 	return value
+}
+
+function formatSettlementStatusLabel(
+	status?: SessionChargesExportInput["settlementStatus"]
+): string | null {
+	if (!status || status === "not_applicable") return null
+	if (status === "pending") return "Pending settlement"
+	if (status === "settled") return "Settled"
+	return null
+}
+
+function formatSettlementDateLabel(iso?: string | null): string | null {
+	if (!iso) return null
+	try {
+		return new Date(iso).toLocaleDateString("en-PH", {
+			year: "numeric",
+			month: "short",
+			day: "numeric",
+		})
+	} catch {
+		return iso
+	}
 }
 
 function formatPaymentOptionLabel(paymentOption?: string | null): string | null {
@@ -284,11 +322,19 @@ async function buildSessionChargesReceiptPdf(
 	const lineCount = input.lineItems.length
 	const hasBreakdown = Boolean(input.breakdown)
 	const paymentOptionLabel = formatPaymentOptionLabel(input.paymentOption)
+	const settlementStatusLabel = formatSettlementStatusLabel(input.settlementStatus)
+	const settlementDueLabel =
+		input.settlementStatus === "pending" ? formatSettlementDateLabel(input.settlementDueAt) : null
+	const settledOnLabel =
+		input.settlementStatus === "settled" ? formatSettlementDateLabel(input.settledAt) : null
 	const headerBlock = 118
 	const metaBlock =
 		58 +
 		(input.appointmentTitle?.trim() ? RECEIPT_LINE : 0) +
-		(paymentOptionLabel ? RECEIPT_LINE : 0)
+		(paymentOptionLabel ? RECEIPT_LINE : 0) +
+		(settlementStatusLabel ? RECEIPT_LINE : 0) +
+		(settlementDueLabel ? RECEIPT_LINE : 0) +
+		(settledOnLabel ? RECEIPT_LINE : 0)
 	const tableHeader = 36
 	const itemsBlock = Math.max(lineCount, 1) * RECEIPT_LINE
 	const breakdownBlock = hasBreakdown ? 108 : 0
@@ -337,6 +383,18 @@ async function buildSessionChargesReceiptPdf(
 	y -= RECEIPT_LINE
 	if (paymentOptionLabel) {
 		drawReceiptMetaRow(page, regular, "Payment option", paymentOptionLabel, y, layout)
+		y -= RECEIPT_LINE
+	}
+	if (settlementStatusLabel) {
+		drawReceiptMetaRow(page, regular, "Settlement status", settlementStatusLabel, y, layout)
+		y -= RECEIPT_LINE
+	}
+	if (settlementDueLabel) {
+		drawReceiptMetaRow(page, regular, "Expected settlement", settlementDueLabel, y, layout)
+		y -= RECEIPT_LINE
+	}
+	if (settledOnLabel) {
+		drawReceiptMetaRow(page, regular, "Settled on", settledOnLabel, y, layout)
 		y -= RECEIPT_LINE
 	}
 	y -= 6
@@ -398,12 +456,7 @@ async function buildSessionChargesReceiptPdf(
 		y -= RECEIPT_LINE + 4
 
 		const b = input.breakdown
-		const summaryRows: [string, number][] = [
-			["Notarial fee", b.notarialFeePhp],
-			["Platform fee (5%)", b.convenienceFeePhp],
-			["Processing fee", b.processingFeePhp],
-			["VAT (12%)", b.vatPhp],
-		]
+		const summaryRows = breakdownExportRows(b)
 		for (const [label, amount] of summaryRows) {
 			drawReceiptAmountRow(page, regular, bold, label, amount, y, layout, {
 				mutedLabel: true,
@@ -484,6 +537,20 @@ export function buildSessionChargesCsv(input: SessionChargesExportInput): string
 	if (paymentOptionLabel) {
 		rows.push(`Payment option,${escapeCsvField(paymentOptionLabel)}`)
 	}
+	const settlementStatusLabel = formatSettlementStatusLabel(input.settlementStatus)
+	if (settlementStatusLabel) {
+		rows.push(`Settlement status,${escapeCsvField(settlementStatusLabel)}`)
+	}
+	if (input.settlementStatus === "pending" && input.settlementDueAt) {
+		rows.push(
+			`Expected settlement,${escapeCsvField(formatSettlementDateLabel(input.settlementDueAt) ?? input.settlementDueAt)}`
+		)
+	}
+	if (input.settlementStatus === "settled" && input.settledAt) {
+		rows.push(
+			`Settled on,${escapeCsvField(formatSettlementDateLabel(input.settledAt) ?? input.settledAt)}`
+		)
+	}
 	rows.push(`Generated at,${escapeCsvField(generatedAt)}`, "", "Document,Notarial fee (PHP)")
 
 	for (const item of input.lineItems) {
@@ -496,16 +563,14 @@ export function buildSessionChargesCsv(input: SessionChargesExportInput): string
 
 	if (input.breakdown) {
 		const b = input.breakdown
+		const summaryRows = breakdownExportRows(b)
 		rows.push(
 			"",
 			"Fee breakdown",
 			"Line,Amount (PHP)",
-			`Notarial fee,${formatPhpPlain(b.notarialFeePhp)}`,
-			`Platform fee (5%),${formatPhpPlain(b.convenienceFeePhp)}`,
-			`Processing fee,${formatPhpPlain(b.processingFeePhp)}`,
-			`VAT (12%),${formatPhpPlain(b.vatPhp)}`,
-			`Total,${formatPhpPlain(b.totalPhp)}`
+			...summaryRows.map(([label, amount]) => `${label},${formatPhpPlain(amount)}`)
 		)
+		rows.push(`Total,${formatPhpPlain(b.totalPhp)}`)
 	}
 
 	return rows.join("\n")

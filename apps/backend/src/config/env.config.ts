@@ -86,6 +86,23 @@ export const env = createEnv({
 		/** Certified true copy fee in PHP before convenience/VAT (online payments via AltPayNet). */
 		CTC_FEE_PHP: z.coerce.number().int().positive().default(150),
 
+		/** Visa Click to Pay (EMV SRC). Sandbox: https://sandbox.api.visa.com */
+		VISA_SRC_ENABLED: z.enum(["true", "false"]).default("false"),
+		VISA_SRC_API_KEY: z.string().optional(),
+		VISA_SRC_SHARED_SECRET: z.string().optional(),
+		VISA_SRC_BASE_URL: z.string().url().optional(),
+		VISA_SRC_CLIENT_ID: z.string().optional(),
+		VISA_SRC_DPA_ID: z.string().optional(),
+		VISA_SRC_ACQUIRER_MERCHANT_ID: z.string().optional(),
+		VISA_SRC_ACQUIRER_BIN: z.string().optional(),
+		/** Directory containing Visa VDC sandbox asset key .txt files (gitignored). */
+		VISA_SRC_SANDBOX_KEYS_DIR: z.string().optional(),
+		VISA_SRC_SANDBOX_PAN_ENCRYPTION_KEY_PATH: z.string().optional(),
+		VISA_SRC_SANDBOX_PAYLOAD_DECRYPTION_KEY_PATH: z.string().optional(),
+		VISA_SRC_SANDBOX_PAYLOAD_SIGNING_KEY_PATH: z.string().optional(),
+		/** When true in development, stub Visa SRC identity/checkout/acquirer without live credentials. */
+		VISA_SRC_DEV_SIMULATE_AUTH: z.enum(["true", "false"]).optional(),
+
 		/** AltPayNet TLPE (Easy Payment Link). Test: https://test-api.tlpe.io */
 		TLPE_AUTHORIZATION: z.string().optional(),
 		TLPE_SECRET: z.string().optional(),
@@ -96,6 +113,8 @@ export const env = createEnv({
 		TLPE_PAYMENT_OPTION_CODE: z.string().optional(),
 		/** Optional redirect after payment on hosted link */
 		TLPE_CALLBACK_URL: z.string().url().optional(),
+		/** When true, mark payments refunded locally if TLPE reversal/refund APIs fail (dev only). */
+		TLPE_REFUND_DEV_FALLBACK: z.enum(["true", "false"]).default("false"),
 		/** Optional Resend transactional email */
 		RESEND_API_KEY: z.string().optional(),
 		RESEND_FROM_EMAIL: z.string().min(3).optional(),
@@ -273,6 +292,11 @@ export const env = createEnv({
 			.min(5)
 			.max(30 * 24 * 60)
 			.default(24 * 60),
+
+		/** AltPayNet-style settlement window (calendar days) after online capture. */
+		PAYMENT_SETTLEMENT_DAYS: z.coerce.number().int().min(0).max(30).default(3),
+		/** When true, count only business days for settlement due date (off by default). */
+		PAYMENT_SETTLEMENT_USE_BUSINESS_DAYS: z.enum(["true", "false"]).default("false"),
 
 		/** When `true`, enables POST /cert-exam/dev-perfect for automated perfect exam submission (local/staging only). */
 		CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),

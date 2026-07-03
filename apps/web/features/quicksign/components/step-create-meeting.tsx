@@ -240,11 +240,17 @@ export function StepCreateMeeting({
 	const enpSignerRow = meetingSigners?.signers.find(s => s.role === "notary")
 	const principalSignerRow = meetingSigners?.signers.find(s => s.role === "principal")
 	const sessionStartedAtMs = React.useMemo(() => {
-		const raw = appointmentQ.data?.confirmedAt ?? appointmentQ.data?.createdAt
+		const apt = (appointmentQ.data ?? {}) as Record<string, unknown>
+		const raw =
+			typeof apt.confirmedAt === "string"
+				? apt.confirmedAt
+				: typeof apt.createdAt === "string"
+					? apt.createdAt
+					: null
 		if (!raw) return null
 		const ms = new Date(raw).getTime()
 		return Number.isNaN(ms) ? null : ms
-	}, [appointmentQ.data?.confirmedAt, appointmentQ.data?.createdAt])
+	}, [appointmentQ.data])
 	const enpSignedAtMs = enpSignerRow?.signedAt ? new Date(enpSignerRow.signedAt).getTime() : null
 	const enpSignedDuringSession =
 		sessionStartedAtMs !== null &&
@@ -341,7 +347,8 @@ export function StepCreateMeeting({
 	}, [isPreSigned, principalHasSigned, principalLabel])
 
 	function buildIenSignUrl(role: "principal" | "witness" | "enp"): string {
-		if (!effectiveAppointmentId || !effectiveDocumentFileId || typeof window === "undefined") return ""
+		if (!effectiveAppointmentId || !effectiveDocumentFileId || typeof window === "undefined")
+			return ""
 		const params = new URLSearchParams({ documentFileId: effectiveDocumentFileId, role })
 		return `${window.location.origin}/appointments/${effectiveAppointmentId}/ien-sign?${params.toString()}`
 	}
@@ -724,12 +731,15 @@ export function StepCreateMeeting({
 						</p>
 					) : signingComplete && reviewQueue && reviewQueue.totalDocuments > 1 ? (
 						<p className="text-muted-foreground rounded-md border border-dashed p-2 text-[11px] leading-snug">
-							Other documents from this review may still need signatures. Use Appointments → QuickSign
-							to resume any in-progress document.
+							Other documents from this review may still need signatures. Use Appointments →
+							QuickSign to resume any in-progress document.
 						</p>
 					) : null}
 
-					{signingComplete && reviewQueue?.hasMore && reviewQueue.totalDocuments <= 1 && onContinueReviewQueue ? (
+					{signingComplete &&
+					reviewQueue?.hasMore &&
+					reviewQueue.totalDocuments <= 1 &&
+					onContinueReviewQueue ? (
 						<Button
 							className="w-full"
 							size="sm"

@@ -82,11 +82,13 @@ export class AppointmentsController {
 
 	@Implement(v1.appointment.listPendingPrincipalIenQuicksign)
 	async listPendingPrincipalIenQuicksign(@Session() session: UserSession) {
-		return implement(v1.appointment.listPendingPrincipalIenQuicksign).handler(async ({ context }) => {
-			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
-			return this.service.listPendingPrincipalIenQuicksign(qlegal)
-		})
+		return implement(v1.appointment.listPendingPrincipalIenQuicksign).handler(
+			async ({ context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.listPendingPrincipalIenQuicksign(qlegal)
+			}
+		)
 	}
 
 	@Implement(v1.appointment.listAllMeetingRecordings)
@@ -313,6 +315,100 @@ export class AppointmentsController {
 				return this.service.createBookingQuotePayment(qlegal, String(input.id), paymentOptionCode)
 			}
 		)
+	}
+
+	@Implement(v1.appointment.visaSrcIdentityLookup)
+	async visaSrcIdentityLookup(@Session() session: UserSession) {
+		return implement(v1.appointment.visaSrcIdentityLookup).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.visaSrcIdentityLookup(qlegal, String(input.id), input.email)
+		})
+	}
+
+	@Implement(v1.appointment.visaSrcInitiateValidation)
+	async visaSrcInitiateValidation(@Session() session: UserSession) {
+		return implement(v1.appointment.visaSrcInitiateValidation).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.visaSrcInitiateValidation(qlegal, String(input.id), {
+					email: input.email,
+					idLookupSessionId: input.idLookupSessionId,
+				})
+			}
+		)
+	}
+
+	@Implement(v1.appointment.visaSrcCompleteValidation)
+	async visaSrcCompleteValidation(@Session() session: UserSession) {
+		return implement(v1.appointment.visaSrcCompleteValidation).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.visaSrcCompleteValidation(qlegal, String(input.id), {
+					idValidationSessionId: input.idValidationSessionId,
+					otp: input.otp,
+				})
+			}
+		)
+	}
+
+	@Implement(v1.appointment.visaSrcPrepareProfile)
+	async visaSrcPrepareProfile(@Session() session: UserSession) {
+		return implement(v1.appointment.visaSrcPrepareProfile).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.visaSrcPrepareProfile(qlegal, String(input.id), {
+				srcCorrelationId: input.srcCorrelationId,
+				idToken: input.idToken,
+			})
+		})
+	}
+
+	@Implement(v1.appointment.visaSrcEnrollCard)
+	async visaSrcEnrollCard(@Session() session: UserSession) {
+		return implement(v1.appointment.visaSrcEnrollCard).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.visaSrcEnrollCard(qlegal, String(input.id), {
+				intentId: input.intentId,
+				srcCorrelationId: input.srcCorrelationId,
+				email: input.email,
+				card: input.card,
+				acceptedTerms: input.acceptedTerms,
+			})
+		})
+	}
+
+	@Implement(v1.appointment.visaSrcCheckout)
+	async visaSrcCheckout(@Session() session: UserSession) {
+		return implement(v1.appointment.visaSrcCheckout).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.visaSrcCheckout(qlegal, String(input.id), {
+				intentId: input.intentId,
+				srcCorrelationId: input.srcCorrelationId,
+				srcDigitalCardId: input.srcDigitalCardId,
+				assuranceData: input.assuranceData,
+			})
+		})
+	}
+
+	@Implement(v1.appointment.completeVisaSrcPayment)
+	async completeVisaSrcPayment(@Session() session: UserSession) {
+		return implement(v1.appointment.completeVisaSrcPayment).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.completeVisaSrcPayment(qlegal, String(input.id), {
+				intentId: input.intentId,
+				srcCorrelationId: input.srcCorrelationId,
+				checkoutPayload: input.checkoutPayload,
+				srcDigitalCardId: input.srcDigitalCardId,
+				maskedPanLastFour: input.maskedPanLastFour,
+				assuranceData: input.assuranceData,
+			})
+		})
 	}
 
 	@Implement(v1.appointment.declineBookingQuote)
