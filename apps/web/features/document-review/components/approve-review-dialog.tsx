@@ -25,6 +25,7 @@ import {
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import { saveReviewQuicksignBootstrap } from "@/features/document-review/lib/review-quicksign-bootstrap"
+import { clearPersistedQuicksignSession } from "@/features/quicksign/lib/quicksign-session"
 
 import {
 	useApproveDocumentReviewRequestMutation,
@@ -66,6 +67,7 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 			if (!result.quicksign) {
 				throw new Error("QuickSign bootstrap was not returned")
 			}
+			clearPersistedQuicksignSession()
 			saveReviewQuicksignBootstrap({ ...result.quicksign, fromReview: true })
 			toast.success(
 				result.quicksign.queue.totalDocuments > 1

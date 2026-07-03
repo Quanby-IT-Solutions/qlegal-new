@@ -252,10 +252,7 @@ export class IenAttestationService {
 				await this.assertNonNotarySignersComplete(appointmentId, documentFileId)
 			}
 			const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
-			const priorPresence =
-				project.signingMode === "pre_signed"
-					? await hasCapturedInPersonPresence(ctx.userId, appointmentId)
-					: false
+			const priorPresence = await hasCapturedInPersonPresence(ctx.userId, appointmentId)
 			if (!gateOpen && !priorPresence) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:

@@ -162,14 +162,11 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	})
 	const presenceStatus = presenceStatusQ.data as PresenceStatusResult | undefined
 	const presenceGateAlreadyOpen = presenceStatus?.gateOpen === true
-	const isPresignedEnp = role === "enp" && attestationResponse?.signingMode === "pre_signed"
-	const enpPresignedPresenceSatisfied =
-		isPresignedEnp &&
-		(presenceGateAlreadyOpen ||
-			Boolean(presenceStatus?.self.livenessPassed && presenceStatus?.self.locationVerified))
-	const enpPresenceSatisfied = isPresignedEnp
-		? enpPresignedPresenceSatisfied
-		: presenceGateAlreadyOpen
+	const enpSelfPresenceCaptured = Boolean(
+		presenceStatus?.self.livenessPassed && presenceStatus?.self.locationVerified
+	)
+	const enpPresenceSatisfied =
+		presenceGateAlreadyOpen || (role === "enp" && enpSelfPresenceCaptured)
 
 	const returnPath = React.useMemo(() => {
 		const params = new URLSearchParams()
@@ -331,7 +328,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				}
 				const presence = (await presenceStatusQ.refetch()).data as PresenceStatusResult | undefined
 				const gateOk =
-					role === "enp" && attestationResponse?.signingMode === "pre_signed"
+					role === "enp"
 						? Boolean(
 								presence?.gateOpen ||
 								(presence?.self.livenessPassed && presence?.self.locationVerified)

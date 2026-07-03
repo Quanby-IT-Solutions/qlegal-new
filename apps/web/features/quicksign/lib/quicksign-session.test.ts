@@ -87,14 +87,14 @@ describe("resolveIenReviewWizardStep", () => {
 		).toBe("plot_fields")
 	})
 
-	it("routes fresh multi-doc live review to assign_signer", () => {
+	it("routes fresh multi-doc live review to plot_fields", () => {
 		expect(
 			resolveIenReviewWizardStep(
 				stubProject({ plotCompletedAt: null, doconchainProjectUuid: null }),
 				"live",
 				{ multiDocReview: true }
 			)
-		).toBe("assign_signer")
+		).toBe("plot_fields")
 	})
 
 	it("routes live review without plot to assign_signer", () => {
@@ -277,6 +277,23 @@ describe("buildQuickSignStateFromProject", () => {
 		expect(state.step).toBe("assign_signer")
 		expect(state.ienFromReview).toBe(true)
 	})
+
+	it("starts multi-doc live IEN review on plot_fields", () => {
+		const reviewQueue = {
+			reviewRequestId: "review-1",
+			currentIndex: 1,
+			totalDocuments: 2,
+			hasMore: true,
+			completedCount: 0,
+		}
+		const state = buildQuickSignStateFromProject(
+			stubProject({ plotCompletedAt: null, signingMode: "live" }),
+			null,
+			"none",
+			{ ienFromReview: true, reviewQueue }
+		)
+		expect(state.step).toBe("plot_fields")
+	})
 })
 
 describe("mergeQuickSignStateFromProject", () => {
@@ -332,6 +349,37 @@ describe("mergeQuickSignStateFromProject", () => {
 				appointmentId: "apt-1",
 			}),
 			null
+		)
+		expect(merged.step).toBe("plot_fields")
+	})
+
+	it("does not keep multi-doc live IEN on create_meeting when persisted step is stale", () => {
+		const reviewQueue = {
+			reviewRequestId: "review-1",
+			currentIndex: 1,
+			totalDocuments: 2,
+			hasMore: true,
+			completedCount: 0,
+		}
+		const persisted: PersistedQuicksignSession = {
+			projectId: stubProject().id,
+			step: "create_meeting",
+		}
+		const prev: QuickSignState = {
+			...buildQuickSignStateFromProject(
+				stubProject({ appointmentId: "apt-1", plotCompletedAt: "2026-01-01T00:00:00.000Z" }),
+				persisted,
+				"none",
+				{ ienFromReview: true, reviewQueue }
+			),
+			step: "create_meeting",
+			reviewQueue,
+			ienFromReview: true,
+		}
+		const merged = mergeQuickSignStateFromProject(
+			prev,
+			stubProject({ appointmentId: "apt-1", plotCompletedAt: "2026-01-01T00:00:00.000Z" }),
+			persisted
 		)
 		expect(merged.step).toBe("plot_fields")
 	})

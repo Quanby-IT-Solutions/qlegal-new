@@ -141,10 +141,14 @@ export function QuickSignContent() {
 		} else if (reviewBootstrap) {
 			const bootstrapSigningMode = reviewBootstrap.signingMode ?? "live"
 			const isPreSignedReview = bootstrapSigningMode === "pre_signed"
+			const multiDocReview = reviewBootstrap.queue.totalDocuments > 1
 			setState(prev => ({
 				...createInitialQuickSignState(),
 				fixtureFailure: prev.fixtureFailure,
-				step: isPreSignedReview ? "plot_fields" : "assign_signer",
+				step:
+					isPreSignedReview || (multiDocReview && bootstrapSigningMode !== "pre_signed")
+						? "plot_fields"
+						: "assign_signer",
 				projectId: reviewBootstrap.quicksignProjectId,
 				projectRef: formatQuicksignProjectLabel(reviewBootstrap.quicksignProjectId),
 				documentFileId: reviewBootstrap.documentFileId,
@@ -241,6 +245,10 @@ export function QuickSignContent() {
 			return
 		}
 		if (project?.plotCompletedAt) {
+			// Wait until review queue metadata loads so multi-doc IEN is not mis-routed to create_meeting.
+			if (state.ienFromReview && state.projectId && !state.reviewQueue && reviewListQ.isPending) {
+				return
+			}
 			const multiDocReview = Boolean(state.reviewQueue && state.reviewQueue.totalDocuments > 1)
 			if (!multiDocReview) {
 				if (
@@ -250,6 +258,8 @@ export function QuickSignContent() {
 				) {
 					patch({ step: "create_meeting" })
 				}
+			} else if (state.step === "create_meeting") {
+				patch({ step: "plot_fields" })
 			}
 			return
 		}
@@ -266,6 +276,7 @@ export function QuickSignContent() {
 		state.signingMode,
 		state.step,
 		state.reviewQueue,
+		reviewListQ.isPending,
 	])
 
 	React.useEffect(() => {
@@ -510,10 +521,11 @@ export function QuickSignContent() {
 			const bootstrap = result.quicksign
 			const bootstrapSigningMode = bootstrap.signingMode ?? "live"
 			const isPreSignedReview = bootstrapSigningMode === "pre_signed"
+			const multiDocReview = Boolean(bootstrap.queue && bootstrap.queue.totalDocuments > 1)
 			setState({
 				...createInitialQuickSignState(),
 				fixtureFailure: state.fixtureFailure,
-				step: isPreSignedReview ? "plot_fields" : "assign_signer",
+				step: isPreSignedReview || multiDocReview ? "plot_fields" : "assign_signer",
 				projectId: bootstrap.quicksignProjectId,
 				projectRef: formatQuicksignProjectLabel(bootstrap.quicksignProjectId),
 				documentFileId: bootstrap.documentFileId,
@@ -583,16 +595,16 @@ export function QuickSignContent() {
 		state.documentTypeIds.length > 0 ||
 		state.meetingCreated
 
-	const wizardSteps = wizardStepsForFlow(state.ienFromReview, state.signingMode)
+	const multiDocIenReview = Boolean(
+		state.ienFromReview && state.reviewQueue && state.reviewQueue.totalDocuments > 1
+	)
+	const wizardSteps = wizardStepsForFlow(state.ienFromReview, state.signingMode, multiDocIenReview)
 	const stepIndex = wizardSteps.findIndex(s => s.key === state.step)
 	const principalReady = state.ienFromReview
 		? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.signer.email.trim())
 		: state.signer.firstName.trim().length > 0 &&
 			state.signer.lastName.trim().length > 0 &&
 			/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.signer.email.trim())
-	const multiDocIenReview = Boolean(
-		state.ienFromReview && state.reviewQueue && state.reviewQueue.totalDocuments > 1
-	)
 	const signerComplete =
 		principalReady && (multiDocIenReview ? true : witnessesValid(state.witnesses))
 	const canGoNext =
@@ -622,7 +634,7 @@ export function QuickSignContent() {
 				patch({
 					step: "plot_fields",
 				})
-			} else if (state.step === "plot_fields") {
+			} else if (state.step === "plot_fields" && !multiDocIenReview) {
 				patch({ step: "assign_signer" })
 			}
 			return
@@ -812,7 +824,7 @@ export function QuickSignContent() {
 						error={state.error}
 						onContinue={() => patch({ step: "create_meeting", error: null, errorCode: null })}
 						onBack={
-							state.ienFromReview
+							state.ienFromReview && !multiDocIenReview
 								? () => patch({ step: "assign_signer", error: null, errorCode: null })
 								: undefined
 						}
