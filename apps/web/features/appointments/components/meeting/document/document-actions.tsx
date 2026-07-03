@@ -311,7 +311,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 					) : (
 						<HugeiconsIcon icon={MapsIcon} className="mr-1.5 size-3.5" strokeWidth={2} />
 					)}
-					{plotLoading ? "Opening plotter…" : "Plot Signature Fields"}
+					{plotLoading ? "Preparing plotter…" : "Plot Signature Fields"}
 				</Button>
 			) : null}
 

@@ -1,6 +1,12 @@
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 
 import { type DoconchainAdapterService } from "./doconchain-adapter.service"
+import { normalizeDoconchainPlotLink } from "./generate-plot-link"
+
+/** DocOnChain sign URLs need the same `api=true` workspace params as plot links or the browser opens the login/editor UI. */
+function normalizeDoconchainSignLink(link: string): string {
+	return normalizeDoconchainPlotLink(link)
+}
 
 function isDoconchainUnauthorizedError(message: string): boolean {
 	return message.includes("401") || message.toLowerCase().includes("unauthorized")
@@ -33,11 +39,12 @@ export async function generateDoconchainSignLink(
 				allowOrgFallback: false,
 				preferGenerated: true,
 			})
-			return await dc.getSignLink({
+			const link = await dc.getSignLink({
 				token,
 				projectUuid: args.projectUuid,
 				email: signerEmail,
 			})
+			return normalizeDoconchainSignLink(link)
 		} catch (e) {
 			lastError = e
 			const msg = e instanceof Error ? e.message : String(e)
@@ -53,11 +60,12 @@ export async function generateDoconchainSignLink(
 	const forceGenerated = env.DOCONCHAIN_FORCE_GENERATED_TOKEN === "true"
 	if (staticToken && !forceGenerated) {
 		try {
-			return await dc.getSignLink({
+			const link = await dc.getSignLink({
 				token: staticToken,
 				projectUuid: args.projectUuid,
 				email: signerEmail,
 			})
+			return normalizeDoconchainSignLink(link)
 		} catch (e) {
 			lastError = e
 		}

@@ -10,6 +10,31 @@ import { v1 } from "@/config/api-versions.config"
 
 import { EmailMfaService } from "./email-mfa.service"
 
+function resolveEmailMfaSession(
+	session: UserSession,
+	context: unknown,
+	req: Request
+): { userId: string; sessionId: string } {
+	const userId = session.user?.id
+	if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+	const qlegal =
+		(context as { qlegal: QlegalSessionContext | null }).qlegal ?? req.qlegalSessionContext ?? null
+
+	// Prefer hydrated app session context; fall back to Better Auth session id when
+	// SessionContextService could not build qlegal (e.g. transient DB lookup failure).
+	const sessionId = qlegal?.sessionId ?? session.session?.id
+	if (!sessionId) throw new ORPCError("UNAUTHORIZED", { message: "Session required" })
+
+	if (qlegal?.userId && qlegal.userId !== userId) {
+		throw new ORPCError("FORBIDDEN", {
+			message: "Session context does not match authenticated user",
+		})
+	}
+
+	return { userId, sessionId }
+}
+
 @Controller()
 export class EmailMfaController {
 	constructor(private readonly service: EmailMfaService) {}
@@ -17,26 +42,18 @@ export class EmailMfaController {
 	@Implement(v1.emailMfa.status)
 	async status(@Session() session: UserSession, @Req() req: Request) {
 		return implement(v1.emailMfa.status).handler(async ({ context }) => {
-			const userId = session.user?.id
-			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			const q =
-				(context as { qlegal: QlegalSessionContext | null }).qlegal ?? req.qlegalSessionContext
-			if (!q?.sessionId) throw new ORPCError("UNAUTHORIZED", { message: "Session required" })
-			return this.service.getStatus({ userId, sessionId: q.sessionId })
+			const { userId, sessionId } = resolveEmailMfaSession(session, context, req)
+			return this.service.getStatus({ userId, sessionId })
 		})
 	}
 
 	@Implement(v1.emailMfa.requestOtp)
 	async requestOtp(@Session() session: UserSession, @Req() req: Request) {
 		return implement(v1.emailMfa.requestOtp).handler(async ({ context }) => {
-			const userId = session.user?.id
-			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			const q =
-				(context as { qlegal: QlegalSessionContext | null }).qlegal ?? req.qlegalSessionContext
-			if (!q?.sessionId) throw new ORPCError("UNAUTHORIZED", { message: "Session required" })
+			const { userId, sessionId } = resolveEmailMfaSession(session, context, req)
 			return this.service.requestOtp({
 				userId,
-				sessionId: q.sessionId,
+				sessionId,
 				requestIp: getClientIp(req),
 			})
 		})
@@ -45,12 +62,8 @@ export class EmailMfaController {
 	@Implement(v1.emailMfa.verifyOtp)
 	async verifyOtp(@Session() session: UserSession, @Req() req: Request) {
 		return implement(v1.emailMfa.verifyOtp).handler(async ({ input, context }) => {
-			const userId = session.user?.id
-			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			const q =
-				(context as { qlegal: QlegalSessionContext | null }).qlegal ?? req.qlegalSessionContext
-			if (!q?.sessionId) throw new ORPCError("UNAUTHORIZED", { message: "Session required" })
-			return this.service.verifyOtp({ userId, sessionId: q.sessionId, otp: input.otp })
+			const { userId, sessionId } = resolveEmailMfaSession(session, context, req)
+			return this.service.verifyOtp({ userId, sessionId, otp: input.otp })
 		})
 	}
 }

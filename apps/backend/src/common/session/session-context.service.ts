@@ -100,7 +100,14 @@ export class SessionContextService {
 				userId,
 				message: (error as Error | undefined)?.message ?? String(error),
 			})
-			return null
+			// Keep auth-bound session id available for MFA and other per-login flows.
+			return {
+				userId,
+				sessionId,
+				role: "none",
+				subOrgIds: [],
+				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
+			}
 		}
 		const enpRow = enpRows[0]
 		const clientRow = clientRows[0]

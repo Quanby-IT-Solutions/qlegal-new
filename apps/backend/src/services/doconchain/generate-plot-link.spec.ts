@@ -1,7 +1,9 @@
 import {
 	assertDoconchainEditDraftPlotLink,
+	isDoconchainPlotWorkspaceUrlReady,
 	mintPresignedDoconchainAccessLink,
 	normalizeDoconchainPlotLink,
+	rawDoconchainPlotLinkIndicatesNonApiProject,
 } from "./generate-plot-link"
 
 jest.mock("@/config/env.config", () => ({
@@ -58,6 +60,13 @@ describe("assertDoconchainEditDraftPlotLink", () => {
 		).toThrow(/enterprise project editor without a session token/i)
 	})
 
+	it("detects non-API-integrated plot URLs before normalization", () => {
+		const badUrl =
+			"https://stg-app.doconchain.com/UsUsEKnj8EzCVAF?token=EB0KQJ4I3O&api_token=xyz&page=1&email=mavis%40example.com&signer_role=Signer&api=true"
+		expect(rawDoconchainPlotLinkIndicatesNonApiProject(badUrl)).toBe(true)
+		expect(isDoconchainPlotWorkspaceUrlReady(normalizeDoconchainPlotLink(badUrl), owner)).toBe(true)
+	})
+
 	it("rejects viewer plot links", () => {
 		expect(() =>
 			assertDoconchainEditDraftPlotLink(
@@ -66,9 +75,49 @@ describe("assertDoconchainEditDraftPlotLink", () => {
 			)
 		).toThrow(/viewer/i)
 	})
+
+	it("fixes token-only plot URLs missing API workspace params", () => {
+		const badUrl =
+			"https://stg-app.doconchain.com/UsUsEKnj8EzCVAF?token=REKLEMDPQU&api_token=xyz&page=1&email=mavis%40example.com&signer_role=Signer&api=true"
+		const normalized = normalizeDoconchainPlotLink(badUrl)
+		expect(isDoconchainPlotWorkspaceUrlReady(normalized, owner)).toBe(true)
+		const params = new URL(normalized).searchParams
+		expect(params.get("user_type")).toBe("ENTERPRISE_API")
+		expect(params.get("rm")).toBe("true")
+	})
+
+	it("detects plot URLs that still lack workspace params", () => {
+		expect(
+			isDoconchainPlotWorkspaceUrlReady(
+				"https://stg-app.doconchain.com/abc?token=abc&api=true&email=mavis%40example.com&signer_role=Signer",
+				owner
+			)
+		).toBe(false)
+	})
 })
 
 describe("generateDoconchainPlotLink", () => {
+	it("recreates-worthy when DocOnChain returns a non-API-integrated plot URL", async () => {
+		const { generateDoconchainPlotLink, DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR } =
+			await import("./generate-plot-link")
+		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
+		const getEditDraftProjectLink = jest.fn().mockResolvedValue(
+			"https://stg-app.doconchain.com/UsUsEKnj8EzCVAF?token=abc&api_token=xyz&page=1&email=enp%40example.com&signer_role=Signer&api=true"
+		)
+		const dc = {
+			clearTokenCacheForEmail: jest.fn(),
+			getAccessToken,
+			getEditDraftProjectLink,
+		}
+
+		await expect(
+			generateDoconchainPlotLink(dc as never, {
+				projectUuid: "project-uuid",
+				projectOwnerEmail: "enp@example.com",
+			})
+		).rejects.toThrow(DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR)
+	})
+
 	it("reuses cached ENP token on first attempt and only clears cache after 401", async () => {
 		const { generateDoconchainPlotLink } = await import("./generate-plot-link")
 		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
@@ -78,7 +127,7 @@ describe("generateDoconchainPlotLink", () => {
 				new Error('DC plot link 401: {"errors":[{"message":"E_UNAUTHORIZED_ACCESS"}]}')
 			)
 			.mockResolvedValueOnce(
-				"https://stg-app.doconchain.com/abc?token=abc&page=1&email=enp%40example.com&signer_role=Signer&api=true"
+				"https://stg-app.doconchain.com/abc?token=abc&page=1&email=enp%40example.com&signer_role=Signer&api=true&user_type=ENTERPRISE_API&rm=true"
 			)
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),
@@ -91,7 +140,10 @@ describe("generateDoconchainPlotLink", () => {
 			projectOwnerEmail: "enp@example.com",
 		})
 
-		expect(new URL(link).searchParams.get("api")).toBe("true")
+		const params = new URL(link).searchParams
+		expect(params.get("api")).toBe("true")
+		expect(params.get("user_type")).toBe("ENTERPRISE_API")
+		expect(params.get("rm")).toBe("true")
 		expect(getAccessToken).toHaveBeenCalledTimes(2)
 		expect(dc.clearTokenCacheForEmail).toHaveBeenCalledTimes(1)
 		expect(dc.clearTokenCacheForEmail).toHaveBeenCalledWith("enp@example.com")

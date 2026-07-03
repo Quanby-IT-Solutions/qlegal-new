@@ -46,6 +46,24 @@ function parseRole(value: string | null): IenAttestationRole {
 	return "principal"
 }
 
+const IEN_SIGN_REDIRECT_LOCK_MS = 60_000
+
+function ienSignRedirectLockKey(appointmentId: string, documentFileId: string, role: IenAttestationRole) {
+	return `qlegal:ien-sign-redirect:${appointmentId}:${documentFileId}:${role}`
+}
+
+function hasActiveIenSignRedirectLock(lockKey: string): boolean {
+	if (typeof sessionStorage === "undefined") return false
+	const raw = sessionStorage.getItem(lockKey)
+	if (!raw) return false
+	const ts = Number(raw)
+	if (Number.isNaN(ts) || Date.now() - ts > IEN_SIGN_REDIRECT_LOCK_MS) {
+		sessionStorage.removeItem(lockKey)
+		return false
+	}
+	return true
+}
+
 export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) {
 	const router = useRouter()
 	const searchParams = useSearchParams()
@@ -159,7 +177,14 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 
 	const redirectToSign = React.useCallback(async () => {
 		if (!documentFileId || redirectAttemptedRef.current) return
+
+		const redirectLockKey = ienSignRedirectLockKey(appointmentId, documentFileId, role)
+		if (hasActiveIenSignRedirectLock(redirectLockKey)) return
+
 		redirectAttemptedRef.current = true
+		if (typeof sessionStorage !== "undefined") {
+			sessionStorage.setItem(redirectLockKey, String(Date.now()))
+		}
 		setRedirecting(true)
 		setError(null)
 		try {
@@ -169,24 +194,35 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				role,
 			})) as ResolveIenSignUrlResponse
 			if (result.signDocumentUrl) {
-				sessionStorage.setItem(
-					ienEnpSignPendingStorageKey(appointmentId, documentFileId),
-					String(Date.now())
-				)
-				window.location.assign(result.signDocumentUrl)
+				if (role === "enp") {
+					sessionStorage.setItem(
+						ienEnpSignPendingStorageKey(appointmentId, documentFileId),
+						String(Date.now())
+					)
+				}
+				window.location.replace(result.signDocumentUrl)
 				return
 			}
 			if (result.attestationRequired) {
 				redirectAttemptedRef.current = false
+				if (typeof sessionStorage !== "undefined") {
+					sessionStorage.removeItem(redirectLockKey)
+				}
 				setRedirecting(false)
 				return
 			}
 			setError("Signing link is not available yet. Please try again in a moment.")
 			redirectAttemptedRef.current = false
+			if (typeof sessionStorage !== "undefined") {
+				sessionStorage.removeItem(redirectLockKey)
+			}
 			setRedirecting(false)
 		} catch (e) {
 			setError(getOrpcMutationErrorMessage(e))
 			redirectAttemptedRef.current = false
+			if (typeof sessionStorage !== "undefined") {
+				sessionStorage.removeItem(redirectLockKey)
+			}
 			setRedirecting(false)
 		}
 	}, [appointmentId, documentFileId, resolveSignUrl, role])
@@ -374,6 +410,11 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						onClick={() => {
 							redirectAttemptedRef.current = false
 							presenceGateCompletedRef.current = false
+							if (typeof sessionStorage !== "undefined") {
+								sessionStorage.removeItem(
+									ienSignRedirectLockKey(appointmentId, documentFileId, role)
+								)
+							}
 							setError(null)
 							setRedirecting(false)
 							void redirectToSign()
