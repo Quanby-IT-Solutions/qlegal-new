@@ -195,8 +195,16 @@ export function VisaClickToPayCheckout({
 
 			const expiry = parseExpiry(cardExpiry)
 			const pan = cardNumber.replace(/\s+/g, "")
-			if (!email.trim() || !cardholderName.trim() || pan.length < 12 || !expiry || cardCvv.trim().length < 3) {
-				setStepError("Enter a valid email, cardholder name, card number, expiry (MM/YY), and security code.")
+			if (
+				!email.trim() ||
+				!cardholderName.trim() ||
+				pan.length < 12 ||
+				!expiry ||
+				cardCvv.trim().length < 3
+			) {
+				setStepError(
+					"Enter a valid email, cardholder name, card number, expiry (MM/YY), and security code."
+				)
 				return
 			}
 			if (!acceptedTerms) {
@@ -248,7 +256,9 @@ export function VisaClickToPayCheckout({
 
 			const lookup = await identityLookup.mutateAsync(email.trim())
 			if (!lookup.consumerPresent) {
-				setStepError("No saved Click to Pay profile for this email. Enter your card details instead.")
+				setStepError(
+					"No saved Click to Pay profile for this email. Enter your card details instead."
+				)
 				setMode("card")
 				return
 			}
@@ -267,7 +277,10 @@ export function VisaClickToPayCheckout({
 			setMaskedChannel(initiated.maskedValidationChannel ?? null)
 			setSavedStep("otp")
 		} catch (error) {
-			const message = getOrpcMutationErrorMessage(error, "Could not start Visa identity validation.")
+			const message = getOrpcMutationErrorMessage(
+				error,
+				"Could not start Visa identity validation."
+			)
 			setStepError(message)
 			toast.error(message)
 		}
@@ -451,7 +464,7 @@ export function VisaClickToPayCheckout({
 							onCheckedChange={value => setAcceptedTerms(value === true)}
 							disabled={busy}
 						/>
-						<Label htmlFor={`visa-c2p-terms-${appointmentId}`} className="font-normal leading-snug">
+						<Label htmlFor={`visa-c2p-terms-${appointmentId}`} className="leading-snug font-normal">
 							I agree to Visa Click to Pay terms and privacy policy for card enrollment.
 						</Label>
 					</div>
@@ -470,7 +483,9 @@ export function VisaClickToPayCheckout({
 
 			{mode === "saved" && savedStep === "email" ? (
 				<div className="space-y-2">
-					<Label htmlFor={`visa-c2p-saved-email-${appointmentId}`}>Email on your Click to Pay profile</Label>
+					<Label htmlFor={`visa-c2p-saved-email-${appointmentId}`}>
+						Email on your Click to Pay profile
+					</Label>
 					<Input
 						id={`visa-c2p-saved-email-${appointmentId}`}
 						type="email"

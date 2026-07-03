@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import {
 	Card,
 	CardContent,
@@ -9,7 +10,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
-import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { useAutoSinglePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {

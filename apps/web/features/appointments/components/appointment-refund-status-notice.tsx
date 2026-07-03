@@ -25,7 +25,7 @@ export function AppointmentRefundStatusNotice({
 					: isSuccess
 						? "rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-xs leading-snug"
 						: isError
-							? "rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs leading-snug"
+							? "border-destructive/30 bg-destructive/10 rounded-lg border px-3 py-2.5 text-xs leading-snug"
 							: "bg-muted/50 rounded-lg border px-3 py-2.5 text-xs leading-snug"
 			}
 			role="status"

@@ -12,9 +12,9 @@ export function visaSrcConfigured(): boolean {
 	if (!visaSrcEnabled()) return false
 	return Boolean(
 		env.VISA_SRC_API_KEY?.trim() &&
-			env.VISA_SRC_SHARED_SECRET?.trim() &&
-			env.VISA_SRC_CLIENT_ID?.trim() &&
-			env.VISA_SRC_DPA_ID?.trim()
+		env.VISA_SRC_SHARED_SECRET?.trim() &&
+		env.VISA_SRC_CLIENT_ID?.trim() &&
+		env.VISA_SRC_DPA_ID?.trim()
 	)
 }
 
@@ -48,7 +48,9 @@ export function visaSrcDpaId(): string {
 }
 
 function visaSrcXPayResourcePath(resourcePath: string): string {
-	const withoutQuery = resourcePath.includes("?") ? resourcePath.slice(0, resourcePath.indexOf("?")) : resourcePath
+	const withoutQuery = resourcePath.includes("?")
+		? resourcePath.slice(0, resourcePath.indexOf("?"))
+		: resourcePath
 	const trimmed = withoutQuery.replace(/^\/+/, "")
 	// Visa x-pay-token skips the first URL path segment (e.g. /src/v1/... → v1/...).
 	const segments = trimmed.split("/").filter(Boolean)
@@ -98,7 +100,7 @@ export async function visaSrcRequest<T>(
 		...options,
 		headers: {
 			"Content-Type": "application/json",
-			Accept: "application/json",
+			"Accept": "application/json",
 			"x-pay-token": xPayToken,
 			...(options.headers as Record<string, string> | undefined),
 		},
@@ -106,9 +108,7 @@ export async function visaSrcRequest<T>(
 
 	if (!response.ok) {
 		const errorText = await response.text()
-		throw new Error(
-			`Visa SRC API error: ${response.status} ${response.statusText} - ${errorText}`
-		)
+		throw new Error(`Visa SRC API error: ${response.status} ${response.statusText} - ${errorText}`)
 	}
 
 	const text = await response.text()

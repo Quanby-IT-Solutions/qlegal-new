@@ -1,5 +1,5 @@
-import { visaSrcClientId, visaSrcRequest } from "./visa-src.client"
 import type { VisaSrcConsumerIdentity } from "./visa-src-identity"
+import { visaSrcClientId, visaSrcRequest } from "./visa-src.client"
 
 export interface VisaSrcInitiateValidationInput {
 	consumerIdentity: VisaSrcConsumerIdentity

@@ -1,3 +1,5 @@
+import { PaymentRefundSyncCron } from "./payment-refund-sync.cron"
+
 const syncPendingRefundAttempts = jest.fn()
 const reconcileExternalTlpeRefunds = jest.fn()
 
@@ -7,8 +9,6 @@ jest.mock("./payment-refund.service", () => ({
 		reconcileExternalTlpeRefunds,
 	})),
 }))
-
-import { PaymentRefundSyncCron } from "./payment-refund-sync.cron"
 
 describe("PaymentRefundSyncCron", () => {
 	beforeEach(() => {

@@ -95,11 +95,11 @@ import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-r
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
-import { PaymentRefundService } from "../payments/payment-refund.service"
 import {
 	buildPaymentCaptureUpdate,
 	settlementFieldsForApi,
 } from "../payments/lib/payment-settlement"
+import { PaymentRefundService } from "../payments/payment-refund.service"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { RegistryService } from "../registry/registry.service"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
@@ -2406,8 +2406,7 @@ export class AppointmentsService {
 			sandboxTestMode: paymentProvider === "hitpay" ? hitpayDevSandboxTestEnabled() : undefined,
 			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
 			selectedPaymentBrand: isCashSettlement ? "Cash" : meta.paymentBrandLabel,
-			visaSrcCheckout:
-				paymentProvider === "visa_src" && !paid ? meta.visaSrcCheckout : null,
+			visaSrcCheckout: paymentProvider === "visa_src" && !paid ? meta.visaSrcCheckout : null,
 			...settlementFieldsForApi(intent),
 			bookingPaymentMethod: opts?.bookingPaymentMethod ?? null,
 		}
@@ -2881,11 +2880,14 @@ export class AppointmentsService {
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
 		input: { srcCorrelationId: string; idToken: string }
-	): Promise<{ srcCorrelationId: string; maskedCards: Array<{
-		srcDigitalCardId: string
-		panLastFour?: string
-		presentationName?: string
-	}> }> {
+	): Promise<{
+		srcCorrelationId: string
+		maskedCards: Array<{
+			srcDigitalCardId: string
+			panLastFour?: string
+			presentationName?: string
+		}>
+	}> {
 		const row = await this.assertBookingQuotePaymentClient(ctx, appointmentId)
 		if (!this.visaSrc.isEnabled()) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
@@ -3051,7 +3053,11 @@ export class AppointmentsService {
 			maskedPanLastFour?: string
 			assuranceData?: Record<string, unknown>
 		}
-	): Promise<{ approved: boolean; paymentIntentId: string; status: CreateMeetingPaymentResult["status"] }> {
+	): Promise<{
+		approved: boolean
+		paymentIntentId: string
+		status: CreateMeetingPaymentResult["status"]
+	}> {
 		const row = await this.assertBookingQuotePaymentClient(ctx, appointmentId)
 		if (!this.visaSrc.isEnabled()) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
@@ -3074,7 +3080,9 @@ export class AppointmentsService {
 			throw new ORPCError("NOT_FOUND", { message: "Payment intent not found" })
 		}
 		if (intent.provider !== "visa_src") {
-			throw new ORPCError("BAD_REQUEST", { message: "Payment intent is not a Visa Click to Pay checkout" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Payment intent is not a Visa Click to Pay checkout",
+			})
 		}
 		if (intent.status === "succeeded") {
 			return { approved: true, paymentIntentId: intent.id, status: intent.status }
@@ -3118,9 +3126,7 @@ export class AppointmentsService {
 					srcCorrelationId: input.srcCorrelationId,
 					...(input.srcDigitalCardId ? { srcDigitalCardId: input.srcDigitalCardId } : {}),
 					...(input.maskedPanLastFour ? { maskedPanLastFour: input.maskedPanLastFour } : {}),
-					...(outcome.authorizationCode
-						? { authorizationCode: outcome.authorizationCode }
-						: {}),
+					...(outcome.authorizationCode ? { authorizationCode: outcome.authorizationCode } : {}),
 					...(outcome.confirmationId ? { confirmationId: outcome.confirmationId } : {}),
 					...(outcome.acquirerReference ? { acquirerReference: outcome.acquirerReference } : {}),
 				},
@@ -3333,7 +3339,11 @@ export class AppointmentsService {
 					.where(eq(paymentIntents.id, intent.id))
 					.returning()
 
-				const finalRow = updated ?? { ...intent, provider: "visa_src" as const, status: "processing" as const }
+				const finalRow = updated ?? {
+					...intent,
+					provider: "visa_src" as const,
+					status: "processing" as const,
+				}
 				const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalRow)
 				return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
 			}
@@ -3567,11 +3577,7 @@ export class AppointmentsService {
 					message: "Only the client can cancel their appointment",
 				})
 			}
-			if (
-				row.status !== "pending" &&
-				row.status !== "quote_sent" &&
-				row.status !== "confirmed"
-			) {
+			if (row.status !== "pending" && row.status !== "quote_sent" && row.status !== "confirmed") {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Only pending, quote-sent, or confirmed appointments can be cancelled",
 				})
@@ -3700,10 +3706,7 @@ export class AppointmentsService {
 						appointmentId: id,
 						clientUserId: row.clientUserId,
 						paymentIntent: succeeded,
-						appointmentStatusBeforeCancel: row.status as
-							| "pending"
-							| "quote_sent"
-							| "confirmed",
+						appointmentStatusBeforeCancel: row.status as "pending" | "quote_sent" | "confirmed",
 					})
 				} catch (error) {
 					this.log.warn(

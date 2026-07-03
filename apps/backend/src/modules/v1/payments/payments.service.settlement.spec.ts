@@ -1,5 +1,7 @@
 import { db } from "@/common/database/database.client"
 
+import { PaymentsService } from "./payments.service"
+
 jest.mock("@orpc/server", () => ({
 	ORPCError: class ORPCError extends Error {
 		constructor(
@@ -38,8 +40,6 @@ jest.mock("@/common/database/database.client", () => ({
 		update: jest.fn(),
 	},
 }))
-
-import { PaymentsService } from "./payments.service"
 
 const mockDb = db as unknown as { update: jest.Mock }
 

@@ -1,7 +1,10 @@
 import { z } from "zod"
 
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
-import { PaymentRefundRequestStatusEnum, PaymentSettlementFieldsSchema } from "../payments/payments.schema.js"
+import {
+	PaymentRefundRequestStatusEnum,
+	PaymentSettlementFieldsSchema,
+} from "../payments/payments.schema.js"
 import { AppointmentStatusEnum } from "../shared/enums.js"
 import { PaginatedResponseMeta, PaginationInputSchema, TimestampFields } from "../shared/schemas.js"
 

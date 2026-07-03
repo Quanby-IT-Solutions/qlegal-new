@@ -7,10 +7,7 @@ import { paymentIntents, paymentRefundRequests } from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 
-import {
-	buildPaymentCaptureUpdate,
-	settlementFieldsForApi,
-} from "./lib/payment-settlement"
+import { buildPaymentCaptureUpdate, settlementFieldsForApi } from "./lib/payment-settlement"
 
 type PaymentRow = typeof paymentIntents.$inferSelect
 type PaymentDto = V1Outputs["payment"]["list"][number]
@@ -170,10 +167,7 @@ export class PaymentsService {
 
 		const openByIntent = new Map<string, "pending_approval" | "processing">()
 		for (const request of openRequests) {
-			if (
-				request.status === "pending_approval" ||
-				request.status === "processing"
-			) {
+			if (request.status === "pending_approval" || request.status === "processing") {
 				openByIntent.set(request.paymentIntentId, request.status)
 			}
 		}

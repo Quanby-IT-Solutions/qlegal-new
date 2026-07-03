@@ -9,8 +9,8 @@ import { createEmailAdapter } from "@/services/email/email-adapter.provider"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
-import { buildPaymentCaptureUpdate } from "../payments/lib/payment-settlement"
 import { EventsService } from "../events/events.service"
+import { buildPaymentCaptureUpdate } from "../payments/lib/payment-settlement"
 
 const SIG_HEADER = "x-qlegal-payment-signature"
 
@@ -62,10 +62,7 @@ export class PaymentWebhookService {
 		const now = new Date()
 		if (status === "succeeded") {
 			const capture = buildPaymentCaptureUpdate({ provider: row.provider, now })
-			await db
-				.update(paymentIntents)
-				.set(capture)
-				.where(eq(paymentIntents.id, intentId))
+			await db.update(paymentIntents).set(capture).where(eq(paymentIntents.id, intentId))
 		} else {
 			await db
 				.update(paymentIntents)

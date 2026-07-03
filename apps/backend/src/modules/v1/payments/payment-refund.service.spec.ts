@@ -1,3 +1,5 @@
+import { preferredTlpeUndoAction } from "./lib/payment-settlement"
+
 jest.mock("@orpc/server", () => ({
 	ORPCError: class ORPCError extends Error {
 		constructor(
@@ -41,8 +43,6 @@ jest.mock("@/common/database/database.client", () => ({
 		update: jest.fn(),
 	},
 }))
-
-import { preferredTlpeUndoAction } from "./lib/payment-settlement"
 
 describe("payment refund routing helper", () => {
 	it("routes pending settlement to reversal", () => {

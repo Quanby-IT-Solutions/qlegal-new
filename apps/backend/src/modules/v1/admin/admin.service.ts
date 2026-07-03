@@ -22,11 +22,11 @@ import {
 } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
 import { softDeleteUserById } from "@/utils/user-soft-delete"
 
-import { PaymentsService } from "../payments/payments.service"
 import {
 	PaymentRefundService,
 	type RefundExecutionResult,
 } from "../payments/payment-refund.service"
+import { PaymentsService } from "../payments/payments.service"
 
 function readTxnMeta(raw: unknown): { documentType?: string; reason?: string | null } {
 	if (!raw || typeof raw !== "object") return {}
@@ -750,11 +750,17 @@ export class AdminService {
 			actorUserId,
 		})
 		const paymentDto = await this.payments.getPaymentDtoById(paymentIntentId)
-		await this.insertAudit(actorUserId, "admin_payment_refunded", "payment_intents", paymentIntentId, {
-			reason,
-			outcome: execution.attemptStatus,
-			devFallback: execution.devFallback,
-		})
+		await this.insertAudit(
+			actorUserId,
+			"admin_payment_refunded",
+			"payment_intents",
+			paymentIntentId,
+			{
+				reason,
+				outcome: execution.attemptStatus,
+				devFallback: execution.devFallback,
+			}
+		)
 		return this.shapeRefundExecutionResult(execution, paymentDto)
 	}
 

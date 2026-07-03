@@ -34,9 +34,7 @@ export function isTlpePaymentSucceeded(statusCode: string | undefined | null): b
 	return statusCode.trim() === TLPE_STATUS_SUCCEEDED
 }
 
-export function parseTlpeRefundStatusCode(response: {
-	data?: { status_code?: string }
-}): string {
+export function parseTlpeRefundStatusCode(response: { data?: { status_code?: string } }): string {
 	return typeof response.data?.status_code === "string" ? response.data.status_code.trim() : ""
 }
 
@@ -58,7 +56,9 @@ export function isTlpeRefundPending(statusCode: string | undefined | null): bool
 export function isTlpeReversalNotReversible(statusCode: string | undefined | null): boolean {
 	if (!statusCode) return false
 	const code = statusCode.trim()
-	return code === TLPE_STATUS_REVERSAL_NOT_REVERSABLE || code === TLPE_STATUS_REVERSAL_ALREADY_REVERSED
+	return (
+		code === TLPE_STATUS_REVERSAL_NOT_REVERSABLE || code === TLPE_STATUS_REVERSAL_ALREADY_REVERSED
+	)
 }
 
 export function isTlpeRefundOrReversalSucceeded(statusCode: string | undefined | null): boolean {
@@ -76,7 +76,6 @@ export function isTlpeUndoIdempotentlyComplete(statusCode: string | undefined | 
 	if (!statusCode) return false
 	const code = statusCode.trim()
 	return (
-		code === TLPE_STATUS_REVERSAL_ALREADY_REVERSED ||
-		code === TLPE_STATUS_REFUND_ALREADY_REFUNDED
+		code === TLPE_STATUS_REVERSAL_ALREADY_REVERSED || code === TLPE_STATUS_REFUND_ALREADY_REFUNDED
 	)
 }

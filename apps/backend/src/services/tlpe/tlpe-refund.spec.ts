@@ -1,9 +1,9 @@
+import { refundTlpePayment, reverseTlpePayment } from "./tlpe-refund"
+import { tlpeRequest } from "./tlpe.client"
+
 jest.mock("./tlpe.client", () => ({
 	tlpeRequest: jest.fn(),
 }))
-
-import { tlpeRequest } from "./tlpe.client"
-import { refundTlpePayment, reverseTlpePayment } from "./tlpe-refund"
 
 const mockTlpeRequest = tlpeRequest as jest.Mock
 

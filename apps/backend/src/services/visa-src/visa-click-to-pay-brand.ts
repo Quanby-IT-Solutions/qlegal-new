@@ -5,8 +5,7 @@ export function isVisaClickToPaySelection(value: string | undefined | null): boo
 	if (!value?.trim()) return false
 	const normalized = value.trim().toLowerCase()
 	return (
-		normalized === VISA_CLICK_TO_PAY_CODE ||
-		normalized === VISA_CLICK_TO_PAY_LABEL.toLowerCase()
+		normalized === VISA_CLICK_TO_PAY_CODE || normalized === VISA_CLICK_TO_PAY_LABEL.toLowerCase()
 	)
 }
 

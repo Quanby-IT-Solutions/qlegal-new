@@ -1,8 +1,8 @@
 import { env } from "@/config/env.config"
 
-import { visaSrcClientId } from "./visa-src.client"
 import { visaSrcJweEncrypt } from "./visa-src-jwe"
 import { loadVisaSrcSandboxKeys } from "./visa-src-sandbox-keys"
+import { visaSrcClientId } from "./visa-src.client"
 
 export interface VisaSrcCardDetails {
 	primaryAccountNumber: string
@@ -49,7 +49,10 @@ export function visaSrcEncryptCardDetails(card: VisaSrcCardDetails): string {
 		card: {
 			primaryAccountNumber: card.primaryAccountNumber.replace(/\s+/g, ""),
 			panExpirationMonth: card.panExpirationMonth.padStart(2, "0"),
-			panExpirationYear: card.panExpirationYear.length === 2 ? `20${card.panExpirationYear}` : card.panExpirationYear,
+			panExpirationYear:
+				card.panExpirationYear.length === 2
+					? `20${card.panExpirationYear}`
+					: card.panExpirationYear,
 			cardSecurityCode: card.cardSecurityCode,
 			cardholderFullName: card.cardholderFullName.trim(),
 		},

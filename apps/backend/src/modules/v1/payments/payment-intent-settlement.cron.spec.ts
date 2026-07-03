@@ -1,3 +1,5 @@
+import { PaymentIntentSettlementCron } from "./payment-intent-settlement.cron"
+
 const runSettlementCycle = jest.fn()
 
 jest.mock("./payments.service", () => ({
@@ -5,8 +7,6 @@ jest.mock("./payments.service", () => ({
 		runSettlementCycle,
 	})),
 }))
-
-import { PaymentIntentSettlementCron } from "./payment-intent-settlement.cron"
 
 describe("PaymentIntentSettlementCron", () => {
 	beforeEach(() => {

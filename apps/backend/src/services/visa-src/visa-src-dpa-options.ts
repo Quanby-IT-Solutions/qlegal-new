@@ -16,9 +16,7 @@ export function buildVisaSrcDpaTransactionOptions(input: {
 		...(env.VISA_SRC_ACQUIRER_MERCHANT_ID?.trim()
 			? { acquirerMerchantId: env.VISA_SRC_ACQUIRER_MERCHANT_ID.trim() }
 			: {}),
-		...(env.VISA_SRC_ACQUIRER_BIN?.trim()
-			? { acquirerBin: env.VISA_SRC_ACQUIRER_BIN.trim() }
-			: {}),
+		...(env.VISA_SRC_ACQUIRER_BIN?.trim() ? { acquirerBin: env.VISA_SRC_ACQUIRER_BIN.trim() } : {}),
 		merchantName: "Q-Legal",
 		paymentOptions: [
 			{

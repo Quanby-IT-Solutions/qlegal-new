@@ -693,16 +693,15 @@ export const paymentRefundRequests = createTable(
 			.notNull()
 			.default("pending_approval")
 			.$type<
-				| "pending_approval"
-				| "approved"
-				| "rejected"
-				| "processing"
-				| "completed"
-				| "failed"
+				"pending_approval" | "approved" | "rejected" | "processing" | "completed" | "failed"
 			>(),
-		approvedByUserId: t.text("approved_by_user_id").references(() => users.id, { onDelete: "set null" }),
+		approvedByUserId: t
+			.text("approved_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
 		approvedAt: t.timestamp("approved_at"),
-		rejectedByUserId: t.text("rejected_by_user_id").references(() => users.id, { onDelete: "set null" }),
+		rejectedByUserId: t
+			.text("rejected_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
 		rejectedAt: t.timestamp("rejected_at"),
 		rejectionReason: t.text("rejection_reason"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
@@ -737,10 +736,7 @@ export const paymentRefundAttempts = createTable(
 		tlpeStatusDescription: t.text("tlpe_status_description"),
 		status: t.text("status").notNull().$type<"succeeded" | "pending" | "failed">(),
 		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
-		trigger: t
-			.text("trigger")
-			.notNull()
-			.$type<"admin_direct" | "admin_approved_request">(),
+		trigger: t.text("trigger").notNull().$type<"admin_direct" | "admin_approved_request">(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [

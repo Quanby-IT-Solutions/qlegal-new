@@ -41,9 +41,9 @@ import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { env } from "@/env"
 
-import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
-import { canClientCancelAppointment } from "../lib/can-client-cancel-appointment"
 import { appointmentCancelledToastMessage } from "../lib/appointment-refund-status"
+import { canClientCancelAppointment } from "../lib/can-client-cancel-appointment"
+import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
 import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"

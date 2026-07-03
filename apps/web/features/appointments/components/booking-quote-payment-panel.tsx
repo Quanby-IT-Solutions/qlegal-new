@@ -146,7 +146,8 @@ export function BookingQuotePaymentPanel({
 				: null
 		const settlementDueAt =
 			typeof maybeSettlement.settlementDueAt === "string" ? maybeSettlement.settlementDueAt : null
-		const settledAt = typeof maybeSettlement.settledAt === "string" ? maybeSettlement.settledAt : null
+		const settledAt =
+			typeof maybeSettlement.settledAt === "string" ? maybeSettlement.settledAt : null
 
 		return (
 			<div className="space-y-2">

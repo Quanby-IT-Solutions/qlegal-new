@@ -2,18 +2,14 @@ import { Injectable } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
 
 import type { TlpePaymentBrandWithProcess } from "@/services/tlpe/tlpe-payment-brands"
+
 import {
-	visaSrcClientId,
-	visaSrcConfigured,
-	visaSrcDevSimulateEnabled,
-	visaSrcDpaId,
-	visaSrcEnabled,
-} from "./visa-src.client"
+	isTlpeVisaBrandLabel,
+	VISA_CLICK_TO_PAY_CODE,
+	VISA_CLICK_TO_PAY_LABEL,
+} from "./visa-click-to-pay-brand"
 import { authorizeVisaSrcCheckout, refundVisaSrcPayment } from "./visa-src-acquirer"
-import {
-	type VisaSrcCardDetails,
-	type VisaSrcConsumerDetails,
-} from "./visa-src-card-crypto"
+import { type VisaSrcCardDetails, type VisaSrcConsumerDetails } from "./visa-src-card-crypto"
 import {
 	extractVisaSrcStepUpAuth,
 	visaSrcCheckout,
@@ -29,10 +25,12 @@ import {
 	visaSrcInitiateIdentityValidation,
 } from "./visa-src-validation"
 import {
-	isTlpeVisaBrandLabel,
-	VISA_CLICK_TO_PAY_CODE,
-	VISA_CLICK_TO_PAY_LABEL,
-} from "./visa-click-to-pay-brand"
+	visaSrcClientId,
+	visaSrcConfigured,
+	visaSrcDevSimulateEnabled,
+	visaSrcDpaId,
+	visaSrcEnabled,
+} from "./visa-src.client"
 
 export interface VisaSrcCheckoutBootstrap {
 	intentId: string
@@ -179,7 +177,10 @@ export class VisaSrcService {
 		return visaSrcInitiateIdentityValidation(input)
 	}
 
-	async completeIdentityValidation(input: { idValidationSessionId: string; validationData: string }) {
+	async completeIdentityValidation(input: {
+		idValidationSessionId: string
+		validationData: string
+	}) {
 		if (this.isDevSimulateEnabled()) {
 			return {
 				idToken: `dev-id-token-${randomUUID()}`,
@@ -310,8 +311,7 @@ export class VisaSrcService {
 			? visaSrcDecryptEncryptedPayload(encryptedPayload)
 			: null
 
-		const resolvedCardId =
-			input.srcDigitalCardId ?? checkout.maskedCard?.srcDigitalCardId ?? null
+		const resolvedCardId = input.srcDigitalCardId ?? checkout.maskedCard?.srcDigitalCardId ?? null
 
 		const checkoutPayload: Record<string, unknown> = {
 			srcCorrelationId: checkout.srcCorrelationId ?? input.srcCorrelationId,

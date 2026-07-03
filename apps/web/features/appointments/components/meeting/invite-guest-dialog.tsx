@@ -108,9 +108,11 @@ export function InviteGuestDialog({
 						<Label htmlFor="invite-guest-role">Role</Label>
 						<select
 							id="invite-guest-role"
-							className="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background"
+							className="border-input bg-background ring-offset-background h-10 w-full rounded-md border px-3 py-2 text-sm"
 							value={intendedRole}
-							onChange={e => setIntendedRole(e.target.value === "principal" ? "principal" : "witness")}
+							onChange={e =>
+								setIntendedRole(e.target.value === "principal" ? "principal" : "witness")
+							}
 							disabled={busy}
 						>
 							<option value="witness">Witness / Guest</option>

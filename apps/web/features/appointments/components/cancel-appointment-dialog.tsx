@@ -39,8 +39,8 @@ export function CancelAppointmentDialog({
 						) : (
 							"You are about to cancel this appointment."
 						)}{" "}
-						If you already paid online, a refund request will be submitted for admin approval.
-						You can track its status on your Appointments page. This cannot be undone.
+						If you already paid online, a refund request will be submitted for admin approval. You
+						can track its status on your Appointments page. This cannot be undone.
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>

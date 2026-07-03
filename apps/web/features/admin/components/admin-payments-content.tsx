@@ -150,10 +150,7 @@ export function AdminPaymentsContent() {
 														},
 														onError: err => {
 															toast.error(
-																getOrpcMutationErrorMessage(
-																	err,
-																	"Could not approve refund request"
-																)
+																getOrpcMutationErrorMessage(err, "Could not approve refund request")
 															)
 														},
 													})
@@ -203,7 +200,7 @@ export function AdminPaymentsContent() {
 							<TableBody>
 								{payments.map(p => (
 									<TableRow key={p.id}>
-										<TableCell className="max-w-[120px] truncate font-medium text-sm">
+										<TableCell className="max-w-[120px] truncate text-sm font-medium">
 											{p.userId}
 										</TableCell>
 										<TableCell className="text-muted-foreground text-sm">{p.description}</TableCell>
@@ -331,9 +328,7 @@ export function AdminPaymentsContent() {
 											setRefundTarget(null)
 										},
 										onError: err => {
-											toast.error(
-												getOrpcMutationErrorMessage(err, "Could not process refund")
-											)
+											toast.error(getOrpcMutationErrorMessage(err, "Could not process refund"))
 										},
 									}
 								)

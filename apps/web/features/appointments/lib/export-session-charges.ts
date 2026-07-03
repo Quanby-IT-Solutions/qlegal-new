@@ -324,9 +324,7 @@ async function buildSessionChargesReceiptPdf(
 	const paymentOptionLabel = formatPaymentOptionLabel(input.paymentOption)
 	const settlementStatusLabel = formatSettlementStatusLabel(input.settlementStatus)
 	const settlementDueLabel =
-		input.settlementStatus === "pending"
-			? formatSettlementDateLabel(input.settlementDueAt)
-			: null
+		input.settlementStatus === "pending" ? formatSettlementDateLabel(input.settlementDueAt) : null
 	const settledOnLabel =
 		input.settlementStatus === "settled" ? formatSettlementDateLabel(input.settledAt) : null
 	const headerBlock = 118

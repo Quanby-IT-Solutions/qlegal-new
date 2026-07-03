@@ -328,26 +328,30 @@ export class AppointmentsController {
 
 	@Implement(v1.appointment.visaSrcInitiateValidation)
 	async visaSrcInitiateValidation(@Session() session: UserSession) {
-		return implement(v1.appointment.visaSrcInitiateValidation).handler(async ({ input, context }) => {
-			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
-			return this.service.visaSrcInitiateValidation(qlegal, String(input.id), {
-				email: input.email,
-				idLookupSessionId: input.idLookupSessionId,
-			})
-		})
+		return implement(v1.appointment.visaSrcInitiateValidation).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.visaSrcInitiateValidation(qlegal, String(input.id), {
+					email: input.email,
+					idLookupSessionId: input.idLookupSessionId,
+				})
+			}
+		)
 	}
 
 	@Implement(v1.appointment.visaSrcCompleteValidation)
 	async visaSrcCompleteValidation(@Session() session: UserSession) {
-		return implement(v1.appointment.visaSrcCompleteValidation).handler(async ({ input, context }) => {
-			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
-			return this.service.visaSrcCompleteValidation(qlegal, String(input.id), {
-				idValidationSessionId: input.idValidationSessionId,
-				otp: input.otp,
-			})
-		})
+		return implement(v1.appointment.visaSrcCompleteValidation).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.visaSrcCompleteValidation(qlegal, String(input.id), {
+					idValidationSessionId: input.idValidationSessionId,
+					otp: input.otp,
+				})
+			}
+		)
 	}
 
 	@Implement(v1.appointment.visaSrcPrepareProfile)

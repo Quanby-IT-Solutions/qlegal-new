@@ -38,7 +38,9 @@ export interface VisaSrcEnrollCardResult {
 const VISA_TERMS_URI = "https://usa.visa.com/legal/checkout/terms-of-service.html"
 const VISA_PRIVACY_URI = "https://usa.visa.com/legal/privacy-policy.html"
 
-export async function visaSrcEnrollCard(input: VisaSrcEnrollCardInput): Promise<VisaSrcEnrollCardResult> {
+export async function visaSrcEnrollCard(
+	input: VisaSrcEnrollCardInput
+): Promise<VisaSrcEnrollCardResult> {
 	if (!input.acceptedTerms) {
 		throw new Error("Visa Click to Pay terms must be accepted before enrolling a card")
 	}

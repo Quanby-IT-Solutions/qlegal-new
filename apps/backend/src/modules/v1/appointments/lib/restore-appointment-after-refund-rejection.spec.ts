@@ -1,3 +1,5 @@
+import { restoreAppointmentAfterRefundRejection } from "./restore-appointment-after-refund-rejection"
+
 jest.mock("@/config/env.config", () => ({
 	env: {
 		APPOINTMENT_SESSION_LEAD_MINUTES: 15,
@@ -27,8 +29,6 @@ jest.mock("@/common/database/database.client", () => ({
 		})),
 	},
 }))
-
-import { restoreAppointmentAfterRefundRejection } from "./restore-appointment-after-refund-rejection"
 
 describe("restoreAppointmentAfterRefundRejection", () => {
 	beforeEach(() => {

@@ -4,19 +4,19 @@ import { and, desc, eq, inArray } from "drizzle-orm"
 
 import { paymentIntents, paymentRefundAttempts, paymentRefundRequests } from "@repo/db/schema"
 
-import { db } from "@/common/database/database.client"
-import { env } from "@/config/env.config"
-import { restoreAppointmentAfterRefundRejection } from "@/modules/v1/appointments/lib/restore-appointment-after-refund-rejection"
-import { EventsService } from "@/modules/v1/events/events.service"
-import { resolveTlpeUndoTransactionId } from "@/services/tlpe/tlpe-sync-transaction-ids"
+import type { TlpeUndoPaymentResult } from "@/services/tlpe/tlpe-refund"
 import {
 	isTlpePaymentSucceeded,
 	isTlpeRefundOrReversalSucceeded,
 } from "@/services/tlpe/tlpe-status"
+import { resolveTlpeUndoTransactionId } from "@/services/tlpe/tlpe-sync-transaction-ids"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
-import { VisaSrcService } from "@/services/visa-src/visa-src.service"
 import { visaSrcDevSimulateEnabled } from "@/services/visa-src/visa-src.client"
-import type { TlpeUndoPaymentResult } from "@/services/tlpe/tlpe-refund"
+import { VisaSrcService } from "@/services/visa-src/visa-src.service"
+import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
+import { restoreAppointmentAfterRefundRejection } from "@/modules/v1/appointments/lib/restore-appointment-after-refund-rejection"
+import { EventsService } from "@/modules/v1/events/events.service"
 
 import {
 	buildPaymentCaptureUpdate,
@@ -48,7 +48,8 @@ function buildRefundExecutionMessage(input: {
 	provider: string
 	providerStatusDescription: string | null
 }): string {
-	const provider = input.provider === "visa_src" ? "Visa Click to Pay" : input.provider.toUpperCase()
+	const provider =
+		input.provider === "visa_src" ? "Visa Click to Pay" : input.provider.toUpperCase()
 
 	if (input.devFallback) {
 		const detail = input.providerStatusDescription?.trim()
@@ -175,10 +176,7 @@ export class PaymentRefundService {
 					transactionId = resolved
 				}
 			} catch (error) {
-				this.log.warn(
-					`TLPE sync before refund failed for intent ${intent.id}`,
-					error as Error
-				)
+				this.log.warn(`TLPE sync before refund failed for intent ${intent.id}`, error as Error)
 			}
 		}
 
@@ -289,7 +287,9 @@ export class PaymentRefundService {
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: "Refund request not found" })
 		if (row.request.status !== "pending_approval") {
-			throw new ORPCError("BAD_REQUEST", { message: "Only pending refund requests can be rejected" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only pending refund requests can be rejected",
+			})
 		}
 
 		const now = new Date()
@@ -397,15 +397,13 @@ export class PaymentRefundService {
 		return { intent: withSettlement, preferred, alternate, syncStatusCode, syncStatusMessage }
 	}
 
-	private finalizeRefundExecution(
-		input: {
-			intent: PaymentRow
-			attemptStatus: "succeeded" | "pending" | "failed"
-			devFallback: boolean
-			providerStatusCode: string | null
-			providerStatusDescription: string | null
-		}
-	): RefundExecutionResult {
+	private finalizeRefundExecution(input: {
+		intent: PaymentRow
+		attemptStatus: "succeeded" | "pending" | "failed"
+		devFallback: boolean
+		providerStatusCode: string | null
+		providerStatusDescription: string | null
+	}): RefundExecutionResult {
 		return {
 			intent: input.intent,
 			attemptStatus: input.attemptStatus,
@@ -433,7 +431,9 @@ export class PaymentRefundService {
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: "Refund request not found" })
 		if (row.request.status !== "pending_approval") {
-			throw new ORPCError("BAD_REQUEST", { message: "Only pending refund requests can be approved" })
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only pending refund requests can be approved",
+			})
 		}
 
 		const now = new Date()
@@ -467,7 +467,9 @@ export class PaymentRefundService {
 				.where(eq(paymentRefundRequests.id, input.requestId))
 				.returning()
 			if (!updated) {
-				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to finalize refund request" })
+				throw new ORPCError("INTERNAL_SERVER_ERROR", {
+					message: "Failed to finalize refund request",
+				})
 			}
 			return {
 				refundRequest: this.shapeRefundRequest(updated, outcome.intent),

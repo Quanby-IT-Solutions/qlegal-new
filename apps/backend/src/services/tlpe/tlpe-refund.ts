@@ -1,4 +1,3 @@
-import { tlpeRequest } from "./tlpe.client"
 import {
 	isTlpeRefundPending,
 	isTlpeRefundSucceeded,
@@ -6,6 +5,7 @@ import {
 	isTlpeUndoIdempotentlyComplete,
 	parseTlpeRefundStatusCode,
 } from "./tlpe-status"
+import { tlpeRequest } from "./tlpe.client"
 
 export interface TlpeUndoPaymentInput {
 	transactionId: string
@@ -72,11 +72,15 @@ async function postTlpeUndo(
 }
 
 /** POST /reversal — cancel before settlement ([docs](https://developers.tlpe.io/post-reversal-payment/)). */
-export async function reverseTlpePayment(input: TlpeUndoPaymentInput): Promise<TlpeUndoPaymentResult> {
+export async function reverseTlpePayment(
+	input: TlpeUndoPaymentInput
+): Promise<TlpeUndoPaymentResult> {
 	return postTlpeUndo("/reversal", "reversal", input)
 }
 
 /** POST /refund — return funds after settlement ([docs](https://developers.tlpe.io/post-refund-payment/)). */
-export async function refundTlpePayment(input: TlpeUndoPaymentInput): Promise<TlpeUndoPaymentResult> {
+export async function refundTlpePayment(
+	input: TlpeUndoPaymentInput
+): Promise<TlpeUndoPaymentResult> {
 	return postTlpeUndo("/refund", "refund", input)
 }

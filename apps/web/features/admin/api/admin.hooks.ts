@@ -258,7 +258,9 @@ export function useAdminPaymentsQuery() {
 	})
 }
 
-export function useAdminRefundRequestsQuery(status: "pending_approval" | "all" = "pending_approval") {
+export function useAdminRefundRequestsQuery(
+	status: "pending_approval" | "all" = "pending_approval"
+) {
 	return useQuery({
 		...api.admin.listRefundRequests.queryOptions({
 			input: { status },
@@ -274,7 +276,9 @@ export function useApproveRefundRequestMutation() {
 			(
 				orpcClient as {
 					admin: {
-						approveRefundRequest: (input: { requestId: string }) => Promise<AdminRefundExecutionResult>
+						approveRefundRequest: (input: {
+							requestId: string
+						}) => Promise<AdminRefundExecutionResult>
 					}
 				}
 			).admin.approveRefundRequest({ requestId }),
@@ -292,10 +296,7 @@ export function useRejectRefundRequestMutation() {
 			(
 				orpcClient as {
 					admin: {
-						rejectRefundRequest: (input: {
-							requestId: string
-							reason: string
-						}) => Promise<unknown>
+						rejectRefundRequest: (input: { requestId: string; reason: string }) => Promise<unknown>
 					}
 				}
 			).admin.rejectRefundRequest(input),

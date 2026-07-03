@@ -240,7 +240,10 @@ export function useVisaSrcInitiateValidationMutation(appointmentId: string) {
 			(orpcClient as any).appointment.visaSrcInitiateValidation({
 				id: appointmentId,
 				...input,
-			}) as Promise<{ idValidationSessionId: string | null; maskedValidationChannel?: string | null }>,
+			}) as Promise<{
+				idValidationSessionId: string | null
+				maskedValidationChannel?: string | null
+			}>,
 	})
 }
 

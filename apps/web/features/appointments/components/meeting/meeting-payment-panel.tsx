@@ -7,8 +7,8 @@ import { useQueryClient } from "@tanstack/react-query"
 
 import type { AppointmentAttachment, MeetingPaymentStatus, TlpePaymentBrand } from "@repo/contracts"
 
-import { Button, buttonVariants } from "@/core/components/ui/button"
 import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
 	Card,
 	CardContent,

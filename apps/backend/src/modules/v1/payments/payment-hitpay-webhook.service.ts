@@ -6,8 +6,8 @@ import { appointments, commissionHearingRooms, paymentIntents } from "@repo/db/s
 import { HitpayService } from "@/services/hitpay/hitpay.service"
 import { db } from "@/common/database/database.client"
 
-import { buildPaymentCaptureUpdate } from "./lib/payment-settlement"
 import { EventsService } from "../events/events.service"
+import { buildPaymentCaptureUpdate } from "./lib/payment-settlement"
 
 interface HitpayWebhookPayload {
 	id?: string

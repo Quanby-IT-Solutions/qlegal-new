@@ -25,8 +25,8 @@ import {
 	useDeclineBookingQuoteMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
-import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { appointmentCancelledToastMessage } from "@/features/appointments/lib/appointment-refund-status"
+import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 
 import { BookingQuotePaymentDialog } from "./booking-quote-payment-dialog"
 import { CancelAppointmentDialog } from "./cancel-appointment-dialog"

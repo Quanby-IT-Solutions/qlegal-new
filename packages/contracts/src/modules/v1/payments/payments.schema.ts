@@ -12,10 +12,7 @@ export const PaymentSettlementFieldsSchema = z.object({
 export const PaymentRefundFieldsSchema = z.object({
 	refundedAt: z.string().nullable().optional(),
 	refundReason: z.string().nullable().optional(),
-	openRefundRequestStatus: z
-		.enum(["pending_approval", "processing"])
-		.nullable()
-		.optional(),
+	openRefundRequestStatus: z.enum(["pending_approval", "processing"]).nullable().optional(),
 })
 
 export const PaymentRefundRequestStatusEnum = z.enum([
@@ -39,7 +36,10 @@ export const PaymentRefundRequestSchema = z.object({
 	rejectedByUserId: z.string().nullable(),
 	rejectedAt: z.string().nullable(),
 	rejectionReason: z.string().nullable(),
-	appointmentStatusBeforeCancel: z.enum(["pending", "quote_sent", "confirmed"]).nullable().optional(),
+	appointmentStatusBeforeCancel: z
+		.enum(["pending", "quote_sent", "confirmed"])
+		.nullable()
+		.optional(),
 	paymentAmount: z.number().int(),
 	paymentCurrency: z.string(),
 	paymentStatus: z.string(),

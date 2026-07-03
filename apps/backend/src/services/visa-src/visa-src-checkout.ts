@@ -1,5 +1,5 @@
-import { visaSrcClientId, visaSrcDpaId, visaSrcRequest } from "./visa-src.client"
 import { buildVisaSrcDpaTransactionOptions } from "./visa-src-dpa-options"
+import { visaSrcClientId, visaSrcDpaId, visaSrcRequest } from "./visa-src.client"
 
 export interface VisaSrcCheckoutInput {
 	srcCorrelationId: string

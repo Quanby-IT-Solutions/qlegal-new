@@ -1,5 +1,6 @@
 import { generateKeyPairSync } from "node:crypto"
 
+import { visaSrcEncryptCardDetails, visaSrcEncryptConsumerDetails } from "./visa-src-card-crypto"
 import { visaSrcJweDecrypt, visaSrcJweEncrypt } from "./visa-src-jwe"
 
 const testKeys = generateKeyPairSync("rsa", {
@@ -23,11 +24,6 @@ jest.mock("./visa-src.client", () => ({
 jest.mock("@/config/env.config", () => ({
 	env: { VISA_SRC_API_KEY: "test-api-key" },
 }))
-
-import {
-	visaSrcEncryptCardDetails,
-	visaSrcEncryptConsumerDetails,
-} from "./visa-src-card-crypto"
 
 describe("visaSrcCardCrypto", () => {
 	it("encrypts card and consumer payloads as decryptable JWE", () => {
