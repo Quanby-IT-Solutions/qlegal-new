@@ -1,4 +1,7 @@
-import { bookingQuoteCashAllowed, bookingQuoteRequiresOnlinePayment } from "./booking-quote-payment"
+import {
+	bookingQuoteCashAllowed,
+	bookingQuoteRequiresOnlinePayment,
+} from "./booking-quote-payment"
 
 describe("bookingQuoteRequiresOnlinePayment", () => {
 	it("requires online for remote and hybrid", () => {

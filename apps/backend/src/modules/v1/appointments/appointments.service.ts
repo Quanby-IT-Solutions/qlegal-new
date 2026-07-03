@@ -2695,7 +2695,8 @@ export class AppointmentsService {
 			})
 		}
 
-		return this.getSessionFeePaymentStatusForRow(row, paymentOptionCode)
+		const status = await this.getSessionFeePaymentStatusForRow(row, paymentOptionCode)
+		return status
 	}
 
 	async listBookingQuotePaymentBrands(
