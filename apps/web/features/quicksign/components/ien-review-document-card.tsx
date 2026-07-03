@@ -21,7 +21,6 @@ import { useAppointmentQuery } from "@/features/appointments/api/appointments.ho
 import {
 	useListQuicksignIenAttestationsQuery,
 	useRecordQuicksignIenAttestationMutation,
-	useResolveIenSignUrlMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
 import {
@@ -136,7 +135,6 @@ export function IenReviewDocumentCard({
 	const [witnessesDirty, setWitnessesDirty] = React.useState(false)
 	const [witnessesExpanded, setWitnessesExpanded] = React.useState(false)
 	const presignedAutoSessionRef = React.useRef(false)
-	const presignedAutoSignRef = React.useRef(false)
 
 	const projectQ = useQuicksignProjectQuery(projectId)
 	const project = projectQ.data as QuicksignProject | undefined
@@ -144,7 +142,6 @@ export function IenReviewDocumentCard({
 	const finalizeMeeting = useFinalizeQuicksignMutation()
 	const setWitnessesMutation = useSetQuicksignWitnessesMutation()
 	const recordEnpAttestation = useRecordQuicksignIenAttestationMutation()
-	const resolveIenSignUrl = useResolveIenSignUrlMutation()
 
 	const ienAttestationsQ = useListQuicksignIenAttestationsQuery(projectId, {
 		enabled: Boolean(projectId) && !project?.appointmentId,
@@ -188,7 +185,10 @@ export function IenReviewDocumentCard({
 		appointmentId ?? undefined,
 		documentFileId ?? undefined,
 		{
-			pollWhileSigning: linksSent && !project?.signingComplete,
+			// Pre-signed: keep polling through ENP seal until the notarized PDF is ready (sync runs on each fetch).
+			pollWhileSigning:
+				linksSent &&
+				(isPreSigned ? !Boolean(project?.notarizedPdfReady) : !project?.signingComplete),
 		}
 	)
 	const meetingSigners = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
@@ -268,6 +268,20 @@ export function IenReviewDocumentCard({
 		void projectQ.refetch()
 		onStatusChange?.()
 	}, [enpSignCompletion.localEnpSigned, onStatusChange, projectQ])
+
+	React.useEffect(() => {
+		if (!isPreSigned || !linksSent) return
+		if (!enpSignedValidForPresignedSeal && meetingSigners?.completed !== true) return
+		void projectQ.refetch()
+		onStatusChange?.()
+	}, [
+		enpSignedValidForPresignedSeal,
+		isPreSigned,
+		linksSent,
+		meetingSigners?.completed,
+		onStatusChange,
+		projectQ,
+	])
 
 	React.useEffect(() => {
 		if (!linksSent) return
@@ -523,23 +537,12 @@ export function IenReviewDocumentCard({
 		await plotting.handlePlotClick()
 	}
 
-	async function openPresignedEnpSignDirect() {
-		if (!appointmentId || !documentFileId || enpSigned) return
-		try {
-			const result = await resolveIenSignUrl.mutateAsync({
-				id: appointmentId,
-				documentFileId,
-				role: "enp",
-			})
-			const signUrl = result.signDocumentUrl?.trim()
-			if (!signUrl) {
-				toast.error("Notary signing link is not ready yet. Try again in a moment.")
-				return
-			}
-			enpSignCompletion.openEnpSigningTab(signUrl)
-		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not open notary signing."))
+	function openPresignedEnpSign() {
+		if (!enpSignUrl.trim()) {
+			toast.error("Signing link is not ready yet. Try again in a moment.")
+			return
 		}
+		enpSignCompletion.openEnpSigningTab(enpSignUrl)
 	}
 
 	const sendLoading =
@@ -559,17 +562,6 @@ export function IenReviewDocumentCard({
 		void handleSendSignLink()
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: we only auto-trigger on state edge
 	}, [isPreSigned, plotDone, linksSent, sendLoading])
-
-	React.useEffect(() => {
-		// Pre-signed doc 2+: after plotting and session attach, open DocOnChain signing directly.
-		// Doc 1 still requires liveness + geolocation on the ien-sign page first.
-		if (!isPreSigned || documentIndex <= 1) return
-		if (!linksSent || !appointmentId || !documentFileId) return
-		if (enpSigned || presignedAutoSignRef.current) return
-		presignedAutoSignRef.current = true
-		void openPresignedEnpSignDirect()
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: auto-sign once per mount edge
-	}, [appointmentId, documentFileId, documentIndex, enpSigned, isPreSigned, linksSent])
 
 	return (
 		<>
@@ -706,9 +698,7 @@ export function IenReviewDocumentCard({
 								size="sm"
 								variant="secondary"
 								className="sm:flex-1"
-								onClick={() => {
-									enpSignCompletion.openEnpSigningTab(enpSignUrl)
-								}}
+								onClick={openPresignedEnpSign}
 							>
 								Sign &amp; seal (ENP)
 							</Button>

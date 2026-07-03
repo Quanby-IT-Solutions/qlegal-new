@@ -4,7 +4,11 @@ import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import { witnessAttestationApplies, type QuicksignProject, type UserProfile } from "@repo/contracts"
+import {
+	witnessAttestationApplies,
+	type QuicksignProject,
+	type UserProfile,
+} from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -93,27 +97,44 @@ export function QuickSignContent() {
 	const advanceReviewQuicksign = useAdvanceDocumentReviewQuicksignMutation()
 
 	React.useEffect(() => {
-		if (sessionReady || projectsQ.isPending) return
+		if (sessionReady || projectsQ.isPending || reviewListQ.isPending) return
 
 		const reviewBootstrap = loadReviewQuicksignBootstrap()
 		const persisted = loadPersistedQuicksignSession()
 		const projects = (projectsQ.data as QuicksignProject[] | undefined) ?? []
 		const resumable = pickResumableProject(projects, persisted)
+		const reviews = reviewListQ.data ?? []
 
 		if (resumable && (!reviewBootstrap || resumable.id === reviewBootstrap.quicksignProjectId)) {
+			const queueFromReviews = findReviewQuicksignQueueForProject(reviews, resumable.id)
+			const reviewQueue =
+				(persisted?.projectId === resumable.id ? persisted.reviewQueue : null) ??
+				queueFromReviews ??
+				reviewBootstrap?.queue ??
+				null
+			const ienFromReview = Boolean(
+				reviewBootstrap ||
+					queueFromReviews ||
+					(persisted?.projectId === resumable.id &&
+						(persisted.ienFromReview || persisted.reviewQueue))
+			)
+
 			setState(prev => {
 				const fromProject = buildQuickSignStateFromProject(
 					resumable,
 					persisted,
 					persisted?.fixtureFailure ?? prev.fixtureFailure,
-					reviewBootstrap ? { ienFromReview: true } : undefined
+					{ ienFromReview, reviewQueue }
 				)
 				if (!reviewBootstrap) return fromProject
 				const bootstrapSigningMode = reviewBootstrap.signingMode ?? fromProject.signingMode
 				return {
 					...fromProject,
-					step: resolveIenReviewWizardStep(resumable, bootstrapSigningMode),
-					reviewQueue: persisted?.reviewQueue ?? reviewBootstrap.queue,
+					step: resolveIenReviewWizardStep(resumable, bootstrapSigningMode, {
+						multiDocReview: Boolean(reviewQueue && reviewQueue.totalDocuments > 1),
+						persisted,
+					}),
+					reviewQueue: reviewQueue ?? reviewBootstrap.queue,
 					ienFromReview: true,
 					signingMode: bootstrapSigningMode,
 					signer: persisted?.signer?.email
@@ -176,7 +197,13 @@ export function QuickSignContent() {
 			})
 		}
 		setSessionReady(true)
-	}, [projectsQ.isPending, projectsQ.data, sessionReady])
+	}, [
+		projectsQ.isPending,
+		projectsQ.data,
+		reviewListQ.isPending,
+		reviewListQ.data,
+		sessionReady,
+	])
 
 	React.useEffect(() => {
 		if (!sessionReady || !state.projectId) return

@@ -1,4 +1,8 @@
-import type { DocumentReviewQuicksignQueue, QuicksignProject, SigningMode } from "@repo/contracts"
+import type {
+	DocumentReviewQuicksignQueue,
+	QuicksignProject,
+	SigningMode,
+} from "@repo/contracts"
 
 import {
 	createInitialQuickSignState,
@@ -35,17 +39,39 @@ function maxWizardStep(a: WizardStep, b: WizardStep): WizardStep {
 
 const IEN_NON_WIZARD_STEPS: WizardStep[] = ["upload", "select_types"]
 
+export type ResolveIenReviewWizardStepOptions = {
+	multiDocReview?: boolean
+	persisted?: PersistedQuicksignSession | null
+}
+
+function multiDocReviewHasProgress(
+	project: QuicksignProject,
+	persisted?: PersistedQuicksignSession | null
+): boolean {
+	return (
+		Boolean(project.appointmentId) ||
+		Boolean(project.plotCompletedAt) ||
+		Boolean(project.doconchainProjectUuid?.trim()) ||
+		(persisted?.projectId === project.id &&
+			(persisted.step === "plot_fields" || persisted.step === "create_meeting"))
+	)
+}
+
 /** Authoritative step for IEN document-review flows — never upload/select_types. */
 export function resolveIenReviewWizardStep(
 	project: QuicksignProject,
-	signingMode: SigningMode
+	signingMode: SigningMode,
+	options?: ResolveIenReviewWizardStepOptions
 ): WizardStep {
-	if (project.appointmentId) return "create_meeting"
 	if (signingMode === "pre_signed") {
-		if (!project.plotCompletedAt) return "plot_fields"
-		if (!project.appointmentId) return "plot_fields"
-		return "create_meeting"
+		return "plot_fields"
 	}
+
+	if (options?.multiDocReview === true) {
+		return multiDocReviewHasProgress(project, options.persisted) ? "plot_fields" : "assign_signer"
+	}
+
+	if (project.appointmentId) return "create_meeting"
 	if (!project.plotCompletedAt) return "assign_signer"
 	return "create_meeting"
 }
@@ -55,11 +81,12 @@ function coalesceIenReviewWizardStep(
 	nextStep: WizardStep,
 	project: QuicksignProject,
 	signingMode: SigningMode,
-	ienFromReview: boolean
+	ienFromReview: boolean,
+	options?: ResolveIenReviewWizardStepOptions
 ): WizardStep {
 	if (!ienFromReview) return maxWizardStep(nextStep, prevStep)
 
-	const canonical = resolveIenReviewWizardStep(project, signingMode)
+	const canonical = resolveIenReviewWizardStep(project, signingMode, options)
 	if (IEN_NON_WIZARD_STEPS.includes(prevStep) || IEN_NON_WIZARD_STEPS.includes(nextStep)) {
 		return canonical
 	}
@@ -231,15 +258,24 @@ export function quicksignWizardStepLabel(step: WizardStep): string {
 	}
 }
 
+export function isQuicksignSessionComplete(project: QuicksignProject): boolean {
+	if (project.status === "completed") {
+		return true
+	}
+	if (project.signingComplete === true) {
+		return true
+	}
+	if (project.completedAt) {
+		return true
+	}
+	return false
+}
+
 export function isResumableQuicksignProject(project: QuicksignProject): boolean {
-	if (
-		project.status === "completed" ||
-		project.status === "expired" ||
-		project.status === "cancelled"
-	) {
+	if (project.status === "expired" || project.status === "cancelled") {
 		return false
 	}
-	return true
+	return !isQuicksignSessionComplete(project)
 }
 
 export function deriveWizardStepFromProject(
@@ -291,7 +327,7 @@ export function buildQuickSignStateFromProject(
 	project: QuicksignProject,
 	persisted: PersistedQuicksignSession | null,
 	fixtureFailure: FixtureFailure,
-	options?: { ienFromReview?: boolean }
+	options?: { ienFromReview?: boolean; reviewQueue?: DocumentReviewQuicksignQueue | null }
 ): QuickSignState {
 	const initial = createInitialQuickSignState()
 	const principalSignatory =
@@ -312,15 +348,21 @@ export function buildQuickSignStateFromProject(
 	const meetingCreated =
 		Boolean(project.appointmentId) || (samePersisted && Boolean(persisted?.meetingCreated))
 
+	const reviewQueue =
+		options?.reviewQueue ??
+		(samePersisted ? (persisted?.reviewQueue ?? null) : null)
+
 	const ienFromReview =
 		options?.ienFromReview === true ||
+		Boolean(reviewQueue) ||
 		(samePersisted && (persisted.ienFromReview || persisted.reviewQueue) ? true : false)
 
 	const signingMode = project.signingMode
 	const isPreSignedReview = ienFromReview && signingMode === "pre_signed"
+	const multiDocReview = Boolean(reviewQueue && reviewQueue.totalDocuments > 1)
 
 	const step = ienFromReview
-		? resolveIenReviewWizardStep(project, signingMode)
+		? resolveIenReviewWizardStep(project, signingMode, { multiDocReview, persisted })
 		: deriveWizardStepFromProject(project, persisted)
 
 	return {
@@ -371,7 +413,7 @@ export function buildQuickSignStateFromProject(
 		registrySynced:
 			project.registrySynced === true ||
 			(samePersisted ? (persisted.registrySynced ?? false) : false),
-		reviewQueue: samePersisted ? (persisted.reviewQueue ?? null) : null,
+		reviewQueue,
 		ienFromReview,
 	}
 }
@@ -382,36 +424,29 @@ export function mergeQuickSignStateFromProject(
 	project: QuicksignProject,
 	persisted: PersistedQuicksignSession | null
 ): QuickSignState {
-	const next = buildQuickSignStateFromProject(project, persisted, prev.fixtureFailure)
+	const reviewQueue = prev.reviewQueue ?? persisted?.reviewQueue ?? null
+	const next = buildQuickSignStateFromProject(project, persisted, prev.fixtureFailure, {
+		ienFromReview: prev.ienFromReview || Boolean(reviewQueue),
+		reviewQueue,
+	})
 	if (prev.projectId !== project.id) return next
 
-	const multiDocReview = Boolean(prev.reviewQueue && prev.reviewQueue.totalDocuments > 1)
-	// For IEN document-review flows on the plot panel (multi-doc or pre-signed), everything
-	// happens here (plot, create signing link, ENP sign, ENB, notarized PDF). Never redirect
-	// to the legacy "Create session" step even after an appointment exists.
-	const stayOnPlotPanel =
-		prev.ienFromReview &&
-		Boolean(prev.reviewQueue) &&
-		(multiDocReview || prev.signingMode === "pre_signed")
-
-	if (prev.projectId !== project.id) {
-		if (stayOnPlotPanel) {
-			return { ...next, step: "plot_fields" as const }
-		}
-		return next
-	}
+	const multiDocReview = Boolean(
+		(prev.reviewQueue ?? next.reviewQueue) &&
+			(prev.reviewQueue ?? next.reviewQueue)!.totalDocuments > 1
+	)
+	const stepOptions: ResolveIenReviewWizardStepOptions = { multiDocReview, persisted }
 
 	return {
 		...next,
-		step: stayOnPlotPanel
-			? "plot_fields"
-			: coalesceIenReviewWizardStep(
-					prev.step,
-					next.step,
-					project,
-					prev.signingMode || next.signingMode,
-					prev.ienFromReview || next.ienFromReview
-				),
+		step: coalesceIenReviewWizardStep(
+			prev.step,
+			next.step,
+			project,
+			prev.signingMode || next.signingMode,
+			prev.ienFromReview || next.ienFromReview,
+			stepOptions
+		),
 		isLoading: prev.isLoading,
 		error: prev.error,
 		errorCode: prev.errorCode,

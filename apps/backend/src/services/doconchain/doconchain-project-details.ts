@@ -152,7 +152,7 @@ export function resolvePreSignedNotarySignedAt(args: {
 		signerStatus === "COMPLETED" ||
 		signerStatus === "DONE"
 	const signerStillWaiting =
-		signerStatus === "PENDING" || signerStatus === "AWAITING" || signerStatus === "WAITING"
+		signerStatus === "PENDING" || signerStatus === "WAITING"
 
 	const pickTimestamp = (candidate: Date | null | undefined): Date | null => {
 		if (!candidate) return null
@@ -163,7 +163,7 @@ export function resolvePreSignedNotarySignedAt(args: {
 
 	if (plotCompletedAt) {
 		const dcSignedAt = pickTimestamp(dcSigner?.signedAt)
-		if (dcSignedAt && !signerStillWaiting) return dcSignedAt
+		if (dcSignedAt) return dcSignedAt
 
 		if (isDoconchainProjectCompleted(details)) {
 			const fromProject = pickTimestamp(details.completedAt)

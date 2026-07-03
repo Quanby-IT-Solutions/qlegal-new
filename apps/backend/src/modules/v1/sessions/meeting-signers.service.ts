@@ -957,6 +957,11 @@ export class MeetingSignersService {
 
 		try {
 			if (qs && presignedRequiresEnpDoconchainSigning(qs) && ctx.userId === apt.enpUserId) {
+				await this.ensurePresignedEnpOnDoconchainProject({
+					enpUserId: apt.enpUserId,
+					projectUuid,
+					enpEmail: enp.email,
+				})
 				const link = await mintPresignedDoconchainAccessLink(this.dc, {
 					projectUuid,
 					enpEmail: enp.email,
@@ -1034,6 +1039,11 @@ export class MeetingSignersService {
 
 		try {
 			if (qs && presignedRequiresEnpDoconchainSigning(qs) && ctx.userId === apt.enpUserId) {
+				await this.ensurePresignedEnpOnDoconchainProject({
+					enpUserId: apt.enpUserId,
+					projectUuid,
+					enpEmail: enp.email,
+				})
 				const signLink = await mintPresignedDoconchainAccessLink(this.dc, {
 					projectUuid,
 					enpEmail: enp.email,
@@ -1511,6 +1521,47 @@ export class MeetingSignersService {
 			signerEmail: args.signerEmail,
 			projectOwnerEmail: args.enpEmail,
 		})
+	}
+
+	/**
+	 * Pre-signed plot sync skips DC signer registration; on later documents in a shared IEN session the
+	 * ENP may be missing from `/link/generate` until explicitly added as ME.
+	 */
+	private async ensurePresignedEnpOnDoconchainProject(args: {
+		enpUserId: string
+		projectUuid: string
+		enpEmail: string
+	}): Promise<void> {
+		const enp = await this.loadEnpRow(args.enpUserId)
+		if (!enp?.email) {
+			throw new Error("ENP profile email is required for DocOnChain signer registration")
+		}
+
+		const enpEmailNorm = args.enpEmail.trim().toLowerCase()
+		const token = await this.dc.getAccessToken(enp.email, {
+			allowOrgFallback: true,
+			preferGenerated: true,
+		})
+		const details = await this.dc.getProjectDetails({
+			token,
+			projectUuid: args.projectUuid,
+		})
+		if (details?.signers.some(s => s.email.trim().toLowerCase() === enpEmailNorm)) {
+			return
+		}
+
+		await this.dc.addSigner({
+			token,
+			projectUuid: args.projectUuid,
+			email: enp.email,
+			firstName: enp.firstName,
+			lastName: enp.lastName,
+			sequence: 1,
+			signerType: "ME",
+		})
+		this.log.debug(
+			`DC addSigner presigned ENP seal project=${args.projectUuid.slice(0, 8)}… email=${enp.email}`
+		)
 	}
 
 	/**

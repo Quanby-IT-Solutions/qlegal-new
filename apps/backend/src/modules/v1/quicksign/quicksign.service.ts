@@ -109,6 +109,15 @@ type ProjectRow = typeof quicksignProjects.$inferSelect
 type SignerRow = typeof quicksignSigners.$inferSelect
 type QuicksignSignerRole = SignerRow["role"]
 
+const MAX_IN_PERSON_SESSION_LIST = 30
+
+type InPersonAppointmentSnapshot = {
+	kind: string | null
+	sessionMode: string | null
+	enbSigningStatus: string | null
+	status: string | null
+}
+
 @Injectable()
 export class QuicksignService {
 	private readonly log = new Logger(QuicksignService.name)
@@ -281,13 +290,108 @@ export class QuicksignService {
 			.select()
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.enpUserId, ctx.userId))
-			.orderBy(desc(quicksignProjects.createdAt))
+			.orderBy(desc(quicksignProjects.updatedAt))
 		const result: QuicksignProject[] = []
 		for (const r of rows) {
 			const signers = await this.loadSigners(r.id)
 			result.push(await this.shapeProject(r, signers))
 		}
 		return result
+	}
+
+	/** Resumable IEN in-person sessions only — fast DB read; heavy sync runs on resume (GET /quicksign/:id). */
+	async listInPersonSessions(ctx: QlegalSessionContext | null) {
+		ctx = await this.assertEnp(ctx)
+
+		const candidates = await db
+			.select({
+				row: quicksignProjects,
+				aptKind: appointments.kind,
+				aptSessionMode: appointments.sessionMode,
+				aptEnbSigningStatus: appointments.enbSigningStatus,
+				aptStatus: appointments.status,
+			})
+			.from(quicksignProjects)
+			.leftJoin(
+				documentReviewRequestFiles,
+				eq(documentReviewRequestFiles.quicksignProjectId, quicksignProjects.id)
+			)
+			.leftJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.leftJoin(appointments, eq(appointments.id, quicksignProjects.appointmentId))
+			.where(
+				and(
+					eq(quicksignProjects.enpUserId, ctx.userId),
+					ne(quicksignProjects.status, "completed"),
+					ne(quicksignProjects.status, "expired"),
+					ne(quicksignProjects.status, "cancelled"),
+					sql`(
+						(${documentReviewRequests.sessionMode} = 'in_person' AND ${documentReviewRequests.approvedPath} = 'quicksign')
+						OR (${appointments.kind} = 'quicksign' AND ${appointments.sessionMode} = 'in_person')
+					)`
+				)
+			)
+			.orderBy(desc(quicksignProjects.updatedAt))
+
+		const seen = new Set<string>()
+		const result: QuicksignProject[] = []
+
+		for (const candidate of candidates) {
+			const { row } = candidate
+			if (seen.has(row.id)) continue
+			seen.add(row.id)
+
+			const signers = await this.loadSigners(row.id)
+			const resumable = await this.isInPersonSessionResumableFromDb(row, signers, {
+				kind: candidate.aptKind,
+				sessionMode: candidate.aptSessionMode,
+				enbSigningStatus: candidate.aptEnbSigningStatus,
+				status: candidate.aptStatus,
+			})
+			if (!resumable) continue
+
+			result.push(await this.shapeProject(row, signers))
+			if (result.length >= MAX_IN_PERSON_SESSION_LIST) break
+		}
+
+		return result
+	}
+
+	private async isInPersonSessionResumableFromDb(
+		row: ProjectRow,
+		signers: SignerRow[],
+		apt: InPersonAppointmentSnapshot
+	): Promise<boolean> {
+		if (row.completedAt) return false
+
+		const sessionWrappedUp =
+			apt.enbSigningStatus === "completed" || apt.status === "ended"
+
+		if (!sessionWrappedUp) return true
+
+		if (row.appointmentId) {
+			const sigRows = await db
+				.select({ status: meetingSignatureRequests.status })
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, row.appointmentId),
+						eq(meetingSignatureRequests.documentFileObjectId, row.documentFileObjectId)
+					)
+				)
+
+			if (sigRows.length > 0) {
+				return !sigRows.every(r => r.status === "signed")
+			}
+		}
+
+		const principal = signers.find(s => s.role === "principal")
+		const notary = signers.find(s => s.role === "notary")
+		if (principal?.signedAt && notary?.signedAt) return false
+
+		return true
 	}
 
 	async getOne(ctx: QlegalSessionContext | null, id: string) {
@@ -1641,6 +1745,51 @@ export class QuicksignService {
 		return { allSigned, dcCompleted, meetingSignersSigned }
 	}
 
+	/**
+	 * IEN in-person QuickSign is only finished after document signatures and ENB attestation.
+	 * Finalizes the linked appointment when ENB is already complete.
+	 */
+	private async tryCompleteInPersonQuicksignDocument(
+		row: ProjectRow,
+		appointmentId: string,
+		meetingSignersSigned: boolean
+	): Promise<boolean> {
+		if (!meetingSignersSigned) return false
+
+		const [apt] = await db
+			.select({
+				kind: appointments.kind,
+				sessionMode: appointments.sessionMode,
+				enbSigningStatus: appointments.enbSigningStatus,
+				status: appointments.status,
+				enpUserId: appointments.enpUserId,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+
+		if (apt?.kind !== "quicksign" || apt.sessionMode !== "in_person") return false
+		const enbDone = apt.enbSigningStatus === "completed" || apt.status === "ended"
+		if (!enbDone) return false
+
+		if (apt.status === "in_session" && apt.enbSigningStatus === "completed") {
+			await this.appointments.completeIenQuicksignAppointmentForNotarialBook(
+				appointmentId,
+				apt.enpUserId
+			)
+		}
+
+		if (row.status !== "completed") {
+			const now = new Date()
+			await db
+				.update(quicksignProjects)
+				.set({ status: "completed", completedAt: now, updatedAt: now })
+				.where(eq(quicksignProjects.id, row.id))
+		}
+
+		return true
+	}
+
 	private async loadQuicksignRowForMeetingSignatureSync(
 		enpUserId: string,
 		appointmentId: string,
@@ -1957,6 +2106,15 @@ export class QuicksignService {
 			)
 			allSigned = meeting.allSigned
 			dcCompleted = meeting.dcCompleted
+			if (
+				await this.tryCompleteInPersonQuicksignDocument(
+					row,
+					appointmentId,
+					meeting.meetingSignersSigned
+				)
+			) {
+				allSigned = true
+			}
 			try {
 				const [freshRow] = await db
 					.select()

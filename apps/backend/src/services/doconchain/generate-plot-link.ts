@@ -259,12 +259,15 @@ export async function mintPresignedDoconchainAccessLink(
 		throw new Error("ENP email is required to open the DocOnChain pre-signed seal workspace")
 	}
 
-	const mintAccessLink = async (token: string, refreshToken: boolean): Promise<string> => {
-		if (refreshToken) {
-			for (const email of tokenCandidates) {
-				dc.clearTokenCacheForEmail(email)
-			}
+	const finalizeAccessLink = (link: string): string => {
+		if (isDoconchainShortPlotLink(link)) {
+			assertDoconchainEditDraftPlotLink(link.trim(), ownerEmail)
+			return link.trim()
 		}
+		return finalizeDoconchainPlotLinkForClient(link, ownerEmail)
+	}
+
+	const mintAccessLink = async (token: string): Promise<string> => {
 		try {
 			const link = normalizeDoconchainPlotLink(
 				await dc.getEditDraftProjectLink({
@@ -273,15 +276,18 @@ export async function mintPresignedDoconchainAccessLink(
 				})
 			)
 			assertDoconchainEditDraftPlotLink(link, ownerEmail)
-			return link
-		} catch (editLinkError) {
+			return finalizeAccessLink(link)
+		} catch {
 			// After plotting, DC may reject edit-draft links (401) — use per-signer seal URL instead.
-			const link = await dc.getSignLink({
-				token,
-				projectUuid: args.projectUuid,
-				email: ownerEmail,
-			})
-			return normalizeDoconchainPlotLink(link)
+			const link = normalizeDoconchainPlotLink(
+				await dc.getSignLink({
+					token,
+					projectUuid: args.projectUuid,
+					email: ownerEmail,
+				})
+			)
+			assertDoconchainEditDraftPlotLink(link, ownerEmail)
+			return finalizeAccessLink(link)
 		}
 	}
 
@@ -289,12 +295,22 @@ export async function mintPresignedDoconchainAccessLink(
 	for (const tokenEmail of tokenCandidates) {
 		for (let attempt = 0; attempt < PLOT_LINK_MAX_ATTEMPTS; attempt++) {
 			try {
-				dc.clearTokenCacheForEmail(tokenEmail)
+				if (attempt > 0) {
+					dc.clearTokenCacheForEmail(tokenEmail)
+				}
 				const token = await dc.getAccessToken(tokenEmail, {
 					allowOrgFallback: false,
 					preferGenerated: true,
 				})
-				return await mintAccessLink(token, attempt > 0)
+				const link = await mintAccessLink(token)
+				if (isDoconchainShortPlotLink(link) || isDoconchainPlotWorkspaceUrlReady(link, ownerEmail)) {
+					return link
+				}
+				if (attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
+					dc.clearTokenCacheForEmail(tokenEmail)
+					continue
+				}
+				throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
 			} catch (e) {
 				lastError = e
 				const msg = e instanceof Error ? e.message : String(e)
@@ -315,7 +331,11 @@ export async function mintPresignedDoconchainAccessLink(
 	const forceGenerated = env.DOCONCHAIN_FORCE_GENERATED_TOKEN === "true"
 	if (staticToken && !forceGenerated) {
 		try {
-			return await mintAccessLink(staticToken, false)
+			const link = await mintAccessLink(staticToken)
+			if (isDoconchainShortPlotLink(link) || isDoconchainPlotWorkspaceUrlReady(link, ownerEmail)) {
+				return link
+			}
+			throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
 		} catch (e) {
 			lastError = e
 		}

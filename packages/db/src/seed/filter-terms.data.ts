@@ -24,6 +24,7 @@ export const LDNOOBW_FALLBACK: Record<"en" | "tl", string[]> = {
 
 export const CURATED_FILTER_TERMS: FilterTermSeed[] = [
 	{ term: "tiwala", language: "other", category: "competitor", action: "block" },
+  { term: "twala", language: "other", category: "competitor", action: "block" },
 	{ term: "unawa", language: "other", category: "competitor", action: "block" },
 	{ term: "yawa", language: "ceb", category: "profanity", action: "mask" },
 	{ term: "bilat", language: "ceb", category: "profanity", action: "mask" },
