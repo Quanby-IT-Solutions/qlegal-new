@@ -46,7 +46,8 @@ function signerStatusLabel(signed: boolean): string {
 export function EnpQuicksignSessionsContent() {
 	const router = useRouter()
 	const sessionsQ = useInPersonQuicksignSessionsQuery()
-	const [persisted, setPersisted] = React.useState<ReturnType<typeof loadPersistedQuicksignSession>>(null)
+	const [persisted, setPersisted] =
+		React.useState<ReturnType<typeof loadPersistedQuicksignSession>>(null)
 
 	React.useEffect(() => {
 		setPersisted(loadPersistedQuicksignSession())
@@ -116,8 +117,7 @@ export function EnpQuicksignSessionsContent() {
 										</p>
 										{notary ? (
 											<p>
-												ENP ({notary.name || notary.email}):{" "}
-												{signerStatusLabel(notarySigned)}
+												ENP ({notary.name || notary.email}): {signerStatusLabel(notarySigned)}
 											</p>
 										) : null}
 									</div>

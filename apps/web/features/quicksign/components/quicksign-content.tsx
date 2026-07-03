@@ -4,11 +4,7 @@ import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import {
-	witnessAttestationApplies,
-	type QuicksignProject,
-	type UserProfile,
-} from "@repo/contracts"
+import { witnessAttestationApplies, type QuicksignProject, type UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -114,9 +110,9 @@ export function QuickSignContent() {
 				null
 			const ienFromReview = Boolean(
 				reviewBootstrap ||
-					queueFromReviews ||
-					(persisted?.projectId === resumable.id &&
-						(persisted.ienFromReview || persisted.reviewQueue))
+				queueFromReviews ||
+				(persisted?.projectId === resumable.id &&
+					(persisted.ienFromReview || persisted.reviewQueue))
 			)
 
 			setState(prev => {
@@ -197,13 +193,7 @@ export function QuickSignContent() {
 			})
 		}
 		setSessionReady(true)
-	}, [
-		projectsQ.isPending,
-		projectsQ.data,
-		reviewListQ.isPending,
-		reviewListQ.data,
-		sessionReady,
-	])
+	}, [projectsQ.isPending, projectsQ.data, reviewListQ.isPending, reviewListQ.data, sessionReady])
 
 	React.useEffect(() => {
 		if (!sessionReady || !state.projectId) return

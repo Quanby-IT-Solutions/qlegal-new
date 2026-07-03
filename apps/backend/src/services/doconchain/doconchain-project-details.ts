@@ -151,8 +151,7 @@ export function resolvePreSignedNotarySignedAt(args: {
 		signerStatus === "COMPLETE" ||
 		signerStatus === "COMPLETED" ||
 		signerStatus === "DONE"
-	const signerStillWaiting =
-		signerStatus === "PENDING" || signerStatus === "WAITING"
+	const signerStillWaiting = signerStatus === "PENDING" || signerStatus === "WAITING"
 
 	const pickTimestamp = (candidate: Date | null | undefined): Date | null => {
 		if (!candidate) return null

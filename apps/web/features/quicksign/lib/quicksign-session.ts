@@ -1,8 +1,4 @@
-import type {
-	DocumentReviewQuicksignQueue,
-	QuicksignProject,
-	SigningMode,
-} from "@repo/contracts"
+import type { DocumentReviewQuicksignQueue, QuicksignProject, SigningMode } from "@repo/contracts"
 
 import {
 	createInitialQuickSignState,
@@ -349,8 +345,7 @@ export function buildQuickSignStateFromProject(
 		Boolean(project.appointmentId) || (samePersisted && Boolean(persisted?.meetingCreated))
 
 	const reviewQueue =
-		options?.reviewQueue ??
-		(samePersisted ? (persisted?.reviewQueue ?? null) : null)
+		options?.reviewQueue ?? (samePersisted ? (persisted?.reviewQueue ?? null) : null)
 
 	const ienFromReview =
 		options?.ienFromReview === true ||
@@ -433,7 +428,7 @@ export function mergeQuickSignStateFromProject(
 
 	const multiDocReview = Boolean(
 		(prev.reviewQueue ?? next.reviewQueue) &&
-			(prev.reviewQueue ?? next.reviewQueue)!.totalDocuments > 1
+		(prev.reviewQueue ?? next.reviewQueue)!.totalDocuments > 1
 	)
 	const stepOptions: ResolveIenReviewWizardStepOptions = { multiDocReview, persisted }
 

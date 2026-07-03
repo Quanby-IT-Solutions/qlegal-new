@@ -121,8 +121,13 @@ export function normalizeDoconchainPlotLink(link: string): string {
 }
 
 /** Client-ready plot URL with every API workspace param set before opening a browser tab. */
-export function finalizeDoconchainPlotLinkForClient(link: string, projectOwnerEmail: string): string {
-	const normalized = isDoconchainShortPlotLink(link) ? link.trim() : normalizeDoconchainPlotLink(link)
+export function finalizeDoconchainPlotLinkForClient(
+	link: string,
+	projectOwnerEmail: string
+): string {
+	const normalized = isDoconchainShortPlotLink(link)
+		? link.trim()
+		: normalizeDoconchainPlotLink(link)
 	assertDoconchainEditDraftPlotLink(normalized, projectOwnerEmail)
 	if (!isDoconchainPlotWorkspaceUrlReady(normalized, projectOwnerEmail)) {
 		throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
@@ -303,7 +308,10 @@ export async function mintPresignedDoconchainAccessLink(
 					preferGenerated: true,
 				})
 				const link = await mintAccessLink(token)
-				if (isDoconchainShortPlotLink(link) || isDoconchainPlotWorkspaceUrlReady(link, ownerEmail)) {
+				if (
+					isDoconchainShortPlotLink(link) ||
+					isDoconchainPlotWorkspaceUrlReady(link, ownerEmail)
+				) {
 					return link
 				}
 				if (attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {

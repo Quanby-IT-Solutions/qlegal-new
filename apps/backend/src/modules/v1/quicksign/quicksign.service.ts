@@ -366,8 +366,7 @@ export class QuicksignService {
 	): Promise<boolean> {
 		if (row.completedAt) return false
 
-		const sessionWrappedUp =
-			apt.enbSigningStatus === "completed" || apt.status === "ended"
+		const sessionWrappedUp = apt.enbSigningStatus === "completed" || apt.status === "ended"
 
 		if (!sessionWrappedUp) return true
 
