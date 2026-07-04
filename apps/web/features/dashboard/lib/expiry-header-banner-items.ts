@@ -1,0 +1,108 @@
+import type { UserProfile } from "@repo/contracts"
+
+import { enpCommissionBlockedBody } from "@/features/dashboard/lib/enp-commission-gate"
+
+export type ExpiryHeaderBannerItem = {
+	id: "government-id" | "commission"
+	message: string
+	linkHref: string
+	linkLabel: string
+}
+
+function showGovernmentIdSuppressedBanner(
+	validation: NonNullable<UserProfile["governmentIdValidation"]>
+): boolean {
+	if (validation.blocked || validation.status === "expiring") return false
+	const days = validation.daysRemaining
+	return days !== null && days > 0 && days <= 30 && validation.warningTier === null
+}
+
+function governmentIdSuppressedBannerMessage(
+	validation: NonNullable<UserProfile["governmentIdValidation"]>,
+	expiryLabel: string
+): string {
+	const days = validation.daysRemaining
+	if (days === null) {
+		return `Your government-issued ID is expiring soon (valid until ${expiryLabel}). Renew your ID and complete identity verification again.`
+	}
+	return `Your government-issued ID expires in ${days} calendar day${days === 1 ? "" : "s"} (valid until ${expiryLabel}). Renew your ID and complete identity verification again.`
+}
+
+function showCommissionSuppressedBanner(
+	validation: NonNullable<UserProfile["commissionValidation"]>
+): boolean {
+	if (validation.blocked || validation.status === "expiring") return false
+	const days = validation.daysRemaining
+	return days !== null && days > 0 && days <= 30 && validation.warningTier === null
+}
+
+function commissionSuppressedBannerMessage(
+	validation: NonNullable<UserProfile["commissionValidation"]>,
+	expiryLabel: string
+): string {
+	const days = validation.daysRemaining
+	if (days === null) {
+		return `Your notarial commission is expiring soon (valid until ${expiryLabel}). Renew with the Supreme Court and update your profile.`
+	}
+	return `Your notarial commission expires in ${days} calendar day${days === 1 ? "" : "s"} (valid until ${expiryLabel}). Renew with the Supreme Court and update your profile.`
+}
+
+/** Inline header banners (blocked, or within 30 days after dismiss/snooze). */
+export function collectExpiryHeaderBannerItems(
+	profile: UserProfile | undefined
+): ExpiryHeaderBannerItem[] {
+	if (!profile) return []
+
+	const items: ExpiryHeaderBannerItem[] = []
+
+	if (profile.role === "enp" || profile.role === "client") {
+		const validation = profile.governmentIdValidation
+		if (validation?.governmentIdExpiry) {
+			const expiryLabel = validation.governmentIdExpiry
+			const identityVerified = profile.identityStatus === "verified"
+
+			if (validation.blocked) {
+				items.push({
+					id: "government-id",
+					message:
+						validation.blockReason ??
+						"Your government-issued ID has expired. Complete identity verification again with your renewed ID.",
+					linkHref: "/profile?focus=kyc",
+					linkLabel: "Identity verification",
+				})
+			} else if (identityVerified && showGovernmentIdSuppressedBanner(validation)) {
+				items.push({
+					id: "government-id",
+					message: governmentIdSuppressedBannerMessage(validation, expiryLabel),
+					linkHref: "/profile?focus=kyc",
+					linkLabel: "Identity verification",
+				})
+			}
+		}
+	}
+
+	if (profile.role === "enp") {
+		const validation = profile.commissionValidation
+		if (validation) {
+			const expiryLabel = validation.commissionExpiry ?? profile.commissionExpiry ?? "—"
+
+			if (validation.blocked) {
+				items.push({
+					id: "commission",
+					message: enpCommissionBlockedBody(profile),
+					linkHref: "/profile?focus=notarial",
+					linkLabel: "Update profile",
+				})
+			} else if (showCommissionSuppressedBanner(validation)) {
+				items.push({
+					id: "commission",
+					message: commissionSuppressedBannerMessage(validation, expiryLabel),
+					linkHref: "/profile?focus=notarial",
+					linkLabel: "Update profile",
+				})
+			}
+		}
+	}
+
+	return items
+}

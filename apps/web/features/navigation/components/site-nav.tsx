@@ -33,6 +33,7 @@ import {
 	type SiteRole,
 } from "@/features/navigation/nav-config"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
+import { HeaderExpiryWarningIndicator } from "@/features/navigation/components/header-expiry-warnings"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 // Premium Inline SVGs for Visual Identity
@@ -612,6 +613,7 @@ export function SiteNav({
 						) : null}
 
 						{/* Notifications Bell */}
+						<HeaderExpiryWarningIndicator />
 						<div className="relative">
 							<motion.button
 								whileHover="hover"

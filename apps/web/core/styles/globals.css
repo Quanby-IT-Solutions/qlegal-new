@@ -62,7 +62,8 @@
 	}
 }
 
-:root {
+:root,
+.dark {
 	--background: #0b0414;
 	--foreground: #f5f2fa;
 	--primary: #8b30ec;

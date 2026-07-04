@@ -1,5 +1,29 @@
 import { z } from "zod"
 
+/** `YYYY-MM-DD` calendar date string pattern */
+export const CALENDAR_YMD_REGEX = /^\d{4}-\d{2}-\d{2}$/
+
+/** True when `value` is a real calendar date in `YYYY-MM-DD` form (UTC). */
+export function isCalendarYmd(value: string): boolean {
+	if (!CALENDAR_YMD_REGEX.test(value)) return false
+	const [year, month, day] = value.split("-").map(part => Number(part))
+	if (!year || !month || !day) return false
+	const utc = new Date(Date.UTC(year, month - 1, day))
+	return (
+		utc.getUTCFullYear() === year && utc.getUTCMonth() === month - 1 && utc.getUTCDate() === day
+	)
+}
+
+/** Lexicographic compare for `YYYY-MM-DD` strings. */
+export function compareCalendarYmd(left: string, right: string): number {
+	return left.localeCompare(right)
+}
+
+export const CalendarYmdStringSchema = z
+	.string()
+	.regex(CALENDAR_YMD_REGEX, "Use YYYY-MM-DD format")
+	.refine(isCalendarYmd, "Enter a valid calendar date")
+
 export const IdParamSchema = z.object({
 	id: z.coerce.string(),
 })

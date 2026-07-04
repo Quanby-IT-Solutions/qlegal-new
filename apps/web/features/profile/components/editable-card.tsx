@@ -9,8 +9,10 @@ import { cn } from "@/core/lib/utils"
 interface EditableCardProps {
 	title: string
 	children: (editing: boolean) => React.ReactNode
-	onSave?: () => void
+	/** Return `false` to keep edit mode open (e.g. validation failed). */
+	onSave?: () => boolean | void | Promise<boolean | void>
 	className?: string
+	saveDisabled?: boolean
 	/** Controlled edit mode — use with `onEditingChange` from a parent CTA. */
 	editing?: boolean
 	onEditingChange?: (editing: boolean) => void
@@ -21,16 +23,30 @@ export function EditableCard({
 	children,
 	onSave,
 	className,
+	saveDisabled = false,
 	editing: editingProp,
 	onEditingChange,
 }: EditableCardProps) {
 	const [internalEditing, setInternalEditing] = React.useState(false)
+	const [isSaving, setIsSaving] = React.useState(false)
 	const isControlled = editingProp !== undefined
 	const editing = isControlled ? editingProp : internalEditing
 
 	function setEditing(next: boolean) {
 		if (isControlled) onEditingChange?.(next)
 		else setInternalEditing(next)
+	}
+
+	async function handleSave() {
+		if (saveDisabled || isSaving) return
+		setIsSaving(true)
+		try {
+			const shouldClose = await onSave?.()
+			if (shouldClose === false) return
+			setEditing(false)
+		} finally {
+			setIsSaving(false)
+		}
 	}
 
 	return (
@@ -40,17 +56,16 @@ export function EditableCard({
 				<CardAction>
 					{editing ? (
 						<div className="flex gap-1.5">
-							<Button variant="outline" size="xs" onClick={() => setEditing(false)}>
+							<Button
+								variant="outline"
+								size="xs"
+								onClick={() => setEditing(false)}
+								disabled={isSaving}
+							>
 								Cancel
 							</Button>
-							<Button
-								size="xs"
-								onClick={() => {
-									onSave?.()
-									setEditing(false)
-								}}
-							>
-								Save
+							<Button size="xs" onClick={() => void handleSave()} disabled={saveDisabled || isSaving}>
+								{isSaving ? "Saving…" : "Save"}
 							</Button>
 						</div>
 					) : (

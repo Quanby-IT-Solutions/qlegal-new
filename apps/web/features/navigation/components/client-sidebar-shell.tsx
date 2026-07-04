@@ -57,7 +57,10 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
-import { SiteSidebarHeaderNotices } from "@/features/navigation/components/site-sidebar-notices"
+import {
+	HeaderExpiryWarningIndicator,
+	HeaderExpiryWarningStrip,
+} from "@/features/navigation/components/header-expiry-warnings"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
 import { clientNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
@@ -326,10 +329,10 @@ export function ClientSidebarShell({ user, children }: ClientSidebarShellProps) 
 
 	return (
 		<TooltipProvider delay={0}>
-			<SidebarProvider defaultOpen>
+			<SidebarProvider defaultOpen className="bg-background relative">
 				<SiteRealtimeClient />
 				<Sidebar collapsible="icon" variant="sidebar">
-					<SidebarHeader className="border-border flex h-14 shrink-0 flex-row items-center gap-0 border-b p-0 px-3">
+					<SidebarHeader className="flex h-14 shrink-0 flex-row items-center gap-0 p-0 px-3">
 						<Link
 							href="/dashboard"
 							className="ring-sidebar-ring flex min-w-0 flex-1 items-center gap-2.5 rounded-md outline-none focus-visible:ring-2"
@@ -352,18 +355,17 @@ export function ClientSidebarShell({ user, children }: ClientSidebarShellProps) 
 					<SidebarRail />
 				</Sidebar>
 
-				<SidebarInset className="min-w-0">
-					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-30 shrink-0 border-b backdrop-blur">
+				<SidebarInset className="relative min-w-0">
+					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 relative sticky top-0 z-30 shrink-0 border-b backdrop-blur">
 						<div className="flex h-14 items-center gap-3 px-4">
 							<SidebarTrigger />
 							<span className="font-poppins text-sm font-semibold md:hidden">Quanby Legal</span>
-							<SiteSidebarHeaderNotices className="hidden min-w-0 flex-1 md:block" />
-							<div className="ml-auto flex shrink-0 items-center gap-2">
-								<ClientNotificationsMenu />
-								<ThemeSwitcher />
-							</div>
+							<div className="min-w-0 flex-1" />
+							<HeaderExpiryWarningIndicator />
+							<ClientNotificationsMenu />
+							<ThemeSwitcher />
 						</div>
-						<SiteSidebarHeaderNotices className="px-4 has-[*[role=alert]]:pb-3 md:hidden" />
+						<HeaderExpiryWarningStrip />
 					</header>
 
 					<main className="flex min-w-0 flex-1 flex-col overflow-x-hidden">
