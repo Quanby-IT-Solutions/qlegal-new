@@ -12,7 +12,6 @@ import {
 	Home01Icon,
 	Logout01FreeIcons,
 	Message01FreeIcons,
-	Notification03FreeIcons,
 	Settings01FreeIcons,
 	Shield01FreeIcons,
 	SparklesIcon,
@@ -32,7 +31,6 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/core/components/ui/dropdown-menu"
-import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import {
 	Sidebar,
 	SidebarContent,
@@ -59,6 +57,7 @@ import {
 	HeaderExpiryWarningIndicator,
 	HeaderExpiryWarningStrip,
 } from "@/features/navigation/components/header-expiry-warnings"
+import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
 import { enpNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
@@ -67,40 +66,6 @@ interface EnpSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
 	children?: React.ReactNode
 }
-
-interface Notification {
-	id: string
-	message: string
-	time: string
-	urgency: "critical" | "accent" | "info"
-}
-
-const enpNotifications: Notification[] = [
-	{
-		id: "e1",
-		message: "New booking request from Sean Palacay",
-		time: "5 min ago",
-		urgency: "accent",
-	},
-	{
-		id: "e2",
-		message: "Notarization Session starting in 15 min",
-		time: "12 min ago",
-		urgency: "critical",
-	},
-	{
-		id: "e3",
-		message: "Witness Jethro has joined the room",
-		time: "25 min ago",
-		urgency: "info",
-	},
-	{
-		id: "e4",
-		message: "Document signed by Principal — ready for seal",
-		time: "1 hour ago",
-		urgency: "accent",
-	},
-]
 
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
@@ -119,17 +84,6 @@ function EnpSectionLabel({ children }: { children: React.ReactNode }) {
 			{children}
 		</SidebarGroupLabel>
 	)
-}
-
-function getUrgencyColor(urgency: Notification["urgency"]) {
-	switch (urgency) {
-		case "critical":
-			return "bg-destructive"
-		case "accent":
-			return "bg-accent"
-		default:
-			return "bg-cyan-500"
-	}
 }
 
 function EnpNavLink({
@@ -197,54 +151,6 @@ function EnpSidebarNav({ unreadMsgCount }: { unreadMsgCount: number }) {
 				</SidebarMenu>
 			</SidebarGroupContent>
 		</SidebarGroup>
-	)
-}
-
-function EnpNotificationsMenu() {
-	return (
-		<Popover>
-			<PopoverTrigger
-				className={cn(
-					"ring-ring hover:bg-muted text-foreground relative flex size-9 items-center justify-center rounded-md outline-hidden transition-colors",
-					"focus-visible:ring-2"
-				)}
-				aria-label="Notifications"
-			>
-				<HugeiconsIcon icon={Notification03FreeIcons} className="size-4" strokeWidth={2} />
-				{enpNotifications.length > 0 ? (
-					<Badge className="bg-accent absolute -top-1 -right-1 size-4 justify-center p-0 text-[9px] text-white">
-						{enpNotifications.length}
-					</Badge>
-				) : null}
-			</PopoverTrigger>
-			<PopoverContent side="bottom" align="end" className="w-80 p-0">
-				<div className="border-border flex items-center justify-between border-b px-4 py-3">
-					<span className="text-sm font-semibold">Notifications</span>
-					<button type="button" className="text-accent text-xs font-medium hover:underline">
-						Mark all read
-					</button>
-				</div>
-				<div className="max-h-72 space-y-1 overflow-y-auto p-2">
-					{enpNotifications.map(notification => (
-						<div
-							key={notification.id}
-							className="hover:bg-muted flex items-start gap-2.5 rounded-lg p-2.5 transition-colors"
-						>
-							<span
-								className={cn(
-									"mt-1.5 size-2 shrink-0 rounded-full",
-									getUrgencyColor(notification.urgency)
-								)}
-							/>
-							<div className="min-w-0 flex-1 space-y-0.5">
-								<p className="text-sm leading-snug font-medium">{notification.message}</p>
-								<span className="text-muted-foreground text-xs">{notification.time}</span>
-							</div>
-						</div>
-					))}
-				</div>
-			</PopoverContent>
-		</Popover>
 	)
 }
 
@@ -361,7 +267,7 @@ export function EnpSidebarShell({ user, children }: EnpSidebarShellProps) {
 							<span className="font-poppins text-sm font-semibold md:hidden">Quanby Legal</span>
 							<div className="min-w-0 flex-1" />
 							<HeaderExpiryWarningIndicator />
-							<EnpNotificationsMenu />
+							<SiteNotificationsMenu />
 							<ThemeSwitcher />
 						</div>
 						<HeaderExpiryWarningStrip />
