@@ -6,12 +6,12 @@ import { formatDistanceToNowStrict } from "date-fns"
 
 import type { Conversation, DocumentReviewRequest, UserProfile } from "@repo/contracts"
 
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
-import { getPeerName, useConversationsQuery } from "@/features/messages/api/messages.hooks"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
+import { getPeerName, useConversationsQuery } from "@/features/messages/api/messages.hooks"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -87,10 +87,7 @@ function buildMessageNotifications(
 			const count = conversation.unreadCount
 			return {
 				id: `message-${conversation.id}`,
-				message:
-					count === 1
-						? `New message from ${peer}`
-						: `${count} unread messages from ${peer}`,
+				message: count === 1 ? `New message from ${peer}` : `${count} unread messages from ${peer}`,
 				time: formatNotificationTime(conversation.lastMessageAt),
 				href: "/messages",
 				urgency: "info" as const,

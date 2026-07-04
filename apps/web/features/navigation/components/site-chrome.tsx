@@ -5,8 +5,8 @@ import { usePathname } from "next/navigation"
 import { EnpCommissionExpiryNotice } from "@/features/dashboard/components/enp-commission-expiry-notice"
 import { GovernmentIdExpiryNotice } from "@/features/dashboard/components/government-id-expiry-notice"
 import {
-	HeaderExpiryWarningStrip,
 	HeaderExpiryWarningsProvider,
+	HeaderExpiryWarningStrip,
 } from "@/features/navigation/components/header-expiry-warnings"
 import { useNavigationLayout } from "@/features/navigation/context/navigation-layout-provider"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"

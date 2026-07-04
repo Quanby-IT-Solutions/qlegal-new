@@ -17,8 +17,8 @@ import { LogoIcon } from "@/core/components/logo"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn, getInitials } from "@/core/lib/utils"
-import { MotionEffect } from "@/features/home/ui/motion-effect"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
+import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const proofPoints = [
 	"DICT National PKI Verified",

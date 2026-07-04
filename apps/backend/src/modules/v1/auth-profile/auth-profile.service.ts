@@ -16,6 +16,11 @@ import type { QlegalRole } from "@/common/session/qlegal-session.types"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 import {
+	assertCommissionExpiryOnOrAfterRollDate,
+	assertNotarialCredentialInput,
+	parseProfileCalendarDate,
+} from "@/modules/v1/auth-profile/lib/assert-notarial-credential-dates"
+import {
 	effectiveAppRole,
 	qlegalRoleFromProfiles,
 } from "@/modules/v1/auth-profile/lib/effective-app-role"
@@ -41,11 +46,6 @@ import {
 	isEnpOnboardingComplete,
 	isLmsCertificationPath,
 } from "@/modules/v1/onboarding/derive-onboarding-step"
-import {
-	assertCommissionExpiryOnOrAfterRollDate,
-	assertNotarialCredentialInput,
-	parseProfileCalendarDate,
-} from "@/modules/v1/auth-profile/lib/assert-notarial-credential-dates"
 import {
 	calendarYmdFromDate,
 	dateToIsoOrNull,
@@ -786,10 +786,7 @@ export class AuthProfileService {
 				dirty = true
 			}
 			if (data.commissionExpiry !== undefined) {
-				const nextUntil = parseOptionalProfileDate(
-					data.commissionExpiry,
-					"Commission valid until"
-				)
+				const nextUntil = parseOptionalProfileDate(data.commissionExpiry, "Commission valid until")
 				const prevYmd = calendarYmdFromDate(enpRow?.commissionValidUntil ?? undefined)
 				if (prevYmd !== (data.commissionExpiry || null)) {
 					enpPatch.commissionExpiryNoticeDismissals = []

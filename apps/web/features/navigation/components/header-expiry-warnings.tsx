@@ -6,8 +6,8 @@ import Link from "next/link"
 import { Alert02FreeIcons, ArrowUp01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import { Button } from "@/core/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
@@ -48,7 +48,11 @@ function bannerClassName() {
 function ExpiryBannerRow({ item }: { item: ExpiryHeaderBannerItem }) {
 	return (
 		<div role="alert" className={bannerClassName()}>
-			<HugeiconsIcon icon={Alert02FreeIcons} className="size-3.5 shrink-0 sm:size-4" strokeWidth={2} />
+			<HugeiconsIcon
+				icon={Alert02FreeIcons}
+				className="size-3.5 shrink-0 sm:size-4"
+				strokeWidth={2}
+			/>
 			<span className="min-w-0 flex-1">{item.message}</span>
 			<Link
 				href={item.linkHref as Route}
@@ -62,10 +66,7 @@ function ExpiryBannerRow({ item }: { item: ExpiryHeaderBannerItem }) {
 
 export function HeaderExpiryWarningsProvider({ children }: { children: React.ReactNode }) {
 	const profileQ = useAuthProfileMeQuery()
-	const items = React.useMemo(
-		() => collectExpiryHeaderBannerItems(profileQ.data),
-		[profileQ.data]
-	)
+	const items = React.useMemo(() => collectExpiryHeaderBannerItems(profileQ.data), [profileQ.data])
 	const [minimized, setMinimizedState] = React.useState(false)
 
 	React.useEffect(() => {

@@ -2,17 +2,14 @@ import { z } from "zod"
 
 import { AppointmentNotarizationTypeEnum } from "../appointments/appointments.schema.js"
 import {
-	CalendarYmdStringSchema,
-} from "../shared/schemas.js"
-import { collectNotarialCredentialIssues } from "./notarial-credential-patterns.js"
-import {
 	CertificateStatusEnum,
 	HypervergeStatusEnum,
 	IdentityStatusEnum,
 	OnboardingStepEnum,
 	UserRoleEnum,
 } from "../shared/enums.js"
-import { TimestampFields } from "../shared/schemas.js"
+import { CalendarYmdStringSchema, TimestampFields } from "../shared/schemas.js"
+import { collectNotarialCredentialIssues } from "./notarial-credential-patterns.js"
 
 export const UserProfileSchema = z.object({
 	id: z.string(),
@@ -163,30 +160,30 @@ export type SnoozeGovernmentIdExpiryWarning = z.infer<typeof SnoozeGovernmentIdE
 
 export const UpdateProfileSchema = z
 	.object({
-	name: z.string().min(1).max(255).optional(),
-	phone: z.string().optional(),
-	avatarUrl: z.string().url().optional(),
-	organization: z.string().max(500).optional(),
-	position: z.string().max(255).optional(),
-	namePrefix: z.string().max(64).optional(),
-	rollNumber: z.string().max(128).optional(),
-	rollDate: CalendarYmdStringSchema.optional(),
-	commissionNumber: z.string().max(128).optional(),
-	commissionExpiry: CalendarYmdStringSchema.optional(),
-	regionProvinceCity: z.string().max(500).optional(),
-	officeAddress: z.string().max(2000).optional(),
-	ptrNumber: z.string().max(128).optional(),
-	ptrLocation: z.string().max(255).optional(),
-	ptrDate: CalendarYmdStringSchema.optional(),
-	ibpNumber: z.string().max(128).optional(),
-	ibpDate: z.string().max(128).optional(),
-	mclePeriod: z.string().max(255).optional(),
-	mcleNumber: z.string().max(128).optional(),
-	mcleDate: CalendarYmdStringSchema.optional(),
-	residentialAddress: z.string().max(2000).optional(),
-	commissionArea: z.string().max(500).optional(),
-	governmentIdExpiry: CalendarYmdStringSchema.optional(),
-})
+		name: z.string().min(1).max(255).optional(),
+		phone: z.string().optional(),
+		avatarUrl: z.string().url().optional(),
+		organization: z.string().max(500).optional(),
+		position: z.string().max(255).optional(),
+		namePrefix: z.string().max(64).optional(),
+		rollNumber: z.string().max(128).optional(),
+		rollDate: CalendarYmdStringSchema.optional(),
+		commissionNumber: z.string().max(128).optional(),
+		commissionExpiry: CalendarYmdStringSchema.optional(),
+		regionProvinceCity: z.string().max(500).optional(),
+		officeAddress: z.string().max(2000).optional(),
+		ptrNumber: z.string().max(128).optional(),
+		ptrLocation: z.string().max(255).optional(),
+		ptrDate: CalendarYmdStringSchema.optional(),
+		ibpNumber: z.string().max(128).optional(),
+		ibpDate: z.string().max(128).optional(),
+		mclePeriod: z.string().max(255).optional(),
+		mcleNumber: z.string().max(128).optional(),
+		mcleDate: CalendarYmdStringSchema.optional(),
+		residentialAddress: z.string().max(2000).optional(),
+		commissionArea: z.string().max(500).optional(),
+		governmentIdExpiry: CalendarYmdStringSchema.optional(),
+	})
 	.superRefine((data, ctx) => {
 		for (const issue of collectNotarialCredentialIssues(data)) {
 			ctx.addIssue({

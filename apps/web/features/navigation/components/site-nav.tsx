@@ -22,6 +22,8 @@ import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
 import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
+import { HeaderExpiryWarningIndicator } from "@/features/navigation/components/header-expiry-warnings"
+import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import { useNavigationLayout } from "@/features/navigation/context/navigation-layout-provider"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
 import {
@@ -33,8 +35,6 @@ import {
 	type SiteRole,
 } from "@/features/navigation/nav-config"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
-import { HeaderExpiryWarningIndicator } from "@/features/navigation/components/header-expiry-warnings"
-import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 // Premium Inline SVGs for Visual Identity

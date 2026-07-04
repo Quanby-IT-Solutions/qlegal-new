@@ -23,8 +23,11 @@ import {
 } from "@/features/integration/lib/lms-certificate-download"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
-import { getNotarialFormFieldErrors, NOTARIAL_FIELD_DOM_IDS } from "@/features/profile/lib/validate-notarial-credentials"
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
+import {
+	getNotarialFormFieldErrors,
+	NOTARIAL_FIELD_DOM_IDS,
+} from "@/features/profile/lib/validate-notarial-credentials"
 
 import { EditableCard } from "./editable-card"
 import { EnpDocumentTypesCard } from "./enp-document-types-card"

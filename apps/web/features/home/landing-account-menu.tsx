@@ -2,11 +2,7 @@
 
 import type { Route } from "next"
 import Link from "next/link"
-import {
-	Home01Icon,
-	Logout01FreeIcons,
-	UserCircleFreeIcons,
-} from "@hugeicons/core-free-icons"
+import { Home01Icon, Logout01FreeIcons, UserCircleFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"

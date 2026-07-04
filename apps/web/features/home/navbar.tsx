@@ -8,10 +8,7 @@ import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-import {
-	LandingAccountMenu,
-	type LandingAccountUser,
-} from "@/features/home/landing-account-menu"
+import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
 
 const navItems = [
 	{ label: "Features", href: "#features" },
@@ -19,11 +16,7 @@ const navItems = [
 	{ label: "Get started", href: "#contact-us" },
 ]
 
-export function Navbar({
-	user,
-}: {
-	user?: LandingAccountUser | null
-}) {
+export function Navbar({ user }: { user?: LandingAccountUser | null }) {
 	const [isScrolled, setIsScrolled] = useState(false)
 
 	useEffect(() => {

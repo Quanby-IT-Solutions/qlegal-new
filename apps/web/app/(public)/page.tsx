@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 
+import { getSession } from "@/services/better-auth/auth-server"
 import { Compliance } from "@/features/home/compliance"
 import { CTA } from "@/features/home/cta"
 import { Features } from "@/features/home/features"
@@ -7,7 +8,6 @@ import { Footer } from "@/features/home/footer"
 import { Hero } from "@/features/home/hero"
 import { Navbar } from "@/features/home/navbar"
 import { TrustedBy } from "@/features/home/trusted-by"
-import { getSession } from "@/services/better-auth/auth-server"
 
 export const metadata: Metadata = {
 	title: "Electronic Notarization Platform",
@@ -21,13 +21,7 @@ export default async function Page() {
 
 	return (
 		<div className="relative">
-			<Navbar
-				user={
-					user
-						? { name: user.name, email: user.email, image: user.image }
-						: null
-				}
-			/>
+			<Navbar user={user ? { name: user.name, email: user.email, image: user.image } : null} />
 			<Hero
 				isLoggedIn={Boolean(user)}
 				user={user ? { name: user.name, email: user.email, image: user.image } : null}

@@ -32,9 +32,7 @@ function NotificationRow({ item }: { item: SiteNotificationItem }) {
 			href={item.href as Route}
 			className="hover:bg-muted flex items-start gap-2.5 rounded-lg p-2.5 transition-colors"
 		>
-			<span
-				className={cn("mt-1.5 size-2 shrink-0 rounded-full", urgencyDotClass(item.urgency))}
-			/>
+			<span className={cn("mt-1.5 size-2 shrink-0 rounded-full", urgencyDotClass(item.urgency))} />
 			<div className="min-w-0 flex-1 space-y-0.5">
 				<p className="text-sm leading-snug font-medium">{item.message}</p>
 				<span className="text-muted-foreground text-xs">{item.time}</span>
@@ -43,11 +41,7 @@ function NotificationRow({ item }: { item: SiteNotificationItem }) {
 	)
 }
 
-export function SiteNotificationsMenu({
-	triggerClassName,
-}: {
-	triggerClassName?: string
-}) {
+export function SiteNotificationsMenu({ triggerClassName }: { triggerClassName?: string }) {
 	const { notifications, isLoading } = useSiteNotifications()
 	const markRead = useMarkConversationReadMutation()
 

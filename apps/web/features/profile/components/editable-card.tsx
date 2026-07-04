@@ -64,7 +64,11 @@ export function EditableCard({
 							>
 								Cancel
 							</Button>
-							<Button size="xs" onClick={() => void handleSave()} disabled={saveDisabled || isSaving}>
+							<Button
+								size="xs"
+								onClick={() => void handleSave()}
+								disabled={saveDisabled || isSaving}
+							>
 								{isSaving ? "Saving…" : "Save"}
 							</Button>
 						</div>

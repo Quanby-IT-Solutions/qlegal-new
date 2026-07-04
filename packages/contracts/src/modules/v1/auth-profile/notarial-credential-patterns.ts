@@ -50,17 +50,14 @@ function resolveMonthToken(token: string): number | undefined {
 function isUtcCalendarDate(year: number, monthIndex: number, day: number): boolean {
 	const utc = new Date(Date.UTC(year, monthIndex, day))
 	return (
-		utc.getUTCFullYear() === year &&
-		utc.getUTCMonth() === monthIndex &&
-		utc.getUTCDate() === day
+		utc.getUTCFullYear() === year && utc.getUTCMonth() === monthIndex && utc.getUTCDate() === day
 	)
 }
 
 /** IBP membership date for seal (e.g. `Dec 18, 2024 (for 2025)`). */
 export function isValidIbpDate(value: string): boolean {
 	const trimmed = value.trim()
-	const match =
-		/^([A-Za-z]+)\s+(\d{1,2}),\s+(\d{4})(?:\s+\(for\s+(\d{4})\))?$/.exec(trimmed)
+	const match = /^([A-Za-z]+)\s+(\d{1,2}),\s+(\d{4})(?:\s+\(for\s+(\d{4})\))?$/.exec(trimmed)
 	if (!match) return false
 
 	const monthIndex = resolveMonthToken(match[1] ?? "")
