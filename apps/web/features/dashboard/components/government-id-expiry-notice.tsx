@@ -94,8 +94,10 @@ function expiryBannerClassName(variant: "header" | "sidebar") {
 
 export function GovernmentIdExpiryNotice({
 	variant = "header",
+	hideInlineBanner = false,
 }: {
 	variant?: "header" | "sidebar"
+	hideInlineBanner?: boolean
 }) {
 	const profileQ = useAuthProfileMeQuery()
 	const dismiss = useDismissGovernmentIdExpiryWarningMutation()
@@ -147,7 +149,7 @@ export function GovernmentIdExpiryNotice({
 
 	return (
 		<>
-			{validation.blocked ? (
+			{!hideInlineBanner && validation.blocked ? (
 				<div role="alert" className={expiryBannerClassName(variant)}>
 					<HugeiconsIcon
 						icon={Alert02FreeIcons}
@@ -156,7 +158,7 @@ export function GovernmentIdExpiryNotice({
 					/>
 					<span>{blockedBody}</span>
 				</div>
-			) : identityVerified && suppressedBanner ? (
+			) : !hideInlineBanner && identityVerified && suppressedBanner ? (
 				<div role="alert" className={expiryBannerClassName(variant)}>
 					<HugeiconsIcon
 						icon={Alert02FreeIcons}

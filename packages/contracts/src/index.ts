@@ -200,6 +200,25 @@ export {
 	type NotarialBookFooterFields,
 } from "./utils/enb-entry-number.js"
 export { formatEnbEntryRequested } from "./utils/enb-entry-requested.js"
+export {
+	CALENDAR_YMD_REGEX,
+	CalendarYmdStringSchema,
+	compareCalendarYmd,
+	isCalendarYmd,
+} from "./modules/v1/shared/schemas.js"
+export {
+	collectNotarialCredentialIssues,
+	IBP_NUMBER_REGEX,
+	isValidIbpDate,
+	isValidMcleComplianceNote,
+	MCLE_NUMBER_REGEX,
+	NPN_COMMISSION_REGEX,
+	PTR_NUMBER_REGEX,
+	ROLL_NUMBER_REGEX,
+	type NotarialCredentialField,
+	type NotarialCredentialInput,
+	type NotarialCredentialIssue,
+} from "./modules/v1/auth-profile/notarial-credential-patterns.js"
 export type {
 	BootstrapRole,
 	DismissCommissionExpiryWarning,

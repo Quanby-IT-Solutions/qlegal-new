@@ -16,6 +16,11 @@ import type { QlegalRole } from "@/common/session/qlegal-session.types"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 import {
+	assertCommissionExpiryOnOrAfterRollDate,
+	assertNotarialCredentialInput,
+	parseProfileCalendarDate,
+} from "@/modules/v1/auth-profile/lib/assert-notarial-credential-dates"
+import {
 	effectiveAppRole,
 	qlegalRoleFromProfiles,
 } from "@/modules/v1/auth-profile/lib/effective-app-role"
@@ -59,9 +64,9 @@ type CertificateStatusApi = UserProfileDto["certificateStatus"]
 type UserRoleApi = UserProfileDto["role"]
 type HypervergeStatusApi = HypervergeTransactionDto["status"]
 
-function parseOptionalProfileDate(ymd?: string): Date | null {
+function parseOptionalProfileDate(ymd: string | undefined, fieldLabel: string): Date | null {
 	if (!ymd?.trim()) return null
-	return new Date(`${ymd.trim()}T12:00:00.000Z`)
+	return parseProfileCalendarDate(ymd, fieldLabel)
 }
 
 function mapEnpNotarialSealProfileFields(
@@ -685,6 +690,35 @@ export class AuthProfileService {
 		}
 
 		if (enpRow) {
+			assertNotarialCredentialInput({
+				rollNumber: data.rollNumber,
+				rollDate: data.rollDate,
+				commissionNumber: data.commissionNumber,
+				commissionExpiry: data.commissionExpiry,
+				ptrNumber: data.ptrNumber,
+				ptrLocation: data.ptrLocation,
+				ptrDate: data.ptrDate,
+				ibpNumber: data.ibpNumber,
+				ibpDate: data.ibpDate,
+				mclePeriod: data.mclePeriod,
+				mcleNumber: data.mcleNumber,
+				mcleDate: data.mcleDate,
+				officeAddress: data.officeAddress,
+				commissionArea: data.commissionArea,
+			})
+
+			const nextRollYmd =
+				data.rollDate !== undefined
+					? data.rollDate.trim() || null
+					: calendarYmdFromDate(enpRow.rollDate ?? undefined)
+			const nextCommissionYmd =
+				data.commissionExpiry !== undefined
+					? data.commissionExpiry.trim() || null
+					: calendarYmdFromDate(enpRow.commissionValidUntil ?? undefined)
+			if (data.rollDate !== undefined || data.commissionExpiry !== undefined) {
+				assertCommissionExpiryOnOrAfterRollDate(nextRollYmd, nextCommissionYmd)
+			}
+
 			const enpPatch: Partial<typeof enpProfiles.$inferInsert> = { updatedAt: now }
 			let dirty = false
 			if (data.namePrefix !== undefined) {
@@ -712,7 +746,7 @@ export class AuthProfileService {
 				dirty = true
 			}
 			if (data.rollDate !== undefined) {
-				enpPatch.rollDate = parseOptionalProfileDate(data.rollDate)
+				enpPatch.rollDate = parseOptionalProfileDate(data.rollDate, "Roll date")
 				dirty = true
 			}
 			if (data.ptrNumber !== undefined) {
@@ -724,7 +758,7 @@ export class AuthProfileService {
 				dirty = true
 			}
 			if (data.ptrDate !== undefined) {
-				enpPatch.ptrDate = parseOptionalProfileDate(data.ptrDate)
+				enpPatch.ptrDate = parseOptionalProfileDate(data.ptrDate, "PTR date")
 				dirty = true
 			}
 			if (data.ibpNumber !== undefined) {
@@ -744,7 +778,7 @@ export class AuthProfileService {
 				dirty = true
 			}
 			if (data.mcleDate !== undefined) {
-				enpPatch.mcleDate = parseOptionalProfileDate(data.mcleDate)
+				enpPatch.mcleDate = parseOptionalProfileDate(data.mcleDate, "MCLE date")
 				dirty = true
 			}
 			if (data.residentialAddress !== undefined) {
@@ -752,9 +786,7 @@ export class AuthProfileService {
 				dirty = true
 			}
 			if (data.commissionExpiry !== undefined) {
-				const nextUntil = data.commissionExpiry
-					? new Date(`${data.commissionExpiry}T12:00:00.000Z`)
-					: null
+				const nextUntil = parseOptionalProfileDate(data.commissionExpiry, "Commission valid until")
 				const prevYmd = calendarYmdFromDate(enpRow?.commissionValidUntil ?? undefined)
 				if (prevYmd !== (data.commissionExpiry || null)) {
 					enpPatch.commissionExpiryNoticeDismissals = []
