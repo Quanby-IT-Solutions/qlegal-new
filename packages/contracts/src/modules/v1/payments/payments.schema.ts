@@ -12,6 +12,19 @@ export const PaymentIntentPurposeEnum = z.enum([
 	"other",
 ])
 
+export const PaymentSettlementStatusEnum = z.enum([
+	"pending",
+	"settled",
+	"cancelled",
+	"not_applicable",
+])
+
+export const PaymentSettlementFieldsSchema = z.object({
+	settlementStatus: PaymentSettlementStatusEnum.nullable().optional(),
+	settlementDueAt: z.string().nullable().optional(),
+	settledAt: z.string().nullable().optional(),
+})
+
 export const PaymentIntentSchema = z.object({
 	id: z.string(),
 	userId: z.string(),
@@ -26,6 +39,7 @@ export const PaymentIntentSchema = z.object({
 	paidAt: z.string().nullable(),
 	paidViaAdminOverride: z.boolean(),
 	consumedAt: z.string().nullable(),
+	...PaymentSettlementFieldsSchema.shape,
 	...TimestampFields,
 })
 

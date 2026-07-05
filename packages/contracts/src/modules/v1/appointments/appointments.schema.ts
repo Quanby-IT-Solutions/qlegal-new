@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
+import { PaymentSettlementFieldsSchema } from "../payments/payments.schema.js"
 import { AppointmentStatusEnum } from "../shared/enums.js"
 import { PaginatedResponseMeta, PaginationInputSchema, TimestampFields } from "../shared/schemas.js"
 
@@ -41,6 +42,8 @@ export const AppointmentSchema = z.object({
 	quoteTotalPhp: z.number().int().nonnegative().nullable().optional(),
 	/** Set when the client accepts the booking quote (cash or online). */
 	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
+	/** Set when the appointment is confirmed (quote accepted or ENP approval). */
+	confirmedAt: z.string().nullable().optional(),
 	documentsCount: z.number().int().nonnegative(),
 	canStart: z.boolean(),
 	canRejoin: z.boolean(),
@@ -244,6 +247,7 @@ export const MeetingPaymentStatusSchema = z.object({
 	selectedPaymentBrand: z.string().nullable().optional(),
 	/** Set when fees were committed as cash at quote acceptance. */
 	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
+	...PaymentSettlementFieldsSchema.shape,
 })
 
 export const CreateMeetingPaymentResultSchema = MeetingPaymentStatusSchema.extend({
@@ -302,6 +306,10 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 
 export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),
+})
+
+export const CancelAppointmentSchema = AppointmentIdSchema.extend({
+	reason: z.string().min(1).max(2000),
 })
 
 export const BookingPaymentMethodEnum = z.enum(["cash", "online"])
@@ -389,6 +397,7 @@ export type CreateAppointment = z.infer<typeof CreateAppointmentSchema>
 export type BookingQuoteLineItem = z.infer<typeof BookingQuoteLineItemSchema>
 export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
 export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>
+export type CancelAppointment = z.infer<typeof CancelAppointmentSchema>
 export type AcceptBookingQuote = z.infer<typeof AcceptBookingQuoteSchema>
 export type BookingQuotePaymentStatus = z.infer<typeof BookingQuotePaymentStatusSchema>
 export type CreateBookingQuotePaymentResult = z.infer<typeof CreateBookingQuotePaymentResultSchema>

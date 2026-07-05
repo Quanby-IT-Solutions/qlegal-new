@@ -29,6 +29,9 @@ export class PaymentsService {
 			paidAt: row.paidAt?.toISOString() ?? null,
 			paidViaAdminOverride: row.paidViaAdminOverride,
 			consumedAt: row.consumedAt?.toISOString() ?? null,
+			settlementStatus: row.settlementStatus ?? "not_applicable",
+			settlementDueAt: row.settlementDueAt?.toISOString() ?? null,
+			settledAt: row.settledAt?.toISOString() ?? null,
 			createdAt: row.createdAt,
 			updatedAt: row.updatedAt,
 		}

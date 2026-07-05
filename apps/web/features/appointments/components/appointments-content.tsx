@@ -22,12 +22,14 @@ import {
 } from "@/core/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { cn } from "@/core/lib/utils"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	APPOINTMENTS_PAGE_SIZE,
 	selectAppointmentList,
 	useAppointmentsQuery,
 	useAppointmentStatusMutation,
+	useCancelAppointmentMutation,
 	type Appointment,
 } from "@/features/appointments/api/appointments.hooks"
 import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
@@ -111,10 +113,11 @@ export function AppointmentsContent() {
 	const isClientView = profile?.role === "client"
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const updateStatus = useAppointmentStatusMutation()
+	const cancelAppointment = useCancelAppointmentMutation()
 
 	const [activeTab, setActiveTab] = React.useState<TabKey>("all")
 	const [page, setPage] = React.useState(1)
-	const [declineTarget, setDeclineTarget] = React.useState<string | null>(null)
+	const [cancelTarget, setCancelTarget] = React.useState<string | null>(null)
 	const [quoteTarget, setQuoteTarget] = React.useState<Appointment | null>(null)
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
 	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
@@ -217,12 +220,16 @@ export function AppointmentsContent() {
 		setQuoteTarget(appointment)
 	}
 
-	function handleDeclineRequest(id: string) {
+	function handleCancelRequest(id: string) {
 		if (!isClientView && !kycVerified) {
 			setKycGateOpen(true)
 			return
 		}
-		setDeclineTarget(id)
+		if (commissionBlocked) {
+			openCommissionGate("confirm")
+			return
+		}
+		setCancelTarget(id)
 	}
 
 	function handleJoinLobby(id: string) {
@@ -233,10 +240,21 @@ export function AppointmentsContent() {
 		router.push(`/appointments/${id}/lobby` as Route)
 	}
 
-	function handleDeclineConfirm(reason: string) {
-		if (!declineTarget) return
-		updateStatus.mutate({ id: declineTarget, status: "declined", declineReason: reason })
-		setDeclineTarget(null)
+	function handleCancelConfirm(reason: string) {
+		if (!cancelTarget) return
+		cancelAppointment.mutate(
+			{ id: cancelTarget, reason },
+			{
+				onSuccess: () => {
+					toast.success("Appointment cancelled")
+					setActiveTab("cancelled")
+				},
+				onError: err => {
+					toast.error(getOrpcMutationErrorMessage(err, "Could not cancel appointment"))
+				},
+			}
+		)
+		setCancelTarget(null)
 	}
 
 	if (isClientView) {
@@ -390,7 +408,7 @@ export function AppointmentsContent() {
 									appointment={toRowAppointment(a)}
 									onConfirm={handleConfirm}
 									onSendQuote={handleSendQuote}
-									onDecline={handleDeclineRequest}
+									onCancel={handleCancelRequest}
 									onJoinLobby={handleJoinLobby}
 									kycVerified={kycVerified}
 									commissionBlocked={commissionBlocked}
@@ -410,12 +428,13 @@ export function AppointmentsContent() {
 			</Tabs>
 
 			<DeclineDialog
-				open={declineTarget !== null}
+				open={cancelTarget !== null}
 				onOpenChange={open => {
-					if (!open) setDeclineTarget(null)
+					if (!open) setCancelTarget(null)
 				}}
-				appointmentId={declineTarget ?? ""}
-				onConfirm={handleDeclineConfirm}
+				appointmentId={cancelTarget ?? ""}
+				onConfirm={handleCancelConfirm}
+				cancelMode
 			/>
 
 			<SendBookingQuoteDialog

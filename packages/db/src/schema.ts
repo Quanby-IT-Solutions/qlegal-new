@@ -642,6 +642,13 @@ export const paymentIntents = createTable(
 		paidViaAdminOverride: t.boolean("paid_via_admin_override").notNull().default(false),
 		adminActorId: t.text("admin_actor_id").references(() => users.id, { onDelete: "set null" }),
 		consumedAt: t.timestamp("consumed_at"),
+		settlementStatus: t
+			.text("settlement_status")
+			.notNull()
+			.default("not_applicable")
+			.$type<"pending" | "settled" | "cancelled" | "not_applicable">(),
+		settlementDueAt: t.timestamp("settlement_due_at"),
+		settledAt: t.timestamp("settled_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -652,6 +659,7 @@ export const paymentIntents = createTable(
 		index("payment_intents_appointment_id_idx").on(t.appointmentId),
 		index("payment_intents_hearing_room_id_idx").on(t.hearingRoomId),
 		index("payment_intents_enb_access_request_id_idx").on(t.enbAccessRequestId),
+		index("payment_intents_settlement_status_due_idx").on(t.settlementStatus, t.settlementDueAt),
 	]
 )
 

@@ -15,13 +15,10 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
-import { Label } from "@/core/components/ui/label"
-import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	useAcceptBookingQuoteMutation,
 	useAppointmentQuery,
-	useDeclineBookingQuoteMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
@@ -74,12 +71,9 @@ export function BookingQuoteReviewDialog({
 	openPaymentInitially = false,
 }: BookingQuoteReviewDialogProps) {
 	const acceptQuote = useAcceptBookingQuoteMutation()
-	const declineQuote = useDeclineBookingQuoteMutation()
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const aptQ = useAppointmentQuery(open ? appointment?.id : undefined)
 	const liveAppointment = (aptQ.data as Appointment | undefined) ?? appointment
-	const [declineReason, setDeclineReason] = React.useState("")
-	const [mode, setMode] = React.useState<"review" | "decline">("review")
 	const [paymentOpen, setPaymentOpen] = React.useState(false)
 
 	const attachments = attachmentsQ.data as AppointmentAttachment[] | undefined
@@ -100,8 +94,6 @@ export function BookingQuoteReviewDialog({
 
 	React.useEffect(() => {
 		if (!open) {
-			setDeclineReason("")
-			setMode("review")
 			setPaymentOpen(false)
 			return
 		}
@@ -127,29 +119,6 @@ export function BookingQuoteReviewDialog({
 		)
 	}
 
-	function handleDecline(e: React.FormEvent) {
-		e.preventDefault()
-		if (!appointment || declineQuote.isPending) return
-		const reason = declineReason.trim()
-		if (!reason) {
-			toast.error("Please provide a reason for declining")
-			return
-		}
-		declineQuote.mutate(
-			{ id: appointment.id, declineReason: reason },
-			{
-				onSuccess: () => {
-					toast.success("Quote declined")
-					onOpenChange(false)
-					onResponded?.()
-				},
-				onError: err => {
-					toast.error(getOrpcMutationErrorMessage(err, "Could not decline quote"))
-				},
-			}
-		)
-	}
-
 	function handlePaymentConfirmed() {
 		onOpenChange(false)
 		onResponded?.()
@@ -160,106 +129,77 @@ export function BookingQuoteReviewDialog({
 			<Dialog open={open} onOpenChange={onOpenChange}>
 				<DialogContent className="max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] overflow-x-hidden overflow-y-auto sm:max-w-2xl">
 					<DialogHeader>
-						<DialogTitle>
-							{mode === "decline" ? "Decline quote" : "Review notary quote"}
-						</DialogTitle>
+						<DialogTitle>Review notary quote</DialogTitle>
 						<DialogDescription>
-							{mode === "decline"
-								? "Tell your notary why you are declining this quote."
-								: "Your notary reviewed your document and proposed the following fees and meeting time."}
+							Your notary reviewed your document and proposed the following fees and meeting time.
+							To cancel, contact your notary — only they can withdraw this booking.
 						</DialogDescription>
 					</DialogHeader>
 
-					{mode === "review" ? (
-						<div className="space-y-4">
-							{appointment?.scheduledAt ? (
-								<div className="space-y-1">
-									<p className="text-muted-foreground text-xs font-medium">Proposed meeting</p>
-									<p className="text-sm font-medium">
-										{formatProposedMeeting(appointment.scheduledAt)}
-									</p>
-								</div>
-							) : null}
-
-							{attachmentsQ.isLoading ? (
-								<p className="text-muted-foreground text-sm">Loading quote…</p>
-							) : (
-								<ul className="space-y-2">
-									{quotedLines.map(line => (
-										<li
-											key={line.fileObjectId}
-											className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm"
-										>
-											<div className="min-w-0">
-												<p className="truncate font-medium">{line.documentName ?? "Document"}</p>
-												<p className="text-muted-foreground text-xs">
-													{line.documentType
-														? (NOTARIZATION_TYPE_LABELS[
-																line.documentType as keyof typeof NOTARIZATION_TYPE_LABELS
-															] ?? line.documentType)
-														: "Notarial act"}
-												</p>
-											</div>
-											<p className="shrink-0 font-medium">
-												₱{(line.feePhp ?? 0).toLocaleString("en-PH")}
-											</p>
-										</li>
-									))}
-								</ul>
-							)}
-
-							{appointment?.quoteNotes ? (
-								<div className="bg-muted/50 rounded-lg p-3 text-sm">
-									<p className="text-muted-foreground mb-1 text-xs font-medium">Notary notes</p>
-									<p>{appointment.quoteNotes}</p>
-								</div>
-							) : null}
-
-							{quoteTotalPhp > 0 ? (
-								<p className="text-sm font-semibold">Total: {formatFeePhp(quoteTotalPhp)}</p>
-							) : null}
-
-							<DialogFooter className="gap-2 sm:justify-between">
-								<Button type="button" variant="outline" onClick={() => setMode("decline")}>
-									Decline
-								</Button>
-								{feeRequired ? (
-									<Button type="button" onClick={() => setPaymentOpen(true)}>
-										Pay now
-									</Button>
-								) : (
-									<Button
-										type="button"
-										onClick={handleAcceptZeroFee}
-										disabled={acceptQuote.isPending}
-									>
-										{acceptQuote.isPending ? "Accepting…" : "Accept quote"}
-									</Button>
-								)}
-							</DialogFooter>
-						</div>
-					) : (
-						<form onSubmit={handleDecline} className="space-y-4">
-							<div className="space-y-1.5">
-								<Label htmlFor="decline-quote-reason">Reason</Label>
-								<Textarea
-									id="decline-quote-reason"
-									value={declineReason}
-									onChange={e => setDeclineReason(e.target.value)}
-									rows={3}
-									placeholder="e.g. Fee too high, need a different act…"
-								/>
+					<div className="space-y-4">
+						{appointment?.scheduledAt ? (
+							<div className="space-y-1">
+								<p className="text-muted-foreground text-xs font-medium">Proposed meeting</p>
+								<p className="text-sm font-medium">
+									{formatProposedMeeting(appointment.scheduledAt)}
+								</p>
 							</div>
-							<DialogFooter>
-								<Button type="button" variant="outline" onClick={() => setMode("review")}>
-									Back
+						) : null}
+
+						{attachmentsQ.isLoading ? (
+							<p className="text-muted-foreground text-sm">Loading quote…</p>
+						) : (
+							<ul className="space-y-2">
+								{quotedLines.map(line => (
+									<li
+										key={line.fileObjectId}
+										className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm"
+									>
+										<div className="min-w-0">
+											<p className="truncate font-medium">{line.documentName ?? "Document"}</p>
+											<p className="text-muted-foreground text-xs">
+												{line.documentType
+													? (NOTARIZATION_TYPE_LABELS[
+															line.documentType as keyof typeof NOTARIZATION_TYPE_LABELS
+														] ?? line.documentType)
+													: "Notarial act"}
+											</p>
+										</div>
+										<p className="shrink-0 font-medium">
+											₱{(line.feePhp ?? 0).toLocaleString("en-PH")}
+										</p>
+									</li>
+								))}
+							</ul>
+						)}
+
+						{appointment?.quoteNotes ? (
+							<div className="bg-muted/50 rounded-lg p-3 text-sm">
+								<p className="text-muted-foreground mb-1 text-xs font-medium">Notary notes</p>
+								<p>{appointment.quoteNotes}</p>
+							</div>
+						) : null}
+
+						{quoteTotalPhp > 0 ? (
+							<p className="text-sm font-semibold">Total: {formatFeePhp(quoteTotalPhp)}</p>
+						) : null}
+
+						<DialogFooter className="gap-2 sm:justify-end">
+							{feeRequired ? (
+								<Button type="button" onClick={() => setPaymentOpen(true)}>
+									Pay now
 								</Button>
-								<Button type="submit" variant="destructive" disabled={declineQuote.isPending}>
-									{declineQuote.isPending ? "Declining…" : "Decline quote"}
+							) : (
+								<Button
+									type="button"
+									onClick={handleAcceptZeroFee}
+									disabled={acceptQuote.isPending}
+								>
+									{acceptQuote.isPending ? "Accepting…" : "Accept quote"}
 								</Button>
-							</DialogFooter>
-						</form>
-					)}
+							)}
+						</DialogFooter>
+					</div>
 				</DialogContent>
 			</Dialog>
 

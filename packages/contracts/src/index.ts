@@ -66,6 +66,7 @@ export type {
 	CreateAppointment,
 	AcceptBookingQuote,
 	BookingQuotePaymentStatus,
+	CancelAppointment,
 	CreateBookingQuotePaymentResult,
 	DeclineBookingQuote,
 	SendBookingQuote,

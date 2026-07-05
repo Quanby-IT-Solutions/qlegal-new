@@ -26,6 +26,7 @@ import type {
 	AppointmentListResponse,
 	AppointmentStatusCounts,
 	BookingQuotePaymentStatus,
+	CancelAppointment,
 	CreateAppointment,
 	CreateBookingQuotePaymentResult,
 	CreateMeetingPaymentResult,
@@ -109,6 +110,11 @@ import {
 	meetingPaymentProviderLabel,
 	type MeetingPaymentProviderName,
 } from "./lib/meeting-payment-provider"
+import {
+	canEnpCancelAppointment,
+	enpCancelBlockedReason,
+} from "./lib/can-enp-cancel-appointment"
+import { settlementFieldsForApi, succeededMeetingIntentSettlementPatch } from "../payments/lib/meeting-payment-settlement"
 
 // Lazy require to break the circular value dependency between
 // AppointmentsService and SessionsService at module evaluation time.
@@ -2192,18 +2198,77 @@ export class AppointmentsService {
 	): Promise<Appointment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
+		throw new ORPCError("FORBIDDEN", {
+			message: "Only the assigned notary can cancel this appointment. Contact your ENP if you need changes.",
+		})
+	}
+
+	async cancelAppointment(
+		ctx: QlegalSessionContext | null,
+		input: CancelAppointment
+	): Promise<Appointment> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
 		const [row] = await db.select().from(appointments).where(eq(appointments.id, input.id)).limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${input.id} not found` })
-		if (ctx.userId !== row.clientUserId) {
-			throw new ORPCError("FORBIDDEN", { message: "Only the client can decline a booking quote" })
+		if (ctx.userId !== row.enpUserId) {
+			throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can cancel this appointment" })
 		}
-		if (row.status !== "quote_sent") {
+
+		const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
+		if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+		const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+		if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
+		const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+		if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+
+		if (!canEnpCancelAppointment(row.status)) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Only appointments with a sent quote can be declined",
+				message: "Only pending, quote-sent, or confirmed appointments can be cancelled",
 			})
 		}
 
-		return this.updateStatus(ctx, input.id, "declined", input.declineReason)
+		const succeeded = await this.findSucceededMeetingPaymentIntent(input.id)
+		const blockReason = enpCancelBlockedReason(row.status, succeeded?.settlementStatus)
+		if (blockReason) {
+			throw new ORPCError("BAD_REQUEST", { message: blockReason })
+		}
+
+		if (
+			succeeded &&
+			succeeded.provider === "tlpe" &&
+			succeeded.settlementStatus === "pending"
+		) {
+			const meta = (succeeded.metadata ?? {}) as { tlpeTransactionId?: string }
+			const transactionId =
+				(succeeded.externalId && succeeded.externalId !== succeeded.id
+					? succeeded.externalId
+					: null) ??
+				meta.tlpeTransactionId?.trim() ??
+				null
+			if (transactionId && this.tlpe.isConfigured()) {
+				const undo = await this.tlpe.executeFullUndo(
+					transactionId,
+					`ENP cancelled appointment: ${input.reason.trim()}`
+				)
+				if (!undo.ok) {
+					throw new ORPCError("BAD_GATEWAY", {
+						message: `Could not refund client payment: ${undo.message}`,
+					})
+				}
+			}
+			const now = new Date()
+			await db
+				.update(paymentIntents)
+				.set({
+					status: "refunded",
+					settlementStatus: "cancelled",
+					updatedAt: now,
+				})
+				.where(eq(paymentIntents.id, succeeded.id))
+		}
+
+		return this.updateStatus(ctx, input.id, "cancelled", input.reason)
 	}
 
 	async computeMeetingSessionFeeTotal(appointmentId: string): Promise<number> {
@@ -2383,6 +2448,7 @@ export class AppointmentsService {
 			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
 			selectedPaymentBrand: isCashSettlement ? "Cash" : meta.paymentBrandLabel,
 			bookingPaymentMethod: opts?.bookingPaymentMethod ?? null,
+			...settlementFieldsForApi(intent, { isCashSettlement }),
 		}
 	}
 
@@ -2422,12 +2488,16 @@ export class AppointmentsService {
 		if (!appointmentId) return intent
 
 		const now = new Date()
+		const settlement = succeededMeetingIntentSettlementPatch(intent, now)
 		const [updated] = await db
 			.update(paymentIntents)
 			.set({
 				status: "succeeded",
 				paidAt: now,
 				updatedAt: now,
+				settlementStatus: settlement.settlementStatus,
+				settlementDueAt: settlement.settlementDueAt,
+				settledAt: settlement.settledAt,
 				...(hitpayId && !intent.externalId ? { externalId: hitpayId } : {}),
 			})
 			.where(eq(paymentIntents.id, intent.id))
@@ -3089,11 +3159,10 @@ export class AppointmentsService {
 			}
 		} else if (status === "declined") {
 			if (row.status === "quote_sent") {
-				if (!isAssignedClient) {
-					throw new ORPCError("FORBIDDEN", {
-						message: "Only the client can decline a booking quote",
-					})
-				}
+				throw new ORPCError("FORBIDDEN", {
+					message:
+						"Clients cannot decline booking quotes. Contact your notary if you need to cancel.",
+				})
 			} else if (row.status === "pending") {
 				if (!isAssignedEnp) {
 					throw new ORPCError("FORBIDDEN", {
@@ -3115,15 +3184,25 @@ export class AppointmentsService {
 				throw new ORPCError("BAD_REQUEST", { message: "declineReason is required when declining" })
 			}
 		} else if (status === "cancelled") {
-			if (!isAssignedClient) {
+			if (!isAssignedEnp) {
 				throw new ORPCError("FORBIDDEN", {
-					message: "Only the client can cancel their appointment",
+					message: "Only the assigned ENP can cancel this appointment",
 				})
 			}
-			if (row.status !== "pending" && row.status !== "quote_sent") {
+			if (!canEnpCancelAppointment(row.status)) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "Only pending or quote-sent appointments can be cancelled",
+					message: "Only pending, quote-sent, or confirmed appointments can be cancelled",
 				})
+			}
+			if (!declineReason?.trim()) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "A cancellation reason is required",
+				})
+			}
+			const succeeded = await this.findSucceededMeetingPaymentIntent(id)
+			const blockReason = enpCancelBlockedReason(row.status, succeeded?.settlementStatus)
+			if (blockReason) {
+				throw new ORPCError("BAD_REQUEST", { message: blockReason })
 			}
 		} else if (status === "in_session") {
 			// Legacy-only compatibility: active commission hearings now use CommissionHearingsService.
@@ -3704,6 +3783,7 @@ export class AppointmentsService {
 				quoteNotes: row.quoteNotes,
 				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,
 				bookingPaymentMethod: row.bookingPaymentMethod ?? null,
+				confirmedAt: row.confirmedAt?.toISOString() ?? null,
 				documentsCount: countMap.get(row.id) ?? 0,
 				canStart,
 				canRejoin: computeCanRejoin(row.status),

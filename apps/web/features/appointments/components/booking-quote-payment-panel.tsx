@@ -16,6 +16,7 @@ import {
 	useCreateBookingQuotePaymentMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
+import { PaymentSettlementHint } from "@/features/appointments/components/payment-settlement-hint"
 import {
 	defaultPaymentBrandLabel,
 	MeetingPaymentBrandPicker,
@@ -125,9 +126,12 @@ export function BookingQuotePaymentPanel({
 
 	if (paid) {
 		return (
-			<p className="text-center text-sm font-medium text-emerald-600">
-				Payment complete{activeBrandLabel ? ` · ${activeBrandLabel}` : ""}
-			</p>
+			<div className="space-y-2 text-center">
+				<p className="text-sm font-medium text-emerald-600">
+					Payment complete{activeBrandLabel ? ` · ${activeBrandLabel}` : ""}
+				</p>
+				<PaymentSettlementHint paymentStatus={status} />
+			</div>
 		)
 	}
 

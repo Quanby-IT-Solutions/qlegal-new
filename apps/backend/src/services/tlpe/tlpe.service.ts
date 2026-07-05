@@ -48,6 +48,14 @@ export class TlpeService {
 		return syncTlpePayment(transactionId)
 	}
 
+	async executeFullUndo(
+		transactionId: string,
+		reason: string
+	): Promise<{ ok: true } | { ok: false; message: string }> {
+		const { executeTlpeFullUndo } = await import("./tlpe-refund")
+		return executeTlpeFullUndo(transactionId, reason)
+	}
+
 	parseNotifyBody(rawBody: string, headers?: Record<string, unknown>): ParsedTlpeNotify | null {
 		const authorization =
 			headers !== undefined

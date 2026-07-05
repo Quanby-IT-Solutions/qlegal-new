@@ -31,12 +31,13 @@ export function canDownloadSessionChargesReceipt(
 }
 
 function breakdownExportRows(breakdown: MeetingFeeBreakdown): [string, number][] {
-	return [
+	const rows: [string, number][] = [
 		["Notarial fee", breakdown.notarialFeePhp],
 		["Platform fee (5%)", breakdown.convenienceFeePhp],
 		["Processing fee", breakdown.processingFeePhp],
 		["VAT (12%)", breakdown.vatPhp],
-	].filter(([, amount]) => amount > 0) as [string, number][]
+	]
+	return rows.filter(([, amount]) => amount > 0)
 }
 
 export function buildSessionChargesExportInput(

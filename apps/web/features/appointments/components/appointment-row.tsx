@@ -17,7 +17,7 @@ interface AppointmentRowProps {
 	appointment: AppointmentRowModel
 	onConfirm: (id: string) => void
 	onSendQuote: (appointment: AppointmentRowModel) => void
-	onDecline: (id: string) => void
+	onCancel: (id: string) => void
 	onJoinLobby: (id: string) => void
 	kycVerified: boolean
 	commissionBlocked: boolean
@@ -46,7 +46,7 @@ export function AppointmentRow({
 	appointment: a,
 	onConfirm,
 	onSendQuote,
-	onDecline,
+	onCancel,
 	onJoinLobby,
 	kycVerified,
 	commissionBlocked,
@@ -70,6 +70,9 @@ export function AppointmentRow({
 						{a.status === "declined" && a.declineReason && (
 							<p className="text-destructive text-xs italic">Reason: {a.declineReason}</p>
 						)}
+						{a.status === "cancelled" && a.declineReason && (
+							<p className="text-destructive text-xs italic">Reason: {a.declineReason}</p>
+						)}
 					</div>
 					<div className="flex shrink-0 gap-2">
 						{a.status === "pending" && (
@@ -83,10 +86,15 @@ export function AppointmentRow({
 										Confirm
 									</Button>
 								)}
-								<Button size="sm" variant="destructive" onClick={() => onDecline(a.id)}>
-									Decline
+								<Button size="sm" variant="destructive" onClick={() => onCancel(a.id)}>
+									Cancel
 								</Button>
 							</>
+						)}
+						{(a.status === "quote_sent" || a.status === "confirmed") && (
+							<Button size="sm" variant="destructive" onClick={() => onCancel(a.id)}>
+								Cancel
+							</Button>
 						)}
 						{a.status === "quote_sent" && (
 							<span className="text-muted-foreground text-xs">Awaiting client response</span>

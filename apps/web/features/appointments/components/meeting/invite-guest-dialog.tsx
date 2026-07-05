@@ -47,6 +47,7 @@ export function InviteGuestDialog({
 			const result = (await inviteMut.mutateAsync({
 				appointmentId,
 				recipientEmail: email,
+				intendedRole: "witness",
 				sendEmail,
 			})) as { joinMeetingUrl: string }
 			setLastJoinUrl(result.joinMeetingUrl)
