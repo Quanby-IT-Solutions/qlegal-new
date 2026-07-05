@@ -11,6 +11,7 @@ import {
 	type IenAttestationRole,
 	type ListIenAttestationsResponse,
 	type ListMeetingDocumentSignersResult,
+	type PresenceStatusResult,
 	type ResolveIenSignUrlResponse,
 } from "@repo/contracts"
 
@@ -34,7 +35,10 @@ import {
 } from "@/features/appointments/api/ien-attestation.hooks"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
 import { usePresenceStatusQuery } from "@/features/appointments/api/session-presence.hooks"
-import { ienEnpSignPendingStorageKey } from "@/features/appointments/api/use-ien-enp-sign-completion"
+import {
+	clearEnpSignPending,
+	ienEnpSignPendingStorageKey,
+} from "@/features/appointments/api/use-ien-enp-sign-completion"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { IenPresenceGate } from "@/features/appointments/components/ien-presence-gate"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
@@ -44,6 +48,28 @@ import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 function parseRole(value: string | null): IenAttestationRole {
 	if (value === "enp" || value === "witness" || value === "principal") return value
 	return "principal"
+}
+
+const IEN_SIGN_REDIRECT_LOCK_MS = 60_000
+
+function ienSignRedirectLockKey(
+	appointmentId: string,
+	documentFileId: string,
+	role: IenAttestationRole
+) {
+	return `qlegal:ien-sign-redirect:${appointmentId}:${documentFileId}:${role}`
+}
+
+function hasActiveIenSignRedirectLock(lockKey: string): boolean {
+	if (typeof sessionStorage === "undefined") return false
+	const raw = sessionStorage.getItem(lockKey)
+	if (!raw) return false
+	const ts = Number(raw)
+	if (Number.isNaN(ts) || Date.now() - ts > IEN_SIGN_REDIRECT_LOCK_MS) {
+		sessionStorage.removeItem(lockKey)
+		return false
+	}
+	return true
 }
 
 export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) {
@@ -110,9 +136,12 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		const pending = sessionStorage.getItem(pendingKey)
 		if (!pending) return
 		if (notaryHasSigned) {
-			sessionStorage.removeItem(pendingKey)
+			clearEnpSignPending(appointmentId, documentFileId)
 			return
 		}
+		const redirectLockKey = ienSignRedirectLockKey(appointmentId, documentFileId, role)
+		if (hasActiveIenSignRedirectLock(redirectLockKey)) return
+
 		redirectAttemptedRef.current = true
 		presenceGateCompletedRef.current = true
 		setRedirecting(false)
@@ -131,8 +160,13 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const presenceStatusQ = usePresenceStatusQuery(appointmentId, {
 		enabled: Boolean(userId && isInPersonQuickSign),
 	})
-	const presenceGateAlreadyOpen =
-		(presenceStatusQ.data as { gateOpen?: boolean } | undefined)?.gateOpen === true
+	const presenceStatus = presenceStatusQ.data as PresenceStatusResult | undefined
+	const presenceGateAlreadyOpen = presenceStatus?.gateOpen === true
+	const enpSelfPresenceCaptured = Boolean(
+		presenceStatus?.self.livenessPassed && presenceStatus?.self.locationVerified
+	)
+	const enpPresenceSatisfied =
+		presenceGateAlreadyOpen || (role === "enp" && enpSelfPresenceCaptured)
 
 	const returnPath = React.useMemo(() => {
 		const params = new URLSearchParams()
@@ -159,7 +193,14 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 
 	const redirectToSign = React.useCallback(async () => {
 		if (!documentFileId || redirectAttemptedRef.current) return
+
+		const redirectLockKey = ienSignRedirectLockKey(appointmentId, documentFileId, role)
+		if (hasActiveIenSignRedirectLock(redirectLockKey)) return
+
 		redirectAttemptedRef.current = true
+		if (typeof sessionStorage !== "undefined") {
+			sessionStorage.setItem(redirectLockKey, String(Date.now()))
+		}
 		setRedirecting(true)
 		setError(null)
 		try {
@@ -169,24 +210,35 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				role,
 			})) as ResolveIenSignUrlResponse
 			if (result.signDocumentUrl) {
-				sessionStorage.setItem(
-					ienEnpSignPendingStorageKey(appointmentId, documentFileId),
-					String(Date.now())
-				)
-				window.location.assign(result.signDocumentUrl)
+				if (role === "enp") {
+					sessionStorage.setItem(
+						ienEnpSignPendingStorageKey(appointmentId, documentFileId),
+						String(Date.now())
+					)
+				}
+				window.location.replace(result.signDocumentUrl)
 				return
 			}
 			if (result.attestationRequired) {
 				redirectAttemptedRef.current = false
+				if (typeof sessionStorage !== "undefined") {
+					sessionStorage.removeItem(redirectLockKey)
+				}
 				setRedirecting(false)
 				return
 			}
 			setError("Signing link is not available yet. Please try again in a moment.")
 			redirectAttemptedRef.current = false
+			if (typeof sessionStorage !== "undefined") {
+				sessionStorage.removeItem(redirectLockKey)
+			}
 			setRedirecting(false)
 		} catch (e) {
 			setError(getOrpcMutationErrorMessage(e))
 			redirectAttemptedRef.current = false
+			if (typeof sessionStorage !== "undefined") {
+				sessionStorage.removeItem(redirectLockKey)
+			}
 			setRedirecting(false)
 		}
 	}, [appointmentId, documentFileId, resolveSignUrl, role])
@@ -228,7 +280,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		}
 		setWaitingForPrincipal(false)
 		if (presenceGateCompletedRef.current || redirectAttemptedRef.current) return
-		if (presenceGateAlreadyOpen) {
+		if (enpPresenceSatisfied) {
 			presenceGateCompletedRef.current = true
 			setPresenceGateRequired(false)
 			void redirectToSign()
@@ -241,9 +293,9 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		attestationsQ.isPending,
 		documentFileId,
 		error,
+		enpPresenceSatisfied,
 		isInPersonQuickSign,
 		meetingSignersQ.isLoading,
-		presenceGateAlreadyOpen,
 		principalHasSigned,
 		redirectToSign,
 		role,
@@ -274,10 +326,15 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						return
 					}
 				}
-				const presence = (await presenceStatusQ.refetch()).data as
-					| { gateOpen?: boolean }
-					| undefined
-				if (presence?.gateOpen === true) {
+				const presence = (await presenceStatusQ.refetch()).data as PresenceStatusResult | undefined
+				const gateOk =
+					role === "enp"
+						? Boolean(
+								presence?.gateOpen ||
+								(presence?.self.livenessPassed && presence?.self.locationVerified)
+							)
+						: presence?.gateOpen === true
+				if (gateOk) {
 					await redirectToSign()
 					return
 				}
@@ -320,7 +377,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				meetingId: appointmentId,
 				documentId: documentFileId,
 			})
-			sessionStorage.removeItem(ienEnpSignPendingStorageKey(appointmentId, documentFileId))
+			clearEnpSignPending(appointmentId, documentFileId)
 			setShowEnpSignConfirm(false)
 			router.push(`/appointments/${appointmentId}/meeting` as Route)
 		} catch (e) {
@@ -353,7 +410,13 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				</Card>
 				<SignConfirmDialog
 					open={showEnpSignConfirm}
-					onOpenChange={setShowEnpSignConfirm}
+					onOpenChange={open => {
+						setShowEnpSignConfirm(open)
+						if (!open && !confirmingEnpSign) {
+							clearEnpSignPending(appointmentId, documentFileId)
+							redirectAttemptedRef.current = false
+						}
+					}}
 					documentName={null}
 					isConfirming={confirmingEnpSign}
 					onConfirm={() => void handleConfirmEnpSignDone()}
@@ -374,6 +437,11 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						onClick={() => {
 							redirectAttemptedRef.current = false
 							presenceGateCompletedRef.current = false
+							if (typeof sessionStorage !== "undefined") {
+								sessionStorage.removeItem(
+									ienSignRedirectLockKey(appointmentId, documentFileId, role)
+								)
+							}
 							setError(null)
 							setRedirecting(false)
 							void redirectToSign()

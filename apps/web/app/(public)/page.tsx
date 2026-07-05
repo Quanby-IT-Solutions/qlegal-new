@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 
+import { getSession } from "@/services/better-auth/auth-server"
 import { Compliance } from "@/features/home/compliance"
 import { CTA } from "@/features/home/cta"
 import { Features } from "@/features/home/features"
@@ -14,11 +15,17 @@ export const metadata: Metadata = {
 		"Quanby Legal provides secure electronic notarization, document review, signing, and notarial registry workflows.",
 }
 
-export default function Page() {
+export default async function Page() {
+	const session = await getSession()
+	const user = session?.user ?? null
+
 	return (
 		<div className="relative">
-			<Navbar />
-			<Hero />
+			<Navbar user={user ? { name: user.name, email: user.email, image: user.image } : null} />
+			<Hero
+				isLoggedIn={Boolean(user)}
+				user={user ? { name: user.name, email: user.email, image: user.image } : null}
+			/>
 			<TrustedBy />
 			<Features />
 			<Compliance />

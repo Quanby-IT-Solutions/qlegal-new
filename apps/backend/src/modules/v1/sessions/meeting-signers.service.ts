@@ -34,7 +34,11 @@ import {
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
 import {
+	DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR,
+	finalizeDoconchainPlotLinkForClient,
 	generateDoconchainPlotLink,
+	isDoconchainPlotLinkRecreateWorthyError,
+	isDoconchainPlotWorkspaceUrlReady,
 	mintPresignedDoconchainAccessLink,
 } from "@/services/doconchain/generate-plot-link"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
@@ -623,7 +627,10 @@ export class MeetingSignersService {
 		enpUserId: string
 	): Promise<boolean> {
 		try {
-			const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+			const token = await this.dc.getAccessToken(enpEmail, {
+				allowOrgFallback: false,
+				preferGenerated: true,
+			})
 			const details = await this.dc.getProjectDetails({ token, projectUuid })
 			if (!details?.signers.length) return false
 
@@ -950,6 +957,11 @@ export class MeetingSignersService {
 
 		try {
 			if (qs && presignedRequiresEnpDoconchainSigning(qs) && ctx.userId === apt.enpUserId) {
+				await this.ensurePresignedEnpOnDoconchainProject({
+					enpUserId: apt.enpUserId,
+					projectUuid,
+					enpEmail: enp.email,
+				})
 				const link = await mintPresignedDoconchainAccessLink(this.dc, {
 					projectUuid,
 					enpEmail: enp.email,
@@ -1027,6 +1039,11 @@ export class MeetingSignersService {
 
 		try {
 			if (qs && presignedRequiresEnpDoconchainSigning(qs) && ctx.userId === apt.enpUserId) {
+				await this.ensurePresignedEnpOnDoconchainProject({
+					enpUserId: apt.enpUserId,
+					projectUuid,
+					enpEmail: enp.email,
+				})
 				const signLink = await mintPresignedDoconchainAccessLink(this.dc, {
 					projectUuid,
 					enpEmail: enp.email,
@@ -1128,30 +1145,49 @@ export class MeetingSignersService {
 
 		try {
 			let activeUuid = projectUuid
-			await ensurePlotSignersOnProject(activeUuid)
-			let plotLink: string
-			try {
-				plotLink = await mintPlotLink(activeUuid)
-			} catch (firstErr) {
-				const firstMsg = firstErr instanceof Error ? firstErr.message : String(firstErr)
-				const looksLikeSignLink =
-					firstMsg.includes("signer link") ||
-					firstMsg.includes("signing session") ||
-					firstMsg.includes("Viewer") ||
-					firstMsg.includes("enterprise project editor") ||
-					firstMsg.includes("session token")
-				if (!looksLikeSignLink || !qs?.id) throw firstErr
+			const maxPlotAttempts = 3
 
+			// Fresh API-integrated project before first plot (presigned doc #2 and legacy rows).
+			if (qs && !qs.plotCompletedAt && qs.id) {
 				this.log.warn(
-					`Plot link looked like signing UI for document=${documentId}; recreating draft DC project`
+					`Recreating draft DC project before first plot document=${documentId} uuid=…${activeUuid.slice(-12)}`
 				)
 				activeUuid = await this.recreateDraftDoconchainProjectForMeetingDocument({
 					apt,
 					documentId,
 					qsId: qs.id,
 				})
+			}
+
+			let plotLink: string | undefined
+			for (let attempt = 0; attempt < maxPlotAttempts; attempt++) {
 				await ensurePlotSignersOnProject(activeUuid)
-				plotLink = await mintPlotLink(activeUuid)
+				try {
+					plotLink = await mintPlotLink(activeUuid)
+					break
+				} catch (firstErr) {
+					const firstMsg = firstErr instanceof Error ? firstErr.message : String(firstErr)
+					if (!isDoconchainPlotLinkRecreateWorthyError(firstMsg) || !qs?.id) throw firstErr
+					if (attempt >= maxPlotAttempts - 1) throw firstErr
+
+					this.log.warn(
+						`Plot link unusable for document=${documentId} (attempt ${attempt + 1}/${maxPlotAttempts}); recreating draft DC project`
+					)
+					activeUuid = await this.recreateDraftDoconchainProjectForMeetingDocument({
+						apt,
+						documentId,
+						qsId: qs.id,
+					})
+				}
+			}
+			if (!plotLink) {
+				throw new Error("Could not mint DocOnChain plot link after recreating the signing project")
+			}
+
+			plotLink = finalizeDoconchainPlotLinkForClient(plotLink, enp.email)
+
+			if (!isDoconchainPlotWorkspaceUrlReady(plotLink, enp.email)) {
+				throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
 			}
 
 			const sanitizedForLog = (() => {
@@ -1488,6 +1524,47 @@ export class MeetingSignersService {
 	}
 
 	/**
+	 * Pre-signed plot sync skips DC signer registration; on later documents in a shared IEN session the
+	 * ENP may be missing from `/link/generate` until explicitly added as ME.
+	 */
+	private async ensurePresignedEnpOnDoconchainProject(args: {
+		enpUserId: string
+		projectUuid: string
+		enpEmail: string
+	}): Promise<void> {
+		const enp = await this.loadEnpRow(args.enpUserId)
+		if (!enp?.email) {
+			throw new Error("ENP profile email is required for DocOnChain signer registration")
+		}
+
+		const enpEmailNorm = args.enpEmail.trim().toLowerCase()
+		const token = await this.dc.getAccessToken(enp.email, {
+			allowOrgFallback: true,
+			preferGenerated: true,
+		})
+		const details = await this.dc.getProjectDetails({
+			token,
+			projectUuid: args.projectUuid,
+		})
+		if (details?.signers.some(s => s.email.trim().toLowerCase() === enpEmailNorm)) {
+			return
+		}
+
+		await this.dc.addSigner({
+			token,
+			projectUuid: args.projectUuid,
+			email: enp.email,
+			firstName: enp.firstName,
+			lastName: enp.lastName,
+			sequence: 1,
+			signerType: "ME",
+		})
+		this.log.debug(
+			`DC addSigner presigned ENP seal project=${args.projectUuid.slice(0, 8)}… email=${enp.email}`
+		)
+	}
+
+	/**
 	 * Plot-time sync only registers guests; finalize can be skipped on later documents in a shared
 	 * IEN appointment. Re-sync all parties (including the ENP as ME) and ensure the recipient exists
 	 * on the project before `/link/generate` — otherwise DocOnChain returns 401 for the notary.
@@ -1784,37 +1861,8 @@ export class MeetingSignersService {
 		const plotCompletedAt = qs.plotCompletedAt ?? null
 
 		if (plotCompletedAt && notaryRow?.status === "signed" && notaryRow.signedAt) {
-			// Confirmed or synced after plot confirm — keep; only reset stale pre-plot timestamps.
-			if (notaryRow.signedAt > plotCompletedAt) return
-
-			const projectUuid = qs.doconchainProjectUuid?.trim()
-			if (projectUuid && sessionStartedAt) {
-				try {
-					const enp = await this.loadEnpRow(enpUserId)
-					if (enp?.email) {
-						const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-						const details = await this.dc.getProjectDetails({ token, projectUuid })
-						const enpEmailNorm = enp.email.trim().toLowerCase()
-						const dcSigner = details?.signers.find(
-							s => s.email.trim().toLowerCase() === enpEmailNorm
-						)
-						const acceptedSignedAt = resolvePreSignedNotarySignedAt({
-							sessionStartedAt,
-							plotCompletedAt,
-							dcSigner,
-							details: details ?? {
-								projectStatus: null,
-								completedAt: null,
-								signers: [],
-							},
-						})
-						if (acceptedSignedAt) return
-					}
-				} catch (e) {
-					const msg = e instanceof Error ? e.message : String(e)
-					this.log.debug(`Pre-signed ENP repair DC check skipped: ${msg.slice(0, 120)}`)
-				}
-			}
+			// Post-plot local confirmation — keep; list/sign sync reconciles with DocOnChain.
+			if (notaryRow.signedAt >= plotCompletedAt) return
 		} else {
 			const notarySignedDuringSession =
 				notaryRow?.status === "signed" &&
@@ -2044,7 +2092,10 @@ export class MeetingSignersService {
 		const enpSigner = args.signers.find(s => s.userId === args.enpUserId)
 		const dcOrder = enpSigner ? [...nonEnp, enpSigner] : nonEnp
 
-		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+		const token = await this.dc.getAccessToken(enp.email, {
+			allowOrgFallback: false,
+			preferGenerated: true,
+		})
 
 		for (let i = 0; i < dcOrder.length; i++) {
 			const signer = dcOrder[i]!

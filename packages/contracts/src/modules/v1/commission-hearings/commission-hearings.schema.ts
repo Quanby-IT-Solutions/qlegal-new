@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { PaymentSettlementFieldsSchema } from "../payments/payments.schema.js"
 import { TimestampFields } from "../shared/schemas.js"
 
 export const CommissionHearingStatusEnum = z.enum(["scheduled", "in_session", "ended", "cancelled"])
@@ -52,6 +53,7 @@ export const CommissionHearingPaymentStatusSchema = z.object({
 	checkoutUrl: z.string().nullable(),
 	sandboxTestMode: z.boolean(),
 	paidAt: z.string().nullable(),
+	...PaymentSettlementFieldsSchema.shape,
 })
 
 export const CommissionHearingIdSchema = z.object({

@@ -84,7 +84,7 @@ export function useDocumentSigning(meetingId: string) {
 	)
 
 	const tryOpenSignConfirmDialog = React.useCallback(
-		(documentId: string) => {
+		async (documentId: string) => {
 			if (signMarkTriggeredRef.current) return
 			if (signPopupDocumentIdRef.current !== documentId) return
 
@@ -96,10 +96,42 @@ export function useDocumentSigning(meetingId: string) {
 
 			signMarkTriggeredRef.current = true
 			clearSignWatchers()
+
+			try {
+				const result = (await queryClient.fetchQuery(
+					api.session.listMeetingDocumentSigners.queryOptions({
+						input: { meetingId, documentId },
+					})
+				)) as
+					| {
+							completed?: boolean
+							signers?: Array<{ role?: string; status?: string }>
+					  }
+					| undefined
+
+				const notarySigned = result?.signers?.some(
+					s => s.role === "notary" && s.status === "signed"
+				)
+
+				if (result?.completed || notarySigned) {
+					setLocalSignedDocumentIds(prev => {
+						const next = new Set(prev)
+						next.add(documentId)
+						return next
+					})
+					await refetchDocumentSigners(documentId)
+					toast.success("Notarial seal recorded.")
+					signPopupDocumentIdRef.current = null
+					return
+				}
+			} catch {
+				// Fall through to manual confirm if sync fetch fails.
+			}
+
 			setSignConfirmDocumentId(documentId)
 			signPopupDocumentIdRef.current = null
 		},
-		[clearSignWatchers]
+		[clearSignWatchers, meetingId, queryClient, refetchDocumentSigners]
 	)
 
 	const openDoconchainSigning = React.useCallback(

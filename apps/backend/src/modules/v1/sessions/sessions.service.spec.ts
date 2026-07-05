@@ -123,7 +123,8 @@ describe("SessionsService content filtering", () => {
 		})
 
 		await expect(service.sendSessionChat(ctx, "room-1", "try unawa")).rejects.toMatchObject({
-			code: "MESSAGE_BLOCKED",
+			code: "FORBIDDEN",
+			data: { code: "MESSAGE_BLOCKED", blocked: ["unawa"] },
 		})
 
 		expect(mockDb.insert).not.toHaveBeenCalled()

@@ -1,11 +1,13 @@
 import { Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, inArray, lt } from "drizzle-orm"
+import { and, desc, eq, inArray, isNotNull, lt, lte, or, sql } from "drizzle-orm"
 
-import { paymentIntents } from "@repo/db/schema"
+import { paymentIntents, paymentRefundRequests } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
+
+import { buildPaymentCaptureUpdate, settlementFieldsForApi } from "./lib/payment-settlement"
 
 type PaymentRow = typeof paymentIntents.$inferSelect
 type PaymentDto = V1Outputs["payment"]["list"][number]
@@ -13,7 +15,10 @@ type CreateInput = V1Inputs["payment"]["create"]
 
 @Injectable()
 export class PaymentsService {
-	private rowToDto(row: PaymentRow): PaymentDto {
+	private rowToDto(
+		row: PaymentRow,
+		openRefundRequestStatus?: "pending_approval" | "processing" | null
+	): PaymentDto {
 		const meta = (row.metadata ?? {}) as { paymentMethod?: string }
 		return {
 			id: row.id,
@@ -29,9 +34,10 @@ export class PaymentsService {
 			paidAt: row.paidAt?.toISOString() ?? null,
 			paidViaAdminOverride: row.paidViaAdminOverride,
 			consumedAt: row.consumedAt?.toISOString() ?? null,
-			settlementStatus: row.settlementStatus ?? "not_applicable",
-			settlementDueAt: row.settlementDueAt?.toISOString() ?? null,
-			settledAt: row.settledAt?.toISOString() ?? null,
+			refundedAt: row.refundedAt?.toISOString() ?? null,
+			refundReason: row.refundReason ?? null,
+			openRefundRequestStatus: openRefundRequestStatus ?? null,
+			...settlementFieldsForApi(row),
 			createdAt: row.createdAt,
 			updatedAt: row.updatedAt,
 		}
@@ -82,21 +88,26 @@ export class PaymentsService {
 		adminActorId: string
 	): Promise<{ id: string }> {
 		const now = new Date()
+		const capture = buildPaymentCaptureUpdate({
+			provider: "stub",
+			paidViaAdminOverride: true,
+			now,
+		})
 		const [row] = await db
 			.insert(paymentIntents)
 			.values({
 				userId: targetUserId,
 				amount: 0,
 				currency: "PHP",
-				status: "succeeded",
 				description: "Exam retake — admin override",
 				purpose: "exam_retake",
 				provider: "stub",
 				externalId: `admin_override_${now.getTime()}`,
-				paidAt: now,
 				paidViaAdminOverride: true,
 				adminActorId,
 				metadata: {},
+				...capture,
+				createdAt: now,
 			})
 			.returning()
 		if (!row) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to grant retake" })
@@ -106,39 +117,91 @@ export class PaymentsService {
 	/** Admin override: mark an existing intent as paid (caller writes audit_events). */
 	async markSucceededByAdmin(paymentIntentId: string, adminActorId: string): Promise<PaymentDto> {
 		const now = new Date()
-		const [row] = await db
-			.update(paymentIntents)
-			.set({
-				status: "succeeded",
-				paidAt: now,
-				paidViaAdminOverride: true,
-				adminActorId,
-				updatedAt: now,
-			})
-			.where(
-				and(
-					eq(paymentIntents.id, paymentIntentId),
-					inArray(paymentIntents.status, ["pending", "processing"])
-				)
-			)
-			.returning()
-		if (!row) {
-			const [existing] = await db
-				.select()
-				.from(paymentIntents)
-				.where(eq(paymentIntents.id, paymentIntentId))
-				.limit(1)
-			if (!existing) throw new NotFoundException(`Payment ${paymentIntentId} not found`)
+		const [existing] = await db
+			.select()
+			.from(paymentIntents)
+			.where(eq(paymentIntents.id, paymentIntentId))
+			.limit(1)
+		if (!existing) throw new NotFoundException(`Payment ${paymentIntentId} not found`)
+		if (existing.status !== "pending" && existing.status !== "processing") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Only pending payment intents can be marked paid by admin",
 			})
+		}
+		const capture = buildPaymentCaptureUpdate({
+			provider: existing.provider,
+			paidViaAdminOverride: true,
+			now,
+		})
+		const [row] = await db
+			.update(paymentIntents)
+			.set({
+				...capture,
+				paidViaAdminOverride: true,
+				adminActorId,
+			})
+			.where(eq(paymentIntents.id, paymentIntentId))
+			.returning()
+		if (!row) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to mark payment paid" })
 		}
 		return this.rowToDto(row)
 	}
 
 	async findAllForAdmin(): Promise<PaymentDto[]> {
 		const rows = await db.select().from(paymentIntents).orderBy(desc(paymentIntents.createdAt))
-		return rows.map(r => this.rowToDto(r))
+		if (rows.length === 0) return []
+
+		const openRequests = await db
+			.select({
+				paymentIntentId: paymentRefundRequests.paymentIntentId,
+				status: paymentRefundRequests.status,
+			})
+			.from(paymentRefundRequests)
+			.where(
+				or(
+					eq(paymentRefundRequests.status, "pending_approval"),
+					eq(paymentRefundRequests.status, "processing")
+				)
+			)
+
+		const openByIntent = new Map<string, "pending_approval" | "processing">()
+		for (const request of openRequests) {
+			if (request.status === "pending_approval" || request.status === "processing") {
+				openByIntent.set(request.paymentIntentId, request.status)
+			}
+		}
+
+		return rows.map(r => this.rowToDto(r, openByIntent.get(r.id) ?? null))
+	}
+
+	async getPaymentDtoById(paymentIntentId: string): Promise<PaymentDto> {
+		const [row] = await db
+			.select()
+			.from(paymentIntents)
+			.where(eq(paymentIntents.id, paymentIntentId))
+			.limit(1)
+		if (!row) throw new NotFoundException(`Payment ${paymentIntentId} not found`)
+
+		const [openRequest] = await db
+			.select({ status: paymentRefundRequests.status })
+			.from(paymentRefundRequests)
+			.where(
+				and(
+					eq(paymentRefundRequests.paymentIntentId, paymentIntentId),
+					or(
+						eq(paymentRefundRequests.status, "pending_approval"),
+						eq(paymentRefundRequests.status, "processing")
+					)
+				)
+			)
+			.limit(1)
+
+		const openStatus =
+			openRequest?.status === "pending_approval" || openRequest?.status === "processing"
+				? openRequest.status
+				: null
+		return this.rowToDto(row, openStatus)
 	}
 
 	/** G1: expire stale checkout intents (in-process cron). */
@@ -149,6 +212,54 @@ export class PaymentsService {
 			.update(paymentIntents)
 			.set({ status: "cancelled", updatedAt: now })
 			.where(and(eq(paymentIntents.status, "pending"), lt(paymentIntents.createdAt, cutoff)))
+			.returning({ id: paymentIntents.id })
+		return updated.length
+	}
+
+	async runSettlementCycle(): Promise<{ backfilled: number; settled: number }> {
+		const now = new Date()
+		const backfilled = await this.backfillLegacySettlementStatuses(now)
+		const settled = await this.markIntentsSettledDue(now)
+		return { backfilled, settled }
+	}
+
+	private async markIntentsSettledDue(now: Date): Promise<number> {
+		const updated = await db
+			.update(paymentIntents)
+			.set({
+				settlementStatus: "settled",
+				settledAt: now,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(paymentIntents.status, "succeeded"),
+					eq(paymentIntents.settlementStatus, "pending"),
+					isNotNull(paymentIntents.settlementDueAt),
+					lte(paymentIntents.settlementDueAt, now)
+				)
+			)
+			.returning({ id: paymentIntents.id })
+		return updated.length
+	}
+
+	private async backfillLegacySettlementStatuses(now: Date): Promise<number> {
+		const updated = await db
+			.update(paymentIntents)
+			.set({
+				settlementStatus: "settled",
+				settledAt: sql`COALESCE(${paymentIntents.paidAt}, ${now})`,
+				settlementDueAt: null,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(paymentIntents.status, "succeeded"),
+					eq(paymentIntents.settlementStatus, "not_applicable"),
+					inArray(paymentIntents.provider, ["tlpe", "hitpay", "visa_src"]),
+					eq(paymentIntents.paidViaAdminOverride, false)
+				)
+			)
 			.returning({ id: paymentIntents.id })
 		return updated.length
 	}

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import {
 	Card,
 	CardContent,
@@ -91,9 +92,16 @@ export function CommissionHearingPaymentPanel({ hearingRoomId }: { hearingRoomId
 				<p className="text-center text-2xl font-semibold tabular-nums">{formatFeePhp(amountPhp)}</p>
 
 				{paid ? (
-					<p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-center text-sm font-medium text-emerald-700">
-						Payment complete
-					</p>
+					<div className="space-y-2">
+						<p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-center text-sm font-medium text-emerald-700">
+							Payment complete
+						</p>
+						<PaymentSettlementHint
+							settlementStatus={status?.settlementStatus}
+							settlementDueAt={status?.settlementDueAt}
+							settledAt={status?.settledAt}
+						/>
+					</div>
 				) : (
 					<>
 						{preparing ? (

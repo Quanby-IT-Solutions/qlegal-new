@@ -10,7 +10,7 @@ import { db } from "@/common/database/database.client"
 
 import { EventsService } from "../events/events.service"
 
-const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED" as never
+const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
 
 function sortedUserPair(a: string, b: string): [string, string] {
 	return a < b ? [a, b] : [b, a]
@@ -449,9 +449,12 @@ export class MessagesService {
 
 		const verdict = this.contentFilter.scan(data.content)
 		if (verdict.blocked.length > 0) {
-			throw new ORPCError(MESSAGE_BLOCKED_ERROR_CODE, {
+			throw new ORPCError("FORBIDDEN", {
 				message: "Your message contains terms that are not allowed.",
-				data: { blocked: verdict.blocked.map(item => item.term) },
+				data: {
+					code: MESSAGE_BLOCKED_ERROR_CODE,
+					blocked: verdict.blocked.map(item => item.term),
+				},
 			})
 		}
 		const safeContent = verdict.maskedText

@@ -235,6 +235,130 @@ export function useDeclineBookingQuoteMutation() {
 	})
 }
 
+export function useVisaSrcIdentityLookupMutation(appointmentId: string) {
+	return useMutation({
+		mutationFn: async (email: string) =>
+			(orpcClient as any).appointment.visaSrcIdentityLookup({
+				id: appointmentId,
+				email,
+			}) as Promise<{ consumerPresent: boolean; idLookupSessionId?: string | null }>,
+	})
+}
+
+export function useVisaSrcInitiateValidationMutation(appointmentId: string) {
+	return useMutation({
+		mutationFn: async (input: { email: string; idLookupSessionId?: string }) =>
+			(orpcClient as any).appointment.visaSrcInitiateValidation({
+				id: appointmentId,
+				...input,
+			}) as Promise<{
+				idValidationSessionId: string | null
+				maskedValidationChannel?: string | null
+			}>,
+	})
+}
+
+export function useVisaSrcCompleteValidationMutation(appointmentId: string) {
+	return useMutation({
+		mutationFn: async (input: { idValidationSessionId: string; otp: string }) =>
+			(orpcClient as any).appointment.visaSrcCompleteValidation({
+				id: appointmentId,
+				...input,
+			}) as Promise<{ idToken: string | null }>,
+	})
+}
+
+export function useVisaSrcEnrollCardMutation(appointmentId: string) {
+	return useMutation({
+		mutationFn: async (input: {
+			intentId: string
+			srcCorrelationId: string
+			email: string
+			card: {
+				primaryAccountNumber: string
+				panExpirationMonth: string
+				panExpirationYear: string
+				cardSecurityCode: string
+				cardholderFullName: string
+			}
+			acceptedTerms: true
+		}) =>
+			(orpcClient as any).appointment.visaSrcEnrollCard({
+				id: appointmentId,
+				...input,
+			}) as Promise<{
+				srcDigitalCardId: string
+				panLastFour?: string
+				presentationName?: string
+				pendingEvents?: string[]
+			}>,
+	})
+}
+
+export function useVisaSrcCheckoutMutation(appointmentId: string) {
+	return useMutation({
+		mutationFn: async (input: {
+			intentId: string
+			srcCorrelationId: string
+			srcDigitalCardId?: string
+			assuranceData?: Record<string, unknown>
+		}) =>
+			(orpcClient as any).appointment.visaSrcCheckout({
+				id: appointmentId,
+				...input,
+			}) as Promise<{
+				status: "ready" | "step_up_required"
+				stepUpAuth?: { uri: string; uriType?: string } | null
+				checkoutPayload?: Record<string, unknown>
+			}>,
+	})
+}
+
+export function useVisaSrcPrepareProfileMutation(appointmentId: string) {
+	return useMutation({
+		mutationFn: async (input: { srcCorrelationId: string; idToken?: string }) =>
+			(orpcClient as any).appointment.visaSrcPrepareProfile({
+				id: appointmentId,
+				...input,
+			}) as Promise<{
+				srcCorrelationId: string
+				maskedCards: Array<{
+					srcDigitalCardId: string
+					panLastFour?: string
+					presentationName?: string
+				}>
+			}>,
+	})
+}
+
+export function useCompleteVisaSrcPaymentMutation(appointmentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			intentId: string
+			srcCorrelationId: string
+			checkoutPayload?: Record<string, unknown>
+			srcDigitalCardId?: string
+			maskedPanLastFour?: string
+			assuranceData?: Record<string, unknown>
+		}) =>
+			(orpcClient as any).appointment.completeVisaSrcPayment({
+				id: appointmentId,
+				...input,
+			}) as Promise<{ approved: boolean; paymentIntentId: string; status: string }>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.getBookingQuotePaymentStatus.key({
+					input: { id: appointmentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+			})
+		},
+	})
+}
+
 export function usePendingPrincipalIenQuicksignQuery(options?: { enabled?: boolean }) {
 	return useQuery<ListPendingPrincipalIenQuicksignResponse>({
 		...api.appointment.listPendingPrincipalIenQuicksign.queryOptions({}),

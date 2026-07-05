@@ -14,8 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/t
 import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
-import { useQuicksignProjectsQuery } from "@/features/quicksign/api/quicksign.hooks"
-import { isResumableQuicksignProject } from "@/features/quicksign/lib/quicksign-session"
+import { useInPersonQuicksignSessionsQuery } from "@/features/quicksign/api/quicksign.hooks"
 
 import { AppointmentsContent } from "./appointments-content"
 import { EnpQuicksignSessionsContent } from "./enp-quicksign-sessions-content"
@@ -34,7 +33,16 @@ function clientTabFromParam(value: string | null): ClientAppointmentsTab {
 	return value === "ien-signing" ? "ien-signing" : "appointments"
 }
 
+function AppointmentsHubLoading() {
+	return <p className="text-muted-foreground text-sm">Loading…</p>
+}
+
 export function NotarizationHubContent() {
+	const [hasMounted, setHasMounted] = React.useState(false)
+	React.useEffect(() => {
+		setHasMounted(true)
+	}, [])
+
 	const router = useRouter()
 	const pathname = usePathname()
 	const searchParams = useSearchParams()
@@ -45,8 +53,8 @@ export function NotarizationHubContent() {
 	const pendingPrincipalQ = usePendingPrincipalIenQuicksignQuery({
 		enabled: !profileQ.isLoading && profile?.role === "client",
 	})
-	const quicksignProjectsQ = useQuicksignProjectsQuery({
-		enabled: !profileQ.isLoading && isEnp,
+	const inPersonSessionsQ = useInPersonQuicksignSessionsQuery({
+		enabled: !profileQ.isLoading && isEnp && hasMounted,
 	})
 
 	const enpActiveTab = enpTabFromParam(searchParams.get("tab"))
@@ -55,9 +63,8 @@ export function NotarizationHubContent() {
 	const pendingPrincipalCount =
 		(pendingPrincipalQ.data as ListPendingPrincipalIenQuicksignResponse | undefined)?.items
 			.length ?? 0
-	const resumableQuicksignCount = (
-		(quicksignProjectsQ.data as QuicksignProject[] | undefined) ?? []
-	).filter(isResumableQuicksignProject).length
+	const resumableQuicksignCount =
+		(inPersonSessionsQ.data as QuicksignProject[] | undefined)?.length ?? 0
 
 	function setEnpActiveTab(tab: EnpAppointmentsTab) {
 		const params = new URLSearchParams(searchParams.toString())
@@ -81,8 +88,8 @@ export function NotarizationHubContent() {
 		router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
 	}
 
-	if (profileQ.isLoading) {
-		return <p className="text-muted-foreground text-sm">Loading…</p>
+	if (!hasMounted || profileQ.isLoading) {
+		return <AppointmentsHubLoading />
 	}
 
 	if (!isEnp) {
@@ -125,7 +132,7 @@ export function NotarizationHubContent() {
 				<TabsTrigger value="sessions">Sessions</TabsTrigger>
 				<TabsTrigger value="reviews">Document reviews</TabsTrigger>
 				<TabsTrigger value="quicksign" className="gap-1.5">
-					QuickSign
+					In-Person Session
 					{resumableQuicksignCount > 0 ? (
 						<Badge variant="secondary" className="px-1.5 text-[10px]">
 							{resumableQuicksignCount}

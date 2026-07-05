@@ -18,6 +18,9 @@ export interface SessionChargesExportInput {
 	breakdown?: MeetingFeeBreakdown
 	/** TLPE brand label used for payment (e.g. Visa, GCash, QR Ph). */
 	paymentOption?: string | null
+	settlementStatus?: "pending" | "settled" | "cancelled" | "not_applicable" | null
+	settlementDueAt?: string | null
+	settledAt?: string | null
 }
 
 /** Receipt downloads are allowed after successful online payment or cash settlement on ended sessions. */
@@ -53,6 +56,9 @@ export function buildSessionChargesExportInput(
 		lineItems: lineItemsFromAttachments(attachments),
 		breakdown: paymentStatus?.breakdown,
 		paymentOption: paymentStatus?.selectedPaymentBrand ?? null,
+		settlementStatus: paymentStatus?.settlementStatus ?? null,
+		settlementDueAt: paymentStatus?.settlementDueAt ?? null,
+		settledAt: paymentStatus?.settledAt ?? null,
 	}
 }
 
@@ -61,6 +67,28 @@ function escapeCsvField(value: string): string {
 		return `"${value.replace(/"/g, '""')}"`
 	}
 	return value
+}
+
+function formatSettlementStatusLabel(
+	status?: SessionChargesExportInput["settlementStatus"]
+): string | null {
+	if (!status || status === "not_applicable") return null
+	if (status === "pending") return "Pending settlement"
+	if (status === "settled") return "Settled"
+	return null
+}
+
+function formatSettlementDateLabel(iso?: string | null): string | null {
+	if (!iso) return null
+	try {
+		return new Date(iso).toLocaleDateString("en-PH", {
+			year: "numeric",
+			month: "short",
+			day: "numeric",
+		})
+	} catch {
+		return iso
+	}
 }
 
 function formatPaymentOptionLabel(paymentOption?: string | null): string | null {
@@ -294,11 +322,19 @@ async function buildSessionChargesReceiptPdf(
 	const lineCount = input.lineItems.length
 	const hasBreakdown = Boolean(input.breakdown)
 	const paymentOptionLabel = formatPaymentOptionLabel(input.paymentOption)
+	const settlementStatusLabel = formatSettlementStatusLabel(input.settlementStatus)
+	const settlementDueLabel =
+		input.settlementStatus === "pending" ? formatSettlementDateLabel(input.settlementDueAt) : null
+	const settledOnLabel =
+		input.settlementStatus === "settled" ? formatSettlementDateLabel(input.settledAt) : null
 	const headerBlock = 118
 	const metaBlock =
 		58 +
 		(input.appointmentTitle?.trim() ? RECEIPT_LINE : 0) +
-		(paymentOptionLabel ? RECEIPT_LINE : 0)
+		(paymentOptionLabel ? RECEIPT_LINE : 0) +
+		(settlementStatusLabel ? RECEIPT_LINE : 0) +
+		(settlementDueLabel ? RECEIPT_LINE : 0) +
+		(settledOnLabel ? RECEIPT_LINE : 0)
 	const tableHeader = 36
 	const itemsBlock = Math.max(lineCount, 1) * RECEIPT_LINE
 	const breakdownBlock = hasBreakdown ? 108 : 0
@@ -347,6 +383,18 @@ async function buildSessionChargesReceiptPdf(
 	y -= RECEIPT_LINE
 	if (paymentOptionLabel) {
 		drawReceiptMetaRow(page, regular, "Payment option", paymentOptionLabel, y, layout)
+		y -= RECEIPT_LINE
+	}
+	if (settlementStatusLabel) {
+		drawReceiptMetaRow(page, regular, "Settlement status", settlementStatusLabel, y, layout)
+		y -= RECEIPT_LINE
+	}
+	if (settlementDueLabel) {
+		drawReceiptMetaRow(page, regular, "Expected settlement", settlementDueLabel, y, layout)
+		y -= RECEIPT_LINE
+	}
+	if (settledOnLabel) {
+		drawReceiptMetaRow(page, regular, "Settled on", settledOnLabel, y, layout)
 		y -= RECEIPT_LINE
 	}
 	y -= 6
@@ -488,6 +536,20 @@ export function buildSessionChargesCsv(input: SessionChargesExportInput): string
 	const paymentOptionLabel = formatPaymentOptionLabel(input.paymentOption)
 	if (paymentOptionLabel) {
 		rows.push(`Payment option,${escapeCsvField(paymentOptionLabel)}`)
+	}
+	const settlementStatusLabel = formatSettlementStatusLabel(input.settlementStatus)
+	if (settlementStatusLabel) {
+		rows.push(`Settlement status,${escapeCsvField(settlementStatusLabel)}`)
+	}
+	if (input.settlementStatus === "pending" && input.settlementDueAt) {
+		rows.push(
+			`Expected settlement,${escapeCsvField(formatSettlementDateLabel(input.settlementDueAt) ?? input.settlementDueAt)}`
+		)
+	}
+	if (input.settlementStatus === "settled" && input.settledAt) {
+		rows.push(
+			`Settled on,${escapeCsvField(formatSettlementDateLabel(input.settledAt) ?? input.settledAt)}`
+		)
 	}
 	rows.push(`Generated at,${escapeCsvField(generatedAt)}`, "", "Document,Notarial fee (PHP)")
 

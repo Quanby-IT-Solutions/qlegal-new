@@ -14,8 +14,10 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "motion/react"
 
 import { LogoIcon } from "@/core/components/logo"
+import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
-import { cn } from "@/core/lib/utils"
+import { cn, getInitials } from "@/core/lib/utils"
+import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const proofPoints = [
@@ -58,7 +60,13 @@ const orbitItems = [
 	},
 ]
 
-export function Hero() {
+export function Hero({
+	isLoggedIn = false,
+	user,
+}: {
+	isLoggedIn?: boolean
+	user?: LandingAccountUser | null
+}) {
 	return (
 		<section className="relative isolate min-h-dvh overflow-hidden pt-28 pb-16">
 			<div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800d_1px,transparent_1px),linear-gradient(to_bottom,#8080800d_1px,transparent_1px)] bg-size-[24px_24px]" />
@@ -71,10 +79,27 @@ export function Hero() {
 					transition={{ duration: 0.6, type: "spring", stiffness: 160, damping: 22 }}
 					className="max-w-3xl text-center lg:text-left"
 				>
-					<div className="bg-background/70 mb-6 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium shadow-sm backdrop-blur">
-						<HugeiconsIcon icon={Shield01Icon} strokeWidth={2} className="text-primary size-4" />
-						Supreme Court-compliant electronic notarization platform
-					</div>
+					{isLoggedIn && user ? (
+						<div className="bg-background/80 mb-6 inline-flex items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm backdrop-blur">
+							<Avatar className="size-11 shrink-0">
+								{user.image ? <AvatarImage src={user.image} alt={user.name} /> : null}
+								<AvatarFallback className="from-primary to-accent bg-gradient-to-tr text-sm font-semibold text-white">
+									{getInitials(user.name)}
+								</AvatarFallback>
+							</Avatar>
+							<div className="min-w-0">
+								<p className="text-sm font-semibold">You&apos;re signed in</p>
+								<p className="text-muted-foreground text-xs sm:text-sm">
+									Continue your notarization work from the dashboard.
+								</p>
+							</div>
+						</div>
+					) : (
+						<div className="bg-background/70 mb-6 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium shadow-sm backdrop-blur">
+							<HugeiconsIcon icon={Shield01Icon} strokeWidth={2} className="text-primary size-4" />
+							Supreme Court-compliant electronic notarization platform
+						</div>
+					)}
 
 					<h1 className="text-5xl leading-tight font-bold tracking-tight sm:text-6xl lg:text-7xl">
 						<span className="bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text text-transparent">
@@ -89,18 +114,29 @@ export function Hero() {
 					</p>
 
 					<div className="mt-8 flex flex-col items-center gap-3 sm:flex-row lg:justify-start">
-						<Link
-							href={"/register" as Route}
-							className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}
-						>
-							Get started
-						</Link>
-						<Link
-							href={"/login" as Route}
-							className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 px-5")}
-						>
-							Sign in
-						</Link>
+						{isLoggedIn ? (
+							<Link
+								href={"/dashboard" as Route}
+								className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}
+							>
+								Go to dashboard
+							</Link>
+						) : (
+							<>
+								<Link
+									href={"/register" as Route}
+									className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}
+								>
+									Get started
+								</Link>
+								<Link
+									href={"/login" as Route}
+									className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 px-5")}
+								>
+									Sign in
+								</Link>
+							</>
+						)}
 					</div>
 
 					<div className="text-muted-foreground mt-8 flex flex-wrap justify-center gap-x-6 gap-y-3 text-sm lg:justify-start">

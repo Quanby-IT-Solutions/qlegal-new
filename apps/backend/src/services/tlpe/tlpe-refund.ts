@@ -1,61 +1,86 @@
+import {
+	isTlpeRefundPending,
+	isTlpeRefundSucceeded,
+	isTlpeReversalNotReversible,
+	isTlpeUndoIdempotentlyComplete,
+	parseTlpeRefundStatusCode,
+} from "./tlpe-status"
 import { tlpeRequest } from "./tlpe.client"
+
+export interface TlpeUndoPaymentInput {
+	transactionId: string
+	reason: string
+	amountPhp?: number
+}
+
+export interface TlpeUndoPaymentResult {
+	transactionId: string
+	statusCode: string
+	statusDescription: string
+	succeeded: boolean
+	pending: boolean
+	notReversible: boolean
+	kind: "reversal" | "refund"
+}
 
 interface TlpeUndoApiResponse {
 	data?: {
+		transaction_id?: string
 		status_code?: string
 		status_description?: string
 	}
 }
 
-const REFUND_SUCCESS = new Set(["OK.02.00", "OK.02.10", "OK.03.00", "OK.04.00", "OK.04.10", "OK.05.00"])
-const REVERSAL_SUCCESS = new Set(["OK.06.00", "OK.06.10", "OK.07.00"])
-const ALREADY_UNDONE = new Set(["ER.20.20", "ER.30.20"])
-
-function isUndoSuccess(code: string | undefined): boolean {
-	if (!code) return false
-	return REFUND_SUCCESS.has(code) || REVERSAL_SUCCESS.has(code) || ALREADY_UNDONE.has(code)
+function buildUndoBody(input: TlpeUndoPaymentInput): Record<string, unknown> {
+	const body: Record<string, unknown> = {
+		transaction_id: input.transactionId,
+		notify_user: "false",
+		reason: input.reason.slice(0, 500),
+	}
+	if (input.amountPhp !== undefined) {
+		body.amount = Math.round(input.amountPhp * 100) / 100
+	}
+	return body
 }
 
 async function postTlpeUndo(
-	path: "/refund" | "/reversal",
-	transactionId: string,
-	reason: string
-): Promise<{ ok: true; statusCode: string } | { ok: false; statusCode: string; message: string }> {
+	path: "/reversal" | "/refund",
+	kind: "reversal" | "refund",
+	input: TlpeUndoPaymentInput
+): Promise<TlpeUndoPaymentResult> {
 	const data = await tlpeRequest<TlpeUndoApiResponse>(path, {
 		method: "POST",
-		body: JSON.stringify({
-			transaction_id: transactionId,
-			notify_user: false,
-			reason: reason.slice(0, 500),
-		}),
+		body: JSON.stringify(buildUndoBody(input)),
 	})
-	const statusCode = data.data?.status_code ?? ""
-	if (isUndoSuccess(statusCode)) {
-		return { ok: true, statusCode }
+
+	const statusCode = parseTlpeRefundStatusCode(data)
+	const statusDescription =
+		typeof data.data?.status_description === "string" ? data.data.status_description : ""
+	const transactionId =
+		typeof data.data?.transaction_id === "string" ? data.data.transaction_id : input.transactionId
+
+	return {
+		transactionId,
+		statusCode,
+		statusDescription,
+		succeeded:
+			isTlpeRefundSucceeded(statusCode, kind) || isTlpeUndoIdempotentlyComplete(statusCode),
+		pending: isTlpeRefundPending(statusCode),
+		notReversible: kind === "reversal" && isTlpeReversalNotReversible(statusCode),
+		kind,
 	}
-	const desc = data.data?.status_description ?? "TLPE undo failed"
-	return { ok: false, statusCode, message: `${statusCode}: ${desc}` }
 }
 
-/** Full refund, falling back to reversal when refund is not allowed. */
-export async function executeTlpeFullUndo(
-	transactionId: string,
-	reason: string
-): Promise<{ ok: true } | { ok: false; message: string }> {
-	const trimmed = transactionId.trim()
-	if (!trimmed) return { ok: false, message: "Missing TLPE transaction id" }
+/** POST /reversal — cancel before settlement ([docs](https://developers.tlpe.io/post-reversal-payment/)). */
+export async function reverseTlpePayment(
+	input: TlpeUndoPaymentInput
+): Promise<TlpeUndoPaymentResult> {
+	return postTlpeUndo("/reversal", "reversal", input)
+}
 
-	const refund = await postTlpeUndo("/refund", trimmed, reason)
-	if (refund.ok) return { ok: true }
-
-	const notRefundable =
-		refund.statusCode === "ER.20.10" ||
-		refund.message.toLowerCase().includes("not refundable")
-	if (notRefundable) {
-		const reversal = await postTlpeUndo("/reversal", trimmed, reason)
-		if (reversal.ok) return { ok: true }
-		return { ok: false, message: reversal.message }
-	}
-
-	return { ok: false, message: refund.message }
+/** POST /refund — return funds after settlement ([docs](https://developers.tlpe.io/post-refund-payment/)). */
+export async function refundTlpePayment(
+	input: TlpeUndoPaymentInput
+): Promise<TlpeUndoPaymentResult> {
+	return postTlpeUndo("/refund", "refund", input)
 }

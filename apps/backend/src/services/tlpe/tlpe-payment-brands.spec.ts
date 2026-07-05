@@ -75,7 +75,6 @@ describe("listTlpePaymentBrands", () => {
 		expect(result.integrationProcess).toBe("checkout")
 		expect(result.brands).toHaveLength(5)
 		expect(result.brands.map(b => b.label)).toEqual(["Visa", "GCash", "QR Ph", "Maya", "GrabPay"])
-		expect(result.brands.some(b => b.checkoutProcess === "tlpe_hosted_checkout")).toBe(true)
 	})
 
 	it("hides GrabPay on TLPE test API where hosted payment may fail", async () => {

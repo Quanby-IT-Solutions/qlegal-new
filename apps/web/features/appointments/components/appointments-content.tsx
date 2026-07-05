@@ -46,6 +46,7 @@ import { env } from "@/env"
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
+import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"
 import { AppointmentRow } from "./appointment-row"
 import { DeclineDialog } from "./decline-dialog"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
@@ -248,13 +249,13 @@ export function AppointmentsContent() {
 				onSuccess: () => {
 					toast.success("Appointment cancelled")
 					setActiveTab("cancelled")
+					setCancelTarget(null)
 				},
 				onError: err => {
 					toast.error(getOrpcMutationErrorMessage(err, "Could not cancel appointment"))
 				},
 			}
 		)
-		setCancelTarget(null)
 	}
 
 	if (isClientView) {
@@ -291,7 +292,7 @@ export function AppointmentsContent() {
 														: SESSION_MODE_LABELS[a.sessionMode]}
 												</p>
 											</div>
-											<div className="flex shrink-0 items-center gap-2">
+											<div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
 												<Badge variant={STATUS_VARIANT[a.status]} className={STATUS_BADGE_UI}>
 													{STATUS_LABELS[a.status]}
 												</Badge>
@@ -342,6 +343,9 @@ export function AppointmentsContent() {
 											<p className="text-muted-foreground text-xs leading-snug">
 												Join will be enabled once the notary starts this meeting.
 											</p>
+										) : null}
+										{a.status === "cancelled" && a.refundRequestStatus ? (
+											<AppointmentRefundStatusNotice status={a.refundRequestStatus} />
 										) : null}
 										<AppointmentPaymentReceiptDisclosure
 											appointmentId={a.id}

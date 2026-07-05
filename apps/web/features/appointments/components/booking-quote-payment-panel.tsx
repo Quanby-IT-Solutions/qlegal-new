@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query"
 
 import type { BookingQuotePaymentStatus } from "@repo/contracts"
 
+import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
@@ -16,12 +17,13 @@ import {
 	useCreateBookingQuotePaymentMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
-import { PaymentSettlementHint } from "@/features/appointments/components/payment-settlement-hint"
 import {
 	defaultPaymentBrandLabel,
 	MeetingPaymentBrandPicker,
 	MeetingPaymentLinkDisplay,
 } from "@/features/appointments/components/meeting/meeting-payment-panel"
+import { VisaClickToPayCheckout } from "@/features/payments/components/visa-click-to-pay-checkout"
+import { isVisaClickToPayBrand } from "@/features/payments/lib/visa-click-to-pay-brand"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
@@ -103,7 +105,13 @@ export function BookingQuotePaymentPanel({
 		onPaid?.()
 	}, [appointmentId, onPaid, paid, queryClient])
 
-	const useLiveCheckout = enabled && !paid && brands.length > 0
+	const selectedBrand = React.useMemo(
+		() => brands.find(brand => brand.label === selectedBrandLabel) ?? null,
+		[brands, selectedBrandLabel]
+	)
+	const visaClickToPaySelected = selectedBrand ? isVisaClickToPayBrand(selectedBrand) : false
+
+	const useLiveCheckout = enabled && !paid && brands.length > 0 && !visaClickToPaySelected
 	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
 		enabled: useLiveCheckout,
 		selectedBrandLabel,
@@ -115,9 +123,13 @@ export function BookingQuotePaymentPanel({
 		return <p className="text-muted-foreground text-sm">Loading fee breakdown…</p>
 	}
 	if (statusQ.isError) {
+		const statusErrorMessage = getOrpcMutationErrorMessage(
+			statusQ.error,
+			"Could not load payment status."
+		)
 		return (
 			<p className="text-destructive text-sm" role="alert">
-				Could not load payment status.
+				{statusErrorMessage}
 			</p>
 		)
 	}
@@ -125,12 +137,28 @@ export function BookingQuotePaymentPanel({
 	const activeBrandLabel = status?.selectedPaymentBrand ?? null
 
 	if (paid) {
+		const maybeSettlement = (status ?? {}) as Record<string, unknown>
+		const settlementStatus =
+			maybeSettlement.settlementStatus === "pending" ||
+			maybeSettlement.settlementStatus === "settled" ||
+			maybeSettlement.settlementStatus === "not_applicable"
+				? maybeSettlement.settlementStatus
+				: null
+		const settlementDueAt =
+			typeof maybeSettlement.settlementDueAt === "string" ? maybeSettlement.settlementDueAt : null
+		const settledAt =
+			typeof maybeSettlement.settledAt === "string" ? maybeSettlement.settledAt : null
+
 		return (
-			<div className="space-y-2 text-center">
-				<p className="text-sm font-medium text-emerald-600">
+			<div className="space-y-2">
+				<p className="text-center text-sm font-medium text-emerald-600">
 					Payment complete{activeBrandLabel ? ` · ${activeBrandLabel}` : ""}
 				</p>
-				<PaymentSettlementHint paymentStatus={status} />
+				<PaymentSettlementHint
+					settlementStatus={settlementStatus}
+					settlementDueAt={settlementDueAt}
+					settledAt={settledAt}
+				/>
 			</div>
 		)
 	}
@@ -170,7 +198,15 @@ export function BookingQuotePaymentPanel({
 				</p>
 			) : null}
 
-			{linkReady && paymentUrl ? (
+			{visaClickToPaySelected ? (
+				<VisaClickToPayCheckout
+					appointmentId={appointmentId}
+					paymentStatus={status}
+					onPaid={onPaid}
+				/>
+			) : null}
+
+			{!visaClickToPaySelected && linkReady && paymentUrl ? (
 				<MeetingPaymentLinkDisplay
 					paymentUrl={paymentUrl}
 					brandLabel={activeBrandLabel ?? selectedBrandLabel}

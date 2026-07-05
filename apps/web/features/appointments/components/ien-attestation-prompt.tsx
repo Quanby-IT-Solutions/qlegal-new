@@ -38,7 +38,12 @@ export function IenAttestationPrompt({
 
 	return (
 		<div
-			className={cn("bg-muted/30 rounded-lg border", compact ? "space-y-2 p-2.5" : "space-y-3 p-4")}
+			className={cn(
+				"rounded-lg border",
+				compact
+					? "bg-muted/30 border-border space-y-2 p-2.5"
+					: "bg-muted/40 border-primary/25 flex h-full flex-col space-y-3 p-4"
+			)}
 		>
 			<div className={compact ? "space-y-0.5" : "space-y-1"}>
 				<p className={cn("font-medium", compact ? "text-xs" : "text-sm")}>
@@ -59,22 +64,31 @@ export function IenAttestationPrompt({
 			<div
 				className={cn(
 					"bg-background overflow-y-auto rounded-md border px-2.5 py-1.5",
-					compact ? "max-h-28" : "max-h-48 px-3 py-2"
+					compact ? "max-h-28" : "max-h-56 min-h-36 flex-1 px-3 py-2"
 				)}
 			>
 				<p className="text-xs leading-snug whitespace-pre-wrap">{bodyText}</p>
 			</div>
 
-			<div className="flex items-start gap-2">
+			<div
+				className={cn(
+					"flex items-start gap-3 rounded-md border p-3",
+					compact ? "border-primary/50 bg-primary/10" : "border-primary/40 bg-muted/50"
+				)}
+			>
 				<Checkbox
 					id={`ien-attest-${role}`}
 					checked={acknowledged}
 					disabled={disabled}
 					onCheckedChange={value => onAcknowledgedChange(value === true)}
+					className="border-primary/80 bg-background dark:border-primary dark:bg-card data-checked:border-primary data-checked:bg-primary mt-0.5 size-5 shrink-0 border-2 shadow-sm"
 				/>
 				<Label
 					htmlFor={`ien-attest-${role}`}
-					className="text-xs leading-snug font-normal peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+					className={cn(
+						"cursor-pointer leading-snug font-medium peer-disabled:cursor-not-allowed peer-disabled:opacity-70",
+						compact ? "text-sm" : "text-sm"
+					)}
 				>
 					{IEN_ATTESTATION_CHECKBOX_LABEL}
 				</Label>

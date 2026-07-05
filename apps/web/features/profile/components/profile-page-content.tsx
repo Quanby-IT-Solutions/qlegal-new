@@ -24,12 +24,16 @@ import {
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
+import {
+	getNotarialFormFieldErrors,
+	NOTARIAL_FIELD_DOM_IDS,
+} from "@/features/profile/lib/validate-notarial-credentials"
 
 import { EditableCard } from "./editable-card"
 import { EnpDocumentTypesCard } from "./enp-document-types-card"
 import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
 import { IdentityVerificationCard } from "./identity-verification-card"
-import { NotarialFieldLabel } from "./notarial-field-label"
+import { NotarialCredentialField } from "./notarial-credential-field"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -140,6 +144,8 @@ export function ProfilePageContent() {
 	const profile = profileData as UserProfile | undefined
 	const [form, setForm] = React.useState<ProfileFormState>(emptyProfileForm)
 	const [notarialEditing, setNotarialEditing] = React.useState(false)
+	const notarialFieldErrors = React.useMemo(() => getNotarialFormFieldErrors(form), [form])
+	const notarialFormHasErrors = Object.keys(notarialFieldErrors).length > 0
 
 	const scrollToProfileSection = React.useCallback((targetId: string) => {
 		requestAnimationFrame(() => {
@@ -194,9 +200,15 @@ export function ProfilePageContent() {
 			.catch(() => toast.error("Could not save personal information"))
 	}
 
-	const saveNotarial = () => {
-		void updateProfile
-			.mutateAsync({
+	const saveNotarial = async (): Promise<boolean> => {
+		const fieldErrors = getNotarialFormFieldErrors(form)
+		if (Object.keys(fieldErrors).length > 0) {
+			const firstField = Object.keys(fieldErrors)[0] as keyof typeof NOTARIAL_FIELD_DOM_IDS
+			document.getElementById(NOTARIAL_FIELD_DOM_IDS[firstField])?.focus()
+			return false
+		}
+		try {
+			await updateProfile.mutateAsync({
 				rollNumber: form.rollNumber.trim() || undefined,
 				rollDate: form.rollDate.trim() || undefined,
 				commissionNumber: form.npn.trim() || undefined,
@@ -212,8 +224,12 @@ export function ProfilePageContent() {
 				officeAddress: form.officeAddress.trim() || undefined,
 				commissionArea: form.commissionArea.trim() || undefined,
 			})
-			.then(() => toast.success("Notarial credentials saved"))
-			.catch(() => toast.error("Could not save notarial credentials"))
+			toast.success("Notarial credentials saved")
+			return true
+		} catch {
+			toast.error("Could not save notarial credentials")
+			return false
+		}
 	}
 
 	if (isPending) {
@@ -367,6 +383,7 @@ export function ProfilePageContent() {
 						<EditableCard
 							title="Notarial Credentials"
 							onSave={saveNotarial}
+							saveDisabled={notarialFormHasErrors}
 							editing={notarialEditing}
 							onEditingChange={setNotarialEditing}
 						>
@@ -379,124 +396,132 @@ export function ProfilePageContent() {
 											<span className="font-medium">?</span> beside each field for an example.
 										</p>
 										<div className="grid gap-4 sm:grid-cols-2">
-											<div className="space-y-1.5">
-												<NotarialFieldLabel
-													htmlFor="nc-roll"
-													label="Roll of Attorneys no."
-													sample={NOTARIAL_FIELD_HINTS.rollNumber}
-												/>
+											<NotarialCredentialField
+												htmlFor="nc-roll"
+												label="Roll of Attorneys no."
+												sample={NOTARIAL_FIELD_HINTS.rollNumber}
+												error={notarialFieldErrors.rollNumber}
+											>
 												<Input
 													id="nc-roll"
+													inputMode="numeric"
+													autoComplete="off"
 													value={form.rollNumber}
 													onChange={e => update("rollNumber", e.target.value)}
 												/>
-											</div>
-											<div className="space-y-1.5">
-												<NotarialFieldLabel
-													htmlFor="nc-roll-date"
-													label="Roll date"
-													sample={NOTARIAL_FIELD_HINTS.rollDate}
-												/>
+											</NotarialCredentialField>
+											<NotarialCredentialField
+												htmlFor="nc-roll-date"
+												label="Roll date"
+												sample={NOTARIAL_FIELD_HINTS.rollDate}
+												error={notarialFieldErrors.rollDate}
+											>
 												<Input
 													id="nc-roll-date"
 													type="date"
 													value={form.rollDate}
 													onChange={e => update("rollDate", e.target.value)}
 												/>
-											</div>
-											<div className="space-y-1.5">
-												<NotarialFieldLabel
-													htmlFor="nc-npn"
-													label="NPN"
-													sample={NOTARIAL_FIELD_HINTS.commissionNumber}
-												/>
+											</NotarialCredentialField>
+											<NotarialCredentialField
+												htmlFor="nc-npn"
+												label="NPN"
+												sample={NOTARIAL_FIELD_HINTS.commissionNumber}
+												error={notarialFieldErrors.npn}
+											>
 												<Input
 													id="nc-npn"
 													value={form.npn}
 													onChange={e => update("npn", e.target.value)}
+													placeholder="NPN-2026-00013"
 												/>
-											</div>
-											<div className="space-y-1.5">
-												<NotarialFieldLabel
-													htmlFor="nc-expiry"
-													label="Commission valid until"
-													sample={NOTARIAL_FIELD_HINTS.commissionExpiry}
-												/>
+											</NotarialCredentialField>
+											<NotarialCredentialField
+												htmlFor="nc-expiry"
+												label="Commission valid until"
+												sample={NOTARIAL_FIELD_HINTS.commissionExpiry}
+												error={notarialFieldErrors.commissionExpiry}
+											>
 												<Input
 													id="nc-expiry"
 													type="date"
 													value={form.commissionExpiry}
 													onChange={e => update("commissionExpiry", e.target.value)}
 												/>
-											</div>
-											<div className="space-y-1.5">
-												<NotarialFieldLabel
-													htmlFor="nc-ptr"
-													label="PTR no."
-													sample={NOTARIAL_FIELD_HINTS.ptrNumber}
-												/>
+											</NotarialCredentialField>
+											<NotarialCredentialField
+												htmlFor="nc-ptr"
+												label="PTR no."
+												sample={NOTARIAL_FIELD_HINTS.ptrNumber}
+												error={notarialFieldErrors.ptrNumber}
+											>
 												<Input
 													id="nc-ptr"
+													inputMode="numeric"
+													autoComplete="off"
 													value={form.ptrNumber}
 													onChange={e => update("ptrNumber", e.target.value)}
 												/>
-											</div>
-											<div className="space-y-1.5">
-												<NotarialFieldLabel
-													htmlFor="nc-ptr-loc"
-													label="PTR place of issuance"
-													sample={NOTARIAL_FIELD_HINTS.ptrLocation}
-												/>
+											</NotarialCredentialField>
+											<NotarialCredentialField
+												htmlFor="nc-ptr-loc"
+												label="PTR place of issuance"
+												sample={NOTARIAL_FIELD_HINTS.ptrLocation}
+												error={notarialFieldErrors.ptrLocation}
+											>
 												<Input
 													id="nc-ptr-loc"
 													value={form.ptrLocation}
 													onChange={e => update("ptrLocation", e.target.value)}
 												/>
-											</div>
-											<div className="space-y-1.5">
-												<NotarialFieldLabel
-													htmlFor="nc-ptr-date"
-													label="PTR date of issuance"
-													sample={NOTARIAL_FIELD_HINTS.ptrDate}
-												/>
+											</NotarialCredentialField>
+											<NotarialCredentialField
+												htmlFor="nc-ptr-date"
+												label="PTR date of issuance"
+												sample={NOTARIAL_FIELD_HINTS.ptrDate}
+												error={notarialFieldErrors.ptrDate}
+											>
 												<Input
 													id="nc-ptr-date"
 													type="date"
 													value={form.ptrDate}
 													onChange={e => update("ptrDate", e.target.value)}
 												/>
-											</div>
-											<div className="space-y-1.5">
-												<NotarialFieldLabel
-													htmlFor="nc-ibp"
-													label="IBP membership no."
-													sample={NOTARIAL_FIELD_HINTS.ibpNumber}
-												/>
+											</NotarialCredentialField>
+											<NotarialCredentialField
+												htmlFor="nc-ibp"
+												label="IBP membership no."
+												sample={NOTARIAL_FIELD_HINTS.ibpNumber}
+												error={notarialFieldErrors.ibpNumber}
+											>
 												<Input
 													id="nc-ibp"
+													inputMode="numeric"
+													autoComplete="off"
 													value={form.ibpNumber}
 													onChange={e => update("ibpNumber", e.target.value)}
 												/>
-											</div>
-											<div className="space-y-1.5">
-												<NotarialFieldLabel
-													htmlFor="nc-ibp-date"
-													label="IBP date"
-													sample={NOTARIAL_FIELD_HINTS.ibpDate}
-												/>
+											</NotarialCredentialField>
+											<NotarialCredentialField
+												htmlFor="nc-ibp-date"
+												label="IBP date"
+												sample={NOTARIAL_FIELD_HINTS.ibpDate}
+												error={notarialFieldErrors.ibpDate}
+											>
 												<Input
 													id="nc-ibp-date"
 													value={form.ibpDate}
 													onChange={e => update("ibpDate", e.target.value)}
 													placeholder="Dec 18, 2024 (for 2025)"
 												/>
-											</div>
-											<div className="space-y-1.5 sm:col-span-2">
-												<NotarialFieldLabel
-													htmlFor="nc-mcle-period"
-													label="MCLE compliance note"
-													sample={NOTARIAL_FIELD_HINTS.mclePeriod}
-												/>
+											</NotarialCredentialField>
+											<NotarialCredentialField
+												htmlFor="nc-mcle-period"
+												label="MCLE compliance note"
+												sample={NOTARIAL_FIELD_HINTS.mclePeriod}
+												error={notarialFieldErrors.mclePeriod}
+												className="sm:col-span-2"
+											>
 												<Textarea
 													id="nc-mcle-period"
 													rows={2}
@@ -504,57 +529,60 @@ export function ProfilePageContent() {
 													onChange={e => update("mclePeriod", e.target.value)}
 													placeholder="e.g. Valid until 12/30/2026"
 												/>
-											</div>
-											<div className="space-y-1.5">
-												<NotarialFieldLabel
-													htmlFor="nc-mcle"
-													label="MCLE compliance no."
-													sample={NOTARIAL_FIELD_HINTS.mcleNumber}
-												/>
+											</NotarialCredentialField>
+											<NotarialCredentialField
+												htmlFor="nc-mcle"
+												label="MCLE compliance no."
+												sample={NOTARIAL_FIELD_HINTS.mcleNumber}
+												error={notarialFieldErrors.mcleNumber}
+											>
 												<Input
 													id="nc-mcle"
+													inputMode="numeric"
+													autoComplete="off"
 													value={form.mcleNumber}
 													onChange={e => update("mcleNumber", e.target.value)}
 												/>
-											</div>
-											<div className="space-y-1.5">
-												<NotarialFieldLabel
-													htmlFor="nc-mcle-date"
-													label="MCLE date"
-													sample={NOTARIAL_FIELD_HINTS.mcleDate}
-												/>
+											</NotarialCredentialField>
+											<NotarialCredentialField
+												htmlFor="nc-mcle-date"
+												label="MCLE date"
+												sample={NOTARIAL_FIELD_HINTS.mcleDate}
+												error={notarialFieldErrors.mcleDate}
+											>
 												<Input
 													id="nc-mcle-date"
 													type="date"
 													value={form.mcleDate}
 													onChange={e => update("mcleDate", e.target.value)}
 												/>
-											</div>
-											<div className="space-y-1.5 sm:col-span-2">
-												<NotarialFieldLabel
-													htmlFor="nc-office"
-													label="Business / notary address"
-													sample={NOTARIAL_FIELD_HINTS.officeAddress}
-												/>
+											</NotarialCredentialField>
+											<NotarialCredentialField
+												htmlFor="nc-office"
+												label="Business / notary address"
+												sample={NOTARIAL_FIELD_HINTS.officeAddress}
+												error={notarialFieldErrors.officeAddress}
+												className="sm:col-span-2"
+											>
 												<Textarea
 													id="nc-office"
 													rows={2}
 													value={form.officeAddress}
 													onChange={e => update("officeAddress", e.target.value)}
 												/>
-											</div>
-											<div className="space-y-1.5">
-												<NotarialFieldLabel
-													htmlFor="nc-commission"
-													label="Commission area"
-													sample={NOTARIAL_FIELD_HINTS.commissionArea}
-												/>
+											</NotarialCredentialField>
+											<NotarialCredentialField
+												htmlFor="nc-commission"
+												label="Commission area"
+												sample={NOTARIAL_FIELD_HINTS.commissionArea}
+												error={notarialFieldErrors.commissionArea}
+											>
 												<Input
 													id="nc-commission"
 													value={form.commissionArea}
 													onChange={e => update("commissionArea", e.target.value)}
 												/>
-											</div>
+											</NotarialCredentialField>
 										</div>
 									</div>
 								) : (

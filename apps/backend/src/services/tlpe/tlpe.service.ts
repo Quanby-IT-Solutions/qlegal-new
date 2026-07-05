@@ -4,6 +4,7 @@ import { createTlpeCheckout } from "./tlpe-checkout"
 import type { CreateEasyPaymentLinkInput } from "./tlpe-easy-payment-link"
 import { parseTlpeNotifyBody, readTlpeNotifyHeader, type ParsedTlpeNotify } from "./tlpe-notify"
 import { listTlpePaymentBrands } from "./tlpe-payment-brands"
+import { refundTlpePayment, reverseTlpePayment, type TlpeUndoPaymentInput } from "./tlpe-refund"
 import { syncTlpePayment, type TlpeSyncResult } from "./tlpe-sync"
 import {
 	tlpeAuthorizationHeader,
@@ -48,12 +49,12 @@ export class TlpeService {
 		return syncTlpePayment(transactionId)
 	}
 
-	async executeFullUndo(
-		transactionId: string,
-		reason: string
-	): Promise<{ ok: true } | { ok: false; message: string }> {
-		const { executeTlpeFullUndo } = await import("./tlpe-refund")
-		return executeTlpeFullUndo(transactionId, reason)
+	async reversePayment(input: TlpeUndoPaymentInput) {
+		return reverseTlpePayment(input)
+	}
+
+	async refundPayment(input: TlpeUndoPaymentInput) {
+		return refundTlpePayment(input)
 	}
 
 	parseNotifyBody(rawBody: string, headers?: Record<string, unknown>): ParsedTlpeNotify | null {

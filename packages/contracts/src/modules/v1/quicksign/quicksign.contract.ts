@@ -30,6 +30,15 @@ export const quicksignContract = {
 		})
 		.output(z.array(QuicksignProjectSchema)),
 
+	listInPersonSessions: oc
+		.route({
+			method: "GET",
+			path: "/quicksign/in-person-sessions",
+			summary: "List resumable in-person (IEN) QuickSign sessions for the appointments hub",
+			tags: ["QuickSign"],
+		})
+		.output(z.array(QuicksignProjectSchema)),
+
 	get: oc
 		.route({
 			method: "GET",

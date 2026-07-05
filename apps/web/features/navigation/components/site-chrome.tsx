@@ -4,6 +4,10 @@ import { usePathname } from "next/navigation"
 
 import { EnpCommissionExpiryNotice } from "@/features/dashboard/components/enp-commission-expiry-notice"
 import { GovernmentIdExpiryNotice } from "@/features/dashboard/components/government-id-expiry-notice"
+import {
+	HeaderExpiryWarningsProvider,
+	HeaderExpiryWarningStrip,
+} from "@/features/navigation/components/header-expiry-warnings"
 import { useNavigationLayout } from "@/features/navigation/context/navigation-layout-provider"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
 
@@ -15,13 +19,14 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
 	const pathname = usePathname()
 	const { layout } = useNavigationLayout()
 	const hideNotices = isMeetingSessionPath(pathname)
-	const showHeaderNotices = !hideNotices && layout === "header"
+	const showTopStrip = !hideNotices && layout === "header"
 
 	return (
-		<>
-			{showHeaderNotices ? <GovernmentIdExpiryNotice variant="header" /> : null}
-			{showHeaderNotices ? <EnpCommissionExpiryNotice variant="header" /> : null}
+		<HeaderExpiryWarningsProvider>
+			{showTopStrip ? <HeaderExpiryWarningStrip /> : null}
+			{!hideNotices ? <GovernmentIdExpiryNotice hideInlineBanner /> : null}
+			{!hideNotices ? <EnpCommissionExpiryNotice hideInlineBanner /> : null}
 			{children}
-		</>
+		</HeaderExpiryWarningsProvider>
 	)
 }

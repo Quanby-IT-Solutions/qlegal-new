@@ -8,7 +8,8 @@ import {
 	OnboardingStepEnum,
 	UserRoleEnum,
 } from "../shared/enums.js"
-import { TimestampFields } from "../shared/schemas.js"
+import { CalendarYmdStringSchema, TimestampFields } from "../shared/schemas.js"
+import { collectNotarialCredentialIssues } from "./notarial-credential-patterns.js"
 
 export const UserProfileSchema = z.object({
 	id: z.string(),
@@ -157,46 +158,41 @@ export type DismissGovernmentIdExpiryWarning = z.infer<
 export const SnoozeGovernmentIdExpiryWarningSchema = SnoozeCommissionExpiryWarningSchema
 export type SnoozeGovernmentIdExpiryWarning = z.infer<typeof SnoozeGovernmentIdExpiryWarningSchema>
 
-export const UpdateProfileSchema = z.object({
-	name: z.string().min(1).max(255).optional(),
-	phone: z.string().optional(),
-	avatarUrl: z.string().url().optional(),
-	organization: z.string().max(500).optional(),
-	position: z.string().max(255).optional(),
-	namePrefix: z.string().max(64).optional(),
-	rollNumber: z.string().max(128).optional(),
-	rollDate: z
-		.string()
-		.regex(/^\d{4}-\d{2}-\d{2}$/)
-		.optional(),
-	commissionNumber: z.string().max(128).optional(),
-	commissionExpiry: z
-		.string()
-		.regex(/^\d{4}-\d{2}-\d{2}$/)
-		.optional(),
-	regionProvinceCity: z.string().max(500).optional(),
-	officeAddress: z.string().max(2000).optional(),
-	ptrNumber: z.string().max(128).optional(),
-	ptrLocation: z.string().max(255).optional(),
-	ptrDate: z
-		.string()
-		.regex(/^\d{4}-\d{2}-\d{2}$/)
-		.optional(),
-	ibpNumber: z.string().max(128).optional(),
-	ibpDate: z.string().max(128).optional(),
-	mclePeriod: z.string().max(255).optional(),
-	mcleNumber: z.string().max(128).optional(),
-	mcleDate: z
-		.string()
-		.regex(/^\d{4}-\d{2}-\d{2}$/)
-		.optional(),
-	residentialAddress: z.string().max(2000).optional(),
-	commissionArea: z.string().max(500).optional(),
-	governmentIdExpiry: z
-		.string()
-		.regex(/^\d{4}-\d{2}-\d{2}$/)
-		.optional(),
-})
+export const UpdateProfileSchema = z
+	.object({
+		name: z.string().min(1).max(255).optional(),
+		phone: z.string().optional(),
+		avatarUrl: z.string().url().optional(),
+		organization: z.string().max(500).optional(),
+		position: z.string().max(255).optional(),
+		namePrefix: z.string().max(64).optional(),
+		rollNumber: z.string().max(128).optional(),
+		rollDate: CalendarYmdStringSchema.optional(),
+		commissionNumber: z.string().max(128).optional(),
+		commissionExpiry: CalendarYmdStringSchema.optional(),
+		regionProvinceCity: z.string().max(500).optional(),
+		officeAddress: z.string().max(2000).optional(),
+		ptrNumber: z.string().max(128).optional(),
+		ptrLocation: z.string().max(255).optional(),
+		ptrDate: CalendarYmdStringSchema.optional(),
+		ibpNumber: z.string().max(128).optional(),
+		ibpDate: z.string().max(128).optional(),
+		mclePeriod: z.string().max(255).optional(),
+		mcleNumber: z.string().max(128).optional(),
+		mcleDate: CalendarYmdStringSchema.optional(),
+		residentialAddress: z.string().max(2000).optional(),
+		commissionArea: z.string().max(500).optional(),
+		governmentIdExpiry: CalendarYmdStringSchema.optional(),
+	})
+	.superRefine((data, ctx) => {
+		for (const issue of collectNotarialCredentialIssues(data)) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: issue.message,
+				path: [issue.field],
+			})
+		}
+	})
 
 /** First-time OAuth: create ENP or client profile when none exists yet. */
 export const BootstrapRoleSchema = z.object({

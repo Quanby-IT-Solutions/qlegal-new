@@ -65,6 +65,9 @@ export interface PaymentRecord {
 	paidAt: string | null
 	createdAt: string
 	markedPaidByAdmin: boolean
+	settlementStatus?: "pending" | "settled" | "not_applicable" | null
+	settlementDueAt?: string | null
+	settledAt?: string | null
 }
 
 export const ADMIN_ROLE_LABELS: Record<AdminUserRole, string> = {
@@ -330,6 +333,9 @@ export const FIXTURE_PAYMENTS: PaymentRecord[] = [
 		paidAt: "2026-04-28",
 		createdAt: "2026-04-28",
 		markedPaidByAdmin: false,
+		settlementStatus: "pending",
+		settlementDueAt: "2026-05-01",
+		settledAt: null,
 	},
 	{
 		id: "pay-2",

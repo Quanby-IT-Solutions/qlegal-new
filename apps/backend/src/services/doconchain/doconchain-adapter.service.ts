@@ -1611,6 +1611,40 @@ export class DoconchainAdapterService {
 		return null
 	}
 
+	/** DocOnChain DB `is_api_integration`: 1 = API plot workspace; 0 = platform UI (black sidebar). */
+	readProjectApiIntegrationFlag(args: {
+		token: string
+		projectUuid: string
+	}): Promise<boolean | null> {
+		return this.readProjectApiIntegrationFlagInternal(args.token, args.projectUuid.trim())
+	}
+
+	private async readProjectApiIntegrationFlagInternal(
+		token: string,
+		projectUuid: string
+	): Promise<boolean | null> {
+		if (!projectUuid || token.startsWith("mock_dc_token_")) return null
+		const parsed = await this.fetchProjectGetJson(token, projectUuid)
+		if (!parsed) return null
+		const record = this.extractProjectGetRecord(parsed)
+		if (!record) return null
+
+		const candidates: Record<string, unknown>[] = [record]
+		const nested = record.data
+		if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+			candidates.push(nested as Record<string, unknown>)
+		}
+
+		for (const src of candidates) {
+			for (const key of ["is_api_integration", "isApiIntegration", "api_integration"]) {
+				const value = src[key]
+				if (value === 1 || value === true || value === "1") return true
+				if (value === 0 || value === false || value === "0") return false
+			}
+		}
+		return null
+	}
+
 	private isDoconchainProjectRecordCompleted(record: Record<string, unknown>): boolean {
 		const status = String(record.status ?? record.project_status ?? record.projectStatus ?? "")
 			.trim()

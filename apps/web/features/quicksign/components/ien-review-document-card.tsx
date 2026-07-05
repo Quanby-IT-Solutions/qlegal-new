@@ -23,7 +23,10 @@ import {
 	useRecordQuicksignIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
-import { useIenEnpSignCompletion } from "@/features/appointments/api/use-ien-enp-sign-completion"
+import {
+	clearEnpSignPending,
+	useIenEnpSignCompletion,
+} from "@/features/appointments/api/use-ien-enp-sign-completion"
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
@@ -182,7 +185,10 @@ export function IenReviewDocumentCard({
 		appointmentId ?? undefined,
 		documentFileId ?? undefined,
 		{
-			pollWhileSigning: linksSent && !project?.signingComplete,
+			// Pre-signed: keep polling through ENP seal until the notarized PDF is ready (sync runs on each fetch).
+			pollWhileSigning:
+				linksSent &&
+				(isPreSigned ? !Boolean(project?.notarizedPdfReady) : !project?.signingComplete),
 		}
 	)
 	const meetingSigners = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
@@ -197,11 +203,25 @@ export function IenReviewDocumentCard({
 		return Number.isNaN(ms) ? null : ms
 	}, [appointmentQ.data?.confirmedAt, appointmentQ.data?.createdAt])
 	const enpSignedAtMs = meetingNotary?.signedAt ? new Date(meetingNotary.signedAt).getTime() : null
+	const plotCompletedAtMs = React.useMemo(() => {
+		const raw = meetingSigners?.plotCompletedAt ?? project?.plotCompletedAt
+		if (!raw) return null
+		const ms = new Date(raw).getTime()
+		return Number.isNaN(ms) ? null : ms
+	}, [meetingSigners?.plotCompletedAt, project?.plotCompletedAt])
 	const enpSignedDuringSession =
 		sessionStartedAtMs !== null &&
 		enpSignedAtMs !== null &&
 		!Number.isNaN(enpSignedAtMs) &&
 		enpSignedAtMs >= sessionStartedAtMs
+	const enpSignedAfterPlot =
+		plotCompletedAtMs !== null &&
+		enpSignedAtMs !== null &&
+		!Number.isNaN(enpSignedAtMs) &&
+		enpSignedAtMs >= plotCompletedAtMs
+	const enpSignedValidForPresignedSeal =
+		meetingNotary?.status === "signed" &&
+		(plotCompletedAtMs !== null ? enpSignedAfterPlot : enpSignedDuringSession)
 
 	const principalSigned =
 		Boolean(project?.signatories?.find(s => s.role === "principal")?.signedAt) ||
@@ -213,8 +233,9 @@ export function IenReviewDocumentCard({
 	const enpSigned = isPreSigned
 		? enpSignCompletion.localEnpSigned ||
 			project?.signingComplete === true ||
+			meetingSigners?.completed === true ||
 			(presignedUsesDoconchainSeal
-				? meetingNotary?.status === "signed" && enpSignedDuringSession
+				? enpSignedValidForPresignedSeal
 				: meetingNotary?.status === "signed" ||
 					Boolean(project?.signatories?.find(s => s.role === "notary")?.signedAt))
 		: Boolean(project?.signatories?.find(s => s.role === "notary")?.signedAt) ||
@@ -247,6 +268,20 @@ export function IenReviewDocumentCard({
 		void projectQ.refetch()
 		onStatusChange?.()
 	}, [enpSignCompletion.localEnpSigned, onStatusChange, projectQ])
+
+	React.useEffect(() => {
+		if (!isPreSigned || !linksSent) return
+		if (!enpSignedValidForPresignedSeal && meetingSigners?.completed !== true) return
+		void projectQ.refetch()
+		onStatusChange?.()
+	}, [
+		enpSignedValidForPresignedSeal,
+		isPreSigned,
+		linksSent,
+		meetingSigners?.completed,
+		onStatusChange,
+		projectQ,
+	])
 
 	React.useEffect(() => {
 		if (!linksSent) return
@@ -495,7 +530,19 @@ export function IenReviewDocumentCard({
 			toast.error("Save witnesses for this document before plotting.")
 			return
 		}
+		if (appointmentId && documentFileId) {
+			clearEnpSignPending(appointmentId, documentFileId)
+			enpSignCompletion.setSignConfirmOpen(false)
+		}
 		await plotting.handlePlotClick()
+	}
+
+	function openPresignedEnpSign() {
+		if (!enpSignUrl.trim()) {
+			toast.error("Signing link is not ready yet. Try again in a moment.")
+			return
+		}
+		enpSignCompletion.openEnpSigningTab(enpSignUrl)
 	}
 
 	const sendLoading =
@@ -651,9 +698,7 @@ export function IenReviewDocumentCard({
 								size="sm"
 								variant="secondary"
 								className="sm:flex-1"
-								onClick={() => {
-									enpSignCompletion.openEnpSigningTab(enpSignUrl)
-								}}
+								onClick={openPresignedEnpSign}
 							>
 								Sign &amp; seal (ENP)
 							</Button>

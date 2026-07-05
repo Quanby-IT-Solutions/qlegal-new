@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query"
 
 import type { AppointmentAttachment, MeetingPaymentStatus, TlpePaymentBrand } from "@repo/contracts"
 
+import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
 	Card,
@@ -367,9 +368,16 @@ export function MeetingPaymentPanel({
 				)}
 
 				{paid ? (
-					<p className="text-center text-xs font-medium text-emerald-600">
-						Payment complete{activeBrandLabel ? ` · ${activeBrandLabel}` : ""}
-					</p>
+					<div className="space-y-2">
+						<p className="text-center text-xs font-medium text-emerald-600">
+							Payment complete{activeBrandLabel ? ` · ${activeBrandLabel}` : ""}
+						</p>
+						<PaymentSettlementHint
+							settlementStatus={status?.settlementStatus}
+							settlementDueAt={status?.settlementDueAt}
+							settledAt={status?.settledAt}
+						/>
+					</div>
 				) : (
 					<>
 						{qrStale ? (
