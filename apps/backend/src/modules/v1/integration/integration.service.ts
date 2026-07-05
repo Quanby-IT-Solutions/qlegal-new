@@ -14,9 +14,12 @@ import { enpProfiles, users } from "@repo/db/schema"
 
 import { buildLmsUpsertInput } from "@/services/lms/build-lms-upsert-input"
 import {
+	inferLmsCertificateS3PdfUrl,
 	isDirectLmsCertificatePdfUrl,
 	isLmsTrainingComplete,
+	isQlearnCertificateNumber,
 	LmsClient,
+	normalizeQlearnCertificateNumber,
 	resolveLmsCertificatePdfUrls,
 	resolveQlearnStudentCertificateViewUrl,
 } from "@/services/lms/lms.client"
@@ -119,6 +122,80 @@ export class IntegrationService {
 				updatedAt: now,
 			})
 			.where(eq(enpProfiles.userId, userId))
+	}
+
+	/** When QLearn certificates/query is empty or flaky, use the reconciled ENP profile id. */
+	private async certificateFromEnpProfile(
+		userId: string
+	): Promise<Awaited<ReturnType<LmsClient["getCertificate"]>> | null> {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const raw = enp?.certificateId
+		if (!raw || isLocallyGeneratedCertificateId(raw) || !isQlearnCertificateNumber(raw)) {
+			return null
+		}
+		const certificateNumber = normalizeQlearnCertificateNumber(raw)
+		const pdfUrl = inferLmsCertificateS3PdfUrl(certificateNumber)
+		return {
+			issued: true,
+			certificateNumber,
+			issuedAt: enp?.courseCompletedAt?.toISOString() ?? new Date().toISOString(),
+			pdfUrl,
+			downloadUrl: pdfUrl,
+		}
+	}
+
+	private async resolveLmsCertificateForUser(
+		userId: string,
+		classCode: string
+	): Promise<Awaited<ReturnType<LmsClient["getCertificate"]>>> {
+		let cert: Awaited<ReturnType<LmsClient["getCertificate"]>> = { issued: false }
+		try {
+			cert = await this.lms.getCertificate({ id: userId, classCode })
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err)
+			this.log.warn(`resolveLmsCertificateForUser QLearn query failed user=${userId}: ${msg}`)
+		}
+
+		if (cert.issued && cert.certificateNumber?.trim()) {
+			return {
+				...cert,
+				certificateNumber: normalizeQlearnCertificateNumber(cert.certificateNumber),
+			}
+		}
+
+		const profileCert = await this.certificateFromEnpProfile(userId)
+		if (profileCert) {
+			this.log.warn(
+				`resolveLmsCertificateForUser user=${userId} using ENP profile certificate ${profileCert.certificateNumber}`
+			)
+			return profileCert
+		}
+
+		return { issued: false }
+	}
+
+	private toCertificateDto(cert: Awaited<ReturnType<LmsClient["getCertificate"]>>): CertificateDto {
+		if (!cert.issued || !cert.certificateNumber) {
+			return { issued: false }
+		}
+		const s3Urls = resolveLmsCertificatePdfUrls(cert)
+		const directPdfUrl = s3Urls[0]
+		const fromQlearnApi =
+			isDirectLmsCertificatePdfUrl(cert.pdfUrl) || isDirectLmsCertificatePdfUrl(cert.downloadUrl)
+		if (!fromQlearnApi) {
+			this.log.warn(
+				`getCertificate cert=${cert.certificateNumber} — QLearn certificates/query ` +
+					`omitted S3 pdfUrl/downloadUrl${directPdfUrl ? `; trying inferred ${directPdfUrl}` : ""}`
+			)
+		}
+		return {
+			issued: true,
+			certificateNumber: cert.certificateNumber,
+			issuedAt: cert.issuedAt ?? new Date().toISOString(),
+			downloadUrl: directPdfUrl ?? qlegalLmsCertificateDownloadUrl(true),
+			verifyUrl: resolveQlearnStudentCertificateViewUrl(cert.studentViewUrl),
+			...(cert.verifyUrl?.trim() ? { publicVerifyUrl: cert.verifyUrl.trim() } : {}),
+		}
 	}
 
 	private shouldCallEnrollment(): boolean {
@@ -383,38 +460,14 @@ export class IntegrationService {
 			return { issued: false }
 		}
 
-		let cert: Awaited<ReturnType<LmsClient["getCertificate"]>>
-		try {
-			cert = await this.lms.getCertificate({ id: userId, classCode })
-		} catch (err) {
-			const msg = err instanceof Error ? err.message : String(err)
-			this.log.warn(`getCertificate failed for user=${userId}: ${msg}`)
-			return { issued: false }
-		}
+		const cert = await this.resolveLmsCertificateForUser(userId, classCode)
 		if (!cert.issued || !cert.certificateNumber) {
 			return { issued: false }
 		}
 		if (isLmsIntegrationConfigured()) {
 			await this.reconcileQlearnCertificateId(userId, cert.certificateNumber)
 		}
-		const s3Urls = resolveLmsCertificatePdfUrls(cert)
-		const directPdfUrl = s3Urls[0]
-		const fromQlearnApi =
-			isDirectLmsCertificatePdfUrl(cert.pdfUrl) || isDirectLmsCertificatePdfUrl(cert.downloadUrl)
-		if (!fromQlearnApi) {
-			this.log.warn(
-				`getCertificate user=${userId} cert=${cert.certificateNumber} — QLearn certificates/query ` +
-					`omitted S3 pdfUrl/downloadUrl${directPdfUrl ? `; trying inferred ${directPdfUrl}` : ""}`
-			)
-		}
-		return {
-			issued: true,
-			certificateNumber: cert.certificateNumber,
-			issuedAt: cert.issuedAt ?? new Date().toISOString(),
-			downloadUrl: directPdfUrl ?? qlegalLmsCertificateDownloadUrl(true),
-			verifyUrl: resolveQlearnStudentCertificateViewUrl(cert.studentViewUrl),
-			...(cert.verifyUrl?.trim() ? { publicVerifyUrl: cert.verifyUrl.trim() } : {}),
-		}
+		return this.toCertificateDto(cert)
 	}
 
 	/** Stream QLearn certificate PDF through qLegal (session auth → integration API key). */
@@ -428,7 +481,7 @@ export class IntegrationService {
 			throw new BadRequestException("LMS integration class code is not configured.")
 		}
 
-		const cert = await this.lms.getCertificate({ id: userId, classCode })
+		const cert = await this.resolveLmsCertificateForUser(userId, classCode)
 		if (!cert.issued || !cert.certificateNumber) {
 			throw new NotFoundException("QLearn certificate is not issued yet.")
 		}

@@ -5,6 +5,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { Alert02FreeIcons, ArrowUp01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { AnimatePresence, motion } from "motion/react"
 
 import { Button } from "@/core/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
@@ -22,6 +23,8 @@ type HeaderExpiryWarningsContextValue = {
 	minimized: boolean
 	setMinimized: (value: boolean) => void
 	hasBanners: boolean
+	/** False until sessionStorage preference has been read (avoids expand flash on reload). */
+	storageHydrated: boolean
 }
 
 const HeaderExpiryWarningsContext = React.createContext<HeaderExpiryWarningsContextValue | null>(
@@ -68,9 +71,11 @@ export function HeaderExpiryWarningsProvider({ children }: { children: React.Rea
 	const profileQ = useAuthProfileMeQuery()
 	const items = React.useMemo(() => collectExpiryHeaderBannerItems(profileQ.data), [profileQ.data])
 	const [minimized, setMinimizedState] = React.useState(false)
+	const [storageHydrated, setStorageHydrated] = React.useState(false)
 
 	React.useEffect(() => {
 		setMinimizedState(readMinimizedFromStorage())
+		setStorageHydrated(true)
 	}, [])
 
 	const setMinimized = React.useCallback((value: boolean) => {
@@ -85,10 +90,11 @@ export function HeaderExpiryWarningsProvider({ children }: { children: React.Rea
 	}, [])
 
 	React.useEffect(() => {
+		if (!profileQ.isFetched) return
 		if (items.length === 0 && minimized) {
 			setMinimized(false)
 		}
-	}, [items.length, minimized, setMinimized])
+	}, [items.length, minimized, setMinimized, profileQ.isFetched])
 
 	const value = React.useMemo(
 		() => ({
@@ -96,8 +102,9 @@ export function HeaderExpiryWarningsProvider({ children }: { children: React.Rea
 			minimized,
 			setMinimized,
 			hasBanners: items.length > 0,
+			storageHydrated,
 		}),
-		[items, minimized, setMinimized]
+		[items, minimized, setMinimized, storageHydrated]
 	)
 
 	return (
@@ -108,40 +115,61 @@ export function HeaderExpiryWarningsProvider({ children }: { children: React.Rea
 }
 
 export function HeaderExpiryWarningStrip({ className }: { className?: string }) {
-	const { items, minimized, setMinimized, hasBanners } = useHeaderExpiryWarnings()
+	const { items, minimized, setMinimized, hasBanners, storageHydrated } = useHeaderExpiryWarnings()
 
-	if (!hasBanners || minimized) return null
+	if (!hasBanners || !storageHydrated) return null
 
 	return (
-		<div className={cn("border-border border-b px-4 py-2.5", className)}>
-			<div className="mb-2 flex items-center justify-between gap-2">
-				<p className="text-muted-foreground text-xs font-medium">
-					{items.length === 1 ? "Compliance reminder" : `${items.length} compliance reminders`}
-				</p>
-				<Button
-					type="button"
-					variant="ghost"
-					size="icon-sm"
-					className="text-muted-foreground hover:text-foreground size-7 shrink-0"
-					onClick={() => setMinimized(true)}
-					aria-label="Minimize compliance warnings"
+		<AnimatePresence initial={false}>
+			{!minimized ? (
+				<motion.div
+					key="header-expiry-warning-strip"
+					initial={{ height: 0, opacity: 0 }}
+					animate={{ height: "auto", opacity: 1 }}
+					exit={{ height: 0, opacity: 0 }}
+					transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
+					className="overflow-hidden"
 				>
-					<HugeiconsIcon icon={ArrowUp01Icon} className="size-4" strokeWidth={2} />
-				</Button>
-			</div>
-			<div className="space-y-2">
-				{items.map(item => (
-					<ExpiryBannerRow key={item.id} item={item} />
-				))}
-			</div>
-		</div>
+					<div className={cn("border-border border-b px-4 py-2.5", className)}>
+						<div className="mb-2 flex items-center justify-between gap-2">
+							<p className="text-muted-foreground text-xs font-medium">
+								{items.length === 1
+									? "Compliance reminder"
+									: `${items.length} compliance reminders`}
+							</p>
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon-sm"
+								className="text-muted-foreground hover:text-foreground size-7 shrink-0"
+								onClick={() => setMinimized(true)}
+								aria-label="Minimize compliance warnings"
+							>
+								<HugeiconsIcon icon={ArrowUp01Icon} className="size-4" strokeWidth={2} />
+							</Button>
+						</div>
+						<motion.div
+							className="space-y-2"
+							initial={{ y: -4 }}
+							animate={{ y: 0 }}
+							exit={{ y: -4 }}
+							transition={{ duration: 0.18, ease: "easeOut" }}
+						>
+							{items.map(item => (
+								<ExpiryBannerRow key={item.id} item={item} />
+							))}
+						</motion.div>
+					</div>
+				</motion.div>
+			) : null}
+		</AnimatePresence>
 	)
 }
 
 export function HeaderExpiryWarningIndicator() {
-	const { items, minimized, setMinimized, hasBanners } = useHeaderExpiryWarnings()
+	const { items, minimized, setMinimized, hasBanners, storageHydrated } = useHeaderExpiryWarnings()
 
-	if (!hasBanners || !minimized) return null
+	if (!hasBanners || !storageHydrated) return null
 
 	const label =
 		items.length === 1
@@ -149,28 +177,45 @@ export function HeaderExpiryWarningIndicator() {
 			: `${items.length} compliance warnings — click to expand`
 
 	return (
-		<Popover>
-			<PopoverTrigger
-				className="border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15 relative flex size-9 shrink-0 items-center justify-center rounded-full border transition-colors"
-				aria-label={label}
-			>
-				<HugeiconsIcon icon={Alert02FreeIcons} className="size-4" strokeWidth={2} />
-				{items.length > 1 ? (
-					<span className="bg-destructive absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full text-[10px] font-bold text-white">
-						{items.length}
-					</span>
-				) : null}
-			</PopoverTrigger>
-			<PopoverContent align="end" className="w-[min(24rem,calc(100vw-2rem))] space-y-3 p-3">
-				<div className="space-y-2">
-					{items.map(item => (
-						<ExpiryBannerRow key={item.id} item={item} />
-					))}
-				</div>
-				<Button type="button" size="sm" className="w-full" onClick={() => setMinimized(false)}>
-					Show in header
-				</Button>
-			</PopoverContent>
-		</Popover>
+		<AnimatePresence initial={false}>
+			{minimized ? (
+				<motion.div
+					key="header-expiry-warning-indicator"
+					initial={{ scale: 0.85, opacity: 0 }}
+					animate={{ scale: 1, opacity: 1 }}
+					exit={{ scale: 0.85, opacity: 0 }}
+					transition={{ duration: 0.18, ease: "easeOut" }}
+				>
+					<Popover>
+						<PopoverTrigger
+							className="border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15 relative flex size-9 shrink-0 items-center justify-center rounded-full border transition-colors"
+							aria-label={label}
+						>
+							<HugeiconsIcon icon={Alert02FreeIcons} className="size-4" strokeWidth={2} />
+							{items.length > 1 ? (
+								<span className="bg-destructive absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full text-[10px] font-bold text-white">
+									{items.length}
+								</span>
+							) : null}
+						</PopoverTrigger>
+						<PopoverContent align="end" className="w-[min(24rem,calc(100vw-2rem))] space-y-3 p-3">
+							<div className="space-y-2">
+								{items.map(item => (
+									<ExpiryBannerRow key={item.id} item={item} />
+								))}
+							</div>
+							<Button
+								type="button"
+								size="sm"
+								className="w-full"
+								onClick={() => setMinimized(false)}
+							>
+								Show in header
+							</Button>
+						</PopoverContent>
+					</Popover>
+				</motion.div>
+			) : null}
+		</AnimatePresence>
 	)
 }

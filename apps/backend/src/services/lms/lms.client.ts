@@ -456,6 +456,16 @@ function parseLmsCertificatePayload(
 
 const DEFAULT_CERTIFICATE_S3_BASE = "https://qlearn-lms.s3.amazonaws.com/certificates"
 
+/** Collapse spacing so `QLRN - 2026 - ABC` matches `QLRN-2026-ABC` for S3 keys and validation. */
+export function normalizeQlearnCertificateNumber(certificateNumber: string): string {
+	return certificateNumber.replace(/\s+/g, "").toUpperCase()
+}
+
+export function isQlearnCertificateNumber(certificateNumber: string | null | undefined): boolean {
+	if (!certificateNumber?.trim()) return false
+	return normalizeQlearnCertificateNumber(certificateNumber).startsWith("QLRN-")
+}
+
 /** Hosted PDF from QLearn (S3 or .pdf URL) — excludes integration download routes and image previews. */
 export function isDirectLmsCertificatePdfUrl(url: string | undefined): url is string {
 	if (!url?.trim()) return false
@@ -475,8 +485,8 @@ function certificateS3BaseUrl(): string {
 }
 
 export function inferLmsCertificateS3PdfUrl(certificateNumber: string): string | undefined {
-	const id = certificateNumber.trim()
-	if (!id.toUpperCase().startsWith("QLRN-")) return undefined
+	const id = normalizeQlearnCertificateNumber(certificateNumber)
+	if (!id.startsWith("QLRN-")) return undefined
 	return `${certificateS3BaseUrl()}/${encodeURIComponent(id)}.pdf`
 }
 
@@ -494,7 +504,9 @@ export function resolveLmsCertificatePdfUrls(cert: LmsCertificateResult): string
 	push(cert.pdfUrl)
 	push(cert.downloadUrl)
 	if (cert.certificateNumber) {
-		const inferred = inferLmsCertificateS3PdfUrl(cert.certificateNumber)
+		const inferred = inferLmsCertificateS3PdfUrl(
+			normalizeQlearnCertificateNumber(cert.certificateNumber)
+		)
 		if (inferred && !seen.has(inferred)) {
 			seen.add(inferred)
 			urls.push(inferred)
