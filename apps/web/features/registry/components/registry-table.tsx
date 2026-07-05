@@ -138,10 +138,7 @@ export function RegistryTable({
 							return (
 								<React.Fragment key={act.id}>
 									<TableRow
-										className={cn(
-											"cursor-pointer",
-											isExpanded && "bg-muted/40 hover:bg-muted/40"
-										)}
+										className={cn("cursor-pointer", isExpanded && "bg-muted/40 hover:bg-muted/40")}
 										onClick={() => toggleExpanded(act.id)}
 									>
 										<TableCell className="text-muted-foreground text-xs">
@@ -223,9 +220,7 @@ export function RegistryTable({
 												<motion.div
 													initial={{ height: 0, opacity: 0 }}
 													animate={
-														isExpanded
-															? { height: "auto", opacity: 1 }
-															: { height: 0, opacity: 0 }
+														isExpanded ? { height: "auto", opacity: 1 } : { height: 0, opacity: 0 }
 													}
 													transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
 													className="overflow-hidden"

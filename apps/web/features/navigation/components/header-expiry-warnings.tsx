@@ -204,7 +204,12 @@ export function HeaderExpiryWarningIndicator() {
 									<ExpiryBannerRow key={item.id} item={item} />
 								))}
 							</div>
-							<Button type="button" size="sm" className="w-full" onClick={() => setMinimized(false)}>
+							<Button
+								type="button"
+								size="sm"
+								className="w-full"
+								onClick={() => setMinimized(false)}
+							>
 								Show in header
 							</Button>
 						</PopoverContent>

@@ -534,8 +534,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			? normalizeQlearnCertificateNumber(profile.certificateId)
 			: null
 	const resolvedCertNumber =
-		qlearnCert?.certificateNumber ??
-		(isQlearnCertificateId(profileCertId) ? profileCertId : null)
+		qlearnCert?.certificateNumber ?? (isQlearnCertificateId(profileCertId) ? profileCertId : null)
 	const certificatePdfUrl =
 		qlearnCert?.downloadUrl ?? inferQlearnCertificatePdfUrl(resolvedCertNumber)
 	const certId = lmsEnabled
@@ -549,9 +548,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const scDetail = scCommissionDetail(profile)
 
 	const canViewCertificate = lmsEnabled
-		? hasQlearnCertificate ||
-			isQlearnCertificateId(profileCertId) ||
-			Boolean(certificatePdfUrl)
+		? hasQlearnCertificate || isQlearnCertificateId(profileCertId) || Boolean(certificatePdfUrl)
 		: certified && isLmsCertificateDownloadAvailable(profileCertId ?? profile.certificateId)
 
 	const certificateViewDisabled =
