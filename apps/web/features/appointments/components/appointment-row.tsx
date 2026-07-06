@@ -58,7 +58,7 @@ export function AppointmentRow({
 				<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
 					<div className="min-w-0 flex-1 space-y-0.5">
 						<div className="flex flex-wrap items-center gap-2">
-							<span className="truncate text-sm font-medium">{a.notaryName}</span>
+							<span className="truncate text-sm font-medium">{a.clientName}</span>
 							<Badge variant={STATUS_VARIANT[a.status]} className="text-[10px]">
 								{STATUS_LABELS[a.status]}
 							</Badge>
@@ -74,7 +74,7 @@ export function AppointmentRow({
 							<p className="text-destructive text-xs italic">Reason: {a.declineReason}</p>
 						)}
 					</div>
-					<div className="flex shrink-0 gap-2">
+					<div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
 						{a.status === "pending" && (
 							<>
 								{needsQuote ? (
@@ -91,7 +91,9 @@ export function AppointmentRow({
 								</Button>
 							</>
 						)}
-						{(a.status === "quote_sent" || a.status === "confirmed") && (
+						{(a.status === "quote_sent" ||
+							a.status === "confirmed" ||
+							a.status === "in_session") && (
 							<Button size="sm" variant="destructive" onClick={() => onCancel(a.id)}>
 								Cancel
 							</Button>

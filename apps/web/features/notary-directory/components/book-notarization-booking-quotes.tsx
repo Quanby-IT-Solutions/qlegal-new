@@ -2,11 +2,14 @@
 
 import * as React from "react"
 import { format, parseISO } from "date-fns"
+import { useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 
 import type { Appointment } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
+import { orpc } from "@/services/orpc/client"
 import {
 	selectAppointmentList,
 	useAppointmentsQuery,
@@ -18,6 +21,9 @@ import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/d
 
 /** Direct booking appointments awaiting client quote review (excludes document-review staging). */
 export function BookNotarizationBookingQuotes() {
+	const queryClient = useQueryClient()
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+	const api = orpc as any
 	const listQuery = useAppointmentsQuery({ status: "quote_sent", limit: 50 })
 	const reviewsQ = useDocumentReviewRequestsQuery()
 	const listResponse = selectAppointmentList(listQuery.data)
@@ -44,7 +50,19 @@ export function BookNotarizationBookingQuotes() {
 		if (match) {
 			setQuoteTarget(match)
 			setOpenPaymentInitially(true)
+			return
 		}
+		void queryClient
+			.fetchQuery({
+				...api.appointment.get.queryOptions({ input: { id: appointmentId } }),
+			})
+			.then(apt => {
+				const appointment = apt as Appointment | undefined
+				if (appointment?.status === "confirmed") {
+					toast.success("Payment received — appointment confirmed")
+					void queryClient.invalidateQueries()
+				}
+			})
 	})
 
 	if (listQuery.isLoading || directBookingQuotes.length === 0) {

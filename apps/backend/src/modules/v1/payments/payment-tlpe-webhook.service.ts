@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, Logger, UnauthorizedException } from "@nestjs/common"
-import { eq } from "drizzle-orm"
+import { eq, or, sql } from "drizzle-orm"
 
 import { appointments, enbAccessRequests, paymentIntents } from "@repo/db/schema"
 
@@ -63,6 +63,20 @@ export class PaymentTlpeWebhookService {
 				.select()
 				.from(paymentIntents)
 				.where(eq(paymentIntents.externalId, transactionId))
+				.limit(1)
+				.then(rows => rows[0])
+		}
+
+		if (!intent && transactionId) {
+			intent = await db
+				.select()
+				.from(paymentIntents)
+				.where(
+					or(
+						sql`${paymentIntents.metadata}->>'tlpeTransactionId' = ${transactionId}`,
+						sql`${paymentIntents.metadata}->>'tlpeGatewayTransactionId' = ${transactionId}`
+					)
+				)
 				.limit(1)
 				.then(rows => rows[0])
 		}

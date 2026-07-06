@@ -1,3 +1,17 @@
+/** Parse TLPE gateway id from hosted checkout URL (`?id=TRX-…`). */
+export function extractTlpeTransactionIdFromCheckoutUrl(
+	checkoutUrl: string | null | undefined
+): string | null {
+	const url = checkoutUrl?.trim()
+	if (!url) return null
+	try {
+		const id = new URL(url).searchParams.get("id")?.trim()
+		return id || null
+	} catch {
+		return null
+	}
+}
+
 /** TLPE gateway transaction id from checkout (not our merchant reference / intent uuid). */
 export function resolveTlpeCheckoutExternalId(
 	tlpeTransactionId: string | null | undefined,

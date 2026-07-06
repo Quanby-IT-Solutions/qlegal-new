@@ -287,7 +287,8 @@ export class AppointmentsController {
 				return this.service.getBookingQuotePaymentStatus(
 					qlegal,
 					String(input.id),
-					input.paymentOptionCode
+					input.paymentOptionCode,
+					input.syncFromRemote
 				)
 			}
 		)

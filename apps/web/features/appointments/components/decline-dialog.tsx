@@ -48,7 +48,7 @@ export function DeclineDialog({
 						<DialogTitle>{cancelMode ? "Cancel appointment" : "Decline appointment"}</DialogTitle>
 						<DialogDescription>
 							{cancelMode
-								? "Provide a reason for cancelling this appointment. If the client paid online and funds are still on hold (T+3), a refund will be initiated."
+								? "Provide a reason for cancelling this appointment. If the client already paid online, their payment stays on hold (T+3) for their next quote — it will not be refunded."
 								: "Please provide a reason for declining this appointment request."}{" "}
 							<span className="font-mono text-xs">{appointmentId}</span>
 						</DialogDescription>

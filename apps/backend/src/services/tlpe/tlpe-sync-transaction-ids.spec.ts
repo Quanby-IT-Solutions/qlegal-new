@@ -1,4 +1,5 @@
 import {
+	extractTlpeTransactionIdFromCheckoutUrl,
 	resolveTlpeCheckoutExternalId,
 	resolveTlpeSyncTransactionIds,
 	resolveTlpeUndoTransactionId,
@@ -14,6 +15,21 @@ describe("resolveTlpeCheckoutExternalId", () => {
 	it("returns null when TLPE id is missing or same as merchant reference", () => {
 		expect(resolveTlpeCheckoutExternalId(null, "intent-1")).toBeNull()
 		expect(resolveTlpeCheckoutExternalId("intent-1", "intent-1")).toBeNull()
+	})
+})
+
+describe("extractTlpeTransactionIdFromCheckoutUrl", () => {
+	it("reads id query param from hosted checkout URL", () => {
+		expect(
+			extractTlpeTransactionIdFromCheckoutUrl(
+				"https://test-pwp.tlpe.io/web/checkout?id=TRX-CHECKOUT-1"
+			)
+		).toBe("TRX-CHECKOUT-1")
+	})
+
+	it("returns null for invalid URLs", () => {
+		expect(extractTlpeTransactionIdFromCheckoutUrl("not-a-url")).toBeNull()
+		expect(extractTlpeTransactionIdFromCheckoutUrl(null)).toBeNull()
 	})
 })
 

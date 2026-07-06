@@ -45,7 +45,11 @@ import { env } from "@/env"
 
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
+import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
+import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
+import { ClientSavedPaymentCreditBanner } from "./client-saved-payment-credit-banner"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
+import { AppointmentQuotePaymentHoldNotice } from "./appointment-quote-payment-hold-notice"
 import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"
 import { AppointmentRow } from "./appointment-row"
 import { DeclineDialog } from "./decline-dialog"
@@ -135,6 +139,7 @@ export function AppointmentsContent() {
 	const listResponse = selectAppointmentList(listQuery.data)
 	const appointments: Appointment[] = listResponse?.items ?? []
 	const meta = listResponse?.meta
+	const savedPaymentCredit = listResponse?.savedPaymentCredit
 
 	React.useEffect(() => {
 		setPage(1)
@@ -158,9 +163,13 @@ export function AppointmentsContent() {
 		const offUpdated = subscribeQlegalEvent("appointments:updated", () => {
 			void queryClient.invalidateQueries()
 		})
+		const offPayment = subscribeQlegalEvent("appointments:payment-updated", () => {
+			void queryClient.invalidateQueries()
+		})
 		return () => {
 			offPending()
 			offUpdated()
+			offPayment()
 		}
 	}, [queryClient])
 
@@ -266,6 +275,7 @@ export function AppointmentsContent() {
 						Could not load appointments. Is the API running at {env.NEXT_PUBLIC_API_BASE_URL}?
 					</p>
 				)}
+				<ClientSavedPaymentCreditBanner credit={savedPaymentCredit} />
 				{listQuery.isLoading ? (
 					<div className="text-muted-foreground text-sm">Loading...</div>
 				) : appointments.length === 0 ? (
@@ -344,8 +354,19 @@ export function AppointmentsContent() {
 												Join will be enabled once the notary starts this meeting.
 											</p>
 										) : null}
+										{a.appliedSavedPaymentCredit ? (
+											<AppointmentAppliedSavedPaymentNotice appointment={a} />
+										) : null}
+										{a.status === "confirmed" ? (
+											<AppointmentQuotePaymentHoldNotice
+												appointmentId={a.id}
+												status={a.status}
+											/>
+										) : null}
 										{a.status === "cancelled" && a.refundRequestStatus ? (
 											<AppointmentRefundStatusNotice status={a.refundRequestStatus} />
+										) : a.status === "cancelled" ? (
+											<AppointmentEnpCancelledPaymentNotice appointment={a} />
 										) : null}
 										<AppointmentPaymentReceiptDisclosure
 											appointmentId={a.id}

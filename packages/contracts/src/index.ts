@@ -60,6 +60,7 @@ export type {
 	AppointmentAttachment,
 	AppointmentBookedDocumentType,
 	AppointmentListResponse,
+	ClientSavedPaymentCredit,
 	AppointmentStatusCounts,
 	MeetingRecording,
 	MeetingDocumentTypePreset,
