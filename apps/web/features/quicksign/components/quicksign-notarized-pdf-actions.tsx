@@ -79,12 +79,11 @@ export function QuicksignNotarizedPdfActions({
 	})
 
 	const signersStatusLoading = meetingSignersQ.isPending && meetingSignersQ.data === undefined
-
 	const [opening, setOpening] = React.useState(false)
-
-	// Pre-signed uploads that skip DocOnChain use the original PDF (`isPreSigned` prop).
-	// Pre-signed IEN with ENP plotting/signing still needs the seal delay after notary signs.
-	const { viewPreparing } = useNotarizedViewReadyDelay(canAccessNotarized && !isPreSigned)
+	const notarizedPdfReady = meetingSignersQ.data?.notarizedPdfReady === true
+	const waitForSealedPdf = canAccessNotarized && !isPreSigned && !notarizedPdfReady
+	const { viewReady: sealDelayElapsed } = useNotarizedViewReadyDelay(waitForSealedPdf)
+	const viewPreparing = waitForSealedPdf && !sealDelayElapsed
 
 	const notarizedActionsBusy = opening || viewPreparing || signersStatusLoading
 

@@ -428,6 +428,7 @@ export function useListMeetingDocumentSignersQuery(
 			if (!data?.doconchainProjectUuid) return false
 			if (data.totalCount === 0) return 3_000
 			if (!data.completed) return 1_000
+			if (!data.notarizedPdfReady) return 5_000
 			return false
 		},
 	})

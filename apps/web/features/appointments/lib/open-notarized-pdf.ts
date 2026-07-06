@@ -51,17 +51,38 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 function getCachedClientBlob(url: string): Blob | null {
-	const hit = clientBlobCache.get(url)
+	const key = notarizedPdfCacheKey(url)
+	const hit = clientBlobCache.get(key)
 	if (!hit) return null
 	if (hit.expiresAt <= Date.now()) {
-		clientBlobCache.delete(url)
+		clientBlobCache.delete(key)
 		return null
 	}
 	return hit.blob
 }
 
 function setCachedClientBlob(url: string, blob: Blob): void {
-	clientBlobCache.set(url, { blob, expiresAt: Date.now() + CLIENT_BLOB_CACHE_TTL_MS })
+	clientBlobCache.set(notarizedPdfCacheKey(url), {
+		blob,
+		expiresAt: Date.now() + CLIENT_BLOB_CACHE_TTL_MS,
+	})
+}
+
+/** View and download hit the same API bytes — share one cache slot (download only changes Content-Disposition). */
+function notarizedPdfCacheKey(url: string): string {
+	try {
+		const parsed = new URL(url, "http://local")
+		parsed.searchParams.delete("download")
+		const search = parsed.searchParams.toString()
+		return `${parsed.pathname}${search ? `?${search}` : ""}`
+	} catch {
+		return url.replace(/([?&])download=(?:1|true|attachment)(&|$)/i, "$1").replace(/[?&]$/, "")
+	}
+}
+
+/** Drop any in-session cached blob for this notarized PDF (e.g. when signing just completed). */
+export function invalidateNotarizedPdfClientCache(url: string): void {
+	clientBlobCache.delete(notarizedPdfCacheKey(url))
 }
 
 async function notarizedPdfErrorMessage(res: Response): Promise<string> {
@@ -156,12 +177,15 @@ export async function fetchNotarizedPdfBlob(
 		if (cached) return cached
 	}
 
-	let inFlight = inFlightByUrl.get(url)
+	const cacheKey = notarizedPdfCacheKey(url)
+	let inFlight = opts?.bypassCache ? undefined : inFlightByUrl.get(cacheKey)
 	if (!inFlight) {
 		inFlight = fetchNotarizedPdfBlobFromNetwork(url, opts).finally(() => {
-			inFlightByUrl.delete(url)
+			inFlightByUrl.delete(cacheKey)
 		})
-		inFlightByUrl.set(url, inFlight)
+		if (!opts?.bypassCache) {
+			inFlightByUrl.set(cacheKey, inFlight)
+		}
 	}
 
 	try {
@@ -207,7 +231,7 @@ export async function openNotarizedPdfFromApiUrl(
 export async function downloadNotarizedPdfFromApiUrl(
 	url: string,
 	filename: string,
-	opts?: { signal?: AbortSignal }
+	opts?: { signal?: AbortSignal; bypassCache?: boolean }
 ): Promise<void> {
 	const blob = await fetchNotarizedPdfBlob(url, opts)
 	const blobUrl = URL.createObjectURL(blob)
