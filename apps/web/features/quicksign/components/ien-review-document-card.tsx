@@ -22,7 +22,10 @@ import {
 	useListQuicksignIenAttestationsQuery,
 	useRecordQuicksignIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
-import { useListMeetingDocumentSignersQuery, useMeetingSigningUpdatedSync } from "@/features/appointments/api/meeting.hooks"
+import {
+	useListMeetingDocumentSignersQuery,
+	useMeetingSigningUpdatedSync,
+} from "@/features/appointments/api/meeting.hooks"
 import {
 	clearEnpSignPending,
 	useIenEnpSignCompletion,

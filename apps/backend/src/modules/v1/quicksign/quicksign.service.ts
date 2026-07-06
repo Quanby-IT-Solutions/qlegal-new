@@ -1329,10 +1329,7 @@ export class QuicksignService {
 			for (let attempt = 0; attempt < maxPlotAttempts; attempt++) {
 				await ensurePlotSignersOnProject(activeUuid)
 				try {
-					plotLink = finalizeDoconchainPlotLinkForClient(
-						await mintPlotLink(activeUuid),
-						enp.email
-					)
+					plotLink = finalizeDoconchainPlotLinkForClient(await mintPlotLink(activeUuid), enp.email)
 					if (!isDoconchainPlotWorkspaceUrlReady(plotLink, enp.email)) {
 						throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
 					}

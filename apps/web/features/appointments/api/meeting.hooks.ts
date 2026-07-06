@@ -154,7 +154,9 @@ export function useSimulateMeetingPaymentMutation(appointmentId: string) {
 				queryKey: api.appointment.getMeetingPaymentStatus.key({ input: { id: appointmentId } }),
 			})
 			await queryClient.invalidateQueries({
-				queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input: { id: appointmentId } }),
+				queryKey: api.appointment.getBookingQuotePaymentStatus.key({
+					input: { id: appointmentId },
+				}),
 			})
 			await queryClient.invalidateQueries({
 				queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
@@ -446,11 +448,7 @@ export function useMeetingSigningUpdatedSync(
 
 		const off = subscribeQlegalEvent("session:meeting-signing-updated", event => {
 			if (event.appointmentId !== meetingId) return
-			if (
-				documentId &&
-				event.documentFileObjectId &&
-				event.documentFileObjectId !== documentId
-			) {
+			if (documentId && event.documentFileObjectId && event.documentFileObjectId !== documentId) {
 				return
 			}
 

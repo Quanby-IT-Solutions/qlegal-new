@@ -44,7 +44,10 @@ import {
 	useListQuicksignIenAttestationsQuery,
 	useRecordQuicksignIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
-import { useListMeetingDocumentSignersQuery, useMeetingSigningUpdatedSync } from "@/features/appointments/api/meeting.hooks"
+import {
+	useListMeetingDocumentSignersQuery,
+	useMeetingSigningUpdatedSync,
+} from "@/features/appointments/api/meeting.hooks"
 import { useIenEnpSignCompletion } from "@/features/appointments/api/use-ien-enp-sign-completion"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"

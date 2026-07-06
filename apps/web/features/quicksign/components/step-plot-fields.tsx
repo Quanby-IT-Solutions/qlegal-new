@@ -130,10 +130,7 @@ export function StepPlotFields({
 			const project = projectById.get(qsId)
 			if (!project) return false
 			if (project.plotCompletedAt || project.appointmentId) return true
-			return (
-				Boolean(project.doconchainProjectUuid?.trim()) &&
-				project.status === "draft"
-			)
+			return Boolean(project.doconchainProjectUuid?.trim()) && project.status === "draft"
 		})
 	}, [multiDocReview, projectsQ.data, reviewDetailQ.data])
 

@@ -103,7 +103,7 @@ export function RegistryTable({
 				<table
 					data-slot="table"
 					className={cn(
-						"w-full min-w-[80rem] border-separate border-spacing-0 table-fixed caption-bottom text-sm"
+						"w-full min-w-[80rem] table-fixed caption-bottom border-separate border-spacing-0 text-sm"
 					)}
 				>
 					<TableHeader>

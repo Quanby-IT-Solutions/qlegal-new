@@ -5,8 +5,8 @@ import { useQueryClient } from "@tanstack/react-query"
 
 import type { BookingQuotePaymentStatus } from "@repo/contracts"
 
-import { Button } from "@/core/components/ui/button"
 import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
+import { Button } from "@/core/components/ui/button"
 import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
@@ -197,10 +197,7 @@ export function BookingQuotePaymentPanel({
 					</Button>
 					{simulatePayment.isError ? (
 						<p className="text-destructive text-xs" role="alert">
-							{getOrpcMutationErrorMessage(
-								simulatePayment.error,
-								"Could not simulate payment."
-							)}
+							{getOrpcMutationErrorMessage(simulatePayment.error, "Could not simulate payment.")}
 						</p>
 					) : null}
 				</div>

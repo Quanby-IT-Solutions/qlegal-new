@@ -2593,16 +2593,11 @@ export class AppointmentsService {
 
 	private withMeetingPaymentDevSimulateFlag(
 		status: MeetingPaymentStatus,
-		row: Pick<
-			typeof appointments.$inferSelect,
-			"sessionMode" | "status" | "bookingPaymentMethod"
-		>
+		row: Pick<typeof appointments.$inferSelect, "sessionMode" | "status" | "bookingPaymentMethod">
 	): MeetingPaymentStatus {
 		const eligible =
 			renMeetingSessionDevSimulateEnabled(row.sessionMode) &&
-			(row.status === "quote_sent" ||
-				row.status === "in_session" ||
-				row.status === "confirmed") &&
+			(row.status === "quote_sent" || row.status === "in_session" || row.status === "confirmed") &&
 			!row.bookingPaymentMethod
 		return eligible ? { ...status, devSimulateEnabled: true } : status
 	}
@@ -2777,10 +2772,7 @@ export class AppointmentsService {
 			})
 		}
 
-		if (
-			renMeetingSessionDevSimulateEnabled(row.sessionMode) &&
-			!row.bookingPaymentMethod
-		) {
+		if (renMeetingSessionDevSimulateEnabled(row.sessionMode) && !row.bookingPaymentMethod) {
 			return { integrationProcess: "easy_payment_link", brands: [] }
 		}
 
@@ -3510,8 +3502,7 @@ export class AppointmentsService {
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 		if (!renMeetingSessionDevSimulateEnabled(row.sessionMode)) {
 			throw new ORPCError("FORBIDDEN", {
-				message:
-					"Meeting payment simulation is only available for REN appointments in development",
+				message: "Meeting payment simulation is only available for REN appointments in development",
 			})
 		}
 		if (ctx.userId !== row.clientUserId) {
@@ -3591,12 +3582,7 @@ export class AppointmentsService {
 			row.clientUserId,
 			row.enpUserId
 		)
-		const shaped = this.shapeMeetingPaymentStatus(
-			appointmentId,
-			breakdown,
-			finalRow,
-			paymentCtx
-		)
+		const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalRow, paymentCtx)
 		return {
 			...this.withMeetingPaymentDevSimulateFlag(shaped, row),
 			paymentIntentId: finalRow.id,
