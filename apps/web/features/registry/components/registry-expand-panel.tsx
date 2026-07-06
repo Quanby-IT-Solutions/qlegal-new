@@ -9,6 +9,7 @@ import { IEN_ATTESTATION_ROLE_LABELS, type EnbAccessRequest } from "@repo/contra
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
@@ -54,11 +55,19 @@ function copyToClipboard(value: string, label: string) {
 	toast.success(`${label} copied`)
 }
 
-function DetailRow({ label, value }: { label: string; value: string }) {
+function DetailRow({
+	label,
+	value,
+	className,
+}: {
+	label: string
+	value: string
+	className?: string
+}) {
 	return (
-		<div className="min-w-0 space-y-0.5">
+		<div className={cn("min-w-0 space-y-0.5", className)}>
 			<p className="text-muted-foreground text-xs">{label}</p>
-			<p className="text-sm font-medium wrap-break-word">{value}</p>
+			<p className="text-sm leading-relaxed font-medium break-words">{value}</p>
 		</div>
 	)
 }
@@ -166,7 +175,7 @@ export function RegistryExpandPanel({
 		if (canProxyNotarizedPdf) {
 			setOpeningPdf(true)
 			try {
-				await openNotarizedPdfFromApiUrl(viewHref)
+				await openNotarizedPdfFromApiUrl(viewHref, { bypassCache: true })
 			} catch (e) {
 				toast.error(notarizedPdfOpenErrorMessage(e))
 			} finally {
@@ -183,7 +192,7 @@ export function RegistryExpandPanel({
 		if (canProxyNotarizedPdf) {
 			setOpeningPdf(true)
 			try {
-				await downloadNotarizedPdfFromApiUrl(downloadHref, downloadName)
+				await downloadNotarizedPdfFromApiUrl(downloadHref, downloadName, { bypassCache: true })
 			} catch (e) {
 				toast.error(notarizedPdfOpenErrorMessage(e))
 			} finally {
@@ -204,7 +213,7 @@ export function RegistryExpandPanel({
 	const canOpenPdf = canProxyNotarizedPdf || Boolean(storedUrl)
 
 	return (
-		<div className="bg-muted/20 w-full max-w-full min-w-0 space-y-4 p-4 sm:p-5">
+		<div className="bg-muted/20 w-full min-w-0 space-y-4 overflow-x-hidden p-4 sm:p-5">
 			{/* Header */}
 			<div className="min-w-0 space-y-2">
 				<div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -263,8 +272,9 @@ export function RegistryExpandPanel({
 				<DetailRow label="Fee" value={`₱${act.fee.toLocaleString()}`} />
 				{act.signingMode === "pre_signed" ? (
 					<DetailRow
+						className="sm:col-span-2 lg:col-span-3"
 						label="Signing mode"
-						value="Pre-signed — principal signed on the uploaded PDF; ENP applied the notarial seal in session."
+						value="Pre-signed — the principal signed the uploaded PDF before the session; the ENP applied the notarial seal during the session."
 					/>
 				) : null}
 			</div>
@@ -289,8 +299,8 @@ export function RegistryExpandPanel({
 										{IEN_ATTESTATION_ROLE_LABELS[att.role]} · {formatShortDate(att.confirmedAt)}
 									</p>
 								</div>
-								<div className="bg-background max-h-32 overflow-y-auto rounded-md border px-3 py-2">
-									<p className="text-xs leading-relaxed whitespace-pre-wrap">
+								<div className="bg-background max-h-32 overflow-x-hidden overflow-y-auto rounded-md border px-3 py-2">
+									<p className="text-xs leading-relaxed break-words whitespace-pre-wrap">
 										{att.acknowledgmentText}
 									</p>
 								</div>

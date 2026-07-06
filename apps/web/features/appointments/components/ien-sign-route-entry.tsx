@@ -124,6 +124,12 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const redirectAttemptedRef = React.useRef(false)
 	const presenceGateCompletedRef = React.useRef(false)
 
+	// Re-opening the ENP sign link should mint a fresh DocOnChain URL (stale locks caused login redirects).
+	React.useEffect(() => {
+		if (role !== "enp" || !documentFileId || typeof sessionStorage === "undefined") return
+		sessionStorage.removeItem(ienSignRedirectLockKey(appointmentId, documentFileId, role))
+	}, [appointmentId, documentFileId, role])
+
 	const notaryHasSigned = React.useMemo(() => {
 		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
 		const notary = signers?.find(s => s.role === "notary")

@@ -4,7 +4,7 @@ import type { Response as ExpressResponse } from "express"
 
 import { doconchainDevMockOnFailure, doconchainOrgEmailFallback, env } from "@/config/env.config"
 import {
-	isAcceptableSealedNotarizedPdf,
+	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
 	pdfHasBlankNotarialTemplateLines,
 	pdfHasQlegalFooterWithoutDoconchainSeal,
 	pdfLooksLikeDoconchainCertificateOfCompletion,
@@ -3088,7 +3088,7 @@ export class DoconchainAdapterService {
 		if (pdfLooksLikeDoconchainCertificateOfCompletion(buf)) return true
 		if (pdfHasBlankNotarialTemplateLines(buf)) return true
 		if (pdfHasQlegalFooterWithoutDoconchainSeal(buf)) return true
-		return !isAcceptableSealedNotarizedPdf(buf, true)
+		return looksLikePdfStrictlyMissingDoconchainNotarialSeal(buf)
 	}
 
 	/** Download sealed notarized PDF bytes (cache → project fast URL → optional vault in fast path). */

@@ -42,6 +42,7 @@ import {
 	isDoconchainPlotLinkRecreateWorthyError,
 	isDoconchainPlotWorkspaceUrlReady,
 	mintPresignedDoconchainAccessLink,
+	rawDoconchainPlotLinkIndicatesNonApiProject,
 } from "@/services/doconchain/generate-plot-link"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
@@ -121,6 +122,10 @@ type InPersonAppointmentSnapshot = {
 @Injectable()
 export class QuicksignService {
 	private readonly log = new Logger(QuicksignService.name)
+	private readonly plotLinkInflight = new Map<
+		string,
+		Promise<{ plotLink: string; projectUuid: string }>
+	>()
 
 	constructor(
 		private readonly files: FilesService,
@@ -1166,13 +1171,39 @@ export class QuicksignService {
 		await this.assertQsDocumentFile(row.documentFileObjectId, ctx.userId, subOrgIds)
 
 		const existingUuid = row.doconchainProjectUuid?.trim()
-		if (existingUuid) {
+		const enp = await this.loadEnpRow(ctx.userId)
+		if (existingUuid && row.plotCompletedAt) {
 			const [fresh] = await db
 				.select()
 				.from(quicksignProjects)
 				.where(eq(quicksignProjects.id, row.id))
 				.limit(1)
 			return this.shapeProject(fresh ?? row, signers)
+		}
+		if (existingUuid && row.status === "draft" && enp?.email) {
+			let apiReady = false
+			try {
+				apiReady = !(await this.quicksignDoconchainProjectNeedsPlotRecreate(
+					existingUuid,
+					enp.email
+				))
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.debug(
+					`DC api-integration check skipped for initiate quicksign=${id}: ${msg.slice(0, 120)}`
+				)
+			}
+			if (apiReady) {
+				const [fresh] = await db
+					.select()
+					.from(quicksignProjects)
+					.where(eq(quicksignProjects.id, row.id))
+					.limit(1)
+				return this.shapeProject(fresh ?? row, signers)
+			}
+			this.log.warn(
+				`Recreating non-API or legacy DC project on initiate quicksign=${id} uuid=…${existingUuid.slice(-12)}`
+			)
 		}
 
 		try {
@@ -1203,6 +1234,21 @@ export class QuicksignService {
 	}
 
 	async generatePlotLink(ctx: QlegalSessionContext | null, id: string) {
+		const inflight = this.plotLinkInflight.get(id)
+		if (inflight) return inflight
+
+		const work = this.runGeneratePlotLink(ctx, id)
+		this.plotLinkInflight.set(id, work)
+		try {
+			return await work
+		} finally {
+			if (this.plotLinkInflight.get(id) === work) {
+				this.plotLinkInflight.delete(id)
+			}
+		}
+	}
+
+	private async runGeneratePlotLink(ctx: QlegalSessionContext | null, id: string) {
 		ctx = await this.assertEnp(ctx)
 		await this.assertCommissionForNotarialActs(ctx)
 		const subOrgIds = await this.resolveSubOrgIds(ctx)
@@ -1247,26 +1293,46 @@ export class QuicksignService {
 			const maxPlotAttempts = 3
 
 			if (!row.plotCompletedAt) {
-				this.log.warn(
-					`Recreating draft DC project before first plot quicksign=${id} uuid=…${activeUuid.slice(-12)}`
-				)
-				activeUuid = await this.recreateDraftDoconchainProjectForQuicksign(
-					row,
-					ctx.userId,
-					subOrgIds,
-					"quicksign.recreateForPlot",
-					{
-						sessionMode: row.appointmentId ? undefined : "in_person",
-						preSignedEnpOnly: isPreSigned,
+				let needsRecreate = row.status === "pending_signatures"
+				try {
+					if (!needsRecreate) {
+						needsRecreate = await this.quicksignDoconchainProjectNeedsPlotRecreate(
+							activeUuid,
+							enp.email
+						)
 					}
-				)
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.debug(
+						`DC api-integration check skipped for plot quicksign=${id}: ${msg.slice(0, 120)}`
+					)
+				}
+
+				if (needsRecreate) {
+					this.log.warn(
+						`Recreating draft DC project before first plot quicksign=${id} uuid=…${activeUuid.slice(-12)}`
+					)
+					activeUuid = await this.recreateDraftDoconchainProjectForQuicksign(
+						row,
+						ctx.userId,
+						subOrgIds,
+						"quicksign.recreateForPlot",
+						{
+							sessionMode: row.appointmentId ? undefined : "in_person",
+							preSignedEnpOnly: isPreSigned,
+						}
+					)
+				}
 			}
 
 			let plotLink: string | undefined
 			for (let attempt = 0; attempt < maxPlotAttempts; attempt++) {
 				await ensurePlotSignersOnProject(activeUuid)
 				try {
-					plotLink = await mintPlotLink(activeUuid)
+					plotLink = finalizeDoconchainPlotLinkForClient(await mintPlotLink(activeUuid), enp.email)
+					if (!isDoconchainPlotWorkspaceUrlReady(plotLink, enp.email)) {
+						throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
+					}
 					break
 				} catch (firstErr) {
 					const firstMsg = firstErr instanceof Error ? firstErr.message : String(firstErr)
@@ -1290,14 +1356,6 @@ export class QuicksignService {
 			}
 			if (!plotLink) {
 				throw new Error("Could not mint DocOnChain plot link after recreating the signing project")
-			}
-
-			plotLink = finalizeDoconchainPlotLinkForClient(plotLink, enp.email)
-
-			if (!isDoconchainPlotWorkspaceUrlReady(plotLink, enp.email)) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR,
-				})
 			}
 
 			const sanitizedForLog = (() => {
@@ -1328,6 +1386,28 @@ export class QuicksignService {
 			const msg = e instanceof Error ? e.message : String(e)
 			throwQuicksign("INVALID_STATE", `Could not open DocOnChain plotter: ${msg.slice(0, 240)}`)
 		}
+	}
+
+	/** Recreate legacy/non-API DocOnChain rows only — skip when initiate already created an API project. */
+	private async quicksignDoconchainProjectNeedsPlotRecreate(
+		projectUuid: string,
+		enpEmail: string
+	): Promise<boolean> {
+		const token = await this.dc.getAccessToken(enpEmail, {
+			allowOrgFallback: false,
+			preferGenerated: true,
+		})
+		if (token.startsWith("mock_dc_token_")) return false
+
+		const apiIntegrated = await this.dc.readProjectApiIntegrationFlag({
+			token,
+			projectUuid,
+		})
+		if (apiIntegrated === false) return true
+		if (apiIntegrated === true) return false
+
+		const raw = await this.dc.getEditDraftProjectLink({ token, projectUuid })
+		return rawDoconchainPlotLinkIndicatesNonApiProject(raw)
 	}
 
 	private async recreateDraftDoconchainProjectForQuicksign(
