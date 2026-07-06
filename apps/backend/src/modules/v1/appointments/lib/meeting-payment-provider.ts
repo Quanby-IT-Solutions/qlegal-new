@@ -4,6 +4,8 @@ import { tlpeConfigured } from "@/services/tlpe/tlpe.client"
 import type { TlpeService } from "@/services/tlpe/tlpe.service"
 import { env } from "@/config/env.config"
 
+import { renMeetingSessionDevSimulateAllowed } from "./booking-quote-payment"
+
 export type MeetingPaymentProviderName = "hitpay" | "tlpe" | "visa_src"
 
 export function getMeetingPaymentProvider(): MeetingPaymentProviderName {
@@ -22,6 +24,19 @@ export function meetingPaymentProviderLabel(provider: MeetingPaymentProviderName
 	if (provider === "hitpay") return "HitPay"
 	if (provider === "visa_src") return "Visa Click to Pay"
 	return "AltPayNet TLPE"
+}
+
+/** True when explicit dev payment skip is enabled (development only). */
+export function meetingPaymentDevSkipConfigured(): boolean {
+	if (env.NODE_ENV !== "development") return false
+	return env.MEETING_PAYMENT_DEV_SKIP === "true"
+}
+
+/** Dev skip for REN in-session meeting payment only (remote/hybrid, not in-person IEN). */
+export function renMeetingSessionDevSimulateEnabled(
+	sessionMode: "remote" | "in_person" | "hybrid"
+): boolean {
+	return renMeetingSessionDevSimulateAllowed(sessionMode) && meetingPaymentDevSkipConfigured()
 }
 
 export interface MeetingProviderServices {

@@ -94,6 +94,8 @@ type FetchNotarizedPdfOptions = {
 	initialRetryDelayMs?: number
 	maxRetryDelayMs?: number
 	retryBackoff?: number
+	/** User-initiated View/Download — skip a stale in-session blob from before the seal published. */
+	bypassCache?: boolean
 }
 
 async function fetchNotarizedPdfBlobFromNetwork(
@@ -149,8 +151,10 @@ export async function fetchNotarizedPdfBlob(
 	url: string,
 	opts?: FetchNotarizedPdfOptions
 ): Promise<Blob> {
-	const cached = getCachedClientBlob(url)
-	if (cached) return cached
+	if (!opts?.bypassCache) {
+		const cached = getCachedClientBlob(url)
+		if (cached) return cached
+	}
 
 	let inFlight = inFlightByUrl.get(url)
 	if (!inFlight) {
@@ -162,7 +166,9 @@ export async function fetchNotarizedPdfBlob(
 
 	try {
 		const blob = await inFlight
-		setCachedClientBlob(url, blob)
+		if (!opts?.bypassCache) {
+			setCachedClientBlob(url, blob)
+		}
 		prefetchFailureUntil.delete(url)
 		return blob
 	} catch (e) {
@@ -180,12 +186,15 @@ export function openBlobPdfInNewTab(blobUrl: string): boolean {
 
 export async function openNotarizedPdfFromApiUrl(
 	url: string,
-	opts?: { cachedBlobUrl?: string | null; signal?: AbortSignal }
+	opts?: { cachedBlobUrl?: string | null; signal?: AbortSignal; bypassCache?: boolean }
 ): Promise<void> {
 	let blobUrl = opts?.cachedBlobUrl?.trim() || null
 	let ownedBlobUrl = false
 	if (!blobUrl) {
-		const blob = await fetchNotarizedPdfBlob(url, { signal: opts?.signal })
+		const blob = await fetchNotarizedPdfBlob(url, {
+			signal: opts?.signal,
+			bypassCache: opts?.bypassCache,
+		})
 		blobUrl = URL.createObjectURL(blob)
 		ownedBlobUrl = true
 	}

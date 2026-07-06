@@ -30,6 +30,30 @@ export function useQuicksignPlotting(projectId: string | null) {
 	const plotPollIntervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null)
 	const plotPopupWindowRef = React.useRef<Window | null>(null)
 	const plotPopupOpenedAtRef = React.useRef(0)
+	const plotRequestInFlightRef = React.useRef(false)
+
+	async function fetchPlotLinkWithRetry(): Promise<unknown> {
+		const maxAttempts = 2
+		let lastError: unknown
+
+		for (let attempt = 0; attempt < maxAttempts; attempt++) {
+			try {
+				return await (orpcClient as any).quicksign.generatePlotLink({
+					id: projectId,
+				})
+			} catch (e) {
+				lastError = e
+				const msg = getOrpcMutationErrorMessage(e, "")
+				const retryable =
+					attempt < maxAttempts - 1 &&
+					/DocOnChain|plot|signing project|API workspace|API-integrated/i.test(msg)
+				if (!retryable) throw e
+				await new Promise(resolve => setTimeout(resolve, 1200))
+			}
+		}
+
+		throw lastError
+	}
 
 	const clearPlotWatchers = React.useCallback(() => {
 		if (plotPollIntervalRef.current) {
@@ -60,16 +84,15 @@ export function useQuicksignPlotting(projectId: string | null) {
 	}, [clearPlotWatchers])
 
 	const openDoconchainPlotting = React.useCallback(async () => {
-		if (!projectId) return
+		if (!projectId || plotRequestInFlightRef.current) return
 
 		clearPlotWatchers()
 		plotMarkTriggeredRef.current = false
+		plotRequestInFlightRef.current = true
 		setIsPlottingPending(true)
 
 		try {
-			const data = (await (orpcClient as any).quicksign.generatePlotLink({
-				id: projectId,
-			})) as unknown
+			const data = (await fetchPlotLinkWithRetry()) as unknown
 
 			const link =
 				extractPlotLink(data) ??
@@ -112,6 +135,7 @@ export function useQuicksignPlotting(projectId: string | null) {
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not open signature plotting."))
 		} finally {
+			plotRequestInFlightRef.current = false
 			setIsPlottingPending(false)
 		}
 	}, [clearPlotWatchers, projectId, tryOpenPlotConfirmDialog])

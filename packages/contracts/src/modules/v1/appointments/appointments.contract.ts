@@ -248,6 +248,16 @@ export const appointmentsContract = {
 		.input(CreateMeetingPaymentInputSchema)
 		.output(CreateMeetingPaymentResultSchema),
 
+	simulateMeetingPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting-payment/simulate",
+			summary: "Dev only: mark REN meeting session payment as succeeded without a real charge",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(CreateMeetingPaymentResultSchema),
+
 	create: oc
 		.route({
 			method: "POST",

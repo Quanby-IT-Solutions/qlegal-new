@@ -82,6 +82,13 @@ const lazyIenAttestationService = () =>
 @Injectable()
 export class MeetingSignersService {
 	private readonly log = new Logger(MeetingSignersService.name)
+	/** Avoid blocking listMeetingDocumentSigners on DocOnChain when polls/refetches arrive in bursts. */
+	private readonly dcSignerSyncThrottleMs = 2_500
+	private readonly lastDcSignerSyncAt = new Map<string, number>()
+	private readonly plotLinkInflight = new Map<
+		string,
+		Promise<{ plotLink: string; projectUuid: string }>
+	>()
 
 	constructor(
 		private readonly dc: DoconchainAdapterService,
@@ -97,6 +104,33 @@ export class MeetingSignersService {
 		private readonly quicksign: QuicksignService,
 		private readonly meetingEnbSigning: MeetingEnbSigningService
 	) {}
+
+	private isDcSignerSyncThrottled(appointmentId: string, documentId: string): boolean {
+		const key = `${appointmentId}:${documentId}`
+		const last = this.lastDcSignerSyncAt.get(key) ?? 0
+		return Date.now() - last < this.dcSignerSyncThrottleMs
+	}
+
+	private markDcSignerSyncRan(appointmentId: string, documentId: string): void {
+		this.lastDcSignerSyncAt.set(`${appointmentId}:${documentId}`, Date.now())
+	}
+
+	private async meetingDoconchainProjectNeedsPlotRecreate(
+		projectUuid: string,
+		enpEmail: string
+	): Promise<boolean> {
+		const token = await this.dc.getAccessToken(enpEmail, {
+			allowOrgFallback: false,
+			preferGenerated: true,
+		})
+		if (token.startsWith("mock_dc_token_")) return false
+
+		const apiIntegrated = await this.dc.readProjectApiIntegrationFlag({
+			token,
+			projectUuid,
+		})
+		return apiIntegrated === false
+	}
 
 	private scheduleProgressiveEnbSync(appointmentId: string, documentFileObjectId: string) {
 		void this.meetingEnbSigning
@@ -426,9 +460,37 @@ export class MeetingSignersService {
 			: await isPreSignedMeetingDocument(apt.id, documentId)
 		const resolvedSigningMode = qs?.signingMode ?? (isPreSigned ? "pre_signed" : "live")
 		const projectUuid = qs?.doconchainProjectUuid?.trim()
-		if (projectUuid) {
+
+		const loadSignatureRows = () =>
+			db
+				.select({
+					signerUserId: meetingSignatureRequests.signerUserId,
+					signerRole: meetingSignatureRequests.signerRole,
+					signingOrder: meetingSignatureRequests.signingOrder,
+					status: meetingSignatureRequests.status,
+					signedAt: meetingSignatureRequests.signedAt,
+				})
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, apt.id),
+						eq(meetingSignatureRequests.documentFileObjectId, documentId)
+					)
+				)
+				.orderBy(asc(meetingSignatureRequests.signingOrder))
+
+		let rows = await loadSignatureRows()
+
+		const hasUnsigned = rows.some(r => r.status !== "signed")
+
+		if (
+			projectUuid &&
+			hasUnsigned &&
+			!this.isDcSignerSyncThrottled(apt.id, documentId)
+		) {
 			const enp = await this.loadEnpRow(apt.enpUserId)
 			if (enp?.email) {
+				this.markDcSignerSyncRan(apt.id, documentId)
 				await this.syncMeetingSignaturesFromDoconchain(
 					apt.id,
 					documentId,
@@ -436,6 +498,7 @@ export class MeetingSignersService {
 					enp.email,
 					apt.enpUserId
 				)
+				rows = await loadSignatureRows()
 				if (qs?.id && !isPreSigned) {
 					try {
 						await this.quicksign.sendSequentialIenInvitesIfDue(qs.id)
@@ -448,23 +511,6 @@ export class MeetingSignersService {
 				}
 			}
 		}
-
-		const rows = await db
-			.select({
-				signerUserId: meetingSignatureRequests.signerUserId,
-				signerRole: meetingSignatureRequests.signerRole,
-				signingOrder: meetingSignatureRequests.signingOrder,
-				status: meetingSignatureRequests.status,
-				signedAt: meetingSignatureRequests.signedAt,
-			})
-			.from(meetingSignatureRequests)
-			.where(
-				and(
-					eq(meetingSignatureRequests.appointmentId, apt.id),
-					eq(meetingSignatureRequests.documentFileObjectId, documentId)
-				)
-			)
-			.orderBy(asc(meetingSignatureRequests.signingOrder))
 
 		const userIds = rows.map(r => r.signerUserId)
 		const emails = await this.loadEmails(userIds)
@@ -719,6 +765,7 @@ export class MeetingSignersService {
 
 			if (anyNewlySigned) {
 				this.scheduleProgressiveEnbSync(appointmentId, documentFileId)
+				void this.emitMeetingSigningUpdated(appointmentId, documentFileId)
 			}
 
 			return isDoconchainProjectCompleted(details)
@@ -965,6 +1012,7 @@ export class MeetingSignersService {
 				const link = await mintPresignedDoconchainAccessLink(this.dc, {
 					projectUuid,
 					enpEmail: enp.email,
+					afterPlotComplete: Boolean(qs?.plotCompletedAt),
 				})
 				return { projectUuid, link, kind: "sign" }
 			}
@@ -1047,6 +1095,7 @@ export class MeetingSignersService {
 				const signLink = await mintPresignedDoconchainAccessLink(this.dc, {
 					projectUuid,
 					enpEmail: enp.email,
+					afterPlotComplete: Boolean(qs?.plotCompletedAt),
 				})
 				return { signLink }
 			}
@@ -1074,6 +1123,26 @@ export class MeetingSignersService {
 	}
 
 	async generateMeetingDocumentPlotLink(
+		ctx: QlegalSessionContext | null,
+		meetingId: string,
+		documentId: string
+	): Promise<MeetingDocumentPlotLinkResult> {
+		const inflightKey = `${meetingId}:${documentId}`
+		const inflight = this.plotLinkInflight.get(inflightKey)
+		if (inflight) return inflight
+
+		const work = this.runGenerateMeetingDocumentPlotLink(ctx, meetingId, documentId)
+		this.plotLinkInflight.set(inflightKey, work)
+		try {
+			return await work
+		} finally {
+			if (this.plotLinkInflight.get(inflightKey) === work) {
+				this.plotLinkInflight.delete(inflightKey)
+			}
+		}
+	}
+
+	private async runGenerateMeetingDocumentPlotLink(
 		ctx: QlegalSessionContext | null,
 		meetingId: string,
 		documentId: string
@@ -1147,23 +1216,44 @@ export class MeetingSignersService {
 			let activeUuid = projectUuid
 			const maxPlotAttempts = 3
 
-			// Fresh API-integrated project before first plot (presigned doc #2 and legacy rows).
+			// Fresh API-integrated project before first plot (legacy/non-API rows only).
 			if (qs && !qs.plotCompletedAt && qs.id) {
-				this.log.warn(
-					`Recreating draft DC project before first plot document=${documentId} uuid=…${activeUuid.slice(-12)}`
-				)
-				activeUuid = await this.recreateDraftDoconchainProjectForMeetingDocument({
-					apt,
-					documentId,
-					qsId: qs.id,
-				})
+				let needsRecreate = false
+				try {
+					needsRecreate = await this.meetingDoconchainProjectNeedsPlotRecreate(
+						activeUuid,
+						enp.email
+					)
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.debug(
+						`DC api-integration check skipped for plot document=${documentId}: ${msg.slice(0, 120)}`
+					)
+				}
+
+				if (needsRecreate) {
+					this.log.warn(
+						`Recreating draft DC project before first plot document=${documentId} uuid=…${activeUuid.slice(-12)}`
+					)
+					activeUuid = await this.recreateDraftDoconchainProjectForMeetingDocument({
+						apt,
+						documentId,
+						qsId: qs.id,
+					})
+				}
 			}
 
 			let plotLink: string | undefined
 			for (let attempt = 0; attempt < maxPlotAttempts; attempt++) {
 				await ensurePlotSignersOnProject(activeUuid)
 				try {
-					plotLink = await mintPlotLink(activeUuid)
+					plotLink = finalizeDoconchainPlotLinkForClient(
+						await mintPlotLink(activeUuid),
+						enp.email
+					)
+					if (!isDoconchainPlotWorkspaceUrlReady(plotLink, enp.email)) {
+						throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
+					}
 					break
 				} catch (firstErr) {
 					const firstMsg = firstErr instanceof Error ? firstErr.message : String(firstErr)
@@ -1182,12 +1272,6 @@ export class MeetingSignersService {
 			}
 			if (!plotLink) {
 				throw new Error("Could not mint DocOnChain plot link after recreating the signing project")
-			}
-
-			plotLink = finalizeDoconchainPlotLinkForClient(plotLink, enp.email)
-
-			if (!isDoconchainPlotWorkspaceUrlReady(plotLink, enp.email)) {
-				throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
 			}
 
 			const sanitizedForLog = (() => {
@@ -1394,6 +1478,7 @@ export class MeetingSignersService {
 			}
 		}
 
+		this.markDcSignerSyncRan(apt.id, documentId)
 		await this.emitMeetingSigningUpdated(apt.id, documentId)
 		this.scheduleProgressiveEnbSync(apt.id, documentId)
 

@@ -22,7 +22,7 @@ import {
 	useListQuicksignIenAttestationsQuery,
 	useRecordQuicksignIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
-import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
+import { useListMeetingDocumentSignersQuery, useMeetingSigningUpdatedSync } from "@/features/appointments/api/meeting.hooks"
 import {
 	clearEnpSignPending,
 	useIenEnpSignCompletion,
@@ -33,6 +33,7 @@ import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/mee
 
 import {
 	useFinalizeQuicksignMutation,
+	useInitiateQuicksignSigningMutation,
 	useQuicksignProjectQuery,
 	useSetQuicksignWitnessesMutation,
 } from "../api/quicksign.hooks"
@@ -138,6 +139,7 @@ export function IenReviewDocumentCard({
 
 	const projectQ = useQuicksignProjectQuery(projectId)
 	const project = projectQ.data as QuicksignProject | undefined
+	const initiateSigning = useInitiateQuicksignSigningMutation()
 	const plotting = useQuicksignPlotting(projectId)
 	const finalizeMeeting = useFinalizeQuicksignMutation()
 	const setWitnessesMutation = useSetQuicksignWitnessesMutation()
@@ -192,6 +194,16 @@ export function IenReviewDocumentCard({
 		}
 	)
 	const meetingSigners = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
+
+	const onSigningStatusChange = React.useCallback(() => {
+		void projectQ.refetch()
+		onStatusChange?.()
+	}, [onStatusChange, projectQ])
+
+	useMeetingSigningUpdatedSync(appointmentId ?? undefined, documentFileId ?? undefined, {
+		enabled: linksSent && Boolean(appointmentId && documentFileId),
+		onUpdated: onSigningStatusChange,
+	})
 
 	const meetingPrincipal = meetingSigners?.signers.find(s => s.role === "principal")
 	const meetingNotary = meetingSigners?.signers.find(s => s.role === "notary")
@@ -391,9 +403,31 @@ export function IenReviewDocumentCard({
 	])
 
 	const signerSignedAtByEmail = React.useMemo(() => {
-		const rows = project?.signatories ?? []
-		return new Map(rows.map(s => [s.email.toLowerCase(), s.signedAt] as const))
-	}, [project?.signatories])
+		const map = new Map<string, string | null>()
+		for (const s of project?.signatories ?? []) {
+			map.set(s.email.toLowerCase(), s.signedAt ?? null)
+		}
+		for (const s of meetingSigners?.signers ?? []) {
+			if (s.status !== "signed") continue
+			const email = s.email.trim().toLowerCase()
+			if (!email) continue
+			map.set(email, s.signedAt ?? map.get(email) ?? new Date().toISOString())
+		}
+		return map
+	}, [meetingSigners?.signers, project?.signatories])
+
+	function isSignerLinkSigned(link: DocumentSignerLink): boolean {
+		const email =
+			link.key === "principal"
+				? (principal.email || "").toLowerCase()
+				: link.key.replace(/^witness-/, "").toLowerCase()
+		if (signerSignedAtByEmail.get(email)) return true
+		const meetingRole = link.role === "principal" ? "principal" : "witness"
+		const meetingSigner = meetingSigners?.signers.find(
+			s => s.role === meetingRole && s.email.trim().toLowerCase() === email
+		)
+		return meetingSigner?.status === "signed" || Boolean(meetingSigner?.signedAt)
+	}
 
 	async function handleSaveWitnesses() {
 		if (!witnessesFormValid(witnesses)) {
@@ -534,6 +568,20 @@ export function IenReviewDocumentCard({
 			clearEnpSignPending(appointmentId, documentFileId)
 			enpSignCompletion.setSignConfirmOpen(false)
 		}
+		if (!project?.doconchainProjectUuid?.trim()) {
+			try {
+				await initiateSigning.mutateAsync(projectId)
+				await projectQ.refetch()
+			} catch (e) {
+				toast.error(
+					getOrpcMutationErrorMessage(
+						e,
+						"Could not prepare the signing project for this document. Use Initiate Signing Process first."
+					)
+				)
+				return
+			}
+		}
 		await plotting.handlePlotClick()
 	}
 
@@ -546,7 +594,10 @@ export function IenReviewDocumentCard({
 	}
 
 	const sendLoading =
-		finalizeMeeting.isPending || recordEnpAttestation.isPending || setWitnessesMutation.isPending
+		finalizeMeeting.isPending ||
+		recordEnpAttestation.isPending ||
+		setWitnessesMutation.isPending ||
+		initiateSigning.isPending
 
 	React.useEffect(() => {
 		// Pre-signed: after plotting completes, immediately create the session so the ENP can sign & seal.
@@ -738,12 +789,7 @@ export function IenReviewDocumentCard({
 						{signerLinks.map(link => (
 							<div key={link.key} className="space-y-1.5">
 								{(() => {
-									const signedAt = signerSignedAtByEmail.get(
-										link.key === "principal"
-											? (principal.email || "").toLowerCase()
-											: link.key.replace(/^witness-/, "").toLowerCase()
-									)
-									const signed = Boolean(signedAt)
+									const signed = isSignerLinkSigned(link)
 
 									if (signed) {
 										return (
