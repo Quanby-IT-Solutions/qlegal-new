@@ -1429,7 +1429,6 @@ export class QuicksignService {
 		}
 	}
 
-
 	private async recreateDraftDoconchainProjectForQuicksign(
 		row: ProjectRow,
 		enpUserId: string,
