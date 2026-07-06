@@ -2,6 +2,7 @@ import Link from "next/link"
 
 import { Logo } from "@/core/components/logo"
 import { getSession } from "@/services/better-auth/auth-server"
+import { SiteChrome } from "@/features/navigation/components/site-chrome"
 import { SiteNavServer } from "@/features/navigation/components/site-nav-server"
 
 export default async function AuthLayout({
@@ -13,7 +14,11 @@ export default async function AuthLayout({
 	const year = new Date().getFullYear()
 
 	if (session) {
-		return <SiteNavServer>{children}</SiteNavServer>
+		return (
+			<SiteChrome>
+				<SiteNavServer>{children}</SiteNavServer>
+			</SiteChrome>
+		)
 	}
 
 	return (
