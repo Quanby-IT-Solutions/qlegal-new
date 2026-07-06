@@ -93,7 +93,7 @@ export function SignedDocumentActions({
 	async function handleViewNotarizedPdf() {
 		setOpening(true)
 		try {
-			await openNotarizedPdfFromApiUrl(notarizedViewHref)
+			await openNotarizedPdfFromApiUrl(notarizedViewHref, { bypassCache: true })
 		} catch (e) {
 			toast.error(notarizedPdfOpenErrorMessage(e))
 		} finally {
@@ -104,7 +104,9 @@ export function SignedDocumentActions({
 	async function handleDownloadNotarizedPdf() {
 		setOpening(true)
 		try {
-			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName)
+			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName, {
+				bypassCache: true,
+			})
 		} catch (e) {
 			toast.error(notarizedPdfOpenErrorMessage(e))
 		} finally {

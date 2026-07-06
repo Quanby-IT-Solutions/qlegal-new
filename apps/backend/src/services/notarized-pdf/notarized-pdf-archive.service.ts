@@ -34,6 +34,7 @@ import {
 	pdfHasNotarialBookFooterStamp,
 	pdfHasQlegalFooterWithoutDoconchainSeal,
 	pdfLooksLikeDoconchainCertificateOfCompletion,
+	pdfApproxPageCount,
 } from "@/utils/doconchain-sealed-pdf-heuristic"
 import { stampNotarialBookFooterOnPdf } from "@/utils/stamp-enb-entry-on-notarized-pdf"
 
@@ -554,6 +555,21 @@ export class NotarizedPdfArchiveService {
 			}
 		}
 
+		const [enp] = await db
+			.select({ email: users.email })
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(eq(enpProfiles.userId, row.enpUserId))
+			.limit(1)
+		if (enp?.email?.trim()) {
+			const tokens = await this.listDoconchainTokenCandidates(enp.email)
+			for (const token of tokens) {
+				if (await this.dc.isVaultNotarizedFilePublished({ token, projectUuid })) {
+					return true
+				}
+			}
+		}
+
 		const resolved = await this.resolveNotarizedPdfBytes(row, projectUuid, {
 			requireReadableSeal,
 		})
@@ -639,15 +655,19 @@ export class NotarizedPdfArchiveService {
 	/** DocOnChain `Document Completed` — not audit certificate or sign-only interim copy. */
 	private isCompletedNotarizedPdfBytes(
 		bytes: Buffer | null | undefined,
-		_opts?: { requireReadableSeal?: boolean }
+		opts?: { requireReadableSeal?: boolean }
 	): bytes is Buffer {
 		if (!this.isValidPdfBuffer(bytes)) return false
 		if (pdfLooksLikeDoconchainCertificateOfCompletion(bytes)) return false
 		if (pdfHasDoconchainNotarialSeal(bytes)) return true
 		if (pdfHasBlankNotarialTemplateLines(bytes)) return false
 		if (pdfHasQlegalFooterWithoutDoconchainSeal(bytes)) return false
-		// Seal text may live in compressed PDF streams (latin1 scan misses it). Trust Document
-		// Completed bytes once interim-template / certificate heuristics pass (dc adapter filters sign-only).
+		if (opts?.requireReadableSeal) {
+			// Sign-only copies stay single-page; sealed exports usually add a certification page.
+			if (pdfApproxPageCount(bytes) > 1) return true
+			return false
+		}
+		// Background archive: seal text may live in compressed streams (latin1 scan misses it).
 		return isAcceptableSealedNotarizedPdf(bytes, true)
 	}
 
