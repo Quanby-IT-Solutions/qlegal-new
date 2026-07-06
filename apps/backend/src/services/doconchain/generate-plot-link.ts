@@ -94,6 +94,40 @@ export function rawDoconchainPlotLinkIndicatesNonApiProject(rawLink: string): bo
 	}
 }
 
+/**
+ * Whether a persisted DocOnChain project must be recreated before plotting.
+ * `is_api_integration=true` alone is not enough — doc 2+ often still mints signer UI URLs
+ * (`signer_role=Signer` without `user_type` / `rm=true`, or wrong `email=`).
+ */
+export async function doconchainProjectPlotLinkNeedsRecreate(
+	dc: DoconchainAdapterService,
+	args: { projectUuid: string; enpEmail: string }
+): Promise<boolean> {
+	const enpEmail = args.enpEmail.trim()
+	const projectUuid = args.projectUuid.trim()
+	if (!enpEmail || !projectUuid) return true
+
+	const token = await dc.getAccessToken(enpEmail, {
+		allowOrgFallback: false,
+		preferGenerated: true,
+	})
+	if (token.startsWith("mock_dc_token_")) return false
+
+	const apiIntegrated = await dc.readProjectApiIntegrationFlag({ token, projectUuid })
+	if (apiIntegrated === false) return true
+
+	try {
+		const raw = await dc.getEditDraftProjectLink({ token, projectUuid })
+		if (rawDoconchainPlotLinkIndicatesNonApiProject(raw)) return true
+		if (isDoconchainShortPlotLink(raw)) return false
+
+		const normalized = normalizeDoconchainPlotLink(raw)
+		return !isDoconchainPlotWorkspaceUrlReady(normalized, enpEmail)
+	} catch {
+		return true
+	}
+}
+
 export const DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR =
 	"DocOnChain project is not API-integrated (plot link missing ENTERPRISE_API workspace). Recreate the signing project."
 
@@ -253,6 +287,8 @@ export async function mintPresignedDoconchainAccessLink(
 	args: {
 		projectUuid: string
 		enpEmail: string
+		/** After plot complete, prefer per-signer sign link — edit-draft often opens DC login until DC catches up. */
+		afterPlotComplete?: boolean
 	}
 ): Promise<string> {
 	const ownerEmail = args.enpEmail.trim()
@@ -272,27 +308,44 @@ export async function mintPresignedDoconchainAccessLink(
 		return finalizeDoconchainPlotLinkForClient(link, ownerEmail)
 	}
 
+	const mintSignLink = async (token: string): Promise<string> => {
+		const link = normalizeDoconchainPlotLink(
+			await dc.getSignLink({
+				token,
+				projectUuid: args.projectUuid,
+				email: ownerEmail,
+			})
+		)
+		assertDoconchainEditDraftPlotLink(link, ownerEmail)
+		return finalizeAccessLink(link)
+	}
+
+	const mintEditDraftLink = async (token: string): Promise<string> => {
+		const link = normalizeDoconchainPlotLink(
+			await dc.getEditDraftProjectLink({
+				token,
+				projectUuid: args.projectUuid,
+			})
+		)
+		assertDoconchainEditDraftPlotLink(link, ownerEmail)
+		return finalizeAccessLink(link)
+	}
+
 	const mintAccessLink = async (token: string): Promise<string> => {
+		if (args.afterPlotComplete) {
+			try {
+				return await mintSignLink(token)
+			} catch {
+				// Fall back to edit-draft when sign link is not ready yet.
+				return mintEditDraftLink(token)
+			}
+		}
+
 		try {
-			const link = normalizeDoconchainPlotLink(
-				await dc.getEditDraftProjectLink({
-					token,
-					projectUuid: args.projectUuid,
-				})
-			)
-			assertDoconchainEditDraftPlotLink(link, ownerEmail)
-			return finalizeAccessLink(link)
+			return await mintEditDraftLink(token)
 		} catch {
 			// After plotting, DC may reject edit-draft links (401) — use per-signer seal URL instead.
-			const link = normalizeDoconchainPlotLink(
-				await dc.getSignLink({
-					token,
-					projectUuid: args.projectUuid,
-					email: ownerEmail,
-				})
-			)
-			assertDoconchainEditDraftPlotLink(link, ownerEmail)
-			return finalizeAccessLink(link)
+			return mintSignLink(token)
 		}
 	}
 

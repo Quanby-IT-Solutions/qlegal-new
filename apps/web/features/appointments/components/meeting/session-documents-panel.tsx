@@ -62,11 +62,12 @@ import {
 import { formatMeetingDocumentType } from "@/features/appointments/lib/meeting-document-types"
 import {
 	downloadNotarizedPdfFromApiUrl,
+	invalidateNotarizedPdfClientCache,
 	notarizedPdfOpenErrorMessage,
 	openNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
-import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
 import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
+import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { env } from "@/env"
 
@@ -488,9 +489,11 @@ function DocumentInstrumentCard({
 		(signersResult?.totalCount !== undefined &&
 			signersResult.totalCount > 0 &&
 			signersResult.signedCount === signersResult.totalCount)
-	const { viewPreparing } = useNotarizedViewReadyDelay(
-		signingComplete && (!isPreSigned || hasDoconchainProject)
-	)
+	const notarizedPdfReady = signersResult?.notarizedPdfReady === true
+	const waitForSealedPdf =
+		signingComplete && (!isPreSigned || hasDoconchainProject) && !notarizedPdfReady
+	const { viewReady: sealDelayElapsed } = useNotarizedViewReadyDelay(waitForSealedPdf)
+	const viewPreparing = waitForSealedPdf && !sealDelayElapsed
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -500,6 +503,12 @@ function DocumentInstrumentCard({
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
 	const typeLabel = formatMeetingDocumentType(attachment.documentType)
 	const sizeText = formatBytes(attachment.sizeBytes)
+
+	React.useEffect(() => {
+		if (signingComplete && (!isPreSigned || hasDoconchainProject)) {
+			invalidateNotarizedPdfClientCache(notarizedPdfBase)
+		}
+	}, [signingComplete, isPreSigned, hasDoconchainProject, notarizedPdfBase])
 
 	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
 	const notarizedActionsBusy = notarizedPdfOpening || viewPreparing
@@ -604,7 +613,7 @@ function DocumentInstrumentCard({
 	async function handleViewNotarizedPdf() {
 		setNotarizedPdfOpening(true)
 		try {
-			await openNotarizedPdfFromApiUrl(notarizedViewHref)
+			await openNotarizedPdfFromApiUrl(notarizedViewHref, { bypassCache: true })
 		} catch (e) {
 			toast.error(notarizedPdfOpenErrorMessage(e))
 		} finally {
@@ -615,7 +624,9 @@ function DocumentInstrumentCard({
 	async function handleDownloadNotarizedPdf() {
 		setNotarizedPdfOpening(true)
 		try {
-			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName)
+			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName, {
+				bypassCache: true,
+			})
 		} catch (e) {
 			toast.error(notarizedPdfOpenErrorMessage(e))
 		} finally {

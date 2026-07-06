@@ -242,6 +242,15 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.simulateMeetingPayment)
+	async simulateMeetingPayment(@Session() session: UserSession) {
+		return implement(v1.appointment.simulateMeetingPayment).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.simulateMeetingPayment(qlegal, String(input.id))
+		})
+	}
+
 	@Implement(v1.appointment.create)
 	async create(@Session() session: UserSession) {
 		return implement(v1.appointment.create).handler(async ({ input, context }) => {

@@ -43,21 +43,20 @@ export const WIZARD_STEPS: { key: WizardStep; label: string; number: number }[] 
 	{ key: "create_meeting", label: "Create Meeting", number: 4 },
 ]
 
-/** IEN QuickSign from an approved document review — principal is preset; witnesses are per document. */
+/** Live IEN from document review — plot panel handles witnesses per document (1 or more files). */
+export const IEN_REVIEW_LIVE_WIZARD_STEPS: { key: WizardStep; label: string; number: number }[] = [
+	{ key: "plot_fields", label: "Plot signatures", number: 1 },
+	{ key: "create_meeting", label: "Send for signing", number: 2 },
+]
+
+/** @deprecated Use IEN_REVIEW_LIVE_WIZARD_STEPS — kept for imports/tests. */
+export const IEN_REVIEW_MULTI_DOC_LIVE_WIZARD_STEPS = IEN_REVIEW_LIVE_WIZARD_STEPS
+
+/** @deprecated Live IEN review no longer uses a separate assign_signer step. */
 export const IEN_REVIEW_WIZARD_STEPS: { key: WizardStep; label: string; number: number }[] = [
 	{ key: "assign_signer", label: "Add witnesses", number: 1 },
 	{ key: "plot_fields", label: "Plot signatures", number: 2 },
 	{ key: "create_meeting", label: "Send for signing", number: 3 },
-]
-
-/** Multi-doc live IEN: principal is preset at review; witnesses are per document on the plot panel. */
-export const IEN_REVIEW_MULTI_DOC_LIVE_WIZARD_STEPS: {
-	key: WizardStep
-	label: string
-	number: number
-}[] = [
-	{ key: "plot_fields", label: "Plot signatures", number: 1 },
-	{ key: "create_meeting", label: "Send for signing", number: 2 },
 ]
 
 /** IEN pre-signed: principal signed on upload; ENP plots and signs in DocOnChain. */
@@ -67,15 +66,10 @@ export const IEN_REVIEW_PRE_SIGNED_WIZARD_STEPS: {
 	number: number
 }[] = [{ key: "plot_fields", label: "Notarize (pre-signed)", number: 1 }]
 
-export function wizardStepsForFlow(
-	ienFromReview: boolean,
-	signingMode: SigningMode = "live",
-	multiDocReview = false
-) {
+export function wizardStepsForFlow(ienFromReview: boolean, signingMode: SigningMode = "live") {
 	if (!ienFromReview) return WIZARD_STEPS
 	if (signingMode === "pre_signed") return IEN_REVIEW_PRE_SIGNED_WIZARD_STEPS
-	if (multiDocReview) return IEN_REVIEW_MULTI_DOC_LIVE_WIZARD_STEPS
-	return IEN_REVIEW_WIZARD_STEPS
+	return IEN_REVIEW_LIVE_WIZARD_STEPS
 }
 
 export interface UploadPayload {

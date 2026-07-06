@@ -305,6 +305,8 @@ export const MeetingPaymentStatusSchema = z.object({
 	paidWithSavedPaymentCreditPhp: z.number().int().nonnegative().nullable().optional(),
 	/** Set when fees were committed as cash at quote acceptance. */
 	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
+	/** True when dev payment simulation (skip real charge) is available for REN session fees. */
+	devSimulateEnabled: z.boolean().optional(),
 })
 
 export const CreateMeetingPaymentResultSchema = MeetingPaymentStatusSchema.extend({

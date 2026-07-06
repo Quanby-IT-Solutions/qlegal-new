@@ -19,11 +19,15 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc } from "@/services/orpc/client"
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
-import { usePrepareReviewQuicksignSigningMutation } from "@/features/document-review/api/document-review.hooks"
+import {
+	useDocumentReviewRequestQuery,
+	usePrepareReviewQuicksignSigningMutation,
+} from "@/features/document-review/api/document-review.hooks"
 
 import {
 	useInitiateQuicksignSigningMutation,
 	useQuicksignProjectQuery,
+	useQuicksignProjectsQuery,
 } from "../api/quicksign.hooks"
 import { useQuicksignPlotting } from "../api/use-quicksign-plotting"
 import type { MeetingPayload, NotarizationType, SignerPayload } from "../lib/fixtures"
@@ -101,6 +105,10 @@ export function StepPlotFields({
 	const initiateSigning = useInitiateQuicksignSigningMutation()
 	const prepareSigning = usePrepareReviewQuicksignSigningMutation()
 	const projectQ = useQuicksignProjectQuery(projectId)
+	const reviewDetailQ = useDocumentReviewRequestQuery(reviewQueue?.reviewRequestId)
+	const projectsQ = useQuicksignProjectsQuery({
+		enabled: Boolean(reviewQueue && reviewQueue.totalDocuments > 1),
+	})
 
 	const isReviewQueueFlow = ienFromReview || Boolean(reviewQueue)
 	const multiDocReview = Boolean(reviewQueue && reviewQueue.totalDocuments > 1)
@@ -108,6 +116,43 @@ export function StepPlotFields({
 	const projectStatus = (projectQ.data as QuicksignProject | undefined)?.status
 	const projectUuid = (projectQ.data as QuicksignProject | undefined)?.doconchainProjectUuid
 	const projectLoaded = projectQ.isSuccess
+
+	const allReviewDocumentsPlotReady = React.useMemo(() => {
+		const files = reviewDetailQ.data?.files
+		if (!multiDocReview || !files?.length) return false
+		const projectById = new Map(
+			((projectsQ.data ?? []) as QuicksignProject[]).map(project => [project.id, project])
+		)
+		const sorted = [...files].sort((a, b) => a.sortOrder - b.sortOrder)
+		return sorted.every(file => {
+			const qsId = file.quicksignProjectId?.trim()
+			if (!qsId) return false
+			const project = projectById.get(qsId)
+			if (!project) return false
+			if (project.plotCompletedAt || project.appointmentId) return true
+			return Boolean(project.doconchainProjectUuid?.trim()) && project.status === "draft"
+		})
+	}, [multiDocReview, projectsQ.data, reviewDetailQ.data])
+
+	React.useEffect(() => {
+		if (!reviewQueue?.reviewRequestId || typeof sessionStorage === "undefined") return
+		if (!multiDocReview) return
+		if (!reviewDetailQ.isSuccess || !projectsQ.isSuccess) return
+		const key = reviewInitiatedStorageKey(reviewQueue.reviewRequestId)
+		if (allReviewDocumentsPlotReady) {
+			sessionStorage.setItem(key, "1")
+			setAllReviewInitiated(true)
+			return
+		}
+		sessionStorage.removeItem(key)
+		setAllReviewInitiated(false)
+	}, [
+		allReviewDocumentsPlotReady,
+		multiDocReview,
+		projectsQ.isSuccess,
+		reviewDetailQ.isSuccess,
+		reviewQueue?.reviewRequestId,
+	])
 
 	const needsInitiate =
 		isReviewQueueFlow &&
@@ -119,14 +164,14 @@ export function StepPlotFields({
 	const signingProjectReady =
 		!isReviewQueueFlow ||
 		Boolean(plotCompletedAt) ||
-		allReviewInitiated ||
+		(multiDocReview ? allReviewDocumentsPlotReady : allReviewInitiated) ||
 		(projectLoaded && projectStatus === "draft" && Boolean(projectUuid?.trim()))
 
 	const showReviewDocumentsPanel =
 		Boolean(reviewQueue) &&
 		signingProjectReady &&
 		!needsInitiate &&
-		(multiDocReview || isPreSignedReview)
+		(signingMode === "live" || isPreSignedReview)
 
 	const initiateLoading = initiateSigning.isPending || prepareSigning.isPending
 	const plotLoading = plotting.isPlottingPending
@@ -153,6 +198,9 @@ export function StepPlotFields({
 				if (result.allReady) {
 					sessionStorage.setItem(reviewInitiatedStorageKey(reviewQueue.reviewRequestId), "1")
 					setAllReviewInitiated(true)
+				} else if (multiDocReview) {
+					sessionStorage.removeItem(reviewInitiatedStorageKey(reviewQueue.reviewRequestId))
+					setAllReviewInitiated(false)
 				}
 				if (multiDocReview) {
 					if (result.initiatedCount > 0 || result.bootstrappedCount > 0 || result.allReady) {
@@ -307,9 +355,11 @@ export function StepPlotFields({
 					) : (
 						<>
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								{ienFromReview
-									? "Witnesses for this document were saved on the previous step. "
-									: null}
+								{ienFromReview && signingMode === "live"
+									? "Add witnesses for this document below if required, then plot and send signing links. "
+									: ienFromReview
+										? "Witnesses for this document were saved on the previous step. "
+										: null}
 								The document and signers were set up when the client accepted the quote.
 								{needsInitiate
 									? multiDocReview

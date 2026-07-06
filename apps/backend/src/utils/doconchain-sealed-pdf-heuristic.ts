@@ -87,6 +87,13 @@ export function pdfHasNotarialBookFooterStamp(pdf: Buffer): boolean {
 	return pdfBinarySample(pdf).includes(QLEGAL_NOTARIAL_BOOK_FOOTER_MARKER)
 }
 
+/** Rough page count from PDF object markers (good enough to detect appended certification pages). */
+export function pdfApproxPageCount(pdf: Buffer): number {
+	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return 0
+	const matches = pdfBinarySample(pdf).match(/\/Type\s*\/Page\b/g)
+	return matches?.length ?? 0
+}
+
 /** True when bytes are DocOnChain's Certificate of Completion (audit trail), not the notarized file. */
 export function pdfLooksLikeDoconchainCertificateOfCompletion(pdf: Buffer): boolean {
 	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return false
@@ -131,7 +138,10 @@ export function looksLikePdfMissingDoconchainNotarialSeal(
 	return true
 }
 
-/** Strict check for S3 archive — skip storing obvious interim template PDFs. */
+/** Strict check for S3 archive — only reject obvious interim template PDFs (blank credential lines). */
 export function looksLikePdfStrictlyMissingDoconchainNotarialSeal(pdf: Buffer): boolean {
-	return looksLikePdfMissingDoconchainNotarialSeal(pdf, { strict: true })
+	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return true
+	const sample = pdfBinarySample(pdf)
+	if (hasDoconchainNotarialSealBlock(sample)) return false
+	return hasBlankNotarialTemplateLines(sample)
 }

@@ -123,6 +123,7 @@ import {
 	getMeetingPaymentProvider,
 	isMeetingPaymentProviderConfigured,
 	meetingPaymentProviderLabel,
+	renMeetingSessionDevSimulateEnabled,
 	type MeetingPaymentProviderName,
 } from "./lib/meeting-payment-provider"
 import {
@@ -2640,6 +2641,17 @@ export class AppointmentsService {
 		this.emitMeetingPaymentRefresh(appointmentId, clientUserId, enpUserId)
 	}
 
+	private withMeetingPaymentDevSimulateFlag(
+		status: MeetingPaymentStatus,
+		row: Pick<typeof appointments.$inferSelect, "sessionMode" | "status" | "bookingPaymentMethod">
+	): MeetingPaymentStatus {
+		const eligible =
+			renMeetingSessionDevSimulateEnabled(row.sessionMode) &&
+			(row.status === "quote_sent" || row.status === "in_session" || row.status === "confirmed") &&
+			!row.bookingPaymentMethod
+		return eligible ? { ...status, devSimulateEnabled: true } : status
+	}
+
 	async getMeetingPaymentStatus(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
@@ -2671,8 +2683,10 @@ export class AppointmentsService {
 				paymentBrandLabel,
 				row.bookingPaymentMethod
 			)
+			const wrap = (status: MeetingPaymentStatus) =>
+				this.withMeetingPaymentDevSimulateFlag(status, row)
 			if (succeeded) {
-				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, paymentCtx)
+				return wrap(this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, paymentCtx))
 			}
 			if (active) {
 				const synced = await this.trySyncMeetingPaymentFromRemote(active, {
@@ -2680,9 +2694,9 @@ export class AppointmentsService {
 					enpUserId: row.enpUserId,
 				})
 				const intent = synced ?? active
-				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
+				return wrap(this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx))
 			}
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx)
+			return wrap(this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx))
 		} catch (e) {
 			if (e instanceof ORPCError) throw e
 			const message = e instanceof Error ? e.message : String(e)
@@ -2706,6 +2720,7 @@ export class AppointmentsService {
 			.select({
 				clientUserId: appointments.clientUserId,
 				status: appointments.status,
+				sessionMode: appointments.sessionMode,
 				bookingPaymentMethod: appointments.bookingPaymentMethod,
 			})
 			.from(appointments)
@@ -2728,6 +2743,10 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Payment brands are only available before or during the meeting",
 			})
+		}
+
+		if (renMeetingSessionDevSimulateEnabled(row.sessionMode) && !row.bookingPaymentMethod) {
+			return { integrationProcess: "easy_payment_link", brands: [] }
 		}
 
 		const provider = getMeetingPaymentProvider()
@@ -2778,7 +2797,7 @@ export class AppointmentsService {
 		const status = await this.getSessionFeePaymentStatusForRow(row, paymentOptionCode, {
 			syncFromRemote,
 		})
-		return status
+		return this.withMeetingPaymentDevSimulateFlag(status, row)
 	}
 
 	async listBookingQuotePaymentBrands(
@@ -2788,7 +2807,12 @@ export class AppointmentsService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const [row] = await db
-			.select({ clientUserId: appointments.clientUserId, status: appointments.status })
+			.select({
+				clientUserId: appointments.clientUserId,
+				status: appointments.status,
+				sessionMode: appointments.sessionMode,
+				bookingPaymentMethod: appointments.bookingPaymentMethod,
+			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
@@ -2804,6 +2828,10 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Payment brands are only available while a quote is open",
 			})
+		}
+
+		if (renMeetingSessionDevSimulateEnabled(row.sessionMode) && !row.bookingPaymentMethod) {
+			return { integrationProcess: "easy_payment_link", brands: [] }
 		}
 
 		const provider = getMeetingPaymentProvider()
@@ -3605,6 +3633,109 @@ export class AppointmentsService {
 			statusErrorMessage:
 				"Payment is only available for legacy appointments before or during the meeting",
 		})
+	}
+
+	async simulateMeetingPayment(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<CreateMeetingPaymentResult> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (!renMeetingSessionDevSimulateEnabled(row.sessionMode)) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Meeting payment simulation is only available for REN appointments in development",
+			})
+		}
+		if (ctx.userId !== row.clientUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client for this appointment can simulate meeting payment",
+			})
+		}
+		if (row.bookingPaymentMethod) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Session fees were paid when you accepted the booking quote",
+			})
+		}
+		if (row.status !== "in_session" && row.status !== "confirmed" && row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Payment simulation is only available while a quote is open or during the meeting",
+			})
+		}
+
+		const paymentCtx = this.meetingPaymentShapeContext(row)
+		const { breakdown } = await this.resolveMeetingPaymentFees(
+			appointmentId,
+			null,
+			row.bookingPaymentMethod
+		)
+		if (breakdown.notarialFeePhp <= 0) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "No session fees are set for this meeting",
+			})
+		}
+
+		const existingPaid = await this.findSucceededMeetingPaymentIntent(appointmentId)
+		if (existingPaid) {
+			const shaped = this.shapeMeetingPaymentStatus(
+				appointmentId,
+				breakdown,
+				existingPaid,
+				paymentCtx
+			)
+			return {
+				...this.withMeetingPaymentDevSimulateFlag(shaped, row),
+				paymentIntentId: existingPaid.id,
+				status: existingPaid.status,
+			}
+		}
+
+		const provider = getMeetingPaymentProvider()
+		const now = new Date()
+		let intent = await this.findActiveMeetingPaymentIntent(appointmentId)
+		if (!intent) {
+			const [inserted] = await db
+				.insert(paymentIntents)
+				.values({
+					userId: row.clientUserId,
+					appointmentId,
+					amount: breakdown.totalPhp,
+					currency: "PHP",
+					status: "processing",
+					description: `Meeting session fees · ${row.title} (dev simulated)`,
+					purpose: "meeting_session",
+					provider,
+					metadata: { feeBreakdown: breakdown, simulatedDev: true },
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+			intent = inserted ?? null
+		}
+
+		if (!intent) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Could not simulate meeting payment",
+			})
+		}
+
+		const finalRow = await this.markMeetingPaymentIntentSucceeded(
+			intent,
+			row.clientUserId,
+			row.enpUserId
+		)
+		const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalRow, paymentCtx)
+		return {
+			...this.withMeetingPaymentDevSimulateFlag(shaped, row),
+			paymentIntentId: finalRow.id,
+			status: finalRow.status,
+		}
 	}
 
 	async assertMeetingPaymentCompleteForEnd(appointmentId: string): Promise<void> {

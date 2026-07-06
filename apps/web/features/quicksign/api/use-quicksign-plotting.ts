@@ -11,13 +11,19 @@ import {
 	extractDoconchainLink,
 	extractPlotLink,
 } from "@/features/appointments/lib/extract-doconchain-link"
-import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-plot-window"
+import {
+	closeDoconchainTab,
+	navigateDoconchainTab,
+	openDoconchainPendingTab,
+} from "@/features/appointments/lib/open-doconchain-plot-window"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
 
 const POLL_MS = 800
 const POPUP_MIN_OPEN_MS = 1500
+const PLOT_POPUP_BLOCKED_MSG =
+	"Could not open plotting. Allow pop-ups for this site, then try Plot Signature Fields again."
 
 export function useQuicksignPlotting(projectId: string | null) {
 	const queryClient = useQueryClient()
@@ -30,6 +36,30 @@ export function useQuicksignPlotting(projectId: string | null) {
 	const plotPollIntervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null)
 	const plotPopupWindowRef = React.useRef<Window | null>(null)
 	const plotPopupOpenedAtRef = React.useRef(0)
+	const plotRequestInFlightRef = React.useRef(false)
+
+	async function fetchPlotLinkWithRetry(): Promise<unknown> {
+		const maxAttempts = 2
+		let lastError: unknown
+
+		for (let attempt = 0; attempt < maxAttempts; attempt++) {
+			try {
+				return await (orpcClient as any).quicksign.generatePlotLink({
+					id: projectId,
+				})
+			} catch (e) {
+				lastError = e
+				const msg = getOrpcMutationErrorMessage(e, "")
+				const retryable =
+					attempt < maxAttempts - 1 &&
+					/DocOnChain|plot|signing project|API workspace|API-integrated/i.test(msg)
+				if (!retryable) throw e
+				await new Promise(resolve => setTimeout(resolve, 1200))
+			}
+		}
+
+		throw lastError
+	}
 
 	const clearPlotWatchers = React.useCallback(() => {
 		if (plotPollIntervalRef.current) {
@@ -59,66 +89,76 @@ export function useQuicksignPlotting(projectId: string | null) {
 		setPlotConfirmOpen(true)
 	}, [clearPlotWatchers])
 
-	const openDoconchainPlotting = React.useCallback(async () => {
-		if (!projectId) return
-
-		clearPlotWatchers()
-		plotMarkTriggeredRef.current = false
-		setIsPlottingPending(true)
-
-		try {
-			const data = (await (orpcClient as any).quicksign.generatePlotLink({
-				id: projectId,
-			})) as unknown
-
-			const link =
-				extractPlotLink(data) ??
-				(typeof data === "object" &&
-				data &&
-				typeof (data as { plotLink?: string }).plotLink === "string"
-					? (data as { plotLink: string }).plotLink
-					: extractDoconchainLink(data))
-
-			if (!link) {
-				toast.error("Could not load the signature plotter link.")
+	const openDoconchainPlotting = React.useCallback(
+		async (pendingTab: Window) => {
+			if (!projectId || plotRequestInFlightRef.current) {
+				closeDoconchainTab(pendingTab)
 				return
 			}
 
-			const plotTab = openDoconchainTab(ensureDoconchainPlotLinkForOpen(link))
-			if (!plotTab) {
-				toast.error(
-					"Could not open plotting. Allow pop-ups for this site, then try Plot Signature Fields again."
-				)
+			clearPlotWatchers()
+			plotMarkTriggeredRef.current = false
+			plotRequestInFlightRef.current = true
+			setIsPlottingPending(true)
+
+			try {
+				const data = (await fetchPlotLinkWithRetry()) as unknown
+
+				const link =
+					extractPlotLink(data) ??
+					(typeof data === "object" &&
+					data &&
+					typeof (data as { plotLink?: string }).plotLink === "string"
+						? (data as { plotLink: string }).plotLink
+						: extractDoconchainLink(data))
+
+				if (!link) {
+					closeDoconchainTab(pendingTab)
+					toast.error("Could not load the signature plotter link.")
+					return
+				}
+
+				navigateDoconchainTab(pendingTab, ensureDoconchainPlotLinkForOpen(link))
+
+				plotPopupWindowRef.current = pendingTab
+				plotPopupOpenedAtRef.current = Date.now()
+
+				const onPlotTabMaybeClosed = () => tryOpenPlotConfirmDialog()
+
+				plotPollIntervalRef.current = setInterval(onPlotTabMaybeClosed, POLL_MS)
+
+				const onFocus = () => onPlotTabMaybeClosed()
+				const onVisibility = () => {
+					if (document.visibilityState === "visible") onPlotTabMaybeClosed()
+				}
+				window.addEventListener("focus", onFocus)
+				document.addEventListener("visibilitychange", onVisibility)
+				plotListenersCleanupRef.current = () => {
+					window.removeEventListener("focus", onFocus)
+					document.removeEventListener("visibilitychange", onVisibility)
+				}
+			} catch (e) {
+				closeDoconchainTab(pendingTab)
+				toast.error(getOrpcMutationErrorMessage(e, "Could not open signature plotting."))
+			} finally {
+				plotRequestInFlightRef.current = false
+				setIsPlottingPending(false)
+			}
+		},
+		[clearPlotWatchers, projectId, tryOpenPlotConfirmDialog]
+	)
+
+	const handlePlotClick = React.useCallback(
+		async (existingTab?: Window) => {
+			const pendingTab = existingTab ?? openDoconchainPendingTab()
+			if (!pendingTab) {
+				toast.error(PLOT_POPUP_BLOCKED_MSG)
 				return
 			}
-
-			plotPopupWindowRef.current = plotTab
-			plotPopupOpenedAtRef.current = Date.now()
-
-			const onPlotTabMaybeClosed = () => tryOpenPlotConfirmDialog()
-
-			plotPollIntervalRef.current = setInterval(onPlotTabMaybeClosed, POLL_MS)
-
-			const onFocus = () => onPlotTabMaybeClosed()
-			const onVisibility = () => {
-				if (document.visibilityState === "visible") onPlotTabMaybeClosed()
-			}
-			window.addEventListener("focus", onFocus)
-			document.addEventListener("visibilitychange", onVisibility)
-			plotListenersCleanupRef.current = () => {
-				window.removeEventListener("focus", onFocus)
-				document.removeEventListener("visibilitychange", onVisibility)
-			}
-		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not open signature plotting."))
-		} finally {
-			setIsPlottingPending(false)
-		}
-	}, [clearPlotWatchers, projectId, tryOpenPlotConfirmDialog])
-
-	const handlePlotClick = React.useCallback(async () => {
-		await openDoconchainPlotting()
-	}, [openDoconchainPlotting])
+			await openDoconchainPlotting(pendingTab)
+		},
+		[openDoconchainPlotting]
+	)
 
 	const handleConfirmPlotDone = React.useCallback(async (): Promise<boolean> => {
 		if (!projectId) return false
