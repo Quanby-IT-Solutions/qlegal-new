@@ -35,12 +35,12 @@ import {
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
 import {
 	DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR,
+	doconchainProjectPlotLinkNeedsRecreate,
 	finalizeDoconchainPlotLinkForClient,
 	generateDoconchainPlotLink,
 	isDoconchainPlotLinkRecreateWorthyError,
 	isDoconchainPlotWorkspaceUrlReady,
 	mintPresignedDoconchainAccessLink,
-	rawDoconchainPlotLinkIndicatesNonApiProject,
 } from "@/services/doconchain/generate-plot-link"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
@@ -120,42 +120,7 @@ export class MeetingSignersService {
 		projectUuid: string,
 		enpEmail: string
 	): Promise<boolean> {
-		const token = await this.dc.getAccessToken(enpEmail, {
-			allowOrgFallback: false,
-			preferGenerated: true,
-		})
-		if (token.startsWith("mock_dc_token_")) return false
-
-		const apiIntegrated = await this.dc.readProjectApiIntegrationFlag({
-			token,
-			projectUuid,
-		})
-		if (apiIntegrated === false) return true
-
-		if (apiIntegrated === true) return false
-
-		return this.meetingRawPlotLinkIndicatesNonApiProject(projectUuid, enpEmail, token)
-	}
-
-	/** When DC omits is_api_integration, probe the raw edit-draft URL (matches QuickSign plot flow). */
-	private async meetingRawPlotLinkIndicatesNonApiProject(
-		projectUuid: string,
-		enpEmail: string,
-		token?: string
-	): Promise<boolean> {
-		const bearer =
-			token ??
-			(await this.dc.getAccessToken(enpEmail, {
-				allowOrgFallback: false,
-				preferGenerated: true,
-			}))
-		if (bearer.startsWith("mock_dc_token_")) return false
-
-		const raw = await this.dc.getEditDraftProjectLink({
-			token: bearer,
-			projectUuid,
-		})
-		return rawDoconchainPlotLinkIndicatesNonApiProject(raw)
+		return doconchainProjectPlotLinkNeedsRecreate(this.dc, { projectUuid, enpEmail })
 	}
 
 	private scheduleProgressiveEnbSync(appointmentId: string, documentFileObjectId: string) {

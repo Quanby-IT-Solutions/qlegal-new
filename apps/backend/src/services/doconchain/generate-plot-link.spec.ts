@@ -96,6 +96,54 @@ describe("assertDoconchainEditDraftPlotLink", () => {
 	})
 })
 
+describe("doconchainProjectPlotLinkNeedsRecreate", () => {
+	it("recreates when is_api_integration is true but plot link is signer UI only", async () => {
+		const { doconchainProjectPlotLinkNeedsRecreate } = await import("./generate-plot-link")
+		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
+		const readProjectApiIntegrationFlag = jest.fn().mockResolvedValue(true)
+		const getEditDraftProjectLink = jest
+			.fn()
+			.mockResolvedValue(
+				"https://stg-app.doconchain.com/PUwdM0XybZs7qG0?token=abc&api_token=xyz&page=1&email=principal%40example.com&signer_role=Signer&api=true"
+			)
+		const dc = {
+			getAccessToken,
+			readProjectApiIntegrationFlag,
+			getEditDraftProjectLink,
+		}
+
+		await expect(
+			doconchainProjectPlotLinkNeedsRecreate(dc as never, {
+				projectUuid: "project-uuid",
+				enpEmail: "enp@example.com",
+			})
+		).resolves.toBe(true)
+	})
+
+	it("keeps project when plot link has ENTERPRISE_API workspace params for ENP", async () => {
+		const { doconchainProjectPlotLinkNeedsRecreate } = await import("./generate-plot-link")
+		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
+		const readProjectApiIntegrationFlag = jest.fn().mockResolvedValue(true)
+		const getEditDraftProjectLink = jest
+			.fn()
+			.mockResolvedValue(
+				"https://stg-app.doconchain.com/abc?token=abc&page=1&email=enp%40example.com&signer_role=Signer&api=true&user_type=ENTERPRISE_API&rm=true"
+			)
+		const dc = {
+			getAccessToken,
+			readProjectApiIntegrationFlag,
+			getEditDraftProjectLink,
+		}
+
+		await expect(
+			doconchainProjectPlotLinkNeedsRecreate(dc as never, {
+				projectUuid: "project-uuid",
+				enpEmail: "enp@example.com",
+			})
+		).resolves.toBe(false)
+	})
+})
+
 describe("generateDoconchainPlotLink", () => {
 	it("recreates-worthy when DocOnChain returns a non-API-integrated plot URL", async () => {
 		const { generateDoconchainPlotLink, DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR } =

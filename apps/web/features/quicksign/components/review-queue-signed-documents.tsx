@@ -113,6 +113,7 @@ function ReviewQueueSignedDocumentRow({
 				documentFileId={project.documentFileId}
 				documentTitle={label}
 				registrySynced={registrySynced}
+				registryActId={project.registryActId ?? null}
 				canAccessNotarized={signingComplete}
 				isPreSigned={isPreSigned && !presignedUsesDoconchainSeal}
 			/>

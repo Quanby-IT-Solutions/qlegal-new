@@ -2670,6 +2670,7 @@ export class AppointmentsService {
 			.select({
 				clientUserId: appointments.clientUserId,
 				status: appointments.status,
+				sessionMode: appointments.sessionMode,
 				bookingPaymentMethod: appointments.bookingPaymentMethod,
 			})
 			.from(appointments)
@@ -2692,6 +2693,10 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Payment brands are only available before or during the meeting",
 			})
+		}
+
+		if (renMeetingSessionDevSimulateEnabled(row.sessionMode) && !row.bookingPaymentMethod) {
+			return { integrationProcess: "easy_payment_link", brands: [] }
 		}
 
 		const provider = getMeetingPaymentProvider()

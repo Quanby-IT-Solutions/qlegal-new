@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest"
 
 import {
 	createInitialQuickSignState,
-	IEN_REVIEW_MULTI_DOC_LIVE_WIZARD_STEPS,
+	IEN_REVIEW_LIVE_WIZARD_STEPS,
 	IEN_REVIEW_PRE_SIGNED_WIZARD_STEPS,
-	IEN_REVIEW_WIZARD_STEPS,
 	supportsPreSignedNotarization,
 	WIZARD_STEPS,
 	wizardStepsForFlow,
@@ -23,16 +22,12 @@ describe("wizardStepsForFlow", () => {
 		expect(wizardStepsForFlow(false)).toEqual(WIZARD_STEPS)
 	})
 
-	it("returns IEN review steps for live signing", () => {
-		expect(wizardStepsForFlow(true, "live")).toEqual(IEN_REVIEW_WIZARD_STEPS)
+	it("returns live IEN review steps (plot panel for 1 or more documents)", () => {
+		expect(wizardStepsForFlow(true, "live")).toEqual(IEN_REVIEW_LIVE_WIZARD_STEPS)
 	})
 
 	it("returns pre-signed IEN review steps", () => {
 		expect(wizardStepsForFlow(true, "pre_signed")).toEqual(IEN_REVIEW_PRE_SIGNED_WIZARD_STEPS)
-	})
-
-	it("returns multi-doc live IEN review steps without assign_signer", () => {
-		expect(wizardStepsForFlow(true, "live", true)).toEqual(IEN_REVIEW_MULTI_DOC_LIVE_WIZARD_STEPS)
 	})
 })
 

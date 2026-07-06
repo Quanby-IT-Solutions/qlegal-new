@@ -663,6 +663,7 @@ export function StepCreateMeeting({
 									documentFileId={effectiveDocumentFileId}
 									documentTitle={documentTitle}
 									registrySynced={registrySynced}
+									registryActId={project?.registryActId ?? null}
 									canAccessNotarized={canAccessNotarizedDocument}
 									isPreSigned={presignedServesOriginalPdf}
 								/>

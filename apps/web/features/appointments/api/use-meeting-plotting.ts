@@ -11,7 +11,11 @@ import {
 	extractDoconchainLink,
 	extractPlotLink,
 } from "@/features/appointments/lib/extract-doconchain-link"
-import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-plot-window"
+import {
+	closeDoconchainTab,
+	navigateDoconchainTab,
+	openDoconchainPendingTab,
+} from "@/features/appointments/lib/open-doconchain-plot-window"
 
 import { useAppointmentAttachmentsQuery } from "./meeting.hooks"
 
@@ -20,6 +24,8 @@ const api = orpc as any
 
 const POLL_MS = 800
 const POPUP_MIN_OPEN_MS = 1500
+const PLOT_POPUP_BLOCKED_MSG =
+	"Could not open plotting. Allow pop-ups for this site, then try Plot Signature Fields again."
 
 export function useMeetingPlotting(meetingId: string) {
 	const queryClient = useQueryClient()
@@ -121,8 +127,11 @@ export function useMeetingPlotting(meetingId: string) {
 	)
 
 	const openDoconchainPlotting = React.useCallback(
-		async (documentId: string) => {
-			if (plotRequestInFlightRef.current) return
+		async (documentId: string, pendingTab: Window) => {
+			if (plotRequestInFlightRef.current) {
+				closeDoconchainTab(pendingTab)
+				return
+			}
 
 			clearPlotWatchers()
 			plotMarkTriggeredRef.current = false
@@ -141,19 +150,14 @@ export function useMeetingPlotting(meetingId: string) {
 						: extractDoconchainLink(data))
 
 				if (!link) {
+					closeDoconchainTab(pendingTab)
 					toast.error("Could not load the DocOnChain plotter link.")
 					return
 				}
 
-				const plotTab = openDoconchainTab(ensureDoconchainPlotLinkForOpen(link))
-				if (!plotTab) {
-					toast.error(
-						"Could not open plotting. Allow pop-ups for this site, then try Plot Signature Fields again."
-					)
-					return
-				}
+				navigateDoconchainTab(pendingTab, ensureDoconchainPlotLinkForOpen(link))
 
-				plotPopupWindowRef.current = plotTab
+				plotPopupWindowRef.current = pendingTab
 				plotPopupDocumentIdRef.current = documentId
 				plotPopupOpenedAtRef.current = Date.now()
 
@@ -176,6 +180,7 @@ export function useMeetingPlotting(meetingId: string) {
 					document.removeEventListener("visibilitychange", onVisibility)
 				}
 			} catch (e) {
+				closeDoconchainTab(pendingTab)
 				const message = getOrpcMutationErrorMessage(e, "Could not open DocOnChain plotting.")
 				toast.error(message)
 			} finally {
@@ -183,14 +188,21 @@ export function useMeetingPlotting(meetingId: string) {
 				setPlottingDocumentId(null)
 			}
 		},
-		[clearPlotWatchers, meetingId, tryOpenPlotConfirmDialog]
+		[clearPlotWatchers, meetingId, queryClient, tryOpenPlotConfirmDialog]
 	)
 
 	const handlePlotClick = React.useCallback(
 		async (documentId: string) => {
+			const pendingTab = openDoconchainPendingTab()
+			if (!pendingTab) {
+				toast.error(PLOT_POPUP_BLOCKED_MSG)
+				return
+			}
+
 			try {
-				await openDoconchainPlotting(documentId)
+				await openDoconchainPlotting(documentId, pendingTab)
 			} catch (e) {
+				closeDoconchainTab(pendingTab)
 				toast.error(getOrpcMutationErrorMessage(e, "Could not start signature plotting."))
 			}
 		},

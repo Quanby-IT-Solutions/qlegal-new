@@ -265,7 +265,7 @@ export function MeetingPaymentPanel({
 	const totalFeePhp = status?.totalFeePhp ?? 0
 	const paymentProvider = status?.paymentProvider ?? "tlpe"
 	const qrStale = status?.qrStale ?? false
-	const showTlpeBrands = isClient && !paid && paymentProvider === "tlpe"
+	const showTlpeBrands = isClient && !paid && paymentProvider === "tlpe" && !devSimulateEnabled
 
 	const brandsQ = useMeetingPaymentBrandsQuery(appointmentId, { enabled: showTlpeBrands })
 	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])

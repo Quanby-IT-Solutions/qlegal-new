@@ -69,6 +69,8 @@ export const QuicksignProjectSchema = z.object({
 	signingComplete: z.boolean().optional(),
 	/** Present when a notarial registry act exists for the linked appointment. */
 	registrySynced: z.boolean().optional(),
+	/** Registry act id when `registrySynced` — use for notarized PDF View/Download (same as Notarial Book). */
+	registryActId: z.string().nullable().optional(),
 	/** Present on GET after all signatures complete — sealed DocOnChain PDF is fetchable. */
 	notarizedPdfReady: z.boolean().optional(),
 	...TimestampFields,

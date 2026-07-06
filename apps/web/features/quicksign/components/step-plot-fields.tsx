@@ -171,7 +171,7 @@ export function StepPlotFields({
 		Boolean(reviewQueue) &&
 		signingProjectReady &&
 		!needsInitiate &&
-		(multiDocReview || isPreSignedReview)
+		(signingMode === "live" || isPreSignedReview)
 
 	const initiateLoading = initiateSigning.isPending || prepareSigning.isPending
 	const plotLoading = plotting.isPlottingPending
@@ -355,9 +355,11 @@ export function StepPlotFields({
 					) : (
 						<>
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								{ienFromReview
-									? "Witnesses for this document were saved on the previous step. "
-									: null}
+								{ienFromReview && signingMode === "live"
+									? "Add witnesses for this document below if required, then plot and send signing links. "
+									: ienFromReview
+										? "Witnesses for this document were saved on the previous step. "
+										: null}
 								The document and signers were set up when the client accepted the quote.
 								{needsInitiate
 									? multiDocReview
