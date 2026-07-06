@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { motion } from "motion/react"
 
 import type { EnbAccessRequest } from "@repo/contracts"
 
@@ -45,14 +46,15 @@ export function RegistryTable({
 	onReviewEnbRequest,
 }: RegistryTableProps) {
 	const [expandedId, setExpandedId] = React.useState<string | null>(null)
+	const [closingId, setClosingId] = React.useState<string | null>(null)
 	const scrollRef = React.useRef<HTMLDivElement>(null)
-	const [panelWidth, setPanelWidth] = React.useState(0)
+	const [scrollportWidth, setScrollportWidth] = React.useState(0)
 
 	React.useEffect(() => {
 		const el = scrollRef.current
 		if (!el) return
 
-		const updateWidth = () => setPanelWidth(el.clientWidth)
+		const updateWidth = () => setScrollportWidth(el.clientWidth)
 		updateWidth()
 
 		const observer = new ResizeObserver(updateWidth)
@@ -62,12 +64,21 @@ export function RegistryTable({
 
 	const toggleExpanded = React.useCallback((id: string) => {
 		setExpandedId(current => {
-			const next = current === id ? null : id
-			if (next && scrollRef.current) {
-				scrollRef.current.scrollLeft = 0
+			if (current === id) {
+				setClosingId(id)
+				return null
 			}
-			return next
+			if (current) {
+				setClosingId(current)
+			} else {
+				setClosingId(null)
+			}
+			return id
 		})
+	}, [])
+
+	const clearClosingId = React.useCallback((id: string) => {
+		setClosingId(current => (current === id ? null : current))
 	}, [])
 
 	if (acts.length === 0) {
@@ -80,10 +91,20 @@ export function RegistryTable({
 
 	return (
 		<div className="min-w-0 overflow-hidden rounded-lg border">
-			<div ref={scrollRef} className="relative max-w-full min-w-0 overflow-x-auto">
+			<div
+				ref={scrollRef}
+				className="relative max-w-full min-w-0 overflow-x-auto"
+				style={
+					scrollportWidth > 0
+						? ({ "--registry-scrollport-width": `${scrollportWidth}px` } as React.CSSProperties)
+						: undefined
+				}
+			>
 				<table
 					data-slot="table"
-					className={cn("w-full min-w-[80rem] table-fixed caption-bottom text-sm")}
+					className={cn(
+						"w-full min-w-[80rem] table-fixed caption-bottom border-separate border-spacing-0 text-sm"
+					)}
 				>
 					<TableHeader>
 						<TableRow>
@@ -118,17 +139,24 @@ export function RegistryTable({
 								r => r.certifiedTrueCopy && r.outcome === "pending"
 							)
 
+							const isExpanded = expandedId === act.id
+							const isPanelVisible = isExpanded || closingId === act.id
+
 							return (
 								<React.Fragment key={act.id}>
 									<TableRow
-										className={cn(
-											"cursor-pointer",
-											expandedId === act.id && "bg-muted/40 hover:bg-muted/40"
-										)}
+										className={cn("cursor-pointer", isExpanded && "bg-muted/40 hover:bg-muted/40")}
 										onClick={() => toggleExpanded(act.id)}
 									>
 										<TableCell className="text-muted-foreground text-xs">
-											{expandedId === act.id ? "▾" : "▸"}
+											<motion.span
+												animate={{ rotate: isExpanded ? 90 : 0 }}
+												transition={{ duration: 0.18, ease: "easeOut" }}
+												className="inline-block"
+												aria-hidden
+											>
+												▸
+											</motion.span>
 										</TableCell>
 										<TableCell className="text-center font-mono text-xs font-medium tabular-nums">
 											{displayDocNo(act)}
@@ -193,19 +221,35 @@ export function RegistryTable({
 											<ScSyncButton act={act} runSync={runSync} />
 										</TableCell>
 									</TableRow>
-									{expandedId === act.id ? (
+									{isPanelVisible ? (
 										<TableRow className="hover:bg-transparent">
-											<TableCell colSpan={14} className="min-w-0 p-0 whitespace-normal">
-												<div
-													className="bg-muted/30 sticky left-0 border-t"
-													style={panelWidth > 0 ? { width: panelWidth } : undefined}
+											<TableCell colSpan={14} className="min-w-0 p-0 align-top whitespace-normal">
+												<motion.div
+													initial={{ height: 0, opacity: 0 }}
+													animate={
+														isExpanded ? { height: "auto", opacity: 1 } : { height: 0, opacity: 0 }
+													}
+													transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
+													className={isExpanded ? "overflow-visible" : "overflow-hidden"}
+													onAnimationComplete={() => {
+														if (!isExpanded && closingId === act.id) {
+															clearClosingId(act.id)
+														}
+													}}
 												>
-													<RegistryExpandPanel
-														act={act}
-														accessRequests={actAccessRequests}
-														onReviewAccessRequest={onReviewEnbRequest}
-													/>
-												</div>
+													<div
+														className={cn(
+															"bg-background sticky left-0 z-10 min-w-[var(--registry-scrollport-width)] border-t shadow-sm",
+															scrollportWidth > 0 && "w-[var(--registry-scrollport-width)]"
+														)}
+													>
+														<RegistryExpandPanel
+															act={act}
+															accessRequests={actAccessRequests}
+															onReviewAccessRequest={onReviewEnbRequest}
+														/>
+													</div>
+												</motion.div>
 											</TableCell>
 										</TableRow>
 									) : null}

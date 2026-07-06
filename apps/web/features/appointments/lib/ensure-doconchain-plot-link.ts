@@ -24,18 +24,12 @@ function normalizeDoconchainPlotLink(link: string): string {
 
 	if (!looksLikePlotLink) return url.toString()
 
-	if (url.searchParams.get("api") !== "true") {
-		url.searchParams.set("api", "true")
-	}
-	if (!url.searchParams.has("user_type")) {
-		url.searchParams.set("user_type", "ENTERPRISE_API")
-	}
-	if (!url.searchParams.has("rm")) {
-		url.searchParams.set("rm", "true")
-	}
 	if (!url.searchParams.has("page")) {
 		url.searchParams.set("page", "1")
 	}
+	url.searchParams.set("api", "true")
+	url.searchParams.set("user_type", "ENTERPRISE_API")
+	url.searchParams.set("rm", "true")
 	return url.toString()
 }
 

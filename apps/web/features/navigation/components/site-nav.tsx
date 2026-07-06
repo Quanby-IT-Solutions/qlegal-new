@@ -22,6 +22,8 @@ import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
 import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
+import { HeaderExpiryWarningIndicator } from "@/features/navigation/components/header-expiry-warnings"
+import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import { useNavigationLayout } from "@/features/navigation/context/navigation-layout-provider"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
 import {
@@ -45,23 +47,6 @@ const LogoIcon = () => (
 		className="pointer-events-none size-9 object-contain select-none"
 		priority
 	/>
-)
-
-const BellIcon = ({ className }: { className?: string }) => (
-	<svg
-		className={cn("size-5", className)}
-		fill="none"
-		viewBox="0 0 24 24"
-		stroke="currentColor"
-		strokeWidth="2"
-		xmlns="http://www.w3.org/2000/svg"
-	>
-		<path
-			strokeLinecap="round"
-			strokeLinejoin="round"
-			d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-		/>
-	</svg>
 )
 
 const PlusIcon = ({ className }: { className?: string }) => (
@@ -210,95 +195,10 @@ const MenuIcon = ({ className }: { className?: string }) => (
 	</svg>
 )
 
-interface Notification {
-	id: string
-	message: string
-	time: string
-	urgency: "critical" | "accent" | "info"
-}
-
 interface SiteNavProps {
 	user: { name: string; email: string; image?: string | null } | null
 	role: SiteRole | null
 	complianceAuditAccess?: boolean
-}
-
-const mockNotifications: Record<string, Notification[]> = {
-	client: [
-		{
-			id: "c1",
-			message: "Your appointment with Atty. Santos is in 30 min",
-			time: "2 min ago",
-			urgency: "critical",
-		},
-		{
-			id: "c2",
-			message: "Document ready to sign: E-Notary Appointment Form",
-			time: "1 hour ago",
-			urgency: "accent",
-		},
-		{
-			id: "c3",
-			message: "Notarized PDF available for download",
-			time: "1 day ago",
-			urgency: "info",
-		},
-	],
-	enp: [
-		{
-			id: "e1",
-			message: "New booking request from Sean Palacay",
-			time: "5 min ago",
-			urgency: "accent",
-		},
-		{
-			id: "e2",
-			message: "Notarization Session starting in 15 min",
-			time: "12 min ago",
-			urgency: "critical",
-		},
-		{
-			id: "e3",
-			message: "Witness Jethro has joined the room",
-			time: "25 min ago",
-			urgency: "info",
-		},
-		{
-			id: "e4",
-			message: "Document signed by Principal — ready for seal",
-			time: "1 hour ago",
-			urgency: "accent",
-		},
-	],
-	admin: [
-		{
-			id: "a1",
-			message: "System alert: CPU load at 92% on video server",
-			time: "1 min ago",
-			urgency: "critical",
-		},
-		{
-			id: "a2",
-			message: "Failed login attempts spike detected (IP: 110.54.x.x)",
-			time: "15 min ago",
-			urgency: "critical",
-		},
-		{
-			id: "a3",
-			message: "SC Central Notarial Database sync status: Healthy",
-			time: "2 hours ago",
-			urgency: "info",
-		},
-	],
-	witness: [
-		{
-			id: "w1",
-			message: "You are invited as a witness by Sean Palacay",
-			time: "20 min ago",
-			urgency: "critical",
-		},
-		{ id: "w2", message: "Session starting in 15 min", time: "30 min ago", urgency: "accent" },
-	],
 }
 
 interface QuickAction {
@@ -359,7 +259,6 @@ export function SiteNav({
 }: SiteNavProps & { children?: React.ReactNode }) {
 	const pathname = usePathname()
 	const [mounted, setMounted] = React.useState(false)
-	const [bellOpen, setBellOpen] = React.useState(false)
 	const [actionsOpen, setActionsOpen] = React.useState(false)
 	const [userMenuOpen, setUserMenuOpen] = React.useState(false)
 	const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
@@ -412,20 +311,7 @@ export function SiteNav({
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
 
-	const activeNotifications = (mockNotifications[activeRole] || mockNotifications.client) ?? []
 	const activeQuickActions = (mockQuickActions[activeRole] || mockQuickActions.client) ?? []
-
-	// Urgency styling for notification dots
-	const getUrgencyColor = (urgency: Notification["urgency"]) => {
-		switch (urgency) {
-			case "critical":
-				return "bg-destructive border-red-500 shadow-red-500/50 animate-pulse"
-			case "accent":
-				return "bg-accent border-magenta-500 shadow-magenta-500/50"
-			default:
-				return "bg-cyan-500 border-cyan-400"
-		}
-	}
 
 	const getRoleGradientPill = (userRole: SiteRole) => {
 		switch (userRole) {
@@ -558,7 +444,6 @@ export function SiteNav({
 									whileTap={{ scale: 0.95 }}
 									onClick={() => {
 										setActionsOpen(!actionsOpen)
-										setBellOpen(false)
 										setUserMenuOpen(false)
 									}}
 									className={cn(
@@ -612,72 +497,8 @@ export function SiteNav({
 						) : null}
 
 						{/* Notifications Bell */}
-						<div className="relative">
-							<motion.button
-								whileHover="hover"
-								variants={{
-									hover: { rotate: [0, -10, 10, -10, 10, 0], transition: { duration: 0.5 } },
-								}}
-								onClick={() => {
-									setBellOpen(!bellOpen)
-									setActionsOpen(false)
-									setUserMenuOpen(false)
-								}}
-								className={cn(
-									"border-border text-muted-foreground hover:text-foreground relative flex size-9 items-center justify-center rounded-full border transition-all duration-200",
-									bellOpen && "bg-muted text-foreground border-accent"
-								)}
-								aria-label="Notifications"
-							>
-								<BellIcon />
-								{activeNotifications.length > 0 && (
-									<span className="bg-accent shadow-accent/50 absolute top-1 right-1 size-2 animate-pulse rounded-full shadow-sm" />
-								)}
-							</motion.button>
-							<AnimatePresence>
-								{bellOpen && (
-									<motion.div
-										initial={{ opacity: 0, y: 10, scale: 0.95 }}
-										animate={{ opacity: 1, y: 0, scale: 1 }}
-										exit={{ opacity: 0, y: 10, scale: 0.95 }}
-										transition={{ duration: 0.15 }}
-										className="border-border bg-card absolute right-0 mt-2 w-80 rounded-xl border p-3 shadow-xl shadow-purple-950/20"
-									>
-										<div className="border-border/60 mb-2 flex items-center justify-between border-b pb-2">
-											<span className="text-muted-foreground text-xs font-bold tracking-wider uppercase">
-												Notifications
-											</span>
-											<button className="text-accent text-[11px] font-semibold hover:underline">
-												Mark all read
-											</button>
-										</div>
-										<div className="max-h-72 space-y-2.5 overflow-y-auto">
-											{activeNotifications.map(notification => (
-												<div
-													key={notification.id}
-													className="hover:bg-muted relative flex items-start gap-2.5 rounded-lg p-2 transition-colors duration-150"
-												>
-													<span
-														className={cn(
-															"mt-1.5 size-2 shrink-0 rounded-full border shadow-sm",
-															getUrgencyColor(notification.urgency)
-														)}
-													/>
-													<div className="flex-1 space-y-0.5">
-														<p className="font-montserrat text-foreground text-[13px] leading-snug font-medium">
-															{notification.message}
-														</p>
-														<span className="text-muted-foreground text-[10px]">
-															{notification.time}
-														</span>
-													</div>
-												</div>
-											))}
-										</div>
-									</motion.div>
-								)}
-							</AnimatePresence>
-						</div>
+						<HeaderExpiryWarningIndicator />
+						<SiteNotificationsMenu triggerClassName="rounded-full border border-border" />
 
 						{/* Custom Pill-Switch Dark Mode Toggle */}
 						<div className="relative">
@@ -713,7 +534,6 @@ export function SiteNav({
 										whileTap={{ scale: 0.95 }}
 										onClick={() => {
 											setUserMenuOpen(!userMenuOpen)
-											setBellOpen(false)
 											setActionsOpen(false)
 										}}
 										className="border-border hover:border-accent relative flex items-center justify-center rounded-full border p-0.5 transition-colors outline-none"

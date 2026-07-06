@@ -29,7 +29,10 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { publicAppUrl } from "@/config/env.config"
 import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
-import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
+import {
+	hasCapturedInPersonPresence,
+	isPresenceGateOpenForUser,
+} from "@/modules/v1/sessions/session-presence.service"
 
 type AppointmentRow = typeof appointments.$inferSelect
 
@@ -249,7 +252,8 @@ export class IenAttestationService {
 				await this.assertNonNotarySignersComplete(appointmentId, documentFileId)
 			}
 			const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
-			if (!gateOpen) {
+			const priorPresence = await hasCapturedInPersonPresence(ctx.userId, appointmentId)
+			if (!gateOpen && !priorPresence) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
 						"Complete your in-person presence check (liveness + location) before opening the document to sign.",

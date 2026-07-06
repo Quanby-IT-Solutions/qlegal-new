@@ -145,13 +145,45 @@ export function resolvePreSignedNotarySignedAt(args: {
 	details: DoconchainProjectDetailsSnapshot
 }): Date | null {
 	const { sessionStartedAt, plotCompletedAt, dcSigner, details } = args
+	const signerStatus = (dcSigner?.status ?? "").trim().toUpperCase().replace(/\s+/g, "_")
+	const signerLooksComplete =
+		signerStatus === "SIGNED" ||
+		signerStatus === "COMPLETE" ||
+		signerStatus === "COMPLETED" ||
+		signerStatus === "DONE"
+	const signerStillWaiting = signerStatus === "PENDING" || signerStatus === "WAITING"
+
+	const pickTimestamp = (candidate: Date | null | undefined): Date | null => {
+		if (!candidate) return null
+		if (plotCompletedAt && candidate < plotCompletedAt) return null
+		if (candidate < sessionStartedAt) return null
+		return candidate
+	}
 
 	if (plotCompletedAt) {
-		const dcSignedAt = dcSigner?.signedAt
-		if (!dcSignedAt || dcSignedAt < plotCompletedAt) return null
-		const status = (dcSigner?.status ?? "").trim().toUpperCase()
-		if (status === "PENDING" || status === "AWAITING" || status === "WAITING") return null
-		if (dcSignedAt >= sessionStartedAt) return dcSignedAt
+		const dcSignedAt = pickTimestamp(dcSigner?.signedAt)
+		if (dcSignedAt) return dcSignedAt
+
+		if (isDoconchainProjectCompleted(details)) {
+			const fromProject = pickTimestamp(details.completedAt)
+			if (fromProject) return fromProject
+			if (signerLooksComplete && dcSigner?.signedAt) {
+				const fromSigner = pickTimestamp(dcSigner.signedAt)
+				if (fromSigner) return fromSigner
+			}
+			if (signerLooksComplete || details.completedAt) {
+				const fallback = pickTimestamp(details.completedAt ?? dcSigner?.signedAt)
+				if (fallback) return fallback
+			}
+		}
+
+		if (signerLooksComplete && !signerStillWaiting) {
+			const fromSigner = pickTimestamp(dcSigner?.signedAt)
+			if (fromSigner) return fromSigner
+			// Live post-plot seal: DC may report SIGNED before signed_at refreshes.
+			return pickTimestamp(new Date())
+		}
+
 		return null
 	}
 

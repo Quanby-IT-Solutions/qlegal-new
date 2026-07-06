@@ -12,7 +12,6 @@ import {
 	Home01Icon,
 	Logout01FreeIcons,
 	Message01FreeIcons,
-	Notification03FreeIcons,
 	Search01Icon,
 	Settings01FreeIcons,
 	Shield01FreeIcons,
@@ -34,7 +33,6 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/core/components/ui/dropdown-menu"
-import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import {
 	Sidebar,
 	SidebarContent,
@@ -57,7 +55,11 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
-import { SiteSidebarHeaderNotices } from "@/features/navigation/components/site-sidebar-notices"
+import {
+	HeaderExpiryWarningIndicator,
+	HeaderExpiryWarningStrip,
+} from "@/features/navigation/components/header-expiry-warnings"
+import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
 import { clientNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
@@ -66,34 +68,6 @@ interface ClientSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
 	children?: React.ReactNode
 }
-
-interface Notification {
-	id: string
-	message: string
-	time: string
-	urgency: "critical" | "accent" | "info"
-}
-
-const clientNotifications: Notification[] = [
-	{
-		id: "c1",
-		message: "Your appointment with Atty. Santos is in 30 min",
-		time: "2 min ago",
-		urgency: "critical",
-	},
-	{
-		id: "c2",
-		message: "Document ready to sign: E-Notary Appointment Form",
-		time: "1 hour ago",
-		urgency: "accent",
-	},
-	{
-		id: "c3",
-		message: "Notarized PDF available for download",
-		time: "1 day ago",
-		urgency: "info",
-	},
-]
 
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
@@ -113,17 +87,6 @@ function ClientSectionLabel({ children }: { children: React.ReactNode }) {
 			{children}
 		</SidebarGroupLabel>
 	)
-}
-
-function getUrgencyColor(urgency: Notification["urgency"]) {
-	switch (urgency) {
-		case "critical":
-			return "bg-destructive"
-		case "accent":
-			return "bg-accent"
-		default:
-			return "bg-cyan-500"
-	}
 }
 
 function ClientNavLink({
@@ -191,54 +154,6 @@ function ClientSidebarNav({ unreadMsgCount }: { unreadMsgCount: number }) {
 				</SidebarMenu>
 			</SidebarGroupContent>
 		</SidebarGroup>
-	)
-}
-
-function ClientNotificationsMenu() {
-	return (
-		<Popover>
-			<PopoverTrigger
-				className={cn(
-					"ring-ring hover:bg-muted text-foreground relative flex size-9 items-center justify-center rounded-md outline-hidden transition-colors",
-					"focus-visible:ring-2"
-				)}
-				aria-label="Notifications"
-			>
-				<HugeiconsIcon icon={Notification03FreeIcons} className="size-4" strokeWidth={2} />
-				{clientNotifications.length > 0 ? (
-					<Badge className="bg-accent absolute -top-1 -right-1 size-4 justify-center p-0 text-[9px] text-white">
-						{clientNotifications.length}
-					</Badge>
-				) : null}
-			</PopoverTrigger>
-			<PopoverContent side="bottom" align="end" className="w-80 p-0">
-				<div className="border-border flex items-center justify-between border-b px-4 py-3">
-					<span className="text-sm font-semibold">Notifications</span>
-					<button type="button" className="text-accent text-xs font-medium hover:underline">
-						Mark all read
-					</button>
-				</div>
-				<div className="max-h-72 space-y-1 overflow-y-auto p-2">
-					{clientNotifications.map(notification => (
-						<div
-							key={notification.id}
-							className="hover:bg-muted flex items-start gap-2.5 rounded-lg p-2.5 transition-colors"
-						>
-							<span
-								className={cn(
-									"mt-1.5 size-2 shrink-0 rounded-full",
-									getUrgencyColor(notification.urgency)
-								)}
-							/>
-							<div className="min-w-0 flex-1 space-y-0.5">
-								<p className="text-sm leading-snug font-medium">{notification.message}</p>
-								<span className="text-muted-foreground text-xs">{notification.time}</span>
-							</div>
-						</div>
-					))}
-				</div>
-			</PopoverContent>
-		</Popover>
 	)
 }
 
@@ -326,10 +241,10 @@ export function ClientSidebarShell({ user, children }: ClientSidebarShellProps) 
 
 	return (
 		<TooltipProvider delay={0}>
-			<SidebarProvider defaultOpen>
+			<SidebarProvider defaultOpen className="bg-background relative">
 				<SiteRealtimeClient />
 				<Sidebar collapsible="icon" variant="sidebar">
-					<SidebarHeader className="border-border flex h-14 shrink-0 flex-row items-center gap-0 border-b p-0 px-3">
+					<SidebarHeader className="flex h-14 shrink-0 flex-row items-center gap-0 p-0 px-3">
 						<Link
 							href="/dashboard"
 							className="ring-sidebar-ring flex min-w-0 flex-1 items-center gap-2.5 rounded-md outline-none focus-visible:ring-2"
@@ -352,18 +267,17 @@ export function ClientSidebarShell({ user, children }: ClientSidebarShellProps) 
 					<SidebarRail />
 				</Sidebar>
 
-				<SidebarInset className="min-w-0">
-					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-30 shrink-0 border-b backdrop-blur">
+				<SidebarInset className="relative min-w-0">
+					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 relative sticky top-0 z-30 shrink-0 border-b backdrop-blur">
 						<div className="flex h-14 items-center gap-3 px-4">
 							<SidebarTrigger />
 							<span className="font-poppins text-sm font-semibold md:hidden">Quanby Legal</span>
-							<SiteSidebarHeaderNotices className="hidden min-w-0 flex-1 md:block" />
-							<div className="ml-auto flex shrink-0 items-center gap-2">
-								<ClientNotificationsMenu />
-								<ThemeSwitcher />
-							</div>
+							<div className="min-w-0 flex-1" />
+							<HeaderExpiryWarningIndicator />
+							<SiteNotificationsMenu />
+							<ThemeSwitcher />
 						</div>
-						<SiteSidebarHeaderNotices className="px-4 has-[*[role=alert]]:pb-3 md:hidden" />
+						<HeaderExpiryWarningStrip />
 					</header>
 
 					<main className="flex min-w-0 flex-1 flex-col overflow-x-hidden">

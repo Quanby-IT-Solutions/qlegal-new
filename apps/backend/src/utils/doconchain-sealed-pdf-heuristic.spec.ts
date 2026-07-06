@@ -25,9 +25,9 @@ describe("looksLikePdfMissingDoconchainNotarialSeal", () => {
 		expect(looksLikePdfMissingDoconchainNotarialSeal(fakePdf)).toBe(false)
 	})
 
-	it("strict mode rejects unknown PDFs without seal markers", () => {
+	it("strict mode only flags blank template PDFs, not compressed sealed copies", () => {
 		const fakePdf = Buffer.from(`%PDF-1.4\n…signed body only…\n`)
-		expect(looksLikePdfStrictlyMissingDoconchainNotarialSeal(fakePdf)).toBe(true)
+		expect(looksLikePdfStrictlyMissingDoconchainNotarialSeal(fakePdf)).toBe(false)
 	})
 
 	it("pdfHasDoconchainNotarialSeal requires readable seal markers", () => {

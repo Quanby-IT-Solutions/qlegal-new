@@ -1,3 +1,4 @@
+import { useEffect } from "react"
 import { useMutation, useQuery, useQueryClient, type Query } from "@tanstack/react-query"
 
 import type {
@@ -12,6 +13,7 @@ import type {
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { uploadPrincipalMeetingDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
@@ -134,6 +136,33 @@ export function useCreateMeetingPaymentMutation(appointmentId: string) {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({
 				queryKey: api.appointment.getMeetingPaymentStatus.key({ input: { id: appointmentId } }),
+			})
+		},
+	})
+}
+
+export function useSimulateMeetingPaymentMutation(appointmentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async () =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).appointment.simulateMeetingPayment({
+				id: appointmentId,
+			}) as Promise<CreateMeetingPaymentResult>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.getMeetingPaymentStatus.key({ input: { id: appointmentId } }),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.getBookingQuotePaymentStatus.key({
+					input: { id: appointmentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
 			})
 		},
 	})
@@ -398,10 +427,51 @@ export function useListMeetingDocumentSignersQuery(
 				| undefined
 			if (!data?.doconchainProjectUuid) return false
 			if (data.totalCount === 0) return 3_000
-			if (!data.completed) return 2_000
+			if (!data.completed) return 1_000
 			return false
 		},
 	})
+}
+
+/** Refetch meeting signer status immediately when a participant finishes signing. */
+export function useMeetingSigningUpdatedSync(
+	meetingId: string | undefined,
+	documentId: string | undefined,
+	options?: { enabled?: boolean; onUpdated?: () => void }
+) {
+	const queryClient = useQueryClient()
+	const enabled = options?.enabled !== false
+	const onUpdated = options?.onUpdated
+
+	useEffect(() => {
+		if (!enabled || !meetingId) return undefined
+
+		const off = subscribeQlegalEvent("session:meeting-signing-updated", event => {
+			if (event.appointmentId !== meetingId) return
+			if (documentId && event.documentFileObjectId && event.documentFileObjectId !== documentId) {
+				return
+			}
+
+			if (documentId) {
+				void queryClient.invalidateQueries({
+					queryKey: api.session.listMeetingDocumentSigners.key({
+						input: { meetingId, documentId },
+					}),
+				})
+				void queryClient.invalidateQueries({
+					queryKey: api.session.listMeetingDocumentSignerAssignments.key({
+						input: { meetingId, documentId },
+					}),
+				})
+			} else {
+				void queryClient.invalidateQueries({ queryKey: api.session.key() })
+			}
+
+			onUpdated?.()
+		})
+
+		return () => off()
+	}, [documentId, enabled, meetingId, onUpdated, queryClient])
 }
 
 export function useSetMeetingDocumentSignersMutation(meetingId: string, documentId: string) {

@@ -44,7 +44,10 @@ import {
 	useListQuicksignIenAttestationsQuery,
 	useRecordQuicksignIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
-import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
+import {
+	useListMeetingDocumentSignersQuery,
+	useMeetingSigningUpdatedSync,
+} from "@/features/appointments/api/meeting.hooks"
 import { useIenEnpSignCompletion } from "@/features/appointments/api/use-ien-enp-sign-completion"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
@@ -223,6 +226,17 @@ export function StepCreateMeeting({
 		{ pollWhileSigning: true }
 	)
 	const enpSignCompletion = useIenEnpSignCompletion(effectiveAppointmentId, effectiveDocumentFileId)
+
+	useMeetingSigningUpdatedSync(
+		effectiveMeetingCreated ? (effectiveAppointmentId ?? undefined) : undefined,
+		effectiveMeetingCreated ? (effectiveDocumentFileId ?? undefined) : undefined,
+		{
+			enabled: effectiveMeetingCreated,
+			onUpdated: () => {
+				if (quicksignProjectId) void projectQuery.refetch()
+			},
+		}
+	)
 	const appointmentQ = useAppointmentQuery(
 		effectiveMeetingCreated ? (effectiveAppointmentId ?? undefined) : undefined
 	)
@@ -858,7 +872,13 @@ export function StepCreateMeeting({
 	}
 
 	return (
-		<Card className="mx-auto flex max-h-[min(85vh,640px)] max-w-lg flex-col" size="sm">
+		<Card
+			className={cn(
+				"mx-auto flex max-h-[min(85vh,720px)] flex-col",
+				ienFromReview && !isPreSigned ? "max-w-3xl" : "max-w-lg"
+			)}
+			size="sm"
+		>
 			<CardHeader className="shrink-0 border-b pb-3">
 				<CardTitle>
 					{isPreSigned ? "Create session" : ienFromReview ? "Send for signing" : "Create Meeting"}
@@ -877,115 +897,125 @@ export function StepCreateMeeting({
 					)}
 				</CardDescription>
 			</CardHeader>
-			<CardContent className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-1">
-				<div className="grid grid-cols-2 gap-2">
-					<div className="space-y-1">
-						<Label htmlFor="qs-meeting-date" className="text-xs">
-							Date (optional)
-						</Label>
-						<Input
-							id="qs-meeting-date"
-							type="date"
-							value={meeting.date}
-							onChange={e => onUpdate({ date: e.target.value })}
+			<CardContent className="min-h-0 flex-1 overflow-y-auto pb-1">
+				<div
+					className={cn(
+						ienFromReview && !isPreSigned
+							? "grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start"
+							: "space-y-3"
+					)}
+				>
+					<div className="space-y-3">
+						<div className="grid grid-cols-2 gap-3">
+							<div className="space-y-1">
+								<Label htmlFor="qs-meeting-date" className="text-xs">
+									Date (optional)
+								</Label>
+								<Input
+									id="qs-meeting-date"
+									type="date"
+									value={meeting.date}
+									onChange={e => onUpdate({ date: e.target.value })}
+								/>
+							</div>
+							<div className="space-y-1">
+								<Label htmlFor="qs-meeting-time" className="text-xs">
+									Time (optional)
+								</Label>
+								<Input
+									id="qs-meeting-time"
+									type="time"
+									value={meeting.time}
+									onChange={e => onUpdate({ time: e.target.value })}
+								/>
+							</div>
+						</div>
+
+						{!ienFromReview ? (
+							<div className="space-y-1">
+								<Label htmlFor="qs-session-mode" className="text-xs">
+									Session Mode
+								</Label>
+								<Select
+									value={sessionMode}
+									onValueChange={value => onSessionModeChange?.(value as QuickSignSessionMode)}
+								>
+									<SelectTrigger id="qs-session-mode" className="w-full">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{SESSION_MODE_OPTIONS.map(option => (
+											<SelectItem key={option.value} value={option.value}>
+												{option.label}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</div>
+						) : null}
+
+						<div className="space-y-1">
+							<Label htmlFor="qs-notarization-type" className="text-xs">
+								Notarization Type
+							</Label>
+							<Select
+								value={notarizationType}
+								onValueChange={value => onNotarizationTypeChange?.(value as NotarizationType)}
+							>
+								<SelectTrigger id="qs-notarization-type" className="w-full">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									{NOTARIZATION_TYPE_OPTIONS.map(option => (
+										<SelectItem key={option.value} value={option.value}>
+											{option.label}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
+
+						<div className="space-y-1">
+							<Label htmlFor="qs-meeting-notes" className="text-xs">
+								Notes (optional)
+							</Label>
+							<Textarea
+								id="qs-meeting-notes"
+								placeholder="Any special instructions for the signer…"
+								value={meeting.notes}
+								onChange={e => onUpdate({ notes: e.target.value })}
+								rows={ienFromReview && !isPreSigned ? 3 : 2}
+								className="min-h-0 resize-none"
+							/>
+						</div>
+
+						{!isPreSigned ? (
+							<p className="text-muted-foreground text-[11px] leading-snug">
+								{ienFromReview
+									? "Signing order: principal → witnesses → ENP. Principal must have a client account with the review email."
+									: "Principal signs first, then witnesses (if any), then notary. Each party receives their link when it is their turn."}
+							</p>
+						) : (
+							<p className="text-muted-foreground text-[11px] leading-snug">
+								Principal signed during review. After you create the session, only you (ENP) sign to
+								apply the notarial seal and certificate.
+							</p>
+						)}
+					</div>
+
+					{requiresEnpAttestation && !enpAlreadyAttested ? (
+						<IenAttestationPrompt
+							role="enp"
+							attestationText={enpAttestationText}
+							documentTitle={documentTitle}
+							acknowledged={enpAcknowledged}
+							onAcknowledgedChange={setEnpAcknowledged}
+							disabled={isLoading || recordEnpAttestation.isPending}
+							compact={!(ienFromReview && !isPreSigned)}
+							hideDocumentTitle={isPreSigned && ienFromReview}
 						/>
-					</div>
-					<div className="space-y-1">
-						<Label htmlFor="qs-meeting-time" className="text-xs">
-							Time (optional)
-						</Label>
-						<Input
-							id="qs-meeting-time"
-							type="time"
-							value={meeting.time}
-							onChange={e => onUpdate({ time: e.target.value })}
-						/>
-					</div>
+					) : null}
 				</div>
-
-				{!ienFromReview ? (
-					<div className="space-y-1">
-						<Label htmlFor="qs-session-mode" className="text-xs">
-							Session Mode
-						</Label>
-						<Select
-							value={sessionMode}
-							onValueChange={value => onSessionModeChange?.(value as QuickSignSessionMode)}
-						>
-							<SelectTrigger id="qs-session-mode" className="w-full">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								{SESSION_MODE_OPTIONS.map(option => (
-									<SelectItem key={option.value} value={option.value}>
-										{option.label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</div>
-				) : null}
-
-				<div className="space-y-1">
-					<Label htmlFor="qs-notarization-type" className="text-xs">
-						Notarization Type
-					</Label>
-					<Select
-						value={notarizationType}
-						onValueChange={value => onNotarizationTypeChange?.(value as NotarizationType)}
-					>
-						<SelectTrigger id="qs-notarization-type" className="w-full">
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							{NOTARIZATION_TYPE_OPTIONS.map(option => (
-								<SelectItem key={option.value} value={option.value}>
-									{option.label}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-				</div>
-
-				<div className="space-y-1">
-					<Label htmlFor="qs-meeting-notes" className="text-xs">
-						Notes (optional)
-					</Label>
-					<Textarea
-						id="qs-meeting-notes"
-						placeholder="Any special instructions for the signer…"
-						value={meeting.notes}
-						onChange={e => onUpdate({ notes: e.target.value })}
-						rows={2}
-						className="min-h-0 resize-none"
-					/>
-				</div>
-
-				{!isPreSigned ? (
-					<p className="text-muted-foreground text-[11px] leading-snug">
-						{ienFromReview
-							? "Signing order: principal → witnesses → ENP. Principal must have a client account with the review email."
-							: "Principal signs first, then witnesses (if any), then notary. Each party receives their link when it is their turn."}
-					</p>
-				) : (
-					<p className="text-muted-foreground text-[11px] leading-snug">
-						Principal signed during review. After you create the session, only you (ENP) sign to
-						apply the notarial seal and certificate.
-					</p>
-				)}
-
-				{requiresEnpAttestation && !enpAlreadyAttested ? (
-					<IenAttestationPrompt
-						role="enp"
-						attestationText={enpAttestationText}
-						documentTitle={documentTitle}
-						acknowledged={enpAcknowledged}
-						onAcknowledgedChange={setEnpAcknowledged}
-						disabled={isLoading || recordEnpAttestation.isPending}
-						compact
-						hideDocumentTitle={isPreSigned && ienFromReview}
-					/>
-				) : null}
 			</CardContent>
 			<CardFooter className="shrink-0 flex-col gap-2 border-t pt-3">
 				{attestError || error ? (

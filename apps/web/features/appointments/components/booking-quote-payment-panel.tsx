@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import type { BookingQuotePaymentStatus } from "@repo/contracts"
 
 import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
+import { Button } from "@/core/components/ui/button"
 import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
@@ -16,6 +17,7 @@ import {
 	useBookingQuotePaymentStatusQuery,
 	useCreateBookingQuotePaymentMutation,
 } from "@/features/appointments/api/appointments.hooks"
+import { useSimulateMeetingPaymentMutation } from "@/features/appointments/api/meeting.hooks"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 import {
 	defaultPaymentBrandLabel,
@@ -40,11 +42,27 @@ export function BookingQuotePaymentPanel({
 	onPaid,
 }: BookingQuotePaymentPanelProps) {
 	const queryClient = useQueryClient()
-	const brandsQ = useBookingQuotePaymentBrandsQuery(appointmentId, { enabled })
+	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
+
+	const statusQ = useBookingQuotePaymentStatusQuery(appointmentId, {
+		enabled,
+		paymentOptionCode: selectedBrandLabel || undefined,
+	})
 	const createPayment = useCreateBookingQuotePaymentMutation(appointmentId)
+	const simulatePayment = useSimulateMeetingPaymentMutation(appointmentId)
+
+	const status = statusQ.data as BookingQuotePaymentStatus | undefined
+	const paid = status?.paid ?? false
+	const devSimulateEnabled = status?.devSimulateEnabled ?? false
+
+	const brandsQ = useBookingQuotePaymentBrandsQuery(appointmentId, {
+		enabled: enabled && statusQ.isSuccess && !paid && !devSimulateEnabled,
+	})
 
 	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
-	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
+	const brandsErrorMessage = brandsQ.isError
+		? getOrpcMutationErrorMessage(brandsQ.error, "Could not load payment methods.")
+		: null
 
 	React.useEffect(() => {
 		if (!enabled) {
@@ -59,17 +77,6 @@ export function BookingQuotePaymentPanel({
 			return defaultPaymentBrandLabel(brands)
 		})
 	}, [brands])
-
-	const statusQ = useBookingQuotePaymentStatusQuery(appointmentId, {
-		enabled,
-		paymentOptionCode: selectedBrandLabel || undefined,
-	})
-
-	const status = statusQ.data as BookingQuotePaymentStatus | undefined
-	const paid = status?.paid ?? false
-	const brandsErrorMessage = brandsQ.isError
-		? getOrpcMutationErrorMessage(brandsQ.error, "Could not load payment methods.")
-		: null
 
 	const refetchStatus = React.useCallback(() => {
 		void statusQ.refetch()
@@ -111,7 +118,8 @@ export function BookingQuotePaymentPanel({
 	)
 	const visaClickToPaySelected = selectedBrand ? isVisaClickToPayBrand(selectedBrand) : false
 
-	const useLiveCheckout = enabled && !paid && brands.length > 0 && !visaClickToPaySelected
+	const useLiveCheckout =
+		enabled && !paid && !devSimulateEnabled && brands.length > 0 && !visaClickToPaySelected
 	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
 		enabled: useLiveCheckout,
 		selectedBrandLabel,
@@ -172,13 +180,36 @@ export function BookingQuotePaymentPanel({
 				</div>
 			) : null}
 
-			{brandsQ.isLoading ? (
+			{devSimulateEnabled ? (
+				<div className="space-y-2 rounded-lg border border-dashed border-amber-500/50 bg-amber-500/5 p-3">
+					<p className="text-muted-foreground text-xs">
+						Dev mode (REN only): skip AltPayNet and confirm this booking quote for local testing.
+					</p>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className="w-full"
+						disabled={simulatePayment.isPending}
+						onClick={() => simulatePayment.mutate()}
+					>
+						{simulatePayment.isPending ? "Confirming…" : "Skip payment (dev)"}
+					</Button>
+					{simulatePayment.isError ? (
+						<p className="text-destructive text-xs" role="alert">
+							{getOrpcMutationErrorMessage(simulatePayment.error, "Could not simulate payment.")}
+						</p>
+					) : null}
+				</div>
+			) : null}
+
+			{!devSimulateEnabled && brandsQ.isLoading ? (
 				<p className="text-muted-foreground text-xs">Loading payment options…</p>
-			) : brandsQ.isError ? (
+			) : !devSimulateEnabled && brandsQ.isError ? (
 				<p className="text-destructive text-xs" role="alert">
 					{brandsErrorMessage}
 				</p>
-			) : brands.length > 0 ? (
+			) : !devSimulateEnabled && brands.length > 0 ? (
 				<MeetingPaymentBrandPicker
 					brands={brands}
 					selectedLabel={selectedBrandLabel}
@@ -188,17 +219,17 @@ export function BookingQuotePaymentPanel({
 				/>
 			) : null}
 
-			{preparing ? (
+			{!devSimulateEnabled && preparing ? (
 				<p className="text-muted-foreground text-center text-xs">Preparing checkout…</p>
 			) : null}
 
-			{checkoutError ? (
+			{!devSimulateEnabled && checkoutError ? (
 				<p className="text-destructive text-center text-xs" role="alert">
 					{checkoutError}
 				</p>
 			) : null}
 
-			{visaClickToPaySelected ? (
+			{!devSimulateEnabled && visaClickToPaySelected ? (
 				<VisaClickToPayCheckout
 					appointmentId={appointmentId}
 					paymentStatus={status}
@@ -206,7 +237,7 @@ export function BookingQuotePaymentPanel({
 				/>
 			) : null}
 
-			{!visaClickToPaySelected && linkReady && paymentUrl ? (
+			{!devSimulateEnabled && !visaClickToPaySelected && linkReady && paymentUrl ? (
 				<MeetingPaymentLinkDisplay
 					paymentUrl={paymentUrl}
 					brandLabel={activeBrandLabel ?? selectedBrandLabel}

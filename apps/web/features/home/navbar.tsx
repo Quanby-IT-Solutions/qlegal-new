@@ -8,6 +8,7 @@ import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
 
 const navItems = [
 	{ label: "Features", href: "#features" },
@@ -15,7 +16,7 @@ const navItems = [
 	{ label: "Get started", href: "#contact-us" },
 ]
 
-export function Navbar() {
+export function Navbar({ user }: { user?: LandingAccountUser | null }) {
 	const [isScrolled, setIsScrolled] = useState(false)
 
 	useEffect(() => {
@@ -47,18 +48,24 @@ export function Navbar() {
 				</div>
 				<div className="ml-auto flex items-center gap-2 md:ml-2">
 					<ThemeSwitcher />
-					<Link
-						href={"/login" as Route}
-						className={cn(
-							buttonVariants({ variant: "ghost", size: "sm" }),
-							"hidden sm:inline-flex"
-						)}
-					>
-						Sign in
-					</Link>
-					<Link href={"/register" as Route} className={buttonVariants({ size: "sm" })}>
-						Get Started
-					</Link>
+					{user ? (
+						<LandingAccountMenu user={user} />
+					) : (
+						<>
+							<Link
+								href={"/login" as Route}
+								className={cn(
+									buttonVariants({ variant: "ghost", size: "sm" }),
+									"hidden sm:inline-flex"
+								)}
+							>
+								Sign in
+							</Link>
+							<Link href={"/register" as Route} className={buttonVariants({ size: "sm" })}>
+								Get Started
+							</Link>
+						</>
+					)}
 				</div>
 			</nav>
 		</header>

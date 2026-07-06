@@ -101,8 +101,10 @@ function commissionBannerClassName(variant: "header" | "sidebar") {
 
 export function EnpCommissionExpiryNotice({
 	variant = "header",
+	hideInlineBanner = false,
 }: {
 	variant?: "header" | "sidebar"
+	hideInlineBanner?: boolean
 }) {
 	const profileQ = useAuthProfileMeQuery()
 	const dismiss = useDismissCommissionExpiryWarningMutation()
@@ -144,7 +146,7 @@ export function EnpCommissionExpiryNotice({
 
 	return (
 		<>
-			{validation.blocked ? (
+			{!hideInlineBanner && validation.blocked ? (
 				<div role="alert" className={commissionBannerClassName(variant)}>
 					<HugeiconsIcon
 						icon={Alert02FreeIcons}
@@ -153,7 +155,7 @@ export function EnpCommissionExpiryNotice({
 					/>
 					<span>{enpCommissionBlockedBody(profile)}</span>
 				</div>
-			) : suppressedBanner ? (
+			) : !hideInlineBanner && suppressedBanner ? (
 				<div role="alert" className={commissionBannerClassName(variant)}>
 					<HugeiconsIcon
 						icon={Alert02FreeIcons}

@@ -74,9 +74,11 @@ import { useMyEnpCommissionApplicationsQuery } from "@/features/enp-commission-a
 import { CommissionSummaryHearingNotice } from "@/features/enp-commission-application/components/commission-summary-hearing-notice"
 import {
 	downloadLmsCertificate,
+	inferQlearnCertificatePdfUrl,
 	isLmsCertificateDownloadAvailable,
 	isLocallyGeneratedCertificateId,
 	isQlearnCertificateId,
+	normalizeQlearnCertificateNumber,
 	resolveQlearnStudentCertificateViewUrl,
 } from "@/features/integration/lib/lms-certificate-download"
 import {
@@ -529,11 +531,14 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	}, [lmsEnabled])
 	const profileCertId =
 		profile.certificateId && !isLocallyGeneratedCertificateId(profile.certificateId)
-			? profile.certificateId
+			? normalizeQlearnCertificateNumber(profile.certificateId)
 			: null
+	const resolvedCertNumber =
+		qlearnCert?.certificateNumber ?? (isQlearnCertificateId(profileCertId) ? profileCertId : null)
+	const certificatePdfUrl =
+		qlearnCert?.downloadUrl ?? inferQlearnCertificatePdfUrl(resolvedCertNumber)
 	const certId = lmsEnabled
-		? (qlearnCert?.certificateNumber ??
-			(isQlearnCertificateId(profileCertId) ? profileCertId : null) ??
+		? (resolvedCertNumber ??
 			(qlearnCertQ.isLoading || qlearnCertQ.isFetching
 				? "Loading from QLearn…"
 				: "Not issued by QLearn yet"))
@@ -543,7 +548,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const scDetail = scCommissionDetail(profile)
 
 	const canViewCertificate = lmsEnabled
-		? hasQlearnCertificate || isQlearnCertificateId(profileCertId)
+		? hasQlearnCertificate || isQlearnCertificateId(profileCertId) || Boolean(certificatePdfUrl)
 		: certified && isLmsCertificateDownloadAvailable(profileCertId ?? profile.certificateId)
 
 	const certificateViewDisabled =
@@ -558,11 +563,11 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			return
 		}
 		if (lmsEnabled || isQlearnCertificateId(certId) || isQlearnCertificateId(profileCertId)) {
-			void downloadLmsCertificate(qlearnCert?.downloadUrl)
+			void downloadLmsCertificate(certificatePdfUrl ?? qlearnCert?.downloadUrl)
 			return
 		}
 		if (isLmsCertificateDownloadAvailable(profileCertId)) {
-			void downloadLmsCertificate(qlearnCert?.downloadUrl)
+			void downloadLmsCertificate(certificatePdfUrl ?? qlearnCert?.downloadUrl)
 			return
 		}
 		toast.message("Certificate PDF", {
@@ -771,7 +776,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 						open={certificateModalOpen}
 						onOpenChange={setCertificateModalOpen}
 						certificateId={certId}
-						pdfDownloadUrl={qlearnCert?.downloadUrl}
+						pdfDownloadUrl={certificatePdfUrl}
 						viewOnQlearnUrl={qlearnViewUrl}
 					/>
 				</CardContent>

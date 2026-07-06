@@ -2,9 +2,27 @@ import { toast } from "sonner"
 
 import { env } from "@/env"
 
+const DEFAULT_CERTIFICATE_S3_BASE = "https://qlearn-lms.s3.amazonaws.com/certificates"
+
+/** Collapse spacing so `QLRN - 2026 - ABC` matches `QLRN-2026-ABC` for S3 keys and validation. */
+export function normalizeQlearnCertificateNumber(certificateNumber: string): string {
+	return certificateNumber.replace(/\s+/g, "").toUpperCase()
+}
+
 /** QLearn-issued certificate numbers use this prefix (e.g. QLRN-2026-FBBAA7DB). */
 export function isQlearnCertificateId(certificateId?: string | null): boolean {
-	return Boolean(certificateId?.trim().toUpperCase().startsWith("QLRN-"))
+	if (!certificateId?.trim()) return false
+	return normalizeQlearnCertificateNumber(certificateId).startsWith("QLRN-")
+}
+
+/** Infer QLearn S3 PDF URL from a stored certificate number when the API omits pdfUrl. */
+export function inferQlearnCertificatePdfUrl(
+	certificateNumber: string | null | undefined
+): string | undefined {
+	if (!certificateNumber?.trim()) return undefined
+	const id = normalizeQlearnCertificateNumber(certificateNumber)
+	if (!id.startsWith("QLRN-")) return undefined
+	return `${DEFAULT_CERTIFICATE_S3_BASE}/${encodeURIComponent(id)}.pdf`
 }
 
 /** True when qLegal invented the id locally — not from QLearn certificates/query. */

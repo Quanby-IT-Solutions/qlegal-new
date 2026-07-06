@@ -133,31 +133,64 @@ export class DoconchainProjectProvisionService {
 			publicAppUrl: publicAppUrl(),
 		})
 		const devMock = doconchainDevMockOnFailure()
-		const token = await this.dc.getAccessToken(enp.email, {
+		const tokenOpts = {
 			allowOrgFallback: false,
 			preferGenerated: true,
 			allowMock: devMock || !this.dc.isConfigured(),
-		})
-		if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
-			this.log.warn(`DC TOKEN (sensitive) ${args.logContext} email=${enp.email} token=${token}`)
 		}
-		const { uuid } = await this.dc.createProjectFromPdf({
-			token,
-			pdf,
-			filename: pdfFilenameForDoconchain(args.documentName),
-			documentStampJson: docStamp,
-			creatorAsViewer: args.creatorAsViewer ?? false,
-			userListEditable: false,
-			projectType: "DOCUMENT",
-			allowMock: devMock || !this.dc.isConfigured() || token.startsWith("mock_dc_token_"),
-		})
-		if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
-			this.log.warn(`DC PROJECT (sensitive) ${args.logContext} uuid=${uuid} email=${enp.email}`)
-		} else {
-			this.log.debug(
-				`DC project created ${args.logContext} uuid=…${uuid.slice(-12)} email=${enp.email}`
+		const maxCreateAttempts = 3
+
+		for (let attempt = 0; attempt < maxCreateAttempts; attempt++) {
+			if (attempt > 0) {
+				this.dc.clearTokenCacheForEmail(enp.email)
+			}
+			const token = await this.dc.getAccessToken(enp.email, tokenOpts)
+			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
+				this.log.warn(`DC TOKEN (sensitive) ${args.logContext} email=${enp.email} token=${token}`)
+			}
+			const { uuid } = await this.dc.createProjectFromPdf({
+				token,
+				pdf,
+				filename: pdfFilenameForDoconchain(args.documentName),
+				documentStampJson: docStamp,
+				creatorAsViewer: args.creatorAsViewer ?? false,
+				userListEditable: false,
+				projectType: "DOCUMENT",
+				allowMock: devMock || !this.dc.isConfigured() || token.startsWith("mock_dc_token_"),
+			})
+
+			if (token.startsWith("mock_dc_token_")) {
+				return uuid
+			}
+
+			const apiIntegrated = await this.dc.readProjectApiIntegrationFlag({
+				token,
+				projectUuid: uuid,
+			})
+			if (apiIntegrated !== false) {
+				if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
+					this.log.warn(`DC PROJECT (sensitive) ${args.logContext} uuid=${uuid} email=${enp.email}`)
+				} else {
+					this.log.debug(
+						`DC project created ${args.logContext} uuid=…${uuid.slice(-12)} email=${enp.email} apiIntegrated=${apiIntegrated ?? "unknown"}`
+					)
+				}
+				return uuid
+			}
+
+			if (attempt < maxCreateAttempts - 1) {
+				this.log.warn(
+					`DC project ${args.logContext} uuid=…${uuid.slice(-12)} has is_api_integration=0; retrying create (${attempt + 2}/${maxCreateAttempts})`
+				)
+				continue
+			}
+
+			this.log.warn(
+				`DC project ${args.logContext} uuid=…${uuid.slice(-12)} still has is_api_integration=0 after ${maxCreateAttempts} attempts`
 			)
+			return uuid
 		}
-		return uuid
+
+		throw new Error("Could not create DocOnChain project")
 	}
 }

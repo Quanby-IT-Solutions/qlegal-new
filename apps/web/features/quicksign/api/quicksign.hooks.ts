@@ -40,6 +40,14 @@ export function useQuicksignProjectsQuery(options?: { enabled?: boolean }) {
 	})
 }
 
+export function useInPersonQuicksignSessionsQuery(options?: { enabled?: boolean }) {
+	return useQuery({
+		...api.quicksign.listInPersonSessions.queryOptions({}),
+		staleTime: 30 * 1000,
+		enabled: options?.enabled ?? true,
+	})
+}
+
 export function useQuicksignProjectQuery(
 	projectId: string | null,
 	options?: { enabled?: boolean }
@@ -67,6 +75,9 @@ export function useCreateQuicksignProjectMutation() {
 			(orpcClient as any).quicksign.create(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			await queryClient.invalidateQueries({
+				queryKey: api.quicksign.listInPersonSessions.key(),
+			})
 		},
 	})
 }
@@ -91,6 +102,9 @@ export function useRetryQuicksignDcProjectMutation() {
 		mutationFn: async (id: string) => (orpcClient as any).quicksign.retryDcProject({ id }),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			await queryClient.invalidateQueries({
+				queryKey: api.quicksign.listInPersonSessions.key(),
+			})
 		},
 	})
 }
@@ -132,6 +146,9 @@ export function useAddQuicksignSignerMutation() {
 			(orpcClient as any).quicksign.addSigner(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			await queryClient.invalidateQueries({
+				queryKey: api.quicksign.listInPersonSessions.key(),
+			})
 		},
 	})
 }
@@ -176,6 +193,9 @@ export function useSetQuicksignWitnessesMutation() {
 			}),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			await queryClient.invalidateQueries({
+				queryKey: api.quicksign.listInPersonSessions.key(),
+			})
 		},
 	})
 }

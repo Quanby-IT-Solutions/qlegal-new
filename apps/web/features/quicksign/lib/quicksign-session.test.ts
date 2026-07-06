@@ -7,6 +7,7 @@ import {
 	buildQuickSignStateFromProject,
 	clearPersistedQuicksignSession,
 	deriveWizardStepFromProject,
+	isQuicksignSessionComplete,
 	isResumableQuicksignProject,
 	loadPersistedQuicksignSession,
 	mergeQuickSignStateFromProject,
@@ -61,7 +62,7 @@ describe("resolveIenReviewWizardStep", () => {
 		).toBe("plot_fields")
 	})
 
-	it("routes pre-signed review with plot and appointment to create_meeting", () => {
+	it("routes pre-signed review with plot and appointment to plot_fields", () => {
 		expect(
 			resolveIenReviewWizardStep(
 				stubProject({
@@ -70,7 +71,30 @@ describe("resolveIenReviewWizardStep", () => {
 				}),
 				"pre_signed"
 			)
-		).toBe("create_meeting")
+		).toBe("plot_fields")
+	})
+
+	it("routes multi-doc live review with signing progress to plot_fields", () => {
+		expect(
+			resolveIenReviewWizardStep(
+				stubProject({
+					plotCompletedAt: "2026-01-01T00:00:00.000Z",
+					appointmentId: "apt-1",
+				}),
+				"live",
+				{ multiDocReview: true }
+			)
+		).toBe("plot_fields")
+	})
+
+	it("routes fresh multi-doc live review to plot_fields", () => {
+		expect(
+			resolveIenReviewWizardStep(
+				stubProject({ plotCompletedAt: null, doconchainProjectUuid: null }),
+				"live",
+				{ multiDocReview: true }
+			)
+		).toBe("plot_fields")
 	})
 
 	it("routes live review without plot to assign_signer", () => {
@@ -150,8 +174,30 @@ describe("isResumableQuicksignProject", () => {
 		expect(isResumableQuicksignProject(stubProject({ status: "cancelled" }))).toBe(false)
 	})
 
+	it("rejects sessions marked signingComplete", () => {
+		expect(isResumableQuicksignProject(stubProject({ signingComplete: true }))).toBe(false)
+	})
+
+	it("rejects sessions with completedAt", () => {
+		expect(
+			isResumableQuicksignProject(
+				stubProject({ completedAt: "2026-01-01T00:00:00.000Z", status: "draft" })
+			)
+		).toBe(false)
+	})
+
 	it("accepts in-progress statuses", () => {
 		expect(isResumableQuicksignProject(stubProject({ status: "draft" }))).toBe(true)
+	})
+})
+
+describe("isQuicksignSessionComplete", () => {
+	it("treats completed status as complete", () => {
+		expect(isQuicksignSessionComplete(stubProject({ status: "completed" }))).toBe(true)
+	})
+
+	it("treats signingComplete flag as complete", () => {
+		expect(isQuicksignSessionComplete(stubProject({ signingComplete: true }))).toBe(true)
 	})
 })
 
@@ -231,6 +277,23 @@ describe("buildQuickSignStateFromProject", () => {
 		expect(state.step).toBe("assign_signer")
 		expect(state.ienFromReview).toBe(true)
 	})
+
+	it("starts multi-doc live IEN review on plot_fields", () => {
+		const reviewQueue = {
+			reviewRequestId: "review-1",
+			currentIndex: 1,
+			totalDocuments: 2,
+			hasMore: true,
+			completedCount: 0,
+		}
+		const state = buildQuickSignStateFromProject(
+			stubProject({ plotCompletedAt: null, signingMode: "live" }),
+			null,
+			"none",
+			{ ienFromReview: true, reviewQueue }
+		)
+		expect(state.step).toBe("plot_fields")
+	})
 })
 
 describe("mergeQuickSignStateFromProject", () => {
@@ -255,6 +318,70 @@ describe("mergeQuickSignStateFromProject", () => {
 		const nextProject = stubProject({ id: "other-project-id" })
 		const merged = mergeQuickSignStateFromProject(prev, nextProject, null)
 		expect(merged.projectId).toBe("other-project-id")
+	})
+
+	it("keeps multi-doc IEN review on plot_fields after merge", () => {
+		const reviewQueue = {
+			reviewRequestId: "review-1",
+			currentIndex: 2,
+			totalDocuments: 2,
+			hasMore: false,
+			completedCount: 1,
+		}
+		const prev: QuickSignState = {
+			...buildQuickSignStateFromProject(
+				stubProject({
+					plotCompletedAt: "2026-01-01T00:00:00.000Z",
+					appointmentId: "apt-1",
+				}),
+				null,
+				"none",
+				{ ienFromReview: true, reviewQueue }
+			),
+			step: "assign_signer",
+			reviewQueue,
+			ienFromReview: true,
+		}
+		const merged = mergeQuickSignStateFromProject(
+			prev,
+			stubProject({
+				plotCompletedAt: "2026-01-01T00:00:00.000Z",
+				appointmentId: "apt-1",
+			}),
+			null
+		)
+		expect(merged.step).toBe("plot_fields")
+	})
+
+	it("does not keep multi-doc live IEN on create_meeting when persisted step is stale", () => {
+		const reviewQueue = {
+			reviewRequestId: "review-1",
+			currentIndex: 1,
+			totalDocuments: 2,
+			hasMore: true,
+			completedCount: 0,
+		}
+		const persisted: PersistedQuicksignSession = {
+			projectId: stubProject().id,
+			step: "create_meeting",
+		}
+		const prev: QuickSignState = {
+			...buildQuickSignStateFromProject(
+				stubProject({ appointmentId: "apt-1", plotCompletedAt: "2026-01-01T00:00:00.000Z" }),
+				persisted,
+				"none",
+				{ ienFromReview: true, reviewQueue }
+			),
+			step: "create_meeting",
+			reviewQueue,
+			ienFromReview: true,
+		}
+		const merged = mergeQuickSignStateFromProject(
+			prev,
+			stubProject({ appointmentId: "apt-1", plotCompletedAt: "2026-01-01T00:00:00.000Z" }),
+			persisted
+		)
+		expect(merged.step).toBe("plot_fields")
 	})
 })
 

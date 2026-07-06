@@ -18,6 +18,20 @@ export function ienEnpSignPendingStorageKey(meetingId: string, documentId: strin
 	return `qlegal:ien-enp-sign-pending:${meetingId}:${documentId}`
 }
 
+export function clearEnpSignPending(meetingId: string, documentId: string) {
+	if (typeof sessionStorage === "undefined") return
+	sessionStorage.removeItem(ienEnpSignPendingStorageKey(meetingId, documentId))
+}
+
+function isIenSignPageUrl(url: string): boolean {
+	try {
+		const parsed = new URL(url, typeof window !== "undefined" ? window.location.origin : undefined)
+		return /\/appointments\/[^/]+\/ien-sign\/?$/.test(parsed.pathname)
+	} catch {
+		return url.includes("/ien-sign")
+	}
+}
+
 export function useIenEnpSignCompletion(
 	meetingId: string | null | undefined,
 	documentId: string | null | undefined
@@ -25,10 +39,18 @@ export function useIenEnpSignCompletion(
 	const queryClient = useQueryClient()
 
 	const [signConfirmOpen, setSignConfirmOpenState] = React.useState(false)
-	const setSignConfirmOpen = React.useCallback((open: boolean) => {
-		setSignConfirmOpenState(open)
-		if (!open) signMarkTriggeredRef.current = false
-	}, [])
+	const setSignConfirmOpen = React.useCallback(
+		(open: boolean) => {
+			setSignConfirmOpenState(open)
+			if (!open) {
+				signMarkTriggeredRef.current = false
+				if (meetingId && documentId) {
+					clearEnpSignPending(meetingId, documentId)
+				}
+			}
+		},
+		[documentId, meetingId]
+	)
 	const [isConfirmingSign, setIsConfirmingSign] = React.useState(false)
 	const [localEnpSigned, setLocalEnpSigned] = React.useState(false)
 
@@ -66,7 +88,7 @@ export function useIenEnpSignCompletion(
 		})
 	}, [documentId, meetingId, queryClient])
 
-	const tryOpenSignConfirmDialog = React.useCallback(() => {
+	const tryOpenSignConfirmDialog = React.useCallback(async () => {
 		if (signMarkTriggeredRef.current) return
 		if (!meetingId || !documentId) return
 
@@ -78,8 +100,41 @@ export function useIenEnpSignCompletion(
 
 		signMarkTriggeredRef.current = true
 		clearSignWatchers()
+
+		try {
+			const result = (await queryClient.fetchQuery(
+				api.session.listMeetingDocumentSigners.queryOptions({
+					input: { meetingId, documentId },
+				})
+			)) as
+				| {
+						completed?: boolean
+						signers?: Array<{ role?: string; status?: string }>
+				  }
+				| undefined
+
+			const notarySigned = result?.signers?.some(s => s.role === "notary" && s.status === "signed")
+
+			if (result?.completed || notarySigned) {
+				clearEnpSignPending(meetingId, documentId)
+				setLocalEnpSigned(true)
+				await refetchDocumentSigners()
+				toast.success("Notary signature recorded — preparing the sealed document.")
+				return
+			}
+		} catch {
+			// Fall through to manual confirm if sync fetch fails.
+		}
+
 		setSignConfirmOpen(true)
-	}, [clearSignWatchers, documentId, meetingId])
+	}, [
+		clearSignWatchers,
+		documentId,
+		meetingId,
+		queryClient,
+		refetchDocumentSigners,
+		setSignConfirmOpen,
+	])
 
 	const openEnpSigningTab = React.useCallback(
 		(signUrl: string) => {
@@ -96,12 +151,17 @@ export function useIenEnpSignCompletion(
 				return
 			}
 
+			// IEN sign page handles redirect, pending state, and confirmation itself.
+			if (isIenSignPageUrl(signUrl)) {
+				return
+			}
+
 			sessionStorage.setItem(ienEnpSignPendingStorageKey(meetingId, documentId), String(Date.now()))
 
 			signPopupWindowRef.current = tab
 			signPopupOpenedAtRef.current = Date.now()
 
-			const onSignTabMaybeClosed = () => tryOpenSignConfirmDialog()
+			const onSignTabMaybeClosed = () => void tryOpenSignConfirmDialog()
 			signPollIntervalRef.current = setInterval(onSignTabMaybeClosed, POLL_MS)
 
 			const onFocus = () => onSignTabMaybeClosed()
@@ -130,7 +190,7 @@ export function useIenEnpSignCompletion(
 				meetingId,
 				documentId,
 			})
-			sessionStorage.removeItem(ienEnpSignPendingStorageKey(meetingId, documentId))
+			clearEnpSignPending(meetingId, documentId)
 			setLocalEnpSigned(true)
 			await refetchDocumentSigners()
 			toast.success("Notary signature recorded — preparing the sealed document.")
@@ -150,7 +210,7 @@ export function useIenEnpSignCompletion(
 		if (!meetingId || !documentId || localEnpSigned) return
 
 		const checkPendingConfirm = () => {
-			if (signMarkTriggeredRef.current) return
+			if (signConfirmOpen || signMarkTriggeredRef.current) return
 			const pendingKey = ienEnpSignPendingStorageKey(meetingId, documentId)
 			if (!sessionStorage.getItem(pendingKey)) return
 
@@ -158,7 +218,7 @@ export function useIenEnpSignCompletion(
 			if (win && !win.closed) return
 
 			signMarkTriggeredRef.current = true
-			setSignConfirmOpen(true)
+			setSignConfirmOpenState(true)
 		}
 
 		checkPendingConfirm()
@@ -172,7 +232,7 @@ export function useIenEnpSignCompletion(
 			window.removeEventListener("focus", onFocus)
 			document.removeEventListener("visibilitychange", onVisibility)
 		}
-	}, [documentId, localEnpSigned, meetingId, setSignConfirmOpen])
+	}, [documentId, localEnpSigned, meetingId, signConfirmOpen])
 
 	const promptSignConfirm = React.useCallback(() => {
 		signMarkTriggeredRef.current = true

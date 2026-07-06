@@ -11,6 +11,7 @@ import {
 	type IenAttestationRole,
 	type ListIenAttestationsResponse,
 	type ListMeetingDocumentSignersResult,
+	type PresenceStatusResult,
 	type ResolveIenSignUrlResponse,
 } from "@repo/contracts"
 
@@ -34,7 +35,10 @@ import {
 } from "@/features/appointments/api/ien-attestation.hooks"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
 import { usePresenceStatusQuery } from "@/features/appointments/api/session-presence.hooks"
-import { ienEnpSignPendingStorageKey } from "@/features/appointments/api/use-ien-enp-sign-completion"
+import {
+	clearEnpSignPending,
+	ienEnpSignPendingStorageKey,
+} from "@/features/appointments/api/use-ien-enp-sign-completion"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { IenPresenceGate } from "@/features/appointments/components/ien-presence-gate"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
@@ -120,6 +124,12 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const redirectAttemptedRef = React.useRef(false)
 	const presenceGateCompletedRef = React.useRef(false)
 
+	// Re-opening the ENP sign link should mint a fresh DocOnChain URL (stale locks caused login redirects).
+	React.useEffect(() => {
+		if (role !== "enp" || !documentFileId || typeof sessionStorage === "undefined") return
+		sessionStorage.removeItem(ienSignRedirectLockKey(appointmentId, documentFileId, role))
+	}, [appointmentId, documentFileId, role])
+
 	const notaryHasSigned = React.useMemo(() => {
 		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
 		const notary = signers?.find(s => s.role === "notary")
@@ -132,9 +142,12 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		const pending = sessionStorage.getItem(pendingKey)
 		if (!pending) return
 		if (notaryHasSigned) {
-			sessionStorage.removeItem(pendingKey)
+			clearEnpSignPending(appointmentId, documentFileId)
 			return
 		}
+		const redirectLockKey = ienSignRedirectLockKey(appointmentId, documentFileId, role)
+		if (hasActiveIenSignRedirectLock(redirectLockKey)) return
+
 		redirectAttemptedRef.current = true
 		presenceGateCompletedRef.current = true
 		setRedirecting(false)
@@ -153,8 +166,13 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const presenceStatusQ = usePresenceStatusQuery(appointmentId, {
 		enabled: Boolean(userId && isInPersonQuickSign),
 	})
-	const presenceGateAlreadyOpen =
-		(presenceStatusQ.data as { gateOpen?: boolean } | undefined)?.gateOpen === true
+	const presenceStatus = presenceStatusQ.data as PresenceStatusResult | undefined
+	const presenceGateAlreadyOpen = presenceStatus?.gateOpen === true
+	const enpSelfPresenceCaptured = Boolean(
+		presenceStatus?.self.livenessPassed && presenceStatus?.self.locationVerified
+	)
+	const enpPresenceSatisfied =
+		presenceGateAlreadyOpen || (role === "enp" && enpSelfPresenceCaptured)
 
 	const returnPath = React.useMemo(() => {
 		const params = new URLSearchParams()
@@ -268,7 +286,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		}
 		setWaitingForPrincipal(false)
 		if (presenceGateCompletedRef.current || redirectAttemptedRef.current) return
-		if (presenceGateAlreadyOpen) {
+		if (enpPresenceSatisfied) {
 			presenceGateCompletedRef.current = true
 			setPresenceGateRequired(false)
 			void redirectToSign()
@@ -281,9 +299,9 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		attestationsQ.isPending,
 		documentFileId,
 		error,
+		enpPresenceSatisfied,
 		isInPersonQuickSign,
 		meetingSignersQ.isLoading,
-		presenceGateAlreadyOpen,
 		principalHasSigned,
 		redirectToSign,
 		role,
@@ -314,10 +332,15 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						return
 					}
 				}
-				const presence = (await presenceStatusQ.refetch()).data as
-					| { gateOpen?: boolean }
-					| undefined
-				if (presence?.gateOpen === true) {
+				const presence = (await presenceStatusQ.refetch()).data as PresenceStatusResult | undefined
+				const gateOk =
+					role === "enp"
+						? Boolean(
+								presence?.gateOpen ||
+								(presence?.self.livenessPassed && presence?.self.locationVerified)
+							)
+						: presence?.gateOpen === true
+				if (gateOk) {
 					await redirectToSign()
 					return
 				}
@@ -360,7 +383,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				meetingId: appointmentId,
 				documentId: documentFileId,
 			})
-			sessionStorage.removeItem(ienEnpSignPendingStorageKey(appointmentId, documentFileId))
+			clearEnpSignPending(appointmentId, documentFileId)
 			setShowEnpSignConfirm(false)
 			router.push(`/appointments/${appointmentId}/meeting` as Route)
 		} catch (e) {
@@ -393,7 +416,13 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				</Card>
 				<SignConfirmDialog
 					open={showEnpSignConfirm}
-					onOpenChange={setShowEnpSignConfirm}
+					onOpenChange={open => {
+						setShowEnpSignConfirm(open)
+						if (!open && !confirmingEnpSign) {
+							clearEnpSignPending(appointmentId, documentFileId)
+							redirectAttemptedRef.current = false
+						}
+					}}
 					documentName={null}
 					isConfirming={confirmingEnpSign}
 					onConfirm={() => void handleConfirmEnpSignDone()}

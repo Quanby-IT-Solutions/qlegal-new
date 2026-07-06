@@ -33,7 +33,7 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 	async function handleView() {
 		setOpening(true)
 		try {
-			await openNotarizedPdfFromApiUrl(viewHref)
+			await openNotarizedPdfFromApiUrl(viewHref, { bypassCache: true })
 		} catch (e) {
 			toast.error(notarizedPdfOpenErrorMessage(e))
 		} finally {
@@ -44,7 +44,7 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 	async function handleDownload() {
 		setOpening(true)
 		try {
-			await downloadNotarizedPdfFromApiUrl(downloadHref, downloadName)
+			await downloadNotarizedPdfFromApiUrl(downloadHref, downloadName, { bypassCache: true })
 		} catch (e) {
 			toast.error(notarizedPdfOpenErrorMessage(e))
 		} finally {
