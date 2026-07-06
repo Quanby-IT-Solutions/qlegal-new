@@ -74,7 +74,17 @@ describe("resolveIenReviewWizardStep", () => {
 		).toBe("plot_fields")
 	})
 
-	it("routes multi-doc live review with signing progress to plot_fields", () => {
+	it("routes live IEN from document review to plot_fields", () => {
+		expect(
+			resolveIenReviewWizardStep(
+				stubProject({ plotCompletedAt: null, doconchainProjectUuid: null }),
+				"live",
+				{ liveIenFromReview: true }
+			)
+		).toBe("plot_fields")
+	})
+
+	it("routes live IEN with plot and appointment to plot_fields", () => {
 		expect(
 			resolveIenReviewWizardStep(
 				stubProject({
@@ -82,22 +92,12 @@ describe("resolveIenReviewWizardStep", () => {
 					appointmentId: "apt-1",
 				}),
 				"live",
-				{ multiDocReview: true }
+				{ liveIenFromReview: true }
 			)
 		).toBe("plot_fields")
 	})
 
-	it("routes fresh multi-doc live review to plot_fields", () => {
-		expect(
-			resolveIenReviewWizardStep(
-				stubProject({ plotCompletedAt: null, doconchainProjectUuid: null }),
-				"live",
-				{ multiDocReview: true }
-			)
-		).toBe("plot_fields")
-	})
-
-	it("routes live review without plot to assign_signer", () => {
+	it("routes non-review live without plot to assign_signer", () => {
 		expect(resolveIenReviewWizardStep(stubProject({ plotCompletedAt: null }), "live")).toBe(
 			"assign_signer"
 		)
@@ -274,11 +274,11 @@ describe("buildQuickSignStateFromProject", () => {
 			"none",
 			{ ienFromReview: true }
 		)
-		expect(state.step).toBe("assign_signer")
+		expect(state.step).toBe("plot_fields")
 		expect(state.ienFromReview).toBe(true)
 	})
 
-	it("starts multi-doc live IEN review on plot_fields", () => {
+	it("starts live IEN review on plot_fields (single or multi document)", () => {
 		const reviewQueue = {
 			reviewRequestId: "review-1",
 			currentIndex: 1,

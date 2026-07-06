@@ -36,8 +36,15 @@ function maxWizardStep(a: WizardStep, b: WizardStep): WizardStep {
 const IEN_NON_WIZARD_STEPS: WizardStep[] = ["upload", "select_types"]
 
 export type ResolveIenReviewWizardStepOptions = {
+	/** Live IEN from document review — witnesses and signing on the plot panel. */
+	liveIenFromReview?: boolean
+	/** @deprecated Use liveIenFromReview */
 	multiDocReview?: boolean
 	persisted?: PersistedQuicksignSession | null
+}
+
+function isLiveIenFromReview(options?: ResolveIenReviewWizardStepOptions): boolean {
+	return options?.liveIenFromReview === true || options?.multiDocReview === true
 }
 
 /** Authoritative step for IEN document-review flows — never upload/select_types. */
@@ -50,8 +57,7 @@ export function resolveIenReviewWizardStep(
 		return "plot_fields"
 	}
 
-	if (options?.multiDocReview === true) {
-		// Principal is preset from document review; witnesses are per document on the plot panel.
+	if (isLiveIenFromReview(options)) {
 		return "plot_fields"
 	}
 
@@ -78,7 +84,7 @@ function coalesceIenReviewWizardStep(
 		return canonical
 	}
 	if (
-		options?.multiDocReview === true &&
+		isLiveIenFromReview(options) &&
 		signingMode !== "pre_signed" &&
 		prevStep === "assign_signer"
 	) {
@@ -86,18 +92,18 @@ function coalesceIenReviewWizardStep(
 	}
 	const coalesced = maxWizardStep(nextStep, prevStep)
 
-	// Multi-doc live IEN: plot/send/sign per document on the plot panel — never create_meeting.
+	// Live IEN review: plot/send/sign per document on the plot panel — never create_meeting.
 	if (
-		options?.multiDocReview === true &&
+		isLiveIenFromReview(options) &&
 		signingMode !== "pre_signed" &&
 		coalesced === "create_meeting"
 	) {
 		return "plot_fields"
 	}
 
-	// Stale persisted create_meeting must not override the plot panel for multi-doc or pre-signed review.
+	// Stale persisted create_meeting must not override the plot panel for live or pre-signed review.
 	if (
-		(options?.multiDocReview === true || signingMode === "pre_signed") &&
+		(isLiveIenFromReview(options) || signingMode === "pre_signed") &&
 		prevStep === "create_meeting" &&
 		canonical === "plot_fields"
 	) {
@@ -369,10 +375,10 @@ export function buildQuickSignStateFromProject(
 
 	const signingMode = project.signingMode
 	const isPreSignedReview = ienFromReview && signingMode === "pre_signed"
-	const multiDocReview = Boolean(reviewQueue && reviewQueue.totalDocuments > 1)
+	const liveIenFromReview = ienFromReview && signingMode === "live"
 
 	const step = ienFromReview
-		? resolveIenReviewWizardStep(project, signingMode, { multiDocReview, persisted })
+		? resolveIenReviewWizardStep(project, signingMode, { liveIenFromReview, persisted })
 		: deriveWizardStepFromProject(project, persisted)
 
 	return {
@@ -441,11 +447,9 @@ export function mergeQuickSignStateFromProject(
 	})
 	if (prev.projectId !== project.id) return next
 
-	const multiDocReview = Boolean(
-		(prev.reviewQueue ?? next.reviewQueue) &&
-		(prev.reviewQueue ?? next.reviewQueue)!.totalDocuments > 1
-	)
-	const stepOptions: ResolveIenReviewWizardStepOptions = { multiDocReview, persisted }
+	const liveIenFromReview =
+		(prev.ienFromReview || next.ienFromReview) && (prev.signingMode || next.signingMode) === "live"
+	const stepOptions: ResolveIenReviewWizardStepOptions = { liveIenFromReview, persisted }
 
 	return {
 		...next,
