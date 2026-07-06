@@ -42,6 +42,7 @@ import {
 	isDoconchainPlotLinkRecreateWorthyError,
 	isDoconchainPlotWorkspaceUrlReady,
 	mintPresignedDoconchainAccessLink,
+	rawDoconchainPlotLinkIndicatesNonApiProject,
 } from "@/services/doconchain/generate-plot-link"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
@@ -1405,7 +1406,11 @@ export class QuicksignService {
 			token,
 			projectUuid,
 		})
-		return apiIntegrated === false
+		if (apiIntegrated === false) return true
+		if (apiIntegrated === true) return false
+
+		const raw = await this.dc.getEditDraftProjectLink({ token, projectUuid })
+		return rawDoconchainPlotLinkIndicatesNonApiProject(raw)
 	}
 
 	private async recreateDraftDoconchainProjectForQuicksign(

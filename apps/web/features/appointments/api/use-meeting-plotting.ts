@@ -35,6 +35,31 @@ export function useMeetingPlotting(meetingId: string) {
 	const plotPollIntervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null)
 	const plotPopupWindowRef = React.useRef<Window | null>(null)
 	const plotPopupOpenedAtRef = React.useRef(0)
+	const plotRequestInFlightRef = React.useRef(false)
+
+	async function fetchPlotLinkWithRetry(documentId: string): Promise<unknown> {
+		const maxAttempts = 2
+		let lastError: unknown
+
+		for (let attempt = 0; attempt < maxAttempts; attempt++) {
+			try {
+				return await (orpcClient as any).session.generateMeetingDocumentPlotLink({
+					meetingId,
+					documentId,
+				})
+			} catch (e) {
+				lastError = e
+				const msg = getOrpcMutationErrorMessage(e, "")
+				const retryable =
+					attempt < maxAttempts - 1 &&
+					/DocOnChain|plot|signing project|API workspace|API-integrated/i.test(msg)
+				if (!retryable) throw e
+				await new Promise(resolve => setTimeout(resolve, 1200))
+			}
+		}
+
+		throw lastError
+	}
 
 	const documents = React.useMemo(() => {
 		return (
@@ -97,15 +122,15 @@ export function useMeetingPlotting(meetingId: string) {
 
 	const openDoconchainPlotting = React.useCallback(
 		async (documentId: string) => {
+			if (plotRequestInFlightRef.current) return
+
 			clearPlotWatchers()
 			plotMarkTriggeredRef.current = false
+			plotRequestInFlightRef.current = true
 			setPlottingDocumentId(documentId)
 
 			try {
-				const data = (await (orpcClient as any).session.generateMeetingDocumentPlotLink({
-					meetingId,
-					documentId,
-				})) as unknown
+				const data = (await fetchPlotLinkWithRetry(documentId)) as unknown
 
 				const link =
 					extractPlotLink(data) ??
@@ -154,6 +179,7 @@ export function useMeetingPlotting(meetingId: string) {
 				const message = getOrpcMutationErrorMessage(e, "Could not open DocOnChain plotting.")
 				toast.error(message)
 			} finally {
+				plotRequestInFlightRef.current = false
 				setPlottingDocumentId(null)
 			}
 		},

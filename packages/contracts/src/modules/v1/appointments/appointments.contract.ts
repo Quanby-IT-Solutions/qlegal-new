@@ -252,7 +252,8 @@ export const appointmentsContract = {
 		.route({
 			method: "POST",
 			path: "/appointments/{id}/meeting-payment/simulate",
-			summary: "Dev only: mark REN meeting session payment as succeeded without a real charge",
+			summary:
+				"Dev only: mark REN session fees as paid without a real charge (booking quote or in-meeting)",
 			tags: ["Appointments"],
 		})
 		.input(AppointmentIdSchema)

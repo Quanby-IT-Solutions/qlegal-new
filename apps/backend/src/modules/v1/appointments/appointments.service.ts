@@ -2600,7 +2600,9 @@ export class AppointmentsService {
 	): MeetingPaymentStatus {
 		const eligible =
 			renMeetingSessionDevSimulateEnabled(row.sessionMode) &&
-			(row.status === "in_session" || row.status === "confirmed") &&
+			(row.status === "quote_sent" ||
+				row.status === "in_session" ||
+				row.status === "confirmed") &&
 			!row.bookingPaymentMethod
 		return eligible ? { ...status, devSimulateEnabled: true } : status
 	}
@@ -2742,7 +2744,7 @@ export class AppointmentsService {
 		}
 
 		const status = await this.getSessionFeePaymentStatusForRow(row, paymentOptionCode)
-		return status
+		return this.withMeetingPaymentDevSimulateFlag(status, row)
 	}
 
 	async listBookingQuotePaymentBrands(
@@ -2752,7 +2754,12 @@ export class AppointmentsService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const [row] = await db
-			.select({ clientUserId: appointments.clientUserId, status: appointments.status })
+			.select({
+				clientUserId: appointments.clientUserId,
+				status: appointments.status,
+				sessionMode: appointments.sessionMode,
+				bookingPaymentMethod: appointments.bookingPaymentMethod,
+			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
@@ -2768,6 +2775,13 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Payment brands are only available while a quote is open",
 			})
+		}
+
+		if (
+			renMeetingSessionDevSimulateEnabled(row.sessionMode) &&
+			!row.bookingPaymentMethod
+		) {
+			return { integrationProcess: "easy_payment_link", brands: [] }
 		}
 
 		const provider = getMeetingPaymentProvider()
@@ -3510,9 +3524,9 @@ export class AppointmentsService {
 				message: "Session fees were paid when you accepted the booking quote",
 			})
 		}
-		if (row.status !== "in_session" && row.status !== "confirmed") {
+		if (row.status !== "in_session" && row.status !== "confirmed" && row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Payment simulation is only available before or during the meeting",
+				message: "Payment simulation is only available while a quote is open or during the meeting",
 			})
 		}
 

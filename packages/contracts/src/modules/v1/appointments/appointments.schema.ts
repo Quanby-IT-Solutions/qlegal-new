@@ -269,7 +269,7 @@ export const MeetingPaymentStatusSchema = z.object({
 	...PaymentSettlementFieldsSchema.shape,
 	/** Set when fees were committed as cash at quote acceptance. */
 	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
-	/** True when dev payment simulation (skip real charge) is available for REN in-session fees. */
+	/** True when dev payment simulation (skip real charge) is available for REN session fees. */
 	devSimulateEnabled: z.boolean().optional(),
 })
 

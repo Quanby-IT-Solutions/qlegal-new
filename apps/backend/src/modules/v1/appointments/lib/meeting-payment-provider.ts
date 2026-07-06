@@ -32,7 +32,7 @@ export function meetingPaymentDevSkipConfigured(): boolean {
 	return env.MEETING_PAYMENT_DEV_SKIP === "true"
 }
 
-/** Dev skip for REN in-session meeting payment only (remote/hybrid, not in-person IEN). */
+/** Dev skip for REN session fees (booking quote + in-meeting payment; not in-person IEN). */
 export function renMeetingSessionDevSimulateEnabled(
 	sessionMode: "remote" | "in_person" | "hybrid"
 ): boolean {

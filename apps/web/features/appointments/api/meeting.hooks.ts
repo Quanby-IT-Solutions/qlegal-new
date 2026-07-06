@@ -154,6 +154,12 @@ export function useSimulateMeetingPaymentMutation(appointmentId: string) {
 				queryKey: api.appointment.getMeetingPaymentStatus.key({ input: { id: appointmentId } }),
 			})
 			await queryClient.invalidateQueries({
+				queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input: { id: appointmentId } }),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+			})
+			await queryClient.invalidateQueries({
 				queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
 			})
 		},

@@ -177,13 +177,21 @@ export class NotarizedPdfArchiveService {
 
 		let bytes = pdf
 		if (!bytes?.length) {
-			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-			bytes =
-				(await this.dc.fetchNotarizedPdfBytes({
-					token,
-					projectUuid: row.doconchainProjectUuid.trim(),
-					tryVault: true,
-				})) ?? undefined
+			try {
+				const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+				bytes =
+					(await this.dc.fetchNotarizedPdfBytes({
+						token,
+						projectUuid: row.doconchainProjectUuid.trim(),
+						tryVault: true,
+					})) ?? undefined
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.debug(
+					`Notarized PDF archive fetch skipped project=${projectId}: ${msg.slice(0, 160)}`
+				)
+				return null
+			}
 		}
 		if (!bytes?.length) return null
 		if (
@@ -331,17 +339,31 @@ export class NotarizedPdfArchiveService {
 			const requireReadableSeal = !this.servesPreSignedOriginalPdf(row)
 
 			if (row.notarizedFileObjectId) {
-				const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
-				if (this.isCompletedNotarizedPdfBytes(stored, { requireReadableSeal })) return stored
+				try {
+					const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
+					if (this.isCompletedNotarizedPdfBytes(stored, { requireReadableSeal })) return stored
+					if (this.isValidPdfBuffer(stored)) {
+						await this.clearInvalidStoredNotarizedPdf(quicksignProjectId)
+					}
+				} catch {
+					await this.clearInvalidStoredNotarizedPdf(quicksignProjectId).catch(() => undefined)
+				}
 			}
 
 			const fromDc = await this.resolveNotarizedPdfBytes(row, projectUuid, { requireReadableSeal })
 			if (fromDc?.length) return fromDc
 
-			const archivedId = await this.archiveQuicksignProjectPdf(quicksignProjectId)
-			if (archivedId) {
-				const stored = await this.files.readStoredFileBuffer(archivedId)
-				if (this.isCompletedNotarizedPdfBytes(stored, { requireReadableSeal })) return stored
+			try {
+				const archivedId = await this.archiveQuicksignProjectPdf(quicksignProjectId)
+				if (archivedId) {
+					const stored = await this.files.readStoredFileBuffer(archivedId)
+					if (this.isCompletedNotarizedPdfBytes(stored, { requireReadableSeal })) return stored
+				}
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.debug(
+					`Notarized PDF archive during view skipped project=${quicksignProjectId}: ${msg.slice(0, 160)}`
+				)
 			}
 		}
 
@@ -572,10 +594,14 @@ export class NotarizedPdfArchiveService {
 		const sealOpts = { requireReadableSeal: opts?.requireReadableSeal }
 
 		if (!opts?.skipStoredCopy && row.notarizedFileObjectId) {
-			const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
-			if (this.isCompletedNotarizedPdfBytes(stored, sealOpts)) return stored
-			if (this.isValidPdfBuffer(stored)) {
-				await this.clearInvalidStoredNotarizedPdf(row.id)
+			try {
+				const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
+				if (this.isCompletedNotarizedPdfBytes(stored, sealOpts)) return stored
+				if (this.isValidPdfBuffer(stored)) {
+					await this.clearInvalidStoredNotarizedPdf(row.id)
+				}
+			} catch {
+				await this.clearInvalidStoredNotarizedPdf(row.id).catch(() => undefined)
 			}
 		}
 
@@ -613,13 +639,15 @@ export class NotarizedPdfArchiveService {
 	/** DocOnChain `Document Completed` — not audit certificate or sign-only interim copy. */
 	private isCompletedNotarizedPdfBytes(
 		bytes: Buffer | null | undefined,
-		opts?: { requireReadableSeal?: boolean }
+		_opts?: { requireReadableSeal?: boolean }
 	): bytes is Buffer {
 		if (!this.isValidPdfBuffer(bytes)) return false
 		if (pdfLooksLikeDoconchainCertificateOfCompletion(bytes)) return false
 		if (pdfHasDoconchainNotarialSeal(bytes)) return true
 		if (pdfHasBlankNotarialTemplateLines(bytes)) return false
-		if (opts?.requireReadableSeal) return false
+		if (pdfHasQlegalFooterWithoutDoconchainSeal(bytes)) return false
+		// Seal text may live in compressed PDF streams (latin1 scan misses it). Trust Document
+		// Completed bytes once interim-template / certificate heuristics pass (dc adapter filters sign-only).
 		return isAcceptableSealedNotarizedPdf(bytes, true)
 	}
 

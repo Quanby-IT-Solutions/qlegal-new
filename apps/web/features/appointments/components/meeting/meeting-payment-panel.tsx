@@ -437,7 +437,8 @@ export function MeetingPaymentPanel({
 						{isClient && devSimulateEnabled && !paid ? (
 							<div className="space-y-2 rounded-lg border border-dashed border-amber-500/50 bg-amber-500/5 p-3">
 								<p className="text-muted-foreground text-xs">
-									Dev mode (REN only): skip AltPayNet and confirm session fees for local testing.
+									Dev mode (REN only): skip AltPayNet and confirm session fees for local testing
+									(booking quote or in-meeting payment tab).
 								</p>
 								<Button
 									type="button"

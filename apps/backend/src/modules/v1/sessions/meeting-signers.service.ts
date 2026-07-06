@@ -40,6 +40,7 @@ import {
 	isDoconchainPlotLinkRecreateWorthyError,
 	isDoconchainPlotWorkspaceUrlReady,
 	mintPresignedDoconchainAccessLink,
+	rawDoconchainPlotLinkIndicatesNonApiProject,
 } from "@/services/doconchain/generate-plot-link"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
@@ -129,7 +130,32 @@ export class MeetingSignersService {
 			token,
 			projectUuid,
 		})
-		return apiIntegrated === false
+		if (apiIntegrated === false) return true
+
+		if (apiIntegrated === true) return false
+
+		return this.meetingRawPlotLinkIndicatesNonApiProject(projectUuid, enpEmail, token)
+	}
+
+	/** When DC omits is_api_integration, probe the raw edit-draft URL (matches QuickSign plot flow). */
+	private async meetingRawPlotLinkIndicatesNonApiProject(
+		projectUuid: string,
+		enpEmail: string,
+		token?: string
+	): Promise<boolean> {
+		const bearer =
+			token ??
+			(await this.dc.getAccessToken(enpEmail, {
+				allowOrgFallback: false,
+				preferGenerated: true,
+			}))
+		if (bearer.startsWith("mock_dc_token_")) return false
+
+		const raw = await this.dc.getEditDraftProjectLink({
+			token: bearer,
+			projectUuid,
+		})
+		return rawDoconchainPlotLinkIndicatesNonApiProject(raw)
 	}
 
 	private scheduleProgressiveEnbSync(appointmentId: string, documentFileObjectId: string) {
@@ -491,24 +517,27 @@ export class MeetingSignersService {
 			const enp = await this.loadEnpRow(apt.enpUserId)
 			if (enp?.email) {
 				this.markDcSignerSyncRan(apt.id, documentId)
-				await this.syncMeetingSignaturesFromDoconchain(
+				const quicksignProjectId = qs?.id
+				const preSignedForSync = isPreSigned
+				// Return DB signer rows immediately; DocOnChain can be slow or time out (504).
+				void this.syncMeetingSignaturesFromDoconchain(
 					apt.id,
 					documentId,
 					projectUuid,
 					enp.email,
 					apt.enpUserId
-				)
-				rows = await loadSignatureRows()
-				if (qs?.id && !isPreSigned) {
-					try {
-						await this.quicksign.sendSequentialIenInvitesIfDue(qs.id)
-					} catch (e) {
-						const msg = e instanceof Error ? e.message : String(e)
-						this.log.warn(
-							`Sequential IEN signing invites after meeting signer sync: ${msg.slice(0, 200)}`
-						)
+				).then(async () => {
+					if (quicksignProjectId && !preSignedForSync) {
+						try {
+							await this.quicksign.sendSequentialIenInvitesIfDue(quicksignProjectId)
+						} catch (e) {
+							const msg = e instanceof Error ? e.message : String(e)
+							this.log.warn(
+								`Sequential IEN signing invites after meeting signer sync: ${msg.slice(0, 200)}`
+							)
+						}
 					}
-				}
+				})
 			}
 		}
 
@@ -1216,19 +1245,24 @@ export class MeetingSignersService {
 			let activeUuid = projectUuid
 			const maxPlotAttempts = 3
 
+			// Drop stale ENP tokens so the first tab open does not land on DC ?action=login.
+			this.dc.clearTokenCacheForEmail(enp.email)
+
 			// Fresh API-integrated project before first plot (legacy/non-API rows only).
 			if (qs && !qs.plotCompletedAt && qs.id) {
-				let needsRecreate = false
-				try {
-					needsRecreate = await this.meetingDoconchainProjectNeedsPlotRecreate(
-						activeUuid,
-						enp.email
-					)
-				} catch (e) {
-					const msg = e instanceof Error ? e.message : String(e)
-					this.log.debug(
-						`DC api-integration check skipped for plot document=${documentId}: ${msg.slice(0, 120)}`
-					)
+				let needsRecreate = qs.status === "pending_signatures"
+				if (!needsRecreate) {
+					try {
+						needsRecreate = await this.meetingDoconchainProjectNeedsPlotRecreate(
+							activeUuid,
+							enp.email
+						)
+					} catch (e) {
+						const msg = e instanceof Error ? e.message : String(e)
+						this.log.debug(
+							`DC api-integration check skipped for plot document=${documentId}: ${msg.slice(0, 120)}`
+						)
+					}
 				}
 
 				if (needsRecreate) {
@@ -1651,8 +1685,8 @@ export class MeetingSignersService {
 
 	/**
 	 * Plot-time sync only registers guests; finalize can be skipped on later documents in a shared
-	 * IEN appointment. Re-sync all parties (including the ENP as ME) and ensure the recipient exists
-	 * on the project before `/link/generate` — otherwise DocOnChain returns 401 for the notary.
+	 * IEN appointment. Re-sync any missing guests and ensure the recipient exists on the project
+	 * before `/link/generate` — otherwise DocOnChain returns 401 for unknown signers.
 	 */
 	private async ensureMeetingDoconchainSignersBeforeSignLink(args: {
 		enpUserId: string
@@ -2159,8 +2193,8 @@ export class MeetingSignersService {
 	}
 
 	/**
-	 * Registers signers on the DocOnChain project (non-notary parties first as GUEST, notary
-	 * last as ME when included). Idempotent — duplicate addSigner returns 409.
+	 * Registers missing guest signers on the DocOnChain project. The ENP is already a signer when
+	 * `creatorAsViewer` is false at create time — do not call addSigner ME (returns 401). Idempotent.
 	 */
 	private async syncDoconchainProjectSigners(args: {
 		enpUserId: string
@@ -2173,24 +2207,31 @@ export class MeetingSignersService {
 			throw new Error("ENP profile email is required for DocOnChain signer registration")
 		}
 
-		const nonEnp = args.signers.filter(s => s.userId !== args.enpUserId)
-		const enpSigner = args.signers.find(s => s.userId === args.enpUserId)
-		const dcOrder = enpSigner ? [...nonEnp, enpSigner] : nonEnp
-
 		const token = await this.dc.getAccessToken(enp.email, {
-			allowOrgFallback: false,
+			allowOrgFallback: true,
 			preferGenerated: true,
 		})
+		const details = await this.dc.getProjectDetails({
+			token,
+			projectUuid: args.projectUuid,
+		})
+		const onProjectEmails = new Set(
+			(details?.signers ?? []).map(s => s.email.trim().toLowerCase())
+		)
 
-		for (let i = 0; i < dcOrder.length; i++) {
-			const signer = dcOrder[i]!
+		const guestSigners = args.signers.filter(s => s.userId !== args.enpUserId)
+		const signingGroup = 1
+
+		for (let i = 0; i < guestSigners.length; i++) {
+			const signer = guestSigners[i]!
 			const meta = args.userMeta.get(signer.userId)
 			if (!meta) {
 				throw new Error(`Missing signer metadata for user ${signer.userId}`)
 			}
 
-			const isEnpSigner = signer.userId === args.enpUserId
-			const signingGroup = 1
+			const emailNorm = meta.email.trim().toLowerCase()
+			if (onProjectEmails.has(emailNorm)) continue
+
 			await this.dc.addSigner({
 				token,
 				projectUuid: args.projectUuid,
@@ -2198,11 +2239,12 @@ export class MeetingSignersService {
 				firstName: meta.firstName,
 				lastName: meta.lastName,
 				sequence: signingGroup,
-				signerType: isEnpSigner ? "ME" : "GUEST",
+				signerType: "GUEST",
 			})
+			onProjectEmails.add(emailNorm)
 
 			this.log.debug(
-				`DC addSigner project=${args.projectUuid.slice(0, 8)}… group=${signingGroup} order=${i + 1} email=${meta.email} type=${isEnpSigner ? "ME" : "GUEST"}`
+				`DC addSigner project=${args.projectUuid.slice(0, 8)}… group=${signingGroup} order=${i + 1} email=${meta.email} type=GUEST`
 			)
 		}
 	}

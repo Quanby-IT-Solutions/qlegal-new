@@ -131,7 +131,10 @@ export function looksLikePdfMissingDoconchainNotarialSeal(
 	return true
 }
 
-/** Strict check for S3 archive — skip storing obvious interim template PDFs. */
+/** Strict check for S3 archive — only reject obvious interim template PDFs (blank credential lines). */
 export function looksLikePdfStrictlyMissingDoconchainNotarialSeal(pdf: Buffer): boolean {
-	return looksLikePdfMissingDoconchainNotarialSeal(pdf, { strict: true })
+	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return true
+	const sample = pdfBinarySample(pdf)
+	if (hasDoconchainNotarialSealBlock(sample)) return false
+	return hasBlankNotarialTemplateLines(sample)
 }
