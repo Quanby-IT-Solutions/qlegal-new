@@ -1,12 +1,16 @@
 "use client"
 
 import * as React from "react"
+import { CheckmarkCircle02Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 
 import type { BookingQuotePaymentStatus } from "@repo/contracts"
 
-import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
+import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
+import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
@@ -43,10 +47,11 @@ export function BookingQuotePaymentPanel({
 }: BookingQuotePaymentPanelProps) {
 	const queryClient = useQueryClient()
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
+	const [statusPreviewBrand, setStatusPreviewBrand] = React.useState<string | undefined>(undefined)
 
 	const statusQ = useBookingQuotePaymentStatusQuery(appointmentId, {
 		enabled,
-		paymentOptionCode: selectedBrandLabel || undefined,
+		paymentOptionCode: statusPreviewBrand,
 	})
 	const createPayment = useCreateBookingQuotePaymentMutation(appointmentId)
 	const simulatePayment = useSimulateMeetingPaymentMutation(appointmentId)
@@ -54,6 +59,32 @@ export function BookingQuotePaymentPanel({
 	const status = statusQ.data as BookingQuotePaymentStatus | undefined
 	const paid = status?.paid ?? false
 	const devSimulateEnabled = status?.devSimulateEnabled ?? false
+	const activeCheckoutBrand = status?.selectedPaymentBrand ?? null
+	const hasActiveCheckout = Boolean(status?.checkoutUrl?.trim() || status?.qrCode?.trim())
+
+	React.useEffect(() => {
+		if (paid) {
+			setStatusPreviewBrand(undefined)
+			return
+		}
+		if (hasActiveCheckout) {
+			setStatusPreviewBrand(undefined)
+			return
+		}
+		setStatusPreviewBrand(selectedBrandLabel || undefined)
+	}, [hasActiveCheckout, paid, selectedBrandLabel])
+
+	// Restore the in-flight brand only when reopening an existing checkout — never while preparing.
+	const syncedCheckoutBrandRef = React.useRef(false)
+	React.useEffect(() => {
+		syncedCheckoutBrandRef.current = false
+	}, [appointmentId])
+	React.useEffect(() => {
+		if (paid || syncedCheckoutBrandRef.current || createPayment.isPending) return
+		if (!activeCheckoutBrand || !hasActiveCheckout) return
+		syncedCheckoutBrandRef.current = true
+		setSelectedBrandLabel(prev => (prev === activeCheckoutBrand ? prev : activeCheckoutBrand))
+	}, [activeCheckoutBrand, createPayment.isPending, hasActiveCheckout, paid])
 
 	const brandsQ = useBookingQuotePaymentBrandsQuery(appointmentId, {
 		enabled: enabled && statusQ.isSuccess && !paid && !devSimulateEnabled,
@@ -119,7 +150,12 @@ export function BookingQuotePaymentPanel({
 	const visaClickToPaySelected = selectedBrand ? isVisaClickToPayBrand(selectedBrand) : false
 
 	const useLiveCheckout =
-		enabled && !paid && !devSimulateEnabled && brands.length > 0 && !visaClickToPaySelected
+		enabled &&
+		!paid &&
+		!devSimulateEnabled &&
+		brands.length > 0 &&
+		!visaClickToPaySelected &&
+		!statusQ.isFetching
 	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
 		enabled: useLiveCheckout,
 		selectedBrandLabel,
@@ -143,36 +179,96 @@ export function BookingQuotePaymentPanel({
 	}
 
 	const activeBrandLabel = status?.selectedPaymentBrand ?? null
+	const reusableCreditPhp = status?.reusablePaymentCreditPhp ?? 0
+	const creditCoversQuote =
+		reusableCreditPhp > 0 && reusableCreditPhp >= (status?.totalFeePhp ?? 0)
+
+	function handleApplySavedPayment() {
+		if (createPayment.isPending) return
+		createPayment.mutate(undefined, {
+			onSuccess: () => {
+				toast.success("Saved payment applied — your booking is confirmed")
+				onPaid?.()
+			},
+			onError: err => {
+				toast.error(getOrpcMutationErrorMessage(err, "Could not apply saved payment"))
+			},
+		})
+	}
 
 	if (paid) {
-		const maybeSettlement = (status ?? {}) as Record<string, unknown>
-		const settlementStatus =
-			maybeSettlement.settlementStatus === "pending" ||
-			maybeSettlement.settlementStatus === "settled" ||
-			maybeSettlement.settlementStatus === "not_applicable"
-				? maybeSettlement.settlementStatus
-				: null
-		const settlementDueAt =
-			typeof maybeSettlement.settlementDueAt === "string" ? maybeSettlement.settlementDueAt : null
-		const settledAt =
-			typeof maybeSettlement.settledAt === "string" ? maybeSettlement.settledAt : null
+		const savedCreditPhp = status?.paidWithSavedPaymentCreditPhp ?? 0
+		const paidWithSavedCredit = savedCreditPhp > 0
 
 		return (
-			<div className="space-y-2">
-				<p className="text-center text-sm font-medium text-emerald-600">
-					Payment complete{activeBrandLabel ? ` · ${activeBrandLabel}` : ""}
-				</p>
-				<PaymentSettlementHint
-					settlementStatus={settlementStatus}
-					settlementDueAt={settlementDueAt}
-					settledAt={settledAt}
-				/>
+			<div className="space-y-3">
+				<Alert className="border-emerald-200 bg-emerald-50/80 dark:border-emerald-900 dark:bg-emerald-950/30">
+					<HugeiconsIcon
+						icon={CheckmarkCircle02Icon}
+						strokeWidth={2}
+						className="text-emerald-600 dark:text-emerald-400"
+					/>
+					<AlertTitle className="text-emerald-800 dark:text-emerald-200">
+						{paidWithSavedCredit ? (
+							<>
+								Saved payment applied · ₱{savedCreditPhp.toLocaleString("en-PH")}
+							</>
+						) : (
+							<>Payment complete{activeBrandLabel ? ` · ${activeBrandLabel}` : ""}</>
+						)}
+					</AlertTitle>
+					<AlertDescription>
+						{paidWithSavedCredit ? (
+							<p className="text-muted-foreground text-left text-xs leading-relaxed">
+								Your saved balance from a cancelled booking covered this quote. No new checkout was
+								required.
+							</p>
+						) : null}
+						<PaymentSettlementHint
+							variant="quote"
+							settlementStatus={status?.settlementStatus}
+							settlementDueAt={status?.settlementDueAt}
+							settledAt={status?.settledAt}
+							className="text-muted-foreground text-left text-xs leading-relaxed"
+						/>
+						{!paidWithSavedCredit &&
+						status?.settlementStatus !== "pending" &&
+						status?.settlementStatus !== "settled" ? (
+							<p className="text-muted-foreground text-left text-xs leading-relaxed">
+								Your appointment is confirmed.
+							</p>
+						) : null}
+					</AlertDescription>
+				</Alert>
 			</div>
 		)
 	}
 
 	return (
 		<div className="space-y-3">
+			{creditCoversQuote ? (
+				<Alert className="border-sky-200 bg-sky-50/80 dark:border-sky-900 dark:bg-sky-950/30">
+					<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="text-sky-600" />
+					<AlertTitle className="text-sky-900 dark:text-sky-100">Saved payment on hold</AlertTitle>
+					<AlertDescription className="space-y-3">
+						<p className="text-muted-foreground text-left text-xs leading-relaxed">
+							You have ₱{reusableCreditPhp.toLocaleString("en-PH")} from a previous booking that
+							your notary cancelled. It is still on hold (T+3) and covers this quote — no new
+							checkout needed.
+						</p>
+						<Button
+							type="button"
+							size="sm"
+							className="w-full sm:w-auto"
+							onClick={handleApplySavedPayment}
+							disabled={createPayment.isPending}
+						>
+							{createPayment.isPending ? "Applying…" : "Apply saved payment"}
+						</Button>
+					</AlertDescription>
+				</Alert>
+			) : null}
+
 			{status?.breakdown ? (
 				<div className="space-y-2">
 					<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>

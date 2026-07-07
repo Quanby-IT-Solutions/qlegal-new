@@ -57,7 +57,8 @@
 		"seed": "pnpm push && tsx src/seed.ts",
 		"seed:exam": "tsx src/seed-exam-content.ts",
 		"db:seed:filters": "tsx src/seed/filter-terms.seed.ts",
-		"reconcile:enb-backup": "tsx scripts/reconcile-enb-backup.ts"
+		"reconcile:enb-backup": "tsx scripts/reconcile-enb-backup.ts",
+		"db:promote-enp": "tsx scripts/promote-client-to-enp.ts"
 	},
 	"dependencies": {
 		"better-auth": "catalog:",

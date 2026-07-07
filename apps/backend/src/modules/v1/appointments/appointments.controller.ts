@@ -296,7 +296,8 @@ export class AppointmentsController {
 				return this.service.getBookingQuotePaymentStatus(
 					qlegal,
 					String(input.id),
-					input.paymentOptionCode
+					input.paymentOptionCode,
+					input.syncFromRemote
 				)
 			}
 		)
@@ -426,6 +427,15 @@ export class AppointmentsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
 			return this.service.declineBookingQuote(qlegal, input)
+		})
+	}
+
+	@Implement(v1.appointment.cancelAppointment)
+	async cancelAppointment(@Session() session: UserSession) {
+		return implement(v1.appointment.cancelAppointment).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.cancelAppointment(qlegal, input)
 		})
 	}
 

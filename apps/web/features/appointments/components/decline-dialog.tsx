@@ -19,6 +19,8 @@ interface DeclineDialogProps {
 	onOpenChange: (open: boolean) => void
 	appointmentId: string
 	onConfirm: (reason: string) => void
+	/** When true, copy reflects ENP cancellation (refund may apply). */
+	cancelMode?: boolean
 }
 
 export function DeclineDialog({
@@ -26,6 +28,7 @@ export function DeclineDialog({
 	onOpenChange,
 	appointmentId,
 	onConfirm,
+	cancelMode = false,
 }: DeclineDialogProps) {
 	const [reason, setReason] = React.useState("")
 
@@ -42,11 +45,12 @@ export function DeclineDialog({
 			<DialogContent className="sm:max-w-md">
 				<form onSubmit={handleSubmit}>
 					<DialogHeader>
-						<DialogTitle>Decline Appointment</DialogTitle>
+						<DialogTitle>{cancelMode ? "Cancel appointment" : "Decline appointment"}</DialogTitle>
 						<DialogDescription>
-							Please provide a reason for declining appointment{" "}
-							<span className="font-mono text-xs">{appointmentId}</span>. This will be shared with
-							the requesting party.
+							{cancelMode
+								? "Provide a reason for cancelling this appointment. If the client already paid online, their payment stays on hold (T+3) for their next quote — it will not be refunded."
+								: "Please provide a reason for declining this appointment request."}{" "}
+							<span className="font-mono text-xs">{appointmentId}</span>
 						</DialogDescription>
 					</DialogHeader>
 					<div className="space-y-1.5 py-4">
@@ -64,7 +68,7 @@ export function DeclineDialog({
 							Cancel
 						</Button>
 						<Button type="submit" variant="destructive" disabled={!reason.trim()}>
-							Decline
+							{cancelMode ? "Cancel appointment" : "Decline"}
 						</Button>
 					</DialogFooter>
 				</form>

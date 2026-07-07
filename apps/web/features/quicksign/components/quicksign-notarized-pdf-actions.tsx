@@ -5,6 +5,8 @@ import type { Route } from "next"
 import Link from "next/link"
 import { toast } from "sonner"
 
+import type { ListMeetingDocumentSignersResult } from "@repo/contracts"
+
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
@@ -29,6 +31,9 @@ interface QuicksignNotarizedPdfActionsProps {
 	documentTitle: string
 
 	registrySynced: boolean
+
+	/** Registry act id when synced — reserved for deep links to the notarial book. */
+	registryActId?: string | null
 
 	/** When true, show View/Download for this document. */
 
@@ -80,7 +85,8 @@ export function QuicksignNotarizedPdfActions({
 
 	const signersStatusLoading = meetingSignersQ.isPending && meetingSignersQ.data === undefined
 	const [opening, setOpening] = React.useState(false)
-	const notarizedPdfReady = meetingSignersQ.data?.notarizedPdfReady === true
+	const signers = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
+	const notarizedPdfReady = signers?.notarizedPdfReady === true
 	const waitForSealedPdf = canAccessNotarized && !isPreSigned && !notarizedPdfReady
 	const { viewReady: sealDelayElapsed } = useNotarizedViewReadyDelay(waitForSealedPdf)
 	const viewPreparing = waitForSealedPdf && !sealDelayElapsed

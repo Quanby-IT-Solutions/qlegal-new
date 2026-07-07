@@ -644,7 +644,7 @@ export const paymentIntents = createTable(
 			.text("settlement_status")
 			.notNull()
 			.default("not_applicable")
-			.$type<"pending" | "settled" | "not_applicable">(),
+			.$type<"pending" | "settled" | "cancelled" | "not_applicable">(),
 		settlementDueAt: t.timestamp("settlement_due_at"),
 		settledAt: t.timestamp("settled_at"),
 		refundedAt: t.timestamp("refunded_at"),

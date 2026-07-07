@@ -130,20 +130,23 @@ export function useAcceptBookingQuoteMutation() {
 
 export function useBookingQuotePaymentStatusQuery(
 	appointmentId: string | undefined,
-	options?: { enabled?: boolean; paymentOptionCode?: string }
+	options?: { enabled?: boolean; paymentOptionCode?: string; syncFromRemote?: boolean }
 ) {
 	const paymentOptionCode = options?.paymentOptionCode?.trim() || undefined
+	const syncFromRemote = options?.syncFromRemote
 	return useQuery({
 		...api.appointment.getBookingQuotePaymentStatus.queryOptions({
 			input: {
 				id: appointmentId ?? "__skip__",
 				...(paymentOptionCode ? { paymentOptionCode } : {}),
+				...(syncFromRemote ? { syncFromRemote: true } : {}),
 			},
 		}),
 		queryKey: api.appointment.getBookingQuotePaymentStatus.key({
 			input: {
 				id: appointmentId ?? "__skip__",
 				...(paymentOptionCode ? { paymentOptionCode } : {}),
+				...(syncFromRemote ? { syncFromRemote: true } : {}),
 			},
 		}),
 		enabled: Boolean(appointmentId) && options?.enabled !== false,
@@ -169,12 +172,18 @@ export function useBookingQuotePaymentReturnFromAltPayNet(
 	const refetch = React.useCallback(async () => {
 		const appointmentId = new URLSearchParams(window.location.search).get("appointmentId")?.trim()
 		if (!appointmentId) return
+		await queryClient.fetchQuery({
+			...api.appointment.getBookingQuotePaymentStatus.queryOptions({
+				input: { id: appointmentId, syncFromRemote: true },
+			}),
+		})
 		await queryClient.invalidateQueries({
 			queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input: { id: appointmentId } }),
 		})
 		await queryClient.invalidateQueries({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 		})
+		await queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
 		onSyncedRef.current?.(appointmentId)
 	}, [queryClient])
 
@@ -209,6 +218,17 @@ export function useCreateBookingQuotePaymentMutation(appointmentId: string) {
 					input: { id: appointmentId },
 				}),
 			})
+		},
+	})
+}
+
+export function useCancelAppointmentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string; reason: string }) =>
+			(orpcClient as any).appointment.cancelAppointment(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
 		},
 	})
 }

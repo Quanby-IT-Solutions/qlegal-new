@@ -17,6 +17,7 @@ import {
 } from "@/features/appointments/api/meeting.hooks"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 import { SessionChargesExportButtons } from "@/features/appointments/components/meeting/session-charges-export-buttons"
+import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import {
 	buildSessionChargesExportInput,
 	canDownloadSessionChargesReceipt,
@@ -81,6 +82,11 @@ export function AppointmentPaymentReceiptDisclosure({
 			<CollapsibleContent>
 				<div className={cn("border-border/80 space-y-3 border-t px-3 py-3")}>
 					<MeetingFeeBreakdownView breakdown={paymentStatus.breakdown} compact className="w-full" />
+					<PaymentSettlementHint
+						settlementStatus={paymentStatus.settlementStatus}
+						settlementDueAt={paymentStatus.settlementDueAt}
+						settledAt={paymentStatus.settledAt}
+					/>
 					<div className="flex justify-end">
 						<SessionChargesExportButtons
 							exportInput={exportInput}

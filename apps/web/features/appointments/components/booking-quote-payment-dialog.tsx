@@ -3,7 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { Appointment } from "@repo/contracts"
+import type { Appointment, BookingQuotePaymentStatus } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -17,7 +17,11 @@ import {
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { useAcceptBookingQuoteMutation } from "@/features/appointments/api/appointments.hooks"
+import {
+	useAcceptBookingQuoteMutation,
+	useAppointmentQuery,
+	useBookingQuotePaymentStatusQuery,
+} from "@/features/appointments/api/appointments.hooks"
 
 import { BookingQuotePaymentPanel } from "./booking-quote-payment-panel"
 
@@ -44,7 +48,14 @@ export function BookingQuotePaymentDialog({
 	const paidHandledRef = React.useRef(false)
 
 	const acceptQuote = useAcceptBookingQuoteMutation()
+	const aptQ = useAppointmentQuery(open ? appointment.id : undefined)
 	const showOnlineFlow = !isInPerson || paymentMethod === "online"
+	const appointmentConfirmed = aptQ.data?.status === "confirmed"
+	const paymentStatusQ = useBookingQuotePaymentStatusQuery(appointment.id, {
+		enabled: open && showOnlineFlow && !appointmentConfirmed,
+	})
+	const quotePaid =
+		(paymentStatusQ.data as BookingQuotePaymentStatus | undefined)?.paid ?? appointmentConfirmed
 
 	React.useEffect(() => {
 		if (!open) {
@@ -56,10 +67,8 @@ export function BookingQuotePaymentDialog({
 	const handlePaid = React.useCallback(() => {
 		if (paidHandledRef.current) return
 		paidHandledRef.current = true
-		toast.success("Payment received — appointment confirmed")
-		onOpenChange(false)
-		onConfirmed?.()
-	}, [onConfirmed, onOpenChange])
+		toast.success("Payment received — on hold for T+3 settlement")
+	}, [])
 
 	function handleAcceptCash() {
 		if (onAcceptCash) {
@@ -151,6 +160,16 @@ export function BookingQuotePaymentDialog({
 							disabled={!onAcceptCash && acceptQuote.isPending}
 						>
 							{!onAcceptCash && acceptQuote.isPending ? "Confirming…" : "Confirm (pay cash)"}
+						</Button>
+					) : showOnlineFlow && quotePaid ? (
+						<Button
+							type="button"
+							onClick={() => {
+								onOpenChange(false)
+								onConfirmed?.()
+							}}
+						>
+							Done
 						</Button>
 					) : showOnlineFlow ? (
 						<p className="text-muted-foreground self-center text-xs">

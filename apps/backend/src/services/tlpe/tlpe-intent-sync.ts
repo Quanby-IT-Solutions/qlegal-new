@@ -10,13 +10,15 @@ export interface TlpeIntentSyncInput {
 	metadata?: unknown
 	log: Logger
 	logLabel: string
+	/** Skip per-intent cooldown (e.g. immediately after AltPayNet redirect). */
+	force?: boolean
 }
 
 /** Poll TLPE /sync for a payment intent, with per-intent throttling. */
 export async function trySyncPaymentIntentFromTlpe(
 	input: TlpeIntentSyncInput
 ): Promise<{ paid: true; transactionId: string } | null> {
-	if (!tlpeSyncThrottle.canSync(input.intentId)) return null
+	if (!input.force && !tlpeSyncThrottle.canSync(input.intentId)) return null
 
 	const transactionIds = resolveTlpeSyncTransactionIds({
 		externalId: input.externalId,
