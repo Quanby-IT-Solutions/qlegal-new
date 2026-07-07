@@ -169,13 +169,16 @@ export function AuthBrandShell({ children, footer, desktopAlign = "start" }: Aut
 						</Link>
 					</motion.div>
 
-					<motion.div className="space-y-4" variants={shouldReduceMotion ? undefined : fadeLeftItem}>
+					<motion.div
+						className="space-y-4"
+						variants={shouldReduceMotion ? undefined : fadeLeftItem}
+					>
 						<h1 className="max-w-md text-2xl leading-tight font-semibold tracking-tight text-white md:text-3xl xl:text-4xl">
 							Digital notarization made secure, simple, and trusted.
 						</h1>
 						<p className="max-w-md text-sm leading-relaxed text-white/80 md:text-base">
-							One platform for remote and in-person electronic notarization — appointments,
-							signing, registry, and compliance in a single workspace.
+							One platform for remote and in-person electronic notarization — appointments, signing,
+							registry, and compliance in a single workspace.
 						</p>
 					</motion.div>
 
@@ -266,7 +269,9 @@ export function AuthBrandShell({ children, footer, desktopAlign = "start" }: Aut
 							initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
 							animate={{ opacity: 1, y: 0 }}
 							transition={
-								shouldReduceMotion ? { duration: 0 } : { duration: 0.3, delay: 0.28, ease: "easeOut" }
+								shouldReduceMotion
+									? { duration: 0 }
+									: { duration: 0.3, delay: 0.28, ease: "easeOut" }
 							}
 						>
 							{footer}

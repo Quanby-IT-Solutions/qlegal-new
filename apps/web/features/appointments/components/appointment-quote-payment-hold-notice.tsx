@@ -5,8 +5,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { BookingQuotePaymentStatus } from "@repo/contracts"
 
-import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
+import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { useBookingQuotePaymentStatusQuery } from "@/features/appointments/api/appointments.hooks"
 
 import type { AppointmentStatus } from "../lib/labels"

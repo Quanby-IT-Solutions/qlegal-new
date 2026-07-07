@@ -74,9 +74,9 @@ import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
 import { MeetingPaymentPanel } from "./meeting/meeting-payment-panel"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
 import { MeetingRecorderButton } from "./meeting/meeting-recorder-button"
-import { MeetingRenCountdown } from "./meeting/meeting-ren-countdown"
 import { MeetingRecordingNoticeOverlay } from "./meeting/meeting-recording-notice-overlay"
 import { MeetingRecordingStatusBanner } from "./meeting/meeting-recording-status-banner"
+import { MeetingRenCountdown } from "./meeting/meeting-ren-countdown"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionDocumentsPanel } from "./meeting/session-documents-panel"
@@ -688,7 +688,8 @@ export function AppointmentMeetingContent({
 				: "Principal"
 
 	// NOTE: `meetingEndsAt` is a newer backend field; keep the UI tolerant during package rebuilds.
-	const meetingEndsAt = (payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt
+	const meetingEndsAt = (payload as JoinTokenPayload & { meetingEndsAt?: string | null })
+		.meetingEndsAt
 
 	return (
 		<div className="mx-[calc(50%-50vw)] w-screen max-w-[100vw] min-w-0 shrink-0 overflow-x-hidden px-4 pt-4 pb-6 sm:px-6 sm:pt-5 lg:px-8 lg:pt-6">
@@ -863,7 +864,7 @@ export function AppointmentMeetingContent({
 								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[10px] text-white/70">
 									<span title="Camera and screen share in a single grid">Conference view</span>
 								</div>
-								<div className="absolute right-3 top-2 z-[1]">
+								<div className="absolute top-2 right-3 z-[1]">
 									<MeetingRenCountdown meetingEndsAt={meetingEndsAt} />
 								</div>
 								<MeetingVideoStage />

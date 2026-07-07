@@ -8,8 +8,8 @@ import { Button } from "@/core/components/ui/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
 import { Spinner } from "@/core/components/ui/spinner"
-import { PasswordInput } from "@/features/auth/components/password-input"
 import { cn } from "@/core/lib/utils"
+import { PasswordInput } from "@/features/auth/components/password-input"
 
 const DevLoginSchema = z.object({
 	username: z.string().min(1, "Username is required"),
@@ -19,7 +19,7 @@ const DevLoginSchema = z.object({
 type DevLoginVariant = "admin" | "super-admin"
 
 const VARIANT_CONFIG = {
-	admin: {
+	"admin": {
 		defaultUsername: "admin",
 		usernameId: "admin-username",
 		passwordId: "admin-password",

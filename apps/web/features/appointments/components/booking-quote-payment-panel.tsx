@@ -8,9 +8,9 @@ import { toast } from "sonner"
 
 import type { BookingQuotePaymentStatus } from "@repo/contracts"
 
+import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
-import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
@@ -180,8 +180,7 @@ export function BookingQuotePaymentPanel({
 
 	const activeBrandLabel = status?.selectedPaymentBrand ?? null
 	const reusableCreditPhp = status?.reusablePaymentCreditPhp ?? 0
-	const creditCoversQuote =
-		reusableCreditPhp > 0 && reusableCreditPhp >= (status?.totalFeePhp ?? 0)
+	const creditCoversQuote = reusableCreditPhp > 0 && reusableCreditPhp >= (status?.totalFeePhp ?? 0)
 
 	function handleApplySavedPayment() {
 		if (createPayment.isPending) return
@@ -210,9 +209,7 @@ export function BookingQuotePaymentPanel({
 					/>
 					<AlertTitle className="text-emerald-800 dark:text-emerald-200">
 						{paidWithSavedCredit ? (
-							<>
-								Saved payment applied · ₱{savedCreditPhp.toLocaleString("en-PH")}
-							</>
+							<>Saved payment applied · ₱{savedCreditPhp.toLocaleString("en-PH")}</>
 						) : (
 							<>Payment complete{activeBrandLabel ? ` · ${activeBrandLabel}` : ""}</>
 						)}

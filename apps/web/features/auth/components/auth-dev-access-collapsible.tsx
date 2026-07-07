@@ -21,7 +21,11 @@ function DevAccessTriggerIcon({ open }: { open: boolean }) {
 				<path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
 			) : (
 				<>
-					<path strokeLinecap="round" strokeLinejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+					<path
+						strokeLinecap="round"
+						strokeLinejoin="round"
+						d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"
+					/>
 				</>
 			)}
 		</svg>
@@ -51,7 +55,7 @@ export function AuthDevAccessCollapsible() {
 				className={cn(
 					"group relative flex size-9 cursor-pointer items-center justify-center rounded-full border border-dashed transition-all duration-200 select-none active:scale-95",
 					open
-						? "border-primary/45 bg-primary/10 text-primary shadow-sm shadow-primary/10"
+						? "border-primary/45 bg-primary/10 text-primary shadow-primary/10 shadow-sm"
 						: "border-muted-foreground/30 bg-muted/40 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary"
 				)}
 			>
@@ -59,7 +63,7 @@ export function AuthDevAccessCollapsible() {
 					<span
 						className={cn(
 							"absolute inline-flex size-full rounded-full opacity-70",
-							open ? "animate-none bg-primary" : "animate-ping bg-amber-400"
+							open ? "bg-primary animate-none" : "animate-ping bg-amber-400"
 						)}
 					/>
 					<span

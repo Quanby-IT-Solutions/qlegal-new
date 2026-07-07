@@ -13,7 +13,7 @@ import { cn } from "@/core/lib/utils"
 type DevLoginVariant = "admin" | "super-admin"
 
 const VARIANT_CONFIG = {
-	admin: {
+	"admin": {
 		title: "ENA sign-in",
 		badge: "Electronic Notary Administrator",
 		seedUser: "admin",
@@ -61,8 +61,8 @@ export function LandingDevLoginDialogShell({
 	const config = VARIANT_CONFIG[variant]
 
 	return (
-		<DialogContent className="gap-0 overflow-hidden rounded-xl border border-border/70 bg-card p-0 shadow-xl sm:max-w-md">
-			<DialogHeader className="space-y-3 border-b border-border/60 px-5 pt-5 pb-4 text-left">
+		<DialogContent className="border-border/70 bg-card gap-0 overflow-hidden rounded-xl border p-0 shadow-xl sm:max-w-md">
+			<DialogHeader className="border-border/60 space-y-3 border-b px-5 pt-5 pb-4 text-left">
 				<div className="flex items-start gap-3 pr-8">
 					<span
 						className={cn(
@@ -94,7 +94,7 @@ export function LandingDevLoginDialogShell({
 
 				<div
 					className={cn(
-						"rounded-lg border px-3 py-2 text-xs leading-relaxed text-muted-foreground",
+						"text-muted-foreground rounded-lg border px-3 py-2 text-xs leading-relaxed",
 						config.calloutClassName
 					)}
 				>

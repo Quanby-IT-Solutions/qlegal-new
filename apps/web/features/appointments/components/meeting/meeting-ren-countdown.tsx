@@ -11,7 +11,11 @@ function formatMmSs(totalSeconds: number): string {
 	return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
 }
 
-export function MeetingRenCountdown({ meetingEndsAt }: { meetingEndsAt: string | null | undefined }) {
+export function MeetingRenCountdown({
+	meetingEndsAt,
+}: {
+	meetingEndsAt: string | null | undefined
+}) {
 	const endsAtMs = React.useMemo(() => {
 		if (!meetingEndsAt) return null
 		const ms = Date.parse(meetingEndsAt)
@@ -38,17 +42,21 @@ export function MeetingRenCountdown({ meetingEndsAt }: { meetingEndsAt: string |
 			className={cn(
 				"pointer-events-none inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-sm backdrop-blur",
 				"bg-background/80 text-foreground border-border/70",
-				isWarn && "bg-amber-500/15 text-amber-50 border-amber-500/40",
-				isDanger && "bg-red-500/20 text-red-50 border-red-500/50",
-				isExpired && "bg-red-600/25 text-red-50 border-red-500/60"
+				isWarn && "border-amber-500/40 bg-amber-500/15 text-amber-50",
+				isDanger && "border-red-500/50 bg-red-500/20 text-red-50",
+				isExpired && "border-red-500/60 bg-red-600/25 text-red-50"
 			)}
 			aria-live="polite"
 		>
-			<span className={cn("text-muted-foreground", (isWarn || isDanger || isExpired) && "text-white/80")}>
+			<span
+				className={cn(
+					"text-muted-foreground",
+					(isWarn || isDanger || isExpired) && "text-white/80"
+				)}
+			>
 				Time left
 			</span>
 			<span className="font-mono tabular-nums">{formatMmSs(remainingSeconds)}</span>
 		</div>
 	)
 }
-

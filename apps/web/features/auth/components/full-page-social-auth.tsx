@@ -9,10 +9,10 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { getApiUrl, getAppUrl } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
+import { AuthDevAccessCollapsible } from "@/features/auth/components/auth-dev-access-collapsible"
 import { AuthSignInCard } from "@/features/auth/components/auth-sign-in-card"
 import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
-import { AuthDevAccessCollapsible } from "@/features/auth/components/auth-dev-access-collapsible"
 import { env } from "@/env"
 
 const AUTH_HOME_HREF = "/" as Route
@@ -49,13 +49,7 @@ interface FullPageSocialAuthProps {
 	postAuthRedirectPath?: string | null
 }
 
-function AuthColumnHeading({
-	isRegister,
-	subtitle,
-}: {
-	isRegister: boolean
-	subtitle: string
-}) {
+function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subtitle: string }) {
 	const shouldReduceMotion = useReducedMotion()
 	const headingTransition = shouldReduceMotion
 		? { duration: 0 }
@@ -71,14 +65,11 @@ function AuthColumnHeading({
 				transition={headingTransition}
 				className="space-y-2 text-center lg:text-left"
 			>
-				<p className="text-primary mx-auto inline-flex w-fit items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-2.5 py-1 text-[11px] font-medium tracking-wide uppercase lg:mx-0">
+				<p className="text-primary border-primary/20 bg-primary/5 mx-auto inline-flex w-fit items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-medium tracking-wide uppercase lg:mx-0">
 					<span className="bg-primary size-1.5 rounded-full" />
 					{isRegister ? "Get started" : "Welcome back"}
 				</p>
-				<h1
-					data-testid="auth-heading"
-					className="text-xl font-semibold tracking-tight sm:text-2xl"
-				>
+				<h1 data-testid="auth-heading" className="text-xl font-semibold tracking-tight sm:text-2xl">
 					{isRegister ? (
 						<>
 							Create your{" "}
@@ -182,9 +173,7 @@ export function FullPageSocialAuth({
 		: "Access your appointments, documents, and notarial registry."
 
 	return (
-		<AuthBrandShell
-			footer={env.NODE_ENV === "development" ? <AuthDevAccessCollapsible /> : null}
-		>
+		<AuthBrandShell footer={env.NODE_ENV === "development" ? <AuthDevAccessCollapsible /> : null}>
 			<AuthColumnHeading isRegister={isRegister} subtitle={subtitle} />
 
 			<AuthSignInCard

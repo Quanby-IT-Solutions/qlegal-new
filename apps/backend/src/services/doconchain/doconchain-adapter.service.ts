@@ -1384,21 +1384,13 @@ export class DoconchainAdapterService {
 				const data = this.parseVaultDetailData(await res.text())
 				if (!data) return false
 				return Boolean(
-					this.extractPdfUrlFromDcFilesByTypePriority(
-						data.files,
-						DC_NOTARIZED_FILE_TYPE_PRIORITY
-					)
+					this.extractPdfUrlFromDcFilesByTypePriority(data.files, DC_NOTARIZED_FILE_TYPE_PRIORITY)
 				)
 			}
 
 			if (await readDetail()) return true
 
-			const hit = await this.findVaultListRowForCreateProjectId(
-				args.token,
-				baseUrl,
-				projectUuid,
-				3
-			)
+			const hit = await this.findVaultListRowForCreateProjectId(args.token, baseUrl, projectUuid, 3)
 			if (!hit) return false
 			return readDetail(hit.row)
 		} catch {

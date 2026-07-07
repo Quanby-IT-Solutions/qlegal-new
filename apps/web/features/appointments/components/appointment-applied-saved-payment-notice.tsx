@@ -5,8 +5,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { Appointment } from "@repo/contracts"
 
-import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
+import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`

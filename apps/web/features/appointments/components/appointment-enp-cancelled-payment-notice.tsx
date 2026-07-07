@@ -7,9 +7,9 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { Appointment } from "@repo/contracts"
 
+import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { buttonVariants } from "@/core/components/ui/button"
-import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { cn } from "@/core/lib/utils"
 
 function formatPhp(amount: number): string {
@@ -82,8 +82,8 @@ export function AppointmentEnpCancelledPaymentNotice({
 							</>
 						) : (
 							<>
-								Your saved online payment was applied to <strong>{appliedTitle}</strong> instead
-								of being refunded.
+								Your saved online payment was applied to <strong>{appliedTitle}</strong> instead of
+								being refunded.
 							</>
 						)}
 					</p>
@@ -124,13 +124,13 @@ export function AppointmentEnpCancelledPaymentNotice({
 					.{" "}
 					{amountPhp !== null ? (
 						<>
-							This <strong>{formatPhp(amountPhp)}</strong> payment was <strong>not refunded</strong>.
-							It stays on hold until you apply it to another quote.
+							This <strong>{formatPhp(amountPhp)}</strong> payment was <strong>not refunded</strong>
+							. It stays on hold until you apply it to another quote.
 						</>
 					) : (
 						<>
-							Your online payment was <strong>not refunded</strong>. It stays on hold until you apply
-							it to another quote.
+							Your online payment was <strong>not refunded</strong>. It stays on hold until you
+							apply it to another quote.
 						</>
 					)}
 				</p>

@@ -1,8 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { format, parseISO } from "date-fns"
 import { useQueryClient } from "@tanstack/react-query"
+import { format, parseISO } from "date-fns"
 import { toast } from "sonner"
 
 import type { Appointment } from "@repo/contracts"
