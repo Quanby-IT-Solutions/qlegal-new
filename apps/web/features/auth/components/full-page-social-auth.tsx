@@ -12,8 +12,7 @@ import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { AuthSignInCard } from "@/features/auth/components/auth-sign-in-card"
 import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
-import { LandingAdminLoginDialog } from "@/features/landing/components/landing-admin-login-dialog"
-import { LandingSuperAdminLoginDialog } from "@/features/landing/components/landing-super-admin-login-dialog"
+import { AuthDevAccessCollapsible } from "@/features/auth/components/auth-dev-access-collapsible"
 import { env } from "@/env"
 
 const AUTH_HOME_HREF = "/" as Route
@@ -184,14 +183,7 @@ export function FullPageSocialAuth({
 
 	return (
 		<AuthBrandShell
-			footer={
-				env.NODE_ENV === "development" ? (
-					<div className="flex w-full flex-col gap-2">
-						<LandingAdminLoginDialog isDevAccess compact />
-						<LandingSuperAdminLoginDialog isDevAccess compact />
-					</div>
-				) : null
-			}
+			footer={env.NODE_ENV === "development" ? <AuthDevAccessCollapsible /> : null}
 		>
 			<AuthColumnHeading isRegister={isRegister} subtitle={subtitle} />
 
