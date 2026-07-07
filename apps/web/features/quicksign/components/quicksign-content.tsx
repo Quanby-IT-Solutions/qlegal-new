@@ -128,6 +128,7 @@ export function QuickSignContent() {
 					...fromProject,
 					step: resolveIenReviewWizardStep(resumable, bootstrapSigningMode, {
 						liveIenFromReview: ienFromReview && bootstrapSigningMode === "live",
+						multiDocReview: Boolean(reviewQueue && reviewQueue.totalDocuments > 1),
 						persisted,
 					}),
 					reviewQueue: reviewQueue ?? reviewBootstrap.queue,
@@ -140,7 +141,6 @@ export function QuickSignContent() {
 			})
 		} else if (reviewBootstrap) {
 			const bootstrapSigningMode = reviewBootstrap.signingMode ?? "live"
-			const isPreSignedReview = bootstrapSigningMode === "pre_signed"
 			setState(prev => ({
 				...createInitialQuickSignState(),
 				fixtureFailure: prev.fixtureFailure,

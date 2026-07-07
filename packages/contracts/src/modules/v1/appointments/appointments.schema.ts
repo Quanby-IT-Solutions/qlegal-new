@@ -18,6 +18,26 @@ export const AppointmentNotarizationTypeEnum = z.enum([
 
 export const AppointmentSessionModeEnum = z.enum(["remote", "in_person", "hybrid"])
 
+/** Online payment released when an ENP cancels — reusable on a future quote. */
+export const AppointmentReleasedPaymentCreditSchema = z.object({
+	amountPhp: z.number().int().nonnegative(),
+	status: z.enum(["on_hold", "applied"]).default("on_hold"),
+	/** Set when status is applied — the appointment that consumed this credit. */
+	appliedToAppointmentId: z.string().optional(),
+	appliedToAppointmentTitle: z.string().optional(),
+	appliedAt: z.string().optional(),
+	...PaymentSettlementFieldsSchema.shape,
+})
+
+/** Saved payment credit applied to a new booking (from a prior ENP cancellation). */
+export const AppointmentAppliedSavedPaymentCreditSchema = z.object({
+	amountPhp: z.number().int().nonnegative(),
+	releasedFromAppointmentId: z.string().nullable().optional(),
+	releasedFromAppointmentTitle: z.string().nullable().optional(),
+	appliedAt: z.string().nullable().optional(),
+	...PaymentSettlementFieldsSchema.shape,
+})
+
 export const AppointmentSchema = z.object({
 	id: z.string(),
 	clientId: z.string(),
@@ -56,6 +76,10 @@ export const AppointmentSchema = z.object({
 	enbSigningCompletedAt: z.string().nullable().optional(),
 	/** Latest refund request for this appointment (client cancel + online payment). */
 	refundRequestStatus: PaymentRefundRequestStatusEnum.nullable().optional(),
+	/** Saved online payment after ENP cancellation (not refunded; apply on a future quote). */
+	releasedPaymentCredit: AppointmentReleasedPaymentCreditSchema.nullable().optional(),
+	/** Present when this appointment was paid using saved credit from a cancelled booking. */
+	appliedSavedPaymentCredit: AppointmentAppliedSavedPaymentCreditSchema.nullable().optional(),
 	...TimestampFields,
 })
 
@@ -112,10 +136,18 @@ export const AppointmentStatusCountsSchema = z.object({
 	cancelled: z.number().int().nonnegative(),
 })
 
+/** Client wallet: online payments on hold after ENP cancellation (reusable on next quote). */
+export const ClientSavedPaymentCreditSchema = AppointmentReleasedPaymentCreditSchema.extend({
+	/** Sum of all detached meeting payments on hold (when more than one ENP cancel). */
+	totalAmountPhp: z.number().int().nonnegative(),
+})
+
 export const AppointmentListResponseSchema = z.object({
 	items: z.array(AppointmentSchema),
 	meta: PaginatedResponseMeta,
 	statusCounts: AppointmentStatusCountsSchema,
+	/** Present for client sessions when the user has reusable payment credit. */
+	savedPaymentCredit: ClientSavedPaymentCreditSchema.nullable().optional(),
 })
 
 export const MeetingDocumentTypePresetEnum = z.enum([
@@ -267,6 +299,10 @@ export const MeetingPaymentStatusSchema = z.object({
 		.nullable()
 		.optional(),
 	...PaymentSettlementFieldsSchema.shape,
+	/** Client credit from a prior ENP-cancelled booking (PHP), still on T+3 hold. */
+	reusablePaymentCreditPhp: z.number().int().nonnegative().nullable().optional(),
+	/** Set when payment succeeded via saved credit from a prior ENP cancellation. */
+	paidWithSavedPaymentCreditPhp: z.number().int().nonnegative().nullable().optional(),
 	/** Set when fees were committed as cash at quote acceptance. */
 	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
 	/** True when dev payment simulation (skip real charge) is available for REN session fees. */
@@ -332,6 +368,10 @@ export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),
 })
 
+export const CancelAppointmentSchema = AppointmentIdSchema.extend({
+	reason: z.string().min(1).max(2000),
+})
+
 export const BookingPaymentMethodEnum = z.enum(["cash", "online"])
 
 export const AcceptBookingQuoteSchema = AppointmentIdSchema.extend({
@@ -340,6 +380,8 @@ export const AcceptBookingQuoteSchema = AppointmentIdSchema.extend({
 
 export const GetBookingQuotePaymentStatusInputSchema = AppointmentIdSchema.extend({
 	paymentOptionCode: z.string().min(1).optional(),
+	/** Bypass TLPE sync throttle after AltPayNet browser return. */
+	syncFromRemote: z.boolean().optional(),
 })
 
 export const CreateBookingQuotePaymentInputSchema = AppointmentIdSchema.extend({
@@ -512,12 +554,14 @@ export type AppointmentAttachment = z.infer<typeof AppointmentAttachmentSchema>
 export type MeetingRecording = z.infer<typeof MeetingRecordingSchema>
 export type MeetingDocumentTypePreset = z.infer<typeof MeetingDocumentTypePresetEnum>
 export type Appointment = z.infer<typeof AppointmentSchema>
+export type ClientSavedPaymentCredit = z.infer<typeof ClientSavedPaymentCreditSchema>
 export type AppointmentListResponse = z.infer<typeof AppointmentListResponseSchema>
 export type AppointmentStatusCounts = z.infer<typeof AppointmentStatusCountsSchema>
 export type CreateAppointment = z.infer<typeof CreateAppointmentSchema>
 export type BookingQuoteLineItem = z.infer<typeof BookingQuoteLineItemSchema>
 export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
 export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>
+export type CancelAppointment = z.infer<typeof CancelAppointmentSchema>
 export type AcceptBookingQuote = z.infer<typeof AcceptBookingQuoteSchema>
 export type BookingQuotePaymentStatus = z.infer<typeof BookingQuotePaymentStatusSchema>
 export type CreateBookingQuotePaymentResult = z.infer<typeof CreateBookingQuotePaymentResultSchema>

@@ -21,6 +21,7 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
@@ -28,6 +29,7 @@ import {
 	selectAppointmentList,
 	useAppointmentsQuery,
 	useAppointmentStatusMutation,
+	useCancelAppointmentMutation,
 	type Appointment,
 } from "@/features/appointments/api/appointments.hooks"
 import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
@@ -41,14 +43,15 @@ import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { env } from "@/env"
 
-import { appointmentCancelledToastMessage } from "../lib/appointment-refund-status"
-import { canClientCancelAppointment } from "../lib/can-client-cancel-appointment"
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
+import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
+import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
+import { AppointmentQuotePaymentHoldNotice } from "./appointment-quote-payment-hold-notice"
 import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"
 import { AppointmentRow } from "./appointment-row"
-import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
+import { ClientSavedPaymentCreditBanner } from "./client-saved-payment-credit-banner"
 import { DeclineDialog } from "./decline-dialog"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
 
@@ -115,11 +118,11 @@ export function AppointmentsContent() {
 	const isClientView = profile?.role === "client"
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const updateStatus = useAppointmentStatusMutation()
+	const cancelAppointment = useCancelAppointmentMutation()
 
 	const [activeTab, setActiveTab] = React.useState<TabKey>("all")
 	const [page, setPage] = React.useState(1)
-	const [declineTarget, setDeclineTarget] = React.useState<string | null>(null)
-	const [cancelTarget, setCancelTarget] = React.useState<Appointment | null>(null)
+	const [cancelTarget, setCancelTarget] = React.useState<string | null>(null)
 	const [quoteTarget, setQuoteTarget] = React.useState<Appointment | null>(null)
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
 	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
@@ -136,6 +139,7 @@ export function AppointmentsContent() {
 	const listResponse = selectAppointmentList(listQuery.data)
 	const appointments: Appointment[] = listResponse?.items ?? []
 	const meta = listResponse?.meta
+	const savedPaymentCredit = listResponse?.savedPaymentCredit
 
 	React.useEffect(() => {
 		setPage(1)
@@ -159,9 +163,13 @@ export function AppointmentsContent() {
 		const offUpdated = subscribeQlegalEvent("appointments:updated", () => {
 			void queryClient.invalidateQueries()
 		})
+		const offPayment = subscribeQlegalEvent("appointments:payment-updated", () => {
+			void queryClient.invalidateQueries()
+		})
 		return () => {
 			offPending()
 			offUpdated()
+			offPayment()
 		}
 	}, [queryClient])
 
@@ -222,12 +230,16 @@ export function AppointmentsContent() {
 		setQuoteTarget(appointment)
 	}
 
-	function handleDeclineRequest(id: string) {
+	function handleCancelRequest(id: string) {
 		if (!isClientView && !kycVerified) {
 			setKycGateOpen(true)
 			return
 		}
-		setDeclineTarget(id)
+		if (commissionBlocked) {
+			openCommissionGate("confirm")
+			return
+		}
+		setCancelTarget(id)
 	}
 
 	function handleJoinLobby(id: string) {
@@ -238,23 +250,18 @@ export function AppointmentsContent() {
 		router.push(`/appointments/${id}/lobby` as Route)
 	}
 
-	function handleDeclineConfirm(reason: string) {
-		if (!declineTarget) return
-		updateStatus.mutate({ id: declineTarget, status: "declined", declineReason: reason })
-		setDeclineTarget(null)
-	}
-
-	function handleCancelConfirm() {
+	function handleCancelConfirm(reason: string) {
 		if (!cancelTarget) return
-		updateStatus.mutate(
-			{ id: cancelTarget.id, status: "cancelled" },
+		cancelAppointment.mutate(
+			{ id: cancelTarget, reason },
 			{
-				onSuccess: appointment => {
-					toast.success(appointmentCancelledToastMessage(appointment.refundRequestStatus))
+				onSuccess: () => {
+					toast.success("Appointment cancelled")
+					setActiveTab("cancelled")
 					setCancelTarget(null)
 				},
-				onError: () => {
-					toast.error("Could not cancel appointment. Please try again.")
+				onError: err => {
+					toast.error(getOrpcMutationErrorMessage(err, "Could not cancel appointment"))
 				},
 			}
 		)
@@ -268,6 +275,7 @@ export function AppointmentsContent() {
 						Could not load appointments. Is the API running at {env.NEXT_PUBLIC_API_BASE_URL}?
 					</p>
 				)}
+				<ClientSavedPaymentCreditBanner credit={savedPaymentCredit} />
 				{listQuery.isLoading ? (
 					<div className="text-muted-foreground text-sm">Loading...</div>
 				) : appointments.length === 0 ? (
@@ -295,17 +303,6 @@ export function AppointmentsContent() {
 												</p>
 											</div>
 											<div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-												{canClientCancelAppointment(a.status) && (
-													<Button
-														type="button"
-														size="sm"
-														variant="outline"
-														className="text-destructive hover:text-destructive"
-														onClick={() => setCancelTarget(a)}
-													>
-														Cancel
-													</Button>
-												)}
 												<Badge variant={STATUS_VARIANT[a.status]} className={STATUS_BADGE_UI}>
 													{STATUS_LABELS[a.status]}
 												</Badge>
@@ -357,8 +354,16 @@ export function AppointmentsContent() {
 												Join will be enabled once the notary starts this meeting.
 											</p>
 										) : null}
+										{a.appliedSavedPaymentCredit ? (
+											<AppointmentAppliedSavedPaymentNotice appointment={a} />
+										) : null}
+										{a.status === "confirmed" ? (
+											<AppointmentQuotePaymentHoldNotice appointmentId={a.id} status={a.status} />
+										) : null}
 										{a.status === "cancelled" && a.refundRequestStatus ? (
 											<AppointmentRefundStatusNotice status={a.refundRequestStatus} />
+										) : a.status === "cancelled" ? (
+											<AppointmentEnpCancelledPaymentNotice appointment={a} />
 										) : null}
 										<AppointmentPaymentReceiptDisclosure
 											appointmentId={a.id}
@@ -379,15 +384,6 @@ export function AppointmentsContent() {
 						/>
 					</>
 				)}
-				<CancelAppointmentDialog
-					open={cancelTarget !== null}
-					onOpenChange={open => {
-						if (!open) setCancelTarget(null)
-					}}
-					appointmentTitle={cancelTarget?.title}
-					onConfirm={handleCancelConfirm}
-					isPending={updateStatus.isPending}
-				/>
 			</div>
 		)
 	}
@@ -434,7 +430,7 @@ export function AppointmentsContent() {
 									appointment={toRowAppointment(a)}
 									onConfirm={handleConfirm}
 									onSendQuote={handleSendQuote}
-									onDecline={handleDeclineRequest}
+									onCancel={handleCancelRequest}
 									onJoinLobby={handleJoinLobby}
 									kycVerified={kycVerified}
 									commissionBlocked={commissionBlocked}
@@ -454,12 +450,13 @@ export function AppointmentsContent() {
 			</Tabs>
 
 			<DeclineDialog
-				open={declineTarget !== null}
+				open={cancelTarget !== null}
 				onOpenChange={open => {
-					if (!open) setDeclineTarget(null)
+					if (!open) setCancelTarget(null)
 				}}
-				appointmentId={declineTarget ?? ""}
-				onConfirm={handleDeclineConfirm}
+				appointmentId={cancelTarget ?? ""}
+				onConfirm={handleCancelConfirm}
+				cancelMode
 			/>
 
 			<SendBookingQuoteDialog

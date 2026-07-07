@@ -18,6 +18,7 @@
 		"db:migrate": "turbo --ui=tui -F @repo/db migrate",
 		"db:seed": "pnpm -F @repo/db seed",
 		"db:seed:filters": "pnpm -F @repo/db db:seed:filters",
+		"db:promote-enp": "pnpm -F @repo/db db:promote-enp",
 		"dev": "turbo run build --filter={./packages/**} && turbo watch dev --continue",
 		"dev:web": "turbo watch dev -F @repo/web...",
 		"dev:mobile": "turbo watch dev -F @repo/mobile...",

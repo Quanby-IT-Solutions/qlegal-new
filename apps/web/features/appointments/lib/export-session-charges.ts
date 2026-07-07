@@ -18,7 +18,7 @@ export interface SessionChargesExportInput {
 	breakdown?: MeetingFeeBreakdown
 	/** TLPE brand label used for payment (e.g. Visa, GCash, QR Ph). */
 	paymentOption?: string | null
-	settlementStatus?: "pending" | "settled" | "not_applicable" | null
+	settlementStatus?: "pending" | "settled" | "cancelled" | "not_applicable" | null
 	settlementDueAt?: string | null
 	settledAt?: string | null
 }
