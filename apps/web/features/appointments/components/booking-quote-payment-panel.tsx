@@ -47,10 +47,11 @@ export function BookingQuotePaymentPanel({
 }: BookingQuotePaymentPanelProps) {
 	const queryClient = useQueryClient()
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
+	const [statusPreviewBrand, setStatusPreviewBrand] = React.useState<string | undefined>(undefined)
 
 	const statusQ = useBookingQuotePaymentStatusQuery(appointmentId, {
 		enabled,
-		paymentOptionCode: selectedBrandLabel || undefined,
+		paymentOptionCode: statusPreviewBrand,
 	})
 	const createPayment = useCreateBookingQuotePaymentMutation(appointmentId)
 	const simulatePayment = useSimulateMeetingPaymentMutation(appointmentId)
@@ -59,11 +60,31 @@ export function BookingQuotePaymentPanel({
 	const paid = status?.paid ?? false
 	const devSimulateEnabled = status?.devSimulateEnabled ?? false
 	const activeCheckoutBrand = status?.selectedPaymentBrand ?? null
+	const hasActiveCheckout = Boolean(status?.checkoutUrl?.trim() || status?.qrCode?.trim())
 
 	React.useEffect(() => {
-		if (!activeCheckoutBrand || paid) return
+		if (paid) {
+			setStatusPreviewBrand(undefined)
+			return
+		}
+		if (hasActiveCheckout) {
+			setStatusPreviewBrand(undefined)
+			return
+		}
+		setStatusPreviewBrand(selectedBrandLabel || undefined)
+	}, [hasActiveCheckout, paid, selectedBrandLabel])
+
+	// Restore the in-flight brand only when reopening an existing checkout — never while preparing.
+	const syncedCheckoutBrandRef = React.useRef(false)
+	React.useEffect(() => {
+		syncedCheckoutBrandRef.current = false
+	}, [appointmentId])
+	React.useEffect(() => {
+		if (paid || syncedCheckoutBrandRef.current || createPayment.isPending) return
+		if (!activeCheckoutBrand || !hasActiveCheckout) return
+		syncedCheckoutBrandRef.current = true
 		setSelectedBrandLabel(prev => (prev === activeCheckoutBrand ? prev : activeCheckoutBrand))
-	}, [activeCheckoutBrand, paid])
+	}, [activeCheckoutBrand, createPayment.isPending, hasActiveCheckout, paid])
 
 	const brandsQ = useBookingQuotePaymentBrandsQuery(appointmentId, {
 		enabled: enabled && statusQ.isSuccess && !paid && !devSimulateEnabled,
@@ -129,7 +150,12 @@ export function BookingQuotePaymentPanel({
 	const visaClickToPaySelected = selectedBrand ? isVisaClickToPayBrand(selectedBrand) : false
 
 	const useLiveCheckout =
-		enabled && !paid && !devSimulateEnabled && brands.length > 0 && !visaClickToPaySelected
+		enabled &&
+		!paid &&
+		!devSimulateEnabled &&
+		brands.length > 0 &&
+		!visaClickToPaySelected &&
+		!statusQ.isFetching
 	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
 		enabled: useLiveCheckout,
 		selectedBrandLabel,

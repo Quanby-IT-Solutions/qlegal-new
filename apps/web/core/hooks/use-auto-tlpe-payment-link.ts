@@ -100,12 +100,13 @@ export function useAutoTlpePaymentLink({
 			.current({ paymentOptionCode: selectedBrandLabel })
 			.then(() => {
 				failedBrandRef.current = null
+				creatingForBrandRef.current = null
 				setCheckoutError(null)
 			})
 			.catch(error => {
 				const message = formatCheckoutError(error)
 				failedBrandRef.current = selectedBrandLabel
-				creatingForBrandRef.current = selectedBrandLabel
+				creatingForBrandRef.current = null
 				setCheckoutError(message)
 				toast.error(message)
 			})
