@@ -1991,6 +1991,8 @@ export const sessionRooms = createTable(
 		/** principal | witness — set when ENP mints a session guest invite link */
 		guestInviteIntendedRole: t.text("guest_invite_intended_role").$type<"principal" | "witness">(),
 		startedAt: t.timestamp("started_at").notNull().defaultNow(),
+		/** REN sessions: shared meeting time limit for all participants. */
+		meetingEndsAt: t.timestamp("meeting_ends_at"),
 		endedAt: t.timestamp("ended_at"),
 		recordingEgressId: t.text("recording_egress_id"),
 		recordingStartedAt: t.timestamp("recording_started_at"),

@@ -74,6 +74,7 @@ import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
 import { MeetingPaymentPanel } from "./meeting/meeting-payment-panel"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
 import { MeetingRecorderButton } from "./meeting/meeting-recorder-button"
+import { MeetingRenCountdown } from "./meeting/meeting-ren-countdown"
 import { MeetingRecordingNoticeOverlay } from "./meeting/meeting-recording-notice-overlay"
 import { MeetingRecordingStatusBanner } from "./meeting/meeting-recording-status-banner"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
@@ -118,8 +119,7 @@ export function AppointmentMeetingContent({
 	const endedLocallyRef = React.useRef(false)
 	const sessionEndedRef = React.useRef(false)
 	const [inviteOpen, setInviteOpen] = React.useState(false)
-	const [meetingSidebarTab, setMeetingSidebarTab] = React.useState("participants")
-	const autoPaymentTabAppliedRef = React.useRef(false)
+	const [meetingSidebarTab, setMeetingSidebarTab] = React.useState("docs")
 	const recordingStartRequestedRef = React.useRef(false)
 
 	const apt = aptQ.data as Appointment | undefined
@@ -222,7 +222,7 @@ export function AppointmentMeetingContent({
 			void chatQ.refetch()
 		})
 		return () => off()
-	}, [payload?.sessionRoomId, chatQ.refetch])
+	}, [payload?.sessionRoomId, chatQ])
 
 	React.useEffect(() => {
 		if (!payload?.sessionRoomId) return undefined
@@ -330,18 +330,9 @@ export function AppointmentMeetingContent({
 	React.useEffect(() => {
 		preparedRef.current = false
 		guestPreparedRef.current = false
-		autoPaymentTabAppliedRef.current = false
 		recordingStartRequestedRef.current = false
-		setMeetingSidebarTab("participants")
+		setMeetingSidebarTab("docs")
 	}, [appointmentId])
-
-	React.useEffect(() => {
-		if (autoPaymentTabAppliedRef.current || !isClient || paymentQ.isPending) return
-		autoPaymentTabAppliedRef.current = true
-		if (paymentBlocked) {
-			setMeetingSidebarTab("payment")
-		}
-	}, [isClient, paymentBlocked, paymentQ.isPending])
 
 	async function prepareGuestJoin() {
 		if (!guestInviteToken) return
@@ -696,6 +687,9 @@ export function AppointmentMeetingContent({
 				? "Guest"
 				: "Principal"
 
+	// NOTE: `meetingEndsAt` is a newer backend field; keep the UI tolerant during package rebuilds.
+	const meetingEndsAt = (payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt
+
 	return (
 		<div className="mx-[calc(50%-50vw)] w-screen max-w-[100vw] min-w-0 shrink-0 overflow-x-hidden px-4 pt-4 pb-6 sm:px-6 sm:pt-5 lg:px-8 lg:pt-6">
 			<div className="flex flex-col gap-4 sm:gap-5">
@@ -868,6 +862,9 @@ export function AppointmentMeetingContent({
 							>
 								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[10px] text-white/70">
 									<span title="Camera and screen share in a single grid">Conference view</span>
+								</div>
+								<div className="absolute right-3 top-2 z-[1]">
+									<MeetingRenCountdown meetingEndsAt={meetingEndsAt} />
 								</div>
 								<MeetingVideoStage />
 							</div>

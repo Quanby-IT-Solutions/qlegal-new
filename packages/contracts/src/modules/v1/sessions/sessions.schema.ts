@@ -134,6 +134,8 @@ export const JoinTokenPayloadSchema = z.object({
 	sessionRoomId: z.string(),
 	participantRole: SessionParticipantRoleSchema,
 	displayName: z.string(),
+	/** When set, all participants share the same REN session time limit. */
+	meetingEndsAt: z.string().datetime().nullable().optional(),
 })
 
 export const IssueGuestJoinTokenInputSchema = z.object({

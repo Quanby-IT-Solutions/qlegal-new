@@ -1,6 +1,6 @@
 "use client"
 
-import { motion } from "motion/react"
+import { motion, useReducedMotion } from "motion/react"
 
 import { cn } from "@/core/lib/utils"
 
@@ -11,10 +11,12 @@ interface AuthModeSegmentProps {
 }
 
 export function AuthModeSegment({ mode, onChange, className }: AuthModeSegmentProps) {
+	const shouldReduceMotion = useReducedMotion()
+
 	return (
 		<div
 			className={cn(
-				"relative grid grid-cols-2 gap-1 rounded-full border border-[var(--border)] bg-[var(--muted)]/25 p-1 shadow-inner",
+				"bg-muted/80 border-primary/10 relative grid grid-cols-2 gap-1 rounded-lg border p-1",
 				className
 			)}
 			role="tablist"
@@ -30,26 +32,22 @@ export function AuthModeSegment({ mode, onChange, className }: AuthModeSegmentPr
 						aria-selected={active}
 						onClick={() => onChange(option)}
 						className={cn(
-							"relative z-10 rounded-full px-3 py-2 text-sm font-semibold transition-colors duration-200 sm:px-4 sm:py-2.5",
-							active
-								? "text-white"
-								: "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+							"relative rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+							active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
 						)}
 					>
-						{active && (
+						{active ? (
 							<motion.span
-								layoutId="auth-mode-segment-pill"
-								className="absolute inset-0 -z-10 rounded-full shadow-md"
-								style={{
-									background:
-										"linear-gradient(135deg, var(--primary) 0%, var(--accent) 45%, var(--secondary) 100%)",
-								}}
-								transition={{ type: "spring", stiffness: 400, damping: 30 }}
+								layoutId="auth-mode-indicator"
+								className="bg-background ring-primary/15 absolute inset-0 rounded-md shadow-sm ring-1"
+								transition={
+									shouldReduceMotion
+										? { duration: 0 }
+										: { type: "spring", stiffness: 500, damping: 35 }
+								}
 							/>
-						)}
-						<span className="font-montserrat relative z-10">
-							{option === "login" ? "Sign in" : "Sign up"}
-						</span>
+						) : null}
+						<span className="relative z-10">{option === "login" ? "Sign in" : "Sign up"}</span>
 					</button>
 				)
 			})}
