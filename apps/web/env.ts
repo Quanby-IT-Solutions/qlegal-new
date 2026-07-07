@@ -56,6 +56,8 @@ export const env = createEnv({
 		NEXT_PUBLIC_ENABLE_LMS_INTEGRATION: z.enum(["true", "false"]).optional(),
 		/** Max browser-reported GPS accuracy (metres) accepted by the session lobby UI gate. */
 		NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M: z.coerce.number().positive().default(200),
+		/** When `"true"`, prefer Visa Click to Pay JavaScript SDK + Visa-hosted UI (DCF) over custom card form. */
+		NEXT_PUBLIC_VISA_CTP_USE_SDK: z.enum(["true", "false"]).optional(),
 	},
 
 	/**
@@ -82,6 +84,7 @@ export const env = createEnv({
 		NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG: process.env.NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG,
 		NEXT_PUBLIC_ENABLE_LMS_INTEGRATION: process.env.NEXT_PUBLIC_ENABLE_LMS_INTEGRATION,
 		NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M: process.env.NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M,
+		NEXT_PUBLIC_VISA_CTP_USE_SDK: process.env.NEXT_PUBLIC_VISA_CTP_USE_SDK,
 	},
 
 	/**
