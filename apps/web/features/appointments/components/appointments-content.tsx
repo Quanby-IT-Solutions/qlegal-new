@@ -21,8 +21,8 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
-import { cn } from "@/core/lib/utils"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	APPOINTMENTS_PAGE_SIZE,
@@ -47,11 +47,11 @@ import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../l
 import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
-import { ClientSavedPaymentCreditBanner } from "./client-saved-payment-credit-banner"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
 import { AppointmentQuotePaymentHoldNotice } from "./appointment-quote-payment-hold-notice"
 import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"
 import { AppointmentRow } from "./appointment-row"
+import { ClientSavedPaymentCreditBanner } from "./client-saved-payment-credit-banner"
 import { DeclineDialog } from "./decline-dialog"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
 
@@ -358,10 +358,7 @@ export function AppointmentsContent() {
 											<AppointmentAppliedSavedPaymentNotice appointment={a} />
 										) : null}
 										{a.status === "confirmed" ? (
-											<AppointmentQuotePaymentHoldNotice
-												appointmentId={a.id}
-												status={a.status}
-											/>
+											<AppointmentQuotePaymentHoldNotice appointmentId={a.id} status={a.status} />
 										) : null}
 										{a.status === "cancelled" && a.refundRequestStatus ? (
 											<AppointmentRefundStatusNotice status={a.refundRequestStatus} />

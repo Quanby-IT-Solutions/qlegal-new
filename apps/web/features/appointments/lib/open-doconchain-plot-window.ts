@@ -2,20 +2,37 @@ const PENDING_TAB_HTML = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Opening signature plotter…</title>
   <style>
     body {
-      font-family: system-ui, sans-serif;
+      font-family: system-ui, -apple-system, sans-serif;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: 1rem;
       min-height: 100vh;
       margin: 0;
-      color: #333;
+      background: #fafafa;
+      color: #444;
     }
+    .spinner {
+      width: 1.5rem;
+      height: 1.5rem;
+      border: 2px solid #e5e5e5;
+      border-top-color: #8b30ec;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    p { font-size: 0.875rem; margin: 0; }
+    @keyframes spin { to { transform: rotate(360deg); } }
   </style>
 </head>
-<body><p>Opening signature plotter…</p></body>
+<body>
+  <div class="spinner" aria-hidden="true"></div>
+  <p role="status">Opening signature plotter…</p>
+</body>
 </html>`
 
 /**

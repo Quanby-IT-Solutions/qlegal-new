@@ -112,6 +112,7 @@ import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
 } from "./lib/booking-quote-payment"
+import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
 import { resolveDocumentReviewQuoteNotarialFeePhp } from "./lib/document-review-quote-session-fees"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
@@ -120,17 +121,6 @@ import {
 	computeMeetingPaymentBreakdown,
 } from "./lib/meeting-payment-breakdown"
 import {
-	getMeetingPaymentProvider,
-	isMeetingPaymentProviderConfigured,
-	meetingPaymentProviderLabel,
-	renMeetingSessionDevSimulateEnabled,
-	type MeetingPaymentProviderName,
-} from "./lib/meeting-payment-provider"
-import {
-	canEnpCancelAppointment,
-	enpCancelBlockedReason,
-} from "./lib/can-enp-cancel-appointment"
-import {
 	attachMeetingPaymentCreditToAppointment,
 	findUnappliedMeetingPaymentCredit,
 	intentPaidWithSavedPaymentCreditPhp,
@@ -138,9 +128,16 @@ import {
 	loadClientSavedPaymentCredit,
 	loadReleasedPaymentCreditsByAppointmentIds,
 	meetingPaymentCreditCoversQuote,
-	releaseMeetingPaymentCreditAfterEnpCancel,
 	releasedFromAppointmentIdFromIntent,
+	releaseMeetingPaymentCreditAfterEnpCancel,
 } from "./lib/meeting-payment-credit"
+import {
+	getMeetingPaymentProvider,
+	isMeetingPaymentProviderConfigured,
+	meetingPaymentProviderLabel,
+	renMeetingSessionDevSimulateEnabled,
+	type MeetingPaymentProviderName,
+} from "./lib/meeting-payment-provider"
 
 // Lazy require to break the circular value dependency between
 // AppointmentsService and SessionsService at module evaluation time.
@@ -2230,7 +2227,8 @@ export class AppointmentsService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		throw new ORPCError("FORBIDDEN", {
-			message: "Only the assigned notary can cancel this appointment. Contact your ENP if you need changes.",
+			message:
+				"Only the assigned notary can cancel this appointment. Contact your ENP if you need changes.",
 		})
 	}
 
@@ -2243,7 +2241,9 @@ export class AppointmentsService {
 		const [row] = await db.select().from(appointments).where(eq(appointments.id, input.id)).limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${input.id} not found` })
 		if (ctx.userId !== row.enpUserId) {
-			throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can cancel this appointment" })
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can cancel this appointment",
+			})
 		}
 
 		const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
@@ -3282,9 +3282,7 @@ export class AppointmentsService {
 				this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
 			)
 		}
-		return withCredit(
-			this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx)
-		)
+		return withCredit(this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx))
 	}
 
 	private async applyClientMeetingPaymentCreditIfEligible(
@@ -3536,8 +3534,7 @@ export class AppointmentsService {
 				})
 
 				const tlpeGatewayId =
-					tlpeResult.tlpeTransactionId ??
-					extractTlpeTransactionIdFromCheckoutUrl(tlpeResult.link)
+					tlpeResult.tlpeTransactionId ?? extractTlpeTransactionIdFromCheckoutUrl(tlpeResult.link)
 				const tlpeExternalId = resolveTlpeCheckoutExternalId(tlpeGatewayId, intent.id)
 
 				const [updated] = await db
@@ -3852,7 +3849,8 @@ export class AppointmentsService {
 			}
 			if (!canEnpCancelAppointment(row.status)) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "Only pending, quote-sent, confirmed, or in-session appointments can be cancelled",
+					message:
+						"Only pending, quote-sent, confirmed, or in-session appointments can be cancelled",
 				})
 			}
 			if (!declineReason?.trim()) {

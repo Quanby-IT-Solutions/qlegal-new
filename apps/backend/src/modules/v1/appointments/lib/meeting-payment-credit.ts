@@ -119,9 +119,7 @@ export async function loadClientSavedPaymentCredit(userId: string): Promise<{
 	}
 }
 
-async function loadAppointmentTitlesByIds(
-	appointmentIds: string[]
-): Promise<Map<string, string>> {
+async function loadAppointmentTitlesByIds(appointmentIds: string[]): Promise<Map<string, string>> {
 	if (!appointmentIds.length) return new Map()
 
 	const rows = await db

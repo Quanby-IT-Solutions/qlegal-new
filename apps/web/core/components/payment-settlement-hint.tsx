@@ -40,11 +40,7 @@ export function PaymentSettlementHint({
 
 		return (
 			<p className={className ?? "text-muted-foreground text-center text-xs leading-relaxed"}>
-				{variant === "reusable"
-					? reusableCopy
-					: variant === "quote"
-						? quoteCopy
-						: defaultCopy}
+				{variant === "reusable" ? reusableCopy : variant === "quote" ? quoteCopy : defaultCopy}
 			</p>
 		)
 	}

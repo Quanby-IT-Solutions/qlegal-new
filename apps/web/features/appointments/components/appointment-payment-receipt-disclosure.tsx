@@ -5,6 +5,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { AppointmentAttachment, MeetingPaymentStatus } from "@repo/contracts"
 
+import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import {
 	Collapsible,
 	CollapsibleContent,
@@ -17,7 +18,6 @@ import {
 } from "@/features/appointments/api/meeting.hooks"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 import { SessionChargesExportButtons } from "@/features/appointments/components/meeting/session-charges-export-buttons"
-import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import {
 	buildSessionChargesExportInput,
 	canDownloadSessionChargesReceipt,

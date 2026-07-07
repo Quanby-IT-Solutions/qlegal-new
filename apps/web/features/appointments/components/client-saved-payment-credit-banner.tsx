@@ -7,9 +7,9 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { ClientSavedPaymentCredit } from "@repo/contracts"
 
+import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { buttonVariants } from "@/core/components/ui/button"
-import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { cn } from "@/core/lib/utils"
 
 function formatPhp(amount: number): string {
@@ -35,8 +35,8 @@ export function ClientSavedPaymentCreditBanner({
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					{multipleCredits ? (
 						<>
-							You have <strong>{formatPhp(credit.totalAmountPhp)}</strong> in saved online
-							payments across cancelled appointments. The most recent balance of{" "}
+							You have <strong>{formatPhp(credit.totalAmountPhp)}</strong> in saved online payments
+							across cancelled appointments. The most recent balance of{" "}
 							<strong>{formatPhp(credit.amountPhp)}</strong> can be applied to your next quote
 							first.
 						</>
