@@ -17,7 +17,7 @@ import {
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
-	openNotarizedPdfFromApiUrl,
+	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 import { env } from "@/env"
@@ -93,9 +93,10 @@ export function SignedDocumentActions({
 	async function handleViewNotarizedPdf() {
 		setOpening(true)
 		try {
-			await openNotarizedPdfFromApiUrl(notarizedViewHref, { bypassCache: true })
+			await viewNotarizedPdfFromApiUrl(notarizedViewHref, { bypassCache: true })
 		} catch (e) {
-			toast.error(notarizedPdfOpenErrorMessage(e))
+			const message = notarizedPdfOpenErrorMessage(e)
+			if (message) toast.error(message)
 		} finally {
 			setOpening(false)
 		}
@@ -108,7 +109,8 @@ export function SignedDocumentActions({
 				bypassCache: true,
 			})
 		} catch (e) {
-			toast.error(notarizedPdfOpenErrorMessage(e))
+			const message = notarizedPdfOpenErrorMessage(e)
+			if (message) toast.error(message)
 		} finally {
 			setOpening(false)
 		}

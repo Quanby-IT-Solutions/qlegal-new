@@ -64,7 +64,7 @@ import {
 	downloadNotarizedPdfFromApiUrl,
 	invalidateNotarizedPdfClientCache,
 	notarizedPdfOpenErrorMessage,
-	openNotarizedPdfFromApiUrl,
+	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
 import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
@@ -613,9 +613,10 @@ function DocumentInstrumentCard({
 	async function handleViewNotarizedPdf() {
 		setNotarizedPdfOpening(true)
 		try {
-			await openNotarizedPdfFromApiUrl(notarizedViewHref, { bypassCache: true })
+			await viewNotarizedPdfFromApiUrl(notarizedViewHref, { bypassCache: true })
 		} catch (e) {
-			toast.error(notarizedPdfOpenErrorMessage(e))
+			const message = notarizedPdfOpenErrorMessage(e)
+			if (message) toast.error(message)
 		} finally {
 			setNotarizedPdfOpening(false)
 		}
@@ -628,7 +629,8 @@ function DocumentInstrumentCard({
 				bypassCache: true,
 			})
 		} catch (e) {
-			toast.error(notarizedPdfOpenErrorMessage(e))
+			const message = notarizedPdfOpenErrorMessage(e)
+			if (message) toast.error(message)
 		} finally {
 			setNotarizedPdfOpening(false)
 		}
