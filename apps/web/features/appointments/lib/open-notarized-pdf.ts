@@ -279,9 +279,7 @@ function navigateNotarizedPdfTab(tab: Window, blobUrl: string): void {
 }
 
 export function isNotarizedPdfPopupBlockedError(err: unknown): boolean {
-	return (
-		err instanceof Error && err.message.includes("Allow pop-ups for this site and try again")
-	)
+	return err instanceof Error && err.message.includes("Allow pop-ups for this site and try again")
 }
 
 export async function openNotarizedPdfFromApiUrl(
