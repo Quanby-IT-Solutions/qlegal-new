@@ -172,7 +172,7 @@ export function UploadDocumentModal({
 		await onSubmit({
 			file,
 			documentName: name,
-			documentType: notarizationType,
+			documentType: name,
 			enpDocumentTypeId: bookedDocumentType?.id,
 			feePhp,
 		})
