@@ -19,7 +19,10 @@ export async function isPreSignedMeetingDocument(
 	if (review?.signingMode !== "pre_signed") return false
 
 	const [docLink] = await db
-		.select({ documentType: appointmentDocuments.documentType })
+		.select({
+			documentType: appointmentDocuments.documentType,
+			notarizationType: appointmentDocuments.notarizationType,
+		})
 		.from(appointmentDocuments)
 		.where(
 			and(
@@ -28,12 +31,13 @@ export async function isPreSignedMeetingDocument(
 			)
 		)
 		.limit(1)
-	if (!docLink?.documentType) return false
+	const notarizationType = docLink?.notarizationType?.trim()
+	if (!notarizationType) return false
 
 	return (
 		resolveQuicksignSigningModeFromReview(
 			review.signingMode,
-			docLink.documentType as Parameters<typeof resolveQuicksignSigningModeFromReview>[1]
+			notarizationType as Parameters<typeof resolveQuicksignSigningModeFromReview>[1]
 		) === "pre_signed"
 	)
 }
@@ -85,6 +89,7 @@ export async function ensurePreSignedMeetingQuicksignRow(
 		.select({
 			displayName: appointmentDocuments.displayName,
 			documentType: appointmentDocuments.documentType,
+			notarizationType: appointmentDocuments.notarizationType,
 			feePhp: appointmentDocuments.feePhp,
 		})
 		.from(appointmentDocuments)
@@ -97,8 +102,9 @@ export async function ensurePreSignedMeetingQuicksignRow(
 		.limit(1)
 	if (!docLink) return null
 
-	const documentName = docLink.displayName?.trim() || "document.pdf"
-	const docType = docLink.documentType ?? "acknowledgment"
+	const documentName =
+		docLink.documentType?.trim() || docLink.displayName?.trim() || "document.pdf"
+	const docType = docLink.notarizationType ?? "acknowledgment"
 	const feeSuffix =
 		typeof docLink.feePhp === "number" && docLink.feePhp > 0 ? ` · fee:${docLink.feePhp}` : ""
 

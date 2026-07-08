@@ -2686,7 +2686,8 @@ export class QuicksignService {
 				appointmentId: sharedAppointmentId,
 				fileObjectId: row.documentFileObjectId,
 				displayName: title,
-				documentType: input.notarizationType,
+				documentType: title,
+				notarizationType: input.notarizationType,
 				createdAt: now,
 			})
 		}
@@ -3044,7 +3045,8 @@ export class QuicksignService {
 				appointmentId: apt.id,
 				fileObjectId: row.documentFileObjectId,
 				displayName: title,
-				documentType: input.notarizationType,
+				documentType: title,
+				notarizationType: input.notarizationType,
 				createdAt: now,
 			})
 
