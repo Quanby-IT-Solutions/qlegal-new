@@ -846,7 +846,9 @@ export class RegistryService {
 				if (args.onlyFileObjectId && link.fileObjectId !== args.onlyFileObjectId) {
 					continue
 				}
-				if (!link.documentType?.trim()) {
+				const instrumentLabel =
+					link.documentType?.trim() || link.displayName?.trim() || link.notarizationType?.trim()
+				if (!instrumentLabel) {
 					skipped++
 					continue
 				}
@@ -982,9 +984,11 @@ export class RegistryService {
 					.where(eq(fileObjects.id, link.fileObjectId))
 					.limit(1)
 				const titleBase =
-					link.displayName?.trim() || (fileRow ? fileLabelFromS3Key(fileRow.s3Key) : project.title)
+					link.documentType?.trim() ||
+					link.displayName?.trim() ||
+					(fileRow ? fileLabelFromS3Key(fileRow.s3Key) : project.title)
 				const actType = mapMeetingDocumentTypeToActType(
-					link.documentType,
+					link.notarizationType ?? link.documentType,
 					project.description,
 					project.title
 				)
@@ -1113,7 +1117,7 @@ export class RegistryService {
 						enpUserId: args.enpUserId,
 						row: inserted,
 						sessionMode: appt.sessionMode,
-						meetingDocumentType: candidate.link.documentType,
+						meetingDocumentType: candidate.link.notarizationType ?? candidate.link.documentType,
 					})
 				}
 			}
@@ -2202,7 +2206,10 @@ export class RegistryService {
 		const { documentFileObjectId } = parseRegistryActDescription(description)
 		if (!appointmentId?.trim() || !documentFileObjectId) return null
 		const [link] = await db
-			.select({ documentType: appointmentDocuments.documentType })
+			.select({
+				documentType: appointmentDocuments.documentType,
+				notarizationType: appointmentDocuments.notarizationType,
+			})
 			.from(appointmentDocuments)
 			.where(
 				and(
@@ -2211,7 +2218,7 @@ export class RegistryService {
 				)
 			)
 			.limit(1)
-		return link?.documentType ?? null
+		return link?.notarizationType ?? link?.documentType ?? null
 	}
 
 	private async loadPdfBytesForRegistryAct(
