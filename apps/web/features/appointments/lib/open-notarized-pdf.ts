@@ -208,9 +208,91 @@ export function openBlobPdfInNewTab(blobUrl: string): boolean {
 	return Boolean(opened)
 }
 
+const PENDING_PDF_TAB_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Opening notarized PDF…</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1rem;
+      min-height: 100vh;
+      margin: 0;
+      background: #fafafa;
+      color: #444;
+    }
+    .spinner {
+      width: 1.5rem;
+      height: 1.5rem;
+      border: 2px solid #e5e5e5;
+      border-top-color: #8b30ec;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    p { font-size: 0.875rem; margin: 0; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="spinner" aria-hidden="true"></div>
+  <p role="status">Opening notarized PDF…</p>
+</body>
+</html>`
+
+/**
+ * Open a blank tab synchronously from a click handler (before any `await`).
+ * Popup blockers allow this when tied to the user gesture; navigate later after fetch.
+ */
+export function openNotarizedPdfPendingTab(): Window | null {
+	const tab = window.open("about:blank", "_blank")
+	if (!tab) return null
+
+	try {
+		tab.document.open()
+		tab.document.write(PENDING_PDF_TAB_HTML)
+		tab.document.close()
+	} catch {
+		/* about:blank should be same-origin */
+	}
+
+	return tab
+}
+
+export function closeNotarizedPdfTab(tab: Window | null | undefined): void {
+	if (!tab || tab.closed) return
+	try {
+		tab.close()
+	} catch {
+		/* ignore */
+	}
+}
+
+function navigateNotarizedPdfTab(tab: Window, blobUrl: string): void {
+	tab.location.replace(blobUrl)
+	tab.opener = null
+}
+
+export function isNotarizedPdfPopupBlockedError(err: unknown): boolean {
+	return (
+		err instanceof Error && err.message.includes("Allow pop-ups for this site and try again")
+	)
+}
+
 export async function openNotarizedPdfFromApiUrl(
 	url: string,
-	opts?: { cachedBlobUrl?: string | null; signal?: AbortSignal; bypassCache?: boolean }
+	opts?: {
+		cachedBlobUrl?: string | null
+		signal?: AbortSignal
+		bypassCache?: boolean
+		pendingTab?: Window | null
+		suppressPopupBlockedError?: boolean
+	}
 ): Promise<void> {
 	let blobUrl = opts?.cachedBlobUrl?.trim() || null
 	let ownedBlobUrl = false
@@ -222,9 +304,41 @@ export async function openNotarizedPdfFromApiUrl(
 		blobUrl = URL.createObjectURL(blob)
 		ownedBlobUrl = true
 	}
-	if (!openBlobPdfInNewTab(blobUrl)) {
-		if (ownedBlobUrl) URL.revokeObjectURL(blobUrl)
-		throw new Error("Could not open the PDF. Allow pop-ups for this site and try again.")
+
+	const pendingTab = opts?.pendingTab
+	if (pendingTab && !pendingTab.closed) {
+		try {
+			navigateNotarizedPdfTab(pendingTab, blobUrl)
+			return
+		} catch {
+			/* fall through */
+		}
+	}
+
+	if (openBlobPdfInNewTab(blobUrl)) {
+		return
+	}
+
+	if (ownedBlobUrl) URL.revokeObjectURL(blobUrl)
+	if (opts?.suppressPopupBlockedError) return
+	throw new Error("Could not open the PDF. Allow pop-ups for this site and try again.")
+}
+
+/** Preferred entry from View buttons — opens a pending tab on click, then fetches and navigates. */
+export async function viewNotarizedPdfFromApiUrl(
+	url: string,
+	opts?: { signal?: AbortSignal; bypassCache?: boolean }
+): Promise<void> {
+	const pendingTab = openNotarizedPdfPendingTab()
+	try {
+		await openNotarizedPdfFromApiUrl(url, {
+			...opts,
+			pendingTab,
+			suppressPopupBlockedError: true,
+		})
+	} catch (e) {
+		closeNotarizedPdfTab(pendingTab)
+		throw e
 	}
 }
 
@@ -292,7 +406,8 @@ export function prefetchNotarizedPdfBlob(
 	}
 }
 
-export function notarizedPdfOpenErrorMessage(err: unknown): string {
+export function notarizedPdfOpenErrorMessage(err: unknown): string | null {
+	if (isNotarizedPdfPopupBlockedError(err)) return null
 	return getOrpcMutationErrorMessage(
 		err,
 		"Could not open the notarized PDF. Wait a moment and try again."
