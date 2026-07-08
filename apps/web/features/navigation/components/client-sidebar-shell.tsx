@@ -131,7 +131,7 @@ function ClientNavLink({
 				className={cn(
 					"h-9 rounded-lg transition-all duration-150 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:[&>span]:hidden",
 					isActive
-						? "bg-sidebar-accent/80 text-sidebar-primary ring-1 ring-sidebar-border font-medium"
+						? "bg-sidebar-accent/80 text-sidebar-primary ring-sidebar-border font-medium ring-1"
 						: "text-sidebar-foreground/80 hover:text-sidebar-foreground"
 				)}
 			>
@@ -139,7 +139,9 @@ function ClientNavLink({
 					icon={icon}
 					className={cn(
 						"size-4 shrink-0 transition-colors",
-						isActive ? "text-primary" : "text-muted-foreground group-hover/menu-button:text-foreground"
+						isActive
+							? "text-primary"
+							: "text-muted-foreground group-hover/menu-button:text-foreground"
 					)}
 					strokeWidth={isActive ? 2.25 : 2}
 				/>
@@ -173,7 +175,7 @@ function ClientSidebarNav({ unreadMsgCount }: { unreadMsgCount: number }) {
 
 				return (
 					<React.Fragment key={group.label}>
-						{index > 0 ? <SidebarSeparator className="mx-2 my-2 bg-sidebar-border/60" /> : null}
+						{index > 0 ? <SidebarSeparator className="bg-sidebar-border/60 mx-2 my-2" /> : null}
 						<SidebarGroup className="py-0.5">
 							<ClientSectionLabel>{group.label}</ClientSectionLabel>
 							<SidebarGroupContent>
@@ -213,14 +215,14 @@ function ClientUserMenu({
 					"group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-2"
 				)}
 			>
-				<Avatar className="size-8 shrink-0 ring-1 ring-sidebar-border">
+				<Avatar className="ring-sidebar-border size-8 shrink-0 ring-1">
 					{user.image ? <AvatarImage src={user.image} alt={user.name} /> : null}
 					<AvatarFallback className="from-primary to-accent bg-gradient-to-br text-xs font-semibold text-white">
 						{getInitials(user.name)}
 					</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-					<p className="truncate text-sm font-medium leading-tight">{user.name}</p>
+					<p className="truncate text-sm leading-tight font-medium">{user.name}</p>
 					<p className="text-muted-foreground truncate text-[11px] leading-tight">{user.email}</p>
 				</div>
 				<HugeiconsIcon
@@ -293,7 +295,7 @@ export function ClientSidebarShell({ user, children }: ClientSidebarShellProps) 
 						<Link
 							href="/dashboard"
 							className={cn(
-								"ring-sidebar-ring hover:bg-sidebar-accent/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-2 outline-none transition-colors focus-visible:ring-2",
+								"ring-sidebar-ring hover:bg-sidebar-accent/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-2 transition-colors outline-none focus-visible:ring-2",
 								"group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
 							)}
 						>
