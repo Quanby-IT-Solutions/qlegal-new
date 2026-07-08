@@ -1,0 +1,181 @@
+"use client"
+
+import type { Route } from "next"
+import Link from "next/link"
+import {
+	HelpCircleFreeIcons,
+	Logout01FreeIcons,
+	Settings01FreeIcons,
+	Shield01FreeIcons,
+	UserCircleFreeIcons,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+
+import type { UserProfile } from "@repo/contracts"
+
+import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
+import { Badge } from "@/core/components/ui/badge"
+import { Button, buttonVariants } from "@/core/components/ui/button"
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/core/components/ui/dropdown-menu"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/components/ui/tooltip"
+import { cn, getInitials } from "@/core/lib/utils"
+import { useSignOutMutation } from "@/features/auth/api/session.hooks"
+import type { SiteRole } from "@/features/navigation/nav-config"
+import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
+
+interface SidebarAccountMenuProps {
+	user: { name: string; email: string; image?: string | null }
+	profile?: UserProfile | null
+	role: Extract<SiteRole, "client" | "enp" | "attorney_enp">
+}
+
+function roleLabel(role: SidebarAccountMenuProps["role"]) {
+	return role === "client" ? "Client" : "ENP"
+}
+
+export function SidebarAccountMenu({ user, profile, role }: SidebarAccountMenuProps) {
+	const signOut = useSignOutMutation()
+	const accountName = profile?.name ?? user.name
+	const accountEmail = profile?.email ?? user.email
+	const accountImage = profile?.avatarUrl ?? user.image ?? null
+	const isKycVerified = profile?.identityStatus === "verified"
+	const isEnp = role === "enp" || role === "attorney_enp"
+
+	const accountLinks = [
+		{
+			href: profilePathForSiteRole(role),
+			icon: UserCircleFreeIcons,
+			label: "My Profile",
+		},
+		{
+			href: "/settings" as Route,
+			icon: Settings01FreeIcons,
+			label: "Settings",
+		},
+		{
+			href: profilePathForSiteRole(role, { focus: "kyc" }),
+			icon: Shield01FreeIcons,
+			label: "Compliance & Privacy",
+		},
+		{
+			href: "/submit-ticket" as Route,
+			icon: HelpCircleFreeIcons,
+			label: "Help & Support",
+		},
+	]
+
+	return (
+		<div className="flex shrink-0 items-center gap-2">
+			{isEnp ? (
+				<Badge
+					variant="outline"
+					className="border-primary/30 text-primary hidden h-8 px-3 text-xs font-semibold sm:inline-flex"
+				>
+					ENP Certified
+				</Badge>
+			) : (
+				<Tooltip>
+					<TooltipTrigger
+						render={
+							<Link
+								href={"/enp-commission-application" as Route}
+								className={cn(
+									buttonVariants({ size: "sm" }),
+									"hidden h-8 px-3 text-xs sm:inline-flex"
+								)}
+							/>
+						}
+					>
+						Apply as ENP
+					</TooltipTrigger>
+					<TooltipContent
+						side="bottom"
+						align="end"
+						className="max-w-64 flex-col items-start gap-1 p-3"
+					>
+						<p className="font-semibold">Apply as ENP</p>
+						<p className="text-background/80 leading-relaxed">
+							Offer notarization, manage appointments, and registry listing after certification.
+						</p>
+					</TooltipContent>
+				</Tooltip>
+			)}
+
+			<DropdownMenu>
+				<DropdownMenuTrigger
+					render={
+						<Button
+							type="button"
+							variant="outline"
+							size="icon-lg"
+							className="rounded-full p-0"
+							aria-label="Open account menu"
+						/>
+					}
+				>
+					<Avatar className="size-8">
+						{accountImage ? <AvatarImage src={accountImage} alt={accountName} /> : null}
+						<AvatarFallback className="from-primary to-accent bg-gradient-to-tr text-xs font-semibold text-white">
+							{getInitials(accountName)}
+						</AvatarFallback>
+					</Avatar>
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="end" className="w-72">
+					<div className="px-2 py-2.5">
+						<div className="flex items-start gap-3">
+							<Avatar className="border-border size-11 border">
+								{accountImage ? <AvatarImage src={accountImage} alt={accountName} /> : null}
+								<AvatarFallback className="from-primary to-accent bg-gradient-to-tr text-white">
+									{getInitials(accountName)}
+								</AvatarFallback>
+							</Avatar>
+							<div className="min-w-0 flex-1">
+								<p className="truncate text-sm font-semibold">{accountName}</p>
+								<p className="text-muted-foreground truncate text-xs">{accountEmail}</p>
+								<div className="mt-2 flex flex-wrap gap-1.5">
+									<Badge className="bg-primary text-primary-foreground text-[10px] font-semibold tracking-wide uppercase">
+										{roleLabel(role)}
+									</Badge>
+									<Badge
+										variant={isKycVerified ? "secondary" : "outline"}
+										className={cn(
+											"text-[10px] font-semibold",
+											isKycVerified
+												? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+												: "text-muted-foreground"
+										)}
+									>
+										{isKycVerified ? "KYC verified" : "KYC not verified"}
+									</Badge>
+								</div>
+							</div>
+						</div>
+					</div>
+					<DropdownMenuSeparator />
+					{accountLinks.map(item => (
+						<DropdownMenuItem key={item.label} render={<Link href={item.href} className="gap-2" />}>
+							<HugeiconsIcon icon={item.icon} className="size-4" strokeWidth={2} />
+							{item.label}
+						</DropdownMenuItem>
+					))}
+					<DropdownMenuSeparator />
+					<DropdownMenuItem
+						variant="destructive"
+						className="gap-2"
+						onClick={() => signOut.mutate()}
+						disabled={signOut.isPending}
+					>
+						<HugeiconsIcon icon={Logout01FreeIcons} className="size-4" strokeWidth={2} />
+						{signOut.isPending ? "Signing out..." : "Sign Out"}
+					</DropdownMenuItem>
+				</DropdownMenuContent>
+			</DropdownMenu>
+		</div>
+	)
+}

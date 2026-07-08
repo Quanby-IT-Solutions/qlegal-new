@@ -20,6 +20,8 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "motion/react"
 
+import type { UserProfile } from "@repo/contracts"
+
 import { LogoIcon } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
@@ -57,6 +59,7 @@ import {
 	HeaderExpiryWarningIndicator,
 	HeaderExpiryWarningStrip,
 } from "@/features/navigation/components/header-expiry-warnings"
+import { SidebarAccountMenu } from "@/features/navigation/components/sidebar-account-menu"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
 import { enpNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
@@ -64,6 +67,7 @@ import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime
 
 interface EnpSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
+	profile?: UserProfile | null
 	children?: React.ReactNode
 }
 
@@ -217,7 +221,7 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 	)
 }
 
-export function EnpSidebarShell({ user, children }: EnpSidebarShellProps) {
+export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProps) {
 	const pathname = usePathname()
 	const conversationsQuery = useConversationsQuery()
 	const convs = conversationsQuery.data as Conversation[] | undefined
@@ -269,6 +273,7 @@ export function EnpSidebarShell({ user, children }: EnpSidebarShellProps) {
 							<HeaderExpiryWarningIndicator />
 							<SiteNotificationsMenu />
 							<ThemeSwitcher />
+							{user ? <SidebarAccountMenu user={user} profile={profile} role="enp" /> : null}
 						</div>
 						<HeaderExpiryWarningStrip />
 					</header>

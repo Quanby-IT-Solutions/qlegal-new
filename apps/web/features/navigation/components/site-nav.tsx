@@ -7,15 +7,26 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { AnimatePresence, motion } from "motion/react"
 
-import { Logo } from "@/core/components/logo"
+import type { UserProfile } from "@repo/contracts"
+
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
+import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+	DialogTrigger,
+} from "@/core/components/ui/dialog"
 import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/core/components/ui/dropdown-menu"
+import { Separator } from "@/core/components/ui/separator"
 import { useThemeTransition } from "@/core/context/theme-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
@@ -198,6 +209,7 @@ const MenuIcon = ({ className }: { className?: string }) => (
 interface SiteNavProps {
 	user: { name: string; email: string; image?: string | null } | null
 	role: SiteRole | null
+	profile?: UserProfile | null
 	complianceAuditAccess?: boolean
 }
 
@@ -254,13 +266,13 @@ function DesktopNavLink({
 export function SiteNav({
 	user,
 	role,
-	complianceAuditAccess = false,
+	profile,
+	complianceAuditAccess: _complianceAuditAccess = false,
 	children,
 }: SiteNavProps & { children?: React.ReactNode }) {
 	const pathname = usePathname()
 	const [mounted, setMounted] = React.useState(false)
 	const [actionsOpen, setActionsOpen] = React.useState(false)
-	const [userMenuOpen, setUserMenuOpen] = React.useState(false)
 	const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
 
 	const { resolvedTheme, setTheme } = useThemeTransition()
@@ -295,11 +307,19 @@ export function SiteNav({
 	}
 
 	if (isEnpRole && navigationLayout === "sidebar") {
-		return <EnpSidebarShell user={user}>{children}</EnpSidebarShell>
+		return (
+			<EnpSidebarShell user={user} profile={profile}>
+				{children}
+			</EnpSidebarShell>
+		)
 	}
 
 	if (isClientRole && navigationLayout === "sidebar") {
-		return <ClientSidebarShell user={user}>{children}</ClientSidebarShell>
+		return (
+			<ClientSidebarShell user={user} profile={profile}>
+				{children}
+			</ClientSidebarShell>
+		)
 	}
 
 	const baseNavItems = getNavItemsByRole(activeRole)
@@ -312,6 +332,12 @@ export function SiteNav({
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
 
 	const activeQuickActions = (mockQuickActions[activeRole] || mockQuickActions.client) ?? []
+	const accountName = profile?.name ?? user?.name ?? "Account"
+	const accountEmail = profile?.email ?? user?.email ?? ""
+	const accountImage = profile?.avatarUrl ?? user?.image ?? null
+	const isKycVerified = profile?.identityStatus === "verified"
+	const kycStatusLabel = isKycVerified ? "KYC verified" : "KYC not verified"
+	const isCertifiedEnp = activeRole === "enp" || activeRole === "attorney_enp"
 
 	const getRoleGradientPill = (userRole: SiteRole) => {
 		switch (userRole) {
@@ -342,6 +368,29 @@ export function SiteNav({
 				return "Client"
 		}
 	}
+
+	const accountLinks = [
+		{
+			href: profilePathForSiteRole(activeRole),
+			icon: <UserIcon />,
+			label: "My Profile",
+		},
+		{
+			href: "/settings" as Route,
+			icon: <SettingsIcon />,
+			label: "Settings",
+		},
+		{
+			href: profilePathForSiteRole(activeRole, { focus: "kyc" }),
+			icon: <ShieldIcon />,
+			label: "Compliance & Privacy",
+		},
+		{
+			href: "/submit-ticket" as Route,
+			icon: <HelpIcon />,
+			label: "Help & Support",
+		},
+	]
 
 	return (
 		<div className="bg-background text-foreground relative flex min-h-screen flex-col transition-colors duration-300">
@@ -444,7 +493,6 @@ export function SiteNav({
 									whileTap={{ scale: 0.95 }}
 									onClick={() => {
 										setActionsOpen(!actionsOpen)
-										setUserMenuOpen(false)
 									}}
 									className={cn(
 										"border-border text-muted-foreground hover:text-foreground flex size-9 items-center justify-center rounded-full border transition-all duration-200",
@@ -525,111 +573,118 @@ export function SiteNav({
 							)}
 						</div>
 
-						{/* User Avatar & Dropdown */}
+						{mounted && user ? (
+							isCertifiedEnp ? (
+								<Badge
+									variant="outline"
+									className="border-primary/30 text-primary hidden h-8 px-3 text-xs font-semibold sm:inline-flex"
+								>
+									ENP Certified
+								</Badge>
+							) : (
+								<Link
+									href="/enp-commission-application"
+									className="bg-primary text-primary-foreground hover:bg-primary/90 hidden h-8 items-center justify-center rounded-lg px-3 text-xs font-semibold transition-colors sm:inline-flex"
+								>
+									Apply as ENP
+								</Link>
+							)
+						) : null}
+
+						{/* User Avatar & Account Dialog */}
 						<div className="relative">
 							{mounted && user && (
-								<>
-									<motion.button
-										whileHover={{ scale: 1.05 }}
-										whileTap={{ scale: 0.95 }}
-										onClick={() => {
-											setUserMenuOpen(!userMenuOpen)
-											setActionsOpen(false)
-										}}
-										className="border-border hover:border-accent relative flex items-center justify-center rounded-full border p-0.5 transition-colors outline-none"
+								<Dialog>
+									<DialogTrigger
+										render={
+											<motion.button
+												whileHover={{ scale: 1.05 }}
+												whileTap={{ scale: 0.95 }}
+												onClick={() => setActionsOpen(false)}
+												className="border-border hover:border-accent relative flex items-center justify-center rounded-full border p-0.5 transition-colors outline-none"
+												aria-label="Open account menu"
+											/>
+										}
 									>
 										<Avatar size="sm" className="border-border size-[34px] border">
-											{user.image && <AvatarImage src={user.image} alt={user.name} />}
+											{accountImage && <AvatarImage src={accountImage} alt={accountName} />}
 											<AvatarFallback className="from-primary to-accent font-poppins bg-gradient-to-tr text-xs font-semibold text-white">
-												{getInitials(user.name)}
+												{getInitials(accountName)}
 											</AvatarFallback>
 										</Avatar>
-									</motion.button>
-									<AnimatePresence>
-										{userMenuOpen && (
-											<motion.div
-												initial={{ opacity: 0, y: 10, scale: 0.95 }}
-												animate={{ opacity: 1, y: 0, scale: 1 }}
-												exit={{ opacity: 0, y: 10, scale: 0.95 }}
-												transition={{ duration: 0.15 }}
-												className="border-border bg-card absolute right-0 mt-2 w-64 rounded-xl border p-3.5 shadow-xl shadow-purple-950/20"
-											>
-												<div className="border-border/60 flex items-center gap-3 border-b pb-3.5">
-													<Avatar className="border-border size-10 border">
-														{user.image && <AvatarImage src={user.image} alt={user.name} />}
-														<AvatarFallback className="from-primary to-accent bg-gradient-to-tr text-white">
-															{getInitials(user.name)}
-														</AvatarFallback>
-													</Avatar>
-													<div className="min-w-0 flex-1">
-														<p className="font-poppins text-foreground truncate text-sm font-semibold">
-															{user.name}
-														</p>
-														<p className="text-muted-foreground truncate text-xs">{user.email}</p>
-
-														<div className="mt-1.5 flex">
-															<span
-																className={cn(
-																	"inline-flex items-center rounded-full bg-gradient-to-tr px-2 py-0.5 text-[10px] font-semibold tracking-wide text-white uppercase shadow-sm",
-																	getRoleGradientPill(activeRole)
-																)}
-															>
-																{getRoleDisplay(activeRole)}
-															</span>
-														</div>
+									</DialogTrigger>
+									<DialogContent className="gap-0 p-0 sm:max-w-md">
+										<DialogHeader className="px-5 pt-5 pb-4">
+											<DialogTitle>Account</DialogTitle>
+											<DialogDescription>
+												Review your account status and manage profile preferences.
+											</DialogDescription>
+										</DialogHeader>
+										<div className="px-5 pb-5">
+											<div className="border-border/70 bg-muted/30 flex items-start gap-3 rounded-lg border p-3">
+												<Avatar className="border-border size-12 border">
+													{accountImage && <AvatarImage src={accountImage} alt={accountName} />}
+													<AvatarFallback className="from-primary to-accent bg-gradient-to-tr text-white">
+														{getInitials(accountName)}
+													</AvatarFallback>
+												</Avatar>
+												<div className="min-w-0 flex-1">
+													<p className="font-poppins text-foreground truncate text-sm font-semibold">
+														{accountName}
+													</p>
+													<p className="text-muted-foreground truncate text-xs">{accountEmail}</p>
+													<div className="mt-2 flex flex-wrap gap-1.5">
+														<Badge
+															className={cn(
+																"bg-gradient-to-tr text-[10px] font-semibold tracking-wide text-white uppercase shadow-sm",
+																getRoleGradientPill(activeRole)
+															)}
+														>
+															{getRoleDisplay(activeRole)}
+														</Badge>
+														<Badge
+															variant={isKycVerified ? "secondary" : "outline"}
+															className={cn(
+																"text-[10px] font-semibold",
+																isKycVerified
+																	? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+																	: "text-muted-foreground"
+															)}
+														>
+															{kycStatusLabel}
+														</Badge>
 													</div>
 												</div>
-												<div className="space-y-1 py-2">
+											</div>
+
+											<div className="mt-4 space-y-1">
+												{accountLinks.map(item => (
 													<Link
-														href={profilePathForSiteRole(activeRole)}
-														onClick={() => setUserMenuOpen(false)}
+														key={item.label}
+														href={item.href}
 														className="text-muted-foreground hover:text-foreground hover:bg-muted flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors"
 													>
-														<UserIcon />
-														My Profile
+														{item.icon}
+														{item.label}
 													</Link>
-													<Link
-														href="/settings"
-														onClick={() => setUserMenuOpen(false)}
-														className="text-muted-foreground hover:text-foreground hover:bg-muted flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors"
-													>
-														<SettingsIcon />
-														Settings
-													</Link>
-													<Link
-														href={profilePathForSiteRole(activeRole, { focus: "kyc" })}
-														onClick={() => setUserMenuOpen(false)}
-														className="text-muted-foreground hover:text-foreground hover:bg-muted flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors"
-													>
-														<ShieldIcon />
-														Compliance & Privacy
-													</Link>
-													<Link
-														href="/submit-ticket"
-														onClick={() => setUserMenuOpen(false)}
-														className="text-muted-foreground hover:text-foreground hover:bg-muted flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors"
-													>
-														<HelpIcon />
-														Help & Support
-													</Link>
-												</div>
-												<div className="border-border/60 mt-1 border-t pt-2">
-													<button
-														onClick={() => {
-															setUserMenuOpen(false)
-															signOut.mutate()
-														}}
-														disabled={signOut.isPending}
-														className="text-destructive flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors hover:bg-red-500/10"
-													>
-														<LogoutIcon />
-														{signOut.isPending ? "Signing out..." : "Sign Out"}
-													</button>
-												</div>
-											</motion.div>
-										)}
-									</AnimatePresence>
-								</>
+												))}
+											</div>
+
+											<Separator className="my-3" />
+
+											<Button
+												type="button"
+												variant="destructive"
+												className="w-full justify-start gap-3"
+												onClick={() => signOut.mutate()}
+												disabled={signOut.isPending}
+											>
+												<LogoutIcon />
+												{signOut.isPending ? "Signing out..." : "Sign Out"}
+											</Button>
+										</div>
+									</DialogContent>
+								</Dialog>
 							)}
 						</div>
 
