@@ -5,8 +5,10 @@ import type { Route } from "next"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
+	AccessIcon,
 	Calendar03FreeIcons,
 	CameraVideoFreeIcons,
+	BookOpen01Icon,
 	FileEditFreeIcons,
 	HelpCircleFreeIcons,
 	Home01Icon,
@@ -15,6 +17,7 @@ import {
 	Settings01FreeIcons,
 	Shield01FreeIcons,
 	SparklesIcon,
+	UnfoldMoreIcon,
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -46,6 +49,7 @@ import {
 	SidebarMenuItem,
 	SidebarProvider,
 	SidebarRail,
+	SidebarSeparator,
 	SidebarTrigger,
 	useSidebar,
 } from "@/core/components/ui/sidebar"
@@ -71,16 +75,27 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
 	"/appointments": Calendar03FreeIcons,
 	"/recordings": CameraVideoFreeIcons,
-	"/registry": Shield01FreeIcons,
-	"/enb-access": Shield01FreeIcons,
+	"/registry": BookOpen01Icon,
+	"/enb-access": AccessIcon,
 	"/legal-templates": FileEditFreeIcons,
 	"/messages": Message01FreeIcons,
 	"/contract-copilot": SparklesIcon,
 }
 
+const enpNavGroups = [
+	{ label: "Overview", hrefs: ["/dashboard"] },
+	{
+		label: "Work",
+		hrefs: ["/appointments", "/recordings", "/registry", "/enb-access", "/legal-templates"],
+	},
+	{ label: "Tools", hrefs: ["/messages", "/contract-copilot"] },
+] as const
+
+const enpNavItemsByHref = new Map(enpNavItems.map(item => [item.href, item]))
+
 function EnpSectionLabel({ children }: { children: React.ReactNode }) {
 	return (
-		<SidebarGroupLabel className="text-muted-foreground px-2 text-[11px] font-medium tracking-wide uppercase">
+		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[10px] font-semibold tracking-widest uppercase">
 			{children}
 		</SidebarGroupLabel>
 	)
@@ -106,14 +121,19 @@ function EnpNavLink({
 				tooltip={item.label}
 				render={<Link href={item.href as Route} onClick={onNavigate} />}
 				className={cn(
-					"h-9 transition-colors",
-					isActive && "bg-sidebar-accent text-sidebar-primary font-medium"
+					"h-9 rounded-lg transition-all duration-150 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:[&>span]:hidden",
+					isActive
+						? "bg-sidebar-accent/80 text-sidebar-primary ring-1 ring-sidebar-border font-medium"
+						: "text-sidebar-foreground/80 hover:text-sidebar-foreground"
 				)}
 			>
 				<HugeiconsIcon
 					icon={icon}
-					className={cn("size-4 shrink-0", isActive ? "text-primary" : "text-muted-foreground")}
-					strokeWidth={2}
+					className={cn(
+						"size-4 shrink-0 transition-colors",
+						isActive ? "text-primary" : "text-muted-foreground group-hover/menu-button:text-foreground"
+					)}
+					strokeWidth={isActive ? 2.25 : 2}
 				/>
 				<span>{item.label}</span>
 			</SidebarMenuButton>
@@ -135,22 +155,37 @@ function EnpSidebarNav({ unreadMsgCount }: { unreadMsgCount: number }) {
 	}, [isMobile, setOpenMobile])
 
 	return (
-		<SidebarGroup className="py-1">
-			<EnpSectionLabel>Navigation</EnpSectionLabel>
-			<SidebarGroupContent>
-				<SidebarMenu>
-					{enpNavItems.map(item => (
-						<EnpNavLink
-							key={item.href}
-							item={item}
-							isActive={isNavItemActive(pathname, item.href)}
-							unreadMsgCount={unreadMsgCount}
-							onNavigate={closeMobile}
-						/>
-					))}
-				</SidebarMenu>
-			</SidebarGroupContent>
-		</SidebarGroup>
+		<>
+			{enpNavGroups.map((group, index) => {
+				const items = group.hrefs
+					.map(href => enpNavItemsByHref.get(href as Route))
+					.filter((item): item is NavItem => item !== undefined)
+
+				if (items.length === 0) return null
+
+				return (
+					<React.Fragment key={group.label}>
+						{index > 0 ? <SidebarSeparator className="mx-2 my-2 bg-sidebar-border/60" /> : null}
+						<SidebarGroup className="py-0.5">
+							<EnpSectionLabel>{group.label}</EnpSectionLabel>
+							<SidebarGroupContent>
+								<SidebarMenu className="gap-0.5">
+									{items.map(item => (
+										<EnpNavLink
+											key={item.href}
+											item={item}
+											isActive={isNavItemActive(pathname, item.href)}
+											unreadMsgCount={unreadMsgCount}
+											onNavigate={closeMobile}
+										/>
+									))}
+								</SidebarMenu>
+							</SidebarGroupContent>
+						</SidebarGroup>
+					</React.Fragment>
+				)
+			})}
+		</>
 	)
 }
 
@@ -161,21 +196,26 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 		<DropdownMenu>
 			<DropdownMenuTrigger
 				className={cn(
-					"ring-sidebar-ring hover:bg-sidebar-accent flex w-full items-center gap-2 rounded-md p-2 text-left text-sm outline-hidden transition-colors",
+					"ring-sidebar-ring hover:bg-sidebar-accent flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm outline-hidden transition-colors",
 					"focus-visible:ring-2",
 					"group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-2"
 				)}
 			>
-				<Avatar className="size-8 shrink-0">
+				<Avatar className="size-8 shrink-0 ring-1 ring-sidebar-border">
 					{user.image ? <AvatarImage src={user.image} alt={user.name} /> : null}
-					<AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
+					<AvatarFallback className="from-primary to-accent bg-gradient-to-br text-xs font-semibold text-white">
 						{getInitials(user.name)}
 					</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-					<p className="truncate font-medium">{user.name}</p>
-					<p className="text-muted-foreground truncate text-xs">{user.email}</p>
+					<p className="truncate text-sm font-medium leading-tight">{user.name}</p>
+					<p className="text-muted-foreground truncate text-[11px] leading-tight">{user.email}</p>
 				</div>
+				<HugeiconsIcon
+					icon={UnfoldMoreIcon}
+					className="text-muted-foreground size-4 shrink-0 group-data-[collapsible=icon]:hidden"
+					strokeWidth={2}
+				/>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent side="right" align="end" className="w-56">
 				<div className="px-2 py-1.5">
@@ -236,11 +276,14 @@ export function EnpSidebarShell({ user, children }: EnpSidebarShellProps) {
 		<TooltipProvider delay={0}>
 			<SidebarProvider defaultOpen className="bg-background relative">
 				<SiteRealtimeClient />
-				<Sidebar collapsible="icon" variant="sidebar">
-					<SidebarHeader className="flex h-14 shrink-0 flex-row items-center gap-0 p-0 px-3">
+				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
+					<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
 						<Link
 							href="/dashboard"
-							className="ring-sidebar-ring flex min-w-0 flex-1 items-center gap-2.5 rounded-md outline-none focus-visible:ring-2"
+							className={cn(
+								"ring-sidebar-ring hover:bg-sidebar-accent/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-2 outline-none transition-colors focus-visible:ring-2",
+								"group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+							)}
 						>
 							<LogoIcon size="sm" className="shrink-0" />
 							<div className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
@@ -250,11 +293,11 @@ export function EnpSidebarShell({ user, children }: EnpSidebarShellProps) {
 						</Link>
 					</SidebarHeader>
 
-					<SidebarContent>
+					<SidebarContent className="gap-0 px-1 py-2">
 						<EnpSidebarNav unreadMsgCount={unreadMsgCount} />
 					</SidebarContent>
 
-					<SidebarFooter className="border-sidebar-border border-t p-1">
+					<SidebarFooter className="border-sidebar-border gap-0 border-t p-2">
 						{user ? <EnpUserMenu user={user} /> : null}
 					</SidebarFooter>
 					<SidebarRail />
