@@ -16,6 +16,7 @@ import {
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
+import { CancelEnpOnboardingButton } from "@/features/onboarding/components/cancel-enp-onboarding-button"
 
 export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }) {
 	const update = useUpdateAuthProfileMutation()
@@ -94,7 +95,8 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 					/>
 				</div>
 				{localErr ? <p className="text-destructive text-sm">{localErr}</p> : null}
-				<div>
+				<div className="flex items-center justify-between gap-3">
+					<CancelEnpOnboardingButton variant="outline" size="lg" className="min-h-11" />
 					<Button
 						type="button"
 						size="lg"

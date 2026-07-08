@@ -1,0 +1,120 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { render, screen } from "@testing-library/react"
+import type { UserProfile } from "@repo/contracts"
+import { describe, expect, it, vi } from "vitest"
+
+import { RealOnboardingFlow } from "@/features/onboarding/components/real-onboarding-flow"
+
+const replace = vi.fn()
+
+vi.mock("next/navigation", () => ({
+	useRouter: () => ({ push: vi.fn(), replace }),
+}))
+
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: vi.fn(),
+}))
+
+vi.mock("@/features/onboarding/components/certification-course-step", () => ({
+	CertificationCourseStep: () => <div>Certification course</div>,
+}))
+
+vi.mock("@/features/onboarding/components/enp-cert-exam-step", () => ({
+	EnpCertExamStep: () => <div>Certification exam</div>,
+}))
+
+vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
+	useCancelEnpOnboardingMutation: () => ({
+		isPending: false,
+		mutateAsync: vi.fn(),
+	}),
+	useUpdateAuthProfileMutation: () => ({
+		isPending: false,
+		mutateAsync: vi.fn(),
+	}),
+}))
+
+function profile(overrides: Partial<UserProfile> = {}): UserProfile {
+	return {
+		avatarUrl: null,
+		certificateId: null,
+		certificateStatus: "none",
+		commissionArea: null,
+		commissionExpiry: null,
+		commissionNumber: null,
+		commissionValidation: null,
+		complianceAuditAccess: false,
+		createdAt: new Date("2026-01-01T00:00:00.000Z"),
+		directorySpecializations: [],
+		email: "maya@example.com",
+		emailVerified: true,
+		governmentIdExpiry: null,
+		governmentIdValidation: null,
+		hasEnpProfile: true,
+		ibpDate: null,
+		ibpNumber: null,
+		id: "user-1",
+		identityLastExpiredAt: null,
+		identityStatus: "unverified",
+		identityVerificationValidityDays: 365,
+		lmsCertificationEnabled: false,
+		mcleDate: null,
+		mcleNumber: null,
+		mclePeriod: null,
+		name: "Maya Cruz",
+		namePrefix: null,
+		officeAddress: null,
+		onboardingStep: "professional_profile",
+		organization: null,
+		phone: null,
+		position: null,
+		ptrDate: null,
+		ptrLocation: null,
+		ptrNumber: null,
+		regionProvinceCity: null,
+		residentialAddress: null,
+		role: "client",
+		rollDate: null,
+		rollNumber: null,
+		subOrgId: null,
+		termsAcceptedAt: null,
+		updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+		...overrides,
+	}
+}
+
+async function renderFlow(profileData: UserProfile) {
+	const { useAuthProfileMeQuery } = await import("@/features/dashboard/api/dashboard.hooks")
+	vi.mocked(useAuthProfileMeQuery).mockReturnValue({
+		data: profileData,
+		isError: false,
+		isPending: false,
+		refetch: vi.fn(),
+	} as unknown as ReturnType<typeof useAuthProfileMeQuery>)
+
+	const queryClient = new QueryClient({
+		defaultOptions: {
+			queries: { retry: false },
+		},
+	})
+
+	return render(
+		<QueryClientProvider client={queryClient}>
+			<RealOnboardingFlow />
+		</QueryClientProvider>
+	)
+}
+
+describe("RealOnboardingFlow", () => {
+	it("places cancel beside save and continue on the practice details step", async () => {
+		await renderFlow(profile())
+
+		const cancel = screen.getByRole("button", { name: /cancel enp setup/i })
+		const save = screen.getByRole("button", { name: /save and continue/i })
+		const footer = save.closest("div")
+
+		expect(screen.queryByText("Clicked by mistake?")).not.toBeInTheDocument()
+		expect(footer).toContainElement(cancel)
+		expect(footer).toContainElement(save)
+	})
+})
