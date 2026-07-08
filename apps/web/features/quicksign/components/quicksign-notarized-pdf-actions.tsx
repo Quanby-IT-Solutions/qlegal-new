@@ -14,7 +14,7 @@ import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
-	openNotarizedPdfFromApiUrl,
+	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
 import { env } from "@/env"
@@ -97,9 +97,10 @@ export function QuicksignNotarizedPdfActions({
 		setOpening(true)
 
 		try {
-			await openNotarizedPdfFromApiUrl(notarizedViewHref, { bypassCache: true })
+			await viewNotarizedPdfFromApiUrl(notarizedViewHref, { bypassCache: true })
 		} catch (e) {
-			toast.error(notarizedPdfOpenErrorMessage(e))
+			const message = notarizedPdfOpenErrorMessage(e)
+			if (message) toast.error(message)
 		} finally {
 			setOpening(false)
 		}
@@ -113,7 +114,8 @@ export function QuicksignNotarizedPdfActions({
 				bypassCache: true,
 			})
 		} catch (e) {
-			toast.error(notarizedPdfOpenErrorMessage(e))
+			const message = notarizedPdfOpenErrorMessage(e)
+			if (message) toast.error(message)
 		} finally {
 			setOpening(false)
 		}

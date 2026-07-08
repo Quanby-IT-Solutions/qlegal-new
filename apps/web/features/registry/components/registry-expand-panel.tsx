@@ -13,7 +13,7 @@ import { cn } from "@/core/lib/utils"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
-	openNotarizedPdfFromApiUrl,
+	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { env } from "@/env"
 
@@ -175,9 +175,10 @@ export function RegistryExpandPanel({
 		if (canProxyNotarizedPdf) {
 			setOpeningPdf(true)
 			try {
-				await openNotarizedPdfFromApiUrl(viewHref, { bypassCache: true })
+				await viewNotarizedPdfFromApiUrl(viewHref, { bypassCache: true })
 			} catch (e) {
-				toast.error(notarizedPdfOpenErrorMessage(e))
+				const message = notarizedPdfOpenErrorMessage(e)
+				if (message) toast.error(message)
 			} finally {
 				setOpeningPdf(false)
 			}
@@ -194,7 +195,8 @@ export function RegistryExpandPanel({
 			try {
 				await downloadNotarizedPdfFromApiUrl(downloadHref, downloadName, { bypassCache: true })
 			} catch (e) {
-				toast.error(notarizedPdfOpenErrorMessage(e))
+				const message = notarizedPdfOpenErrorMessage(e)
+				if (message) toast.error(message)
 			} finally {
 				setOpeningPdf(false)
 			}

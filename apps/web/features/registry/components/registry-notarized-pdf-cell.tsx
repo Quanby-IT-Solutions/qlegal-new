@@ -8,7 +8,7 @@ import { cn } from "@/core/lib/utils"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
-	openNotarizedPdfFromApiUrl,
+	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { env } from "@/env"
 
@@ -33,9 +33,10 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 	async function handleView() {
 		setOpening(true)
 		try {
-			await openNotarizedPdfFromApiUrl(viewHref, { bypassCache: true })
+			await viewNotarizedPdfFromApiUrl(viewHref, { bypassCache: true })
 		} catch (e) {
-			toast.error(notarizedPdfOpenErrorMessage(e))
+			const message = notarizedPdfOpenErrorMessage(e)
+			if (message) toast.error(message)
 		} finally {
 			setOpening(false)
 		}
@@ -46,7 +47,8 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 		try {
 			await downloadNotarizedPdfFromApiUrl(downloadHref, downloadName, { bypassCache: true })
 		} catch (e) {
-			toast.error(notarizedPdfOpenErrorMessage(e))
+			const message = notarizedPdfOpenErrorMessage(e)
+			if (message) toast.error(message)
 		} finally {
 			setOpening(false)
 		}
