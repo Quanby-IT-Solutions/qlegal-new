@@ -26,6 +26,7 @@ import type {
 	AppointmentListResponse,
 	AppointmentStatusCounts,
 	BookingQuotePaymentStatus,
+	CancelAppointment,
 	CreateAppointment,
 	CreateBookingQuotePaymentResult,
 	CreateMeetingPaymentResult,
@@ -75,7 +76,10 @@ import {
 } from "@/services/tlpe/tlpe-callback-url"
 import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
 import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
-import { resolveTlpeCheckoutExternalId } from "@/services/tlpe/tlpe-sync-transaction-ids"
+import {
+	extractTlpeTransactionIdFromCheckoutUrl,
+	resolveTlpeCheckoutExternalId,
+} from "@/services/tlpe/tlpe-sync-transaction-ids"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import {
 	isVisaClickToPaySelection,
@@ -108,6 +112,7 @@ import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
 } from "./lib/booking-quote-payment"
+import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
 import { resolveDocumentReviewQuoteNotarialFeePhp } from "./lib/document-review-quote-session-fees"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
@@ -115,6 +120,17 @@ import {
 	computeCashMeetingPaymentBreakdown,
 	computeMeetingPaymentBreakdown,
 } from "./lib/meeting-payment-breakdown"
+import {
+	attachMeetingPaymentCreditToAppointment,
+	findUnappliedMeetingPaymentCredit,
+	intentPaidWithSavedPaymentCreditPhp,
+	loadAppliedSavedPaymentCreditsByAppointmentIds,
+	loadClientSavedPaymentCredit,
+	loadReleasedPaymentCreditsByAppointmentIds,
+	meetingPaymentCreditCoversQuote,
+	releasedFromAppointmentIdFromIntent,
+	releaseMeetingPaymentCreditAfterEnpCancel,
+} from "./lib/meeting-payment-credit"
 import {
 	getMeetingPaymentProvider,
 	isMeetingPaymentProviderConfigured,
@@ -635,6 +651,8 @@ export class AppointmentsService {
 
 		const total = Number(totalRow[0]?.total ?? 0)
 		const items = await this.shapeMany(rows)
+		const savedPaymentCredit =
+			ctx.role === "client" ? await loadClientSavedPaymentCredit(ctx.userId) : null
 
 		return {
 			items,
@@ -645,6 +663,7 @@ export class AppointmentsService {
 				totalPages: total > 0 ? Math.ceil(total / limit) : 0,
 			},
 			statusCounts,
+			...(savedPaymentCredit ? { savedPaymentCredit } : {}),
 		}
 	}
 
@@ -2207,18 +2226,46 @@ export class AppointmentsService {
 	): Promise<Appointment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
+		throw new ORPCError("FORBIDDEN", {
+			message:
+				"Only the assigned notary can cancel this appointment. Contact your ENP if you need changes.",
+		})
+	}
+
+	async cancelAppointment(
+		ctx: QlegalSessionContext | null,
+		input: CancelAppointment
+	): Promise<Appointment> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
 		const [row] = await db.select().from(appointments).where(eq(appointments.id, input.id)).limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${input.id} not found` })
-		if (ctx.userId !== row.clientUserId) {
-			throw new ORPCError("FORBIDDEN", { message: "Only the client can decline a booking quote" })
-		}
-		if (row.status !== "quote_sent") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Only appointments with a sent quote can be declined",
+		if (ctx.userId !== row.enpUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can cancel this appointment",
 			})
 		}
 
-		return this.updateStatus(ctx, input.id, "declined", input.declineReason)
+		const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
+		if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+		const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+		if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
+		const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+		if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+
+		if (!canEnpCancelAppointment(row.status)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only pending, quote-sent, confirmed, or in-session appointments can be cancelled",
+			})
+		}
+
+		const succeeded = await this.findSucceededMeetingPaymentIntent(input.id)
+		const blockReason = enpCancelBlockedReason(row.status, succeeded?.settlementStatus)
+		if (blockReason) {
+			throw new ORPCError("BAD_REQUEST", { message: blockReason })
+		}
+
+		return this.updateStatus(ctx, input.id, "cancelled", input.reason)
 	}
 
 	async computeMeetingSessionFeeTotal(appointmentId: string): Promise<number> {
@@ -2409,6 +2456,7 @@ export class AppointmentsService {
 			selectedPaymentBrand: isCashSettlement ? "Cash" : meta.paymentBrandLabel,
 			visaSrcCheckout: paymentProvider === "visa_src" && !paid ? meta.visaSrcCheckout : null,
 			...settlementFieldsForApi(intent),
+			paidWithSavedPaymentCreditPhp: intentPaidWithSavedPaymentCreditPhp(intent, appointmentId),
 			bookingPaymentMethod: opts?.bookingPaymentMethod ?? null,
 		}
 	}
@@ -2448,7 +2496,6 @@ export class AppointmentsService {
 		const appointmentId = intent.appointmentId
 		if (!appointmentId) return intent
 
-		const now = new Date()
 		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
 		const [updated] = await db
 			.update(paymentIntents)
@@ -2487,13 +2534,14 @@ export class AppointmentsService {
 	 */
 	private async trySyncMeetingPaymentFromRemote(
 		intent: typeof paymentIntents.$inferSelect,
-		apt: { clientUserId: string; enpUserId: string }
+		apt: { clientUserId: string; enpUserId: string },
+		opts?: { force?: boolean }
 	): Promise<typeof paymentIntents.$inferSelect | null> {
 		if (intent.purpose !== "meeting_session") return null
 		if (intent.status !== "pending" && intent.status !== "processing") return null
 
 		if (intent.provider === "tlpe") {
-			return this.trySyncMeetingPaymentFromTlpe(intent, apt)
+			return this.trySyncMeetingPaymentFromTlpe(intent, apt, opts)
 		}
 		if (intent.provider === "hitpay") {
 			return this.trySyncMeetingPaymentFromHitpay(intent, apt)
@@ -2542,7 +2590,8 @@ export class AppointmentsService {
 
 	private async trySyncMeetingPaymentFromTlpe(
 		intent: typeof paymentIntents.$inferSelect,
-		apt: { clientUserId: string; enpUserId: string }
+		apt: { clientUserId: string; enpUserId: string },
+		opts?: { force?: boolean }
 	): Promise<typeof paymentIntents.$inferSelect | null> {
 		if (!this.tlpe.isConfigured()) return null
 
@@ -2552,6 +2601,7 @@ export class AppointmentsService {
 			metadata: intent.metadata,
 			log: this.log,
 			logLabel: "TLPE payment sync failed",
+			force: opts?.force,
 		})
 		if (!remote) return null
 
@@ -2670,6 +2720,7 @@ export class AppointmentsService {
 			.select({
 				clientUserId: appointments.clientUserId,
 				status: appointments.status,
+				sessionMode: appointments.sessionMode,
 				bookingPaymentMethod: appointments.bookingPaymentMethod,
 			})
 			.from(appointments)
@@ -2694,6 +2745,10 @@ export class AppointmentsService {
 			})
 		}
 
+		if (renMeetingSessionDevSimulateEnabled(row.sessionMode) && !row.bookingPaymentMethod) {
+			return { integrationProcess: "easy_payment_link", brands: [] }
+		}
+
 		const provider = getMeetingPaymentProvider()
 		if (provider !== "tlpe" || !this.tlpe.isConfigured()) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
@@ -2716,7 +2771,8 @@ export class AppointmentsService {
 	async getBookingQuotePaymentStatus(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
-		paymentOptionCode?: string
+		paymentOptionCode?: string,
+		syncFromRemote?: boolean
 	): Promise<BookingQuotePaymentStatus> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -2738,7 +2794,9 @@ export class AppointmentsService {
 			})
 		}
 
-		const status = await this.getSessionFeePaymentStatusForRow(row, paymentOptionCode)
+		const status = await this.getSessionFeePaymentStatusForRow(row, paymentOptionCode, {
+			syncFromRemote,
+		})
 		return this.withMeetingPaymentDevSimulateFlag(status, row)
 	}
 
@@ -3180,35 +3238,98 @@ export class AppointmentsService {
 
 	private async getSessionFeePaymentStatusForRow(
 		row: typeof appointments.$inferSelect,
-		paymentOptionCode?: string
+		paymentOptionCode?: string,
+		opts?: { syncFromRemote?: boolean }
 	): Promise<MeetingPaymentStatus> {
 		const appointmentId = row.id
 		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
+		const unappliedCredit = await findUnappliedMeetingPaymentCredit(row.clientUserId)
+		const reusablePaymentCreditPhp = unappliedCredit?.amount ?? null
 		const previewBrand = paymentOptionCode?.trim() || null
 		const intentBrand =
 			(active ?? succeeded)
 				? this.meetingPaymentMetadata(active ?? succeeded!).paymentBrandLabel
 				: null
-		const paymentBrandLabel = previewBrand ?? intentBrand
+		// Prefer the in-flight intent brand so picker previews do not mark an active checkout stale.
+		const paymentBrandLabel = intentBrand ?? previewBrand
 		const paymentCtx = this.meetingPaymentShapeContext(row)
 		const { breakdown } = await this.resolveMeetingPaymentFees(
 			appointmentId,
 			paymentBrandLabel,
 			row.bookingPaymentMethod
 		)
+		const withCredit = (status: MeetingPaymentStatus): MeetingPaymentStatus => ({
+			...status,
+			reusablePaymentCreditPhp,
+		})
 		if (succeeded) {
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, paymentCtx)
+			return withCredit(
+				this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, paymentCtx)
+			)
 		}
 		if (active) {
-			const synced = await this.trySyncMeetingPaymentFromRemote(active, {
-				clientUserId: row.clientUserId,
-				enpUserId: row.enpUserId,
-			})
+			const synced = await this.trySyncMeetingPaymentFromRemote(
+				active,
+				{
+					clientUserId: row.clientUserId,
+					enpUserId: row.enpUserId,
+				},
+				{ force: opts?.syncFromRemote }
+			)
 			const intent = synced ?? active
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
+			return withCredit(
+				this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
+			)
 		}
-		return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx)
+		return withCredit(this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx))
+	}
+
+	private async applyClientMeetingPaymentCreditIfEligible(
+		row: typeof appointments.$inferSelect,
+		breakdown: MeetingFeeBreakdown
+	): Promise<CreateMeetingPaymentResult | null> {
+		const credit = await findUnappliedMeetingPaymentCredit(row.clientUserId)
+		if (!credit || !meetingPaymentCreditCoversQuote(credit.amount, breakdown.totalPhp)) {
+			return null
+		}
+
+		const attached = await attachMeetingPaymentCreditToAppointment({
+			intent: credit,
+			appointmentId: row.id,
+			appointmentTitle: row.title,
+		})
+
+		await tryConfirmAppointmentAfterOnlineBookingPayment(row.id, (clientId, enpId) => {
+			const payload = { appointmentId: row.id, status: "confirmed" as const }
+			this.events.emitToUser(clientId, "appointments:updated", payload)
+			if (enpId !== clientId) {
+				this.events.emitToUser(enpId, "appointments:updated", payload)
+			}
+		})
+		await tryFinalizeDocumentReviewAfterQuotePayment(row.id, (clientId, enpId, payload) => {
+			this.events.emitToUser(clientId, "document-review:updated", payload)
+			if (enpId && enpId !== clientId) {
+				this.events.emitToUser(enpId, "document-review:updated", payload)
+			}
+		})
+
+		this.emitMeetingPaymentUpdated(row.id, row.clientUserId, row.enpUserId)
+
+		const releasedFrom = releasedFromAppointmentIdFromIntent(attached)
+		if (releasedFrom) {
+			const cancelledPayload = { appointmentId: releasedFrom, status: "cancelled" as const }
+			this.events.emitToUser(row.clientUserId, "appointments:updated", cancelledPayload)
+		}
+
+		const paymentCtx = this.meetingPaymentShapeContext(row)
+		const shaped = this.shapeMeetingPaymentStatus(row.id, breakdown, attached, paymentCtx)
+		return {
+			...shaped,
+			reusablePaymentCreditPhp: null,
+			paymentIntentId: attached.id,
+			status: attached.status,
+		}
 	}
 
 	private async createSessionFeePayment(
@@ -3280,6 +3401,11 @@ export class AppointmentsService {
 			return { ...shaped, paymentIntentId: existingPaid.id, status: existingPaid.status }
 		}
 
+		const appliedCredit = await this.applyClientMeetingPaymentCreditIfEligible(row, breakdown)
+		if (appliedCredit) {
+			return appliedCredit
+		}
+
 		if (visaClickToPay) {
 			if (!this.visaSrc.isEnabled()) {
 				throw new ORPCError("SERVICE_UNAVAILABLE", {
@@ -3295,6 +3421,28 @@ export class AppointmentsService {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
 				message: `${meetingPaymentProviderLabel(provider)} is not configured on this server`,
 			})
+		}
+
+		const existingActive = await this.findActiveMeetingPaymentIntent(appointmentId)
+		if (existingActive) {
+			const existingBrand = this.meetingPaymentMetadata(existingActive).paymentBrandLabel
+			if (
+				existingActive.provider === provider &&
+				existingBrand === paymentBrandLabel &&
+				Math.floor(existingActive.amount) === breakdown.totalPhp
+			) {
+				const synced = await this.trySyncMeetingPaymentFromRemote(
+					existingActive,
+					{
+						clientUserId: row.clientUserId,
+						enpUserId: row.enpUserId,
+					},
+					{ force: true }
+				)
+				const intent = synced ?? existingActive
+				const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent)
+				return { ...shaped, paymentIntentId: intent.id, status: intent.status }
+			}
 		}
 
 		const now = new Date()
@@ -3385,10 +3533,9 @@ export class AppointmentsService {
 					paymentOptionCode: tlpeResolvedOption?.value ?? explicitPreference,
 				})
 
-				const tlpeExternalId = resolveTlpeCheckoutExternalId(
-					tlpeResult.tlpeTransactionId,
-					intent.id
-				)
+				const tlpeGatewayId =
+					tlpeResult.tlpeTransactionId ?? extractTlpeTransactionIdFromCheckoutUrl(tlpeResult.link)
+				const tlpeExternalId = resolveTlpeCheckoutExternalId(tlpeGatewayId, intent.id)
 
 				const [updated] = await db
 					.update(paymentIntents)
@@ -3399,9 +3546,7 @@ export class AppointmentsService {
 							feeBreakdown: breakdown,
 							checkoutUrl: tlpeResult.link,
 							merchantReferenceId: intent.id,
-							...(tlpeResult.tlpeTransactionId
-								? { tlpeTransactionId: tlpeResult.tlpeTransactionId }
-								: {}),
+							...(tlpeGatewayId ? { tlpeTransactionId: tlpeGatewayId } : {}),
 							paymentOptionCode: tlpeResolvedOption?.code ?? null,
 							paymentBrandLabel: tlpeResolvedOption?.value ?? null,
 						},
@@ -3672,11 +3817,10 @@ export class AppointmentsService {
 			}
 		} else if (status === "declined") {
 			if (row.status === "quote_sent") {
-				if (!isAssignedClient) {
-					throw new ORPCError("FORBIDDEN", {
-						message: "Only the client can decline a booking quote",
-					})
-				}
+				throw new ORPCError("FORBIDDEN", {
+					message:
+						"Clients cannot decline booking quotes. Contact your notary if you need to cancel.",
+				})
 			} else if (row.status === "pending") {
 				if (!isAssignedEnp) {
 					throw new ORPCError("FORBIDDEN", {
@@ -3698,15 +3842,26 @@ export class AppointmentsService {
 				throw new ORPCError("BAD_REQUEST", { message: "declineReason is required when declining" })
 			}
 		} else if (status === "cancelled") {
-			if (!isAssignedClient) {
+			if (!isAssignedEnp) {
 				throw new ORPCError("FORBIDDEN", {
-					message: "Only the client can cancel their appointment",
+					message: "Only the assigned ENP can cancel this appointment",
 				})
 			}
-			if (row.status !== "pending" && row.status !== "quote_sent" && row.status !== "confirmed") {
+			if (!canEnpCancelAppointment(row.status)) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "Only pending, quote-sent, or confirmed appointments can be cancelled",
+					message:
+						"Only pending, quote-sent, confirmed, or in-session appointments can be cancelled",
 				})
+			}
+			if (!declineReason?.trim()) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "A cancellation reason is required",
+				})
+			}
+			const succeeded = await this.findSucceededMeetingPaymentIntent(id)
+			const blockReason = enpCancelBlockedReason(row.status, succeeded?.settlementStatus)
+			if (blockReason) {
+				throw new ORPCError("BAD_REQUEST", { message: blockReason })
 			}
 		} else if (status === "in_session") {
 			// Legacy-only compatibility: active commission hearings now use CommissionHearingsService.
@@ -3792,6 +3947,17 @@ export class AppointmentsService {
 			})
 		}
 
+		if (status === "cancelled") {
+			const succeeded = await this.findSucceededMeetingPaymentIntent(id)
+			if (succeeded?.status === "succeeded") {
+				await releaseMeetingPaymentCreditAfterEnpCancel({
+					intent: succeeded,
+					cancelledAppointmentId: id,
+					reason: declineReason?.trim() ?? "ENP cancelled appointment",
+				})
+			}
+		}
+
 		const now = new Date()
 		const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
 
@@ -3813,10 +3979,11 @@ export class AppointmentsService {
 			.update(appointments)
 			.set({
 				status,
-				declineReason: status === "declined" ? (declineReason ?? null) : null,
+				declineReason:
+					status === "declined" || status === "cancelled" ? (declineReason ?? null) : null,
 				confirmedAt: status === "confirmed" ? now : row.confirmedAt,
 				canStart: nextCanStart,
-				canRejoin: nextCanRejoin,
+				canRejoin: status === "cancelled" ? false : nextCanRejoin,
 				updatedAt: now,
 			})
 			.where(eq(appointments.id, id))
@@ -3824,27 +3991,11 @@ export class AppointmentsService {
 
 		if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
 
-		if (status === "cancelled") {
-			const succeeded = await this.findSucceededMeetingPaymentIntent(id)
-			if (succeeded?.provider === "tlpe") {
-				try {
-					await this.paymentRefunds.createRefundRequestForCancelledAppointment({
-						appointmentId: id,
-						clientUserId: row.clientUserId,
-						paymentIntent: succeeded,
-						appointmentStatusBeforeCancel: row.status as "pending" | "quote_sent" | "confirmed",
-					})
-				} catch (error) {
-					this.log.warn(
-						`Failed to create refund request for cancelled appointment ${id}`,
-						error as Error
-					)
-				}
-			}
-		}
-
 		if (status === "in_session") {
 			await this.sessions.ensureRoomForAppointment(id)
+		}
+		if (status === "ended" || (status === "cancelled" && row.status === "in_session")) {
+			await this.sessions.endRoomForAppointment(id)
 		}
 		if (status === "ended") {
 			await this.sessions.endRoomForAppointment(id)
@@ -3860,6 +4011,7 @@ export class AppointmentsService {
 		if (
 			status === "confirmed" ||
 			status === "declined" ||
+			status === "cancelled" ||
 			status === "in_session" ||
 			status === "ended"
 		) {
@@ -4271,6 +4423,8 @@ export class AppointmentsService {
 		)
 
 		const refundStatusMap = await this.loadLatestRefundRequestStatusByAppointmentId(ids)
+		const releasedCreditMap = await loadReleasedPaymentCreditsByAppointmentIds(ids)
+		const appliedSavedCreditMap = await loadAppliedSavedPaymentCreditsByAppointmentIds(ids)
 
 		const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
 		const now = new Date()
@@ -4316,6 +4470,8 @@ export class AppointmentsService {
 				enbSigningStartedAt: row.enbSigningStartedAt?.toISOString() ?? null,
 				enbSigningCompletedAt: row.enbSigningCompletedAt?.toISOString() ?? null,
 				refundRequestStatus: refundStatusMap.get(row.id) ?? null,
+				releasedPaymentCredit: releasedCreditMap.get(row.id) ?? null,
+				appliedSavedPaymentCredit: appliedSavedCreditMap.get(row.id) ?? null,
 				createdAt: row.createdAt,
 				updatedAt: row.updatedAt,
 			}

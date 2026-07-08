@@ -644,7 +644,7 @@ export const paymentIntents = createTable(
 			.text("settlement_status")
 			.notNull()
 			.default("not_applicable")
-			.$type<"pending" | "settled" | "not_applicable">(),
+			.$type<"pending" | "settled" | "cancelled" | "not_applicable">(),
 		settlementDueAt: t.timestamp("settlement_due_at"),
 		settledAt: t.timestamp("settled_at"),
 		refundedAt: t.timestamp("refunded_at"),
@@ -1991,6 +1991,8 @@ export const sessionRooms = createTable(
 		/** principal | witness — set when ENP mints a session guest invite link */
 		guestInviteIntendedRole: t.text("guest_invite_intended_role").$type<"principal" | "witness">(),
 		startedAt: t.timestamp("started_at").notNull().defaultNow(),
+		/** REN sessions: shared meeting time limit for all participants. */
+		meetingEndsAt: t.timestamp("meeting_ends_at"),
 		endedAt: t.timestamp("ended_at"),
 		recordingEgressId: t.text("recording_egress_id"),
 		recordingStartedAt: t.timestamp("recording_started_at"),

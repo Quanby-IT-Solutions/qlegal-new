@@ -1,6 +1,6 @@
 import { env } from "@/config/env.config"
 
-export type PaymentSettlementStatus = "pending" | "settled" | "not_applicable"
+export type PaymentSettlementStatus = "pending" | "settled" | "cancelled" | "not_applicable"
 
 export type PaymentProviderLike = "stub" | "paymongo" | "hitpay" | "tlpe" | string
 

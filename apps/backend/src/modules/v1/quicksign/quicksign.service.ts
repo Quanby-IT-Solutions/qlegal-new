@@ -37,12 +37,12 @@ import {
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
 import {
 	DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR,
+	doconchainProjectPlotLinkNeedsRecreate,
 	finalizeDoconchainPlotLinkForClient,
 	generateDoconchainPlotLink,
 	isDoconchainPlotLinkRecreateWorthyError,
 	isDoconchainPlotWorkspaceUrlReady,
 	mintPresignedDoconchainAccessLink,
-	rawDoconchainPlotLinkIndicatesNonApiProject,
 } from "@/services/doconchain/generate-plot-link"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
@@ -252,7 +252,12 @@ export class QuicksignService {
 	private async shapeProject(
 		row: ProjectRow,
 		signers: SignerRow[],
-		opts?: { signingComplete?: boolean; registrySynced?: boolean; notarizedPdfReady?: boolean }
+		opts?: {
+			signingComplete?: boolean
+			registrySynced?: boolean
+			registryActId?: string | null
+			notarizedPdfReady?: boolean
+		}
 	): Promise<QuicksignProject> {
 		const enpRow = await this.loadEnpRow(row.enpUserId)
 		const ownerName = enpRow ? formatEnpName(enpRow) : "ENP"
@@ -283,6 +288,7 @@ export class QuicksignService {
 			completedAt: row.completedAt?.toISOString() ?? null,
 			signingComplete: opts?.signingComplete,
 			registrySynced: opts?.registrySynced,
+			registryActId: opts?.registryActId ?? null,
 			notarizedPdfReady: opts?.notarizedPdfReady,
 			createdAt: row.createdAt,
 			updatedAt: row.updatedAt,
@@ -404,6 +410,7 @@ export class QuicksignService {
 		await this.notarizedArchive.isPreSignedQuicksignProject(id)
 		let signingComplete = row.status === "completed"
 		let registrySynced = false
+		let registryActId: string | null = null
 
 		if (row.doconchainProjectUuid?.trim() && row.appointmentId) {
 			const enp = await this.loadEnpRow(ctx.userId)
@@ -411,6 +418,13 @@ export class QuicksignService {
 				const progress = await this.syncSigningProgressForProject(row, enp.email.trim())
 				signingComplete = progress.signingComplete
 				registrySynced = progress.registrySynced
+				if (registrySynced && row.documentFileObjectId && row.signingMode === "live") {
+					registryActId = await this.getRegistryActIdForMeetingDocument(
+						ctx.userId,
+						row.documentFileObjectId,
+						row.appointmentId
+					)
+				}
 			}
 		} else if (row.doconchainProjectUuid?.trim()) {
 			const enp = await this.loadEnpRow(ctx.userId)
@@ -441,6 +455,7 @@ export class QuicksignService {
 		return this.shapeProject(effectiveRow, signers, {
 			signingComplete,
 			registrySynced,
+			registryActId,
 			notarizedPdfReady,
 		})
 	}
@@ -487,6 +502,29 @@ export class QuicksignService {
 				ctx.userId,
 				apt?.clientUserId ?? null
 			)
+		}
+
+		if (
+			progress.signingComplete &&
+			row.appointmentId &&
+			row.documentFileObjectId &&
+			row.signingMode === "live"
+		) {
+			try {
+				await this.registry.syncActsFromEndedMeeting({
+					appointmentId: row.appointmentId,
+					enpUserId: ctx.userId,
+					meetingEndedAt: new Date(),
+					onlyFileObjectId: row.documentFileObjectId,
+					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: true,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`Registry act sync before QuickSign notarized PDF view skipped project=${projectId}: ${msg.slice(0, 200)}`
+				)
+			}
 		}
 
 		const projectUuid = row.doconchainProjectUuid?.trim()
@@ -1183,10 +1221,10 @@ export class QuicksignService {
 		if (existingUuid && row.status === "draft" && enp?.email) {
 			let apiReady = false
 			try {
-				apiReady = !(await this.quicksignDoconchainProjectNeedsPlotRecreate(
-					existingUuid,
-					enp.email
-				))
+				apiReady = !(await doconchainProjectPlotLinkNeedsRecreate(this.dc, {
+					projectUuid: existingUuid,
+					enpEmail: enp.email,
+				}))
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.debug(
@@ -1292,14 +1330,17 @@ export class QuicksignService {
 			let activeUuid = projectUuid
 			const maxPlotAttempts = 3
 
+			// Drop stale ENP tokens so doc 2+ does not open DC ?action=login or signer UI.
+			this.dc.clearTokenCacheForEmail(enp.email)
+
 			if (!row.plotCompletedAt) {
 				let needsRecreate = row.status === "pending_signatures"
 				try {
 					if (!needsRecreate) {
-						needsRecreate = await this.quicksignDoconchainProjectNeedsPlotRecreate(
-							activeUuid,
-							enp.email
-						)
+						needsRecreate = await doconchainProjectPlotLinkNeedsRecreate(this.dc, {
+							projectUuid: activeUuid,
+							enpEmail: enp.email,
+						})
 					}
 				} catch (e) {
 					const msg = e instanceof Error ? e.message : String(e)
@@ -1386,28 +1427,6 @@ export class QuicksignService {
 			const msg = e instanceof Error ? e.message : String(e)
 			throwQuicksign("INVALID_STATE", `Could not open DocOnChain plotter: ${msg.slice(0, 240)}`)
 		}
-	}
-
-	/** Recreate legacy/non-API DocOnChain rows only — skip when initiate already created an API project. */
-	private async quicksignDoconchainProjectNeedsPlotRecreate(
-		projectUuid: string,
-		enpEmail: string
-	): Promise<boolean> {
-		const token = await this.dc.getAccessToken(enpEmail, {
-			allowOrgFallback: false,
-			preferGenerated: true,
-		})
-		if (token.startsWith("mock_dc_token_")) return false
-
-		const apiIntegrated = await this.dc.readProjectApiIntegrationFlag({
-			token,
-			projectUuid,
-		})
-		if (apiIntegrated === false) return true
-		if (apiIntegrated === true) return false
-
-		const raw = await this.dc.getEditDraftProjectLink({ token, projectUuid })
-		return rawDoconchainPlotLinkIndicatesNonApiProject(raw)
 	}
 
 	private async recreateDraftDoconchainProjectForQuicksign(
@@ -1683,6 +1702,16 @@ export class QuicksignService {
 		fileObjectId: string,
 		appointmentId?: string | null
 	): Promise<boolean> {
+		return Boolean(
+			await this.getRegistryActIdForMeetingDocument(enpUserId, fileObjectId, appointmentId)
+		)
+	}
+
+	private async getRegistryActIdForMeetingDocument(
+		enpUserId: string,
+		fileObjectId: string,
+		appointmentId?: string | null
+	): Promise<string | null> {
 		const marker = this.meetingDocumentRegistryMarker(fileObjectId)
 		const conditions = [
 			eq(registryActs.enpUserId, enpUserId),
@@ -1696,7 +1725,7 @@ export class QuicksignService {
 			.from(registryActs)
 			.where(and(...conditions))
 			.limit(1)
-		return Boolean(row)
+		return row?.id ?? null
 	}
 
 	private async syncMeetingSignaturesFromDoconchain(

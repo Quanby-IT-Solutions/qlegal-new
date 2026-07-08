@@ -107,6 +107,45 @@ describe("payment-settlement", () => {
 		})
 	})
 
+	describe("T+3 settlement window", () => {
+		const paidAt = new Date("2026-06-01T12:00:00.000Z")
+
+		it("places TLPE payments on hold until 3 calendar days after capture", () => {
+			const capture = buildPaymentCaptureUpdate({ provider: "tlpe", now: paidAt })
+			const dueAt = capture.settlementDueAt!
+
+			expect(capture.settlementStatus).toBe("pending")
+			expect(capture.settledAt).toBeNull()
+			expect(dueAt.toISOString().slice(0, 10)).toBe("2026-06-04")
+
+			const dayBeforeDue = new Date("2026-06-03T23:59:59.000Z")
+			expect(dueAt.getTime()).toBeGreaterThan(dayBeforeDue.getTime())
+		})
+
+		it("is eligible for settlement once the due date is reached", () => {
+			const capture = buildPaymentCaptureUpdate({ provider: "tlpe", now: paidAt })
+			const dueAt = capture.settlementDueAt!
+
+			const onDueDay = new Date("2026-06-04T12:00:00.000Z")
+			const afterDue = new Date("2026-06-05T12:00:00.000Z")
+
+			expect(dueAt.getTime()).toBeLessThanOrEqual(onDueDay.getTime())
+			expect(dueAt.getTime()).toBeLessThanOrEqual(afterDue.getTime())
+
+			const settled = {
+				status: "succeeded",
+				settlementStatus: "settled" as const,
+				settlementDueAt: dueAt,
+				settledAt: onDueDay,
+			}
+			expect(settlementFieldsForApi(settled)).toEqual({
+				settlementStatus: "settled",
+				settlementDueAt: dueAt.toISOString(),
+				settledAt: onDueDay.toISOString(),
+			})
+		})
+	})
+
 	describe("webhook capture fields", () => {
 		it("TLPE webhook capture marks pending settlement with due date", () => {
 			const capture = buildPaymentCaptureUpdate({ provider: "tlpe", now: paidAt })

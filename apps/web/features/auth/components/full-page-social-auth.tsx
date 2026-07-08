@@ -4,16 +4,15 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { motion } from "motion/react"
+import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
 import { getApiUrl, getAppUrl } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
+import { AuthDevAccessCollapsible } from "@/features/auth/components/auth-dev-access-collapsible"
 import { AuthSignInCard } from "@/features/auth/components/auth-sign-in-card"
 import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
-import { LandingAdminLoginDialog } from "@/features/landing/components/landing-admin-login-dialog"
-import { LandingSuperAdminLoginDialog } from "@/features/landing/components/landing-super-admin-login-dialog"
 import { env } from "@/env"
 
 const AUTH_HOME_HREF = "/" as Route
@@ -47,71 +46,58 @@ function extractErrorDetails(raw: unknown, endpoint: string, fallback: string): 
 
 interface FullPageSocialAuthProps {
 	mode?: "login" | "register"
-	/** After OAuth, return here (e.g. guest session lobby). Falls back to dashboard/onboarding. */
 	postAuthRedirectPath?: string | null
 }
 
-function AuthColumnHeading({
-	isRegister,
-	heading,
-	subtitle,
-}: {
-	isRegister: boolean
-	heading: string
-	subtitle: string
-}) {
-	const badgeLabel = isRegister ? "Get started in seconds" : "Sign in to qLegal"
-
-	const title =
-		heading === "Welcome back" ? (
-			<>
-				Welcome back to{" "}
-				<Link
-					href={AUTH_HOME_HREF}
-					aria-label="Go to QLegal home"
-					className="rounded-md bg-gradient-to-r from-[var(--primary)] via-[var(--accent)] to-[var(--secondary)] bg-clip-text text-transparent transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:outline-none"
-				>
-					QLegal
-				</Link>
-			</>
-		) : (
-			<>
-				Create your{" "}
-				<Link
-					href={AUTH_HOME_HREF}
-					aria-label="Go to QLegal home"
-					className="rounded-md bg-gradient-to-r from-[var(--primary)] via-[var(--accent)] to-[var(--secondary)] bg-clip-text text-transparent transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:outline-none"
-				>
-					QLegal
-				</Link>{" "}
-				account
-			</>
-		)
+function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subtitle: string }) {
+	const shouldReduceMotion = useReducedMotion()
+	const headingTransition = shouldReduceMotion
+		? { duration: 0 }
+		: { duration: 0.2, ease: "easeOut" as const }
 
 	return (
-		<div className="space-y-2 text-center sm:space-y-3 lg:space-y-4 lg:text-left">
-			<span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--background)]/60 px-2 py-0.5 font-mono text-[10px] tracking-wide text-[var(--muted-foreground)] uppercase backdrop-blur sm:px-2.5 sm:py-1 sm:text-[11px]">
-				<span
-					className="inline-flex size-1.5 animate-pulse rounded-full bg-[var(--chart-5)]"
-					aria-hidden="true"
-				/>
-				{badgeLabel}
-			</span>
-			<div className="space-y-1 sm:space-y-2">
-				<h1
-					data-testid="auth-heading"
-					className="font-poppins text-2xl font-bold tracking-tight text-[var(--foreground)] sm:text-3xl lg:text-4xl"
-				>
-					{title}
+		<AnimatePresence mode="wait" initial={false}>
+			<motion.div
+				key={isRegister ? "register" : "login"}
+				initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
+				animate={{ opacity: 1, y: 0 }}
+				exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
+				transition={headingTransition}
+				className="space-y-2 text-center lg:text-left"
+			>
+				<p className="text-primary border-primary/20 bg-primary/5 mx-auto inline-flex w-fit items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-medium tracking-wide uppercase lg:mx-0">
+					<span className="bg-primary size-1.5 rounded-full" />
+					{isRegister ? "Get started" : "Welcome back"}
+				</p>
+				<h1 data-testid="auth-heading" className="text-xl font-semibold tracking-tight sm:text-2xl">
+					{isRegister ? (
+						<>
+							Create your{" "}
+							<Link
+								href={AUTH_HOME_HREF}
+								aria-label="Go to QLegal home"
+								className="text-primary hover:underline"
+							>
+								QLegal
+							</Link>{" "}
+							account
+						</>
+					) : (
+						<>
+							Sign in to{" "}
+							<Link
+								href={AUTH_HOME_HREF}
+								aria-label="Go to QLegal home"
+								className="text-primary hover:underline"
+							>
+								QLegal
+							</Link>
+						</>
+					)}
 				</h1>
-				<p className="font-montserrat text-xs leading-snug text-balance text-[var(--muted-foreground)] sm:hidden">
-					Email or Google. New users pick Attorney/ENP or Client in onboarding.
-				</p>
-				<p className="font-montserrat hidden text-sm leading-relaxed text-balance text-[var(--muted-foreground)] sm:block">
-					{subtitle}
-				</p>
-			</div>
-		</div>
+				<p className="text-muted-foreground text-sm">{subtitle}</p>
+			</motion.div>
+		</AnimatePresence>
 	)
 }
 
@@ -155,20 +141,11 @@ export function FullPageSocialAuth({
 				savePostLoginRedirect(postAuthRedirectPath)
 			}
 			const callbackURL = `${getAppUrl()}/oauth/callback`
-			console.info("[SSO] starting Google sign-in", {
-				endpoint,
-				callbackURL,
-			})
 			const result = await authClient.signIn.social({
 				provider: "google",
 				callbackURL,
 			})
 			if (result?.error) {
-				console.error("[SSO] Google sign-in returned error", {
-					error: result.error,
-					endpoint,
-					callbackURL,
-				})
 				setErrorDetails(
 					extractErrorDetails(
 						result.error,
@@ -179,26 +156,7 @@ export function FullPageSocialAuth({
 				setIsPending(false)
 				return
 			}
-			console.info("[SSO] Google sign-in dispatched (awaiting redirect)", result)
 		} catch (error) {
-			const err = error as {
-				name?: string
-				message?: string
-				status?: number | string
-				code?: string
-				body?: unknown
-				cause?: unknown
-			} | null
-			console.error("[SSO] Google sign-in threw", {
-				name: err?.name,
-				message: err?.message,
-				status: err?.status,
-				code: err?.code,
-				body: err?.body,
-				cause: err?.cause,
-				endpoint,
-				raw: error,
-			})
 			setErrorDetails(
 				extractErrorDetails(
 					error,
@@ -210,23 +168,13 @@ export function FullPageSocialAuth({
 		}
 	}
 
-	const heading = isRegister ? "Create your account" : "Welcome back"
 	const subtitle = isRegister
-		? "Sign up with email or Google. First-time users choose Attorney / ENP or Client during onboarding."
-		: "Sign in with email or Google. First-time users choose Attorney / ENP or Client during onboarding."
+		? "Choose Attorney / ENP or Client during onboarding."
+		: "Access your appointments, documents, and notarial registry."
 
 	return (
-		<AuthBrandShell
-			footer={
-				env.NODE_ENV === "development" ? (
-					<div className="flex w-full flex-col gap-2">
-						<LandingAdminLoginDialog isDevAccess compact />
-						<LandingSuperAdminLoginDialog isDevAccess compact />
-					</div>
-				) : null
-			}
-		>
-			<AuthColumnHeading isRegister={isRegister} heading={heading} subtitle={subtitle} />
+		<AuthBrandShell footer={env.NODE_ENV === "development" ? <AuthDevAccessCollapsible /> : null}>
+			<AuthColumnHeading isRegister={isRegister} subtitle={subtitle} />
 
 			<AuthSignInCard
 				viewMode={viewMode}
@@ -236,43 +184,6 @@ export function FullPageSocialAuth({
 				isPending={isPending}
 				onGoogleSignIn={() => void handleContinueWithGoogle()}
 			/>
-
-			<motion.p
-				initial={{ opacity: 0 }}
-				animate={{ opacity: 1 }}
-				transition={{ duration: 0.5, delay: 1.2 }}
-				className="font-montserrat text-center text-sm text-[var(--muted-foreground)]"
-			>
-				{viewMode === "register" ? (
-					<>
-						Already have an account?{" "}
-						<Link
-							href={
-								(postAuthRedirectPath
-									? `/login?redirect=${encodeURIComponent(postAuthRedirectPath)}`
-									: "/login") as Route
-							}
-							className="font-semibold text-[var(--foreground)] underline-offset-4 transition-colors hover:text-[var(--primary)] hover:underline"
-						>
-							Sign in
-						</Link>
-					</>
-				) : (
-					<>
-						New to qLegal?{" "}
-						<Link
-							href={
-								(postAuthRedirectPath
-									? `/register?redirect=${encodeURIComponent(postAuthRedirectPath)}`
-									: "/register") as Route
-							}
-							className="font-semibold text-[var(--foreground)] underline-offset-4 transition-colors hover:text-[var(--primary)] hover:underline"
-						>
-							Create an account
-						</Link>
-					</>
-				)}
-			</motion.p>
 		</AuthBrandShell>
 	)
 }

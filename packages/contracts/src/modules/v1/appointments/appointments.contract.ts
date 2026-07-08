@@ -16,6 +16,7 @@ import {
 	AppointmentListResponseSchema,
 	AppointmentSchema,
 	BookingQuotePaymentStatusSchema,
+	CancelAppointmentSchema,
 	CompleteVisaSrcPaymentInputSchema,
 	CompleteVisaSrcPaymentResultSchema,
 	CreateAppointmentSchema,
@@ -403,10 +404,20 @@ export const appointmentsContract = {
 		.route({
 			method: "POST",
 			path: "/appointments/{id}/booking-quote/decline",
-			summary: "Client declines the ENP booking quote",
+			summary: "Deprecated — clients cannot decline quotes; use ENP cancel",
 			tags: ["Appointments"],
 		})
 		.input(DeclineBookingQuoteSchema)
+		.output(AppointmentSchema),
+
+	cancelAppointment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/cancel",
+			summary: "ENP cancels a pending, quote-sent, or confirmed appointment",
+			tags: ["Appointments"],
+		})
+		.input(CancelAppointmentSchema)
 		.output(AppointmentSchema),
 
 	recordIenAttestation: oc

@@ -73,7 +73,7 @@ export function NotarizedDocumentsContent({
 		const viewHref = `${apiBase}/v1/compliance/documents/${actId}/notarized-pdf`
 		setOpeningId(actId)
 		try {
-			await openNotarizedPdfFromApiUrl(viewHref)
+			await openNotarizedPdfFromApiUrl(viewHref, { bypassCache: true })
 		} catch (e) {
 			toast.error(notarizedPdfOpenErrorMessage(e))
 		} finally {

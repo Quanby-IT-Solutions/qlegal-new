@@ -33,6 +33,10 @@ import {
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
+import {
+	closeDoconchainTab,
+	openDoconchainPendingTab,
+} from "@/features/appointments/lib/open-doconchain-plot-window"
 
 import {
 	useFinalizeQuicksignMutation,
@@ -265,8 +269,8 @@ export function IenReviewDocumentCard({
 			project?.signingComplete === true ||
 			meetingSigners?.completed === true
 	const notarizedPdfReady = Boolean(project?.notarizedPdfReady)
-	const canAccessNotarized = isPreSigned ? notarizedPdfReady : signingComplete
-	const documentSigningComplete = isPreSigned ? notarizedPdfReady : signingComplete
+	const canAccessNotarized = isPreSigned ? enpSigned : signingComplete
+	const documentSigningComplete = isPreSigned ? enpSigned : signingComplete
 
 	const onDocumentCompleteChangeRef = React.useRef(onDocumentCompleteChange)
 	onDocumentCompleteChangeRef.current = onDocumentCompleteChange
@@ -567,6 +571,15 @@ export function IenReviewDocumentCard({
 			toast.error("Save witnesses for this document before plotting.")
 			return
 		}
+
+		const pendingTab = openDoconchainPendingTab()
+		if (!pendingTab) {
+			toast.error(
+				"Could not open plotting. Allow pop-ups for this site, then try Plot Signature Fields again."
+			)
+			return
+		}
+
 		if (appointmentId && documentFileId) {
 			clearEnpSignPending(appointmentId, documentFileId)
 			enpSignCompletion.setSignConfirmOpen(false)
@@ -576,6 +589,7 @@ export function IenReviewDocumentCard({
 				await initiateSigning.mutateAsync(projectId)
 				await projectQ.refetch()
 			} catch (e) {
+				closeDoconchainTab(pendingTab)
 				toast.error(
 					getOrpcMutationErrorMessage(
 						e,
@@ -585,7 +599,7 @@ export function IenReviewDocumentCard({
 				return
 			}
 		}
-		await plotting.handlePlotClick()
+		await plotting.handlePlotClick(pendingTab)
 	}
 
 	function openPresignedEnpSign() {
@@ -895,13 +909,6 @@ export function IenReviewDocumentCard({
 					</div>
 				) : null}
 
-				{isPreSigned && enpSigned && !notarizedPdfReady ? (
-					<div className="text-muted-foreground flex items-center gap-2 border-t pt-3 text-xs">
-						<Spinner className="size-3.5" />
-						Preparing sealed notarized PDF…
-					</div>
-				) : null}
-
 				{canAccessNotarized && appointmentId && documentFileId ? (
 					<div className="space-y-2 border-t border-green-500/20 pt-3">
 						<QuicksignNotarizedPdfActions
@@ -910,6 +917,7 @@ export function IenReviewDocumentCard({
 							documentFileId={documentFileId}
 							documentTitle={documentTitle}
 							registrySynced={project?.registrySynced ?? false}
+							registryActId={project?.registryActId ?? null}
 							canAccessNotarized
 							isPreSigned={isPreSigned && !presignedUsesDoconchainSeal}
 						/>

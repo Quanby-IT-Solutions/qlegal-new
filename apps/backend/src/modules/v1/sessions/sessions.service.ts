@@ -48,6 +48,7 @@ function sha256Hex(value: string): string {
 }
 
 const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
+const REN_MEETING_DURATION_MS = 30 * 60_000
 
 function mapSessionStatus(
 	row: typeof sessionRooms.$inferSelect,
@@ -609,6 +610,30 @@ export class SessionsService {
 			})
 		}
 
+		const [roomMeta] = await db
+			.select({
+				startedAt: sessionRooms.startedAt,
+				meetingEndsAt: sessionRooms.meetingEndsAt,
+				sessionMode: appointments.sessionMode,
+			})
+			.from(sessionRooms)
+			.innerJoin(appointments, eq(appointments.id, sessionRooms.appointmentId))
+			.where(eq(sessionRooms.id, lobby.sessionRoomId))
+			.limit(1)
+
+		if (!roomMeta) throw new ORPCError("NOT_FOUND", { message: "Session room not found" })
+
+		let meetingEndsAt = roomMeta.meetingEndsAt
+		const isRen = roomMeta.sessionMode !== "in_person"
+		if (isRen && !meetingEndsAt) {
+			const computed = new Date(roomMeta.startedAt.getTime() + REN_MEETING_DURATION_MS)
+			await db
+				.update(sessionRooms)
+				.set({ meetingEndsAt: computed, updatedAt: new Date() })
+				.where(and(eq(sessionRooms.id, lobby.sessionRoomId), isNull(sessionRooms.meetingEndsAt)))
+			meetingEndsAt = computed
+		}
+
 		let token: string
 		try {
 			token = await this.livekit.mintParticipantToken({
@@ -629,6 +654,7 @@ export class SessionsService {
 			sessionRoomId: lobby.sessionRoomId,
 			participantRole: lobby.participantRole,
 			displayName: lobby.displayName,
+			meetingEndsAt: isRen ? (meetingEndsAt ? meetingEndsAt.toISOString() : null) : null,
 		}
 	}
 

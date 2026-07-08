@@ -4,16 +4,10 @@ import * as React from "react"
 import type { VariantProps } from "class-variance-authority"
 
 import { Button, type buttonVariants } from "@/core/components/ui/button"
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "@/core/components/ui/dialog"
+import { Dialog, DialogTrigger } from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
 import { LandingAdminLoginForm } from "@/features/landing/components/landing-admin-login-form"
+import { LandingDevLoginDialogShell } from "@/features/landing/components/landing-dev-login-dialog-shell"
 
 export function LandingAdminLoginDialog({
 	variant = "ghost",
@@ -60,6 +54,7 @@ export function LandingAdminLoginDialog({
 								viewBox="0 0 24 24"
 								stroke="currentColor"
 								strokeWidth={2.5}
+								aria-hidden
 							>
 								<path
 									strokeLinecap="round"
@@ -73,56 +68,16 @@ export function LandingAdminLoginDialog({
 							type="button"
 							variant={variant}
 							size={size}
-							className="font-montserrat hover:bg-foreground/5 font-semibold transition-all active:scale-95 dark:hover:bg-white/5"
+							className="font-semibold transition-all active:scale-95"
 						>
 							ENA sign-in
 						</Button>
 					)
 				}
 			/>
-			<DialogContent className="border-border/80 bg-background/95 overflow-hidden rounded-2xl border p-6 shadow-2xl backdrop-blur-lg sm:max-w-md">
-				{/* Top glowing bar */}
-				<div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[var(--primary)] via-[var(--accent)] to-[var(--secondary)]" />
-
-				<DialogHeader className="space-y-3 pb-2 text-left">
-					<div className="flex items-center gap-3">
-						<span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[var(--primary)]/10 bg-[var(--primary)]/10 text-[var(--primary)]">
-							<svg
-								className="size-5"
-								fill="none"
-								viewBox="0 0 24 24"
-								stroke="currentColor"
-								strokeWidth={2.5}
-							>
-								<path
-									strokeLinecap="round"
-									strokeLinejoin="round"
-									d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-								/>
-							</svg>
-						</span>
-						<div>
-							<DialogTitle className="font-poppins text-foreground flex items-center gap-2 text-xl font-bold tracking-tight">
-								ENA sign-in
-							</DialogTitle>
-							<span className="rounded border border-amber-500/30 bg-amber-500/5 px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider text-amber-500 uppercase">
-								Electronic Notary Administrator
-							</span>
-						</div>
-					</div>
-					<DialogDescription className="font-montserrat pt-1 text-sm leading-relaxed text-[var(--muted-foreground)]">
-						Sign in as an Electronic Notary Administrator. On local bootstrap, use{" "}
-						<span className="text-foreground bg-foreground/5 rounded px-1 py-0.5 font-mono font-semibold dark:bg-white/5">
-							admin
-						</span>{" "}
-						with your seeded password.
-					</DialogDescription>
-				</DialogHeader>
-
-				<div className="py-2">
-					<LandingAdminLoginForm onSuccess={() => setOpen(false)} />
-				</div>
-			</DialogContent>
+			<LandingDevLoginDialogShell variant="admin">
+				<LandingAdminLoginForm onSuccess={() => setOpen(false)} />
+			</LandingDevLoginDialogShell>
 		</Dialog>
 	)
 }

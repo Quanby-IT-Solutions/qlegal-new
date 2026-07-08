@@ -68,4 +68,27 @@ describe("PaymentsService.runSettlementCycle", () => {
 		expect(result).toEqual({ backfilled: 2, settled: 1 })
 		expect(mockDb.update).toHaveBeenCalledTimes(2)
 	})
+
+	it("settles pending TLPE payments after the T+3 due date (hourly cron)", async () => {
+		jest.useFakeTimers()
+		jest.setSystemTime(new Date("2026-06-04T12:00:00.000Z"))
+
+		mockUpdateReturning([])
+		mockUpdateReturning([{ id: "pi_tlpe_1" }])
+
+		const result = await service.runSettlementCycle()
+
+		expect(result).toEqual({ backfilled: 0, settled: 1 })
+		expect(mockDb.update).toHaveBeenCalledTimes(2)
+
+		const settleUpdate = mockDb.update.mock.results[1]?.value as { set: jest.Mock }
+		expect(settleUpdate.set).toHaveBeenCalledWith(
+			expect.objectContaining({
+				settlementStatus: "settled",
+				settledAt: new Date("2026-06-04T12:00:00.000Z"),
+			})
+		)
+
+		jest.useRealTimers()
+	})
 })

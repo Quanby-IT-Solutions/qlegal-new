@@ -127,6 +127,7 @@ export function QuickSignContent() {
 				return {
 					...fromProject,
 					step: resolveIenReviewWizardStep(resumable, bootstrapSigningMode, {
+						liveIenFromReview: ienFromReview && bootstrapSigningMode === "live",
 						multiDocReview: Boolean(reviewQueue && reviewQueue.totalDocuments > 1),
 						persisted,
 					}),
@@ -140,15 +141,10 @@ export function QuickSignContent() {
 			})
 		} else if (reviewBootstrap) {
 			const bootstrapSigningMode = reviewBootstrap.signingMode ?? "live"
-			const isPreSignedReview = bootstrapSigningMode === "pre_signed"
-			const multiDocReview = reviewBootstrap.queue.totalDocuments > 1
 			setState(prev => ({
 				...createInitialQuickSignState(),
 				fixtureFailure: prev.fixtureFailure,
-				step:
-					isPreSignedReview || (multiDocReview && bootstrapSigningMode !== "pre_signed")
-						? "plot_fields"
-						: "assign_signer",
+				step: "plot_fields",
 				projectId: reviewBootstrap.quicksignProjectId,
 				projectRef: formatQuicksignProjectLabel(reviewBootstrap.quicksignProjectId),
 				documentFileId: reviewBootstrap.documentFileId,
@@ -233,7 +229,6 @@ export function QuickSignContent() {
 		if (!sessionReady || !state.ienFromReview) return
 		if (!state.projectId || !state.documentFileId || !state.signerAdded) return
 		const project = activeProjectQ.data as QuicksignProject | undefined
-		const multiDocReview = Boolean(state.reviewQueue && state.reviewQueue.totalDocuments > 1)
 		if (state.signingMode === "pre_signed") {
 			if (
 				state.step === "upload" ||
@@ -245,12 +240,12 @@ export function QuickSignContent() {
 			return
 		}
 		if (project?.plotCompletedAt) {
-			// Wait until review queue metadata loads so multi-doc IEN is not mis-routed to create_meeting.
+			// Wait until review queue metadata loads so live IEN is not mis-routed to create_meeting.
 			if (state.ienFromReview && state.projectId && !state.reviewQueue && reviewListQ.isPending) {
 				return
 			}
-			const multiDocReview = Boolean(state.reviewQueue && state.reviewQueue.totalDocuments > 1)
-			if (!multiDocReview) {
+			const liveIenPlotPanel = state.signingMode === "live"
+			if (!liveIenPlotPanel) {
 				if (
 					state.step === "plot_fields" ||
 					state.step === "assign_signer" ||
@@ -263,8 +258,12 @@ export function QuickSignContent() {
 			}
 			return
 		}
-		if (state.step === "upload" || state.step === "select_types") {
-			patch({ step: "assign_signer" })
+		if (
+			state.step === "upload" ||
+			state.step === "select_types" ||
+			(state.signingMode === "live" && state.step === "assign_signer")
+		) {
+			patch({ step: "plot_fields" })
 		}
 	}, [
 		activeProjectQ.data,
@@ -521,11 +520,10 @@ export function QuickSignContent() {
 			const bootstrap = result.quicksign
 			const bootstrapSigningMode = bootstrap.signingMode ?? "live"
 			const isPreSignedReview = bootstrapSigningMode === "pre_signed"
-			const multiDocReview = Boolean(bootstrap.queue && bootstrap.queue.totalDocuments > 1)
 			setState({
 				...createInitialQuickSignState(),
 				fixtureFailure: state.fixtureFailure,
-				step: isPreSignedReview || multiDocReview ? "plot_fields" : "assign_signer",
+				step: "plot_fields",
 				projectId: bootstrap.quicksignProjectId,
 				projectRef: formatQuicksignProjectLabel(bootstrap.quicksignProjectId),
 				documentFileId: bootstrap.documentFileId,
@@ -595,10 +593,8 @@ export function QuickSignContent() {
 		state.documentTypeIds.length > 0 ||
 		state.meetingCreated
 
-	const multiDocIenReview = Boolean(
-		state.ienFromReview && state.reviewQueue && state.reviewQueue.totalDocuments > 1
-	)
-	const wizardSteps = wizardStepsForFlow(state.ienFromReview, state.signingMode, multiDocIenReview)
+	const liveIenPlotPanel = Boolean(state.ienFromReview && state.signingMode === "live")
+	const wizardSteps = wizardStepsForFlow(state.ienFromReview, state.signingMode)
 	const stepIndex = wizardSteps.findIndex(s => s.key === state.step)
 	const principalReady = state.ienFromReview
 		? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.signer.email.trim())
@@ -606,7 +602,7 @@ export function QuickSignContent() {
 			state.signer.lastName.trim().length > 0 &&
 			/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.signer.email.trim())
 	const signerComplete =
-		principalReady && (multiDocIenReview ? true : witnessesValid(state.witnesses))
+		principalReady && (liveIenPlotPanel ? true : witnessesValid(state.witnesses))
 	const canGoNext =
 		state.step === "assign_signer"
 			? signerComplete
@@ -634,7 +630,7 @@ export function QuickSignContent() {
 				patch({
 					step: "plot_fields",
 				})
-			} else if (state.step === "plot_fields" && !multiDocIenReview) {
+			} else if (state.step === "plot_fields" && !liveIenPlotPanel) {
 				patch({ step: "assign_signer" })
 			}
 			return
@@ -652,7 +648,7 @@ export function QuickSignContent() {
 				? "Principal email from document review is missing. Reload the page or return to document review."
 				: "Enter the principal signer's full name and email."
 		}
-		if (!multiDocIenReview && !witnessesValid(state.witnesses)) {
+		if (!liveIenPlotPanel && !witnessesValid(state.witnesses)) {
 			return "Complete every witness field (name and email) or remove the witness row."
 		}
 		return "Complete the required fields before continuing."
@@ -667,7 +663,7 @@ export function QuickSignContent() {
 		}
 		if (state.step === "assign_signer") {
 			const nextStep: WizardStep = state.ienFromReview ? "plot_fields" : "select_types"
-			if (state.projectId && !multiDocIenReview) {
+			if (state.projectId && !liveIenPlotPanel) {
 				patch({ isLoading: true, error: null, errorCode: null })
 				try {
 					await setWitnesses.mutateAsync({
@@ -824,7 +820,7 @@ export function QuickSignContent() {
 						error={state.error}
 						onContinue={() => patch({ step: "create_meeting", error: null, errorCode: null })}
 						onBack={
-							state.ienFromReview && !multiDocIenReview
+							state.ienFromReview && !liveIenPlotPanel
 								? () => patch({ step: "assign_signer", error: null, errorCode: null })
 								: undefined
 						}
@@ -841,7 +837,7 @@ export function QuickSignContent() {
 						reviewDocumentTitle={state.ienFromReview ? state.upload.fileName : undefined}
 						reviewDocumentIndex={state.reviewQueue?.currentIndex}
 						reviewDocumentTotal={state.reviewQueue?.totalDocuments}
-						witnessesOnPlotStep={multiDocIenReview}
+						witnessesOnPlotStep={liveIenPlotPanel}
 						signingMode={state.signingMode}
 						error={state.error}
 						onSignerChange={signer => patch({ signer, error: null, errorCode: null })}
