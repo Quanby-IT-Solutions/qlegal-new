@@ -68,7 +68,7 @@ export function BecomeEnpPromo({
 		>
 			<div className="space-y-1">
 				<p className="text-sm font-semibold">
-					{inProgress ? "Continue ENP setup" : "Become an Attorney / ENP"}
+					{inProgress ? "Continue ENP setup" : "Apply as ENP"}
 				</p>
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					{inProgress
@@ -78,7 +78,7 @@ export function BecomeEnpPromo({
 			</div>
 			<div className="flex flex-col gap-2">
 				<Button type="button" className="min-h-10 w-full" disabled={isPending} onClick={start}>
-					{isPending ? "Starting…" : inProgress ? "Continue setup" : "Get started as ENP"}
+					{isPending ? "Starting…" : inProgress ? "Continue setup" : "Apply as ENP"}
 				</Button>
 				{inProgress ? (
 					<CancelEnpOnboardingButton variant="outline" className="min-h-10 w-full" />
@@ -98,7 +98,7 @@ export function BecomeEnpCard({ profile }: { profile: UserProfile }) {
 		<Card className="border-primary/25 bg-primary/5 border shadow-sm">
 			<CardHeader>
 				<CardTitle className="text-base">
-					{inProgress ? "Continue ENP setup" : "Become an Attorney / ENP"}
+					{inProgress ? "Continue ENP setup" : "Apply as ENP"}
 				</CardTitle>
 				<CardDescription className="text-muted-foreground leading-relaxed">
 					{inProgress
@@ -109,7 +109,7 @@ export function BecomeEnpCard({ profile }: { profile: UserProfile }) {
 			<CardContent className="space-y-3">
 				<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
 					<Button type="button" size="lg" className="min-h-11" disabled={isPending} onClick={start}>
-						{isPending ? "Starting…" : inProgress ? "Continue setup" : "Get started as ENP"}
+						{isPending ? "Starting…" : inProgress ? "Continue setup" : "Apply as ENP"}
 					</Button>
 					{inProgress ? (
 						<CancelEnpOnboardingButton variant="outline" size="lg" className="min-h-11" />

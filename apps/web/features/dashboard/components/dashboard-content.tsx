@@ -13,13 +13,10 @@ import {
 	IdentityCardFreeIcons,
 	JusticeScaleFreeIcons,
 	LicenseFreeIcons,
-	Mail02FreeIcons,
 	MedalFreeIcons,
 	Message01FreeIcons,
 	Refresh01FreeIcons,
-	SecurityCheckFreeIcons,
 	SignatureFreeIcons,
-	SmartPhoneFreeIcons,
 	StampFreeIcons,
 	TaskDoneFreeIcons,
 	UserCircleFreeIcons,
@@ -33,15 +30,12 @@ import { toast } from "sonner"
 
 import type {
 	EnpCommissionApplication,
-	EnpRegistryStats,
 	LmsTrainingCertificate,
 	MaintenanceWindow,
 	UserProfile,
 } from "@repo/contracts"
 
 import { ErrorState } from "@/core/components/shared-states"
-import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
-import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
 	Card,
@@ -51,7 +45,6 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { Skeleton } from "@/core/components/ui/skeleton"
-import { cn, getInitials } from "@/core/lib/utils"
 import {
 	selectAppointmentList,
 	useAppointmentsQuery,
@@ -60,7 +53,6 @@ import {
 	useAuthProfileMeQuery,
 	useMaintenanceNoticesQuery,
 } from "@/features/dashboard/api/dashboard.hooks"
-import { BecomeEnpPromo } from "@/features/dashboard/components/become-enp-card"
 import { ClientActivityBento } from "@/features/dashboard/components/client-dashboard-bento"
 import { DocumentVerifierCard } from "@/features/dashboard/components/document-verifier-card"
 import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-certificate-view-modal"
@@ -87,10 +79,8 @@ import {
 	useSyncLmsCourseCompletionMutation,
 } from "@/features/onboarding/api/lms-training.hooks"
 import { profilePath } from "@/features/profile/lib/profile-routes"
-import { useRegistryStatsQuery } from "@/features/registry/api/registry.hooks"
 import { env } from "@/env"
 
-const SC_EFILING_URL = "https://efiling.sc.judiciary.gov.ph"
 function maintenanceNoticeCopy(window: MaintenanceWindow): string {
 	const starts = format(new Date(window.startsAt), "PPp")
 	const ends = format(new Date(window.endsAt), "PPp")
@@ -240,106 +230,7 @@ function scCommissionBadge(profile: UserProfile): { label: string; hint: string 
 	return { label: "Active", hint: "Commission on file with the Supreme Court" }
 }
 
-function scCommissionDetail(profile: UserProfile): {
-	headline: string
-	body: string
-	showChecklist: boolean
-	showPendingActions: boolean
-} | null {
-	if (profile.role !== "enp" || profile.certificateStatus !== "active") {
-		return null
-	}
-	const validation = profile.commissionValidation
-	const badge = scCommissionBadge(profile)
-	if (validation?.blocked) {
-		return {
-			headline: "Commission not active",
-			body:
-				validation.blockReason ??
-				"Your notarial commission is not active. Notarial acts are blocked until your commission is renewed and your profile is updated.",
-			showChecklist: true,
-			showPendingActions: true,
-		}
-	}
-	if (validation?.status === "expiring") {
-		return {
-			headline: "Commission expiring soon",
-			body: `Your commission is valid until ${validation.commissionExpiry ?? profile.commissionExpiry ?? "—"}. Renew with the Supreme Court and update your profile to avoid interruption.`,
-			showChecklist: false,
-			showPendingActions: false,
-		}
-	}
-	if (badge.label === "Active") {
-		return {
-			headline: "Commission active",
-			body: "Your Electronic Notary Public commission is on file. You may proceed with notarization services according to Supreme Court rules.",
-			showChecklist: false,
-			showPendingActions: false,
-		}
-	}
-	return {
-		headline: "Pending SC Activation",
-		body: "Your ENP commission must be activated by the Supreme Court before you can legally practice as an Electronic Notary Public.",
-		showChecklist: true,
-		showPendingActions: true,
-	}
-}
-
 type StatTone = "neutral" | "success" | "warning"
-
-function statusDot(tone: StatTone) {
-	if (tone === "success") {
-		return (
-			<span className="inline-flex size-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden />
-		)
-	}
-	if (tone === "warning") {
-		return <span className="inline-flex size-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
-	}
-	return null
-}
-
-function StatCard({
-	label,
-	title,
-	subtitle,
-	icon,
-	tone = "neutral",
-	children,
-}: {
-	label: string
-	title: string
-	subtitle: string
-	icon: HugeIcon
-	tone?: StatTone
-	children?: React.ReactNode
-}) {
-	return (
-		<Card className="border-border shadow-sm transition-colors">
-			<CardHeader className="pb-2">
-				<div className="flex items-start justify-between gap-3">
-					<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
-						{label}
-					</p>
-					<span
-						className={cn(
-							"bg-primary/10 text-primary inline-flex size-9 items-center justify-center rounded-lg"
-						)}
-					>
-						<HugeiconsIcon icon={icon} className="size-[18px]" strokeWidth={2} />
-					</span>
-				</div>
-				<div className="flex items-center gap-2">
-					{statusDot(tone)}
-					<p className="text-foreground text-base leading-snug font-semibold">{title}</p>
-				</div>
-			</CardHeader>
-			<CardContent className="text-muted-foreground pt-0 text-sm leading-relaxed">
-				{children ?? subtitle}
-			</CardContent>
-		</Card>
-	)
-}
 
 function CardTitleWithIcon({ icon, children }: { icon: HugeIcon; children: React.ReactNode }) {
 	return (
@@ -393,86 +284,6 @@ function commissionApplicationAction(application: EnpCommissionApplication | nul
 	return { href: fallbackHref, label: "View submitted requirements", variant: "outline" }
 }
 
-function ProfileHeaderCard({
-	profile,
-	showEnpPromo = false,
-}: {
-	profile: UserProfile
-	/** Embed “Get started as ENP” in the profile card (client dashboard). */
-	showEnpPromo?: boolean
-}) {
-	const certified = profile.certificateStatus === "active"
-	const kycVerified = profile.identityStatus === "verified"
-	const enpPromo = showEnpPromo && profile.role === "client"
-
-	return (
-		<Card className="border-border relative overflow-hidden shadow-sm">
-			<div
-				className="from-primary/10 pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br via-transparent to-transparent"
-				aria-hidden
-			/>
-			<CardContent
-				className={cn(
-					"flex flex-col gap-6 p-6",
-					enpPromo
-						? "lg:flex-row lg:items-stretch lg:gap-8"
-						: "sm:flex-row sm:items-center sm:gap-8"
-				)}
-			>
-				<div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-center sm:gap-8">
-					<Avatar className="border-border size-20 shrink-0 border sm:size-24">
-						{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
-						<AvatarFallback className="text-lg font-medium">
-							{getInitials(profile.name)}
-						</AvatarFallback>
-					</Avatar>
-					<div className="min-w-0 flex-1 space-y-3">
-						<div>
-							<h1 className="text-2xl font-semibold tracking-tight">{profile.name}</h1>
-							<div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-								<span className="inline-flex items-center gap-1.5">
-									<HugeiconsIcon icon={Mail02FreeIcons} className="size-4" strokeWidth={2} />
-									{profile.email}
-								</span>
-								{profile.phone ? (
-									<span className="inline-flex items-center gap-1.5">
-										<HugeiconsIcon icon={SmartPhoneFreeIcons} className="size-4" strokeWidth={2} />
-										{profile.phone}
-									</span>
-								) : null}
-							</div>
-						</div>
-						<div className="flex flex-wrap gap-2">
-							<Badge variant="secondary" className="font-normal">
-								<HugeiconsIcon icon={roleIcon(profile.role)} strokeWidth={2} />
-								{roleDisplayLabel(profile.role)}
-							</Badge>
-							{certified ? (
-								<Badge variant="default" className="font-normal">
-									<HugeiconsIcon icon={MedalFreeIcons} strokeWidth={2} />
-									ENP Certified
-								</Badge>
-							) : null}
-							{kycVerified ? (
-								<Badge variant="outline" className="font-normal">
-									<HugeiconsIcon icon={SecurityCheckFreeIcons} strokeWidth={2} />
-									KYC Verified
-								</Badge>
-							) : null}
-						</div>
-					</div>
-				</div>
-				{enpPromo ? (
-					<BecomeEnpPromo
-						profile={profile}
-						className="w-full shrink-0 lg:max-w-xs lg:self-center"
-					/>
-				) : null}
-			</CardContent>
-		</Card>
-	)
-}
-
 function issuedLmsCertificate(
 	data: LmsTrainingCertificate | undefined
 ): Extract<LmsTrainingCertificate, { issued: true }> | null {
@@ -489,16 +300,13 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const commissionAction = commissionApplicationAction(latestCommissionApplication)
 	const queryClient = useQueryClient()
 	const [certificateModalOpen, setCertificateModalOpen] = React.useState(false)
-	const apptQ = useAppointmentsQuery({ page: 1, limit: 1 })
+	const apptQ = useAppointmentsQuery({ page: 1, limit: 100 })
 	const maintenanceQ = useMaintenanceNoticesQuery()
-	const registryStatsQ = useRegistryStatsQuery(profile.role === "enp")
-	const statusCounts = selectAppointmentList(apptQ.data)?.statusCounts
+	const appointmentList = selectAppointmentList(apptQ.data)
+	const statusCounts = appointmentList?.statusCounts
+	const appointments = appointmentList?.items ?? []
 	const pendingCount = statusCounts?.pending ?? 0
-	const quoteSentCount = statusCounts?.quote_sent ?? 0
-	const pendingRequests = pendingCount + quoteSentCount
-	const completedSessions = statusCounts?.ended ?? 0
 	const activeAppointments = (statusCounts?.confirmed ?? 0) + (statusCounts?.in_session ?? 0)
-	const registryStats = registryStatsQ.data as EnpRegistryStats | undefined
 	const pendingLabel =
 		pendingCount === 0
 			? "No pending requests"
@@ -545,8 +353,6 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 		: displayCertificateId(profile)
 	const certRef = certRefForTile(profile)
 	const scTop = scCommissionBadge(profile)
-	const scDetail = scCommissionDetail(profile)
-
 	const canViewCertificate = lmsEnabled
 		? hasQlearnCertificate || isQlearnCertificateId(profileCertId) || Boolean(certificatePdfUrl)
 		: certified && isLmsCertificateDownloadAvailable(profileCertId ?? profile.certificateId)
@@ -615,7 +421,6 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			<MaintenanceNoticesBanner
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
-			<ProfileHeaderCard profile={profile} />
 
 			{latestCommissionHearing?.scheduledAt ? (
 				<CommissionSummaryHearingNotice hearing={latestCommissionHearing} />
@@ -625,12 +430,9 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			<div className="space-y-8">
 				{profile.role === "enp" ? (
 					<EnpActivityBento
-						registryStats={registryStats}
-						registryLoading={registryStatsQ.isPending}
 						appointmentsLoading={apptQ.isPending}
 						appointmentStatusCounts={statusCounts}
-						completedSessions={completedSessions}
-						pendingRequests={pendingRequests}
+						appointments={appointments}
 						activeAppointments={activeAppointments}
 						icons={{
 							notarialActs: StampFreeIcons,
@@ -784,84 +586,6 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 
 			<IdentityVerificationSection profile={profile} />
 
-			{/* SC Commission Status (detail) — certified ENPs only */}
-			{scDetail ? (
-				<Card className="border-border shadow-sm">
-					<CardHeader>
-						<CardTitleWithIcon icon={CourtHouseFreeIcons}>SC Commission Status</CardTitleWithIcon>
-						<CardDescription className="text-foreground flex items-center gap-2 pl-[42px] text-base font-semibold">
-							{statusDot(scDetail.headline === "Commission active" ? "success" : "warning")}
-							{scDetail.headline}
-						</CardDescription>
-					</CardHeader>
-					<CardContent className="space-y-4">
-						<p className="text-muted-foreground text-sm leading-relaxed">{scDetail.body}</p>
-						{scDetail.showChecklist ? (
-							<div>
-								<p className="mb-2 text-sm font-medium">Required steps after certification:</p>
-								<ul className="text-muted-foreground list-inside list-disc space-y-1 text-sm leading-relaxed">
-									<li>
-										Submit your{" "}
-										<Link
-											href="/enp-commission-application"
-											className="text-primary font-medium underline underline-offset-2"
-										>
-											application for electronic notarial commission
-										</Link>{" "}
-										to the Electronic Notary Administrator (ENA)
-									</li>
-									<li>
-										Print your ENP certificate and submit it to the Supreme Court of the Philippines
-									</li>
-									<li>
-										Complete the SC e-filing at{" "}
-										<a
-											href={SC_EFILING_URL}
-											target="_blank"
-											rel="noopener noreferrer"
-											className="text-primary font-medium underline underline-offset-2"
-										>
-											efiling.sc.judiciary.gov.ph
-										</a>
-									</li>
-									<li>Wait for SC to add you to the national ENP registry</li>
-									<li>Commission status will be updated once SC activates your account</li>
-								</ul>
-							</div>
-						) : null}
-						{scDetail.showPendingActions ? (
-							<div className="flex flex-wrap gap-2 pt-2">
-								<Link
-									href={commissionAction.href}
-									className={buttonVariants({
-										size: "default",
-										variant: commissionAction.variant,
-									})}
-								>
-									{commissionAction.label}
-								</Link>
-								<a
-									href={SC_EFILING_URL}
-									target="_blank"
-									rel="noopener noreferrer"
-									className={buttonVariants({ variant: "outline", size: "default" })}
-								>
-									Go to SC e-Filing Portal
-								</a>
-								<Button
-									type="button"
-									variant="outline"
-									disabled={!certified}
-									onClick={onDownloadCertificate}
-								>
-									Download Certificate for SC Submission
-								</Button>
-							</div>
-						) : null}
-					</CardContent>
-				</Card>
-			) : null}
-
 			{/* Notarization Services */}
 			<section className="space-y-3">
 				<div className="text-muted-foreground flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
@@ -903,20 +627,21 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 }
 
 function ClientDashboard({ profile }: { profile: UserProfile }) {
-	const apptQ = useAppointmentsQuery({ page: 1, limit: 1 })
+	const apptQ = useAppointmentsQuery({ page: 1, limit: 100 })
 	const maintenanceQ = useMaintenanceNoticesQuery()
-	const statusCounts = selectAppointmentList(apptQ.data)?.statusCounts
+	const appointmentList = selectAppointmentList(apptQ.data)
+	const appointments = appointmentList?.items ?? []
 
 	return (
 		<div className="space-y-8">
 			<MaintenanceNoticesBanner
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
-			<ProfileHeaderCard profile={profile} showEnpPromo />
 
 			<ClientActivityBento
 				profile={profile}
-				appointmentStatusCounts={statusCounts}
+				appointments={appointments}
+				savedPaymentCredit={appointmentList?.savedPaymentCredit}
 				appointmentsLoading={apptQ.isPending}
 			/>
 
@@ -979,24 +704,6 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 function DashboardSkeleton() {
 	return (
 		<div className="animate-in fade-in space-y-8 duration-500">
-			{/* Profile Header Skeleton */}
-			<Card className="border-border shadow-sm">
-				<CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:gap-8">
-					<Skeleton className="size-20 rounded-full sm:size-24" />
-					<div className="flex-1 space-y-4">
-						<Skeleton className="h-8 w-48" />
-						<div className="flex gap-4">
-							<Skeleton className="h-4 w-32" />
-							<Skeleton className="h-4 w-24" />
-						</div>
-						<div className="flex gap-2">
-							<Skeleton className="h-6 w-24 rounded-full" />
-							<Skeleton className="h-6 w-32 rounded-full" />
-						</div>
-					</div>
-				</CardContent>
-			</Card>
-
 			{/* Stat Cards Grid Skeleton */}
 			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
 				{Array.from({ length: 5 }).map((_, i) => (
