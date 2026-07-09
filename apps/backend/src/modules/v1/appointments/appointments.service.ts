@@ -210,9 +210,7 @@ type MeetingNotarizationType =
 	| "copy_certification"
 	| "signature_witnessing"
 
-function resolveMeetingNotarizationType(
-	value: string | null | undefined
-): MeetingNotarizationType {
+function resolveMeetingNotarizationType(value: string | null | undefined): MeetingNotarizationType {
 	const snake = value?.trim().toLowerCase().replace(/-/g, "_") ?? ""
 	switch (snake) {
 		case "acknowledgment":

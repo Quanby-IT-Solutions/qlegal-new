@@ -16,7 +16,13 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
 import { useInPersonQuicksignSessionsQuery } from "@/features/quicksign/api/quicksign.hooks"
 
+import {
+	readClientAppointmentsLayout,
+	writeClientAppointmentsLayout,
+	type ClientAppointmentsLayout,
+} from "../lib/client-appointments-layout"
 import { AppointmentsContent } from "./appointments-content"
+import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-toggle"
 import { EnpQuicksignSessionsContent } from "./enp-quicksign-sessions-content"
 import { PrincipalIenSigningContent } from "./principal-ien-signing-content"
 
@@ -66,6 +72,16 @@ export function NotarizationHubContent() {
 	const resumableQuicksignCount =
 		(inPersonSessionsQ.data as QuicksignProject[] | undefined)?.length ?? 0
 
+	const [clientLayout, setClientLayout] = React.useState<ClientAppointmentsLayout>("list")
+	React.useEffect(() => {
+		setClientLayout(readClientAppointmentsLayout())
+	}, [])
+
+	function handleClientLayoutChange(next: ClientAppointmentsLayout) {
+		setClientLayout(next)
+		writeClientAppointmentsLayout(next)
+	}
+
 	function setEnpActiveTab(tab: EnpAppointmentsTab) {
 		const params = new URLSearchParams(searchParams.toString())
 		if (tab === "reviews") {
@@ -97,26 +113,32 @@ export function NotarizationHubContent() {
 			<Tabs
 				value={clientActiveTab}
 				onValueChange={value => setClientActiveTab(value as ClientAppointmentsTab)}
-				className="w-full space-y-4"
+				className="w-full space-y-6"
 			>
-				<TabsList>
-					<TabsTrigger value="appointments">Appointments</TabsTrigger>
-					<TabsTrigger value="ien-signing" className="gap-1.5">
-						Principal signing
-						{pendingPrincipalCount > 0 ? (
-							<Badge variant="secondary" className="px-1.5 text-[10px]">
-								{pendingPrincipalCount}
-							</Badge>
-						) : null}
-					</TabsTrigger>
-				</TabsList>
+				<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+					<TabsList className="h-auto w-full max-w-md justify-start sm:w-auto">
+						<TabsTrigger value="appointments">Appointments</TabsTrigger>
+						<TabsTrigger value="ien-signing" className="gap-1.5">
+							Principal signing
+							{pendingPrincipalCount > 0 ? (
+								<Badge variant="secondary" className="px-1.5 text-[10px]">
+									{pendingPrincipalCount}
+								</Badge>
+							) : null}
+						</TabsTrigger>
+					</TabsList>
+					<ClientAppointmentsLayoutToggle
+						layout={clientLayout}
+						onChange={handleClientLayoutChange}
+					/>
+				</div>
 
 				<TabsContent value="appointments" className="mt-0">
-					<AppointmentsContent />
+					<AppointmentsContent layout={clientLayout} />
 				</TabsContent>
 
 				<TabsContent value="ien-signing" className="mt-0">
-					<PrincipalIenSigningContent />
+					<PrincipalIenSigningContent layout={clientLayout} />
 				</TabsContent>
 			</Tabs>
 		)

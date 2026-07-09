@@ -4,6 +4,7 @@ import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { format } from "date-fns"
 
+import { LinkifiedText } from "@/core/components/linkified-text"
 import { Avatar, AvatarFallback } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -243,7 +244,11 @@ function MessageBubble({ message, currentUserId }: { message: Message; currentUs
 				)}
 			>
 				{!isMe && <p className="mb-0.5 text-xs font-medium">{message.senderName}</p>}
-				<p className="text-sm">{message.content}</p>
+				<LinkifiedText
+					text={message.content}
+					className="text-sm"
+					linkClassName={isMe ? "decoration-primary-foreground/70" : "text-primary"}
+				/>
 				<div
 					className={cn(
 						"mt-1 flex items-center gap-1 text-[10px]",
