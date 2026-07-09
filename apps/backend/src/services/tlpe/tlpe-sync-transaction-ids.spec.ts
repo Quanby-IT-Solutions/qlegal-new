@@ -27,6 +27,14 @@ describe("extractTlpeTransactionIdFromCheckoutUrl", () => {
 		).toBe("TRX-CHECKOUT-1")
 	})
 
+	it("reads transaction id from hosted status URL", () => {
+		expect(
+			extractTlpeTransactionIdFromCheckoutUrl(
+				"https://test-webapi.tlpe.io/transaction/260709024859EER3846/status"
+			)
+		).toBe("260709024859EER3846")
+	})
+
 	it("returns null for invalid URLs", () => {
 		expect(extractTlpeTransactionIdFromCheckoutUrl("not-a-url")).toBeNull()
 		expect(extractTlpeTransactionIdFromCheckoutUrl(null)).toBeNull()
@@ -71,5 +79,28 @@ describe("resolveTlpeSyncTransactionIds", () => {
 				metadata: { tlpeTransactionId: "260618025336MPV1496" },
 			})
 		).toBe("260618025336MPV1496")
+	})
+
+	it("uses checkoutUrl metadata when external id is missing", () => {
+		expect(
+			resolveTlpeSyncTransactionIds({
+				externalId: null,
+				intentId: "intent-1",
+				metadata: {
+					merchantReferenceId: "intent-1",
+					checkoutUrl: "https://test-pwp.tlpe.io/web/checkout?id=260709024859EER3846",
+				},
+			})
+		).toEqual(["260709024859EER3846"])
+	})
+
+	it("prefers explicit transaction id hint", () => {
+		expect(
+			resolveTlpeSyncTransactionIds({
+				externalId: null,
+				intentId: "intent-1",
+				transactionIdHint: "260709024859EER3846",
+			})
+		).toEqual(["260709024859EER3846"])
 	})
 })

@@ -79,8 +79,11 @@ export function useCtcPaymentStatusQuery(requestId: string | undefined) {
 		enabled: Boolean(requestId),
 		staleTime: 0,
 		refetchOnWindowFocus: true,
-		refetchInterval: query =>
-			unpaidTlpePaymentPollMs(query.state.data as CtcPaymentStatus | undefined),
+		cancelRefetch: false,
+		refetchInterval: query => {
+			if (query.state.fetchStatus === "fetching") return false
+			return unpaidTlpePaymentPollMs(query.state.data as CtcPaymentStatus | undefined)
+		},
 	})
 }
 

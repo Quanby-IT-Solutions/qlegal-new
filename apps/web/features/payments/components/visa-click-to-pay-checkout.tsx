@@ -11,6 +11,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { env } from "@/env"
 import {
 	useCompleteVisaSrcPaymentMutation,
 	useCreateBookingQuotePaymentMutation,
@@ -31,6 +32,33 @@ interface VisaClickToPayCheckoutProps {
 
 type CheckoutMode = "card" | "saved"
 type SavedStep = "email" | "otp" | "cards"
+
+type VisaSdkAdapter = new () => {
+	init: (input: Record<string, unknown>) => Promise<unknown>
+	checkout: (input: Record<string, unknown>) => Promise<Record<string, unknown>>
+}
+
+async function loadVisaClickToPaySdk(opts: { sandbox: boolean }): Promise<{ vSrc: InstanceType<VisaSdkAdapter> }> {
+	const existing = (window as unknown as { vAdapters?: { VisaSRCI?: VisaSdkAdapter } }).vAdapters?.VisaSRCI
+	if (existing) return { vSrc: new existing() }
+
+	const src = opts.sandbox
+		? "https://sandbox-assets.secure.checkout.visa.com/checkout-widget/resources/js/src-i-adapter/visaSdk.js?v2"
+		: "https://assets.secure.checkout.visa.com/checkout-widget/resources/js/src-i-adapter/visaSdk.js?v2"
+
+	await new Promise<void>((resolve, reject) => {
+		const tag = document.createElement("script")
+		tag.src = src
+		tag.async = true
+		tag.onload = () => resolve()
+		tag.onerror = () => reject(new Error("Could not load Visa Click to Pay SDK"))
+		document.head.appendChild(tag)
+	})
+
+	const adapter = (window as unknown as { vAdapters?: { VisaSRCI?: VisaSdkAdapter } }).vAdapters?.VisaSRCI
+	if (!adapter) throw new Error("Visa Click to Pay SDK loaded but adapter was not found")
+	return { vSrc: new adapter() }
+}
 
 function waitForVisaStepUpAssurance(uri: string): Promise<Record<string, unknown>> {
 	return new Promise((resolve, reject) => {
@@ -110,7 +138,6 @@ export function VisaClickToPayCheckout({
 	const [acceptedTerms, setAcceptedTerms] = React.useState(false)
 
 	const [otp, setOtp] = React.useState("")
-	const [idLookupSessionId, setIdLookupSessionId] = React.useState<string | null>(null)
 	const [idValidationSessionId, setIdValidationSessionId] = React.useState<string | null>(null)
 	const [maskedChannel, setMaskedChannel] = React.useState<string | null>(null)
 	const [cards, setCards] = React.useState<
@@ -118,6 +145,12 @@ export function VisaClickToPayCheckout({
 	>([])
 	const [selectedCardId, setSelectedCardId] = React.useState("")
 	const [stepError, setStepError] = React.useState<string | null>(null)
+	const [sdkError, setSdkError] = React.useState<string | null>(null)
+
+	const sdkEnabled = env.NEXT_PUBLIC_VISA_CTP_USE_SDK !== "false"
+	const shouldUseSdk = sdkEnabled && bootstrap?.liveApi === true
+	const showRestCheckout = !shouldUseSdk
+	const savedCardsEnabled = bootstrap?.liveApi === true && bootstrap?.devSimulate !== true
 
 	React.useEffect(() => {
 		if (bootstrap?.consumerEmail) setEmail(bootstrap.consumerEmail)
@@ -128,6 +161,14 @@ export function VisaClickToPayCheckout({
 		if (paymentStatus?.paid) onPaid?.()
 	}, [onPaid, paymentStatus?.paid])
 
+	React.useEffect(() => {
+		if (mode === "saved" && !savedCardsEnabled) {
+			setMode("card")
+			setSavedStep("email")
+			setStepError(null)
+		}
+	}, [mode, savedCardsEnabled])
+
 	const ensureBootstrap = React.useCallback(async () => {
 		if (bootstrap) return bootstrap
 		const result = (await createPayment.mutateAsync({
@@ -135,6 +176,94 @@ export function VisaClickToPayCheckout({
 		})) as BookingQuotePaymentStatus
 		return result.visaSrcCheckout ?? null
 	}, [bootstrap, createPayment])
+
+	const handleSdkCheckout = async () => {
+		setStepError(null)
+		setSdkError(null)
+		try {
+			const session = bootstrap ?? (await ensureBootstrap())
+			if (!session) {
+				setStepError("Checkout session is not ready.")
+				return
+			}
+
+			// Docs: Visa Click to Pay JS SDK v2 (VisaSRCI adapter) renders Visa-hosted UI (DCF) in a popup/iframe.
+			// Sandbox assets are used unless explicitly running production.
+			const { vSrc } = await loadVisaClickToPaySdk({
+				sandbox: env.NODE_ENV !== "production",
+			})
+
+			// Visa docs: srciTransactionId is unique per checkout attempt (distinct from srcCorrelationId).
+			const srciTransactionId = crypto.randomUUID()
+
+			await vSrc.init({
+				srciTransactionId,
+				srciDpaId: session.srcDpaId,
+				srcInitiatorId: session.srcClientId,
+				dpaTransactionOptions: {
+					dpaLocale: "en_US",
+					paymentOptions: {
+						dynamicDataType: "CARD_APPLICATION_CRYPTOGRAM_LONG_FORM",
+						dpaPanRequested: false,
+					},
+					transactionType: "PURCHASE",
+					payloadTypeIndicator: "FULL",
+					transactionAmount: {
+						transactionAmount: String(session.amountPhp),
+						transactionCurrencyCode: session.currency ?? "PHP",
+					},
+					customInputData: {
+						checkoutOrchestrator: "merchant",
+					},
+				},
+			})
+
+			// Visa docs recommend passing a popup windowRef for authenticated payload flows.
+			const popup = window.open("", "visa-click-to-pay", "width=480,height=720")
+			if (!popup) {
+				setStepError("Popup blocked. Allow popups to continue with Visa Click to Pay.")
+				return
+			}
+
+			const result = await vSrc.checkout({
+				srciTransactionId,
+				srcCorrelationId: session.srcCorrelationId,
+				windowRef: popup,
+				// Keep the flow email-first. Visa-hosted UI handles add-card and step-up when needed.
+				consumer: {
+					emailAddress: email.trim(),
+				},
+				dpaTransactionOptions: {
+					authenticationPreferences: {
+						payloadRequested: "AUTHENTICATED",
+					},
+				},
+			})
+
+			if (!popup.closed) popup.close()
+
+			await completePayment.mutateAsync({
+				intentId: session.intentId,
+				srcCorrelationId: session.srcCorrelationId,
+				checkoutPayload: {
+					...result,
+					srcCorrelationId: session.srcCorrelationId,
+					srciTransactionId:
+						typeof result.srciTransactionId === "string" && result.srciTransactionId.trim()
+							? result.srciTransactionId
+							: srciTransactionId,
+				},
+			})
+			toast.success("Payment complete.")
+		} catch (error) {
+			const message = getOrpcMutationErrorMessage(
+				error,
+				"Could not complete Visa Click to Pay checkout."
+			)
+			setSdkError(message)
+			toast.error(message)
+		}
+	}
 
 	const runCheckout = async (
 		session: NonNullable<typeof bootstrap>,
@@ -253,6 +382,12 @@ export function VisaClickToPayCheckout({
 				setStepError("Could not start Visa Click to Pay checkout.")
 				return
 			}
+			if (!savedCardsEnabled) {
+				setStepError(
+					"Saved cards verification is unavailable in local simulate mode. Configure Visa SRC sandbox credentials on the backend to enable real OTP delivery."
+				)
+				return
+			}
 
 			const lookup = await identityLookup.mutateAsync(email.trim())
 			if (!lookup.consumerPresent) {
@@ -263,7 +398,6 @@ export function VisaClickToPayCheckout({
 				return
 			}
 
-			setIdLookupSessionId(lookup.idLookupSessionId ?? null)
 			const initiated = await initiateValidation.mutateAsync({
 				email: email.trim(),
 				idLookupSessionId: lookup.idLookupSessionId ?? undefined,
@@ -293,6 +427,12 @@ export function VisaClickToPayCheckout({
 			if (!session || !idValidationSessionId) {
 				setStepError("Validation session expired. Start again.")
 				setSavedStep("email")
+				return
+			}
+			if (!savedCardsEnabled) {
+				setStepError(
+					"Saved cards verification is unavailable in local simulate mode. Configure Visa SRC sandbox credentials on the backend to enable real OTP delivery."
+				)
 				return
 			}
 
@@ -332,6 +472,12 @@ export function VisaClickToPayCheckout({
 				setStepError("Checkout session is not ready.")
 				return
 			}
+			if (!savedCardsEnabled) {
+				setStepError(
+					"Saved cards verification is unavailable in local simulate mode. Configure Visa SRC sandbox credentials on the backend to enable real OTP delivery."
+				)
+				return
+			}
 
 			const checkoutResult = await runCheckout(session, selectedCardId)
 			if (checkoutResult.status === "step_up_required") {
@@ -361,40 +507,87 @@ export function VisaClickToPayCheckout({
 	return (
 		<div className="space-y-3 rounded-lg border border-dashed p-3">
 			<p className="text-muted-foreground text-xs">
-				{bootstrap?.liveApi
-					? "Connected to Visa sandbox — card details are encrypted before enrollment."
-					: "Local simulate mode — add Visa sandbox credentials to apps/backend/.env for live SRC calls."}
+				{shouldUseSdk
+					? "Connected to Visa sandbox — checkout opens in Visa-hosted Click to Pay (DCF)."
+					: bootstrap?.liveApi
+						? "Connected to Visa sandbox — card details are encrypted before enrollment."
+						: "Local simulate mode — add Visa sandbox credentials to apps/backend/.env for live SRC calls."}
 			</p>
+			{!bootstrap?.liveApi ? (
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					For local simulation, we can simulate approvals, but Visa will not send verification codes. Use
+					“Enter card” to test the UI, or configure Visa SRC credentials to enable real saved-card OTP
+					flows.
+				</p>
+			) : null}
 
-			<div className="flex gap-2">
-				<Button
-					type="button"
-					variant={mode === "card" ? "default" : "outline"}
-					size="sm"
-					className="flex-1"
-					onClick={() => {
-						setMode("card")
-						setStepError(null)
-					}}
-				>
-					Enter card
-				</Button>
-				<Button
-					type="button"
-					variant={mode === "saved" ? "default" : "outline"}
-					size="sm"
-					className="flex-1"
-					onClick={() => {
-						setMode("saved")
-						setSavedStep("email")
-						setStepError(null)
-					}}
-				>
-					Saved cards
-				</Button>
-			</div>
+			{shouldUseSdk ? (
+				<div className="space-y-2 rounded-md border border-foreground/10 bg-muted/20 p-3">
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						Visa-recommended flow: use the Visa Click to Pay JavaScript SDK so card entry and
+						authentication happen in a Visa-hosted UI (DCF) via popup/iframe.
+					</p>
+					<div className="space-y-2">
+						<Label htmlFor={`visa-c2p-sdk-email-${appointmentId}`}>Email</Label>
+						<Input
+							id={`visa-c2p-sdk-email-${appointmentId}`}
+							type="email"
+							autoComplete="email"
+							value={email}
+							onChange={event => setEmail(event.target.value)}
+							disabled={busy}
+							placeholder="you@example.com"
+						/>
+					</div>
+					<Button
+						type="button"
+						className="w-full"
+						disabled={busy || !email.trim()}
+						onClick={() => void handleSdkCheckout()}
+					>
+						{busy ? "Starting Visa checkout…" : "Continue with Click to Pay"}
+					</Button>
+					{sdkError ? (
+						<p className="text-destructive text-xs" role="alert">
+							{sdkError}
+						</p>
+					) : null}
+				</div>
+			) : null}
 
-			{mode === "card" ? (
+			{showRestCheckout ? (
+				<div className="flex gap-2">
+					<Button
+						type="button"
+						variant={mode === "card" ? "default" : "outline"}
+						size="sm"
+						className="flex-1"
+						onClick={() => {
+							setMode("card")
+							setStepError(null)
+						}}
+					>
+						Enter card
+					</Button>
+					<Button
+						type="button"
+						variant={mode === "saved" ? "default" : "outline"}
+						size="sm"
+						className="flex-1"
+						onClick={() => {
+							setMode("saved")
+							setSavedStep("email")
+							setStepError(null)
+						}}
+						disabled={!savedCardsEnabled}
+					>
+						Saved cards
+					</Button>
+				</div>
+			) : null}
+
+			{/* Legacy REST-based flow: dev simulate or when SDK is explicitly disabled. */}
+			{mode === "card" && showRestCheckout ? (
 				<div className="space-y-2">
 					<div className="space-y-2">
 						<Label htmlFor={`visa-c2p-email-${appointmentId}`}>Email</Label>
@@ -481,7 +674,7 @@ export function VisaClickToPayCheckout({
 				</div>
 			) : null}
 
-			{mode === "saved" && savedStep === "email" ? (
+			{mode === "saved" && savedStep === "email" && showRestCheckout ? (
 				<div className="space-y-2">
 					<Label htmlFor={`visa-c2p-saved-email-${appointmentId}`}>
 						Email on your Click to Pay profile
@@ -506,7 +699,7 @@ export function VisaClickToPayCheckout({
 				</div>
 			) : null}
 
-			{mode === "saved" && savedStep === "otp" ? (
+			{mode === "saved" && savedStep === "otp" && showRestCheckout ? (
 				<div className="space-y-2">
 					<p className="text-muted-foreground text-xs">
 						Enter the one-time code Visa sent
@@ -543,7 +736,7 @@ export function VisaClickToPayCheckout({
 				</div>
 			) : null}
 
-			{mode === "saved" && savedStep === "cards" ? (
+			{mode === "saved" && savedStep === "cards" && showRestCheckout ? (
 				<div className="space-y-3">
 					<RadioGroup
 						value={selectedCardId}

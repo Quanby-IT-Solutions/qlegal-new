@@ -45,24 +45,19 @@ export function BookNotarizationBookingQuotes() {
 	const [quoteTarget, setQuoteTarget] = React.useState<Appointment | null>(null)
 	const [openPaymentInitially, setOpenPaymentInitially] = React.useState(false)
 
-	useBookingQuotePaymentReturnFromAltPayNet(appointmentId => {
+	useBookingQuotePaymentReturnFromAltPayNet(({ appointmentId, status }) => {
+		if (status.paid) {
+			toast.success("Payment received — appointment confirmed")
+			setQuoteTarget(null)
+			setOpenPaymentInitially(false)
+			void queryClient.invalidateQueries()
+			return
+		}
 		const match = directBookingQuotes.find(a => a.id === appointmentId)
 		if (match) {
 			setQuoteTarget(match)
 			setOpenPaymentInitially(true)
-			return
 		}
-		void queryClient
-			.fetchQuery({
-				...api.appointment.get.queryOptions({ input: { id: appointmentId } }),
-			})
-			.then(apt => {
-				const appointment = apt as Appointment | undefined
-				if (appointment?.status === "confirmed") {
-					toast.success("Payment received — appointment confirmed")
-					void queryClient.invalidateQueries()
-				}
-			})
 	})
 
 	if (listQuery.isLoading || directBookingQuotes.length === 0) {
