@@ -131,12 +131,13 @@ export function useAcceptBookingQuoteMutation() {
 
 function bookingQuotePaymentStatusInput(
 	appointmentId: string,
-	opts?: { paymentOptionCode?: string; tlpeTransactionId?: string }
+	opts?: { paymentOptionCode?: string; tlpeTransactionId?: string; syncFromRemote?: boolean }
 ) {
 	return {
 		id: appointmentId,
 		...(opts?.paymentOptionCode ? { paymentOptionCode: opts.paymentOptionCode } : {}),
 		...(opts?.tlpeTransactionId ? { tlpeTransactionId: opts.tlpeTransactionId } : {}),
+		...(opts?.syncFromRemote ? { syncFromRemote: true } : {}),
 	}
 }
 
@@ -199,6 +200,7 @@ export function useBookingQuotePaymentReturnFromAltPayNet(
 		const tlpeTransactionId = resolveTlpeTransactionIdForAppointment(appointmentId)
 		const input = bookingQuotePaymentStatusInput(appointmentId, {
 			...(tlpeTransactionId ? { tlpeTransactionId } : {}),
+			syncFromRemote: true,
 		})
 		const data = (await queryClient.fetchQuery({
 			...api.appointment.getBookingQuotePaymentStatus.queryOptions({ input }),
