@@ -12,7 +12,6 @@ import type { UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import { Card, CardContent } from "@/core/components/ui/card"
 import {
 	Dialog,
 	DialogContent,
@@ -43,14 +42,13 @@ import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { env } from "@/env"
 
-import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
-import { canAccessMeetingLobby, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
-import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
-import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
-import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
-import { AppointmentQuotePaymentHoldNotice } from "./appointment-quote-payment-hold-notice"
-import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"
+import { MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
+import {
+	getClientAppointmentsListClassName,
+	type ClientAppointmentsLayout,
+} from "../lib/client-appointments-layout"
 import { AppointmentRow } from "./appointment-row"
+import { ClientAppointmentCard } from "./client-appointment-card"
 import { ClientSavedPaymentCreditBanner } from "./client-saved-payment-credit-banner"
 import { DeclineDialog } from "./decline-dialog"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
@@ -67,23 +65,6 @@ const TAB_ORDER: { key: TabKey; label: string }[] = [
 	{ key: "declined", label: "Declined" },
 	{ key: "cancelled", label: "Cancelled" },
 ]
-
-const STATUS_VARIANT: Record<
-	AppointmentStatus,
-	"default" | "secondary" | "outline" | "destructive"
-> = {
-	pending: "outline",
-	quote_sent: "secondary",
-	confirmed: "default",
-	in_session: "secondary",
-	ended: "outline",
-	declined: "destructive",
-	cancelled: "outline",
-}
-
-/** Match `buttonVariants({ size: "sm" })` height, radius, and type — status chip beside Join meeting. */
-const STATUS_BADGE_UI =
-	"h-7 min-h-7 rounded-[min(var(--radius-md),12px)] px-2.5 py-0 text-[0.8rem] font-medium"
 
 function scheduledParts(scheduledAt: string): { date: string; time: string } {
 	try {
@@ -110,7 +91,7 @@ function toRowAppointment(a: Appointment) {
 
 export type AppointmentRowModel = ReturnType<typeof toRowAppointment>
 
-export function AppointmentsContent() {
+export function AppointmentsContent({ layout = "list" }: { layout?: ClientAppointmentsLayout }) {
 	const router = useRouter()
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
@@ -269,9 +250,9 @@ export function AppointmentsContent() {
 
 	if (isClientView) {
 		return (
-			<div className="mx-auto w-full max-w-3xl space-y-3">
+			<div className="w-full space-y-6">
 				{listQuery.isError && (
-					<p className="text-destructive mb-2 text-sm">
+					<p className="text-destructive text-sm">
 						Could not load appointments. Is the API running at {env.NEXT_PUBLIC_API_BASE_URL}?
 					</p>
 				)}
@@ -279,101 +260,28 @@ export function AppointmentsContent() {
 				{listQuery.isLoading ? (
 					<div className="text-muted-foreground text-sm">Loading...</div>
 				) : appointments.length === 0 ? (
-					<div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
+					<div className="text-muted-foreground rounded-xl border border-dashed p-10 text-center text-sm">
 						No appointments yet.
 					</div>
 				) : (
 					<>
-						{appointments.map(a => {
-							const meetingStarted = a.status === "in_session" && a.canRejoin
-							const meetingConfirmed = a.status === "confirmed"
-							const showJoinSlot = (meetingStarted || meetingConfirmed) && kycVerified
-							const showKycHint = canAccessMeetingLobby(a) && !kycVerified
-							return (
-								<Card key={a.id}>
-									<CardContent className="space-y-3 py-4">
-										<div className="flex items-center justify-between gap-3">
-											<div>
-												<p className="text-sm font-semibold">{a.enpName}</p>
-												<p className="text-muted-foreground text-xs">
-													{a.title} ·{" "}
-													{a.sessionMode === "in_person"
-														? SESSION_MODE_LABELS.in_person
-														: SESSION_MODE_LABELS[a.sessionMode]}
-												</p>
-											</div>
-											<div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-												<Badge variant={STATUS_VARIANT[a.status]} className={STATUS_BADGE_UI}>
-													{STATUS_LABELS[a.status]}
-												</Badge>
-												{showJoinSlot &&
-													(meetingStarted ? (
-														<Link
-															href={`/appointments/${a.id}/lobby` as Route}
-															className={cn(
-																buttonVariants({ size: "sm", variant: "default" }),
-																"inline-flex"
-															)}
-														>
-															Join meeting
-														</Link>
-													) : (
-														<button
-															type="button"
-															disabled
-															aria-disabled="true"
-															title="The notary hasn't started this meeting yet"
-															className={cn(
-																buttonVariants({ size: "sm", variant: "default" }),
-																"inline-flex cursor-not-allowed opacity-50"
-															)}
-														>
-															Join meeting
-														</button>
-													))}
-												{showKycHint && (
-													<span
-														className="text-muted-foreground text-xs"
-														title="Complete identity verification on your Profile first."
-													>
-														Verify identity on Profile to join
-													</span>
-												)}
-											</div>
-										</div>
-										<p className="text-muted-foreground text-xs">
-											{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
-										</p>
-										{a.status === "pending" ? (
-											<p className="text-muted-foreground text-xs leading-snug">
-												Your notary will review your documents and send a quote. Review and pay
-												under Book Notarization, then join here once the session is confirmed.
-											</p>
-										) : meetingConfirmed && kycVerified ? (
-											<p className="text-muted-foreground text-xs leading-snug">
-												Join will be enabled once the notary starts this meeting.
-											</p>
-										) : null}
-										{a.appliedSavedPaymentCredit ? (
-											<AppointmentAppliedSavedPaymentNotice appointment={a} />
-										) : null}
-										{a.status === "confirmed" ? (
-											<AppointmentQuotePaymentHoldNotice appointmentId={a.id} status={a.status} />
-										) : null}
-										{a.status === "cancelled" && a.refundRequestStatus ? (
-											<AppointmentRefundStatusNotice status={a.refundRequestStatus} />
-										) : a.status === "cancelled" ? (
-											<AppointmentEnpCancelledPaymentNotice appointment={a} />
-										) : null}
-										<AppointmentPaymentReceiptDisclosure
-											appointmentId={a.id}
-											appointmentTitle={a.title}
-											status={a.status}
-										/>
-									</CardContent>
-								</Card>
-							)
-						})}
+						<div className={getClientAppointmentsListClassName(layout)}>
+							{appointments.map(a => (
+								<div
+									key={a.id}
+									className={cn(
+										"bg-card overflow-hidden rounded-xl border shadow-xs",
+										layout === "grid" && "h-full"
+									)}
+								>
+									<ClientAppointmentCard
+										appointment={a}
+										kycVerified={kycVerified}
+										layout={layout}
+									/>
+								</div>
+							))}
+						</div>
 						<AppointmentsListPagination
 							page={page}
 							limit={meta?.limit ?? APPOINTMENTS_PAGE_SIZE}
