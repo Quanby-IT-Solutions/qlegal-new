@@ -65,7 +65,10 @@ import {
 } from "@/features/navigation/components/header-expiry-warnings"
 import { SidebarAccountMenu } from "@/features/navigation/components/sidebar-account-menu"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
-import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
+import {
+	isMeetingSessionPath,
+	isMessagesPath,
+} from "@/features/navigation/lib/navigation-layout-preference"
 import { enpNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
@@ -268,6 +271,7 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 	const conversationsQuery = useConversationsQuery()
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
+	const fullBleedContent = isMessagesPath(pathname)
 
 	if (isMeetingSessionPath(pathname)) {
 		return (
@@ -280,7 +284,13 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 
 	return (
 		<TooltipProvider delay={0}>
-			<SidebarProvider defaultOpen className="bg-background relative">
+			<SidebarProvider
+				defaultOpen
+				className={cn(
+					"bg-background relative",
+					fullBleedContent && "h-svh max-h-dvh overflow-hidden"
+				)}
+			>
 				<SiteRealtimeClient />
 				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
 					<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
@@ -309,7 +319,9 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 					<SidebarRail />
 				</Sidebar>
 
-				<SidebarInset className="relative min-w-0">
+				<SidebarInset
+					className={cn("relative min-w-0", fullBleedContent && "min-h-0 flex-1 overflow-hidden")}
+				>
 					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 relative sticky top-0 z-30 shrink-0 border-b backdrop-blur">
 						<div className="flex h-14 items-center gap-3 px-4">
 							<SidebarTrigger />
@@ -323,14 +335,29 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 						<HeaderExpiryWarningStrip />
 					</header>
 
-					<main className="flex min-w-0 flex-1 flex-col overflow-x-hidden">
-						<div className="w-full min-w-0 px-4 py-4 sm:px-5 lg:px-6">
+					<main
+						className={cn(
+							"flex min-w-0 flex-1 flex-col overflow-x-hidden",
+							fullBleedContent && "min-h-0 overflow-hidden"
+						)}
+					>
+						<div
+							className={cn(
+								"w-full min-w-0",
+								fullBleedContent
+									? "flex min-h-0 flex-1 flex-col overflow-hidden"
+									: "px-4 py-4 sm:px-5 lg:px-6"
+							)}
+						>
 							<motion.div
 								key={pathname}
 								initial={{ opacity: 0, y: 6 }}
 								animate={{ opacity: 1, y: 0 }}
 								transition={{ duration: 0.15, ease: "easeOut" }}
-								className="min-w-0 space-y-4"
+								className={cn(
+									"min-w-0",
+									fullBleedContent ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "space-y-4"
+								)}
 							>
 								{children}
 							</motion.div>

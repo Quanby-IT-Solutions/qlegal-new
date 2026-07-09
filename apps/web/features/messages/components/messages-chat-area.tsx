@@ -6,6 +6,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { format, isSameDay } from "date-fns"
 
 import { Chat } from "@/core/components/chat"
+import { LinkifiedText } from "@/core/components/linkified-text"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -168,8 +169,8 @@ export function MessagesChatArea() {
 	const peerImage = peerProfile?.image ?? null
 
 	return (
-		<div className="bg-background flex h-full flex-1 flex-col">
-			<div className="bg-background/95 supports-[backdrop-filter]:bg-background/80 flex items-center gap-3 border-b px-4 py-3 backdrop-blur">
+		<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
+			<div className="bg-background/95 supports-[backdrop-filter]:bg-background/80 flex shrink-0 items-center gap-3 border-b px-4 py-3 backdrop-blur">
 				<Button
 					type="button"
 					variant="ghost"
@@ -199,7 +200,10 @@ export function MessagesChatArea() {
 				</div>
 			</div>
 
-			<div className="bg-muted/20 flex-1 overflow-y-auto px-3 py-4 sm:px-4" ref={scrollRef}>
+			<div
+				className="bg-muted/20 min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-4 sm:px-4"
+				ref={scrollRef}
+			>
 				{loadingMessages ? (
 					<div className="text-muted-foreground flex h-full items-center justify-center gap-2 text-sm">
 						<Spinner className="size-4" />
@@ -272,9 +276,9 @@ export function MessagesChatArea() {
 				)}
 			</div>
 
-			<Separator />
+			<Separator className="shrink-0" />
 			<form
-				className="bg-background p-3"
+				className="bg-background shrink-0 p-3"
 				onSubmit={event => {
 					event.preventDefault()
 					handleSubmit()
@@ -373,7 +377,11 @@ function MessageBubble({
 			/>
 			<div className="space-y-0.5">
 				<Chat.BubbleMessage>
-					<p className="wrap-break-word whitespace-pre-wrap">{message.content}</p>
+					<LinkifiedText
+						text={message.content}
+						className="wrap-break-word whitespace-pre-wrap"
+						linkClassName={isMe ? "decoration-primary-foreground/70" : "text-primary"}
+					/>
 				</Chat.BubbleMessage>
 				{isLast ? (
 					<Chat.BubbleTimestamp>

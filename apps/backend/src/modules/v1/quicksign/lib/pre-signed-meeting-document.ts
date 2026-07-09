@@ -102,8 +102,7 @@ export async function ensurePreSignedMeetingQuicksignRow(
 		.limit(1)
 	if (!docLink) return null
 
-	const documentName =
-		docLink.documentType?.trim() || docLink.displayName?.trim() || "document.pdf"
+	const documentName = docLink.documentType?.trim() || docLink.displayName?.trim() || "document.pdf"
 	const docType = docLink.notarizationType ?? "acknowledgment"
 	const feeSuffix =
 		typeof docLink.feePhp === "number" && docLink.feePhp > 0 ? ` · fee:${docLink.feePhp}` : ""
