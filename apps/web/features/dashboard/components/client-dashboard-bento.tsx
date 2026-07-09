@@ -215,12 +215,7 @@ export function ClientActivityBento({
 			<section className="space-y-3">
 				<BentoSectionTitle icon={Calendar03FreeIcons}>Principal workspace</BentoSectionTitle>
 				<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-					<VizBentoTile
-						fillHeight
-						label="Action required"
-						icon={Message01FreeIcons}
-						href="/appointments"
-					>
+					<VizBentoTile fillHeight label="Action required" icon={Message01FreeIcons}>
 						{appointmentsLoading ? (
 							<div className="bg-muted/40 min-h-[132px] animate-pulse rounded-xl" aria-hidden />
 						) : actionItems.length > 0 ? (
