@@ -25,7 +25,10 @@ import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-sh
 import { HeaderExpiryWarningIndicator } from "@/features/navigation/components/header-expiry-warnings"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import { useNavigationLayout } from "@/features/navigation/context/navigation-layout-provider"
-import { isMeetingSessionPath, isMessagesPath } from "@/features/navigation/lib/navigation-layout-preference"
+import {
+	isMeetingSessionPath,
+	isMessagesPath,
+} from "@/features/navigation/lib/navigation-layout-preference"
 import {
 	getNavItemsByRole,
 	isNavItemActive,

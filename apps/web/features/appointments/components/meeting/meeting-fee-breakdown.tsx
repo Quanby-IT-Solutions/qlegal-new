@@ -70,10 +70,7 @@ export function MeetingFeeBreakdownView({
 					Total
 				</span>
 				<span
-					className={cn(
-						"text-right font-semibold tabular-nums",
-						compact ? "text-sm" : "text-base"
-					)}
+					className={cn("text-right font-semibold tabular-nums", compact ? "text-sm" : "text-base")}
 				>
 					{formatFeePhp(breakdown.totalPhp)}
 				</span>

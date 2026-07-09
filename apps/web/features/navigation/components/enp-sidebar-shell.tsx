@@ -62,7 +62,10 @@ import {
 	HeaderExpiryWarningStrip,
 } from "@/features/navigation/components/header-expiry-warnings"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
-import { isMeetingSessionPath, isMessagesPath } from "@/features/navigation/lib/navigation-layout-preference"
+import {
+	isMeetingSessionPath,
+	isMessagesPath,
+} from "@/features/navigation/lib/navigation-layout-preference"
 import { enpNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
@@ -279,7 +282,10 @@ export function EnpSidebarShell({ user, children }: EnpSidebarShellProps) {
 		<TooltipProvider delay={0}>
 			<SidebarProvider
 				defaultOpen
-				className={cn("bg-background relative", fullBleedContent && "h-svh max-h-dvh overflow-hidden")}
+				className={cn(
+					"bg-background relative",
+					fullBleedContent && "h-svh max-h-dvh overflow-hidden"
+				)}
 			>
 				<SiteRealtimeClient />
 				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
@@ -310,10 +316,7 @@ export function EnpSidebarShell({ user, children }: EnpSidebarShellProps) {
 				</Sidebar>
 
 				<SidebarInset
-					className={cn(
-						"relative min-w-0",
-						fullBleedContent && "min-h-0 flex-1 overflow-hidden"
-					)}
+					className={cn("relative min-w-0", fullBleedContent && "min-h-0 flex-1 overflow-hidden")}
 				>
 					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 relative sticky top-0 z-30 shrink-0 border-b backdrop-blur">
 						<div className="flex h-14 items-center gap-3 px-4">

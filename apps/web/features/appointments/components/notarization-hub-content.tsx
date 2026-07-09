@@ -16,15 +16,15 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
 import { useInPersonQuicksignSessionsQuery } from "@/features/quicksign/api/quicksign.hooks"
 
-import { AppointmentsContent } from "./appointments-content"
-import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-toggle"
-import { EnpQuicksignSessionsContent } from "./enp-quicksign-sessions-content"
-import { PrincipalIenSigningContent } from "./principal-ien-signing-content"
 import {
 	readClientAppointmentsLayout,
 	writeClientAppointmentsLayout,
 	type ClientAppointmentsLayout,
 } from "../lib/client-appointments-layout"
+import { AppointmentsContent } from "./appointments-content"
+import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-toggle"
+import { EnpQuicksignSessionsContent } from "./enp-quicksign-sessions-content"
+import { PrincipalIenSigningContent } from "./principal-ien-signing-content"
 
 type EnpAppointmentsTab = "sessions" | "reviews" | "quicksign"
 type ClientAppointmentsTab = "appointments" | "ien-signing"

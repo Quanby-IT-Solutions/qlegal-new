@@ -45,7 +45,11 @@ export function PrincipalIenSigningCard({
 	const signAction = item.canSignNow ? (
 		<Link
 			href={buildIenSignHref(item)}
-			className={cn(buttonVariants({ size: "sm" }), "inline-flex", isGrid && "w-full justify-center")}
+			className={cn(
+				buttonVariants({ size: "sm" }),
+				"inline-flex",
+				isGrid && "w-full justify-center"
+			)}
 		>
 			Continue signing
 		</Link>

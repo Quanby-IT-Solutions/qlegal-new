@@ -42,11 +42,11 @@ import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { env } from "@/env"
 
-import { MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import {
 	getClientAppointmentsListClassName,
 	type ClientAppointmentsLayout,
 } from "../lib/client-appointments-layout"
+import { MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { AppointmentRow } from "./appointment-row"
 import { ClientAppointmentCard } from "./client-appointment-card"
 import { ClientSavedPaymentCreditBanner } from "./client-saved-payment-credit-banner"

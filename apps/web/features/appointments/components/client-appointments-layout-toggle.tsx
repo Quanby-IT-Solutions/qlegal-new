@@ -2,7 +2,6 @@
 
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-
 import type { ClientAppointmentsLayout } from "@/features/appointments/lib/client-appointments-layout"
 
 function ListLayoutIcon({ className }: { className?: string }) {

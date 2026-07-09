@@ -10,8 +10,8 @@ import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 
-import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
+import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
@@ -50,7 +50,9 @@ export function ClientAppointmentCard({
 	const showJoinSlot = (meetingStarted || meetingConfirmed) && kycVerified
 	const showKycHint = canAccessMeetingLobby(a) && !kycVerified
 	const modeLabel =
-		a.sessionMode === "in_person" ? SESSION_MODE_LABELS.in_person : SESSION_MODE_LABELS[a.sessionMode]
+		a.sessionMode === "in_person"
+			? SESSION_MODE_LABELS.in_person
+			: SESSION_MODE_LABELS[a.sessionMode]
 
 	let statusHint: string | null = null
 	if (a.status === "pending") {
@@ -61,9 +63,7 @@ export function ClientAppointmentCard({
 	}
 
 	const hasNotices =
-		Boolean(a.appliedSavedPaymentCredit) ||
-		a.status === "confirmed" ||
-		a.status === "cancelled"
+		Boolean(a.appliedSavedPaymentCredit) || a.status === "confirmed" || a.status === "cancelled"
 	const showReceipt = a.status === "ended"
 
 	const statusBadge = (

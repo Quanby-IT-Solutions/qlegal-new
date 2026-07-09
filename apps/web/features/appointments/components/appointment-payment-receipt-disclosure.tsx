@@ -66,10 +66,7 @@ function ReceiptTrigger({
 				)}
 			</div>
 			<span
-				className={cn(
-					"shrink-0 font-semibold tabular-nums",
-					compact ? "text-[11px]" : "text-xs"
-				)}
+				className={cn("shrink-0 font-semibold tabular-nums", compact ? "text-[11px]" : "text-xs")}
 			>
 				{formatFeePhp(totalPhp)}
 			</span>
@@ -106,11 +103,7 @@ function ReceiptDetails({
 					: "space-y-3"
 			)}
 		>
-			<MeetingFeeBreakdownView
-				breakdown={paymentStatus.breakdown}
-				compact
-				className="w-full"
-			/>
+			<MeetingFeeBreakdownView breakdown={paymentStatus.breakdown} compact className="w-full" />
 			<div className={cn("space-y-3", horizontal && "md:pt-0.5")}>
 				<PaymentSettlementHint
 					settlementStatus={paymentStatus.settlementStatus}
@@ -212,12 +205,7 @@ export function AppointmentPaymentReceiptDisclosure({
 				/>
 			</CollapsibleTrigger>
 			<CollapsibleContent>
-				<div
-					className={cn(
-						"border-border/80 border-t",
-						compact ? "px-3 py-3" : "px-4 py-3"
-					)}
-				>
+				<div className={cn("border-border/80 border-t", compact ? "px-3 py-3" : "px-4 py-3")}>
 					<ReceiptDetails
 						paymentStatus={paymentStatus}
 						exportInput={exportInput}
