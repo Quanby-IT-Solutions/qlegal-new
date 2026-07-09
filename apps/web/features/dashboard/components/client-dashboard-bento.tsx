@@ -1,180 +1,420 @@
 "use client"
 
+import * as React from "react"
+import type { Route } from "next"
 import Link from "next/link"
 import {
+	ArrowRight01FreeIcons,
+	Award04FreeIcons,
 	Calendar03FreeIcons,
 	CalendarUserFreeIcons,
 	CheckmarkCircleFreeIcons,
 	Message01FreeIcons,
+	SecurityCheckFreeIcons,
+	Shield01FreeIcons,
 } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { AppointmentStatusCounts, UserProfile } from "@repo/contracts"
+import type {
+	Appointment,
+	AppointmentListResponse,
+	AppointmentStatusCounts,
+	UserProfile,
+} from "@repo/contracts"
 
-import {
-	AppointmentPipelineChart,
-	AppointmentStatusBarChart,
-	MetricDonutChart,
-} from "./enp-activity-charts"
-import {
-	activityBentoGridClass,
-	BentoCell,
-	BentoSectionTitle,
-	VizBentoTile,
-} from "./enp-dashboard-bento"
-import { IdentityVerificationSection } from "./identity-verification-section"
+import { Badge } from "@/core/components/ui/badge"
+import { buttonVariants } from "@/core/components/ui/button"
+import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
+import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 
-const VIZ_COLORS = {
-	violet: "#8b5cf6",
-	emerald: "#10b981",
-	amber: "#f59e0b",
-} as const
+import { AppointmentStatusBarChart } from "./enp-activity-charts"
+import { BentoSectionTitle, VizBentoTile } from "./enp-dashboard-bento"
+
+type SavedPaymentCredit = AppointmentListResponse["savedPaymentCredit"]
+
+function formatPhp(amount: number): string {
+	return `₱${amount.toLocaleString("en-PH", { maximumFractionDigits: 0 })}`
+}
+
+function formatSessionTime(value: string): string {
+	return new Intl.DateTimeFormat("en-PH", {
+		month: "short",
+		day: "numeric",
+		hour: "numeric",
+		minute: "2-digit",
+	}).format(new Date(value))
+}
+
+function isOpenAppointment(appointment: Appointment): boolean {
+	return (
+		appointment.status !== "cancelled" &&
+		appointment.status !== "declined" &&
+		appointment.status !== "ended"
+	)
+}
+
+function ClientCardEmpty({ children }: { children: React.ReactNode }) {
+	return (
+		<div className="text-muted-foreground border-border/60 bg-muted/20 flex min-h-[132px] items-center justify-center rounded-xl border border-dashed px-4 text-center text-xs leading-relaxed">
+			{children}
+		</div>
+	)
+}
+
+function identityStatusLabel(status: UserProfile["identityStatus"]): string {
+	switch (status) {
+		case "verified":
+			return "Verified"
+		case "pending":
+			return "Under review"
+		case "rejected":
+			return "Declined"
+		case "expired":
+			return "Expired"
+		default:
+			return "Not verified"
+	}
+}
+
+function identityStatusTone(
+	status: UserProfile["identityStatus"]
+): "default" | "secondary" | "destructive" | "outline" {
+	switch (status) {
+		case "verified":
+			return "default"
+		case "pending":
+			return "secondary"
+		case "rejected":
+		case "expired":
+			return "destructive"
+		default:
+			return "outline"
+	}
+}
+
+function identitySteps(profile: UserProfile) {
+	const verified = profile.identityStatus === "verified"
+	const pending = profile.identityStatus === "pending"
+	return [
+		{ label: "Liveness check", done: verified || pending },
+		{ label: "Government ID upload", done: verified || pending },
+		{ label: "Identity verification", done: verified },
+	]
+}
+
+type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
+
+function QuickActionRow({
+	href,
+	external = false,
+	icon,
+	title,
+	description,
+}: {
+	href: Route
+	external?: boolean
+	icon: HugeIcon
+	title: string
+	description: string
+}) {
+	return (
+		<Link
+			href={href}
+			target={external ? "_blank" : undefined}
+			rel={external ? "noopener noreferrer" : undefined}
+			className="border-border/70 hover:border-primary/30 hover:bg-muted/40 group flex min-w-0 items-center gap-2.5 rounded-lg border p-2.5 transition-colors"
+		>
+			<span className="bg-primary/10 text-primary inline-flex size-8 shrink-0 items-center justify-center rounded-lg">
+				<HugeiconsIcon icon={icon} className="size-4" strokeWidth={2} />
+			</span>
+			<span className="min-w-0 flex-1">
+				<span className="block truncate text-sm font-semibold">{title}</span>
+				<span className="text-muted-foreground block truncate text-xs leading-relaxed">
+					{description}
+				</span>
+			</span>
+			<HugeiconsIcon
+				icon={ArrowRight01FreeIcons}
+				className="text-muted-foreground group-hover:text-primary size-4 shrink-0 transition-colors"
+				strokeWidth={2}
+			/>
+		</Link>
+	)
+}
 
 export function ClientActivityBento({
 	profile,
+	appointments,
 	appointmentStatusCounts,
+	savedPaymentCredit,
 	appointmentsLoading,
 }: {
 	profile: UserProfile
+	appointments: Appointment[]
 	appointmentStatusCounts: AppointmentStatusCounts | undefined
+	savedPaymentCredit?: SavedPaymentCredit
 	appointmentsLoading: boolean
 }) {
-	const counts = appointmentStatusCounts
-	const total = counts?.all ?? 0
-	const upcoming = counts ? counts.pending + counts.confirmed + counts.in_session : 0
-	const awaiting = counts ? counts.pending + counts.quote_sent : 0
-	const completed = counts?.ended ?? 0
-	const active = counts ? counts.confirmed + counts.in_session : 0
+	const [nowMs] = React.useState(() => Date.now())
+	const openAppointments = appointments.filter(isOpenAppointment)
+	const quoteAppointments = appointments.filter(
+		appointment =>
+			appointment.status === "quote_sent" &&
+			typeof appointment.quoteTotalPhp === "number" &&
+			appointment.quoteTotalPhp > 0
+	)
+	const pendingPaymentTotal = quoteAppointments.reduce(
+		(sum, appointment) => sum + (appointment.quoteTotalPhp ?? 0),
+		0
+	)
+	const nextSession =
+		openAppointments
+			.filter(appointment => new Date(appointment.scheduledAt).getTime() >= nowMs - 60 * 60 * 1000)
+			.sort(
+				(left, right) =>
+					new Date(left.scheduledAt).getTime() - new Date(right.scheduledAt).getTime()
+			)[0] ?? null
+	const signedCount = appointments.filter(appointment => appointment.status === "ended").length
+	const uploadedDocumentCount = appointments.reduce(
+		(sum, appointment) => sum + appointment.documentsCount,
+		0
+	)
+	const readyDocumentCount = appointments
+		.filter(appointment =>
+			["quote_sent", "confirmed", "in_session", "ended"].includes(appointment.status)
+		)
+		.reduce((sum, appointment) => sum + appointment.documentsCount, 0)
+	const actionItems = [
+		profile.identityStatus !== "verified"
+			? {
+					label: "Complete KYC",
+					detail: "Verify your identity before booking or joining sessions.",
+					href: "/profile?focus=kyc" as Route,
+				}
+			: null,
+		quoteAppointments.length > 0
+			? {
+					label: "Pay booking quote",
+					detail: `${quoteAppointments.length} quote${quoteAppointments.length === 1 ? "" : "s"} awaiting payment.`,
+					href: "/appointments" as Route,
+				}
+			: null,
+		nextSession
+			? {
+					label:
+						nextSession.status === "in_session" ? "Join active session" : "Prepare for session",
+					detail: `${nextSession.enpName} · ${formatSessionTime(nextSession.scheduledAt)}`,
+					href: "/appointments" as Route,
+				}
+			: null,
+	].filter((item): item is { label: string; detail: string; href: Route } => Boolean(item))
 
 	return (
 		<div className="space-y-8">
 			<section className="space-y-3">
-				<BentoSectionTitle icon={Calendar03FreeIcons}>Your activity</BentoSectionTitle>
-				<div className={activityBentoGridClass}>
-					<BentoCell className="sm:col-span-2 lg:col-span-5 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-						<VizBentoTile
-							fillHeight
-							label="Appointments"
-							icon={CalendarUserFreeIcons}
-							href="/appointments"
-						>
-							{appointmentsLoading ? (
-								<div className="bg-muted/40 min-h-[200px] animate-pulse rounded-xl" aria-hidden />
-							) : (
-								<AppointmentStatusBarChart statusCounts={counts} />
-							)}
-						</VizBentoTile>
-					</BentoCell>
+				<BentoSectionTitle icon={Calendar03FreeIcons}>Principal workspace</BentoSectionTitle>
+				<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+					<VizBentoTile
+						fillHeight
+						label="Action required"
+						icon={Message01FreeIcons}
+						href="/appointments"
+					>
+						{appointmentsLoading ? (
+							<div className="bg-muted/40 min-h-[132px] animate-pulse rounded-xl" aria-hidden />
+						) : actionItems.length > 0 ? (
+							<div className="space-y-3">
+								{actionItems.slice(0, 3).map(item => (
+									<Link key={item.label} href={item.href} className="block rounded-lg">
+										<p className="text-sm font-semibold">{item.label}</p>
+										<p className="text-muted-foreground text-xs leading-relaxed">{item.detail}</p>
+									</Link>
+								))}
+							</div>
+						) : (
+							<ClientCardEmpty>No pending actions right now</ClientCardEmpty>
+						)}
+					</VizBentoTile>
 
-					<BentoCell className="lg:col-span-3 lg:col-start-6 lg:row-start-1">
-						<VizBentoTile
-							fillHeight
-							label="Upcoming"
-							icon={Calendar03FreeIcons}
-							href="/appointments"
-						>
-							{appointmentsLoading ? (
-								<div
-									className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full"
-									aria-hidden
-								/>
-							) : (
-								<MetricDonutChart
-									value={upcoming}
-									max={Math.max(total, 1)}
-									color={VIZ_COLORS.violet}
-									centerCaption="upcoming"
-								/>
-							)}
-						</VizBentoTile>
-					</BentoCell>
+					<VizBentoTile fillHeight label="Document progress" icon={CheckmarkCircleFreeIcons}>
+						{appointmentsLoading ? (
+							<div className="bg-muted/40 min-h-[132px] animate-pulse rounded-xl" aria-hidden />
+						) : (
+							<div className="space-y-3">
+								<div className="flex items-center justify-between gap-3">
+									<span className="text-muted-foreground text-sm">Uploaded</span>
+									<span className="font-semibold tabular-nums">{uploadedDocumentCount}</span>
+								</div>
+								<div className="flex items-center justify-between gap-3">
+									<span className="text-muted-foreground text-sm">Ready / reviewed</span>
+									<span className="font-semibold tabular-nums">{readyDocumentCount}</span>
+								</div>
+								<div className="flex items-center justify-between gap-3">
+									<span className="text-muted-foreground text-sm">Completed sessions</span>
+									<span className="font-semibold tabular-nums">{signedCount}</span>
+								</div>
+							</div>
+						)}
+					</VizBentoTile>
 
-					<BentoCell className="lg:col-span-4 lg:col-start-9 lg:row-start-1">
-						<VizBentoTile
-							fillHeight
-							label="Awaiting response"
-							icon={Message01FreeIcons}
-							href="/appointments"
-						>
-							{appointmentsLoading ? (
-								<div
-									className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full"
-									aria-hidden
-								/>
-							) : (
-								<MetricDonutChart
-									value={awaiting}
-									max={Math.max(awaiting, total, 1)}
-									color={VIZ_COLORS.amber}
-									centerCaption="waiting"
-								/>
-							)}
-						</VizBentoTile>
-					</BentoCell>
+					<VizBentoTile fillHeight label="Payments & receipts" icon={CalendarUserFreeIcons}>
+						{appointmentsLoading ? (
+							<div className="bg-muted/40 min-h-[132px] animate-pulse rounded-xl" aria-hidden />
+						) : (
+							<div className="space-y-3">
+								<div>
+									<p className="text-2xl font-bold tabular-nums">
+										{formatPhp(pendingPaymentTotal)}
+									</p>
+									<p className="text-muted-foreground text-xs">pending quote payment</p>
+								</div>
+								{savedPaymentCredit && savedPaymentCredit.amountPhp > 0 ? (
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										{formatPhp(savedPaymentCredit.amountPhp)} saved credit available.
+									</p>
+								) : null}
+								<Link
+									href="/appointments"
+									className={buttonVariants({ variant: "outline", size: "sm" })}
+								>
+									View receipts
+								</Link>
+							</div>
+						)}
+					</VizBentoTile>
 
-					<BentoCell className="lg:col-span-3 lg:col-start-6 lg:row-start-2">
-						<VizBentoTile
-							fillHeight
-							label="Completed"
-							icon={CheckmarkCircleFreeIcons}
-							href="/appointments"
-						>
-							{appointmentsLoading ? (
-								<div
-									className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full"
-									aria-hidden
-								/>
-							) : (
-								<MetricDonutChart
-									value={completed}
-									max={Math.max(total, 1)}
-									color={VIZ_COLORS.emerald}
-									centerCaption="ended"
-								/>
-							)}
-						</VizBentoTile>
-					</BentoCell>
-
-					<BentoCell className="lg:col-span-4 lg:col-start-9 lg:row-start-2">
-						<VizBentoTile
-							fillHeight
-							label="Active now"
-							icon={CalendarUserFreeIcons}
-							href="/appointments"
-						>
-							{appointmentsLoading ? (
-								<div
-									className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full"
-									aria-hidden
-								/>
-							) : (
-								<MetricDonutChart
-									value={active}
-									max={Math.max(active, total, 1)}
-									color={VIZ_COLORS.emerald}
-									centerCaption="in session"
-								/>
-							)}
-						</VizBentoTile>
-					</BentoCell>
-
-					<BentoCell className="sm:col-span-2 lg:col-span-12 lg:row-start-3">
-						<VizBentoTile
-							fillHeight
-							label="Booking pipeline"
-							icon={Calendar03FreeIcons}
-							href="/appointments"
-						>
-							{appointmentsLoading ? (
-								<div className="bg-muted/40 h-[120px] animate-pulse rounded-xl" aria-hidden />
-							) : (
-								<AppointmentPipelineChart statusCounts={counts} />
-							)}
-						</VizBentoTile>
-					</BentoCell>
+					<VizBentoTile
+						fillHeight
+						label="Next session"
+						icon={Calendar03FreeIcons}
+						href="/appointments"
+					>
+						{appointmentsLoading ? (
+							<div className="bg-muted/40 min-h-[132px] animate-pulse rounded-xl" aria-hidden />
+						) : nextSession ? (
+							<div className="space-y-3">
+								<div>
+									<p className="truncate text-sm font-semibold">{nextSession.enpName}</p>
+									<p className="text-muted-foreground text-xs">
+										{NOTARIZATION_TYPE_LABELS[nextSession.notarizationType]}
+									</p>
+								</div>
+								<p className="text-foreground text-lg font-semibold">
+									{formatSessionTime(nextSession.scheduledAt)}
+								</p>
+								<p className="text-muted-foreground text-xs leading-relaxed">{nextSession.title}</p>
+							</div>
+						) : (
+							<ClientCardEmpty>No upcoming session scheduled</ClientCardEmpty>
+						)}
+					</VizBentoTile>
 				</div>
 			</section>
 
-			<IdentityVerificationSection profile={profile} />
+			<section className="space-y-3">
+				<div className="grid gap-4 xl:grid-cols-3">
+					<VizBentoTile
+						fillHeight
+						label="Appointments"
+						icon={CalendarUserFreeIcons}
+						href="/appointments"
+						className="min-h-[250px] xl:aspect-[4/3]"
+					>
+						{appointmentsLoading ? (
+							<div
+								className="bg-muted/40 h-full min-h-[190px] animate-pulse rounded-xl"
+								aria-hidden
+							/>
+						) : (
+							<AppointmentStatusBarChart
+								statusCounts={appointmentStatusCounts}
+								className="h-full"
+							/>
+						)}
+					</VizBentoTile>
+
+					<VizBentoTile
+						fillHeight
+						label="Identity verification"
+						icon={Shield01FreeIcons}
+						href={profilePath(profile.role, { focus: "kyc" })}
+						className="min-h-[250px] xl:aspect-[4/3]"
+					>
+						<div className="flex h-full min-h-0 flex-col gap-4">
+							<div className="flex flex-wrap items-center gap-2">
+								<Badge variant={identityStatusTone(profile.identityStatus)}>
+									{identityStatusLabel(profile.identityStatus)}
+								</Badge>
+								{profile.identityStatus === "verified" ? (
+									<Badge variant="outline">
+										{profile.identityVerificationValidityDays}-day reverification window
+									</Badge>
+								) : null}
+							</div>
+							<p className="text-muted-foreground text-sm leading-relaxed">
+								{profile.identityStatus === "verified"
+									? "Your identity is verified. You can book notaries and use secure messaging across qLegal."
+									: "Complete liveness check and upload a valid government ID to book sessions and message your notary."}
+							</p>
+							<ul className="divide-border/70 mt-auto divide-y rounded-lg border">
+								{identitySteps(profile).map(step => (
+									<li
+										key={step.label}
+										className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"
+									>
+										<span className="text-muted-foreground truncate">{step.label}</span>
+										<span
+											className={
+												step.done
+													? "shrink-0 font-medium text-emerald-600 dark:text-emerald-400"
+													: "shrink-0 font-medium text-amber-600 dark:text-amber-400"
+											}
+										>
+											{step.done ? "Complete" : "Pending"}
+										</span>
+									</li>
+								))}
+							</ul>
+						</div>
+					</VizBentoTile>
+
+					<VizBentoTile
+						fillHeight
+						label="Quick actions"
+						icon={CheckmarkCircleFreeIcons}
+						className="min-h-[250px] xl:aspect-[4/3]"
+					>
+						<div className="flex h-full min-h-0 flex-col gap-3">
+							<QuickActionRow
+								href="/appointments"
+								icon={CalendarUserFreeIcons}
+								title="Appointments"
+								description="View, schedule, and join your notary sessions."
+							/>
+							<QuickActionRow
+								href="/messages"
+								icon={Message01FreeIcons}
+								title="Messages"
+								description="Talk to your notary and follow up on documents."
+							/>
+							<QuickActionRow
+								href={profilePath(profile.role)}
+								icon={Award04FreeIcons}
+								title="Profile"
+								description="Update your personal info and verification details."
+							/>
+							<QuickActionRow
+								href={verifyDocumentPageHref({}) as Route}
+								external
+								icon={SecurityCheckFreeIcons}
+								title="Document verifier"
+								description="Confirm a notarized PDF is authentic."
+							/>
+						</div>
+					</VizBentoTile>
+				</div>
+			</section>
 		</div>
 	)
 }

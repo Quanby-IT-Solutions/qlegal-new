@@ -56,6 +56,14 @@ const appointmentChartConfig = {
 	closed: { label: "Closed", color: C.slate },
 } satisfies ChartConfig
 
+const notarizationChartConfig = {
+	value: { label: "Appointments", color: C.violet },
+} satisfies ChartConfig
+
+const earningsChartConfig = {
+	amount: { label: "Quoted earnings", color: C.emerald },
+} satisfies ChartConfig
+
 function formatCount(n: number) {
 	return n.toLocaleString()
 }
@@ -115,6 +123,131 @@ function LegendRow({ items }: { items: { label: string; value: number; color: st
 				</li>
 			))}
 		</ul>
+	)
+}
+
+export function DocumentTypeOverviewPieChart({
+	data,
+	total,
+	className,
+}: {
+	data: { key: string; label: string; value: number; color: string }[]
+	total: number
+	className?: string
+}) {
+	const slices = data.filter(item => item.value > 0)
+	if (slices.length === 0 || total === 0) {
+		return <ChartEmptyState message="No notarization data yet" />
+	}
+
+	return (
+		<div
+			className={cn("flex h-full min-h-0 flex-col gap-4 sm:flex-row sm:items-center", className)}
+		>
+			<div className="relative size-[176px] shrink-0 sm:-ml-2">
+				<ChartContainer
+					config={notarizationChartConfig}
+					className="aspect-square size-full"
+					initialDimension={{ width: 176, height: 176 }}
+				>
+					<PieChart>
+						<ChartTooltip content={<ChartTooltipContent hideLabel nameKey="label" />} />
+						<Pie
+							data={slices}
+							dataKey="value"
+							nameKey="label"
+							innerRadius={54}
+							outerRadius={80}
+							paddingAngle={2}
+							strokeWidth={0}
+						>
+							{slices.map(entry => (
+								<Cell key={entry.key} fill={entry.color} />
+							))}
+						</Pie>
+					</PieChart>
+				</ChartContainer>
+				<CenterMetric value={formatCount(total)} caption="total" />
+			</div>
+			<ul className="grid min-w-0 flex-1 gap-2 overflow-hidden">
+				{slices.map(item => {
+					const pct = total > 0 ? Math.round((item.value / total) * 100) : 0
+					return (
+						<li key={item.key} className="flex items-center gap-2 text-xs">
+							<span
+								className="size-2 shrink-0 rounded-full"
+								style={{ backgroundColor: item.color }}
+								aria-hidden
+							/>
+							<span className="text-muted-foreground min-w-0 flex-1 truncate">{item.label}</span>
+							<span className="text-foreground shrink-0 font-semibold tabular-nums">
+								{formatCount(item.value)} / {pct}%
+							</span>
+						</li>
+					)
+				})}
+			</ul>
+		</div>
+	)
+}
+
+export function MonthlyEarningsBarChart({
+	data,
+	className,
+}: {
+	data: { month: string; amount: number }[]
+	className?: string
+}) {
+	const hasData = data.some(point => point.amount > 0)
+	if (!hasData) {
+		return <ChartEmptyState message="No quoted earnings yet" />
+	}
+
+	const maxAmount = Math.max(...data.map(point => point.amount), 0)
+	const yAxisWidth = Math.max(36, String(maxAmount).length * 7 + 8)
+
+	return (
+		<div className={cn("flex h-full min-h-0 flex-col", className)}>
+			<ChartContainer
+				config={earningsChartConfig}
+				className="aspect-auto min-h-[190px] w-full flex-1 overflow-visible"
+				initialDimension={{ width: 320, height: 200 }}
+			>
+				<BarChart data={data} margin={{ top: 12, right: 8, left: 0, bottom: 4 }}>
+					<CartesianGrid vertical={false} strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
+					<XAxis dataKey="month" tickLine={false} axisLine={false} tickMargin={8} fontSize={11} />
+					<YAxis
+						allowDecimals={false}
+						tickFormatter={value => `₱${Number(value) / 1000}k`}
+						tickLine={false}
+						axisLine={false}
+						width={yAxisWidth}
+						fontSize={11}
+						tickMargin={4}
+					/>
+					<ChartTooltip
+						content={
+							<ChartTooltipContent
+								hideLabel
+								formatter={value =>
+									typeof value === "number" ? `₱${value.toLocaleString("en-PH")}` : value
+								}
+							/>
+						}
+					/>
+					<Bar dataKey="amount" fill={C.emerald} radius={[4, 4, 0, 0]} maxBarSize={34}>
+						<LabelList
+							dataKey="amount"
+							position="top"
+							className="fill-foreground text-[10px] font-semibold"
+							formatter={value =>
+								typeof value === "number" && value > 0 ? `₱${Math.round(value / 1000)}k` : ""
+							}
+						/>
+					</Bar>
+				</BarChart>
+			</ChartContainer>
+		</div>
 	)
 }
 

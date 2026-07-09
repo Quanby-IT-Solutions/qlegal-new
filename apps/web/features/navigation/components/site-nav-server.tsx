@@ -32,16 +32,17 @@ export async function SiteNavServer({ children }: { children?: React.ReactNode }
 		? { name: session.user.name, email: session.user.email, image: session.user.image }
 		: null
 
+	let profile: UserProfile | null = null
 	let role: SiteRole | null = null
 	if (session) {
-		const profile = await loadDashboardProfile()
+		profile = await loadDashboardProfile()
 		if (profile) {
 			role = siteRoleFromUserProfile(profile.role)
 		}
 	}
 
 	return (
-		<SiteNav user={user} role={role}>
+		<SiteNav user={user} role={role} profile={profile}>
 			{children}
 		</SiteNav>
 	)
