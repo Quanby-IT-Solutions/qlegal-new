@@ -2539,8 +2539,7 @@ export class AppointmentsService {
 
 		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
 		const shouldStoreExternalId =
-			Boolean(hitpayId?.trim()) &&
-			(!intent.externalId || intent.externalId === intent.id)
+			Boolean(hitpayId?.trim()) && (!intent.externalId || intent.externalId === intent.id)
 		const [updated] = await db
 			.update(paymentIntents)
 			.set({

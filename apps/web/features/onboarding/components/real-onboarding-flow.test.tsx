@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen } from "@testing-library/react"
-import type { UserProfile } from "@repo/contracts"
 import { describe, expect, it, vi } from "vitest"
+
+import type { UserProfile } from "@repo/contracts"
 
 import { RealOnboardingFlow } from "@/features/onboarding/components/real-onboarding-flow"
 
