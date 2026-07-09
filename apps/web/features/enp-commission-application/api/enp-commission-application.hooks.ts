@@ -15,9 +15,10 @@ import { orpc, orpcClient } from "@/services/orpc/client"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
 
-export function useMyEnpCommissionApplicationsQuery() {
+export function useMyEnpCommissionApplicationsQuery(options?: { enabled?: boolean }) {
 	return useQuery<EnpCommissionApplication[]>({
 		...api.enpCommissionApplication.listMine.queryOptions({ staleTime: 30 * 1000 }),
+		enabled: options?.enabled ?? true,
 	})
 }
 

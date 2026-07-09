@@ -5,7 +5,6 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm"
 import type {
 	DenyEnpCommissionApplication,
 	EnpCommission,
-	EnpCommissionApplication,
 	GrantEnpCommissionApplication,
 	ScheduleEnpCommissionSummaryHearing,
 	SubmitEnpCommissionApplication,
@@ -24,6 +23,7 @@ import {
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import type { V1Outputs } from "@/config/contract-types"
 import { CommissionHearingsService } from "@/modules/v1/commission-hearings/commission-hearings.service"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
@@ -31,6 +31,13 @@ import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 import { computeCommissionTermEnd } from "./lib/commission-term"
 
 const REQUIRED_KEYS = enpCommissionApplicationRequirementEnum
+type EnpCommissionApplicationDto = Omit<
+	V1Outputs["enpCommissionApplication"]["listMine"][number],
+	"createdAt" | "updatedAt"
+> & {
+	createdAt: string
+	updatedAt: string
+}
 
 function formatApplicantName(row: {
 	prefix: string | null
@@ -56,7 +63,7 @@ export class EnpCommissionApplicationsService {
 	async submit(
 		ctx: QlegalSessionContext,
 		input: SubmitEnpCommissionApplication
-	): Promise<EnpCommissionApplication> {
+	): Promise<EnpCommissionApplicationDto> {
 		if (ctx.role !== "enp") {
 			throw new ORPCError("FORBIDDEN", { message: "Only ENP accounts may submit applications" })
 		}
@@ -155,7 +162,7 @@ export class EnpCommissionApplicationsService {
 		return (await this.shapeMany([application]))[0]!
 	}
 
-	async listMine(ctx: QlegalSessionContext): Promise<EnpCommissionApplication[]> {
+	async listMine(ctx: QlegalSessionContext): Promise<EnpCommissionApplicationDto[]> {
 		if (ctx.role !== "enp") {
 			throw new ORPCError("FORBIDDEN", { message: "Only ENP accounts may list their applications" })
 		}
@@ -169,7 +176,7 @@ export class EnpCommissionApplicationsService {
 		return this.shapeMany(rows)
 	}
 
-	async listForReview(ctx: QlegalSessionContext): Promise<EnpCommissionApplication[]> {
+	async listForReview(ctx: QlegalSessionContext): Promise<EnpCommissionApplicationDto[]> {
 		if (!isReviewerRole(ctx.role)) {
 			throw new ORPCError("FORBIDDEN", { message: "ENA access required" })
 		}
@@ -197,7 +204,7 @@ export class EnpCommissionApplicationsService {
 	async scheduleSummaryHearing(
 		ctx: QlegalSessionContext,
 		input: ScheduleEnpCommissionSummaryHearing
-	): Promise<EnpCommissionApplication> {
+	): Promise<EnpCommissionApplicationDto> {
 		if (!isReviewerRole(ctx.role)) {
 			throw new ORPCError("FORBIDDEN", { message: "ENA access required" })
 		}
@@ -259,7 +266,7 @@ export class EnpCommissionApplicationsService {
 		return (await this.shapeMany([updated]))[0]!
 	}
 
-	async getOne(ctx: QlegalSessionContext, id: string): Promise<EnpCommissionApplication> {
+	async getOne(ctx: QlegalSessionContext, id: string): Promise<EnpCommissionApplicationDto> {
 		const [row] = await db
 			.select()
 			.from(enpCommissionApplications)
@@ -277,7 +284,7 @@ export class EnpCommissionApplicationsService {
 	async grant(
 		ctx: QlegalSessionContext,
 		input: GrantEnpCommissionApplication
-	): Promise<EnpCommissionApplication> {
+	): Promise<EnpCommissionApplicationDto> {
 		const row = await this.getApplicationRow(input.id)
 		this.assertCanReview(ctx, row)
 		this.assertNotFinalized(row)
@@ -344,7 +351,7 @@ export class EnpCommissionApplicationsService {
 	async deny(
 		ctx: QlegalSessionContext,
 		input: DenyEnpCommissionApplication
-	): Promise<EnpCommissionApplication> {
+	): Promise<EnpCommissionApplicationDto> {
 		const row = await this.getApplicationRow(input.id)
 		this.assertCanReview(ctx, row)
 		this.assertNotFinalized(row)
@@ -439,7 +446,7 @@ export class EnpCommissionApplicationsService {
 
 	private async shapeMany(
 		rows: Array<typeof enpCommissionApplications.$inferSelect>
-	): Promise<EnpCommissionApplication[]> {
+	): Promise<EnpCommissionApplicationDto[]> {
 		if (rows.length === 0) return []
 
 		const applicationIds = rows.map(r => r.id)
@@ -491,7 +498,7 @@ export class EnpCommissionApplicationsService {
 
 		const applicantById = new Map(applicants.map(a => [a.id, a]))
 		const subOrgById = new Map(subOrgRows.map(s => [s.id, s.name]))
-		const docsByApp = new Map<string, EnpCommissionApplication["documents"]>()
+		const docsByApp = new Map<string, EnpCommissionApplicationDto["documents"]>()
 		const commissionByApp = new Map(
 			commissionRows.map(commission => [commission.applicationId, commission])
 		)

@@ -146,7 +146,7 @@ export function EnpCommissionApplicationContent({
 }) {
 	const profileQ = useAuthProfileMeQuery(initialProfile)
 	const profile = profileQ.data as UserProfile | undefined
-	const myApplicationsQ = useMyEnpCommissionApplicationsQuery()
+	const myApplicationsQ = useMyEnpCommissionApplicationsQuery({ enabled: profile?.role === "enp" })
 	const submitMutation = useSubmitEnpCommissionApplicationMutation()
 
 	const [citizenship, setCitizenship] = React.useState("Filipino")
