@@ -45,7 +45,10 @@ function readMetadataCheckoutUrl(metadata: unknown): string | null {
 	return typeof checkoutUrl === "string" && checkoutUrl.trim() ? checkoutUrl.trim() : null
 }
 
-function isUsableTlpeGatewayId(candidate: string | null | undefined, intentId: string): candidate is string {
+function isUsableTlpeGatewayId(
+	candidate: string | null | undefined,
+	intentId: string
+): candidate is string {
 	const id = candidate?.trim()
 	return Boolean(id && id !== intentId.trim())
 }
@@ -68,7 +71,9 @@ export function resolveTlpeSyncTransactionIds(input: {
 	const metadataId = readMetadataTlpeTransactionId(input.metadata)
 	if (isUsableTlpeGatewayId(metadataId, intentId)) return [metadataId]
 
-	const fromCheckoutUrl = extractTlpeTransactionIdFromCheckoutUrl(readMetadataCheckoutUrl(input.metadata))
+	const fromCheckoutUrl = extractTlpeTransactionIdFromCheckoutUrl(
+		readMetadataCheckoutUrl(input.metadata)
+	)
 	if (isUsableTlpeGatewayId(fromCheckoutUrl, intentId)) return [fromCheckoutUrl]
 
 	return []
