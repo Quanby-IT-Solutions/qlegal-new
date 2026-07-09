@@ -20,12 +20,12 @@ function BreakdownRow({
 	className?: string
 }) {
 	return (
-		<div className={cn("flex items-start justify-between gap-3", className)}>
+		<div className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3", className)}>
 			<span className="text-muted-foreground min-w-0 font-sans leading-snug">
 				{label}
 				{hint ? <span className="mt-0.5 block text-[10px]">{hint}</span> : null}
 			</span>
-			<span className="shrink-0 tabular-nums">{formatFeePhp(amount)}</span>
+			<span className="shrink-0 text-right tabular-nums">{formatFeePhp(amount)}</span>
 		</div>
 	)
 }
@@ -62,14 +62,16 @@ export function MeetingFeeBreakdownView({
 				))}
 			<div
 				className={cn(
-					"border-foreground/15 flex items-baseline justify-between gap-3 border-t pt-2",
+					"border-foreground/15 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 border-t pt-2",
 					compact && "pt-1.5"
 				)}
 			>
 				<span className="text-foreground font-sans text-xs font-semibold tracking-wide uppercase">
 					Total
 				</span>
-				<span className={cn("font-semibold tabular-nums", compact ? "text-sm" : "text-base")}>
+				<span
+					className={cn("text-right font-semibold tabular-nums", compact ? "text-sm" : "text-base")}
+				>
 					{formatFeePhp(breakdown.totalPhp)}
 				</span>
 			</div>

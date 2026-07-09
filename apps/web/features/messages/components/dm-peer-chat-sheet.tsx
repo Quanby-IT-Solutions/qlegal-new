@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { format, isSameDay } from "date-fns"
 
 import { Chat } from "@/core/components/chat"
+import { LinkifiedText } from "@/core/components/linkified-text"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -473,7 +474,11 @@ function DmMessageBubble({
 			/>
 			<div className="space-y-0.5">
 				<Chat.BubbleMessage>
-					<p className="text-sm">{message.content}</p>
+					<LinkifiedText
+						text={message.content}
+						className="text-sm"
+						linkClassName={isMe ? "decoration-primary-foreground/70" : "text-primary"}
+					/>
 				</Chat.BubbleMessage>
 				{isLast ? (
 					<Chat.BubbleTimestamp>

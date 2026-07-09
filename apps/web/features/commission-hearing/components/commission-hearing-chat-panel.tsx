@@ -5,6 +5,7 @@ import { format, parseISO } from "date-fns"
 
 import type { CommissionHearingChatMessage } from "@repo/contracts"
 
+import { LinkifiedText } from "@/core/components/linkified-text"
 import { Button } from "@/core/components/ui/button"
 import {
 	Card,
@@ -69,7 +70,11 @@ export function CommissionHearingChatPanel({
 										{format(parseISO(message.createdAt), "h:mm a")}
 									</span>
 								</div>
-								<p className="text-foreground/90 mt-1 whitespace-pre-wrap">{message.body}</p>
+								<LinkifiedText
+									text={message.body}
+									className="text-foreground/90 mt-1 whitespace-pre-wrap"
+									linkClassName="text-primary"
+								/>
 							</div>
 						))}
 						<div ref={bottomRef} />

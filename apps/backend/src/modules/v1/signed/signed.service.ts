@@ -110,7 +110,15 @@ export class SignedService {
 				enpUserId: appointments.enpUserId,
 				kind: appointments.kind,
 				appointmentStatus: appointments.status,
-				notarizationType: appointments.notarizationType,
+				notarizationType: sql<
+					| "acknowledgment"
+					| "jurat"
+					| "oath_affirmation"
+					| "copy_certification"
+					| "signature_witnessing"
+				>`coalesce(${appointmentDocuments.notarizationType}, ${appointments.notarizationType})`.as(
+					"notarization_type"
+				),
 				docLinkedAt: appointmentDocuments.createdAt,
 				totalCount: sigAgg.totalCount,
 				signedCount: sigAgg.signedCount,

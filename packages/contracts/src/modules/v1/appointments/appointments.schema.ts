@@ -171,8 +171,10 @@ export const AppointmentAttachmentSchema = z.object({
 	linkedAt: z.string(),
 	/** From storage key when available */
 	documentName: z.string().optional(),
-	/** Preset code or custom act type label */
+	/** Instrument title from Document type dropdown (e.g. Affidavit of Loss) */
 	documentType: z.string().optional(),
+	/** Notarial act for this instrument */
+	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	/** Booked ENP service type this instrument belongs to */
 	enpDocumentTypeId: z.string().optional(),
 	sizeBytes: z.number().int().nonnegative().optional(),
@@ -205,7 +207,8 @@ export const LinkMeetingDocumentInputSchema = z
 		id: z.coerce.string(),
 		fileObjectId: z.string().min(1),
 		documentName: z.string().min(1).max(255),
-		documentType: z.string().min(1).max(120),
+		/** Instrument title from Document type dropdown (e.g. Affidavit of Loss) */
+		documentType: z.string().min(1).max(255),
 		enpDocumentTypeId: z.string().min(1).optional(),
 		feePhp: z.number().int().positive(),
 	})

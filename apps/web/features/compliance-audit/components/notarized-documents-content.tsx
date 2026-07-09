@@ -18,7 +18,7 @@ import {
 } from "@/core/components/ui/table"
 import {
 	notarizedPdfOpenErrorMessage,
-	openNotarizedPdfFromApiUrl,
+	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import {
 	useNotarizedDocumentQuery,
@@ -73,9 +73,10 @@ export function NotarizedDocumentsContent({
 		const viewHref = `${apiBase}/v1/compliance/documents/${actId}/notarized-pdf`
 		setOpeningId(actId)
 		try {
-			await openNotarizedPdfFromApiUrl(viewHref, { bypassCache: true })
+			await viewNotarizedPdfFromApiUrl(viewHref, { bypassCache: true })
 		} catch (e) {
-			toast.error(notarizedPdfOpenErrorMessage(e))
+			const message = notarizedPdfOpenErrorMessage(e)
+			if (message) toast.error(message)
 		} finally {
 			setOpeningId(null)
 		}

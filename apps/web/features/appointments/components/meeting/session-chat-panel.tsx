@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import type { SessionChatMessage } from "@repo/contracts"
 
+import { LinkifiedText } from "@/core/components/linkified-text"
 import { Button } from "@/core/components/ui/button"
 import {
 	Card,
@@ -94,7 +95,11 @@ export function SessionChatPanel({
 										{format(parseISO(m.createdAt), "h:mm a")}
 									</span>
 								</div>
-								<p className="text-foreground/90 mt-1 whitespace-pre-wrap">{m.body}</p>
+								<LinkifiedText
+									text={m.body}
+									className="text-foreground/90 mt-1 whitespace-pre-wrap"
+									linkClassName="text-primary"
+								/>
 							</div>
 						))}
 						<div ref={bottomRef} />

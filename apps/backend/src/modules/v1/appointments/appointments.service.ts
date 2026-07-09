@@ -203,6 +203,27 @@ function meetingQuickSignDescription(documentType: string, feePhp?: number): str
 	return base
 }
 
+type MeetingNotarizationType =
+	| "acknowledgment"
+	| "jurat"
+	| "oath_affirmation"
+	| "copy_certification"
+	| "signature_witnessing"
+
+function resolveMeetingNotarizationType(value: string | null | undefined): MeetingNotarizationType {
+	const snake = value?.trim().toLowerCase().replace(/-/g, "_") ?? ""
+	switch (snake) {
+		case "acknowledgment":
+		case "jurat":
+		case "oath_affirmation":
+		case "copy_certification":
+		case "signature_witnessing":
+			return snake
+		default:
+			return "acknowledgment"
+	}
+}
+
 @Injectable()
 export class AppointmentsService {
 	private readonly log = new Logger(AppointmentsService.name)
@@ -875,6 +896,7 @@ export class AppointmentsService {
 					ownerUserId: fileObjects.ownerUserId,
 					displayName: appointmentDocuments.displayName,
 					documentType: appointmentDocuments.documentType,
+					notarizationType: appointmentDocuments.notarizationType,
 					enpDocumentTypeId: appointmentDocuments.enpDocumentTypeId,
 					feePhp: appointmentDocuments.feePhp,
 				})
@@ -951,6 +973,10 @@ export class AppointmentsService {
 					typeof r.documentType === "string" && r.documentType.trim().length > 0
 						? r.documentType.trim()
 						: undefined
+				const notarizationType =
+					typeof r.notarizationType === "string" && r.notarizationType.trim().length > 0
+						? resolveMeetingNotarizationType(r.notarizationType)
+						: resolveMeetingNotarizationType(row.notarizationType)
 				const sz = r.sizeBytes
 				const sizeBytes =
 					typeof sz === "number" && Number.isFinite(sz) && sz >= 0 ? Math.floor(sz) : undefined
@@ -963,6 +989,7 @@ export class AppointmentsService {
 				}
 				if (documentName) out.documentName = documentName
 				if (docType) out.documentType = docType
+				out.notarizationType = notarizationType
 				if (typeof r.enpDocumentTypeId === "string" && r.enpDocumentTypeId.trim().length > 0) {
 					out.enpDocumentTypeId = r.enpDocumentTypeId.trim()
 				}
@@ -973,10 +1000,10 @@ export class AppointmentsService {
 					out.doconchainProjectUuid = qs.doconchainProjectUuid
 					if (qs.signingMode) out.signingMode = qs.signingMode
 				}
-				if (!out.signingMode && linkedReview?.signingMode && docType) {
+				if (!out.signingMode && linkedReview?.signingMode) {
 					out.signingMode = resolveQuicksignSigningModeFromReview(
 						linkedReview.signingMode,
-						docType as Parameters<typeof resolveQuicksignSigningModeFromReview>[1]
+						notarizationType
 					)
 				}
 				if (r.ownerUserId) {
@@ -1185,6 +1212,7 @@ export class AppointmentsService {
 
 		const displayName = input.documentName.trim()
 		const documentType = input.documentType.trim()
+		const notarizationType = resolveMeetingNotarizationType(row.notarizationType)
 		const bookedType = await this.resolveBookedDocumentTypeForUpload(
 			appointmentId,
 			input.enpDocumentTypeId
@@ -1213,6 +1241,7 @@ export class AppointmentsService {
 		const docValues = {
 			displayName,
 			documentType,
+			notarizationType,
 			feePhp,
 			...(bookedType ? { enpDocumentTypeId: bookedType.enpDocumentTypeId } : {}),
 		}
@@ -1244,6 +1273,7 @@ export class AppointmentsService {
 			fileObjectId: input.fileObjectId,
 			documentName: displayName,
 			documentType,
+			notarizationType,
 			feePhp,
 		})
 
@@ -1369,6 +1399,7 @@ export class AppointmentsService {
 
 		const displayName = input.documentName.trim()
 		const documentType = input.documentType.trim()
+		const notarizationType = resolveMeetingNotarizationType(row.notarizationType)
 		const bookedType = await this.resolveBookedDocumentTypeForUpload(
 			appointmentId,
 			input.enpDocumentTypeId
@@ -1389,6 +1420,7 @@ export class AppointmentsService {
 		const docValues = {
 			displayName,
 			documentType,
+			notarizationType,
 			...(bookedType
 				? {
 						enpDocumentTypeId: bookedType.enpDocumentTypeId,
@@ -1476,6 +1508,7 @@ export class AppointmentsService {
 				fileObjectId: appointmentDocuments.fileObjectId,
 				displayName: appointmentDocuments.displayName,
 				documentType: appointmentDocuments.documentType,
+				notarizationType: appointmentDocuments.notarizationType,
 				feePhp: appointmentDocuments.feePhp,
 				s3Key: fileObjects.s3Key,
 			})
@@ -1504,7 +1537,10 @@ export class AppointmentsService {
 		const documentType =
 			typeof link.documentType === "string" && link.documentType.trim().length > 0
 				? link.documentType.trim()
-				: "SIGNATURE_WITNESSING"
+				: displayName
+		const notarizationType = resolveMeetingNotarizationType(
+			link.notarizationType ?? row.notarizationType
+		)
 
 		let feePhp = typeof link.feePhp === "number" && link.feePhp > 0 ? link.feePhp : undefined
 		if (input.feePhp !== undefined) {
@@ -1539,6 +1575,7 @@ export class AppointmentsService {
 			fileObjectId,
 			documentName: displayName,
 			documentType,
+			notarizationType,
 			feePhp,
 		})
 
@@ -1572,6 +1609,7 @@ export class AppointmentsService {
 			.select({
 				displayName: appointmentDocuments.displayName,
 				documentType: appointmentDocuments.documentType,
+				notarizationType: appointmentDocuments.notarizationType,
 			})
 			.from(appointmentDocuments)
 			.where(
@@ -1598,7 +1636,9 @@ export class AppointmentsService {
 		const documentType =
 			typeof link.documentType === "string" && link.documentType.trim().length > 0
 				? link.documentType.trim()
-				: "signature_witnessing"
+				: typeof link.displayName === "string" && link.displayName.trim().length > 0
+					? link.displayName.trim()
+					: "Document"
 
 		const [qs] = await db
 			.select({ id: quicksignProjects.id })
@@ -2069,7 +2109,7 @@ export class AppointmentsService {
 			await db
 				.update(appointmentDocuments)
 				.set({
-					documentType: item.notarizationType,
+					notarizationType: item.notarizationType,
 					feePhp: Math.floor(item.feePhp),
 					enpDocumentTypeId: enpDocTypeId ?? null,
 				})
@@ -4281,6 +4321,7 @@ export class AppointmentsService {
 		fileObjectId: string
 		documentName: string
 		documentType: string
+		notarizationType: MeetingNotarizationType
 		feePhp?: number
 	}): Promise<string> {
 		const fileObjectId = await this.ensureMeetingDocumentInEnpTenant({
@@ -4317,7 +4358,7 @@ export class AppointmentsService {
 
 		const signingMode = resolveQuicksignSigningModeFromReview(
 			existingQs?.signingMode ?? linkedReview?.signingMode ?? null,
-			args.documentType as Parameters<typeof resolveQuicksignSigningModeFromReview>[1]
+			args.notarizationType
 		)
 		const isPreSigned = signingMode === "pre_signed"
 
