@@ -14,9 +14,15 @@ import { Button } from "@/core/components/ui/button"
 import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import {
+	clearStoredTlpeCheckoutTransactionId,
+	resolveTlpeTransactionIdForAppointment,
+	storeTlpeCheckoutTransactionId,
+} from "@/core/lib/tlpe-transaction-id"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
+	patchBookingQuotePaymentStatusCache,
 	useBookingQuotePaymentBrandsQuery,
 	useBookingQuotePaymentStatusQuery,
 	useCreateBookingQuotePaymentMutation,
@@ -61,6 +67,7 @@ export function BookingQuotePaymentPanel({
 	const devSimulateEnabled = status?.devSimulateEnabled ?? false
 	const activeCheckoutBrand = status?.selectedPaymentBrand ?? null
 	const hasActiveCheckout = Boolean(status?.checkoutUrl?.trim() || status?.qrCode?.trim())
+	const remoteSyncPending = status?.remoteSyncPending ?? false
 
 	React.useEffect(() => {
 		if (paid) {
@@ -109,21 +116,37 @@ export function BookingQuotePaymentPanel({
 		})
 	}, [brands])
 
-	const refetchStatus = React.useCallback(() => {
-		void statusQ.refetch()
-	}, [statusQ])
+	const refetchStatus = React.useCallback(async () => {
+		const tlpeTransactionId = resolveTlpeTransactionIdForAppointment(appointmentId)
+		const input = {
+			id: appointmentId,
+			...(statusPreviewBrand ? { paymentOptionCode: statusPreviewBrand } : {}),
+			...(tlpeTransactionId ? { tlpeTransactionId } : {}),
+		}
+		const data = (await queryClient.fetchQuery({
+			...api.appointment.getBookingQuotePaymentStatus.queryOptions({ input }),
+		})) as BookingQuotePaymentStatus
+		patchBookingQuotePaymentStatusCache(queryClient, appointmentId, data)
+		void queryClient.invalidateQueries({
+			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+		})
+	}, [appointmentId, queryClient, statusPreviewBrand])
 
-	useRefetchOnPaymentReturn(refetchStatus, enabled && !paid)
+	const triggerStatusRefetch = React.useCallback(() => {
+		void refetchStatus()
+	}, [refetchStatus])
+
+	useRefetchOnPaymentReturn(triggerStatusRefetch, enabled && !paid)
 
 	React.useEffect(() => {
 		if (!enabled || paid) return
 		const offPayment = subscribeQlegalEvent("appointments:payment-updated", event => {
 			if (event.appointmentId !== appointmentId) return
-			refetchStatus()
+			void refetchStatus()
 		})
 		const offUpdated = subscribeQlegalEvent("appointments:updated", event => {
 			if (event.appointmentId !== appointmentId) return
-			refetchStatus()
+			void refetchStatus()
 		})
 		return () => {
 			offPayment()
@@ -131,16 +154,25 @@ export function BookingQuotePaymentPanel({
 		}
 	}, [appointmentId, enabled, paid, refetchStatus])
 
+	const paidNotifiedRef = React.useRef(false)
+
 	React.useEffect(() => {
-		if (!paid) return
+		if (!paid) {
+			paidNotifiedRef.current = false
+			return
+		}
+		if (paidNotifiedRef.current) return
+		paidNotifiedRef.current = true
+		onPaid?.()
 		void queryClient.invalidateQueries({
 			queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input: { id: appointmentId } }),
 		})
 		void queryClient.invalidateQueries({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 		})
-		void queryClient.invalidateQueries()
-		onPaid?.()
+		void queryClient.invalidateQueries({
+			queryKey: api.documentReviewRequest.list.key(),
+		})
 	}, [appointmentId, onPaid, paid, queryClient])
 
 	const selectedBrand = React.useMemo(
@@ -149,19 +181,32 @@ export function BookingQuotePaymentPanel({
 	)
 	const visaClickToPaySelected = selectedBrand ? isVisaClickToPayBrand(selectedBrand) : false
 
+	const confirmingPayment =
+		!paid && (remoteSyncPending || (hasActiveCheckout && statusQ.isRefetching))
+
 	const useLiveCheckout =
 		enabled &&
 		!paid &&
 		!devSimulateEnabled &&
 		brands.length > 0 &&
 		!visaClickToPaySelected &&
-		!statusQ.isFetching
+		!confirmingPayment
 	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
 		enabled: useLiveCheckout,
 		selectedBrandLabel,
 		paymentStatus: status,
 		createPayment,
 	})
+
+	React.useEffect(() => {
+		if (!enabled || paid) return
+		storeTlpeCheckoutTransactionId(appointmentId, paymentUrl || status?.checkoutUrl || null)
+	}, [appointmentId, enabled, paid, paymentUrl, status?.checkoutUrl])
+
+	React.useEffect(() => {
+		if (!paid) return
+		clearStoredTlpeCheckoutTransactionId(appointmentId)
+	}, [appointmentId, paid])
 
 	if (statusQ.isLoading) {
 		return <p className="text-muted-foreground text-sm">Loading fee breakdown…</p>
@@ -314,6 +359,24 @@ export function BookingQuotePaymentPanel({
 
 			{!devSimulateEnabled && preparing ? (
 				<p className="text-muted-foreground text-center text-xs">Preparing checkout…</p>
+			) : null}
+
+			{!devSimulateEnabled && confirmingPayment ? (
+				<p className="text-muted-foreground text-center text-xs">
+					Confirming payment with AltPayNet…
+				</p>
+			) : null}
+
+			{!devSimulateEnabled && hasActiveCheckout && !confirmingPayment ? (
+				<Button
+					type="button"
+					variant="ghost"
+					size="sm"
+					className="mx-auto w-full text-xs"
+					onClick={() => void refetchStatus()}
+				>
+					Already paid? Refresh status
+				</Button>
 			) : null}
 
 			{!devSimulateEnabled && checkoutError ? (

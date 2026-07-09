@@ -50,7 +50,8 @@ export function BookingQuotePaymentDialog({
 	const acceptQuote = useAcceptBookingQuoteMutation()
 	const aptQ = useAppointmentQuery(open ? appointment.id : undefined)
 	const showOnlineFlow = !isInPerson || paymentMethod === "online"
-	const appointmentConfirmed = aptQ.data?.status === "confirmed"
+	const appointmentConfirmed =
+		aptQ.data?.status === "confirmed" || appointment.status === "confirmed"
 	const paymentStatusQ = useBookingQuotePaymentStatusQuery(appointment.id, {
 		enabled: open && showOnlineFlow && !appointmentConfirmed,
 	})
@@ -68,7 +69,14 @@ export function BookingQuotePaymentDialog({
 		if (paidHandledRef.current) return
 		paidHandledRef.current = true
 		toast.success("Payment received — on hold for T+3 settlement")
-	}, [])
+		onOpenChange(false)
+		onConfirmed?.()
+	}, [onConfirmed, onOpenChange])
+
+	React.useEffect(() => {
+		if (!open || !quotePaid || paidHandledRef.current) return
+		handlePaid()
+	}, [handlePaid, open, quotePaid])
 
 	function handleAcceptCash() {
 		if (onAcceptCash) {
