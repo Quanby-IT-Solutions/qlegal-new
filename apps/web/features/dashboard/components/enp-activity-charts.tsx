@@ -169,18 +169,20 @@ export function DocumentTypeOverviewPieChart({
 				</ChartContainer>
 				<CenterMetric value={formatCount(total)} caption="total" />
 			</div>
-			<ul className="grid min-w-0 flex-1 gap-2 overflow-hidden">
+			<ul className="grid min-w-0 flex-1 gap-2">
 				{slices.map(item => {
 					const pct = total > 0 ? Math.round((item.value / total) * 100) : 0
 					return (
-						<li key={item.key} className="flex items-center gap-2 text-xs">
+						<li key={item.key} className="flex items-start gap-2 text-xs">
 							<span
-								className="size-2 shrink-0 rounded-full"
+								className="mt-1 size-2 shrink-0 rounded-full"
 								style={{ backgroundColor: item.color }}
 								aria-hidden
 							/>
-							<span className="text-muted-foreground min-w-0 flex-1 truncate">{item.label}</span>
-							<span className="text-foreground shrink-0 font-semibold tabular-nums">
+							<span className="text-muted-foreground min-w-0 flex-1 leading-relaxed break-words">
+								{item.label}
+							</span>
+							<span className="text-foreground shrink-0 leading-relaxed font-semibold tabular-nums">
 								{formatCount(item.value)} / {pct}%
 							</span>
 						</li>
@@ -210,12 +212,19 @@ export function MonthlyEarningsBarChart({
 		<div className={cn("flex h-full min-h-0 flex-col", className)}>
 			<ChartContainer
 				config={earningsChartConfig}
-				className="aspect-auto min-h-[190px] w-full flex-1 overflow-visible"
-				initialDimension={{ width: 320, height: 200 }}
+				className="aspect-auto min-h-[220px] w-full flex-1 overflow-visible"
+				initialDimension={{ width: 320, height: 220 }}
 			>
-				<BarChart data={data} margin={{ top: 12, right: 8, left: 0, bottom: 4 }}>
+				<BarChart data={data} margin={{ top: 16, right: 8, left: 0, bottom: 14 }}>
 					<CartesianGrid vertical={false} strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
-					<XAxis dataKey="month" tickLine={false} axisLine={false} tickMargin={8} fontSize={11} />
+					<XAxis
+						dataKey="month"
+						tickLine={false}
+						axisLine={false}
+						tickMargin={10}
+						fontSize={11}
+						interval={0}
+					/>
 					<YAxis
 						allowDecimals={false}
 						tickFormatter={value => `₱${Number(value) / 1000}k`}
