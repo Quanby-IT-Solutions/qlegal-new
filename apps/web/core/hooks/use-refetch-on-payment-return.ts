@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-const BURST_DELAYS_MS = [1_500, 3_500, 7_000] as const
+const BURST_DELAYS_MS = [0, 15_000, 30_000] as const
 
 /** Refetch payment status when the user returns from an AltPayNet checkout tab/window. */
 export function useRefetchOnPaymentReturn(refetch: () => void, enabled = true) {
@@ -36,6 +36,7 @@ export function useRefetchOnPaymentReturn(refetch: () => void, enabled = true) {
 			}
 		}
 
+		runRefetch()
 		document.addEventListener("visibilitychange", runRefetch)
 		window.addEventListener("focus", runRefetch)
 		return () => {
