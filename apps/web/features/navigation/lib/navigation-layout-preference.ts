@@ -9,6 +9,10 @@ export function isMeetingSessionPath(pathname: string): boolean {
 	return /^\/appointments\/[^/]+\/meeting\/?$/.test(pathname)
 }
 
+export function isMessagesPath(pathname: string): boolean {
+	return pathname === "/messages" || pathname.startsWith("/messages/")
+}
+
 export function loadNavigationLayout(): NavigationLayout {
 	if (typeof window === "undefined") return defaultNavigationLayout
 	try {

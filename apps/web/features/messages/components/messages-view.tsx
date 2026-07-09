@@ -11,8 +11,8 @@ function MessagesContent() {
 
 	if (loadingConversations) {
 		return (
-			<div className="bg-background h-[calc(100dvh-12rem)] min-h-128 overflow-hidden rounded-2xl border shadow-sm">
-				<div className="flex h-full">
+			<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
+				<div className="flex min-h-0 flex-1">
 					<div className="bg-muted/20 hidden w-72 flex-col border-r p-4 md:flex lg:w-80">
 						<div className="bg-muted mb-4 h-9 w-2/3 animate-pulse rounded-md" />
 						<div className="bg-muted mb-4 h-9 w-full animate-pulse rounded-full" />
@@ -20,7 +20,7 @@ function MessagesContent() {
 						<div className="bg-muted mb-2 h-16 w-full animate-pulse rounded-xl" />
 						<div className="bg-muted h-16 w-full animate-pulse rounded-xl" />
 					</div>
-					<div className="flex flex-1 flex-col">
+					<div className="flex min-h-0 flex-1 flex-col overflow-hidden">
 						<div className="flex items-center gap-3 border-b px-4 py-3">
 							<div className="bg-muted size-9 animate-pulse rounded-full" />
 							<div className="min-w-0 flex-1">
@@ -38,11 +38,11 @@ function MessagesContent() {
 	}
 
 	return (
-		<div className="bg-background h-[calc(100dvh-12rem)] min-h-128 overflow-hidden rounded-2xl border shadow-sm">
-			<div className="flex h-full w-full overflow-hidden">
+		<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
+			<div className="flex min-h-0 w-full flex-1 overflow-hidden">
 				<div
 					className={cn(
-						"bg-muted/20 h-full w-full border-r md:flex md:w-72 md:flex-col lg:w-80",
+						"bg-muted/20 flex min-h-0 w-full flex-col border-r md:w-72 lg:w-80",
 						selectedConversation ? "hidden md:flex" : "flex"
 					)}
 				>
@@ -50,13 +50,13 @@ function MessagesContent() {
 				</div>
 				<div
 					className={cn(
-						"h-full w-full flex-1 md:flex",
+						"flex min-h-0 min-w-0 flex-1 flex-col",
 						selectedConversation ? "flex" : "hidden md:flex"
 					)}
 				>
 					<MessagesChatArea />
 				</div>
-				<div className="bg-muted/10 hidden h-full w-80 shrink-0 border-l xl:flex xl:flex-col">
+				<div className="bg-muted/10 hidden min-h-0 w-80 shrink-0 flex-col overflow-hidden border-l xl:flex">
 					<MessagesDetailsPanel />
 				</div>
 			</div>

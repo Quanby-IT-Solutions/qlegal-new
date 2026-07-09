@@ -1456,8 +1456,18 @@ export const appointmentDocuments = createTable(
 			.references(() => fileObjects.id, { onDelete: "restrict" }),
 		/** ENP-provided label at upload time; falls back to storage key when null */
 		displayName: t.text("display_name"),
-		/** Preset (e.g. JURAT) or custom act type entered by ENP */
+		/** Instrument name from Document type dropdown (e.g. Affidavit of Loss). */
 		documentType: t.text("document_type"),
+		/** Notarial act for this instrument (acknowledgment, jurat, etc.). */
+		notarizationType: t
+			.text("notarization_type")
+			.$type<
+				| "acknowledgment"
+				| "jurat"
+				| "oath_affirmation"
+				| "copy_certification"
+				| "signature_witnessing"
+			>(),
 		/** Booked ENP service type this instrument belongs to (from client booking). */
 		enpDocumentTypeId: t
 			.text("enp_document_type_id")
