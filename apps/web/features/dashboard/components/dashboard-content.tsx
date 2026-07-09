@@ -311,8 +311,8 @@ function NotarizationServiceRow({
 				<HugeiconsIcon icon={icon} className="size-[18px]" strokeWidth={2} />
 			</span>
 			<span className="min-w-0 flex-1">
-				<span className="block truncate text-sm font-semibold">{title}</span>
-				<span className="text-muted-foreground line-clamp-2 text-xs leading-relaxed">
+				<span className="block text-sm leading-snug font-semibold break-words">{title}</span>
+				<span className="text-muted-foreground text-xs leading-relaxed break-words">
 					{description}
 				</span>
 			</span>
@@ -582,7 +582,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 						fillHeight
 						label={lmsEnabled ? "Your QLearn Certificate" : "Your Certificate"}
 						icon={LicenseFreeIcons}
-						className="min-h-[250px] xl:aspect-[4/3]"
+						className="min-h-[360px]"
 					>
 						<div className="flex h-full min-h-0 flex-col gap-4">
 							<div className="bg-muted/40 border-border/60 rounded-md border px-3 py-2.5 font-mono text-sm break-all">
@@ -686,7 +686,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 						label="Identity verification"
 						icon={Shield01FreeIcons}
 						href={profilePath(profile.role, { focus: "kyc" })}
-						className="min-h-[250px] xl:aspect-[4/3]"
+						className="min-h-[360px]"
 					>
 						<div className="flex h-full min-h-0 flex-col gap-4">
 							<div className="flex flex-wrap items-center gap-2">
@@ -710,7 +710,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 										key={step.label}
 										className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"
 									>
-										<span className="text-muted-foreground truncate">{step.label}</span>
+										<span className="text-muted-foreground min-w-0 break-words">{step.label}</span>
 										<span
 											className={
 												step.done
@@ -730,7 +730,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 						fillHeight
 						label="Notarization services"
 						icon={StampFreeIcons}
-						className="min-h-[250px] xl:aspect-[4/3]"
+						className="min-h-[360px]"
 					>
 						<div className="flex h-full min-h-0 flex-col gap-3">
 							<NotarizationServiceRow
@@ -784,39 +784,158 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 }
 
 function DashboardSkeleton() {
+	const smallStats = Array.from({ length: 4 })
+	const accountStats = Array.from({ length: 5 })
+	const squareTiles = Array.from({ length: 3 })
+
 	return (
 		<div className="animate-in fade-in space-y-8 duration-500">
-			{/* Stat Cards Grid Skeleton */}
-			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-				{Array.from({ length: 5 }).map((_, i) => (
-					<Card key={i} className="border-border shadow-sm">
-						<CardHeader className="space-y-4 pb-2">
-							<div className="flex items-start justify-between">
-								<Skeleton className="h-3 w-16" />
-								<Skeleton className="size-9 rounded-lg" />
+			<section className="space-y-3">
+				<div className="text-muted-foreground flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
+					<Skeleton className="size-4" />
+					<Skeleton className="h-4 w-40" />
+				</div>
+				<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+					{smallStats.map((_, i) => (
+						<Card key={i} className="border-border shadow-sm">
+							<CardHeader className="pb-2">
+								<div className="flex items-start justify-between gap-3">
+									<Skeleton className="h-3 w-24" />
+									<Skeleton className="size-9 rounded-lg" />
+								</div>
+								<Skeleton className="h-8 w-20" />
+							</CardHeader>
+							<CardContent className="pt-0">
+								<Skeleton className="h-4 w-3/4" />
+							</CardContent>
+						</Card>
+					))}
+				</div>
+			</section>
+
+			<section className="space-y-3">
+				<div className="text-muted-foreground flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
+					<Skeleton className="size-4" />
+					<Skeleton className="h-4 w-36" />
+				</div>
+				<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+					{accountStats.map((_, i) => (
+						<Card key={i} className="border-border shadow-sm">
+							<CardHeader className="pb-2">
+								<div className="flex items-start justify-between gap-3">
+									<Skeleton className="h-3 w-20" />
+									<Skeleton className="size-9 rounded-lg" />
+								</div>
+								<Skeleton className="h-5 w-28" />
+							</CardHeader>
+							<CardContent className="pt-0">
+								<Skeleton className="h-4 w-4/5" />
+							</CardContent>
+						</Card>
+					))}
+				</div>
+			</section>
+
+			<section className="space-y-3">
+				<div className="grid gap-4 xl:grid-cols-3">
+					{squareTiles.map((_, i) => (
+						<Card
+							key={i}
+							className="border-border flex min-h-[250px] flex-col shadow-sm xl:aspect-[4/3]"
+						>
+							<CardHeader className="pb-0">
+								<div className="flex items-center justify-between gap-3">
+									<Skeleton className="h-3 w-36" />
+									<Skeleton className="size-8 rounded-lg" />
+								</div>
+							</CardHeader>
+							<CardContent className="flex min-h-0 flex-1 flex-col pt-3">
+								<div className="flex min-h-0 flex-1 flex-col justify-end gap-3">
+									<Skeleton className="h-8 w-20" />
+									<Skeleton className="h-[150px] w-full rounded-xl" />
+									<div className="flex gap-3">
+										<Skeleton className="h-3 w-20" />
+										<Skeleton className="h-3 w-16" />
+										<Skeleton className="h-3 w-18" />
+									</div>
+								</div>
+							</CardContent>
+						</Card>
+					))}
+				</div>
+			</section>
+
+			<section className="space-y-3">
+				<div className="grid gap-4 xl:grid-cols-3">
+					<Card className="border-border flex min-h-[250px] flex-col shadow-sm xl:aspect-[4/3]">
+						<CardHeader className="pb-0">
+							<div className="flex items-center justify-between gap-3">
+								<Skeleton className="h-3 w-32" />
+								<Skeleton className="size-8 rounded-lg" />
 							</div>
-							<Skeleton className="h-5 w-24" />
 						</CardHeader>
-						<CardContent>
-							<Skeleton className="h-3 w-3/4" />
+						<CardContent className="flex min-h-0 flex-1 flex-col gap-4 pt-3">
+							<Skeleton className="h-10 w-full rounded-md" />
+							<Skeleton className="h-4 w-4/5" />
+							<div className="mt-auto grid gap-2">
+								<Skeleton className="h-8 w-full rounded-md" />
+								<Skeleton className="h-8 w-full rounded-md" />
+							</div>
 						</CardContent>
 					</Card>
-				))}
-			</div>
 
-			{/* Big Card Skeleton */}
-			<Card className="border-border shadow-sm">
-				<CardHeader>
-					<Skeleton className="h-6 w-40" />
-				</CardHeader>
-				<CardContent className="space-y-4">
-					<Skeleton className="h-12 w-full" />
-					<div className="flex gap-2 pt-2">
-						<Skeleton className="h-10 w-40" />
-						<Skeleton className="h-10 w-40" />
-					</div>
-				</CardContent>
-			</Card>
+					<Card className="border-border flex min-h-[250px] flex-col shadow-sm xl:aspect-[4/3]">
+						<CardHeader className="pb-0">
+							<div className="flex items-center justify-between gap-3">
+								<Skeleton className="h-3 w-36" />
+								<Skeleton className="size-8 rounded-lg" />
+							</div>
+						</CardHeader>
+						<CardContent className="flex min-h-0 flex-1 flex-col gap-4 pt-3">
+							<div className="flex gap-2">
+								<Skeleton className="h-6 w-20 rounded-full" />
+								<Skeleton className="h-6 w-28 rounded-full" />
+							</div>
+							<div className="space-y-2">
+								<Skeleton className="h-4 w-full" />
+								<Skeleton className="h-4 w-5/6" />
+							</div>
+							<div className="mt-auto divide-y rounded-lg border">
+								{Array.from({ length: 3 }).map((_, i) => (
+									<div key={i} className="flex items-center justify-between gap-3 px-3 py-2.5">
+										<Skeleton className="h-4 w-32" />
+										<Skeleton className="h-4 w-16" />
+									</div>
+								))}
+							</div>
+						</CardContent>
+					</Card>
+
+					<Card className="border-border flex min-h-[250px] flex-col shadow-sm xl:aspect-[4/3]">
+						<CardHeader className="pb-0">
+							<div className="flex items-center justify-between gap-3">
+								<Skeleton className="h-3 w-32" />
+								<Skeleton className="size-8 rounded-lg" />
+							</div>
+						</CardHeader>
+						<CardContent className="flex min-h-0 flex-1 flex-col gap-3 pt-3">
+							{Array.from({ length: 4 }).map((_, i) => (
+								<div
+									key={i}
+									className="border-border/70 flex min-w-0 items-center gap-2.5 rounded-lg border p-2.5"
+								>
+									<Skeleton className="size-8 shrink-0 rounded-lg" />
+									<div className="min-w-0 flex-1 space-y-1.5">
+										<Skeleton className="h-4 w-28" />
+										<Skeleton className="h-3 w-40 max-w-full" />
+									</div>
+									<Skeleton className="size-4 shrink-0" />
+								</div>
+							))}
+						</CardContent>
+					</Card>
+				</div>
+			</section>
 		</div>
 	)
 }
