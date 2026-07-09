@@ -546,8 +546,8 @@ export class EnpCommissionApplicationsService {
 					scheduledByUserId: row.summaryHearingScheduledByUserId,
 				},
 				documents: docsByApp.get(row.id) ?? [],
-				createdAt: row.createdAt,
-				updatedAt: row.updatedAt,
+				createdAt: dateToIsoOrEpoch(row.createdAt),
+				updatedAt: dateToIsoOrEpoch(row.updatedAt),
 			}
 		})
 	}
