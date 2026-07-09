@@ -2703,7 +2703,9 @@ export class AppointmentsService {
 				.limit(1)
 			if (!intent || intent.appointmentId !== appointmentId) return
 			if (intent.status !== "pending" && intent.status !== "processing") return
-			await this.trySyncMeetingPaymentFromRemote(intent, apt, { force: false })
+			await this.trySyncMeetingPaymentFromRemote(intent, apt, {
+				force: intent.status === "processing",
+			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(

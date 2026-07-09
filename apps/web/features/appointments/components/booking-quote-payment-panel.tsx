@@ -122,6 +122,7 @@ export function BookingQuotePaymentPanel({
 			id: appointmentId,
 			...(statusPreviewBrand ? { paymentOptionCode: statusPreviewBrand } : {}),
 			...(tlpeTransactionId ? { tlpeTransactionId } : {}),
+			...(tlpeTransactionId || remoteSyncPending ? { syncFromRemote: true } : {}),
 		}
 		const data = (await queryClient.fetchQuery({
 			...api.appointment.getBookingQuotePaymentStatus.queryOptions({ input }),
@@ -130,7 +131,7 @@ export function BookingQuotePaymentPanel({
 		void queryClient.invalidateQueries({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 		})
-	}, [appointmentId, queryClient, statusPreviewBrand])
+	}, [appointmentId, queryClient, remoteSyncPending, statusPreviewBrand])
 
 	const triggerStatusRefetch = React.useCallback(() => {
 		void refetchStatus()
