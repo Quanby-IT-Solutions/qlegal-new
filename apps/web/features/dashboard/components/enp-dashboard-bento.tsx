@@ -5,23 +5,16 @@ import type { Route } from "next"
 import Link from "next/link"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { AppointmentStatusCounts, EnpRegistryStats } from "@repo/contracts"
+import type { Appointment, AppointmentStatusCounts } from "@repo/contracts"
 
 import { Card, CardContent, CardHeader } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
+import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
+import { buildAppointmentTitleOverview } from "@/features/dashboard/lib/appointment-title-overview"
 
-import {
-	AppointmentPipelineChart,
-	MetricDonutChart,
-	NotarialActsTrendChart,
-	ScSyncDonutChart,
-} from "./enp-activity-charts"
+import { DocumentTypeOverviewPieChart, MonthlyEarningsBarChart } from "./enp-activity-charts"
 
-const VIZ_COLORS = {
-	violet: "#8b5cf6",
-	emerald: "#10b981",
-	amber: "#f59e0b",
-} as const
+const DOCUMENT_TYPE_COLORS = ["#8b5cf6", "#10b981", "#f59e0b", "#38bdf8", "#f472b6"] as const
 
 type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
 type StatTone = "success" | "warning" | "neutral"
@@ -304,21 +297,15 @@ export function EnpAccountStatusBento({
 }
 
 export function EnpActivityBento({
-	registryStats,
-	registryLoading,
 	appointmentsLoading,
 	appointmentStatusCounts,
-	completedSessions,
-	pendingRequests,
-	activeAppointments: _activeAppointments,
+	appointments,
+	activeAppointments,
 	icons,
 }: {
-	registryStats: EnpRegistryStats | undefined
-	registryLoading: boolean
 	appointmentsLoading: boolean
 	appointmentStatusCounts: AppointmentStatusCounts | undefined
-	completedSessions: number
-	pendingRequests: number
+	appointments: Appointment[]
 	activeAppointments: number
 	icons: {
 		notarialActs: HugeIcon
@@ -329,131 +316,165 @@ export function EnpActivityBento({
 		activeAppointments: HugeIcon
 	}
 }) {
-	const totalActs = registryStats?.totalActs ?? 0
-	const actsThisMonth = registryStats?.actsThisMonth ?? 0
-	const monthPeak = Math.max(
-		...(registryStats?.actsByMonth ?? []).map(m => m.count),
-		actsThisMonth,
-		1
+	const [nowMs] = React.useState(() => Date.now())
+	const appointmentTotal = appointmentStatusCounts?.all ?? appointments.length
+	const quotedAppointments = appointments.filter(
+		appointment =>
+			typeof appointment.quoteTotalPhp === "number" &&
+			appointment.quoteTotalPhp > 0 &&
+			appointment.status !== "cancelled" &&
+			appointment.status !== "declined"
 	)
-	const appointmentTotal = appointmentStatusCounts?.all ?? 0
+	const totalQuotedEarnings = quotedAppointments.reduce(
+		(sum, appointment) => sum + (appointment.quoteTotalPhp ?? 0),
+		0
+	)
+	const upcomingSessions = appointments
+		.filter(appointment => {
+			if (appointment.status === "cancelled" || appointment.status === "declined") return false
+			if (appointment.status === "ended") return false
+			return new Date(appointment.scheduledAt).getTime() >= nowMs - 60 * 60 * 1000
+		})
+		.sort(
+			(left, right) => new Date(left.scheduledAt).getTime() - new Date(right.scheduledAt).getTime()
+		)
+		.slice(0, 4)
+
+	const documentTypeOverview = buildAppointmentTitleOverview(appointments, DOCUMENT_TYPE_COLORS)
+
+	const monthFormatter = new Intl.DateTimeFormat("en-US", { month: "short" })
+	const monthlyEarnings = Array.from({ length: 6 }, (_, offset) => {
+		const date = new Date()
+		date.setDate(1)
+		date.setMonth(date.getMonth() - (5 - offset))
+		const year = date.getFullYear()
+		const month = date.getMonth()
+		const amount = quotedAppointments
+			.filter(appointment => {
+				const scheduledAt = new Date(appointment.scheduledAt)
+				return scheduledAt.getFullYear() === year && scheduledAt.getMonth() === month
+			})
+			.reduce((sum, appointment) => sum + (appointment.quoteTotalPhp ?? 0), 0)
+		return { month: monthFormatter.format(date), amount }
+	})
+
+	const formatPhp = (amount: number) =>
+		`₱${amount.toLocaleString("en-PH", { maximumFractionDigits: 0 })}`
+	const formatSessionTime = (value: string) =>
+		new Intl.DateTimeFormat("en-PH", {
+			month: "short",
+			day: "numeric",
+			hour: "numeric",
+			minute: "2-digit",
+		}).format(new Date(value))
 
 	return (
 		<section className="space-y-3">
 			<BentoSectionTitle icon={icons.notarialActs}>Activity statistics</BentoSectionTitle>
-			<div className={activityBentoGridClass}>
-				<BentoCell className="sm:col-span-2 lg:col-span-5 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-					<VizBentoTile fillHeight label="Notarial acts" icon={icons.notarialActs} href="/registry">
-						{registryLoading ? (
-							<div className="bg-muted/40 min-h-[200px] animate-pulse rounded-xl" aria-hidden />
-						) : (
-							<NotarialActsTrendChart data={registryStats?.actsByMonth ?? []} total={totalActs} />
-						)}
-					</VizBentoTile>
-				</BentoCell>
+			<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+				<BentoTile
+					label="Total appointments"
+					value={appointmentsLoading ? "—" : appointmentTotal.toLocaleString()}
+					subtitle="All appointment requests"
+					icon={icons.activeAppointments}
+					href="/appointments"
+				/>
+				<BentoTile
+					label="Active sessions"
+					value={appointmentsLoading ? "—" : activeAppointments.toLocaleString()}
+					subtitle="Confirmed or currently in session"
+					icon={icons.completedSessions}
+					href="/appointments"
+					tone={activeAppointments > 0 ? "success" : "neutral"}
+				/>
+				<BentoTile
+					label="Total earnings"
+					value={appointmentsLoading ? "—" : formatPhp(totalQuotedEarnings)}
+					subtitle="Quoted earnings from loaded appointments"
+					icon={icons.thisMonth}
+					tone={totalQuotedEarnings > 0 ? "success" : "neutral"}
+				/>
+				<BentoTile
+					label="Upcoming sessions"
+					value={appointmentsLoading ? "—" : upcomingSessions.length.toLocaleString()}
+					subtitle="Upcoming active requests"
+					icon={icons.pendingRequests}
+					href="/appointments"
+				/>
+			</div>
 
-				<BentoCell className="lg:col-span-3 lg:col-start-6 lg:row-start-1">
-					<VizBentoTile fillHeight label="This month" icon={icons.thisMonth}>
-						{registryLoading ? (
-							<div
-								className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full"
-								aria-hidden
-							/>
-						) : (
-							<MetricDonutChart
-								value={actsThisMonth}
-								max={monthPeak}
-								color={VIZ_COLORS.violet}
-								centerCaption={
-									registryStats?.currentBookLabel
-										? (registryStats.currentBookLabel.split(" ")[0] ?? "Month")
-										: "Month"
-								}
-							/>
-						)}
-					</VizBentoTile>
-				</BentoCell>
+			<div className="grid gap-4 xl:grid-cols-3">
+				<VizBentoTile
+					fillHeight
+					label="Document type overview"
+					icon={icons.notarialActs}
+					href="/appointments"
+					className="min-h-[250px] xl:aspect-[4/3]"
+				>
+					{appointmentsLoading ? (
+						<div
+							className="bg-muted/40 h-full min-h-[190px] animate-pulse rounded-xl"
+							aria-hidden
+						/>
+					) : (
+						<DocumentTypeOverviewPieChart
+							data={documentTypeOverview.data}
+							total={documentTypeOverview.total}
+							className="h-full"
+						/>
+					)}
+				</VizBentoTile>
 
-				<BentoCell className="lg:col-span-4 lg:col-start-9 lg:row-start-1">
-					<VizBentoTile
-						fillHeight
-						label="SC sync status"
-						icon={icons.pendingScSync}
-						href="/registry"
-					>
-						{registryLoading ? (
-							<div
-								className="bg-muted/40 mx-auto size-[140px] animate-pulse rounded-full"
-								aria-hidden
-							/>
-						) : (
-							<ScSyncDonutChart
-								breakdown={registryStats?.scSyncBreakdown ?? { synced: 0, pending: 0 }}
-							/>
-						)}
-					</VizBentoTile>
-				</BentoCell>
+				<VizBentoTile
+					fillHeight
+					label="Monthly earnings"
+					icon={icons.thisMonth}
+					className="min-h-[250px] xl:aspect-[4/3]"
+				>
+					{appointmentsLoading ? (
+						<div
+							className="bg-muted/40 h-full min-h-[190px] animate-pulse rounded-xl"
+							aria-hidden
+						/>
+					) : (
+						<MonthlyEarningsBarChart data={monthlyEarnings} className="h-full" />
+					)}
+				</VizBentoTile>
 
-				<BentoCell className="lg:col-span-3 lg:col-start-6 lg:row-start-2">
-					<VizBentoTile
-						fillHeight
-						label="Completed sessions"
-						icon={icons.completedSessions}
-						href="/appointments"
-					>
-						{appointmentsLoading ? (
-							<div
-								className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full"
-								aria-hidden
-							/>
-						) : (
-							<MetricDonutChart
-								value={completedSessions}
-								max={appointmentTotal}
-								color={VIZ_COLORS.emerald}
-								centerCaption="ended"
-							/>
-						)}
-					</VizBentoTile>
-				</BentoCell>
-
-				<BentoCell className="lg:col-span-4 lg:col-start-9 lg:row-start-2">
-					<VizBentoTile
-						fillHeight
-						label="Pending requests"
-						icon={icons.pendingRequests}
-						href="/appointments"
-					>
-						{appointmentsLoading ? (
-							<div
-								className="bg-muted/40 mx-auto size-[108px] animate-pulse rounded-full"
-								aria-hidden
-							/>
-						) : (
-							<MetricDonutChart
-								value={pendingRequests}
-								max={Math.max(pendingRequests, appointmentTotal)}
-								color={VIZ_COLORS.amber}
-								centerCaption="waiting"
-							/>
-						)}
-					</VizBentoTile>
-				</BentoCell>
-
-				<BentoCell className="sm:col-span-2 lg:col-span-12 lg:row-start-3">
-					<VizBentoTile
-						fillHeight
-						label="Appointment pipeline"
-						icon={icons.activeAppointments}
-						href="/appointments"
-					>
-						{appointmentsLoading ? (
-							<div className="bg-muted/40 h-[120px] animate-pulse rounded-xl" aria-hidden />
-						) : (
-							<AppointmentPipelineChart statusCounts={appointmentStatusCounts} />
-						)}
-					</VizBentoTile>
-				</BentoCell>
+				<VizBentoTile
+					fillHeight
+					label="Upcoming sessions"
+					icon={icons.pendingRequests}
+					href="/appointments"
+					className="min-h-[250px] xl:aspect-[4/3]"
+				>
+					{appointmentsLoading ? (
+						<div
+							className="bg-muted/40 h-full min-h-[190px] animate-pulse rounded-xl"
+							aria-hidden
+						/>
+					) : upcomingSessions.length > 0 ? (
+						<div className="divide-border/70 flex h-full min-h-0 flex-col divide-y overflow-hidden">
+							{upcomingSessions.map(appointment => (
+								<div key={appointment.id} className="flex items-start gap-3 py-3 first:pt-0">
+									<div className="min-w-0 flex-1">
+										<p className="truncate text-sm font-semibold">{appointment.clientName}</p>
+										<p className="text-muted-foreground truncate text-xs">
+											{NOTARIZATION_TYPE_LABELS[appointment.notarizationType]}
+										</p>
+									</div>
+									<p className="text-muted-foreground shrink-0 text-right text-xs leading-relaxed">
+										{formatSessionTime(appointment.scheduledAt)}
+									</p>
+								</div>
+							))}
+						</div>
+					) : (
+						<div className="text-muted-foreground border-border/60 bg-muted/20 flex h-full min-h-[190px] items-center justify-center rounded-xl border border-dashed px-4 text-center text-xs leading-relaxed">
+							No upcoming sessions
+						</div>
+					)}
+				</VizBentoTile>
 			</div>
 		</section>
 	)
