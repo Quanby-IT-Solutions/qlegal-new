@@ -73,6 +73,7 @@ export function DocumentReviewQuoteDialog({
 	const [quoteAppointmentId, setQuoteAppointmentId] = React.useState<string | null>(null)
 	const [paymentAppointment, setPaymentAppointment] = React.useState<Appointment | null>(null)
 	const [selectedSlot, setSelectedSlot] = React.useState("")
+	const openPaymentInitiallyHandledRef = React.useRef(false)
 
 	const aptQ = useAppointmentQuery(paymentOpen ? (quoteAppointmentId ?? undefined) : undefined)
 
@@ -97,6 +98,7 @@ export function DocumentReviewQuoteDialog({
 			setQuoteAppointmentId(null)
 			setPaymentAppointment(null)
 			setSelectedSlot("")
+			openPaymentInitiallyHandledRef.current = false
 			return
 		}
 		if (request?.id) {
@@ -117,6 +119,8 @@ export function DocumentReviewQuoteDialog({
 
 	React.useEffect(() => {
 		if (!open || !openPaymentInitially || !request || !feeRequired) return
+		if (openPaymentInitiallyHandledRef.current) return
+		openPaymentInitiallyHandledRef.current = true
 		let cancelled = false
 		void (async () => {
 			try {
@@ -139,7 +143,14 @@ export function DocumentReviewQuoteDialog({
 		return () => {
 			cancelled = true
 		}
-	}, [open, openPaymentInitially, request, feeRequired, ensureQuoteAppointment])
+	}, [
+		open,
+		openPaymentInitially,
+		request?.id,
+		request?.quoteAppointmentId,
+		feeRequired,
+		ensureQuoteAppointment,
+	])
 
 	React.useEffect(() => {
 		if (request?.quoteAppointmentId) {
@@ -148,9 +159,12 @@ export function DocumentReviewQuoteDialog({
 	}, [request?.quoteAppointmentId])
 
 	React.useEffect(() => {
-		if (aptQ.data) {
-			setPaymentAppointment(aptQ.data as Appointment)
-		}
+		if (!aptQ.data) return
+		setPaymentAppointment(prev => {
+			const next = aptQ.data as Appointment
+			if (prev?.id === next.id && prev?.status === next.status) return prev
+			return next
+		})
 	}, [aptQ.data])
 
 	const buildAcceptInput = React.useCallback(() => {
@@ -277,15 +291,15 @@ export function DocumentReviewQuoteDialog({
 		)
 	}
 
-	const paymentApt =
-		paymentAppointment ??
-		(quoteAppointmentId && request
-			? ({
-					id: quoteAppointmentId,
-					sessionMode: request.sessionMode,
-					quoteTotalPhp,
-				} as Appointment)
-			: null)
+	const paymentApt = React.useMemo(() => {
+		if (paymentAppointment) return paymentAppointment
+		if (!quoteAppointmentId || !request) return null
+		return {
+			id: quoteAppointmentId,
+			sessionMode: request.sessionMode,
+			quoteTotalPhp,
+		} as Appointment
+	}, [paymentAppointment, quoteAppointmentId, quoteTotalPhp, request?.sessionMode])
 
 	return (
 		<>

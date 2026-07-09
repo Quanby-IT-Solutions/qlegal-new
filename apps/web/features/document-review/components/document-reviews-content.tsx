@@ -94,20 +94,27 @@ export function DocumentReviewsContent() {
 		return requests.filter(r => matchesDocumentReviewDateFilter(r.createdAt, dateFilter))
 	}, [requests, isEnp, dateFilter])
 
-	useBookingQuotePaymentReturnFromAltPayNet(appointmentId => {
-		const match = requests.find(r => r.quoteAppointmentId === appointmentId)
-		if (!match) return
-		if (match.status === "approved") {
-			toast.success("Payment received — quote accepted")
-			setActiveTab("approved")
-			setReviewQuoteTarget(null)
-			setReviewQuoteOpenPayment(false)
-		} else if (match.status === "quote_sent") {
-			setReviewQuoteTarget(match)
-			setReviewQuoteOpenPayment(true)
-			setActiveTab("quote_sent")
-		}
-	})
+	useBookingQuotePaymentReturnFromAltPayNet(
+		React.useCallback(
+			({ appointmentId, status }) => {
+				const match = requests.find(r => r.quoteAppointmentId === appointmentId)
+				if (!match) return
+				if (status.paid || match.status === "approved") {
+					toast.success("Payment received — quote accepted")
+					setActiveTab("approved")
+					setReviewQuoteTarget(null)
+					setReviewQuoteOpenPayment(false)
+					return
+				}
+				if (match.status === "quote_sent" && !status.paid) {
+					setReviewQuoteTarget(match)
+					setReviewQuoteOpenPayment(true)
+					setActiveTab("quote_sent")
+				}
+			},
+			[requests]
+		)
+	)
 
 	React.useEffect(() => {
 		const offOpen = subscribeQlegalEvent("document-review:open", () => {

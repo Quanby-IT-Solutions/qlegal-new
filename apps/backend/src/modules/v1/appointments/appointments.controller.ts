@@ -297,7 +297,8 @@ export class AppointmentsController {
 					qlegal,
 					String(input.id),
 					input.paymentOptionCode,
-					input.syncFromRemote
+					input.syncFromRemote,
+					input.tlpeTransactionId
 				)
 			}
 		)

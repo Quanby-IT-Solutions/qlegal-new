@@ -20,7 +20,8 @@ export function buildVisaSrcDpaTransactionOptions(input: {
 		merchantName: "Q-Legal",
 		paymentOptions: [
 			{
-				dynamicDataType: "CARD_APPLICATION_CRYPTOGRAM_SHORT_FORM",
+				// AUTHENTICATED payloads require LONG_FORM per Visa SRC docs.
+				dynamicDataType: "CARD_APPLICATION_CRYPTOGRAM_LONG_FORM",
 			},
 		],
 	}

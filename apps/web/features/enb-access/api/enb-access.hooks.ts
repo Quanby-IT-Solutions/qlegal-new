@@ -103,8 +103,11 @@ export function useEnbAccessPaymentStatusQuery(
 		enabled: Boolean(requestId) && (options?.enabled ?? true),
 		staleTime: 0,
 		refetchOnWindowFocus: true,
-		refetchInterval: query =>
-			unpaidTlpePaymentPollMs(query.state.data as CtcPaymentStatus | undefined),
+		cancelRefetch: false,
+		refetchInterval: query => {
+			if (query.state.fetchStatus === "fetching") return false
+			return unpaidTlpePaymentPollMs(query.state.data as CtcPaymentStatus | undefined)
+		},
 	})
 }
 
