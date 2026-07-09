@@ -19,6 +19,7 @@ import type {
 
 import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
 import { unpaidTlpePaymentPollMs } from "@/core/lib/tlpe-payment-poll"
+import { resolveTlpeTransactionIdForAppointment } from "@/core/lib/tlpe-transaction-id"
 import { orpc, orpcClient } from "@/services/orpc/client"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
@@ -128,38 +129,61 @@ export function useAcceptBookingQuoteMutation() {
 	})
 }
 
+function bookingQuotePaymentStatusInput(
+	appointmentId: string,
+	opts?: { paymentOptionCode?: string; tlpeTransactionId?: string }
+) {
+	return {
+		id: appointmentId,
+		...(opts?.paymentOptionCode ? { paymentOptionCode: opts.paymentOptionCode } : {}),
+		...(opts?.tlpeTransactionId ? { tlpeTransactionId: opts.tlpeTransactionId } : {}),
+	}
+}
+
+export type BookingQuotePaymentReturnSynced = {
+	appointmentId: string
+	status: BookingQuotePaymentStatus
+}
+
+/** Write payment status into every cached booking-quote payment query for this appointment. */
+export function patchBookingQuotePaymentStatusCache(
+	queryClient: ReturnType<typeof useQueryClient>,
+	appointmentId: string,
+	data: BookingQuotePaymentStatus
+) {
+	queryClient.setQueryData(
+		api.appointment.getBookingQuotePaymentStatus.key({ input: { id: appointmentId } }),
+		data
+	)
+}
+
 export function useBookingQuotePaymentStatusQuery(
 	appointmentId: string | undefined,
-	options?: { enabled?: boolean; paymentOptionCode?: string; syncFromRemote?: boolean }
+	options?: {
+		enabled?: boolean
+		paymentOptionCode?: string
+	}
 ) {
 	const paymentOptionCode = options?.paymentOptionCode?.trim() || undefined
-	const syncFromRemote = options?.syncFromRemote
+	const input = bookingQuotePaymentStatusInput(appointmentId ?? "__skip__", { paymentOptionCode })
 	return useQuery({
-		...api.appointment.getBookingQuotePaymentStatus.queryOptions({
-			input: {
-				id: appointmentId ?? "__skip__",
-				...(paymentOptionCode ? { paymentOptionCode } : {}),
-				...(syncFromRemote ? { syncFromRemote: true } : {}),
-			},
-		}),
-		queryKey: api.appointment.getBookingQuotePaymentStatus.key({
-			input: {
-				id: appointmentId ?? "__skip__",
-				...(paymentOptionCode ? { paymentOptionCode } : {}),
-				...(syncFromRemote ? { syncFromRemote: true } : {}),
-			},
-		}),
+		...api.appointment.getBookingQuotePaymentStatus.queryOptions({ input }),
+		queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input }),
 		enabled: Boolean(appointmentId) && options?.enabled !== false,
 		staleTime: 0,
 		refetchOnWindowFocus: true,
-		refetchInterval: query =>
-			unpaidTlpePaymentPollMs(query.state.data as BookingQuotePaymentStatus | undefined),
+		// Let the in-flight TLPE /sync finish — fast polls were cancelling it before DB capture.
+		cancelRefetch: false,
+		refetchInterval: query => {
+			if (query.state.fetchStatus === "fetching") return false
+			return unpaidTlpePaymentPollMs(query.state.data as BookingQuotePaymentStatus | undefined)
+		},
 	})
 }
 
 /** After AltPayNet redirects back with ?payment=return&appointmentId=… */
 export function useBookingQuotePaymentReturnFromAltPayNet(
-	onSynced?: (appointmentId: string) => void,
+	onSynced?: (synced: BookingQuotePaymentReturnSynced) => void,
 	returnPath = "/find-notary"
 ) {
 	const queryClient = useQueryClient()
@@ -172,19 +196,20 @@ export function useBookingQuotePaymentReturnFromAltPayNet(
 	const refetch = React.useCallback(async () => {
 		const appointmentId = new URLSearchParams(window.location.search).get("appointmentId")?.trim()
 		if (!appointmentId) return
-		await queryClient.fetchQuery({
-			...api.appointment.getBookingQuotePaymentStatus.queryOptions({
-				input: { id: appointmentId, syncFromRemote: true },
-			}),
+		const tlpeTransactionId = resolveTlpeTransactionIdForAppointment(appointmentId)
+		const input = bookingQuotePaymentStatusInput(appointmentId, {
+			...(tlpeTransactionId ? { tlpeTransactionId } : {}),
 		})
-		await queryClient.invalidateQueries({
-			queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input: { id: appointmentId } }),
-		})
+		const data = (await queryClient.fetchQuery({
+			...api.appointment.getBookingQuotePaymentStatus.queryOptions({ input }),
+		})) as BookingQuotePaymentStatus
+		patchBookingQuotePaymentStatusCache(queryClient, appointmentId, data)
 		await queryClient.invalidateQueries({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 		})
 		await queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
-		onSyncedRef.current?.(appointmentId)
+		await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
+		onSyncedRef.current?.({ appointmentId, status: data })
 	}, [queryClient])
 
 	useTlpePaymentReturnRefetch(refetch, returnPath)

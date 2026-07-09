@@ -8,14 +8,19 @@ export interface TlpeIntentSyncInput {
 	intentId: string
 	externalId?: string | null
 	metadata?: unknown
+	transactionIdHint?: string | null
 	log: Logger
 	logLabel: string
 	/** Skip per-intent cooldown (e.g. immediately after AltPayNet redirect). */
 	force?: boolean
 }
 
-/** Poll TLPE /sync for a payment intent, with per-intent throttling. */
-export async function trySyncPaymentIntentFromTlpe(
+const inflightSyncByIntent = new Map<
+	string,
+	Promise<{ paid: true; transactionId: string } | null>
+>()
+
+async function runTlpeIntentSync(
 	input: TlpeIntentSyncInput
 ): Promise<{ paid: true; transactionId: string } | null> {
 	if (!input.force && !tlpeSyncThrottle.canSync(input.intentId)) return null
@@ -24,6 +29,7 @@ export async function trySyncPaymentIntentFromTlpe(
 		externalId: input.externalId,
 		intentId: input.intentId,
 		metadata: input.metadata,
+		transactionIdHint: input.transactionIdHint,
 	})
 	if (!transactionIds.length) return null
 
@@ -31,7 +37,7 @@ export async function trySyncPaymentIntentFromTlpe(
 		try {
 			const remote = await syncTlpePayment(transactionId)
 			if (!remote.paid) {
-				tlpeSyncThrottle.recordAttempt(input.intentId)
+				// Keep polling while checkout is in-flight; only backoff on transport/API errors.
 				return null
 			}
 			tlpeSyncThrottle.clear(input.intentId)
@@ -47,4 +53,20 @@ export async function trySyncPaymentIntentFromTlpe(
 	}
 
 	return null
+}
+
+/** Poll TLPE /sync for a payment intent, with per-intent throttling. */
+export async function trySyncPaymentIntentFromTlpe(
+	input: TlpeIntentSyncInput
+): Promise<{ paid: true; transactionId: string } | null> {
+	const inflight = inflightSyncByIntent.get(input.intentId)
+	if (inflight) return inflight
+
+	const work = runTlpeIntentSync(input).finally(() => {
+		if (inflightSyncByIntent.get(input.intentId) === work) {
+			inflightSyncByIntent.delete(input.intentId)
+		}
+	})
+	inflightSyncByIntent.set(input.intentId, work)
+	return work
 }

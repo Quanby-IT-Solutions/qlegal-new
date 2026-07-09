@@ -101,11 +101,13 @@ export function useMeetingPaymentStatusQuery(
 		enabled: Boolean(appointmentId) && options?.enabled !== false,
 		staleTime: 0,
 		refetchOnWindowFocus: true,
+		cancelRefetch: false,
 		refetchInterval: query => {
+			if (query.state.fetchStatus === "fetching") return false
 			const data = query.state.data as MeetingPaymentStatus | undefined
 			if (!data?.required || data.paid) return false
 			const hasActiveCheckout = Boolean(data.checkoutUrl?.trim() || data.qrCode?.trim())
-			return hasActiveCheckout ? 1_500 : 2_000
+			return hasActiveCheckout ? 15_000 : 8_000
 		},
 	})
 }

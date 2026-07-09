@@ -310,6 +310,8 @@ export const MeetingPaymentStatusSchema = z.object({
 	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
 	/** True when dev payment simulation (skip real charge) is available for REN session fees. */
 	devSimulateEnabled: z.boolean().optional(),
+	/** True while TLPE /sync runs in the background (status response is not blocked). */
+	remoteSyncPending: z.boolean().optional(),
 })
 
 export const CreateMeetingPaymentResultSchema = MeetingPaymentStatusSchema.extend({
@@ -384,7 +386,9 @@ export const AcceptBookingQuoteSchema = AppointmentIdSchema.extend({
 export const GetBookingQuotePaymentStatusInputSchema = AppointmentIdSchema.extend({
 	paymentOptionCode: z.string().min(1).optional(),
 	/** Bypass TLPE sync throttle after AltPayNet browser return. */
-	syncFromRemote: z.boolean().optional(),
+	syncFromRemote: z.coerce.boolean().optional(),
+	/** TLPE gateway transaction id from hosted checkout return URL. */
+	tlpeTransactionId: z.string().min(1).optional(),
 })
 
 export const CreateBookingQuotePaymentInputSchema = AppointmentIdSchema.extend({
