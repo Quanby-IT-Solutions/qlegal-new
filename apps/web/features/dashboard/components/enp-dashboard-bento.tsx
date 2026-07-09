@@ -4,25 +4,17 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useQueries } from "@tanstack/react-query"
 
-import type {
-	Appointment,
-	AppointmentBookedDocumentType,
-	AppointmentStatusCounts,
-} from "@repo/contracts"
+import type { Appointment, AppointmentStatusCounts } from "@repo/contracts"
 
 import { Card, CardContent, CardHeader } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
-import { orpc } from "@/services/orpc/client"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
+import { buildAppointmentTitleOverview } from "@/features/dashboard/lib/appointment-title-overview"
 
 import { DocumentTypeOverviewPieChart, MonthlyEarningsBarChart } from "./enp-activity-charts"
 
 const DOCUMENT_TYPE_COLORS = ["#8b5cf6", "#10b981", "#f59e0b", "#38bdf8", "#f472b6"] as const
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
-const api = orpc as any
 
 type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
 type StatTone = "success" | "warning" | "neutral"
@@ -325,15 +317,6 @@ export function EnpActivityBento({
 	}
 }) {
 	const [nowMs] = React.useState(() => Date.now())
-	const bookedDocumentTypeQueries = useQueries({
-		queries: appointments.map(appointment => ({
-			...api.appointment.listBookedDocumentTypes.queryOptions({
-				input: { id: appointment.id },
-			}),
-			enabled: !appointmentsLoading,
-			staleTime: 60 * 1000,
-		})),
-	})
 	const appointmentTotal = appointmentStatusCounts?.all ?? appointments.length
 	const quotedAppointments = appointments.filter(
 		appointment =>
@@ -357,28 +340,7 @@ export function EnpActivityBento({
 		)
 		.slice(0, 4)
 
-	const documentTypeLoading = bookedDocumentTypeQueries.some(query => query.isPending)
-	const documentTypeCounts = new Map<string, { label: string; value: number }>()
-	for (const query of bookedDocumentTypeQueries) {
-		const bookedTypes = (query.data ?? []) as AppointmentBookedDocumentType[]
-		for (const type of bookedTypes) {
-			const key = type.name.trim().toLowerCase()
-			const current = documentTypeCounts.get(key)
-			documentTypeCounts.set(key, {
-				label: current?.label ?? type.name.trim(),
-				value: (current?.value ?? 0) + 1,
-			})
-		}
-	}
-	const documentTypeData = [...documentTypeCounts.entries()]
-		.map(([key, item]) => ({ key, label: item.label, value: item.value }))
-		.sort((left, right) => right.value - left.value || left.label.localeCompare(right.label))
-		.slice(0, 5)
-		.map((item, index) => ({
-			...item,
-			color: DOCUMENT_TYPE_COLORS[index] ?? DOCUMENT_TYPE_COLORS[0],
-		}))
-	const documentTypeTotal = documentTypeData.reduce((sum, item) => sum + item.value, 0)
+	const documentTypeOverview = buildAppointmentTitleOverview(appointments, DOCUMENT_TYPE_COLORS)
 
 	const monthFormatter = new Intl.DateTimeFormat("en-US", { month: "short" })
 	const monthlyEarnings = Array.from({ length: 6 }, (_, offset) => {
@@ -449,15 +411,15 @@ export function EnpActivityBento({
 					href="/appointments"
 					className="min-h-[250px] xl:aspect-[4/3]"
 				>
-					{appointmentsLoading || documentTypeLoading ? (
+					{appointmentsLoading ? (
 						<div
 							className="bg-muted/40 h-full min-h-[190px] animate-pulse rounded-xl"
 							aria-hidden
 						/>
 					) : (
 						<DocumentTypeOverviewPieChart
-							data={documentTypeData}
-							total={documentTypeTotal}
+							data={documentTypeOverview.data}
+							total={documentTypeOverview.total}
 							className="h-full"
 						/>
 					)}
