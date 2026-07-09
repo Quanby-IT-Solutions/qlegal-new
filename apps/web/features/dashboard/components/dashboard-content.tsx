@@ -4,7 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import {
-	Award04FreeIcons,
+	ArrowRight01FreeIcons,
 	Calendar03FreeIcons,
 	CalendarUserFreeIcons,
 	CheckmarkCircleFreeIcons,
@@ -16,6 +16,8 @@ import {
 	MedalFreeIcons,
 	Message01FreeIcons,
 	Refresh01FreeIcons,
+	SecurityCheckFreeIcons,
+	Shield01FreeIcons,
 	SignatureFreeIcons,
 	StampFreeIcons,
 	TaskDoneFreeIcons,
@@ -36,6 +38,7 @@ import type {
 } from "@repo/contracts"
 
 import { ErrorState } from "@/core/components/shared-states"
+import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
 	Card,
@@ -54,14 +57,14 @@ import {
 	useMaintenanceNoticesQuery,
 } from "@/features/dashboard/api/dashboard.hooks"
 import { ClientActivityBento } from "@/features/dashboard/components/client-dashboard-bento"
-import { DocumentVerifierCard } from "@/features/dashboard/components/document-verifier-card"
 import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-certificate-view-modal"
 import {
 	EnpAccountStatusBento,
 	EnpActivityBento,
+	VizBentoTile,
 } from "@/features/dashboard/components/enp-dashboard-bento"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
-import { IdentityVerificationSection } from "@/features/dashboard/components/identity-verification-section"
+import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { useMyEnpCommissionApplicationsQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
 import { CommissionSummaryHearingNotice } from "@/features/enp-commission-application/components/commission-summary-hearing-notice"
 import {
@@ -166,6 +169,47 @@ function kycCopy(status: UserProfile["identityStatus"]): { title: string; subtit
 	}
 }
 
+function identityStatusLabel(status: UserProfile["identityStatus"]): string {
+	switch (status) {
+		case "verified":
+			return "Verified"
+		case "pending":
+			return "Under review"
+		case "rejected":
+			return "Declined"
+		case "expired":
+			return "Expired"
+		default:
+			return "Not verified"
+	}
+}
+
+function identityStatusTone(
+	status: UserProfile["identityStatus"]
+): "default" | "secondary" | "destructive" | "outline" {
+	switch (status) {
+		case "verified":
+			return "default"
+		case "pending":
+			return "secondary"
+		case "rejected":
+		case "expired":
+			return "destructive"
+		default:
+			return "outline"
+	}
+}
+
+function identitySteps(profile: UserProfile) {
+	const verified = profile.identityStatus === "verified"
+	const pending = profile.identityStatus === "pending"
+	return [
+		{ label: "Liveness check", done: verified || pending },
+		{ label: "Government ID upload", done: verified || pending },
+		{ label: "Identity verification", done: verified },
+	]
+}
+
 function certificationCopy(status: UserProfile["certificateStatus"]): {
 	title: string
 	subtitle: string
@@ -240,6 +284,44 @@ function CardTitleWithIcon({ icon, children }: { icon: HugeIcon; children: React
 			</span>
 			<CardTitle className="text-base">{children}</CardTitle>
 		</div>
+	)
+}
+
+function NotarizationServiceRow({
+	href,
+	external = false,
+	icon,
+	title,
+	description,
+}: {
+	href: Route
+	external?: boolean
+	icon: HugeIcon
+	title: string
+	description: string
+}) {
+	return (
+		<Link
+			href={href}
+			target={external ? "_blank" : undefined}
+			rel={external ? "noopener noreferrer" : undefined}
+			className="border-border/70 hover:border-primary/30 hover:bg-muted/40 group flex min-w-0 items-center gap-3 rounded-lg border p-3 transition-colors"
+		>
+			<span className="bg-primary/10 text-primary inline-flex size-9 shrink-0 items-center justify-center rounded-lg">
+				<HugeiconsIcon icon={icon} className="size-[18px]" strokeWidth={2} />
+			</span>
+			<span className="min-w-0 flex-1">
+				<span className="block truncate text-sm font-semibold">{title}</span>
+				<span className="text-muted-foreground line-clamp-2 text-xs leading-relaxed">
+					{description}
+				</span>
+			</span>
+			<HugeiconsIcon
+				icon={ArrowRight01FreeIcons}
+				className="text-muted-foreground group-hover:text-primary size-4 shrink-0 transition-colors"
+				strokeWidth={2}
+			/>
+		</Link>
 	)
 }
 
@@ -494,132 +576,184 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 				</Card>
 			) : null}
 
-			{/* Certificate */}
-			<Card className="border-border shadow-sm">
-				<CardHeader>
-					<CardTitleWithIcon icon={LicenseFreeIcons}>
-						{lmsEnabled ? "Your QLearn Certificate" : "Your Certificate"}
-					</CardTitleWithIcon>
-					{lmsEnabled ? (
-						<CardDescription className="pl-[42px]">
-							Issued by QLearn after you pass the Final Quiz on{" "}
-							<strong>Mastering Quanby Legal</strong>.
-						</CardDescription>
-					) : null}
-				</CardHeader>
-				<CardContent className="space-y-4">
-					<div className="bg-muted/40 border-border/60 rounded-md border px-3 py-2.5 font-mono text-sm break-all">
-						{certId}
-					</div>
-					{qlearnCert ? (
-						<p className="text-muted-foreground text-sm">
-							Issued {new Date(qlearnCert.issuedAt).toLocaleDateString()} ·{" "}
-							{qlearnCert.certificateNumber}
-						</p>
-					) : lmsEnabled && !qlearnCertQ.isLoading && !qlearnCertQ.isFetching ? (
-						<p className="text-muted-foreground text-sm">
-							Certificate not available yet. Finish the Final Quiz on QLearn, then click Refresh.
-						</p>
-					) : null}
-					<div className="flex flex-wrap gap-2">
-						<Button
-							type="button"
-							size="lg"
-							disabled={certificateViewDisabled}
-							onClick={() => setCertificateModalOpen(true)}
-						>
-							<HugeiconsIcon icon={ViewFreeIcons} className="mr-2 size-4" strokeWidth={2} />
-							View Certificate
-						</Button>
-						<Button
-							type="button"
-							variant="outline"
-							size="lg"
-							disabled={certificateViewDisabled}
-							onClick={onDownloadCertificate}
-						>
-							<HugeiconsIcon icon={Download04FreeIcons} className="mr-2 size-4" strokeWidth={2} />
-							Download Certificate
-						</Button>
-						{lmsEnabled ? (
-							<Link
-								href={resolveQlearnStudentCertificateViewUrl(qlearnCert?.verifyUrl)}
-								target="_blank"
-								rel="noopener noreferrer"
-								className={buttonVariants({ variant: "outline", size: "lg" })}
-							>
-								View on QLearn
-							</Link>
-						) : null}
-						{lmsEnabled ? (
-							<Button
-								type="button"
-								variant="outline"
-								size="lg"
-								disabled={syncFromQlearn.isPending}
-								onClick={onRefreshQlearnCertificate}
-							>
-								<HugeiconsIcon icon={Refresh01FreeIcons} className="mr-2 size-4" strokeWidth={2} />
-								{syncFromQlearn.isPending ? "Refreshing…" : "Refresh"}
-							</Button>
-						) : null}
-						{qlearnCert?.publicVerifyUrl ? (
-							<Link
-								href={qlearnCert.publicVerifyUrl}
-								target="_blank"
-								rel="noopener noreferrer"
-								className={buttonVariants({ variant: "outline", size: "lg" })}
-							>
-								Verify certificate
-							</Link>
-						) : null}
-					</div>
-					<EnpCertificateViewModal
-						open={certificateModalOpen}
-						onOpenChange={setCertificateModalOpen}
-						certificateId={certId}
-						pdfDownloadUrl={certificatePdfUrl}
-						viewOnQlearnUrl={qlearnViewUrl}
-					/>
-				</CardContent>
-			</Card>
-
-			<IdentityVerificationSection profile={profile} />
-
-			{/* Notarization Services */}
 			<section className="space-y-3">
-				<div className="text-muted-foreground flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
-					<HugeiconsIcon icon={StampFreeIcons} className="size-4" strokeWidth={2} />
-					Notarization Services
-				</div>
-				<div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-					<Card className="border-border shadow-sm">
-						<CardHeader>
-							<CardTitleWithIcon icon={CalendarUserFreeIcons}>
-								Manage Appointments
-							</CardTitleWithIcon>
-							<CardDescription className="pl-[42px]">{pendingLabel}</CardDescription>
-						</CardHeader>
-						<CardContent>
-							<Link href="/appointments" className={buttonVariants({ variant: "outline" })}>
-								Manage Requests
-							</Link>
-						</CardContent>
-					</Card>
-					<Card className="border-border shadow-sm">
-						<CardHeader>
-							<CardTitleWithIcon icon={SignatureFreeIcons}>QuickSign</CardTitleWithIcon>
-							<CardDescription className="text-muted-foreground pl-[42px] leading-relaxed">
-								Upload and send for signing in minutes — no live meeting required.
-							</CardDescription>
-						</CardHeader>
-						<CardContent>
-							<Link href="/quicksign" className={buttonVariants()}>
-								Start QuickSign
-							</Link>
-						</CardContent>
-					</Card>
-					<DocumentVerifierCard />
+				<div className="grid gap-4 xl:grid-cols-3">
+					<VizBentoTile
+						fillHeight
+						label={lmsEnabled ? "Your QLearn Certificate" : "Your Certificate"}
+						icon={LicenseFreeIcons}
+						className="min-h-[250px] xl:aspect-[4/3]"
+					>
+						<div className="flex h-full min-h-0 flex-col gap-4">
+							<div className="bg-muted/40 border-border/60 rounded-md border px-3 py-2.5 font-mono text-sm break-all">
+								{certId}
+							</div>
+							{qlearnCert ? (
+								<p className="text-muted-foreground text-sm leading-relaxed">
+									Issued {new Date(qlearnCert.issuedAt).toLocaleDateString()} ·{" "}
+									{qlearnCert.certificateNumber}
+								</p>
+							) : lmsEnabled && !qlearnCertQ.isLoading && !qlearnCertQ.isFetching ? (
+								<p className="text-muted-foreground text-sm leading-relaxed">
+									Certificate not available yet. Finish the Final Quiz on QLearn, then click
+									Refresh.
+								</p>
+							) : lmsEnabled ? (
+								<p className="text-muted-foreground text-sm leading-relaxed">
+									Issued by QLearn after you pass the Final Quiz on{" "}
+									<strong>Mastering Quanby Legal</strong>.
+								</p>
+							) : null}
+							<div className="mt-auto grid gap-2">
+								<Button
+									type="button"
+									size="sm"
+									disabled={certificateViewDisabled}
+									onClick={() => setCertificateModalOpen(true)}
+									className="w-full"
+								>
+									<HugeiconsIcon icon={ViewFreeIcons} className="mr-2 size-4" strokeWidth={2} />
+									View
+								</Button>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									disabled={certificateViewDisabled}
+									onClick={onDownloadCertificate}
+									className="w-full"
+								>
+									<HugeiconsIcon
+										icon={Download04FreeIcons}
+										className="mr-2 size-4"
+										strokeWidth={2}
+									/>
+									Download
+								</Button>
+								{lmsEnabled || qlearnCert?.publicVerifyUrl ? (
+									<div className="flex flex-wrap gap-2">
+										{lmsEnabled ? (
+											<Link
+												href={resolveQlearnStudentCertificateViewUrl(qlearnCert?.verifyUrl)}
+												target="_blank"
+												rel="noopener noreferrer"
+												className={buttonVariants({ variant: "outline", size: "sm" })}
+											>
+												QLearn
+											</Link>
+										) : null}
+										{lmsEnabled ? (
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												disabled={syncFromQlearn.isPending}
+												onClick={onRefreshQlearnCertificate}
+											>
+												<HugeiconsIcon
+													icon={Refresh01FreeIcons}
+													className="mr-2 size-4"
+													strokeWidth={2}
+												/>
+												{syncFromQlearn.isPending ? "Refreshing" : "Refresh"}
+											</Button>
+										) : null}
+										{qlearnCert?.publicVerifyUrl ? (
+											<Link
+												href={qlearnCert.publicVerifyUrl}
+												target="_blank"
+												rel="noopener noreferrer"
+												className={buttonVariants({ variant: "outline", size: "sm" })}
+											>
+												Verify
+											</Link>
+										) : null}
+									</div>
+								) : null}
+							</div>
+							<EnpCertificateViewModal
+								open={certificateModalOpen}
+								onOpenChange={setCertificateModalOpen}
+								certificateId={certId}
+								pdfDownloadUrl={certificatePdfUrl}
+								viewOnQlearnUrl={qlearnViewUrl}
+							/>
+						</div>
+					</VizBentoTile>
+
+					<VizBentoTile
+						fillHeight
+						label="Identity verification"
+						icon={Shield01FreeIcons}
+						href={profilePath(profile.role, { focus: "kyc" })}
+						className="min-h-[250px] xl:aspect-[4/3]"
+					>
+						<div className="flex h-full min-h-0 flex-col gap-4">
+							<div className="flex flex-wrap items-center gap-2">
+								<Badge variant={identityStatusTone(profile.identityStatus)}>
+									{identityStatusLabel(profile.identityStatus)}
+								</Badge>
+								{profile.identityStatus === "verified" ? (
+									<Badge variant="outline">
+										{profile.identityVerificationValidityDays}-day reverification window
+									</Badge>
+								) : null}
+							</div>
+							<p className="text-muted-foreground text-sm leading-relaxed">
+								{profile.identityStatus === "verified"
+									? "Your identity is verified. You can perform electronic notarization and manage your ENP practice on qLegal."
+									: "Complete liveness check and upload a valid government ID to unlock notarization and registry features."}
+							</p>
+							<ul className="divide-border/70 mt-auto divide-y rounded-lg border">
+								{identitySteps(profile).map(step => (
+									<li
+										key={step.label}
+										className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"
+									>
+										<span className="text-muted-foreground truncate">{step.label}</span>
+										<span
+											className={
+												step.done
+													? "shrink-0 font-medium text-emerald-600 dark:text-emerald-400"
+													: "shrink-0 font-medium text-amber-600 dark:text-amber-400"
+											}
+										>
+											{step.done ? "Complete" : "Pending"}
+										</span>
+									</li>
+								))}
+							</ul>
+						</div>
+					</VizBentoTile>
+
+					<VizBentoTile
+						fillHeight
+						label="Notarization services"
+						icon={StampFreeIcons}
+						className="min-h-[250px] xl:aspect-[4/3]"
+					>
+						<div className="flex h-full min-h-0 flex-col gap-3">
+							<NotarizationServiceRow
+								href="/appointments"
+								icon={CalendarUserFreeIcons}
+								title="Manage appointments"
+								description={pendingLabel}
+							/>
+							<NotarizationServiceRow
+								href="/quicksign"
+								icon={SignatureFreeIcons}
+								title="QuickSign"
+								description="Upload and send for signing in minutes."
+							/>
+							<NotarizationServiceRow
+								href={verifyDocumentPageHref({}) as Route}
+								external
+								icon={SecurityCheckFreeIcons}
+								title="Document verifier"
+								description="Confirm a notarized PDF is authentic."
+							/>
+						</div>
+					</VizBentoTile>
 				</div>
 			</section>
 		</div>
@@ -641,62 +775,10 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 			<ClientActivityBento
 				profile={profile}
 				appointments={appointments}
+				appointmentStatusCounts={appointmentList?.statusCounts}
 				savedPaymentCredit={appointmentList?.savedPaymentCredit}
 				appointmentsLoading={apptQ.isPending}
 			/>
-
-			{/* Quick actions */}
-			<section className="space-y-3">
-				<div className="text-muted-foreground flex items-center gap-2 text-sm font-semibold tracking-wide uppercase">
-					<HugeiconsIcon icon={CheckmarkCircleFreeIcons} className="size-4" strokeWidth={2} />
-					Quick actions
-				</div>
-				<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-					<Card className="border-border shadow-sm">
-						<CardHeader>
-							<CardTitleWithIcon icon={CalendarUserFreeIcons}>Appointments</CardTitleWithIcon>
-							<CardDescription className="pl-[42px]">
-								View, schedule, and join your notary sessions.
-							</CardDescription>
-						</CardHeader>
-						<CardContent>
-							<Link href="/appointments" className={buttonVariants({ variant: "outline" })}>
-								Open appointments
-							</Link>
-						</CardContent>
-					</Card>
-					<Card className="border-border shadow-sm">
-						<CardHeader>
-							<CardTitleWithIcon icon={Message01FreeIcons}>Messages</CardTitleWithIcon>
-							<CardDescription className="pl-[42px]">
-								Talk to your notary and follow up on documents.
-							</CardDescription>
-						</CardHeader>
-						<CardContent>
-							<Link href="/messages" className={buttonVariants({ variant: "outline" })}>
-								Open messages
-							</Link>
-						</CardContent>
-					</Card>
-					<Card className="border-border shadow-sm">
-						<CardHeader>
-							<CardTitleWithIcon icon={Award04FreeIcons}>Profile</CardTitleWithIcon>
-							<CardDescription className="pl-[42px]">
-								Update your personal info and verification details.
-							</CardDescription>
-						</CardHeader>
-						<CardContent>
-							<Link
-								href={profilePath(profile.role)}
-								className={buttonVariants({ variant: "outline" })}
-							>
-								Open profile
-							</Link>
-						</CardContent>
-					</Card>
-					<DocumentVerifierCard />
-				</div>
-			</section>
 		</div>
 	)
 }
