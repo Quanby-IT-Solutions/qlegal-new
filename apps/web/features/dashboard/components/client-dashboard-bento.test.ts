@@ -9,6 +9,12 @@ const clientBentoSource = readFileSync(
 )
 
 describe("Client dashboard responsive layout", () => {
+	it("does not wrap action item links in a linked tile", () => {
+		expect(clientBentoSource).not.toContain(
+			'fillHeight\n\t\t\t\t\t\tlabel="Action required"\n\t\t\t\t\t\ticon={Message01FreeIcons}\n\t\t\t\t\t\thref="/appointments"'
+		)
+	})
+
 	it("lets the large overview cards grow instead of clipping content in square cells", () => {
 		expect(clientBentoSource.match(/min-h-\[360px\]/g)).toHaveLength(3)
 		expect(clientBentoSource).not.toContain("min-h-[250px] xl:aspect-[4/3]")
