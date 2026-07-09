@@ -1,5 +1,5 @@
-import { cn } from "@/core/lib/utils"
 import { splitLinkifiedText } from "@/core/lib/linkify-text"
+import { cn } from "@/core/lib/utils"
 
 export function LinkifiedText({
 	text,
@@ -21,7 +21,7 @@ export function LinkifiedText({
 						href={segment.href}
 						target="_blank"
 						rel="noopener noreferrer"
-						className={cn("underline underline-offset-2 break-all hover:opacity-80", linkClassName)}
+						className={cn("break-all underline underline-offset-2 hover:opacity-80", linkClassName)}
 						onClick={event => event.stopPropagation()}
 					>
 						{segment.value}
