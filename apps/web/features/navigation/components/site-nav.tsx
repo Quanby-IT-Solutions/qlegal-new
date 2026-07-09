@@ -25,7 +25,7 @@ import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-sh
 import { HeaderExpiryWarningIndicator } from "@/features/navigation/components/header-expiry-warnings"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import { useNavigationLayout } from "@/features/navigation/context/navigation-layout-provider"
-import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layout-preference"
+import { isMeetingSessionPath, isMessagesPath } from "@/features/navigation/lib/navigation-layout-preference"
 import {
 	getNavItemsByRole,
 	isNavItemActive,
@@ -284,6 +284,7 @@ export function SiteNav({
 	const { layout: navigationLayout } = useNavigationLayout()
 	const isEnpRole = activeRole === "enp" || activeRole === "attorney_enp"
 	const isClientRole = activeRole === "client"
+	const fullBleedContent = isMessagesPath(pathname)
 
 	if (isMeetingSessionPath(pathname)) {
 		return (
@@ -791,14 +792,22 @@ export function SiteNav({
 			</div>
 
 			{/* Main Content Area — avoid AnimatePresence mode="wait" (blocks Next.js route transitions) */}
-			<main className="flex flex-1 flex-col">
-				<div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+			<main className={cn("flex flex-1 flex-col", fullBleedContent && "min-h-0 overflow-hidden")}>
+				<div
+					className={cn(
+						fullBleedContent
+							? "flex h-[calc(100dvh-4rem)] min-h-0 flex-1 flex-col overflow-hidden"
+							: "mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8"
+					)}
+				>
 					<motion.div
 						key={pathname}
 						initial={{ opacity: 0, y: 6 }}
 						animate={{ opacity: 1, y: 0 }}
 						transition={{ duration: 0.15, ease: "easeOut" }}
-						className="space-y-8"
+						className={cn(
+							fullBleedContent ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "space-y-8"
+						)}
 					>
 						{children}
 					</motion.div>
