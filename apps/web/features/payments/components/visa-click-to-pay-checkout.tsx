@@ -11,7 +11,6 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { env } from "@/env"
 import {
 	useCompleteVisaSrcPaymentMutation,
 	useCreateBookingQuotePaymentMutation,
@@ -23,6 +22,7 @@ import {
 	useVisaSrcPrepareProfileMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { VISA_CLICK_TO_PAY_CODE } from "@/features/payments/lib/visa-click-to-pay-brand"
+import { env } from "@/env"
 
 interface VisaClickToPayCheckoutProps {
 	appointmentId: string
@@ -38,8 +38,11 @@ type VisaSdkAdapter = new () => {
 	checkout: (input: Record<string, unknown>) => Promise<Record<string, unknown>>
 }
 
-async function loadVisaClickToPaySdk(opts: { sandbox: boolean }): Promise<{ vSrc: InstanceType<VisaSdkAdapter> }> {
-	const existing = (window as unknown as { vAdapters?: { VisaSRCI?: VisaSdkAdapter } }).vAdapters?.VisaSRCI
+async function loadVisaClickToPaySdk(opts: {
+	sandbox: boolean
+}): Promise<{ vSrc: InstanceType<VisaSdkAdapter> }> {
+	const existing = (window as unknown as { vAdapters?: { VisaSRCI?: VisaSdkAdapter } }).vAdapters
+		?.VisaSRCI
 	if (existing) return { vSrc: new existing() }
 
 	const src = opts.sandbox
@@ -55,7 +58,8 @@ async function loadVisaClickToPaySdk(opts: { sandbox: boolean }): Promise<{ vSrc
 		document.head.appendChild(tag)
 	})
 
-	const adapter = (window as unknown as { vAdapters?: { VisaSRCI?: VisaSdkAdapter } }).vAdapters?.VisaSRCI
+	const adapter = (window as unknown as { vAdapters?: { VisaSRCI?: VisaSdkAdapter } }).vAdapters
+		?.VisaSRCI
 	if (!adapter) throw new Error("Visa Click to Pay SDK loaded but adapter was not found")
 	return { vSrc: new adapter() }
 }
@@ -515,14 +519,14 @@ export function VisaClickToPayCheckout({
 			</p>
 			{!bootstrap?.liveApi ? (
 				<p className="text-muted-foreground text-xs leading-relaxed">
-					For local simulation, we can simulate approvals, but Visa will not send verification codes. Use
-					“Enter card” to test the UI, or configure Visa SRC credentials to enable real saved-card OTP
-					flows.
+					For local simulation, we can simulate approvals, but Visa will not send verification
+					codes. Use “Enter card” to test the UI, or configure Visa SRC credentials to enable real
+					saved-card OTP flows.
 				</p>
 			) : null}
 
 			{shouldUseSdk ? (
-				<div className="space-y-2 rounded-md border border-foreground/10 bg-muted/20 p-3">
+				<div className="border-foreground/10 bg-muted/20 space-y-2 rounded-md border p-3">
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						Visa-recommended flow: use the Visa Click to Pay JavaScript SDK so card entry and
 						authentication happen in a Visa-hosted UI (DCF) via popup/iframe.

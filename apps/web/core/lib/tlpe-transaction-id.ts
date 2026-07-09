@@ -1,7 +1,9 @@
 const TLPE_CHECKOUT_STORAGE_PREFIX = "qlegal:tlpe-checkout:"
 
 /** Parse TLPE gateway id from hosted checkout or status URLs. */
-export function extractTlpeTransactionIdFromHostedUrl(url: string | null | undefined): string | null {
+export function extractTlpeTransactionIdFromHostedUrl(
+	url: string | null | undefined
+): string | null {
 	const raw = url?.trim()
 	if (!raw) return null
 	try {
@@ -41,7 +43,9 @@ export function storeTlpeCheckoutTransactionId(
 
 export function readStoredTlpeCheckoutTransactionId(appointmentId: string): string | undefined {
 	if (typeof window === "undefined") return undefined
-	return sessionStorage.getItem(`${TLPE_CHECKOUT_STORAGE_PREFIX}${appointmentId}`)?.trim() || undefined
+	return (
+		sessionStorage.getItem(`${TLPE_CHECKOUT_STORAGE_PREFIX}${appointmentId}`)?.trim() || undefined
+	)
 }
 
 export function clearStoredTlpeCheckoutTransactionId(appointmentId: string): void {
