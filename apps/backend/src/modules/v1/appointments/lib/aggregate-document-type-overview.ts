@@ -67,7 +67,11 @@ export function resolveMeetingDocumentTypeLabel(
 	singleBookedTypeByAppointment: ReadonlyMap<string, string>,
 	enpCustomInstrumentNames: ReadonlySet<string> = new Set()
 ): string | null {
-	return resolveAppointmentInstrumentLabel([row], singleBookedTypeByAppointment, enpCustomInstrumentNames)
+	return resolveAppointmentInstrumentLabel(
+		[row],
+		singleBookedTypeByAppointment,
+		enpCustomInstrumentNames
+	)
 }
 
 export function aggregateDocumentTypeOverview(

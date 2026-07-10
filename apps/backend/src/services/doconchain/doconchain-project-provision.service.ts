@@ -15,7 +15,6 @@ import {
 	type DoconchainNotarialBookStampFields,
 	type DoconchainStampLayout,
 } from "@/utils/build-doconchain-document-stamp"
-
 import { generateDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
 
 import { DoconchainAdapterService } from "./doconchain-adapter.service"

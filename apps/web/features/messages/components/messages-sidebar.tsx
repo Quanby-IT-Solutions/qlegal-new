@@ -16,9 +16,7 @@ import {
 } from "@/features/messages/api/messages.hooks"
 import { MessagesNewChatDialog } from "@/features/messages/components/messages-new-chat-dialog"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
-import {
-	isQuanbyLegalConversation,
-} from "@/features/messages/lib/quanby-legal-messages"
+import { isQuanbyLegalConversation } from "@/features/messages/lib/quanby-legal-messages"
 
 function formatThreadTime(iso: string | Date | null): string {
 	if (!iso) return ""
@@ -131,9 +129,7 @@ function ConversationRow({
 			)}
 		>
 			<Avatar size="sm">
-				<AvatarFallback
-					className={cn(isQuanbyLegal && "bg-violet-600 font-semibold text-white")}
-				>
+				<AvatarFallback className={cn(isQuanbyLegal && "bg-violet-600 font-semibold text-white")}>
 					{isQuanbyLegal ? "QL" : getInitials(peer)}
 				</AvatarFallback>
 			</Avatar>

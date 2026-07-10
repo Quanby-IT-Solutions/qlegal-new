@@ -197,8 +197,7 @@ export function IenReviewDocumentCard({
 			// Pre-signed: keep polling through ENP seal until the notarized PDF is ready (sync runs on each fetch).
 			pollWhileSigning:
 				linksSent &&
-				(appointmentQ.data?.status === "in_session" ||
-					appointmentQ.data?.status === "confirmed") &&
+				(appointmentQ.data?.status === "in_session" || appointmentQ.data?.status === "confirmed") &&
 				(isPreSigned ? !Boolean(project?.notarizedPdfReady) : !project?.signingComplete),
 		}
 	)

@@ -20,6 +20,7 @@ import {
 	presignedRequiresEnpDoconchainSigning,
 	resolveQuicksignSigningModeFromReview,
 } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
+import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
 import {
 	isAcceptableSealedNotarizedPdf,
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
@@ -29,7 +30,6 @@ import {
 	pdfHasQlegalFooterWithoutDoconchainSeal,
 	pdfLooksLikeDoconchainCertificateOfCompletion,
 } from "@/utils/doconchain-sealed-pdf-heuristic"
-import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
 
 const ARCHIVE_RETRY_DELAYS_MS = [0, 3_000, 8_000, 20_000, 45_000, 90_000, 120_000, 180_000]
 /** View/Download — same wait/archive loop for every QuickSign document (doc 1, doc 2, …). */
@@ -400,8 +400,9 @@ export class NotarizedPdfArchiveService {
 	): void {
 		this.dc.streamPdfBufferToExpressResponse(res, pdf, {
 			...streamOpts,
-			documentPasswordForViewer:
-				!streamOpts.asAttachment ? row.documentPassword?.trim() : undefined,
+			documentPasswordForViewer: !streamOpts.asAttachment
+				? row.documentPassword?.trim()
+				: undefined,
 		})
 	}
 

@@ -27,8 +27,8 @@ import type { Response } from "express"
 import {
 	formatEnbEntryNumber,
 	formatEnbEntryRequested,
-	resolveNotarialBookFooterFields,
 	ienAttestationTextForRole,
+	resolveNotarialBookFooterFields,
 	type BulkScSyncResult,
 	type CreateEnbAccessRequest,
 	type CreateRegistryAct,
@@ -76,7 +76,6 @@ import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
-import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-adapter.service"
@@ -89,6 +88,7 @@ import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/
 import { FilesService } from "@/modules/v1/files/files.service"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
+import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
@@ -1453,9 +1453,7 @@ export class RegistryService {
 		]
 		const fileIds = [
 			...new Set(
-				acts
-					.map(a => a.documentFileObjectId?.trim())
-					.filter((id): id is string => Boolean(id))
+				acts.map(a => a.documentFileObjectId?.trim()).filter((id): id is string => Boolean(id))
 			),
 		]
 		if (!projectUuids.length && !fileIds.length) return acts
@@ -2761,9 +2759,7 @@ export class RegistryService {
 		this.scheduleEnbBackup(act.id)
 	}
 
-	private mapRegistryActToDoconchainStamp(
-		row: typeof registryActs.$inferSelect
-	): {
+	private mapRegistryActToDoconchainStamp(row: typeof registryActs.$inferSelect): {
 		notarialBook: DoconchainNotarialBookStampFields
 		entryNumber: string
 	} | null {

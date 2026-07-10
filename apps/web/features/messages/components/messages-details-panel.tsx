@@ -47,10 +47,7 @@ export function MessagesDetailsPanel() {
 				<Avatar className="size-20">
 					<AvatarImage src={profile?.image ?? undefined} />
 					<AvatarFallback
-						className={cn(
-							"text-base",
-							isQuanbyLegal && "bg-violet-600 font-semibold text-white"
-						)}
+						className={cn("text-base", isQuanbyLegal && "bg-violet-600 font-semibold text-white")}
 					>
 						{isQuanbyLegal ? "QL" : getInitials(profile?.name ?? "")}
 					</AvatarFallback>
@@ -80,16 +77,16 @@ export function MessagesDetailsPanel() {
 				</>
 			) : (
 				<>
-			<p className="text-sm font-semibold">Contact Information</p>
-			<div className="mt-3 space-y-3">
-				<DetailField label="Email" value={profile?.email ?? "—"} />
-				<DetailField label="Role" value={profile?.role ?? "—"} />
-				<DetailField
-					label="Joined Date"
-					value={profile?.joinedAt ? format(new Date(profile.joinedAt), "MMMM d, yyyy") : "—"}
-				/>
-				<DetailField label="Bio" value={profile?.bio ?? "No bio provided"} />
-			</div>
+					<p className="text-sm font-semibold">Contact Information</p>
+					<div className="mt-3 space-y-3">
+						<DetailField label="Email" value={profile?.email ?? "—"} />
+						<DetailField label="Role" value={profile?.role ?? "—"} />
+						<DetailField
+							label="Joined Date"
+							value={profile?.joinedAt ? format(new Date(profile.joinedAt), "MMMM d, yyyy") : "—"}
+						/>
+						<DetailField label="Bio" value={profile?.bio ?? "No bio provided"} />
+					</div>
 				</>
 			)}
 		</div>

@@ -27,8 +27,8 @@ export const STANDARD_DOCUMENT_INSTRUMENT_TITLES = new Set(
 
 /** Legacy test / placeholder values that must never appear on the dashboard chart. */
 export const JUNK_INSTRUMENT_LABELS = new Set(
-	["sample", "asd", "modo", "sadasd", "test", "document", "untitled", "other", "n/a", "na"].map(
-		s => s.toLowerCase()
+	["sample", "asd", "modo", "sadasd", "test", "document", "untitled", "other", "n/a", "na"].map(s =>
+		s.toLowerCase()
 	)
 )
 

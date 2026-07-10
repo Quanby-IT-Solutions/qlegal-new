@@ -261,9 +261,7 @@ export function MessagesChatArea() {
 								previous?.senderId !== message.senderId ||
 								previous?.type !== message.type
 							const isLast =
-								gapAfter ||
-								next?.senderId !== message.senderId ||
-								next?.type !== message.type
+								gapAfter || next?.senderId !== message.senderId || next?.type !== message.type
 
 							return (
 								<React.Fragment key={message.id}>
@@ -308,70 +306,70 @@ export function MessagesChatArea() {
 					delivered here automatically after notarization.
 				</div>
 			) : (
-			<form
-				className="bg-background shrink-0 p-3"
-				onSubmit={event => {
-					event.preventDefault()
-					handleSubmit()
-				}}
-			>
-				<div
-					className={cn(
-						"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 flex items-end gap-2 rounded-2xl border p-2 transition-colors focus-within:ring-3",
-						draftHasBlock && "border-destructive ring-destructive/20 ring-3"
-					)}
+				<form
+					className="bg-background shrink-0 p-3"
+					onSubmit={event => {
+						event.preventDefault()
+						handleSubmit()
+					}}
 				>
-					<Textarea
-						placeholder="Type a message…"
-						value={draft}
-						maxLength={DM_MESSAGE_MAX_LENGTH}
-						onChange={event => setDraft(event.target.value)}
-						onKeyDown={event => {
-							if (event.key === "Enter" && !event.shiftKey) {
-								event.preventDefault()
-								handleSubmit()
-							}
-						}}
-						className="max-h-32 min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-sm shadow-none focus-visible:ring-0"
-						aria-invalid={draftHasBlock}
-					/>
-					<Button
-						type="submit"
-						size="icon"
-						className="size-9 shrink-0 rounded-full"
-						disabled={
-							!draft.trim() || isSending || draftHasBlock || draft.length > DM_MESSAGE_MAX_LENGTH
-						}
-						aria-label="Send message"
+					<div
+						className={cn(
+							"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 flex items-end gap-2 rounded-2xl border p-2 transition-colors focus-within:ring-3",
+							draftHasBlock && "border-destructive ring-destructive/20 ring-3"
+						)}
 					>
-						{isSending ? (
-							<Spinner className="size-4" />
-						) : (
-							<HugeiconsIcon icon={Sent02Icon} className="size-4" />
-						)}
-					</Button>
-				</div>
-				<div className="mt-1 flex items-center justify-between gap-3 px-2">
-					<div>
-						{draftHasBlock ? (
-							<p className="text-destructive text-xs" role="alert">
-								This message can&apos;t be sent.
-							</p>
-						) : draftMasked && draftMaskedText !== draft ? (
-							<p className="text-muted-foreground text-xs">
-								Some words will be hidden before sending.
-							</p>
-						) : (
-							<p className="text-muted-foreground text-xs">
-								Press Enter to send, Shift + Enter for a new line.
-							</p>
-						)}
+						<Textarea
+							placeholder="Type a message…"
+							value={draft}
+							maxLength={DM_MESSAGE_MAX_LENGTH}
+							onChange={event => setDraft(event.target.value)}
+							onKeyDown={event => {
+								if (event.key === "Enter" && !event.shiftKey) {
+									event.preventDefault()
+									handleSubmit()
+								}
+							}}
+							className="max-h-32 min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-sm shadow-none focus-visible:ring-0"
+							aria-invalid={draftHasBlock}
+						/>
+						<Button
+							type="submit"
+							size="icon"
+							className="size-9 shrink-0 rounded-full"
+							disabled={
+								!draft.trim() || isSending || draftHasBlock || draft.length > DM_MESSAGE_MAX_LENGTH
+							}
+							aria-label="Send message"
+						>
+							{isSending ? (
+								<Spinner className="size-4" />
+							) : (
+								<HugeiconsIcon icon={Sent02Icon} className="size-4" />
+							)}
+						</Button>
 					</div>
-					<p className="text-muted-foreground shrink-0 text-xs">
-						{draft.length}/{DM_MESSAGE_MAX_LENGTH}
-					</p>
-				</div>
-			</form>
+					<div className="mt-1 flex items-center justify-between gap-3 px-2">
+						<div>
+							{draftHasBlock ? (
+								<p className="text-destructive text-xs" role="alert">
+									This message can&apos;t be sent.
+								</p>
+							) : draftMasked && draftMaskedText !== draft ? (
+								<p className="text-muted-foreground text-xs">
+									Some words will be hidden before sending.
+								</p>
+							) : (
+								<p className="text-muted-foreground text-xs">
+									Press Enter to send, Shift + Enter for a new line.
+								</p>
+							)}
+						</div>
+						<p className="text-muted-foreground shrink-0 text-xs">
+							{draft.length}/{DM_MESSAGE_MAX_LENGTH}
+						</p>
+					</div>
+				</form>
 			)}
 		</div>
 	)

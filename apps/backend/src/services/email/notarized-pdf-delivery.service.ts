@@ -13,11 +13,11 @@ import {
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { isDoconchainProjectCompleted } from "@/services/doconchain/doconchain-project-details"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
-import { MessagesService } from "@/modules/v1/messages/messages.service"
 import { db } from "@/common/database/database.client"
+import { MessagesService } from "@/modules/v1/messages/messages.service"
 
-import { EMAIL_ADAPTER, type EmailAdapter } from "./email-adapter"
 import { buildDocumentPasswordNoticeEmail } from "./document-password-notice-email"
+import { EMAIL_ADAPTER, type EmailAdapter } from "./email-adapter"
 import { buildNotarizedPdfDeliveryEmail } from "./notarized-pdf-delivery-email"
 
 /** Background retry schedule (~5 min total); avoids blocking HTTP handlers or sync polls. */

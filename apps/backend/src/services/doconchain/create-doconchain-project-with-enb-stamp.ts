@@ -2,7 +2,9 @@ import type { RegistryService } from "@/modules/v1/registry/registry.service"
 
 import type { DoconchainProjectProvisionService } from "./doconchain-project-provision.service"
 
-type CreateProjectArgs = Parameters<DoconchainProjectProvisionService["createProjectUuidFromPdfFile"]>[0]
+type CreateProjectArgs = Parameters<
+	DoconchainProjectProvisionService["createProjectUuidFromPdfFile"]
+>[0]
 
 export async function createDoconchainProjectWithEnbStamp(
 	registry: RegistryService,
@@ -12,8 +14,7 @@ export async function createDoconchainProjectWithEnbStamp(
 		signingMode?: "live" | "pre_signed" | null
 	}
 ) {
-	const signingMode =
-		args.signingMode ?? (args.stampLayout === "presigned" ? "pre_signed" : "live")
+	const signingMode = args.signingMode ?? (args.stampLayout === "presigned" ? "pre_signed" : "live")
 
 	const stamp = await registry.resolveNotarialBookStampForDoconchain({
 		enpUserId: args.enpUserId,

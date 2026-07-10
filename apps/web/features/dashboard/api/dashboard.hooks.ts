@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 
-import type { MaintenanceWindow, UserProfile, EnpDocumentTypeOverview } from "@repo/contracts"
+import type { EnpDocumentTypeOverview, MaintenanceWindow, UserProfile } from "@repo/contracts"
 
 import { orpc } from "@/services/orpc/client"
 

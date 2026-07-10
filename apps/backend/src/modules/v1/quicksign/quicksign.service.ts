@@ -29,13 +29,13 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
 import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
 	resolvePreSignedNotarySignedAt,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
-import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
 import {
 	DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR,
 	doconchainProjectPlotLinkNeedsRecreate,
@@ -57,6 +57,8 @@ import { env, publicAppUrl } from "@/config/env.config"
 import type { AppointmentSessionMode } from "@/utils/build-doconchain-document-stamp"
 
 import { AppointmentsService } from "../appointments/appointments.service"
+import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
+import { loadReviewRequestTitleForAppointment } from "../appointments/lib/review-request-instrument-title"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertEnpSessionAccess } from "../auth-profile/lib/assert-enp-session-access"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -72,8 +74,6 @@ import {
 	ensureReviewFileQuicksignLink,
 	resolveEffectiveQuicksignSigningMode,
 } from "./lib/ensure-review-quicksign-link"
-import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
-import { loadReviewRequestTitleForAppointment } from "../appointments/lib/review-request-instrument-title"
 import { pruneOrphanAppointmentDocumentLinks } from "./lib/prune-orphan-appointment-document-links"
 import {
 	presignedHasDoconchainProject,

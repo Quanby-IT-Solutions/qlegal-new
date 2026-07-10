@@ -53,9 +53,9 @@ function parseFileObjectIdFromDescription(description: string | null | undefined
 }
 
 /** One ENB signing flow per document — ignore duplicate registry rows for the same file. */
-function dedupeRegistryActsByDocumentFile<T extends { id: string; description: string | null; createdAt: Date }>(
-	acts: T[]
-): T[] {
+function dedupeRegistryActsByDocumentFile<
+	T extends { id: string; description: string | null; createdAt: Date },
+>(acts: T[]): T[] {
 	const byFile = new Map<string, T>()
 	for (const act of acts) {
 		const fileId = parseFileObjectIdFromDescription(act.description)
