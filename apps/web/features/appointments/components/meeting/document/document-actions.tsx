@@ -86,7 +86,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const assignmentsQ = useListMeetingDocumentSignerAssignmentsQuery(meetingId, documentId)
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, documentId, {
-		pollWhileSigning: true,
+		// Parent meeting document card already polls; avoid duplicate DocOnChain sync.
+		pollWhileSigning: false,
 	})
 	const setSigners = useSetMeetingDocumentSignersMutation(meetingId, documentId)
 

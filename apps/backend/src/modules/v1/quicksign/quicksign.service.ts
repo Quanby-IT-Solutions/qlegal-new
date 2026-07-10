@@ -2214,7 +2214,9 @@ export class QuicksignService {
 			return { signingComplete: row.status === "completed", registrySynced: false }
 		}
 
-		await this.syncSignatoriesFromDoconchain(row.id, projectUuid, enpEmail)
+		if (!appointmentId) {
+			await this.syncSignatoriesFromDoconchain(row.id, projectUuid, enpEmail)
+		}
 
 		let allSigned = false
 		let dcCompleted = false

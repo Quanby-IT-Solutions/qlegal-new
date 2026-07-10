@@ -156,9 +156,7 @@ export class NotarizedPdfDeliveryService {
 		})
 		if (!pdfBytes) return "retry"
 
-		const pdf = await this.notarizedArchive.stampPdfForProject(pdfBytes, projectUuid)
-
-		await this.notarizedArchive.archiveQuicksignProjectPdf(projectId, pdf).catch(e => {
+		await this.notarizedArchive.archiveQuicksignProjectPdf(projectId, pdfBytes).catch(e => {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`Notarized PDF S3 archive during email job: ${msg.slice(0, 200)}`)
 		})
@@ -197,7 +195,7 @@ export class NotarizedPdfDeliveryService {
 			try {
 				await this.email.sendNotarizedPdfDelivery(to, {
 					...mail,
-					pdf,
+					pdf: pdfBytes,
 				})
 				pdfSent += 1
 				this.log.log(`Notarized PDF emailed to ${to} (project ${projectId})`)
@@ -215,7 +213,7 @@ export class NotarizedPdfDeliveryService {
 			try {
 				await this.email.sendNotarizedPdfDelivery(to, {
 					...mail,
-					pdf,
+					pdf: pdfBytes,
 				})
 				pdfSent += 1
 				this.log.log(`Notarized PDF emailed to witness ${to} (project ${projectId})`)

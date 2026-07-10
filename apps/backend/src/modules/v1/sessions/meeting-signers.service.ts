@@ -84,8 +84,10 @@ const lazyIenAttestationService = () =>
 export class MeetingSignersService {
 	private readonly log = new Logger(MeetingSignersService.name)
 	/** Avoid blocking listMeetingDocumentSigners on DocOnChain when polls/refetches arrive in bursts. */
-	private readonly dcSignerSyncThrottleMs = 2_500
+	private readonly dcSignerSyncThrottleMs = 8_000
 	private readonly lastDcSignerSyncAt = new Map<string, number>()
+	/** Fire background notarized delivery/archive once per QuickSign project (poll-safe). */
+	private readonly completedBackgroundJobsScheduled = new Set<string>()
 	private readonly plotLinkInflight = new Map<
 		string,
 		Promise<{ plotLink: string; projectUuid: string }>
@@ -473,8 +475,14 @@ export class MeetingSignersService {
 		const rows = await loadSignatureRows()
 
 		const hasUnsigned = rows.some(r => r.status !== "signed")
+		const sessionPollsDoconchain = apt.status === "in_session" || apt.status === "confirmed"
 
-		if (projectUuid && hasUnsigned && !this.isDcSignerSyncThrottled(apt.id, documentId)) {
+		if (
+			projectUuid &&
+			hasUnsigned &&
+			sessionPollsDoconchain &&
+			!this.isDcSignerSyncThrottled(apt.id, documentId)
+		) {
 			const enp = await this.loadEnpRow(apt.enpUserId)
 			if (enp?.email) {
 				this.markDcSignerSyncRan(apt.id, documentId)
@@ -566,8 +574,11 @@ export class MeetingSignersService {
 				if (refreshedQs) qs = refreshedQs
 			}
 
-			this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(quicksignProjectId)
-			this.notarizedArchive.scheduleArchiveToS3(quicksignProjectId)
+			if (!this.completedBackgroundJobsScheduled.has(quicksignProjectId)) {
+				this.completedBackgroundJobsScheduled.add(quicksignProjectId)
+				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(quicksignProjectId)
+				this.notarizedArchive.scheduleArchiveToS3(quicksignProjectId)
+			}
 		}
 
 		const notarizationStatus = qs?.status ?? null
@@ -579,7 +590,7 @@ export class MeetingSignersService {
 			? await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
 			: false
 		let notarizedPdfReady = false
-		if ((completed || isPreSignedForPdf) && qs?.id) {
+		if ((completed || isPreSignedForPdf) && qs?.id && sessionPollsDoconchain) {
 			try {
 				notarizedPdfReady = await this.notarizedArchive.probeQuicksignNotarizedPdfReady(qs.id)
 			} catch (e) {

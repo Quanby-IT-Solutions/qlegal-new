@@ -391,6 +391,7 @@ export function useListMeetingDocumentSignersQuery(
 		refetchOnMount: "always",
 		refetchInterval: query => {
 			if (!options?.pollWhileSigning) return false
+			if (typeof document !== "undefined" && document.visibilityState === "hidden") return false
 			const data = query.state.data as
 				| {
 						completed?: boolean
@@ -401,11 +402,12 @@ export function useListMeetingDocumentSignersQuery(
 				  }
 				| undefined
 			if (!data?.doconchainProjectUuid) return false
-			if (data.totalCount === 0) return 3_000
-			if (!data.completed) return 1_000
-			if (!data.notarizedPdfReady) return 5_000
+			if (data.totalCount === 0) return 10_000
+			if (!data.completed) return 5_000
+			if (!data.notarizedPdfReady) return 15_000
 			return false
 		},
+		refetchIntervalInBackground: false,
 	})
 }
 

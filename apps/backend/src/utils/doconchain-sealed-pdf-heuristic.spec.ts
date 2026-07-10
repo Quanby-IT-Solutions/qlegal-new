@@ -42,10 +42,4 @@ describe("looksLikePdfMissingDoconchainNotarialSeal", () => {
 		expect(isAcceptableSealedNotarizedPdf(compressedLike, false)).toBe(false)
 		expect(isAcceptableSealedNotarizedPdf(compressedLike, true)).toBe(true)
 	})
-
-	it("accepts ENB-footer PDF when DocOnChain publish is trusted (seal may be compressed)", () => {
-		const enbStamped = Buffer.from(`%PDF-1.4\nqlegal-notarial-book-footer\nDoc. No. 57;\n`)
-		expect(isAcceptableSealedNotarizedPdf(enbStamped, false)).toBe(false)
-		expect(isAcceptableSealedNotarizedPdf(enbStamped, true)).toBe(true)
-	})
 })

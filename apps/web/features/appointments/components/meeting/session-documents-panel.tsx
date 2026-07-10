@@ -441,6 +441,7 @@ function DocumentInstrumentCard({
 	notarizedPdfLocked,
 	isClientViewer,
 	isInPersonQuickSign,
+	sessionPollsDoconchain,
 }: {
 	attachment: AppointmentAttachment
 	index: number
@@ -460,9 +461,11 @@ function DocumentInstrumentCard({
 	isClientViewer: boolean
 	/** In-person (IEN) QuickSign: signing goes through the acknowledge-before-sign page. */
 	isInPersonQuickSign: boolean
+	/** Only poll DocOnChain while the live session (or confirmed pre-start) is active. */
+	sessionPollsDoconchain: boolean
 }) {
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, attachment.fileObjectId, {
-		pollWhileSigning: true,
+		pollWhileSigning: sessionPollsDoconchain,
 	})
 	const assignmentsQ = useListMeetingDocumentSignerAssignmentsQuery(
 		meetingId,
@@ -1087,6 +1090,8 @@ export function SessionDocumentsPanel({
 	const appointment = aptQ.data as Appointment | undefined
 	const isInPersonQuickSign =
 		appointment?.sessionMode === "in_person" && appointment?.kind === "quicksign"
+	const sessionPollsDoconchain =
+		appointment?.status === "in_session" || appointment?.status === "confirmed"
 	const q = useAppointmentAttachmentsQuery(appointmentId, {
 		refetchIntervalMs: appointment?.status === "in_session" ? 5_000 : false,
 	})
@@ -1301,6 +1306,7 @@ export function SessionDocumentsPanel({
 				notarizedPdfLocked={notarizedPdfLocked}
 				isClientViewer={isClient}
 				isInPersonQuickSign={isInPersonQuickSign}
+				sessionPollsDoconchain={sessionPollsDoconchain}
 			/>
 		))
 	}
