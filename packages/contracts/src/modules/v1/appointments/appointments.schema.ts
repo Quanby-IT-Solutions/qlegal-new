@@ -233,6 +233,8 @@ export const CreateMeetingDocumentProjectInputSchema = z
 		id: z.coerce.string(),
 		fileObjectId: z.string().min(1),
 		feePhp: z.number().int().positive().optional(),
+		/** Password for the completed signed PDF (DocOnChain `document_password`). */
+		documentPassword: z.string().min(1).max(128).optional(),
 	})
 	.strict()
 

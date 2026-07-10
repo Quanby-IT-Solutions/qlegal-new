@@ -113,10 +113,12 @@ import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
 } from "./lib/booking-quote-payment"
-import { aggregateDocumentTypeOverview } from "./lib/aggregate-document-type-overview"
+import {
+	aggregateDocumentTypeOverview,
+	mergeDocumentTypeOverviews,
+} from "./lib/aggregate-document-type-overview"
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
-import { mergeDocumentTypeOverviews } from "./lib/merge-document-type-overview"
 import { resolveInstrumentDocumentType } from "./lib/resolve-instrument-document-type"
 import { loadReviewRequestTitleForAppointment } from "./lib/review-request-instrument-title"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
@@ -1753,7 +1755,7 @@ export class AppointmentsService {
 	async createMeetingDocumentProject(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
-		input: { fileObjectId: string; feePhp?: number }
+		input: { fileObjectId: string; feePhp?: number; documentPassword?: string }
 	): Promise<AppointmentAttachment> {
 		const fileObjectId = input.fileObjectId
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
@@ -1851,6 +1853,7 @@ export class AppointmentsService {
 			documentType,
 			notarizationType,
 			feePhp,
+			documentPassword: input.documentPassword,
 		})
 
 		const list = await this.listAttachments(ctx, appointmentId)
@@ -4476,6 +4479,7 @@ export class AppointmentsService {
 		documentType: string
 		notarizationType: MeetingNotarizationType
 		feePhp?: number
+		documentPassword?: string
 	}): Promise<string> {
 		const fileObjectId = await this.ensureMeetingDocumentInEnpTenant({
 			appointmentId: args.appointmentId,
@@ -4489,6 +4493,7 @@ export class AppointmentsService {
 				id: quicksignProjects.id,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 				signingMode: quicksignProjects.signingMode,
+				documentPassword: quicksignProjects.documentPassword,
 			})
 			.from(quicksignProjects)
 			.where(
@@ -4519,8 +4524,9 @@ export class AppointmentsService {
 
 		try {
 			let uuid = existingQs?.doconchainProjectUuid?.trim()
+			let documentPassword = existingQs?.documentPassword?.trim() || null
 			if (!uuid) {
-				uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
+				const created = await this.doconchainProvision.createProjectUuidFromPdfFile({
 					enpUserId: args.enpUserId,
 					subOrgIds,
 					sessionMode: args.sessionMode,
@@ -4529,7 +4535,10 @@ export class AppointmentsService {
 					logContext: "meeting.upload",
 					stampLayout: isPreSigned ? "presigned" : "live",
 					creatorAsViewer: false,
+					documentPassword: args.documentPassword ?? existingQs?.documentPassword ?? undefined,
 				})
+				uuid = created.uuid
+				documentPassword = created.documentPassword
 			}
 
 			const now = new Date()
@@ -4539,6 +4548,7 @@ export class AppointmentsService {
 					.update(quicksignProjects)
 					.set({
 						doconchainProjectUuid: uuid,
+						documentPassword: documentPassword ?? existingQs.documentPassword,
 						title: args.documentName,
 						description: qsDescription,
 						signingMode,
@@ -4567,6 +4577,7 @@ export class AppointmentsService {
 				status: "draft",
 				signingMode,
 				doconchainProjectUuid: uuid,
+				documentPassword,
 				plotCompletedAt: null,
 				appointmentId: null,
 				expiresAt: new Date(now.getTime() + 14 * 86400000),

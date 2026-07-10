@@ -169,6 +169,7 @@ export class AppointmentsController {
 				return this.service.createMeetingDocumentProject(qlegal, input.id, {
 					fileObjectId: input.fileObjectId,
 					feePhp: input.feePhp,
+					documentPassword: input.documentPassword,
 				})
 			}
 		)
