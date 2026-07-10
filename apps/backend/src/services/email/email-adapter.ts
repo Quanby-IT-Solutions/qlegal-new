@@ -42,4 +42,10 @@ export interface EmailAdapter {
 			pdf: Buffer
 		}
 	): Promise<void>
+
+	/** Password-only notice for ENP and principal (no PDF attachment). */
+	sendDocumentPasswordNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string }
+	): Promise<void>
 }
