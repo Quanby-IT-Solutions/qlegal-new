@@ -142,12 +142,26 @@ export const ClientSavedPaymentCreditSchema = AppointmentReleasedPaymentCreditSc
 	totalAmountPhp: z.number().int().nonnegative(),
 })
 
+/** ENP dashboard: notarized instruments grouped by document type (dropdown / booked type). */
+export const EnpDocumentTypeOverviewItemSchema = z.object({
+	key: z.string(),
+	label: z.string(),
+	value: z.number().int().nonnegative(),
+})
+
+export const EnpDocumentTypeOverviewSchema = z.object({
+	items: z.array(EnpDocumentTypeOverviewItemSchema),
+	total: z.number().int().nonnegative(),
+})
+
 export const AppointmentListResponseSchema = z.object({
 	items: z.array(AppointmentSchema),
 	meta: PaginatedResponseMeta,
 	statusCounts: AppointmentStatusCountsSchema,
 	/** Present for client sessions when the user has reusable payment credit. */
 	savedPaymentCredit: ClientSavedPaymentCreditSchema.nullable().optional(),
+	/** ENP dashboard: notarized instruments grouped by principal document type. */
+	documentTypeOverview: EnpDocumentTypeOverviewSchema.optional(),
 })
 
 export const MeetingDocumentTypePresetEnum = z.enum([
@@ -583,3 +597,5 @@ export type PendingPrincipalIenQuicksign = z.infer<typeof PendingPrincipalIenQui
 export type ListPendingPrincipalIenQuicksignResponse = z.infer<
 	typeof ListPendingPrincipalIenQuicksignResponseSchema
 >
+export type EnpDocumentTypeOverviewItem = z.infer<typeof EnpDocumentTypeOverviewItemSchema>
+export type EnpDocumentTypeOverview = z.infer<typeof EnpDocumentTypeOverviewSchema>

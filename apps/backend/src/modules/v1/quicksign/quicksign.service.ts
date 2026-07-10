@@ -71,6 +71,8 @@ import {
 	ensureReviewFileQuicksignLink,
 	resolveEffectiveQuicksignSigningMode,
 } from "./lib/ensure-review-quicksign-link"
+import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
+import { loadReviewRequestTitleForAppointment } from "../appointments/lib/review-request-instrument-title"
 import { pruneOrphanAppointmentDocumentLinks } from "./lib/prune-orphan-appointment-document-links"
 import {
 	presignedHasDoconchainProject,
@@ -2508,6 +2510,19 @@ export class QuicksignService {
 		})
 	}
 
+	private async resolveInstrumentDocumentTypeForAppointment(
+		appointmentId: string,
+		appointmentTitle: string | null | undefined,
+		fallbackTitle: string
+	): Promise<string> {
+		const reviewRequestTitle = await loadReviewRequestTitleForAppointment(appointmentId)
+		return resolveInstrumentDocumentType({
+			reviewRequestTitle,
+			appointmentTitle,
+			fallbackTitle,
+		})
+	}
+
 	private async resolveReviewQueueSharedAppointmentId(projectId: string): Promise<string | null> {
 		await ensureReviewFileQuicksignLink(projectId)
 
@@ -2682,11 +2697,16 @@ export class QuicksignService {
 			.limit(1)
 
 		if (!existingDoc) {
+			const instrumentDocumentType = await this.resolveInstrumentDocumentTypeForAppointment(
+				sharedAppointmentId,
+				apt.title,
+				title
+			)
 			await db.insert(appointmentDocuments).values({
 				appointmentId: sharedAppointmentId,
 				fileObjectId: row.documentFileObjectId,
 				displayName: title,
-				documentType: title,
+				documentType: instrumentDocumentType,
 				notarizationType: input.notarizationType,
 				createdAt: now,
 			})
@@ -3041,11 +3061,16 @@ export class QuicksignService {
 			if (!apt)
 				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Appointment create failed" })
 
+			const instrumentDocumentType = await this.resolveInstrumentDocumentTypeForAppointment(
+				apt.id,
+				apt.title,
+				title
+			)
 			await db.insert(appointmentDocuments).values({
 				appointmentId: apt.id,
 				fileObjectId: row.documentFileObjectId,
 				displayName: title,
-				documentType: title,
+				documentType: instrumentDocumentType,
 				notarizationType: input.notarizationType,
 				createdAt: now,
 			})

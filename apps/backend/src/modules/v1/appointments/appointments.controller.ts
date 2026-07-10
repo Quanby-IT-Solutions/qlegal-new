@@ -127,6 +127,15 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.getDocumentTypeOverview)
+	async getDocumentTypeOverview(@Session() session: UserSession) {
+		return implement(v1.appointment.getDocumentTypeOverview).handler(async ({ context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.getDocumentTypeOverview(qlegal)
+		})
+	}
+
 	@Implement(v1.appointment.listMeetingRecordings)
 	async listMeetingRecordings(@Session() session: UserSession) {
 		return implement(v1.appointment.listMeetingRecordings).handler(async ({ input, context }) => {
