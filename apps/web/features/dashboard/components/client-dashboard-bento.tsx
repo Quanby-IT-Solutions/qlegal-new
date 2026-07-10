@@ -129,8 +129,8 @@ function QuickActionRow({
 				<HugeiconsIcon icon={icon} className="size-4" strokeWidth={2} />
 			</span>
 			<span className="min-w-0 flex-1">
-				<span className="block truncate text-sm font-semibold">{title}</span>
-				<span className="text-muted-foreground block truncate text-xs leading-relaxed">
+				<span className="block text-sm leading-snug font-semibold break-words">{title}</span>
+				<span className="text-muted-foreground block text-xs leading-relaxed break-words">
 					{description}
 				</span>
 			</span>
@@ -215,12 +215,7 @@ export function ClientActivityBento({
 			<section className="space-y-3">
 				<BentoSectionTitle icon={Calendar03FreeIcons}>Principal workspace</BentoSectionTitle>
 				<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-					<VizBentoTile
-						fillHeight
-						label="Action required"
-						icon={Message01FreeIcons}
-						href="/appointments"
-					>
+					<VizBentoTile fillHeight label="Action required" icon={Message01FreeIcons}>
 						{appointmentsLoading ? (
 							<div className="bg-muted/40 min-h-[132px] animate-pulse rounded-xl" aria-hidden />
 						) : actionItems.length > 0 ? (
@@ -319,7 +314,7 @@ export function ClientActivityBento({
 						label="Appointments"
 						icon={CalendarUserFreeIcons}
 						href="/appointments"
-						className="min-h-[250px] xl:aspect-[4/3]"
+						className="min-h-[360px]"
 					>
 						{appointmentsLoading ? (
 							<div
@@ -339,7 +334,7 @@ export function ClientActivityBento({
 						label="Identity verification"
 						icon={Shield01FreeIcons}
 						href={profilePath(profile.role, { focus: "kyc" })}
-						className="min-h-[250px] xl:aspect-[4/3]"
+						className="min-h-[360px]"
 					>
 						<div className="flex h-full min-h-0 flex-col gap-4">
 							<div className="flex flex-wrap items-center gap-2">
@@ -363,7 +358,7 @@ export function ClientActivityBento({
 										key={step.label}
 										className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"
 									>
-										<span className="text-muted-foreground truncate">{step.label}</span>
+										<span className="text-muted-foreground min-w-0 break-words">{step.label}</span>
 										<span
 											className={
 												step.done
@@ -383,7 +378,7 @@ export function ClientActivityBento({
 						fillHeight
 						label="Quick actions"
 						icon={CheckmarkCircleFreeIcons}
-						className="min-h-[250px] xl:aspect-[4/3]"
+						className="min-h-[360px]"
 					>
 						<div className="flex h-full min-h-0 flex-col gap-3">
 							<QuickActionRow

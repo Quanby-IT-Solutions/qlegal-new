@@ -1,14 +1,20 @@
-import { Controller, UseGuards } from "@nestjs/common"
+import { Controller, Req, UseGuards } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
 import { AllowAnonymous, Session, type UserSession } from "@thallesp/nestjs-better-auth"
+import type { Request } from "express"
 
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 import { Roles } from "@/shared/decorators/roles.decorator"
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { RoleGuard } from "@/shared/guards/role.guard"
 
 import { MaintenanceService } from "./maintenance.service"
+
+function readQlegal(context: unknown): QlegalSessionContext | null {
+	return (context as { qlegal: QlegalSessionContext | null }).qlegal
+}
 
 @Controller()
 export class MaintenanceController {
@@ -52,13 +58,13 @@ export class MaintenanceController {
 		})
 	}
 
+	@AllowAnonymous()
 	@Implement(v1.maintenance.listForUser)
-	@UseGuards(QlegalSessionGuard)
-	async listForUser(@Session() session: UserSession) {
-		return implement(v1.maintenance.listForUser).handler(async ({ input }) => {
-			const userId = session.user?.id
-			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.listForUser(userId, input)
+	async listForUser(@Req() req: Request) {
+		return implement(v1.maintenance.listForUser).handler(async ({ input, context }) => {
+			const qlegal = readQlegal(context) ?? req.qlegalSessionContext ?? null
+			if (!qlegal?.userId) return []
+			return this.service.listForUser(qlegal.userId, input)
 		})
 	}
 

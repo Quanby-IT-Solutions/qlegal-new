@@ -39,6 +39,9 @@ function roleLabel(role: SidebarAccountMenuProps["role"]) {
 	return role === "client" ? "Client" : "ENP"
 }
 
+const accountMenuItemClass =
+	"hover:!bg-primary hover:!text-primary-foreground focus:!bg-primary focus:!text-primary-foreground data-highlighted:!bg-primary data-highlighted:!text-primary-foreground hover:[&_svg]:!text-primary-foreground focus:[&_svg]:!text-primary-foreground data-highlighted:[&_svg]:!text-primary-foreground dark:hover:!bg-accent dark:hover:!text-accent-foreground dark:focus:!bg-accent dark:focus:!text-accent-foreground dark:data-highlighted:!bg-accent dark:data-highlighted:!text-accent-foreground dark:hover:[&_svg]:!text-accent-foreground dark:focus:[&_svg]:!text-accent-foreground dark:data-highlighted:[&_svg]:!text-accent-foreground"
+
 export function SidebarAccountMenu({ user, profile, role }: SidebarAccountMenuProps) {
 	const signOut = useSignOutMutation()
 	const accountName = profile?.name ?? user.name
@@ -159,7 +162,11 @@ export function SidebarAccountMenu({ user, profile, role }: SidebarAccountMenuPr
 					</div>
 					<DropdownMenuSeparator />
 					{accountLinks.map(item => (
-						<DropdownMenuItem key={item.label} render={<Link href={item.href} className="gap-2" />}>
+						<DropdownMenuItem
+							key={item.label}
+							className={accountMenuItemClass}
+							render={<Link href={item.href} className="gap-2" />}
+						>
 							<HugeiconsIcon icon={item.icon} className="size-4" strokeWidth={2} />
 							{item.label}
 						</DropdownMenuItem>

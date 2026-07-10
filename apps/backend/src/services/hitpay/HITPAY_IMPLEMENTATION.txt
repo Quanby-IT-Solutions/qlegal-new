@@ -75,8 +75,7 @@ Config:
 
 Contracts (packages/contracts/):
   appointments.schema.ts     MeetingPaymentStatusSchema, CreateMeetingPaymentResultSchema
-  appointments.contract.ts   getMeetingPaymentStatus, createMeetingPayment,
-                             simulateMeetingPayment
+  appointments.contract.ts   getMeetingPaymentStatus, createMeetingPayment
 
 Database (packages/db/):
   schema.ts                  payment_intents (purpose meeting_session, provider hitpay,
@@ -86,9 +85,8 @@ Database (packages/db/):
     20260529120000_meeting_session_payment    appointment_id on payment_intents
 
 Frontend (apps/web/):
-  meeting-payment-panel.tsx           QR display, create/simulate payment UI
-  meeting.hooks.ts                  useMeetingPaymentStatusQuery, useCreateMeetingPaymentMutation,
-                                    useSimulateMeetingPaymentMutation
+  meeting-payment-panel.tsx           QR display, create payment UI
+  meeting.hooks.ts                  useMeetingPaymentStatusQuery, useCreateMeetingPaymentMutation
   appointment-meeting-content.tsx   Payment tab, gates End session / Leave, WS refetch
   ws-client.ts                      appointments:payment-updated event type
 
@@ -210,8 +208,6 @@ Frontend invalidates getMeetingPaymentStatus query on fee mutations.
 ================================================================================
 
   Sandbox (api.sandbox.hit-pay.com + test_ API key):
-    - UI shows "Mark paid (sandbox test)" instead of relying on HitPay checkout
-    - simulateMeetingPayment endpoint enabled in development
     - Hosted checkout QRPH/GCash Pay often returns 500 / Unknown error (HitPay limitation)
 
   Production (api.hit-pay.com + live_ API key):
@@ -250,8 +246,6 @@ Frontend invalidates getMeetingPaymentStatus query on fee mutations.
   [ ] Client: Show/Update QRPH QR → pay
   [ ] payment_intents.status = succeeded; UI shows paid
   [ ] ENP can end session; client can leave
-
-  Sandbox shortcut: Mark paid (sandbox test) on Payment tab (dev only)
 
 ================================================================================
 END

@@ -66,7 +66,7 @@ function BentoTile({
 		<Card
 			className={cn(
 				"border-border shadow-sm transition-colors",
-				fillHeight && "flex h-full flex-col",
+				fillHeight ? "flex h-full flex-col" : "h-full",
 				href && "hover:border-primary/30 hover:shadow-md",
 				className
 			)}
@@ -371,8 +371,9 @@ export function EnpActivityBento({
 	return (
 		<section className="space-y-3">
 			<BentoSectionTitle icon={icons.notarialActs}>Activity statistics</BentoSectionTitle>
-			<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+			<div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-4">
 				<BentoTile
+					fillHeight
 					label="Total appointments"
 					value={appointmentsLoading ? "—" : appointmentTotal.toLocaleString()}
 					subtitle="All appointment requests"
@@ -380,6 +381,7 @@ export function EnpActivityBento({
 					href="/appointments"
 				/>
 				<BentoTile
+					fillHeight
 					label="Active sessions"
 					value={appointmentsLoading ? "—" : activeAppointments.toLocaleString()}
 					subtitle="Confirmed or currently in session"
@@ -388,6 +390,7 @@ export function EnpActivityBento({
 					tone={activeAppointments > 0 ? "success" : "neutral"}
 				/>
 				<BentoTile
+					fillHeight
 					label="Total earnings"
 					value={appointmentsLoading ? "—" : formatPhp(totalQuotedEarnings)}
 					subtitle="Quoted earnings from loaded appointments"
@@ -395,6 +398,7 @@ export function EnpActivityBento({
 					tone={totalQuotedEarnings > 0 ? "success" : "neutral"}
 				/>
 				<BentoTile
+					fillHeight
 					label="Upcoming sessions"
 					value={appointmentsLoading ? "—" : upcomingSessions.length.toLocaleString()}
 					subtitle="Upcoming active requests"
@@ -409,7 +413,7 @@ export function EnpActivityBento({
 					label="Document type overview"
 					icon={icons.notarialActs}
 					href="/appointments"
-					className="min-h-[250px] xl:aspect-[4/3]"
+					className="min-h-[360px]"
 				>
 					{appointmentsLoading ? (
 						<div
@@ -429,7 +433,7 @@ export function EnpActivityBento({
 					fillHeight
 					label="Monthly earnings"
 					icon={icons.thisMonth}
-					className="min-h-[250px] xl:aspect-[4/3]"
+					className="min-h-[360px]"
 				>
 					{appointmentsLoading ? (
 						<div
@@ -446,7 +450,7 @@ export function EnpActivityBento({
 					label="Upcoming sessions"
 					icon={icons.pendingRequests}
 					href="/appointments"
-					className="min-h-[250px] xl:aspect-[4/3]"
+					className="min-h-[360px]"
 				>
 					{appointmentsLoading ? (
 						<div
@@ -454,12 +458,14 @@ export function EnpActivityBento({
 							aria-hidden
 						/>
 					) : upcomingSessions.length > 0 ? (
-						<div className="divide-border/70 flex h-full min-h-0 flex-col divide-y overflow-hidden">
+						<div className="divide-border/70 flex h-full flex-col divide-y">
 							{upcomingSessions.map(appointment => (
-								<div key={appointment.id} className="flex items-start gap-3 py-3 first:pt-0">
+								<div key={appointment.id} className="flex items-start gap-3 py-2.5 first:pt-0">
 									<div className="min-w-0 flex-1">
-										<p className="truncate text-sm font-semibold">{appointment.clientName}</p>
-										<p className="text-muted-foreground truncate text-xs">
+										<p className="text-sm leading-snug font-semibold break-words">
+											{appointment.clientName}
+										</p>
+										<p className="text-muted-foreground text-xs leading-relaxed break-words">
 											{NOTARIZATION_TYPE_LABELS[appointment.notarizationType]}
 										</p>
 									</div>
