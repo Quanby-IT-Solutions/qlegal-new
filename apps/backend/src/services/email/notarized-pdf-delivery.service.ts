@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from "@nestjs/common"
 import { and, eq, inArray } from "drizzle-orm"
 
 import {
+	appointments,
 	enpProfiles,
 	meetingSignatureRequests,
 	quicksignProjects,
@@ -15,6 +16,7 @@ import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-p
 import { db } from "@/common/database/database.client"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "./email-adapter"
+import { buildDocumentPasswordNoticeEmail } from "./document-password-notice-email"
 import { buildNotarizedPdfDeliveryEmail } from "./notarized-pdf-delivery-email"
 
 /** Background retry schedule (~5 min total); avoids blocking HTTP handlers or sync polls. */
@@ -24,6 +26,16 @@ const DELIVERY_RETRY_DELAYS_MS = [
 
 function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+function uniqueRecipientEmails(emails: Array<string | null | undefined>): string[] {
+	const out = new Map<string, string>()
+	for (const raw of emails) {
+		const email = raw?.trim()
+		if (!email) continue
+		out.set(email.toLowerCase(), email)
+	}
+	return [...out.values()]
 }
 
 function formatEnpName(row: {
@@ -116,11 +128,23 @@ export class NotarizedPdfDeliveryService {
 		if (!signingComplete) return "retry"
 
 		const recipients = await this.resolveDeliveryRecipients(row, enp.email)
-		if (recipients.principals.length === 0 && recipients.witnesses.length === 0) {
-			this.log.debug(
-				`Notarized PDF delivery: no principal/witness recipients for project ${projectId}`
+		const passwordRecipients = uniqueRecipientEmails([enp.email, ...recipients.principals])
+		const witnessOnlyRecipients = recipients.witnesses.filter(
+			w => !passwordRecipients.some(p => p.toLowerCase() === w.toLowerCase())
+		)
+
+		if (passwordRecipients.length === 0 && witnessOnlyRecipients.length === 0) {
+			this.log.warn(
+				`Notarized PDF delivery: no ENP/principal/witness recipients for project ${projectId}`
 			)
 			return "abort"
+		}
+
+		const documentPassword = row.documentPassword?.trim() || undefined
+		if (!documentPassword) {
+			this.log.warn(
+				`Notarized PDF delivery: missing document_password for project ${projectId} — password emails skipped`
+			)
 		}
 
 		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
@@ -140,12 +164,31 @@ export class NotarizedPdfDeliveryService {
 		})
 
 		const enpName = formatEnpName(enp)
-		const documentPassword = row.documentPassword?.trim() || undefined
 
-		let sent = 0
-		const expected = recipients.principals.length + recipients.witnesses.length
+		let passwordSent = 0
+		let pdfSent = 0
+		const passwordExpected = documentPassword ? passwordRecipients.length : 0
+		const pdfExpected = passwordRecipients.length + witnessOnlyRecipients.length
 
-		for (const to of recipients.principals) {
+		if (documentPassword) {
+			const passwordMail = buildDocumentPasswordNoticeEmail({
+				documentTitle: row.title,
+				enpName,
+				documentPassword,
+			})
+			for (const to of passwordRecipients) {
+				try {
+					await this.email.sendDocumentPasswordNotice(to, passwordMail)
+					passwordSent += 1
+					this.log.log(`Document password emailed to ${to} (project ${projectId})`)
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.warn(`Document password email failed for ${to}: ${msg.slice(0, 200)}`)
+				}
+			}
+		}
+
+		for (const to of passwordRecipients) {
 			const mail = buildNotarizedPdfDeliveryEmail({
 				documentTitle: row.title,
 				enpName,
@@ -156,15 +199,15 @@ export class NotarizedPdfDeliveryService {
 					...mail,
 					pdf,
 				})
-				sent += 1
-				this.log.log(`Notarized PDF + password emailed to principal ${to} (project ${projectId})`)
+				pdfSent += 1
+				this.log.log(`Notarized PDF emailed to ${to} (project ${projectId})`)
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(`Notarized PDF email failed for principal ${to}: ${msg.slice(0, 200)}`)
+				this.log.warn(`Notarized PDF email failed for ${to}: ${msg.slice(0, 200)}`)
 			}
 		}
 
-		for (const to of recipients.witnesses) {
+		for (const to of witnessOnlyRecipients) {
 			const mail = buildNotarizedPdfDeliveryEmail({
 				documentTitle: row.title,
 				enpName,
@@ -174,7 +217,7 @@ export class NotarizedPdfDeliveryService {
 					...mail,
 					pdf,
 				})
-				sent += 1
+				pdfSent += 1
 				this.log.log(`Notarized PDF emailed to witness ${to} (project ${projectId})`)
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
@@ -182,7 +225,7 @@ export class NotarizedPdfDeliveryService {
 			}
 		}
 
-		if (sent === expected) {
+		if (passwordSent === passwordExpected && pdfSent === pdfExpected) {
 			await db
 				.update(quicksignProjects)
 				.set({ notarizedPdfEmailedAt: new Date(), updatedAt: new Date() })
@@ -291,6 +334,19 @@ export class NotarizedPdfDeliveryService {
 					const role = roleByUserId.get(u.id)
 					if (role === "principal") principals.set(email.toLowerCase(), email)
 					else if (role === "witness") witnesses.set(email.toLowerCase(), email)
+				}
+			}
+
+			if (principals.size === 0) {
+				const [clientRow] = await db
+					.select({ email: users.email })
+					.from(appointments)
+					.innerJoin(users, eq(users.id, appointments.clientUserId))
+					.where(eq(appointments.id, row.appointmentId))
+					.limit(1)
+				const clientEmail = clientRow?.email?.trim()
+				if (clientEmail && clientEmail.toLowerCase() !== enpNorm) {
+					principals.set(clientEmail.toLowerCase(), clientEmail)
 				}
 			}
 		}
