@@ -8,6 +8,9 @@ import { toast } from "sonner"
 import type { EnbAccessRequest, RegistryAct as RegistryActApi, UserProfile } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Skeleton } from "@/core/components/ui/skeleton"
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/core/components/ui/table"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -18,7 +21,7 @@ import {
 	useRegistryBulkScSyncMutation,
 	useSubmitMonthlyNotarialBookMutation,
 } from "../api/registry.hooks"
-import { generateCsvContent, type RegistryAct, type RegistryActType } from "../lib/fixtures"
+import { generateCsvContent, type RegistryActType } from "../lib/fixtures"
 import { mapApiRegistryActToRow } from "../lib/map-api-registry-act"
 import {
 	actMatchesSearch,
@@ -66,8 +69,10 @@ export function RegistryContent() {
 	const submitMonthlyMutation = useSubmitMonthlyNotarialBookMutation()
 	const [submitMonthlyOpen, setSubmitMonthlyOpen] = React.useState(false)
 
-	const rawList = Array.isArray(listQ.data) ? (listQ.data as RegistryActApi[]) : []
-	const acts = React.useMemo(() => rawList.map(mapApiRegistryActToRow), [rawList])
+	const acts = React.useMemo(() => {
+		const rawList = Array.isArray(listQ.data) ? (listQ.data as RegistryActApi[]) : []
+		return rawList.map(mapApiRegistryActToRow)
+	}, [listQ.data])
 	const loadFailed = listQ.isError
 
 	const [search, setSearch] = React.useState("")
@@ -152,18 +157,17 @@ export function RegistryContent() {
 		return [...map.values()]
 	}, [acts])
 
-	const enbRequestsFromQuery: EnbAccessRequest[] = Array.isArray(enbRequestsQ.data)
-		? (enbRequestsQ.data as EnbAccessRequest[])
-		: []
-
 	const enbRequests = React.useMemo(() => {
+		const enbRequestsFromQuery: EnbAccessRequest[] = Array.isArray(enbRequestsQ.data)
+			? (enbRequestsQ.data as EnbAccessRequest[])
+			: []
 		const map = new Map<string, EnbAccessRequest>()
 		for (const req of enbRequestsFromActs) map.set(req.id, req)
 		for (const req of enbRequestsFromQuery) map.set(req.id, req)
 		return [...map.values()].sort(
 			(a, b) => new Date(b.requestedAt).getTime() - new Date(a.requestedAt).getTime()
 		)
-	}, [enbRequestsFromActs, enbRequestsFromQuery])
+	}, [enbRequestsFromActs, enbRequestsQ.data])
 
 	const pendingCtcCount = enbRequests.filter(
 		r => r.certifiedTrueCopy && r.outcome === "pending"
@@ -232,7 +236,7 @@ export function RegistryContent() {
 	}
 
 	if (listQ.isLoading) {
-		return <p className="text-muted-foreground text-sm">Loading notarial book…</p>
+		return <RegistryContentSkeleton />
 	}
 
 	const tableEmptyMessage =
@@ -345,6 +349,140 @@ export function RegistryContent() {
 			) : null}
 
 			<RecordIncompleteActDialog open={incompleteOpen} onOpenChange={setIncompleteOpen} />
+		</div>
+	)
+}
+
+function RegistryContentSkeleton() {
+	const activeBookKey = currentBookYearKey()
+	const activeBookLabel = labelForBookYearKey(activeBookKey)
+	const kpiLabels = ["Total Acts", activeBookLabel, "Pending SC Sync"]
+	const tableHeaders = [
+		"",
+		"Doc No.",
+		"Page",
+		"Book",
+		"Entry no.",
+		"Date",
+		"Document",
+		"Notarial act",
+		"Fee",
+		"SC Sync",
+		"NRID",
+		"Project UUID",
+		"Notarized PDF",
+		"Sync",
+	]
+
+	return (
+		<div className="w-full min-w-0 space-y-4" aria-busy="true" aria-live="polite">
+			<span className="sr-only">Loading notarial book…</span>
+
+			<div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
+				{kpiLabels.map(label => (
+					<Card key={label} size="sm">
+						<CardHeader className="pb-1">
+							<CardTitle className="text-muted-foreground text-xs font-medium">{label}</CardTitle>
+						</CardHeader>
+						<CardContent>
+							<Skeleton className="h-8 w-16" />
+						</CardContent>
+					</Card>
+				))}
+			</div>
+
+			<div className="space-y-3 rounded-lg border px-4 py-3">
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<Skeleton className="h-8 w-32 rounded-md" />
+					<div className="min-w-0 flex-1 space-y-2">
+						<Skeleton className="mx-auto h-4 w-36" />
+						<Skeleton className="mx-auto h-3 w-52 max-w-full" />
+					</div>
+					<Skeleton className="h-8 w-28 rounded-md" />
+				</div>
+				<div className="flex justify-center border-t pt-3">
+					<Skeleton className="h-8 w-40 rounded-md" />
+				</div>
+			</div>
+
+			<div className="space-y-3 rounded-lg border p-4">
+				<div className="grid gap-3 lg:grid-cols-[minmax(12rem,1.4fr)_minmax(11rem,1fr)_minmax(9rem,0.8fr)_minmax(9rem,0.8fr)] lg:items-end">
+					{["Search", "Monthly book", "Sort", "Act type"].map((label, index) => (
+						<div key={label} className="flex min-w-0 flex-col gap-1.5">
+							<p className="text-muted-foreground text-xs font-medium">{label}</p>
+							<Skeleton className={index === 0 ? "h-9 w-full" : "h-9 w-full rounded-md"} />
+						</div>
+					))}
+				</div>
+				<div className="flex flex-wrap gap-2 border-t pt-3">
+					<Skeleton className="h-8 w-36 rounded-md" />
+					<Skeleton className="h-8 w-32 rounded-md" />
+					<div className="flex flex-wrap gap-2 sm:ml-auto">
+						<Skeleton className="h-8 w-24 rounded-md" />
+						<Skeleton className="h-8 w-24 rounded-md" />
+					</div>
+				</div>
+			</div>
+
+			<div className="min-w-0 overflow-hidden rounded-lg border">
+				<div className="relative max-w-full min-w-0 overflow-x-auto">
+					<table className="w-full min-w-[80rem] table-fixed caption-bottom border-separate border-spacing-0 text-sm">
+						<TableHeader>
+							<TableRow>
+								{tableHeaders.map((header, index) => (
+									<TableHead
+										key={`${header}-${index}`}
+										className={
+											index === 0
+												? "w-8"
+												: index < 4
+													? "w-[4.5rem] text-center"
+													: index === 8
+														? "w-[4.5rem] text-right"
+														: "w-[8rem]"
+										}
+									>
+										{header}
+									</TableHead>
+								))}
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{Array.from({ length: 6 }, (_, rowIndex) => (
+								<TableRow key={rowIndex}>
+									<TableCell>
+										<Skeleton className="size-3" />
+									</TableCell>
+									{Array.from({ length: 13 }, (_, cellIndex) => (
+										<TableCell key={cellIndex}>
+											<Skeleton
+												className={
+													cellIndex === 5
+														? "h-4 w-36"
+														: cellIndex === 8
+															? "h-5 w-20 rounded-full"
+															: cellIndex === 11
+																? "h-8 w-28 rounded-md"
+																: "h-4 w-20"
+												}
+											/>
+										</TableCell>
+									))}
+								</TableRow>
+							))}
+						</TableBody>
+					</table>
+				</div>
+			</div>
+
+			<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3">
+				<Skeleton className="h-4 w-44" />
+				<div className="flex items-center gap-2">
+					<Skeleton className="h-8 w-24 rounded-md" />
+					<Skeleton className="h-8 w-20 rounded-md" />
+					<Skeleton className="h-8 w-20 rounded-md" />
+				</div>
+			</div>
 		</div>
 	)
 }

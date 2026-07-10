@@ -1989,6 +1989,19 @@ export class DocumentReviewRequestsService {
 		const now = new Date()
 		const isInPersonQuote = row.sessionMode === "in_person"
 
+		// Retire prior upload checkout shells (incl. orphans from repeated Pay now / TLPE retries).
+		await db
+			.update(appointments)
+			.set({ status: "cancelled", updatedAt: now })
+			.where(
+				and(
+					eq(appointments.clientUserId, row.clientUserId),
+					eq(appointments.enpUserId, enpUserId),
+					eq(appointments.title, row.title),
+					eq(appointments.status, "quote_sent")
+				)
+			)
+
 		/** IEN quote appointments are payment shells; QuickSign attaches the signed PDF at session finalize. */
 		const meetingFileLinks = isInPersonQuote
 			? []

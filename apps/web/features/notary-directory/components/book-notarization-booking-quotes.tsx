@@ -37,9 +37,24 @@ export function BookNotarizationBookingQuotes() {
 		return ids
 	}, [reviewsQ.data])
 
+	/** Upload quotes belong under Uploads → Quoted, not in the direct-booking banner. */
+	const uploadQuoteStagingKeys = React.useMemo(() => {
+		const keys = new Set<string>()
+		for (const review of reviewsQ.data ?? []) {
+			if (review.status !== "quote_sent" || !review.enpId) continue
+			keys.add(`${review.enpId}:${review.title}`)
+		}
+		return keys
+	}, [reviewsQ.data])
+
 	const directBookingQuotes = React.useMemo(
-		() => appointments.filter(a => !stagingAppointmentIds.has(a.id)),
-		[appointments, stagingAppointmentIds]
+		() =>
+			appointments.filter(a => {
+				if (stagingAppointmentIds.has(a.id)) return false
+				if (uploadQuoteStagingKeys.has(`${a.enpId}:${a.title}`)) return false
+				return true
+			}),
+		[appointments, stagingAppointmentIds, uploadQuoteStagingKeys]
 	)
 
 	const [quoteTarget, setQuoteTarget] = React.useState<Appointment | null>(null)
