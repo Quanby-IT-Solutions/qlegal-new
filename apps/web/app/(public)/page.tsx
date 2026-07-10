@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { getSession } from "@/services/better-auth/auth-server"
 import { Compliance } from "@/features/home/compliance"
 import { CTA } from "@/features/home/cta"
+import { FAQ } from "@/features/home/faq"
 import { Features } from "@/features/home/features"
 import { Footer } from "@/features/home/footer"
 import { Hero } from "@/features/home/hero"
@@ -30,6 +31,7 @@ export default async function Page() {
 			<Features />
 			<Compliance />
 			<CTA />
+			<FAQ />
 			<Footer />
 		</div>
 	)
