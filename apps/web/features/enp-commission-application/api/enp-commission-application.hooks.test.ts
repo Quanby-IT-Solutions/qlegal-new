@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 
+import { useMyEnpCommissionApplicationsQuery } from "./enp-commission-application.hooks"
+
 const mocks = vi.hoisted(() => ({
 	useQuery: vi.fn((options: unknown) => options),
 }))
@@ -49,8 +51,6 @@ vi.mock("@/services/orpc/client", () => ({
 		enpCommissionApplication: {},
 	},
 }))
-
-import { useMyEnpCommissionApplicationsQuery } from "./enp-commission-application.hooks"
 
 describe("useMyEnpCommissionApplicationsQuery", () => {
 	it("can be disabled before the ENP-only endpoint is requested", () => {

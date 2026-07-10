@@ -183,11 +183,7 @@ export function BookingQuotePaymentPanel({
 		!paid && (remoteSyncPending || (hasActiveCheckout && statusQ.isRefetching))
 
 	const useLiveCheckout =
-		enabled &&
-		!paid &&
-		brands.length > 0 &&
-		!visaClickToPaySelected &&
-		!confirmingPayment
+		enabled && !paid && brands.length > 0 && !visaClickToPaySelected && !confirmingPayment
 	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
 		enabled: useLiveCheckout,
 		selectedBrandLabel,
