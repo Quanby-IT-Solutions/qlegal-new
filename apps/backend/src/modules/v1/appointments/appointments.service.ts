@@ -601,10 +601,12 @@ export class AppointmentsService {
 
 	private appointmentsListWhere(ctx: QlegalSessionContext, input: ListAppointmentsInput) {
 		const scopeWhere = this.appointmentsScopeWhere(ctx)
+		const hideQuoteSentFromDefaultClientList =
+			ctx.role === "client" && !input.status
 		const visibilityWhere = and(
 			scopeWhere,
 			this.excludeDocumentReviewStagingAppointments(),
-			ctx.role === "client" ? ne(appointments.status, "quote_sent") : undefined
+			hideQuoteSentFromDefaultClientList ? ne(appointments.status, "quote_sent") : undefined
 		)
 		return input.status
 			? and(visibilityWhere, eq(appointments.status, input.status))
