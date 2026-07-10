@@ -10,6 +10,7 @@ import type {
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -39,13 +40,83 @@ function clientTabFromParam(value: string | null): ClientAppointmentsTab {
 	return value === "ien-signing" ? "ien-signing" : "appointments"
 }
 
-function AppointmentsHubLoading() {
-	return <p className="text-muted-foreground text-sm">Loading…</p>
+function AppointmentsHubLoading({ layout }: { layout: ClientAppointmentsLayout }) {
+	return (
+		<div className="w-full space-y-6" aria-busy="true" aria-live="polite">
+			<span className="sr-only">Loading appointments…</span>
+			<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+				<div className="flex w-full max-w-md gap-1 rounded-lg border p-1 sm:w-auto">
+					<Skeleton className="h-8 w-28 rounded-md" />
+					<Skeleton className="h-8 w-36 rounded-md" />
+				</div>
+				<Skeleton className="h-9 w-32 rounded-md" />
+			</div>
+			<div
+				className={
+					layout === "grid" ? "grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3" : "space-y-4"
+				}
+			>
+				{Array.from({ length: layout === "grid" ? 6 : 3 }, (_, index) => (
+					<div key={index} className="bg-card overflow-hidden rounded-xl border shadow-xs">
+						{layout === "grid" ? (
+							<div className="flex h-full flex-col px-5 py-5 sm:px-6 sm:py-6">
+								<div className="flex flex-1 flex-col gap-4">
+									<Skeleton className="h-7 w-24 rounded-md" />
+									<div className="min-w-0 flex-1 space-y-3">
+										<Skeleton className="h-4 w-40 max-w-full" />
+										<Skeleton className="h-4 w-full" />
+										<Skeleton className="h-4 w-36" />
+										<Skeleton className="h-4 w-full" />
+										<Skeleton className="h-4 w-4/5" />
+									</div>
+									<div className="flex flex-wrap items-center gap-2.5">
+										<Skeleton className="h-8 w-28 rounded-md" />
+										<Skeleton className="h-8 w-24 rounded-md" />
+									</div>
+								</div>
+							</div>
+						) : (
+							<div className="px-5 py-5 sm:px-6 sm:py-6">
+								<div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
+									<div className="min-w-0 flex-1 space-y-3">
+										<Skeleton className="h-4 w-48 max-w-full" />
+										<Skeleton className="h-4 w-72 max-w-full" />
+										<Skeleton className="h-4 w-40 max-w-full" />
+									</div>
+									<div className="flex w-full flex-col gap-3 lg:w-64 lg:shrink-0">
+										<Skeleton className="h-8 w-full rounded-md" />
+										<Skeleton className="h-8 w-full rounded-md" />
+									</div>
+								</div>
+							</div>
+						)}
+					</div>
+				))}
+			</div>
+		</div>
+	)
+}
+
+function AppointmentsHubInitialLoading() {
+	return (
+		<div className="w-full space-y-6" aria-busy="true" aria-live="polite">
+			<span className="sr-only">Loading appointments…</span>
+			<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+				<div className="flex w-full max-w-md gap-1 rounded-lg border p-1 sm:w-auto">
+					<Skeleton className="h-8 w-28 rounded-md" />
+					<Skeleton className="h-8 w-36 rounded-md" />
+				</div>
+				<Skeleton className="h-9 w-32 rounded-md" />
+			</div>
+		</div>
+	)
 }
 
 export function NotarizationHubContent() {
 	const [hasMounted, setHasMounted] = React.useState(false)
+	const [clientLayout, setClientLayout] = React.useState<ClientAppointmentsLayout>("list")
 	React.useEffect(() => {
+		setClientLayout(readClientAppointmentsLayout())
 		setHasMounted(true)
 	}, [])
 
@@ -71,11 +142,6 @@ export function NotarizationHubContent() {
 			.length ?? 0
 	const resumableQuicksignCount =
 		(inPersonSessionsQ.data as QuicksignProject[] | undefined)?.length ?? 0
-
-	const [clientLayout, setClientLayout] = React.useState<ClientAppointmentsLayout>("list")
-	React.useEffect(() => {
-		setClientLayout(readClientAppointmentsLayout())
-	}, [])
 
 	function handleClientLayoutChange(next: ClientAppointmentsLayout) {
 		setClientLayout(next)
@@ -104,8 +170,12 @@ export function NotarizationHubContent() {
 		router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
 	}
 
-	if (!hasMounted || profileQ.isLoading) {
-		return <AppointmentsHubLoading />
+	if (!hasMounted) {
+		return <AppointmentsHubInitialLoading />
+	}
+
+	if (profileQ.isLoading) {
+		return <AppointmentsHubLoading layout={clientLayout} />
 	}
 
 	if (!isEnp) {
