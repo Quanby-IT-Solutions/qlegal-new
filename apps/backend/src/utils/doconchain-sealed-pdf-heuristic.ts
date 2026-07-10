@@ -8,7 +8,7 @@
  */
 const MAX_SCAN_BYTES = 12 * 1024 * 1024
 
-/** Written to PDF Subject when we stamp Doc./Page/Book/Series (see stamp-enb-entry-on-notarized-pdf). */
+/** Legacy marker from when qLegal post-stamped Doc./Page/Book/Series on PDFs (no longer applied). */
 const QLEGAL_NOTARIAL_BOOK_FOOTER_MARKER = "qlegal-notarial-book-footer"
 
 /** DocOnChain renders these on the sealed notarial certification block. */
@@ -72,19 +72,13 @@ export function pdfHasBlankNotarialTemplateLines(pdf: Buffer): boolean {
 	return hasBlankNotarialTemplateLines(pdfBinarySample(pdf))
 }
 
-/** Our ENB footer was stamped before DocOnChain published the sealed certification page. */
+/** Legacy PDFs may still carry our old footer marker without a DocOnChain seal (pre-seal interim). */
 export function pdfHasQlegalFooterWithoutDoconchainSeal(pdf: Buffer): boolean {
 	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return false
 	const sample = pdfBinarySample(pdf)
 	return (
 		sample.includes(QLEGAL_NOTARIAL_BOOK_FOOTER_MARKER) && !hasDoconchainNotarialSealBlock(sample)
 	)
-}
-
-/** True when Quanby Legal already embedded Doc./Page/Book/Series on this PDF. */
-export function pdfHasNotarialBookFooterStamp(pdf: Buffer): boolean {
-	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return false
-	return pdfBinarySample(pdf).includes(QLEGAL_NOTARIAL_BOOK_FOOTER_MARKER)
 }
 
 /** Rough page count from PDF object markers (good enough to detect appended certification pages). */

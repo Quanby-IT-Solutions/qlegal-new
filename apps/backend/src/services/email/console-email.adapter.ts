@@ -41,4 +41,12 @@ export class ConsoleEmailAdapter implements EmailAdapter {
 			`[email:notarized_pdf] to=${to} subject=${payload.subject} attachment=${payload.filename} (${payload.pdf.length} bytes)`
 		)
 	}
+
+	async sendDocumentPasswordNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string }
+	) {
+		this.log.log(`[email:document_password] to=${to} subject=${payload.subject}`)
+		this.log.debug(payload.text)
+	}
 }

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 
-import type { MaintenanceWindow, UserProfile } from "@repo/contracts"
+import type { EnpDocumentTypeOverview, MaintenanceWindow, UserProfile } from "@repo/contracts"
 
 import { orpc } from "@/services/orpc/client"
 
@@ -25,5 +25,16 @@ export function useMaintenanceNoticesQuery() {
 			staleTime: 0,
 			refetchOnWindowFocus: true,
 		}),
+	})
+}
+
+export function useEnpDocumentTypeOverviewQuery(enabled = true) {
+	return useQuery<EnpDocumentTypeOverview>({
+		...api.appointment.getDocumentTypeOverview.queryOptions({
+			input: {},
+			staleTime: 30 * 1000,
+		}),
+		enabled,
+		refetchOnWindowFocus: true,
 	})
 }

@@ -29,6 +29,7 @@ import {
 	DeleteMeetingDocumentResultSchema,
 	DeleteMeetingRecordingInputSchema,
 	DirectorySearchSchema,
+	EnpDocumentTypeOverviewSchema,
 	GetBookingQuotePaymentStatusInputSchema,
 	GetMeetingPaymentStatusInputSchema,
 	LinkMeetingDocumentInputSchema,
@@ -118,6 +119,16 @@ export const appointmentsContract = {
 		})
 		.input(z.object({}).optional())
 		.output(z.array(MeetingRecordingSchema)),
+
+	getDocumentTypeOverview: oc
+		.route({
+			method: "GET",
+			path: "/appointments/document-type-overview",
+			summary: "ENP dashboard document type breakdown from notarized session instruments",
+			tags: ["Appointments"],
+		})
+		.input(z.object({}).optional())
+		.output(EnpDocumentTypeOverviewSchema),
 
 	get: oc
 		.route({

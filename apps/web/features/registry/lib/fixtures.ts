@@ -110,6 +110,8 @@ export interface RegistryAct {
 	projectUuid: string | null
 	/** DOC Verify code from DocOnChain vault (on sealed PDF / QR). */
 	documentCode: string | null
+	/** Password for opening the sealed notarized PDF. */
+	documentPassword: string | null
 	/** ENB inspect/copy and CTC requests linked to this registry entry. */
 	enbAccessRequests: EnbAccessRequest[]
 	scFailureReason: string | null

@@ -120,6 +120,10 @@ const MEETING_VAULT_LIST_MAX_PAGES = 3
 const MEETING_NOTARIZED_PDF_CACHE_TTL_MS = 90_000
 /** Skip full vault list scan for this long after a failed/throttled attempt (per project). */
 const MEETING_VAULT_RETRY_COOLDOWN_MS = 60_000
+/** Short TTL for `GET /my/projects/{uuid}` — meeting + QuickSign polls overlap heavily. */
+const PROJECT_DETAILS_CACHE_MS = 10_000
+/** When vault metadata probe is negative, do not re-page vault list for this long. */
+const VAULT_PUBLISH_PROBE_COOLDOWN_MS = 45_000
 
 type MeetingNotarizedPdfCacheEntry = {
 	url: string | null
@@ -156,6 +160,11 @@ export class DoconchainAdapterService {
 	private readonly meetingNotarizedPdfCache = new Map<string, MeetingNotarizedPdfCacheEntry>()
 	/** Throttle repeated vault diagnostic lines (same key, 60s). */
 	private readonly vaultDiagLogAt = new Map<string, number>()
+	private readonly projectDetailsCache = new Map<
+		string,
+		{ expiresAt: number; details: DoconchainProjectDetailsSnapshot | null }
+	>()
+	private readonly vaultPublishProbeCache = new Map<string, { until: number; published: boolean }>()
 
 	private logSensitiveEnabled(): boolean {
 		return env.DOCONCHAIN_LOG_SENSITIVE === "true"
@@ -472,6 +481,8 @@ export class DoconchainAdapterService {
 		userListEditable?: boolean
 		/** `DOCUMENT` | `TEMPLATE` — defaults to `DOCUMENT`. */
 		projectType?: "DOCUMENT" | "TEMPLATE"
+		/** Password for the completed signed PDF (`document_password` on Create Project). */
+		documentPassword?: string
 		allowMock?: boolean
 	}): Promise<{ uuid: string }> {
 		const allowMock = args.allowMock ?? true
@@ -491,6 +502,10 @@ export class DoconchainAdapterService {
 			user_list_editable: args.userListEditable === true ? "true" : "false",
 			creator_as_viewer: args.creatorAsViewer === true ? "true" : "false",
 			type: args.projectType ?? "DOCUMENT",
+		}
+		const documentPassword = args.documentPassword?.trim()
+		if (documentPassword) {
+			fields.document_password = documentPassword
 		}
 
 		const body = buildMultipartBody(boundary, fields, {
@@ -1376,6 +1391,12 @@ export class DoconchainAdapterService {
 		if (!baseUrl?.trim() || !projectUuid || args.token.startsWith("mock_dc_token_")) {
 			return false
 		}
+
+		const probeCached = this.vaultPublishProbeCache.get(projectUuid)
+		if (probeCached && Date.now() < probeCached.until) {
+			return probeCached.published
+		}
+
 		const root = baseUrl.replace(/\/$/, "")
 		try {
 			const readDetail = async (row?: Record<string, unknown>): Promise<boolean> => {
@@ -1388,12 +1409,33 @@ export class DoconchainAdapterService {
 				)
 			}
 
-			if (await readDetail()) return true
+			if (await readDetail()) {
+				this.vaultPublishProbeCache.set(projectUuid, {
+					until: Date.now() + VAULT_PUBLISH_PROBE_COOLDOWN_MS,
+					published: true,
+				})
+				return true
+			}
 
 			const hit = await this.findVaultListRowForCreateProjectId(args.token, baseUrl, projectUuid, 3)
-			if (!hit) return false
-			return readDetail(hit.row)
+			if (!hit) {
+				this.vaultPublishProbeCache.set(projectUuid, {
+					until: Date.now() + VAULT_PUBLISH_PROBE_COOLDOWN_MS,
+					published: false,
+				})
+				return false
+			}
+			const published = await readDetail(hit.row)
+			this.vaultPublishProbeCache.set(projectUuid, {
+				until: Date.now() + VAULT_PUBLISH_PROBE_COOLDOWN_MS,
+				published,
+			})
+			return published
 		} catch {
+			this.vaultPublishProbeCache.set(projectUuid, {
+				until: Date.now() + VAULT_PUBLISH_PROBE_COOLDOWN_MS,
+				published: false,
+			})
 			return false
 		}
 	}
@@ -1524,9 +1566,22 @@ export class DoconchainAdapterService {
 		token: string
 		projectUuid: string
 	}): Promise<DoconchainProjectDetailsSnapshot | null> {
-		const parsed = await this.fetchProjectGetJson(args.token, args.projectUuid.trim())
-		if (!parsed) return null
-		return parseDoconchainProjectDetailsBody(parsed)
+		const projectUuid = args.projectUuid.trim()
+		if (!projectUuid) return null
+
+		const cacheKey = projectUuid
+		const cached = this.projectDetailsCache.get(cacheKey)
+		if (cached && Date.now() < cached.expiresAt) {
+			return cached.details
+		}
+
+		const parsed = await this.fetchProjectGetJson(args.token, projectUuid)
+		const details = parsed ? parseDoconchainProjectDetailsBody(parsed) : null
+		this.projectDetailsCache.set(cacheKey, {
+			expiresAt: Date.now() + PROJECT_DETAILS_CACHE_MS,
+			details,
+		})
+		return details
 	}
 
 	private async fetchProjectGetJson(token: string, projectUuid: string): Promise<unknown | null> {
@@ -1804,7 +1859,7 @@ export class DoconchainAdapterService {
 	streamPdfBufferToExpressResponse(
 		res: ExpressResponse,
 		buf: Buffer,
-		opts?: { asAttachment?: boolean; filename?: string }
+		opts?: { asAttachment?: boolean; filename?: string; documentPasswordForViewer?: string }
 	): void {
 		const filename = opts?.filename?.trim() || "document.pdf"
 		res.setHeader("Content-Type", "application/pdf")
@@ -1813,6 +1868,10 @@ export class DoconchainAdapterService {
 			opts?.asAttachment ? `attachment; filename="${filename}"` : `inline; filename="${filename}"`
 		)
 		res.setHeader("Cache-Control", "private, max-age=3600")
+		const password = opts?.documentPasswordForViewer?.trim()
+		if (password && !opts?.asAttachment) {
+			res.setHeader("X-Qlegal-Document-Password", password)
+		}
 		res.status(200).send(buf)
 	}
 

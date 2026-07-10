@@ -131,4 +131,11 @@ export class SmtpEmailAdapter implements EmailAdapter {
 			],
 		})
 	}
+
+	async sendDocumentPasswordNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string }
+	) {
+		await this.deliver(to, payload.subject, payload.text, { html: payload.html })
+	}
 }

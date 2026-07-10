@@ -5,12 +5,12 @@ import type { Route } from "next"
 import Link from "next/link"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { Appointment, AppointmentStatusCounts } from "@repo/contracts"
+import type { Appointment, AppointmentStatusCounts, EnpDocumentTypeOverview } from "@repo/contracts"
 
 import { Card, CardContent, CardHeader } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
-import { buildAppointmentTitleOverview } from "@/features/dashboard/lib/appointment-title-overview"
+import { mapDocumentTypeOverviewChartData } from "@/features/dashboard/lib/document-type-overview"
 
 import { DocumentTypeOverviewPieChart, MonthlyEarningsBarChart } from "./enp-activity-charts"
 
@@ -298,14 +298,18 @@ export function EnpAccountStatusBento({
 
 export function EnpActivityBento({
 	appointmentsLoading,
+	documentTypeOverviewLoading,
 	appointmentStatusCounts,
 	appointments,
+	documentTypeOverview,
 	activeAppointments,
 	icons,
 }: {
 	appointmentsLoading: boolean
+	documentTypeOverviewLoading: boolean
 	appointmentStatusCounts: AppointmentStatusCounts | undefined
 	appointments: Appointment[]
+	documentTypeOverview: EnpDocumentTypeOverview | undefined
 	activeAppointments: number
 	icons: {
 		notarialActs: HugeIcon
@@ -340,7 +344,10 @@ export function EnpActivityBento({
 		)
 		.slice(0, 4)
 
-	const documentTypeOverview = buildAppointmentTitleOverview(appointments, DOCUMENT_TYPE_COLORS)
+	const documentTypeOverviewChart = mapDocumentTypeOverviewChartData(
+		documentTypeOverview,
+		DOCUMENT_TYPE_COLORS
+	)
 
 	const monthFormatter = new Intl.DateTimeFormat("en-US", { month: "short" })
 	const monthlyEarnings = Array.from({ length: 6 }, (_, offset) => {
@@ -415,16 +422,16 @@ export function EnpActivityBento({
 					href="/appointments"
 					className="min-h-[360px]"
 				>
-					{appointmentsLoading ? (
+					{documentTypeOverviewLoading ? (
 						<div
 							className="bg-muted/40 h-full min-h-[190px] animate-pulse rounded-xl"
 							aria-hidden
 						/>
 					) : (
 						<DocumentTypeOverviewPieChart
-							data={documentTypeOverview.data}
-							total={documentTypeOverview.total}
-							className="h-full"
+							data={documentTypeOverviewChart.data}
+							total={documentTypeOverviewChart.total}
+							className="min-h-[190px]"
 						/>
 					)}
 				</VizBentoTile>

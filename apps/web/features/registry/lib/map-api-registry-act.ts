@@ -106,6 +106,7 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		documentFileObjectId: api.documentFileObjectId ?? null,
 		projectUuid: api.doconchainProjectUuid?.trim() || null,
 		documentCode: api.doconchainDocumentCode?.trim() || null,
+		documentPassword: api.documentPassword?.trim() || null,
 		scFailureReason: api.scRejectionReason,
 		scFailureTimestamp:
 			scSync === "failed"

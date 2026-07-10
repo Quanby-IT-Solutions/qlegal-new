@@ -15,8 +15,14 @@ import {
 	type DoconchainNotarialBookStampFields,
 	type DoconchainStampLayout,
 } from "@/utils/build-doconchain-document-stamp"
+import { generateDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
 
 import { DoconchainAdapterService } from "./doconchain-adapter.service"
+
+export type DoconchainProjectCreateResult = {
+	uuid: string
+	documentPassword: string
+}
 
 function pdfFilenameForDoconchain(name: string): string {
 	const base = name.trim() || "document"
@@ -83,6 +89,8 @@ export class DoconchainProjectProvisionService {
 		stampLayout?: DoconchainStampLayout
 		/** Optional ENB doc/page/book/series when known at project creation. */
 		notarialBook?: DoconchainNotarialBookStampFields
+		/** SC entry number (presigned layout) — e.g. `561-001-04-2026`. */
+		entryNumber?: string | null
 		logContext:
 			| "meeting.upload"
 			| "quicksign.createProject"
@@ -92,7 +100,9 @@ export class DoconchainProjectProvisionService {
 			| "quicksign.applyPresignedSeal"
 		/** Meeting sessions: defer ENP as signer until explicit add-signers (correct DC order). */
 		creatorAsViewer?: boolean
-	}): Promise<string> {
+		/** Password for the completed signed PDF (DocOnChain `document_password`). */
+		documentPassword?: string
+	}): Promise<DoconchainProjectCreateResult> {
 		const [fileRow] = await db
 			.select({ mime: fileObjects.mime })
 			.from(fileObjects)
@@ -130,6 +140,7 @@ export class DoconchainProjectProvisionService {
 			sessionMode: args.sessionMode,
 			layout: args.stampLayout ?? "presigned",
 			notarialBook: args.notarialBook,
+			entryNumber: args.entryNumber,
 			publicAppUrl: publicAppUrl(),
 		})
 		const devMock = doconchainDevMockOnFailure()
@@ -148,6 +159,10 @@ export class DoconchainProjectProvisionService {
 			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
 				this.log.warn(`DC TOKEN (sensitive) ${args.logContext} email=${enp.email} token=${token}`)
 			}
+			const documentPassword =
+				args.documentPassword?.trim() ||
+				env.DOCONCHAIN_DOCUMENT_PASSWORD?.trim() ||
+				generateDoconchainDocumentPassword()
 			const { uuid } = await this.dc.createProjectFromPdf({
 				token,
 				pdf,
@@ -156,11 +171,12 @@ export class DoconchainProjectProvisionService {
 				creatorAsViewer: args.creatorAsViewer ?? false,
 				userListEditable: false,
 				projectType: "DOCUMENT",
+				documentPassword,
 				allowMock: devMock || !this.dc.isConfigured() || token.startsWith("mock_dc_token_"),
 			})
 
 			if (token.startsWith("mock_dc_token_")) {
-				return uuid
+				return { uuid, documentPassword }
 			}
 
 			const apiIntegrated = await this.dc.readProjectApiIntegrationFlag({
@@ -175,7 +191,7 @@ export class DoconchainProjectProvisionService {
 						`DC project created ${args.logContext} uuid=…${uuid.slice(-12)} email=${enp.email} apiIntegrated=${apiIntegrated ?? "unknown"}`
 					)
 				}
-				return uuid
+				return { uuid, documentPassword }
 			}
 
 			if (attempt < maxCreateAttempts - 1) {
@@ -188,7 +204,7 @@ export class DoconchainProjectProvisionService {
 			this.log.warn(
 				`DC project ${args.logContext} uuid=…${uuid.slice(-12)} still has is_api_integration=0 after ${maxCreateAttempts} attempts`
 			)
-			return uuid
+			return { uuid, documentPassword }
 		}
 
 		throw new Error("Could not create DocOnChain project")

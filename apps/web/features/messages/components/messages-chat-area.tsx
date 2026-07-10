@@ -23,6 +23,10 @@ import {
 	type Message,
 } from "@/features/messages/api/messages.hooks"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
+import {
+	isQuanbyLegalConversation,
+	QUANBY_LEGAL_SENDER_NAME,
+} from "@/features/messages/lib/quanby-legal-messages"
 
 function formatAbsoluteTime(iso: string | Date | null): string {
 	if (!iso) return ""
@@ -60,6 +64,8 @@ function formatGroupSeparator(previous: Message | undefined, current: Message): 
 
 function hasGroupBreak(previous: Message | undefined, current: Message): boolean {
 	if (!previous) return true
+	if (previous.type !== current.type) return true
+	if (current.type === "system" || current.type === "notification") return true
 	try {
 		const prev = new Date(previous.createdAt).getTime()
 		const curr = new Date(current.createdAt).getTime()
@@ -167,6 +173,7 @@ export function MessagesChatArea() {
 	const peerName = peerProfile?.name ?? getPeerName(selectedConversation, userId)
 	const peerVerified = peerProfile?.isVerified ?? getPeerVerified(selectedConversation, userId)
 	const peerImage = peerProfile?.image ?? null
+	const isQuanbyLegalChat = isQuanbyLegalConversation(selectedConversation, userId)
 
 	return (
 		<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -183,19 +190,31 @@ export function MessagesChatArea() {
 				</Button>
 				<Avatar size="sm">
 					<AvatarImage src={peerImage ?? undefined} />
-					<AvatarFallback>{getInitials(peerName)}</AvatarFallback>
+					<AvatarFallback
+						className={cn(isQuanbyLegalChat && "bg-violet-600 font-semibold text-white")}
+					>
+						{isQuanbyLegalChat ? "QL" : getInitials(peerName)}
+					</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0 flex-1">
 					<div className="flex items-center gap-1">
 						<p className="truncate text-sm font-medium">{peerName}</p>
-						{peerVerified ? (
+						{isQuanbyLegalChat ? (
+							<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+								System
+							</Badge>
+						) : peerVerified ? (
 							<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
 								Verified
 							</Badge>
 						) : null}
 					</div>
 					<p className="text-muted-foreground truncate text-xs">
-						{isPeerTyping ? `${typingParticipantName ?? peerName} is typing…` : "Direct message"}
+						{isQuanbyLegalChat
+							? "Automated notices from Quanby Legal"
+							: isPeerTyping
+								? `${typingParticipantName ?? peerName} is typing…`
+								: "Direct message"}
 					</p>
 				</div>
 			</div>
@@ -237,8 +256,12 @@ export function MessagesChatArea() {
 							const next = thread[index + 1]
 							const gapBefore = hasGroupBreak(previous, message)
 							const gapAfter = !next || hasGroupBreak(message, next)
-							const isFirst = gapBefore || previous?.senderId !== message.senderId
-							const isLast = gapAfter || next?.senderId !== message.senderId
+							const isFirst =
+								gapBefore ||
+								previous?.senderId !== message.senderId ||
+								previous?.type !== message.type
+							const isLast =
+								gapAfter || next?.senderId !== message.senderId || next?.type !== message.type
 
 							return (
 								<React.Fragment key={message.id}>
@@ -277,70 +300,77 @@ export function MessagesChatArea() {
 			</div>
 
 			<Separator className="shrink-0" />
-			<form
-				className="bg-background shrink-0 p-3"
-				onSubmit={event => {
-					event.preventDefault()
-					handleSubmit()
-				}}
-			>
-				<div
-					className={cn(
-						"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 flex items-end gap-2 rounded-2xl border p-2 transition-colors focus-within:ring-3",
-						draftHasBlock && "border-destructive ring-destructive/20 ring-3"
-					)}
+			{isQuanbyLegalChat ? (
+				<div className="bg-muted/20 text-muted-foreground shrink-0 border-t px-4 py-3 text-center text-xs">
+					This is a read-only thread from {QUANBY_LEGAL_SENDER_NAME}. Document passwords are
+					delivered here automatically after notarization.
+				</div>
+			) : (
+				<form
+					className="bg-background shrink-0 p-3"
+					onSubmit={event => {
+						event.preventDefault()
+						handleSubmit()
+					}}
 				>
-					<Textarea
-						placeholder="Type a message…"
-						value={draft}
-						maxLength={DM_MESSAGE_MAX_LENGTH}
-						onChange={event => setDraft(event.target.value)}
-						onKeyDown={event => {
-							if (event.key === "Enter" && !event.shiftKey) {
-								event.preventDefault()
-								handleSubmit()
-							}
-						}}
-						className="max-h-32 min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-sm shadow-none focus-visible:ring-0"
-						aria-invalid={draftHasBlock}
-					/>
-					<Button
-						type="submit"
-						size="icon"
-						className="size-9 shrink-0 rounded-full"
-						disabled={
-							!draft.trim() || isSending || draftHasBlock || draft.length > DM_MESSAGE_MAX_LENGTH
-						}
-						aria-label="Send message"
+					<div
+						className={cn(
+							"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 flex items-end gap-2 rounded-2xl border p-2 transition-colors focus-within:ring-3",
+							draftHasBlock && "border-destructive ring-destructive/20 ring-3"
+						)}
 					>
-						{isSending ? (
-							<Spinner className="size-4" />
-						) : (
-							<HugeiconsIcon icon={Sent02Icon} className="size-4" />
-						)}
-					</Button>
-				</div>
-				<div className="mt-1 flex items-center justify-between gap-3 px-2">
-					<div>
-						{draftHasBlock ? (
-							<p className="text-destructive text-xs" role="alert">
-								This message can&apos;t be sent.
-							</p>
-						) : draftMasked && draftMaskedText !== draft ? (
-							<p className="text-muted-foreground text-xs">
-								Some words will be hidden before sending.
-							</p>
-						) : (
-							<p className="text-muted-foreground text-xs">
-								Press Enter to send, Shift + Enter for a new line.
-							</p>
-						)}
+						<Textarea
+							placeholder="Type a message…"
+							value={draft}
+							maxLength={DM_MESSAGE_MAX_LENGTH}
+							onChange={event => setDraft(event.target.value)}
+							onKeyDown={event => {
+								if (event.key === "Enter" && !event.shiftKey) {
+									event.preventDefault()
+									handleSubmit()
+								}
+							}}
+							className="max-h-32 min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-sm shadow-none focus-visible:ring-0"
+							aria-invalid={draftHasBlock}
+						/>
+						<Button
+							type="submit"
+							size="icon"
+							className="size-9 shrink-0 rounded-full"
+							disabled={
+								!draft.trim() || isSending || draftHasBlock || draft.length > DM_MESSAGE_MAX_LENGTH
+							}
+							aria-label="Send message"
+						>
+							{isSending ? (
+								<Spinner className="size-4" />
+							) : (
+								<HugeiconsIcon icon={Sent02Icon} className="size-4" />
+							)}
+						</Button>
 					</div>
-					<p className="text-muted-foreground shrink-0 text-xs">
-						{draft.length}/{DM_MESSAGE_MAX_LENGTH}
-					</p>
-				</div>
-			</form>
+					<div className="mt-1 flex items-center justify-between gap-3 px-2">
+						<div>
+							{draftHasBlock ? (
+								<p className="text-destructive text-xs" role="alert">
+									This message can&apos;t be sent.
+								</p>
+							) : draftMasked && draftMaskedText !== draft ? (
+								<p className="text-muted-foreground text-xs">
+									Some words will be hidden before sending.
+								</p>
+							) : (
+								<p className="text-muted-foreground text-xs">
+									Press Enter to send, Shift + Enter for a new line.
+								</p>
+							)}
+						</div>
+						<p className="text-muted-foreground shrink-0 text-xs">
+							{draft.length}/{DM_MESSAGE_MAX_LENGTH}
+						</p>
+					</div>
+				</form>
+			)}
 		</div>
 	)
 }
@@ -358,6 +388,28 @@ function MessageBubble({
 	isLast: boolean
 	peerImage: string | null
 }) {
+	if (message.type === "system" || message.type === "notification") {
+		return (
+			<div className={cn("mx-auto w-full max-w-md px-2", isFirst ? "mt-2" : "mt-1")}>
+				<div className="bg-muted/60 border-border/60 rounded-xl border px-3 py-2.5 text-center shadow-xs">
+					<p className="text-xs font-semibold text-violet-600 dark:text-violet-300">
+						{message.senderName}
+					</p>
+					<LinkifiedText
+						text={message.content}
+						className="text-foreground/90 mt-1 text-xs wrap-break-word whitespace-pre-wrap"
+						linkClassName="text-primary"
+					/>
+					{isLast ? (
+						<p className="text-muted-foreground mt-1.5 text-[10px]">
+							{formatShortTime(message.createdAt)}
+						</p>
+					) : null}
+				</div>
+			</div>
+		)
+	}
+
 	const isMe = message.senderId === currentUserId
 	const variant = isMe ? "sent" : "received"
 	const avatarFallback = getInitials(message.senderName ?? "")

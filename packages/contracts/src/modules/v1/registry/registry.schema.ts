@@ -52,6 +52,8 @@ export const RegistryActSchema = z.object({
 	doconchainProjectUuid: z.string().nullable(),
 	/** DOC Verify code from DocOnChain vault (`description` may include `qlegal-dc-code:{code}`). */
 	doconchainDocumentCode: z.string().nullable(),
+	/** Password for opening the sealed notarized PDF (from linked DocOnChain project). */
+	documentPassword: z.string().nullable(),
 	scStatus: ScStatusEnum,
 	scSubmittedAt: z.string().nullable(),
 	scSyncedAt: z.string().nullable(),
