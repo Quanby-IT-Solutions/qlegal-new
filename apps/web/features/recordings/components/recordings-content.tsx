@@ -6,6 +6,7 @@ import type { MeetingRecording } from "@repo/contracts"
 
 import { PageHeader } from "@/core/components/page-header"
 import { Card, CardContent } from "@/core/components/ui/card"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	useAllMeetingRecordingsQuery,
@@ -36,7 +37,7 @@ export function RecordingsContent() {
 			/>
 
 			{recordingsQ.isLoading ? (
-				<p className="text-muted-foreground text-sm">Loading recordings…</p>
+				<RecordingsSkeleton />
 			) : recordingsQ.isError ? (
 				<Card className="shadow-sm">
 					<CardContent className="text-destructive px-4 py-6 text-sm leading-relaxed">
@@ -64,6 +65,30 @@ export function RecordingsContent() {
 					}
 				/>
 			)}
+		</div>
+	)
+}
+
+function RecordingsSkeleton() {
+	return (
+		<div className="space-y-3 pb-1" aria-busy="true" aria-live="polite">
+			<span className="sr-only">Loading recordings…</span>
+			{Array.from({ length: 4 }, (_, index) => (
+				<Card key={index} className="shadow-sm">
+					<CardContent className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+						<div className="min-w-0 flex-1 space-y-2">
+							<Skeleton className="h-4 w-64 max-w-full" />
+							<Skeleton className="h-3 w-44 max-w-full" />
+							<Skeleton className="h-3 w-80 max-w-full" />
+						</div>
+						<div className="flex shrink-0 flex-wrap gap-2">
+							<Skeleton className="h-8 w-16 rounded-md" />
+							<Skeleton className="h-8 w-24 rounded-md" />
+							<Skeleton className="h-8 w-20 rounded-md" />
+						</div>
+					</CardContent>
+				</Card>
+			))}
 		</div>
 	)
 }
