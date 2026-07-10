@@ -85,6 +85,8 @@ export const CreateQuicksignProjectSchema = z.object({
 	witnesses: z.array(QuicksignSignerInputSchema).max(2).optional(),
 	enpDocumentTypeIds: z.array(z.string().min(1)).min(1).max(10).optional(),
 	signingMode: SigningModeEnum.default("live").optional(),
+	/** Password for the completed signed PDF (DocOnChain `document_password`). */
+	documentPassword: z.string().min(1).max(128).optional(),
 })
 
 export const QuicksignIdSchema = z.object({

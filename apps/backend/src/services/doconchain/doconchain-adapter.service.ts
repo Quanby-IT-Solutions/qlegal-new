@@ -472,6 +472,8 @@ export class DoconchainAdapterService {
 		userListEditable?: boolean
 		/** `DOCUMENT` | `TEMPLATE` — defaults to `DOCUMENT`. */
 		projectType?: "DOCUMENT" | "TEMPLATE"
+		/** Password for the completed signed PDF (`document_password` on Create Project). */
+		documentPassword?: string
 		allowMock?: boolean
 	}): Promise<{ uuid: string }> {
 		const allowMock = args.allowMock ?? true
@@ -491,6 +493,10 @@ export class DoconchainAdapterService {
 			user_list_editable: args.userListEditable === true ? "true" : "false",
 			creator_as_viewer: args.creatorAsViewer === true ? "true" : "false",
 			type: args.projectType ?? "DOCUMENT",
+		}
+		const documentPassword = args.documentPassword?.trim()
+		if (documentPassword) {
+			fields.document_password = documentPassword
 		}
 
 		const body = buildMultipartBody(boundary, fields, {

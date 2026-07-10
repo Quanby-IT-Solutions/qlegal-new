@@ -71,6 +71,8 @@ import {
 	ensureReviewFileQuicksignLink,
 	resolveEffectiveQuicksignSigningMode,
 } from "./lib/ensure-review-quicksign-link"
+import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
+import { loadReviewRequestTitleForAppointment } from "../appointments/lib/review-request-instrument-title"
 import { pruneOrphanAppointmentDocumentLinks } from "./lib/prune-orphan-appointment-document-links"
 import {
 	presignedHasDoconchainProject,
@@ -598,7 +600,7 @@ export class QuicksignService {
 		}
 
 		try {
-			const uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
+			const { uuid, documentPassword } = await this.doconchainProvision.createProjectUuidFromPdfFile({
 				enpUserId: ctx.userId,
 				subOrgIds,
 				sessionMode: opts?.sessionMode,
@@ -606,12 +608,14 @@ export class QuicksignService {
 				documentName: input.title,
 				logContext: "quicksign.createProject",
 				stampLayout: (input.signingMode ?? "live") === "pre_signed" ? "presigned" : "live",
+				documentPassword: input.documentPassword,
 			})
 			const signingMode = input.signingMode ?? "live"
 			const [updated] = await db
 				.update(quicksignProjects)
 				.set({
 					doconchainProjectUuid: uuid,
+					documentPassword,
 					status: signingMode === "pre_signed" ? "pending_signatures" : "draft",
 					updatedAt: new Date(),
 				})
@@ -699,6 +703,7 @@ export class QuicksignService {
 			.select({
 				id: quicksignProjects.id,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				documentPassword: quicksignProjects.documentPassword,
 			})
 			.from(quicksignProjects)
 			.where(
@@ -763,8 +768,9 @@ export class QuicksignService {
 
 		try {
 			let uuid = existingQs?.doconchainProjectUuid?.trim()
+			let documentPassword = existingQs?.documentPassword?.trim() || null
 			if (!uuid) {
-				uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
+				const created = await this.doconchainProvision.createProjectUuidFromPdfFile({
 					enpUserId: ctx.userId,
 					subOrgIds,
 					sessionMode: input.sessionMode,
@@ -773,6 +779,8 @@ export class QuicksignService {
 					logContext: "meeting.upload",
 					stampLayout: "live",
 				})
+				uuid = created.uuid
+				documentPassword = created.documentPassword
 			}
 
 			if (existingQs) {
@@ -780,6 +788,7 @@ export class QuicksignService {
 					.update(quicksignProjects)
 					.set({
 						doconchainProjectUuid: uuid,
+						documentPassword: documentPassword ?? existingQs.documentPassword,
 						title: input.title,
 						description,
 						signingMode,
@@ -810,6 +819,7 @@ export class QuicksignService {
 					status: "pending_signatures",
 					signingMode,
 					doconchainProjectUuid: uuid,
+					documentPassword,
 					plotCompletedAt: null,
 					appointmentId: null,
 					expiresAt: new Date(now.getTime() + 14 * 86400000),
@@ -838,18 +848,20 @@ export class QuicksignService {
 		await this.assertQsDocumentFile(row.documentFileObjectId, ctx.userId, subOrgIds)
 
 		try {
-			const uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
+			const { uuid, documentPassword } = await this.doconchainProvision.createProjectUuidFromPdfFile({
 				enpUserId: ctx.userId,
 				subOrgIds,
 				fileObjectId: row.documentFileObjectId,
 				documentName: row.title,
 				logContext: "quicksign.retryDcProject",
 				stampLayout: row.signingMode === "pre_signed" ? "presigned" : "live",
+				documentPassword: row.documentPassword ?? undefined,
 			})
 			const [updated] = await db
 				.update(quicksignProjects)
 				.set({
 					doconchainProjectUuid: uuid,
+					documentPassword,
 					status: "pending_signatures",
 					updatedAt: new Date(),
 				})
@@ -894,7 +906,7 @@ export class QuicksignService {
 
 		if (!projectUuid) {
 			try {
-				projectUuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
+				const created = await this.doconchainProvision.createProjectUuidFromPdfFile({
 					enpUserId: ctx.userId,
 					subOrgIds,
 					sessionMode: "in_person",
@@ -902,27 +914,29 @@ export class QuicksignService {
 					documentName: row.title,
 					logContext: "quicksign.applyPresignedSeal",
 					creatorAsViewer: false,
+					documentPassword: row.documentPassword ?? undefined,
 				})
+				projectUuid = created.uuid
+				const [updated] = await db
+					.update(quicksignProjects)
+					.set({
+						doconchainProjectUuid: projectUuid,
+						documentPassword: created.documentPassword,
+						status: "pending_signatures",
+						plotCompletedAt: now,
+						updatedAt: now,
+					})
+					.where(eq(quicksignProjects.id, id))
+					.returning()
+				if (!updated) {
+					throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "QuickSign update failed" })
+				}
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				throwQuicksign(
 					"DC_PROJECT_CREATE_FAILED",
 					`Could not apply notarial seal: ${msg.slice(0, 280)}`
 				)
-			}
-
-			const [updated] = await db
-				.update(quicksignProjects)
-				.set({
-					doconchainProjectUuid: projectUuid,
-					status: "pending_signatures",
-					plotCompletedAt: now,
-					updatedAt: now,
-				})
-				.where(eq(quicksignProjects.id, id))
-				.returning()
-			if (!updated) {
-				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "QuickSign update failed" })
 			}
 
 			if (principal) {
@@ -1436,7 +1450,7 @@ export class QuicksignService {
 		logContext: "quicksign.initiateSigningProject" | "quicksign.recreateForPlot",
 		opts?: { sessionMode?: AppointmentSessionMode; preSignedEnpOnly?: boolean }
 	): Promise<string> {
-		const uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
+		const { uuid, documentPassword } = await this.doconchainProvision.createProjectUuidFromPdfFile({
 			enpUserId,
 			subOrgIds,
 			sessionMode: opts?.sessionMode,
@@ -1446,6 +1460,7 @@ export class QuicksignService {
 			stampLayout: row.signingMode === "pre_signed" ? "presigned" : "live",
 			// Match REN meeting: ENP is a Signer on the project (not Viewer/creator-only).
 			creatorAsViewer: false,
+			documentPassword: row.documentPassword ?? undefined,
 		})
 
 		const now = new Date()
@@ -1453,6 +1468,7 @@ export class QuicksignService {
 			.update(quicksignProjects)
 			.set({
 				doconchainProjectUuid: uuid,
+				documentPassword,
 				plotCompletedAt: null,
 				status: "draft",
 				witnessSigningInvitesSentAt: null,
@@ -2508,6 +2524,19 @@ export class QuicksignService {
 		})
 	}
 
+	private async resolveInstrumentDocumentTypeForAppointment(
+		appointmentId: string,
+		appointmentTitle: string | null | undefined,
+		fallbackTitle: string
+	): Promise<string> {
+		const reviewRequestTitle = await loadReviewRequestTitleForAppointment(appointmentId)
+		return resolveInstrumentDocumentType({
+			reviewRequestTitle,
+			appointmentTitle,
+			fallbackTitle,
+		})
+	}
+
 	private async resolveReviewQueueSharedAppointmentId(projectId: string): Promise<string | null> {
 		await ensureReviewFileQuicksignLink(projectId)
 
@@ -2682,11 +2711,16 @@ export class QuicksignService {
 			.limit(1)
 
 		if (!existingDoc) {
+			const instrumentDocumentType = await this.resolveInstrumentDocumentTypeForAppointment(
+				sharedAppointmentId,
+				apt.title,
+				title
+			)
 			await db.insert(appointmentDocuments).values({
 				appointmentId: sharedAppointmentId,
 				fileObjectId: row.documentFileObjectId,
 				displayName: title,
-				documentType: title,
+				documentType: instrumentDocumentType,
 				notarizationType: input.notarizationType,
 				createdAt: now,
 			})
@@ -3041,11 +3075,16 @@ export class QuicksignService {
 			if (!apt)
 				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Appointment create failed" })
 
+			const instrumentDocumentType = await this.resolveInstrumentDocumentTypeForAppointment(
+				apt.id,
+				apt.title,
+				title
+			)
 			await db.insert(appointmentDocuments).values({
 				appointmentId: apt.id,
 				fileObjectId: row.documentFileObjectId,
 				displayName: title,
-				documentType: title,
+				documentType: instrumentDocumentType,
 				notarizationType: input.notarizationType,
 				createdAt: now,
 			})

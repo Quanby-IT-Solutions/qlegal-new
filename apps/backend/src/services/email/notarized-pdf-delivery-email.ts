@@ -1,4 +1,9 @@
-export function buildNotarizedPdfDeliveryEmail(args: { documentTitle: string; enpName: string }): {
+export function buildNotarizedPdfDeliveryEmail(args: {
+	documentTitle: string
+	enpName: string
+	/** When set, included for principal recipients only (DocOnChain PDF open password). */
+	documentPassword?: string
+}): {
 	subject: string
 	html: string
 	text: string
@@ -11,12 +16,28 @@ export function buildNotarizedPdfDeliveryEmail(args: { documentTitle: string; en
 		: `${safeTitle.replace(/\s+/g, "-")}-notarized.pdf`
 
 	const subject = `Your notarized document is ready — ${title}`
+	const password = args.documentPassword?.trim()
+	const passwordLines = password
+		? [
+				"",
+				`Document password: ${password}`,
+				"You will need this password to open the attached PDF in a PDF reader.",
+			]
+		: []
+	const passwordHtml = password
+		? `<p style="margin:16px 0 0;padding:12px;background:rgba(167,139,250,0.12);border:1px solid rgba(167,139,250,0.35);border-radius:8px;color:#e9d5ff;font-size:14px;line-height:1.5;">
+              <strong style="color:#f1f5f9;">Document password:</strong>
+              <span style="font-family:monospace;letter-spacing:0.04em;">${escapeHtml(password)}</span><br/>
+              <span style="color:#c4b5fd;">Use this password when opening the attached PDF.</span>
+            </p>`
+		: ""
 
 	const text = [
 		"Hello,",
 		"",
 		`Your document "${title}" has been fully signed and notarized by ${args.enpName}.`,
 		"The sealed notarized PDF is attached to this email.",
+		...passwordLines,
 		"",
 		"You can also view completed documents anytime by signing in to Quanby Legal under Signed.",
 		"",
@@ -41,6 +62,7 @@ export function buildNotarizedPdfDeliveryEmail(args: { documentTitle: string; en
               <strong style="color:#f1f5f9;">${escapeHtml(args.enpName)}</strong>.
             </p>
             <p style="margin:0;color:#8892a4;">The sealed notarized PDF is attached to this email.</p>
+            ${passwordHtml}
           </td></tr>
           <tr><td style="color:#8892a4;font-size:12px;line-height:1.5;text-align:center;padding-top:20px;">
             You may also sign in to Quanby Legal and open the Signed section to download this document again.

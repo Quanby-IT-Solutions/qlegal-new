@@ -93,6 +93,7 @@ export class NotarizedPdfDeliveryService {
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 				appointmentId: quicksignProjects.appointmentId,
 				documentFileObjectId: quicksignProjects.documentFileObjectId,
+				documentPassword: quicksignProjects.documentPassword,
 				notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
 			})
 			.from(quicksignProjects)
@@ -114,8 +115,8 @@ export class NotarizedPdfDeliveryService {
 		)
 		if (!signingComplete) return "retry"
 
-		const recipients = await this.resolvePrincipalAndWitnessEmails(row, enp.email)
-		if (recipients.length === 0) {
+		const recipients = await this.resolveDeliveryRecipients(row, enp.email)
+		if (recipients.principals.length === 0 && recipients.witnesses.length === 0) {
 			this.log.debug(
 				`Notarized PDF delivery: no principal/witness recipients for project ${projectId}`
 			)
@@ -139,27 +140,49 @@ export class NotarizedPdfDeliveryService {
 		})
 
 		const enpName = formatEnpName(enp)
-		const mail = buildNotarizedPdfDeliveryEmail({
-			documentTitle: row.title,
-			enpName,
-		})
+		const documentPassword = row.documentPassword?.trim() || undefined
 
 		let sent = 0
-		for (const to of recipients) {
+		const expected = recipients.principals.length + recipients.witnesses.length
+
+		for (const to of recipients.principals) {
+			const mail = buildNotarizedPdfDeliveryEmail({
+				documentTitle: row.title,
+				enpName,
+				documentPassword,
+			})
 			try {
 				await this.email.sendNotarizedPdfDelivery(to, {
 					...mail,
 					pdf,
 				})
 				sent += 1
-				this.log.log(`Notarized PDF emailed to ${to} (project ${projectId})`)
+				this.log.log(`Notarized PDF + password emailed to principal ${to} (project ${projectId})`)
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(`Notarized PDF email failed for ${to}: ${msg.slice(0, 200)}`)
+				this.log.warn(`Notarized PDF email failed for principal ${to}: ${msg.slice(0, 200)}`)
 			}
 		}
 
-		if (sent === recipients.length) {
+		for (const to of recipients.witnesses) {
+			const mail = buildNotarizedPdfDeliveryEmail({
+				documentTitle: row.title,
+				enpName,
+			})
+			try {
+				await this.email.sendNotarizedPdfDelivery(to, {
+					...mail,
+					pdf,
+				})
+				sent += 1
+				this.log.log(`Notarized PDF emailed to witness ${to} (project ${projectId})`)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(`Notarized PDF email failed for witness ${to}: ${msg.slice(0, 200)}`)
+			}
+		}
+
+		if (sent === expected) {
 			await db
 				.update(quicksignProjects)
 				.set({ notarizedPdfEmailedAt: new Date(), updatedAt: new Date() })
@@ -213,7 +236,7 @@ export class NotarizedPdfDeliveryService {
 		}
 	}
 
-	private async resolvePrincipalAndWitnessEmails(
+	private async resolveDeliveryRecipients(
 		row: {
 			id: string
 			enpUserId: string
@@ -221,20 +244,21 @@ export class NotarizedPdfDeliveryService {
 			documentFileObjectId: string
 		},
 		enpEmail: string
-	): Promise<string[]> {
+	): Promise<{ principals: string[]; witnesses: string[] }> {
 		const enpNorm = enpEmail.trim().toLowerCase()
-		const out = new Map<string, string>()
+		const principals = new Map<string, string>()
+		const witnesses = new Map<string, string>()
 
 		const qsSigners = await db
-			.select({ email: quicksignSigners.email })
+			.select({ email: quicksignSigners.email, role: quicksignSigners.role })
 			.from(quicksignSigners)
 			.where(eq(quicksignSigners.projectId, row.id))
 
 		for (const s of qsSigners) {
 			const email = s.email.trim()
-			if (!email) continue
-			if (email.toLowerCase() === enpNorm) continue
-			out.set(email.toLowerCase(), email)
+			if (!email || email.toLowerCase() === enpNorm) continue
+			if (s.role === "principal") principals.set(email.toLowerCase(), email)
+			else if (s.role === "witness") witnesses.set(email.toLowerCase(), email)
 		}
 
 		if (row.appointmentId) {
@@ -260,16 +284,18 @@ export class NotarizedPdfDeliveryService {
 					.select({ id: users.id, email: users.email })
 					.from(users)
 					.where(inArray(users.id, userIds))
+				const roleByUserId = new Map(principalWitness.map(s => [s.signerUserId, s.signerRole]))
 				for (const u of userRows) {
 					const email = u.email?.trim()
-					if (!email) continue
-					if (email.toLowerCase() === enpNorm) continue
-					out.set(email.toLowerCase(), email)
+					if (!email || email.toLowerCase() === enpNorm) continue
+					const role = roleByUserId.get(u.id)
+					if (role === "principal") principals.set(email.toLowerCase(), email)
+					else if (role === "witness") witnesses.set(email.toLowerCase(), email)
 				}
 			}
 		}
 
-		return [...out.values()]
+		return { principals: [...principals.values()], witnesses: [...witnesses.values()] }
 	}
 
 	private async loadEnpRow(enpUserId: string) {

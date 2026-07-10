@@ -178,6 +178,8 @@ export const env = createEnv({
 		DOCONCHAIN_ORGANIZATION_MEMBER_ROLE: z.string().optional(),
 		/** Static bearer override (staging / local). */
 		DOCONCHAIN_API_TOKEN: z.string().optional(),
+		/** Optional password for completed signed PDFs on `POST /api/v2/projects` (`document_password`). */
+		DOCONCHAIN_DOCUMENT_PASSWORD: z.string().optional(),
 		/**
 		 * Debug-only: when `true`, logs DocOnChain Bearer tokens + created project UUIDs to the backend terminal so you can
 		 * copy/paste into the DocOnChain portal. NEVER enable in shared environments.

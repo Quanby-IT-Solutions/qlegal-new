@@ -2225,12 +2225,15 @@ export class MeetingSignersService {
 		const documentName = docLink?.displayName?.trim() || "document.pdf"
 		const subOrgIds = await this.resolveEnpSubOrgIds(args.apt.enpUserId)
 		const [qsRow] = await db
-			.select({ signingMode: quicksignProjects.signingMode })
+			.select({
+				signingMode: quicksignProjects.signingMode,
+				documentPassword: quicksignProjects.documentPassword,
+			})
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.id, args.qsId))
 			.limit(1)
 		const stampLayout = qsRow?.signingMode === "pre_signed" ? "presigned" : "live"
-		const uuid = await this.doconchainProvision.createProjectUuidFromPdfFile({
+		const { uuid, documentPassword } = await this.doconchainProvision.createProjectUuidFromPdfFile({
 			enpUserId: args.apt.enpUserId,
 			subOrgIds,
 			fileObjectId: args.documentId,
@@ -2239,12 +2242,19 @@ export class MeetingSignersService {
 			logContext: "meeting.upload",
 			stampLayout,
 			creatorAsViewer: false,
+			documentPassword: qsRow?.documentPassword ?? undefined,
 		})
 
 		const now = new Date()
 		await db
 			.update(quicksignProjects)
-			.set({ doconchainProjectUuid: uuid, plotCompletedAt: null, status: "draft", updatedAt: now })
+			.set({
+				doconchainProjectUuid: uuid,
+				documentPassword,
+				plotCompletedAt: null,
+				status: "draft",
+				updatedAt: now,
+			})
 			.where(eq(quicksignProjects.id, args.qsId))
 
 		this.log.debug(

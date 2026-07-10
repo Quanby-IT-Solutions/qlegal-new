@@ -133,6 +133,10 @@ jest.mock("./lib/ensure-review-quicksign-link", () => ({
 	resolveEffectiveQuicksignSigningMode: jest.fn().mockResolvedValue("live"),
 }))
 
+jest.mock("../appointments/lib/review-request-instrument-title", () => ({
+	loadReviewRequestTitleForAppointment: jest.fn().mockResolvedValue(null),
+}))
+
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		insert: jest.fn(),
@@ -276,7 +280,10 @@ function createService() {
 		addSigner: jest.fn().mockResolvedValue(undefined),
 	}
 	const doconchainProvision = {
-		createProjectUuidFromPdfFile: jest.fn().mockResolvedValue("dc-1"),
+		createProjectUuidFromPdfFile: jest.fn().mockResolvedValue({
+			uuid: "dc-1",
+			documentPassword: "test-pass-12",
+		}),
 	}
 	const email = {
 		sendQuicksignSessionInvite: jest.fn().mockResolvedValue(undefined),
