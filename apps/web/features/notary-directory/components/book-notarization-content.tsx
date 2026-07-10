@@ -47,7 +47,7 @@ export function BookNotarizationContent() {
 				</TabsList>
 
 				<TabsContent value="uploads" className="mt-0">
-					<DocumentReviewsContent />
+					<DocumentReviewsContent showBookNotarizationActions />
 				</TabsContent>
 
 				<TabsContent value="notaries" className="mt-0">

@@ -31,6 +31,8 @@ import { useThemeTransition } from "@/core/context/theme-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
+import { BookNotarizationTourLauncher } from "@/features/guided-tours/components/book-notarization-tour-launcher"
+import { GuidedToursProvider } from "@/features/guided-tours/components/guided-tours-provider"
 import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
 import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
 import { HeaderExpiryWarningIndicator } from "@/features/navigation/components/header-expiry-warnings"
@@ -301,6 +303,17 @@ export function SiteNav({
 	const isClientRole = activeRole === "client"
 	const fullBleedContent = isMessagesPath(pathname)
 
+	function wrapClientGuidedTours(node: React.ReactNode) {
+		if (!isClientRole) return node
+
+		return (
+			<GuidedToursProvider>
+				{node}
+				<BookNotarizationTourLauncher />
+			</GuidedToursProvider>
+		)
+	}
+
 	if (isMeetingSessionPath(pathname)) {
 		return (
 			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
@@ -319,7 +332,7 @@ export function SiteNav({
 	}
 
 	if (isClientRole && navigationLayout === "sidebar") {
-		return (
+		return wrapClientGuidedTours(
 			<ClientSidebarShell user={user} profile={profile}>
 				{children}
 			</ClientSidebarShell>
@@ -396,7 +409,7 @@ export function SiteNav({
 		},
 	]
 
-	return (
+	return wrapClientGuidedTours(
 		<div className="bg-background text-foreground relative flex min-h-screen flex-col transition-colors duration-300">
 			<SiteRealtimeClient />
 			{/* Fixed Premium Header */}

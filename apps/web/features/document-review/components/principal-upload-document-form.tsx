@@ -27,6 +27,8 @@ import {
 	resolveDocumentInstrumentTitle,
 } from "@/features/legal-templates/lib/document-instrument-options"
 
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
 import { REVIEW_SESSION_MODES, type WizardSessionMode } from "../lib/constants"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
@@ -126,7 +128,7 @@ export function PrincipalUploadDocumentForm({
 						can claim your upload and reach out to you in Messages.
 					</p>
 
-					<div className="space-y-1.5">
+					<div id={tourAnchors.notarizationMode} className="space-y-1.5">
 						<Label htmlFor="upload-session-mode">Notarization mode</Label>
 						<Select value={sessionMode} onValueChange={v => setSessionMode(v as WizardSessionMode)}>
 							<SelectTrigger id="upload-session-mode" className="w-full">
@@ -147,15 +149,17 @@ export function PrincipalUploadDocumentForm({
 						) : null}
 					</div>
 
-					<DocumentInstrumentSelect
-						id="upload-instrument"
-						selected={instrumentSelected}
-						customTitle={instrumentCustomTitle}
-						onSelectedChange={setInstrumentSelected}
-						onCustomTitleChange={setInstrumentCustomTitle}
-					/>
+					<div id={tourAnchors.documentType}>
+						<DocumentInstrumentSelect
+							id="upload-instrument"
+							selected={instrumentSelected}
+							customTitle={instrumentCustomTitle}
+							onSelectedChange={setInstrumentSelected}
+							onCustomTitleChange={setInstrumentCustomTitle}
+						/>
+					</div>
 
-					<div className="space-y-1.5">
+					<div id={tourAnchors.notesOptional} className="space-y-1.5">
 						<Label htmlFor="upload-note">Notes (optional)</Label>
 						<Textarea
 							id="upload-note"
@@ -166,27 +170,32 @@ export function PrincipalUploadDocumentForm({
 						/>
 					</div>
 
-					<div className="border-border flex gap-3 rounded-md border p-3">
-						<Checkbox
-							id="upload-pre-signed"
-							checked={signingMode === "pre_signed"}
-							onCheckedChange={checked => setSigningMode(checked === true ? "pre_signed" : "live")}
-						/>
-						<div className="space-y-1">
+					<div
+						id={tourAnchors.preSignedCheckbox}
+						className="border-border space-y-2 rounded-md border p-3"
+					>
+						<div className="flex gap-3">
+							<Checkbox
+								id="upload-pre-signed"
+								checked={signingMode === "pre_signed"}
+								onCheckedChange={checked =>
+									setSigningMode(checked === true ? "pre_signed" : "live")
+								}
+							/>
 							<Label htmlFor="upload-pre-signed" className="text-sm font-medium">
 								I am uploading a scanned copy of a document I already signed (pre-signed).
 							</Label>
-							<p className="text-muted-foreground text-xs leading-relaxed">
-								{isInPersonUpload
-									? "I signed this document before upload and am submitting a scanned copy through Upload Document in Book Notarization. During the in-person session, my notary and I will confirm the signature already affixed on the document instead of signing live on screen."
-									: "I signed this document before upload and am submitting a scanned copy through Upload Document in Book Notarization. During the remote video session, my notary and I will confirm the signature already affixed on the document instead of signing live on screen."}{" "}
-								By checking this box, I confirm that I signed voluntarily and was not coerced,
-								threatened, or unduly influenced to sign.
-							</p>
 						</div>
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							{isInPersonUpload
+								? "I signed this document before upload and am submitting a scanned copy through Upload Document in Book Notarization. During the in-person session, my notary and I will confirm the signature already affixed on the document instead of signing live on screen."
+								: "I signed this document before upload and am submitting a scanned copy through Upload Document in Book Notarization. During the remote video session, my notary and I will confirm the signature already affixed on the document instead of signing live on screen."}{" "}
+							By checking this box, I confirm that I signed voluntarily and was not coerced,
+							threatened, or unduly influenced to sign.
+						</p>
 					</div>
 
-					<div className="space-y-1.5">
+					<div id={tourAnchors.documentUpload} className="space-y-1.5">
 						<Label>Documents</Label>
 						<DocumentsUploadStep
 							uploaded={uploadedDocs}
@@ -202,6 +211,7 @@ export function PrincipalUploadDocumentForm({
 							</Button>
 						) : null}
 						<Button
+							id={tourAnchors.submitUpload}
 							type="submit"
 							disabled={!kycVerified || !isValid || createMutation.isPending || docsUploading}
 						>

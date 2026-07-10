@@ -69,6 +69,7 @@ import {
 	isMeetingSessionPath,
 	isMessagesPath,
 } from "@/features/navigation/lib/navigation-layout-preference"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { clientNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
@@ -130,7 +131,7 @@ function ClientNavLink({
 	const icon = navIconByHref[item.href] ?? Home01Icon
 
 	return (
-		<SidebarMenuItem>
+		<SidebarMenuItem id={item.href === "/find-notary" ? tourAnchors.bookNotarizationNav : undefined}>
 			<SidebarMenuButton
 				isActive={isActive}
 				tooltip={item.label}

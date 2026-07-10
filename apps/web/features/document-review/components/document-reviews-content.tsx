@@ -12,6 +12,7 @@ import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useBookingQuotePaymentReturnFromAltPayNet } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
+import { BookNotarizationPageActions } from "@/features/notary-directory/components/book-notarization-page-actions"
 
 import {
 	useCancelDocumentReviewRequestMutation,
@@ -57,7 +58,11 @@ function matchesReviewStatusTab(request: DocumentReviewRequest, tab: StatusTab):
 	return request.status === tab
 }
 
-export function DocumentReviewsContent() {
+export function DocumentReviewsContent({
+	showBookNotarizationActions = false,
+}: {
+	showBookNotarizationActions?: boolean
+}) {
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -200,7 +205,12 @@ export function DocumentReviewsContent() {
 							</TabsTrigger>
 						))}
 					</TabsList>
-					<DocumentReviewLayoutToggle layout={layout} onChange={handleLayoutChange} />
+					<div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+						{showBookNotarizationActions && !isEnp ? (
+							<BookNotarizationPageActions />
+						) : null}
+						<DocumentReviewLayoutToggle layout={layout} onChange={handleLayoutChange} />
+					</div>
 				</div>
 
 				<TabsContent value={activeTab} className="pt-4">
