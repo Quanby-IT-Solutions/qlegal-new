@@ -301,7 +301,18 @@ function createService() {
 		setMeetingDocumentSigners: jest.fn().mockResolvedValue(undefined),
 		ensureMeetingSignatureRequestsForQuicksignDocument: jest.fn().mockResolvedValue(undefined),
 	}
-	const registry = {}
+	const registry = {
+		resolveNotarialBookStampForDoconchain: jest.fn().mockResolvedValue({
+			notarialBook: {
+				docNo: "1",
+				pageNo: "1",
+				bookNo: "7",
+				seriesOf: "2026",
+			},
+			entryNumber: "1-001-07-2026",
+		}),
+		attachDoconchainProjectToRegistryAct: jest.fn().mockResolvedValue(undefined),
+	}
 	const notarizedPdfDelivery = {}
 	const notarizedArchive = {
 		scheduleArchiveToS3: jest.fn(),
@@ -491,6 +502,13 @@ describe("QuicksignService", () => {
 					fileObjectId: "file-1",
 					documentName: "Document",
 					stampLayout: "live",
+					notarialBook: {
+						docNo: "1",
+						pageNo: "1",
+						bookNo: "7",
+						seriesOf: "2026",
+					},
+					entryNumber: "1-001-07-2026",
 				})
 			)
 			expect(projectInsert.values).toHaveBeenCalledWith(

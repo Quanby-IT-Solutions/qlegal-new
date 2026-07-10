@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from "@nestjs/common"
-import { and, eq, inArray } from "drizzle-orm"
+import { and, eq, inArray, sql } from "drizzle-orm"
 
 import {
 	appointments,
@@ -13,6 +13,7 @@ import {
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { isDoconchainProjectCompleted } from "@/services/doconchain/doconchain-project-details"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
+import { MessagesService } from "@/modules/v1/messages/messages.service"
 import { db } from "@/common/database/database.client"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "./email-adapter"
@@ -57,7 +58,8 @@ export class NotarizedPdfDeliveryService {
 	constructor(
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		private readonly dc: DoconchainAdapterService,
-		private readonly notarizedArchive: NotarizedPdfArchiveService
+		private readonly notarizedArchive: NotarizedPdfArchiveService,
+		private readonly messages: MessagesService
 	) {}
 
 	/** Fire-and-forget with idempotent background retries (safe to call from meeting polls). */
@@ -182,6 +184,28 @@ export class NotarizedPdfDeliveryService {
 				} catch (e) {
 					const msg = e instanceof Error ? e.message : String(e)
 					this.log.warn(`Document password email failed for ${to}: ${msg.slice(0, 200)}`)
+				}
+			}
+
+			const principalUserId = await this.resolvePrincipalUserId(row)
+			if (principalUserId) {
+				try {
+					const posted = await this.messages.postDocumentPasswordSystemMessage({
+						enpUserId: row.enpUserId,
+						principalUserId,
+						documentTitle: row.title,
+						documentPassword,
+					})
+					if (posted) {
+						this.log.log(
+							`Document password posted to Messages for project ${projectId} (ENP + principal)`
+						)
+					}
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.warn(
+						`Document password Messages post failed for project ${projectId}: ${msg.slice(0, 200)}`
+					)
 				}
 			}
 		}
@@ -350,6 +374,52 @@ export class NotarizedPdfDeliveryService {
 		}
 
 		return { principals: [...principals.values()], witnesses: [...witnesses.values()] }
+	}
+
+	private async resolvePrincipalUserId(row: {
+		id: string
+		appointmentId: string | null
+		documentFileObjectId: string
+	}): Promise<string | null> {
+		if (row.appointmentId) {
+			const [appt] = await db
+				.select({ clientUserId: appointments.clientUserId })
+				.from(appointments)
+				.where(eq(appointments.id, row.appointmentId))
+				.limit(1)
+			if (appt?.clientUserId?.trim()) return appt.clientUserId
+
+			const [principalSigner] = await db
+				.select({ signerUserId: meetingSignatureRequests.signerUserId })
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, row.appointmentId),
+						eq(meetingSignatureRequests.documentFileObjectId, row.documentFileObjectId),
+						eq(meetingSignatureRequests.signerRole, "principal")
+					)
+				)
+				.limit(1)
+			if (principalSigner?.signerUserId?.trim()) return principalSigner.signerUserId
+		}
+
+		const principalSigners = await db
+			.select({ email: quicksignSigners.email })
+			.from(quicksignSigners)
+			.where(and(eq(quicksignSigners.projectId, row.id), eq(quicksignSigners.role, "principal")))
+
+		for (const signer of principalSigners) {
+			const email = signer.email.trim().toLowerCase()
+			if (!email) continue
+			const [user] = await db
+				.select({ id: users.id })
+				.from(users)
+				.where(sql`lower(${users.email}) = ${email}`)
+				.limit(1)
+			if (user?.id) return user.id
+		}
+
+		return null
 	}
 
 	private async loadEnpRow(enpUserId: string) {

@@ -33,6 +33,7 @@ import {
 	resolvePreSignedNotarySignedAt,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
+import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
 import {
 	DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR,
 	doconchainProjectPlotLinkNeedsRecreate,
@@ -2244,17 +2245,23 @@ export class MeetingSignersService {
 			.where(eq(quicksignProjects.id, args.qsId))
 			.limit(1)
 		const stampLayout = qsRow?.signingMode === "pre_signed" ? "presigned" : "live"
-		const { uuid, documentPassword } = await this.doconchainProvision.createProjectUuidFromPdfFile({
-			enpUserId: args.apt.enpUserId,
-			subOrgIds,
-			fileObjectId: args.documentId,
-			documentName,
-			sessionMode: args.apt.sessionMode,
-			logContext: "meeting.upload",
-			stampLayout,
-			creatorAsViewer: false,
-			documentPassword: qsRow?.documentPassword ?? undefined,
-		})
+		const { uuid, documentPassword } = await createDoconchainProjectWithEnbStamp(
+			this.registry,
+			this.doconchainProvision,
+			{
+				enpUserId: args.apt.enpUserId,
+				subOrgIds,
+				fileObjectId: args.documentId,
+				documentName,
+				sessionMode: args.apt.sessionMode,
+				logContext: "meeting.upload",
+				stampLayout,
+				signingMode: qsRow?.signingMode ?? (stampLayout === "presigned" ? "pre_signed" : "live"),
+				appointmentId: args.apt.id,
+				creatorAsViewer: false,
+				documentPassword: qsRow?.documentPassword ?? undefined,
+			}
+		)
 
 		const now = new Date()
 		await db

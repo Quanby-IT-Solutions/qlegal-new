@@ -90,6 +90,8 @@ export class DoconchainProjectProvisionService {
 		stampLayout?: DoconchainStampLayout
 		/** Optional ENB doc/page/book/series when known at project creation. */
 		notarialBook?: DoconchainNotarialBookStampFields
+		/** SC entry number (presigned layout) — e.g. `561-001-04-2026`. */
+		entryNumber?: string | null
 		logContext:
 			| "meeting.upload"
 			| "quicksign.createProject"
@@ -139,6 +141,7 @@ export class DoconchainProjectProvisionService {
 			sessionMode: args.sessionMode,
 			layout: args.stampLayout ?? "presigned",
 			notarialBook: args.notarialBook,
+			entryNumber: args.entryNumber,
 			publicAppUrl: publicAppUrl(),
 		})
 		const devMock = doconchainDevMockOnFailure()

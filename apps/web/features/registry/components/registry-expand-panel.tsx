@@ -475,6 +475,9 @@ export function RegistryExpandPanel({
 					<IdRow label="NRID" value={act.nrid} />
 					<IdRow label="Registry entry (NRN)" value={act.nrn} />
 					{act.projectUuid ? <IdRow label="Project UUID" value={act.projectUuid} /> : null}
+					{act.documentPassword ? (
+						<IdRow label="Document password" value={act.documentPassword} />
+					) : null}
 				</div>
 			</div>
 

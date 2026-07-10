@@ -16,6 +16,9 @@ import {
 } from "@/features/messages/api/messages.hooks"
 import { MessagesNewChatDialog } from "@/features/messages/components/messages-new-chat-dialog"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
+import {
+	isQuanbyLegalConversation,
+} from "@/features/messages/lib/quanby-legal-messages"
 
 function formatThreadTime(iso: string | Date | null): string {
 	if (!iso) return ""
@@ -37,12 +40,23 @@ export function MessagesSidebar() {
 
 	const filteredConversations = React.useMemo(() => {
 		const normalized = search.trim().toLowerCase()
-		if (!normalized) return conversations
+		const list = !normalized
+			? conversations
+			: conversations.filter(conversation => {
+					const peer = userId ? getPeerName(conversation, userId) : ""
+					const preview = conversation.lastMessagePreview ?? ""
+					return (
+						peer.toLowerCase().includes(normalized) || preview.toLowerCase().includes(normalized)
+					)
+				})
 
-		return conversations.filter(conversation => {
-			const peer = userId ? getPeerName(conversation, userId) : ""
-			const preview = conversation.lastMessagePreview ?? ""
-			return peer.toLowerCase().includes(normalized) || preview.toLowerCase().includes(normalized)
+		if (!userId) return list
+
+		return [...list].sort((a, b) => {
+			const aIsQuanby = isQuanbyLegalConversation(a, userId)
+			const bIsQuanby = isQuanbyLegalConversation(b, userId)
+			if (aIsQuanby !== bIsQuanby) return aIsQuanby ? -1 : 1
+			return 0
 		})
 	}, [conversations, search, userId])
 
@@ -104,6 +118,8 @@ function ConversationRow({
 }) {
 	const peer = currentUserId ? getPeerName(conversation, currentUserId) : "…"
 	const peerVerified = currentUserId ? getPeerVerified(conversation, currentUserId) : false
+	const isQuanbyLegal =
+		Boolean(currentUserId) && isQuanbyLegalConversation(conversation, currentUserId)
 
 	return (
 		<button
@@ -115,13 +131,21 @@ function ConversationRow({
 			)}
 		>
 			<Avatar size="sm">
-				<AvatarFallback>{getInitials(peer)}</AvatarFallback>
+				<AvatarFallback
+					className={cn(isQuanbyLegal && "bg-violet-600 font-semibold text-white")}
+				>
+					{isQuanbyLegal ? "QL" : getInitials(peer)}
+				</AvatarFallback>
 			</Avatar>
 			<div className="min-w-0 flex-1">
 				<div className="flex items-center justify-between gap-2">
 					<div className="flex min-w-0 items-center gap-1">
 						<span className="truncate text-sm font-medium">{peer}</span>
-						{peerVerified ? (
+						{isQuanbyLegal ? (
+							<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+								System
+							</Badge>
+						) : peerVerified ? (
 							<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
 								Verified
 							</Badge>

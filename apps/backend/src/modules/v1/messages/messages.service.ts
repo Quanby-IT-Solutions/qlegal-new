@@ -7,6 +7,15 @@ import { clientProfiles, dmConversations, dmMessages, enpProfiles, users } from 
 
 import { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
+import {
+	buildDocumentPasswordDmBody,
+	QUANBY_LEGAL_SYSTEM_SENDER,
+} from "@/utils/quanby-legal-document-password-message"
+import {
+	getOrCreateQuanbyLegalSystemUserId,
+	isQuanbyLegalSystemUserId,
+	QUANBY_LEGAL_SYSTEM_USER_ID,
+} from "@/utils/quanby-legal-system-user"
 
 import { EventsService } from "../events/events.service"
 
@@ -46,11 +55,147 @@ export class MessagesService {
 			.where(
 				and(
 					eq(dmMessages.conversationId, conversationId),
-					ne(dmMessages.senderUserId, viewerUserId),
+					or(
+						ne(dmMessages.senderUserId, viewerUserId),
+						eq(dmMessages.type, "system"),
+						eq(dmMessages.type, "notification")
+					),
 					gt(dmMessages.createdAt, since)
 				)
 			)
 		return Number(row?.n ?? 0)
+	}
+
+	private systemMessageSenderName(type: (typeof dmMessages.$inferSelect)["type"]): string | null {
+		return type === "system" || type === "notification" ? QUANBY_LEGAL_SYSTEM_SENDER : null
+	}
+
+	private async ensureConversationForUsers(
+		userA: string,
+		userB: string
+	): Promise<typeof dmConversations.$inferSelect> {
+		const key = convKeyFor(userA, userB)
+		const [existing] = await db
+			.select()
+			.from(dmConversations)
+			.where(eq(dmConversations.convKey, key))
+			.limit(1)
+		if (existing) return existing
+
+		const now = new Date()
+		const [low, high] = sortedUserPair(userA, userB)
+		const [inserted] = await db
+			.insert(dmConversations)
+			.values({
+				convKey: key,
+				lowUserId: low,
+				highUserId: high,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!inserted) throw new Error("Failed to create DM conversation")
+		return inserted
+	}
+
+	async postDocumentPasswordSystemMessage(args: {
+		enpUserId: string
+		principalUserId: string
+		documentTitle: string
+		documentPassword: string
+	}): Promise<boolean> {
+		const enpUserId = args.enpUserId.trim()
+		const principalUserId = args.principalUserId.trim()
+		const documentPassword = args.documentPassword.trim()
+		if (!enpUserId || !principalUserId || !documentPassword || enpUserId === principalUserId) {
+			return false
+		}
+
+		const systemUserId = await getOrCreateQuanbyLegalSystemUserId()
+		const content = buildDocumentPasswordDmBody(args.documentTitle, documentPassword)
+
+		let posted = false
+		for (const recipientUserId of [enpUserId, principalUserId]) {
+			if (recipientUserId === systemUserId) continue
+			const delivered = await this.postQuanbyLegalSystemDm({
+				systemUserId,
+				recipientUserId,
+				content,
+			})
+			posted = posted || delivered
+		}
+
+		return posted
+	}
+
+	private async postQuanbyLegalSystemDm(args: {
+		systemUserId: string
+		recipientUserId: string
+		content: string
+	}): Promise<boolean> {
+		const conv = await this.ensureConversationForUsers(args.systemUserId, args.recipientUserId)
+
+		const [existing] = await db
+			.select({ id: dmMessages.id })
+			.from(dmMessages)
+			.where(
+				and(
+					eq(dmMessages.conversationId, conv.id),
+					eq(dmMessages.senderUserId, args.systemUserId),
+					eq(dmMessages.type, "notification"),
+					eq(dmMessages.content, args.content)
+				)
+			)
+			.limit(1)
+		if (existing) return false
+
+		const now = new Date()
+		const [inserted] = await db
+			.insert(dmMessages)
+			.values({
+				conversationId: conv.id,
+				senderUserId: args.systemUserId,
+				type: "notification",
+				content: args.content,
+				fileUrl: null,
+				createdAt: now,
+			})
+			.returning()
+		if (!inserted) return false
+
+		const preview = args.content.length > 100 ? `${args.content.slice(0, 100)}…` : args.content
+		await db
+			.update(dmConversations)
+			.set({
+				lastMessagePreview: preview,
+				lastMessageAt: now,
+				updatedAt: now,
+			})
+			.where(eq(dmConversations.id, conv.id))
+
+		const dto = {
+			id: inserted.id,
+			conversationId: conv.id,
+			senderId: args.systemUserId,
+			senderName: QUANBY_LEGAL_SYSTEM_SENDER,
+			type: inserted.type,
+			content: inserted.content,
+			fileUrl: null,
+			isRead: false,
+			createdAt: inserted.createdAt.toISOString(),
+			updatedAt: inserted.createdAt.toISOString(),
+		}
+
+		this.events.emitToDm(conv.id, "dm:message", dto)
+		for (const participantId of [conv.lowUserId, conv.highUserId]) {
+			this.events.emitToUser(participantId, "dm:conversation-updated", {
+				conversationId: conv.id,
+				lastMessagePreview: preview,
+				lastMessageAt: now.toISOString(),
+			})
+		}
+
+		return true
 	}
 
 	private async mapConversation(
@@ -219,14 +364,16 @@ export class MessagesService {
 			id: m.id,
 			conversationId,
 			senderId: m.senderUserId,
-			senderName: senderNames.get(m.senderUserId) ?? "User",
+			senderName: this.systemMessageSenderName(m.type) ?? senderNames.get(m.senderUserId) ?? "User",
 			type: m.type,
 			content: m.content,
 			fileUrl: m.fileUrl ?? null,
 			isRead:
-				m.senderUserId === viewerUserId
-					? m.createdAt <= peerReadThrough
-					: m.createdAt <= myReadThrough,
+				m.type === "system" || m.type === "notification"
+					? m.createdAt <= myReadThrough
+					: m.senderUserId === viewerUserId
+						? m.createdAt <= peerReadThrough
+						: m.createdAt <= myReadThrough,
 			createdAt: m.createdAt.toISOString(),
 			updatedAt: m.createdAt.toISOString(),
 		}))
@@ -241,6 +388,11 @@ export class MessagesService {
 	async openConversation(viewerUserId: string, peerUserId: string) {
 		if (viewerUserId === peerUserId) {
 			throw new ORPCError("BAD_REQUEST", { message: "Cannot open a conversation with yourself" })
+		}
+		if (isQuanbyLegalSystemUserId(peerUserId)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Quanby Legal system messages appear automatically when documents are ready",
+			})
 		}
 		const [peer] = await db
 			.select({ id: users.id })
@@ -300,12 +452,14 @@ export class MessagesService {
 				and(
 					sql`lower(${users.email}) = ${normalized}`,
 					isNull(users.deletedAt),
-					ne(users.id, viewerUserId)
+					ne(users.id, viewerUserId),
+					ne(users.id, QUANBY_LEGAL_SYSTEM_USER_ID)
 				)
 			)
 			.limit(1)
 
 		if (!peer) return null
+		if (isQuanbyLegalSystemUserId(peer.id)) return null
 
 		const [existingConversation] = await db
 			.select({ id: dmConversations.id })
@@ -348,6 +502,7 @@ export class MessagesService {
 				and(
 					isNull(users.deletedAt),
 					ne(users.id, viewerUserId),
+					ne(users.id, QUANBY_LEGAL_SYSTEM_USER_ID),
 					or(
 						ilike(users.name, pattern),
 						ilike(users.email, emailPattern),
@@ -386,6 +541,19 @@ export class MessagesService {
 
 	async getPeerProfile(viewerUserId: string, peerUserId: string) {
 		if (peerUserId === viewerUserId) return null
+
+		if (isQuanbyLegalSystemUserId(peerUserId)) {
+			return {
+				id: peerUserId,
+				name: QUANBY_LEGAL_SYSTEM_SENDER,
+				email: "notices@quanby.legal",
+				image: null,
+				role: "System" as const,
+				isVerified: true,
+				bio: "Automated document passwords and platform notices from Quanby Legal.",
+				joinedAt: new Date(0).toISOString(),
+			}
+		}
 
 		const [peer] = await db
 			.select({
@@ -445,6 +613,12 @@ export class MessagesService {
 		if (!conv) throw new NotFoundException(`Conversation ${data.conversationId} not found`)
 		if (conv.lowUserId !== senderUserId && conv.highUserId !== senderUserId) {
 			throw new ForbiddenException("You are not a participant in this conversation")
+		}
+		const peerUserId = conv.lowUserId === senderUserId ? conv.highUserId : conv.lowUserId
+		if (isQuanbyLegalSystemUserId(peerUserId)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "You cannot reply to Quanby Legal system messages",
+			})
 		}
 
 		const verdict = this.contentFilter.scan(data.content)

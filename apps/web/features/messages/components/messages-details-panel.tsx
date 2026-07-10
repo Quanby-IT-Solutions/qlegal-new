@@ -6,9 +6,13 @@ import { format } from "date-fns"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Separator } from "@/core/components/ui/separator"
-import { getInitials } from "@/core/lib/utils"
+import { cn, getInitials } from "@/core/lib/utils"
 import { useDmPeerProfileQuery, type DmPeerProfile } from "@/features/messages/api/messages.hooks"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
+import {
+	isQuanbyLegalConversation,
+	QUANBY_LEGAL_SENDER_NAME,
+} from "@/features/messages/lib/quanby-legal-messages"
 
 export function MessagesDetailsPanel() {
 	const { selectedConversation, userId } = useMessagesContext()
@@ -19,6 +23,10 @@ export function MessagesDetailsPanel() {
 
 	const profileQuery = useDmPeerProfileQuery(peerId)
 	const profile = profileQuery.data as DmPeerProfile | null | undefined
+	const isQuanbyLegal =
+		Boolean(userId) &&
+		Boolean(selectedConversation) &&
+		isQuanbyLegalConversation(selectedConversation!, userId)
 
 	if (!selectedConversation || !peerId) {
 		return (
@@ -38,14 +46,21 @@ export function MessagesDetailsPanel() {
 			<div className="bg-muted/30 mt-4 flex flex-col items-center rounded-xl border p-5">
 				<Avatar className="size-20">
 					<AvatarImage src={profile?.image ?? undefined} />
-					<AvatarFallback className="text-base">{getInitials(profile?.name ?? "")}</AvatarFallback>
+					<AvatarFallback
+						className={cn(
+							"text-base",
+							isQuanbyLegal && "bg-violet-600 font-semibold text-white"
+						)}
+					>
+						{isQuanbyLegal ? "QL" : getInitials(profile?.name ?? "")}
+					</AvatarFallback>
 				</Avatar>
 				<p className="mt-3 text-sm font-semibold">{profile?.name ?? "…"}</p>
 				<div className="mt-1 flex items-center gap-1">
 					<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-						{profile?.role ?? "User"}
+						{isQuanbyLegal ? "System" : (profile?.role ?? "User")}
 					</Badge>
-					{profile?.isVerified ? (
+					{!isQuanbyLegal && profile?.isVerified ? (
 						<Badge variant="outline" className="px-1.5 py-0 text-[10px]">
 							Verified
 						</Badge>
@@ -55,6 +70,16 @@ export function MessagesDetailsPanel() {
 
 			<Separator className="my-4" />
 
+			{isQuanbyLegal ? (
+				<>
+					<p className="text-sm font-semibold">About this thread</p>
+					<p className="text-muted-foreground mt-2 text-xs leading-relaxed">
+						{QUANBY_LEGAL_SENDER_NAME} sends automated notices here — including document passwords
+						after notarization. This thread is read-only; you cannot reply.
+					</p>
+				</>
+			) : (
+				<>
 			<p className="text-sm font-semibold">Contact Information</p>
 			<div className="mt-3 space-y-3">
 				<DetailField label="Email" value={profile?.email ?? "—"} />
@@ -65,6 +90,8 @@ export function MessagesDetailsPanel() {
 				/>
 				<DetailField label="Bio" value={profile?.bio ?? "No bio provided"} />
 			</div>
+				</>
+			)}
 		</div>
 	)
 }

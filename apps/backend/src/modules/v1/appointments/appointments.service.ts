@@ -63,6 +63,7 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
+import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { isHitpayPaymentRequestCompleted } from "@/services/hitpay/hitpay-get-payment-request"
 import { hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
@@ -4526,17 +4527,23 @@ export class AppointmentsService {
 			let uuid = existingQs?.doconchainProjectUuid?.trim()
 			let documentPassword = existingQs?.documentPassword?.trim() || null
 			if (!uuid) {
-				const created = await this.doconchainProvision.createProjectUuidFromPdfFile({
-					enpUserId: args.enpUserId,
-					subOrgIds,
-					sessionMode: args.sessionMode,
-					fileObjectId,
-					documentName: args.documentName,
-					logContext: "meeting.upload",
-					stampLayout: isPreSigned ? "presigned" : "live",
-					creatorAsViewer: false,
-					documentPassword: args.documentPassword ?? existingQs?.documentPassword ?? undefined,
-				})
+				const created = await createDoconchainProjectWithEnbStamp(
+					this.registry,
+					this.doconchainProvision,
+					{
+						enpUserId: args.enpUserId,
+						subOrgIds,
+						sessionMode: args.sessionMode,
+						fileObjectId,
+						documentName: args.documentName,
+						logContext: "meeting.upload",
+						stampLayout: isPreSigned ? "presigned" : "live",
+						signingMode: isPreSigned ? "pre_signed" : "live",
+						appointmentId: args.appointmentId,
+						creatorAsViewer: false,
+						documentPassword: args.documentPassword ?? existingQs?.documentPassword ?? undefined,
+					}
+				)
 				uuid = created.uuid
 				documentPassword = created.documentPassword
 			}

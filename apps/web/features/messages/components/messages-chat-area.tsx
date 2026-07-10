@@ -23,6 +23,10 @@ import {
 	type Message,
 } from "@/features/messages/api/messages.hooks"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
+import {
+	isQuanbyLegalConversation,
+	QUANBY_LEGAL_SENDER_NAME,
+} from "@/features/messages/lib/quanby-legal-messages"
 
 function formatAbsoluteTime(iso: string | Date | null): string {
 	if (!iso) return ""
@@ -60,6 +64,8 @@ function formatGroupSeparator(previous: Message | undefined, current: Message): 
 
 function hasGroupBreak(previous: Message | undefined, current: Message): boolean {
 	if (!previous) return true
+	if (previous.type !== current.type) return true
+	if (current.type === "system" || current.type === "notification") return true
 	try {
 		const prev = new Date(previous.createdAt).getTime()
 		const curr = new Date(current.createdAt).getTime()
@@ -167,6 +173,7 @@ export function MessagesChatArea() {
 	const peerName = peerProfile?.name ?? getPeerName(selectedConversation, userId)
 	const peerVerified = peerProfile?.isVerified ?? getPeerVerified(selectedConversation, userId)
 	const peerImage = peerProfile?.image ?? null
+	const isQuanbyLegalChat = isQuanbyLegalConversation(selectedConversation, userId)
 
 	return (
 		<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -183,19 +190,31 @@ export function MessagesChatArea() {
 				</Button>
 				<Avatar size="sm">
 					<AvatarImage src={peerImage ?? undefined} />
-					<AvatarFallback>{getInitials(peerName)}</AvatarFallback>
+					<AvatarFallback
+						className={cn(isQuanbyLegalChat && "bg-violet-600 font-semibold text-white")}
+					>
+						{isQuanbyLegalChat ? "QL" : getInitials(peerName)}
+					</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0 flex-1">
 					<div className="flex items-center gap-1">
 						<p className="truncate text-sm font-medium">{peerName}</p>
-						{peerVerified ? (
+						{isQuanbyLegalChat ? (
+							<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+								System
+							</Badge>
+						) : peerVerified ? (
 							<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
 								Verified
 							</Badge>
 						) : null}
 					</div>
 					<p className="text-muted-foreground truncate text-xs">
-						{isPeerTyping ? `${typingParticipantName ?? peerName} is typing…` : "Direct message"}
+						{isQuanbyLegalChat
+							? "Automated notices from Quanby Legal"
+							: isPeerTyping
+								? `${typingParticipantName ?? peerName} is typing…`
+								: "Direct message"}
 					</p>
 				</div>
 			</div>
@@ -237,8 +256,14 @@ export function MessagesChatArea() {
 							const next = thread[index + 1]
 							const gapBefore = hasGroupBreak(previous, message)
 							const gapAfter = !next || hasGroupBreak(message, next)
-							const isFirst = gapBefore || previous?.senderId !== message.senderId
-							const isLast = gapAfter || next?.senderId !== message.senderId
+							const isFirst =
+								gapBefore ||
+								previous?.senderId !== message.senderId ||
+								previous?.type !== message.type
+							const isLast =
+								gapAfter ||
+								next?.senderId !== message.senderId ||
+								next?.type !== message.type
 
 							return (
 								<React.Fragment key={message.id}>
@@ -277,6 +302,12 @@ export function MessagesChatArea() {
 			</div>
 
 			<Separator className="shrink-0" />
+			{isQuanbyLegalChat ? (
+				<div className="bg-muted/20 text-muted-foreground shrink-0 border-t px-4 py-3 text-center text-xs">
+					This is a read-only thread from {QUANBY_LEGAL_SENDER_NAME}. Document passwords are
+					delivered here automatically after notarization.
+				</div>
+			) : (
 			<form
 				className="bg-background shrink-0 p-3"
 				onSubmit={event => {
@@ -341,6 +372,7 @@ export function MessagesChatArea() {
 					</p>
 				</div>
 			</form>
+			)}
 		</div>
 	)
 }
@@ -358,6 +390,28 @@ function MessageBubble({
 	isLast: boolean
 	peerImage: string | null
 }) {
+	if (message.type === "system" || message.type === "notification") {
+		return (
+			<div className={cn("mx-auto w-full max-w-md px-2", isFirst ? "mt-2" : "mt-1")}>
+				<div className="bg-muted/60 border-border/60 rounded-xl border px-3 py-2.5 text-center shadow-xs">
+					<p className="text-xs font-semibold text-violet-600 dark:text-violet-300">
+						{message.senderName}
+					</p>
+					<LinkifiedText
+						text={message.content}
+						className="text-foreground/90 mt-1 text-xs wrap-break-word whitespace-pre-wrap"
+						linkClassName="text-primary"
+					/>
+					{isLast ? (
+						<p className="text-muted-foreground mt-1.5 text-[10px]">
+							{formatShortTime(message.createdAt)}
+						</p>
+					) : null}
+				</div>
+			</div>
+		)
+	}
+
 	const isMe = message.senderId === currentUserId
 	const variant = isMe ? "sent" : "received"
 	const avatarFallback = getInitials(message.senderName ?? "")

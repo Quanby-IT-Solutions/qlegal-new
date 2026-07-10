@@ -35,6 +35,7 @@ import {
 	resolvePreSignedNotarySignedAt,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
+import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
 import {
 	DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR,
 	doconchainProjectPlotLinkNeedsRecreate,
@@ -600,16 +601,21 @@ export class QuicksignService {
 		}
 
 		try {
-			const { uuid, documentPassword } = await this.doconchainProvision.createProjectUuidFromPdfFile({
-				enpUserId: ctx.userId,
-				subOrgIds,
-				sessionMode: opts?.sessionMode,
-				fileObjectId: input.documentFileId,
-				documentName: input.title,
-				logContext: "quicksign.createProject",
-				stampLayout: (input.signingMode ?? "live") === "pre_signed" ? "presigned" : "live",
-				documentPassword: input.documentPassword,
-			})
+			const { uuid, documentPassword } = await createDoconchainProjectWithEnbStamp(
+				this.registry,
+				this.doconchainProvision,
+				{
+					enpUserId: ctx.userId,
+					subOrgIds,
+					sessionMode: opts?.sessionMode,
+					fileObjectId: input.documentFileId,
+					documentName: input.title,
+					logContext: "quicksign.createProject",
+					stampLayout: (input.signingMode ?? "live") === "pre_signed" ? "presigned" : "live",
+					signingMode: input.signingMode ?? "live",
+					documentPassword: input.documentPassword,
+				}
+			)
 			const signingMode = input.signingMode ?? "live"
 			const [updated] = await db
 				.update(quicksignProjects)
@@ -718,12 +724,12 @@ export class QuicksignService {
 		}
 
 		const signingMode = input.signingMode
+		const linkedAppointmentId = input.appointmentId?.trim() || null
 		const now = new Date()
 		const description = `Meeting · ${input.notarizationType}`
 
 		/** REN pre-signed: defer DocOnChain project to meeting “Initiate Signing Process” (IEN pattern). */
 		if (signingMode === "pre_signed") {
-			const linkedAppointmentId = input.appointmentId?.trim() || null
 			if (existingQs) {
 				const [updated] = await db
 					.update(quicksignProjects)
@@ -770,15 +776,21 @@ export class QuicksignService {
 			let uuid = existingQs?.doconchainProjectUuid?.trim()
 			let documentPassword = existingQs?.documentPassword?.trim() || null
 			if (!uuid) {
-				const created = await this.doconchainProvision.createProjectUuidFromPdfFile({
-					enpUserId: ctx.userId,
-					subOrgIds,
-					sessionMode: input.sessionMode,
-					fileObjectId: input.meetingFileObjectId,
-					documentName: input.title,
-					logContext: "meeting.upload",
-					stampLayout: "live",
-				})
+				const created = await createDoconchainProjectWithEnbStamp(
+					this.registry,
+					this.doconchainProvision,
+					{
+						enpUserId: ctx.userId,
+						subOrgIds,
+						sessionMode: input.sessionMode,
+						fileObjectId: input.meetingFileObjectId,
+						documentName: input.title,
+						logContext: "meeting.upload",
+						stampLayout: "live",
+						signingMode: "live",
+						appointmentId: linkedAppointmentId,
+					}
+				)
 				uuid = created.uuid
 				documentPassword = created.documentPassword
 			}
@@ -848,15 +860,21 @@ export class QuicksignService {
 		await this.assertQsDocumentFile(row.documentFileObjectId, ctx.userId, subOrgIds)
 
 		try {
-			const { uuid, documentPassword } = await this.doconchainProvision.createProjectUuidFromPdfFile({
-				enpUserId: ctx.userId,
-				subOrgIds,
-				fileObjectId: row.documentFileObjectId,
-				documentName: row.title,
-				logContext: "quicksign.retryDcProject",
-				stampLayout: row.signingMode === "pre_signed" ? "presigned" : "live",
-				documentPassword: row.documentPassword ?? undefined,
-			})
+			const { uuid, documentPassword } = await createDoconchainProjectWithEnbStamp(
+				this.registry,
+				this.doconchainProvision,
+				{
+					enpUserId: ctx.userId,
+					subOrgIds,
+					fileObjectId: row.documentFileObjectId,
+					documentName: row.title,
+					logContext: "quicksign.retryDcProject",
+					stampLayout: row.signingMode === "pre_signed" ? "presigned" : "live",
+					signingMode: row.signingMode,
+					appointmentId: row.appointmentId,
+					documentPassword: row.documentPassword ?? undefined,
+				}
+			)
 			const [updated] = await db
 				.update(quicksignProjects)
 				.set({
@@ -906,16 +924,23 @@ export class QuicksignService {
 
 		if (!projectUuid) {
 			try {
-				const created = await this.doconchainProvision.createProjectUuidFromPdfFile({
-					enpUserId: ctx.userId,
-					subOrgIds,
-					sessionMode: "in_person",
-					fileObjectId: row.documentFileObjectId,
-					documentName: row.title,
-					logContext: "quicksign.applyPresignedSeal",
-					creatorAsViewer: false,
-					documentPassword: row.documentPassword ?? undefined,
-				})
+				const created = await createDoconchainProjectWithEnbStamp(
+					this.registry,
+					this.doconchainProvision,
+					{
+						enpUserId: ctx.userId,
+						subOrgIds,
+						sessionMode: "in_person",
+						fileObjectId: row.documentFileObjectId,
+						documentName: row.title,
+						logContext: "quicksign.applyPresignedSeal",
+						stampLayout: "presigned",
+						signingMode: "pre_signed",
+						appointmentId: row.appointmentId,
+						creatorAsViewer: false,
+						documentPassword: row.documentPassword ?? undefined,
+					}
+				)
 				projectUuid = created.uuid
 				const [updated] = await db
 					.update(quicksignProjects)
@@ -1450,18 +1475,24 @@ export class QuicksignService {
 		logContext: "quicksign.initiateSigningProject" | "quicksign.recreateForPlot",
 		opts?: { sessionMode?: AppointmentSessionMode; preSignedEnpOnly?: boolean }
 	): Promise<string> {
-		const { uuid, documentPassword } = await this.doconchainProvision.createProjectUuidFromPdfFile({
-			enpUserId,
-			subOrgIds,
-			sessionMode: opts?.sessionMode,
-			fileObjectId: row.documentFileObjectId,
-			documentName: row.title,
-			logContext,
-			stampLayout: row.signingMode === "pre_signed" ? "presigned" : "live",
-			// Match REN meeting: ENP is a Signer on the project (not Viewer/creator-only).
-			creatorAsViewer: false,
-			documentPassword: row.documentPassword ?? undefined,
-		})
+		const { uuid, documentPassword } = await createDoconchainProjectWithEnbStamp(
+			this.registry,
+			this.doconchainProvision,
+			{
+				enpUserId,
+				subOrgIds,
+				sessionMode: opts?.sessionMode,
+				fileObjectId: row.documentFileObjectId,
+				documentName: row.title,
+				logContext,
+				stampLayout: row.signingMode === "pre_signed" ? "presigned" : "live",
+				signingMode: row.signingMode,
+				appointmentId: row.appointmentId,
+				// Match REN meeting: ENP is a Signer on the project (not Viewer/creator-only).
+				creatorAsViewer: false,
+				documentPassword: row.documentPassword ?? undefined,
+			}
+		)
 
 		const now = new Date()
 		await db
