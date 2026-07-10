@@ -2,64 +2,64 @@ import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import {
-	and,
-	count,
-	desc,
-	eq,
-	ilike,
-	inArray,
-	isNotNull,
-	isNull,
-	like,
-	lte,
-	ne,
-	notInArray,
-	or,
-	sql,
+  and,
+  count,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  lte,
+  ne,
+  notInArray,
+  or,
+  sql,
 } from "drizzle-orm"
 
 import type {
-	AcceptBookingQuote,
-	Appointment,
-	AppointmentAttachment,
-	AppointmentBookedDocumentType,
-	AppointmentListResponse,
-	AppointmentStatusCounts,
-	EnpDocumentTypeOverview,
-	BookingQuotePaymentStatus,
-	CancelAppointment,
-	CreateAppointment,
-	CreateBookingQuotePaymentResult,
-	CreateMeetingPaymentResult,
-	DeclineBookingQuote,
-	DirectorySearchInput,
-	ListAppointmentsInput,
-	ListPendingPrincipalIenQuicksignResponse,
-	MeetingFeeBreakdown,
-	MeetingPaymentBrands,
-	MeetingPaymentStatus,
-	MeetingRecording,
-	NotaryDirectoryEntry,
-	ResolvedBookingInvite,
-	SendBookingQuote,
+  AcceptBookingQuote,
+  Appointment,
+  AppointmentAttachment,
+  AppointmentBookedDocumentType,
+  AppointmentListResponse,
+  AppointmentStatusCounts,
+  EnpDocumentTypeOverview,
+  BookingQuotePaymentStatus,
+  CancelAppointment,
+  CreateAppointment,
+  CreateBookingQuotePaymentResult,
+  CreateMeetingPaymentResult,
+  DeclineBookingQuote,
+  DirectorySearchInput,
+  ListAppointmentsInput,
+  ListPendingPrincipalIenQuicksignResponse,
+  MeetingFeeBreakdown,
+  MeetingPaymentBrands,
+  MeetingPaymentStatus,
+  MeetingRecording,
+  NotaryDirectoryEntry,
+  ResolvedBookingInvite,
+  SendBookingQuote,
 } from "@repo/contracts"
 import {
-	appointmentDocuments,
-	appointmentDocumentTypes,
-	appointments,
-	clientProfiles,
-	documentReviewRequestFiles,
-	documentReviewRequests,
-	enpDocumentTypes,
-	enpProfiles,
-	fileObjects,
-	meetingSignatureRequests,
-	paymentIntents,
-	paymentRefundRequests,
-	quicksignProjects,
-	quicksignSigners,
-	registryActs,
-	users,
+  appointmentDocuments,
+  appointmentDocumentTypes,
+  appointments,
+  clientProfiles,
+  documentReviewRequestFiles,
+  documentReviewRequests,
+  enpDocumentTypes,
+  enpProfiles,
+  fileObjects,
+  meetingSignatureRequests,
+  paymentIntents,
+  paymentRefundRequests,
+  quicksignProjects,
+  quicksignSigners,
+  registryActs,
+  users,
 } from "@repo/db/schema"
 
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
@@ -69,24 +69,24 @@ import { isHitpayPaymentRequestCompleted } from "@/services/hitpay/hitpay-get-pa
 import { hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
 import { HitpayService } from "@/services/hitpay/hitpay.service"
 import {
-	isTlpeBrandUnavailableOnTestApi,
-	tlpeBrandUnavailableMessage,
+  isTlpeBrandUnavailableOnTestApi,
+  tlpeBrandUnavailableMessage,
 } from "@/services/tlpe/tlpe-brand-availability"
 import {
-	tlpeBookingQuotePaymentCallbackUrl,
-	tlpeMeetingPaymentCallbackUrl,
+  tlpeBookingQuotePaymentCallbackUrl,
+  tlpeMeetingPaymentCallbackUrl,
 } from "@/services/tlpe/tlpe-callback-url"
 import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
 import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
 import {
-	extractTlpeTransactionIdFromCheckoutUrl,
-	resolveTlpeCheckoutExternalId,
+  extractTlpeTransactionIdFromCheckoutUrl,
+  resolveTlpeCheckoutExternalId,
 } from "@/services/tlpe/tlpe-sync-transaction-ids"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import {
-	isVisaClickToPaySelection,
-	VISA_CLICK_TO_PAY_CODE,
-	VISA_CLICK_TO_PAY_LABEL,
+  isVisaClickToPaySelection,
+  VISA_CLICK_TO_PAY_CODE,
+  VISA_CLICK_TO_PAY_LABEL,
 } from "@/services/visa-src/visa-click-to-pay-brand"
 import { VisaSrcService } from "@/services/visa-src/visa-src.service"
 import { db } from "@/common/database/database.client"
@@ -102,8 +102,8 @@ import { EnpDocumentTypesService } from "../enp-document-types/enp-document-type
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import {
-	buildPaymentCaptureUpdate,
-	settlementFieldsForApi,
+  buildPaymentCaptureUpdate,
+  settlementFieldsForApi,
 } from "../payments/lib/payment-settlement"
 import { PaymentRefundService } from "../payments/payment-refund.service"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
@@ -111,12 +111,12 @@ import { RegistryService } from "../registry/registry.service"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { SessionsService } from "../sessions/sessions.service"
 import {
-	bookingQuoteCashAllowed,
-	bookingQuoteRequiresOnlinePayment,
+  bookingQuoteCashAllowed,
+  bookingQuoteRequiresOnlinePayment,
 } from "./lib/booking-quote-payment"
 import {
-	aggregateDocumentTypeOverview,
-	mergeDocumentTypeOverviews,
+  aggregateDocumentTypeOverview,
+  mergeDocumentTypeOverviews,
 } from "./lib/aggregate-document-type-overview"
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
@@ -127,25 +127,25 @@ import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-bo
 import { resolveDocumentReviewQuoteNotarialFeePhp } from "./lib/document-review-quote-session-fees"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import {
-	computeCashMeetingPaymentBreakdown,
-	computeMeetingPaymentBreakdown,
+  computeCashMeetingPaymentBreakdown,
+  computeMeetingPaymentBreakdown,
 } from "./lib/meeting-payment-breakdown"
 import {
-	attachMeetingPaymentCreditToAppointment,
-	findUnappliedMeetingPaymentCredit,
-	intentPaidWithSavedPaymentCreditPhp,
-	loadAppliedSavedPaymentCreditsByAppointmentIds,
-	loadClientSavedPaymentCredit,
-	loadReleasedPaymentCreditsByAppointmentIds,
-	meetingPaymentCreditCoversQuote,
-	releasedFromAppointmentIdFromIntent,
-	releaseMeetingPaymentCreditAfterEnpCancel,
+  attachMeetingPaymentCreditToAppointment,
+  findUnappliedMeetingPaymentCredit,
+  intentPaidWithSavedPaymentCreditPhp,
+  loadAppliedSavedPaymentCreditsByAppointmentIds,
+  loadClientSavedPaymentCredit,
+  loadReleasedPaymentCreditsByAppointmentIds,
+  meetingPaymentCreditCoversQuote,
+  releasedFromAppointmentIdFromIntent,
+  releaseMeetingPaymentCreditAfterEnpCancel,
 } from "./lib/meeting-payment-credit"
 import {
-	getMeetingPaymentProvider,
-	isMeetingPaymentProviderConfigured,
-	meetingPaymentProviderLabel,
-	type MeetingPaymentProviderName,
+  getMeetingPaymentProvider,
+  isMeetingPaymentProviderConfigured,
+  meetingPaymentProviderLabel,
+  type MeetingPaymentProviderName,
 } from "./lib/meeting-payment-provider"
 
 // Lazy require to break the circular value dependency between
@@ -154,4695 +154,4695 @@ import {
 // modules have finished loading.
 
 const getSessionsService = () =>
-	require("../sessions/sessions.service").SessionsService as typeof SessionsService
+  require("../sessions/sessions.service").SessionsService as typeof SessionsService
 
 const getMeetingEnbSigningService = () =>
-	require("../sessions/meeting-enb-signing.service")
-		.MeetingEnbSigningService as typeof import("../sessions/meeting-enb-signing.service").MeetingEnbSigningService
+  require("../sessions/meeting-enb-signing.service")
+    .MeetingEnbSigningService as typeof import("../sessions/meeting-enb-signing.service").MeetingEnbSigningService
 
 function sha256Hex(value: string): string {
-	return createHash("sha256").update(value, "utf8").digest("hex")
+  return createHash("sha256").update(value, "utf8").digest("hex")
 }
 
 function formatEnpName(row: {
-	prefix: string | null
-	firstName: string
-	lastName: string
-	suffix: string | null
+  prefix: string | null
+  firstName: string
+  lastName: string
+  suffix: string | null
 }): string {
-	const parts = [row.prefix, row.firstName, row.lastName, row.suffix].filter(Boolean)
-	return parts.join(" ").trim() || "ENP"
+  const parts = [row.prefix, row.firstName, row.lastName, row.suffix].filter(Boolean)
+  return parts.join(" ").trim() || "ENP"
 }
 
 function computeCanStart(args: {
-	status: (typeof appointments.$inferSelect)["status"]
-	scheduledAt: Date
-	durationMinutes: number
-	now: Date
-	leadMinutes: number
+  status: (typeof appointments.$inferSelect)["status"]
+  scheduledAt: Date
+  durationMinutes: number
+  now: Date
+  leadMinutes: number
 }): boolean {
-	if (args.status !== "confirmed") return false
-	const startMs = args.scheduledAt.getTime() - args.leadMinutes * 60_000
-	const endMs = args.scheduledAt.getTime() + args.durationMinutes * 60_000
-	const t = args.now.getTime()
-	return t >= startMs && t < endMs
+  if (args.status !== "confirmed") return false
+  const startMs = args.scheduledAt.getTime() - args.leadMinutes * 60_000
+  const endMs = args.scheduledAt.getTime() + args.durationMinutes * 60_000
+  const t = args.now.getTime()
+  return t >= startMs && t < endMs
 }
 
 function computeCanRejoin(status: (typeof appointments.$inferSelect)["status"]): boolean {
-	return status === "in_session"
+  return status === "in_session"
 }
 
 function splitDisplayName(name: string): { firstName: string; lastName: string } {
-	const trimmed = name.trim()
-	const parts = trimmed.split(/\s+/).filter(Boolean)
-	if (parts.length === 0) return { firstName: "Client", lastName: "." }
-	if (parts.length === 1) return { firstName: parts[0]!, lastName: "." }
-	return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") }
+  const trimmed = name.trim()
+  const parts = trimmed.split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return { firstName: "Client", lastName: "." }
+  if (parts.length === 1) return { firstName: parts[0]!, lastName: "." }
+  return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") }
 }
 
 function fileNameFromS3Key(key: string): string {
-	const parts = key.split("/")
-	return parts[parts.length - 1] ?? key
+  const parts = key.split("/")
+  return parts[parts.length - 1] ?? key
 }
 
 /** Matches {@link RegistryService} `parseFeesFromDescription` for notarial book entries. */
 function meetingQuickSignDescription(documentType: string, feePhp?: number): string {
-	const base = `Meeting · ${documentType}`
-	if (feePhp !== undefined && feePhp > 0) return `${base} | Fees: PHP ${feePhp}`
-	return base
+  const base = `Meeting · ${documentType}`
+  if (feePhp !== undefined && feePhp > 0) return `${base} | Fees: PHP ${feePhp}`
+  return base
 }
 
 type MeetingNotarizationType =
-	| "acknowledgment"
-	| "jurat"
-	| "oath_affirmation"
-	| "copy_certification"
-	| "signature_witnessing"
+  | "acknowledgment"
+  | "jurat"
+  | "oath_affirmation"
+  | "copy_certification"
+  | "signature_witnessing"
 
 function resolveMeetingNotarizationType(value: string | null | undefined): MeetingNotarizationType {
-	const snake = value?.trim().toLowerCase().replace(/-/g, "_") ?? ""
-	switch (snake) {
-		case "acknowledgment":
-		case "jurat":
-		case "oath_affirmation":
-		case "copy_certification":
-		case "signature_witnessing":
-			return snake
-		default:
-			return "acknowledgment"
-	}
+  const snake = value?.trim().toLowerCase().replace(/-/g, "_") ?? ""
+  switch (snake) {
+    case "acknowledgment":
+    case "jurat":
+    case "oath_affirmation":
+    case "copy_certification":
+    case "signature_witnessing":
+      return snake
+    default:
+      return "acknowledgment"
+  }
 }
 
 @Injectable()
 export class AppointmentsService {
-	private readonly log = new Logger(AppointmentsService.name)
-	private readonly meetingPaymentBackgroundSyncInFlight = new Set<string>()
-
-	constructor(
-		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
-		private readonly events: EventsService,
-		private readonly registry: RegistryService,
-		private readonly files: FilesService,
-		private readonly enpDocTypes: EnpDocumentTypesService,
-		private readonly doconchainProvision: DoconchainProjectProvisionService,
-		private readonly hitpay: HitpayService,
-		private readonly tlpe: TlpeService,
-		private readonly visaSrc: VisaSrcService,
-		private readonly paymentRefunds: PaymentRefundService,
-		@Inject(forwardRef(() => getSessionsService()))
-		private readonly sessions: SessionsService,
-		@Inject(forwardRef(() => getMeetingEnbSigningService()))
-		private readonly meetingEnbSigning: InstanceType<ReturnType<typeof getMeetingEnbSigningService>>
-	) {}
-
-	/** Mark QuickSign rows completed when every assigned signer has signed (principal Signed page). */
-	private async markQuicksignProjectsCompletedWhenMeetingEnds(
-		appointmentId: string,
-		enpUserId: string
-	): Promise<void> {
-		const docRows = await db
-			.select({ fileObjectId: appointmentDocuments.fileObjectId })
-			.from(appointmentDocuments)
-			.where(eq(appointmentDocuments.appointmentId, appointmentId))
-
-		const now = new Date()
-		for (const doc of docRows) {
-			const sigRows = await db
-				.select({ status: meetingSignatureRequests.status })
-				.from(meetingSignatureRequests)
-				.where(
-					and(
-						eq(meetingSignatureRequests.appointmentId, appointmentId),
-						eq(meetingSignatureRequests.documentFileObjectId, doc.fileObjectId)
-					)
-				)
-			if (!sigRows.length) continue
-			if (!sigRows.every(r => r.status === "signed")) continue
-
-			await db
-				.update(quicksignProjects)
-				.set({ status: "completed", completedAt: now, updatedAt: now })
-				.where(
-					and(
-						eq(quicksignProjects.enpUserId, enpUserId),
-						eq(quicksignProjects.documentFileObjectId, doc.fileObjectId),
-						ne(quicksignProjects.status, "completed")
-					)
-				)
-		}
-	}
-
-	/** Populate notarial registry from DocOnChain project details (end session only). */
-	private populateNotarialRegistryOnMeetingEnd(
-		appointmentId: string,
-		enpUserId: string,
-		meetingEndedAt: Date
-	): void {
-		const run = async (label: string) => {
-			try {
-				const { created, skipped } = await this.registry.syncActsFromEndedMeeting({
-					appointmentId,
-					enpUserId,
-					meetingEndedAt,
-					allowWhenMeetingSignaturesComplete: true,
-				})
-				if (created > 0) {
-					this.log.log(
-						`Registry populate (${label}): ${created} act(s) for meeting ${appointmentId} (${skipped} skipped)`
-					)
-				}
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`Registry populate (${label}) after meeting ${appointmentId}: ${msg.slice(0, 400)}`
-				)
-			}
-		}
-
-		void run("immediate")
-		// DocOnChain may flip project to COMPLETED seconds after the last signature.
-		void (async () => {
-			await new Promise(resolve => setTimeout(resolve, 15_000))
-			await run("+15s")
-		})()
-	}
-
-	/**
-	 * IEN document-review QuickSign has no video "end session" step. End the linked appointment
-	 * once ENB signing completes so registry acts are finalized for the notarial book.
-	 */
-	async completeIenQuicksignAppointmentForNotarialBook(
-		appointmentId: string,
-		enpUserId: string
-	): Promise<boolean> {
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row || row.enpUserId !== enpUserId) return false
-		if (row.kind !== "quicksign" || row.sessionMode !== "in_person") return false
-
-		const now = new Date()
-
-		if (row.status === "ended") {
-			this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
-			return true
-		}
-
-		if (row.status !== "in_session") return false
-
-		if (row.enbSigningStatus !== "completed") {
-			this.log.debug(
-				`IEN QuickSign appointment ${appointmentId}: defer end until ENB signing completes`
-			)
-			return false
-		}
-
-		const [updated] = await db
-			.update(appointments)
-			.set({
-				status: "ended",
-				canStart: false,
-				canRejoin: false,
-				updatedAt: now,
-			})
-			.where(eq(appointments.id, appointmentId))
-			.returning()
-
-		if (!updated) return false
-
-		await this.sessions.endRoomForAppointment(appointmentId)
-		await this.markQuicksignProjectsCompletedWhenMeetingEnds(appointmentId, enpUserId)
-		this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
-
-		const payload = { appointmentId, status: "ended" as const }
-		this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
-		if (row.enpUserId !== row.clientUserId) {
-			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
-		}
-
-		this.log.log(
-			`IEN QuickSign appointment ${appointmentId} ended for notarial book (document-review path)`
-		)
-		return true
-	}
-
-	/** Backfill IEN review QuickSign rows that finished ENB but stayed in_session, or lack registry acts. */
-	async repairCompletedIenQuicksignAppointmentsForEnp(enpUserId: string): Promise<void> {
-		const candidates = await db
-			.selectDistinct({ appointmentId: appointments.id })
-			.from(appointments)
-			.innerJoin(quicksignProjects, eq(quicksignProjects.appointmentId, appointments.id))
-			.where(
-				and(
-					eq(appointments.enpUserId, enpUserId),
-					eq(appointments.kind, "quicksign"),
-					eq(appointments.sessionMode, "in_person"),
-					inArray(appointments.status, ["in_session", "ended"])
-				)
-			)
-
-		for (const row of candidates) {
-			try {
-				const docs = await db
-					.select({ fileObjectId: appointmentDocuments.fileObjectId })
-					.from(appointmentDocuments)
-					.where(eq(appointmentDocuments.appointmentId, row.appointmentId))
-
-				const projects = await db
-					.select({ status: quicksignProjects.status })
-					.from(quicksignProjects)
-					.where(eq(quicksignProjects.appointmentId, row.appointmentId))
-
-				const allProjectsCompleted =
-					projects.length > 0 && projects.every(p => p.status === "completed")
-				const [apt] = await db
-					.select({ enbSigningStatus: appointments.enbSigningStatus, status: appointments.status })
-					.from(appointments)
-					.where(eq(appointments.id, row.appointmentId))
-					.limit(1)
-
-				if (!apt) continue
-				const enbCompleted = apt.enbSigningStatus === "completed"
-				if (!allProjectsCompleted && !enbCompleted) continue
-
-				let missingActs = false
-				for (const doc of docs) {
-					if (!doc.fileObjectId) continue
-					const marker = `qlegal-file:${doc.fileObjectId}`
-					const [act] = await db
-						.select({ id: registryActs.id })
-						.from(registryActs)
-						.where(
-							and(
-								eq(registryActs.appointmentId, row.appointmentId),
-								like(registryActs.description, `%${marker}%`)
-							)
-						)
-						.limit(1)
-					if (!act) {
-						missingActs = true
-						break
-					}
-				}
-
-				if (missingActs) {
-					this.populateNotarialRegistryOnMeetingEnd(row.appointmentId, enpUserId, new Date())
-				}
-
-				if (enbCompleted && apt.status === "in_session") {
-					await this.completeIenQuicksignAppointmentForNotarialBook(row.appointmentId, enpUserId)
-				}
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`IEN QuickSign repair for appointment ${row.appointmentId}: ${msg.slice(0, 200)}`
-				)
-			}
-		}
-	}
-
-	async searchDirectory(input: DirectorySearchInput): Promise<NotaryDirectoryEntry[]> {
-		const conditions = [
-			eq(enpProfiles.certificateStatus, "certified"),
-			isNull(users.deletedAt),
-		] as const
-
-		const extra: ReturnType<typeof and>[] = []
-		if (input.city?.trim()) {
-			extra.push(ilike(enpProfiles.cityProvince, `%${input.city.trim()}%`))
-		}
-		if (input.maxBaseFee !== undefined) {
-			extra.push(lte(enpProfiles.directoryBaseFeePhp, input.maxBaseFee))
-		}
-		if (input.notarizationType) {
-			const t = input.notarizationType.replace(/'/g, "''")
-			extra.push(
-				sql.raw(
-					`(cardinality(enp_profiles.directory_specializations) = 0 OR enp_profiles.directory_specializations @> ARRAY['${t}']::text[])`
-				)
-			)
-		}
-		if (input.sessionMode) {
-			const m = input.sessionMode.replace(/'/g, "''")
-			extra.push(sql.raw(`(enp_profiles.directory_offered_modes @> ARRAY['${m}']::text[])`))
-		}
-
-		const whereClause = extra.length ? and(...conditions, ...extra) : and(...conditions)
-
-		const rows = await db
-			.select({
-				userId: enpProfiles.userId,
-				firstName: enpProfiles.firstName,
-				lastName: enpProfiles.lastName,
-				email: users.email,
-				cityProvince: enpProfiles.cityProvince,
-				specializations: enpProfiles.directorySpecializations,
-				baseFee: enpProfiles.directoryBaseFeePhp,
-				modes: enpProfiles.directoryOfferedModes,
-			})
-			.from(enpProfiles)
-			.innerJoin(users, eq(users.id, enpProfiles.userId))
-			.where(whereClause)
-
-		return rows.map(r => {
-			const [city, province = ""] = splitCityProvince(r.cityProvince)
-			return {
-				id: r.userId,
-				firstName: r.firstName,
-				lastName: r.lastName,
-				email: r.email,
-				city,
-				province,
-				specializations: (r.specializations ?? []) as NotaryDirectoryEntry["specializations"],
-				baseFee: r.baseFee,
-				availableModes: (r.modes ?? []) as NotaryDirectoryEntry["availableModes"],
-				rating: 4.9,
-				reviewCount: 0,
-			}
-		})
-	}
-
-	async resolveBookingInvite(token: string): Promise<ResolvedBookingInvite> {
-		const hash = sha256Hex(token)
-		const [row] = await db
-			.select({
-				userId: enpProfiles.userId,
-				firstName: enpProfiles.firstName,
-				lastName: enpProfiles.lastName,
-				email: users.email,
-				cityProvince: enpProfiles.cityProvince,
-				expiresAt: enpProfiles.bookingInviteExpiresAt,
-			})
-			.from(enpProfiles)
-			.innerJoin(users, eq(users.id, enpProfiles.userId))
-			.where(
-				and(
-					eq(enpProfiles.bookingInviteTokenHash, hash),
-					eq(enpProfiles.certificateStatus, "certified"),
-					isNull(users.deletedAt)
-				)
-			)
-			.limit(1)
-
-		if (!row?.expiresAt || row.expiresAt.getTime() < Date.now()) {
-			throw new ORPCError("NOT_FOUND", { message: "Invalid or expired invite" })
-		}
-
-		const [city, province = ""] = splitCityProvince(row.cityProvince)
-		return {
-			enpId: row.userId,
-			firstName: row.firstName,
-			lastName: row.lastName,
-			email: row.email,
-			city,
-			province,
-		}
-	}
-
-	async rotateBookingInvite(
-		ctx: QlegalSessionContext
-	): Promise<{ token: string; expiresAt: string }> {
-		if (ctx.role !== "enp") {
-			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can create booking invite links" })
-		}
-		const [enp] = await db
-			.select()
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, ctx.userId))
-			.limit(1)
-		if (!enp) throw new ORPCError("FORBIDDEN", { message: "ENP profile required" })
-
-		const token = randomBytes(24).toString("base64url")
-		const hash = sha256Hex(token)
-		const expiresAt = new Date(Date.now() + 7 * 86400_000)
-
-		await db
-			.update(enpProfiles)
-			.set({
-				bookingInviteTokenHash: hash,
-				bookingInviteExpiresAt: expiresAt,
-				updatedAt: new Date(),
-			})
-			.where(eq(enpProfiles.userId, ctx.userId))
-
-		return { token, expiresAt: expiresAt.toISOString() }
-	}
-
-	private appointmentsScopeWhere(ctx: QlegalSessionContext) {
-		if (ctx.role === "enp") return eq(appointments.enpUserId, ctx.userId)
-		if (ctx.role === "client") return eq(appointments.clientUserId, ctx.userId)
-		return or(eq(appointments.enpUserId, ctx.userId), eq(appointments.clientUserId, ctx.userId))!
-	}
-
-	/** Hide unpaid document-review checkout appointments; show them once quote payment confirms. */
-	private excludeDocumentReviewStagingAppointments() {
-		const stagingQuoteAppointmentIds = db
-			.select({ id: documentReviewRequests.quoteAppointmentId })
-			.from(documentReviewRequests)
-			.where(isNotNull(documentReviewRequests.quoteAppointmentId))
-
-		return or(
-			notInArray(appointments.id, stagingQuoteAppointmentIds),
-			ne(appointments.status, "quote_sent")
-		)!
-	}
-
-	private appointmentsListWhere(ctx: QlegalSessionContext, input: ListAppointmentsInput) {
-		const scopeWhere = this.appointmentsScopeWhere(ctx)
-		const hideQuoteSentFromDefaultClientList = ctx.role === "client" && !input.status
-		const visibilityWhere = and(
-			scopeWhere,
-			this.excludeDocumentReviewStagingAppointments(),
-			hideQuoteSentFromDefaultClientList ? ne(appointments.status, "quote_sent") : undefined
-		)
-		return input.status
-			? and(visibilityWhere, eq(appointments.status, input.status))
-			: visibilityWhere
-	}
-
-	private async countAppointmentsByStatus(
-		scopeWhere: ReturnType<AppointmentsService["appointmentsScopeWhere"]>,
-		ctx: QlegalSessionContext
-	): Promise<AppointmentStatusCounts> {
-		const visibilityWhere = and(
-			scopeWhere,
-			this.excludeDocumentReviewStagingAppointments(),
-			ctx.role === "client" ? ne(appointments.status, "quote_sent") : undefined
-		)
-		const grouped = await db
-			.select({
-				status: appointments.status,
-				total: count(),
-			})
-			.from(appointments)
-			.where(visibilityWhere)
-			.groupBy(appointments.status)
-
-		const counts: AppointmentStatusCounts = {
-			all: 0,
-			pending: 0,
-			quote_sent: 0,
-			confirmed: 0,
-			in_session: 0,
-			ended: 0,
-			declined: 0,
-			cancelled: 0,
-		}
-		for (const row of grouped) {
-			const n = Number(row.total)
-			counts[row.status] = n
-			counts.all += n
-		}
-		return counts
-	}
-
-	async list(
-		ctx: QlegalSessionContext | null,
-		input: ListAppointmentsInput = { page: 1, limit: 10 }
-	): Promise<AppointmentListResponse> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const page = input.page ?? 1
-		const limit = input.limit ?? 10
-		const offset = (page - 1) * limit
-		const listWhere = this.appointmentsListWhere(ctx, input)
-
-		const [rows, totalRow, statusCounts] = await Promise.all([
-			db
-				.select()
-				.from(appointments)
-				.where(listWhere)
-				.orderBy(desc(appointments.createdAt))
-				.limit(limit)
-				.offset(offset),
-			db.select({ total: count() }).from(appointments).where(listWhere),
-			this.countAppointmentsByStatus(this.appointmentsScopeWhere(ctx), ctx),
-		])
-
-		const total = Number(totalRow[0]?.total ?? 0)
-		const items = await this.shapeMany(rows)
-		const savedPaymentCredit =
-			ctx.role === "client" ? await loadClientSavedPaymentCredit(ctx.userId) : null
-		const includeDocumentTypeOverview = await this.isEnpActor(ctx)
-		const documentTypeOverview = includeDocumentTypeOverview
-			? await this.buildDocumentTypeOverview(ctx)
-			: undefined
-
-		return {
-			items,
-			meta: {
-				page,
-				limit,
-				total,
-				totalPages: total > 0 ? Math.ceil(total / limit) : 0,
-			},
-			statusCounts,
-			...(savedPaymentCredit ? { savedPaymentCredit } : {}),
-			...(includeDocumentTypeOverview ? { documentTypeOverview } : {}),
-		}
-	}
-
-	async listPendingPrincipalIenQuicksign(
-		ctx: QlegalSessionContext | null
-	): Promise<ListPendingPrincipalIenQuicksignResponse> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const pendingRows = await db
-			.select({
-				appointmentId: meetingSignatureRequests.appointmentId,
-				documentFileId: meetingSignatureRequests.documentFileObjectId,
-				signerRole: meetingSignatureRequests.signerRole,
-				signingOrder: meetingSignatureRequests.signingOrder,
-				aptTitle: appointments.title,
-				aptStatus: appointments.status,
-				scheduledAt: appointments.scheduledAt,
-				enpUserId: appointments.enpUserId,
-				projectTitle: quicksignProjects.title,
-			})
-			.from(meetingSignatureRequests)
-			.innerJoin(appointments, eq(meetingSignatureRequests.appointmentId, appointments.id))
-			.leftJoin(
-				quicksignProjects,
-				and(
-					eq(quicksignProjects.appointmentId, appointments.id),
-					eq(quicksignProjects.documentFileObjectId, meetingSignatureRequests.documentFileObjectId)
-				)
-			)
-			.where(
-				and(
-					eq(meetingSignatureRequests.signerUserId, ctx.userId),
-					eq(meetingSignatureRequests.status, "pending"),
-					inArray(meetingSignatureRequests.signerRole, ["principal", "witness"]),
-					eq(appointments.kind, "quicksign"),
-					eq(appointments.sessionMode, "in_person"),
-					inArray(appointments.status, ["in_session", "confirmed"])
-				)
-			)
-			.orderBy(desc(appointments.scheduledAt))
-
-		if (!pendingRows.length) return { items: [] }
-
-		const appointmentIds = [...new Set(pendingRows.map(r => r.appointmentId))]
-		const enpIds = [...new Set(pendingRows.map(r => r.enpUserId))]
-
-		const [allSigRows, enpNames] = await Promise.all([
-			db
-				.select({
-					appointmentId: meetingSignatureRequests.appointmentId,
-					documentFileId: meetingSignatureRequests.documentFileObjectId,
-					signerUserId: meetingSignatureRequests.signerUserId,
-					signingOrder: meetingSignatureRequests.signingOrder,
-					status: meetingSignatureRequests.status,
-				})
-				.from(meetingSignatureRequests)
-				.where(
-					and(
-						inArray(meetingSignatureRequests.appointmentId, appointmentIds),
-						inArray(meetingSignatureRequests.documentFileObjectId, [
-							...new Set(pendingRows.map(r => r.documentFileId)),
-						])
-					)
-				),
-			this.loadDisplayNames(enpIds),
-		])
-
-		const sigByDoc = new Map<string, typeof allSigRows>()
-		for (const row of allSigRows) {
-			const key = `${row.appointmentId}:${row.documentFileId}`
-			const bucket = sigByDoc.get(key) ?? []
-			bucket.push(row)
-			sigByDoc.set(key, bucket)
-		}
-
-		function canSignNow(appointmentId: string, documentFileId: string, userId: string): boolean {
-			const rows = sigByDoc.get(`${appointmentId}:${documentFileId}`) ?? []
-			const mine = rows.find(r => r.signerUserId === userId && r.status === "pending")
-			if (!mine) return false
-			return !rows.some(r => r.signingOrder < mine.signingOrder && r.status !== "signed")
-		}
-
-		const seen = new Set<string>()
-		const items: ListPendingPrincipalIenQuicksignResponse["items"] = []
-
-		for (const row of pendingRows) {
-			const key = `${row.appointmentId}:${row.documentFileId}:${row.signerRole}`
-			if (seen.has(key)) continue
-			seen.add(key)
-
-			items.push({
-				appointmentId: row.appointmentId,
-				documentFileId: row.documentFileId,
-				documentTitle: row.projectTitle?.trim() || row.aptTitle,
-				enpName: enpNames.get(row.enpUserId) ?? "Notary",
-				scheduledAt: dateToIsoOrEpoch(row.scheduledAt),
-				signerRole: row.signerRole as "principal" | "witness",
-				canSignNow: canSignNow(row.appointmentId, row.documentFileId, ctx.userId),
-				appointmentStatus: row.aptStatus,
-			})
-		}
-
-		return { items }
-	}
-
-	async getOne(ctx: QlegalSessionContext | null, id: string): Promise<Appointment> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db.select().from(appointments).where(eq(appointments.id, id)).limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${id} not found` })
-
-		await this.assertAppointmentParticipantAccess(ctx, row)
-		return (await this.shapeMany([row]))[0]!
-	}
-
-	async listBookedDocumentTypes(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string
-	): Promise<AppointmentBookedDocumentType[]> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		await this.assertAppointmentParticipantAccess(ctx, row)
-
-		return this.loadBookedDocumentTypes(appointmentId)
-	}
-
-	private async loadBookedDocumentTypes(
-		appointmentId: string
-	): Promise<AppointmentBookedDocumentType[]> {
-		const rows = await db
-			.select({
-				id: enpDocumentTypes.id,
-				name: enpDocumentTypes.name,
-				pricePhpSnapshot: appointmentDocumentTypes.pricePhpSnapshot,
-			})
-			.from(appointmentDocumentTypes)
-			.innerJoin(
-				enpDocumentTypes,
-				eq(enpDocumentTypes.id, appointmentDocumentTypes.enpDocumentTypeId)
-			)
-			.where(eq(appointmentDocumentTypes.appointmentId, appointmentId))
-			.orderBy(enpDocumentTypes.name)
-
-		return rows.map(r => ({
-			id: r.id,
-			name: r.name.trim(),
-			pricePhpSnapshot: Math.floor(r.pricePhpSnapshot),
-		}))
-	}
-
-	async getDocumentTypeOverview(ctx: QlegalSessionContext | null): Promise<EnpDocumentTypeOverview> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		if (!(await this.isEnpActor(ctx))) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only ENPs can view document type overview statistics",
-			})
-		}
-
-		return this.buildDocumentTypeOverview(ctx)
-	}
-
-	private async isEnpActor(ctx: QlegalSessionContext): Promise<boolean> {
-		if (ctx.role === "enp") return true
-		const [enp] = await db
-			.select({ userId: enpProfiles.userId })
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, ctx.userId))
-			.limit(1)
-		return Boolean(enp)
-	}
-
-	private async buildDocumentTypeOverview(ctx: QlegalSessionContext): Promise<EnpDocumentTypeOverview> {
-		const rows = await db
-			.select({
-				appointmentId: appointmentDocuments.appointmentId,
-				documentType: appointmentDocuments.documentType,
-				enpDocumentTypeName: enpDocumentTypes.name,
-				appointmentTitle: appointments.title,
-			})
-			.from(appointmentDocuments)
-			.innerJoin(appointments, eq(appointments.id, appointmentDocuments.appointmentId))
-			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
-			.leftJoin(
-				enpDocumentTypes,
-				eq(enpDocumentTypes.id, appointmentDocuments.enpDocumentTypeId)
-			)
-			.where(
-				and(
-					eq(appointments.enpUserId, ctx.userId),
-					completedAppointmentForOverviewWhere(),
-					inArray(fileObjects.purpose, ["appointment_attachment", "qs_original"]),
-					isNull(fileObjects.deletedAt)
-				)
-			)
-
-		const appointmentIds = [...new Set(rows.map(row => row.appointmentId))]
-		const [reviewTitlesByAppointment, singleBookedTypeByAppointment, enpCustomInstrumentNames] =
-			await Promise.all([
-				this.loadReviewRequestTitlesByAppointment(appointmentIds),
-				this.loadSingleBookedTypeNameByAppointment(appointmentIds),
-				this.loadEnpCustomInstrumentNames(ctx.userId),
-			])
-
-		const fromAppointments = aggregateDocumentTypeOverview(
-			rows.map(row => ({
-				...row,
-				reviewRequestTitle: reviewTitlesByAppointment.get(row.appointmentId) ?? null,
-			})),
-			singleBookedTypeByAppointment,
-			enpCustomInstrumentNames
-		)
-
-		const fromReviews = await this.buildDocumentTypeOverviewFromCompletedQuicksignReviews(
-			ctx.userId,
-			enpCustomInstrumentNames
-		)
-
-		return mergeDocumentTypeOverviews(fromAppointments, fromReviews)
-	}
-
-	private async loadEnpCustomInstrumentNames(enpUserId: string): Promise<Set<string>> {
-		const rows = await db
-			.select({ name: enpDocumentTypes.name })
-			.from(enpDocumentTypes)
-			.where(eq(enpDocumentTypes.enpUserId, enpUserId))
-
-		return new Set(
-			rows
-				.map(row => row.name.trim().toLowerCase())
-				.filter(name => name.length > 0 && !isNotarizationActInstrumentLabel(name))
-		)
-	}
-
-	private async buildDocumentTypeOverviewFromCompletedQuicksignReviews(
-		enpUserId: string,
-		enpCustomInstrumentNames: ReadonlySet<string>
-	): Promise<EnpDocumentTypeOverview> {
-		const rows = await db
-			.select({
-				reviewTitle: documentReviewRequests.title,
-				projectId: quicksignProjects.id,
-			})
-			.from(quicksignProjects)
-			.innerJoin(
-				documentReviewRequestFiles,
-				eq(documentReviewRequestFiles.quicksignProjectId, quicksignProjects.id)
-			)
-			.innerJoin(
-				documentReviewRequests,
-				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
-			)
-			.where(
-				and(
-					eq(documentReviewRequests.enpUserId, enpUserId),
-					eq(documentReviewRequests.status, "approved"),
-					eq(quicksignProjects.status, "completed")
-				)
-			)
-
-		return aggregateDocumentTypeOverview(
-			rows.map(row => ({
-				appointmentId: row.projectId,
-				documentType: row.reviewTitle,
-				enpDocumentTypeName: null,
-				appointmentTitle: row.reviewTitle,
-				reviewRequestTitle: row.reviewTitle,
-			})),
-			new Map(),
-			enpCustomInstrumentNames
-		)
-	}
-
-	private async loadReviewRequestTitlesByAppointment(
-		appointmentIds: string[]
-	): Promise<Map<string, string>> {
-		if (!appointmentIds.length) return new Map()
-
-		const rows = await db
-			.select({
-				approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
-				quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
-				title: documentReviewRequests.title,
-				updatedAt: documentReviewRequests.updatedAt,
-			})
-			.from(documentReviewRequests)
-			.where(
-				or(
-					inArray(documentReviewRequests.approvedAppointmentId, appointmentIds),
-					inArray(documentReviewRequests.quoteAppointmentId, appointmentIds)
-				)
-			)
-			.orderBy(desc(documentReviewRequests.updatedAt))
-
-		const titlesByAppointment = new Map<string, string>()
-		for (const row of rows) {
-			const title = row.title.trim()
-			if (!title) continue
-			for (const appointmentId of [row.approvedAppointmentId, row.quoteAppointmentId]) {
-				if (!appointmentId || !appointmentIds.includes(appointmentId)) continue
-				if (!titlesByAppointment.has(appointmentId)) {
-					titlesByAppointment.set(appointmentId, title)
-				}
-			}
-		}
-
-		const quicksignRows = await db
-			.select({
-				appointmentId: quicksignProjects.appointmentId,
-				title: documentReviewRequests.title,
-				updatedAt: documentReviewRequests.updatedAt,
-			})
-			.from(quicksignProjects)
-			.innerJoin(
-				documentReviewRequestFiles,
-				eq(documentReviewRequestFiles.quicksignProjectId, quicksignProjects.id)
-			)
-			.innerJoin(
-				documentReviewRequests,
-				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
-			)
-			.where(
-				and(
-					inArray(quicksignProjects.appointmentId, appointmentIds),
-					isNotNull(quicksignProjects.appointmentId)
-				)
-			)
-			.orderBy(desc(documentReviewRequests.updatedAt))
-
-		for (const row of quicksignRows) {
-			const appointmentId = row.appointmentId?.trim()
-			if (!appointmentId || !appointmentIds.includes(appointmentId)) continue
-			const title = row.title.trim()
-			if (!title) continue
-			if (!titlesByAppointment.has(appointmentId)) {
-				titlesByAppointment.set(appointmentId, title)
-			}
-		}
-
-		return titlesByAppointment
-	}
-
-	private async loadSingleBookedTypeNameByAppointment(
-		appointmentIds: string[]
-	): Promise<Map<string, string>> {
-		if (!appointmentIds.length) return new Map()
-
-		const rows = await db
-			.select({
-				appointmentId: appointmentDocumentTypes.appointmentId,
-				name: enpDocumentTypes.name,
-				enpDocumentTypeId: appointmentDocumentTypes.enpDocumentTypeId,
-			})
-			.from(appointmentDocumentTypes)
-			.innerJoin(
-				enpDocumentTypes,
-				eq(enpDocumentTypes.id, appointmentDocumentTypes.enpDocumentTypeId)
-			)
-			.where(inArray(appointmentDocumentTypes.appointmentId, appointmentIds))
-
-		const typeIdsByAppointment = new Map<string, Set<string>>()
-		const nameByAppointmentAndType = new Map<string, string>()
-		for (const row of rows) {
-			const typeIds = typeIdsByAppointment.get(row.appointmentId) ?? new Set<string>()
-			typeIds.add(row.enpDocumentTypeId)
-			typeIdsByAppointment.set(row.appointmentId, typeIds)
-			nameByAppointmentAndType.set(
-				`${row.appointmentId}:${row.enpDocumentTypeId}`,
-				row.name.trim()
-			)
-		}
-
-		const singleBooked = new Map<string, string>()
-		for (const [appointmentId, typeIds] of typeIdsByAppointment) {
-			if (typeIds.size !== 1) continue
-			const onlyTypeId = [...typeIds][0]
-			if (!onlyTypeId) continue
-			const name = nameByAppointmentAndType.get(`${appointmentId}:${onlyTypeId}`)
-			if (name) singleBooked.set(appointmentId, name)
-		}
-
-		return singleBooked
-	}
-
-	private async resolveLinkedInstrumentDocumentType(
-		appointmentId: string,
-		appointmentTitle: string,
-		input: { documentType: string; documentName: string; enpDocumentTypeId?: string }
-	): Promise<string> {
-		const bookedTypes = await this.loadBookedDocumentTypes(appointmentId)
-		const bookedMatch = input.enpDocumentTypeId
-			? bookedTypes.find(type => type.id === input.enpDocumentTypeId)?.name
-			: bookedTypes.length === 1
-				? bookedTypes[0]?.name
-				: null
-		const reviewRequestTitle = await loadReviewRequestTitleForAppointment(appointmentId)
-
-		return resolveInstrumentDocumentType({
-			documentType: input.documentType,
-			reviewRequestTitle,
-			appointmentTitle,
-			fallbackTitle: bookedMatch ?? input.documentName,
-		})
-	}
-
-	private async resolveBookedDocumentTypeForUpload(
-		appointmentId: string,
-		enpDocumentTypeId: string | undefined
-	): Promise<{ enpDocumentTypeId: string; pricePhpSnapshot: number } | null> {
-		const booked = await this.loadBookedDocumentTypes(appointmentId)
-		if (booked.length === 0) {
-			return null
-		}
-		const id = enpDocumentTypeId?.trim()
-		if (!id) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Select which booked document type this upload is for",
-			})
-		}
-		const match = booked.find(t => t.id === id)
-		if (!match) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Document type is not part of this appointment booking",
-			})
-		}
-		return {
-			enpDocumentTypeId: match.id,
-			pricePhpSnapshot: match.pricePhpSnapshot,
-		}
-	}
-
-	async listAttachments(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string
-	): Promise<AppointmentAttachment[]> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		await this.assertAppointmentParticipantAccess(ctx, row)
-
-		try {
-			const links = await db
-				.select({
-					fileObjectId: appointmentDocuments.fileObjectId,
-					mime: fileObjects.mime,
-					linkedAt: appointmentDocuments.createdAt,
-					sizeBytes: fileObjects.sizeBytes,
-					s3Key: fileObjects.s3Key,
-					sha256: fileObjects.sha256,
-					ownerUserId: fileObjects.ownerUserId,
-					displayName: appointmentDocuments.displayName,
-					documentType: appointmentDocuments.documentType,
-					notarizationType: appointmentDocuments.notarizationType,
-					enpDocumentTypeId: appointmentDocuments.enpDocumentTypeId,
-					feePhp: appointmentDocuments.feePhp,
-				})
-				.from(appointmentDocuments)
-				.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
-				.where(
-					and(
-						eq(appointmentDocuments.appointmentId, appointmentId),
-						// QuickSign-linked docs keep their original `qs_original` purpose, so accept
-						// both — otherwise the uploaded QuickSign document never shows in-session.
-						inArray(fileObjects.purpose, ["appointment_attachment", "qs_original"]),
-						isNull(fileObjects.deletedAt)
-					)
-				)
-				.orderBy(desc(appointmentDocuments.createdAt))
-
-			const fileIds = [...new Set(links.map(l => l.fileObjectId))]
-			const qsByFile = new Map<
-				string,
-				{
-					id: string
-					doconchainProjectUuid: string | null
-					signingMode: "live" | "pre_signed" | null
-				}
-			>()
-			if (fileIds.length > 0) {
-				const qsRows = await db
-					.select({
-						id: quicksignProjects.id,
-						documentFileObjectId: quicksignProjects.documentFileObjectId,
-						doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
-						signingMode: quicksignProjects.signingMode,
-					})
-					.from(quicksignProjects)
-					.where(
-						and(
-							eq(quicksignProjects.enpUserId, row.enpUserId),
-							inArray(quicksignProjects.documentFileObjectId, fileIds)
-						)
-					)
-					.orderBy(desc(quicksignProjects.createdAt))
-
-				for (const q of qsRows) {
-					if (!qsByFile.has(q.documentFileObjectId)) {
-						qsByFile.set(q.documentFileObjectId, {
-							id: q.id,
-							doconchainProjectUuid: q.doconchainProjectUuid,
-							signingMode: q.signingMode,
-						})
-					}
-				}
-			}
-
-			const [linkedReview] = await db
-				.select({ signingMode: documentReviewRequests.signingMode })
-				.from(documentReviewRequests)
-				.where(eq(documentReviewRequests.approvedAppointmentId, appointmentId))
-				.limit(1)
-
-			return links.map((r, idx) => {
-				const qs = qsByFile.get(r.fileObjectId)
-				const mimeRaw = r.mime
-				const mimeStr =
-					typeof mimeRaw === "string" && mimeRaw.trim().length > 0
-						? mimeRaw.trim()
-						: "application/octet-stream"
-				const key = typeof r.s3Key === "string" ? r.s3Key.trim() : ""
-				const storedDisplay =
-					typeof r.displayName === "string" && r.displayName.trim().length > 0
-						? r.displayName.trim()
-						: undefined
-				const documentName = storedDisplay ?? (key ? fileNameFromS3Key(key) : undefined)
-				const docType =
-					typeof r.documentType === "string" && r.documentType.trim().length > 0
-						? r.documentType.trim()
-						: undefined
-				const notarizationType =
-					typeof r.notarizationType === "string" && r.notarizationType.trim().length > 0
-						? resolveMeetingNotarizationType(r.notarizationType)
-						: resolveMeetingNotarizationType(row.notarizationType)
-				const sz = r.sizeBytes
-				const sizeBytes =
-					typeof sz === "number" && Number.isFinite(sz) && sz >= 0 ? Math.floor(sz) : undefined
-
-				const out: AppointmentAttachment = {
-					id: `${appointmentId}:${r.fileObjectId}:${idx}`,
-					fileObjectId: r.fileObjectId,
-					mimeType: mimeStr,
-					linkedAt: dateToIsoOrEpoch(r.linkedAt),
-				}
-				if (documentName) out.documentName = documentName
-				if (docType) out.documentType = docType
-				out.notarizationType = notarizationType
-				if (typeof r.enpDocumentTypeId === "string" && r.enpDocumentTypeId.trim().length > 0) {
-					out.enpDocumentTypeId = r.enpDocumentTypeId.trim()
-				}
-				if (typeof r.feePhp === "number" && r.feePhp > 0) out.feePhp = r.feePhp
-				if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
-				if (qs) {
-					out.quicksignProjectId = qs.id
-					out.doconchainProjectUuid = qs.doconchainProjectUuid
-					if (qs.signingMode) out.signingMode = qs.signingMode
-				}
-				if (!out.signingMode && linkedReview?.signingMode) {
-					out.signingMode = resolveQuicksignSigningModeFromReview(
-						linkedReview.signingMode,
-						notarizationType
-					)
-				}
-				if (r.ownerUserId) {
-					out.uploadedByUserId = r.ownerUserId
-					out.uploadedByPrincipal = r.ownerUserId !== row.enpUserId
-				}
-				return out
-			})
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.error(`listAttachments failed appointmentId=${appointmentId}: ${msg}`)
-			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to list attachments" })
-		}
-	}
-
-	async listMeetingRecordings(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string
-	): Promise<MeetingRecording[]> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		await this.assertAppointmentParticipantAccess(ctx, row)
-
-		const links = await db
-			.select({
-				fileObjectId: appointmentDocuments.fileObjectId,
-				mime: fileObjects.mime,
-				linkedAt: appointmentDocuments.createdAt,
-				sizeBytes: fileObjects.sizeBytes,
-				s3Key: fileObjects.s3Key,
-				displayName: appointmentDocuments.displayName,
-			})
-			.from(appointmentDocuments)
-			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
-			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointmentId),
-					eq(fileObjects.purpose, "session_recording"),
-					isNull(fileObjects.deletedAt)
-				)
-			)
-			.orderBy(desc(appointmentDocuments.createdAt))
-
-		return links.map((r, idx) => {
-			const mimeRaw = r.mime
-			const mimeType =
-				typeof mimeRaw === "string" && mimeRaw.trim().length > 0
-					? mimeRaw.trim()
-					: "application/octet-stream"
-			const key = typeof r.s3Key === "string" ? r.s3Key.trim() : ""
-			const displayName =
-				typeof r.displayName === "string" && r.displayName.trim().length > 0
-					? r.displayName.trim()
-					: undefined
-			const fileName = displayName ?? (key ? fileNameFromS3Key(key) : "recording.webm")
-			const sz = r.sizeBytes
-			const sizeBytes =
-				typeof sz === "number" && Number.isFinite(sz) && sz >= 0 ? Math.floor(sz) : undefined
-
-			const out: MeetingRecording = {
-				id: `${appointmentId}:${r.fileObjectId}:${idx}`,
-				appointmentId,
-				appointmentTitle: row.title,
-				fileObjectId: r.fileObjectId,
-				mimeType,
-				linkedAt: dateToIsoOrEpoch(r.linkedAt),
-				fileName,
-			}
-			if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
-			return out
-		})
-	}
-
-	async listAllMeetingRecordings(ctx: QlegalSessionContext | null): Promise<MeetingRecording[]> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const appointmentRows = await db
-			.select({
-				id: appointments.id,
-				title: appointments.title,
-			})
-			.from(appointments)
-			.where(or(eq(appointments.enpUserId, ctx.userId), eq(appointments.clientUserId, ctx.userId)))
-
-		if (!appointmentRows.length) return []
-		const appointmentIds = appointmentRows.map(a => a.id)
-		const titleByAppointmentId = new Map(appointmentRows.map(a => [a.id, a.title]))
-
-		const links = await db
-			.select({
-				appointmentId: appointmentDocuments.appointmentId,
-				fileObjectId: appointmentDocuments.fileObjectId,
-				mime: fileObjects.mime,
-				linkedAt: appointmentDocuments.createdAt,
-				sizeBytes: fileObjects.sizeBytes,
-				s3Key: fileObjects.s3Key,
-				displayName: appointmentDocuments.displayName,
-			})
-			.from(appointmentDocuments)
-			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
-			.where(
-				and(
-					inArray(appointmentDocuments.appointmentId, appointmentIds),
-					eq(fileObjects.purpose, "session_recording"),
-					isNull(fileObjects.deletedAt)
-				)
-			)
-			.orderBy(desc(appointmentDocuments.createdAt))
-
-		return links.map((r, idx) => {
-			const mimeRaw = r.mime
-			const mimeType =
-				typeof mimeRaw === "string" && mimeRaw.trim().length > 0
-					? mimeRaw.trim()
-					: "application/octet-stream"
-			const key = typeof r.s3Key === "string" ? r.s3Key.trim() : ""
-			const displayName =
-				typeof r.displayName === "string" && r.displayName.trim().length > 0
-					? r.displayName.trim()
-					: undefined
-			const fileName = displayName ?? (key ? fileNameFromS3Key(key) : "recording.webm")
-			const sz = r.sizeBytes
-			const sizeBytes =
-				typeof sz === "number" && Number.isFinite(sz) && sz >= 0 ? Math.floor(sz) : undefined
-			const appointmentTitle = titleByAppointmentId.get(r.appointmentId) ?? "Appointment"
-
-			const out: MeetingRecording = {
-				id: `${r.appointmentId}:${r.fileObjectId}:${idx}`,
-				appointmentId: r.appointmentId,
-				appointmentTitle,
-				fileObjectId: r.fileObjectId,
-				mimeType,
-				linkedAt: dateToIsoOrEpoch(r.linkedAt),
-				fileName,
-			}
-			if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
-			return out
-		})
-	}
-
-	async linkMeetingDocument(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		input: {
-			fileObjectId: string
-			documentName: string
-			documentType: string
-			enpDocumentTypeId?: string
-			feePhp: number
-		}
-	): Promise<AppointmentAttachment> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		// Authorize by appointment ownership first — session role can be stale ("none") on oRPC
-		// when context hydration races, even for certified ENPs acting in a live meeting.
-		if (row.enpUserId !== ctx.userId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the ENP for this appointment may upload session documents",
-			})
-		}
-		if (row.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Documents can only be uploaded while the meeting is in session",
-			})
-		}
-		await this.assertMeetingDocumentUploadAllowed(appointmentId)
-
-		await this.assertEnpMeetingDocumentFile(ctx.userId, input.fileObjectId)
-
-		const [file] = await db
-			.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
-			.from(fileObjects)
-			.where(and(eq(fileObjects.id, input.fileObjectId), isNull(fileObjects.deletedAt)))
-			.limit(1)
-		if (!file) {
-			throw new ORPCError("BAD_REQUEST", { message: "File not found" })
-		}
-
-		const existingHashes = await db
-			.select({ sha256: fileObjects.sha256 })
-			.from(appointmentDocuments)
-			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
-			.where(
-				and(eq(appointmentDocuments.appointmentId, appointmentId), isNull(fileObjects.deletedAt))
-			)
-		if (existingHashes.some(row => row.sha256 === file.sha256)) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"This document is already attached to the session. Use the existing copy to create the signing project.",
-			})
-		}
-
-		const displayName = input.documentName.trim()
-		const documentType = await this.resolveLinkedInstrumentDocumentType(appointmentId, row.title, {
-			documentType: input.documentType,
-			documentName: displayName,
-			enpDocumentTypeId: input.enpDocumentTypeId,
-		})
-		const notarizationType = resolveMeetingNotarizationType(row.notarizationType)
-		const bookedType = await this.resolveBookedDocumentTypeForUpload(
-			appointmentId,
-			input.enpDocumentTypeId
-		)
-
-		const feePhp = Math.floor(input.feePhp)
-		if (!Number.isFinite(feePhp) || feePhp <= 0) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Enter a notarization fee greater than zero (PHP).",
-			})
-		}
-
-		const now = new Date()
-
-		const existing = await db
-			.select({ fileObjectId: appointmentDocuments.fileObjectId })
-			.from(appointmentDocuments)
-			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointmentId),
-					eq(appointmentDocuments.fileObjectId, input.fileObjectId)
-				)
-			)
-			.limit(1)
-
-		const docValues = {
-			displayName,
-			documentType,
-			notarizationType,
-			feePhp,
-			...(bookedType ? { enpDocumentTypeId: bookedType.enpDocumentTypeId } : {}),
-		}
-
-		if (!existing.length) {
-			await db.insert(appointmentDocuments).values({
-				appointmentId,
-				fileObjectId: input.fileObjectId,
-				...docValues,
-				createdAt: now,
-			})
-		} else {
-			await db
-				.update(appointmentDocuments)
-				.set(docValues)
-				.where(
-					and(
-						eq(appointmentDocuments.appointmentId, appointmentId),
-						eq(appointmentDocuments.fileObjectId, input.fileObjectId)
-					)
-				)
-		}
-
-		const resolvedFileId = await this.ensureDoconchainProjectForMeetingDocument({
-			appointmentId,
-			enpUserId: ctx.userId,
-			ctx,
-			sessionMode: row.sessionMode,
-			fileObjectId: input.fileObjectId,
-			documentName: displayName,
-			documentType,
-			notarizationType,
-			feePhp,
-		})
-
-		const list = await this.listAttachments(ctx, appointmentId)
-		const linked = list.find(a => a.fileObjectId === resolvedFileId)
-		if (!linked) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", {
-				message: "Document linked but could not be loaded",
-			})
-		}
-
-		await this.invalidateMeetingPaymentAfterFeeChange(
-			appointmentId,
-			row.clientUserId,
-			row.enpUserId
-		)
-
-		return linked
-	}
-
-	/**
-	 * Resolve the ENP's sub-org id for the given appointment. Used when a principal/client
-	 * uploads a meeting document — the file goes to the ENP's tenant so that downstream
-	 * DocOnChain provisioning (initiated by the ENP) has the right tenancy context.
-	 */
-	async resolveEnpSubOrgIdForAppointment(appointmentId: string): Promise<{
-		appointment: typeof appointments.$inferSelect
-		enpSubOrgId: string
-	}> {
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-
-		const [enp] = await db
-			.select({ subOrgId: enpProfiles.subOrgId })
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, row.enpUserId))
-			.limit(1)
-		if (!enp?.subOrgId) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "ENP for this appointment has no organization context yet",
-			})
-		}
-		return { appointment: row, enpSubOrgId: enp.subOrgId }
-	}
-
-	/**
-	 * Link a file uploaded by the principal/client during a live session.
-	 * No DocOnChain project is created here — the ENP must call
-	 * {@link createMeetingDocumentProject} explicitly before adding signers.
-	 */
-	async linkPrincipalMeetingDocument(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		input: {
-			fileObjectId: string
-			documentName: string
-			documentType: string
-			enpDocumentTypeId?: string
-		}
-	): Promise<AppointmentAttachment> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-
-		if (row.clientUserId !== ctx.userId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the booking client may upload as the principal",
-			})
-		}
-		if (row.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Documents can only be uploaded while the meeting is in session",
-			})
-		}
-		await this.assertMeetingDocumentUploadAllowed(appointmentId)
-
-		const [file] = await db
-			.select({
-				id: fileObjects.id,
-				ownerUserId: fileObjects.ownerUserId,
-				sha256: fileObjects.sha256,
-			})
-			.from(fileObjects)
-			.where(
-				and(
-					eq(fileObjects.id, input.fileObjectId),
-					eq(fileObjects.ownerUserId, ctx.userId),
-					eq(fileObjects.purpose, "appointment_attachment"),
-					isNull(fileObjects.deletedAt)
-				)
-			)
-			.limit(1)
-		if (!file) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "File is missing, not owned by you, or not marked as an appointment attachment",
-			})
-		}
-
-		const existingHashes = await db
-			.select({ sha256: fileObjects.sha256 })
-			.from(appointmentDocuments)
-			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
-			.where(
-				and(eq(appointmentDocuments.appointmentId, appointmentId), isNull(fileObjects.deletedAt))
-			)
-		if (existingHashes.some(row => row.sha256 === file.sha256)) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"This document is already attached to the session (from your review). The notary can start signing.",
-			})
-		}
-
-		const displayName = input.documentName.trim()
-		const documentType = await this.resolveLinkedInstrumentDocumentType(appointmentId, row.title, {
-			documentType: input.documentType,
-			documentName: displayName,
-			enpDocumentTypeId: input.enpDocumentTypeId,
-		})
-		const notarizationType = resolveMeetingNotarizationType(row.notarizationType)
-		const bookedType = await this.resolveBookedDocumentTypeForUpload(
-			appointmentId,
-			input.enpDocumentTypeId
-		)
-		const now = new Date()
-
-		const existing = await db
-			.select({ fileObjectId: appointmentDocuments.fileObjectId })
-			.from(appointmentDocuments)
-			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointmentId),
-					eq(appointmentDocuments.fileObjectId, input.fileObjectId)
-				)
-			)
-			.limit(1)
-
-		const docValues = {
-			displayName,
-			documentType,
-			notarizationType,
-			...(bookedType
-				? {
-						enpDocumentTypeId: bookedType.enpDocumentTypeId,
-						feePhp: bookedType.pricePhpSnapshot,
-					}
-				: {}),
-		}
-
-		if (!existing.length) {
-			await db.insert(appointmentDocuments).values({
-				appointmentId,
-				fileObjectId: input.fileObjectId,
-				...docValues,
-				createdAt: now,
-			})
-		} else {
-			await db
-				.update(appointmentDocuments)
-				.set(docValues)
-				.where(
-					and(
-						eq(appointmentDocuments.appointmentId, appointmentId),
-						eq(appointmentDocuments.fileObjectId, input.fileObjectId)
-					)
-				)
-		}
-
-		if (bookedType) {
-			await this.invalidateMeetingPaymentAfterFeeChange(
-				appointmentId,
-				row.clientUserId,
-				row.enpUserId
-			)
-		}
-
-		this.events.emitToUser(row.enpUserId, "appointments:meeting-document-added", {
-			appointmentId,
-			fileObjectId: input.fileObjectId,
-			uploadedByUserId: ctx.userId,
-		})
-
-		const list = await this.listAttachments(ctx, appointmentId)
-		const linked = list.find(a => a.fileObjectId === input.fileObjectId)
-		if (!linked) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", {
-				message: "Document linked but could not be loaded",
-			})
-		}
-		return linked
-	}
-
-	/**
-	 * Provision a DocOnChain project for a meeting document that was already linked
-	 * (e.g. uploaded by the principal). Only the ENP for the appointment may call this.
-	 */
-	async createMeetingDocumentProject(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		input: { fileObjectId: string; feePhp?: number; documentPassword?: string }
-	): Promise<AppointmentAttachment> {
-		const fileObjectId = input.fileObjectId
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-
-		if (row.enpUserId !== ctx.userId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the ENP for this appointment may create the signing project",
-			})
-		}
-		if (row.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Signing projects can only be created while the meeting is in session",
-			})
-		}
-
-		const [link] = await db
-			.select({
-				fileObjectId: appointmentDocuments.fileObjectId,
-				displayName: appointmentDocuments.displayName,
-				documentType: appointmentDocuments.documentType,
-				notarizationType: appointmentDocuments.notarizationType,
-				feePhp: appointmentDocuments.feePhp,
-				s3Key: fileObjects.s3Key,
-			})
-			.from(appointmentDocuments)
-			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
-			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointmentId),
-					eq(appointmentDocuments.fileObjectId, fileObjectId),
-					isNull(fileObjects.deletedAt)
-				)
-			)
-			.limit(1)
-
-		if (!link) {
-			throw new ORPCError("NOT_FOUND", {
-				message: "Document is not linked to this appointment",
-			})
-		}
-
-		const displayName =
-			(typeof link.displayName === "string" && link.displayName.trim().length > 0
-				? link.displayName.trim()
-				: undefined) ??
-			(typeof link.s3Key === "string" ? fileNameFromS3Key(link.s3Key) : "document.pdf")
-		const documentType =
-			typeof link.documentType === "string" && link.documentType.trim().length > 0
-				? link.documentType.trim()
-				: displayName
-		const notarizationType = resolveMeetingNotarizationType(
-			link.notarizationType ?? row.notarizationType
-		)
-
-		let feePhp = typeof link.feePhp === "number" && link.feePhp > 0 ? link.feePhp : undefined
-		if (input.feePhp !== undefined) {
-			const nextFee = Math.floor(input.feePhp)
-			if (!Number.isFinite(nextFee) || nextFee <= 0) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "Enter a notarization fee greater than zero (PHP).",
-				})
-			}
-			feePhp = nextFee
-			await db
-				.update(appointmentDocuments)
-				.set({ feePhp: nextFee })
-				.where(
-					and(
-						eq(appointmentDocuments.appointmentId, appointmentId),
-						eq(appointmentDocuments.fileObjectId, fileObjectId)
-					)
-				)
-		}
-		if (!feePhp) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Set a notarization fee (PHP) before creating the signing project.",
-			})
-		}
-
-		const resolvedFileId = await this.ensureDoconchainProjectForMeetingDocument({
-			appointmentId,
-			enpUserId: ctx.userId,
-			ctx,
-			sessionMode: row.sessionMode,
-			fileObjectId,
-			documentName: displayName,
-			documentType,
-			notarizationType,
-			feePhp,
-			documentPassword: input.documentPassword,
-		})
-
-		const list = await this.listAttachments(ctx, appointmentId)
-		const updated = list.find(a => a.fileObjectId === resolvedFileId)
-		if (!updated) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", {
-				message: "Signing project created but document could not be loaded",
-			})
-		}
-		return updated
-	}
-
-	async updateMeetingDocumentFee(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		fileObjectId: string,
-		feePhpInput: number
-	): Promise<AppointmentAttachment> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const row = await this.assertEnpInSessionForMeetingDocument(ctx, appointmentId)
-		const feePhp = Math.floor(feePhpInput)
-		if (!Number.isFinite(feePhp) || feePhp <= 0) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Enter a notarization fee greater than zero (PHP).",
-			})
-		}
-
-		const [link] = await db
-			.select({
-				displayName: appointmentDocuments.displayName,
-				documentType: appointmentDocuments.documentType,
-				notarizationType: appointmentDocuments.notarizationType,
-			})
-			.from(appointmentDocuments)
-			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointmentId),
-					eq(appointmentDocuments.fileObjectId, fileObjectId)
-				)
-			)
-			.limit(1)
-		if (!link) {
-			throw new ORPCError("NOT_FOUND", { message: "Document is not linked to this appointment" })
-		}
-
-		await db
-			.update(appointmentDocuments)
-			.set({ feePhp })
-			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointmentId),
-					eq(appointmentDocuments.fileObjectId, fileObjectId)
-				)
-			)
-
-		const documentType =
-			typeof link.documentType === "string" && link.documentType.trim().length > 0
-				? link.documentType.trim()
-				: typeof link.displayName === "string" && link.displayName.trim().length > 0
-					? link.displayName.trim()
-					: "Document"
-
-		const [qs] = await db
-			.select({ id: quicksignProjects.id })
-			.from(quicksignProjects)
-			.where(
-				and(
-					eq(quicksignProjects.enpUserId, row.enpUserId),
-					eq(quicksignProjects.documentFileObjectId, fileObjectId)
-				)
-			)
-			.limit(1)
-
-		if (qs) {
-			await db
-				.update(quicksignProjects)
-				.set({
-					description: meetingQuickSignDescription(documentType, feePhp),
-					updatedAt: new Date(),
-				})
-				.where(eq(quicksignProjects.id, qs.id))
-		}
-
-		const list = await this.listAttachments(ctx, appointmentId)
-		const updated = list.find(a => a.fileObjectId === fileObjectId)
-		if (!updated) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", {
-				message: "Fee updated but document could not be loaded",
-			})
-		}
-
-		await this.invalidateMeetingPaymentAfterFeeChange(
-			appointmentId,
-			row.clientUserId,
-			row.enpUserId
-		)
-
-		return updated
-	}
-
-	async deleteMeetingDocument(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		fileObjectId: string
-	): Promise<{ ok: true; fileObjectId: string }> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const row = await this.assertEnpInSessionForMeetingDocument(ctx, appointmentId)
-
-		const [link] = await db
-			.select({
-				fileObjectId: appointmentDocuments.fileObjectId,
-				ownerUserId: fileObjects.ownerUserId,
-			})
-			.from(appointmentDocuments)
-			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
-			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointmentId),
-					eq(appointmentDocuments.fileObjectId, fileObjectId),
-					isNull(fileObjects.deletedAt)
-				)
-			)
-			.limit(1)
-		if (!link) {
-			throw new ORPCError("NOT_FOUND", { message: "Document is not linked to this appointment" })
-		}
-
-		const [signerCountRow] = await db
-			.select({ n: count() })
-			.from(meetingSignatureRequests)
-			.where(
-				and(
-					eq(meetingSignatureRequests.appointmentId, appointmentId),
-					eq(meetingSignatureRequests.documentFileObjectId, fileObjectId)
-				)
-			)
-		const signerCount = Number(signerCountRow?.n ?? 0)
-		if (signerCount > 0) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Remove signers before deleting this document, or delete only documents with no signers assigned yet.",
-			})
-		}
-
-		const [qs] = await db
-			.select({ id: quicksignProjects.id })
-			.from(quicksignProjects)
-			.where(
-				and(
-					eq(quicksignProjects.enpUserId, row.enpUserId),
-					eq(quicksignProjects.documentFileObjectId, fileObjectId)
-				)
-			)
-			.limit(1)
-
-		if (qs) {
-			await db.delete(quicksignSigners).where(eq(quicksignSigners.projectId, qs.id))
-			await db.delete(quicksignProjects).where(eq(quicksignProjects.id, qs.id))
-		}
-
-		await db
-			.delete(appointmentDocuments)
-			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointmentId),
-					eq(appointmentDocuments.fileObjectId, fileObjectId)
-				)
-			)
-
-		if (link.ownerUserId === row.enpUserId) {
-			try {
-				await this.files.softDelete(fileObjectId, ctx)
-			} catch {
-				// Unlink succeeded; storage row may already be gone.
-			}
-		}
-
-		this.events.emitToUser(row.enpUserId, "appointments:meeting-document-removed", {
-			appointmentId,
-			fileObjectId,
-		})
-		if (row.clientUserId) {
-			this.events.emitToUser(row.clientUserId, "appointments:meeting-document-removed", {
-				appointmentId,
-				fileObjectId,
-			})
-		}
-
-		await this.invalidateMeetingPaymentAfterFeeChange(
-			appointmentId,
-			row.clientUserId,
-			row.enpUserId
-		)
-
-		return { ok: true as const, fileObjectId }
-	}
-
-	async linkMeetingRecording(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		input: { fileObjectId: string; fileName: string }
-	): Promise<MeetingRecording> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-
-		const isAssignedEnp = row.enpUserId === ctx.userId
-		const isAssignedPrincipal = row.clientUserId === ctx.userId
-		if (!isAssignedEnp && !isAssignedPrincipal) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP or principal may link session recordings",
-			})
-		}
-		if (row.status !== "in_session" && row.status !== "ended") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Recordings can only be linked during or immediately after a live session",
-			})
-		}
-
-		const [file] = await db
-			.select({ id: fileObjects.id })
-			.from(fileObjects)
-			.where(
-				and(
-					eq(fileObjects.id, input.fileObjectId),
-					eq(fileObjects.ownerUserId, ctx.userId),
-					eq(fileObjects.purpose, "session_recording"),
-					isNull(fileObjects.deletedAt)
-				)
-			)
-			.limit(1)
-
-		if (!file) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Recording file is missing, not owned by you, or not marked as a session recording",
-			})
-		}
-
-		const displayName = input.fileName.trim().slice(0, 255)
-		const now = new Date()
-		const existing = await db
-			.select({ fileObjectId: appointmentDocuments.fileObjectId })
-			.from(appointmentDocuments)
-			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointmentId),
-					eq(appointmentDocuments.fileObjectId, input.fileObjectId)
-				)
-			)
-			.limit(1)
-
-		if (!existing.length) {
-			await db.insert(appointmentDocuments).values({
-				appointmentId,
-				fileObjectId: input.fileObjectId,
-				displayName,
-				documentType: "SESSION_RECORDING",
-				createdAt: now,
-			})
-		} else {
-			await db
-				.update(appointmentDocuments)
-				.set({ displayName, documentType: "SESSION_RECORDING" })
-				.where(
-					and(
-						eq(appointmentDocuments.appointmentId, appointmentId),
-						eq(appointmentDocuments.fileObjectId, input.fileObjectId)
-					)
-				)
-		}
-
-		const list = await this.listMeetingRecordings(ctx, appointmentId)
-		const linked = list.find(r => r.fileObjectId === input.fileObjectId)
-		if (!linked) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", {
-				message: "Recording linked but could not be loaded",
-			})
-		}
-		return linked
-	}
-
-	async deleteMeetingRecording(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		fileObjectId: string
-	): Promise<{ ok: boolean }> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		if (row.enpUserId !== ctx.userId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the ENP for this appointment may delete meeting recordings",
-			})
-		}
-
-		const [link] = await db
-			.select({ fileObjectId: appointmentDocuments.fileObjectId })
-			.from(appointmentDocuments)
-			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
-			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointmentId),
-					eq(appointmentDocuments.fileObjectId, fileObjectId),
-					eq(fileObjects.purpose, "session_recording"),
-					isNull(fileObjects.deletedAt)
-				)
-			)
-			.limit(1)
-		if (!link) {
-			throw new ORPCError("NOT_FOUND", { message: "Recording not found for this appointment" })
-		}
-
-		await this.files.softDelete(fileObjectId, ctx)
-		return { ok: true }
-	}
-
-	async create(ctx: QlegalSessionContext | null, input: CreateAppointment): Promise<Appointment> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		let canBookAsClient = ctx.role === "client"
-
-		if (!canBookAsClient) {
-			const [existingClient] = await db
-				.select({ userId: clientProfiles.userId })
-				.from(clientProfiles)
-				.where(eq(clientProfiles.userId, ctx.userId))
-				.limit(1)
-			canBookAsClient = Boolean(existingClient)
-		}
-
-		// If account has not bootstrapped client profile yet, create a minimal one on first booking attempt.
-		// This prevents false 403s for sessions still carrying role "none" during onboarding edges.
-		if (!canBookAsClient && ctx.role === "none") {
-			const [user] = await db
-				.select({ name: users.name })
-				.from(users)
-				.where(eq(users.id, ctx.userId))
-				.limit(1)
-			if (user) {
-				const { firstName, lastName } = splitDisplayName(user.name ?? "")
-				await db
-					.insert(clientProfiles)
-					.values({
-						userId: ctx.userId,
-						firstName,
-						lastName,
-						updatedAt: new Date(),
-					})
-					.onConflictDoNothing({ target: clientProfiles.userId })
-				canBookAsClient = true
-			}
-		}
-
-		if (!canBookAsClient) {
-			throw new ORPCError("FORBIDDEN", { message: "Only clients can request appointments" })
-		}
-
-		const clientKyc = await assertProfileKycVerified(ctx.userId, "client", "booking")
-		if (!clientKyc.ok) {
-			throw new ORPCError("FORBIDDEN", { message: clientKyc.detail })
-		}
-		const clientGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
-		if (!clientGovId.ok) {
-			throw new ORPCError("FORBIDDEN", { message: clientGovId.detail })
-		}
-
-		const [enp] = await db
-			.select()
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, input.enpId))
-			.limit(1)
-		if (!enp || enp.certificateStatus !== "certified") {
-			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
-		}
-
-		const selectedDocTypes = await this.enpDocTypes.resolveAndValidateSelection({
-			enpId: input.enpId,
-			documentTypeIds: input.documentTypeIds,
-		})
-
-		if (input.bookingInviteToken) {
-			await this.assertValidBookingInvite(input.enpId, input.bookingInviteToken)
-		}
-
-		const bookingDocs = input.bookingDocuments
-		const fileIds = bookingDocs.map(d => d.fileObjectId)
-		await this.assertAppointmentFiles(ctx.userId, fileIds)
-
-		const seenFileIds = new Set<string>()
-		const uniqueBookingDocs = bookingDocs.filter(doc => {
-			if (seenFileIds.has(doc.fileObjectId)) return false
-			seenFileIds.add(doc.fileObjectId)
-			return true
-		})
-
-		const now = new Date()
-		const [inserted] = await db
-			.insert(appointments)
-			.values({
-				clientUserId: ctx.userId,
-				enpUserId: input.enpId,
-				title: input.title,
-				description: input.description ?? null,
-				status: "pending",
-				kind: "standard",
-				scheduledAt: new Date(input.scheduledAt),
-				durationMinutes: input.durationMinutes,
-				location: input.location ?? null,
-				meetingUrl: input.meetingUrl ?? null,
-				notes: input.notes ?? null,
-				notarizationType: input.notarizationType,
-				sessionMode: input.sessionMode,
-				createdAt: now,
-				updatedAt: now,
-			})
-			.returning()
-
-		if (!inserted) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
-
-		await db.insert(appointmentDocuments).values(
-			uniqueBookingDocs.map(doc => ({
-				appointmentId: inserted.id,
-				fileObjectId: doc.fileObjectId,
-				displayName: doc.displayName?.trim() || null,
-				documentType: resolveInstrumentDocumentType({
-					appointmentTitle: input.title,
-					fallbackTitle: doc.displayName,
-				}),
-				createdAt: now,
-			}))
-		)
-
-		await db.insert(appointmentDocumentTypes).values(
-			selectedDocTypes.map(t => ({
-				appointmentId: inserted.id,
-				enpDocumentTypeId: t.id,
-				pricePhpSnapshot: Math.floor(t.pricePhp),
-				createdAt: now,
-			}))
-		)
-
-		const shaped = (await this.shapeMany([inserted]))[0]!
-
-		this.events.emitToUser(input.enpId, "appointments:pending", {
-			appointmentId: inserted.id,
-			clientId: ctx.userId,
-		})
-
-		return shaped
-	}
-
-	async sendBookingQuote(
-		ctx: QlegalSessionContext | null,
-		input: SendBookingQuote
-	): Promise<Appointment> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const appointmentId = input.id
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		if (ctx.userId !== row.enpUserId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP can send a booking quote",
-			})
-		}
-		if (row.status !== "pending") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Only pending appointments awaiting a quote can be quoted",
-			})
-		}
-
-		const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
-		if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
-		const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
-		if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
-		const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
-		if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
-
-		const linkedDocs = await db
-			.select({ fileObjectId: appointmentDocuments.fileObjectId })
-			.from(appointmentDocuments)
-			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
-			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointmentId),
-					eq(fileObjects.purpose, "appointment_attachment"),
-					isNull(fileObjects.deletedAt)
-				)
-			)
-		if (linkedDocs.length === 0) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "This appointment has no booking documents to quote",
-			})
-		}
-
-		const linkedIds = new Set(linkedDocs.map(d => d.fileObjectId))
-		const lineIds = new Set(input.lineItems.map(li => li.fileObjectId))
-		if (linkedIds.size !== lineIds.size || [...linkedIds].some(id => !lineIds.has(id))) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Quote must include exactly one line item per uploaded booking document",
-			})
-		}
-
-		const bookedTypes = await this.loadBookedDocumentTypes(appointmentId)
-		const bookedTypeIds = new Set(bookedTypes.map(t => t.id))
-
-		const now = new Date()
-		for (const item of input.lineItems) {
-			const enpDocTypeId = item.enpDocumentTypeId?.trim()
-			if (enpDocTypeId && !bookedTypeIds.has(enpDocTypeId)) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "Document type is not part of this appointment booking",
-				})
-			}
-			await db
-				.update(appointmentDocuments)
-				.set({
-					notarizationType: item.notarizationType,
-					feePhp: Math.floor(item.feePhp),
-					enpDocumentTypeId: enpDocTypeId ?? null,
-				})
-				.where(
-					and(
-						eq(appointmentDocuments.appointmentId, appointmentId),
-						eq(appointmentDocuments.fileObjectId, item.fileObjectId)
-					)
-				)
-		}
-
-		const primaryAct = input.lineItems[0]!.notarizationType
-		const [updated] = await db
-			.update(appointments)
-			.set({
-				status: "quote_sent",
-				notarizationType: primaryAct,
-				quoteSentAt: now,
-				quoteNotes: input.notes?.trim() || null,
-				updatedAt: now,
-			})
-			.where(eq(appointments.id, appointmentId))
-			.returning()
-		if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
-
-		const shaped = (await this.shapeMany([updated]))[0]!
-		this.events.emitToUser(row.clientUserId, "appointments:updated", {
-			appointmentId,
-			status: "quote_sent",
-		})
-		return shaped
-	}
-
-	async acceptBookingQuote(
-		ctx: QlegalSessionContext | null,
-		input: AcceptBookingQuote
-	): Promise<Appointment> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const appointmentId = input.id
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		if (ctx.userId !== row.clientUserId) {
-			throw new ORPCError("FORBIDDEN", { message: "Only the client can accept a booking quote" })
-		}
-		if (row.status === "confirmed" && row.bookingPaymentMethod) {
-			return (await this.shapeMany([row]))[0]!
-		}
-		if (row.status !== "quote_sent") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Only appointments with a sent quote can be accepted",
-			})
-		}
-
-		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
-		if (notarialFeePhp <= 0) {
-			return this.finalizeBookingQuoteAcceptance(row, null)
-		}
-
-		const paymentMethod = input.paymentMethod
-		if (paymentMethod === "cash") {
-			if (!bookingQuoteCashAllowed(row.sessionMode)) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "Remote appointments must be paid online before confirmation",
-				})
-			}
-			return this.finalizeBookingQuoteAcceptance(row, "cash")
-		}
-
-		if (bookingQuoteRequiresOnlinePayment(row.sessionMode) && paymentMethod !== "online") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Complete online payment before accepting this quote",
-			})
-		}
-
-		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		if (!succeeded) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Complete online payment before accepting this quote",
-			})
-		}
-
-		return this.finalizeBookingQuoteAcceptance(row, "online")
-	}
-
-	private async finalizeBookingQuoteAcceptance(
-		row: typeof appointments.$inferSelect,
-		bookingPaymentMethod: "cash" | "online" | null
-	): Promise<Appointment> {
-		if (row.status === "confirmed") {
-			return (await this.shapeMany([row]))[0]!
-		}
-
-		const now = new Date()
-		const canStart = computeCanStart({
-			status: "confirmed",
-			scheduledAt: row.scheduledAt,
-			durationMinutes: row.durationMinutes,
-			now,
-			leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
-		})
-
-		const [updated] = await db
-			.update(appointments)
-			.set({
-				status: "confirmed",
-				bookingPaymentMethod,
-				confirmedAt: now,
-				canStart,
-				updatedAt: now,
-			})
-			.where(eq(appointments.id, row.id))
-			.returning()
-		if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
-
-		const shaped = (await this.shapeMany([updated]))[0]!
-		const payload = { appointmentId: row.id, status: "confirmed" as const }
-		this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
-		if (row.enpUserId !== row.clientUserId) {
-			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
-		}
-
-		const [clientUser] = await db
-			.select({ email: users.email })
-			.from(users)
-			.where(eq(users.id, row.clientUserId))
-			.limit(1)
-		if (clientUser?.email) {
-			await this.email.sendTransactional(clientUser.email, "appointment_confirmed", {
-				appointmentTitle: row.title,
-				scheduledAt: row.scheduledAt.toISOString(),
-				enpName: shaped.enpName,
-				declineReason: "",
-			})
-		}
-
-		await tryFinalizeDocumentReviewAfterQuotePayment(row.id, (clientId, enpId, payload) => {
-			this.events.emitToUser(clientId, "document-review:updated", payload)
-			if (enpId && enpId !== clientId) {
-				this.events.emitToUser(enpId, "document-review:updated", payload)
-			}
-		})
-
-		return shaped
-	}
-
-	async declineBookingQuote(
-		ctx: QlegalSessionContext | null,
-		input: DeclineBookingQuote
-	): Promise<Appointment> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		throw new ORPCError("FORBIDDEN", {
-			message:
-				"Only the assigned notary can cancel this appointment. Contact your ENP if you need changes.",
-		})
-	}
-
-	async cancelAppointment(
-		ctx: QlegalSessionContext | null,
-		input: CancelAppointment
-	): Promise<Appointment> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db.select().from(appointments).where(eq(appointments.id, input.id)).limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${input.id} not found` })
-		if (ctx.userId !== row.enpUserId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP can cancel this appointment",
-			})
-		}
-
-		const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
-		if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
-		const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
-		if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
-		const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
-		if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
-
-		if (!canEnpCancelAppointment(row.status)) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Only pending, quote-sent, confirmed, or in-session appointments can be cancelled",
-			})
-		}
-
-		const succeeded = await this.findSucceededMeetingPaymentIntent(input.id)
-		const blockReason = enpCancelBlockedReason(row.status, succeeded?.settlementStatus)
-		if (blockReason) {
-			throw new ORPCError("BAD_REQUEST", { message: blockReason })
-		}
-
-		return this.updateStatus(ctx, input.id, "cancelled", input.reason)
-	}
-
-	async computeMeetingSessionFeeTotal(appointmentId: string): Promise<number> {
-		const rows = await db
-			.select({
-				fileObjectId: appointmentDocuments.fileObjectId,
-				feePhp: appointmentDocuments.feePhp,
-				displayName: appointmentDocuments.displayName,
-				linkedAt: appointmentDocuments.createdAt,
-				sha256: fileObjects.sha256,
-			})
-			.from(appointmentDocuments)
-			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
-			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointmentId),
-					eq(fileObjects.purpose, "appointment_attachment"),
-					isNull(fileObjects.deletedAt)
-				)
-			)
-
-		let total = 0
-		for (const r of rows) {
-			if (typeof r.feePhp === "number" && r.feePhp > 0) total += Math.floor(r.feePhp)
-		}
-		if (total > 0) return total
-
-		return resolveDocumentReviewQuoteNotarialFeePhp(appointmentId)
-	}
-
-	private async resolveMeetingPaymentFees(
-		appointmentId: string,
-		paymentBrandLabel?: string | null,
-		bookingPaymentMethod?: "cash" | "online" | null
-	): Promise<{
-		notarialFeePhp: number
-		breakdown: MeetingFeeBreakdown
-	}> {
-		const notarialFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
-		if (bookingPaymentMethod === "cash") {
-			return {
-				notarialFeePhp,
-				breakdown: computeCashMeetingPaymentBreakdown(notarialFeePhp),
-			}
-		}
-		const breakdown = computeMeetingPaymentBreakdown(notarialFeePhp, { paymentBrandLabel })
-		return { notarialFeePhp, breakdown }
-	}
-
-	private async findSucceededMeetingPaymentIntent(appointmentId: string) {
-		const [row] = await db
-			.select()
-			.from(paymentIntents)
-			.where(
-				and(
-					eq(paymentIntents.appointmentId, appointmentId),
-					eq(paymentIntents.purpose, "meeting_session"),
-					eq(paymentIntents.status, "succeeded")
-				)
-			)
-			.orderBy(desc(paymentIntents.paidAt))
-			.limit(1)
-		return row ?? null
-	}
-
-	private async findActiveMeetingPaymentIntent(appointmentId: string) {
-		const [row] = await db
-			.select()
-			.from(paymentIntents)
-			.where(
-				and(
-					eq(paymentIntents.appointmentId, appointmentId),
-					eq(paymentIntents.purpose, "meeting_session"),
-					inArray(paymentIntents.status, ["pending", "processing"])
-				)
-			)
-			.orderBy(desc(paymentIntents.createdAt))
-			.limit(1)
-		return row ?? null
-	}
-
-	private meetingPaymentMetadata(row: typeof paymentIntents.$inferSelect): {
-		qrCode: string | null
-		checkoutUrl: string | null
-		paymentBrandLabel: string | null
-		visaSrcCheckout: ReturnType<VisaSrcService["createCheckoutBootstrap"]> | null
-	} {
-		const meta = row.metadata
-		if (!meta || typeof meta !== "object")
-			return { qrCode: null, checkoutUrl: null, paymentBrandLabel: null, visaSrcCheckout: null }
-		const m = meta as Record<string, unknown>
-		const qrCode = typeof m.qrCode === "string" ? m.qrCode : null
-		const checkoutUrl = typeof m.checkoutUrl === "string" ? m.checkoutUrl : null
-		const paymentBrandLabel = typeof m.paymentBrandLabel === "string" ? m.paymentBrandLabel : null
-		const bootstrap = m.visaSrcBootstrap
-		const visaSrcCheckout =
-			bootstrap && typeof bootstrap === "object"
-				? (bootstrap as ReturnType<VisaSrcService["createCheckoutBootstrap"]>)
-				: null
-		return { qrCode, checkoutUrl, paymentBrandLabel, visaSrcCheckout }
-	}
-
-	private intentPaymentProvider(
-		intent: typeof paymentIntents.$inferSelect | null
-	): MeetingPaymentProviderName {
-		if (
-			intent?.provider === "hitpay" ||
-			intent?.provider === "tlpe" ||
-			intent?.provider === "visa_src"
-		) {
-			return intent.provider
-		}
-		return getMeetingPaymentProvider()
-	}
-
-	private normalizeMeetingPaymentIntentStatus(
-		status: string | null | undefined
-	): MeetingPaymentStatus["status"] {
-		if (!status) return null
-		const allowed: MeetingPaymentStatus["status"][] = [
-			"pending",
-			"processing",
-			"succeeded",
-			"failed",
-			"refunded",
-			"cancelled",
-		]
-		if (allowed.includes(status as MeetingPaymentStatus["status"])) {
-			return status as MeetingPaymentStatus["status"]
-		}
-		this.log.warn(`Unknown payment_intents.status "${status}" for meeting payment response`)
-		return null
-	}
-
-	private meetingPaymentShapeContext(
-		row: Pick<typeof appointments.$inferSelect, "bookingPaymentMethod" | "status">
-	) {
-		return {
-			bookingPaymentMethod: row.bookingPaymentMethod ?? null,
-			appointmentStatus: row.status,
-		}
-	}
-
-	private shapeMeetingPaymentStatus(
-		appointmentId: string,
-		breakdown: MeetingFeeBreakdown,
-		intent: typeof paymentIntents.$inferSelect | null,
-		opts?: {
-			bookingPaymentMethod?: "cash" | "online" | null
-			appointmentStatus?: (typeof appointments.$inferSelect)["status"]
-		}
-	): MeetingPaymentStatus {
-		const isCashSettlement = opts?.bookingPaymentMethod === "cash"
-		const totalFeePhp = breakdown.totalPhp
-		const required = breakdown.notarialFeePhp > 0
-		const cashReceiptReady = isCashSettlement && opts?.appointmentStatus === "ended" && required
-		const paid = cashReceiptReady || !required || intent?.status === "succeeded"
-		const meta = intent
-			? this.meetingPaymentMetadata(intent)
-			: { qrCode: null, checkoutUrl: null, paymentBrandLabel: null, visaSrcCheckout: null }
-		const intentAmountPhp =
-			intent && typeof intent.amount === "number" ? Math.floor(intent.amount) : null
-		const qrStaleFinal =
-			!paid &&
-			intent !== null &&
-			intentAmountPhp !== null &&
-			intentAmountPhp !== totalFeePhp &&
-			(intent.status === "pending" || intent.status === "processing")
-		const paymentProvider = this.intentPaymentProvider(intent)
-		const status = cashReceiptReady
-			? "succeeded"
-			: this.normalizeMeetingPaymentIntentStatus(intent?.status)
-
-		return {
-			appointmentId,
-			required,
-			totalFeePhp,
-			breakdown,
-			paid,
-			paymentIntentId: intent?.id ?? null,
-			status,
-			qrCode: paid || qrStaleFinal ? null : meta.qrCode,
-			checkoutUrl: paid || qrStaleFinal ? null : meta.checkoutUrl,
-			qrStale: qrStaleFinal,
-			paymentProvider,
-			sandboxTestMode: paymentProvider === "hitpay" ? hitpayDevSandboxTestEnabled() : undefined,
-			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
-			selectedPaymentBrand: isCashSettlement ? "Cash" : meta.paymentBrandLabel,
-			visaSrcCheckout: paymentProvider === "visa_src" && !paid ? meta.visaSrcCheckout : null,
-			...settlementFieldsForApi(intent),
-			paidWithSavedPaymentCreditPhp: intentPaidWithSavedPaymentCreditPhp(intent, appointmentId),
-			bookingPaymentMethod: opts?.bookingPaymentMethod ?? null,
-		}
-	}
-
-	private emitMeetingPaymentUpdated(
-		appointmentId: string,
-		clientUserId: string,
-		enpUserId: string
-	) {
-		const payloadEvent = { appointmentId, status: "succeeded" as const }
-		this.events.emitToUser(clientUserId, "appointments:payment-updated", payloadEvent)
-		if (enpUserId !== clientUserId) {
-			this.events.emitToUser(enpUserId, "appointments:payment-updated", payloadEvent)
-		}
-	}
-
-	private emitMeetingPaymentRefresh(
-		appointmentId: string,
-		clientUserId: string,
-		enpUserId: string
-	) {
-		const payloadEvent = { appointmentId, status: "refresh" as const }
-		this.events.emitToUser(clientUserId, "appointments:payment-updated", payloadEvent)
-		if (enpUserId !== clientUserId) {
-			this.events.emitToUser(enpUserId, "appointments:payment-updated", payloadEvent)
-		}
-	}
-
-	private async markMeetingPaymentIntentSucceeded(
-		intent: typeof paymentIntents.$inferSelect,
-		clientUserId: string,
-		enpUserId: string,
-		hitpayId?: string
-	): Promise<typeof paymentIntents.$inferSelect> {
-		if (intent.status === "succeeded") return intent
-
-		const appointmentId = intent.appointmentId
-		if (!appointmentId) return intent
-
-		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
-		const shouldStoreExternalId =
-			Boolean(hitpayId?.trim()) && (!intent.externalId || intent.externalId === intent.id)
-		const [updated] = await db
-			.update(paymentIntents)
-			.set({
-				...capture,
-				...(shouldStoreExternalId && hitpayId ? { externalId: hitpayId } : {}),
-			})
-			.where(eq(paymentIntents.id, intent.id))
-			.returning()
-
-		const finalRow = updated ?? intent
-		this.emitMeetingPaymentUpdated(appointmentId, clientUserId, enpUserId)
-		if (appointmentId) {
-			await tryConfirmAppointmentAfterOnlineBookingPayment(appointmentId, (clientId, enpId) => {
-				const payload = { appointmentId, status: "confirmed" as const }
-				this.events.emitToUser(clientId, "appointments:updated", payload)
-				if (enpId !== clientId) {
-					this.events.emitToUser(enpId, "appointments:updated", payload)
-				}
-			})
-			await tryFinalizeDocumentReviewAfterQuotePayment(
-				appointmentId,
-				(clientId, enpId, payload) => {
-					this.events.emitToUser(clientId, "document-review:updated", payload)
-					if (enpId && enpId !== clientId) {
-						this.events.emitToUser(enpId, "document-review:updated", payload)
-					}
-				}
-			)
-		}
-		return finalRow
-	}
-
-	/**
-	 * Poll remote provider when webhooks may not reach localhost.
-	 */
-	private async trySyncMeetingPaymentFromRemote(
-		intent: typeof paymentIntents.$inferSelect,
-		apt: { clientUserId: string; enpUserId: string },
-		opts?: { force?: boolean; transactionIdHint?: string | null }
-	): Promise<typeof paymentIntents.$inferSelect | null> {
-		if (intent.purpose !== "meeting_session") return null
-		if (intent.status !== "pending" && intent.status !== "processing") return null
-
-		if (intent.provider === "tlpe") {
-			return this.trySyncMeetingPaymentFromTlpe(intent, apt, opts)
-		}
-		if (intent.provider === "hitpay") {
-			return this.trySyncMeetingPaymentFromHitpay(intent, apt)
-		}
-		return null
-	}
-
-	private async trySyncMeetingPaymentFromHitpay(
-		intent: typeof paymentIntents.$inferSelect,
-		apt: { clientUserId: string; enpUserId: string }
-	): Promise<typeof paymentIntents.$inferSelect | null> {
-		if (!this.hitpay.isConfigured()) return null
-
-		const externalId = intent.externalId?.trim()
-		if (!externalId) return null
-
-		try {
-			const remote = await this.hitpay.getPaymentRequest(externalId)
-			if (!isHitpayPaymentRequestCompleted(remote.status)) return null
-
-			if (remote.referenceNumber && remote.referenceNumber !== intent.id) {
-				this.log.warn(
-					`HitPay sync reference mismatch for intent ${intent.id}: expected ${intent.id}, got ${remote.referenceNumber}`
-				)
-				return null
-			}
-			if (Math.floor(intent.amount) !== remote.amountPhp) {
-				this.log.warn(
-					`HitPay sync amount mismatch for intent ${intent.id}: expected ${intent.amount}, got ${remote.amountPhp}`
-				)
-				return null
-			}
-
-			return await this.markMeetingPaymentIntentSucceeded(
-				intent,
-				apt.clientUserId,
-				apt.enpUserId,
-				remote.id
-			)
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`HitPay payment sync failed for intent ${intent.id}: ${msg}`)
-			return null
-		}
-	}
-
-	private async trySyncMeetingPaymentFromTlpe(
-		intent: typeof paymentIntents.$inferSelect,
-		apt: { clientUserId: string; enpUserId: string },
-		opts?: { force?: boolean; transactionIdHint?: string | null }
-	): Promise<typeof paymentIntents.$inferSelect | null> {
-		if (!this.tlpe.isConfigured()) return null
-
-		const remote = await trySyncPaymentIntentFromTlpe({
-			intentId: intent.id,
-			externalId: intent.externalId,
-			metadata: intent.metadata,
-			transactionIdHint: opts?.transactionIdHint,
-			log: this.log,
-			logLabel: "TLPE payment sync failed",
-			force: opts?.force,
-		})
-		if (!remote) return null
-
-		const gatewayId = remote.transactionId?.trim()
-		if (gatewayId && gatewayId !== intent.id && gatewayId !== intent.externalId) {
-			const existingMeta =
-				intent.metadata && typeof intent.metadata === "object"
-					? (intent.metadata as Record<string, unknown>)
-					: {}
-			await db
-				.update(paymentIntents)
-				.set({
-					externalId: gatewayId,
-					metadata: {
-						...existingMeta,
-						tlpeTransactionId: gatewayId,
-						tlpeGatewayTransactionId: gatewayId,
-					},
-					updatedAt: new Date(),
-				})
-				.where(eq(paymentIntents.id, intent.id))
-		}
-
-		return this.markMeetingPaymentIntentSucceeded(
-			intent,
-			apt.clientUserId,
-			apt.enpUserId,
-			remote.transactionId
-		)
-	}
-
-	/** Non-blocking TLPE/HitPay sync while the client polls booking-quote payment status. */
-	private scheduleMeetingPaymentRemoteSync(
-		appointmentId: string,
-		intentId: string,
-		apt: { clientUserId: string; enpUserId: string }
-	): void {
-		if (this.meetingPaymentBackgroundSyncInFlight.has(intentId)) return
-		this.meetingPaymentBackgroundSyncInFlight.add(intentId)
-		void this.runMeetingPaymentBackgroundRemoteSync(appointmentId, intentId, apt).finally(() => {
-			this.meetingPaymentBackgroundSyncInFlight.delete(intentId)
-		})
-	}
-
-	private async runMeetingPaymentBackgroundRemoteSync(
-		appointmentId: string,
-		intentId: string,
-		apt: { clientUserId: string; enpUserId: string }
-	): Promise<void> {
-		try {
-			const [intent] = await db
-				.select()
-				.from(paymentIntents)
-				.where(eq(paymentIntents.id, intentId))
-				.limit(1)
-			if (!intent || intent.appointmentId !== appointmentId) return
-			if (intent.status !== "pending" && intent.status !== "processing") return
-			await this.trySyncMeetingPaymentFromRemote(intent, apt, {
-				force: intent.status === "processing",
-			})
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(
-				`Background meeting payment sync failed for appointment ${appointmentId}: ${msg}`
-			)
-		}
-	}
-
-	private shouldAwaitBookingQuoteRemoteSync(opts?: {
-		syncFromRemote?: boolean
-		tlpeTransactionId?: string | null
-	}): boolean {
-		return Boolean(opts?.syncFromRemote || opts?.tlpeTransactionId?.trim())
-	}
-
-	/** Cancel in-flight HitPay requests when session document fees change. */
-	private async invalidateMeetingPaymentAfterFeeChange(
-		appointmentId: string,
-		clientUserId: string,
-		enpUserId: string
-	): Promise<void> {
-		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
-		if (!active) return
-
-		const activeBrand = this.meetingPaymentMetadata(active).paymentBrandLabel
-		const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId, activeBrand)
-		if (Math.floor(active.amount) === breakdown.totalPhp) return
-
-		const now = new Date()
-		await db
-			.update(paymentIntents)
-			.set({ status: "cancelled", updatedAt: now })
-			.where(
-				and(
-					eq(paymentIntents.appointmentId, appointmentId),
-					eq(paymentIntents.purpose, "meeting_session"),
-					inArray(paymentIntents.status, ["pending", "processing"])
-				)
-			)
-
-		this.emitMeetingPaymentRefresh(appointmentId, clientUserId, enpUserId)
-	}
-
-	async getMeetingPaymentStatus(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		paymentOptionCode?: string
-	): Promise<MeetingPaymentStatus> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		try {
-			const [row] = await db
-				.select()
-				.from(appointments)
-				.where(eq(appointments.id, appointmentId))
-				.limit(1)
-			if (!row)
-				throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-			await assertMeetingParticipantAccess(ctx, row)
-
-			const active = await this.findActiveMeetingPaymentIntent(appointmentId)
-			const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-			const previewBrand = paymentOptionCode?.trim() || null
-			const intentBrand =
-				(active ?? succeeded)
-					? this.meetingPaymentMetadata(active ?? succeeded!).paymentBrandLabel
-					: null
-			const paymentBrandLabel = previewBrand ?? intentBrand
-			const paymentCtx = this.meetingPaymentShapeContext(row)
-			const { breakdown } = await this.resolveMeetingPaymentFees(
-				appointmentId,
-				paymentBrandLabel,
-				row.bookingPaymentMethod
-			)
-			if (succeeded) {
-				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, paymentCtx)
-			}
-			if (active) {
-				const synced = await this.trySyncMeetingPaymentFromRemote(
-					active,
-					{
-						clientUserId: row.clientUserId,
-						enpUserId: row.enpUserId,
-					},
-					{
-						force: active.status === "processing" || active.status === "pending",
-					}
-				)
-				const intent = synced ?? active
-				return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
-			}
-			return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx)
-		} catch (e) {
-			if (e instanceof ORPCError) throw e
-			const message = e instanceof Error ? e.message : String(e)
-			this.log.error(
-				`getMeetingPaymentStatus failed for appointment ${appointmentId}: ${message}`,
-				e instanceof Error ? e.stack : undefined
-			)
-			throw new ORPCError("INTERNAL_SERVER_ERROR", {
-				message: `Could not load meeting payment status: ${message}`,
-			})
-		}
-	}
-
-	async listMeetingPaymentBrands(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string
-	): Promise<MeetingPaymentBrands> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select({
-				clientUserId: appointments.clientUserId,
-				status: appointments.status,
-				bookingPaymentMethod: appointments.bookingPaymentMethod,
-			})
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-
-		if (ctx.userId !== row.clientUserId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the client for this appointment can view payment brands",
-			})
-		}
-		if (row.bookingPaymentMethod) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Session fees were paid when you accepted the booking quote",
-			})
-		}
-		if (row.status !== "in_session" && row.status !== "confirmed") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Payment brands are only available before or during the meeting",
-			})
-		}
-
-		const provider = getMeetingPaymentProvider()
-		if (provider !== "tlpe" || !this.tlpe.isConfigured()) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "AltPayNet TLPE is not configured on this server",
-			})
-		}
-
-		try {
-			const tlpeBrands = await this.tlpe.listPaymentBrands()
-			return {
-				...tlpeBrands,
-				brands: this.visaSrc.appendClickToPayBrand(tlpeBrands.brands),
-			}
-		} catch (e) {
-			const message = e instanceof Error ? e.message : "Could not load TLPE payment brands"
-			throw new ORPCError("BAD_GATEWAY", { message })
-		}
-	}
-
-	async getBookingQuotePaymentStatus(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		paymentOptionCode?: string,
-		syncFromRemote?: boolean,
-		tlpeTransactionId?: string
-	): Promise<BookingQuotePaymentStatus> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		if (ctx.userId !== row.clientUserId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the client for this appointment can view quote payment status",
-			})
-		}
-		if (row.status !== "quote_sent" && row.status !== "confirmed") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Quote payment status is only available while a quote is open",
-			})
-		}
-
-		const status = await this.getSessionFeePaymentStatusForRow(row, paymentOptionCode, {
-			syncFromRemote,
-			tlpeTransactionId,
-		})
-		return status
-	}
-
-	async listBookingQuotePaymentBrands(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string
-	): Promise<MeetingPaymentBrands> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select({
-				clientUserId: appointments.clientUserId,
-				status: appointments.status,
-				bookingPaymentMethod: appointments.bookingPaymentMethod,
-			})
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-
-		if (ctx.userId !== row.clientUserId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the client for this appointment can view payment brands",
-			})
-		}
-		if (row.status !== "quote_sent") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Payment brands are only available while a quote is open",
-			})
-		}
-
-		const provider = getMeetingPaymentProvider()
-		if (provider !== "tlpe" || !this.tlpe.isConfigured()) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "AltPayNet TLPE is not configured on this server",
-			})
-		}
-
-		try {
-			const tlpeBrands = await this.tlpe.listPaymentBrands()
-			return {
-				...tlpeBrands,
-				brands: this.visaSrc.appendClickToPayBrand(tlpeBrands.brands),
-			}
-		} catch (e) {
-			const message = e instanceof Error ? e.message : "Could not load TLPE payment brands"
-			throw new ORPCError("BAD_GATEWAY", { message })
-		}
-	}
-
-	async createBookingQuotePayment(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		paymentOptionCode?: string
-	): Promise<CreateBookingQuotePaymentResult> {
-		return this.createSessionFeePayment(ctx, appointmentId, paymentOptionCode, {
-			allowedStatuses: ["quote_sent"],
-			callbackUrl: tlpeBookingQuotePaymentCallbackUrl(appointmentId),
-			statusErrorMessage: "Payment is only available while a quote is open",
-		})
-	}
-
-	private async assertBookingQuotePaymentClient(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string
-	): Promise<typeof appointments.$inferSelect> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		if (ctx.userId !== row.clientUserId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the client for this appointment can pay session fees",
-			})
-		}
-		if (row.status !== "quote_sent") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Payment is only available while a quote is open",
-			})
-		}
-		return row
-	}
-
-	async visaSrcIdentityLookup(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		email: string
-	): Promise<{ consumerPresent: boolean; idLookupSessionId?: string | null }> {
-		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
-		if (!this.visaSrc.isEnabled()) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "Visa Click to Pay is not enabled on this server",
-			})
-		}
-
-		const result = await this.visaSrc.identityLookup({
-			identityType: "EMAIL_ADDRESS",
-			identityValue: email.trim(),
-		})
-		return {
-			consumerPresent: Boolean(result.consumerPresent ?? result.consumerPresent1),
-			idLookupSessionId: result.idLookupSessionId ?? null,
-		}
-	}
-
-	async visaSrcInitiateValidation(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		input: { email: string; idLookupSessionId?: string }
-	): Promise<{ idValidationSessionId: string | null; maskedValidationChannel?: string | null }> {
-		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
-		if (!this.visaSrc.isEnabled()) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "Visa Click to Pay is not enabled on this server",
-			})
-		}
-
-		const result = await this.visaSrc.initiateIdentityValidation({
-			consumerIdentity: {
-				identityType: "EMAIL_ADDRESS",
-				identityValue: input.email.trim(),
-			},
-			idLookupSessionId: input.idLookupSessionId,
-		})
-		return {
-			idValidationSessionId: result.idValidationSessionId ?? null,
-			maskedValidationChannel: result.maskedValidationChannel?.maskedValidationChannel ?? null,
-		}
-	}
-
-	async visaSrcCompleteValidation(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		input: { idValidationSessionId: string; otp: string }
-	): Promise<{ idToken: string | null }> {
-		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
-		if (!this.visaSrc.isEnabled()) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "Visa Click to Pay is not enabled on this server",
-			})
-		}
-
-		const result = await this.visaSrc.completeIdentityValidation({
-			idValidationSessionId: input.idValidationSessionId,
-			validationData: input.otp.trim(),
-		})
-		return { idToken: result.idToken ?? null }
-	}
-
-	async visaSrcPrepareProfile(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		input: { srcCorrelationId: string; idToken: string }
-	): Promise<{
-		srcCorrelationId: string
-		maskedCards: Array<{
-			srcDigitalCardId: string
-			panLastFour?: string
-			presentationName?: string
-		}>
-	}> {
-		const row = await this.assertBookingQuotePaymentClient(ctx, appointmentId)
-		if (!this.visaSrc.isEnabled()) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "Visa Click to Pay is not enabled on this server",
-			})
-		}
-
-		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
-		if (!active || active.provider !== "visa_src") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Start Visa Click to Pay checkout before preparing a profile",
-			})
-		}
-
-		const [clientUser] = await db
-			.select({ email: users.email })
-			.from(users)
-			.where(eq(users.id, row.clientUserId))
-			.limit(1)
-
-		const result = await this.visaSrc.prepareProfile({
-			srcCorrelationId: input.srcCorrelationId,
-			transactionAmountPhp: Math.floor(active.amount),
-			consumerEmail: clientUser?.email ?? undefined,
-			idToken: input.idToken,
-		})
-
-		const profile = result.profiles?.[0]
-		const maskedCards = (profile?.maskedCards ?? [])
-			.map(card => ({
-				srcDigitalCardId: card.srcDigitalCardId ?? "",
-				panLastFour: card.panLastFour,
-				presentationName:
-					card.digitalCardData?.presentationName ?? card.presentationName ?? undefined,
-			}))
-			.filter(card => card.srcDigitalCardId)
-
-		return {
-			srcCorrelationId: result.srcCorrelationId ?? input.srcCorrelationId,
-			maskedCards,
-		}
-	}
-
-	async visaSrcEnrollCard(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		input: {
-			intentId: string
-			srcCorrelationId: string
-			email: string
-			card: {
-				primaryAccountNumber: string
-				panExpirationMonth: string
-				panExpirationYear: string
-				cardSecurityCode: string
-				cardholderFullName: string
-			}
-			acceptedTerms: boolean
-		}
-	) {
-		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
-		if (!this.visaSrc.isEnabled()) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "Visa Click to Pay is not enabled on this server",
-			})
-		}
-
-		const [intent] = await db
-			.select()
-			.from(paymentIntents)
-			.where(
-				and(
-					eq(paymentIntents.id, input.intentId),
-					eq(paymentIntents.appointmentId, appointmentId),
-					eq(paymentIntents.provider, "visa_src")
-				)
-			)
-			.limit(1)
-		if (!intent) {
-			throw new ORPCError("NOT_FOUND", { message: "Visa Click to Pay intent not found" })
-		}
-
-		const enrolled = await this.visaSrc.enrollCard({
-			srcCorrelationId: input.srcCorrelationId,
-			card: input.card,
-			consumer: { email: input.email.trim() },
-			acceptedTerms: input.acceptedTerms,
-		})
-
-		if (!enrolled.srcDigitalCardId) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Visa did not return a digital card id after enrollment",
-			})
-		}
-
-		return {
-			srcDigitalCardId: enrolled.srcDigitalCardId,
-			panLastFour: enrolled.panLastFour,
-			presentationName: enrolled.presentationName,
-			pendingEvents: enrolled.pendingEvents,
-		}
-	}
-
-	async visaSrcCheckout(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		input: {
-			intentId: string
-			srcCorrelationId: string
-			srcDigitalCardId?: string
-			assuranceData?: Record<string, unknown>
-		}
-	) {
-		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
-		if (!this.visaSrc.isEnabled()) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "Visa Click to Pay is not enabled on this server",
-			})
-		}
-
-		const [intent] = await db
-			.select()
-			.from(paymentIntents)
-			.where(
-				and(
-					eq(paymentIntents.id, input.intentId),
-					eq(paymentIntents.appointmentId, appointmentId),
-					eq(paymentIntents.provider, "visa_src")
-				)
-			)
-			.limit(1)
-		if (!intent) {
-			throw new ORPCError("NOT_FOUND", { message: "Visa Click to Pay intent not found" })
-		}
-
-		if (!input.srcDigitalCardId?.trim()) {
-			throw new ORPCError("BAD_REQUEST", { message: "srcDigitalCardId is required for checkout" })
-		}
-
-		const result = await this.visaSrc.executeCheckout({
-			srcCorrelationId: input.srcCorrelationId,
-			srcDigitalCardId: input.srcDigitalCardId,
-			amountPhp: Math.floor(intent.amount),
-			currency: intent.currency,
-			assuranceData: input.assuranceData,
-		})
-
-		return {
-			status: result.status,
-			stepUpAuth: result.stepUpAuth ?? null,
-			checkoutPayload: result.checkoutPayload,
-		}
-	}
-
-	async completeVisaSrcPayment(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		input: {
-			intentId: string
-			srcCorrelationId: string
-			checkoutPayload?: Record<string, unknown>
-			srcDigitalCardId?: string
-			maskedPanLastFour?: string
-			assuranceData?: Record<string, unknown>
-		}
-	): Promise<{
-		approved: boolean
-		paymentIntentId: string
-		status: CreateMeetingPaymentResult["status"]
-	}> {
-		const row = await this.assertBookingQuotePaymentClient(ctx, appointmentId)
-		if (!this.visaSrc.isEnabled()) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "Visa Click to Pay is not enabled on this server",
-			})
-		}
-
-		const [intent] = await db
-			.select()
-			.from(paymentIntents)
-			.where(
-				and(
-					eq(paymentIntents.id, input.intentId),
-					eq(paymentIntents.appointmentId, appointmentId),
-					eq(paymentIntents.purpose, "meeting_session")
-				)
-			)
-			.limit(1)
-		if (!intent) {
-			throw new ORPCError("NOT_FOUND", { message: "Payment intent not found" })
-		}
-		if (intent.provider !== "visa_src") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Payment intent is not a Visa Click to Pay checkout",
-			})
-		}
-		if (intent.status === "succeeded") {
-			return { approved: true, paymentIntentId: intent.id, status: intent.status }
-		}
-		if (intent.status !== "pending" && intent.status !== "processing") {
-			throw new ORPCError("BAD_REQUEST", { message: "Payment intent is not open for completion" })
-		}
-
-		const outcome = await this.visaSrc.completePayment({
-			intentId: intent.id,
-			srcCorrelationId: input.srcCorrelationId,
-			checkoutPayload: input.checkoutPayload ?? {},
-			amountPhp: Math.floor(intent.amount),
-			currency: intent.currency,
-			srcDigitalCardId: input.srcDigitalCardId,
-			maskedPanLastFour: input.maskedPanLastFour,
-			assuranceData: input.assuranceData,
-		})
-
-		if (!outcome.approved) {
-			await db
-				.update(paymentIntents)
-				.set({ status: "failed", updatedAt: new Date() })
-				.where(eq(paymentIntents.id, intent.id))
-			throw new ORPCError("BAD_REQUEST", {
-				message: outcome.declineReason ?? "Visa Click to Pay authorization was declined",
-			})
-		}
-
-		const existingMeta =
-			intent.metadata && typeof intent.metadata === "object"
-				? (intent.metadata as Record<string, unknown>)
-				: {}
-		const now = new Date()
-		await db
-			.update(paymentIntents)
-			.set({
-				externalId: outcome.confirmationId ?? intent.externalId,
-				metadata: {
-					...existingMeta,
-					srcCorrelationId: input.srcCorrelationId,
-					...(input.srcDigitalCardId ? { srcDigitalCardId: input.srcDigitalCardId } : {}),
-					...(input.maskedPanLastFour ? { maskedPanLastFour: input.maskedPanLastFour } : {}),
-					...(outcome.authorizationCode ? { authorizationCode: outcome.authorizationCode } : {}),
-					...(outcome.confirmationId ? { confirmationId: outcome.confirmationId } : {}),
-					...(outcome.acquirerReference ? { acquirerReference: outcome.acquirerReference } : {}),
-				},
-				updatedAt: now,
-			})
-			.where(eq(paymentIntents.id, intent.id))
-
-		const capture = buildPaymentCaptureUpdate({ provider: "visa_src", now })
-		const [updated] = await db
-			.update(paymentIntents)
-			.set(capture)
-			.where(eq(paymentIntents.id, intent.id))
-			.returning()
-
-		const finalRow = await this.markMeetingPaymentIntentSucceeded(
-			updated ?? intent,
-			row.clientUserId,
-			row.enpUserId,
-			outcome.confirmationId ?? undefined
-		)
-
-		return {
-			approved: true,
-			paymentIntentId: finalRow.id,
-			status: finalRow.status as CreateMeetingPaymentResult["status"],
-		}
-	}
-
-	private async getSessionFeePaymentStatusForRow(
-		row: typeof appointments.$inferSelect,
-		paymentOptionCode?: string,
-		opts?: { syncFromRemote?: boolean; tlpeTransactionId?: string | null }
-	): Promise<MeetingPaymentStatus> {
-		const appointmentId = row.id
-		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
-		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		const unappliedCredit = await findUnappliedMeetingPaymentCredit(row.clientUserId)
-		const reusablePaymentCreditPhp = unappliedCredit?.amount ?? null
-		const previewBrand = paymentOptionCode?.trim() || null
-		const intentBrand =
-			(active ?? succeeded)
-				? this.meetingPaymentMetadata(active ?? succeeded!).paymentBrandLabel
-				: null
-		// Prefer the in-flight intent brand so picker previews do not mark an active checkout stale.
-		const paymentBrandLabel = intentBrand ?? previewBrand
-		const paymentCtx = this.meetingPaymentShapeContext(row)
-		const { breakdown } = await this.resolveMeetingPaymentFees(
-			appointmentId,
-			paymentBrandLabel,
-			row.bookingPaymentMethod
-		)
-		const withCredit = (status: MeetingPaymentStatus): MeetingPaymentStatus => ({
-			...status,
-			reusablePaymentCreditPhp,
-		})
-		if (succeeded) {
-			return withCredit(
-				this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, paymentCtx)
-			)
-		}
-		if (active) {
-			const aptCtx = {
-				clientUserId: row.clientUserId,
-				enpUserId: row.enpUserId,
-			}
-			if (this.shouldAwaitBookingQuoteRemoteSync(opts)) {
-				const synced = await this.trySyncMeetingPaymentFromRemote(active, aptCtx, {
-					force: true,
-					transactionIdHint: opts?.tlpeTransactionId,
-				})
-				const intent = synced ?? active
-				return withCredit(
-					this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
-				)
-			}
-
-			this.scheduleMeetingPaymentRemoteSync(appointmentId, active.id, aptCtx)
-			return withCredit({
-				...this.shapeMeetingPaymentStatus(appointmentId, breakdown, active, paymentCtx),
-				remoteSyncPending: true,
-			})
-		}
-		return withCredit(this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx))
-	}
-
-	private async applyClientMeetingPaymentCreditIfEligible(
-		row: typeof appointments.$inferSelect,
-		breakdown: MeetingFeeBreakdown
-	): Promise<CreateMeetingPaymentResult | null> {
-		const credit = await findUnappliedMeetingPaymentCredit(row.clientUserId)
-		if (!credit || !meetingPaymentCreditCoversQuote(credit.amount, breakdown.totalPhp)) {
-			return null
-		}
-
-		const attached = await attachMeetingPaymentCreditToAppointment({
-			intent: credit,
-			appointmentId: row.id,
-			appointmentTitle: row.title,
-		})
-
-		await tryConfirmAppointmentAfterOnlineBookingPayment(row.id, (clientId, enpId) => {
-			const payload = { appointmentId: row.id, status: "confirmed" as const }
-			this.events.emitToUser(clientId, "appointments:updated", payload)
-			if (enpId !== clientId) {
-				this.events.emitToUser(enpId, "appointments:updated", payload)
-			}
-		})
-		await tryFinalizeDocumentReviewAfterQuotePayment(row.id, (clientId, enpId, payload) => {
-			this.events.emitToUser(clientId, "document-review:updated", payload)
-			if (enpId && enpId !== clientId) {
-				this.events.emitToUser(enpId, "document-review:updated", payload)
-			}
-		})
-
-		this.emitMeetingPaymentUpdated(row.id, row.clientUserId, row.enpUserId)
-
-		const releasedFrom = releasedFromAppointmentIdFromIntent(attached)
-		if (releasedFrom) {
-			const cancelledPayload = { appointmentId: releasedFrom, status: "cancelled" as const }
-			this.events.emitToUser(row.clientUserId, "appointments:updated", cancelledPayload)
-		}
-
-		const paymentCtx = this.meetingPaymentShapeContext(row)
-		const shaped = this.shapeMeetingPaymentStatus(row.id, breakdown, attached, paymentCtx)
-		return {
-			...shaped,
-			reusablePaymentCreditPhp: null,
-			paymentIntentId: attached.id,
-			status: attached.status,
-		}
-	}
-
-	private async createSessionFeePayment(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		paymentOptionCode: string | undefined,
-		opts: {
-			allowedStatuses: Array<(typeof appointments.$inferSelect)["status"]>
-			callbackUrl: string
-			statusErrorMessage: string
-		}
-	): Promise<CreateMeetingPaymentResult> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-
-		if (ctx.userId !== row.clientUserId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the client for this appointment can pay session fees",
-			})
-		}
-		if (!opts.allowedStatuses.includes(row.status)) {
-			throw new ORPCError("BAD_REQUEST", { message: opts.statusErrorMessage })
-		}
-
-		const explicitPreference = paymentOptionCode?.trim() || undefined
-		const visaClickToPay = isVisaClickToPaySelection(explicitPreference)
-		const provider = visaClickToPay ? ("visa_src" as const) : getMeetingPaymentProvider()
-		let paymentBrandLabel: string | null = null
-		let tlpeResolvedOption: Awaited<ReturnType<typeof resolveTlpePaymentOption>> = null
-		if (visaClickToPay) {
-			paymentBrandLabel = VISA_CLICK_TO_PAY_LABEL
-		} else if (provider === "tlpe") {
-			if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: tlpeBrandUnavailableMessage(explicitPreference),
-				})
-			}
-			tlpeResolvedOption = explicitPreference
-				? await resolveTlpePaymentOption(explicitPreference)
-				: await resolveTlpePaymentOption()
-			if (explicitPreference && !tlpeResolvedOption) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: `Payment brand "${explicitPreference}" is not available from AltPayNet`,
-				})
-			}
-			paymentBrandLabel = tlpeResolvedOption?.value ?? explicitPreference ?? null
-		}
-
-		const { notarialFeePhp, breakdown } = await this.resolveMeetingPaymentFees(
-			appointmentId,
-			paymentBrandLabel
-		)
-		if (notarialFeePhp <= 0) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "No session fees are set on this quote",
-			})
-		}
-
-		const existingPaid = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		if (existingPaid) {
-			const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, existingPaid)
-			return { ...shaped, paymentIntentId: existingPaid.id, status: existingPaid.status }
-		}
-
-		const appliedCredit = await this.applyClientMeetingPaymentCreditIfEligible(row, breakdown)
-		if (appliedCredit) {
-			return appliedCredit
-		}
-
-		if (visaClickToPay) {
-			if (!this.visaSrc.isEnabled()) {
-				throw new ORPCError("SERVICE_UNAVAILABLE", {
-					message: "Visa Click to Pay is not enabled on this server",
-				})
-			}
-			if (!this.visaSrc.isConfigured() && !this.visaSrc.isDevSimulateEnabled()) {
-				throw new ORPCError("SERVICE_UNAVAILABLE", {
-					message: "Visa Click to Pay credentials are not configured on this server",
-				})
-			}
-		} else if (!isMeetingPaymentProviderConfigured(provider)) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: `${meetingPaymentProviderLabel(provider)} is not configured on this server`,
-			})
-		}
-
-		const existingActive = await this.findActiveMeetingPaymentIntent(appointmentId)
-		if (existingActive) {
-			const existingBrand = this.meetingPaymentMetadata(existingActive).paymentBrandLabel
-			if (
-				existingActive.provider === provider &&
-				existingBrand === paymentBrandLabel &&
-				Math.floor(existingActive.amount) === breakdown.totalPhp
-			) {
-				const synced = await this.trySyncMeetingPaymentFromRemote(
-					existingActive,
-					{
-						clientUserId: row.clientUserId,
-						enpUserId: row.enpUserId,
-					},
-					{ force: true }
-				)
-				const intent = synced ?? existingActive
-				const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent)
-				return { ...shaped, paymentIntentId: intent.id, status: intent.status }
-			}
-		}
-
-		const now = new Date()
-		await db
-			.update(paymentIntents)
-			.set({ status: "cancelled", updatedAt: now })
-			.where(
-				and(
-					eq(paymentIntents.appointmentId, appointmentId),
-					eq(paymentIntents.purpose, "meeting_session"),
-					inArray(paymentIntents.status, ["pending", "processing"])
-				)
-			)
-
-		const [clientUser] = await db
-			.select({ email: users.email, name: users.name })
-			.from(users)
-			.where(eq(users.id, row.clientUserId))
-			.limit(1)
-
-		const [intent] = await db
-			.insert(paymentIntents)
-			.values({
-				userId: row.clientUserId,
-				appointmentId,
-				amount: breakdown.totalPhp,
-				currency: "PHP",
-				status: "pending",
-				description: `Meeting session fees · ${row.title}`,
-				purpose: "meeting_session",
-				provider,
-				createdAt: now,
-				updatedAt: now,
-			})
-			.returning()
-
-		if (!intent) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create payment intent" })
-		}
-
-		try {
-			if (visaClickToPay) {
-				const bootstrap = this.visaSrc.createCheckoutBootstrap({
-					intentId: intent.id,
-					amountPhp: breakdown.totalPhp,
-					consumerEmail: clientUser?.email ?? null,
-					consumerName: clientUser?.name ?? null,
-				})
-
-				const [updated] = await db
-					.update(paymentIntents)
-					.set({
-						provider: "visa_src",
-						status: "processing",
-						metadata: {
-							feeBreakdown: breakdown,
-							merchantReferenceId: intent.id,
-							paymentOptionCode: VISA_CLICK_TO_PAY_CODE,
-							paymentBrandLabel: VISA_CLICK_TO_PAY_LABEL,
-							srcCorrelationId: bootstrap.srcCorrelationId,
-							visaSrcBootstrap: bootstrap,
-						},
-						updatedAt: new Date(),
-					})
-					.where(eq(paymentIntents.id, intent.id))
-					.returning()
-
-				const finalRow = updated ?? {
-					...intent,
-					provider: "visa_src" as const,
-					status: "processing" as const,
-				}
-				const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalRow)
-				return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
-			}
-
-			if (provider === "tlpe") {
-				const tlpeResult = await this.tlpe.createEasyPaymentLink({
-					amountPhp: breakdown.totalPhp,
-					transactionId: intent.id,
-					description: `Meeting fees · ${row.title}`,
-					callbackUrl: opts.callbackUrl,
-					customer: {
-						email: clientUser?.email,
-						name: clientUser?.name,
-					},
-					convenienceFixedFeePhp: breakdown.processingFeePhp,
-					paymentOptionCode: tlpeResolvedOption?.value ?? explicitPreference,
-				})
-
-				const tlpeGatewayId =
-					tlpeResult.tlpeTransactionId ?? extractTlpeTransactionIdFromCheckoutUrl(tlpeResult.link)
-				const tlpeExternalId = resolveTlpeCheckoutExternalId(tlpeGatewayId, intent.id)
-
-				const [updated] = await db
-					.update(paymentIntents)
-					.set({
-						...(tlpeExternalId ? { externalId: tlpeExternalId } : {}),
-						status: "processing",
-						metadata: {
-							feeBreakdown: breakdown,
-							checkoutUrl: tlpeResult.link,
-							merchantReferenceId: intent.id,
-							...(tlpeGatewayId ? { tlpeTransactionId: tlpeGatewayId } : {}),
-							paymentOptionCode: tlpeResolvedOption?.code ?? null,
-							paymentBrandLabel: tlpeResolvedOption?.value ?? null,
-						},
-						updatedAt: new Date(),
-					})
-					.where(eq(paymentIntents.id, intent.id))
-					.returning()
-
-				const finalRow = updated ?? intent
-				const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalRow)
-				return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
-			}
-
-			const hitpayResult = await this.hitpay.createQrphPaymentRequest({
-				amountPhp: breakdown.totalPhp,
-				referenceNumber: intent.id,
-				purpose: `Meeting fees · ${row.title}`,
-				email: clientUser?.email ?? undefined,
-				name: clientUser?.name ?? undefined,
-			})
-
-			const [updated] = await db
-				.update(paymentIntents)
-				.set({
-					externalId: hitpayResult.id,
-					status: "processing",
-					metadata: {
-						feeBreakdown: breakdown,
-						qrCode: hitpayResult.qrCode,
-						checkoutUrl: hitpayResult.checkoutUrl ?? hitpayResult.url,
-						hitpayStatus: hitpayResult.status,
-					},
-					updatedAt: new Date(),
-				})
-				.where(eq(paymentIntents.id, intent.id))
-				.returning()
-
-			const finalRow = updated ?? intent
-			const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalRow)
-			return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
-		} catch (e) {
-			await db
-				.update(paymentIntents)
-				.set({ status: "failed", updatedAt: new Date() })
-				.where(eq(paymentIntents.id, intent.id))
-			if (e instanceof ORPCError) throw e
-			const msg = e instanceof Error ? e.message : String(e)
-			if (msg.includes("is not available on the AltPayNet TLPE test API")) {
-				throw new ORPCError("BAD_REQUEST", { message: msg })
-			}
-			throw new ORPCError("BAD_GATEWAY", {
-				message: `${meetingPaymentProviderLabel(provider)} payment request failed: ${msg}`,
-			})
-		}
-	}
-
-	async createMeetingPayment(
-		ctx: QlegalSessionContext | null,
-		appointmentId: string,
-		paymentOptionCode?: string
-	): Promise<CreateMeetingPaymentResult> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-
-		if (row.bookingPaymentMethod) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Session fees were paid when you accepted the booking quote",
-			})
-		}
-
-		return this.createSessionFeePayment(ctx, appointmentId, paymentOptionCode, {
-			allowedStatuses: ["confirmed", "in_session"],
-			callbackUrl: tlpeMeetingPaymentCallbackUrl(appointmentId),
-			statusErrorMessage:
-				"Payment is only available for legacy appointments before or during the meeting",
-		})
-	}
-
-	async assertMeetingPaymentCompleteForEnd(appointmentId: string): Promise<void> {
-		const [row] = await db
-			.select({ bookingPaymentMethod: appointments.bookingPaymentMethod })
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (row?.bookingPaymentMethod) return
-
-		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
-		if (notarialFeePhp <= 0) return
-
-		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		if (!succeeded) {
-			throw new ORPCError("FORBIDDEN", {
-				message:
-					"Client must complete QRPH payment for session document fees before ending the meeting",
-			})
-		}
-	}
-
-	/** Blocks new meeting document uploads after the client has paid session fees. */
-	async assertMeetingDocumentUploadAllowed(appointmentId: string): Promise<void> {
-		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
-		if (notarialFeePhp <= 0) return
-
-		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		if (succeeded) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Session payment is complete. No further documents can be uploaded for this meeting.",
-			})
-		}
-	}
-
-	async updateStatus(
-		ctx: QlegalSessionContext | null,
-		id: string,
-		status: Appointment["status"],
-		declineReason?: string
-	): Promise<Appointment> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db.select().from(appointments).where(eq(appointments.id, id)).limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${id} not found` })
-
-		this.assertAppointmentAccess(ctx, row)
-		const isAssignedEnp = ctx.userId === row.enpUserId
-		const isAssignedClient = ctx.userId === row.clientUserId
-
-		if (status === "confirmed") {
-			if (row.status === "quote_sent") {
-				if (!isAssignedClient) {
-					throw new ORPCError("FORBIDDEN", {
-						message: "Only the client can accept a booking quote",
-					})
-				}
-			} else if (row.status === "pending") {
-				if (!isAssignedEnp) {
-					throw new ORPCError("FORBIDDEN", {
-						message: "Only the assigned ENP can confirm this appointment",
-					})
-				}
-				const hasBookingDocs = await this.hasBookingAttachments(id)
-				if (hasBookingDocs) {
-					throw new ORPCError("BAD_REQUEST", {
-						message:
-							"Send a per-document quote first; the client must accept before this appointment can be confirmed",
-					})
-				}
-				const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
-				if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
-				const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
-				if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
-				const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
-				if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
-			} else {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "Only pending or quote-sent appointments can be confirmed",
-				})
-			}
-		} else if (status === "declined") {
-			if (row.status === "quote_sent") {
-				throw new ORPCError("FORBIDDEN", {
-					message:
-						"Clients cannot decline booking quotes. Contact your notary if you need to cancel.",
-				})
-			} else if (row.status === "pending") {
-				if (!isAssignedEnp) {
-					throw new ORPCError("FORBIDDEN", {
-						message: "Only the assigned ENP can decline this appointment",
-					})
-				}
-				const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
-				if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
-				const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
-				if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
-				const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
-				if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
-			} else {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "Only pending or quote-sent appointments can be declined",
-				})
-			}
-			if (!declineReason?.trim()) {
-				throw new ORPCError("BAD_REQUEST", { message: "declineReason is required when declining" })
-			}
-		} else if (status === "cancelled") {
-			if (!isAssignedEnp) {
-				throw new ORPCError("FORBIDDEN", {
-					message: "Only the assigned ENP can cancel this appointment",
-				})
-			}
-			if (!canEnpCancelAppointment(row.status)) {
-				throw new ORPCError("BAD_REQUEST", {
-					message:
-						"Only pending, quote-sent, confirmed, or in-session appointments can be cancelled",
-				})
-			}
-			if (!declineReason?.trim()) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "A cancellation reason is required",
-				})
-			}
-			const succeeded = await this.findSucceededMeetingPaymentIntent(id)
-			const blockReason = enpCancelBlockedReason(row.status, succeeded?.settlementStatus)
-			if (blockReason) {
-				throw new ORPCError("BAD_REQUEST", { message: blockReason })
-			}
-		} else if (status === "in_session") {
-			// Legacy-only compatibility: active commission hearings now use CommissionHearingsService.
-			const isLegacyCommissionHearingAppointment = row.kind === "commission_hearing"
-			const isParticipant = isAssignedEnp || isAssignedClient
-			if (!isParticipant) {
-				throw new ORPCError("FORBIDDEN", {
-					message: "Only the assigned ENP or client can join this session",
-				})
-			}
-			if (row.status === "in_session") {
-				// Idempotent rejoin: either party can reach an already-open room.
-				await this.sessions.ensureRoomForAppointment(id)
-				return (await this.shapeMany([row]))[0]!
-			}
-			if (row.status !== "confirmed") {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "Only confirmed appointments can move to in session",
-				})
-			}
-			if (isLegacyCommissionHearingAppointment) {
-				if (!isAssignedClient) {
-					throw new ORPCError("FORBIDDEN", {
-						message: "Only the Electronic Notary Administrator can start this hearing",
-					})
-				}
-			} else {
-				// Only the assigned ENP may transition confirmed → in_session.
-				// Clients can join only once the notary has opened the session.
-				if (!isAssignedEnp) {
-					throw new ORPCError("FORBIDDEN", {
-						message: "Only the notary can start this meeting",
-					})
-				}
-				const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
-				if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
-				const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
-				if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
-				const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
-				if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
-
-				const { notarialFeePhp } = await this.resolveMeetingPaymentFees(id)
-				if (notarialFeePhp > 0) {
-					if (row.bookingPaymentMethod === "cash") {
-						// Cash bookings are settled in person; no online intent required.
-					} else if (
-						row.bookingPaymentMethod === "online" ||
-						bookingQuoteRequiresOnlinePayment(row.sessionMode)
-					) {
-						const succeeded = await this.findSucceededMeetingPaymentIntent(id)
-						if (!succeeded) {
-							throw new ORPCError("FORBIDDEN", {
-								message:
-									"The client must complete online payment before you can start this meeting",
-							})
-						}
-					}
-				}
-			}
-		} else if (status === "ended") {
-			// Legacy-only compatibility: active commission hearings now use CommissionHearingsService.
-			const isLegacyCommissionHearingAppointment = row.kind === "commission_hearing"
-			const canEnd = isAssignedEnp || (isLegacyCommissionHearingAppointment && isAssignedClient)
-			if (!canEnd) {
-				throw new ORPCError("FORBIDDEN", {
-					message: isLegacyCommissionHearingAppointment
-						? "Only the ENA or applicant can end this hearing"
-						: "Only the assigned ENP can end the session",
-				})
-			}
-			if (row.status !== "in_session") {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "Only an in-session appointment can be ended",
-				})
-			}
-			if (!isLegacyCommissionHearingAppointment) {
-				await this.assertMeetingPaymentCompleteForEnd(id)
-				await this.meetingEnbSigning.assertReadyToEndSession(id)
-			}
-		} else {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Unsupported status transition via this endpoint",
-			})
-		}
-
-		if (status === "cancelled") {
-			const succeeded = await this.findSucceededMeetingPaymentIntent(id)
-			if (succeeded?.status === "succeeded") {
-				await releaseMeetingPaymentCreditAfterEnpCancel({
-					intent: succeeded,
-					cancelledAppointmentId: id,
-					reason: declineReason?.trim() ?? "ENP cancelled appointment",
-				})
-			}
-		}
-
-		const now = new Date()
-		const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
-
-		let nextCanStart = false
-		let nextCanRejoin = false
-		if (status === "confirmed") {
-			nextCanStart = computeCanStart({
-				status: "confirmed",
-				scheduledAt: row.scheduledAt,
-				durationMinutes: row.durationMinutes,
-				now,
-				leadMinutes: lead,
-			})
-		} else if (status === "in_session") {
-			nextCanRejoin = true
-		}
-
-		const [updated] = await db
-			.update(appointments)
-			.set({
-				status,
-				declineReason:
-					status === "declined" || status === "cancelled" ? (declineReason ?? null) : null,
-				confirmedAt: status === "confirmed" ? now : row.confirmedAt,
-				canStart: nextCanStart,
-				canRejoin: status === "cancelled" ? false : nextCanRejoin,
-				updatedAt: now,
-			})
-			.where(eq(appointments.id, id))
-			.returning()
-
-		if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
-
-		if (status === "in_session") {
-			await this.sessions.ensureRoomForAppointment(id)
-		}
-		if (status === "ended" || (status === "cancelled" && row.status === "in_session")) {
-			await this.sessions.endRoomForAppointment(id)
-		}
-		if (status === "ended") {
-			await this.sessions.endRoomForAppointment(id)
-			// Legacy commission-hearing appointment rows never create notarized documents or ENB acts.
-			if (row.kind !== "commission_hearing") {
-				await this.markQuicksignProjectsCompletedWhenMeetingEnds(id, row.enpUserId)
-				this.populateNotarialRegistryOnMeetingEnd(id, row.enpUserId, now)
-			}
-		}
-
-		const shaped = (await this.shapeMany([updated]))[0]!
-
-		if (
-			status === "confirmed" ||
-			status === "declined" ||
-			status === "cancelled" ||
-			status === "in_session" ||
-			status === "ended"
-		) {
-			const payload = { appointmentId: id, status }
-			this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
-			if (row.enpUserId !== row.clientUserId) {
-				this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
-			}
-		}
-
-		if (status === "confirmed" || status === "declined") {
-			const [clientUser] = await db
-				.select({ email: users.email })
-				.from(users)
-				.where(eq(users.id, row.clientUserId))
-				.limit(1)
-			if (clientUser?.email) {
-				const template = status === "confirmed" ? "appointment_confirmed" : "appointment_declined"
-				await this.email.sendTransactional(clientUser.email, template, {
-					appointmentTitle: row.title,
-					scheduledAt: row.scheduledAt.toISOString(),
-					enpName: shaped.enpName,
-					declineReason: status === "declined" ? (declineReason ?? "") : "",
-				})
-			}
-		}
-
-		return shaped
-	}
-
-	private async assertAppointmentParticipantAccess(
-		ctx: QlegalSessionContext,
-		row: typeof appointments.$inferSelect
-	) {
-		if (ctx.userId === row.enpUserId || ctx.userId === row.clientUserId) return
-		if (await isSessionRoomGuestForAppointment(row.id, ctx.userId)) return
-		throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
-	}
-
-	private assertAppointmentAccess(
-		ctx: QlegalSessionContext,
-		row: typeof appointments.$inferSelect
-	) {
-		// Authorize by ownership first; role hydration can be temporarily stale ("none")
-		// when session context is reconstructed in edge onboarding/auth flows.
-		const ok = ctx.userId === row.enpUserId || ctx.userId === row.clientUserId
-		if (!ok) {
-			throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
-		}
-	}
-
-	private async assertValidBookingInvite(enpUserId: string, plaintext: string) {
-		const hash = sha256Hex(plaintext)
-		const [row] = await db
-			.select({
-				hash: enpProfiles.bookingInviteTokenHash,
-				expiresAt: enpProfiles.bookingInviteExpiresAt,
-			})
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, enpUserId))
-			.limit(1)
-
-		const stored = row?.hash
-		const exp = row?.expiresAt
-		if (!stored || !exp || exp.getTime() < Date.now()) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "This ENP does not have an active booking invite",
-			})
-		}
-		const a = Buffer.from(stored, "hex")
-		const b = Buffer.from(hash, "hex")
-		if (a.length !== b.length || !timingSafeEqual(a, b)) {
-			throw new ORPCError("BAD_REQUEST", { message: "Invalid booking invite token" })
-		}
-	}
-
-	private async resolveSubOrgIdsForEnp(
-		ctx: QlegalSessionContext,
-		enpUserId: string
-	): Promise<string[]> {
-		if (ctx.subOrgIds?.length) return ctx.subOrgIds
-		const [enp] = await db
-			.select({ subOrgId: enpProfiles.subOrgId })
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, enpUserId))
-			.limit(1)
-		return enp ? [enp.subOrgId] : []
-	}
-
-	/**
-	 * Review uploads live in the client sub-org; DocOnChain provisioning reads from the ENP tenant.
-	 * Copy linked meeting documents into the ENP sub-org when needed and repoint appointment rows.
-	 */
-	private async ensureMeetingDocumentInEnpTenant(args: {
-		appointmentId: string
-		enpUserId: string
-		fileObjectId: string
-		displayName: string
-	}): Promise<string> {
-		const [enp] = await db
-			.select({ subOrgId: enpProfiles.subOrgId })
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, args.enpUserId))
-			.limit(1)
-		if (!enp?.subOrgId) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "ENP has no organization context for document access",
-			})
-		}
-
-		const [inTenant] = await db
-			.select({ id: fileObjects.id })
-			.from(fileObjects)
-			.where(
-				and(
-					eq(fileObjects.id, args.fileObjectId),
-					eq(fileObjects.subOrgId, enp.subOrgId),
-					isNull(fileObjects.deletedAt)
-				)
-			)
-			.limit(1)
-		if (inTenant) return args.fileObjectId
-
-		const [linked] = await db
-			.select({ appointmentId: appointmentDocuments.appointmentId })
-			.from(appointmentDocuments)
-			.innerJoin(appointments, eq(appointments.id, appointmentDocuments.appointmentId))
-			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, args.appointmentId),
-					eq(appointmentDocuments.fileObjectId, args.fileObjectId),
-					eq(appointments.enpUserId, args.enpUserId)
-				)
-			)
-			.limit(1)
-		if (!linked) {
-			throw new ORPCError("NOT_FOUND", {
-				message: "Document is not linked to this appointment",
-			})
-		}
-
-		const { fileObjectId: copiedId } = await this.files.copyReviewAttachmentToMeetingDocument({
-			sourceFileId: args.fileObjectId,
-			enpUserId: args.enpUserId,
-			subOrgId: enp.subOrgId,
-			displayName: args.displayName,
-		})
-
-		const now = new Date()
-		await db
-			.update(appointmentDocuments)
-			.set({ fileObjectId: copiedId })
-			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, args.appointmentId),
-					eq(appointmentDocuments.fileObjectId, args.fileObjectId)
-				)
-			)
-		await db
-			.update(quicksignProjects)
-			.set({ documentFileObjectId: copiedId, updatedAt: now })
-			.where(
-				and(
-					eq(quicksignProjects.enpUserId, args.enpUserId),
-					eq(quicksignProjects.documentFileObjectId, args.fileObjectId)
-				)
-			)
-
-		this.log.debug(
-			`Copied meeting document to ENP tenant appointment=${args.appointmentId} ${args.fileObjectId.slice(0, 8)}→${copiedId.slice(0, 8)}`
-		)
-		return copiedId
-	}
-
-	/**
-	 * Mint DocOnChain token for the uploading ENP email, create project from PDF, persist uuid on quicksign_projects.
-	 * `appointment_id` is left null so multiple meeting instruments per appointment are allowed (unique is per appointment on that column).
-	 */
-	private async ensureDoconchainProjectForMeetingDocument(args: {
-		appointmentId: string
-		enpUserId: string
-		ctx: QlegalSessionContext
-		sessionMode: "remote" | "in_person" | "hybrid"
-		fileObjectId: string
-		documentName: string
-		documentType: string
-		notarizationType: MeetingNotarizationType
-		feePhp?: number
-		documentPassword?: string
-	}): Promise<string> {
-		const fileObjectId = await this.ensureMeetingDocumentInEnpTenant({
-			appointmentId: args.appointmentId,
-			enpUserId: args.enpUserId,
-			fileObjectId: args.fileObjectId,
-			displayName: args.documentName,
-		})
-
-		const [existingQs] = await db
-			.select({
-				id: quicksignProjects.id,
-				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
-				signingMode: quicksignProjects.signingMode,
-				documentPassword: quicksignProjects.documentPassword,
-			})
-			.from(quicksignProjects)
-			.where(
-				and(
-					eq(quicksignProjects.enpUserId, args.enpUserId),
-					eq(quicksignProjects.documentFileObjectId, fileObjectId)
-				)
-			)
-			.limit(1)
-
-		if (existingQs?.doconchainProjectUuid?.trim()) {
-			return fileObjectId
-		}
-
-		const [linkedReview] = await db
-			.select({ signingMode: documentReviewRequests.signingMode })
-			.from(documentReviewRequests)
-			.where(eq(documentReviewRequests.approvedAppointmentId, args.appointmentId))
-			.limit(1)
-
-		const signingMode = resolveQuicksignSigningModeFromReview(
-			existingQs?.signingMode ?? linkedReview?.signingMode ?? null,
-			args.notarizationType
-		)
-		const isPreSigned = signingMode === "pre_signed"
-
-		const subOrgIds = await this.resolveSubOrgIdsForEnp(args.ctx, args.enpUserId)
-
-		try {
-			let uuid = existingQs?.doconchainProjectUuid?.trim()
-			let documentPassword = existingQs?.documentPassword?.trim() || null
-			if (!uuid) {
-				const created = await createDoconchainProjectWithEnbStamp(
-					this.registry,
-					this.doconchainProvision,
-					{
-						enpUserId: args.enpUserId,
-						subOrgIds,
-						sessionMode: args.sessionMode,
-						fileObjectId,
-						documentName: args.documentName,
-						logContext: "meeting.upload",
-						stampLayout: isPreSigned ? "presigned" : "live",
-						signingMode: isPreSigned ? "pre_signed" : "live",
-						appointmentId: args.appointmentId,
-						creatorAsViewer: false,
-						documentPassword: args.documentPassword ?? existingQs?.documentPassword ?? undefined,
-					}
-				)
-				uuid = created.uuid
-				documentPassword = created.documentPassword
-			}
-
-			const now = new Date()
-			const qsDescription = meetingQuickSignDescription(args.documentType, args.feePhp)
-			if (existingQs) {
-				const [updated] = await db
-					.update(quicksignProjects)
-					.set({
-						doconchainProjectUuid: uuid,
-						documentPassword: documentPassword ?? existingQs.documentPassword,
-						title: args.documentName,
-						description: qsDescription,
-						signingMode,
-						status: "draft",
-						plotCompletedAt: null,
-						updatedAt: now,
-					})
-					.where(
-						and(
-							eq(quicksignProjects.id, existingQs.id),
-							isNull(quicksignProjects.doconchainProjectUuid)
-						)
-					)
-					.returning()
-				if (!updated) {
-					return fileObjectId
-				}
-				return fileObjectId
-			}
-
-			await db.insert(quicksignProjects).values({
-				enpUserId: args.enpUserId,
-				documentFileObjectId: fileObjectId,
-				title: args.documentName,
-				description: qsDescription,
-				status: "draft",
-				signingMode,
-				doconchainProjectUuid: uuid,
-				documentPassword,
-				plotCompletedAt: null,
-				appointmentId: null,
-				expiresAt: new Date(now.getTime() + 14 * 86400000),
-				createdAt: now,
-				updatedAt: now,
-			})
-			return fileObjectId
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.error(`meeting DocOnChain project failed file=${fileObjectId}: ${msg}`)
-			throw new ORPCError("BAD_REQUEST", {
-				message: `Could not create DocOnChain project: ${msg.slice(0, 280)}`,
-			})
-		}
-	}
-
-	private async assertEnpInSessionForMeetingDocument(
-		ctx: QlegalSessionContext,
-		appointmentId: string
-	): Promise<typeof appointments.$inferSelect> {
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		if (row.enpUserId !== ctx.userId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the ENP for this appointment may manage session documents",
-			})
-		}
-		if (row.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Documents can only be changed while the meeting is in session",
-			})
-		}
-		return row
-	}
-
-	private async assertEnpMeetingDocumentFile(enpUserId: string, fileId: string) {
-		const [file] = await db
-			.select({ id: fileObjects.id })
-			.from(fileObjects)
-			.where(
-				and(
-					eq(fileObjects.id, fileId),
-					eq(fileObjects.ownerUserId, enpUserId),
-					eq(fileObjects.purpose, "appointment_attachment"),
-					isNull(fileObjects.deletedAt)
-				)
-			)
-			.limit(1)
-		if (!file) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "File is missing, not owned by you, or not marked as an appointment attachment",
-			})
-		}
-	}
-
-	private async hasBookingAttachments(appointmentId: string): Promise<boolean> {
-		const [row] = await db
-			.select({ total: count() })
-			.from(appointmentDocuments)
-			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
-			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointmentId),
-					eq(fileObjects.purpose, "appointment_attachment"),
-					isNull(fileObjects.deletedAt)
-				)
-			)
-		return Number(row?.total ?? 0) > 0
-	}
-
-	private async assertAppointmentFiles(clientUserId: string, fileIds: string[]) {
-		const rows = await db
-			.select({ id: fileObjects.id })
-			.from(fileObjects)
-			.where(
-				and(
-					inArray(fileObjects.id, fileIds),
-					eq(fileObjects.ownerUserId, clientUserId),
-					eq(fileObjects.purpose, "appointment_attachment"),
-					isNull(fileObjects.deletedAt)
-				)
-			)
-		if (rows.length !== fileIds.length) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"One or more files are missing, not owned by you, or not marked as appointment attachments",
-			})
-		}
-	}
-
-	private async shapeMany(rows: (typeof appointments.$inferSelect)[]): Promise<Appointment[]> {
-		if (!rows.length) return []
-
-		const userIds = [...new Set(rows.flatMap(r => [r.clientUserId, r.enpUserId]))]
-		const names = await this.loadDisplayNames(userIds)
-
-		const ids = rows.map(r => r.id)
-		const counts =
-			ids.length === 0
-				? []
-				: await db
-						.select({
-							appointmentId: appointmentDocuments.appointmentId,
-							n: count(appointmentDocuments.fileObjectId),
-						})
-						.from(appointmentDocuments)
-						.where(inArray(appointmentDocuments.appointmentId, ids))
-						.groupBy(appointmentDocuments.appointmentId)
-
-		const countMap = new Map(counts.map(c => [c.appointmentId, c.n]))
-
-		const feeTotals =
-			ids.length === 0
-				? []
-				: await db
-						.select({
-							appointmentId: appointmentDocuments.appointmentId,
-							total: sql<number>`coalesce(sum(${appointmentDocuments.feePhp}), 0)`,
-						})
-						.from(appointmentDocuments)
-						.where(inArray(appointmentDocuments.appointmentId, ids))
-						.groupBy(appointmentDocuments.appointmentId)
-
-		const feeTotalMap = new Map(
-			feeTotals.map(row => [row.appointmentId, Math.max(0, Math.floor(Number(row.total) || 0))])
-		)
-
-		const refundStatusMap = await this.loadLatestRefundRequestStatusByAppointmentId(ids)
-		const releasedCreditMap = await loadReleasedPaymentCreditsByAppointmentIds(ids)
-		const appliedSavedCreditMap = await loadAppliedSavedPaymentCreditsByAppointmentIds(ids)
-
-		const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
-		const now = new Date()
-
-		return rows.map(row => {
-			const clientName = names.get(row.clientUserId) ?? "Client"
-			const enpName = names.get(row.enpUserId) ?? "ENP"
-			const canStart = computeCanStart({
-				status: row.status,
-				scheduledAt: row.scheduledAt,
-				durationMinutes: row.durationMinutes,
-				now,
-				leadMinutes: lead,
-			})
-			return {
-				id: row.id,
-				clientId: row.clientUserId,
-				clientName,
-				enpId: row.enpUserId,
-				enpName,
-				title: row.title,
-				description: row.description,
-				status: row.status,
-				scheduledAt: row.scheduledAt.toISOString(),
-				durationMinutes: row.durationMinutes,
-				location: row.location,
-				isVirtual: row.sessionMode === "remote",
-				meetingUrl: row.meetingUrl,
-				notes: row.notes,
-				notarizationType: row.notarizationType,
-				sessionMode: row.sessionMode,
-				kind: row.kind,
-				declineReason: row.declineReason,
-				quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
-				quoteNotes: row.quoteNotes,
-				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,
-				bookingPaymentMethod: row.bookingPaymentMethod ?? null,
-				confirmedAt: row.confirmedAt?.toISOString() ?? null,
-				documentsCount: countMap.get(row.id) ?? 0,
-				canStart,
-				canRejoin: computeCanRejoin(row.status),
-				enbSigningStatus: row.enbSigningStatus,
-				enbSigningStartedAt: row.enbSigningStartedAt?.toISOString() ?? null,
-				enbSigningCompletedAt: row.enbSigningCompletedAt?.toISOString() ?? null,
-				refundRequestStatus: refundStatusMap.get(row.id) ?? null,
-				releasedPaymentCredit: releasedCreditMap.get(row.id) ?? null,
-				appliedSavedPaymentCredit: appliedSavedCreditMap.get(row.id) ?? null,
-				createdAt: row.createdAt,
-				updatedAt: row.updatedAt,
-			}
-		})
-	}
-
-	private async loadLatestRefundRequestStatusByAppointmentId(
-		appointmentIds: string[]
-	): Promise<Map<string, (typeof paymentRefundRequests.$inferSelect)["status"]>> {
-		if (!appointmentIds.length) return new Map()
-
-		const rows = await db
-			.select({
-				appointmentId: paymentRefundRequests.appointmentId,
-				status: paymentRefundRequests.status,
-			})
-			.from(paymentRefundRequests)
-			.where(
-				and(
-					inArray(paymentRefundRequests.appointmentId, appointmentIds),
-					isNotNull(paymentRefundRequests.appointmentId)
-				)
-			)
-			.orderBy(desc(paymentRefundRequests.createdAt))
-
-		const map = new Map<string, (typeof paymentRefundRequests.$inferSelect)["status"]>()
-		for (const row of rows) {
-			if (!row.appointmentId || map.has(row.appointmentId)) continue
-			map.set(row.appointmentId, row.status)
-		}
-		return map
-	}
-
-	private async loadDisplayNames(userIds: string[]): Promise<Map<string, string>> {
-		const map = new Map<string, string>()
-		const [cRows, eRows, uRows] = await Promise.all([
-			db
-				.select({
-					userId: clientProfiles.userId,
-					firstName: clientProfiles.firstName,
-					lastName: clientProfiles.lastName,
-				})
-				.from(clientProfiles)
-				.where(inArray(clientProfiles.userId, userIds)),
-			db
-				.select({
-					userId: enpProfiles.userId,
-					prefix: enpProfiles.prefix,
-					firstName: enpProfiles.firstName,
-					lastName: enpProfiles.lastName,
-					suffix: enpProfiles.suffix,
-				})
-				.from(enpProfiles)
-				.where(inArray(enpProfiles.userId, userIds)),
-			db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds)),
-		])
-
-		for (const c of cRows) {
-			map.set(c.userId, `${c.firstName} ${c.lastName}`.trim())
-		}
-		for (const e of eRows) {
-			map.set(e.userId, formatEnpName(e))
-		}
-		for (const u of uRows) {
-			if (!map.has(u.id) && u.name) map.set(u.id, u.name)
-		}
-		for (const id of userIds) {
-			if (!map.has(id)) map.set(id, "User")
-		}
-		return map
-	}
+  private readonly log = new Logger(AppointmentsService.name)
+  private readonly meetingPaymentBackgroundSyncInFlight = new Set<string>()
+
+  constructor(
+    @Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
+    private readonly events: EventsService,
+    private readonly registry: RegistryService,
+    private readonly files: FilesService,
+    private readonly enpDocTypes: EnpDocumentTypesService,
+    private readonly doconchainProvision: DoconchainProjectProvisionService,
+    private readonly hitpay: HitpayService,
+    private readonly tlpe: TlpeService,
+    private readonly visaSrc: VisaSrcService,
+    private readonly paymentRefunds: PaymentRefundService,
+    @Inject(forwardRef(() => getSessionsService()))
+    private readonly sessions: SessionsService,
+    @Inject(forwardRef(() => getMeetingEnbSigningService()))
+    private readonly meetingEnbSigning: InstanceType<ReturnType<typeof getMeetingEnbSigningService>>
+  ) { }
+
+  /** Mark QuickSign rows completed when every assigned signer has signed (principal Signed page). */
+  private async markQuicksignProjectsCompletedWhenMeetingEnds(
+    appointmentId: string,
+    enpUserId: string
+  ): Promise<void> {
+    const docRows = await db
+      .select({ fileObjectId: appointmentDocuments.fileObjectId })
+      .from(appointmentDocuments)
+      .where(eq(appointmentDocuments.appointmentId, appointmentId))
+
+    const now = new Date()
+    for (const doc of docRows) {
+      const sigRows = await db
+        .select({ status: meetingSignatureRequests.status })
+        .from(meetingSignatureRequests)
+        .where(
+          and(
+            eq(meetingSignatureRequests.appointmentId, appointmentId),
+            eq(meetingSignatureRequests.documentFileObjectId, doc.fileObjectId)
+          )
+        )
+      if (!sigRows.length) continue
+      if (!sigRows.every(r => r.status === "signed")) continue
+
+      await db
+        .update(quicksignProjects)
+        .set({ status: "completed", completedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(quicksignProjects.enpUserId, enpUserId),
+            eq(quicksignProjects.documentFileObjectId, doc.fileObjectId),
+            ne(quicksignProjects.status, "completed")
+          )
+        )
+    }
+  }
+
+  /** Populate notarial registry from DocOnChain project details (end session only). */
+  private populateNotarialRegistryOnMeetingEnd(
+    appointmentId: string,
+    enpUserId: string,
+    meetingEndedAt: Date
+  ): void {
+    const run = async (label: string) => {
+      try {
+        const { created, skipped } = await this.registry.syncActsFromEndedMeeting({
+          appointmentId,
+          enpUserId,
+          meetingEndedAt,
+          allowWhenMeetingSignaturesComplete: true,
+        })
+        if (created > 0) {
+          this.log.log(
+            `Registry populate (${label}): ${created} act(s) for meeting ${appointmentId} (${skipped} skipped)`
+          )
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e)
+        this.log.warn(
+          `Registry populate (${label}) after meeting ${appointmentId}: ${msg.slice(0, 400)}`
+        )
+      }
+    }
+
+    void run("immediate")
+    // DocOnChain may flip project to COMPLETED seconds after the last signature.
+    void (async () => {
+      await new Promise(resolve => setTimeout(resolve, 15_000))
+      await run("+15s")
+    })()
+  }
+
+  /**
+   * IEN document-review QuickSign has no video "end session" step. End the linked appointment
+   * once ENB signing completes so registry acts are finalized for the notarial book.
+   */
+  async completeIenQuicksignAppointmentForNotarialBook(
+    appointmentId: string,
+    enpUserId: string
+  ): Promise<boolean> {
+    const [row] = await db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row || row.enpUserId !== enpUserId) return false
+    if (row.kind !== "quicksign" || row.sessionMode !== "in_person") return false
+
+    const now = new Date()
+
+    if (row.status === "ended") {
+      this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
+      return true
+    }
+
+    if (row.status !== "in_session") return false
+
+    if (row.enbSigningStatus !== "completed") {
+      this.log.debug(
+        `IEN QuickSign appointment ${appointmentId}: defer end until ENB signing completes`
+      )
+      return false
+    }
+
+    const [updated] = await db
+      .update(appointments)
+      .set({
+        status: "ended",
+        canStart: false,
+        canRejoin: false,
+        updatedAt: now,
+      })
+      .where(eq(appointments.id, appointmentId))
+      .returning()
+
+    if (!updated) return false
+
+    await this.sessions.endRoomForAppointment(appointmentId)
+    await this.markQuicksignProjectsCompletedWhenMeetingEnds(appointmentId, enpUserId)
+    this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
+
+    const payload = { appointmentId, status: "ended" as const }
+    this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
+    if (row.enpUserId !== row.clientUserId) {
+      this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
+    }
+
+    this.log.log(
+      `IEN QuickSign appointment ${appointmentId} ended for notarial book (document-review path)`
+    )
+    return true
+  }
+
+  /** Backfill IEN review QuickSign rows that finished ENB but stayed in_session, or lack registry acts. */
+  async repairCompletedIenQuicksignAppointmentsForEnp(enpUserId: string): Promise<void> {
+    const candidates = await db
+      .selectDistinct({ appointmentId: appointments.id })
+      .from(appointments)
+      .innerJoin(quicksignProjects, eq(quicksignProjects.appointmentId, appointments.id))
+      .where(
+        and(
+          eq(appointments.enpUserId, enpUserId),
+          eq(appointments.kind, "quicksign"),
+          eq(appointments.sessionMode, "in_person"),
+          inArray(appointments.status, ["in_session", "ended"])
+        )
+      )
+
+    for (const row of candidates) {
+      try {
+        const docs = await db
+          .select({ fileObjectId: appointmentDocuments.fileObjectId })
+          .from(appointmentDocuments)
+          .where(eq(appointmentDocuments.appointmentId, row.appointmentId))
+
+        const projects = await db
+          .select({ status: quicksignProjects.status })
+          .from(quicksignProjects)
+          .where(eq(quicksignProjects.appointmentId, row.appointmentId))
+
+        const allProjectsCompleted =
+          projects.length > 0 && projects.every(p => p.status === "completed")
+        const [apt] = await db
+          .select({ enbSigningStatus: appointments.enbSigningStatus, status: appointments.status })
+          .from(appointments)
+          .where(eq(appointments.id, row.appointmentId))
+          .limit(1)
+
+        if (!apt) continue
+        const enbCompleted = apt.enbSigningStatus === "completed"
+        if (!allProjectsCompleted && !enbCompleted) continue
+
+        let missingActs = false
+        for (const doc of docs) {
+          if (!doc.fileObjectId) continue
+          const marker = `qlegal-file:${doc.fileObjectId}`
+          const [act] = await db
+            .select({ id: registryActs.id })
+            .from(registryActs)
+            .where(
+              and(
+                eq(registryActs.appointmentId, row.appointmentId),
+                like(registryActs.description, `%${marker}%`)
+              )
+            )
+            .limit(1)
+          if (!act) {
+            missingActs = true
+            break
+          }
+        }
+
+        if (missingActs) {
+          this.populateNotarialRegistryOnMeetingEnd(row.appointmentId, enpUserId, new Date())
+        }
+
+        if (enbCompleted && apt.status === "in_session") {
+          await this.completeIenQuicksignAppointmentForNotarialBook(row.appointmentId, enpUserId)
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e)
+        this.log.warn(
+          `IEN QuickSign repair for appointment ${row.appointmentId}: ${msg.slice(0, 200)}`
+        )
+      }
+    }
+  }
+
+  async searchDirectory(input: DirectorySearchInput): Promise<NotaryDirectoryEntry[]> {
+    const conditions = [
+      eq(enpProfiles.certificateStatus, "certified"),
+      isNull(users.deletedAt),
+    ] as const
+
+    const extra: ReturnType<typeof and>[] = []
+    if (input.city?.trim()) {
+      extra.push(ilike(enpProfiles.cityProvince, `%${input.city.trim()}%`))
+    }
+    if (input.maxBaseFee !== undefined) {
+      extra.push(lte(enpProfiles.directoryBaseFeePhp, input.maxBaseFee))
+    }
+    if (input.notarizationType) {
+      const t = input.notarizationType.replace(/'/g, "''")
+      extra.push(
+        sql.raw(
+          `(cardinality(enp_profiles.directory_specializations) = 0 OR enp_profiles.directory_specializations @> ARRAY['${t}']::text[])`
+        )
+      )
+    }
+    if (input.sessionMode) {
+      const m = input.sessionMode.replace(/'/g, "''")
+      extra.push(sql.raw(`(enp_profiles.directory_offered_modes @> ARRAY['${m}']::text[])`))
+    }
+
+    const whereClause = extra.length ? and(...conditions, ...extra) : and(...conditions)
+
+    const rows = await db
+      .select({
+        userId: enpProfiles.userId,
+        firstName: enpProfiles.firstName,
+        lastName: enpProfiles.lastName,
+        email: users.email,
+        cityProvince: enpProfiles.cityProvince,
+        specializations: enpProfiles.directorySpecializations,
+        baseFee: enpProfiles.directoryBaseFeePhp,
+        modes: enpProfiles.directoryOfferedModes,
+      })
+      .from(enpProfiles)
+      .innerJoin(users, eq(users.id, enpProfiles.userId))
+      .where(whereClause)
+
+    return rows.map(r => {
+      const [city, province = ""] = splitCityProvince(r.cityProvince)
+      return {
+        id: r.userId,
+        firstName: r.firstName,
+        lastName: r.lastName,
+        email: r.email,
+        city,
+        province,
+        specializations: (r.specializations ?? []) as NotaryDirectoryEntry["specializations"],
+        baseFee: r.baseFee,
+        availableModes: (r.modes ?? []) as NotaryDirectoryEntry["availableModes"],
+        rating: 4.9,
+        reviewCount: 0,
+      }
+    })
+  }
+
+  async resolveBookingInvite(token: string): Promise<ResolvedBookingInvite> {
+    const hash = sha256Hex(token)
+    const [row] = await db
+      .select({
+        userId: enpProfiles.userId,
+        firstName: enpProfiles.firstName,
+        lastName: enpProfiles.lastName,
+        email: users.email,
+        cityProvince: enpProfiles.cityProvince,
+        expiresAt: enpProfiles.bookingInviteExpiresAt,
+      })
+      .from(enpProfiles)
+      .innerJoin(users, eq(users.id, enpProfiles.userId))
+      .where(
+        and(
+          eq(enpProfiles.bookingInviteTokenHash, hash),
+          eq(enpProfiles.certificateStatus, "certified"),
+          isNull(users.deletedAt)
+        )
+      )
+      .limit(1)
+
+    if (!row?.expiresAt || row.expiresAt.getTime() < Date.now()) {
+      throw new ORPCError("NOT_FOUND", { message: "Invalid or expired invite" })
+    }
+
+    const [city, province = ""] = splitCityProvince(row.cityProvince)
+    return {
+      enpId: row.userId,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      email: row.email,
+      city,
+      province,
+    }
+  }
+
+  async rotateBookingInvite(
+    ctx: QlegalSessionContext
+  ): Promise<{ token: string; expiresAt: string }> {
+    if (ctx.role !== "enp") {
+      throw new ORPCError("FORBIDDEN", { message: "Only ENPs can create booking invite links" })
+    }
+    const [enp] = await db
+      .select()
+      .from(enpProfiles)
+      .where(eq(enpProfiles.userId, ctx.userId))
+      .limit(1)
+    if (!enp) throw new ORPCError("FORBIDDEN", { message: "ENP profile required" })
+
+    const token = randomBytes(24).toString("base64url")
+    const hash = sha256Hex(token)
+    const expiresAt = new Date(Date.now() + 7 * 86400_000)
+
+    await db
+      .update(enpProfiles)
+      .set({
+        bookingInviteTokenHash: hash,
+        bookingInviteExpiresAt: expiresAt,
+        updatedAt: new Date(),
+      })
+      .where(eq(enpProfiles.userId, ctx.userId))
+
+    return { token, expiresAt: expiresAt.toISOString() }
+  }
+
+  private appointmentsScopeWhere(ctx: QlegalSessionContext) {
+    if (ctx.role === "enp") return eq(appointments.enpUserId, ctx.userId)
+    if (ctx.role === "client") return eq(appointments.clientUserId, ctx.userId)
+    return or(eq(appointments.enpUserId, ctx.userId), eq(appointments.clientUserId, ctx.userId))!
+  }
+
+  /** Hide unpaid document-review checkout appointments; show them once quote payment confirms. */
+  private excludeDocumentReviewStagingAppointments() {
+    const stagingQuoteAppointmentIds = db
+      .select({ id: documentReviewRequests.quoteAppointmentId })
+      .from(documentReviewRequests)
+      .where(isNotNull(documentReviewRequests.quoteAppointmentId))
+
+    return or(
+      notInArray(appointments.id, stagingQuoteAppointmentIds),
+      ne(appointments.status, "quote_sent")
+    )!
+  }
+
+  private appointmentsListWhere(ctx: QlegalSessionContext, input: ListAppointmentsInput) {
+    const scopeWhere = this.appointmentsScopeWhere(ctx)
+    const hideQuoteSentFromDefaultClientList = ctx.role === "client" && !input.status
+    const visibilityWhere = and(
+      scopeWhere,
+      this.excludeDocumentReviewStagingAppointments(),
+      hideQuoteSentFromDefaultClientList ? ne(appointments.status, "quote_sent") : undefined
+    )
+    return input.status
+      ? and(visibilityWhere, eq(appointments.status, input.status))
+      : visibilityWhere
+  }
+
+  private async countAppointmentsByStatus(
+    scopeWhere: ReturnType<AppointmentsService["appointmentsScopeWhere"]>,
+    ctx: QlegalSessionContext
+  ): Promise<AppointmentStatusCounts> {
+    const visibilityWhere = and(
+      scopeWhere,
+      this.excludeDocumentReviewStagingAppointments(),
+      ctx.role === "client" ? ne(appointments.status, "quote_sent") : undefined
+    )
+    const grouped = await db
+      .select({
+        status: appointments.status,
+        total: count(),
+      })
+      .from(appointments)
+      .where(visibilityWhere)
+      .groupBy(appointments.status)
+
+    const counts: AppointmentStatusCounts = {
+      all: 0,
+      pending: 0,
+      quote_sent: 0,
+      confirmed: 0,
+      in_session: 0,
+      ended: 0,
+      declined: 0,
+      cancelled: 0,
+    }
+    for (const row of grouped) {
+      const n = Number(row.total)
+      counts[row.status] = n
+      counts.all += n
+    }
+    return counts
+  }
+
+  async list(
+    ctx: QlegalSessionContext | null,
+    input: ListAppointmentsInput = { page: 1, limit: 10 }
+  ): Promise<AppointmentListResponse> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const page = input.page ?? 1
+    const limit = input.limit ?? 10
+    const offset = (page - 1) * limit
+    const listWhere = this.appointmentsListWhere(ctx, input)
+
+    const [rows, totalRow, statusCounts] = await Promise.all([
+      db
+        .select()
+        .from(appointments)
+        .where(listWhere)
+        .orderBy(desc(appointments.createdAt))
+        .limit(limit)
+        .offset(offset),
+      db.select({ total: count() }).from(appointments).where(listWhere),
+      this.countAppointmentsByStatus(this.appointmentsScopeWhere(ctx), ctx),
+    ])
+
+    const total = Number(totalRow[0]?.total ?? 0)
+    const items = await this.shapeMany(rows)
+    const savedPaymentCredit =
+      ctx.role === "client" ? await loadClientSavedPaymentCredit(ctx.userId) : null
+    const includeDocumentTypeOverview = await this.isEnpActor(ctx)
+    const documentTypeOverview = includeDocumentTypeOverview
+      ? await this.buildDocumentTypeOverview(ctx)
+      : undefined
+
+    return {
+      items,
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages: total > 0 ? Math.ceil(total / limit) : 0,
+      },
+      statusCounts,
+      ...(savedPaymentCredit ? { savedPaymentCredit } : {}),
+      ...(includeDocumentTypeOverview ? { documentTypeOverview } : {}),
+    }
+  }
+
+  async listPendingPrincipalIenQuicksign(
+    ctx: QlegalSessionContext | null
+  ): Promise<ListPendingPrincipalIenQuicksignResponse> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const pendingRows = await db
+      .select({
+        appointmentId: meetingSignatureRequests.appointmentId,
+        documentFileId: meetingSignatureRequests.documentFileObjectId,
+        signerRole: meetingSignatureRequests.signerRole,
+        signingOrder: meetingSignatureRequests.signingOrder,
+        aptTitle: appointments.title,
+        aptStatus: appointments.status,
+        scheduledAt: appointments.scheduledAt,
+        enpUserId: appointments.enpUserId,
+        projectTitle: quicksignProjects.title,
+      })
+      .from(meetingSignatureRequests)
+      .innerJoin(appointments, eq(meetingSignatureRequests.appointmentId, appointments.id))
+      .leftJoin(
+        quicksignProjects,
+        and(
+          eq(quicksignProjects.appointmentId, appointments.id),
+          eq(quicksignProjects.documentFileObjectId, meetingSignatureRequests.documentFileObjectId)
+        )
+      )
+      .where(
+        and(
+          eq(meetingSignatureRequests.signerUserId, ctx.userId),
+          eq(meetingSignatureRequests.status, "pending"),
+          inArray(meetingSignatureRequests.signerRole, ["principal", "witness"]),
+          eq(appointments.kind, "quicksign"),
+          eq(appointments.sessionMode, "in_person"),
+          inArray(appointments.status, ["in_session", "confirmed"])
+        )
+      )
+      .orderBy(desc(appointments.scheduledAt))
+
+    if (!pendingRows.length) return { items: [] }
+
+    const appointmentIds = [...new Set(pendingRows.map(r => r.appointmentId))]
+    const enpIds = [...new Set(pendingRows.map(r => r.enpUserId))]
+
+    const [allSigRows, enpNames] = await Promise.all([
+      db
+        .select({
+          appointmentId: meetingSignatureRequests.appointmentId,
+          documentFileId: meetingSignatureRequests.documentFileObjectId,
+          signerUserId: meetingSignatureRequests.signerUserId,
+          signingOrder: meetingSignatureRequests.signingOrder,
+          status: meetingSignatureRequests.status,
+        })
+        .from(meetingSignatureRequests)
+        .where(
+          and(
+            inArray(meetingSignatureRequests.appointmentId, appointmentIds),
+            inArray(meetingSignatureRequests.documentFileObjectId, [
+              ...new Set(pendingRows.map(r => r.documentFileId)),
+            ])
+          )
+        ),
+      this.loadDisplayNames(enpIds),
+    ])
+
+    const sigByDoc = new Map<string, typeof allSigRows>()
+    for (const row of allSigRows) {
+      const key = `${row.appointmentId}:${row.documentFileId}`
+      const bucket = sigByDoc.get(key) ?? []
+      bucket.push(row)
+      sigByDoc.set(key, bucket)
+    }
+
+    function canSignNow(appointmentId: string, documentFileId: string, userId: string): boolean {
+      const rows = sigByDoc.get(`${appointmentId}:${documentFileId}`) ?? []
+      const mine = rows.find(r => r.signerUserId === userId && r.status === "pending")
+      if (!mine) return false
+      return !rows.some(r => r.signingOrder < mine.signingOrder && r.status !== "signed")
+    }
+
+    const seen = new Set<string>()
+    const items: ListPendingPrincipalIenQuicksignResponse["items"] = []
+
+    for (const row of pendingRows) {
+      const key = `${row.appointmentId}:${row.documentFileId}:${row.signerRole}`
+      if (seen.has(key)) continue
+      seen.add(key)
+
+      items.push({
+        appointmentId: row.appointmentId,
+        documentFileId: row.documentFileId,
+        documentTitle: row.projectTitle?.trim() || row.aptTitle,
+        enpName: enpNames.get(row.enpUserId) ?? "Notary",
+        scheduledAt: dateToIsoOrEpoch(row.scheduledAt),
+        signerRole: row.signerRole as "principal" | "witness",
+        canSignNow: canSignNow(row.appointmentId, row.documentFileId, ctx.userId),
+        appointmentStatus: row.aptStatus,
+      })
+    }
+
+    return { items }
+  }
+
+  async getOne(ctx: QlegalSessionContext | null, id: string): Promise<Appointment> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const [row] = await db.select().from(appointments).where(eq(appointments.id, id)).limit(1)
+    if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${id} not found` })
+
+    await this.assertAppointmentParticipantAccess(ctx, row)
+    return (await this.shapeMany([row]))[0]!
+  }
+
+  async listBookedDocumentTypes(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string
+  ): Promise<AppointmentBookedDocumentType[]> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const [row] = await db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row)
+      throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+    await this.assertAppointmentParticipantAccess(ctx, row)
+
+    return this.loadBookedDocumentTypes(appointmentId)
+  }
+
+  private async loadBookedDocumentTypes(
+    appointmentId: string
+  ): Promise<AppointmentBookedDocumentType[]> {
+    const rows = await db
+      .select({
+        id: enpDocumentTypes.id,
+        name: enpDocumentTypes.name,
+        pricePhpSnapshot: appointmentDocumentTypes.pricePhpSnapshot,
+      })
+      .from(appointmentDocumentTypes)
+      .innerJoin(
+        enpDocumentTypes,
+        eq(enpDocumentTypes.id, appointmentDocumentTypes.enpDocumentTypeId)
+      )
+      .where(eq(appointmentDocumentTypes.appointmentId, appointmentId))
+      .orderBy(enpDocumentTypes.name)
+
+    return rows.map(r => ({
+      id: r.id,
+      name: r.name.trim(),
+      pricePhpSnapshot: Math.floor(r.pricePhpSnapshot),
+    }))
+  }
+
+  async getDocumentTypeOverview(ctx: QlegalSessionContext | null): Promise<EnpDocumentTypeOverview> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+    if (!(await this.isEnpActor(ctx))) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "Only ENPs can view document type overview statistics",
+      })
+    }
+
+    return this.buildDocumentTypeOverview(ctx)
+  }
+
+  private async isEnpActor(ctx: QlegalSessionContext): Promise<boolean> {
+    if (ctx.role === "enp") return true
+    const [enp] = await db
+      .select({ userId: enpProfiles.userId })
+      .from(enpProfiles)
+      .where(eq(enpProfiles.userId, ctx.userId))
+      .limit(1)
+    return Boolean(enp)
+  }
+
+  private async buildDocumentTypeOverview(ctx: QlegalSessionContext): Promise<EnpDocumentTypeOverview> {
+    const rows = await db
+      .select({
+        appointmentId: appointmentDocuments.appointmentId,
+        documentType: appointmentDocuments.documentType,
+        enpDocumentTypeName: enpDocumentTypes.name,
+        appointmentTitle: appointments.title,
+      })
+      .from(appointmentDocuments)
+      .innerJoin(appointments, eq(appointments.id, appointmentDocuments.appointmentId))
+      .innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+      .leftJoin(
+        enpDocumentTypes,
+        eq(enpDocumentTypes.id, appointmentDocuments.enpDocumentTypeId)
+      )
+      .where(
+        and(
+          eq(appointments.enpUserId, ctx.userId),
+          completedAppointmentForOverviewWhere(),
+          inArray(fileObjects.purpose, ["appointment_attachment", "qs_original"]),
+          isNull(fileObjects.deletedAt)
+        )
+      )
+
+    const appointmentIds = [...new Set(rows.map(row => row.appointmentId))]
+    const [reviewTitlesByAppointment, singleBookedTypeByAppointment, enpCustomInstrumentNames] =
+      await Promise.all([
+        this.loadReviewRequestTitlesByAppointment(appointmentIds),
+        this.loadSingleBookedTypeNameByAppointment(appointmentIds),
+        this.loadEnpCustomInstrumentNames(ctx.userId),
+      ])
+
+    const fromAppointments = aggregateDocumentTypeOverview(
+      rows.map(row => ({
+        ...row,
+        reviewRequestTitle: reviewTitlesByAppointment.get(row.appointmentId) ?? null,
+      })),
+      singleBookedTypeByAppointment,
+      enpCustomInstrumentNames
+    )
+
+    const fromReviews = await this.buildDocumentTypeOverviewFromCompletedQuicksignReviews(
+      ctx.userId,
+      enpCustomInstrumentNames
+    )
+
+    return mergeDocumentTypeOverviews(fromAppointments, fromReviews)
+  }
+
+  private async loadEnpCustomInstrumentNames(enpUserId: string): Promise<Set<string>> {
+    const rows = await db
+      .select({ name: enpDocumentTypes.name })
+      .from(enpDocumentTypes)
+      .where(eq(enpDocumentTypes.enpUserId, enpUserId))
+
+    return new Set(
+      rows
+        .map(row => row.name.trim().toLowerCase())
+        .filter(name => name.length > 0 && !isNotarizationActInstrumentLabel(name))
+    )
+  }
+
+  private async buildDocumentTypeOverviewFromCompletedQuicksignReviews(
+    enpUserId: string,
+    enpCustomInstrumentNames: ReadonlySet<string>
+  ): Promise<EnpDocumentTypeOverview> {
+    const rows = await db
+      .select({
+        reviewTitle: documentReviewRequests.title,
+        projectId: quicksignProjects.id,
+      })
+      .from(quicksignProjects)
+      .innerJoin(
+        documentReviewRequestFiles,
+        eq(documentReviewRequestFiles.quicksignProjectId, quicksignProjects.id)
+      )
+      .innerJoin(
+        documentReviewRequests,
+        eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+      )
+      .where(
+        and(
+          eq(documentReviewRequests.enpUserId, enpUserId),
+          eq(documentReviewRequests.status, "approved"),
+          eq(quicksignProjects.status, "completed")
+        )
+      )
+
+    return aggregateDocumentTypeOverview(
+      rows.map(row => ({
+        appointmentId: row.projectId,
+        documentType: row.reviewTitle,
+        enpDocumentTypeName: null,
+        appointmentTitle: row.reviewTitle,
+        reviewRequestTitle: row.reviewTitle,
+      })),
+      new Map(),
+      enpCustomInstrumentNames
+    )
+  }
+
+  private async loadReviewRequestTitlesByAppointment(
+    appointmentIds: string[]
+  ): Promise<Map<string, string>> {
+    if (!appointmentIds.length) return new Map()
+
+    const rows = await db
+      .select({
+        approvedAppointmentId: documentReviewRequests.approvedAppointmentId,
+        quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
+        title: documentReviewRequests.title,
+        updatedAt: documentReviewRequests.updatedAt,
+      })
+      .from(documentReviewRequests)
+      .where(
+        or(
+          inArray(documentReviewRequests.approvedAppointmentId, appointmentIds),
+          inArray(documentReviewRequests.quoteAppointmentId, appointmentIds)
+        )
+      )
+      .orderBy(desc(documentReviewRequests.updatedAt))
+
+    const titlesByAppointment = new Map<string, string>()
+    for (const row of rows) {
+      const title = row.title.trim()
+      if (!title) continue
+      for (const appointmentId of [row.approvedAppointmentId, row.quoteAppointmentId]) {
+        if (!appointmentId || !appointmentIds.includes(appointmentId)) continue
+        if (!titlesByAppointment.has(appointmentId)) {
+          titlesByAppointment.set(appointmentId, title)
+        }
+      }
+    }
+
+    const quicksignRows = await db
+      .select({
+        appointmentId: quicksignProjects.appointmentId,
+        title: documentReviewRequests.title,
+        updatedAt: documentReviewRequests.updatedAt,
+      })
+      .from(quicksignProjects)
+      .innerJoin(
+        documentReviewRequestFiles,
+        eq(documentReviewRequestFiles.quicksignProjectId, quicksignProjects.id)
+      )
+      .innerJoin(
+        documentReviewRequests,
+        eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+      )
+      .where(
+        and(
+          inArray(quicksignProjects.appointmentId, appointmentIds),
+          isNotNull(quicksignProjects.appointmentId)
+        )
+      )
+      .orderBy(desc(documentReviewRequests.updatedAt))
+
+    for (const row of quicksignRows) {
+      const appointmentId = row.appointmentId?.trim()
+      if (!appointmentId || !appointmentIds.includes(appointmentId)) continue
+      const title = row.title.trim()
+      if (!title) continue
+      if (!titlesByAppointment.has(appointmentId)) {
+        titlesByAppointment.set(appointmentId, title)
+      }
+    }
+
+    return titlesByAppointment
+  }
+
+  private async loadSingleBookedTypeNameByAppointment(
+    appointmentIds: string[]
+  ): Promise<Map<string, string>> {
+    if (!appointmentIds.length) return new Map()
+
+    const rows = await db
+      .select({
+        appointmentId: appointmentDocumentTypes.appointmentId,
+        name: enpDocumentTypes.name,
+        enpDocumentTypeId: appointmentDocumentTypes.enpDocumentTypeId,
+      })
+      .from(appointmentDocumentTypes)
+      .innerJoin(
+        enpDocumentTypes,
+        eq(enpDocumentTypes.id, appointmentDocumentTypes.enpDocumentTypeId)
+      )
+      .where(inArray(appointmentDocumentTypes.appointmentId, appointmentIds))
+
+    const typeIdsByAppointment = new Map<string, Set<string>>()
+    const nameByAppointmentAndType = new Map<string, string>()
+    for (const row of rows) {
+      const typeIds = typeIdsByAppointment.get(row.appointmentId) ?? new Set<string>()
+      typeIds.add(row.enpDocumentTypeId)
+      typeIdsByAppointment.set(row.appointmentId, typeIds)
+      nameByAppointmentAndType.set(
+        `${row.appointmentId}:${row.enpDocumentTypeId}`,
+        row.name.trim()
+      )
+    }
+
+    const singleBooked = new Map<string, string>()
+    for (const [appointmentId, typeIds] of typeIdsByAppointment) {
+      if (typeIds.size !== 1) continue
+      const onlyTypeId = [...typeIds][0]
+      if (!onlyTypeId) continue
+      const name = nameByAppointmentAndType.get(`${appointmentId}:${onlyTypeId}`)
+      if (name) singleBooked.set(appointmentId, name)
+    }
+
+    return singleBooked
+  }
+
+  private async resolveLinkedInstrumentDocumentType(
+    appointmentId: string,
+    appointmentTitle: string,
+    input: { documentType: string; documentName: string; enpDocumentTypeId?: string }
+  ): Promise<string> {
+    const bookedTypes = await this.loadBookedDocumentTypes(appointmentId)
+    const bookedMatch = input.enpDocumentTypeId
+      ? bookedTypes.find(type => type.id === input.enpDocumentTypeId)?.name
+      : bookedTypes.length === 1
+        ? bookedTypes[0]?.name
+        : null
+    const reviewRequestTitle = await loadReviewRequestTitleForAppointment(appointmentId)
+
+    return resolveInstrumentDocumentType({
+      documentType: input.documentType,
+      reviewRequestTitle,
+      appointmentTitle,
+      fallbackTitle: bookedMatch ?? input.documentName,
+    })
+  }
+
+  private async resolveBookedDocumentTypeForUpload(
+    appointmentId: string,
+    enpDocumentTypeId: string | undefined
+  ): Promise<{ enpDocumentTypeId: string; pricePhpSnapshot: number } | null> {
+    const booked = await this.loadBookedDocumentTypes(appointmentId)
+    if (booked.length === 0) {
+      return null
+    }
+    const id = enpDocumentTypeId?.trim()
+    if (!id) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Select which booked document type this upload is for",
+      })
+    }
+    const match = booked.find(t => t.id === id)
+    if (!match) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Document type is not part of this appointment booking",
+      })
+    }
+    return {
+      enpDocumentTypeId: match.id,
+      pricePhpSnapshot: match.pricePhpSnapshot,
+    }
+  }
+
+  async listAttachments(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string
+  ): Promise<AppointmentAttachment[]> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const [row] = await db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row)
+      throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+    await this.assertAppointmentParticipantAccess(ctx, row)
+
+    try {
+      const links = await db
+        .select({
+          fileObjectId: appointmentDocuments.fileObjectId,
+          mime: fileObjects.mime,
+          linkedAt: appointmentDocuments.createdAt,
+          sizeBytes: fileObjects.sizeBytes,
+          s3Key: fileObjects.s3Key,
+          sha256: fileObjects.sha256,
+          ownerUserId: fileObjects.ownerUserId,
+          displayName: appointmentDocuments.displayName,
+          documentType: appointmentDocuments.documentType,
+          notarizationType: appointmentDocuments.notarizationType,
+          enpDocumentTypeId: appointmentDocuments.enpDocumentTypeId,
+          feePhp: appointmentDocuments.feePhp,
+        })
+        .from(appointmentDocuments)
+        .innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+        .where(
+          and(
+            eq(appointmentDocuments.appointmentId, appointmentId),
+            // QuickSign-linked docs keep their original `qs_original` purpose, so accept
+            // both — otherwise the uploaded QuickSign document never shows in-session.
+            inArray(fileObjects.purpose, ["appointment_attachment", "qs_original"]),
+            isNull(fileObjects.deletedAt)
+          )
+        )
+        .orderBy(desc(appointmentDocuments.createdAt))
+
+      const fileIds = [...new Set(links.map(l => l.fileObjectId))]
+      const qsByFile = new Map<
+        string,
+        {
+          id: string
+          doconchainProjectUuid: string | null
+          signingMode: "live" | "pre_signed" | null
+        }
+      >()
+      if (fileIds.length > 0) {
+        const qsRows = await db
+          .select({
+            id: quicksignProjects.id,
+            documentFileObjectId: quicksignProjects.documentFileObjectId,
+            doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+            signingMode: quicksignProjects.signingMode,
+          })
+          .from(quicksignProjects)
+          .where(
+            and(
+              eq(quicksignProjects.enpUserId, row.enpUserId),
+              inArray(quicksignProjects.documentFileObjectId, fileIds)
+            )
+          )
+          .orderBy(desc(quicksignProjects.createdAt))
+
+        for (const q of qsRows) {
+          if (!qsByFile.has(q.documentFileObjectId)) {
+            qsByFile.set(q.documentFileObjectId, {
+              id: q.id,
+              doconchainProjectUuid: q.doconchainProjectUuid,
+              signingMode: q.signingMode,
+            })
+          }
+        }
+      }
+
+      const [linkedReview] = await db
+        .select({ signingMode: documentReviewRequests.signingMode })
+        .from(documentReviewRequests)
+        .where(eq(documentReviewRequests.approvedAppointmentId, appointmentId))
+        .limit(1)
+
+      return links.map((r, idx) => {
+        const qs = qsByFile.get(r.fileObjectId)
+        const mimeRaw = r.mime
+        const mimeStr =
+          typeof mimeRaw === "string" && mimeRaw.trim().length > 0
+            ? mimeRaw.trim()
+            : "application/octet-stream"
+        const key = typeof r.s3Key === "string" ? r.s3Key.trim() : ""
+        const storedDisplay =
+          typeof r.displayName === "string" && r.displayName.trim().length > 0
+            ? r.displayName.trim()
+            : undefined
+        const documentName = storedDisplay ?? (key ? fileNameFromS3Key(key) : undefined)
+        const docType =
+          typeof r.documentType === "string" && r.documentType.trim().length > 0
+            ? r.documentType.trim()
+            : undefined
+        const notarizationType =
+          typeof r.notarizationType === "string" && r.notarizationType.trim().length > 0
+            ? resolveMeetingNotarizationType(r.notarizationType)
+            : resolveMeetingNotarizationType(row.notarizationType)
+        const sz = r.sizeBytes
+        const sizeBytes =
+          typeof sz === "number" && Number.isFinite(sz) && sz >= 0 ? Math.floor(sz) : undefined
+
+        const out: AppointmentAttachment = {
+          id: `${appointmentId}:${r.fileObjectId}:${idx}`,
+          fileObjectId: r.fileObjectId,
+          mimeType: mimeStr,
+          linkedAt: dateToIsoOrEpoch(r.linkedAt),
+        }
+        if (documentName) out.documentName = documentName
+        if (docType) out.documentType = docType
+        out.notarizationType = notarizationType
+        if (typeof r.enpDocumentTypeId === "string" && r.enpDocumentTypeId.trim().length > 0) {
+          out.enpDocumentTypeId = r.enpDocumentTypeId.trim()
+        }
+        if (typeof r.feePhp === "number" && r.feePhp > 0) out.feePhp = r.feePhp
+        if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
+        if (qs) {
+          out.quicksignProjectId = qs.id
+          out.doconchainProjectUuid = qs.doconchainProjectUuid
+          if (qs.signingMode) out.signingMode = qs.signingMode
+        }
+        if (!out.signingMode && linkedReview?.signingMode) {
+          out.signingMode = resolveQuicksignSigningModeFromReview(
+            linkedReview.signingMode,
+            notarizationType
+          )
+        }
+        if (r.ownerUserId) {
+          out.uploadedByUserId = r.ownerUserId
+          out.uploadedByPrincipal = r.ownerUserId !== row.enpUserId
+        }
+        return out
+      })
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      this.log.error(`listAttachments failed appointmentId=${appointmentId}: ${msg}`)
+      throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to list attachments" })
+    }
+  }
+
+  async listMeetingRecordings(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string
+  ): Promise<MeetingRecording[]> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const [row] = await db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row)
+      throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+    await this.assertAppointmentParticipantAccess(ctx, row)
+
+    const links = await db
+      .select({
+        fileObjectId: appointmentDocuments.fileObjectId,
+        mime: fileObjects.mime,
+        linkedAt: appointmentDocuments.createdAt,
+        sizeBytes: fileObjects.sizeBytes,
+        s3Key: fileObjects.s3Key,
+        displayName: appointmentDocuments.displayName,
+      })
+      .from(appointmentDocuments)
+      .innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+      .where(
+        and(
+          eq(appointmentDocuments.appointmentId, appointmentId),
+          eq(fileObjects.purpose, "session_recording"),
+          isNull(fileObjects.deletedAt)
+        )
+      )
+      .orderBy(desc(appointmentDocuments.createdAt))
+
+    return links.map((r, idx) => {
+      const mimeRaw = r.mime
+      const mimeType =
+        typeof mimeRaw === "string" && mimeRaw.trim().length > 0
+          ? mimeRaw.trim()
+          : "application/octet-stream"
+      const key = typeof r.s3Key === "string" ? r.s3Key.trim() : ""
+      const displayName =
+        typeof r.displayName === "string" && r.displayName.trim().length > 0
+          ? r.displayName.trim()
+          : undefined
+      const fileName = displayName ?? (key ? fileNameFromS3Key(key) : "recording.webm")
+      const sz = r.sizeBytes
+      const sizeBytes =
+        typeof sz === "number" && Number.isFinite(sz) && sz >= 0 ? Math.floor(sz) : undefined
+
+      const out: MeetingRecording = {
+        id: `${appointmentId}:${r.fileObjectId}:${idx}`,
+        appointmentId,
+        appointmentTitle: row.title,
+        fileObjectId: r.fileObjectId,
+        mimeType,
+        linkedAt: dateToIsoOrEpoch(r.linkedAt),
+        fileName,
+      }
+      if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
+      return out
+    })
+  }
+
+  async listAllMeetingRecordings(ctx: QlegalSessionContext | null): Promise<MeetingRecording[]> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const appointmentRows = await db
+      .select({
+        id: appointments.id,
+        title: appointments.title,
+      })
+      .from(appointments)
+      .where(or(eq(appointments.enpUserId, ctx.userId), eq(appointments.clientUserId, ctx.userId)))
+
+    if (!appointmentRows.length) return []
+    const appointmentIds = appointmentRows.map(a => a.id)
+    const titleByAppointmentId = new Map(appointmentRows.map(a => [a.id, a.title]))
+
+    const links = await db
+      .select({
+        appointmentId: appointmentDocuments.appointmentId,
+        fileObjectId: appointmentDocuments.fileObjectId,
+        mime: fileObjects.mime,
+        linkedAt: appointmentDocuments.createdAt,
+        sizeBytes: fileObjects.sizeBytes,
+        s3Key: fileObjects.s3Key,
+        displayName: appointmentDocuments.displayName,
+      })
+      .from(appointmentDocuments)
+      .innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+      .where(
+        and(
+          inArray(appointmentDocuments.appointmentId, appointmentIds),
+          eq(fileObjects.purpose, "session_recording"),
+          isNull(fileObjects.deletedAt)
+        )
+      )
+      .orderBy(desc(appointmentDocuments.createdAt))
+
+    return links.map((r, idx) => {
+      const mimeRaw = r.mime
+      const mimeType =
+        typeof mimeRaw === "string" && mimeRaw.trim().length > 0
+          ? mimeRaw.trim()
+          : "application/octet-stream"
+      const key = typeof r.s3Key === "string" ? r.s3Key.trim() : ""
+      const displayName =
+        typeof r.displayName === "string" && r.displayName.trim().length > 0
+          ? r.displayName.trim()
+          : undefined
+      const fileName = displayName ?? (key ? fileNameFromS3Key(key) : "recording.webm")
+      const sz = r.sizeBytes
+      const sizeBytes =
+        typeof sz === "number" && Number.isFinite(sz) && sz >= 0 ? Math.floor(sz) : undefined
+      const appointmentTitle = titleByAppointmentId.get(r.appointmentId) ?? "Appointment"
+
+      const out: MeetingRecording = {
+        id: `${r.appointmentId}:${r.fileObjectId}:${idx}`,
+        appointmentId: r.appointmentId,
+        appointmentTitle,
+        fileObjectId: r.fileObjectId,
+        mimeType,
+        linkedAt: dateToIsoOrEpoch(r.linkedAt),
+        fileName,
+      }
+      if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
+      return out
+    })
+  }
+
+  async linkMeetingDocument(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    input: {
+      fileObjectId: string
+      documentName: string
+      documentType: string
+      enpDocumentTypeId?: string
+      feePhp: number
+    }
+  ): Promise<AppointmentAttachment> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const [row] = await db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row)
+      throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+    // Authorize by appointment ownership first — session role can be stale ("none") on oRPC
+    // when context hydration races, even for certified ENPs acting in a live meeting.
+    if (row.enpUserId !== ctx.userId) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "Only the ENP for this appointment may upload session documents",
+      })
+    }
+    if (row.status !== "in_session") {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Documents can only be uploaded while the meeting is in session",
+      })
+    }
+    await this.assertMeetingDocumentUploadAllowed(appointmentId)
+
+    await this.assertEnpMeetingDocumentFile(ctx.userId, input.fileObjectId)
+
+    const [file] = await db
+      .select({ id: fileObjects.id, sha256: fileObjects.sha256 })
+      .from(fileObjects)
+      .where(and(eq(fileObjects.id, input.fileObjectId), isNull(fileObjects.deletedAt)))
+      .limit(1)
+    if (!file) {
+      throw new ORPCError("BAD_REQUEST", { message: "File not found" })
+    }
+
+    const existingHashes = await db
+      .select({ sha256: fileObjects.sha256 })
+      .from(appointmentDocuments)
+      .innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+      .where(
+        and(eq(appointmentDocuments.appointmentId, appointmentId), isNull(fileObjects.deletedAt))
+      )
+    if (existingHashes.some(row => row.sha256 === file.sha256)) {
+      throw new ORPCError("BAD_REQUEST", {
+        message:
+          "This document is already attached to the session. Use the existing copy to create the signing project.",
+      })
+    }
+
+    const displayName = input.documentName.trim()
+    const documentType = await this.resolveLinkedInstrumentDocumentType(appointmentId, row.title, {
+      documentType: input.documentType,
+      documentName: displayName,
+      enpDocumentTypeId: input.enpDocumentTypeId,
+    })
+    const notarizationType = resolveMeetingNotarizationType(row.notarizationType)
+    const bookedType = await this.resolveBookedDocumentTypeForUpload(
+      appointmentId,
+      input.enpDocumentTypeId
+    )
+
+    const feePhp = Math.floor(input.feePhp)
+    if (!Number.isFinite(feePhp) || feePhp <= 0) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Enter a notarization fee greater than zero (PHP).",
+      })
+    }
+
+    const now = new Date()
+
+    const existing = await db
+      .select({ fileObjectId: appointmentDocuments.fileObjectId })
+      .from(appointmentDocuments)
+      .where(
+        and(
+          eq(appointmentDocuments.appointmentId, appointmentId),
+          eq(appointmentDocuments.fileObjectId, input.fileObjectId)
+        )
+      )
+      .limit(1)
+
+    const docValues = {
+      displayName,
+      documentType,
+      notarizationType,
+      feePhp,
+      ...(bookedType ? { enpDocumentTypeId: bookedType.enpDocumentTypeId } : {}),
+    }
+
+    if (!existing.length) {
+      await db.insert(appointmentDocuments).values({
+        appointmentId,
+        fileObjectId: input.fileObjectId,
+        ...docValues,
+        createdAt: now,
+      })
+    } else {
+      await db
+        .update(appointmentDocuments)
+        .set(docValues)
+        .where(
+          and(
+            eq(appointmentDocuments.appointmentId, appointmentId),
+            eq(appointmentDocuments.fileObjectId, input.fileObjectId)
+          )
+        )
+    }
+
+    const resolvedFileId = await this.ensureDoconchainProjectForMeetingDocument({
+      appointmentId,
+      enpUserId: ctx.userId,
+      ctx,
+      sessionMode: row.sessionMode,
+      fileObjectId: input.fileObjectId,
+      documentName: displayName,
+      documentType,
+      notarizationType,
+      feePhp,
+    })
+
+    const list = await this.listAttachments(ctx, appointmentId)
+    const linked = list.find(a => a.fileObjectId === resolvedFileId)
+    if (!linked) {
+      throw new ORPCError("INTERNAL_SERVER_ERROR", {
+        message: "Document linked but could not be loaded",
+      })
+    }
+
+    await this.invalidateMeetingPaymentAfterFeeChange(
+      appointmentId,
+      row.clientUserId,
+      row.enpUserId
+    )
+
+    return linked
+  }
+
+  /**
+   * Resolve the ENP's sub-org id for the given appointment. Used when a principal/client
+   * uploads a meeting document — the file goes to the ENP's tenant so that downstream
+   * DocOnChain provisioning (initiated by the ENP) has the right tenancy context.
+   */
+  async resolveEnpSubOrgIdForAppointment(appointmentId: string): Promise<{
+    appointment: typeof appointments.$inferSelect
+    enpSubOrgId: string
+  }> {
+    const [row] = await db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row)
+      throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+    const [enp] = await db
+      .select({ subOrgId: enpProfiles.subOrgId })
+      .from(enpProfiles)
+      .where(eq(enpProfiles.userId, row.enpUserId))
+      .limit(1)
+    if (!enp?.subOrgId) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "ENP for this appointment has no organization context yet",
+      })
+    }
+    return { appointment: row, enpSubOrgId: enp.subOrgId }
+  }
+
+  /**
+   * Link a file uploaded by the principal/client during a live session.
+   * No DocOnChain project is created here — the ENP must call
+   * {@link createMeetingDocumentProject} explicitly before adding signers.
+   */
+  async linkPrincipalMeetingDocument(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    input: {
+      fileObjectId: string
+      documentName: string
+      documentType: string
+      enpDocumentTypeId?: string
+    }
+  ): Promise<AppointmentAttachment> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const [row] = await db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row)
+      throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+    if (row.clientUserId !== ctx.userId) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "Only the booking client may upload as the principal",
+      })
+    }
+    if (row.status !== "in_session") {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Documents can only be uploaded while the meeting is in session",
+      })
+    }
+    await this.assertMeetingDocumentUploadAllowed(appointmentId)
+
+    const [file] = await db
+      .select({
+        id: fileObjects.id,
+        ownerUserId: fileObjects.ownerUserId,
+        sha256: fileObjects.sha256,
+      })
+      .from(fileObjects)
+      .where(
+        and(
+          eq(fileObjects.id, input.fileObjectId),
+          eq(fileObjects.ownerUserId, ctx.userId),
+          eq(fileObjects.purpose, "appointment_attachment"),
+          isNull(fileObjects.deletedAt)
+        )
+      )
+      .limit(1)
+    if (!file) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "File is missing, not owned by you, or not marked as an appointment attachment",
+      })
+    }
+
+    const existingHashes = await db
+      .select({ sha256: fileObjects.sha256 })
+      .from(appointmentDocuments)
+      .innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+      .where(
+        and(eq(appointmentDocuments.appointmentId, appointmentId), isNull(fileObjects.deletedAt))
+      )
+    if (existingHashes.some(row => row.sha256 === file.sha256)) {
+      throw new ORPCError("BAD_REQUEST", {
+        message:
+          "This document is already attached to the session (from your review). The notary can start signing.",
+      })
+    }
+
+    const displayName = input.documentName.trim()
+    const documentType = await this.resolveLinkedInstrumentDocumentType(appointmentId, row.title, {
+      documentType: input.documentType,
+      documentName: displayName,
+      enpDocumentTypeId: input.enpDocumentTypeId,
+    })
+    const notarizationType = resolveMeetingNotarizationType(row.notarizationType)
+    const bookedType = await this.resolveBookedDocumentTypeForUpload(
+      appointmentId,
+      input.enpDocumentTypeId
+    )
+    const now = new Date()
+
+    const existing = await db
+      .select({ fileObjectId: appointmentDocuments.fileObjectId })
+      .from(appointmentDocuments)
+      .where(
+        and(
+          eq(appointmentDocuments.appointmentId, appointmentId),
+          eq(appointmentDocuments.fileObjectId, input.fileObjectId)
+        )
+      )
+      .limit(1)
+
+    const docValues = {
+      displayName,
+      documentType,
+      notarizationType,
+      ...(bookedType
+        ? {
+          enpDocumentTypeId: bookedType.enpDocumentTypeId,
+          feePhp: bookedType.pricePhpSnapshot,
+        }
+        : {}),
+    }
+
+    if (!existing.length) {
+      await db.insert(appointmentDocuments).values({
+        appointmentId,
+        fileObjectId: input.fileObjectId,
+        ...docValues,
+        createdAt: now,
+      })
+    } else {
+      await db
+        .update(appointmentDocuments)
+        .set(docValues)
+        .where(
+          and(
+            eq(appointmentDocuments.appointmentId, appointmentId),
+            eq(appointmentDocuments.fileObjectId, input.fileObjectId)
+          )
+        )
+    }
+
+    if (bookedType) {
+      await this.invalidateMeetingPaymentAfterFeeChange(
+        appointmentId,
+        row.clientUserId,
+        row.enpUserId
+      )
+    }
+
+    this.events.emitToUser(row.enpUserId, "appointments:meeting-document-added", {
+      appointmentId,
+      fileObjectId: input.fileObjectId,
+      uploadedByUserId: ctx.userId,
+    })
+
+    const list = await this.listAttachments(ctx, appointmentId)
+    const linked = list.find(a => a.fileObjectId === input.fileObjectId)
+    if (!linked) {
+      throw new ORPCError("INTERNAL_SERVER_ERROR", {
+        message: "Document linked but could not be loaded",
+      })
+    }
+    return linked
+  }
+
+  /**
+   * Provision a DocOnChain project for a meeting document that was already linked
+   * (e.g. uploaded by the principal). Only the ENP for the appointment may call this.
+   */
+  async createMeetingDocumentProject(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    input: { fileObjectId: string; feePhp?: number; documentPassword?: string }
+  ): Promise<AppointmentAttachment> {
+    const fileObjectId = input.fileObjectId
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const [row] = await db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row)
+      throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+    if (row.enpUserId !== ctx.userId) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "Only the ENP for this appointment may create the signing project",
+      })
+    }
+    if (row.status !== "in_session") {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Signing projects can only be created while the meeting is in session",
+      })
+    }
+
+    const [link] = await db
+      .select({
+        fileObjectId: appointmentDocuments.fileObjectId,
+        displayName: appointmentDocuments.displayName,
+        documentType: appointmentDocuments.documentType,
+        notarizationType: appointmentDocuments.notarizationType,
+        feePhp: appointmentDocuments.feePhp,
+        s3Key: fileObjects.s3Key,
+      })
+      .from(appointmentDocuments)
+      .innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+      .where(
+        and(
+          eq(appointmentDocuments.appointmentId, appointmentId),
+          eq(appointmentDocuments.fileObjectId, fileObjectId),
+          isNull(fileObjects.deletedAt)
+        )
+      )
+      .limit(1)
+
+    if (!link) {
+      throw new ORPCError("NOT_FOUND", {
+        message: "Document is not linked to this appointment",
+      })
+    }
+
+    const displayName =
+      (typeof link.displayName === "string" && link.displayName.trim().length > 0
+        ? link.displayName.trim()
+        : undefined) ??
+      (typeof link.s3Key === "string" ? fileNameFromS3Key(link.s3Key) : "document.pdf")
+    const documentType =
+      typeof link.documentType === "string" && link.documentType.trim().length > 0
+        ? link.documentType.trim()
+        : displayName
+    const notarizationType = resolveMeetingNotarizationType(
+      link.notarizationType ?? row.notarizationType
+    )
+
+    let feePhp = typeof link.feePhp === "number" && link.feePhp > 0 ? link.feePhp : undefined
+    if (input.feePhp !== undefined) {
+      const nextFee = Math.floor(input.feePhp)
+      if (!Number.isFinite(nextFee) || nextFee <= 0) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "Enter a notarization fee greater than zero (PHP).",
+        })
+      }
+      feePhp = nextFee
+      await db
+        .update(appointmentDocuments)
+        .set({ feePhp: nextFee })
+        .where(
+          and(
+            eq(appointmentDocuments.appointmentId, appointmentId),
+            eq(appointmentDocuments.fileObjectId, fileObjectId)
+          )
+        )
+    }
+    if (!feePhp) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Set a notarization fee (PHP) before creating the signing project.",
+      })
+    }
+
+    const resolvedFileId = await this.ensureDoconchainProjectForMeetingDocument({
+      appointmentId,
+      enpUserId: ctx.userId,
+      ctx,
+      sessionMode: row.sessionMode,
+      fileObjectId,
+      documentName: displayName,
+      documentType,
+      notarizationType,
+      feePhp,
+      documentPassword: input.documentPassword,
+    })
+
+    const list = await this.listAttachments(ctx, appointmentId)
+    const updated = list.find(a => a.fileObjectId === resolvedFileId)
+    if (!updated) {
+      throw new ORPCError("INTERNAL_SERVER_ERROR", {
+        message: "Signing project created but document could not be loaded",
+      })
+    }
+    return updated
+  }
+
+  async updateMeetingDocumentFee(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    fileObjectId: string,
+    feePhpInput: number
+  ): Promise<AppointmentAttachment> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const row = await this.assertEnpInSessionForMeetingDocument(ctx, appointmentId)
+    const feePhp = Math.floor(feePhpInput)
+    if (!Number.isFinite(feePhp) || feePhp <= 0) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Enter a notarization fee greater than zero (PHP).",
+      })
+    }
+
+    const [link] = await db
+      .select({
+        displayName: appointmentDocuments.displayName,
+        documentType: appointmentDocuments.documentType,
+        notarizationType: appointmentDocuments.notarizationType,
+      })
+      .from(appointmentDocuments)
+      .where(
+        and(
+          eq(appointmentDocuments.appointmentId, appointmentId),
+          eq(appointmentDocuments.fileObjectId, fileObjectId)
+        )
+      )
+      .limit(1)
+    if (!link) {
+      throw new ORPCError("NOT_FOUND", { message: "Document is not linked to this appointment" })
+    }
+
+    await db
+      .update(appointmentDocuments)
+      .set({ feePhp })
+      .where(
+        and(
+          eq(appointmentDocuments.appointmentId, appointmentId),
+          eq(appointmentDocuments.fileObjectId, fileObjectId)
+        )
+      )
+
+    const documentType =
+      typeof link.documentType === "string" && link.documentType.trim().length > 0
+        ? link.documentType.trim()
+        : typeof link.displayName === "string" && link.displayName.trim().length > 0
+          ? link.displayName.trim()
+          : "Document"
+
+    const [qs] = await db
+      .select({ id: quicksignProjects.id })
+      .from(quicksignProjects)
+      .where(
+        and(
+          eq(quicksignProjects.enpUserId, row.enpUserId),
+          eq(quicksignProjects.documentFileObjectId, fileObjectId)
+        )
+      )
+      .limit(1)
+
+    if (qs) {
+      await db
+        .update(quicksignProjects)
+        .set({
+          description: meetingQuickSignDescription(documentType, feePhp),
+          updatedAt: new Date(),
+        })
+        .where(eq(quicksignProjects.id, qs.id))
+    }
+
+    const list = await this.listAttachments(ctx, appointmentId)
+    const updated = list.find(a => a.fileObjectId === fileObjectId)
+    if (!updated) {
+      throw new ORPCError("INTERNAL_SERVER_ERROR", {
+        message: "Fee updated but document could not be loaded",
+      })
+    }
+
+    await this.invalidateMeetingPaymentAfterFeeChange(
+      appointmentId,
+      row.clientUserId,
+      row.enpUserId
+    )
+
+    return updated
+  }
+
+  async deleteMeetingDocument(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    fileObjectId: string
+  ): Promise<{ ok: true; fileObjectId: string }> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const row = await this.assertEnpInSessionForMeetingDocument(ctx, appointmentId)
+
+    const [link] = await db
+      .select({
+        fileObjectId: appointmentDocuments.fileObjectId,
+        ownerUserId: fileObjects.ownerUserId,
+      })
+      .from(appointmentDocuments)
+      .innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+      .where(
+        and(
+          eq(appointmentDocuments.appointmentId, appointmentId),
+          eq(appointmentDocuments.fileObjectId, fileObjectId),
+          isNull(fileObjects.deletedAt)
+        )
+      )
+      .limit(1)
+    if (!link) {
+      throw new ORPCError("NOT_FOUND", { message: "Document is not linked to this appointment" })
+    }
+
+    const [signerCountRow] = await db
+      .select({ n: count() })
+      .from(meetingSignatureRequests)
+      .where(
+        and(
+          eq(meetingSignatureRequests.appointmentId, appointmentId),
+          eq(meetingSignatureRequests.documentFileObjectId, fileObjectId)
+        )
+      )
+    const signerCount = Number(signerCountRow?.n ?? 0)
+    if (signerCount > 0) {
+      throw new ORPCError("BAD_REQUEST", {
+        message:
+          "Remove signers before deleting this document, or delete only documents with no signers assigned yet.",
+      })
+    }
+
+    const [qs] = await db
+      .select({ id: quicksignProjects.id })
+      .from(quicksignProjects)
+      .where(
+        and(
+          eq(quicksignProjects.enpUserId, row.enpUserId),
+          eq(quicksignProjects.documentFileObjectId, fileObjectId)
+        )
+      )
+      .limit(1)
+
+    if (qs) {
+      await db.delete(quicksignSigners).where(eq(quicksignSigners.projectId, qs.id))
+      await db.delete(quicksignProjects).where(eq(quicksignProjects.id, qs.id))
+    }
+
+    await db
+      .delete(appointmentDocuments)
+      .where(
+        and(
+          eq(appointmentDocuments.appointmentId, appointmentId),
+          eq(appointmentDocuments.fileObjectId, fileObjectId)
+        )
+      )
+
+    if (link.ownerUserId === row.enpUserId) {
+      try {
+        await this.files.softDelete(fileObjectId, ctx)
+      } catch {
+        // Unlink succeeded; storage row may already be gone.
+      }
+    }
+
+    this.events.emitToUser(row.enpUserId, "appointments:meeting-document-removed", {
+      appointmentId,
+      fileObjectId,
+    })
+    if (row.clientUserId) {
+      this.events.emitToUser(row.clientUserId, "appointments:meeting-document-removed", {
+        appointmentId,
+        fileObjectId,
+      })
+    }
+
+    await this.invalidateMeetingPaymentAfterFeeChange(
+      appointmentId,
+      row.clientUserId,
+      row.enpUserId
+    )
+
+    return { ok: true as const, fileObjectId }
+  }
+
+  async linkMeetingRecording(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    input: { fileObjectId: string; fileName: string }
+  ): Promise<MeetingRecording> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const [row] = await db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row)
+      throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+    const isAssignedEnp = row.enpUserId === ctx.userId
+    const isAssignedPrincipal = row.clientUserId === ctx.userId
+    if (!isAssignedEnp && !isAssignedPrincipal) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "Only the assigned ENP or principal may link session recordings",
+      })
+    }
+    if (row.status !== "in_session" && row.status !== "ended") {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Recordings can only be linked during or immediately after a live session",
+      })
+    }
+
+    const [file] = await db
+      .select({ id: fileObjects.id })
+      .from(fileObjects)
+      .where(
+        and(
+          eq(fileObjects.id, input.fileObjectId),
+          eq(fileObjects.ownerUserId, ctx.userId),
+          eq(fileObjects.purpose, "session_recording"),
+          isNull(fileObjects.deletedAt)
+        )
+      )
+      .limit(1)
+
+    if (!file) {
+      throw new ORPCError("BAD_REQUEST", {
+        message:
+          "Recording file is missing, not owned by you, or not marked as a session recording",
+      })
+    }
+
+    const displayName = input.fileName.trim().slice(0, 255)
+    const now = new Date()
+    const existing = await db
+      .select({ fileObjectId: appointmentDocuments.fileObjectId })
+      .from(appointmentDocuments)
+      .where(
+        and(
+          eq(appointmentDocuments.appointmentId, appointmentId),
+          eq(appointmentDocuments.fileObjectId, input.fileObjectId)
+        )
+      )
+      .limit(1)
+
+    if (!existing.length) {
+      await db.insert(appointmentDocuments).values({
+        appointmentId,
+        fileObjectId: input.fileObjectId,
+        displayName,
+        documentType: "SESSION_RECORDING",
+        createdAt: now,
+      })
+    } else {
+      await db
+        .update(appointmentDocuments)
+        .set({ displayName, documentType: "SESSION_RECORDING" })
+        .where(
+          and(
+            eq(appointmentDocuments.appointmentId, appointmentId),
+            eq(appointmentDocuments.fileObjectId, input.fileObjectId)
+          )
+        )
+    }
+
+    const list = await this.listMeetingRecordings(ctx, appointmentId)
+    const linked = list.find(r => r.fileObjectId === input.fileObjectId)
+    if (!linked) {
+      throw new ORPCError("INTERNAL_SERVER_ERROR", {
+        message: "Recording linked but could not be loaded",
+      })
+    }
+    return linked
+  }
+
+  async deleteMeetingRecording(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    fileObjectId: string
+  ): Promise<{ ok: boolean }> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const [row] = await db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row)
+      throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+    if (row.enpUserId !== ctx.userId) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "Only the ENP for this appointment may delete meeting recordings",
+      })
+    }
+
+    const [link] = await db
+      .select({ fileObjectId: appointmentDocuments.fileObjectId })
+      .from(appointmentDocuments)
+      .innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+      .where(
+        and(
+          eq(appointmentDocuments.appointmentId, appointmentId),
+          eq(appointmentDocuments.fileObjectId, fileObjectId),
+          eq(fileObjects.purpose, "session_recording"),
+          isNull(fileObjects.deletedAt)
+        )
+      )
+      .limit(1)
+    if (!link) {
+      throw new ORPCError("NOT_FOUND", { message: "Recording not found for this appointment" })
+    }
+
+    await this.files.softDelete(fileObjectId, ctx)
+    return { ok: true }
+  }
+
+  async create(ctx: QlegalSessionContext | null, input: CreateAppointment): Promise<Appointment> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+    let canBookAsClient = ctx.role === "client"
+
+    if (!canBookAsClient) {
+      const [existingClient] = await db
+        .select({ userId: clientProfiles.userId })
+        .from(clientProfiles)
+        .where(eq(clientProfiles.userId, ctx.userId))
+        .limit(1)
+      canBookAsClient = Boolean(existingClient)
+    }
+
+    // If account has not bootstrapped client profile yet, create a minimal one on first booking attempt.
+    // This prevents false 403s for sessions still carrying role "none" during onboarding edges.
+    if (!canBookAsClient && ctx.role === "none") {
+      const [user] = await db
+        .select({ name: users.name })
+        .from(users)
+        .where(eq(users.id, ctx.userId))
+        .limit(1)
+      if (user) {
+        const { firstName, lastName } = splitDisplayName(user.name ?? "")
+        await db
+          .insert(clientProfiles)
+          .values({
+            userId: ctx.userId,
+            firstName,
+            lastName,
+            updatedAt: new Date(),
+          })
+          .onConflictDoNothing({ target: clientProfiles.userId })
+        canBookAsClient = true
+      }
+    }
+
+    if (!canBookAsClient) {
+      throw new ORPCError("FORBIDDEN", { message: "Only clients can request appointments" })
+    }
+
+    const clientKyc = await assertProfileKycVerified(ctx.userId, "client", "booking")
+    if (!clientKyc.ok) {
+      throw new ORPCError("FORBIDDEN", { message: clientKyc.detail })
+    }
+    const clientGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+    if (!clientGovId.ok) {
+      throw new ORPCError("FORBIDDEN", { message: clientGovId.detail })
+    }
+
+    const [enp] = await db
+      .select()
+      .from(enpProfiles)
+      .where(eq(enpProfiles.userId, input.enpId))
+      .limit(1)
+    if (!enp || enp.certificateStatus !== "certified") {
+      throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
+    }
+
+    const selectedDocTypes = await this.enpDocTypes.resolveAndValidateSelection({
+      enpId: input.enpId,
+      documentTypeIds: input.documentTypeIds,
+    })
+
+    if (input.bookingInviteToken) {
+      await this.assertValidBookingInvite(input.enpId, input.bookingInviteToken)
+    }
+
+    const bookingDocs = input.bookingDocuments
+    const fileIds = bookingDocs.map(d => d.fileObjectId)
+    await this.assertAppointmentFiles(ctx.userId, fileIds)
+
+    const seenFileIds = new Set<string>()
+    const uniqueBookingDocs = bookingDocs.filter(doc => {
+      if (seenFileIds.has(doc.fileObjectId)) return false
+      seenFileIds.add(doc.fileObjectId)
+      return true
+    })
+
+    const now = new Date()
+    const [inserted] = await db
+      .insert(appointments)
+      .values({
+        clientUserId: ctx.userId,
+        enpUserId: input.enpId,
+        title: input.title,
+        description: input.description ?? null,
+        status: "pending",
+        kind: "standard",
+        scheduledAt: new Date(input.scheduledAt),
+        durationMinutes: input.durationMinutes,
+        location: input.location ?? null,
+        meetingUrl: input.meetingUrl ?? null,
+        notes: input.notes ?? null,
+        notarizationType: input.notarizationType,
+        sessionMode: input.sessionMode,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning()
+
+    if (!inserted) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
+
+    await db.insert(appointmentDocuments).values(
+      uniqueBookingDocs.map(doc => ({
+        appointmentId: inserted.id,
+        fileObjectId: doc.fileObjectId,
+        displayName: doc.displayName?.trim() || null,
+        documentType: resolveInstrumentDocumentType({
+          appointmentTitle: input.title,
+          fallbackTitle: doc.displayName,
+        }),
+        createdAt: now,
+      }))
+    )
+
+    await db.insert(appointmentDocumentTypes).values(
+      selectedDocTypes.map(t => ({
+        appointmentId: inserted.id,
+        enpDocumentTypeId: t.id,
+        pricePhpSnapshot: Math.floor(t.pricePhp),
+        createdAt: now,
+      }))
+    )
+
+    const shaped = (await this.shapeMany([inserted]))[0]!
+
+    this.events.emitToUser(input.enpId, "appointments:pending", {
+      appointmentId: inserted.id,
+      clientId: ctx.userId,
+    })
+
+    return shaped
+  }
+
+  async sendBookingQuote(
+    ctx: QlegalSessionContext | null,
+    input: SendBookingQuote
+  ): Promise<Appointment> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const appointmentId = input.id
+    const [row] = await db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row)
+      throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+    if (ctx.userId !== row.enpUserId) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "Only the assigned ENP can send a booking quote",
+      })
+    }
+    if (row.status !== "pending") {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Only pending appointments awaiting a quote can be quoted",
+      })
+    }
+
+    const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
+    if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+    const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+    if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
+    const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+    if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+
+    const linkedDocs = await db
+      .select({ fileObjectId: appointmentDocuments.fileObjectId })
+      .from(appointmentDocuments)
+      .innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+      .where(
+        and(
+          eq(appointmentDocuments.appointmentId, appointmentId),
+          eq(fileObjects.purpose, "appointment_attachment"),
+          isNull(fileObjects.deletedAt)
+        )
+      )
+    if (linkedDocs.length === 0) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "This appointment has no booking documents to quote",
+      })
+    }
+
+    const linkedIds = new Set(linkedDocs.map(d => d.fileObjectId))
+    const lineIds = new Set(input.lineItems.map(li => li.fileObjectId))
+    if (linkedIds.size !== lineIds.size || [...linkedIds].some(id => !lineIds.has(id))) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Quote must include exactly one line item per uploaded booking document",
+      })
+    }
+
+    const bookedTypes = await this.loadBookedDocumentTypes(appointmentId)
+    const bookedTypeIds = new Set(bookedTypes.map(t => t.id))
+
+    const now = new Date()
+    for (const item of input.lineItems) {
+      const enpDocTypeId = item.enpDocumentTypeId?.trim()
+      if (enpDocTypeId && !bookedTypeIds.has(enpDocTypeId)) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "Document type is not part of this appointment booking",
+        })
+      }
+      await db
+        .update(appointmentDocuments)
+        .set({
+          notarizationType: item.notarizationType,
+          feePhp: Math.floor(item.feePhp),
+          enpDocumentTypeId: enpDocTypeId ?? null,
+        })
+        .where(
+          and(
+            eq(appointmentDocuments.appointmentId, appointmentId),
+            eq(appointmentDocuments.fileObjectId, item.fileObjectId)
+          )
+        )
+    }
+
+    const primaryAct = input.lineItems[0]!.notarizationType
+    const [updated] = await db
+      .update(appointments)
+      .set({
+        status: "quote_sent",
+        notarizationType: primaryAct,
+        quoteSentAt: now,
+        quoteNotes: input.notes?.trim() || null,
+        updatedAt: now,
+      })
+      .where(eq(appointments.id, appointmentId))
+      .returning()
+    if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
+
+    const shaped = (await this.shapeMany([updated]))[0]!
+    this.events.emitToUser(row.clientUserId, "appointments:updated", {
+      appointmentId,
+      status: "quote_sent",
+    })
+    return shaped
+  }
+
+  async acceptBookingQuote(
+    ctx: QlegalSessionContext | null,
+    input: AcceptBookingQuote
+  ): Promise<Appointment> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const appointmentId = input.id
+    const [row] = await db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row)
+      throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+    if (ctx.userId !== row.clientUserId) {
+      throw new ORPCError("FORBIDDEN", { message: "Only the client can accept a booking quote" })
+    }
+    if (row.status === "confirmed" && row.bookingPaymentMethod) {
+      return (await this.shapeMany([row]))[0]!
+    }
+    if (row.status !== "quote_sent") {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Only appointments with a sent quote can be accepted",
+      })
+    }
+
+    const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
+    if (notarialFeePhp <= 0) {
+      return this.finalizeBookingQuoteAcceptance(row, null)
+    }
+
+    const paymentMethod = input.paymentMethod
+    if (paymentMethod === "cash") {
+      if (!bookingQuoteCashAllowed(row.sessionMode)) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "Remote appointments must be paid online before confirmation",
+        })
+      }
+      return this.finalizeBookingQuoteAcceptance(row, "cash")
+    }
+
+    if (bookingQuoteRequiresOnlinePayment(row.sessionMode) && paymentMethod !== "online") {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Complete online payment before accepting this quote",
+      })
+    }
+
+    const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
+    if (!succeeded) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Complete online payment before accepting this quote",
+      })
+    }
+
+    return this.finalizeBookingQuoteAcceptance(row, "online")
+  }
+
+  private async finalizeBookingQuoteAcceptance(
+    row: typeof appointments.$inferSelect,
+    bookingPaymentMethod: "cash" | "online" | null
+  ): Promise<Appointment> {
+    if (row.status === "confirmed") {
+      return (await this.shapeMany([row]))[0]!
+    }
+
+    const now = new Date()
+    const canStart = computeCanStart({
+      status: "confirmed",
+      scheduledAt: row.scheduledAt,
+      durationMinutes: row.durationMinutes,
+      now,
+      leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
+    })
+
+    const [updated] = await db
+      .update(appointments)
+      .set({
+        status: "confirmed",
+        bookingPaymentMethod,
+        confirmedAt: now,
+        canStart,
+        updatedAt: now,
+      })
+      .where(eq(appointments.id, row.id))
+      .returning()
+    if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
+
+    const shaped = (await this.shapeMany([updated]))[0]!
+    const payload = { appointmentId: row.id, status: "confirmed" as const }
+    this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
+    if (row.enpUserId !== row.clientUserId) {
+      this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
+    }
+
+    const [clientUser] = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, row.clientUserId))
+      .limit(1)
+    if (clientUser?.email) {
+      await this.email.sendTransactional(clientUser.email, "appointment_confirmed", {
+        appointmentTitle: row.title,
+        scheduledAt: row.scheduledAt.toISOString(),
+        enpName: shaped.enpName,
+        declineReason: "",
+      })
+    }
+
+    await tryFinalizeDocumentReviewAfterQuotePayment(row.id, (clientId, enpId, payload) => {
+      this.events.emitToUser(clientId, "document-review:updated", payload)
+      if (enpId && enpId !== clientId) {
+        this.events.emitToUser(enpId, "document-review:updated", payload)
+      }
+    })
+
+    return shaped
+  }
+
+  async declineBookingQuote(
+    ctx: QlegalSessionContext | null,
+    input: DeclineBookingQuote
+  ): Promise<Appointment> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    throw new ORPCError("FORBIDDEN", {
+      message:
+        "Only the assigned notary can cancel this appointment. Contact your ENP if you need changes.",
+    })
+  }
+
+  async cancelAppointment(
+    ctx: QlegalSessionContext | null,
+    input: CancelAppointment
+  ): Promise<Appointment> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const [row] = await db.select().from(appointments).where(eq(appointments.id, input.id)).limit(1)
+    if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${input.id} not found` })
+    if (ctx.userId !== row.enpUserId) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "Only the assigned ENP can cancel this appointment",
+      })
+    }
+
+    const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
+    if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+    const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+    if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
+    const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+    if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+
+    if (!canEnpCancelAppointment(row.status)) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Only pending, quote-sent, confirmed, or in-session appointments can be cancelled",
+      })
+    }
+
+    const succeeded = await this.findSucceededMeetingPaymentIntent(input.id)
+    const blockReason = enpCancelBlockedReason(row.status, succeeded?.settlementStatus)
+    if (blockReason) {
+      throw new ORPCError("BAD_REQUEST", { message: blockReason })
+    }
+
+    return this.updateStatus(ctx, input.id, "cancelled", input.reason)
+  }
+
+  async computeMeetingSessionFeeTotal(appointmentId: string): Promise<number> {
+    const rows = await db
+      .select({
+        fileObjectId: appointmentDocuments.fileObjectId,
+        feePhp: appointmentDocuments.feePhp,
+        displayName: appointmentDocuments.displayName,
+        linkedAt: appointmentDocuments.createdAt,
+        sha256: fileObjects.sha256,
+      })
+      .from(appointmentDocuments)
+      .innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+      .where(
+        and(
+          eq(appointmentDocuments.appointmentId, appointmentId),
+          eq(fileObjects.purpose, "appointment_attachment"),
+          isNull(fileObjects.deletedAt)
+        )
+      )
+
+    let total = 0
+    for (const r of rows) {
+      if (typeof r.feePhp === "number" && r.feePhp > 0) total += Math.floor(r.feePhp)
+    }
+    if (total > 0) return total
+
+    return resolveDocumentReviewQuoteNotarialFeePhp(appointmentId)
+  }
+
+  private async resolveMeetingPaymentFees(
+    appointmentId: string,
+    paymentBrandLabel?: string | null,
+    bookingPaymentMethod?: "cash" | "online" | null
+  ): Promise<{
+    notarialFeePhp: number
+    breakdown: MeetingFeeBreakdown
+  }> {
+    const notarialFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
+    if (bookingPaymentMethod === "cash") {
+      return {
+        notarialFeePhp,
+        breakdown: computeCashMeetingPaymentBreakdown(notarialFeePhp),
+      }
+    }
+    const breakdown = computeMeetingPaymentBreakdown(notarialFeePhp, { paymentBrandLabel })
+    return { notarialFeePhp, breakdown }
+  }
+
+  private async findSucceededMeetingPaymentIntent(appointmentId: string) {
+    const [row] = await db
+      .select()
+      .from(paymentIntents)
+      .where(
+        and(
+          eq(paymentIntents.appointmentId, appointmentId),
+          eq(paymentIntents.purpose, "meeting_session"),
+          eq(paymentIntents.status, "succeeded")
+        )
+      )
+      .orderBy(desc(paymentIntents.paidAt))
+      .limit(1)
+    return row ?? null
+  }
+
+  private async findActiveMeetingPaymentIntent(appointmentId: string) {
+    const [row] = await db
+      .select()
+      .from(paymentIntents)
+      .where(
+        and(
+          eq(paymentIntents.appointmentId, appointmentId),
+          eq(paymentIntents.purpose, "meeting_session"),
+          inArray(paymentIntents.status, ["pending", "processing"])
+        )
+      )
+      .orderBy(desc(paymentIntents.createdAt))
+      .limit(1)
+    return row ?? null
+  }
+
+  private meetingPaymentMetadata(row: typeof paymentIntents.$inferSelect): {
+    qrCode: string | null
+    checkoutUrl: string | null
+    paymentBrandLabel: string | null
+    visaSrcCheckout: ReturnType<VisaSrcService["createCheckoutBootstrap"]> | null
+  } {
+    const meta = row.metadata
+    if (!meta || typeof meta !== "object")
+      return { qrCode: null, checkoutUrl: null, paymentBrandLabel: null, visaSrcCheckout: null }
+    const m = meta as Record<string, unknown>
+    const qrCode = typeof m.qrCode === "string" ? m.qrCode : null
+    const checkoutUrl = typeof m.checkoutUrl === "string" ? m.checkoutUrl : null
+    const paymentBrandLabel = typeof m.paymentBrandLabel === "string" ? m.paymentBrandLabel : null
+    const bootstrap = m.visaSrcBootstrap
+    const visaSrcCheckout =
+      bootstrap && typeof bootstrap === "object"
+        ? (bootstrap as ReturnType<VisaSrcService["createCheckoutBootstrap"]>)
+        : null
+    return { qrCode, checkoutUrl, paymentBrandLabel, visaSrcCheckout }
+  }
+
+  private intentPaymentProvider(
+    intent: typeof paymentIntents.$inferSelect | null
+  ): MeetingPaymentProviderName {
+    if (
+      intent?.provider === "hitpay" ||
+      intent?.provider === "tlpe" ||
+      intent?.provider === "visa_src"
+    ) {
+      return intent.provider
+    }
+    return getMeetingPaymentProvider()
+  }
+
+  private normalizeMeetingPaymentIntentStatus(
+    status: string | null | undefined
+  ): MeetingPaymentStatus["status"] {
+    if (!status) return null
+    const allowed: MeetingPaymentStatus["status"][] = [
+      "pending",
+      "processing",
+      "succeeded",
+      "failed",
+      "refunded",
+      "cancelled",
+    ]
+    if (allowed.includes(status as MeetingPaymentStatus["status"])) {
+      return status as MeetingPaymentStatus["status"]
+    }
+    this.log.warn(`Unknown payment_intents.status "${status}" for meeting payment response`)
+    return null
+  }
+
+  private meetingPaymentShapeContext(
+    row: Pick<typeof appointments.$inferSelect, "bookingPaymentMethod" | "status">
+  ) {
+    return {
+      bookingPaymentMethod: row.bookingPaymentMethod ?? null,
+      appointmentStatus: row.status,
+    }
+  }
+
+  private shapeMeetingPaymentStatus(
+    appointmentId: string,
+    breakdown: MeetingFeeBreakdown,
+    intent: typeof paymentIntents.$inferSelect | null,
+    opts?: {
+      bookingPaymentMethod?: "cash" | "online" | null
+      appointmentStatus?: (typeof appointments.$inferSelect)["status"]
+    }
+  ): MeetingPaymentStatus {
+    const isCashSettlement = opts?.bookingPaymentMethod === "cash"
+    const totalFeePhp = breakdown.totalPhp
+    const required = breakdown.notarialFeePhp > 0
+    const cashReceiptReady = isCashSettlement && opts?.appointmentStatus === "ended" && required
+    const paid = cashReceiptReady || !required || intent?.status === "succeeded"
+    const meta = intent
+      ? this.meetingPaymentMetadata(intent)
+      : { qrCode: null, checkoutUrl: null, paymentBrandLabel: null, visaSrcCheckout: null }
+    const intentAmountPhp =
+      intent && typeof intent.amount === "number" ? Math.floor(intent.amount) : null
+    const qrStaleFinal =
+      !paid &&
+      intent !== null &&
+      intentAmountPhp !== null &&
+      intentAmountPhp !== totalFeePhp &&
+      (intent.status === "pending" || intent.status === "processing")
+    const paymentProvider = this.intentPaymentProvider(intent)
+    const status = cashReceiptReady
+      ? "succeeded"
+      : this.normalizeMeetingPaymentIntentStatus(intent?.status)
+
+    return {
+      appointmentId,
+      required,
+      totalFeePhp,
+      breakdown,
+      paid,
+      paymentIntentId: intent?.id ?? null,
+      status,
+      qrCode: paid || qrStaleFinal ? null : meta.qrCode,
+      checkoutUrl: paid || qrStaleFinal ? null : meta.checkoutUrl,
+      qrStale: qrStaleFinal,
+      paymentProvider,
+      sandboxTestMode: paymentProvider === "hitpay" ? hitpayDevSandboxTestEnabled() : undefined,
+      tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
+      selectedPaymentBrand: isCashSettlement ? "Cash" : meta.paymentBrandLabel,
+      visaSrcCheckout: paymentProvider === "visa_src" && !paid ? meta.visaSrcCheckout : null,
+      ...settlementFieldsForApi(intent),
+      paidWithSavedPaymentCreditPhp: intentPaidWithSavedPaymentCreditPhp(intent, appointmentId),
+      bookingPaymentMethod: opts?.bookingPaymentMethod ?? null,
+    }
+  }
+
+  private emitMeetingPaymentUpdated(
+    appointmentId: string,
+    clientUserId: string,
+    enpUserId: string
+  ) {
+    const payloadEvent = { appointmentId, status: "succeeded" as const }
+    this.events.emitToUser(clientUserId, "appointments:payment-updated", payloadEvent)
+    if (enpUserId !== clientUserId) {
+      this.events.emitToUser(enpUserId, "appointments:payment-updated", payloadEvent)
+    }
+  }
+
+  private emitMeetingPaymentRefresh(
+    appointmentId: string,
+    clientUserId: string,
+    enpUserId: string
+  ) {
+    const payloadEvent = { appointmentId, status: "refresh" as const }
+    this.events.emitToUser(clientUserId, "appointments:payment-updated", payloadEvent)
+    if (enpUserId !== clientUserId) {
+      this.events.emitToUser(enpUserId, "appointments:payment-updated", payloadEvent)
+    }
+  }
+
+  private async markMeetingPaymentIntentSucceeded(
+    intent: typeof paymentIntents.$inferSelect,
+    clientUserId: string,
+    enpUserId: string,
+    hitpayId?: string
+  ): Promise<typeof paymentIntents.$inferSelect> {
+    if (intent.status === "succeeded") return intent
+
+    const appointmentId = intent.appointmentId
+    if (!appointmentId) return intent
+
+    const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
+    const shouldStoreExternalId =
+      Boolean(hitpayId?.trim()) && (!intent.externalId || intent.externalId === intent.id)
+    const [updated] = await db
+      .update(paymentIntents)
+      .set({
+        ...capture,
+        ...(shouldStoreExternalId && hitpayId ? { externalId: hitpayId } : {}),
+      })
+      .where(eq(paymentIntents.id, intent.id))
+      .returning()
+
+    const finalRow = updated ?? intent
+    this.emitMeetingPaymentUpdated(appointmentId, clientUserId, enpUserId)
+    if (appointmentId) {
+      await tryConfirmAppointmentAfterOnlineBookingPayment(appointmentId, (clientId, enpId) => {
+        const payload = { appointmentId, status: "confirmed" as const }
+        this.events.emitToUser(clientId, "appointments:updated", payload)
+        if (enpId !== clientId) {
+          this.events.emitToUser(enpId, "appointments:updated", payload)
+        }
+      })
+      await tryFinalizeDocumentReviewAfterQuotePayment(
+        appointmentId,
+        (clientId, enpId, payload) => {
+          this.events.emitToUser(clientId, "document-review:updated", payload)
+          if (enpId && enpId !== clientId) {
+            this.events.emitToUser(enpId, "document-review:updated", payload)
+          }
+        }
+      )
+    }
+    return finalRow
+  }
+
+  /**
+   * Poll remote provider when webhooks may not reach localhost.
+   */
+  private async trySyncMeetingPaymentFromRemote(
+    intent: typeof paymentIntents.$inferSelect,
+    apt: { clientUserId: string; enpUserId: string },
+    opts?: { force?: boolean; transactionIdHint?: string | null }
+  ): Promise<typeof paymentIntents.$inferSelect | null> {
+    if (intent.purpose !== "meeting_session") return null
+    if (intent.status !== "pending" && intent.status !== "processing") return null
+
+    if (intent.provider === "tlpe") {
+      return this.trySyncMeetingPaymentFromTlpe(intent, apt, opts)
+    }
+    if (intent.provider === "hitpay") {
+      return this.trySyncMeetingPaymentFromHitpay(intent, apt)
+    }
+    return null
+  }
+
+  private async trySyncMeetingPaymentFromHitpay(
+    intent: typeof paymentIntents.$inferSelect,
+    apt: { clientUserId: string; enpUserId: string }
+  ): Promise<typeof paymentIntents.$inferSelect | null> {
+    if (!this.hitpay.isConfigured()) return null
+
+    const externalId = intent.externalId?.trim()
+    if (!externalId) return null
+
+    try {
+      const remote = await this.hitpay.getPaymentRequest(externalId)
+      if (!isHitpayPaymentRequestCompleted(remote.status)) return null
+
+      if (remote.referenceNumber && remote.referenceNumber !== intent.id) {
+        this.log.warn(
+          `HitPay sync reference mismatch for intent ${intent.id}: expected ${intent.id}, got ${remote.referenceNumber}`
+        )
+        return null
+      }
+      if (Math.floor(intent.amount) !== remote.amountPhp) {
+        this.log.warn(
+          `HitPay sync amount mismatch for intent ${intent.id}: expected ${intent.amount}, got ${remote.amountPhp}`
+        )
+        return null
+      }
+
+      return await this.markMeetingPaymentIntentSucceeded(
+        intent,
+        apt.clientUserId,
+        apt.enpUserId,
+        remote.id
+      )
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      this.log.warn(`HitPay payment sync failed for intent ${intent.id}: ${msg}`)
+      return null
+    }
+  }
+
+  private async trySyncMeetingPaymentFromTlpe(
+    intent: typeof paymentIntents.$inferSelect,
+    apt: { clientUserId: string; enpUserId: string },
+    opts?: { force?: boolean; transactionIdHint?: string | null }
+  ): Promise<typeof paymentIntents.$inferSelect | null> {
+    if (!this.tlpe.isConfigured()) return null
+
+    const remote = await trySyncPaymentIntentFromTlpe({
+      intentId: intent.id,
+      externalId: intent.externalId,
+      metadata: intent.metadata,
+      transactionIdHint: opts?.transactionIdHint,
+      log: this.log,
+      logLabel: "TLPE payment sync failed",
+      force: opts?.force,
+    })
+    if (!remote) return null
+
+    const gatewayId = remote.transactionId?.trim()
+    if (gatewayId && gatewayId !== intent.id && gatewayId !== intent.externalId) {
+      const existingMeta =
+        intent.metadata && typeof intent.metadata === "object"
+          ? (intent.metadata as Record<string, unknown>)
+          : {}
+      await db
+        .update(paymentIntents)
+        .set({
+          externalId: gatewayId,
+          metadata: {
+            ...existingMeta,
+            tlpeTransactionId: gatewayId,
+            tlpeGatewayTransactionId: gatewayId,
+          },
+          updatedAt: new Date(),
+        })
+        .where(eq(paymentIntents.id, intent.id))
+    }
+
+    return this.markMeetingPaymentIntentSucceeded(
+      intent,
+      apt.clientUserId,
+      apt.enpUserId,
+      remote.transactionId
+    )
+  }
+
+  /** Non-blocking TLPE/HitPay sync while the client polls booking-quote payment status. */
+  private scheduleMeetingPaymentRemoteSync(
+    appointmentId: string,
+    intentId: string,
+    apt: { clientUserId: string; enpUserId: string }
+  ): void {
+    if (this.meetingPaymentBackgroundSyncInFlight.has(intentId)) return
+    this.meetingPaymentBackgroundSyncInFlight.add(intentId)
+    void this.runMeetingPaymentBackgroundRemoteSync(appointmentId, intentId, apt).finally(() => {
+      this.meetingPaymentBackgroundSyncInFlight.delete(intentId)
+    })
+  }
+
+  private async runMeetingPaymentBackgroundRemoteSync(
+    appointmentId: string,
+    intentId: string,
+    apt: { clientUserId: string; enpUserId: string }
+  ): Promise<void> {
+    try {
+      const [intent] = await db
+        .select()
+        .from(paymentIntents)
+        .where(eq(paymentIntents.id, intentId))
+        .limit(1)
+      if (!intent || intent.appointmentId !== appointmentId) return
+      if (intent.status !== "pending" && intent.status !== "processing") return
+      await this.trySyncMeetingPaymentFromRemote(intent, apt, {
+        force: intent.status === "processing",
+      })
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      this.log.warn(
+        `Background meeting payment sync failed for appointment ${appointmentId}: ${msg}`
+      )
+    }
+  }
+
+  private shouldAwaitBookingQuoteRemoteSync(opts?: {
+    syncFromRemote?: boolean
+    tlpeTransactionId?: string | null
+  }): boolean {
+    return Boolean(opts?.syncFromRemote || opts?.tlpeTransactionId?.trim())
+  }
+
+  /** Cancel in-flight HitPay requests when session document fees change. */
+  private async invalidateMeetingPaymentAfterFeeChange(
+    appointmentId: string,
+    clientUserId: string,
+    enpUserId: string
+  ): Promise<void> {
+    const active = await this.findActiveMeetingPaymentIntent(appointmentId)
+    if (!active) return
+
+    const activeBrand = this.meetingPaymentMetadata(active).paymentBrandLabel
+    const { breakdown } = await this.resolveMeetingPaymentFees(appointmentId, activeBrand)
+    if (Math.floor(active.amount) === breakdown.totalPhp) return
+
+    const now = new Date()
+    await db
+      .update(paymentIntents)
+      .set({ status: "cancelled", updatedAt: now })
+      .where(
+        and(
+          eq(paymentIntents.appointmentId, appointmentId),
+          eq(paymentIntents.purpose, "meeting_session"),
+          inArray(paymentIntents.status, ["pending", "processing"])
+        )
+      )
+
+    this.emitMeetingPaymentRefresh(appointmentId, clientUserId, enpUserId)
+  }
+
+  async getMeetingPaymentStatus(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    paymentOptionCode?: string
+  ): Promise<MeetingPaymentStatus> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    try {
+      const [row] = await db
+        .select()
+        .from(appointments)
+        .where(eq(appointments.id, appointmentId))
+        .limit(1)
+      if (!row)
+        throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+      await assertMeetingParticipantAccess(ctx, row)
+
+      const active = await this.findActiveMeetingPaymentIntent(appointmentId)
+      const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
+      const previewBrand = paymentOptionCode?.trim() || null
+      const intentBrand =
+        (active ?? succeeded)
+          ? this.meetingPaymentMetadata(active ?? succeeded!).paymentBrandLabel
+          : null
+      const paymentBrandLabel = previewBrand ?? intentBrand
+      const paymentCtx = this.meetingPaymentShapeContext(row)
+      const { breakdown } = await this.resolveMeetingPaymentFees(
+        appointmentId,
+        paymentBrandLabel,
+        row.bookingPaymentMethod
+      )
+      if (succeeded) {
+        return this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, paymentCtx)
+      }
+      if (active) {
+        const synced = await this.trySyncMeetingPaymentFromRemote(
+          active,
+          {
+            clientUserId: row.clientUserId,
+            enpUserId: row.enpUserId,
+          },
+          {
+            force: active.status === "processing" || active.status === "pending",
+          }
+        )
+        const intent = synced ?? active
+        return this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
+      }
+      return this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx)
+    } catch (e) {
+      if (e instanceof ORPCError) throw e
+      const message = e instanceof Error ? e.message : String(e)
+      this.log.error(
+        `getMeetingPaymentStatus failed for appointment ${appointmentId}: ${message}`,
+        e instanceof Error ? e.stack : undefined
+      )
+      throw new ORPCError("INTERNAL_SERVER_ERROR", {
+        message: `Could not load meeting payment status: ${message}`,
+      })
+    }
+  }
+
+  async listMeetingPaymentBrands(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string
+  ): Promise<MeetingPaymentBrands> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const [row] = await db
+      .select({
+        clientUserId: appointments.clientUserId,
+        status: appointments.status,
+        bookingPaymentMethod: appointments.bookingPaymentMethod,
+      })
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row)
+      throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+    if (ctx.userId !== row.clientUserId) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "Only the client for this appointment can view payment brands",
+      })
+    }
+    if (row.bookingPaymentMethod) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Session fees were paid when you accepted the booking quote",
+      })
+    }
+    if (row.status !== "in_session" && row.status !== "confirmed") {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Payment brands are only available before or during the meeting",
+      })
+    }
+
+    const provider = getMeetingPaymentProvider()
+    if (provider !== "tlpe" || !this.tlpe.isConfigured()) {
+      throw new ORPCError("SERVICE_UNAVAILABLE", {
+        message: "AltPayNet TLPE is not configured on this server",
+      })
+    }
+
+    try {
+      const tlpeBrands = await this.tlpe.listPaymentBrands()
+      return {
+        ...tlpeBrands,
+        brands: this.visaSrc.appendClickToPayBrand(tlpeBrands.brands),
+      }
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Could not load TLPE payment brands"
+      throw new ORPCError("BAD_GATEWAY", { message })
+    }
+  }
+
+  async getBookingQuotePaymentStatus(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    paymentOptionCode?: string,
+    syncFromRemote?: boolean,
+    tlpeTransactionId?: string
+  ): Promise<BookingQuotePaymentStatus> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const [row] = await db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row)
+      throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+    if (ctx.userId !== row.clientUserId) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "Only the client for this appointment can view quote payment status",
+      })
+    }
+    if (row.status !== "quote_sent" && row.status !== "confirmed") {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Quote payment status is only available while a quote is open",
+      })
+    }
+
+    const status = await this.getSessionFeePaymentStatusForRow(row, paymentOptionCode, {
+      syncFromRemote,
+      tlpeTransactionId,
+    })
+    return status
+  }
+
+  async listBookingQuotePaymentBrands(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string
+  ): Promise<MeetingPaymentBrands> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const [row] = await db
+      .select({
+        clientUserId: appointments.clientUserId,
+        status: appointments.status,
+        bookingPaymentMethod: appointments.bookingPaymentMethod,
+      })
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row)
+      throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+    if (ctx.userId !== row.clientUserId) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "Only the client for this appointment can view payment brands",
+      })
+    }
+    if (row.status !== "quote_sent") {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Payment brands are only available while a quote is open",
+      })
+    }
+
+    const provider = getMeetingPaymentProvider()
+    if (provider !== "tlpe" || !this.tlpe.isConfigured()) {
+      throw new ORPCError("SERVICE_UNAVAILABLE", {
+        message: "AltPayNet TLPE is not configured on this server",
+      })
+    }
+
+    try {
+      const tlpeBrands = await this.tlpe.listPaymentBrands()
+      return {
+        ...tlpeBrands,
+        brands: this.visaSrc.appendClickToPayBrand(tlpeBrands.brands),
+      }
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Could not load TLPE payment brands"
+      throw new ORPCError("BAD_GATEWAY", { message })
+    }
+  }
+
+  async createBookingQuotePayment(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    paymentOptionCode?: string
+  ): Promise<CreateBookingQuotePaymentResult> {
+    return this.createSessionFeePayment(ctx, appointmentId, paymentOptionCode, {
+      allowedStatuses: ["quote_sent"],
+      callbackUrl: tlpeBookingQuotePaymentCallbackUrl(appointmentId),
+      statusErrorMessage: "Payment is only available while a quote is open",
+    })
+  }
+
+  private async assertBookingQuotePaymentClient(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string
+  ): Promise<typeof appointments.$inferSelect> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const [row] = await db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row)
+      throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+    if (ctx.userId !== row.clientUserId) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "Only the client for this appointment can pay session fees",
+      })
+    }
+    if (row.status !== "quote_sent") {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Payment is only available while a quote is open",
+      })
+    }
+    return row
+  }
+
+  async visaSrcIdentityLookup(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    email: string
+  ): Promise<{ consumerPresent: boolean; idLookupSessionId?: string | null }> {
+    await this.assertBookingQuotePaymentClient(ctx, appointmentId)
+    if (!this.visaSrc.isEnabled()) {
+      throw new ORPCError("SERVICE_UNAVAILABLE", {
+        message: "Visa Click to Pay is not enabled on this server",
+      })
+    }
+
+    const result = await this.visaSrc.identityLookup({
+      identityType: "EMAIL_ADDRESS",
+      identityValue: email.trim(),
+    })
+    return {
+      consumerPresent: Boolean(result.consumerPresent ?? result.consumerPresent1),
+      idLookupSessionId: result.idLookupSessionId ?? null,
+    }
+  }
+
+  async visaSrcInitiateValidation(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    input: { email: string; idLookupSessionId?: string }
+  ): Promise<{ idValidationSessionId: string | null; maskedValidationChannel?: string | null }> {
+    await this.assertBookingQuotePaymentClient(ctx, appointmentId)
+    if (!this.visaSrc.isEnabled()) {
+      throw new ORPCError("SERVICE_UNAVAILABLE", {
+        message: "Visa Click to Pay is not enabled on this server",
+      })
+    }
+
+    const result = await this.visaSrc.initiateIdentityValidation({
+      consumerIdentity: {
+        identityType: "EMAIL_ADDRESS",
+        identityValue: input.email.trim(),
+      },
+      idLookupSessionId: input.idLookupSessionId,
+    })
+    return {
+      idValidationSessionId: result.idValidationSessionId ?? null,
+      maskedValidationChannel: result.maskedValidationChannel?.maskedValidationChannel ?? null,
+    }
+  }
+
+  async visaSrcCompleteValidation(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    input: { idValidationSessionId: string; otp: string }
+  ): Promise<{ idToken: string | null }> {
+    await this.assertBookingQuotePaymentClient(ctx, appointmentId)
+    if (!this.visaSrc.isEnabled()) {
+      throw new ORPCError("SERVICE_UNAVAILABLE", {
+        message: "Visa Click to Pay is not enabled on this server",
+      })
+    }
+
+    const result = await this.visaSrc.completeIdentityValidation({
+      idValidationSessionId: input.idValidationSessionId,
+      validationData: input.otp.trim(),
+    })
+    return { idToken: result.idToken ?? null }
+  }
+
+  async visaSrcPrepareProfile(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    input: { srcCorrelationId: string; idToken: string }
+  ): Promise<{
+    srcCorrelationId: string
+    maskedCards: Array<{
+      srcDigitalCardId: string
+      panLastFour?: string
+      presentationName?: string
+    }>
+  }> {
+    const row = await this.assertBookingQuotePaymentClient(ctx, appointmentId)
+    if (!this.visaSrc.isEnabled()) {
+      throw new ORPCError("SERVICE_UNAVAILABLE", {
+        message: "Visa Click to Pay is not enabled on this server",
+      })
+    }
+
+    const active = await this.findActiveMeetingPaymentIntent(appointmentId)
+    if (!active || active.provider !== "visa_src") {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Start Visa Click to Pay checkout before preparing a profile",
+      })
+    }
+
+    const [clientUser] = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, row.clientUserId))
+      .limit(1)
+
+    const result = await this.visaSrc.prepareProfile({
+      srcCorrelationId: input.srcCorrelationId,
+      transactionAmountPhp: Math.floor(active.amount),
+      consumerEmail: clientUser?.email ?? undefined,
+      idToken: input.idToken,
+    })
+
+    const profile = result.profiles?.[0]
+    const maskedCards = (profile?.maskedCards ?? [])
+      .map(card => ({
+        srcDigitalCardId: card.srcDigitalCardId ?? "",
+        panLastFour: card.panLastFour,
+        presentationName:
+          card.digitalCardData?.presentationName ?? card.presentationName ?? undefined,
+      }))
+      .filter(card => card.srcDigitalCardId)
+
+    return {
+      srcCorrelationId: result.srcCorrelationId ?? input.srcCorrelationId,
+      maskedCards,
+    }
+  }
+
+  async visaSrcEnrollCard(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    input: {
+      intentId: string
+      srcCorrelationId: string
+      email: string
+      card: {
+        primaryAccountNumber: string
+        panExpirationMonth: string
+        panExpirationYear: string
+        cardSecurityCode: string
+        cardholderFullName: string
+      }
+      acceptedTerms: boolean
+    }
+  ) {
+    await this.assertBookingQuotePaymentClient(ctx, appointmentId)
+    if (!this.visaSrc.isEnabled()) {
+      throw new ORPCError("SERVICE_UNAVAILABLE", {
+        message: "Visa Click to Pay is not enabled on this server",
+      })
+    }
+
+    const [intent] = await db
+      .select()
+      .from(paymentIntents)
+      .where(
+        and(
+          eq(paymentIntents.id, input.intentId),
+          eq(paymentIntents.appointmentId, appointmentId),
+          eq(paymentIntents.provider, "visa_src")
+        )
+      )
+      .limit(1)
+    if (!intent) {
+      throw new ORPCError("NOT_FOUND", { message: "Visa Click to Pay intent not found" })
+    }
+
+    const enrolled = await this.visaSrc.enrollCard({
+      srcCorrelationId: input.srcCorrelationId,
+      card: input.card,
+      consumer: { email: input.email.trim() },
+      acceptedTerms: input.acceptedTerms,
+    })
+
+    if (!enrolled.srcDigitalCardId) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Visa did not return a digital card id after enrollment",
+      })
+    }
+
+    return {
+      srcDigitalCardId: enrolled.srcDigitalCardId,
+      panLastFour: enrolled.panLastFour,
+      presentationName: enrolled.presentationName,
+      pendingEvents: enrolled.pendingEvents,
+    }
+  }
+
+  async visaSrcCheckout(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    input: {
+      intentId: string
+      srcCorrelationId: string
+      srcDigitalCardId?: string
+      assuranceData?: Record<string, unknown>
+    }
+  ) {
+    await this.assertBookingQuotePaymentClient(ctx, appointmentId)
+    if (!this.visaSrc.isEnabled()) {
+      throw new ORPCError("SERVICE_UNAVAILABLE", {
+        message: "Visa Click to Pay is not enabled on this server",
+      })
+    }
+
+    const [intent] = await db
+      .select()
+      .from(paymentIntents)
+      .where(
+        and(
+          eq(paymentIntents.id, input.intentId),
+          eq(paymentIntents.appointmentId, appointmentId),
+          eq(paymentIntents.provider, "visa_src")
+        )
+      )
+      .limit(1)
+    if (!intent) {
+      throw new ORPCError("NOT_FOUND", { message: "Visa Click to Pay intent not found" })
+    }
+
+    if (!input.srcDigitalCardId?.trim()) {
+      throw new ORPCError("BAD_REQUEST", { message: "srcDigitalCardId is required for checkout" })
+    }
+
+    const result = await this.visaSrc.executeCheckout({
+      srcCorrelationId: input.srcCorrelationId,
+      srcDigitalCardId: input.srcDigitalCardId,
+      amountPhp: Math.floor(intent.amount),
+      currency: intent.currency,
+      assuranceData: input.assuranceData,
+    })
+
+    return {
+      status: result.status,
+      stepUpAuth: result.stepUpAuth ?? null,
+      checkoutPayload: result.checkoutPayload,
+    }
+  }
+
+  async completeVisaSrcPayment(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    input: {
+      intentId: string
+      srcCorrelationId: string
+      checkoutPayload?: Record<string, unknown>
+      srcDigitalCardId?: string
+      maskedPanLastFour?: string
+      assuranceData?: Record<string, unknown>
+    }
+  ): Promise<{
+    approved: boolean
+    paymentIntentId: string
+    status: CreateMeetingPaymentResult["status"]
+  }> {
+    const row = await this.assertBookingQuotePaymentClient(ctx, appointmentId)
+    if (!this.visaSrc.isEnabled()) {
+      throw new ORPCError("SERVICE_UNAVAILABLE", {
+        message: "Visa Click to Pay is not enabled on this server",
+      })
+    }
+
+    const [intent] = await db
+      .select()
+      .from(paymentIntents)
+      .where(
+        and(
+          eq(paymentIntents.id, input.intentId),
+          eq(paymentIntents.appointmentId, appointmentId),
+          eq(paymentIntents.purpose, "meeting_session")
+        )
+      )
+      .limit(1)
+    if (!intent) {
+      throw new ORPCError("NOT_FOUND", { message: "Payment intent not found" })
+    }
+    if (intent.provider !== "visa_src") {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Payment intent is not a Visa Click to Pay checkout",
+      })
+    }
+    if (intent.status === "succeeded") {
+      return { approved: true, paymentIntentId: intent.id, status: intent.status }
+    }
+    if (intent.status !== "pending" && intent.status !== "processing") {
+      throw new ORPCError("BAD_REQUEST", { message: "Payment intent is not open for completion" })
+    }
+
+    const outcome = await this.visaSrc.completePayment({
+      intentId: intent.id,
+      srcCorrelationId: input.srcCorrelationId,
+      checkoutPayload: input.checkoutPayload ?? {},
+      amountPhp: Math.floor(intent.amount),
+      currency: intent.currency,
+      srcDigitalCardId: input.srcDigitalCardId,
+      maskedPanLastFour: input.maskedPanLastFour,
+      assuranceData: input.assuranceData,
+    })
+
+    if (!outcome.approved) {
+      await db
+        .update(paymentIntents)
+        .set({ status: "failed", updatedAt: new Date() })
+        .where(eq(paymentIntents.id, intent.id))
+      throw new ORPCError("BAD_REQUEST", {
+        message: outcome.declineReason ?? "Visa Click to Pay authorization was declined",
+      })
+    }
+
+    const existingMeta =
+      intent.metadata && typeof intent.metadata === "object"
+        ? (intent.metadata as Record<string, unknown>)
+        : {}
+    const now = new Date()
+    await db
+      .update(paymentIntents)
+      .set({
+        externalId: outcome.confirmationId ?? intent.externalId,
+        metadata: {
+          ...existingMeta,
+          srcCorrelationId: input.srcCorrelationId,
+          ...(input.srcDigitalCardId ? { srcDigitalCardId: input.srcDigitalCardId } : {}),
+          ...(input.maskedPanLastFour ? { maskedPanLastFour: input.maskedPanLastFour } : {}),
+          ...(outcome.authorizationCode ? { authorizationCode: outcome.authorizationCode } : {}),
+          ...(outcome.confirmationId ? { confirmationId: outcome.confirmationId } : {}),
+          ...(outcome.acquirerReference ? { acquirerReference: outcome.acquirerReference } : {}),
+        },
+        updatedAt: now,
+      })
+      .where(eq(paymentIntents.id, intent.id))
+
+    const capture = buildPaymentCaptureUpdate({ provider: "visa_src", now })
+    const [updated] = await db
+      .update(paymentIntents)
+      .set(capture)
+      .where(eq(paymentIntents.id, intent.id))
+      .returning()
+
+    const finalRow = await this.markMeetingPaymentIntentSucceeded(
+      updated ?? intent,
+      row.clientUserId,
+      row.enpUserId,
+      outcome.confirmationId ?? undefined
+    )
+
+    return {
+      approved: true,
+      paymentIntentId: finalRow.id,
+      status: finalRow.status as CreateMeetingPaymentResult["status"],
+    }
+  }
+
+  private async getSessionFeePaymentStatusForRow(
+    row: typeof appointments.$inferSelect,
+    paymentOptionCode?: string,
+    opts?: { syncFromRemote?: boolean; tlpeTransactionId?: string | null }
+  ): Promise<MeetingPaymentStatus> {
+    const appointmentId = row.id
+    const active = await this.findActiveMeetingPaymentIntent(appointmentId)
+    const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
+    const unappliedCredit = await findUnappliedMeetingPaymentCredit(row.clientUserId)
+    const reusablePaymentCreditPhp = unappliedCredit?.amount ?? null
+    const previewBrand = paymentOptionCode?.trim() || null
+    const intentBrand =
+      (active ?? succeeded)
+        ? this.meetingPaymentMetadata(active ?? succeeded!).paymentBrandLabel
+        : null
+    // Prefer the in-flight intent brand so picker previews do not mark an active checkout stale.
+    const paymentBrandLabel = intentBrand ?? previewBrand
+    const paymentCtx = this.meetingPaymentShapeContext(row)
+    const { breakdown } = await this.resolveMeetingPaymentFees(
+      appointmentId,
+      paymentBrandLabel,
+      row.bookingPaymentMethod
+    )
+    const withCredit = (status: MeetingPaymentStatus): MeetingPaymentStatus => ({
+      ...status,
+      reusablePaymentCreditPhp,
+    })
+    if (succeeded) {
+      return withCredit(
+        this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, paymentCtx)
+      )
+    }
+    if (active) {
+      const aptCtx = {
+        clientUserId: row.clientUserId,
+        enpUserId: row.enpUserId,
+      }
+      if (this.shouldAwaitBookingQuoteRemoteSync(opts)) {
+        const synced = await this.trySyncMeetingPaymentFromRemote(active, aptCtx, {
+          force: true,
+          transactionIdHint: opts?.tlpeTransactionId,
+        })
+        const intent = synced ?? active
+        return withCredit(
+          this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
+        )
+      }
+
+      this.scheduleMeetingPaymentRemoteSync(appointmentId, active.id, aptCtx)
+      return withCredit({
+        ...this.shapeMeetingPaymentStatus(appointmentId, breakdown, active, paymentCtx),
+        remoteSyncPending: true,
+      })
+    }
+    return withCredit(this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx))
+  }
+
+  private async applyClientMeetingPaymentCreditIfEligible(
+    row: typeof appointments.$inferSelect,
+    breakdown: MeetingFeeBreakdown
+  ): Promise<CreateMeetingPaymentResult | null> {
+    const credit = await findUnappliedMeetingPaymentCredit(row.clientUserId)
+    if (!credit || !meetingPaymentCreditCoversQuote(credit.amount, breakdown.totalPhp)) {
+      return null
+    }
+
+    const attached = await attachMeetingPaymentCreditToAppointment({
+      intent: credit,
+      appointmentId: row.id,
+      appointmentTitle: row.title,
+    })
+
+    await tryConfirmAppointmentAfterOnlineBookingPayment(row.id, (clientId, enpId) => {
+      const payload = { appointmentId: row.id, status: "confirmed" as const }
+      this.events.emitToUser(clientId, "appointments:updated", payload)
+      if (enpId !== clientId) {
+        this.events.emitToUser(enpId, "appointments:updated", payload)
+      }
+    })
+    await tryFinalizeDocumentReviewAfterQuotePayment(row.id, (clientId, enpId, payload) => {
+      this.events.emitToUser(clientId, "document-review:updated", payload)
+      if (enpId && enpId !== clientId) {
+        this.events.emitToUser(enpId, "document-review:updated", payload)
+      }
+    })
+
+    this.emitMeetingPaymentUpdated(row.id, row.clientUserId, row.enpUserId)
+
+    const releasedFrom = releasedFromAppointmentIdFromIntent(attached)
+    if (releasedFrom) {
+      const cancelledPayload = { appointmentId: releasedFrom, status: "cancelled" as const }
+      this.events.emitToUser(row.clientUserId, "appointments:updated", cancelledPayload)
+    }
+
+    const paymentCtx = this.meetingPaymentShapeContext(row)
+    const shaped = this.shapeMeetingPaymentStatus(row.id, breakdown, attached, paymentCtx)
+    return {
+      ...shaped,
+      reusablePaymentCreditPhp: null,
+      paymentIntentId: attached.id,
+      status: attached.status,
+    }
+  }
+
+  private async createSessionFeePayment(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    paymentOptionCode: string | undefined,
+    opts: {
+      allowedStatuses: Array<(typeof appointments.$inferSelect)["status"]>
+      callbackUrl: string
+      statusErrorMessage: string
+    }
+  ): Promise<CreateMeetingPaymentResult> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const [row] = await db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row)
+      throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+    if (ctx.userId !== row.clientUserId) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "Only the client for this appointment can pay session fees",
+      })
+    }
+    if (!opts.allowedStatuses.includes(row.status)) {
+      throw new ORPCError("BAD_REQUEST", { message: opts.statusErrorMessage })
+    }
+
+    const explicitPreference = paymentOptionCode?.trim() || undefined
+    const visaClickToPay = isVisaClickToPaySelection(explicitPreference)
+    const provider = visaClickToPay ? ("visa_src" as const) : getMeetingPaymentProvider()
+    let paymentBrandLabel: string | null = null
+    let tlpeResolvedOption: Awaited<ReturnType<typeof resolveTlpePaymentOption>> = null
+    if (visaClickToPay) {
+      paymentBrandLabel = VISA_CLICK_TO_PAY_LABEL
+    } else if (provider === "tlpe") {
+      if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: tlpeBrandUnavailableMessage(explicitPreference),
+        })
+      }
+      tlpeResolvedOption = explicitPreference
+        ? await resolveTlpePaymentOption(explicitPreference)
+        : await resolveTlpePaymentOption()
+      if (explicitPreference && !tlpeResolvedOption) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: `Payment brand "${explicitPreference}" is not available from AltPayNet`,
+        })
+      }
+      paymentBrandLabel = tlpeResolvedOption?.value ?? explicitPreference ?? null
+    }
+
+    const { notarialFeePhp, breakdown } = await this.resolveMeetingPaymentFees(
+      appointmentId,
+      paymentBrandLabel
+    )
+    if (notarialFeePhp <= 0) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "No session fees are set on this quote",
+      })
+    }
+
+    const existingPaid = await this.findSucceededMeetingPaymentIntent(appointmentId)
+    if (existingPaid) {
+      const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, existingPaid)
+      return { ...shaped, paymentIntentId: existingPaid.id, status: existingPaid.status }
+    }
+
+    const appliedCredit = await this.applyClientMeetingPaymentCreditIfEligible(row, breakdown)
+    if (appliedCredit) {
+      return appliedCredit
+    }
+
+    if (visaClickToPay) {
+      if (!this.visaSrc.isEnabled()) {
+        throw new ORPCError("SERVICE_UNAVAILABLE", {
+          message: "Visa Click to Pay is not enabled on this server",
+        })
+      }
+      if (!this.visaSrc.isConfigured() && !this.visaSrc.isDevSimulateEnabled()) {
+        throw new ORPCError("SERVICE_UNAVAILABLE", {
+          message: "Visa Click to Pay credentials are not configured on this server",
+        })
+      }
+    } else if (!isMeetingPaymentProviderConfigured(provider)) {
+      throw new ORPCError("SERVICE_UNAVAILABLE", {
+        message: `${meetingPaymentProviderLabel(provider)} is not configured on this server`,
+      })
+    }
+
+    const existingActive = await this.findActiveMeetingPaymentIntent(appointmentId)
+    if (existingActive) {
+      const existingBrand = this.meetingPaymentMetadata(existingActive).paymentBrandLabel
+      if (
+        existingActive.provider === provider &&
+        existingBrand === paymentBrandLabel &&
+        Math.floor(existingActive.amount) === breakdown.totalPhp
+      ) {
+        const synced = await this.trySyncMeetingPaymentFromRemote(
+          existingActive,
+          {
+            clientUserId: row.clientUserId,
+            enpUserId: row.enpUserId,
+          },
+          { force: true }
+        )
+        const intent = synced ?? existingActive
+        const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent)
+        return { ...shaped, paymentIntentId: intent.id, status: intent.status }
+      }
+    }
+
+    const now = new Date()
+    await db
+      .update(paymentIntents)
+      .set({ status: "cancelled", updatedAt: now })
+      .where(
+        and(
+          eq(paymentIntents.appointmentId, appointmentId),
+          eq(paymentIntents.purpose, "meeting_session"),
+          inArray(paymentIntents.status, ["pending", "processing"])
+        )
+      )
+
+    const [clientUser] = await db
+      .select({ email: users.email, name: users.name })
+      .from(users)
+      .where(eq(users.id, row.clientUserId))
+      .limit(1)
+
+    const [intent] = await db
+      .insert(paymentIntents)
+      .values({
+        userId: row.clientUserId,
+        appointmentId,
+        amount: breakdown.totalPhp,
+        currency: "PHP",
+        status: "pending",
+        description: `Meeting session fees · ${row.title}`,
+        purpose: "meeting_session",
+        provider,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning()
+
+    if (!intent) {
+      throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create payment intent" })
+    }
+
+    try {
+      if (visaClickToPay) {
+        const bootstrap = this.visaSrc.createCheckoutBootstrap({
+          intentId: intent.id,
+          amountPhp: breakdown.totalPhp,
+          consumerEmail: clientUser?.email ?? null,
+          consumerName: clientUser?.name ?? null,
+        })
+
+        const [updated] = await db
+          .update(paymentIntents)
+          .set({
+            provider: "visa_src",
+            status: "processing",
+            metadata: {
+              feeBreakdown: breakdown,
+              merchantReferenceId: intent.id,
+              paymentOptionCode: VISA_CLICK_TO_PAY_CODE,
+              paymentBrandLabel: VISA_CLICK_TO_PAY_LABEL,
+              srcCorrelationId: bootstrap.srcCorrelationId,
+              visaSrcBootstrap: bootstrap,
+            },
+            updatedAt: new Date(),
+          })
+          .where(eq(paymentIntents.id, intent.id))
+          .returning()
+
+        const finalRow = updated ?? {
+          ...intent,
+          provider: "visa_src" as const,
+          status: "processing" as const,
+        }
+        const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalRow)
+        return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
+      }
+
+      if (provider === "tlpe") {
+        const tlpeResult = await this.tlpe.createEasyPaymentLink({
+          amountPhp: breakdown.totalPhp,
+          transactionId: intent.id,
+          description: `Meeting fees · ${row.title}`,
+          callbackUrl: opts.callbackUrl,
+          customer: {
+            email: clientUser?.email,
+            name: clientUser?.name,
+          },
+          convenienceFixedFeePhp: breakdown.processingFeePhp,
+          paymentOptionCode: tlpeResolvedOption?.value ?? explicitPreference,
+        })
+
+        const tlpeGatewayId =
+          tlpeResult.tlpeTransactionId ?? extractTlpeTransactionIdFromCheckoutUrl(tlpeResult.link)
+        const tlpeExternalId = resolveTlpeCheckoutExternalId(tlpeGatewayId, intent.id)
+
+        const [updated] = await db
+          .update(paymentIntents)
+          .set({
+            ...(tlpeExternalId ? { externalId: tlpeExternalId } : {}),
+            status: "processing",
+            metadata: {
+              feeBreakdown: breakdown,
+              checkoutUrl: tlpeResult.link,
+              merchantReferenceId: intent.id,
+              ...(tlpeGatewayId ? { tlpeTransactionId: tlpeGatewayId } : {}),
+              paymentOptionCode: tlpeResolvedOption?.code ?? null,
+              paymentBrandLabel: tlpeResolvedOption?.value ?? null,
+            },
+            updatedAt: new Date(),
+          })
+          .where(eq(paymentIntents.id, intent.id))
+          .returning()
+
+        const finalRow = updated ?? intent
+        const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalRow)
+        return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
+      }
+
+      const hitpayResult = await this.hitpay.createQrphPaymentRequest({
+        amountPhp: breakdown.totalPhp,
+        referenceNumber: intent.id,
+        purpose: `Meeting fees · ${row.title}`,
+        email: clientUser?.email ?? undefined,
+        name: clientUser?.name ?? undefined,
+      })
+
+      const [updated] = await db
+        .update(paymentIntents)
+        .set({
+          externalId: hitpayResult.id,
+          status: "processing",
+          metadata: {
+            feeBreakdown: breakdown,
+            qrCode: hitpayResult.qrCode,
+            checkoutUrl: hitpayResult.checkoutUrl ?? hitpayResult.url,
+            hitpayStatus: hitpayResult.status,
+          },
+          updatedAt: new Date(),
+        })
+        .where(eq(paymentIntents.id, intent.id))
+        .returning()
+
+      const finalRow = updated ?? intent
+      const shaped = this.shapeMeetingPaymentStatus(appointmentId, breakdown, finalRow)
+      return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
+    } catch (e) {
+      await db
+        .update(paymentIntents)
+        .set({ status: "failed", updatedAt: new Date() })
+        .where(eq(paymentIntents.id, intent.id))
+      if (e instanceof ORPCError) throw e
+      const msg = e instanceof Error ? e.message : String(e)
+      if (msg.includes("is not available on the AltPayNet TLPE test API")) {
+        throw new ORPCError("BAD_REQUEST", { message: msg })
+      }
+      throw new ORPCError("BAD_GATEWAY", {
+        message: `${meetingPaymentProviderLabel(provider)} payment request failed: ${msg}`,
+      })
+    }
+  }
+
+  async createMeetingPayment(
+    ctx: QlegalSessionContext | null,
+    appointmentId: string,
+    paymentOptionCode?: string
+  ): Promise<CreateMeetingPaymentResult> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const [row] = await db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row)
+      throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+    if (row.bookingPaymentMethod) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Session fees were paid when you accepted the booking quote",
+      })
+    }
+
+    return this.createSessionFeePayment(ctx, appointmentId, paymentOptionCode, {
+      allowedStatuses: ["confirmed", "in_session"],
+      callbackUrl: tlpeMeetingPaymentCallbackUrl(appointmentId),
+      statusErrorMessage:
+        "Payment is only available for legacy appointments before or during the meeting",
+    })
+  }
+
+  async assertMeetingPaymentCompleteForEnd(appointmentId: string): Promise<void> {
+    const [row] = await db
+      .select({ bookingPaymentMethod: appointments.bookingPaymentMethod })
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (row?.bookingPaymentMethod) return
+
+    const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
+    if (notarialFeePhp <= 0) return
+
+    const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
+    if (!succeeded) {
+      throw new ORPCError("FORBIDDEN", {
+        message:
+          "Client must complete QRPH payment for session document fees before ending the meeting",
+      })
+    }
+  }
+
+  /** Blocks new meeting document uploads after the client has paid session fees. */
+  async assertMeetingDocumentUploadAllowed(appointmentId: string): Promise<void> {
+    const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
+    if (notarialFeePhp <= 0) return
+
+    const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
+    if (succeeded) {
+      throw new ORPCError("BAD_REQUEST", {
+        message:
+          "Session payment is complete. No further documents can be uploaded for this meeting.",
+      })
+    }
+  }
+
+  async updateStatus(
+    ctx: QlegalSessionContext | null,
+    id: string,
+    status: Appointment["status"],
+    declineReason?: string
+  ): Promise<Appointment> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+    const [row] = await db.select().from(appointments).where(eq(appointments.id, id)).limit(1)
+    if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${id} not found` })
+
+    this.assertAppointmentAccess(ctx, row)
+    const isAssignedEnp = ctx.userId === row.enpUserId
+    const isAssignedClient = ctx.userId === row.clientUserId
+
+    if (status === "confirmed") {
+      if (row.status === "quote_sent") {
+        if (!isAssignedClient) {
+          throw new ORPCError("FORBIDDEN", {
+            message: "Only the client can accept a booking quote",
+          })
+        }
+      } else if (row.status === "pending") {
+        if (!isAssignedEnp) {
+          throw new ORPCError("FORBIDDEN", {
+            message: "Only the assigned ENP can confirm this appointment",
+          })
+        }
+        const hasBookingDocs = await this.hasBookingAttachments(id)
+        if (hasBookingDocs) {
+          throw new ORPCError("BAD_REQUEST", {
+            message:
+              "Send a per-document quote first; the client must accept before this appointment can be confirmed",
+          })
+        }
+        const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
+        if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+        const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+        if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
+        const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+        if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+      } else {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "Only pending or quote-sent appointments can be confirmed",
+        })
+      }
+    } else if (status === "declined") {
+      if (row.status === "quote_sent") {
+        throw new ORPCError("FORBIDDEN", {
+          message:
+            "Clients cannot decline booking quotes. Contact your notary if you need to cancel.",
+        })
+      } else if (row.status === "pending") {
+        if (!isAssignedEnp) {
+          throw new ORPCError("FORBIDDEN", {
+            message: "Only the assigned ENP can decline this appointment",
+          })
+        }
+        const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
+        if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+        const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+        if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
+        const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+        if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+      } else {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "Only pending or quote-sent appointments can be declined",
+        })
+      }
+      if (!declineReason?.trim()) {
+        throw new ORPCError("BAD_REQUEST", { message: "declineReason is required when declining" })
+      }
+    } else if (status === "cancelled") {
+      if (!isAssignedEnp) {
+        throw new ORPCError("FORBIDDEN", {
+          message: "Only the assigned ENP can cancel this appointment",
+        })
+      }
+      if (!canEnpCancelAppointment(row.status)) {
+        throw new ORPCError("BAD_REQUEST", {
+          message:
+            "Only pending, quote-sent, confirmed, or in-session appointments can be cancelled",
+        })
+      }
+      if (!declineReason?.trim()) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "A cancellation reason is required",
+        })
+      }
+      const succeeded = await this.findSucceededMeetingPaymentIntent(id)
+      const blockReason = enpCancelBlockedReason(row.status, succeeded?.settlementStatus)
+      if (blockReason) {
+        throw new ORPCError("BAD_REQUEST", { message: blockReason })
+      }
+    } else if (status === "in_session") {
+      // Legacy-only compatibility: active commission hearings now use CommissionHearingsService.
+      const isLegacyCommissionHearingAppointment = row.kind === "commission_hearing"
+      const isParticipant = isAssignedEnp || isAssignedClient
+      if (!isParticipant) {
+        throw new ORPCError("FORBIDDEN", {
+          message: "Only the assigned ENP or client can join this session",
+        })
+      }
+      if (row.status === "in_session") {
+        // Idempotent rejoin: either party can reach an already-open room.
+        await this.sessions.ensureRoomForAppointment(id)
+        return (await this.shapeMany([row]))[0]!
+      }
+      if (row.status !== "confirmed") {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "Only confirmed appointments can move to in session",
+        })
+      }
+      if (isLegacyCommissionHearingAppointment) {
+        if (!isAssignedClient) {
+          throw new ORPCError("FORBIDDEN", {
+            message: "Only the Electronic Notary Administrator can start this hearing",
+          })
+        }
+      } else {
+        // Only the assigned ENP may transition confirmed → in_session.
+        // Clients can join only once the notary has opened the session.
+        if (!isAssignedEnp) {
+          throw new ORPCError("FORBIDDEN", {
+            message: "Only the notary can start this meeting",
+          })
+        }
+        const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
+        if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+        const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+        if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
+        const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+        if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+
+        const { notarialFeePhp } = await this.resolveMeetingPaymentFees(id)
+        if (notarialFeePhp > 0) {
+          if (row.bookingPaymentMethod === "cash") {
+            // Cash bookings are settled in person; no online intent required.
+          } else if (
+            row.bookingPaymentMethod === "online" ||
+            bookingQuoteRequiresOnlinePayment(row.sessionMode)
+          ) {
+            const succeeded = await this.findSucceededMeetingPaymentIntent(id)
+            if (!succeeded) {
+              throw new ORPCError("FORBIDDEN", {
+                message:
+                  "The client must complete online payment before you can start this meeting",
+              })
+            }
+          }
+        }
+      }
+    } else if (status === "ended") {
+      // Legacy-only compatibility: active commission hearings now use CommissionHearingsService.
+      const isLegacyCommissionHearingAppointment = row.kind === "commission_hearing"
+      const canEnd = isAssignedEnp || (isLegacyCommissionHearingAppointment && isAssignedClient)
+      if (!canEnd) {
+        throw new ORPCError("FORBIDDEN", {
+          message: isLegacyCommissionHearingAppointment
+            ? "Only the ENA or applicant can end this hearing"
+            : "Only the assigned ENP can end the session",
+        })
+      }
+      if (row.status !== "in_session") {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "Only an in-session appointment can be ended",
+        })
+      }
+      if (!isLegacyCommissionHearingAppointment) {
+        await this.assertMeetingPaymentCompleteForEnd(id)
+        await this.meetingEnbSigning.assertReadyToEndSession(id)
+      }
+    } else {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Unsupported status transition via this endpoint",
+      })
+    }
+
+    if (status === "cancelled") {
+      const succeeded = await this.findSucceededMeetingPaymentIntent(id)
+      if (succeeded?.status === "succeeded") {
+        await releaseMeetingPaymentCreditAfterEnpCancel({
+          intent: succeeded,
+          cancelledAppointmentId: id,
+          reason: declineReason?.trim() ?? "ENP cancelled appointment",
+        })
+      }
+    }
+
+    const now = new Date()
+    const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
+
+    let nextCanStart = false
+    let nextCanRejoin = false
+    if (status === "confirmed") {
+      nextCanStart = computeCanStart({
+        status: "confirmed",
+        scheduledAt: row.scheduledAt,
+        durationMinutes: row.durationMinutes,
+        now,
+        leadMinutes: lead,
+      })
+    } else if (status === "in_session") {
+      nextCanRejoin = true
+    }
+
+    const [updated] = await db
+      .update(appointments)
+      .set({
+        status,
+        declineReason:
+          status === "declined" || status === "cancelled" ? (declineReason ?? null) : null,
+        confirmedAt: status === "confirmed" ? now : row.confirmedAt,
+        canStart: nextCanStart,
+        canRejoin: status === "cancelled" ? false : nextCanRejoin,
+        updatedAt: now,
+      })
+      .where(eq(appointments.id, id))
+      .returning()
+
+    if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Update failed" })
+
+    if (status === "in_session") {
+      await this.sessions.ensureRoomForAppointment(id)
+    }
+    if (status === "ended" || (status === "cancelled" && row.status === "in_session")) {
+      await this.sessions.endRoomForAppointment(id)
+    }
+    if (status === "ended") {
+      await this.sessions.endRoomForAppointment(id)
+      // Legacy commission-hearing appointment rows never create notarized documents or ENB acts.
+      if (row.kind !== "commission_hearing") {
+        await this.markQuicksignProjectsCompletedWhenMeetingEnds(id, row.enpUserId)
+        this.populateNotarialRegistryOnMeetingEnd(id, row.enpUserId, now)
+      }
+    }
+
+    const shaped = (await this.shapeMany([updated]))[0]!
+
+    if (
+      status === "confirmed" ||
+      status === "declined" ||
+      status === "cancelled" ||
+      status === "in_session" ||
+      status === "ended"
+    ) {
+      const payload = { appointmentId: id, status }
+      this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
+      if (row.enpUserId !== row.clientUserId) {
+        this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
+      }
+    }
+
+    if (status === "confirmed" || status === "declined") {
+      const [clientUser] = await db
+        .select({ email: users.email })
+        .from(users)
+        .where(eq(users.id, row.clientUserId))
+        .limit(1)
+      if (clientUser?.email) {
+        const template = status === "confirmed" ? "appointment_confirmed" : "appointment_declined"
+        await this.email.sendTransactional(clientUser.email, template, {
+          appointmentTitle: row.title,
+          scheduledAt: row.scheduledAt.toISOString(),
+          enpName: shaped.enpName,
+          declineReason: status === "declined" ? (declineReason ?? "") : "",
+        })
+      }
+    }
+
+    return shaped
+  }
+
+  private async assertAppointmentParticipantAccess(
+    ctx: QlegalSessionContext,
+    row: typeof appointments.$inferSelect
+  ) {
+    if (ctx.userId === row.enpUserId || ctx.userId === row.clientUserId) return
+    if (await isSessionRoomGuestForAppointment(row.id, ctx.userId)) return
+    throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
+  }
+
+  private assertAppointmentAccess(
+    ctx: QlegalSessionContext,
+    row: typeof appointments.$inferSelect
+  ) {
+    // Authorize by ownership first; role hydration can be temporarily stale ("none")
+    // when session context is reconstructed in edge onboarding/auth flows.
+    const ok = ctx.userId === row.enpUserId || ctx.userId === row.clientUserId
+    if (!ok) {
+      throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
+    }
+  }
+
+  private async assertValidBookingInvite(enpUserId: string, plaintext: string) {
+    const hash = sha256Hex(plaintext)
+    const [row] = await db
+      .select({
+        hash: enpProfiles.bookingInviteTokenHash,
+        expiresAt: enpProfiles.bookingInviteExpiresAt,
+      })
+      .from(enpProfiles)
+      .where(eq(enpProfiles.userId, enpUserId))
+      .limit(1)
+
+    const stored = row?.hash
+    const exp = row?.expiresAt
+    if (!stored || !exp || exp.getTime() < Date.now()) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "This ENP does not have an active booking invite",
+      })
+    }
+    const a = Buffer.from(stored, "hex")
+    const b = Buffer.from(hash, "hex")
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      throw new ORPCError("BAD_REQUEST", { message: "Invalid booking invite token" })
+    }
+  }
+
+  private async resolveSubOrgIdsForEnp(
+    ctx: QlegalSessionContext,
+    enpUserId: string
+  ): Promise<string[]> {
+    if (ctx.subOrgIds?.length) return ctx.subOrgIds
+    const [enp] = await db
+      .select({ subOrgId: enpProfiles.subOrgId })
+      .from(enpProfiles)
+      .where(eq(enpProfiles.userId, enpUserId))
+      .limit(1)
+    return enp ? [enp.subOrgId] : []
+  }
+
+  /**
+   * Review uploads live in the client sub-org; DocOnChain provisioning reads from the ENP tenant.
+   * Copy linked meeting documents into the ENP sub-org when needed and repoint appointment rows.
+   */
+  private async ensureMeetingDocumentInEnpTenant(args: {
+    appointmentId: string
+    enpUserId: string
+    fileObjectId: string
+    displayName: string
+  }): Promise<string> {
+    const [enp] = await db
+      .select({ subOrgId: enpProfiles.subOrgId })
+      .from(enpProfiles)
+      .where(eq(enpProfiles.userId, args.enpUserId))
+      .limit(1)
+    if (!enp?.subOrgId) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "ENP has no organization context for document access",
+      })
+    }
+
+    const [inTenant] = await db
+      .select({ id: fileObjects.id })
+      .from(fileObjects)
+      .where(
+        and(
+          eq(fileObjects.id, args.fileObjectId),
+          eq(fileObjects.subOrgId, enp.subOrgId),
+          isNull(fileObjects.deletedAt)
+        )
+      )
+      .limit(1)
+    if (inTenant) return args.fileObjectId
+
+    const [linked] = await db
+      .select({ appointmentId: appointmentDocuments.appointmentId })
+      .from(appointmentDocuments)
+      .innerJoin(appointments, eq(appointments.id, appointmentDocuments.appointmentId))
+      .where(
+        and(
+          eq(appointmentDocuments.appointmentId, args.appointmentId),
+          eq(appointmentDocuments.fileObjectId, args.fileObjectId),
+          eq(appointments.enpUserId, args.enpUserId)
+        )
+      )
+      .limit(1)
+    if (!linked) {
+      throw new ORPCError("NOT_FOUND", {
+        message: "Document is not linked to this appointment",
+      })
+    }
+
+    const { fileObjectId: copiedId } = await this.files.copyReviewAttachmentToMeetingDocument({
+      sourceFileId: args.fileObjectId,
+      enpUserId: args.enpUserId,
+      subOrgId: enp.subOrgId,
+      displayName: args.displayName,
+    })
+
+    const now = new Date()
+    await db
+      .update(appointmentDocuments)
+      .set({ fileObjectId: copiedId })
+      .where(
+        and(
+          eq(appointmentDocuments.appointmentId, args.appointmentId),
+          eq(appointmentDocuments.fileObjectId, args.fileObjectId)
+        )
+      )
+    await db
+      .update(quicksignProjects)
+      .set({ documentFileObjectId: copiedId, updatedAt: now })
+      .where(
+        and(
+          eq(quicksignProjects.enpUserId, args.enpUserId),
+          eq(quicksignProjects.documentFileObjectId, args.fileObjectId)
+        )
+      )
+
+    this.log.debug(
+      `Copied meeting document to ENP tenant appointment=${args.appointmentId} ${args.fileObjectId.slice(0, 8)}→${copiedId.slice(0, 8)}`
+    )
+    return copiedId
+  }
+
+  /**
+   * Mint DocOnChain token for the uploading ENP email, create project from PDF, persist uuid on quicksign_projects.
+   * `appointment_id` is left null so multiple meeting instruments per appointment are allowed (unique is per appointment on that column).
+   */
+  private async ensureDoconchainProjectForMeetingDocument(args: {
+    appointmentId: string
+    enpUserId: string
+    ctx: QlegalSessionContext
+    sessionMode: "remote" | "in_person" | "hybrid"
+    fileObjectId: string
+    documentName: string
+    documentType: string
+    notarizationType: MeetingNotarizationType
+    feePhp?: number
+    documentPassword?: string
+  }): Promise<string> {
+    const fileObjectId = await this.ensureMeetingDocumentInEnpTenant({
+      appointmentId: args.appointmentId,
+      enpUserId: args.enpUserId,
+      fileObjectId: args.fileObjectId,
+      displayName: args.documentName,
+    })
+
+    const [existingQs] = await db
+      .select({
+        id: quicksignProjects.id,
+        doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+        signingMode: quicksignProjects.signingMode,
+        documentPassword: quicksignProjects.documentPassword,
+      })
+      .from(quicksignProjects)
+      .where(
+        and(
+          eq(quicksignProjects.enpUserId, args.enpUserId),
+          eq(quicksignProjects.documentFileObjectId, fileObjectId)
+        )
+      )
+      .limit(1)
+
+    if (existingQs?.doconchainProjectUuid?.trim()) {
+      return fileObjectId
+    }
+
+    const [linkedReview] = await db
+      .select({ signingMode: documentReviewRequests.signingMode })
+      .from(documentReviewRequests)
+      .where(eq(documentReviewRequests.approvedAppointmentId, args.appointmentId))
+      .limit(1)
+
+    const signingMode = resolveQuicksignSigningModeFromReview(
+      existingQs?.signingMode ?? linkedReview?.signingMode ?? null,
+      args.notarizationType
+    )
+    const isPreSigned = signingMode === "pre_signed"
+
+    const subOrgIds = await this.resolveSubOrgIdsForEnp(args.ctx, args.enpUserId)
+
+    try {
+      let uuid = existingQs?.doconchainProjectUuid?.trim()
+      let documentPassword = existingQs?.documentPassword?.trim() || null
+      if (!uuid) {
+        const created = await createDoconchainProjectWithEnbStamp(
+          this.registry,
+          this.doconchainProvision,
+          {
+            enpUserId: args.enpUserId,
+            subOrgIds,
+            sessionMode: args.sessionMode,
+            fileObjectId,
+            documentName: args.documentName,
+            logContext: "meeting.upload",
+            stampLayout: isPreSigned ? "presigned" : "live",
+            signingMode: isPreSigned ? "pre_signed" : "live",
+            appointmentId: args.appointmentId,
+            creatorAsViewer: false,
+            documentPassword: args.documentPassword ?? existingQs?.documentPassword ?? undefined,
+          }
+        )
+        uuid = created.uuid
+        documentPassword = created.documentPassword
+      }
+
+      const now = new Date()
+      const qsDescription = meetingQuickSignDescription(args.documentType, args.feePhp)
+      if (existingQs) {
+        const [updated] = await db
+          .update(quicksignProjects)
+          .set({
+            doconchainProjectUuid: uuid,
+            documentPassword: documentPassword ?? existingQs.documentPassword,
+            title: args.documentName,
+            description: qsDescription,
+            signingMode,
+            status: "draft",
+            plotCompletedAt: null,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(quicksignProjects.id, existingQs.id),
+              isNull(quicksignProjects.doconchainProjectUuid)
+            )
+          )
+          .returning()
+        if (!updated) {
+          return fileObjectId
+        }
+        return fileObjectId
+      }
+
+      await db.insert(quicksignProjects).values({
+        enpUserId: args.enpUserId,
+        documentFileObjectId: fileObjectId,
+        title: args.documentName,
+        description: qsDescription,
+        status: "draft",
+        signingMode,
+        doconchainProjectUuid: uuid,
+        documentPassword,
+        plotCompletedAt: null,
+        appointmentId: null,
+        expiresAt: new Date(now.getTime() + 14 * 86400000),
+        createdAt: now,
+        updatedAt: now,
+      })
+      return fileObjectId
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      this.log.error(`meeting DocOnChain project failed file=${fileObjectId}: ${msg}`)
+      throw new ORPCError("BAD_REQUEST", {
+        message: `Could not create DocOnChain project: ${msg.slice(0, 280)}`,
+      })
+    }
+  }
+
+  private async assertEnpInSessionForMeetingDocument(
+    ctx: QlegalSessionContext,
+    appointmentId: string
+  ): Promise<typeof appointments.$inferSelect> {
+    const [row] = await db
+      .select()
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1)
+    if (!row)
+      throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+    if (row.enpUserId !== ctx.userId) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "Only the ENP for this appointment may manage session documents",
+      })
+    }
+    if (row.status !== "in_session") {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Documents can only be changed while the meeting is in session",
+      })
+    }
+    return row
+  }
+
+  private async assertEnpMeetingDocumentFile(enpUserId: string, fileId: string) {
+    const [file] = await db
+      .select({ id: fileObjects.id })
+      .from(fileObjects)
+      .where(
+        and(
+          eq(fileObjects.id, fileId),
+          eq(fileObjects.ownerUserId, enpUserId),
+          eq(fileObjects.purpose, "appointment_attachment"),
+          isNull(fileObjects.deletedAt)
+        )
+      )
+      .limit(1)
+    if (!file) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "File is missing, not owned by you, or not marked as an appointment attachment",
+      })
+    }
+  }
+
+  private async hasBookingAttachments(appointmentId: string): Promise<boolean> {
+    const [row] = await db
+      .select({ total: count() })
+      .from(appointmentDocuments)
+      .innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+      .where(
+        and(
+          eq(appointmentDocuments.appointmentId, appointmentId),
+          eq(fileObjects.purpose, "appointment_attachment"),
+          isNull(fileObjects.deletedAt)
+        )
+      )
+    return Number(row?.total ?? 0) > 0
+  }
+
+  private async assertAppointmentFiles(clientUserId: string, fileIds: string[]) {
+    const rows = await db
+      .select({ id: fileObjects.id })
+      .from(fileObjects)
+      .where(
+        and(
+          inArray(fileObjects.id, fileIds),
+          eq(fileObjects.ownerUserId, clientUserId),
+          eq(fileObjects.purpose, "appointment_attachment"),
+          isNull(fileObjects.deletedAt)
+        )
+      )
+    if (rows.length !== fileIds.length) {
+      throw new ORPCError("BAD_REQUEST", {
+        message:
+          "One or more files are missing, not owned by you, or not marked as appointment attachments",
+      })
+    }
+  }
+
+  private async shapeMany(rows: (typeof appointments.$inferSelect)[]): Promise<Appointment[]> {
+    if (!rows.length) return []
+
+    const userIds = [...new Set(rows.flatMap(r => [r.clientUserId, r.enpUserId]))]
+    const names = await this.loadDisplayNames(userIds)
+
+    const ids = rows.map(r => r.id)
+    const counts =
+      ids.length === 0
+        ? []
+        : await db
+          .select({
+            appointmentId: appointmentDocuments.appointmentId,
+            n: count(appointmentDocuments.fileObjectId),
+          })
+          .from(appointmentDocuments)
+          .where(inArray(appointmentDocuments.appointmentId, ids))
+          .groupBy(appointmentDocuments.appointmentId)
+
+    const countMap = new Map(counts.map(c => [c.appointmentId, c.n]))
+
+    const feeTotals =
+      ids.length === 0
+        ? []
+        : await db
+          .select({
+            appointmentId: appointmentDocuments.appointmentId,
+            total: sql<number>`coalesce(sum(${appointmentDocuments.feePhp}), 0)`,
+          })
+          .from(appointmentDocuments)
+          .where(inArray(appointmentDocuments.appointmentId, ids))
+          .groupBy(appointmentDocuments.appointmentId)
+
+    const feeTotalMap = new Map(
+      feeTotals.map(row => [row.appointmentId, Math.max(0, Math.floor(Number(row.total) || 0))])
+    )
+
+    const refundStatusMap = await this.loadLatestRefundRequestStatusByAppointmentId(ids)
+    const releasedCreditMap = await loadReleasedPaymentCreditsByAppointmentIds(ids)
+    const appliedSavedCreditMap = await loadAppliedSavedPaymentCreditsByAppointmentIds(ids)
+
+    const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
+    const now = new Date()
+
+    return rows.map(row => {
+      const clientName = names.get(row.clientUserId) ?? "Client"
+      const enpName = names.get(row.enpUserId) ?? "ENP"
+      const canStart = computeCanStart({
+        status: row.status,
+        scheduledAt: row.scheduledAt,
+        durationMinutes: row.durationMinutes,
+        now,
+        leadMinutes: lead,
+      })
+      return {
+        id: row.id,
+        clientId: row.clientUserId,
+        clientName,
+        enpId: row.enpUserId,
+        enpName,
+        title: row.title,
+        description: row.description,
+        status: row.status,
+        scheduledAt: row.scheduledAt.toISOString(),
+        durationMinutes: row.durationMinutes,
+        location: row.location,
+        isVirtual: row.sessionMode === "remote",
+        meetingUrl: row.meetingUrl,
+        notes: row.notes,
+        notarizationType: row.notarizationType,
+        sessionMode: row.sessionMode,
+        kind: row.kind,
+        declineReason: row.declineReason,
+        quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
+        quoteNotes: row.quoteNotes,
+        quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,
+        bookingPaymentMethod: row.bookingPaymentMethod ?? null,
+        confirmedAt: row.confirmedAt?.toISOString() ?? null,
+        documentsCount: countMap.get(row.id) ?? 0,
+        canStart,
+        canRejoin: computeCanRejoin(row.status),
+        enbSigningStatus: row.enbSigningStatus,
+        enbSigningStartedAt: row.enbSigningStartedAt?.toISOString() ?? null,
+        enbSigningCompletedAt: row.enbSigningCompletedAt?.toISOString() ?? null,
+        refundRequestStatus: refundStatusMap.get(row.id) ?? null,
+        releasedPaymentCredit: releasedCreditMap.get(row.id) ?? null,
+        appliedSavedPaymentCredit: appliedSavedCreditMap.get(row.id) ?? null,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      }
+    })
+  }
+
+  private async loadLatestRefundRequestStatusByAppointmentId(
+    appointmentIds: string[]
+  ): Promise<Map<string, (typeof paymentRefundRequests.$inferSelect)["status"]>> {
+    if (!appointmentIds.length) return new Map()
+
+    const rows = await db
+      .select({
+        appointmentId: paymentRefundRequests.appointmentId,
+        status: paymentRefundRequests.status,
+      })
+      .from(paymentRefundRequests)
+      .where(
+        and(
+          inArray(paymentRefundRequests.appointmentId, appointmentIds),
+          isNotNull(paymentRefundRequests.appointmentId)
+        )
+      )
+      .orderBy(desc(paymentRefundRequests.createdAt))
+
+    const map = new Map<string, (typeof paymentRefundRequests.$inferSelect)["status"]>()
+    for (const row of rows) {
+      if (!row.appointmentId || map.has(row.appointmentId)) continue
+      map.set(row.appointmentId, row.status)
+    }
+    return map
+  }
+
+  private async loadDisplayNames(userIds: string[]): Promise<Map<string, string>> {
+    const map = new Map<string, string>()
+    const [cRows, eRows, uRows] = await Promise.all([
+      db
+        .select({
+          userId: clientProfiles.userId,
+          firstName: clientProfiles.firstName,
+          lastName: clientProfiles.lastName,
+        })
+        .from(clientProfiles)
+        .where(inArray(clientProfiles.userId, userIds)),
+      db
+        .select({
+          userId: enpProfiles.userId,
+          prefix: enpProfiles.prefix,
+          firstName: enpProfiles.firstName,
+          lastName: enpProfiles.lastName,
+          suffix: enpProfiles.suffix,
+        })
+        .from(enpProfiles)
+        .where(inArray(enpProfiles.userId, userIds)),
+      db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds)),
+    ])
+
+    for (const c of cRows) {
+      map.set(c.userId, `${c.firstName} ${c.lastName}`.trim())
+    }
+    for (const e of eRows) {
+      map.set(e.userId, formatEnpName(e))
+    }
+    for (const u of uRows) {
+      if (!map.has(u.id) && u.name) map.set(u.id, u.name)
+    }
+    for (const id of userIds) {
+      if (!map.has(id)) map.set(id, "User")
+    }
+    return map
+  }
 }
 
 function splitCityProvince(raw: string | null | undefined): [string, string] {
-	if (!raw) return ["", ""]
-	const parts = raw.split(",").map(s => s.trim())
-	if (parts.length >= 2) return [parts[0]!, parts.slice(1).join(", ")]
-	return [raw.trim(), ""]
+  if (!raw) return ["", ""]
+  const parts = raw.split(",").map(s => s.trim())
+  if (parts.length >= 2) return [parts[0]!, parts.slice(1).join(", ")]
+  return [raw.trim(), ""]
 }
