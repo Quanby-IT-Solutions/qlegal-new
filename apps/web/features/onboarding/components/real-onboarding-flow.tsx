@@ -71,12 +71,14 @@ function OnboardingFrame({
 				<HorizontalStepper steps={steps} currentIndex={currentIndex} className="px-1 sm:px-4" />
 			</div>
 			{children}
-			<div className="flex justify-center pt-2">
-				<CancelEnpOnboardingButton
-					variant="ghost"
-					className="text-muted-foreground hover:text-foreground"
-				/>
-			</div>
+			{profile.onboardingStep === "professional_profile" ? null : (
+				<div className="flex justify-center pt-2">
+					<CancelEnpOnboardingButton
+						variant="ghost"
+						className="text-muted-foreground hover:text-foreground"
+					/>
+				</div>
+			)}
 		</div>
 	)
 }
