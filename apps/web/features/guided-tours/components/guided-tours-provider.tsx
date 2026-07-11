@@ -12,11 +12,13 @@ import {
 import {
 	resetEnpDemo,
 	resetPrincipalDemo,
+	resetSessionDemo,
 } from "@/features/guided-tours/lib/ien-live-demo-bridge"
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import { guidedTours } from "@/features/guided-tours/lib/tour-registry"
 import {
 	BOOK_NOTARIZATION_TOUR,
+	IEN_LIVE_ENP_SESSION_TOUR,
 	IEN_LIVE_ENP_TOUR,
 	IEN_LIVE_PRINCIPAL_QUOTE_TOUR,
 } from "@/features/guided-tours/lib/tour-ids"
@@ -43,6 +45,11 @@ function persistTourCompletion(tourName: string | null) {
 	if (tourName === IEN_LIVE_PRINCIPAL_QUOTE_TOUR) {
 		markTourCompleted(IEN_LIVE_PRINCIPAL_QUOTE_TOUR)
 		resetPrincipalDemo()
+	}
+
+	if (tourName === IEN_LIVE_ENP_SESSION_TOUR) {
+		markTourCompleted(IEN_LIVE_ENP_SESSION_TOUR)
+		resetSessionDemo()
 	}
 }
 

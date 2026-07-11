@@ -42,4 +42,24 @@ export const ienLiveDemo = {
 			totalPhp: 121,
 		},
 	},
+	session: {
+		principalName: "Christian Montesor",
+		principalEmail: "cmontesor122@gmail.com",
+		acceptedAtLabel: "Jul 3, 2026, 12:29 PM",
+		quotedTotalPhp: 100,
+		documentCount: 1,
+		currentDocumentIndex: 1,
+		signingLink:
+			"http://localhost:3001/appointments/dd78141c-8fce-4e/ien-sign?documentFileId=demo&role=principal",
+		enbSigningLink: "http://localhost:3001/appointments/dd78141c-8fce-4e/enb-sign",
+		appointmentId: "dd78141c-8fce-4e",
+	},
+	files: [
+		{
+			fileName: "affidavit-of-loss-1782089195132.pdf",
+			fileSizeLabel: "2.4 KB",
+			notarialActLabel: "Acknowledgment",
+			feePhp: 100,
+		},
+	],
 } as const

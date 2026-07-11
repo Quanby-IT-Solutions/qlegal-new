@@ -9,6 +9,42 @@ type PrincipalDemoHandlers = {
 	switchToQuotedTab: () => void
 }
 
+export type SessionDemoPhase =
+	| "approved"
+	| "initiate"
+	| "plot_panel"
+	| "witnesses"
+	| "plot_signature"
+	| "plot_confirm"
+	| "send_links"
+	| "signing_links"
+	| "enp_sign"
+	| "presence"
+	| "notarized"
+	| "enb"
+
+type SessionDemoHandlers = {
+	switchToReviewsTab?: () => void
+	switchToApprovedTab?: () => void
+	navigateToQuicksign?: () => void
+	navigateToAppointments?: () => void
+}
+
+const SESSION_PHASES: SessionDemoPhase[] = [
+	"approved",
+	"initiate",
+	"plot_panel",
+	"witnesses",
+	"plot_signature",
+	"plot_confirm",
+	"send_links",
+	"signing_links",
+	"enp_sign",
+	"presence",
+	"notarized",
+	"enb",
+]
+
 const listeners = new Set<() => void>()
 
 let enpDemoActive = false
@@ -20,6 +56,10 @@ let principalReviewOpen = false
 let principalPaymentOpen = false
 let enpHandlers: EnpDemoHandlers | null = null
 let principalHandlers: PrincipalDemoHandlers | null = null
+let sessionDemoActive = false
+let sessionDemoPhase: SessionDemoPhase = "approved"
+let sessionDemoOnQuicksign = false
+let sessionHandlers: SessionDemoHandlers | null = null
 
 function notifyListeners() {
 	listeners.forEach(listener => listener())
@@ -31,7 +71,7 @@ export function subscribeIenLiveDemo(listener: () => void) {
 }
 
 export function getIenLiveDemoSnapshot() {
-	return `${enpDemoActive}:${principalDemoActive}:${enpPhase}:${principalPhase}:${enpSendQuoteOpen}:${principalReviewOpen}:${principalPaymentOpen}`
+	return `${enpDemoActive}:${principalDemoActive}:${sessionDemoActive}:${enpPhase}:${principalPhase}:${sessionDemoPhase}:${sessionDemoOnQuicksign}:${enpSendQuoteOpen}:${principalReviewOpen}:${principalPaymentOpen}`
 }
 
 export function registerEnpIenDemoHandlers(next: EnpDemoHandlers) {
@@ -45,6 +85,17 @@ export function registerPrincipalIenDemoHandlers(next: PrincipalDemoHandlers) {
 	principalHandlers = next
 	return () => {
 		if (principalHandlers === next) principalHandlers = null
+	}
+}
+
+export function registerSessionDemoHandlers(next: SessionDemoHandlers) {
+	sessionHandlers = { ...sessionHandlers, ...next }
+	return () => {
+		for (const key of Object.keys(next) as (keyof SessionDemoHandlers)[]) {
+			if (sessionHandlers?.[key] === next[key]) {
+				sessionHandlers = { ...sessionHandlers, [key]: undefined }
+			}
+		}
 	}
 }
 
@@ -65,12 +116,33 @@ export function setPrincipalDemoActive(active: boolean) {
 	notifyListeners()
 }
 
+export function setSessionDemoActive(active: boolean) {
+	sessionDemoActive = active
+	if (!active) {
+		sessionDemoPhase = "approved"
+		sessionDemoOnQuicksign = false
+	}
+	notifyListeners()
+}
+
 export function isEnpDemoActive() {
 	return enpDemoActive
 }
 
 export function isPrincipalDemoActive() {
 	return principalDemoActive
+}
+
+export function isSessionDemoActive() {
+	return sessionDemoActive
+}
+
+export function isSessionDemoOnQuicksign() {
+	return sessionDemoOnQuicksign
+}
+
+export function getSessionDemoPhase() {
+	return sessionDemoPhase
 }
 
 export function getEnpDemoPhase() {
@@ -107,6 +179,28 @@ export function ensureEnpReviewsTabForDemo() {
 
 export function ensurePrincipalQuotedTabForDemo() {
 	principalHandlers?.switchToQuotedTab()
+}
+
+export function ensureSessionReviewsTabForDemo() {
+	sessionHandlers?.switchToReviewsTab?.()
+}
+
+export function ensureSessionApprovedTabForDemo() {
+	sessionHandlers?.switchToApprovedTab?.()
+}
+
+export function ensureSessionQuicksignForDemo() {
+	sessionHandlers?.navigateToQuicksign?.()
+}
+
+export function openSessionQuicksignForDemo() {
+	if (!sessionDemoActive) return
+	sessionDemoOnQuicksign = true
+	if (sessionDemoPhase === "approved") {
+		sessionDemoPhase = "initiate"
+	}
+	ensureSessionQuicksignForDemo()
+	notifyListeners()
 }
 
 export function syncEnpDemoTourStep(stepIndex: number) {
@@ -157,6 +251,22 @@ export function syncPrincipalDemoTourStep(stepIndex: number) {
 	notifyListeners()
 }
 
+export function syncSessionDemoTourStep(stepIndex: number) {
+	if (!sessionDemoActive) return
+
+	sessionDemoPhase = SESSION_PHASES[stepIndex] ?? "enb"
+	sessionDemoOnQuicksign = stepIndex >= 1
+
+	if (stepIndex === 0) {
+		ensureSessionReviewsTabForDemo()
+		window.setTimeout(() => ensureSessionApprovedTabForDemo(), 0)
+	} else {
+		ensureSessionQuicksignForDemo()
+	}
+
+	notifyListeners()
+}
+
 export function resetEnpDemo() {
 	enpDemoActive = false
 	enpPhase = "open"
@@ -170,4 +280,30 @@ export function resetPrincipalDemo() {
 	principalReviewOpen = false
 	principalPaymentOpen = false
 	notifyListeners()
+}
+
+export function resetSessionDemo() {
+	const wasOnQuicksign = sessionDemoOnQuicksign
+
+	if (
+		wasOnQuicksign &&
+		typeof window !== "undefined" &&
+		window.location.pathname === "/quicksign"
+	) {
+		sessionDemoActive = false
+		sessionDemoPhase = "approved"
+		sessionDemoOnQuicksign = false
+		sessionHandlers?.navigateToAppointments?.()
+		window.location.assign("/appointments")
+		return
+	}
+
+	sessionDemoActive = false
+	sessionDemoPhase = "approved"
+	sessionDemoOnQuicksign = false
+	notifyListeners()
+
+	if (wasOnQuicksign) {
+		sessionHandlers?.navigateToAppointments?.()
+	}
 }

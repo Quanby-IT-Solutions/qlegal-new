@@ -16,7 +16,11 @@ import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/ap
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
 import { StartIenLiveEnpTourButton } from "@/features/guided-tours/components/start-ien-live-enp-tour-button"
-import { registerEnpIenDemoHandlers } from "@/features/guided-tours/lib/ien-live-demo-bridge"
+import { StartIenSessionTourButton } from "@/features/guided-tours/components/start-ien-session-tour-button"
+import {
+	registerEnpIenDemoHandlers,
+	registerSessionDemoHandlers,
+} from "@/features/guided-tours/lib/ien-live-demo-bridge"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { useInPersonQuicksignSessionsQuery } from "@/features/quicksign/api/quicksign.hooks"
 
@@ -169,6 +173,18 @@ export function NotarizationHubContent() {
 		})
 	}, [isEnp, pathname, router, searchParams])
 
+	React.useEffect(() => {
+		if (!isEnp) return
+		return registerSessionDemoHandlers({
+			switchToReviewsTab: () => setEnpActiveTab("reviews"),
+			navigateToQuicksign: () => router.push("/quicksign"),
+			navigateToAppointments: () => {
+				setEnpActiveTab("reviews")
+				router.push("/appointments")
+			},
+		})
+	}, [isEnp, pathname, router, searchParams])
+
 	function setClientActiveTab(tab: ClientAppointmentsTab) {
 		const params = new URLSearchParams(searchParams.toString())
 		if (tab === "appointments") {
@@ -245,7 +261,10 @@ export function NotarizationHubContent() {
 						) : null}
 					</TabsTrigger>
 				</TabsList>
-				<StartIenLiveEnpTourButton />
+				<div className="flex flex-wrap items-center gap-2">
+					<StartIenLiveEnpTourButton />
+					<StartIenSessionTourButton onStart={() => setEnpActiveTab("reviews")} />
+				</div>
 			</div>
 
 			<TabsContent value="sessions" className="mt-0">

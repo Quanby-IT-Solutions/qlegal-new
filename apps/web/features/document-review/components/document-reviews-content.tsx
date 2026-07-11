@@ -12,14 +12,20 @@ import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useBookingQuotePaymentReturnFromAltPayNet } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
+import { useRouter } from "next/navigation"
+
 import { EnpIenLiveDemoPanel } from "@/features/guided-tours/components/enp-ien-live-demo-panel"
+import { EnpIenSessionApprovedCard } from "@/features/guided-tours/components/enp-ien-session-approved-card"
 import { EnpSendQuoteDemoDialog } from "@/features/guided-tours/components/enp-send-quote-demo-dialog"
 import { PrincipalIenLiveDemoPanel } from "@/features/guided-tours/components/principal-ien-live-demo-panel"
 import {
 	PrincipalPayQuoteDemoDialog,
 	PrincipalReviewQuoteDemoDialog,
 } from "@/features/guided-tours/components/principal-review-quote-demo-dialog"
-import { registerPrincipalIenDemoHandlers } from "@/features/guided-tours/lib/ien-live-demo-bridge"
+import {
+	registerPrincipalIenDemoHandlers,
+	registerSessionDemoHandlers,
+} from "@/features/guided-tours/lib/ien-live-demo-bridge"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { BookNotarizationPageActions } from "@/features/notary-directory/components/book-notarization-page-actions"
 
@@ -74,6 +80,7 @@ export function DocumentReviewsContent({
 	showBookNotarizationActions?: boolean
 	showEnpIenDemo?: boolean
 }) {
+	const router = useRouter()
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -106,6 +113,14 @@ export function DocumentReviewsContent({
 			switchToQuotedTab: () => setActiveTab("quote_sent"),
 		})
 	}, [showBookNotarizationActions, isEnp])
+
+	React.useEffect(() => {
+		if (!showEnpIenDemo) return
+		return registerSessionDemoHandlers({
+			switchToApprovedTab: () => setActiveTab("approved"),
+			navigateToQuicksign: () => router.push("/quicksign"),
+		})
+	}, [showEnpIenDemo, router])
 
 	function handleLayoutChange(next: DocumentReviewLayout) {
 		setLayout(next)
@@ -207,6 +222,7 @@ export function DocumentReviewsContent({
 				<>
 					<EnpIenLiveDemoPanel />
 					<EnpSendQuoteDemoDialog />
+					<EnpIenSessionApprovedCard />
 				</>
 			) : null}
 			{showBookNotarizationActions && !isEnp ? (
@@ -234,7 +250,9 @@ export function DocumentReviewsContent({
 								id={
 									t.key === "quote_sent" && showBookNotarizationActions && !isEnp
 										? tourAnchors.principalQuotedTab
-										: undefined
+										: t.key === "approved" && showEnpIenDemo
+											? tourAnchors.ienSessionApprovedTab
+											: undefined
 								}
 								className="shrink-0"
 							>

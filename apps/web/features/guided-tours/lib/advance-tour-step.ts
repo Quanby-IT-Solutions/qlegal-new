@@ -3,14 +3,17 @@ import {
 	ENP_SEND_QUOTE_BTN_STEP,
 	ENP_SEND_QUOTE_DIALOG_LAST_STEP,
 	ENP_SEND_QUOTE_DIALOG_STEP,
+	IEN_LIVE_ENP_SESSION_TOUR,
 	IEN_LIVE_ENP_TOUR,
 	IEN_LIVE_PRINCIPAL_QUOTE_TOUR,
+	IEN_SESSION_QUICKSIGN_FIRST_STEP,
 	PRINCIPAL_REVIEW_QUOTE_DIALOG_STEP,
 	UPLOAD_FORM_TOUR_STEP_INDEX,
 } from "@/features/guided-tours/lib/tour-ids"
 import {
 	syncEnpDemoTourStep,
 	syncPrincipalDemoTourStep,
+	syncSessionDemoTourStep,
 } from "@/features/guided-tours/lib/ien-live-demo-bridge"
 import { getTourStepSelector } from "@/features/guided-tours/lib/tour-registry"
 import {
@@ -35,7 +38,8 @@ function needsDemoDialogMountDelay(tourId: string, stepIndex: number) {
 			stepIndex >= ENP_SEND_QUOTE_DIALOG_STEP &&
 			stepIndex <= ENP_SEND_QUOTE_DIALOG_LAST_STEP) ||
 		(tourId === IEN_LIVE_PRINCIPAL_QUOTE_TOUR &&
-			stepIndex >= PRINCIPAL_REVIEW_QUOTE_DIALOG_STEP)
+			stepIndex >= PRINCIPAL_REVIEW_QUOTE_DIALOG_STEP) ||
+		(tourId === IEN_LIVE_ENP_SESSION_TOUR && stepIndex >= IEN_SESSION_QUICKSIGN_FIRST_STEP)
 	)
 }
 
@@ -133,6 +137,11 @@ export function prepareTourStep(tourId: string, stepIndex: number) {
 
 	if (tourId === IEN_LIVE_PRINCIPAL_QUOTE_TOUR) {
 		syncPrincipalDemoTourStep(stepIndex)
+		return
+	}
+
+	if (tourId === IEN_LIVE_ENP_SESSION_TOUR) {
+		syncSessionDemoTourStep(stepIndex)
 	}
 }
 
