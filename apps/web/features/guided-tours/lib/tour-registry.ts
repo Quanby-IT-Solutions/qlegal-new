@@ -1,6 +1,9 @@
 import type { Tour } from "nextstepjs"
 
 import { bookNotarizationTour } from "@/features/guided-tours/lib/book-notarization-tour"
+import { clientDashboardTour } from "@/features/guided-tours/lib/client-dashboard-tour"
+import { enpApplyTour } from "@/features/guided-tours/lib/enp-apply-tour"
+import { enpDashboardTour } from "@/features/guided-tours/lib/enp-dashboard-tour"
 import { ienLiveEnpRenSessionTour } from "@/features/guided-tours/lib/ien-live-enp-ren-session-tour"
 import { ienLiveEnpSessionTour } from "@/features/guided-tours/lib/ien-live-enp-session-tour"
 import { ienLiveEnpTour } from "@/features/guided-tours/lib/ien-live-enp-tour"
@@ -8,6 +11,9 @@ import { ienLivePrincipalQuoteTour } from "@/features/guided-tours/lib/ien-live-
 import { ienLivePrincipalRenSessionTour } from "@/features/guided-tours/lib/ien-live-principal-ren-session-tour"
 import {
 	BOOK_NOTARIZATION_TOUR,
+	CLIENT_DASHBOARD_TOUR,
+	ENP_APPLY_TOUR,
+	ENP_DASHBOARD_TOUR,
 	IEN_LIVE_ENP_SESSION_TOUR,
 	IEN_LIVE_ENP_TOUR,
 	IEN_LIVE_PRINCIPAL_QUOTE_TOUR,
@@ -16,6 +22,9 @@ import {
 } from "@/features/guided-tours/lib/tour-ids"
 
 const toursById: Record<string, Tour> = {
+	[CLIENT_DASHBOARD_TOUR]: clientDashboardTour,
+	[ENP_DASHBOARD_TOUR]: enpDashboardTour,
+	[ENP_APPLY_TOUR]: enpApplyTour,
 	[BOOK_NOTARIZATION_TOUR]: bookNotarizationTour,
 	[IEN_LIVE_ENP_TOUR]: ienLiveEnpTour,
 	[IEN_LIVE_PRINCIPAL_QUOTE_TOUR]: ienLivePrincipalQuoteTour,

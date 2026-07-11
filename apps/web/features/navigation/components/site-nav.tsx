@@ -31,9 +31,12 @@ import { useThemeTransition } from "@/core/context/theme-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { BookNotarizationTourLauncher } from "@/features/guided-tours/components/book-notarization-tour-launcher"
+import { ClientDashboardTourLauncher } from "@/features/guided-tours/components/client-dashboard-tour-launcher"
+import { EnpDashboardTourLauncher } from "@/features/guided-tours/components/enp-dashboard-tour-launcher"
 import { GuidedToursProvider } from "@/features/guided-tours/components/guided-tours-provider"
 import { IenLiveEnpTourLauncher } from "@/features/guided-tours/components/ien-live-enp-tour-launcher"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
+import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
 import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
 import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
 import { HeaderExpiryWarningIndicator } from "@/features/navigation/components/header-expiry-warnings"
@@ -310,7 +313,9 @@ export function SiteNav({
 		return (
 			<GuidedToursProvider>
 				{node}
+				{isClientRole ? <ClientDashboardTourLauncher /> : null}
 				{isClientRole ? <BookNotarizationTourLauncher /> : null}
+				{isEnpRole ? <EnpDashboardTourLauncher /> : null}
 				{isEnpRole ? <IenLiveEnpTourLauncher /> : null}
 			</GuidedToursProvider>
 		)
@@ -605,12 +610,7 @@ export function SiteNav({
 									ENP Certified
 								</Badge>
 							) : (
-								<Link
-									href="/enp-commission-application"
-									className="bg-primary text-primary-foreground hover:bg-primary/90 hidden h-8 items-center justify-center rounded-lg px-3 text-xs font-semibold transition-colors sm:inline-flex"
-								>
-									Apply as ENP
-								</Link>
+								<ApplyAsEnpButton profile={profile} />
 							)
 						) : null}
 

@@ -2,6 +2,7 @@
 
 import type { Route } from "next"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import {
 	HelpCircleFreeIcons,
 	Logout01FreeIcons,
@@ -10,6 +11,7 @@ import {
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
 
@@ -26,7 +28,10 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/components/ui/tooltip"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
+import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import type { SiteRole } from "@/features/navigation/nav-config"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { useBootstrapRoleMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 
 interface SidebarAccountMenuProps {
@@ -44,11 +49,32 @@ const accountMenuItemClass =
 
 export function SidebarAccountMenu({ user, profile, role }: SidebarAccountMenuProps) {
 	const signOut = useSignOutMutation()
+	const router = useRouter()
+	const bootstrap = useBootstrapRoleMutation()
 	const accountName = profile?.name ?? user.name
 	const accountEmail = profile?.email ?? user.email
 	const accountImage = profile?.avatarUrl ?? user.image ?? null
 	const isKycVerified = profile?.identityStatus === "verified"
 	const isEnp = role === "enp" || role === "attorney_enp"
+
+	const enpSetupInProgress = Boolean(
+		profile?.hasEnpProfile && shouldRedirectToOnboarding(profile)
+	)
+
+	const startEnpOnboarding = () => {
+		const run = enpSetupInProgress
+			? Promise.resolve()
+			: bootstrap.mutateAsync({ role: "enp" })
+		void run
+			.then(() => router.push("/onboarding"))
+			.catch(e => {
+				const msg =
+					e && typeof e === "object" && "message" in e && typeof e.message === "string"
+						? e.message
+						: "Could not start ENP setup. Try again."
+				toast.error(msg)
+			})
+	}
 
 	const accountLinks = [
 		{
@@ -86,16 +112,23 @@ export function SidebarAccountMenu({ user, profile, role }: SidebarAccountMenuPr
 				<Tooltip>
 					<TooltipTrigger
 						render={
-							<Link
-								href={"/enp-commission-application" as Route}
+							<button
+								type="button"
+								id={tourAnchors.enpApplyBtn}
+								onClick={startEnpOnboarding}
+								disabled={bootstrap.isPending}
 								className={cn(
 									buttonVariants({ size: "sm" }),
-									"hidden h-8 px-3 text-xs sm:inline-flex"
+									"hidden h-8 px-3 text-xs disabled:opacity-70 sm:inline-flex"
 								)}
 							/>
 						}
 					>
-						Apply as ENP
+						{bootstrap.isPending
+							? "Starting…"
+							: enpSetupInProgress
+								? "Continue ENP setup"
+								: "Apply as ENP"}
 					</TooltipTrigger>
 					<TooltipContent
 						side="bottom"

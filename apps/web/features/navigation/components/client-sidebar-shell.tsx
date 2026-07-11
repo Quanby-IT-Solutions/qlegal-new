@@ -109,6 +109,19 @@ const clientNavGroups = [
 
 const clientNavItemsByHref = new Map(clientNavItems.map(item => [item.href, item]))
 
+/** Maps each client nav route to the DOM id the dashboard guided tour targets. */
+const clientNavTourAnchorByHref: Record<string, string> = {
+	"/dashboard": tourAnchors.sidebarDashboard,
+	"/legal-templates": tourAnchors.sidebarLegalTemplates,
+	"/find-notary": tourAnchors.bookNotarizationNav,
+	"/appointments": tourAnchors.sidebarAppointments,
+	"/recordings": tourAnchors.sidebarRecordings,
+	"/signed": tourAnchors.sidebarSigned,
+	"/enb-access": tourAnchors.sidebarEnbAccess,
+	"/messages": tourAnchors.sidebarMessages,
+	"/contract-copilot": tourAnchors.sidebarContractCopilot,
+}
+
 function ClientSectionLabel({ children }: { children: React.ReactNode }) {
 	return (
 		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[10px] font-semibold tracking-widest uppercase">
@@ -131,9 +144,7 @@ function ClientNavLink({
 	const icon = navIconByHref[item.href] ?? Home01Icon
 
 	return (
-		<SidebarMenuItem
-			id={item.href === "/find-notary" ? tourAnchors.bookNotarizationNav : undefined}
-		>
+		<SidebarMenuItem id={clientNavTourAnchorByHref[item.href]}>
 			<SidebarMenuButton
 				isActive={isActive}
 				tooltip={item.label}
