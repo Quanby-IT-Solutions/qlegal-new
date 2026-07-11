@@ -83,7 +83,7 @@ export const bookNotarizationTour: Tour = {
 			content:
 				"When everything looks correct, submit your upload. A certified notary will review it and reach out in Messages.",
 			selector: `#${tourAnchors.submitUpload}`,
-			side: "left",
+			side: "top",
 		},
 	],
 }

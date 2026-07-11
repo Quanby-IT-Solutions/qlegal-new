@@ -326,6 +326,8 @@ export const MeetingPaymentStatusSchema = z.object({
 	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
 	/** True while TLPE /sync runs in the background (status response is not blocked). */
 	remoteSyncPending: z.boolean().optional(),
+	/** True when dev payment simulation (skip real charge) is available for REN session fees. */
+	devSimulateEnabled: z.boolean().optional(),
 })
 
 export const CreateMeetingPaymentResultSchema = MeetingPaymentStatusSchema.extend({

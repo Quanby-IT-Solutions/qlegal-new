@@ -143,6 +143,33 @@ export function useCreateMeetingPaymentMutation(appointmentId: string) {
 	})
 }
 
+export function useSimulateMeetingPaymentMutation(appointmentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async () =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).appointment.simulateMeetingPayment({
+				id: appointmentId,
+			}) as Promise<CreateMeetingPaymentResult>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.getMeetingPaymentStatus.key({ input: { id: appointmentId } }),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.getBookingQuotePaymentStatus.key({
+					input: { id: appointmentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
+			})
+		},
+	})
+}
+
 export function useLinkMeetingDocumentMutation(appointmentId: string) {
 	const queryClient = useQueryClient()
 	return useMutation({
