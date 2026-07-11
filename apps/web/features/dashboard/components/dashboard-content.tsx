@@ -64,6 +64,7 @@ import {
 	VizBentoTile,
 } from "@/features/dashboard/components/enp-dashboard-bento"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
+import { EnpSessionUsageCard } from "@/features/dashboard/components/enp-session-usage-card"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { useMyEnpCommissionApplicationsQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
 import { CommissionSummaryHearingNotice } from "@/features/enp-commission-application/components/commission-summary-hearing-notice"
@@ -526,6 +527,8 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 						}}
 					/>
 				) : null}
+
+				{profile.role === "enp" ? <EnpSessionUsageCard /> : null}
 
 				<EnpAccountStatusBento
 					onboarding={ob}

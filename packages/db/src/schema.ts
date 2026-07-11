@@ -2181,6 +2181,98 @@ export const sessionRoomGuestInvites = createTable(
 	]
 )
 
+/** Processed LiveKit webhook event ids for idempotent ingestion. */
+export const livekitWebhookEvents = createTable(
+	"livekit_webhook_events",
+	t => ({
+		eventId: t.text("event_id").primaryKey(),
+		eventType: t.text("event_type").notNull(),
+		receivedAt: t.timestamp("received_at").notNull().defaultNow(),
+	}),
+	t => [index("livekit_webhook_events_received_at_idx").on(t.receivedAt)]
+)
+
+/** Per-participant join→leave billing span for a session room. */
+export const livekitParticipantSessions = createTable(
+	"livekit_participant_sessions",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		joinEventId: t.text("join_event_id"),
+		sessionRoomId: t
+			.text("session_room_id")
+			.notNull()
+			.references(() => sessionRooms.id, { onDelete: "cascade" }),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		participantUserId: t
+			.text("participant_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		participantRole: t
+			.text("participant_role")
+			.notNull()
+			.default("unknown")
+			.$type<"enp" | "client" | "guest_signer" | "admin_host" | "unknown">(),
+		livekitParticipantSid: t.text("livekit_participant_sid").notNull(),
+		joinedAt: t.timestamp("joined_at").notNull(),
+		leftAt: t.timestamp("left_at"),
+		durationSeconds: t.integer("duration_seconds"),
+		billableMinutes: t.integer("billable_minutes"),
+		open: t.boolean("open").notNull().default(true),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("livekit_participant_sessions_enp_joined_idx").on(t.enpUserId, t.joinedAt),
+		index("livekit_participant_sessions_appointment_idx").on(t.appointmentId),
+		index("livekit_participant_sessions_room_open_idx").on(t.sessionRoomId, t.open),
+		uniqueIndex("livekit_participant_sessions_room_sid_open_uidx")
+			.on(t.sessionRoomId, t.livekitParticipantSid)
+			.where(sql`${t.open} = true`),
+	]
+)
+
+/** Finalized per-room LiveKit usage and cost snapshot attributed to the ENP subscriber. */
+export const livekitRoomUsage = createTable(
+	"livekit_room_usage",
+	t => ({
+		sessionRoomId: t
+			.text("session_room_id")
+			.primaryKey()
+			.references(() => sessionRooms.id, { onDelete: "cascade" }),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		webrtcBillableMinutes: t.integer("webrtc_billable_minutes").notNull().default(0),
+		egressBillableMinutes: t.integer("egress_billable_minutes").notNull().default(0),
+		estimatedBandwidthGb: t.doublePrecision("estimated_bandwidth_gb"),
+		estimatedCostUsd: t.doublePrecision("estimated_cost_usd").notNull().default(0),
+		estimatedCostPhp: t.doublePrecision("estimated_cost_php").notNull().default(0),
+		costRatesSnapshot: t.text("cost_rates_snapshot"),
+		finalizedAt: t.timestamp("finalized_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("livekit_room_usage_enp_finalized_idx").on(t.enpUserId, t.finalizedAt),
+		index("livekit_room_usage_appointment_idx").on(t.appointmentId),
+	]
+)
+
 export const examAttemptAnswers = createTable(
 	"exam_attempt_answers",
 	t => ({
@@ -2289,6 +2381,9 @@ export const relations = defineRelations(
 		sessionMessages,
 		sessionRoomGuests,
 		sessionRoomGuestInvites,
+		livekitWebhookEvents,
+		livekitParticipantSessions,
+		livekitRoomUsage,
 		registryActs,
 		dmConversations,
 		dmMessages,
@@ -2814,6 +2909,38 @@ export const relations = defineRelations(
 				to: r.users.id,
 			}),
 		},
+		livekitParticipantSessions: {
+			sessionRoom: r.one.sessionRooms({
+				from: r.livekitParticipantSessions.sessionRoomId,
+				to: r.sessionRooms.id,
+			}),
+			appointment: r.one.appointments({
+				from: r.livekitParticipantSessions.appointmentId,
+				to: r.appointments.id,
+			}),
+			enp: r.one.users({
+				from: r.livekitParticipantSessions.enpUserId,
+				to: r.users.id,
+			}),
+			participant: r.one.users({
+				from: r.livekitParticipantSessions.participantUserId,
+				to: r.users.id,
+			}),
+		},
+		livekitRoomUsage: {
+			sessionRoom: r.one.sessionRooms({
+				from: r.livekitRoomUsage.sessionRoomId,
+				to: r.sessionRooms.id,
+			}),
+			appointment: r.one.appointments({
+				from: r.livekitRoomUsage.appointmentId,
+				to: r.appointments.id,
+			}),
+			enp: r.one.users({
+				from: r.livekitRoomUsage.enpUserId,
+				to: r.users.id,
+			}),
+		},
 		registryActs: {
 			enp: r.one.users({
 				from: r.registryActs.enpUserId,
@@ -2903,6 +3030,9 @@ export const schema = Object.assign(
 		sessionMessages,
 		sessionRoomGuests,
 		sessionRoomGuestInvites,
+		livekitWebhookEvents,
+		livekitParticipantSessions,
+		livekitRoomUsage,
 		registryActs,
 		dmConversations,
 		dmMessages,

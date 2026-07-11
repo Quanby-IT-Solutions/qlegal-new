@@ -103,6 +103,7 @@ describe("SessionsService content filtering", () => {
 			{} as never,
 			events as never,
 			contentFilter,
+			{ finalizeRoomUsage: jest.fn() } as never,
 			{} as never,
 			{} as never
 		)

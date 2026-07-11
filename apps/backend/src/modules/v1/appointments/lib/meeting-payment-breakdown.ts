@@ -4,6 +4,12 @@ import { env } from "@/config/env.config"
 
 import { computeAltPayNetProcessingFeePhp, formatAltPayNetMdrHint } from "./altpaynet-mdr"
 
+/**
+ * Phase 2 (separate PR): add `sessionInfraFeePhp` to MeetingFeeBreakdown and estimate here using
+ * quoteDurationMinutes × expected participant count + LIVEKIT_* env rates calibrated from
+ * `livekit_room_usage` aggregates (~₱80–₱135/hr for 3 participants with recording).
+ */
+
 function feeFromBps(amountPhp: number, bps: number): number {
 	if (amountPhp <= 0 || bps <= 0) return 0
 	return Math.round((amountPhp * bps) / 10_000)

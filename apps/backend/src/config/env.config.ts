@@ -150,6 +150,13 @@ export const env = createEnv({
 		LIVEKIT_EGRESS_S3_FORCE_PATH_STYLE: z.enum(["true", "false"]).optional(),
 		LIVEKIT_EGRESS_S3_PREFIX: z.string().optional(),
 
+		/** LiveKit metering — PHP rates (Ship overage @ ~₱58/USD). Snapshotted per session on finalize. */
+		LIVEKIT_WEBRTC_PHP_PER_MIN: z.coerce.number().nonnegative().default(0.029),
+		LIVEKIT_EGRESS_TRANSCODE_PHP_PER_MIN: z.coerce.number().nonnegative().default(1.16),
+		LIVEKIT_BANDWIDTH_PHP_PER_GB: z.coerce.number().nonnegative().default(6.96),
+		/** Conservative default when bandwidth is not measured (recorded REN session). */
+		LIVEKIT_DEFAULT_BANDWIDTH_GB_PER_SESSION: z.coerce.number().nonnegative().default(3),
+
 		/**
 		 * When `true` and NODE_ENV is `development`, skip ENP/client identity gates before joining LiveKit (local only).
 		 * Does not bypass auth; never enable in staging/production traffic.
