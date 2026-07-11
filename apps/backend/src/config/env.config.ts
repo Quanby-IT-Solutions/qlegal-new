@@ -83,6 +83,12 @@ export const env = createEnv({
 		/** Meeting session payments: hitpay (sandbox dev) or tlpe (AltPayNet production). */
 		MEETING_PAYMENT_PROVIDER: z.enum(["hitpay", "tlpe"]).default("tlpe"),
 
+		/**
+		 * When `true` and NODE_ENV is `development`, allow simulating REN in-session meeting
+		 * payments without a real HitPay or TLPE charge (local testing only).
+		 */
+		MEETING_PAYMENT_DEV_SKIP: z.enum(["true", "false"]).optional(),
+
 		/** Certified true copy fee in PHP before convenience/VAT (online payments via AltPayNet). */
 		CTC_FEE_PHP: z.coerce.number().int().positive().default(150),
 

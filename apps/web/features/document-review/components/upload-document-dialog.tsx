@@ -12,6 +12,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { registerUploadDocumentTourHandlers } from "@/features/guided-tours/lib/upload-document-tour-bridge"
 
 import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
 
@@ -42,6 +43,13 @@ export function UploadDocumentDialog({ open, onOpenChange }: UploadDocumentDialo
 
 export function UploadDocumentDialogTrigger() {
 	const [open, setOpen] = React.useState(false)
+
+	React.useEffect(() => {
+		return registerUploadDocumentTourHandlers({
+			open: () => setOpen(true),
+			close: () => setOpen(false),
+		})
+	}, [])
 
 	return (
 		<>

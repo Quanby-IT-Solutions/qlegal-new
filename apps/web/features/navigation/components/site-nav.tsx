@@ -30,6 +30,9 @@ import { Separator } from "@/core/components/ui/separator"
 import { useThemeTransition } from "@/core/context/theme-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
+import { BookNotarizationTourLauncher } from "@/features/guided-tours/components/book-notarization-tour-launcher"
+import { GuidedToursProvider } from "@/features/guided-tours/components/guided-tours-provider"
+import { IenLiveEnpTourLauncher } from "@/features/guided-tours/components/ien-live-enp-tour-launcher"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
 import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
@@ -301,6 +304,22 @@ export function SiteNav({
 	const isClientRole = activeRole === "client"
 	const fullBleedContent = isMessagesPath(pathname)
 
+	function wrapGuidedTours(node: React.ReactNode) {
+		if (!isClientRole && !isEnpRole) return node
+
+		return (
+			<GuidedToursProvider>
+				{node}
+				{isClientRole ? <BookNotarizationTourLauncher /> : null}
+				{isEnpRole ? <IenLiveEnpTourLauncher /> : null}
+			</GuidedToursProvider>
+		)
+	}
+
+	function wrapClientGuidedTours(node: React.ReactNode) {
+		return wrapGuidedTours(node)
+	}
+
 	if (isMeetingSessionPath(pathname)) {
 		return (
 			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
@@ -311,7 +330,7 @@ export function SiteNav({
 	}
 
 	if (isEnpRole && navigationLayout === "sidebar") {
-		return (
+		return wrapGuidedTours(
 			<EnpSidebarShell user={user} profile={profile}>
 				{children}
 			</EnpSidebarShell>
@@ -319,7 +338,7 @@ export function SiteNav({
 	}
 
 	if (isClientRole && navigationLayout === "sidebar") {
-		return (
+		return wrapClientGuidedTours(
 			<ClientSidebarShell user={user} profile={profile}>
 				{children}
 			</ClientSidebarShell>
@@ -396,7 +415,7 @@ export function SiteNav({
 		},
 	]
 
-	return (
+	return wrapClientGuidedTours(
 		<div className="bg-background text-foreground relative flex min-h-screen flex-col transition-colors duration-300">
 			<SiteRealtimeClient />
 			{/* Fixed Premium Header */}

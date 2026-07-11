@@ -25,6 +25,7 @@ import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { buildSessionChargesExportInput } from "@/features/appointments/lib/export-session-charges"
@@ -34,6 +35,7 @@ import {
 	useCreateMeetingPaymentMutation,
 	useMeetingPaymentBrandsQuery,
 	useMeetingPaymentStatusQuery,
+	useSimulateMeetingPaymentMutation,
 } from "../../api/meeting.hooks"
 import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
 import {
@@ -250,6 +252,7 @@ export function MeetingPaymentPanel({
 	const queryClient = useQueryClient()
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
 	const createPayment = useCreateMeetingPaymentMutation(appointmentId)
+	const simulatePayment = useSimulateMeetingPaymentMutation(appointmentId)
 
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 	const statusQ = useMeetingPaymentStatusQuery(appointmentId, {
@@ -258,10 +261,11 @@ export function MeetingPaymentPanel({
 	const status = statusQ.data as MeetingPaymentStatus | undefined
 	const required = status?.required ?? false
 	const paid = status?.paid ?? !required
+	const devSimulateEnabled = status?.devSimulateEnabled ?? false
 	const totalFeePhp = status?.totalFeePhp ?? 0
 	const paymentProvider = status?.paymentProvider ?? "tlpe"
 	const qrStale = status?.qrStale ?? false
-	const showTlpeBrands = isClient && !paid && paymentProvider === "tlpe"
+	const showTlpeBrands = isClient && !paid && paymentProvider === "tlpe" && !devSimulateEnabled
 
 	const brandsQ = useMeetingPaymentBrandsQuery(appointmentId, { enabled: showTlpeBrands })
 	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
@@ -428,6 +432,33 @@ export function MeetingPaymentPanel({
 								Already paid? Return to this tab after checkout — payment status refreshes
 								immediately when AltPayNet confirms.
 							</p>
+						) : null}
+
+						{isClient && devSimulateEnabled && !paid ? (
+							<div className="space-y-2 rounded-lg border border-dashed border-amber-500/50 bg-amber-500/5 p-3">
+								<p className="text-muted-foreground text-xs">
+									Dev mode (REN only): skip AltPayNet and confirm session fees for local testing
+									(booking quote or in-meeting payment tab).
+								</p>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									className="w-full"
+									disabled={simulatePayment.isPending}
+									onClick={() => simulatePayment.mutate()}
+								>
+									{simulatePayment.isPending ? "Confirming…" : "Skip payment (dev)"}
+								</Button>
+								{simulatePayment.isError ? (
+									<p className="text-destructive text-xs" role="alert">
+										{getOrpcMutationErrorMessage(
+											simulatePayment.error,
+											"Could not simulate payment."
+										)}
+									</p>
+								) : null}
+							</div>
 						) : null}
 
 						{!isClient && !paid && legacyPaymentUrl ? (

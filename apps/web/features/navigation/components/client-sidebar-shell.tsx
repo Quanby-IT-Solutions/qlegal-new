@@ -58,6 +58,7 @@ import {
 import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import {
 	HeaderExpiryWarningIndicator,
@@ -130,7 +131,9 @@ function ClientNavLink({
 	const icon = navIconByHref[item.href] ?? Home01Icon
 
 	return (
-		<SidebarMenuItem>
+		<SidebarMenuItem
+			id={item.href === "/find-notary" ? tourAnchors.bookNotarizationNav : undefined}
+		>
 			<SidebarMenuButton
 				isActive={isActive}
 				tooltip={item.label}
