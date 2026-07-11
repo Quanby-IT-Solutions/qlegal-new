@@ -197,6 +197,7 @@ export function IenReviewDocumentCard({
 			// Pre-signed: keep polling through ENP seal until the notarized PDF is ready (sync runs on each fetch).
 			pollWhileSigning:
 				linksSent &&
+				(appointmentQ.data?.status === "in_session" || appointmentQ.data?.status === "confirmed") &&
 				(isPreSigned ? !Boolean(project?.notarizedPdfReady) : !project?.signingComplete),
 		}
 	)
@@ -300,40 +301,6 @@ export function IenReviewDocumentCard({
 		meetingSigners?.completed,
 		onStatusChange,
 		projectQ,
-	])
-
-	React.useEffect(() => {
-		if (!linksSent) return
-		const needsPoll = isPreSigned ? !notarizedPdfReady : !signingComplete
-		if (!needsPoll) return
-
-		const refetch = () => {
-			void projectQ.refetch()
-			if (appointmentId && documentFileId) {
-				void meetingSignersQ.refetch()
-			}
-		}
-
-		const interval = setInterval(refetch, 3000)
-
-		const onFocus = () => {
-			refetch()
-		}
-		window.addEventListener("focus", onFocus)
-
-		return () => {
-			clearInterval(interval)
-			window.removeEventListener("focus", onFocus)
-		}
-	}, [
-		appointmentId,
-		documentFileId,
-		isPreSigned,
-		linksSent,
-		meetingSignersQ,
-		notarizedPdfReady,
-		projectQ,
-		signingComplete,
 	])
 
 	const principalSignUrl = React.useMemo(() => {

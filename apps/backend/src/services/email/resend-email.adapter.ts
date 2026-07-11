@@ -90,6 +90,7 @@ export class ResendEmailAdapter implements EmailAdapter {
 		if (!res.ok) {
 			const t = await res.text()
 			this.log.error(`Resend ${label} error ${res.status}: ${t}`)
+			throw new Error(`Resend ${label} failed with status ${res.status}`)
 		}
 	}
 
@@ -129,6 +130,14 @@ export class ResendEmailAdapter implements EmailAdapter {
 		if (!res.ok) {
 			const t = await res.text()
 			this.log.error(`Resend notarized PDF email error ${res.status}: ${t}`)
+			throw new Error(`Resend notarized PDF email failed with status ${res.status}`)
 		}
+	}
+
+	async sendDocumentPasswordNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string }
+	) {
+		await this.deliverHtmlInvite(to, payload, "Document password notice")
 	}
 }

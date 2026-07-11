@@ -73,6 +73,7 @@ export type {
 	SendBookingQuote,
 	BookingQuoteLineItem,
 	DirectorySearchInput,
+	EnpDocumentTypeOverview,
 	ListAppointmentsInput,
 	ListPendingPrincipalIenQuicksignResponse,
 	NotaryDirectoryEntry,

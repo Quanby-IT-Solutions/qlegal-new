@@ -386,6 +386,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const apptQ = useAppointmentsQuery({ page: 1, limit: 100 })
 	const maintenanceQ = useMaintenanceNoticesQuery()
 	const appointmentList = selectAppointmentList(apptQ.data)
+	const documentTypeOverview = appointmentList?.documentTypeOverview
 	const statusCounts = appointmentList?.statusCounts
 	const appointments = appointmentList?.items ?? []
 	const pendingCount = statusCounts?.pending ?? 0
@@ -514,8 +515,10 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 				{profile.role === "enp" ? (
 					<EnpActivityBento
 						appointmentsLoading={apptQ.isPending}
+						documentTypeOverviewLoading={apptQ.isPending}
 						appointmentStatusCounts={statusCounts}
 						appointments={appointments}
+						documentTypeOverview={documentTypeOverview}
 						activeAppointments={activeAppointments}
 						icons={{
 							notarialActs: StampFreeIcons,

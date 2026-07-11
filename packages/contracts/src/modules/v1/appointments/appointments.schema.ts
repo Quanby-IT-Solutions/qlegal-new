@@ -142,12 +142,26 @@ export const ClientSavedPaymentCreditSchema = AppointmentReleasedPaymentCreditSc
 	totalAmountPhp: z.number().int().nonnegative(),
 })
 
+/** ENP dashboard: notarized instruments grouped by document type (dropdown / booked type). */
+export const EnpDocumentTypeOverviewItemSchema = z.object({
+	key: z.string(),
+	label: z.string(),
+	value: z.number().int().nonnegative(),
+})
+
+export const EnpDocumentTypeOverviewSchema = z.object({
+	items: z.array(EnpDocumentTypeOverviewItemSchema),
+	total: z.number().int().nonnegative(),
+})
+
 export const AppointmentListResponseSchema = z.object({
 	items: z.array(AppointmentSchema),
 	meta: PaginatedResponseMeta,
 	statusCounts: AppointmentStatusCountsSchema,
 	/** Present for client sessions when the user has reusable payment credit. */
 	savedPaymentCredit: ClientSavedPaymentCreditSchema.nullable().optional(),
+	/** ENP dashboard: notarized instruments grouped by principal document type. */
+	documentTypeOverview: EnpDocumentTypeOverviewSchema.optional(),
 })
 
 export const MeetingDocumentTypePresetEnum = z.enum([
@@ -219,6 +233,8 @@ export const CreateMeetingDocumentProjectInputSchema = z
 		id: z.coerce.string(),
 		fileObjectId: z.string().min(1),
 		feePhp: z.number().int().positive().optional(),
+		/** Password for the completed signed PDF (DocOnChain `document_password`). */
+		documentPassword: z.string().min(1).max(128).optional(),
 	})
 	.strict()
 
@@ -310,6 +326,8 @@ export const MeetingPaymentStatusSchema = z.object({
 	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
 	/** True while TLPE /sync runs in the background (status response is not blocked). */
 	remoteSyncPending: z.boolean().optional(),
+	/** True when dev payment simulation (skip real charge) is available for REN session fees. */
+	devSimulateEnabled: z.boolean().optional(),
 })
 
 export const CreateMeetingPaymentResultSchema = MeetingPaymentStatusSchema.extend({
@@ -583,3 +601,5 @@ export type PendingPrincipalIenQuicksign = z.infer<typeof PendingPrincipalIenQui
 export type ListPendingPrincipalIenQuicksignResponse = z.infer<
 	typeof ListPendingPrincipalIenQuicksignResponseSchema
 >
+export type EnpDocumentTypeOverviewItem = z.infer<typeof EnpDocumentTypeOverviewItemSchema>
+export type EnpDocumentTypeOverview = z.infer<typeof EnpDocumentTypeOverviewSchema>

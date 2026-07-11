@@ -43,6 +43,7 @@ const config: NextConfig = {
 		"@repo/db",
 		"@t3-oss/env-core",
 		"@t3-oss/env-nextjs",
+		"nextstepjs",
 	],
 
 	images: {

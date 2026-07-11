@@ -17,6 +17,23 @@ vi.mock("next/image", async () => {
 
 vi.mock("next/navigation", () => ({
 	usePathname: () => "/dashboard",
+	useRouter: () => ({
+		push: vi.fn(),
+		replace: vi.fn(),
+		refresh: vi.fn(),
+	}),
+}))
+
+vi.mock("@/features/guided-tours/components/guided-tours-provider", () => ({
+	GuidedToursProvider: ({ children }: { children: React.ReactNode }) => children,
+}))
+
+vi.mock("@/features/guided-tours/components/book-notarization-tour-launcher", () => ({
+	BookNotarizationTourLauncher: () => null,
+}))
+
+vi.mock("@/features/guided-tours/components/ien-live-enp-tour-launcher", () => ({
+	IenLiveEnpTourLauncher: () => null,
 }))
 
 vi.mock("motion/react", async () => {
@@ -53,6 +70,7 @@ vi.mock("motion/react", async () => {
 			button: createMotion("button"),
 			div: createMotion("div"),
 		},
+		useInView: () => true,
 	}
 })
 

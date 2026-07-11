@@ -52,6 +52,31 @@ function parseFileObjectIdFromDescription(description: string | null | undefined
 	return null
 }
 
+/** One ENB signing flow per document — ignore duplicate registry rows for the same file. */
+function dedupeRegistryActsByDocumentFile<
+	T extends { id: string; description: string | null; createdAt: Date },
+>(acts: T[]): T[] {
+	const byFile = new Map<string, T>()
+	for (const act of acts) {
+		const fileId = parseFileObjectIdFromDescription(act.description)
+		const key = fileId ?? act.id
+		const prev = byFile.get(key)
+		if (!prev) {
+			byFile.set(key, act)
+			continue
+		}
+		const prevHasDc = prev.description?.includes("qlegal-dc:") ?? false
+		const actHasDc = act.description?.includes("qlegal-dc:") ?? false
+		if (actHasDc && !prevHasDc) {
+			byFile.set(key, act)
+			continue
+		}
+		if (!actHasDc && prevHasDc) continue
+		if (act.createdAt >= prev.createdAt) byFile.set(key, act)
+	}
+	return [...byFile.values()]
+}
+
 @Injectable()
 export class MeetingEnbSigningService {
 	private readonly log = new Logger(MeetingEnbSigningService.name)
@@ -457,11 +482,13 @@ export class MeetingEnbSigningService {
 		const progress = await this.countPrincipalProgress(appointmentId, aptRow.enpUserId)
 		const eligibleSignerIds = new Set(progress.fullyDocumentSignedUserIds)
 
-		const acts = await db
-			.select()
-			.from(registryActs)
-			.where(eq(registryActs.appointmentId, appointmentId))
-			.orderBy(asc(registryActs.createdAt))
+		const acts = dedupeRegistryActsByDocumentFile(
+			await db
+				.select()
+				.from(registryActs)
+				.where(eq(registryActs.appointmentId, appointmentId))
+				.orderBy(asc(registryActs.createdAt))
+		)
 
 		if (!acts.length) return
 

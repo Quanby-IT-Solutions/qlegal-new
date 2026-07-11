@@ -29,6 +29,7 @@ import {
 	DeleteMeetingDocumentResultSchema,
 	DeleteMeetingRecordingInputSchema,
 	DirectorySearchSchema,
+	EnpDocumentTypeOverviewSchema,
 	GetBookingQuotePaymentStatusInputSchema,
 	GetMeetingPaymentStatusInputSchema,
 	LinkMeetingDocumentInputSchema,
@@ -118,6 +119,16 @@ export const appointmentsContract = {
 		})
 		.input(z.object({}).optional())
 		.output(z.array(MeetingRecordingSchema)),
+
+	getDocumentTypeOverview: oc
+		.route({
+			method: "GET",
+			path: "/appointments/document-type-overview",
+			summary: "ENP dashboard document type breakdown from notarized session instruments",
+			tags: ["Appointments"],
+		})
+		.input(z.object({}).optional())
+		.output(EnpDocumentTypeOverviewSchema),
 
 	get: oc
 		.route({
@@ -247,6 +258,17 @@ export const appointmentsContract = {
 			tags: ["Appointments"],
 		})
 		.input(CreateMeetingPaymentInputSchema)
+		.output(CreateMeetingPaymentResultSchema),
+
+	simulateMeetingPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting-payment/simulate",
+			summary:
+				"Dev only: mark REN session fees as paid without a real charge (booking quote or in-meeting)",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
 		.output(CreateMeetingPaymentResultSchema),
 
 	create: oc

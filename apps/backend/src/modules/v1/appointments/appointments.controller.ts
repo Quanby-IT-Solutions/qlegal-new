@@ -127,6 +127,15 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.getDocumentTypeOverview)
+	async getDocumentTypeOverview(@Session() session: UserSession) {
+		return implement(v1.appointment.getDocumentTypeOverview).handler(async ({ context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.getDocumentTypeOverview(qlegal)
+		})
+	}
+
 	@Implement(v1.appointment.listMeetingRecordings)
 	async listMeetingRecordings(@Session() session: UserSession) {
 		return implement(v1.appointment.listMeetingRecordings).handler(async ({ input, context }) => {
@@ -160,6 +169,7 @@ export class AppointmentsController {
 				return this.service.createMeetingDocumentProject(qlegal, input.id, {
 					fileObjectId: input.fileObjectId,
 					feePhp: input.feePhp,
+					documentPassword: input.documentPassword,
 				})
 			}
 		)
@@ -239,6 +249,15 @@ export class AppointmentsController {
 			const paymentOptionCode =
 				typeof input.paymentOptionCode === "string" ? input.paymentOptionCode : undefined
 			return this.service.createMeetingPayment(qlegal, String(input.id), paymentOptionCode)
+		})
+	}
+
+	@Implement(v1.appointment.simulateMeetingPayment)
+	async simulateMeetingPayment(@Session() session: UserSession) {
+		return implement(v1.appointment.simulateMeetingPayment).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.simulateMeetingPayment(qlegal, String(input.id))
 		})
 	}
 

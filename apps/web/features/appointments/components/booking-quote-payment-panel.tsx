@@ -27,6 +27,7 @@ import {
 	useBookingQuotePaymentStatusQuery,
 	useCreateBookingQuotePaymentMutation,
 } from "@/features/appointments/api/appointments.hooks"
+import { useSimulateMeetingPaymentMutation } from "@/features/appointments/api/meeting.hooks"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 import {
 	defaultPaymentBrandLabel,
@@ -59,9 +60,11 @@ export function BookingQuotePaymentPanel({
 		paymentOptionCode: statusPreviewBrand,
 	})
 	const createPayment = useCreateBookingQuotePaymentMutation(appointmentId)
+	const simulatePayment = useSimulateMeetingPaymentMutation(appointmentId)
 
 	const status = statusQ.data as BookingQuotePaymentStatus | undefined
 	const paid = status?.paid ?? false
+	const devSimulateEnabled = status?.devSimulateEnabled ?? false
 	const activeCheckoutBrand = status?.selectedPaymentBrand ?? null
 	const hasActiveCheckout = Boolean(status?.checkoutUrl?.trim() || status?.qrCode?.trim())
 	const remoteSyncPending = status?.remoteSyncPending ?? false
@@ -91,7 +94,7 @@ export function BookingQuotePaymentPanel({
 	}, [activeCheckoutBrand, createPayment.isPending, hasActiveCheckout, paid])
 
 	const brandsQ = useBookingQuotePaymentBrandsQuery(appointmentId, {
-		enabled: enabled && statusQ.isSuccess && !paid,
+		enabled: enabled && statusQ.isSuccess && !paid && !devSimulateEnabled,
 	})
 
 	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
@@ -185,6 +188,7 @@ export function BookingQuotePaymentPanel({
 	const useLiveCheckout =
 		enabled &&
 		!paid &&
+		!devSimulateEnabled &&
 		brands.length > 0 &&
 		!visaClickToPaySelected &&
 		!confirmingPayment
@@ -315,13 +319,36 @@ export function BookingQuotePaymentPanel({
 				</div>
 			) : null}
 
-			{brandsQ.isLoading ? (
+			{devSimulateEnabled ? (
+				<div className="space-y-2 rounded-lg border border-dashed border-amber-500/50 bg-amber-500/5 p-3">
+					<p className="text-muted-foreground text-xs">
+						Dev mode (REN only): skip AltPayNet and confirm this booking quote for local testing.
+					</p>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className="w-full"
+						disabled={simulatePayment.isPending}
+						onClick={() => simulatePayment.mutate()}
+					>
+						{simulatePayment.isPending ? "Confirming…" : "Skip payment (dev)"}
+					</Button>
+					{simulatePayment.isError ? (
+						<p className="text-destructive text-xs" role="alert">
+							{getOrpcMutationErrorMessage(simulatePayment.error, "Could not simulate payment.")}
+						</p>
+					) : null}
+				</div>
+			) : null}
+
+			{!devSimulateEnabled && brandsQ.isLoading ? (
 				<p className="text-muted-foreground text-xs">Loading payment options…</p>
-			) : brandsQ.isError ? (
+			) : !devSimulateEnabled && brandsQ.isError ? (
 				<p className="text-destructive text-xs" role="alert">
 					{brandsErrorMessage}
 				</p>
-			) : brands.length > 0 ? (
+			) : !devSimulateEnabled && brands.length > 0 ? (
 				<MeetingPaymentBrandPicker
 					brands={brands}
 					selectedLabel={selectedBrandLabel}
@@ -331,17 +358,17 @@ export function BookingQuotePaymentPanel({
 				/>
 			) : null}
 
-			{preparing ? (
+			{!devSimulateEnabled && preparing ? (
 				<p className="text-muted-foreground text-center text-xs">Preparing checkout…</p>
 			) : null}
 
-			{confirmingPayment ? (
+			{!devSimulateEnabled && confirmingPayment ? (
 				<p className="text-muted-foreground text-center text-xs">
 					Confirming payment with AltPayNet…
 				</p>
 			) : null}
 
-			{hasActiveCheckout && !confirmingPayment ? (
+			{!devSimulateEnabled && hasActiveCheckout && !confirmingPayment ? (
 				<Button
 					type="button"
 					variant="ghost"
@@ -353,13 +380,13 @@ export function BookingQuotePaymentPanel({
 				</Button>
 			) : null}
 
-			{checkoutError ? (
+			{!devSimulateEnabled && checkoutError ? (
 				<p className="text-destructive text-center text-xs" role="alert">
 					{checkoutError}
 				</p>
 			) : null}
 
-			{visaClickToPaySelected ? (
+			{!devSimulateEnabled && visaClickToPaySelected ? (
 				<VisaClickToPayCheckout
 					appointmentId={appointmentId}
 					paymentStatus={status}
@@ -367,7 +394,7 @@ export function BookingQuotePaymentPanel({
 				/>
 			) : null}
 
-			{!visaClickToPaySelected && linkReady && paymentUrl ? (
+			{!devSimulateEnabled && !visaClickToPaySelected && linkReady && paymentUrl ? (
 				<MeetingPaymentLinkDisplay
 					paymentUrl={paymentUrl}
 					brandLabel={activeBrandLabel ?? selectedBrandLabel}

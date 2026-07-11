@@ -1,11 +1,15 @@
 "use client"
 
 import * as React from "react"
+import { Copy01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "motion/react"
+import { toast } from "sonner"
 
 import type { EnbAccessRequest } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/core/components/ui/table"
 import { cn } from "@/core/lib/utils"
 
@@ -36,6 +40,33 @@ const SC_VARIANT: Record<SCSyncStatus, "default" | "secondary" | "destructive" |
 	pending: "outline",
 	failed: "destructive",
 	not_started: "secondary",
+}
+
+function RegistryPasswordCell({ password }: { password: string | null }) {
+	if (!password) {
+		return <span className="text-muted-foreground text-xs">—</span>
+	}
+
+	return (
+		<div className="flex min-w-0 items-center gap-1" onClick={e => e.stopPropagation()}>
+			<span className="truncate font-mono text-xs" title={password}>
+				{password}
+			</span>
+			<Button
+				type="button"
+				variant="ghost"
+				size="icon-sm"
+				className="text-muted-foreground size-6 shrink-0"
+				aria-label="Copy document password"
+				onClick={() => {
+					void navigator.clipboard.writeText(password)
+					toast.success("Password copied")
+				}}
+			>
+				<HugeiconsIcon icon={Copy01Icon} className="size-3" />
+			</Button>
+		</div>
+	)
 }
 
 export function RegistryTable({
@@ -120,6 +151,7 @@ export function RegistryTable({
 							<TableHead className="w-[6.5rem]">SC Sync</TableHead>
 							<TableHead className="w-[9rem]">NRID</TableHead>
 							<TableHead className="w-[10rem]">Project UUID</TableHead>
+							<TableHead className="w-[7rem]">Password</TableHead>
 							<TableHead className="w-[11rem]">Notarized PDF</TableHead>
 							<TableHead className="w-[5.5rem]">Sync</TableHead>
 						</TableRow>
@@ -210,6 +242,9 @@ export function RegistryTable({
 											title={act.projectUuid ?? undefined}
 										>
 											{act.projectUuid ?? "—"}
+										</TableCell>
+										<TableCell className="align-top whitespace-normal">
+											<RegistryPasswordCell password={act.documentPassword} />
 										</TableCell>
 										<TableCell
 											onClick={e => e.stopPropagation()}

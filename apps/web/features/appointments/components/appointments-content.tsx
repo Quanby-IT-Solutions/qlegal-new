@@ -11,7 +11,8 @@ import { toast } from "sonner"
 import type { UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Button, buttonVariants } from "@/core/components/ui/button"
+import { buttonVariants } from "@/core/components/ui/button"
+import { Card, CardContent } from "@/core/components/ui/card"
 import {
 	Dialog,
 	DialogContent,
@@ -19,6 +20,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
@@ -258,7 +260,7 @@ export function AppointmentsContent({ layout = "list" }: { layout?: ClientAppoin
 				)}
 				<ClientSavedPaymentCreditBanner credit={savedPaymentCredit} />
 				{listQuery.isLoading ? (
-					<div className="text-muted-foreground text-sm">Loading...</div>
+					<ClientAppointmentsSkeleton layout={layout} />
 				) : appointments.length === 0 ? (
 					<div className="text-muted-foreground rounded-xl border border-dashed p-10 text-center text-sm">
 						No appointments yet.
@@ -324,7 +326,7 @@ export function AppointmentsContent({ layout = "list" }: { layout?: ClientAppoin
 
 				<TabsContent value={activeTab} className="w-full space-y-2.5 pt-3">
 					{listQuery.isLoading ? (
-						<div className="text-muted-foreground text-sm">Loading…</div>
+						<EnpAppointmentsSkeleton />
 					) : appointments.length === 0 ? (
 						<div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
 							No {TAB_ORDER.find(t => t.key === activeTab)?.label.toLowerCase() ?? activeTab}{" "}
@@ -407,5 +409,120 @@ export function AppointmentsContent({ layout = "list" }: { layout?: ClientAppoin
 				/>
 			) : null}
 		</>
+	)
+}
+
+function ClientAppointmentsSkeleton({ layout }: { layout: ClientAppointmentsLayout }) {
+	return (
+		<div className="space-y-4" aria-busy="true" aria-live="polite">
+			<span className="sr-only">Loading appointments…</span>
+			<div className={getClientAppointmentsListClassName(layout)}>
+				{Array.from({ length: layout === "grid" ? 6 : 4 }, (_, index) => (
+					<div
+						key={index}
+						className={cn(
+							"bg-card overflow-hidden rounded-xl border shadow-xs",
+							layout === "grid" && "h-full"
+						)}
+					>
+						{layout === "grid" ? (
+							<ClientAppointmentGridSkeleton />
+						) : (
+							<ClientAppointmentListSkeleton />
+						)}
+					</div>
+				))}
+			</div>
+			<AppointmentsPaginationSkeleton />
+		</div>
+	)
+}
+
+function ClientAppointmentListSkeleton() {
+	return (
+		<div className="px-5 py-5 sm:px-6 sm:py-6">
+			<div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
+				<div className="min-w-0 flex-1 space-y-3">
+					<div className="flex flex-wrap items-center gap-2 lg:hidden">
+						<Skeleton className="h-7 w-24 rounded-md" />
+						<Skeleton className="h-8 w-28 rounded-md" />
+					</div>
+					<Skeleton className="h-4 w-48 max-w-full" />
+					<Skeleton className="h-4 w-72 max-w-full" />
+					<Skeleton className="h-4 w-40 max-w-full" />
+					<Skeleton className="h-4 w-full max-w-3xl" />
+				</div>
+				<div className="flex w-full flex-col gap-3 lg:w-64 lg:shrink-0">
+					<div className="hidden flex-wrap items-center justify-end gap-2.5 lg:flex">
+						<Skeleton className="h-7 w-24 rounded-md" />
+						<Skeleton className="h-8 w-28 rounded-md" />
+					</div>
+					<Skeleton className="h-8 w-full rounded-md" />
+				</div>
+			</div>
+		</div>
+	)
+}
+
+function ClientAppointmentGridSkeleton() {
+	return (
+		<div className="flex h-full flex-col px-5 py-5 sm:px-6 sm:py-6">
+			<div className="flex flex-1 flex-col gap-4">
+				<Skeleton className="h-7 w-24 rounded-md" />
+				<div className="min-w-0 flex-1 space-y-3">
+					<Skeleton className="h-4 w-40 max-w-full" />
+					<Skeleton className="h-4 w-full" />
+					<Skeleton className="h-4 w-36" />
+					<Skeleton className="h-4 w-full" />
+					<Skeleton className="h-4 w-4/5" />
+				</div>
+				<div className="flex flex-wrap items-center gap-2.5">
+					<Skeleton className="h-8 w-28 rounded-md" />
+					<Skeleton className="h-8 w-24 rounded-md" />
+				</div>
+			</div>
+		</div>
+	)
+}
+
+function EnpAppointmentsSkeleton() {
+	return (
+		<div className="space-y-2.5" aria-busy="true" aria-live="polite">
+			<span className="sr-only">Loading appointments…</span>
+			{Array.from({ length: 5 }, (_, index) => (
+				<Card key={index} size="sm" className="w-full">
+					<CardContent className="flex flex-col gap-2.5">
+						<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+							<div className="min-w-0 flex-1 space-y-2">
+								<div className="flex flex-wrap items-center gap-2">
+									<Skeleton className="h-4 w-36 max-w-full" />
+									<Skeleton className="h-5 w-20 rounded-full" />
+								</div>
+								<Skeleton className="h-3 w-80 max-w-full" />
+								<Skeleton className="h-3 w-64 max-w-full" />
+							</div>
+							<div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+								<Skeleton className="h-8 w-24 rounded-md" />
+								<Skeleton className="h-8 w-20 rounded-md" />
+							</div>
+						</div>
+						<Skeleton className="h-8 w-full rounded-md" />
+					</CardContent>
+				</Card>
+			))}
+			<AppointmentsPaginationSkeleton />
+		</div>
+	)
+}
+
+function AppointmentsPaginationSkeleton() {
+	return (
+		<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3">
+			<Skeleton className="h-4 w-40" />
+			<div className="flex items-center gap-2">
+				<Skeleton className="h-8 w-20 rounded-md" />
+				<Skeleton className="h-8 w-20 rounded-md" />
+			</div>
+		</div>
 	)
 }

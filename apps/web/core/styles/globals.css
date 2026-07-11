@@ -180,3 +180,39 @@
 		z-index: 2;
 	}
 }
+
+/* NextStep — keep tour cards visible when targets sit near viewport edges */
+[data-name="nextstep-overlay"],
+[data-name="nextstep-pointer"],
+[data-name="nextstep-card"] {
+	overflow: visible !important;
+	z-index: 2000 !important;
+}
+
+[data-name="nextstep-card"] {
+	max-width: min(16rem, calc(100vw - 2.5rem)) !important;
+	z-index: 2001 !important;
+}
+
+[data-name="nextstep-overlay"] {
+	transition: opacity 0.35s ease;
+}
+
+[data-name="nextstep-pointer"] {
+	transition:
+		transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+		width 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+		height 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-tour-card] {
+	transition:
+		opacity 0.3s ease,
+		transform 0.3s ease;
+}
+
+/* IEN demo dialogs — below NextStep overlay so the tour stays on top */
+[data-ien-demo-quote-dialog],
+[data-ien-demo-principal-quote-dialog] {
+	z-index: 1200 !important;
+}

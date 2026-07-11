@@ -1036,6 +1036,8 @@ export const quicksignProjects = createTable(
 			>(),
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		doconchainProjectUuid: t.text("doconchain_project_uuid"),
+		/** Password for opening the sealed notarized PDF (DocOnChain `document_password`). */
+		documentPassword: t.text("document_password"),
 		/** Sealed notarized PDF copied from DocOnChain vault into our object storage. */
 		notarizedFileObjectId: t
 			.text("notarized_file_object_id")
