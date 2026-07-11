@@ -29,8 +29,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/components/ui/to
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
-import type { SiteRole } from "@/features/navigation/nav-config"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import type { SiteRole } from "@/features/navigation/nav-config"
 import { useBootstrapRoleMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 
@@ -57,14 +57,10 @@ export function SidebarAccountMenu({ user, profile, role }: SidebarAccountMenuPr
 	const isKycVerified = profile?.identityStatus === "verified"
 	const isEnp = role === "enp" || role === "attorney_enp"
 
-	const enpSetupInProgress = Boolean(
-		profile?.hasEnpProfile && shouldRedirectToOnboarding(profile)
-	)
+	const enpSetupInProgress = Boolean(profile?.hasEnpProfile && shouldRedirectToOnboarding(profile))
 
 	const startEnpOnboarding = () => {
-		const run = enpSetupInProgress
-			? Promise.resolve()
-			: bootstrap.mutateAsync({ role: "enp" })
+		const run = enpSetupInProgress ? Promise.resolve() : bootstrap.mutateAsync({ role: "enp" })
 		void run
 			.then(() => router.push("/onboarding"))
 			.catch(e => {

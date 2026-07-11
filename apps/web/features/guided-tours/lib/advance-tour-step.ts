@@ -122,8 +122,7 @@ function scrollTourTarget(tourId: string, stepIndex: number) {
 	if (!element) return
 
 	const isDialogStep =
-		needsDemoDialogMountDelay(tourId, stepIndex) ||
-		isBookNotarizationDialogStep(tourId, stepIndex)
+		needsDemoDialogMountDelay(tourId, stepIndex) || isBookNotarizationDialogStep(tourId, stepIndex)
 	const isInstant = isEnpSendQuoteButtonStep(tourId, stepIndex)
 
 	element.scrollIntoView({

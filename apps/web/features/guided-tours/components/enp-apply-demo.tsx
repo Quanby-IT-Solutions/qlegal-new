@@ -201,7 +201,9 @@ function CertificationCourseScreen() {
 
 					<Separator />
 
-					<p className="text-muted-foreground text-xs font-medium">▸ Advanced / manual completion</p>
+					<p className="text-muted-foreground text-xs font-medium">
+						▸ Advanced / manual completion
+					</p>
 				</CardContent>
 			</Card>
 		</OnboardingFrame>
