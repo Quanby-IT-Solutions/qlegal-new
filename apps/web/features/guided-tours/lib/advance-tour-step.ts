@@ -1,4 +1,5 @@
 import {
+	syncEnpApplyDemoTourStep,
 	syncEnpDemoTourStep,
 	syncPrincipalDemoTourStep,
 	syncRenPrincipalSessionDemoTourStep,
@@ -7,6 +8,7 @@ import {
 } from "@/features/guided-tours/lib/ien-live-demo-bridge"
 import {
 	BOOK_NOTARIZATION_TOUR,
+	ENP_APPLY_TOUR,
 	ENP_SEND_QUOTE_BTN_STEP,
 	ENP_SEND_QUOTE_DIALOG_LAST_STEP,
 	ENP_SEND_QUOTE_DIALOG_STEP,
@@ -31,11 +33,19 @@ const DIALOG_SCROLL_SETTLE_MS = 240
 const DEFAULT_SCROLL_SETTLE_MS = 80
 const ENP_SEND_QUOTE_BTN_SCROLL_SETTLE_MS = 0
 const DEMO_DIALOG_MOUNT_MS = 220
+// Book Notarization drives a real (animated) upload dialog, so it needs a longer
+// settle than the default to let the dialog animation and smooth scroll finish
+// before NextStep repositions the highlight card.
+const BOOK_NOTARIZATION_SCROLL_SETTLE_MS = 360
 const POLL_INTERVAL_MS = 16
 const MAX_POLL_ATTEMPTS = 40
 
 function isEnpSendQuoteButtonStep(tourId: string, stepIndex: number) {
 	return tourId === IEN_LIVE_ENP_TOUR && stepIndex === ENP_SEND_QUOTE_BTN_STEP
+}
+
+function isBookNotarizationDialogStep(tourId: string, stepIndex: number) {
+	return tourId === BOOK_NOTARIZATION_TOUR && stepIndex >= UPLOAD_FORM_TOUR_STEP_INDEX
 }
 
 function needsDemoDialogMountDelay(tourId: string, stepIndex: number) {
@@ -59,6 +69,7 @@ function getTourUiSettleMs(tourId: string, stepIndex: number) {
 function getScrollSettleMs(tourId: string, stepIndex: number) {
 	if (isEnpSendQuoteButtonStep(tourId, stepIndex)) return ENP_SEND_QUOTE_BTN_SCROLL_SETTLE_MS
 	if (needsDemoDialogMountDelay(tourId, stepIndex)) return DIALOG_SCROLL_SETTLE_MS
+	if (tourId === BOOK_NOTARIZATION_TOUR) return BOOK_NOTARIZATION_SCROLL_SETTLE_MS
 	return DEFAULT_SCROLL_SETTLE_MS
 }
 
@@ -110,7 +121,8 @@ function scrollTourTarget(tourId: string, stepIndex: number) {
 	const element = queryTourTarget(tourId, stepIndex)
 	if (!element) return
 
-	const isDialogStep = needsDemoDialogMountDelay(tourId, stepIndex)
+	const isDialogStep =
+		needsDemoDialogMountDelay(tourId, stepIndex) || isBookNotarizationDialogStep(tourId, stepIndex)
 	const isInstant = isEnpSendQuoteButtonStep(tourId, stepIndex)
 
 	element.scrollIntoView({
@@ -156,6 +168,11 @@ export function prepareTourStep(tourId: string, stepIndex: number) {
 
 	if (tourId === REN_LIVE_PRINCIPAL_SESSION_TOUR) {
 		syncRenPrincipalSessionDemoTourStep(stepIndex)
+		return
+	}
+
+	if (tourId === ENP_APPLY_TOUR) {
+		syncEnpApplyDemoTourStep(stepIndex)
 	}
 }
 

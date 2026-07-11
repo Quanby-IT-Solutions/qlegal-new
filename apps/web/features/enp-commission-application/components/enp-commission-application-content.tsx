@@ -173,7 +173,7 @@ export function EnpCommissionApplicationContent({
 		setStatement(buildQualificationsStatement(profile, extras))
 	}, [profile, citizenship, ulasComplianceNumber])
 
-	if (profileQ.isPending || myApplicationsQ.isPending) {
+	if (profileQ.isPending) {
 		return <p className="text-muted-foreground text-sm">Loading your profile…</p>
 	}
 
@@ -205,6 +205,10 @@ export function EnpCommissionApplicationContent({
 				</CardContent>
 			</Card>
 		)
+	}
+
+	if (myApplicationsQ.isPending) {
+		return <p className="text-muted-foreground text-sm">Loading your applications…</p>
 	}
 
 	const enpProfile = profile

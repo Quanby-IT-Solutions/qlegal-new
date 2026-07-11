@@ -25,7 +25,7 @@ export function StartRenSessionTourButton({ onStart }: { onStart?: () => void })
 			}}
 		>
 			<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
-			REN session guide
+			Remote session guide
 		</Button>
 	)
 }

@@ -1,3 +1,6 @@
+export const CLIENT_DASHBOARD_TOUR = "client-dashboard" as const
+export const ENP_DASHBOARD_TOUR = "enp-dashboard" as const
+export const ENP_APPLY_TOUR = "enp-apply" as const
 export const BOOK_NOTARIZATION_TOUR = "book-notarization" as const
 export const IEN_LIVE_ENP_TOUR = "ien-live-enp" as const
 export const IEN_LIVE_PRINCIPAL_QUOTE_TOUR = "ien-live-principal-quote" as const
@@ -7,6 +10,19 @@ export const REN_LIVE_PRINCIPAL_SESSION_TOUR = "ren-live-principal-session" as c
 
 /** DOM ids used as NextStep selectors (`#id`). */
 export const tourAnchors = {
+	sidebarDashboard: "tour-sidebar-dashboard",
+	sidebarLegalTemplates: "tour-sidebar-legal-templates",
+	sidebarAppointments: "tour-sidebar-appointments",
+	sidebarRecordings: "tour-sidebar-recordings",
+	sidebarSigned: "tour-sidebar-signed",
+	sidebarEnbAccess: "tour-sidebar-enb-access",
+	sidebarMessages: "tour-sidebar-messages",
+	sidebarContractCopilot: "tour-sidebar-contract-copilot",
+	enpApplyBtn: "tour-enp-apply-btn",
+	enpApplyPracticeProfile: "tour-enp-apply-practice-profile",
+	enpApplyCourseCard: "tour-enp-apply-course-card",
+	enpApplyOpenCourseBtn: "tour-enp-apply-open-course-btn",
+	enpApplySyncBtn: "tour-enp-apply-sync-btn",
 	bookNotarizationNav: "tour-book-notarization-nav",
 	uploadDocument: "tour-upload-document",
 	notarizationMode: "tour-notarization-mode",
@@ -16,6 +32,13 @@ export const tourAnchors = {
 	documentUpload: "tour-document-upload",
 	submitUpload: "tour-submit-upload",
 	enpAppointmentsNav: "tour-enp-appointments-nav",
+	enpSidebarDashboard: "tour-enp-sidebar-dashboard",
+	enpSidebarRecordings: "tour-enp-sidebar-recordings",
+	enpSidebarNotarialBook: "tour-enp-sidebar-notarial-book",
+	enpSidebarEnbAccess: "tour-enp-sidebar-enb-access",
+	enpSidebarLegalTemplates: "tour-enp-sidebar-legal-templates",
+	enpSidebarMessages: "tour-enp-sidebar-messages",
+	enpSidebarContractCopilot: "tour-enp-sidebar-contract-copilot",
 	enpReviewsTab: "tour-enp-reviews-tab",
 	enpTourMockCard: "tour-enp-mock-review-card",
 	enpTourApproveBtn: "tour-enp-mock-approve-btn",
@@ -73,6 +96,14 @@ export const tourAnchors = {
 	renPrincipalSignBookEntry: "tour-ren-principal-sign-book-entry",
 	renPrincipalSignEntryBtn: "tour-ren-principal-sign-entry-btn",
 } as const
+
+/** ENP application onboarding tour. Step 0 targets the real header button; 1+ use the demo overlay. */
+export const ENP_APPLY_START_STEP = 0
+export const ENP_APPLY_PRACTICE_PROFILE_STEP = 1
+export const ENP_APPLY_COURSE_STEP = 2
+export const ENP_APPLY_OPEN_COURSE_STEP = 3
+export const ENP_APPLY_SYNC_STEP = 4
+export const ENP_APPLY_LAST_STEP = 4
 
 export const UPLOAD_FORM_TOUR_STEP_INDEX = 2
 /** ENP tour step index for the Send quote button on the review card (before the dialog). */

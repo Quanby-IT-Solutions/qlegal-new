@@ -10,6 +10,7 @@ import {
 	scrollTourTargetIntoView,
 } from "@/features/guided-tours/lib/advance-tour-step"
 import {
+	resetEnpApplyDemo,
 	resetEnpDemo,
 	resetPrincipalDemo,
 	resetRenPrincipalSessionDemo,
@@ -19,6 +20,9 @@ import {
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import {
 	BOOK_NOTARIZATION_TOUR,
+	CLIENT_DASHBOARD_TOUR,
+	ENP_APPLY_TOUR,
+	ENP_DASHBOARD_TOUR,
 	IEN_LIVE_ENP_SESSION_TOUR,
 	IEN_LIVE_ENP_TOUR,
 	IEN_LIVE_PRINCIPAL_QUOTE_TOUR,
@@ -36,6 +40,19 @@ const tourCardTransition: Transition = {
 }
 
 function persistTourCompletion(tourName: string | null) {
+	if (tourName === CLIENT_DASHBOARD_TOUR) {
+		markTourCompleted(CLIENT_DASHBOARD_TOUR)
+	}
+
+	if (tourName === ENP_DASHBOARD_TOUR) {
+		markTourCompleted(ENP_DASHBOARD_TOUR)
+	}
+
+	if (tourName === ENP_APPLY_TOUR) {
+		markTourCompleted(ENP_APPLY_TOUR)
+		resetEnpApplyDemo()
+	}
+
 	if (tourName === BOOK_NOTARIZATION_TOUR) {
 		markTourCompleted(BOOK_NOTARIZATION_TOUR)
 		closeUploadDocumentForTour()
