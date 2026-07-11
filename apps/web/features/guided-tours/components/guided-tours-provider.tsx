@@ -12,6 +12,8 @@ import {
 import {
 	resetEnpDemo,
 	resetPrincipalDemo,
+	resetRenPrincipalSessionDemo,
+	resetRenSessionDemo,
 	resetSessionDemo,
 } from "@/features/guided-tours/lib/ien-live-demo-bridge"
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
@@ -20,6 +22,8 @@ import {
 	IEN_LIVE_ENP_SESSION_TOUR,
 	IEN_LIVE_ENP_TOUR,
 	IEN_LIVE_PRINCIPAL_QUOTE_TOUR,
+	REN_LIVE_ENP_SESSION_TOUR,
+	REN_LIVE_PRINCIPAL_SESSION_TOUR,
 } from "@/features/guided-tours/lib/tour-ids"
 import { guidedTours } from "@/features/guided-tours/lib/tour-registry"
 import { closeUploadDocumentForTour } from "@/features/guided-tours/lib/upload-document-tour-bridge"
@@ -50,6 +54,16 @@ function persistTourCompletion(tourName: string | null) {
 	if (tourName === IEN_LIVE_ENP_SESSION_TOUR) {
 		markTourCompleted(IEN_LIVE_ENP_SESSION_TOUR)
 		resetSessionDemo()
+	}
+
+	if (tourName === REN_LIVE_ENP_SESSION_TOUR) {
+		markTourCompleted(REN_LIVE_ENP_SESSION_TOUR)
+		resetRenSessionDemo()
+	}
+
+	if (tourName === REN_LIVE_PRINCIPAL_SESSION_TOUR) {
+		markTourCompleted(REN_LIVE_PRINCIPAL_SESSION_TOUR)
+		resetRenPrincipalSessionDemo()
 	}
 }
 

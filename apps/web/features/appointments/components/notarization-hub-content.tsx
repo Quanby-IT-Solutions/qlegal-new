@@ -15,8 +15,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/t
 import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
+import { EnpRenSessionDemo } from "@/features/guided-tours/components/enp-ren-session-demo"
 import { StartIenLiveEnpTourButton } from "@/features/guided-tours/components/start-ien-live-enp-tour-button"
 import { StartIenSessionTourButton } from "@/features/guided-tours/components/start-ien-session-tour-button"
+import { StartRenSessionTourButton } from "@/features/guided-tours/components/start-ren-session-tour-button"
 import {
 	registerEnpIenDemoHandlers,
 	registerSessionDemoHandlers,
@@ -264,8 +266,11 @@ export function NotarizationHubContent() {
 				<div className="flex flex-wrap items-center gap-2">
 					<StartIenLiveEnpTourButton />
 					<StartIenSessionTourButton onStart={() => setEnpActiveTab("reviews")} />
+					<StartRenSessionTourButton onStart={() => setEnpActiveTab("sessions")} />
 				</div>
 			</div>
+
+			<EnpRenSessionDemo />
 
 			<TabsContent value="sessions" className="mt-0">
 				<AppointmentsContent />

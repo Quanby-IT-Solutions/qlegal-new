@@ -60,6 +60,10 @@ let sessionDemoActive = false
 let sessionDemoPhase: SessionDemoPhase = "approved"
 let sessionDemoOnQuicksign = false
 let sessionHandlers: SessionDemoHandlers | null = null
+let renSessionDemoActive = false
+let renSessionDemoStep = 0
+let renPrincipalSessionDemoActive = false
+let renPrincipalSessionDemoStep = 0
 
 function notifyListeners() {
 	listeners.forEach(listener => listener())
@@ -71,7 +75,7 @@ export function subscribeIenLiveDemo(listener: () => void) {
 }
 
 export function getIenLiveDemoSnapshot() {
-	return `${enpDemoActive}:${principalDemoActive}:${sessionDemoActive}:${enpPhase}:${principalPhase}:${sessionDemoPhase}:${sessionDemoOnQuicksign}:${enpSendQuoteOpen}:${principalReviewOpen}:${principalPaymentOpen}`
+	return `${enpDemoActive}:${principalDemoActive}:${sessionDemoActive}:${enpPhase}:${principalPhase}:${sessionDemoPhase}:${sessionDemoOnQuicksign}:${enpSendQuoteOpen}:${principalReviewOpen}:${principalPaymentOpen}:${renSessionDemoActive}:${renSessionDemoStep}:${renPrincipalSessionDemoActive}:${renPrincipalSessionDemoStep}`
 }
 
 export function registerEnpIenDemoHandlers(next: EnpDemoHandlers) {
@@ -279,6 +283,58 @@ export function resetPrincipalDemo() {
 	principalPhase = "quoted"
 	principalReviewOpen = false
 	principalPaymentOpen = false
+	notifyListeners()
+}
+
+export function setRenSessionDemoActive(active: boolean) {
+	renSessionDemoActive = active
+	renSessionDemoStep = 0
+	notifyListeners()
+}
+
+export function isRenSessionDemoActive() {
+	return renSessionDemoActive
+}
+
+export function getRenSessionDemoStep() {
+	return renSessionDemoStep
+}
+
+export function syncRenSessionDemoTourStep(stepIndex: number) {
+	if (!renSessionDemoActive) return
+	renSessionDemoStep = stepIndex
+	notifyListeners()
+}
+
+export function resetRenSessionDemo() {
+	renSessionDemoActive = false
+	renSessionDemoStep = 0
+	notifyListeners()
+}
+
+export function setRenPrincipalSessionDemoActive(active: boolean) {
+	renPrincipalSessionDemoActive = active
+	renPrincipalSessionDemoStep = 0
+	notifyListeners()
+}
+
+export function isRenPrincipalSessionDemoActive() {
+	return renPrincipalSessionDemoActive
+}
+
+export function getRenPrincipalSessionDemoStep() {
+	return renPrincipalSessionDemoStep
+}
+
+export function syncRenPrincipalSessionDemoTourStep(stepIndex: number) {
+	if (!renPrincipalSessionDemoActive) return
+	renPrincipalSessionDemoStep = stepIndex
+	notifyListeners()
+}
+
+export function resetRenPrincipalSessionDemo() {
+	renPrincipalSessionDemoActive = false
+	renPrincipalSessionDemoStep = 0
 	notifyListeners()
 }
 

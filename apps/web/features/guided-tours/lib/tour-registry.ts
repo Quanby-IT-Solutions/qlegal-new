@@ -1,14 +1,18 @@
 import type { Tour } from "nextstepjs"
 
 import { bookNotarizationTour } from "@/features/guided-tours/lib/book-notarization-tour"
+import { ienLiveEnpRenSessionTour } from "@/features/guided-tours/lib/ien-live-enp-ren-session-tour"
 import { ienLiveEnpSessionTour } from "@/features/guided-tours/lib/ien-live-enp-session-tour"
 import { ienLiveEnpTour } from "@/features/guided-tours/lib/ien-live-enp-tour"
 import { ienLivePrincipalQuoteTour } from "@/features/guided-tours/lib/ien-live-principal-quote-tour"
+import { ienLivePrincipalRenSessionTour } from "@/features/guided-tours/lib/ien-live-principal-ren-session-tour"
 import {
 	BOOK_NOTARIZATION_TOUR,
 	IEN_LIVE_ENP_SESSION_TOUR,
 	IEN_LIVE_ENP_TOUR,
 	IEN_LIVE_PRINCIPAL_QUOTE_TOUR,
+	REN_LIVE_ENP_SESSION_TOUR,
+	REN_LIVE_PRINCIPAL_SESSION_TOUR,
 } from "@/features/guided-tours/lib/tour-ids"
 
 const toursById: Record<string, Tour> = {
@@ -16,6 +20,8 @@ const toursById: Record<string, Tour> = {
 	[IEN_LIVE_ENP_TOUR]: ienLiveEnpTour,
 	[IEN_LIVE_PRINCIPAL_QUOTE_TOUR]: ienLivePrincipalQuoteTour,
 	[IEN_LIVE_ENP_SESSION_TOUR]: ienLiveEnpSessionTour,
+	[REN_LIVE_ENP_SESSION_TOUR]: ienLiveEnpRenSessionTour,
+	[REN_LIVE_PRINCIPAL_SESSION_TOUR]: ienLivePrincipalRenSessionTour,
 }
 
 export const guidedTours = Object.values(toursById)
