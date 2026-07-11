@@ -12,6 +12,15 @@ import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useBookingQuotePaymentReturnFromAltPayNet } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
+import { EnpIenLiveDemoPanel } from "@/features/guided-tours/components/enp-ien-live-demo-panel"
+import { EnpSendQuoteDemoDialog } from "@/features/guided-tours/components/enp-send-quote-demo-dialog"
+import { PrincipalIenLiveDemoPanel } from "@/features/guided-tours/components/principal-ien-live-demo-panel"
+import {
+	PrincipalPayQuoteDemoDialog,
+	PrincipalReviewQuoteDemoDialog,
+} from "@/features/guided-tours/components/principal-review-quote-demo-dialog"
+import { registerPrincipalIenDemoHandlers } from "@/features/guided-tours/lib/ien-live-demo-bridge"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { BookNotarizationPageActions } from "@/features/notary-directory/components/book-notarization-page-actions"
 
 import {
@@ -60,8 +69,10 @@ function matchesReviewStatusTab(request: DocumentReviewRequest, tab: StatusTab):
 
 export function DocumentReviewsContent({
 	showBookNotarizationActions = false,
+	showEnpIenDemo = false,
 }: {
 	showBookNotarizationActions?: boolean
+	showEnpIenDemo?: boolean
 }) {
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
@@ -88,6 +99,13 @@ export function DocumentReviewsContent({
 	React.useEffect(() => {
 		setLayout(readDocumentReviewLayout())
 	}, [])
+
+	React.useEffect(() => {
+		if (!showBookNotarizationActions || isEnp) return
+		return registerPrincipalIenDemoHandlers({
+			switchToQuotedTab: () => setActiveTab("quote_sent"),
+		})
+	}, [showBookNotarizationActions, isEnp])
 
 	function handleLayoutChange(next: DocumentReviewLayout) {
 		setLayout(next)
@@ -185,6 +203,19 @@ export function DocumentReviewsContent({
 
 	return (
 		<>
+			{showEnpIenDemo ? (
+				<>
+					<EnpIenLiveDemoPanel />
+					<EnpSendQuoteDemoDialog />
+				</>
+			) : null}
+			{showBookNotarizationActions && !isEnp ? (
+				<>
+					<PrincipalIenLiveDemoPanel />
+					<PrincipalReviewQuoteDemoDialog />
+					<PrincipalPayQuoteDemoDialog />
+				</>
+			) : null}
 			<Tabs value={activeTab} onValueChange={v => setActiveTab(v as StatusTab)} className="w-full">
 				{isEnp ? (
 					<DocumentReviewDateFilterBar
@@ -197,7 +228,16 @@ export function DocumentReviewsContent({
 				<div className="flex flex-wrap items-center justify-between gap-2">
 					<TabsList className="h-auto w-full flex-wrap justify-start gap-1 sm:w-auto">
 						{visibleTabs.map(t => (
-							<TabsTrigger key={t.key} value={t.key} className="shrink-0">
+							<TabsTrigger
+								key={t.key}
+								value={t.key}
+								id={
+									t.key === "quote_sent" && showBookNotarizationActions && !isEnp
+										? tourAnchors.principalQuotedTab
+										: undefined
+								}
+								className="shrink-0"
+							>
 								{t.label}
 								<Badge variant="secondary" className="ml-1.5 text-[10px]">
 									{counts[t.key]}

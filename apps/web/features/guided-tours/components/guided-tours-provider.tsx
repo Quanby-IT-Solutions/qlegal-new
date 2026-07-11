@@ -4,19 +4,23 @@ import type { Transition } from "motion/react"
 import { NextStep, NextStepProvider } from "nextstepjs"
 
 import { TourCard } from "@/features/guided-tours/components/tour-card"
-import { bookNotarizationTour } from "@/features/guided-tours/lib/book-notarization-tour"
-import { scrollTourTargetIntoView } from "@/features/guided-tours/lib/advance-tour-step"
+import { IenLiveDemoOrchestrator } from "@/features/guided-tours/components/ien-live-demo-orchestrator"
+import {
+	prepareTourStep,
+	scrollTourTargetIntoView,
+} from "@/features/guided-tours/lib/advance-tour-step"
+import {
+	resetEnpDemo,
+	resetPrincipalDemo,
+} from "@/features/guided-tours/lib/ien-live-demo-bridge"
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
+import { guidedTours } from "@/features/guided-tours/lib/tour-registry"
 import {
 	BOOK_NOTARIZATION_TOUR,
-	UPLOAD_FORM_TOUR_STEP_INDEX,
+	IEN_LIVE_ENP_TOUR,
+	IEN_LIVE_PRINCIPAL_QUOTE_TOUR,
 } from "@/features/guided-tours/lib/tour-ids"
-import {
-	closeUploadDocumentForTour,
-	openUploadDocumentForTour,
-} from "@/features/guided-tours/lib/upload-document-tour-bridge"
-
-const guidedTours = [bookNotarizationTour]
+import { closeUploadDocumentForTour } from "@/features/guided-tours/lib/upload-document-tour-bridge"
 
 const tourCardTransition: Transition = {
 	type: "spring",
@@ -25,23 +29,31 @@ const tourCardTransition: Transition = {
 	mass: 0.85,
 }
 
-function persistBookNotarizationTour(tourName: string | null) {
+function persistTourCompletion(tourName: string | null) {
 	if (tourName === BOOK_NOTARIZATION_TOUR) {
 		markTourCompleted(BOOK_NOTARIZATION_TOUR)
 		closeUploadDocumentForTour()
 	}
+
+	if (tourName === IEN_LIVE_ENP_TOUR) {
+		markTourCompleted(IEN_LIVE_ENP_TOUR)
+		resetEnpDemo()
+	}
+
+	if (tourName === IEN_LIVE_PRINCIPAL_QUOTE_TOUR) {
+		markTourCompleted(IEN_LIVE_PRINCIPAL_QUOTE_TOUR)
+		resetPrincipalDemo()
+	}
+}
+
+function handleTourStart(tourName: string | null) {
+	handleTourStepChange(0, tourName)
 }
 
 function handleTourStepChange(step: number, tourName: string | null) {
-	if (tourName !== BOOK_NOTARIZATION_TOUR) return
-
-	if (step >= UPLOAD_FORM_TOUR_STEP_INDEX) {
-		openUploadDocumentForTour()
-	} else {
-		closeUploadDocumentForTour()
-	}
-
-	scrollTourTargetIntoView(step, 60)
+	if (!tourName) return
+	prepareTourStep(tourName, step)
+	scrollTourTargetIntoView(tourName, step, 0)
 }
 
 export function GuidedToursProvider({ children }: { children: React.ReactNode }) {
@@ -53,15 +65,16 @@ export function GuidedToursProvider({ children }: { children: React.ReactNode })
 				cardTransition={tourCardTransition}
 				shadowRgb="88,28,135"
 				shadowOpacity="0.78"
-				overlayZIndex={1400}
+				overlayZIndex={2000}
 				scrollToTop={false}
 				noInViewScroll
-				onStart={tourName => handleTourStepChange(0, tourName)}
+				onStart={handleTourStart}
 				onStepChange={handleTourStepChange}
-				onComplete={persistBookNotarizationTour}
-				onSkip={(_, tourName) => persistBookNotarizationTour(tourName)}
+				onComplete={persistTourCompletion}
+				onSkip={(_, tourName) => persistTourCompletion(tourName)}
 			>
 				{children}
+				<IenLiveDemoOrchestrator />
 			</NextStep>
 		</NextStepProvider>
 	)

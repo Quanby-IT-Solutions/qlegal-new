@@ -38,7 +38,7 @@ export const bookNotarizationTour: Tour = {
 			icon: "🎥",
 			title: "Choose notarization mode",
 			content:
-				"Pick remote electronic notarization (REN) for a video session, or in-person electronic notarization (IEN) if you will meet your notary face to face.",
+				"For this IEN demo, choose In-person (IEN). You will meet your notary face to face for live signing during the session.",
 			selector: `#${tourAnchors.notarizationMode}`,
 			side: "right",
 		},
@@ -64,7 +64,7 @@ export const bookNotarizationTour: Tour = {
 			icon: "✍️",
 			title: "Pre-signed document",
 			content:
-				"Check this if you already signed the document and are uploading a scanned copy. Read the confirmation text, then check the box if it applies.",
+				"For live IEN signing, leave this unchecked. Only check it if you already signed and are uploading a scanned copy.",
 			selector: `#${tourAnchors.preSignedCheckbox}`,
 			side: "left",
 		},

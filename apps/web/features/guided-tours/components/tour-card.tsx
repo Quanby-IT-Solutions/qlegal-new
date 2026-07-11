@@ -1,6 +1,7 @@
 "use client"
 
 import type { CardComponentProps } from "nextstepjs"
+import { useNextStep } from "nextstepjs"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -10,7 +11,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
-import { advanceTourToStep } from "@/features/guided-tours/lib/advance-tour-step"
+import { advanceTourToStep, prepareTourStep } from "@/features/guided-tours/lib/advance-tour-step"
 
 export function TourCard({
 	step,
@@ -20,21 +21,32 @@ export function TourCard({
 	prevStep,
 	skipTour,
 }: CardComponentProps) {
+	const { currentTour } = useNextStep()
 	const isFirst = currentStep === 0
 	const isLast = currentStep === totalSteps - 1
+	const tourId = currentTour ?? ""
 
 	function handleNext() {
+		if (!tourId) {
+			nextStep()
+			return
+		}
+
 		if (isLast) {
 			nextStep()
 			return
 		}
 
-		advanceTourToStep(currentStep + 1, nextStep)
+		const nextIndex = currentStep + 1
+		prepareTourStep(tourId, nextIndex)
+		advanceTourToStep(tourId, nextIndex, nextStep)
 	}
 
 	function handlePrev() {
-		if (isFirst) return
-		advanceTourToStep(currentStep - 1, prevStep)
+		if (isFirst || !tourId) return
+		const prevIndex = currentStep - 1
+		prepareTourStep(tourId, prevIndex)
+		advanceTourToStep(tourId, prevIndex, prevStep)
 	}
 
 	return (

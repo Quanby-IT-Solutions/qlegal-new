@@ -15,6 +15,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/t
 import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
+import { StartIenLiveEnpTourButton } from "@/features/guided-tours/components/start-ien-live-enp-tour-button"
+import { registerEnpIenDemoHandlers } from "@/features/guided-tours/lib/ien-live-demo-bridge"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { useInPersonQuicksignSessionsQuery } from "@/features/quicksign/api/quicksign.hooks"
 
 import {
@@ -159,6 +162,13 @@ export function NotarizationHubContent() {
 		router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
 	}
 
+	React.useEffect(() => {
+		if (!isEnp) return
+		return registerEnpIenDemoHandlers({
+			switchToReviewsTab: () => setEnpActiveTab("reviews"),
+		})
+	}, [isEnp, pathname, router, searchParams])
+
 	function setClientActiveTab(tab: ClientAppointmentsTab) {
 		const params = new URLSearchParams(searchParams.toString())
 		if (tab === "appointments") {
@@ -220,25 +230,30 @@ export function NotarizationHubContent() {
 			onValueChange={value => setEnpActiveTab(value as EnpAppointmentsTab)}
 			className="w-full space-y-4"
 		>
-			<TabsList>
-				<TabsTrigger value="sessions">Sessions</TabsTrigger>
-				<TabsTrigger value="reviews">Document reviews</TabsTrigger>
-				<TabsTrigger value="quicksign" className="gap-1.5">
-					In-Person Session
-					{resumableQuicksignCount > 0 ? (
-						<Badge variant="secondary" className="px-1.5 text-[10px]">
-							{resumableQuicksignCount}
-						</Badge>
-					) : null}
-				</TabsTrigger>
-			</TabsList>
+			<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+				<TabsList>
+					<TabsTrigger value="sessions">Sessions</TabsTrigger>
+					<TabsTrigger id={tourAnchors.enpReviewsTab} value="reviews">
+						Document reviews
+					</TabsTrigger>
+					<TabsTrigger value="quicksign" className="gap-1.5">
+						In-Person Session
+						{resumableQuicksignCount > 0 ? (
+							<Badge variant="secondary" className="px-1.5 text-[10px]">
+								{resumableQuicksignCount}
+							</Badge>
+						) : null}
+					</TabsTrigger>
+				</TabsList>
+				<StartIenLiveEnpTourButton />
+			</div>
 
 			<TabsContent value="sessions" className="mt-0">
 				<AppointmentsContent />
 			</TabsContent>
 
 			<TabsContent value="reviews" className="mt-0">
-				<DocumentReviewsContent />
+				<DocumentReviewsContent showEnpIenDemo />
 			</TabsContent>
 
 			<TabsContent value="quicksign" className="mt-0">

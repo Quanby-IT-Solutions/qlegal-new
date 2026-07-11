@@ -33,6 +33,7 @@ import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { BookNotarizationTourLauncher } from "@/features/guided-tours/components/book-notarization-tour-launcher"
 import { GuidedToursProvider } from "@/features/guided-tours/components/guided-tours-provider"
+import { IenLiveEnpTourLauncher } from "@/features/guided-tours/components/ien-live-enp-tour-launcher"
 import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
 import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
 import { HeaderExpiryWarningIndicator } from "@/features/navigation/components/header-expiry-warnings"
@@ -303,15 +304,20 @@ export function SiteNav({
 	const isClientRole = activeRole === "client"
 	const fullBleedContent = isMessagesPath(pathname)
 
-	function wrapClientGuidedTours(node: React.ReactNode) {
-		if (!isClientRole) return node
+	function wrapGuidedTours(node: React.ReactNode) {
+		if (!isClientRole && !isEnpRole) return node
 
 		return (
 			<GuidedToursProvider>
 				{node}
-				<BookNotarizationTourLauncher />
+				{isClientRole ? <BookNotarizationTourLauncher /> : null}
+				{isEnpRole ? <IenLiveEnpTourLauncher /> : null}
 			</GuidedToursProvider>
 		)
+	}
+
+	function wrapClientGuidedTours(node: React.ReactNode) {
+		return wrapGuidedTours(node)
 	}
 
 	if (isMeetingSessionPath(pathname)) {
@@ -324,7 +330,7 @@ export function SiteNav({
 	}
 
 	if (isEnpRole && navigationLayout === "sidebar") {
-		return (
+		return wrapGuidedTours(
 			<EnpSidebarShell user={user} profile={profile}>
 				{children}
 			</EnpSidebarShell>

@@ -71,6 +71,7 @@ import {
 } from "@/features/navigation/lib/navigation-layout-preference"
 import { enpNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 interface EnpSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
@@ -120,9 +121,10 @@ function EnpNavLink({
 	onNavigate?: () => void
 }) {
 	const icon = navIconByHref[item.href] ?? Home01Icon
+	const tourId = item.href === "/appointments" ? tourAnchors.enpAppointmentsNav : undefined
 
 	return (
-		<SidebarMenuItem>
+		<SidebarMenuItem id={tourId}>
 			<SidebarMenuButton
 				isActive={isActive}
 				tooltip={item.label}
