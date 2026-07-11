@@ -25,7 +25,7 @@ export function StartIenSessionTourButton({ onStart }: { onStart?: () => void })
 			}}
 		>
 			<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
-			IEN session guide
+			In-person session guide
 		</Button>
 	)
 }

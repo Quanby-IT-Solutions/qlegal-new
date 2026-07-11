@@ -15,13 +15,14 @@ export function StartBookNotarizationTourButton() {
 		<Button
 			type="button"
 			variant="outline"
+			size="sm"
 			onClick={() => {
 				resetTourCompletion(BOOK_NOTARIZATION_TOUR)
 				startNextStep(BOOK_NOTARIZATION_TOUR)
 			}}
 		>
 			<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
-			Guide
+			Booking guide
 		</Button>
 	)
 }
