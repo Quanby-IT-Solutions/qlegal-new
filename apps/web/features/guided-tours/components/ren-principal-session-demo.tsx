@@ -253,7 +253,12 @@ function LobbyScreen() {
 						<LobbyReadinessStep label="Location verified" done />
 						<LobbyReadinessStep label="Session open" done />
 					</div>
-					<Button id={tourAnchors.renPrincipalEnterBtn} size="lg" className="min-w-[12rem]" tabIndex={-1}>
+					<Button
+						id={tourAnchors.renPrincipalEnterBtn}
+						size="lg"
+						className="min-w-[12rem]"
+						tabIndex={-1}
+					>
 						Enter encrypted meeting
 					</Button>
 				</CardContent>
@@ -326,11 +331,11 @@ function DemoDocSigner({
 				</p>
 			</div>
 			{status === "signed" ? (
-				<Badge className="border-transparent bg-emerald-600 text-white text-[10px] hover:bg-emerald-600">
+				<Badge className="border-transparent bg-emerald-600 text-[10px] text-white hover:bg-emerald-600">
 					Signed
 				</Badge>
 			) : status === "current" ? (
-				<Badge className="border-transparent bg-fuchsia-600 text-white text-[10px] hover:bg-fuchsia-600">
+				<Badge className="border-transparent bg-fuchsia-600 text-[10px] text-white hover:bg-fuchsia-600">
 					Current
 				</Badge>
 			) : (
@@ -348,7 +353,7 @@ function MeetingDocsPanel({ step }: { step: number }) {
 			<div className="flex items-center gap-4 border-b pb-2 text-xs font-medium">
 				<span className="text-muted-foreground">Participants</span>
 				<span className="text-muted-foreground">Chat</span>
-				<span className="text-foreground border-b-2 border-primary pb-2">Docs</span>
+				<span className="text-foreground border-primary border-b-2 pb-2">Docs</span>
 				<span className="text-muted-foreground">Recordings</span>
 			</div>
 
@@ -444,20 +449,25 @@ function MeetingDocsPanel({ step }: { step: number }) {
 function MeetingScreen({ step }: { step: number }) {
 	return (
 		<div className="mx-auto flex h-full w-full max-w-6xl flex-col gap-3">
-			<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2">
+			<div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3 py-2">
 				<div className="flex items-center gap-3">
 					<span className="text-muted-foreground text-xs">← Appointments</span>
 					<div className="leading-tight">
 						<p className="text-sm font-semibold">Live session</p>
 						<p className="text-muted-foreground text-[11px]">{REN.title}</p>
 					</div>
-					<Badge className="border-transparent bg-fuchsia-600 text-white text-[10px] hover:bg-fuchsia-600">
+					<Badge className="border-transparent bg-fuchsia-600 text-[10px] text-white hover:bg-fuchsia-600">
 						Principal
 					</Badge>
 					<span className="text-muted-foreground text-xs">{REN.clientName}</span>
 				</div>
 				<div className="flex flex-wrap items-center gap-1.5">
-					<Button id={tourAnchors.renPrincipalSignBookBtn} size="sm" className="h-8 text-xs" tabIndex={-1}>
+					<Button
+						id={tourAnchors.renPrincipalSignBookBtn}
+						size="sm"
+						className="h-8 text-xs"
+						tabIndex={-1}
+					>
 						Sign notarial book
 					</Button>
 					<Button size="sm" variant="outline" className="h-8 text-xs" tabIndex={-1}>
@@ -466,9 +476,9 @@ function MeetingScreen({ step }: { step: number }) {
 				</div>
 			</div>
 
-			<div className="rounded-md border bg-muted/30 px-3 py-1.5 text-[11px] text-muted-foreground">
-				Note: A stable internet speed of at least 2 Mbps and HD (1280×720) video is recommended for a
-				smooth session and video recording.
+			<div className="bg-muted/30 text-muted-foreground rounded-md border px-3 py-1.5 text-[11px]">
+				Note: A stable internet speed of at least 2 Mbps and HD (1280×720) video is recommended for
+				a smooth session and video recording.
 			</div>
 
 			<div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[1.6fr_1fr]">
@@ -491,7 +501,7 @@ function MeetingScreen({ step }: { step: number }) {
 						<span className="w-6" aria-hidden />
 					</div>
 				</div>
-				<div className="flex min-h-0 flex-col rounded-lg border bg-card p-3">
+				<div className="bg-card flex min-h-0 flex-col rounded-lg border p-3">
 					<MeetingDocsPanel step={step} />
 				</div>
 			</div>
@@ -688,7 +698,10 @@ export function RenPrincipalSessionDemo() {
 		<>
 			<div className="bg-background fixed inset-0 z-[1150] overflow-y-auto p-4 sm:p-6">
 				<div className="mb-3 flex flex-wrap items-center gap-2">
-					<Badge variant="outline" className="border-primary/40 text-[10px] tracking-wide uppercase">
+					<Badge
+						variant="outline"
+						className="border-primary/40 text-[10px] tracking-wide uppercase"
+					>
 						Guide preview
 					</Badge>
 					<p className="text-muted-foreground text-xs">

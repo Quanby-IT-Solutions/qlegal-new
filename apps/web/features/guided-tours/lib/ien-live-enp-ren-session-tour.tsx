@@ -92,8 +92,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 			...dialogStepOptions,
 			icon: "🔢",
 			title: "Set Signing Order",
-			content:
-				"Step 3 of 3 — order the signing sequence, then save. The notary always signs last.",
+			content: "Step 3 of 3 — order the signing sequence, then save. The notary always signs last.",
 			selector: `#${tourAnchors.renSigningOrder}`,
 			side: "top",
 		},

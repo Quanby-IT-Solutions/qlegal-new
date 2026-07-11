@@ -175,7 +175,12 @@ function LobbyScreen() {
 						<LobbyReadinessStep label="Location verified" done />
 						<LobbyReadinessStep label="Session open" done />
 					</div>
-					<Button id={tourAnchors.renStartEncryptedBtn} size="lg" className="min-w-[12rem]" tabIndex={-1}>
+					<Button
+						id={tourAnchors.renStartEncryptedBtn}
+						size="lg"
+						className="min-w-[12rem]"
+						tabIndex={-1}
+					>
 						Start encrypted meeting
 					</Button>
 				</CardContent>
@@ -204,11 +209,11 @@ function DemoDocSigner({
 				</p>
 			</div>
 			{status === "signed" ? (
-				<Badge className="border-transparent bg-emerald-600 text-white text-[10px] hover:bg-emerald-600">
+				<Badge className="border-transparent bg-emerald-600 text-[10px] text-white hover:bg-emerald-600">
 					Signed
 				</Badge>
 			) : status === "current" ? (
-				<Badge className="border-transparent bg-fuchsia-600 text-white text-[10px] hover:bg-fuchsia-600">
+				<Badge className="border-transparent bg-fuchsia-600 text-[10px] text-white hover:bg-fuchsia-600">
 					Current
 				</Badge>
 			) : (
@@ -231,7 +236,7 @@ function MeetingDocsPanel({ step }: { step: number }) {
 			<div className="flex items-center gap-4 border-b pb-2 text-xs font-medium">
 				<span className="text-muted-foreground">Participants</span>
 				<span className="text-muted-foreground">Chat</span>
-				<span className="text-foreground border-b-2 border-primary pb-2">Docs</span>
+				<span className="text-foreground border-primary border-b-2 pb-2">Docs</span>
 				<span className="text-muted-foreground">Recordings</span>
 			</div>
 
@@ -282,7 +287,10 @@ function MeetingDocsPanel({ step }: { step: number }) {
 							</Button>
 						</div>
 					) : (
-						<div id={showDownload ? tourAnchors.renDownloadDoc : undefined} className="flex flex-wrap items-center gap-2">
+						<div
+							id={showDownload ? tourAnchors.renDownloadDoc : undefined}
+							className="flex flex-wrap items-center gap-2"
+						>
 							<Button size="sm" variant="outline" className="h-8 text-xs" tabIndex={-1}>
 								View
 							</Button>
@@ -307,7 +315,7 @@ function MeetingDocsPanel({ step }: { step: number }) {
 					{showSigners ? (
 						<div className="space-y-2.5">
 							<div className="space-y-1.5">
-								<p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+								<p className="text-muted-foreground text-[10px] font-semibold tracking-wide uppercase">
 									Signers
 								</p>
 								<DemoDocSigner
@@ -385,7 +393,7 @@ function EnpVideoTile({ name }: { name: string }) {
 function MeetingScreen({ step }: { step: number }) {
 	return (
 		<div className="mx-auto flex h-full w-full max-w-6xl flex-col gap-3">
-			<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2">
+			<div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3 py-2">
 				<div className="flex items-center gap-3">
 					<span className="text-muted-foreground text-xs">← Appointments</span>
 					<div className="leading-tight">
@@ -434,7 +442,7 @@ function MeetingScreen({ step }: { step: number }) {
 						<EnpVideoTile name={REN.clientName} />
 					</div>
 				</div>
-				<div className="flex min-h-0 flex-col rounded-lg border bg-card p-3">
+				<div className="bg-card flex min-h-0 flex-col rounded-lg border p-3">
 					<MeetingDocsPanel step={step} />
 				</div>
 			</div>
@@ -694,7 +702,10 @@ export function EnpRenSessionDemo() {
 		<>
 			<div className="bg-background fixed inset-0 z-[1150] overflow-y-auto p-4 sm:p-6">
 				<div className="mb-3 flex flex-wrap items-center gap-2">
-					<Badge variant="outline" className="border-primary/40 text-[10px] tracking-wide uppercase">
+					<Badge
+						variant="outline"
+						className="border-primary/40 text-[10px] tracking-wide uppercase"
+					>
 						Guide preview
 					</Badge>
 					<p className="text-muted-foreground text-xs">
