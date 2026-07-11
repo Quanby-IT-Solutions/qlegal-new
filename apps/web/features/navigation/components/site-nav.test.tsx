@@ -32,6 +32,10 @@ vi.mock("@/features/guided-tours/components/book-notarization-tour-launcher", ()
 	BookNotarizationTourLauncher: () => null,
 }))
 
+vi.mock("@/features/guided-tours/components/ien-live-enp-tour-launcher", () => ({
+	IenLiveEnpTourLauncher: () => null,
+}))
+
 vi.mock("motion/react", async () => {
 	const React = await import("react")
 	const createMotion = (tag: "button" | "div") => {
