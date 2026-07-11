@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -11,9 +12,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/t
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useBookingQuotePaymentReturnFromAltPayNet } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
-import { useRouter } from "next/navigation"
-
 import { EnpIenLiveDemoPanel } from "@/features/guided-tours/components/enp-ien-live-demo-panel"
 import { EnpIenSessionApprovedCard } from "@/features/guided-tours/components/enp-ien-session-approved-card"
 import { EnpSendQuoteDemoDialog } from "@/features/guided-tours/components/enp-send-quote-demo-dialog"
@@ -27,6 +25,7 @@ import {
 	registerSessionDemoHandlers,
 } from "@/features/guided-tours/lib/ien-live-demo-bridge"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { BookNotarizationPageActions } from "@/features/notary-directory/components/book-notarization-page-actions"
 
 import {
@@ -264,9 +263,7 @@ export function DocumentReviewsContent({
 						))}
 					</TabsList>
 					<div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-						{showBookNotarizationActions && !isEnp ? (
-							<BookNotarizationPageActions />
-						) : null}
+						{showBookNotarizationActions && !isEnp ? <BookNotarizationPageActions /> : null}
 						<DocumentReviewLayoutToggle layout={layout} onChange={handleLayoutChange} />
 					</div>
 				</div>

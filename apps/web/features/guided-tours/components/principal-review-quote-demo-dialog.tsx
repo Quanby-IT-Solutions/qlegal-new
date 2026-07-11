@@ -1,8 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { createPortal } from "react-dom"
 import { useNextStep } from "nextstepjs"
+import { createPortal } from "react-dom"
 
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
@@ -67,8 +67,8 @@ export function PrincipalReviewQuoteDemoDialog() {
 							Review notary quote
 						</h2>
 						<p className="text-muted-foreground leading-relaxed">
-							Your notary reviewed your document and proposed fees plus {offeredSlots.length}{" "}
-							visit times.
+							Your notary reviewed your document and proposed fees plus {offeredSlots.length} visit
+							times.
 						</p>
 					</div>
 
@@ -115,9 +115,7 @@ export function PrincipalReviewQuoteDemoDialog() {
 										{ienLiveDemo.quote.notarialActLabel}
 									</p>
 								</div>
-								<p className="shrink-0 font-medium">
-									₱{quoteTotalPhp.toLocaleString("en-PH")}
-								</p>
+								<p className="shrink-0 font-medium">₱{quoteTotalPhp.toLocaleString("en-PH")}</p>
 							</li>
 						</ul>
 
@@ -128,9 +126,7 @@ export function PrincipalReviewQuoteDemoDialog() {
 							</div>
 						) : null}
 
-						<p className="text-sm font-semibold">
-							Total: ₱{quoteTotalPhp.toLocaleString("en-PH")}
-						</p>
+						<p className="text-sm font-semibold">Total: ₱{quoteTotalPhp.toLocaleString("en-PH")}</p>
 					</div>
 				</div>
 
@@ -197,10 +193,7 @@ export function PrincipalPayQuoteDemoDialog() {
 							>
 								<div className="flex items-center gap-2 rounded-lg border p-3">
 									<RadioGroupItem value="online" id="ien-demo-quote-pay-online" />
-									<Label
-										htmlFor="ien-demo-quote-pay-online"
-										className="cursor-pointer font-normal"
-									>
+									<Label htmlFor="ien-demo-quote-pay-online" className="cursor-pointer font-normal">
 										Pay online (AltPayNet)
 									</Label>
 								</div>

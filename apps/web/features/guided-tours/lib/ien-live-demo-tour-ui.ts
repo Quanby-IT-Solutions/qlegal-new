@@ -4,19 +4,16 @@ import {
 	isPrincipalPaymentOpen,
 	isPrincipalReviewQuoteOpen,
 } from "@/features/guided-tours/lib/ien-live-demo-bridge"
-import { IEN_LIVE_ENP_TOUR, IEN_LIVE_PRINCIPAL_QUOTE_TOUR } from "@/features/guided-tours/lib/tour-ids"
+import {
+	IEN_LIVE_ENP_TOUR,
+	IEN_LIVE_PRINCIPAL_QUOTE_TOUR,
+} from "@/features/guided-tours/lib/tour-ids"
 
-export function isEnpLiveTourActive(
-	currentTour: string | null,
-	isNextStepVisible: boolean
-) {
+export function isEnpLiveTourActive(currentTour: string | null, isNextStepVisible: boolean) {
 	return isNextStepVisible && currentTour === IEN_LIVE_ENP_TOUR
 }
 
-export function isPrincipalQuoteTourActive(
-	currentTour: string | null,
-	isNextStepVisible: boolean
-) {
+export function isPrincipalQuoteTourActive(currentTour: string | null, isNextStepVisible: boolean) {
 	return isNextStepVisible && currentTour === IEN_LIVE_PRINCIPAL_QUOTE_TOUR
 }
 

@@ -2,13 +2,13 @@
 
 import * as React from "react"
 
+import { IenSessionQuicksignDemo } from "@/features/guided-tours/components/ien-session-quicksign-demo"
 import {
 	getIenLiveDemoSnapshot,
 	isSessionDemoActive,
 	isSessionDemoOnQuicksign,
 	subscribeIenLiveDemo,
 } from "@/features/guided-tours/lib/ien-live-demo-bridge"
-import { IenSessionQuicksignDemo } from "@/features/guided-tours/components/ien-session-quicksign-demo"
 import { QuickSignContent } from "@/features/quicksign/components/quicksign-content"
 
 function useIenLiveDemo() {

@@ -1,16 +1,9 @@
 "use client"
 
-import type { CardComponentProps } from "nextstepjs"
-import { useNextStep } from "nextstepjs"
+import { useNextStep, type CardComponentProps } from "nextstepjs"
 
 import { Button } from "@/core/components/ui/button"
-import {
-	Card,
-	CardDescription,
-	CardFooter,
-	CardHeader,
-	CardTitle,
-} from "@/core/components/ui/card"
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { advanceTourToStep, prepareTourStep } from "@/features/guided-tours/lib/advance-tour-step"
 
 export function TourCard({

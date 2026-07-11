@@ -1,9 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { createPortal } from "react-dom"
 import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useNextStep } from "nextstepjs"
+import { createPortal } from "react-dom"
 
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
@@ -19,7 +20,6 @@ import {
 import { ienLiveDemo } from "@/features/guided-tours/lib/ien-live-demo-data"
 import { shouldShowEnpSendQuoteDialog } from "@/features/guided-tours/lib/ien-live-demo-tour-ui"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
-import { useNextStep } from "nextstepjs"
 
 function useIenLiveDemo() {
 	React.useSyncExternalStore(subscribeIenLiveDemo, getIenLiveDemoSnapshot, () => "")
@@ -88,9 +88,7 @@ export function EnpSendQuoteDemoDialog() {
 											{ienLiveDemo.quote.primaryActLabel}
 										</SelectTrigger>
 										<SelectContent>
-											<SelectItem value="__unset__">
-												{ienLiveDemo.quote.primaryActLabel}
-											</SelectItem>
+											<SelectItem value="__unset__">{ienLiveDemo.quote.primaryActLabel}</SelectItem>
 										</SelectContent>
 									</Select>
 								</div>

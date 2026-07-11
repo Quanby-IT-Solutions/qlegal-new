@@ -3,8 +3,8 @@
 import type { Transition } from "motion/react"
 import { NextStep, NextStepProvider } from "nextstepjs"
 
-import { TourCard } from "@/features/guided-tours/components/tour-card"
 import { IenLiveDemoOrchestrator } from "@/features/guided-tours/components/ien-live-demo-orchestrator"
+import { TourCard } from "@/features/guided-tours/components/tour-card"
 import {
 	prepareTourStep,
 	scrollTourTargetIntoView,
@@ -15,13 +15,13 @@ import {
 	resetSessionDemo,
 } from "@/features/guided-tours/lib/ien-live-demo-bridge"
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
-import { guidedTours } from "@/features/guided-tours/lib/tour-registry"
 import {
 	BOOK_NOTARIZATION_TOUR,
 	IEN_LIVE_ENP_SESSION_TOUR,
 	IEN_LIVE_ENP_TOUR,
 	IEN_LIVE_PRINCIPAL_QUOTE_TOUR,
 } from "@/features/guided-tours/lib/tour-ids"
+import { guidedTours } from "@/features/guided-tours/lib/tour-registry"
 import { closeUploadDocumentForTour } from "@/features/guided-tours/lib/upload-document-tour-bridge"
 
 const tourCardTransition: Transition = {

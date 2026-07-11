@@ -46,7 +46,8 @@ export const bookNotarizationTour: Tour = {
 			...dialogStepOptions,
 			icon: "📋",
 			title: "Select document type",
-			content: "Choose the type of document you are submitting so the notary knows what they are reviewing.",
+			content:
+				"Choose the type of document you are submitting so the notary knows what they are reviewing.",
 			selector: `#${tourAnchors.documentType}`,
 			side: "right",
 		},
@@ -72,7 +73,8 @@ export const bookNotarizationTour: Tour = {
 			...dialogStepOptions,
 			icon: "📎",
 			title: "Upload your documents",
-			content: "Drag and drop PDF files here or use Select files. You can upload up to 10 PDFs, 20 MB each.",
+			content:
+				"Drag and drop PDF files here or use Select files. You can upload up to 10 PDFs, 20 MB each.",
 			selector: `#${tourAnchors.documentUpload}`,
 			side: "top",
 		},

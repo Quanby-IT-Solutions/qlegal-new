@@ -4,8 +4,8 @@ import * as React from "react"
 import { usePathname } from "next/navigation"
 import { useNextStep } from "nextstepjs"
 
-import { hasCompletedTour } from "@/features/guided-tours/lib/tour-completion"
 import { setEnpDemoActive } from "@/features/guided-tours/lib/ien-live-demo-bridge"
+import { hasCompletedTour } from "@/features/guided-tours/lib/tour-completion"
 import { IEN_LIVE_ENP_TOUR } from "@/features/guided-tours/lib/tour-ids"
 
 export function IenLiveEnpTourLauncher() {

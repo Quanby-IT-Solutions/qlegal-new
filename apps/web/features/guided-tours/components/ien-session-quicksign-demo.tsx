@@ -1,10 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { createPortal } from "react-dom"
 import { CheckmarkCircle02Icon, Loading03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useNextStep } from "nextstepjs"
+import { createPortal } from "react-dom"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -25,8 +25,8 @@ import {
 	isSessionDemoActive,
 	isSessionDemoOnQuicksign,
 	subscribeIenLiveDemo,
+	type SessionDemoPhase,
 } from "@/features/guided-tours/lib/ien-live-demo-bridge"
-import type { SessionDemoPhase } from "@/features/guided-tours/lib/ien-live-demo-bridge"
 import { ienLiveDemo } from "@/features/guided-tours/lib/ien-live-demo-data"
 import { IEN_LIVE_ENP_SESSION_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
@@ -152,7 +152,11 @@ function DemoEnbSection() {
 		<Card id={tourAnchors.ienEnbSection} className="mx-auto w-full max-w-2xl">
 			<CardHeader className="space-y-2">
 				<div className="flex items-center gap-2">
-					<HugeiconsIcon icon={Loading03Icon} className="text-primary size-4 animate-spin" strokeWidth={2} />
+					<HugeiconsIcon
+						icon={Loading03Icon}
+						className="text-primary size-4 animate-spin"
+						strokeWidth={2}
+					/>
 					<CardTitle className="text-base">Notarial book (ENB)</CardTitle>
 				</div>
 				<CardDescription className="text-xs leading-relaxed">
@@ -173,7 +177,9 @@ function DemoEnbSection() {
 						qrLabel={`QR code for ${session.principalName} to sign the notarial book`}
 						compact
 					/>
-					<p className="text-muted-foreground text-[11px]">Principal signs the notarial book first.</p>
+					<p className="text-muted-foreground text-[11px]">
+						Principal signs the notarial book first.
+					</p>
 				</div>
 
 				<div className="flex items-center justify-between gap-2 border-t pt-4">
@@ -255,7 +261,13 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 							{witnessesExpanded ? "Hide" : "Add witnesses"}
 						</Button>
 					) : (
-						<Button type="button" variant="ghost" size="sm" className="h-7 text-[11px]" tabIndex={-1}>
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							className="h-7 text-[11px]"
+							tabIndex={-1}
+						>
 							Add witnesses
 						</Button>
 					)}
@@ -299,7 +311,10 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 					id={isPrimary ? tourAnchors.ienSendSignLinks : undefined}
 					size="sm"
 					variant="secondary"
-					className={cn("sm:flex-1", sendLinksReady && "bg-fuchsia-600 text-white hover:bg-fuchsia-600/90")}
+					className={cn(
+						"sm:flex-1",
+						sendLinksReady && "bg-fuchsia-600 text-white hover:bg-fuchsia-600/90"
+					)}
 					disabled={isPrimary ? !plotDone || linksSent : true}
 					tabIndex={-1}
 				>
@@ -330,7 +345,13 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 								<Button type="button" size="sm" className="sm:flex-1" tabIndex={-1}>
 									Sign as notary (ENP)
 								</Button>
-								<Button type="button" size="sm" variant="outline" className="sm:w-auto" tabIndex={-1}>
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									className="sm:w-auto"
+									tabIndex={-1}
+								>
 									Copy link
 								</Button>
 							</div>
@@ -363,7 +384,9 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 						<Button type="button" size="sm" variant="outline" tabIndex={-1}>
 							Download
 						</Button>
-						<span className={buttonVariants({ size: "sm", variant: "outline" })}>Open registry</span>
+						<span className={buttonVariants({ size: "sm", variant: "outline" })}>
+							Open registry
+						</span>
 					</div>
 				</div>
 			) : null}
@@ -420,10 +443,7 @@ export function IenSessionQuicksignDemo() {
 			{!hidePlotPanel ? (
 				<Card
 					id={tourAnchors.ienPlotPanel}
-					className={cn(
-						"mx-auto w-full",
-						showDocumentsPanel ? "max-w-2xl" : "max-w-lg"
-					)}
+					className={cn("mx-auto w-full", showDocumentsPanel ? "max-w-2xl" : "max-w-lg")}
 				>
 					<CardHeader>
 						<CardTitle>Plot signatures</CardTitle>
@@ -434,11 +454,11 @@ export function IenSessionQuicksignDemo() {
 						) : null}
 						<CardDescription className="text-xs leading-relaxed">
 							{showDocumentsPanel ? (
-							<>
-								Add witnesses per document if required, then plot fields and send signing links.
-								Principal: <strong>{session.principalEmail}</strong>.
-							</>
-						) : (
+								<>
+									Add witnesses per document if required, then plot fields and send signing links.
+									Principal: <strong>{session.principalEmail}</strong>.
+								</>
+							) : (
 								<>
 									Place signature and date fields on <strong>{upload.fileName}</strong> for{" "}
 									<strong>{session.principalEmail}</strong>, then continue to send signing links.

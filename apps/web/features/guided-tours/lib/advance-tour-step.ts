@@ -1,4 +1,9 @@
 import {
+	syncEnpDemoTourStep,
+	syncPrincipalDemoTourStep,
+	syncSessionDemoTourStep,
+} from "@/features/guided-tours/lib/ien-live-demo-bridge"
+import {
 	BOOK_NOTARIZATION_TOUR,
 	ENP_SEND_QUOTE_BTN_STEP,
 	ENP_SEND_QUOTE_DIALOG_LAST_STEP,
@@ -10,11 +15,6 @@ import {
 	PRINCIPAL_REVIEW_QUOTE_DIALOG_STEP,
 	UPLOAD_FORM_TOUR_STEP_INDEX,
 } from "@/features/guided-tours/lib/tour-ids"
-import {
-	syncEnpDemoTourStep,
-	syncPrincipalDemoTourStep,
-	syncSessionDemoTourStep,
-} from "@/features/guided-tours/lib/ien-live-demo-bridge"
 import { getTourStepSelector } from "@/features/guided-tours/lib/tour-registry"
 import {
 	closeUploadDocumentForTour,
@@ -37,8 +37,7 @@ function needsDemoDialogMountDelay(tourId: string, stepIndex: number) {
 		(tourId === IEN_LIVE_ENP_TOUR &&
 			stepIndex >= ENP_SEND_QUOTE_DIALOG_STEP &&
 			stepIndex <= ENP_SEND_QUOTE_DIALOG_LAST_STEP) ||
-		(tourId === IEN_LIVE_PRINCIPAL_QUOTE_TOUR &&
-			stepIndex >= PRINCIPAL_REVIEW_QUOTE_DIALOG_STEP) ||
+		(tourId === IEN_LIVE_PRINCIPAL_QUOTE_TOUR && stepIndex >= PRINCIPAL_REVIEW_QUOTE_DIALOG_STEP) ||
 		(tourId === IEN_LIVE_ENP_SESSION_TOUR && stepIndex >= IEN_SESSION_QUICKSIGN_FIRST_STEP)
 	)
 }
@@ -109,10 +108,7 @@ function scrollTourTarget(tourId: string, stepIndex: number) {
 	element.scrollIntoView({
 		behavior: isInstant ? "auto" : "smooth",
 		block: isDialogStep ? "center" : "nearest",
-		inline:
-			tourId === BOOK_NOTARIZATION_TOUR && stepIndex === 1
-				? "end"
-				: "nearest",
+		inline: tourId === BOOK_NOTARIZATION_TOUR && stepIndex === 1 ? "end" : "nearest",
 	})
 }
 
@@ -156,11 +152,7 @@ async function waitForTourUiSettle(tourId: string, stepIndex: number) {
 	}
 }
 
-function finishTourTargetReady(
-	tourId: string,
-	stepIndex: number,
-	onReady: () => void
-) {
+function finishTourTargetReady(tourId: string, stepIndex: number, onReady: () => void) {
 	const scrollSettleMs = getScrollSettleMs(tourId, stepIndex)
 
 	if (scrollSettleMs <= 0) {

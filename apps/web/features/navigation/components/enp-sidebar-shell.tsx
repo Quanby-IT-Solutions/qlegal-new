@@ -58,6 +58,7 @@ import {
 import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import {
 	HeaderExpiryWarningIndicator,
@@ -71,7 +72,6 @@ import {
 } from "@/features/navigation/lib/navigation-layout-preference"
 import { enpNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
-import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 interface EnpSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
