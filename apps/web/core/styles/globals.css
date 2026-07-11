@@ -211,7 +211,8 @@
 		transform 0.3s ease;
 }
 
-/* IEN demo send-quote dialog — below NextStep overlay so the tour stays on top */
-[data-ien-demo-quote-dialog] {
+/* IEN demo dialogs — below NextStep overlay so the tour stays on top */
+[data-ien-demo-quote-dialog],
+[data-ien-demo-principal-quote-dialog] {
 	z-index: 1200 !important;
 }

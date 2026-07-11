@@ -93,6 +93,14 @@ export function isPrincipalPaymentOpen() {
 	return principalPaymentOpen
 }
 
+export function openPrincipalReviewQuoteForDemo() {
+	if (!principalDemoActive) return
+	principalPhase = "reviewing"
+	principalReviewOpen = true
+	principalPaymentOpen = false
+	notifyListeners()
+}
+
 export function ensureEnpReviewsTabForDemo() {
 	enpHandlers?.switchToReviewsTab()
 }
