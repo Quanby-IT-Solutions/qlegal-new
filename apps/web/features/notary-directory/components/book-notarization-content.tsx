@@ -8,10 +8,8 @@ import type { UserProfile } from "@repo/contracts"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
+import { PrincipalBookNotarizationGuidesMenu } from "@/features/guided-tours/components/principal-book-notarization-guides-menu"
 import { RenPrincipalSessionDemo } from "@/features/guided-tours/components/ren-principal-session-demo"
-import { StartBookNotarizationTourButton } from "@/features/guided-tours/components/start-book-notarization-tour-button"
-import { StartIenLivePrincipalQuoteTourButton } from "@/features/guided-tours/components/start-ien-live-principal-quote-tour-button"
-import { StartRenPrincipalSessionTourButton } from "@/features/guided-tours/components/start-ren-principal-session-tour-button"
 
 import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
 import { NotaryDirectoryContent } from "./notary-directory-content"
@@ -57,13 +55,7 @@ export function BookNotarizationContent() {
 						<TabsTrigger value="uploads">Uploads</TabsTrigger>
 						<TabsTrigger value="notaries">Notaries</TabsTrigger>
 					</TabsList>
-					{showGuides ? (
-						<div className="flex flex-wrap items-center gap-2 sm:justify-end">
-							<StartBookNotarizationTourButton />
-							<StartIenLivePrincipalQuoteTourButton />
-							<StartRenPrincipalSessionTourButton />
-						</div>
-					) : null}
+					{showGuides ? <PrincipalBookNotarizationGuidesMenu /> : null}
 				</div>
 
 				<TabsContent value="uploads" className="mt-0">

@@ -23,9 +23,11 @@ import {
 	CLIENT_DASHBOARD_TOUR,
 	ENP_APPLY_TOUR,
 	ENP_DASHBOARD_TOUR,
+	ENP_PROFILE_TOUR,
 	IEN_LIVE_ENP_SESSION_TOUR,
 	IEN_LIVE_ENP_TOUR,
 	IEN_LIVE_PRINCIPAL_QUOTE_TOUR,
+	NOTARIAL_BOOK_TOUR,
 	REN_LIVE_ENP_SESSION_TOUR,
 	REN_LIVE_PRINCIPAL_SESSION_TOUR,
 } from "@/features/guided-tours/lib/tour-ids"
@@ -51,6 +53,10 @@ function persistTourCompletion(tourName: string | null) {
 	if (tourName === ENP_APPLY_TOUR) {
 		markTourCompleted(ENP_APPLY_TOUR)
 		resetEnpApplyDemo()
+	}
+
+	if (tourName === ENP_PROFILE_TOUR) {
+		markTourCompleted(ENP_PROFILE_TOUR)
 	}
 
 	if (tourName === BOOK_NOTARIZATION_TOUR) {
@@ -81,6 +87,10 @@ function persistTourCompletion(tourName: string | null) {
 	if (tourName === REN_LIVE_PRINCIPAL_SESSION_TOUR) {
 		markTourCompleted(REN_LIVE_PRINCIPAL_SESSION_TOUR)
 		resetRenPrincipalSessionDemo()
+	}
+
+	if (tourName === NOTARIAL_BOOK_TOUR) {
+		markTourCompleted(NOTARIAL_BOOK_TOUR)
 	}
 }
 

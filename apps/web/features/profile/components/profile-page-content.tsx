@@ -17,6 +17,7 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import {
 	downloadLmsCertificate,
 	isLmsCertificateDownloadAvailable,
@@ -53,9 +54,9 @@ function roleDisplayLabel(role: string): string {
 	}
 }
 
-function ReadOnlyField({ label, value }: { label: string; value: string }) {
+function ReadOnlyField({ label, value, id }: { label: string; value: string; id?: string }) {
 	return (
-		<div className="space-y-1">
+		<div id={id} className="scroll-mt-24 space-y-1">
 			<p className="text-muted-foreground text-xs font-medium">{label}</p>
 			<p className="text-sm">{value || "—"}</p>
 		</div>
@@ -250,7 +251,10 @@ export function ProfilePageContent() {
 	const showPersonalAddress = isClient || isEnp
 
 	const accountTypeCard = (
-		<Card className={cn("border-border/80 shadow-sm", isEnp && "flex h-full flex-col")}>
+		<Card
+			id={tourAnchors.profileAccountType}
+			className={cn("border-border/80 scroll-mt-24 shadow-sm", isEnp && "flex h-full flex-col")}
+		>
 			<CardHeader className="pb-3">
 				<CardTitle className="text-base">Account type</CardTitle>
 			</CardHeader>
@@ -301,80 +305,82 @@ export function ProfilePageContent() {
 			)}
 
 			{/* Personal information */}
-			<EditableCard title="Personal Information" onSave={savePersonal}>
-				{editing =>
-					editing ? (
-						<div className="grid gap-4 sm:grid-cols-3">
-							<div className="space-y-1.5">
-								<Label htmlFor="p-fn">First Name</Label>
-								<Input
-									id="p-fn"
-									value={form.firstName}
-									onChange={e => update("firstName", e.target.value)}
-								/>
-							</div>
-							<div className="space-y-1.5">
-								<Label htmlFor="p-mn">Middle Name</Label>
-								<Input
-									id="p-mn"
-									value={form.middleName}
-									onChange={e => update("middleName", e.target.value)}
-								/>
-							</div>
-							<div className="space-y-1.5">
-								<Label htmlFor="p-ln">Last Name</Label>
-								<Input
-									id="p-ln"
-									value={form.lastName}
-									onChange={e => update("lastName", e.target.value)}
-								/>
-							</div>
-							<div className="space-y-1.5">
-								<Label htmlFor="p-email">Email</Label>
-								<Input
-									id="p-email"
-									type="email"
-									value={form.email}
-									onChange={e => update("email", e.target.value)}
-								/>
-							</div>
-							<div className="space-y-1.5">
-								<Label htmlFor="p-phone">Phone</Label>
-								<Input
-									id="p-phone"
-									value={form.phone}
-									onChange={e => update("phone", e.target.value)}
-								/>
-							</div>
-							{showPersonalAddress ? (
-								<div className="space-y-1.5 sm:col-span-3">
-									<Label htmlFor="p-address">Address</Label>
-									<Textarea
-										id="p-address"
-										rows={2}
-										value={form.residentialAddress}
-										onChange={e => update("residentialAddress", e.target.value)}
-										placeholder="Street, barangay, city, province"
+			<div id={tourAnchors.profilePersonal} className="scroll-mt-24">
+				<EditableCard title="Personal Information" onSave={savePersonal}>
+					{editing =>
+						editing ? (
+							<div className="grid gap-4 sm:grid-cols-3">
+								<div className="space-y-1.5">
+									<Label htmlFor="p-fn">First Name</Label>
+									<Input
+										id="p-fn"
+										value={form.firstName}
+										onChange={e => update("firstName", e.target.value)}
 									/>
 								</div>
-							) : null}
-						</div>
-					) : (
-						<div className="grid gap-4 sm:grid-cols-3">
-							<ReadOnlyField label="First Name" value={form.firstName} />
-							<ReadOnlyField label="Middle Name" value={form.middleName} />
-							<ReadOnlyField label="Last Name" value={form.lastName} />
-							<ReadOnlyField label="Email" value={form.email} />
-							<ReadOnlyField label="Phone" value={form.phone} />
-							{showPersonalAddress ? (
-								<div className="sm:col-span-3">
-									<ReadOnlyField label="Address" value={form.residentialAddress} />
+								<div className="space-y-1.5">
+									<Label htmlFor="p-mn">Middle Name</Label>
+									<Input
+										id="p-mn"
+										value={form.middleName}
+										onChange={e => update("middleName", e.target.value)}
+									/>
 								</div>
-							) : null}
-						</div>
-					)
-				}
-			</EditableCard>
+								<div className="space-y-1.5">
+									<Label htmlFor="p-ln">Last Name</Label>
+									<Input
+										id="p-ln"
+										value={form.lastName}
+										onChange={e => update("lastName", e.target.value)}
+									/>
+								</div>
+								<div className="space-y-1.5">
+									<Label htmlFor="p-email">Email</Label>
+									<Input
+										id="p-email"
+										type="email"
+										value={form.email}
+										onChange={e => update("email", e.target.value)}
+									/>
+								</div>
+								<div className="space-y-1.5">
+									<Label htmlFor="p-phone">Phone</Label>
+									<Input
+										id="p-phone"
+										value={form.phone}
+										onChange={e => update("phone", e.target.value)}
+									/>
+								</div>
+								{showPersonalAddress ? (
+									<div className="space-y-1.5 sm:col-span-3">
+										<Label htmlFor="p-address">Address</Label>
+										<Textarea
+											id="p-address"
+											rows={2}
+											value={form.residentialAddress}
+											onChange={e => update("residentialAddress", e.target.value)}
+											placeholder="Street, barangay, city, province"
+										/>
+									</div>
+								) : null}
+							</div>
+						) : (
+							<div className="grid gap-4 sm:grid-cols-3">
+								<ReadOnlyField label="First Name" value={form.firstName} />
+								<ReadOnlyField label="Middle Name" value={form.middleName} />
+								<ReadOnlyField label="Last Name" value={form.lastName} />
+								<ReadOnlyField label="Email" value={form.email} />
+								<ReadOnlyField label="Phone" value={form.phone} />
+								{showPersonalAddress ? (
+									<div className="sm:col-span-3">
+										<ReadOnlyField label="Address" value={form.residentialAddress} />
+									</div>
+								) : null}
+							</div>
+						)
+					}
+				</EditableCard>
+			</div>
 
 			{/* Notarial credentials — ENP only */}
 			{isEnp && (
@@ -587,20 +593,72 @@ export function ProfilePageContent() {
 									</div>
 								) : (
 									<div className="grid gap-4 sm:grid-cols-2">
-										<ReadOnlyField label="Roll of Attorneys no." value={form.rollNumber} />
-										<ReadOnlyField label="Roll date" value={form.rollDate} />
-										<ReadOnlyField label="NPN" value={form.npn} />
-										<ReadOnlyField label="Commission valid until" value={form.commissionExpiry} />
-										<ReadOnlyField label="PTR no." value={form.ptrNumber} />
-										<ReadOnlyField label="PTR place" value={form.ptrLocation} />
-										<ReadOnlyField label="PTR date" value={form.ptrDate} />
-										<ReadOnlyField label="IBP membership no." value={form.ibpNumber} />
-										<ReadOnlyField label="IBP date" value={form.ibpDate} />
-										<ReadOnlyField label="MCLE compliance note" value={form.mclePeriod} />
-										<ReadOnlyField label="MCLE compliance no." value={form.mcleNumber} />
-										<ReadOnlyField label="MCLE date" value={form.mcleDate} />
-										<ReadOnlyField label="Business / notary address" value={form.officeAddress} />
-										<ReadOnlyField label="Commission area" value={form.commissionArea} />
+										<ReadOnlyField
+											id={tourAnchors.profileNcRoll}
+											label="Roll of Attorneys no."
+											value={form.rollNumber}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcRollDate}
+											label="Roll date"
+											value={form.rollDate}
+										/>
+										<ReadOnlyField id={tourAnchors.profileNcNpn} label="NPN" value={form.npn} />
+										<ReadOnlyField
+											id={tourAnchors.profileNcExpiry}
+											label="Commission valid until"
+											value={form.commissionExpiry}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcPtr}
+											label="PTR no."
+											value={form.ptrNumber}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcPtrPlace}
+											label="PTR place"
+											value={form.ptrLocation}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcPtrDate}
+											label="PTR date"
+											value={form.ptrDate}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcIbp}
+											label="IBP membership no."
+											value={form.ibpNumber}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcIbpDate}
+											label="IBP date"
+											value={form.ibpDate}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcMclePeriod}
+											label="MCLE compliance note"
+											value={form.mclePeriod}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcMcle}
+											label="MCLE compliance no."
+											value={form.mcleNumber}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcMcleDate}
+											label="MCLE date"
+											value={form.mcleDate}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcOffice}
+											label="Business / notary address"
+											value={form.officeAddress}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcCommission}
+											label="Commission area"
+											value={form.commissionArea}
+										/>
 									</div>
 								)
 							}
@@ -611,7 +669,10 @@ export function ProfilePageContent() {
 
 			{isEnp && (
 				<div className={cn("grid gap-4", isCertified ? "lg:grid-cols-3" : "grid-cols-1")}>
-					<div className={cn(isCertified && "lg:col-span-2")}>
+					<div
+						id={tourAnchors.profileDocumentTypes}
+						className={cn("scroll-mt-24", isCertified && "lg:col-span-2")}
+					>
 						<EnpDocumentTypesCard />
 					</div>
 

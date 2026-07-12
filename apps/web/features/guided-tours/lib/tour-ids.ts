@@ -1,12 +1,14 @@
 export const CLIENT_DASHBOARD_TOUR = "client-dashboard" as const
 export const ENP_DASHBOARD_TOUR = "enp-dashboard" as const
 export const ENP_APPLY_TOUR = "enp-apply" as const
+export const ENP_PROFILE_TOUR = "enp-profile" as const
 export const BOOK_NOTARIZATION_TOUR = "book-notarization" as const
 export const IEN_LIVE_ENP_TOUR = "ien-live-enp" as const
 export const IEN_LIVE_PRINCIPAL_QUOTE_TOUR = "ien-live-principal-quote" as const
 export const IEN_LIVE_ENP_SESSION_TOUR = "ien-live-enp-session" as const
 export const REN_LIVE_ENP_SESSION_TOUR = "ren-live-enp-session" as const
 export const REN_LIVE_PRINCIPAL_SESSION_TOUR = "ren-live-principal-session" as const
+export const NOTARIAL_BOOK_TOUR = "notarial-book" as const
 
 /** DOM ids used as NextStep selectors (`#id`). */
 export const tourAnchors = {
@@ -95,6 +97,53 @@ export const tourAnchors = {
 	renPrincipalSignBookBtn: "tour-ren-principal-sign-book-btn",
 	renPrincipalSignBookEntry: "tour-ren-principal-sign-book-entry",
 	renPrincipalSignEntryBtn: "tour-ren-principal-sign-entry-btn",
+	profileAccountType: "tour-profile-account-type",
+	profileIdentity: "profile-kyc-verification",
+	profilePersonal: "tour-profile-personal",
+	profileNotarial: "profile-notarial-credentials",
+	profileNcRoll: "tour-profile-nc-roll",
+	profileNcRollDate: "tour-profile-nc-roll-date",
+	profileNcNpn: "tour-profile-nc-npn",
+	profileNcExpiry: "tour-profile-nc-expiry",
+	profileNcPtr: "tour-profile-nc-ptr",
+	profileNcPtrPlace: "tour-profile-nc-ptr-place",
+	profileNcPtrDate: "tour-profile-nc-ptr-date",
+	profileNcIbp: "tour-profile-nc-ibp",
+	profileNcIbpDate: "tour-profile-nc-ibp-date",
+	profileNcMclePeriod: "tour-profile-nc-mcle-period",
+	profileNcMcle: "tour-profile-nc-mcle",
+	profileNcMcleDate: "tour-profile-nc-mcle-date",
+	profileNcOffice: "tour-profile-nc-office",
+	profileNcCommission: "tour-profile-nc-commission",
+	profileDocumentTypes: "tour-profile-document-types",
+	notarialBookKpiTotal: "tour-nb-kpi-total",
+	notarialBookKpiBook: "tour-nb-kpi-book",
+	notarialBookKpiPending: "tour-nb-kpi-pending",
+	notarialBookMonthlyNav: "tour-nb-monthly-nav",
+	notarialBookSubmit: "tour-nb-submit",
+	notarialBookSearch: "tour-nb-search",
+	notarialBookFilter: "tour-nb-book-filter",
+	notarialBookSort: "tour-nb-sort",
+	notarialBookActType: "tour-nb-act-type",
+	notarialBookRecordIncomplete: "tour-nb-record-incomplete",
+	notarialBookExportCsv: "tour-nb-export-csv",
+	notarialBookExportPdf: "tour-nb-export-pdf",
+	notarialBookRowExpand: "tour-nb-row-expand",
+	notarialBookRowDocNo: "tour-nb-row-doc-no",
+	notarialBookRowPage: "tour-nb-row-page",
+	notarialBookRowBook: "tour-nb-row-book",
+	notarialBookRowEntry: "tour-nb-row-entry",
+	notarialBookRowDate: "tour-nb-row-date",
+	notarialBookRowDocument: "tour-nb-row-document",
+	notarialBookRowAct: "tour-nb-row-act",
+	notarialBookRowFee: "tour-nb-row-fee",
+	notarialBookRowScSync: "tour-nb-row-sc-sync",
+	notarialBookRowNrid: "tour-nb-row-nrid",
+	notarialBookRowProjectUuid: "tour-nb-row-project-uuid",
+	notarialBookRowPassword: "tour-nb-row-password",
+	notarialBookRowNotarizedPdf: "tour-nb-row-notarized-pdf",
+	notarialBookRowSync: "tour-nb-row-sync",
+	notarialBookPagination: "tour-nb-pagination",
 } as const
 
 /** ENP application onboarding tour. Step 0 targets the real header button; 1+ use the demo overlay. */

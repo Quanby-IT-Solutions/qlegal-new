@@ -12,6 +12,7 @@ import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/core/components/ui/table"
 import { cn } from "@/core/lib/utils"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import {
 	displayDocNo,
@@ -157,7 +158,8 @@ export function RegistryTable({
 						</TableRow>
 					</TableHeader>
 					<TableBody>
-						{acts.map(act => {
+						{acts.map((act, index) => {
+							const isTourRow = index === 0
 							const actAccessRequests =
 								act.enbAccessRequests.length > 0
 									? act.enbAccessRequests
@@ -180,7 +182,10 @@ export function RegistryTable({
 										className={cn("cursor-pointer", isExpanded && "bg-muted/40 hover:bg-muted/40")}
 										onClick={() => toggleExpanded(act.id)}
 									>
-										<TableCell className="text-muted-foreground text-xs">
+										<TableCell
+											id={isTourRow ? tourAnchors.notarialBookRowExpand : undefined}
+											className="text-muted-foreground text-xs"
+										>
 											<motion.span
 												animate={{ rotate: isExpanded ? 90 : 0 }}
 												transition={{ duration: 0.18, ease: "easeOut" }}
@@ -190,16 +195,28 @@ export function RegistryTable({
 												▸
 											</motion.span>
 										</TableCell>
-										<TableCell className="text-center font-mono text-xs font-medium tabular-nums">
+										<TableCell
+											id={isTourRow ? tourAnchors.notarialBookRowDocNo : undefined}
+											className="text-center font-mono text-xs font-medium tabular-nums"
+										>
 											{displayDocNo(act)}
 										</TableCell>
-										<TableCell className="text-center font-mono text-xs tabular-nums">
+										<TableCell
+											id={isTourRow ? tourAnchors.notarialBookRowPage : undefined}
+											className="text-center font-mono text-xs tabular-nums"
+										>
 											{act.pageNo?.trim() || "—"}
 										</TableCell>
-										<TableCell className="text-center font-mono text-xs tabular-nums">
+										<TableCell
+											id={isTourRow ? tourAnchors.notarialBookRowBook : undefined}
+											className="text-center font-mono text-xs tabular-nums"
+										>
 											{bookNoFromAct(act) ?? "—"}
 										</TableCell>
-										<TableCell className="font-mono text-xs">
+										<TableCell
+											id={isTourRow ? tourAnchors.notarialBookRowEntry : undefined}
+											className="font-mono text-xs"
+										>
 											<span className="block truncate" title={displayEntryNumber(act)}>
 												{displayEntryNumber(act)}
 											</span>
@@ -219,40 +236,69 @@ export function RegistryTable({
 												</Badge>
 											) : null}
 										</TableCell>
-										<TableCell className="text-xs">{act.date}</TableCell>
-										<TableCell className="truncate text-xs" title={act.documentTitle}>
+										<TableCell
+											id={isTourRow ? tourAnchors.notarialBookRowDate : undefined}
+											className="text-xs"
+										>
+											{act.date}
+										</TableCell>
+										<TableCell
+											id={isTourRow ? tourAnchors.notarialBookRowDocument : undefined}
+											className="truncate text-xs"
+											title={act.documentTitle}
+										>
 											{act.documentTitle}
 										</TableCell>
-										<TableCell className="truncate text-xs" title={scNotarialActLabel(act.actType)}>
+										<TableCell
+											id={isTourRow ? tourAnchors.notarialBookRowAct : undefined}
+											className="truncate text-xs"
+											title={scNotarialActLabel(act.actType)}
+										>
 											{scNotarialActLabel(act.actType)}
 										</TableCell>
-										<TableCell className="text-right text-xs tabular-nums">
+										<TableCell
+											id={isTourRow ? tourAnchors.notarialBookRowFee : undefined}
+											className="text-right text-xs tabular-nums"
+										>
 											₱{act.fee.toLocaleString()}
 										</TableCell>
-										<TableCell>
+										<TableCell id={isTourRow ? tourAnchors.notarialBookRowScSync : undefined}>
 											<Badge variant={SC_VARIANT[act.scSync]} className="text-[10px]">
 												{SC_SYNC_LABELS[act.scSync]}
 											</Badge>
 										</TableCell>
-										<TableCell className="truncate text-xs" title={act.nrid}>
+										<TableCell
+											id={isTourRow ? tourAnchors.notarialBookRowNrid : undefined}
+											className="truncate text-xs"
+											title={act.nrid}
+										>
 											{act.nrid}
 										</TableCell>
 										<TableCell
+											id={isTourRow ? tourAnchors.notarialBookRowProjectUuid : undefined}
 											className="truncate font-mono text-xs"
 											title={act.projectUuid ?? undefined}
 										>
 											{act.projectUuid ?? "—"}
 										</TableCell>
-										<TableCell className="align-top whitespace-normal">
+										<TableCell
+											id={isTourRow ? tourAnchors.notarialBookRowPassword : undefined}
+											className="align-top whitespace-normal"
+										>
 											<RegistryPasswordCell password={act.documentPassword} />
 										</TableCell>
 										<TableCell
+											id={isTourRow ? tourAnchors.notarialBookRowNotarizedPdf : undefined}
 											onClick={e => e.stopPropagation()}
 											className="align-top whitespace-normal"
 										>
 											<RegistryNotarizedPdfCell act={act} />
 										</TableCell>
-										<TableCell onClick={e => e.stopPropagation()} className="whitespace-normal">
+										<TableCell
+											id={isTourRow ? tourAnchors.notarialBookRowSync : undefined}
+											onClick={e => e.stopPropagation()}
+											className="whitespace-normal"
+										>
 											<ScSyncButton act={act} runSync={runSync} />
 										</TableCell>
 									</TableRow>

@@ -35,6 +35,7 @@ import { ClientDashboardTourLauncher } from "@/features/guided-tours/components/
 import { EnpDashboardTourLauncher } from "@/features/guided-tours/components/enp-dashboard-tour-launcher"
 import { GuidedToursProvider } from "@/features/guided-tours/components/guided-tours-provider"
 import { IenLiveEnpTourLauncher } from "@/features/guided-tours/components/ien-live-enp-tour-launcher"
+import { NotarialBookTourLauncher } from "@/features/guided-tours/components/notarial-book-tour-launcher"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
 import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
@@ -317,6 +318,7 @@ export function SiteNav({
 				{isClientRole ? <BookNotarizationTourLauncher /> : null}
 				{isEnpRole ? <EnpDashboardTourLauncher /> : null}
 				{isEnpRole ? <IenLiveEnpTourLauncher /> : null}
+				{isEnpRole ? <NotarialBookTourLauncher /> : null}
 			</GuidedToursProvider>
 		)
 	}
