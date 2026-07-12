@@ -58,7 +58,8 @@
 		"seed:exam": "tsx src/seed-exam-content.ts",
 		"db:seed:filters": "tsx src/seed/filter-terms.seed.ts",
 		"reconcile:enb-backup": "tsx scripts/reconcile-enb-backup.ts",
-		"db:promote-enp": "tsx scripts/promote-client-to-enp.ts"
+		"db:promote-enp": "tsx scripts/promote-client-to-enp.ts",
+		"db:extend-gov-id": "tsx scripts/extend-government-id-expiry.ts"
 	},
 	"dependencies": {
 		"better-auth": "catalog:",
