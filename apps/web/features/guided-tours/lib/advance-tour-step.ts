@@ -9,6 +9,7 @@ import {
 import {
 	BOOK_NOTARIZATION_TOUR,
 	ENP_APPLY_TOUR,
+	ENP_PROFILE_TOUR,
 	ENP_SEND_QUOTE_BTN_STEP,
 	ENP_SEND_QUOTE_DIALOG_LAST_STEP,
 	ENP_SEND_QUOTE_DIALOG_STEP,
@@ -124,10 +125,13 @@ function scrollTourTarget(tourId: string, stepIndex: number) {
 	const isDialogStep =
 		needsDemoDialogMountDelay(tourId, stepIndex) || isBookNotarizationDialogStep(tourId, stepIndex)
 	const isInstant = isEnpSendQuoteButtonStep(tourId, stepIndex)
+	// Profile sections/fields are tall; centering keeps the card (which renders
+	// directly below the target) within the visible viewport.
+	const centerBlock = isDialogStep || tourId === ENP_PROFILE_TOUR
 
 	element.scrollIntoView({
 		behavior: isInstant ? "auto" : "smooth",
-		block: isDialogStep ? "center" : "nearest",
+		block: centerBlock ? "center" : "nearest",
 		inline: tourId === BOOK_NOTARIZATION_TOUR && stepIndex === 1 ? "end" : "nearest",
 	})
 }

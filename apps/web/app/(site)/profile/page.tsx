@@ -4,6 +4,7 @@ import { redirect } from "next/navigation"
 
 import { PageHeader } from "@/core/components/page-header"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { StartEnpProfileTourButton } from "@/features/guided-tours/components/start-enp-profile-tour-button"
 import { ProfilePageContent } from "@/features/profile/components/profile-page-content"
 import { profilePath, usesAdminProfileShell } from "@/features/profile/lib/profile-routes"
 
@@ -27,9 +28,15 @@ export default async function ProfilePage({
 		)
 	}
 
+	const isEnp = profile?.role === "enp"
+
 	return (
 		<div className="space-y-6">
-			<PageHeader title="Profile" description="Manage your personal information and credentials." />
+			<PageHeader
+				title="Profile"
+				description="Manage your personal information and credentials."
+				actions={isEnp ? <StartEnpProfileTourButton /> : undefined}
+			/>
 			<Suspense fallback={<p className="text-muted-foreground text-sm">Loading profile…</p>}>
 				<ProfilePageContent />
 			</Suspense>

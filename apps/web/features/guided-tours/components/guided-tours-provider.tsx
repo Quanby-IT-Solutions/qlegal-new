@@ -23,6 +23,7 @@ import {
 	CLIENT_DASHBOARD_TOUR,
 	ENP_APPLY_TOUR,
 	ENP_DASHBOARD_TOUR,
+	ENP_PROFILE_TOUR,
 	IEN_LIVE_ENP_SESSION_TOUR,
 	IEN_LIVE_ENP_TOUR,
 	IEN_LIVE_PRINCIPAL_QUOTE_TOUR,
@@ -51,6 +52,10 @@ function persistTourCompletion(tourName: string | null) {
 	if (tourName === ENP_APPLY_TOUR) {
 		markTourCompleted(ENP_APPLY_TOUR)
 		resetEnpApplyDemo()
+	}
+
+	if (tourName === ENP_PROFILE_TOUR) {
+		markTourCompleted(ENP_PROFILE_TOUR)
 	}
 
 	if (tourName === BOOK_NOTARIZATION_TOUR) {

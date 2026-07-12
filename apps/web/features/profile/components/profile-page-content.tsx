@@ -21,6 +21,7 @@ import {
 	downloadLmsCertificate,
 	isLmsCertificateDownloadAvailable,
 } from "@/features/integration/lib/lms-certificate-download"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
@@ -53,9 +54,9 @@ function roleDisplayLabel(role: string): string {
 	}
 }
 
-function ReadOnlyField({ label, value }: { label: string; value: string }) {
+function ReadOnlyField({ label, value, id }: { label: string; value: string; id?: string }) {
 	return (
-		<div className="space-y-1">
+		<div id={id} className="space-y-1 scroll-mt-24">
 			<p className="text-muted-foreground text-xs font-medium">{label}</p>
 			<p className="text-sm">{value || "—"}</p>
 		</div>
@@ -250,7 +251,10 @@ export function ProfilePageContent() {
 	const showPersonalAddress = isClient || isEnp
 
 	const accountTypeCard = (
-		<Card className={cn("border-border/80 shadow-sm", isEnp && "flex h-full flex-col")}>
+		<Card
+			id={tourAnchors.profileAccountType}
+			className={cn("border-border/80 shadow-sm scroll-mt-24", isEnp && "flex h-full flex-col")}
+		>
 			<CardHeader className="pb-3">
 				<CardTitle className="text-base">Account type</CardTitle>
 			</CardHeader>
@@ -301,7 +305,8 @@ export function ProfilePageContent() {
 			)}
 
 			{/* Personal information */}
-			<EditableCard title="Personal Information" onSave={savePersonal}>
+			<div id={tourAnchors.profilePersonal} className="scroll-mt-24">
+				<EditableCard title="Personal Information" onSave={savePersonal}>
 				{editing =>
 					editing ? (
 						<div className="grid gap-4 sm:grid-cols-3">
@@ -374,7 +379,8 @@ export function ProfilePageContent() {
 						</div>
 					)
 				}
-			</EditableCard>
+				</EditableCard>
+			</div>
 
 			{/* Notarial credentials — ENP only */}
 			{isEnp && (
@@ -587,20 +593,72 @@ export function ProfilePageContent() {
 									</div>
 								) : (
 									<div className="grid gap-4 sm:grid-cols-2">
-										<ReadOnlyField label="Roll of Attorneys no." value={form.rollNumber} />
-										<ReadOnlyField label="Roll date" value={form.rollDate} />
-										<ReadOnlyField label="NPN" value={form.npn} />
-										<ReadOnlyField label="Commission valid until" value={form.commissionExpiry} />
-										<ReadOnlyField label="PTR no." value={form.ptrNumber} />
-										<ReadOnlyField label="PTR place" value={form.ptrLocation} />
-										<ReadOnlyField label="PTR date" value={form.ptrDate} />
-										<ReadOnlyField label="IBP membership no." value={form.ibpNumber} />
-										<ReadOnlyField label="IBP date" value={form.ibpDate} />
-										<ReadOnlyField label="MCLE compliance note" value={form.mclePeriod} />
-										<ReadOnlyField label="MCLE compliance no." value={form.mcleNumber} />
-										<ReadOnlyField label="MCLE date" value={form.mcleDate} />
-										<ReadOnlyField label="Business / notary address" value={form.officeAddress} />
-										<ReadOnlyField label="Commission area" value={form.commissionArea} />
+										<ReadOnlyField
+											id={tourAnchors.profileNcRoll}
+											label="Roll of Attorneys no."
+											value={form.rollNumber}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcRollDate}
+											label="Roll date"
+											value={form.rollDate}
+										/>
+										<ReadOnlyField id={tourAnchors.profileNcNpn} label="NPN" value={form.npn} />
+										<ReadOnlyField
+											id={tourAnchors.profileNcExpiry}
+											label="Commission valid until"
+											value={form.commissionExpiry}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcPtr}
+											label="PTR no."
+											value={form.ptrNumber}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcPtrPlace}
+											label="PTR place"
+											value={form.ptrLocation}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcPtrDate}
+											label="PTR date"
+											value={form.ptrDate}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcIbp}
+											label="IBP membership no."
+											value={form.ibpNumber}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcIbpDate}
+											label="IBP date"
+											value={form.ibpDate}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcMclePeriod}
+											label="MCLE compliance note"
+											value={form.mclePeriod}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcMcle}
+											label="MCLE compliance no."
+											value={form.mcleNumber}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcMcleDate}
+											label="MCLE date"
+											value={form.mcleDate}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcOffice}
+											label="Business / notary address"
+											value={form.officeAddress}
+										/>
+										<ReadOnlyField
+											id={tourAnchors.profileNcCommission}
+											label="Commission area"
+											value={form.commissionArea}
+										/>
 									</div>
 								)
 							}
@@ -611,7 +669,10 @@ export function ProfilePageContent() {
 
 			{isEnp && (
 				<div className={cn("grid gap-4", isCertified ? "lg:grid-cols-3" : "grid-cols-1")}>
-					<div className={cn(isCertified && "lg:col-span-2")}>
+					<div
+						id={tourAnchors.profileDocumentTypes}
+						className={cn("scroll-mt-24", isCertified && "lg:col-span-2")}
+					>
 						<EnpDocumentTypesCard />
 					</div>
 
