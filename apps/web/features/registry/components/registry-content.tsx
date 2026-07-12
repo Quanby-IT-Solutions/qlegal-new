@@ -55,14 +55,16 @@ const DEFAULT_REGISTRY_PAGE_SIZE: RegistryPageSize = 10
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const registryApi = orpc as any
 
-export function RegistryContent() {
+export function RegistryContent({ initialProfile }: { initialProfile?: UserProfile | null }) {
 	const profileQ = useAuthProfileMeQuery()
-	const profile = profileQ.data as UserProfile | undefined
+	const profile = (profileQ.data as UserProfile | undefined) ?? initialProfile ?? undefined
 	const role = profile?.role
 	const isEnp = role === "enp"
 
-	const listQ = useRegistryActsQuery(Boolean(isEnp && !profileQ.isPending))
-	const enbRequestsQ = useEnbAccessRequestsQuery(Boolean(isEnp && !profileQ.isPending))
+	// Gate on the resolved role (server-provided when available), so the list fires on mount for
+	// ENPs without waiting on the client profile request.
+	const listQ = useRegistryActsQuery(isEnp)
+	const enbRequestsQ = useEnbAccessRequestsQuery(isEnp)
 	const queryClient = useQueryClient()
 	const router = useRouter()
 	const bulkMutation = useRegistryBulkScSyncMutation()
@@ -227,7 +229,7 @@ export function RegistryContent() {
 		}
 	}, [filtered, profile])
 
-	if (profileQ.isPending) {
+	if (profileQ.isPending && !profile) {
 		return <p className="text-muted-foreground text-sm">Loading…</p>
 	}
 

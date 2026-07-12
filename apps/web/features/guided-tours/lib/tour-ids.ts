@@ -8,6 +8,7 @@ export const IEN_LIVE_PRINCIPAL_QUOTE_TOUR = "ien-live-principal-quote" as const
 export const IEN_LIVE_ENP_SESSION_TOUR = "ien-live-enp-session" as const
 export const REN_LIVE_ENP_SESSION_TOUR = "ren-live-enp-session" as const
 export const REN_LIVE_PRINCIPAL_SESSION_TOUR = "ren-live-principal-session" as const
+export const NOTARIAL_BOOK_TOUR = "notarial-book" as const
 
 /** DOM ids used as NextStep selectors (`#id`). */
 export const tourAnchors = {
@@ -115,6 +116,34 @@ export const tourAnchors = {
 	profileNcOffice: "tour-profile-nc-office",
 	profileNcCommission: "tour-profile-nc-commission",
 	profileDocumentTypes: "tour-profile-document-types",
+	notarialBookKpiTotal: "tour-nb-kpi-total",
+	notarialBookKpiBook: "tour-nb-kpi-book",
+	notarialBookKpiPending: "tour-nb-kpi-pending",
+	notarialBookMonthlyNav: "tour-nb-monthly-nav",
+	notarialBookSubmit: "tour-nb-submit",
+	notarialBookSearch: "tour-nb-search",
+	notarialBookFilter: "tour-nb-book-filter",
+	notarialBookSort: "tour-nb-sort",
+	notarialBookActType: "tour-nb-act-type",
+	notarialBookRecordIncomplete: "tour-nb-record-incomplete",
+	notarialBookExportCsv: "tour-nb-export-csv",
+	notarialBookExportPdf: "tour-nb-export-pdf",
+	notarialBookRowExpand: "tour-nb-row-expand",
+	notarialBookRowDocNo: "tour-nb-row-doc-no",
+	notarialBookRowPage: "tour-nb-row-page",
+	notarialBookRowBook: "tour-nb-row-book",
+	notarialBookRowEntry: "tour-nb-row-entry",
+	notarialBookRowDate: "tour-nb-row-date",
+	notarialBookRowDocument: "tour-nb-row-document",
+	notarialBookRowAct: "tour-nb-row-act",
+	notarialBookRowFee: "tour-nb-row-fee",
+	notarialBookRowScSync: "tour-nb-row-sc-sync",
+	notarialBookRowNrid: "tour-nb-row-nrid",
+	notarialBookRowProjectUuid: "tour-nb-row-project-uuid",
+	notarialBookRowPassword: "tour-nb-row-password",
+	notarialBookRowNotarizedPdf: "tour-nb-row-notarized-pdf",
+	notarialBookRowSync: "tour-nb-row-sync",
+	notarialBookPagination: "tour-nb-pagination",
 } as const
 
 /** ENP application onboarding tour. Step 0 targets the real header button; 1+ use the demo overlay. */

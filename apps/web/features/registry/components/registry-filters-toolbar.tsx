@@ -8,6 +8,7 @@ import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import { REGISTRY_ACT_TYPE_LABELS, type RegistryActType } from "../lib/fixtures"
 import {
@@ -18,9 +19,17 @@ import {
 	type RegistryBookSort,
 } from "../lib/notarial-book-filters"
 
-function FilterField({ label, children }: { label: string; children: ReactNode }) {
+function FilterField({
+	label,
+	anchorId,
+	children,
+}: {
+	label: string
+	anchorId?: string
+	children: ReactNode
+}) {
 	return (
-		<div className="flex min-w-0 flex-col gap-1.5">
+		<div id={anchorId} className="flex min-w-0 flex-col gap-1.5">
 			<Label className="text-muted-foreground text-xs font-medium">{label}</Label>
 			{children}
 		</div>
@@ -71,7 +80,7 @@ export function RegistryFiltersToolbar({
 	return (
 		<div className="space-y-3 rounded-lg border p-4">
 			<div className="grid gap-3 lg:grid-cols-[minmax(12rem,1.4fr)_minmax(11rem,1fr)_minmax(9rem,0.8fr)_minmax(9rem,0.8fr)] lg:items-end">
-				<FilterField label="Search">
+				<FilterField label="Search" anchorId={tourAnchors.notarialBookSearch}>
 					<Input
 						placeholder="Doc no., entry no., document, NRID…"
 						value={search}
@@ -80,7 +89,7 @@ export function RegistryFiltersToolbar({
 					/>
 				</FilterField>
 
-				<FilterField label="Monthly book">
+				<FilterField label="Monthly book" anchorId={tourAnchors.notarialBookFilter}>
 					<Select
 						value={bookFilter}
 						onValueChange={v => onBookFilterChange(v as BookYearKey | "all")}
@@ -100,7 +109,7 @@ export function RegistryFiltersToolbar({
 					</Select>
 				</FilterField>
 
-				<FilterField label="Sort">
+				<FilterField label="Sort" anchorId={tourAnchors.notarialBookSort}>
 					<Select value={sortBy} onValueChange={v => onSortChange(v as RegistryBookSort)}>
 						<SelectTrigger className="h-9 w-full">
 							<span className="truncate text-left text-sm">{sortLabel(sortBy)}</span>
@@ -112,7 +121,7 @@ export function RegistryFiltersToolbar({
 					</Select>
 				</FilterField>
 
-				<FilterField label="Act type">
+				<FilterField label="Act type" anchorId={tourAnchors.notarialBookActType}>
 					<Select
 						value={actTypeFilter}
 						onValueChange={v => onActTypeFilterChange(v as RegistryActType | "all")}
@@ -133,7 +142,12 @@ export function RegistryFiltersToolbar({
 			</div>
 
 			<div className="flex flex-wrap gap-2 border-t pt-3">
-				<Button size="sm" variant="outline" onClick={onRecordIncomplete}>
+				<Button
+					id={tourAnchors.notarialBookRecordIncomplete}
+					size="sm"
+					variant="outline"
+					onClick={onRecordIncomplete}
+				>
 					Record incomplete act
 				</Button>
 				{pendingSyncCount > 0 ? (
@@ -142,11 +156,22 @@ export function RegistryFiltersToolbar({
 					</Button>
 				) : null}
 				<div className="flex flex-wrap gap-2 sm:ml-auto">
-					<Button size="sm" variant="outline" onClick={onExportCsv}>
+					<Button
+						id={tourAnchors.notarialBookExportCsv}
+						size="sm"
+						variant="outline"
+						onClick={onExportCsv}
+					>
 						<HugeiconsIcon icon={Csv01Icon} className="size-3.5" strokeWidth={2} />
 						Export CSV
 					</Button>
-					<Button size="sm" variant="outline" onClick={onExportPdf} disabled={exportPdfDisabled}>
+					<Button
+						id={tourAnchors.notarialBookExportPdf}
+						size="sm"
+						variant="outline"
+						onClick={onExportPdf}
+						disabled={exportPdfDisabled}
+					>
 						<HugeiconsIcon icon={Pdf01Icon} className="size-3.5" strokeWidth={2} />
 						Export PDF
 					</Button>

@@ -1264,7 +1264,13 @@ export class RegistryService {
 		}
 	}
 
-	async findAllForEnp(enpUserId: string): Promise<RegistryAct[]> {
+	/**
+	 * Heavy, self-healing maintenance run before the notarial book read: re-syncs recent executed
+	 * dates (external DocOnChain calls) and consolidates duplicate acts (DB writes). This is
+	 * best-effort — the read already hides duplicates in memory and shows stored dates — so the
+	 * notarial book endpoint runs it in the background instead of blocking every load.
+	 */
+	async runDeferredRegistryMaintenance(enpUserId: string): Promise<void> {
 		await this.refreshRecentRegistryExecutedDates(enpUserId)
 
 		const removed = await this.consolidateDuplicateRegistryActs(enpUserId)
@@ -1272,6 +1278,17 @@ export class RegistryService {
 			this.log.warn(
 				`Consolidated ${removed} duplicate registry act(s) for ENP ${enpUserId.slice(0, 8)}…`
 			)
+		}
+	}
+
+	async findAllForEnp(
+		enpUserId: string,
+		opts?: { runMaintenance?: boolean }
+	): Promise<RegistryAct[]> {
+		// The monthly-submission path needs fully-reconciled data, so maintenance runs inline there.
+		// The notarial book list passes `runMaintenance: false` and schedules it in the background.
+		if (opts?.runMaintenance ?? true) {
+			await this.runDeferredRegistryMaintenance(enpUserId)
 		}
 
 		const rows = await db
@@ -1300,16 +1317,39 @@ export class RegistryService {
 		const acts = visibleRows.map(({ row, sessionMode, appointmentPurpose }) =>
 			rowToAct(row, sessionMode ?? null, appointmentPurpose)
 		)
-		const withSignatures = await this.attachPrincipalEnbSignatures(acts)
-		const withIenAttestations = await this.attachIenNotarialAttestations(withSignatures)
-		const withLocations = await this.attachNotarizationLocations(withIenAttestations)
-		const withIdentityEvidence = await resolvePartyIdentityEvidenceForActs(
+
+		// Each enrichment step reads only base act fields (never another step's output), so they can
+		// run in parallel and be merged by index instead of in a serial chain of round-trips.
+		const [
+			withSignatures,
+			withIenAttestations,
 			withLocations,
-			this.hypervergeKycLogs
-		)
-		const withSigningModes = await this.attachSigningModes(withIdentityEvidence)
-		const withPasswords = await this.attachDocumentPasswords(withSigningModes)
-		return this.attachEnbAccessRequests(enpUserId, withPasswords)
+			withIdentityEvidence,
+			withSigningModes,
+			withPasswords,
+			withAccessRequests,
+		] = await Promise.all([
+			this.attachPrincipalEnbSignatures(acts),
+			this.attachIenNotarialAttestations(acts),
+			this.attachNotarizationLocations(acts),
+			resolvePartyIdentityEvidenceForActs(acts, this.hypervergeKycLogs),
+			this.attachSigningModes(acts),
+			this.attachDocumentPasswords(acts),
+			this.attachEnbAccessRequests(enpUserId, acts),
+		])
+
+		return acts.map((base, i) => ({
+			...base,
+			principalEnbSignatures: withSignatures[i]?.principalEnbSignatures ?? base.principalEnbSignatures,
+			ienNotarialAttestations:
+				withIenAttestations[i]?.ienNotarialAttestations ?? base.ienNotarialAttestations,
+			notarizationLocation: withLocations[i]?.notarizationLocation ?? base.notarizationLocation,
+			partyIdentityEvidence:
+				withIdentityEvidence[i]?.partyIdentityEvidence ?? base.partyIdentityEvidence,
+			signingMode: withSigningModes[i]?.signingMode ?? base.signingMode,
+			documentPassword: withPasswords[i]?.documentPassword ?? base.documentPassword,
+			enbAccessRequests: withAccessRequests[i]?.enbAccessRequests ?? base.enbAccessRequests,
+		}))
 	}
 
 	async getStatsForEnp(enpUserId: string): Promise<EnpRegistryStats> {

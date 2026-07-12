@@ -4,6 +4,7 @@ import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/core/components/ui/button"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import {
 	labelForBookYearKey,
@@ -54,7 +55,7 @@ export function MonthlyBookNavigator({
 	const nextKey = shiftBookYearKey(bookKey, 1)
 
 	return (
-		<div className="space-y-3 rounded-lg border px-4 py-3">
+		<div id={tourAnchors.notarialBookMonthlyNav} className="space-y-3 rounded-lg border px-4 py-3">
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<Button
 					type="button"
@@ -91,6 +92,7 @@ export function MonthlyBookNavigator({
 			{onSubmitBook ? (
 				<div className="flex justify-center border-t pt-3">
 					<Button
+						id={tourAnchors.notarialBookSubmit}
 						type="button"
 						size="sm"
 						variant="secondary"

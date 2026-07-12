@@ -10,6 +10,7 @@ import { ienLiveEnpSessionTour } from "@/features/guided-tours/lib/ien-live-enp-
 import { ienLiveEnpTour } from "@/features/guided-tours/lib/ien-live-enp-tour"
 import { ienLivePrincipalQuoteTour } from "@/features/guided-tours/lib/ien-live-principal-quote-tour"
 import { ienLivePrincipalRenSessionTour } from "@/features/guided-tours/lib/ien-live-principal-ren-session-tour"
+import { notarialBookTour } from "@/features/guided-tours/lib/notarial-book-tour"
 import {
 	BOOK_NOTARIZATION_TOUR,
 	CLIENT_DASHBOARD_TOUR,
@@ -19,6 +20,7 @@ import {
 	IEN_LIVE_ENP_SESSION_TOUR,
 	IEN_LIVE_ENP_TOUR,
 	IEN_LIVE_PRINCIPAL_QUOTE_TOUR,
+	NOTARIAL_BOOK_TOUR,
 	REN_LIVE_ENP_SESSION_TOUR,
 	REN_LIVE_PRINCIPAL_SESSION_TOUR,
 } from "@/features/guided-tours/lib/tour-ids"
@@ -34,6 +36,7 @@ const toursById: Record<string, Tour> = {
 	[IEN_LIVE_ENP_SESSION_TOUR]: ienLiveEnpSessionTour,
 	[REN_LIVE_ENP_SESSION_TOUR]: ienLiveEnpRenSessionTour,
 	[REN_LIVE_PRINCIPAL_SESSION_TOUR]: ienLivePrincipalRenSessionTour,
+	[NOTARIAL_BOOK_TOUR]: notarialBookTour,
 }
 
 export const guidedTours = Object.values(toursById)
