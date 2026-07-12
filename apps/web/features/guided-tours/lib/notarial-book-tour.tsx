@@ -65,8 +65,7 @@ export const notarialBookTour: Tour = {
 			side: "bottom",
 			icon: "🔎",
 			title: "Search",
-			content:
-				"Quickly find an act by document title, document number, entry number, or NRID.",
+			content: "Quickly find an act by document title, document number, entry number, or NRID.",
 			selector: `#${tourAnchors.notarialBookSearch}`,
 		},
 		{
@@ -74,7 +73,8 @@ export const notarialBookTour: Tour = {
 			side: "bottom",
 			icon: "📅",
 			title: "Monthly book filter",
-			content: "Jump straight to a specific monthly book instead of paging through them one by one.",
+			content:
+				"Jump straight to a specific monthly book instead of paging through them one by one.",
 			selector: `#${tourAnchors.notarialBookFilter}`,
 		},
 		{

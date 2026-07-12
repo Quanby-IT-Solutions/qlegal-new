@@ -1340,7 +1340,8 @@ export class RegistryService {
 
 		return acts.map((base, i) => ({
 			...base,
-			principalEnbSignatures: withSignatures[i]?.principalEnbSignatures ?? base.principalEnbSignatures,
+			principalEnbSignatures:
+				withSignatures[i]?.principalEnbSignatures ?? base.principalEnbSignatures,
 			ienNotarialAttestations:
 				withIenAttestations[i]?.ienNotarialAttestations ?? base.ienNotarialAttestations,
 			notarizationLocation: withLocations[i]?.notarizationLocation ?? base.notarizationLocation,

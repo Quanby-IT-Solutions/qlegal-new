@@ -17,11 +17,11 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import {
 	downloadLmsCertificate,
 	isLmsCertificateDownloadAvailable,
 } from "@/features/integration/lib/lms-certificate-download"
-import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
@@ -56,7 +56,7 @@ function roleDisplayLabel(role: string): string {
 
 function ReadOnlyField({ label, value, id }: { label: string; value: string; id?: string }) {
 	return (
-		<div id={id} className="space-y-1 scroll-mt-24">
+		<div id={id} className="scroll-mt-24 space-y-1">
 			<p className="text-muted-foreground text-xs font-medium">{label}</p>
 			<p className="text-sm">{value || "—"}</p>
 		</div>
@@ -253,7 +253,7 @@ export function ProfilePageContent() {
 	const accountTypeCard = (
 		<Card
 			id={tourAnchors.profileAccountType}
-			className={cn("border-border/80 shadow-sm scroll-mt-24", isEnp && "flex h-full flex-col")}
+			className={cn("border-border/80 scroll-mt-24 shadow-sm", isEnp && "flex h-full flex-col")}
 		>
 			<CardHeader className="pb-3">
 				<CardTitle className="text-base">Account type</CardTitle>
@@ -307,78 +307,78 @@ export function ProfilePageContent() {
 			{/* Personal information */}
 			<div id={tourAnchors.profilePersonal} className="scroll-mt-24">
 				<EditableCard title="Personal Information" onSave={savePersonal}>
-				{editing =>
-					editing ? (
-						<div className="grid gap-4 sm:grid-cols-3">
-							<div className="space-y-1.5">
-								<Label htmlFor="p-fn">First Name</Label>
-								<Input
-									id="p-fn"
-									value={form.firstName}
-									onChange={e => update("firstName", e.target.value)}
-								/>
-							</div>
-							<div className="space-y-1.5">
-								<Label htmlFor="p-mn">Middle Name</Label>
-								<Input
-									id="p-mn"
-									value={form.middleName}
-									onChange={e => update("middleName", e.target.value)}
-								/>
-							</div>
-							<div className="space-y-1.5">
-								<Label htmlFor="p-ln">Last Name</Label>
-								<Input
-									id="p-ln"
-									value={form.lastName}
-									onChange={e => update("lastName", e.target.value)}
-								/>
-							</div>
-							<div className="space-y-1.5">
-								<Label htmlFor="p-email">Email</Label>
-								<Input
-									id="p-email"
-									type="email"
-									value={form.email}
-									onChange={e => update("email", e.target.value)}
-								/>
-							</div>
-							<div className="space-y-1.5">
-								<Label htmlFor="p-phone">Phone</Label>
-								<Input
-									id="p-phone"
-									value={form.phone}
-									onChange={e => update("phone", e.target.value)}
-								/>
-							</div>
-							{showPersonalAddress ? (
-								<div className="space-y-1.5 sm:col-span-3">
-									<Label htmlFor="p-address">Address</Label>
-									<Textarea
-										id="p-address"
-										rows={2}
-										value={form.residentialAddress}
-										onChange={e => update("residentialAddress", e.target.value)}
-										placeholder="Street, barangay, city, province"
+					{editing =>
+						editing ? (
+							<div className="grid gap-4 sm:grid-cols-3">
+								<div className="space-y-1.5">
+									<Label htmlFor="p-fn">First Name</Label>
+									<Input
+										id="p-fn"
+										value={form.firstName}
+										onChange={e => update("firstName", e.target.value)}
 									/>
 								</div>
-							) : null}
-						</div>
-					) : (
-						<div className="grid gap-4 sm:grid-cols-3">
-							<ReadOnlyField label="First Name" value={form.firstName} />
-							<ReadOnlyField label="Middle Name" value={form.middleName} />
-							<ReadOnlyField label="Last Name" value={form.lastName} />
-							<ReadOnlyField label="Email" value={form.email} />
-							<ReadOnlyField label="Phone" value={form.phone} />
-							{showPersonalAddress ? (
-								<div className="sm:col-span-3">
-									<ReadOnlyField label="Address" value={form.residentialAddress} />
+								<div className="space-y-1.5">
+									<Label htmlFor="p-mn">Middle Name</Label>
+									<Input
+										id="p-mn"
+										value={form.middleName}
+										onChange={e => update("middleName", e.target.value)}
+									/>
 								</div>
-							) : null}
-						</div>
-					)
-				}
+								<div className="space-y-1.5">
+									<Label htmlFor="p-ln">Last Name</Label>
+									<Input
+										id="p-ln"
+										value={form.lastName}
+										onChange={e => update("lastName", e.target.value)}
+									/>
+								</div>
+								<div className="space-y-1.5">
+									<Label htmlFor="p-email">Email</Label>
+									<Input
+										id="p-email"
+										type="email"
+										value={form.email}
+										onChange={e => update("email", e.target.value)}
+									/>
+								</div>
+								<div className="space-y-1.5">
+									<Label htmlFor="p-phone">Phone</Label>
+									<Input
+										id="p-phone"
+										value={form.phone}
+										onChange={e => update("phone", e.target.value)}
+									/>
+								</div>
+								{showPersonalAddress ? (
+									<div className="space-y-1.5 sm:col-span-3">
+										<Label htmlFor="p-address">Address</Label>
+										<Textarea
+											id="p-address"
+											rows={2}
+											value={form.residentialAddress}
+											onChange={e => update("residentialAddress", e.target.value)}
+											placeholder="Street, barangay, city, province"
+										/>
+									</div>
+								) : null}
+							</div>
+						) : (
+							<div className="grid gap-4 sm:grid-cols-3">
+								<ReadOnlyField label="First Name" value={form.firstName} />
+								<ReadOnlyField label="Middle Name" value={form.middleName} />
+								<ReadOnlyField label="Last Name" value={form.lastName} />
+								<ReadOnlyField label="Email" value={form.email} />
+								<ReadOnlyField label="Phone" value={form.phone} />
+								{showPersonalAddress ? (
+									<div className="sm:col-span-3">
+										<ReadOnlyField label="Address" value={form.residentialAddress} />
+									</div>
+								) : null}
+							</div>
+						)
+					}
 				</EditableCard>
 			</div>
 
