@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { HelpCircleFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -16,8 +17,10 @@ export function EnpAppointmentsGuidesMenu({
 	onIenSessionStart?: () => void
 	onRenSessionStart?: () => void
 }) {
+	const [open, setOpen] = useState(false)
+
 	return (
-		<HoverCard>
+		<HoverCard open={open} onOpenChange={setOpen}>
 			<HoverCardTrigger
 				delay={80}
 				closeDelay={150}
@@ -31,6 +34,7 @@ export function EnpAppointmentsGuidesMenu({
 			<HoverCardContent
 				align="end"
 				className="flex w-60 flex-col gap-1.5 [&_button]:w-full [&_button]:justify-start"
+				onClick={() => setOpen(false)}
 			>
 				<StartIenLiveEnpTourButton />
 				<StartIenSessionTourButton onStart={onIenSessionStart} />

@@ -1,6 +1,7 @@
 import type { Tour } from "nextstepjs"
 
 import { ENP_PROFILE_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { tourIcon } from "@/features/guided-tours/lib/tour-step-icons"
 
 const sectionStepOptions = {
 	pointerPadding: 8,
@@ -20,7 +21,7 @@ export const enpProfileTour: Tour = {
 	steps: [
 		{
 			...sectionStepOptions,
-			icon: "🪪",
+			icon: tourIcon.license,
 			title: "Account type",
 			content:
 				"Confirms your role on the platform. As an Electronic Notary Public (ENP) you get access to appointments, your notarial book, and document signing.",
@@ -28,7 +29,7 @@ export const enpProfileTour: Tour = {
 		},
 		{
 			...sectionStepOptions,
-			icon: "✅",
+			icon: tourIcon.verified,
 			title: "Identity verification (KYC)",
 			content:
 				"Your identity is verified through HyperVerge. This status and the government ID expiration date are pulled from your verified ID — re-verify if your physical ID no longer matches.",
@@ -36,7 +37,7 @@ export const enpProfileTour: Tour = {
 		},
 		{
 			...sectionStepOptions,
-			icon: "👤",
+			icon: tourIcon.user,
 			title: "Personal Information",
 			content:
 				"Your name, contact details, and address. Use Edit to keep these current — they help clients and the platform reach you.",
@@ -44,7 +45,7 @@ export const enpProfileTour: Tour = {
 		},
 		{
 			...fieldStepOptions,
-			icon: "📜",
+			icon: tourIcon.document,
 			title: "Notarial Credentials — Roll of Attorneys no.",
 			content:
 				"These official credentials appear on your electronic notarial seal and are sent to DocOnChain for every signing project. We'll go through each one. First: your Supreme Court Roll of Attorneys number, assigned when you were admitted to the Philippine Bar.",
@@ -52,14 +53,14 @@ export const enpProfileTour: Tour = {
 		},
 		{
 			...fieldStepOptions,
-			icon: "📅",
+			icon: tourIcon.calendar,
 			title: "Roll date",
 			content: "The date you were admitted to the Bar and signed the Roll of Attorneys.",
 			selector: `#${tourAnchors.profileNcRollDate}`,
 		},
 		{
 			...fieldStepOptions,
-			icon: "🔢",
+			icon: tourIcon.number,
 			title: "NPN",
 			content:
 				"Your Notary Public Number issued by the Supreme Court — it identifies your notarial commission.",
@@ -67,7 +68,7 @@ export const enpProfileTour: Tour = {
 		},
 		{
 			...fieldStepOptions,
-			icon: "⏳",
+			icon: tourIcon.pending,
 			title: "Commission valid until",
 			content:
 				"The expiry date of your current notarial commission. Notarial acts are only valid while your commission is active.",
@@ -75,42 +76,42 @@ export const enpProfileTour: Tour = {
 		},
 		{
 			...fieldStepOptions,
-			icon: "🧾",
+			icon: tourIcon.receipt,
 			title: "PTR no.",
 			content: "Your Professional Tax Receipt number for the current year.",
 			selector: `#${tourAnchors.profileNcPtr}`,
 		},
 		{
 			...fieldStepOptions,
-			icon: "📍",
+			icon: tourIcon.location,
 			title: "PTR place",
 			content: "The city or municipality where your Professional Tax Receipt was issued.",
 			selector: `#${tourAnchors.profileNcPtrPlace}`,
 		},
 		{
 			...fieldStepOptions,
-			icon: "🗓️",
+			icon: tourIcon.calendarDate,
 			title: "PTR date",
 			content: "The date your Professional Tax Receipt was issued.",
 			selector: `#${tourAnchors.profileNcPtrDate}`,
 		},
 		{
 			...fieldStepOptions,
-			icon: "🏛️",
+			icon: tourIcon.institution,
 			title: "IBP membership no.",
 			content: "Your Integrated Bar of the Philippines membership number.",
 			selector: `#${tourAnchors.profileNcIbp}`,
 		},
 		{
 			...fieldStepOptions,
-			icon: "📆",
+			icon: tourIcon.calendarDate,
 			title: "IBP date",
 			content: "The date of your IBP dues payment or membership for the applicable year.",
 			selector: `#${tourAnchors.profileNcIbpDate}`,
 		},
 		{
 			...fieldStepOptions,
-			icon: "📚",
+			icon: tourIcon.books,
 			title: "MCLE compliance note",
 			content:
 				"Your Mandatory Continuing Legal Education status — e.g. the compliance period covered or an exemption note.",
@@ -118,21 +119,21 @@ export const enpProfileTour: Tour = {
 		},
 		{
 			...fieldStepOptions,
-			icon: "🔖",
+			icon: tourIcon.bookmark,
 			title: "MCLE compliance no.",
 			content: "Your MCLE certificate of compliance number.",
 			selector: `#${tourAnchors.profileNcMcle}`,
 		},
 		{
 			...fieldStepOptions,
-			icon: "🗒️",
+			icon: tourIcon.notes,
 			title: "MCLE date",
 			content: "The date of your MCLE compliance.",
 			selector: `#${tourAnchors.profileNcMcleDate}`,
 		},
 		{
 			...fieldStepOptions,
-			icon: "🏢",
+			icon: tourIcon.building,
 			title: "Business / notary address",
 			content:
 				"The official address of your notarial office — this appears on your notarial acts and seal.",
@@ -140,7 +141,7 @@ export const enpProfileTour: Tour = {
 		},
 		{
 			...fieldStepOptions,
-			icon: "🗺️",
+			icon: tourIcon.map,
 			title: "Commission area",
 			content:
 				"The territorial jurisdiction where you are commissioned to perform notarial acts (e.g. a specific city or province).",
@@ -148,7 +149,7 @@ export const enpProfileTour: Tour = {
 		},
 		{
 			...sectionStepOptions,
-			icon: "💳",
+			icon: tourIcon.creditCard,
 			title: "Document types & fees",
 			content:
 				"Define the notarial document types you offer and their prices. Clients pick from these when booking — types without a price can't be booked. Use “Add type” to create more.",

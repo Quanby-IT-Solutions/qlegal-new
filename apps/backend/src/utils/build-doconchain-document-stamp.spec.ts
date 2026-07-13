@@ -158,7 +158,18 @@ describe("DocOnChain seal date formatting", () => {
 				mcleDate: new Date("2025-09-30T12:00:00.000Z"),
 				notaryAddress: "Uranus St Dreamland, Mandaluyong City",
 			},
-			{ sessionMode: "in_person", layout: "presigned", publicAppUrl: "https://qlegal.example.com" }
+			{
+				sessionMode: "in_person",
+				layout: "presigned",
+				publicAppUrl: "https://qlegal.example.com",
+				entryNumber: "561-001-04-2026",
+				notarialBook: {
+					docNo: "1",
+					pageNo: "1",
+					bookNo: "561",
+					seriesOf: "2026",
+				},
+			}
 		)
 		const stamp = JSON.parse(json) as {
 			seal: { enp_name: string; enp_role_number: string }
@@ -189,6 +200,12 @@ describe("DocOnChain seal date formatting", () => {
 		expect(stamp.notary_info.MCLE_no_date_until).toBe("12/30/2026")
 		expect(stamp.notary_info.MCLE_no_period).toBe("Valid until 12/30/2026")
 		expect(stamp.notary_info.mode_of_notarization).toBe("IEN")
+		expect(stamp.notary_info.doc_no).toBe("1")
+		expect(stamp.notary_info.page_no).toBe("1")
+		expect(stamp.notary_info.book_no).toBe("561")
+		expect(stamp.notary_info.series_of).toBe("2026")
+		expect(stamp.notary_info.entry_number).toBe("561-001-04-2026")
+		expect(stamp.notary_info.notarial_entry_number).toBe("561-001-04-2026")
 		expect(stamp.notary_info.quanby_url).toBe(
 			buildDoconchainCommissionStatusUrl({
 				publicAppUrl: "https://qlegal.example.com",

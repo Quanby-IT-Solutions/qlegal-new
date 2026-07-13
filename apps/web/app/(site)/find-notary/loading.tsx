@@ -1,14 +1,14 @@
 import { PageHeader } from "@/core/components/page-header"
-import { LoadingState } from "@/core/components/shared-states"
+import { BookNotarizationSkeleton } from "@/features/notary-directory/components/book-notarization-skeleton"
 
 export default function FindNotaryLoading() {
 	return (
 		<div className="space-y-6">
 			<PageHeader
 				title="Book Notarization"
-				description="Search for electronic notary publics near you or available for remote sessions."
+				description="Upload documents for notarization or search for an electronic notary public. Choose remote (REN) or in-person (IEN) review — your notary validates the document and either sends a quote for a video session or approves it for QuickSign."
 			/>
-			<LoadingState message="Loading notary directory…" />
+			<BookNotarizationSkeleton />
 		</div>
 	)
 }

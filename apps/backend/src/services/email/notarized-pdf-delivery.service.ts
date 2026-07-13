@@ -104,6 +104,7 @@ export class NotarizedPdfDeliveryService {
 				enpUserId: quicksignProjects.enpUserId,
 				title: quicksignProjects.title,
 				status: quicksignProjects.status,
+				signingMode: quicksignProjects.signingMode,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 				appointmentId: quicksignProjects.appointmentId,
 				documentFileObjectId: quicksignProjects.documentFileObjectId,
@@ -115,7 +116,12 @@ export class NotarizedPdfDeliveryService {
 			.limit(1)
 
 		if (!row?.doconchainProjectUuid?.trim()) return "abort"
-		if (row.notarizedPdfEmailedAt) return "done"
+		if (row.notarizedPdfEmailedAt) {
+			// PDF emails already sent (possibly before the Quanby Legal DM feature existed, or in a
+			// prior run). Ensure the password DM is posted idempotently so REN/IEN threads aren't missed.
+			await this.postDocumentPasswordDm(row)
+			return "done"
+		}
 
 		const projectUuid = row.doconchainProjectUuid.trim()
 		const enp = await this.loadEnpRow(row.enpUserId)
@@ -128,6 +134,10 @@ export class NotarizedPdfDeliveryService {
 			opts.checkDoconchainStatus
 		)
 		if (!signingComplete) return "retry"
+
+		// Post the Quanby Legal password DM as soon as signing is complete — independent of the
+		// sealed-PDF fetch below (which can lag for REN live meetings). Idempotent via content dedupe.
+		await this.postDocumentPasswordDm(row)
 
 		const recipients = await this.resolveDeliveryRecipients(row, enp.email)
 		const passwordRecipients = uniqueRecipientEmails([enp.email, ...recipients.principals])
@@ -184,28 +194,6 @@ export class NotarizedPdfDeliveryService {
 				} catch (e) {
 					const msg = e instanceof Error ? e.message : String(e)
 					this.log.warn(`Document password email failed for ${to}: ${msg.slice(0, 200)}`)
-				}
-			}
-
-			const principalUserId = await this.resolvePrincipalUserId(row)
-			if (principalUserId) {
-				try {
-					const posted = await this.messages.postDocumentPasswordSystemMessage({
-						enpUserId: row.enpUserId,
-						principalUserId,
-						documentTitle: row.title,
-						documentPassword,
-					})
-					if (posted) {
-						this.log.log(
-							`Document password posted to Messages for project ${projectId} (ENP + principal)`
-						)
-					}
-				} catch (e) {
-					const msg = e instanceof Error ? e.message : String(e)
-					this.log.warn(
-						`Document password Messages post failed for project ${projectId}: ${msg.slice(0, 200)}`
-					)
 				}
 			}
 		}
@@ -374,6 +362,56 @@ export class NotarizedPdfDeliveryService {
 		}
 
 		return { principals: [...principals.values()], witnesses: [...witnesses.values()] }
+	}
+
+	/** Idempotently post the Quanby Legal password DM (ENP + principal threads) for a project. */
+	private async postDocumentPasswordDm(row: {
+		id: string
+		enpUserId: string
+		title: string
+		signingMode: string
+		appointmentId: string | null
+		documentFileObjectId: string
+		documentPassword: string | null
+	}): Promise<void> {
+		const documentPassword = row.documentPassword?.trim()
+		if (!documentPassword) return
+
+		try {
+			const principalUserId = await this.resolvePrincipalUserId(row)
+			const notarizationMode = await this.resolveNotarizationMode(row)
+			const posted = await this.messages.postDocumentPasswordSystemMessage({
+				enpUserId: row.enpUserId,
+				principalUserId,
+				documentTitle: row.title,
+				documentPassword,
+				notarizationMode,
+				isPreSigned: row.signingMode === "pre_signed",
+			})
+			if (posted) {
+				this.log.log(
+					`Document password posted to Messages for project ${row.id} (ENP + principal, ${notarizationMode ?? "IEN"})`
+				)
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(
+				`Document password Messages post failed for project ${row.id}: ${msg.slice(0, 200)}`
+			)
+		}
+	}
+
+	/** REN when the linked appointment is remote/hybrid; otherwise IEN (in-person / standalone). */
+	private async resolveNotarizationMode(row: {
+		appointmentId: string | null
+	}): Promise<"REN" | "IEN"> {
+		if (!row.appointmentId) return "IEN"
+		const [appt] = await db
+			.select({ sessionMode: appointments.sessionMode })
+			.from(appointments)
+			.where(eq(appointments.id, row.appointmentId))
+			.limit(1)
+		return appt?.sessionMode === "in_person" ? "IEN" : "REN"
 	}
 
 	private async resolvePrincipalUserId(row: {

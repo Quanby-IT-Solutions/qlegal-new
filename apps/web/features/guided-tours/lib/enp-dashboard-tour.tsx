@@ -1,6 +1,7 @@
 import type { Tour } from "nextstepjs"
 
 import { ENP_DASHBOARD_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { tourIcon } from "@/features/guided-tours/lib/tour-step-icons"
 
 const navStepOptions = {
 	pointerPadding: 6,
@@ -14,7 +15,7 @@ export const enpDashboardTour: Tour = {
 	steps: [
 		{
 			...navStepOptions,
-			icon: "🏠",
+			icon: tourIcon.home,
 			title: "Dashboard",
 			content:
 				"Your ENP home base. Track certification, KYC, and Supreme Court commission status, plus shortcuts to appointments and QuickSign at a glance.",
@@ -22,7 +23,7 @@ export const enpDashboardTour: Tour = {
 		},
 		{
 			...navStepOptions,
-			icon: "📅",
+			icon: tourIcon.calendar,
 			title: "Appointments",
 			content:
 				"Manage and conduct your notarization sessions. Review client requests, send quotes, then start or join the in-person (IEN) or remote (REN) meeting.",
@@ -30,7 +31,7 @@ export const enpDashboardTour: Tour = {
 		},
 		{
 			...navStepOptions,
-			icon: "🎥",
+			icon: tourIcon.video,
 			title: "Recordings",
 			content:
 				"Access the recorded video of the remote online notarization sessions you performed, retained securely as part of the legal record.",
@@ -38,7 +39,7 @@ export const enpDashboardTour: Tour = {
 		},
 		{
 			...navStepOptions,
-			icon: "📖",
+			icon: tourIcon.book,
 			title: "Notarial Book",
 			content:
 				"Your Electronic Notarial Book (ENB) — the official register of every notarial act you perform, with entries and signatures kept for the record.",
@@ -46,7 +47,7 @@ export const enpDashboardTour: Tour = {
 		},
 		{
 			...navStepOptions,
-			icon: "🗝️",
+			icon: tourIcon.key,
 			title: "ENB Access",
 			content:
 				"Review and respond to client requests to access their notarial book entries. Grant or deny access and keep an audit trail of every request.",
@@ -54,7 +55,7 @@ export const enpDashboardTour: Tour = {
 		},
 		{
 			...navStepOptions,
-			icon: "📝",
+			icon: tourIcon.note,
 			title: "Legal Templates",
 			content:
 				"Browse ready-made legal document templates you can share with clients or use to speed up preparing documents for notarization.",
@@ -62,7 +63,7 @@ export const enpDashboardTour: Tour = {
 		},
 		{
 			...navStepOptions,
-			icon: "💬",
+			icon: tourIcon.chat,
 			title: "Messages",
 			content:
 				"Chat directly with clients to clarify documents and coordinate sessions. Unread messages show a badge on this item.",
@@ -70,7 +71,7 @@ export const enpDashboardTour: Tour = {
 		},
 		{
 			...navStepOptions,
-			icon: "✨",
+			icon: tourIcon.sparkles,
 			title: "Contract Copilot",
 			content:
 				"Use the AI assistant to review, summarize, and draft contracts quickly before you notarize them — all in plain language.",

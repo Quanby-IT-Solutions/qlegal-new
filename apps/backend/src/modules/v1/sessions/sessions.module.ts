@@ -11,6 +11,7 @@ import { ContentFilterModule } from "@/common/content-filter/content-filter.modu
 
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
+import { LivekitUsageModule } from "../livekit-usage/livekit-usage.module"
 import { RegistryModule } from "../registry/registry.module"
 import { LocationVerificationController } from "./location-verification.controller"
 import { LocationVerificationService } from "./location-verification.service"
@@ -34,6 +35,7 @@ import { SessionsService } from "./sessions.service"
 		forwardRef(() => require("../appointments/appointments.module").AppointmentsModule),
 		forwardRef(() => require("../quicksign/quicksign.module").QuicksignModule),
 		RegistryModule,
+		LivekitUsageModule,
 	],
 	controllers: [
 		SessionsController,
