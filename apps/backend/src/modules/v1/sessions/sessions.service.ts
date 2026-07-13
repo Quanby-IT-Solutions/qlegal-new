@@ -41,6 +41,7 @@ import { AppointmentsService } from "../appointments/appointments.service"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { EventsService } from "../events/events.service"
+import { LivekitUsageService } from "../livekit-usage/livekit-usage.service"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
 
 function sha256Hex(value: string): string {
@@ -68,6 +69,7 @@ export class SessionsService {
 		private readonly egress: LiveKitEgressService,
 		private readonly events: EventsService,
 		private readonly contentFilter: ContentFilterService,
+		private readonly livekitUsage: LivekitUsageService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		@Inject(forwardRef(() => AppointmentsService))
 		private readonly appointments: AppointmentsService
@@ -181,6 +183,13 @@ export class SessionsService {
 				senderRole: "enp",
 				senderDisplayName: "Electronic Notary Public",
 			})
+		}
+
+		try {
+			await this.livekitUsage.finalizeRoomUsage(room.id, now)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`LiveKit usage finalize failed for room ${room.id}: ${msg}`)
 		}
 	}
 

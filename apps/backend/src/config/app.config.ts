@@ -15,6 +15,10 @@ function configureBodyParser(app: INestApplication): void {
 	const httpAdapter = app.getHttpAdapter()
 	httpAdapter.use(
 		express.json({
+			// Include `application/*+json` so webhook payloads (e.g. LiveKit sends
+			// `application/webhook+json`) are parsed and their raw bytes captured for
+			// signature verification. Default express.json only matches `application/json`.
+			type: ["application/json", "application/*+json"],
 			verify: (req: Request, _res, buf: Buffer) => {
 				req.rawBody = buf
 			},

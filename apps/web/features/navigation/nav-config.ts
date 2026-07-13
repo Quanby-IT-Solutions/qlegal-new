@@ -56,6 +56,7 @@ export const adminNavItems: NavItem[] = [
 	{ label: "Compliance", href: "/admin/sc-sync-monitor" as Route },
 	{ label: "Compliance Audit", shortLabel: "Audit", href: "/compliance" as Route },
 	{ label: "Reports", href: "/admin/payments" as Route },
+	{ label: "Session usage", shortLabel: "Sessions", href: "/admin/session-usage" as Route },
 ]
 
 export const witnessNavItems: NavItem[] = [
