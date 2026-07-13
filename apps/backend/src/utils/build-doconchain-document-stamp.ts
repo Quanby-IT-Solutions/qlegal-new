@@ -373,6 +373,10 @@ function buildPresignedNotaryInfo(
 		MCLE_no_date_valid: args.mcle.MCLE_no_date_valid,
 		MCLE_no_date_until: args.mcle.MCLE_no_date_until,
 		mode_of_notarization: args.mode,
+		doc_no: str(args.notarialBook?.docNo),
+		page_no: str(args.notarialBook?.pageNo),
+		book_no: str(args.notarialBook?.bookNo),
+		series_of: str(args.notarialBook?.seriesOf),
 		entry_number: args.entryNumber,
 		notarial_entry_number: args.entryNumber,
 		quanby_url:

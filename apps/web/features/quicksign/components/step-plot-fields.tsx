@@ -352,7 +352,7 @@ export function StepPlotFields({
 							isPreSignedReview={isPreSignedReview}
 							onAllLinksSentChange={setAllLinksSent}
 						/>
-					) : (
+					) : needsInitiate ? null : (
 						<>
 							<p className="text-muted-foreground text-xs leading-relaxed">
 								{ienFromReview && signingMode === "live"
