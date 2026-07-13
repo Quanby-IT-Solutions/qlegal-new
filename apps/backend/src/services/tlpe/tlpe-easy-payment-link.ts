@@ -2,7 +2,7 @@ import { env } from "@/config/env.config"
 
 import type { TlpeCustomerInput } from "./tlpe-customer-mapper"
 import { buildTlpeEasyPaymentLinkBody } from "./tlpe-payload"
-import { tlpeAuthorizationHeader, tlpePaymentLinkUrl } from "./tlpe.client"
+import { TLPE_REQUEST_TIMEOUT_MS, tlpeAuthorizationHeader, tlpePaymentLinkUrl } from "./tlpe.client"
 
 export interface CreateEasyPaymentLinkInput {
 	amountPhp: number
@@ -60,11 +60,20 @@ export async function createEasyPaymentLink(
 		payment.convenienceFixedFee = String(Math.floor(input.convenienceFixedFeePhp))
 	}
 
-	const response = await fetch(paymentLinkUrl, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(body),
-	})
+	let response: Response
+	try {
+		response = await fetch(paymentLinkUrl, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(body),
+			signal: AbortSignal.timeout(TLPE_REQUEST_TIMEOUT_MS),
+		})
+	} catch (e) {
+		if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) {
+			throw new Error(`TLPE Easy Payment Link request timed out after ${TLPE_REQUEST_TIMEOUT_MS}ms`)
+		}
+		throw e
+	}
 
 	if (!response.ok) {
 		const errorText = await response.text()

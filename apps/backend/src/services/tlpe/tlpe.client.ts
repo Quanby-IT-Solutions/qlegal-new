@@ -47,20 +47,37 @@ export function tlpeSecret(): string {
 	return secret
 }
 
+/**
+ * Hard cap on any TLPE HTTP call. Without this, a stalled /sync or /checkout
+ * request hangs forever and — because the payment layer dedups in-flight sync
+ * promises — permanently wedges reconciliation, leaving a paid intent stuck in
+ * "processing".
+ */
+export const TLPE_REQUEST_TIMEOUT_MS = 20_000
+
 export async function tlpeRequest<T>(
 	path: string,
 	options: RequestInit & { body?: string } = {}
 ): Promise<T> {
 	const base = tlpeApiBaseUrl()
 	const url = path.startsWith("http") ? path : `${base}${path.startsWith("/") ? path : `/${path}`}`
-	const response = await fetch(url, {
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			"Authorization": tlpeAuthorizationHeader(),
-			...(options.headers as Record<string, string> | undefined),
-		},
-	})
+	let response: Response
+	try {
+		response = await fetch(url, {
+			...options,
+			signal: options.signal ?? AbortSignal.timeout(TLPE_REQUEST_TIMEOUT_MS),
+			headers: {
+				"Content-Type": "application/json",
+				"Authorization": tlpeAuthorizationHeader(),
+				...(options.headers as Record<string, string> | undefined),
+			},
+		})
+	} catch (e) {
+		if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) {
+			throw new Error(`TLPE request timed out after ${TLPE_REQUEST_TIMEOUT_MS}ms on ${path}`)
+		}
+		throw e
+	}
 
 	if (!response.ok) {
 		const errorText = await response.text()
