@@ -24,7 +24,7 @@ export function StartIenLiveEnpTourButton() {
 			}}
 		>
 			<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
-			Guide
+			Review &amp; quote guide
 		</Button>
 	)
 }

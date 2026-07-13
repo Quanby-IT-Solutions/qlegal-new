@@ -32,8 +32,20 @@ vi.mock("@/features/guided-tours/components/book-notarization-tour-launcher", ()
 	BookNotarizationTourLauncher: () => null,
 }))
 
+vi.mock("@/features/guided-tours/components/client-dashboard-tour-launcher", () => ({
+	ClientDashboardTourLauncher: () => null,
+}))
+
+vi.mock("@/features/guided-tours/components/enp-dashboard-tour-launcher", () => ({
+	EnpDashboardTourLauncher: () => null,
+}))
+
 vi.mock("@/features/guided-tours/components/ien-live-enp-tour-launcher", () => ({
 	IenLiveEnpTourLauncher: () => null,
+}))
+
+vi.mock("@/features/guided-tours/components/notarial-book-tour-launcher", () => ({
+	NotarialBookTourLauncher: () => null,
 }))
 
 vi.mock("motion/react", async () => {
@@ -195,10 +207,7 @@ describe("SiteNav account controls", () => {
 		const user = userEvent.setup()
 		renderSiteNav(profile())
 
-		expect(screen.getByRole("link", { name: /apply as enp/i })).toHaveAttribute(
-			"href",
-			"/enp-commission-application"
-		)
+		expect(screen.getByRole("button", { name: /apply as enp/i })).toBeInTheDocument()
 
 		await user.click(screen.getByRole("button", { name: /open account menu/i }))
 
@@ -224,6 +233,6 @@ describe("SiteNav account controls", () => {
 		renderSiteNav(profile({ role: "enp" }))
 
 		expect(screen.getByText("ENP Certified")).toBeInTheDocument()
-		expect(screen.queryByRole("link", { name: /apply as enp/i })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /apply as enp/i })).not.toBeInTheDocument()
 	})
 })

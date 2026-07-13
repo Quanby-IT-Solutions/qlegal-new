@@ -6,6 +6,7 @@ import { useNextStep } from "nextstepjs"
 
 import {
 	registerSessionDemoHandlers,
+	syncEnpApplyDemoTourStep,
 	syncEnpDemoTourStep,
 	syncPrincipalDemoTourStep,
 	syncRenPrincipalSessionDemoTourStep,
@@ -13,6 +14,7 @@ import {
 	syncSessionDemoTourStep,
 } from "@/features/guided-tours/lib/ien-live-demo-bridge"
 import {
+	ENP_APPLY_TOUR,
 	IEN_LIVE_ENP_SESSION_TOUR,
 	IEN_LIVE_ENP_TOUR,
 	IEN_LIVE_PRINCIPAL_QUOTE_TOUR,
@@ -53,6 +55,10 @@ export function IenLiveDemoOrchestrator() {
 
 		if (currentTour === REN_LIVE_PRINCIPAL_SESSION_TOUR) {
 			syncRenPrincipalSessionDemoTourStep(currentStep)
+		}
+
+		if (currentTour === ENP_APPLY_TOUR) {
+			syncEnpApplyDemoTourStep(currentStep)
 		}
 	}, [currentTour, currentStep, isNextStepVisible])
 

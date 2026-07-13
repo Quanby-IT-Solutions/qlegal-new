@@ -17,6 +17,7 @@ import {
 } from "@/core/components/ui/card"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { CancelEnpOnboardingButton } from "@/features/onboarding/components/cancel-enp-onboarding-button"
 import { CertificationCourseStep } from "@/features/onboarding/components/certification-course-step"
 import { EnpCertExamStep } from "@/features/onboarding/components/enp-cert-exam-step"
 import { EnpProfessionalProfileStep } from "@/features/onboarding/components/enp-professional-profile-step"
@@ -70,6 +71,14 @@ function OnboardingFrame({
 				<HorizontalStepper steps={steps} currentIndex={currentIndex} className="px-1 sm:px-4" />
 			</div>
 			{children}
+			{profile.onboardingStep === "professional_profile" ? null : (
+				<div className="flex justify-center pt-2">
+					<CancelEnpOnboardingButton
+						variant="ghost"
+						className="text-muted-foreground hover:text-foreground"
+					/>
+				</div>
+			)}
 		</div>
 	)
 }

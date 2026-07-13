@@ -64,6 +64,8 @@ let renSessionDemoActive = false
 let renSessionDemoStep = 0
 let renPrincipalSessionDemoActive = false
 let renPrincipalSessionDemoStep = 0
+let enpApplyDemoActive = false
+let enpApplyDemoStep = 0
 
 function notifyListeners() {
 	listeners.forEach(listener => listener())
@@ -75,7 +77,7 @@ export function subscribeIenLiveDemo(listener: () => void) {
 }
 
 export function getIenLiveDemoSnapshot() {
-	return `${enpDemoActive}:${principalDemoActive}:${sessionDemoActive}:${enpPhase}:${principalPhase}:${sessionDemoPhase}:${sessionDemoOnQuicksign}:${enpSendQuoteOpen}:${principalReviewOpen}:${principalPaymentOpen}:${renSessionDemoActive}:${renSessionDemoStep}:${renPrincipalSessionDemoActive}:${renPrincipalSessionDemoStep}`
+	return `${enpDemoActive}:${principalDemoActive}:${sessionDemoActive}:${enpPhase}:${principalPhase}:${sessionDemoPhase}:${sessionDemoOnQuicksign}:${enpSendQuoteOpen}:${principalReviewOpen}:${principalPaymentOpen}:${renSessionDemoActive}:${renSessionDemoStep}:${renPrincipalSessionDemoActive}:${renPrincipalSessionDemoStep}:${enpApplyDemoActive}:${enpApplyDemoStep}`
 }
 
 export function registerEnpIenDemoHandlers(next: EnpDemoHandlers) {
@@ -335,6 +337,32 @@ export function syncRenPrincipalSessionDemoTourStep(stepIndex: number) {
 export function resetRenPrincipalSessionDemo() {
 	renPrincipalSessionDemoActive = false
 	renPrincipalSessionDemoStep = 0
+	notifyListeners()
+}
+
+export function setEnpApplyDemoActive(active: boolean) {
+	enpApplyDemoActive = active
+	enpApplyDemoStep = 0
+	notifyListeners()
+}
+
+export function isEnpApplyDemoActive() {
+	return enpApplyDemoActive
+}
+
+export function getEnpApplyDemoStep() {
+	return enpApplyDemoStep
+}
+
+export function syncEnpApplyDemoTourStep(stepIndex: number) {
+	if (!enpApplyDemoActive) return
+	enpApplyDemoStep = stepIndex
+	notifyListeners()
+}
+
+export function resetEnpApplyDemo() {
+	enpApplyDemoActive = false
+	enpApplyDemoStep = 0
 	notifyListeners()
 }
 

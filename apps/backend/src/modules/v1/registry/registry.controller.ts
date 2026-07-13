@@ -1,4 +1,4 @@
-import { Controller, Req } from "@nestjs/common"
+import { Controller, Logger, Req } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
@@ -61,6 +61,41 @@ export class RegistryController {
 		private readonly enbAccessPayments: EnbAccessPaymentService
 	) {}
 
+	private readonly log = new Logger(RegistryController.name)
+	/** Per-ENP throttle for best-effort notarial book maintenance so it runs at most once per window. */
+	private static readonly MAINTENANCE_THROTTLE_MS = 30_000
+	private readonly maintenanceLastRunByEnp = new Map<string, number>()
+	private readonly maintenanceInFlight = new Set<string>()
+
+	/**
+	 * Runs the best-effort, self-healing maintenance (IEN QuickSign repair, executed-date refresh,
+	 * duplicate consolidation) in the background so it never blocks the notarial book read. Primary
+	 * notarial-book population still happens on meeting/QuickSign completion and via the awaited
+	 * `repopulateLatestEndedMeetingIfMissing`, so throttling this catch-up work is safe. Throttled
+	 * and de-duplicated per ENP to avoid stacking expensive external syncs on rapid navigations.
+	 */
+	private scheduleRegistryMaintenance(enpUserId: string) {
+		if (this.maintenanceInFlight.has(enpUserId)) return
+		const last = this.maintenanceLastRunByEnp.get(enpUserId) ?? 0
+		if (Date.now() - last < RegistryController.MAINTENANCE_THROTTLE_MS) return
+
+		this.maintenanceInFlight.add(enpUserId)
+		this.maintenanceLastRunByEnp.set(enpUserId, Date.now())
+
+		void (async () => {
+			try {
+				await this.appointments.repairCompletedIenQuicksignAppointmentsForEnp(enpUserId)
+			} catch (e) {
+				this.log.debug(`IEN QuickSign repair skipped: ${e instanceof Error ? e.message : e}`)
+			}
+			try {
+				await this.service.runDeferredRegistryMaintenance(enpUserId)
+			} catch (e) {
+				this.log.debug(`Registry maintenance skipped: ${e instanceof Error ? e.message : e}`)
+			}
+		})().finally(() => this.maintenanceInFlight.delete(enpUserId))
+	}
+
 	@Implement(v1.registry.list)
 	async list(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.list).handler(async ({ context }) => {
@@ -69,16 +104,17 @@ export class RegistryController {
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "Registry Acts")
 			try {
+				// Cheap and self-guarding (no-op unless the most recent ended meeting lacks an act),
+				// so it stays inline to guarantee the just-finished session shows immediately.
 				await this.service.repopulateLatestEndedMeetingIfMissing(enpUserId)
 			} catch {
 				/* best-effort: latest ended meeting may have been missed at end-session */
 			}
-			try {
-				await this.appointments.repairCompletedIenQuicksignAppointmentsForEnp(enpUserId)
-			} catch {
-				/* best-effort: IEN review QuickSign may have completed ENB without ending the appointment */
-			}
-			return this.service.findAllForEnp(enpUserId)
+			// Heavier catch-up maintenance (IEN QuickSign repair, executed-date refresh with external
+			// DocOnChain syncs, duplicate consolidation) runs in the background so it never blocks the
+			// read. Primary population is unaffected — it happens on meeting/QuickSign completion.
+			this.scheduleRegistryMaintenance(enpUserId)
+			return this.service.findAllForEnp(enpUserId, { runMaintenance: false })
 		})
 	}
 

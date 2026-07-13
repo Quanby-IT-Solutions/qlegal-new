@@ -101,6 +101,18 @@ const enpNavGroups = [
 
 const enpNavItemsByHref = new Map(enpNavItems.map(item => [item.href, item]))
 
+/** Maps each ENP nav route to the DOM id the ENP dashboard guided tour targets. */
+const enpNavTourAnchorByHref: Record<string, string> = {
+	"/dashboard": tourAnchors.enpSidebarDashboard,
+	"/appointments": tourAnchors.enpAppointmentsNav,
+	"/recordings": tourAnchors.enpSidebarRecordings,
+	"/registry": tourAnchors.enpSidebarNotarialBook,
+	"/enb-access": tourAnchors.enpSidebarEnbAccess,
+	"/legal-templates": tourAnchors.enpSidebarLegalTemplates,
+	"/messages": tourAnchors.enpSidebarMessages,
+	"/contract-copilot": tourAnchors.enpSidebarContractCopilot,
+}
+
 function EnpSectionLabel({ children }: { children: React.ReactNode }) {
 	return (
 		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[10px] font-semibold tracking-widest uppercase">
@@ -121,7 +133,7 @@ function EnpNavLink({
 	onNavigate?: () => void
 }) {
 	const icon = navIconByHref[item.href] ?? Home01Icon
-	const tourId = item.href === "/appointments" ? tourAnchors.enpAppointmentsNav : undefined
+	const tourId = enpNavTourAnchorByHref[item.href]
 
 	return (
 		<SidebarMenuItem id={tourId}>
