@@ -238,6 +238,11 @@ export type {
 } from "./modules/v1/admin/admin.schema.js"
 export type { PaymentIntent, PaymentRefundRequest } from "./modules/v1/payments/payments.schema.js"
 export type {
+	LivekitUsageAdminListResult,
+	LivekitUsageAppointmentDetailResult,
+	LivekitUsageEnpListResult,
+} from "./modules/v1/livekit-usage/livekit-usage.schema.js"
+export type {
 	AccessLogEntry,
 	AvRecording,
 	ChainVerifyResult,

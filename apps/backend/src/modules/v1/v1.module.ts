@@ -21,6 +21,7 @@ import { FilesModule } from "./files/files.module"
 import { HealthModule } from "./health/health.module"
 import { IntegrationModule } from "./integration/integration.module"
 import { LegalTemplatesModule } from "./legal-templates/legal-templates.module"
+import { LivekitUsageModule } from "./livekit-usage/livekit-usage.module"
 import { MaintenanceModule } from "./maintenance/maintenance.module"
 import { MessagesModule } from "./messages/messages.module"
 import { OnboardingModule } from "./onboarding/onboarding.module"
@@ -67,6 +68,7 @@ import { VerifyModule } from "./verify/verify.module"
 		CommissionHearingsModule,
 		EnpDocumentTypesModule,
 		LegalTemplatesModule,
+		LivekitUsageModule,
 	],
 })
 export class V1Module {}
