@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { HelpCircleFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -10,8 +11,10 @@ import { StartIenLivePrincipalQuoteTourButton } from "@/features/guided-tours/co
 import { StartRenPrincipalSessionTourButton } from "@/features/guided-tours/components/start-ren-principal-session-tour-button"
 
 export function PrincipalBookNotarizationGuidesMenu() {
+	const [open, setOpen] = useState(false)
+
 	return (
-		<HoverCard>
+		<HoverCard open={open} onOpenChange={setOpen}>
 			<HoverCardTrigger
 				delay={80}
 				closeDelay={150}
@@ -25,6 +28,7 @@ export function PrincipalBookNotarizationGuidesMenu() {
 			<HoverCardContent
 				align="end"
 				className="flex w-60 flex-col gap-1.5 [&_button]:w-full [&_button]:justify-start"
+				onClick={() => setOpen(false)}
 			>
 				<StartBookNotarizationTourButton />
 				<StartIenLivePrincipalQuoteTourButton />
