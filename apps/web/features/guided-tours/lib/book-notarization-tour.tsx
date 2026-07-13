@@ -1,6 +1,7 @@
 import type { Tour } from "nextstepjs"
 
 import { BOOK_NOTARIZATION_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { tourIcon } from "@/features/guided-tours/lib/tour-step-icons"
 
 const pageStepOptions = {
 	pointerPadding: 4,
@@ -17,7 +18,7 @@ export const bookNotarizationTour: Tour = {
 	steps: [
 		{
 			...pageStepOptions,
-			icon: "🧭",
+			icon: tourIcon.compass,
 			title: "Book Notarization",
 			content:
 				"Open Book Notarization from the sidebar whenever you need to upload documents or track notarization requests.",
@@ -26,7 +27,7 @@ export const bookNotarizationTour: Tour = {
 		},
 		{
 			...pageStepOptions,
-			icon: "📄",
+			icon: tourIcon.document,
 			title: "Upload a document",
 			content:
 				"Click here to start a new upload. A certified notary can review your file and contact you through QLegal.",
@@ -35,7 +36,7 @@ export const bookNotarizationTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "🎥",
+			icon: tourIcon.video,
 			title: "Choose notarization mode",
 			content:
 				"For this IEN demo, choose In-person (IEN). You will meet your notary face to face for live signing during the session.",
@@ -44,7 +45,7 @@ export const bookNotarizationTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "📋",
+			icon: tourIcon.clipboard,
 			title: "Select document type",
 			content:
 				"Choose the type of document you are submitting so the notary knows what they are reviewing.",
@@ -53,7 +54,7 @@ export const bookNotarizationTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "📝",
+			icon: tourIcon.note,
 			title: "Notes (optional)",
 			content:
 				"Add context for the notary — deadlines, parties involved, or anything they should know before contacting you.",
@@ -62,7 +63,7 @@ export const bookNotarizationTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "✍️",
+			icon: tourIcon.signature,
 			title: "Pre-signed document",
 			content:
 				"For live IEN signing, leave this unchecked. Only check it if you already signed and are uploading a scanned copy.",
@@ -71,7 +72,7 @@ export const bookNotarizationTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "📎",
+			icon: tourIcon.upload,
 			title: "Upload your documents",
 			content:
 				"Drag and drop PDF files here or use Select files. You can upload up to 10 PDFs, 20 MB each.",
@@ -80,7 +81,7 @@ export const bookNotarizationTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "✅",
+			icon: tourIcon.verified,
 			title: "Submit upload",
 			content:
 				"When everything looks correct, submit your upload. A certified notary will review it and reach out in Messages.",

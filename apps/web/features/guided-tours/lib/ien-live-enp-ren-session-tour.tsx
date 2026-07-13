@@ -1,6 +1,7 @@
 import type { Tour } from "nextstepjs"
 
 import { REN_LIVE_ENP_SESSION_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { tourIcon } from "@/features/guided-tours/lib/tour-step-icons"
 
 const pageStepOptions = {
 	pointerPadding: 6,
@@ -18,7 +19,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 	steps: [
 		{
 			...pageStepOptions,
-			icon: "📅",
+			icon: tourIcon.calendar,
 			title: "Go to Appointments",
 			content:
 				"Confirmed remote sessions appear here. This sample REN booking is ready for its scheduled meeting.",
@@ -27,7 +28,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 		},
 		{
 			...pageStepOptions,
-			icon: "🎥",
+			icon: tourIcon.video,
 			title: "Start meeting",
 			content:
 				"When it is time, start the encrypted meeting. This opens the session lobby for identity and location checks.",
@@ -36,7 +37,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 		},
 		{
 			...pageStepOptions,
-			icon: "🛡️",
+			icon: tourIcon.shield,
 			title: "Liveness & geolocation",
 			content:
 				"Run the selfie liveness check, then confirm your location. We check for VPN/proxy before verifying you are in the Philippines.",
@@ -45,7 +46,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 		},
 		{
 			...pageStepOptions,
-			icon: "🔒",
+			icon: tourIcon.lock,
 			title: "Start encrypted meeting",
 			content:
 				"Once liveness and location are verified, open the encrypted room. Recording starts as the session begins.",
@@ -54,7 +55,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "⚡",
+			icon: tourIcon.flash,
 			title: "Initiate Signing Process",
 			content:
 				"In the Docs panel, set the notarization fee then create the DocOnChain signing project for the document.",
@@ -63,7 +64,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "👥",
+			icon: tourIcon.users,
 			title: "Add Signer",
 			content:
 				"With the project created, add the signers who must sign this instrument during the live session.",
@@ -72,7 +73,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "✅",
+			icon: tourIcon.verified,
 			title: "Select Signers",
 			content:
 				"Step 1 of 3 — choose who must sign this instrument. The ENP is added as the notary automatically.",
@@ -81,7 +82,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "🧑‍⚖️",
+			icon: tourIcon.justice,
 			title: "Assign Roles",
 			content:
 				"Step 2 of 3 — assign Principal or Witness to each signer. The ENP is excluded here since they sign as notary.",
@@ -90,7 +91,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "🔢",
+			icon: tourIcon.sort,
 			title: "Set Signing Order",
 			content: "Step 3 of 3 — order the signing sequence, then save. The notary always signs last.",
 			selector: `#${tourAnchors.renSigningOrder}`,
@@ -98,7 +99,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "✍️",
+			icon: tourIcon.signature,
 			title: "Plot signatures",
 			content:
 				"Open the plotter to place signature and date fields for each signer on the document in DocOnChain.",
@@ -107,7 +108,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "📝",
+			icon: tourIcon.note,
 			title: "Yes, I plotted",
 			content:
 				"After every signer has signature and date fields placed, confirm plotting to open signing for the session.",
@@ -116,7 +117,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "🖊️",
+			icon: tourIcon.pen,
 			title: "ENP signs the document",
 			content:
 				"The notary signs last. Once every principal and witness has signed, it becomes your turn — sign the document to complete the notarization.",
@@ -125,7 +126,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "📄",
+			icon: tourIcon.download,
 			title: "View & download",
 			content:
 				"With all signatures applied, the notarized document is finalized. You can view it or download the signed copy anytime.",
@@ -134,7 +135,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 		},
 		{
 			...pageStepOptions,
-			icon: "🏁",
+			icon: tourIcon.flag,
 			title: "End session",
 			content:
 				"After the notarization is complete and the document is downloaded, end the session to close the encrypted meeting and finalize the record.",

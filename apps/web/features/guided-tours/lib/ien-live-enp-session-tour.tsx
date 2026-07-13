@@ -1,6 +1,7 @@
 import type { Tour } from "nextstepjs"
 
 import { IEN_LIVE_ENP_SESSION_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { tourIcon } from "@/features/guided-tours/lib/tour-step-icons"
 
 const pageStepOptions = {
 	pointerPadding: 4,
@@ -18,7 +19,7 @@ export const ienLiveEnpSessionTour: Tour = {
 	steps: [
 		{
 			...pageStepOptions,
-			icon: "🚀",
+			icon: tourIcon.rocket,
 			title: "Open IEN session",
 			content:
 				"After the principal pays, open the approved upload from Document reviews to start the in-person signing session.",
@@ -27,7 +28,7 @@ export const ienLiveEnpSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "⚡",
+			icon: tourIcon.flash,
 			title: "Initiate signing process",
 			content:
 				"Create the DocOnChain signing project for this document before you can plot signature fields.",
@@ -36,7 +37,7 @@ export const ienLiveEnpSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "✍️",
+			icon: tourIcon.signature,
 			title: "Plot signatures",
 			content:
 				"The QuickSign wizard guides you through plotting fields and sending signing links for live IEN documents.",
@@ -45,7 +46,7 @@ export const ienLiveEnpSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "👥",
+			icon: tourIcon.users,
 			title: "Add witnesses",
 			content:
 				"If the notarial act requires witness attestation, add witnesses here before plotting signature fields.",
@@ -54,7 +55,7 @@ export const ienLiveEnpSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "📍",
+			icon: tourIcon.location,
 			title: "Plot signature",
 			content:
 				"Open the signature plotter and place signature and date fields for the principal and any witnesses.",
@@ -63,7 +64,7 @@ export const ienLiveEnpSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "✅",
+			icon: tourIcon.verified,
 			title: "Confirm plotting",
 			content:
 				"Confirm only after every signer has signature and date fields placed on the document.",
@@ -72,7 +73,7 @@ export const ienLiveEnpSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "📤",
+			icon: tourIcon.upload,
 			title: "Send sign links",
 			content:
 				"Send signing links to the principal and witnesses. Each signer receives a link by email as well.",
@@ -81,7 +82,7 @@ export const ienLiveEnpSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "📱",
+			icon: tourIcon.smartphone,
 			title: "Principal signing link",
 			content:
 				"Share the QR code or direct link with the principal so they can sign on their phone during the visit.",
@@ -90,7 +91,7 @@ export const ienLiveEnpSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "🖊️",
+			icon: tourIcon.pen,
 			title: "ENP signature",
 			content:
 				"After the principal and witnesses finish, sign as notary (ENP) to apply the seal and certificate.",
@@ -99,7 +100,7 @@ export const ienLiveEnpSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "🛡️",
+			icon: tourIcon.shield,
 			title: "Liveness & location",
 			content:
 				"Each signer completes identity liveness and geolocation verification before signing on their device.",
@@ -108,7 +109,7 @@ export const ienLiveEnpSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "📄",
+			icon: tourIcon.document,
 			title: "Notarized document",
 			content:
 				"When notarization completes, view or download the sealed PDF and open the registry entry.",
@@ -117,7 +118,7 @@ export const ienLiveEnpSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "📖",
+			icon: tourIcon.book,
 			title: "Notarial book (ENB)",
 			content:
 				"Send ENB signing links so the principal can sign the electronic notarial book to complete the session.",

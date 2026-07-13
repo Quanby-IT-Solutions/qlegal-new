@@ -1,6 +1,7 @@
 import type { Tour } from "nextstepjs"
 
 import { NOTARIAL_BOOK_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { tourIcon } from "@/features/guided-tours/lib/tour-step-icons"
 
 const stepDefaults = {
 	pointerPadding: 8,
@@ -18,7 +19,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "bottom",
-			icon: "📊",
+			icon: tourIcon.overview,
 			title: "Total acts",
 			content:
 				"A running count of every notarial act recorded in your electronic notarial book across all monthly books.",
@@ -27,7 +28,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "bottom",
-			icon: "📖",
+			icon: tourIcon.book,
 			title: "Current monthly book",
 			content:
 				"Entries notarized in the current month's book. Each calendar month opens a fresh notarial book.",
@@ -36,7 +37,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "bottom",
-			icon: "⏳",
+			icon: tourIcon.pending,
 			title: "Pending SC sync",
 			content:
 				"How many acts still need to be synced to the Supreme Court registry. Aim to keep this at zero.",
@@ -45,7 +46,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "bottom",
-			icon: "🗂️",
+			icon: tourIcon.files,
 			title: "Monthly book navigator",
 			content:
 				"Move between monthly books with Previous / Next month, and see how many entries each book holds.",
@@ -54,7 +55,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "bottom",
-			icon: "📤",
+			icon: tourIcon.upload,
 			title: "Submit book to SCP / ENA",
 			content:
 				"When a monthly book is complete, submit it to the Supreme Court Portal / Electronic Notarial Archive for filing.",
@@ -63,7 +64,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "bottom",
-			icon: "🔎",
+			icon: tourIcon.search,
 			title: "Search",
 			content: "Quickly find an act by document title, document number, entry number, or NRID.",
 			selector: `#${tourAnchors.notarialBookSearch}`,
@@ -71,7 +72,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "bottom",
-			icon: "📅",
+			icon: tourIcon.calendar,
 			title: "Monthly book filter",
 			content:
 				"Jump straight to a specific monthly book instead of paging through them one by one.",
@@ -80,7 +81,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "bottom",
-			icon: "↕️",
+			icon: tourIcon.sort,
 			title: "Sort",
 			content:
 				"Order the register by latest page first (book order) or by newest entries first, whichever you prefer.",
@@ -89,7 +90,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "bottom",
-			icon: "🏷️",
+			icon: tourIcon.tag,
 			title: "Act type filter",
 			content:
 				"Narrow the list to a single kind of notarial act, such as acknowledgments or jurats.",
@@ -98,7 +99,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "bottom",
-			icon: "📝",
+			icon: tourIcon.note,
 			title: "Record incomplete act",
 			content:
 				"Manually log an act that couldn't be completed in-app, so your register stays accurate and complete.",
@@ -107,7 +108,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "bottom",
-			icon: "📄",
+			icon: tourIcon.document,
 			title: "Export CSV",
 			content: "Download the currently filtered entries as a spreadsheet for your own records.",
 			selector: `#${tourAnchors.notarialBookExportCsv}`,
@@ -115,7 +116,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "bottom",
-			icon: "🖨️",
+			icon: tourIcon.printer,
 			title: "Export PDF",
 			content:
 				"Generate a printable notarial register PDF, formatted for filing and physical record-keeping.",
@@ -124,7 +125,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "top",
-			icon: "▸",
+			icon: tourIcon.expand,
 			title: "Expand a row",
 			content:
 				"Click any row to expand it and reveal the full details of that act, including signers and access requests.",
@@ -133,7 +134,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "top",
-			icon: "#️⃣",
+			icon: tourIcon.hash,
 			title: "Document number",
 			content: "The sequential document number assigned to this act within the notarial book.",
 			selector: `#${tourAnchors.notarialBookRowDocNo}`,
@@ -141,7 +142,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "top",
-			icon: "📄",
+			icon: tourIcon.page,
 			title: "Page",
 			content: "The page of the monthly notarial book on which this entry is recorded.",
 			selector: `#${tourAnchors.notarialBookRowPage}`,
@@ -149,7 +150,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "top",
-			icon: "📚",
+			icon: tourIcon.books,
 			title: "Book",
 			content: "The book number this entry belongs to — a new book opens as pages fill up.",
 			selector: `#${tourAnchors.notarialBookRowBook}`,
@@ -157,7 +158,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "top",
-			icon: "🔢",
+			icon: tourIcon.number,
 			title: "Entry no.",
 			content:
 				"The full registry entry number (document–page–book–year). Badges here flag incomplete, pre-signed, or pending-CTC entries.",
@@ -166,7 +167,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "top",
-			icon: "🗓️",
+			icon: tourIcon.calendarDate,
 			title: "Date",
 			content: "The date this notarial act was performed and recorded.",
 			selector: `#${tourAnchors.notarialBookRowDate}`,
@@ -174,7 +175,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "top",
-			icon: "📃",
+			icon: tourIcon.document,
 			title: "Document",
 			content: "The title of the notarized document for this entry.",
 			selector: `#${tourAnchors.notarialBookRowDocument}`,
@@ -182,7 +183,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "top",
-			icon: "✍️",
+			icon: tourIcon.signature,
 			title: "Notarial act",
 			content: "The type of notarial act performed — for example, an acknowledgment or a jurat.",
 			selector: `#${tourAnchors.notarialBookRowAct}`,
@@ -190,7 +191,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "top",
-			icon: "💵",
+			icon: tourIcon.money,
 			title: "Fee",
 			content: "The notarial fee charged for this act.",
 			selector: `#${tourAnchors.notarialBookRowFee}`,
@@ -198,7 +199,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "top",
-			icon: "🔗",
+			icon: tourIcon.link,
 			title: "SC Sync status",
 			content:
 				"Shows whether this act has been synced to the Supreme Court registry — Synced, Pending, or Failed.",
@@ -207,7 +208,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "top",
-			icon: "🆔",
+			icon: tourIcon.idCard,
 			title: "NRID",
 			content:
 				"The Notarial Registry ID assigned to this act once it is recorded on the Supreme Court registry.",
@@ -216,7 +217,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "top",
-			icon: "🧩",
+			icon: tourIcon.puzzle,
 			title: "Project UUID",
 			content: "The blockchain project identifier that anchors this act's integrity record.",
 			selector: `#${tourAnchors.notarialBookRowProjectUuid}`,
@@ -224,7 +225,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "top",
-			icon: "🔑",
+			icon: tourIcon.key,
 			title: "Password",
 			content:
 				"The password protecting the notarized PDF. Use the copy button to share it securely with the document owner.",
@@ -233,7 +234,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "top",
-			icon: "📥",
+			icon: tourIcon.download,
 			title: "Notarized PDF",
 			content: "View or download the final notarized PDF for this act at any time.",
 			selector: `#${tourAnchors.notarialBookRowNotarizedPdf}`,
@@ -241,7 +242,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "top",
-			icon: "🔄",
+			icon: tourIcon.refresh,
 			title: "Sync",
 			content:
 				"If an act isn't synced yet, use this button to push it to the Supreme Court registry (or retry a failed sync).",
@@ -250,7 +251,7 @@ export const notarialBookTour: Tour = {
 		{
 			...stepDefaults,
 			side: "top",
-			icon: "📚",
+			icon: tourIcon.books,
 			title: "Pagination",
 			content:
 				"Adjust rows per page and move between pages to browse all of your notarial book entries.",

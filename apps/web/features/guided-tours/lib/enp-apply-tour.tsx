@@ -1,6 +1,7 @@
 import type { Tour } from "nextstepjs"
 
 import { ENP_APPLY_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { tourIcon } from "@/features/guided-tours/lib/tour-step-icons"
 
 const stepOptions = {
 	pointerPadding: 6,
@@ -13,7 +14,7 @@ export const enpApplyTour: Tour = {
 	steps: [
 		{
 			...stepOptions,
-			icon: "🎓",
+			icon: tourIcon.graduation,
 			title: "Apply as ENP",
 			content:
 				"Ready to notarize on qLegal? Click Apply as ENP to start certification. We'll bootstrap your notary profile and open the setup wizard.",
@@ -22,7 +23,7 @@ export const enpApplyTour: Tour = {
 		},
 		{
 			...stepOptions,
-			icon: "📇",
+			icon: tourIcon.idCard,
 			title: "Practice profile",
 			content:
 				"First, add your full name, an optional prefix (e.g. Atty.), and phone number so we can reach you during ENP setup. Save and continue to the course.",
@@ -31,7 +32,7 @@ export const enpApplyTour: Tour = {
 		},
 		{
 			...stepOptions,
-			icon: "📚",
+			icon: tourIcon.books,
 			title: "Certification on QLearn",
 			content:
 				"Next is certification. The Mastering Quanby Legal course lives on QLearn — finish every module and the Final Quiz, then sync your progress back here.",
@@ -40,7 +41,7 @@ export const enpApplyTour: Tour = {
 		},
 		{
 			...stepOptions,
-			icon: "🚀",
+			icon: tourIcon.rocket,
 			title: "Open course on QLearn",
 			content:
 				"Click here to open the course in a new tab. Your QLearn account is synced, so you'll be signed in automatically. Complete every module and the Final Quiz.",
@@ -49,7 +50,7 @@ export const enpApplyTour: Tour = {
 		},
 		{
 			...stepOptions,
-			icon: "✅",
+			icon: tourIcon.verified,
 			title: "Sync your progress",
 			content:
 				"Finished the course and Final Quiz on QLearn? Press this to sync your progress. Once qLegal confirms a passing result, you're certified as an ENP.",
