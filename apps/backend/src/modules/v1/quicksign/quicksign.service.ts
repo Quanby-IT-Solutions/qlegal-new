@@ -2237,6 +2237,11 @@ export class QuicksignService {
 							)
 						}
 					}
+					void this.registry.ensureNotarizedDocumentUrlForDocument(
+						row.enpUserId,
+						row.documentFileObjectId,
+						appointmentId
+					)
 				}
 				return { signingComplete, registrySynced }
 			}
@@ -2326,6 +2331,11 @@ export class QuicksignService {
 					this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(row.id)
 				}
 				this.notarizedArchive.scheduleArchiveToS3(row.id)
+				void this.registry.ensureNotarizedDocumentUrlForDocument(
+					row.enpUserId,
+					row.documentFileObjectId,
+					null
+				)
 			}
 			return {
 				signingComplete,
@@ -2372,6 +2382,11 @@ export class QuicksignService {
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(row.id)
 			}
 			this.notarizedArchive.scheduleArchiveToS3(row.id)
+			void this.registry.ensureNotarizedDocumentUrlForDocument(
+				row.enpUserId,
+				row.documentFileObjectId,
+				appointmentId
+			)
 		}
 
 		return {

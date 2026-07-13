@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm"
-import type { Request } from "express"
 import { ORPCError } from "@orpc/server"
 import type { UserSession } from "@thallesp/nestjs-better-auth"
+import { eq } from "drizzle-orm"
+import type { Request } from "express"
 
 import { enpProfiles } from "@repo/db/schema"
 

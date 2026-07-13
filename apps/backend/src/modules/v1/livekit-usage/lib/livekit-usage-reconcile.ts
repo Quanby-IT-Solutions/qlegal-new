@@ -55,9 +55,7 @@ export function cappedReconcileLeftAt(
  * When LiveKit webhooks were missed (localhost), infer attendees from appointment + guests
  * and bill each for the (capped) room duration (conservative; matches typical 2-party REN).
  */
-export async function reconcileParticipantSessionsFromRoom(
-	sessionRoomId: string
-): Promise<number> {
+export async function reconcileParticipantSessionsFromRoom(sessionRoomId: string): Promise<number> {
 	const [room] = await db
 		.select({
 			id: sessionRooms.id,
@@ -134,7 +132,9 @@ export async function reconcileParticipantSessionsFromRoom(
 }
 
 /** Re-finalize rooms that have usage rows but no participant session spans. */
-export async function listSessionRoomIdsNeedingReconcile(sessionRoomIds: string[]): Promise<string[]> {
+export async function listSessionRoomIdsNeedingReconcile(
+	sessionRoomIds: string[]
+): Promise<string[]> {
 	if (sessionRoomIds.length === 0) return []
 
 	const withSessions = await db
