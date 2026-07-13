@@ -18,6 +18,7 @@ import { enpDocumentTypesContract } from "./enp-document-types/enp-document-type
 import { v1Example } from "./examples/v1.example.js"
 import { healthContract } from "./health/health.contract.js"
 import { integrationContract } from "./integration/integration.contract.js"
+import { livekitUsageContract } from "./livekit-usage/livekit-usage.contract.js"
 import { legalTemplatesContract } from "./legal-templates/legal-templates.contract.js"
 import { maintenanceContract } from "./maintenance/maintenance.contract.js"
 import { messagesContract } from "./messages/messages.contract.js"
@@ -67,6 +68,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		enpDocumentType: enpDocumentTypesContract,
 		integration: integrationContract,
 		legalTemplates: legalTemplatesContract,
+		livekitUsage: livekitUsageContract,
 	})
 )
 
