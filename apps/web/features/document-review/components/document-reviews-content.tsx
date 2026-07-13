@@ -8,6 +8,8 @@ import { toast } from "sonner"
 import type { UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
+import { Card, CardContent } from "@/core/components/ui/card"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useBookingQuotePaymentReturnFromAltPayNet } from "@/features/appointments/api/appointments.hooks"
@@ -270,7 +272,7 @@ export function DocumentReviewsContent({
 
 				<TabsContent value={activeTab} className="pt-4">
 					{listQuery.isLoading ? (
-						<div className="text-muted-foreground text-sm">Loading…</div>
+						<DocumentReviewRequestsSkeleton layout={layout} />
 					) : listQuery.isError ? (
 						<div className="text-destructive text-sm">
 							Could not load review requests. Please try again.
@@ -345,5 +347,58 @@ export function DocumentReviewsContent({
 				contextLabel={messageTarget?.title}
 			/>
 		</>
+	)
+}
+
+function DocumentReviewRequestsSkeleton({ layout }: { layout: DocumentReviewLayout }) {
+	if (layout === "grid") {
+		return (
+			<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+				{[0, 1, 2].map(index => (
+					<Card key={index}>
+						<CardContent className="space-y-3 py-4">
+							<div className="flex items-center justify-between gap-3">
+								<Skeleton className="h-6 w-20 rounded-full" />
+								<Skeleton className="h-8 w-24 rounded-md" />
+							</div>
+							<Skeleton className="h-4 w-40 max-w-full" />
+							<Skeleton className="h-3 w-full" />
+							<Skeleton className="h-3 w-4/5" />
+							<Skeleton className="h-16 w-full rounded-lg" />
+							<div className="flex gap-2">
+								<Skeleton className="h-8 w-24 rounded-md" />
+								<Skeleton className="h-8 w-20 rounded-md" />
+							</div>
+						</CardContent>
+					</Card>
+				))}
+			</div>
+		)
+	}
+
+	return (
+		<div className="flex flex-col gap-3">
+			{[0, 1, 2].map(index => (
+				<Card key={index}>
+					<CardContent className="space-y-3 py-4">
+						<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+							<div className="min-w-0 space-y-2">
+								<div className="flex items-center gap-2">
+									<Skeleton className="h-4 w-44 max-w-full" />
+									<Skeleton className="h-6 w-20 rounded-full" />
+								</div>
+								<Skeleton className="h-3 w-72 max-w-full" />
+								<Skeleton className="h-3 w-56 max-w-full" />
+							</div>
+							<div className="flex gap-2">
+								<Skeleton className="h-8 w-24 rounded-md" />
+								<Skeleton className="h-8 w-20 rounded-md" />
+							</div>
+						</div>
+						<Skeleton className="h-16 w-full rounded-lg" />
+					</CardContent>
+				</Card>
+			))}
+		</div>
 	)
 }
