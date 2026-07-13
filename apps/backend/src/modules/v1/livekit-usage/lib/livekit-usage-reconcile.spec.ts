@@ -24,12 +24,47 @@ jest.mock("@repo/db/schema", () => ({
 		appointmentId: "session_rooms.appointment_id",
 		startedAt: "session_rooms.started_at",
 		endedAt: "session_rooms.ended_at",
+		meetingEndsAt: "session_rooms.meeting_ends_at",
 	},
 }))
 
 import { db } from "@/common/database/database.client"
 
-import { reconcileParticipantSessionsFromRoom } from "./livekit-usage-reconcile"
+import {
+	cappedReconcileLeftAt,
+	reconcileParticipantSessionsFromRoom,
+} from "./livekit-usage-reconcile"
+
+describe("cappedReconcileLeftAt", () => {
+	const startedAt = new Date("2026-07-10T15:33:30Z")
+
+	it("returns endedAt when the span is within limits", () => {
+		const endedAt = new Date("2026-07-10T16:03:30Z")
+		const meetingEndsAt = new Date("2026-07-10T16:03:30Z")
+		expect(cappedReconcileLeftAt(startedAt, endedAt, meetingEndsAt).getTime()).toBe(
+			endedAt.getTime()
+		)
+	})
+
+	it("clamps to meetingEndsAt + 30m grace when a stale room ran long", () => {
+		// Room reused ~35h later; ended_at is far past the scheduled end.
+		const endedAt = new Date("2026-07-12T02:44:36Z")
+		const meetingEndsAt = new Date("2026-07-10T16:03:30Z")
+		const capped = cappedReconcileLeftAt(startedAt, endedAt, meetingEndsAt)
+		expect(capped.getTime()).toBe(meetingEndsAt.getTime() + 30 * 60_000)
+	})
+
+	it("applies a 2h hard cap when meetingEndsAt is unknown", () => {
+		const endedAt = new Date("2026-07-12T02:44:36Z")
+		const capped = cappedReconcileLeftAt(startedAt, endedAt, null)
+		expect(capped.getTime()).toBe(startedAt.getTime() + 2 * 60 * 60_000)
+	})
+
+	it("never returns before startedAt", () => {
+		const endedAt = new Date("2026-07-10T15:00:00Z")
+		expect(cappedReconcileLeftAt(startedAt, endedAt, null).getTime()).toBe(startedAt.getTime())
+	})
+})
 
 describe("reconcileParticipantSessionsFromRoom", () => {
 	beforeEach(() => {
