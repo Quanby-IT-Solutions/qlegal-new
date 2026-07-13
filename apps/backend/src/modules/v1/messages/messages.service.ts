@@ -10,6 +10,7 @@ import { db } from "@/common/database/database.client"
 import {
 	buildDocumentPasswordDmBody,
 	QUANBY_LEGAL_SYSTEM_SENDER,
+	type NotarizationModeLabel,
 } from "@/utils/quanby-legal-document-password-message"
 import {
 	getOrCreateQuanbyLegalSystemUserId,
@@ -100,23 +101,30 @@ export class MessagesService {
 
 	async postDocumentPasswordSystemMessage(args: {
 		enpUserId: string
-		principalUserId: string
+		principalUserId: string | null
 		documentTitle: string
 		documentPassword: string
+		notarizationMode?: NotarizationModeLabel | null
+		isPreSigned?: boolean | null
 	}): Promise<boolean> {
 		const enpUserId = args.enpUserId.trim()
-		const principalUserId = args.principalUserId.trim()
+		const principalUserId = args.principalUserId?.trim() || ""
 		const documentPassword = args.documentPassword.trim()
-		if (!enpUserId || !principalUserId || !documentPassword || enpUserId === principalUserId) {
-			return false
-		}
+		if (!documentPassword) return false
 
 		const systemUserId = await getOrCreateQuanbyLegalSystemUserId()
-		const content = buildDocumentPasswordDmBody(args.documentTitle, documentPassword)
+		const content = buildDocumentPasswordDmBody(args.documentTitle, documentPassword, {
+			notarizationMode: args.notarizationMode,
+			isPreSigned: args.isPreSigned,
+		})
+
+		const recipients = new Set<string>()
+		if (enpUserId) recipients.add(enpUserId)
+		if (principalUserId) recipients.add(principalUserId)
 
 		let posted = false
-		for (const recipientUserId of [enpUserId, principalUserId]) {
-			if (recipientUserId === systemUserId) continue
+		for (const recipientUserId of recipients) {
+			if (!recipientUserId || recipientUserId === systemUserId) continue
 			const delivered = await this.postQuanbyLegalSystemDm({
 				systemUserId,
 				recipientUserId,

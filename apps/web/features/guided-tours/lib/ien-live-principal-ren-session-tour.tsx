@@ -1,6 +1,7 @@
 import type { Tour } from "nextstepjs"
 
 import { REN_LIVE_PRINCIPAL_SESSION_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { tourIcon } from "@/features/guided-tours/lib/tour-step-icons"
 
 const pageStepOptions = {
 	pointerPadding: 6,
@@ -18,7 +19,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 	steps: [
 		{
 			...pageStepOptions,
-			icon: "📅",
+			icon: tourIcon.calendar,
 			title: "Go to Appointments",
 			content:
 				"Your confirmed remote booking shows here in Book Notarization. Open Appointments to reach the scheduled session.",
@@ -27,7 +28,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 		},
 		{
 			...pageStepOptions,
-			icon: "🎥",
+			icon: tourIcon.video,
 			title: "Join meeting",
 			content:
 				"Once the session is live, join the encrypted meeting. This opens the lobby for your identity and location checks.",
@@ -36,7 +37,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 		},
 		{
 			...pageStepOptions,
-			icon: "🛡️",
+			icon: tourIcon.shield,
 			title: "Liveness & geolocation",
 			content:
 				"Run the selfie liveness check, then confirm your location. We check for VPN/proxy before verifying you are in the Philippines.",
@@ -45,7 +46,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 		},
 		{
 			...pageStepOptions,
-			icon: "🔒",
+			icon: tourIcon.lock,
 			title: "Enter meeting",
 			content:
 				"After liveness and location are verified, enter the encrypted room to meet the notary face-to-face.",
@@ -54,7 +55,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "✍️",
+			icon: tourIcon.signature,
 			title: "Sign Document",
 			content:
 				"When it is your turn, open the document in DocOnChain and place your signature on the plotted fields.",
@@ -63,7 +64,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "📝",
+			icon: tourIcon.note,
 			title: "Yes, I signed",
 			content:
 				"After you finish signing in DocOnChain, confirm here so the notary can continue and complete the notarization.",
@@ -72,7 +73,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 		},
 		{
 			...pageStepOptions,
-			icon: "📖",
+			icon: tourIcon.book,
 			title: "Sign notarial book",
 			content:
 				"Rule §4 requires each principal to sign the Electronic Notarial Book (ENB) entry. Open it from the session header.",
@@ -81,7 +82,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "🖋️",
+			icon: tourIcon.pen,
 			title: "Sign the notarial book",
 			content:
 				"Read the notarial acknowledgment and tick the confirmation, then draw your signature in the box on the right.",
@@ -90,7 +91,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: "✅",
+			icon: tourIcon.verified,
 			title: "Sign entry",
 			content:
 				"Once you have acknowledged and drawn your signature, submit the entry to complete your electronic notarial book record.",

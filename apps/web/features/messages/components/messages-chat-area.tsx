@@ -25,6 +25,7 @@ import {
 import { useMessagesContext } from "@/features/messages/context/messages-context"
 import {
 	isQuanbyLegalConversation,
+	parseDocumentPasswordNotice,
 	QUANBY_LEGAL_SENDER_NAME,
 } from "@/features/messages/lib/quanby-legal-messages"
 
@@ -389,19 +390,47 @@ function MessageBubble({
 	peerImage: string | null
 }) {
 	if (message.type === "system" || message.type === "notification") {
+		const passwordNotice = parseDocumentPasswordNotice(message.content)
 		return (
 			<div className={cn("mx-auto w-full max-w-md px-2", isFirst ? "mt-2" : "mt-1")}>
-				<div className="bg-muted/60 border-border/60 rounded-xl border px-3 py-2.5 text-center shadow-xs">
-					<p className="text-xs font-semibold text-violet-600 dark:text-violet-300">
+				<div className="bg-muted/60 border-border/60 rounded-xl border px-3 py-2.5 shadow-xs">
+					<p className="text-center text-xs font-semibold text-violet-600 dark:text-violet-300">
 						{message.senderName}
 					</p>
-					<LinkifiedText
-						text={message.content}
-						className="text-foreground/90 mt-1 text-xs wrap-break-word whitespace-pre-wrap"
-						linkClassName="text-primary"
-					/>
+					{passwordNotice ? (
+						<div className="mt-2 space-y-2 text-left">
+							{passwordNotice.documentName ? (
+								<p className="text-foreground/90 text-xs font-medium wrap-break-word">
+									{passwordNotice.documentName}
+								</p>
+							) : null}
+							<div className="border-border/70 bg-background/70 rounded-lg border px-3 py-2">
+								<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+									Document password
+								</p>
+								<p className="text-foreground mt-0.5 font-mono text-sm font-semibold tracking-tight break-all select-all">
+									{passwordNotice.password}
+								</p>
+							</div>
+							{passwordNotice.metaLines.length > 0 ? (
+								<div className="text-muted-foreground space-y-0.5 text-[11px]">
+									{passwordNotice.metaLines.map((line, index) => (
+										<p key={index} className="wrap-break-word">
+											{line}
+										</p>
+									))}
+								</div>
+							) : null}
+						</div>
+					) : (
+						<LinkifiedText
+							text={message.content}
+							className="text-foreground/90 mt-1 text-center text-xs wrap-break-word whitespace-pre-wrap"
+							linkClassName="text-primary"
+						/>
+					)}
 					{isLast ? (
-						<p className="text-muted-foreground mt-1.5 text-[10px]">
+						<p className="text-muted-foreground mt-2 text-center text-[10px]">
 							{formatShortTime(message.createdAt)}
 						</p>
 					) : null}

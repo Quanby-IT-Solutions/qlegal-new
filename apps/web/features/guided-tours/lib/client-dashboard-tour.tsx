@@ -1,6 +1,7 @@
 import type { Tour } from "nextstepjs"
 
 import { CLIENT_DASHBOARD_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { tourIcon } from "@/features/guided-tours/lib/tour-step-icons"
 
 const navStepOptions = {
 	pointerPadding: 6,
@@ -13,7 +14,7 @@ export const clientDashboardTour: Tour = {
 	steps: [
 		{
 			...navStepOptions,
-			icon: "🏠",
+			icon: tourIcon.home,
 			title: "Dashboard",
 			content:
 				"Your home base. See action items, document progress, payments and receipts, your next session, and identity verification status at a glance.",
@@ -21,7 +22,7 @@ export const clientDashboardTour: Tour = {
 		},
 		{
 			...navStepOptions,
-			icon: "📝",
+			icon: tourIcon.note,
 			title: "Legal Templates",
 			content:
 				"Browse ready-made legal document templates. Pick one, fill in your details, and download it so it's ready to send for notarization.",
@@ -29,7 +30,7 @@ export const clientDashboardTour: Tour = {
 		},
 		{
 			...navStepOptions,
-			icon: "🖋️",
+			icon: tourIcon.pen,
 			title: "Book Notarization",
 			content:
 				"Start a new notarization here. Upload your document and choose a remote (REN) video session or in-person (IEN) signing with a certified notary.",
@@ -37,7 +38,7 @@ export const clientDashboardTour: Tour = {
 		},
 		{
 			...navStepOptions,
-			icon: "📅",
+			icon: tourIcon.calendar,
 			title: "Appointments",
 			content:
 				"View, schedule, and join your notarization sessions. Track upcoming, active, and completed appointments, and enter meetings when they start.",
@@ -45,7 +46,7 @@ export const clientDashboardTour: Tour = {
 		},
 		{
 			...navStepOptions,
-			icon: "🎥",
+			icon: tourIcon.video,
 			title: "Recordings",
 			content:
 				"Watch the recorded video of your completed remote online notarization sessions, kept securely as part of your legal record.",
@@ -53,7 +54,7 @@ export const clientDashboardTour: Tour = {
 		},
 		{
 			...navStepOptions,
-			icon: "✒️",
+			icon: tourIcon.signature,
 			title: "Signed",
 			content:
 				"Find and download your finished, notarized documents along with their certificates once signing is complete.",
@@ -61,7 +62,7 @@ export const clientDashboardTour: Tour = {
 		},
 		{
 			...navStepOptions,
-			icon: "🛡️",
+			icon: tourIcon.shield,
 			title: "ENB Access",
 			content:
 				"Request and manage access to your Electronic Notarial Book entries — the official record of each notarization performed for you.",
@@ -69,7 +70,7 @@ export const clientDashboardTour: Tour = {
 		},
 		{
 			...navStepOptions,
-			icon: "💬",
+			icon: tourIcon.chat,
 			title: "Messages",
 			content:
 				"Chat directly with your notary to ask questions and follow up on documents. Unread messages show a badge on this item.",
@@ -77,7 +78,7 @@ export const clientDashboardTour: Tour = {
 		},
 		{
 			...navStepOptions,
-			icon: "✨",
+			icon: tourIcon.sparkles,
 			title: "Contract Copilot",
 			content:
 				"Get AI-powered help understanding and drafting contracts before you send them for notarization. Ask questions and refine your document in plain language.",
