@@ -39,8 +39,7 @@ export type LiveKitRoomCostSnapshot = {
 /** All amounts computed directly in PHP (Ship overage defaults in env). */
 export function computeLiveKitRoomCost(input: LiveKitRoomCostInput): LiveKitRoomCostSnapshot {
 	const rates = input.rates ?? liveKitCostRatesFromEnv()
-	const bandwidthGb =
-		input.estimatedBandwidthGb ?? rates.defaultBandwidthGbPerSession
+	const bandwidthGb = input.estimatedBandwidthGb ?? rates.defaultBandwidthGbPerSession
 
 	const webrtcPhp = input.webrtcBillableMinutes * rates.webrtcPhpPerMin
 	const egressPhp = input.egressBillableMinutes * rates.egressTranscodePhpPerMin

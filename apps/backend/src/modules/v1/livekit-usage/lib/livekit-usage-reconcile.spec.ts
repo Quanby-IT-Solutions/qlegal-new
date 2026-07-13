@@ -1,3 +1,10 @@
+import { db } from "@/common/database/database.client"
+
+import {
+	cappedReconcileLeftAt,
+	reconcileParticipantSessionsFromRoom,
+} from "./livekit-usage-reconcile"
+
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
@@ -27,13 +34,6 @@ jest.mock("@repo/db/schema", () => ({
 		meetingEndsAt: "session_rooms.meeting_ends_at",
 	},
 }))
-
-import { db } from "@/common/database/database.client"
-
-import {
-	cappedReconcileLeftAt,
-	reconcileParticipantSessionsFromRoom,
-} from "./livekit-usage-reconcile"
 
 describe("cappedReconcileLeftAt", () => {
 	const startedAt = new Date("2026-07-10T15:33:30Z")

@@ -1,3 +1,5 @@
+import { billableMinutesFromSeconds, computeLiveKitRoomCost } from "./livekit-cost"
+
 jest.mock("@/config/env.config", () => ({
 	env: {
 		LIVEKIT_WEBRTC_PHP_PER_MIN: 0.029,
@@ -6,11 +8,6 @@ jest.mock("@/config/env.config", () => ({
 		LIVEKIT_DEFAULT_BANDWIDTH_GB_PER_SESSION: 3,
 	},
 }))
-
-import {
-	billableMinutesFromSeconds,
-	computeLiveKitRoomCost,
-} from "./livekit-cost"
 
 describe("billableMinutesFromSeconds", () => {
 	it("rounds up partial minutes per LiveKit billing", () => {

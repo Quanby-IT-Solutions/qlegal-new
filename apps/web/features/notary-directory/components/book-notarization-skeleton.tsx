@@ -20,7 +20,7 @@ export function BookNotarizationSkeleton() {
 
 			<div className="space-y-4">
 				<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-					<div className="flex w-full gap-1 rounded-lg bg-muted p-1 sm:w-auto">
+					<div className="bg-muted flex w-full gap-1 rounded-lg p-1 sm:w-auto">
 						<Skeleton className="h-8 flex-1 rounded-md sm:w-24 sm:flex-none" />
 						<Skeleton className="h-8 flex-1 rounded-md sm:w-24 sm:flex-none" />
 					</div>
@@ -29,7 +29,7 @@ export function BookNotarizationSkeleton() {
 
 				<div className="space-y-4">
 					<div className="flex flex-wrap items-center justify-between gap-2">
-						<div className="flex w-full flex-wrap gap-1 rounded-lg bg-muted p-1 sm:w-auto">
+						<div className="bg-muted flex w-full flex-wrap gap-1 rounded-lg p-1 sm:w-auto">
 							<Skeleton className="h-8 w-16 rounded-md" />
 							<Skeleton className="h-8 w-24 rounded-md" />
 							<Skeleton className="h-8 w-20 rounded-md" />
