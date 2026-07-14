@@ -25,6 +25,7 @@ import {
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildEnbSigningInviteEmail } from "@/services/email/enb-signing-invite-email"
+import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
@@ -86,6 +87,7 @@ export class MeetingEnbSigningService {
 		private readonly events: EventsService,
 		private readonly ienAttestation: IenAttestationService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
+		private readonly dc: DoconchainAdapterService,
 		@Inject(forwardRef(() => AppointmentsService))
 		private readonly appointments: AppointmentsService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
@@ -334,13 +336,32 @@ export class MeetingEnbSigningService {
 		}
 
 		const acknowledgment = input.signatureAcknowledgment.trim()
+		const useDoconchainSignature = await this.shouldRecordDoconchainPrincipalSignature(
+			apt,
+			documentFileId,
+			row.signerRole
+		)
+
+		let signatureImageData = input.signatureImageData?.trim() ?? ""
+		if (useDoconchainSignature) {
+			signatureImageData = await this.resolveDoconchainPrincipalSignatureDataUrl({
+				apt,
+				documentFileId: documentFileId!,
+				signerUserId: row.signerUserId,
+			})
+		} else if (!signatureImageData.startsWith("data:image/")) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Signature image is required to sign the notarial book entry",
+			})
+		}
+
 		const now = new Date()
 		await db
 			.update(meetingEnbSignatureRequests)
 			.set({
 				status: "signed",
 				signatureAcknowledgment: acknowledgment,
-				signatureImageData: input.signatureImageData,
+				signatureImageData,
 				signedAt: now,
 				updatedAt: now,
 			})
@@ -738,6 +759,8 @@ export class MeetingEnbSigningService {
 			principalProgress
 		)
 		const canEndSession = await this.isEnbSigningFullyComplete(workingApt.id, workingApt.enpUserId)
+		const ienLiveUsesDoconchainPrincipalSignature =
+			await this.appointmentUsesIenLiveDoconchainPrincipalSignature(workingApt)
 
 		return {
 			appointmentId: workingApt.id,
@@ -753,6 +776,7 @@ export class MeetingEnbSigningService {
 			canStartEnbSigning: principalProgress.documentSignedPrincipalCount > 0,
 			canEndSession,
 			myPending,
+			ienLiveUsesDoconchainPrincipalSignature,
 		}
 	}
 
@@ -1111,7 +1135,12 @@ export class MeetingEnbSigningService {
 		appointmentId: string
 	) {
 		const [byAppointmentDoc] = await db
-			.select({ id: quicksignProjects.id, status: quicksignProjects.status })
+			.select({
+				id: quicksignProjects.id,
+				status: quicksignProjects.status,
+				signingMode: quicksignProjects.signingMode,
+				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+			})
 			.from(quicksignProjects)
 			.where(
 				and(
@@ -1127,17 +1156,29 @@ export class MeetingEnbSigningService {
 				id: quicksignProjects.id,
 				status: quicksignProjects.status,
 				documentFileObjectId: quicksignProjects.documentFileObjectId,
+				signingMode: quicksignProjects.signingMode,
+				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 			})
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.appointmentId, appointmentId))
 			.orderBy(desc(quicksignProjects.createdAt))
 			.limit(1)
 		if (byAppointment?.documentFileObjectId === documentId) {
-			return { id: byAppointment.id, status: byAppointment.status }
+			return {
+				id: byAppointment.id,
+				status: byAppointment.status,
+				signingMode: byAppointment.signingMode,
+				doconchainProjectUuid: byAppointment.doconchainProjectUuid,
+			}
 		}
 
 		const [row] = await db
-			.select({ id: quicksignProjects.id, status: quicksignProjects.status })
+			.select({
+				id: quicksignProjects.id,
+				status: quicksignProjects.status,
+				signingMode: quicksignProjects.signingMode,
+				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+			})
 			.from(quicksignProjects)
 			.where(
 				and(
@@ -1148,6 +1189,132 @@ export class MeetingEnbSigningService {
 			.orderBy(desc(quicksignProjects.createdAt))
 			.limit(1)
 		return row
+	}
+
+	/**
+	 * IEN live principals: ENB records the signature they already applied on the DocOnChain document.
+	 * Pre-signed IEN / REN / witnesses still use the in-app signature pad.
+	 */
+	private async shouldRecordDoconchainPrincipalSignature(
+		apt: typeof appointments.$inferSelect,
+		documentFileId: string | null,
+		signerRole: "principal" | "witness"
+	): Promise<boolean> {
+		if (signerRole !== "principal") return false
+		if (apt.sessionMode !== "in_person") return false
+		if (!documentFileId) return false
+		if (await isPreSignedMeetingDocument(apt.id, documentFileId)) return false
+		const qs = await this.loadMeetingDoconchainProject(apt.enpUserId, documentFileId, apt.id)
+		if (qs?.signingMode === "pre_signed") return false
+		return Boolean(qs?.doconchainProjectUuid?.trim())
+	}
+
+	private async appointmentUsesIenLiveDoconchainPrincipalSignature(
+		apt: typeof appointments.$inferSelect
+	): Promise<boolean> {
+		if (apt.sessionMode !== "in_person") return false
+		const fileObjectIds = await this.resolveNotarizableMeetingDocumentIds(apt, apt.enpUserId)
+		for (const fileObjectId of fileObjectIds) {
+			if (await this.shouldRecordDoconchainPrincipalSignature(apt, fileObjectId, "principal")) {
+				return true
+			}
+		}
+		return false
+	}
+
+	private async resolveDoconchainPrincipalSignatureDataUrl(args: {
+		apt: typeof appointments.$inferSelect
+		documentFileId: string
+		signerUserId: string
+	}): Promise<string> {
+		const qs = await this.loadMeetingDoconchainProject(
+			args.apt.enpUserId,
+			args.documentFileId,
+			args.apt.id
+		)
+		const projectUuid = qs?.doconchainProjectUuid?.trim()
+		if (!projectUuid) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "DocOnChain project is missing for this document — cannot record the ENB signature",
+			})
+		}
+
+		const [enp] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, args.apt.enpUserId))
+			.limit(1)
+		const enpEmail = enp?.email?.trim()
+		if (!enpEmail) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Notary account email is required to fetch the DocOnChain signature",
+			})
+		}
+
+		const emails = await this.loadUserEmails([args.signerUserId])
+		const signerEmail = emails.get(args.signerUserId)?.trim().toLowerCase()
+		if (!signerEmail) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Principal email is required to match their DocOnChain signature",
+			})
+		}
+
+		const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+		const details = await this.dc.getProjectDetails({
+			token,
+			projectUuid,
+			bypassCache: true,
+		})
+		if (!details) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Could not load the DocOnChain project to record the principal signature",
+			})
+		}
+
+		const dcSigner = details.signers.find(s => s.email.trim().toLowerCase() === signerEmail)
+		if (!dcSigner) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Principal was not found among DocOnChain signers for this document",
+			})
+		}
+
+		const signerStatus = (dcSigner.status ?? "").trim().toUpperCase().replace(/\s+/g, "_")
+		const looksSigned =
+			Boolean(dcSigner.signedAt) ||
+			signerStatus === "SIGNED" ||
+			signerStatus === "COMPLETE" ||
+			signerStatus === "COMPLETED" ||
+			signerStatus === "DONE"
+		if (!looksSigned) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Principal must finish signing the document in DocOnChain before signing the ENB",
+			})
+		}
+
+		const signatureUrl = dcSigner.signatureUrl?.trim()
+		if (!signatureUrl?.startsWith("http")) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"DocOnChain has no signature image for this principal yet. Ask them to finish signing the document, then try again.",
+			})
+		}
+
+		const dataUrl = await this.dc.fetchSignatureImageAsDataUrl(signatureUrl)
+		if (!dataUrl || dataUrl.length < 32) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Could not download the principal’s DocOnChain signature image. Please try again.",
+			})
+		}
+		if (dataUrl.length > 600_000) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "DocOnChain signature image is too large to store in the notarial book",
+			})
+		}
+
+		this.log.log(
+			`ENB IEN live: recorded DocOnChain signature for principal ${args.signerUserId} appointment=${args.apt.id} source=${dcSigner.signatureSource ?? "—"}`
+		)
+		return dataUrl
 	}
 
 	private async areMeetingSignaturesComplete(
@@ -1298,6 +1465,10 @@ export class MeetingEnbSigningService {
 		const principalPending = pending.filter(r => r.signerRole === "principal")
 		let toNotify: MeetingEnbSignatureRequest[]
 		if (principalPending.length > 0) {
+			// IEN live: principals acknowledge in-session; DocOnChain supplies the ENB signature — no email link/QR.
+			if (await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)) {
+				return
+			}
 			toNotify = principalPending
 		} else {
 			const progress = await this.countPrincipalProgress(apt.id, apt.enpUserId)

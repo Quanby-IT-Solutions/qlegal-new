@@ -36,6 +36,8 @@ export function EnbSigningModal({
 	attestationRequired,
 	notarizationType,
 	sessionMode,
+	/** IEN live: record the principal's DocOnChain document signature (no pad). */
+	useDoconchainPrincipalSignature = false,
 	onSign,
 }: {
 	open: boolean
@@ -45,7 +47,12 @@ export function EnbSigningModal({
 	attestationRequired: boolean
 	notarizationType: NotarialAttestationActType
 	sessionMode: NotarialAttestationSessionMode
-	onSign: (requestId: string, acknowledgment: string, signatureImageData: string) => void
+	useDoconchainPrincipalSignature?: boolean
+	onSign: (
+		requestId: string,
+		acknowledgment: string,
+		signatureImageData: string | undefined
+	) => void
 }) {
 	const active = pending[0]
 	const padRef = React.useRef<EnbSignaturePadHandle | null>(null)
@@ -53,6 +60,8 @@ export function EnbSigningModal({
 	const [acknowledged, setAcknowledged] = React.useState(false)
 
 	const attestationRole = active?.signerRole === "witness" ? "witness" : "principal"
+	const recordFromDoconchain =
+		useDoconchainPrincipalSignature && attestationRole === "principal"
 
 	const attestationText = React.useMemo(() => {
 		if (!attestationRequired) return ENB_ACK_TEXT
@@ -95,8 +104,9 @@ export function EnbSigningModal({
 				<DialogHeader className="text-left">
 					<DialogTitle>Sign notarial book entry</DialogTitle>
 					<DialogDescription className="text-sm leading-relaxed">
-						Rule §4 requires each {roleLabel.toLowerCase()} to electronically sign the ENB entry
-						before the session ends. Read the acknowledgment, then draw your signature.
+						{recordFromDoconchain
+							? `Rule §4 requires each ${roleLabel.toLowerCase()} to confirm the electronic notarial book entry. Check the acknowledgment below — we will record the signature you already used on the document.`
+							: `Rule §4 requires each ${roleLabel.toLowerCase()} to electronically sign the ENB entry before the session ends. Read the acknowledgment, then draw your signature.`}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -121,7 +131,7 @@ export function EnbSigningModal({
 					</p>
 				) : null}
 
-				<div className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-start">
+				{recordFromDoconchain ? (
 					<div className="space-y-4">
 						{attestationRequired ? (
 							<IenAttestationPrompt
@@ -140,27 +150,59 @@ export function EnbSigningModal({
 								</div>
 							</div>
 						)}
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							Your document signature from DocOnChain will be saved on this notarial book entry and
+							shown in the registry.
+						</p>
 					</div>
+				) : (
+					<div className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-start">
+						<div className="space-y-4">
+							{attestationRequired ? (
+								<IenAttestationPrompt
+									role={attestationRole}
+									attestationText={attestationText}
+									documentTitle={active.documentTitle}
+									acknowledged={acknowledged}
+									onAcknowledgedChange={setAcknowledged}
+									disabled={Boolean(signingRequestId)}
+								/>
+							) : (
+								<div className="bg-muted/30 space-y-2 rounded-lg border p-4">
+									<p className="text-sm font-medium">Acknowledgment</p>
+									<div className="bg-background max-h-56 overflow-y-auto rounded-md border px-3 py-2">
+										<p className="text-sm leading-relaxed">{ENB_ACK_TEXT}</p>
+									</div>
+								</div>
+							)}
+						</div>
 
-					<div className="space-y-2 lg:sticky lg:top-0">
-						<EnbSignaturePad
-							ref={padRef}
-							layoutKey={open ? active.id : null}
-							padHeight={180}
-							disabled={Boolean(signingRequestId) || !canSign}
-						/>
-						{signatureError ? (
-							<p className="text-destructive text-sm" role="alert">
-								{signatureError}
-							</p>
-						) : null}
-						{!canSign ? (
-							<p className="text-muted-foreground text-xs">
-								Check the acknowledgment box to enable the signature pad.
-							</p>
-						) : null}
+						<div className="space-y-2 lg:sticky lg:top-0">
+							<EnbSignaturePad
+								ref={padRef}
+								layoutKey={open ? active.id : null}
+								padHeight={180}
+								disabled={Boolean(signingRequestId) || !canSign}
+							/>
+							{signatureError ? (
+								<p className="text-destructive text-sm" role="alert">
+									{signatureError}
+								</p>
+							) : null}
+							{!canSign ? (
+								<p className="text-muted-foreground text-xs">
+									Check the acknowledgment box to enable the signature pad.
+								</p>
+							) : null}
+						</div>
 					</div>
-				</div>
+				)}
+
+				{recordFromDoconchain && signatureError ? (
+					<p className="text-destructive text-sm" role="alert">
+						{signatureError}
+					</p>
+				) : null}
 
 				<DialogFooter className="gap-2 sm:justify-end">
 					<Button
@@ -176,6 +218,10 @@ export function EnbSigningModal({
 						disabled={Boolean(signingRequestId) || !canSign}
 						onClick={() => {
 							setSignatureError(null)
+							if (recordFromDoconchain) {
+								onSign(active.id, acknowledgmentText, undefined)
+								return
+							}
 							const signatureImageData = padRef.current?.getSignatureDataUrl()
 							if (!signatureImageData) {
 								setSignatureError("Please draw your signature in the pad.")
@@ -191,8 +237,10 @@ export function EnbSigningModal({
 									className="mr-1.5 size-4 animate-spin"
 									strokeWidth={2}
 								/>
-								Signing…
+								{recordFromDoconchain ? "Recording…" : "Signing…"}
 							</>
+						) : recordFromDoconchain ? (
+							"Confirm & record signature"
 						) : (
 							"Sign entry"
 						)}

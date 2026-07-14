@@ -161,6 +161,8 @@ export function AppointmentMeetingContent({
 	const canEndSession = enbSigningData?.canEndSession ?? false
 	const enbSigningBlocked = isEnp ? !canEndSession : !enbSigningComplete
 	const myEnbPending = enbSigningData?.myPending ?? []
+	const ienLiveUsesDoconchainPrincipalSignature =
+		enbSigningData?.ienLiveUsesDoconchainPrincipalSignature === true
 	const principalEnbUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
 	const documentSigning = useDocumentSigning(appointmentId)
@@ -469,10 +471,15 @@ export function AppointmentMeetingContent({
 	async function runStartEnbSigning() {
 		const wasAlreadyActive = enbSigningStatus === "active"
 		const result = await startEnbSigning.mutateAsync()
+		const usesDoconchainSignature = result.ienLiveUsesDoconchainPrincipalSignature === true
 		if (result.status === "completed") {
 			toast.success("ENB signing complete. You may end the session.")
 		} else if (wasAlreadyActive) {
 			toast.info("Signing prompts emailed again to participants who have not signed yet.")
+		} else if (usesDoconchainSignature) {
+			toast.success(
+				"Notarization started. Principals can confirm the notarial book acknowledgment in-session — their DocOnChain document signature will be recorded."
+			)
 		} else {
 			toast.success(
 				"Notarization started. Principals can scan the QR code or use the email link to sign the notarial book."
@@ -533,7 +540,7 @@ export function AppointmentMeetingContent({
 	async function onSignEnbEntry(
 		requestId: string,
 		acknowledgment: string,
-		signatureImageData: string
+		signatureImageData: string | undefined
 	) {
 		setSigningEnbRequestId(requestId)
 		try {
@@ -744,7 +751,11 @@ export function AppointmentMeetingContent({
 								variant="default"
 								size="sm"
 								onClick={() => setEnbModalOpen(true)}
-								title="Open the notarial book signing pad"
+								title={
+									ienLiveUsesDoconchainPrincipalSignature
+										? "Confirm the notarial book acknowledgment — your DocOnChain document signature will be recorded"
+										: "Open the notarial book signing pad"
+								}
 							>
 								Sign notarial book
 								{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
@@ -773,7 +784,10 @@ export function AppointmentMeetingContent({
 											: "Complete notarization"}
 							</Button>
 						) : null}
-						{isEnp && enbSigningStatus === "active" && !enbSigningComplete ? (
+						{isEnp &&
+						enbSigningStatus === "active" &&
+						!enbSigningComplete &&
+						!ienLiveUsesDoconchainPrincipalSignature ? (
 							<Button
 								variant="outline"
 								size="sm"
@@ -1044,17 +1058,19 @@ export function AppointmentMeetingContent({
 				onConfirm={() => void onConfirmEnpAttestation()}
 			/>
 
-			<Dialog open={enbHandoffOpen} onOpenChange={setEnbHandoffOpen}>
-				<DialogContent className="max-w-sm">
-					<DialogHeader>
-						<DialogTitle>Principal notarial book signing</DialogTitle>
-						<DialogDescription>
-							Share this with principals who are in the room — no need to open email.
-						</DialogDescription>
-					</DialogHeader>
-					<EnbPrincipalHandoffPanel signUrl={principalEnbUrl} principalLabel="the principal" />
-				</DialogContent>
-			</Dialog>
+			{!ienLiveUsesDoconchainPrincipalSignature ? (
+				<Dialog open={enbHandoffOpen} onOpenChange={setEnbHandoffOpen}>
+					<DialogContent className="max-w-sm">
+						<DialogHeader>
+							<DialogTitle>Principal notarial book signing</DialogTitle>
+							<DialogDescription>
+								Share this with principals who are in the room — no need to open email.
+							</DialogDescription>
+						</DialogHeader>
+						<EnbPrincipalHandoffPanel signUrl={principalEnbUrl} principalLabel="the principal" />
+					</DialogContent>
+				</Dialog>
+			) : null}
 
 			<EnbSigningModal
 				open={enbModalOpen && myEnbPending.length > 0}
@@ -1064,6 +1080,7 @@ export function AppointmentMeetingContent({
 				attestationRequired={attestationRequired}
 				notarizationType={apt?.notarizationType ?? "acknowledgment"}
 				sessionMode={apt?.sessionMode ?? "remote"}
+				useDoconchainPrincipalSignature={ienLiveUsesDoconchainPrincipalSignature}
 				onSign={(requestId, acknowledgment, signatureImageData) =>
 					void onSignEnbEntry(requestId, acknowledgment, signatureImageData)
 				}
