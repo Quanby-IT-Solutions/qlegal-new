@@ -81,9 +81,12 @@ function pagination(filter: ComplianceFilter): { limit: number; offset: number }
 const MEETING_FILE_PREFIX = "qlegal-file:"
 
 const registryMeetingFileIdSql = sql<string>`nullif(split_part(split_part(${registryActs.description}, ${MEETING_FILE_PREFIX}, 2), '|', 1), '')`
-const resolvedAppointmentIdSql = sql<
-	string | null
->`coalesce(${quicksignProjects.appointmentId}, ${registryActs.appointmentId})`
+
+function resolvedAppointmentIdSql() {
+	return sql<
+		string | null
+	>`coalesce(${quicksignProjects.appointmentId}, ${registryActs.appointmentId})`
+}
 
 function meetingFileIdFromDescription(description: string | null | undefined): string | null {
 	if (!description?.trim()) return null
@@ -380,6 +383,7 @@ export class ComplianceAuditService {
 		if (filter.scStatus) conditions.push(eq(registryActs.scStatus, filter.scStatus))
 		const { limit, offset } = pagination(filter)
 		const rawLimit = Math.max(200, limit + offset)
+		const resolvedAppointmentId = resolvedAppointmentIdSql()
 
 		const rows = await db
 			.select({
@@ -399,7 +403,7 @@ export class ComplianceAuditService {
 				quicksignStatus: quicksignProjects.status,
 				quicksignCompletedAt: quicksignProjects.completedAt,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
-				appointmentId: resolvedAppointmentIdSql,
+				appointmentId: resolvedAppointmentId,
 				appointmentStatus: appointments.status,
 				enbSigningStatus: appointments.enbSigningStatus,
 			})
@@ -412,7 +416,7 @@ export class ComplianceAuditService {
 					eq(quicksignProjects.enpUserId, registryActs.enpUserId)
 				)
 			)
-			.leftJoin(appointments, eq(appointments.id, resolvedAppointmentIdSql))
+			.leftJoin(appointments, eq(appointments.id, resolvedAppointmentId))
 			.where(conditions.length ? and(...conditions) : undefined)
 			.orderBy(desc(registryActs.executedAt), desc(registryActs.createdAt))
 			.limit(rawLimit)
@@ -422,6 +426,7 @@ export class ComplianceAuditService {
 	}
 
 	async getNotarizedDocument(id: string): Promise<NotarizedDocument> {
+		const resolvedAppointmentId = resolvedAppointmentIdSql()
 		const [row] = await db
 			.select({
 				id: registryActs.id,
@@ -440,7 +445,7 @@ export class ComplianceAuditService {
 				quicksignStatus: quicksignProjects.status,
 				quicksignCompletedAt: quicksignProjects.completedAt,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
-				appointmentId: resolvedAppointmentIdSql,
+				appointmentId: resolvedAppointmentId,
 				appointmentStatus: appointments.status,
 				enbSigningStatus: appointments.enbSigningStatus,
 			})
@@ -453,7 +458,7 @@ export class ComplianceAuditService {
 					eq(quicksignProjects.enpUserId, registryActs.enpUserId)
 				)
 			)
-			.leftJoin(appointments, eq(appointments.id, resolvedAppointmentIdSql))
+			.leftJoin(appointments, eq(appointments.id, resolvedAppointmentId))
 			.where(eq(registryActs.id, id))
 			.limit(1)
 		if (!row) throw new NotFoundException("Notarized document not found")
